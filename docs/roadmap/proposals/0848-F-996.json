@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0848",
+  "item": "F-996",
+  "base": "c3cf3b0b99dd96a234ca89eb9ce542cd8839c0f7",
+  "status": "partial",
+  "note": "ADR 0848, 2026-11-28, partial: export_view draws a process panel (the case's steps with the Studio's hooks, the phase at rest, the Studio's texts in a collapsed audit layer) instead of refusing it; the e2e held every value against the open Studio on V0 to V3 (2, 34, 38, 74 values, 0 differ, 0 requests), the pages of X1 to X5 are byte-identical to the base build's, and M1 to M6 were caught; the one npm test run was defective (RCFD_BIN set to a folder) and P1's PNG was not written.",
+  "gap": "Missing: a passing npm test of the Studio with this work (its one run had RCFD_BIN set to the release folder, which tests/support/rcfd.ts takes as the rcfd.exe path, so the specs that spawn rcfd failed at once); P1, the PNG of V1's page (the screenshot of the hidden window timed out); a clean rcfd-workspace --lib run (l1_f977's fixture copy refused by the OS once). canvas_process_f978's B2 asserts the removed refusal (Q2).",
+  "follow_ups": []
+}

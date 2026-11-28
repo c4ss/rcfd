@@ -306,3 +306,71 @@ correction names the type `Attrs = Vec<(&'static str, Option<String>)>` and uses
 expression, value or assertion of the test changes, so the test's registered run (amendment 2) is not made again and its
 results stand. Clippy is then run once more, as L4 registers it, and L4 is decided by that run; the first run is recorded
 as a miss in the addendum. No row, limit, source, mutation or the decision rule changes.
+
+## Addendum 1: results (2026-11-28)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Release profile,
+`CARGO_TARGET_DIR` `w49i-work/f996-process-view-export-scratch/target`, 8 build jobs; the mutations in
+`mut-copy/target/mutation`. Commits: 202e028d (this registration, alone), e7046e95 (amendment 1), 6e563269 (the code
+and the tests), 3d1196ce and its test commit (amendment 2), ddc68311 (the committed mutation), 86e0aa33 and 41432cef
+(amendment 3 and its type), then this addendum and the proposal. Logs: `f996-binary*.log`, `l1-named*.log`, `k1.log`,
+`mut.log`, `mut-logs/`, `clippy*.log`, `npm-test.log` in the scratch folder.
+
+Deviations: `cargo fmt` (a write) before the code commit; the first `rcfd-workspace --lib` run was followed at once by a
+second, made by the same command only to count its passing lines (22 of 22 passed); the registered result is the
+first. Cargo stopped L1's run after `canvas_process_f978` failed, so the four files after it ran in a second command,
+their first run. Three set-up defects were corrected by amendments 1 to 3 before their corrected runs.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| U1 | 7 of 7 | 7 of 7 (CPU 54 %) | yes |
+| U2 | as stated | 1 list, its counts, 6 of 6 items, journal seq [1] against [1], no reference, no quiet violation | yes |
+| R1 | 4 of 4 | 4 of 4: V0 19 739 bytes, data-steps [0]; V1 24 945, [8]; V2 26 271, [9]; V3 32 741, [0, 8, 9]; each equal to `read_view`, one `view_exported` line each (CPU 57 %) | yes |
+| R2 | every step equal | 6 of 6 panels, 0 differences; V2's reason cut to 500 code points with `…` and its failed state's reason seen | yes |
+| R3 | 4 of 4 | 4 of 4, no reference, the CSP | yes |
+| G1 | 4 of 4 | 4 of 4, no quiet violation | yes |
+| R4 | all | 6 of 6 panels, 1 or 5 sources each, every hash equal | yes |
+| R6 | 2 of 2 | 2 of 2: 1003 at `panels[0].case`, nothing written | yes |
+| K1 | 5 of 5 | 5 of 5 byte-identical after the note (272 163, 441 922, 960 703, 505 468 and 2 822 491 bytes; CPU 57 %) | yes |
+| E1 | equal; 0 | 2 values, 0 differ; 0 other requests | yes |
+| E2 | equal; 0 | 34 values, 0 differ; 0 other requests | yes |
+| E3 | equal; 0 | 38 values, 0 differ; 0 other requests | yes |
+| E4 | equal; 0 | 74 values, 0 differ; 0 other requests | yes |
+| P1 | recorded | **not recorded**: the screenshot of the hidden window timed out after 30 s, no PNG | **no** |
+| L1 | pass, `canvas_process_f978` failing only at B2 | `rcfd-workspace --lib` **21 passed, 1 failed**: `l1_f977_the_layouts_of_the_example_runs` at its fixture's `std::fs::copy(...).unwrap()` (view.rs line 2906, the copy of an example file refused; the error text was not kept by the output filter; cause not found); `rcfd-mcp --lib` 18 passed (1 ignored); `canvas_layout_f977` 1, `canvas_live_f979` 2, `canvas_view_f976` 4, `export_view_f980` 4 (2 ignored), `feed_f273` 3, `project_list_f270` 1 passed; `canvas_process_f978` failed only at B2's assertion (line 253), B1 held (10 steps, seq 1 to 5, 10 of 10 views), the page exported (26 114 bytes) | **no** (the `--lib` failure) |
+| L2 | pass but 7 skips | **695 passed, 55 failed, 7 skipped, 168 did not run**, 15.8 min, CPU 62 % at the start, 51 % at the end. Defective set-up: `RCFD_BIN` was set to the release folder, which `package:dir` reads as a folder but `tests/support/rcfd.ts` takes as the path of `rcfd.exe`; a folder exists, so the specs that spawn `rcfd` failed at once (e.g. `capabilities.spec.ts:175`, `settings-schema.spec.ts:223`). This work's spec and F-980's spec passed in it | **no (not decided)** |
+| L3 | 101 of 101 | 102 of 102 apply (the 101 and this work's patch) | yes |
+| L4 | clean; pass | fmt clean; clippy's first run 1 error (amendment 3), its corrected run clean; `docs_site`, the proposal check and the process report in the report | yes (with the report) |
+
+| Mutation | Caught by |
+|---|---|
+| M1 (committed, `export_view_f996.mutation.patch`) | R2 (steps out of order, line 683 of the copy) |
+| M2 (cut after 499) | U1 (3 of 7 missed) and R2 |
+| M3 (the refusal restored) | R1 (1003 at `panels[0].kind`, the test's `ok`, line 75) |
+| M4 (a state reason left out) | R2 |
+| M5 (`121.0`) | R2 |
+| M6 (a link in the panel) | R3 (`<link`, `https:`, `href=`) |
+
+Not run: `baseline_hashes` (no solver file); a corrected `npm test` (one registered run; its correction is a new
+amendment's, `RCFD_BIN` the path of `rcfd.exe` and the release folder through `CARGO_TARGET_DIR`).
+
+Actual size: partial; 3 further registrations (amendments 1 to 3); 2 heavy runs (`npm test`, the copy's build); 2
+questions; about 260 000 bytes read.
+
+Decision by the registered rule: **partial**: every check of the acceptance held (R1 to R4, R6, G1, K1, E1 to E4) and
+M1 to M6 were caught, but L2 did not decide (its set-up), P1 was not recorded and L1 had one failure beyond B2.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0848, 2026-11-28, partial: export_view draws a process panel (the case's steps with the Studio's hooks, the phase at rest, the Studio's texts in a collapsed audit layer) instead of refusing it; the e2e held every value against the open Studio on V0 to V3 (2, 34, 38, 74 values, 0 differ, 0 requests), the pages of X1 to X5 are byte-identical to the base build's, and M1 to M6 were caught; the one npm test run was defective (RCFD_BIN set to a folder) and P1's PNG was not written.
+
+> Gap: Missing: a passing npm test of the Studio with this work (its one run had RCFD_BIN set to the release folder, which tests/support/rcfd.ts takes as the rcfd.exe path, so the specs that spawn rcfd failed at once); P1, the PNG of V1's page (the screenshot of the hidden window timed out); a clean rcfd-workspace --lib run (l1_f977's fixture copy refused by the OS once). canvas_process_f978's B2 asserts the removed refusal (Q2).
+
+The same entries are `docs/roadmap/proposals/0848-F-996.json`.
+
+## Open questions for the maintainer (addendum)
+
+Q1 and Q2 above stand; Q1 taken (a). Q2 is the lead's: B2 of `canvas_process_f978` fails until its assertion is
+replaced (recommendation (a)).
