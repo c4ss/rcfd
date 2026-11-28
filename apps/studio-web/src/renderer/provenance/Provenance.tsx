@@ -163,7 +163,11 @@ function useTrigger({ subject, tabStop, pkey, runOpener, onOpenChange, member }:
       // and once more on the next frame, should a close from inside React's own work have left the unmount for later
       requestAnimationFrame(restore);
     };
-    setOpened(entry, close);
+    // F-1000, ADR 0843 amendment 1: an Escape pressed before this open mounted cancelled it
+    if (!setOpened(entry, close)) {
+      setOpen(null);
+      return;
+    }
     showPopover(
       open.kind === 'session' ? (
         <SessionPopover source={open.source} triggerRef={ref} onClose={close} />
