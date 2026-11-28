@@ -6,7 +6,7 @@ ADR: 0848
 Rules version: 5
 Model: Claude Opus 5.5
 Issued: 2026-11-26
-Size (lead): done; 1; 0; 0; 257132
+Size (lead): done; 1; 0; 0; 102570
 
 The rules are `docs/process/agent-rules.md`, version 5, in the repository; follow them exactly and cite them by that path and version in the
 registration. Worktree: `E:/projects/cfd/rcfd/.claude/worktrees/f996-process-view-export`, on the branch `f996-process-view-export`, which the lead made at the commit that adds this brief; you start in it. Do not touch the main checkout or another worktree. Scratch folder: `E:/projects/cfd/w49i-work/f996-process-view-export-scratch`.
@@ -25,9 +25,8 @@ You run without a person to ask: an action you are denied is left undone and is 
 - docs/process/agent-rules.md 12991
 - docs/adr/0823-f980-registration-a-view-exported-as-one-self-contained-html-page.md 62145
 - docs/adr/0826-f978-registration-the-process-view-of-a-case.md 25736
-- crates/rcfd-workspace/src/view.rs 154562
 
-Also in the repository, as needed: docs/adr/0837-f273-registration-the-reason-of-a-change-on-the-canvas.md (the reason shown in the process view's rows), `crates/rcfd-mcp/src/project.rs`
+Also in the repository, as needed: `crates/rcfd-workspace/src/view.rs` (export_view's page writer; read the parts it names), docs/adr/0837-f273-registration-the-reason-of-a-change-on-the-canvas.md (the reason shown in the process view's rows), `crates/rcfd-mcp/src/project.rs`
 (export_view), `crates/rcfd-mcp/tests/export_view_f980.rs`, the Studio's process panel in `apps/studio-web/src/renderer/` and its
 e2e tests, ADR 0828 (the runner teardowns).
 
