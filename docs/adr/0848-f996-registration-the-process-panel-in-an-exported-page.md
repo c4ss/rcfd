@@ -407,3 +407,15 @@ standing instruction of 2026-11-26 (go with the recommended option always): `RCF
 Decision rule, replacing the registration's for this item: **done** if U1, U2, R1 to R4, R6, G1, K1 (addendum 1),
 E1 to E4 (in L2'), B2', L1', L2', L3', L4' hold, P1' is recorded, and M1 to M6 (addendum 1) and M3' are each caught;
 **partial** otherwise, naming the check that missed. No earlier limit, source or result changes.
+
+## Amendment 5 (2026-11-28): M3' set-up
+
+Written after M3''s first run and before its corrected run; nothing above is changed. M3' as amendment 4 registered it
+ran once on the scratch copy (`cargo test --release -p rcfd-mcp --test canvas_process_f978 --target-dir target/mutation`,
+exit 101) and did not decide: the test stopped in `common::binaries()` (`crates/rcfd-mcp/tests/common/mod.rs` line 147)
+because `target/mutation/release/rcfd.exe` was missing, before B1 or B2' ran. That run is recorded as not deciding, not as
+caught. The corrected M3': on the same scratch copy with the same mutation applied, first
+`cargo build --release -p rcfd-cli -p rcfd-runner --target-dir target/mutation`, then the same test command once, after
+L2' has ended; the copy's `view.rs` is restored after it. Its limit is unchanged: it fails B2'. Also recorded: the rules,
+AGENTS.md and the brief were read again in full after the conversation's summary only after amendment 4 and its edits
+were committed, not before them; nothing in amendment 4 conflicts with them.
