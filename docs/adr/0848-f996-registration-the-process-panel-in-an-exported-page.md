@@ -293,3 +293,16 @@ step's reason has 600 code points and the Studio cuts it to 500 (ADR 0837 D2). T
 `r1_r2_r3_g1_r4_a2_the_process_pages_of_the_registered_set`; the e2e spec, not yet run, prepares the project the same way.
 (D3 says the repeated text has 22 code points; it has 23, `F-996: a long reason é ` with its last space. The 600 code
 points are the same in every test.) No row, limit, source, view, mutation or the decision rule changes.
+
+## Amendment 3 (2026-11-28): a type of the binary test named for clippy
+
+Written after the first run of L4's clippy and before the corrected run; nothing above is changed. Written by Claude
+Opus 5.5 (`claude-opus-5-5`).
+
+The first run of `cargo clippy -p rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings` (CPU 91 %) failed with one
+error, `clippy::type_complexity` at `crates/rcfd-mcp/tests/export_view_f996.rs` line 189 (the field `change` of the test's
+`Row`, `Option<(Vec<(&'static str, Option<String>)>, String)>`): a defect of this work's new test, not of the page. The
+correction names the type `Attrs = Vec<(&'static str, Option<String>)>` and uses it for `attrs` and `change`; no
+expression, value or assertion of the test changes, so the test's registered run (amendment 2) is not made again and its
+results stand. Clippy is then run once more, as L4 registers it, and L4 is decided by that run; the first run is recorded
+as a miss in the addendum. No row, limit, source, mutation or the decision rule changes.
