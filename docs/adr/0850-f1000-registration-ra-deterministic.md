@@ -180,3 +180,82 @@ the further mutations of rule 16 added.
   request by two frames, nor any timing of the browser. KK3 covers those.
 - RD (ADR 0845) is checked by KK5 and is not changed or checked again here except in R6 and R7.
 - No load is added in R4 to R6. ADR 0845's runs under load L stand as they were recorded.
+
+## Addendum 1: results (2026-11-28)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits after the registration (7dcbeb03): cd19ce3d (KK6 and the MA1
+patch). Every run was made on cd19ce3d. The engine binaries came from this tree, built into this work's target folder
+(`cargo build --release --bins -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace`), with `RCFD_BIN`,
+`RCFD_MCP_BIN` and `RCFD_RUNNER_BIN` set to them. No load was added; other agents' work ran throughout. Logs are in the
+scratch folder: `r1.out`, `r2.out`, `mut.out`, `r3.log`, `r45.out`, `r6.out`, `r6.log`, `r8.out` and the per-run logs
+they name; KK3's error context of R6 is in `r6-kk3-error-context/`. The CPU load in per cent was taken
+(`Win32_Processor.LoadPercentage`) at the start and the end of each run.
+
+| Row | Check | Limit | Measured | CPU (per cent) | Met |
+|---|---|---|---|---|---|
+| R1 | KK6 alone, 20 runs | 3 passed in each of 20 | 3 passed in each of 20 | 39 to 85 | yes |
+| R2 | KK6 with the committed MA1 applied, 20 runs | KK6a failed in each of 20 | KK6a failed in each of 20 ("the second key's request opened nothing": A opened again); KK6b and KK6c passed in each | 35 to 97 | yes |
+| R3 | MA1 by `verify_patch`'s procedure in the worktree | the command exits non-zero, the tree clean after | exit 1 (KK6a failed), `git status --short` empty after | | yes |
+| R4 | KK3 alone, 5 runs | 5 of 5 | 5 of 5 | 35 to 91 | yes |
+| R5 | KK4 alone, 5 runs | 5 of 5 | 5 of 5 | 37 to 99 | yes |
+| R6 | one whole `npm test` | exit 0 | **exit 1**: 3 failed, 890 passed, 7 skipped, 28 did not run, 13.5 min | 97 at the start, 60 at the end | **no** |
+| R7 | the provenance specs in R6 | 0 failed | **1 failed**: KK3 (`provenance-stall-f1000.spec.ts:66`); KK2 1 of 1, KK4 1 of 1, KK5 4 of 4, KK6 3 of 3, e2e `provenance-f828` 6 passed and 1 skipped (one of main's 7), e2e `provenance` 10, unit `provenance-f828` 7, unit `provenance` 16 passed | as R6 | **no** |
+| R8 | every committed mutation patch under `apps/studio-web/tests` applies | all | 15 of 15 apply | | yes |
+| R9, R10, R11 | `docs_site`, `roadmap_proposals.py check`, `process_report.py --check` | as registered | run after this addendum is committed; in the report | | |
+
+| Mutation | What | Test named | Measured | Caught as registered |
+|---|---|---|---|---|
+| MA1 (committed) | line 274 by time alone | KK6a | KK6a failed 20 of 20; KK6b and KK6c passed | yes |
+| MA2 | `PRESS_LIFE_FRAMES` 1 | KK6a | KK6a failed; the others passed | yes |
+| MA3 | `countFrames(r)` of line 136 removed | KK6b | KK6b failed; the others passed | yes |
+| MA4 | line 274 by frames alone | KK6c | KK6c failed; the others passed | yes |
+| MA5 | line 274 removed | KK6b | KK6b failed; the others passed | yes |
+
+**R6's failures.** (1) `data-routes.spec.ts:94` (P12, tiny raw: `lengthUnit` null where "m" was expected) and
+`data.spec.ts:73` (the service route's `lengthUnit` null where "m" was expected). After them, 28 tests of these serial
+files did not run. Cause, from `tests/support/f447.ts` lines 23 to 31: the `f447_bench` example was not in this work's
+target folder, since the registered build named `--bins` only, so the spec took the main checkout's
+`target/release/examples/f447_bench.exe` (built 2026-11-16), which predates ADR 0738's length unit. This is a defect of
+this work's set-up, not of the code; R6 is missed as registered and the run is not made again. (2) KK3, at line 93,
+"held renderer, two keys in flight: a popover open after Escape", `.pv-pop` count 1, 3.3 s. The page snapshot of its
+error context shows the dialog "Provenance of residual of u" open and focused (`[active]`) after the settle. "Residual
+of u" is the number a step from "iterations" opens. So a late key's request stepped from "iterations" before the Escape,
+and the stepped popover was open and focused after it. This is the outcome of the push's failure as well. No trace was
+made, so the mechanism is not shown. The code admits at least two: the step's token expired by its 10 frames before the
+popover took it, so the Escape met no token (HF of ADR 0845), or the Escape was handled before the step's request ran.
+Neither is tested here.
+
+**What this says of KK3.** KK3 has now failed in 2 of the 8 whole `npm test` runs with recorded results on the code
+of RA, RC and RD: the push's first and R6. It passed in ADR 0845's 5 under L and in the push's second. Alone it passed
+in ADR 0845's 5 under L and in R4's 5. KK6 shows that RA's rule holds in node in every one of 20 runs and that MA1 is caught in every one of 20. So
+KK3's failure in a whole run is not RA's rule. It is a timing of the whole run that this work did not trace.
+
+Deviations: none from the registered procedure. R6 was made once, with the set-up defect above. No limit was changed,
+no test was ignored, skipped, removed or loosened, and no run was made again. The durations Playwright reports for KK6a
+and KK6b (about 2.5 s) include the fake clock's 2500 ms, since Playwright reads `performance.now` too. No crate was
+touched, so there was no `cargo fmt`, `clippy` or `--lib` run. Not run: a traced run of KK3, and a whole `npm test` with
+`f447_bench` built from this tree.
+
+Actual size: partial; 1 (a traced diagnosis of KK3 in whole runs); 2 (R4 with R5, R6); 1; about 100 000 bytes read.
+
+Decision by the registered rule: **partial**. R1 to R5 and R8 hold, and every mutation was caught by the test named:
+KK6 catches MA1 in every one of 20 runs and passes in every one of 20 without it. But R6 and R7 missed. The whole
+`npm test` failed: KK3 failed in it, and two data specs failed on a stale `f447_bench` of the set-up.
+
+### Open questions for the maintainer
+
+1. KK3 fails in whole `npm test` runs (the push of df7afa01 and R6 here, both with a stepped popover "residual of u"
+   open and focused after Escape), though it passes alone and KK6 shows RA's rule holds. Options: (a) register under
+   F-1000 by rule 13 a traced diagnosis of KK3 in whole `npm test` runs (ADR 0845's trace of U in KK3, at least 3 whole
+   runs, the mechanism classified before any remedy), F-1000 staying partial; (b) take KK3's failure in a whole run as
+   a new item, and judge F-1000 on its own acceptance, which ADR 0845 met; (c) leave it. Recommendation: (a), since a
+   popover open after Escape is the outcome F-1000's acceptance asks to remedy, and ADR 0845's trace classified every
+   failure it saw.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0850, 2026-11-28, partial: KK6, a unit check of RA with a fake clock and frames, passed in 20 of 20 runs and caught MA1 (now committed beside it) in 20 of 20, with MA2 to MA5 each caught; KK3 and KK4 passed 5 of 5 alone, but in the one whole npm test KK3 failed (a stepped popover open and focused after Escape, as in the push of df7afa01) and two data specs failed on a stale f447_bench of the set-up.
+
+> Gap: RA's rule is checked deterministically (KK6 20 of 20, MA1 caught 20 of 20, ADR 0850). Missing: KK3 fails in whole npm test runs (the push of df7afa01 and ADR 0850's run: the popover a late key stepped to, "residual of u", open and focused after Escape), though it passes alone 5 of 5; its mechanism in a whole run is not traced.
