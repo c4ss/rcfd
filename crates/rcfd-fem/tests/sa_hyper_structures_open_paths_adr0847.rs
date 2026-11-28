@@ -1168,10 +1168,11 @@ fn n_refusals_for_every_material() {
             RotatingPart::new(&h, [0.0, 0.0, 1.0], [0.0; 3], &o),
             RotatingPart::new(&t, [0.0, 0.0, 1.0], [0.0; 3], &o),
         ) {
-            (Ok(ph), Ok(pt)) => match part_speed(&mut c, name, &pt) {
-                Some(w) => same_refusal(&mut c, name, ph.whirl_modes(w), pt.whirl_modes(w)),
-                None => {}
-            },
+            (Ok(ph), Ok(pt)) => {
+                if let Some(w) = part_speed(&mut c, name, &pt) {
+                    same_refusal(&mut c, name, ph.whirl_modes(w), pt.whirl_modes(w))
+                }
+            }
             (a, b) => c.miss(name, &format!("RotatingPart::new: {:?} / {:?}", a.err(), b.err())),
         }
     }

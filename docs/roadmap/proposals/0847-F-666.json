@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0847",
+  "item": "F-666",
+  "base": "cb653e466acbb7e22d258ae1b37bcf94f9e31330",
+  "status": "done",
+  "note": "ADR 0847, 2026-11-28, done: by default a neo-Hookean material on Beam2, Shell4 and Shell3 gives the isotropic twin with difference exactly 0 (limit 1e-10, 163 rows) on the whirl (part and sector, whirl modes and state), the Campbell tables (part and sector, with and without Coriolis), the full rotor (full modes, expanded sector modes), the cms assembly and superelement, and beam warping (static, modes, buckling, with shells beside); the twin with G (1 + 1e-6) is seen at 5.0e-7 to 1.0e-6; the copy of the setting in rotating.rs is removed with the baseline hashes and five rotating bit records unchanged; four of four mutations caught."
+}

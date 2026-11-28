@@ -241,3 +241,104 @@ Row N of the table of checks gives its limit as "holds (4 rows)" and lists three
 without `beams`, the whirl of P4 without `shells`, and Bw-P4 with block 1 named as the warping block. The count is a
 slip of the registration: row N has those three comparisons, each with the limit "holds", and no fourth is added. No
 other check, limit, set-up or mutation changes.
+
+## Addendum 1: results (2026-11-28)
+
+Built as registered: the registration 03cd099e, Amendment 1 f81fd07d, then the code and the tests f37dd535, then the
+runs. Library change: the shared solver file `crates/rcfd-fem/src/rotating.rs`, lines 345 and 346 of f9e2d16f removed
+(the comment of ADR 0593 D5 and `copy.set_hyperelastic_structures(model.hyperelastic_structures());`), nothing else.
+New test file `crates/rcfd-fem/tests/sa_hyper_structures_open_paths_adr0847.rs` (11 tests) and its mutation patch. All
+runs in the release profile, each registered run made once; logs `run1.log`, `b1b2.log`, `b3.log`, `mutations.log` and
+`mutation-Z1.log` to `mutation-Z4.log` in the scratch folder.
+
+The registered run (`cargo test -p rcfd-fem --release --test sa_hyper_structures_open_paths_adr0847 --
+--test-threads=1 --nocapture`): 11 passed, 0 failed, 13.2 s.
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| WH | `<= 1e-10` each | 12 rows (Beam B, P4, P3: `e_omega`, `e_kappa`, `e_w`, state `e_s`), each 0; no loss of stiffness. Omega 0.32788 rad/s (B), 0.11712 (P4), 0.11702 (P3) | yes |
+| WS | `<= 1e-10` each | 30 rows (Q4, Q3, W, `k = 0 .. 3`), each 0. Omega 6.1786 rad/s (Q4), 6.1440 (Q3), 0.28921 (W) | yes |
+| CA | `<= 1e-10` each | 15 rows (B, P4, P3: `campbell` `e_lambda`, `e_mac`; `whirl_campbell` `e_lambda`, `e_mac`, `e_kappa`), each 0 | yes |
+| CS | `<= 1e-10` each | 63 rows (Q4, Q3, W: both tables per `k = 0 .. 3`, the stationary frequencies), each 0 | yes |
+| FR | `<= 1e-10` each | 9 rows (Q4, Q3, W: full `e_lambda`, expanded `k = 0` and `k = 3` `e_u`), each 0; full meshes of 48, 48 and 36 nodes | yes |
+| AS | `<= 1e-10` each | 12 rows (B, P4, P3: stiffness, mass, load `e_u`, eigen `e_lambda`), each 0; 14, 50 and 50 unknowns | yes |
+| SE | `<= 1e-10` each | 12 rows (B, P4, P3: coordinates and host displacement `e_u`, `e_lambda`, `e_phi`), each 0 | yes |
+| BW | `<= 1e-10` each | 10 rows (Bw static, modes `e_lambda`, `e_phi`, buckling; Bw-P4 and Bw-P3 static and modes), each 0; buckling factors 46.9808 and 69.4290, equal to the last bit | yes |
+| N | holds (3 rows) | the whirl of Beam B without `beams` and of P4 without `shells`: both models refused with the same text, an `Element` error of element 0 with the source `NotYetSupported { item: "element kind", variant: "Beam2" }` (or `"Shell4"`), location "element routines"; Bw-P4 with block 1 as the warping block: both `InvalidValue { key: "warping" }`, "block 1 is not a Beam2 block with a Beam property: only a beam takes the warping unknown" | yes |
+| C | `> 1e-8` each | C-WH-B `e_omega` 5.00e-7, C-CA-P4 `e_lambda` 9.86e-7, C-FR-Q4 `e_lambda` 9.88e-7, C-AS-B stiffness `e_u` 1.00e-6, C-BW-Bw static `e_u` 9.68e-7 | yes |
+| D | holds; bits equal | `rotating.rs` names no `hyperelastic_structures`; `whirl_modes` at Omega (804 values) and `campbell` (18 eigenvalues) equal in bits between the default and `set_hyperelastic_structures(true)` | yes |
+| B1 | 0 failures | `--lib` 17 passed (1 ignored before); `sa_hyper_structures_default_adr0746` 14; `sa_hyper_structures_f666` 9 (5 ignored before); `si_rotating` 9 (1 ignored before); `sa_geometric_struct` 9 (2 ignored before); `sa_free_sector_prestress_f680` 5 | yes |
+| B2 | 0 failures | `sa_geometric_struct_bits` 1, `sa_ortho_rotating_default_bits` 1, `sa_rotating_cyclic_shells_default_bits` 1, `sa_gyro_default_bits` 1 (1 ignored before), `sa_gyro_sector_default_bits` 1 (1 ignored before) | yes |
+| B3 | pass | `baseline_hashes`: 3 passed, 1 ignored (as before) | yes |
+
+All 163 acceptance rows are exactly 0, as arithmetic 1 expected. The controls lie at `5.0e-7 .. 1.0e-6`, as arithmetic
+3 estimated (the whirl frequency moves by half the eigenvalue change).
+
+### Mutations (scratch copy of f37dd535, target directory `mut-target`, the new file run once for each)
+
+| Id | Registered to be caught by | Caught by |
+|---|---|---|
+| Z1, `E = 9KG/(3K + 2G)` | every row WH to BW; not D | the 8 acceptance tests fail (152 rows missed); D, N and C pass, as registered |
+| Z2, `field_rows` on the getters | WH B, WS W, CA B, CS W, C-WH-B; not the shell rows, FR, AS, SE, BW | those rows, and also D (both of its models are hyperelastic and the beam pre-stress is not finite) and N-WH-B (the hyperelastic part is refused before the Coriolis matrix, with another text); 7 tests fail; the shell rows, FR, AS, SE and BW pass |
+| Z3 (committed), `beam_warping::local_stiffness` on the getters | BW and C-BW only | BW (all five set-ups) and C-BW-Bw; 2 tests fail, the other 9 pass |
+| Z4, `shell::moduli` on the getters | every shell row, C-CA, C-FR; not Beam B, W or Bw alone | those rows (22 rows missed), and also N-WH-P4 (refused for the non-finite pre-stress before the Coriolis matrix); 10 tests fail; no row of Beam B, W or Bw alone is missed |
+
+Four of four caught. The committed patch `crates/rcfd-fem/tests/sa_hyper_structures_open_paths_adr0847.mutation.patch`
+is Z3 with `--target-dir target/mutation`; it and the 99 committed patches of the repository apply to this tree
+(`git apply --check`).
+
+### Deviations
+
+1. Amendment 1: row N has three comparisons; "(4 rows)" of the table was a slip, corrected before the code.
+2. Z2 and Z4 were also caught by rows not named for them (D, N). Every registered row was caught, and no row registered
+   as one that must not catch a mutation caught it.
+3. D's speed is taken from the hyperelastic part (its row has no twin).
+
+### Not run, not done
+
+- What "What is not covered" lists.
+- The whole workspace suite and the other integration tests of `rcfd-fem` (the lead's gate); `npm test` (no Studio file
+  touched).
+
+### Size
+
+Size (agent): done; 0; 0; 0; about 380000
+
+### Decision
+
+By the registered rule: **done**. Every row WH to B3 is met in its one registered run: the whirl, Campbell, full-rotor,
+cms-assembly and superelement, and beam-warping paths give the results of the isotropic twin with difference exactly 0
+(limit `1e-10`) for each element they take (Beam2, Shell4, Shell3), the refusals for every material are the same for
+both materials, the copy of the setting in `rotating.rs` is gone with the defaults bit-identical (D, B1 to B3), and four
+of four mutations are caught. This registration needed no library fix beyond its registered cleanup.
+
+## Open questions for the maintainer
+
+None. The paths of "What is not covered" (the sparse whirl solvers, the split modes, the harmonic and transient paths of
+beam warping and of the superelement) read the same element matrices; whether they need their own check is the lead's
+call when the item is closed.
+
+## For the lead: roadmap entries
+
+Status proposed for F-666: done.
+
+> ADR 0847, 2026-11-28, done: by default a neo-Hookean material on Beam2, Shell4 and Shell3 gives the isotropic twin with difference exactly 0 (limit 1e-10, 163 rows) on the whirl (part and sector, whirl modes and state), the Campbell tables (part and sector, with and without Coriolis), the full rotor (full modes, expanded sector modes), the cms assembly and superelement, and beam warping (static, modes, buckling, with shells beside); the twin with G (1 + 1e-6) is seen at 5.0e-7 to 1.0e-6; the copy of the setting in rotating.rs is removed with the baseline hashes and five rotating bit records unchanged; four of four mutations caught.
+
+No gap and no follow-up item are proposed. The same entries are in `docs/roadmap/proposals/0847-F-666.json`.
+
+## Addendum 2: the checks of rule 7 (2026-11-28)
+
+`cargo clippy -p rcfd-fem --all-targets -- -D warnings`, first run after the registered run: one error in the new test
+file, `clippy::single_match` in `n_refusals_for_every_material` (a `match` on `part_speed` with an empty `None` arm).
+It was rewritten as the equivalent `if let` (the same call on `Some`, nothing on `None`); no check, limit, set-up or
+measure changed. The registered run was not made again; the test file as committed differs from the one of the
+registered run (f37dd535) by that rewrite only. Second clippy run: clean.
+
+Format: `cargo fmt -p rcfd-fem -- --check` cannot run on this machine (os error 206, "The filename or extension is too
+long"); `rustfmt --edition 2021 --check` on `crates/rcfd-fem/src/rotating.rs` (with its submodules) and on the new test
+file: clean.
+
+`cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check
+docs/roadmap/proposals/0847-F-666.json` (it gave "F-666: partial -> done; gap removed; note + 640 characters", exit 0)
+and `python scripts/process_report.py --check`: their results are given in the report to the lead; they are run after
+this addendum is written, since they read it.
