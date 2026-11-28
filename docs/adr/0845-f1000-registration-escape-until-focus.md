@@ -311,3 +311,13 @@ registered run: KK2 10 of 10 alone and 5 of 5 in whole `npm test` under L, KK3 a
 > Note: ADR 0845, 2026-11-28, partial: a traced control of RC's tree under load showed every miss of KK4 (3 of 5) and KK3 (4 of 5) to be an Escape after the stepped popover took its open and before its dialog had the focus; the remedy RD (an Escape closes a Show provenance popover until its dialog has the focus, and a key pressed while an open is in flight is about that open) held in every run: KK2 10 of 10 alone and 5 of 5 in whole npm test under load, KK3 and KK4 5 of 5, KK5 4 of 4; ADR 0843's MA1 was caught by KK3 in 2 of 3.
 
 > Gap: The remedy holds: KK2 passed 10 of 10 alone and 5 of 5 in whole npm test under load, KK3 and KK4 5 of 5 each (ADR 0845). Missing: ADR 0843's committed mutation MA1 (a key's record dropped by time alone) was caught by KK3 in 2 of 3 runs, since KK3 catches it only when the second key comes before the first request; a deterministic check of RA, with MA1 committed beside it, is still to be registered.
+
+## Answers of the maintainer (2026-11-28), written by the lead
+
+1. MA1's committed patch: option (b), a deterministic check of RA (the key's record lives ten frames), as KK5 is for RD, is
+   registered under F-1000 by rule 13, and MA1 is committed beside it; taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Until then MA1's patch is not on main: the push's
+   first attempt stopped because KK3 passed with it applied, so the lead took it out of the merge, and it stays on branch
+   f1000-escape-until-focus.
+
+Merged at 72842580 and pushed at df7afa01 (without MA1's patch). In the push's first whole `npm test` KK3
+(`provenance-stall-f1000.spec.ts:66`) and `a11y.spec.ts:427` (reduced motion) failed; the second run passed.
