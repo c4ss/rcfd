@@ -1687,19 +1687,8 @@ impl Workspace {
                 (shown["view"].clone(), id, Some(shown["actor"].clone()))
             }
         };
-        let mut errors = self.view_errors(&view);
-        // ADR 0826 D5: the exported page does not draw a process panel (Q1)
-        if errors.is_empty() {
-            for (i, p) in view["panels"].as_array().into_iter().flatten().enumerate() {
-                if p["kind"] == "process" {
-                    e(
-                        &mut errors,
-                        format!("panels[{i}].kind"),
-                        "'process' is shown in the open Studio only: the exported page does not draw it (ADR 0826 Q1)",
-                    );
-                }
-            }
-        }
+        // ADR 0848 D1 (F-996): a process panel is drawn (D2), no longer refused
+        let errors = self.view_errors(&view);
         if !errors.is_empty() {
             return Err(refusal(&errors));
         }
@@ -2214,8 +2203,229 @@ impl Workspace {
                     }
                 }
             }
+            "process" => self.process_html(&s("case")),
             other => return Err(err(INTERNAL, format!("'{other}' is not a kind the page draws"))),
         })
+    }
+
+    /// ADR 0848 D2 (F-996): the process panel of case `kase`: the steps `process_steps` gives (what `read_view` gives
+    /// the Studio), each with the Studio's hooks (`ProcessPanel` of apps/studio-web/src/renderer/canvas/Canvas.tsx); at
+    /// rest the phase and a one-word label, the Studio's texts in the step's collapsed audit layer (G22 Layer 1).
+    fn process_html(&self, kase: &str) -> PanelOutput {
+        let got = self.process_steps(kase);
+        let steps = got["steps"].as_array().cloned().unwrap_or_default();
+        let total = got["steps_total"].as_u64().unwrap_or(steps.len() as u64);
+        let mut out = format!(
+            "<ol class=\"cv-process\" data-steps=\"{}\" data-steps-total=\"{total}\">",
+            steps.len()
+        );
+        let mut sources = vec![kase.to_string()];
+        let mut runs: Vec<(String, bool, bool)> = Vec::new();
+        for st in &steps {
+            let text = |k: &str| st[k].as_str().unwrap_or_default().to_string();
+            let (step, phase, source) = (text("step"), text("phase"), text("source"));
+            let mut attrs = format!(
+                " data-step=\"{}\" data-step-kind=\"{}\" data-phase=\"{}\" data-source=\"{}\"",
+                js_json(&st["i"]),
+                esc(&step),
+                esc(&phase),
+                esc(&source)
+            );
+            if let Some(seq) = st.get("seq").filter(|v| !v.is_null()) {
+                attrs.push_str(&format!(" data-seq=\"{}\"", esc(&attr_text(seq))));
+            }
+            if let Some(run) = st.get("run").filter(|v| !v.is_null()) {
+                attrs.push_str(&format!(" data-run=\"{}\"", esc(&attr_text(run))));
+            }
+            if let Some(t) = st.get("t").filter(|v| !v.is_null()) {
+                attrs.push_str(&format!(" data-t=\"{}\"", esc(&attr_text(t))));
+            }
+            let label = match step.as_str() {
+                "state" => Some(text("to")),
+                "warning" => Some("warning".to_string()),
+                "stop" => Some("stopped".to_string()),
+                "residuals" => Some("residuals".to_string()),
+                _ => None,
+            };
+            out.push_str(&format!(
+                "<li class=\"cv-step\"{attrs}><span class=\"cv-step-phase\">{}</span>",
+                esc(&phase)
+            ));
+            if let Some(l) = label {
+                out.push_str(&format!(" <span class=\"xv-step-label\">{}</span>", esc(&l)));
+            }
+            out.push_str("<details class=\"xv-audit xv-step-audit\"><summary aria-label=\"Step details\">ⓘ</summary>");
+            out.push_str(&format!(
+                "<p class=\"cv-step-text\">{} {}</p>",
+                esc(&phase),
+                esc(&text("text"))
+            ));
+            let client = st["actor"]["client"].as_str();
+            if source == "journal" {
+                let pid = st["actor"]["instance"]["pid"].as_f64().map(num);
+                let (why_text, given, cut) = why(&st["reason"]);
+                let mut p = String::from("<p class=\"cv-change\"");
+                if let Some(c) = client {
+                    p.push_str(&format!(" data-actor=\"{}\"", esc(c)));
+                }
+                if let Some(x) = &pid {
+                    p.push_str(&format!(" data-pid=\"{x}\""));
+                }
+                p.push_str(&format!(" data-why=\"{}\"", if given { "given" } else { "none" }));
+                if cut {
+                    p.push_str(" data-reason-cut=\"true\"");
+                }
+                p.push('>');
+                if let Some(c) = client {
+                    let pid_text = pid.as_ref().map(|x| format!(" (pid {x})")).unwrap_or_default();
+                    p.push_str(&esc(&format!("by {c}{pid_text}; ")));
+                }
+                p.push_str(&format!(
+                    "<span class=\"cv-change-reason\">why: {}</span></p>",
+                    esc(&why_text)
+                ));
+                out.push_str(&p);
+            } else {
+                let reason = st["reason"].as_str().filter(|r| !r.is_empty());
+                if (client.is_some() || reason.is_some()) && step != "state" {
+                    out.push_str("<p class=\"cv-change\">");
+                    if let Some(c) = client {
+                        out.push_str(&esc(&format!("by {c}")));
+                    }
+                    if let Some(r) = reason {
+                        out.push_str(&format!("<span class=\"cv-change-reason\"> : {}</span>", esc(r)));
+                    }
+                    out.push_str("</p>");
+                }
+            }
+            for f in step_facts(st) {
+                out.push_str(&format!("<p class=\"cv-step-fact\">{}</p>", esc(&f)));
+            }
+            out.push_str("</details></li>");
+            if source == "run" {
+                let r = text("run");
+                let at = match runs.iter().position(|x| x.0 == r) {
+                    Some(k) => k,
+                    None => {
+                        runs.push((r, false, false));
+                        runs.len() - 1
+                    }
+                };
+                runs[at].1 |= step == "residuals";
+                runs[at].2 |= step == "results";
+            }
+        }
+        out.push_str("</ol>\n");
+        if steps.iter().any(|s| s["source"] == "journal") {
+            sources.push(rcfd_project::atomic::EDIT_LOG.to_string());
+        }
+        for (r, residuals, results) in &runs {
+            if self.project.root().join(format!("runs/{r}/events.jsonl")).is_file() {
+                sources.push(format!("runs/{r}/events.jsonl"));
+            }
+            if *residuals {
+                sources.push(format!("runs/{r}/residuals.jsonl"));
+            }
+            if *results {
+                sources.push(format!("runs/{r}/fields/store.rts"));
+            }
+        }
+        PanelOutput {
+            glance: out,
+            audit_facts: Some(format!(
+                "The process of {}: {} of {total} steps.",
+                esc(kase),
+                steps.len()
+            )),
+            sources,
+        }
+    }
+}
+
+/// A value as React writes it into an attribute: a string as it is, anything else as JavaScript's `String`.
+fn attr_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        other => js_string(other),
+    }
+}
+
+/// JavaScript's `String(v)` of a JSON value: a number by [`num`], `null`, `true`, `false`, a string as it is.
+fn js_string(v: &Value) -> String {
+    match v {
+        Value::Number(x) => x
+            .as_u64()
+            .map(|u| u.to_string())
+            .or_else(|| x.as_i64().map(|i| i.to_string()))
+            .unwrap_or_else(|| num(x.as_f64().unwrap_or(f64::NAN))),
+        Value::String(s) => s.clone(),
+        Value::Null => "null".into(),
+        other => other.to_string(),
+    }
+}
+
+/// ADR 0848 D2: `stepFacts` of Canvas.tsx: what a step holds beyond its text, as the Studio writes it.
+fn step_facts(s: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    for c in s["changes"].as_array().into_iter().flatten() {
+        let or_null = |k: &str| c.get(k).cloned().unwrap_or(Value::Null);
+        out.push(format!(
+            "{}: {} to {}",
+            attr_text(&c["path"]),
+            js_json(&or_null("old")),
+            js_json(&or_null("new"))
+        ));
+    }
+    if s["step"] == "state" {
+        if let Some(r) = s["reason"].as_str().filter(|r| !r.is_empty()) {
+            out.push(r.to_string());
+        }
+    }
+    if let Some(last) = s["last"].as_object() {
+        for (k, v) in last {
+            out.push(format!("{k} {} at step {}", js_string(&v[1]), js_string(&v[0])));
+        }
+    }
+    if let Some(fields) = s["fields"].as_array() {
+        let names: Vec<String> = fields.iter().map(attr_text).collect();
+        out.push(format!(
+            "fields {} at the last of {} snapshots",
+            names.join(", "),
+            s.get("snapshots").map(js_string).unwrap_or_else(|| "0".into())
+        ));
+    }
+    out
+}
+
+/// ADR 0848 D2b: `whyOf` of activity.ts (ADR 0837 D2): (the words after `why: `, given, cut).
+pub fn why(reason: &Value) -> (String, bool, bool) {
+    let js_space = |c: char| {
+        matches!(
+            c,
+            '\t' | '\u{b}'
+                | '\u{c}'
+                | '\u{feff}'
+                | '\n'
+                | '\r'
+                | '\u{2028}'
+                | '\u{2029}'
+                | ' '
+                | '\u{a0}'
+                | '\u{1680}'
+                | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+        )
+    };
+    match reason.as_str() {
+        Some(r) if !r.trim_matches(js_space).is_empty() => {
+            // the Studio's MAX_REASON (activity.ts), ADR 0188 J4's
+            let max = crate::journal::MAX_REASON;
+            if r.chars().count() <= max {
+                (r.to_string(), true, false)
+            } else {
+                (format!("{}…", r.chars().take(max).collect::<String>()), true, true)
+            }
+        }
+        _ => ("not given".into(), false, false),
     }
 }
 
@@ -3748,5 +3958,100 @@ store_fields = ["alpha", "ux", "uy", "p"]
         assert!(opens_valid, "P1: every opens is a valid view");
         assert_eq!(got["steps_total"], json!(steps.len()));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // ---- ADR 0848 (F-996): the process panel in an exported page ----
+
+    /// ADR 0848 U1: `why` of 7 reasons, by ADR 0837 D2 (`whyOf`, `MAX_REASON` 500 code points).
+    #[test]
+    fn u1_f996_why_is_the_studios_whyof() {
+        let unit = "abcdefghé"; // 9 code points, 10 bytes
+        let of = |n: usize| unit.chars().cycle().take(n).collect::<String>();
+        let r500 = of(500);
+        let cases: Vec<(&str, Value, (String, bool, bool))> = vec![
+            ("none", Value::Null, ("not given".into(), false, false)),
+            ("not a string", json!(42), ("not given".into(), false, false)),
+            ("blank", json!("   "), ("not given".into(), false, false)),
+            ("x", json!("x"), ("x".into(), true, false)),
+            ("500", json!(r500), (r500.clone(), true, false)),
+            ("501", json!(of(501)), (format!("{r500}…"), true, true)),
+            ("600", json!(of(600)), (format!("{r500}…"), true, true)),
+        ];
+        let mut held = 0;
+        for (what, v, want) in &cases {
+            let got = why(v);
+            let ok = got == *want;
+            eprintln!(
+                "U1 {what}: {} code points, given {}, cut {}{}",
+                got.0.chars().count(),
+                got.1,
+                got.2,
+                if ok { "" } else { " MISS" }
+            );
+            held += usize::from(ok);
+        }
+        eprintln!("U1: {held} of {} held", cases.len());
+        assert_eq!(held, 7);
+    }
+
+    /// ADR 0848 U2: the page of a process panel of a case of the quick-start copy after one edit with a reason.
+    #[test]
+    fn u2_f996_the_page_draws_the_process_panel() {
+        let (dir, ws) = quick_start();
+        let hash = match ws.call("read_project_file", &json!({"path": RE100})) {
+            Some(Ok(crate::Answer::Value(v))) => v["hash"].clone(),
+            _ => panic!("read_project_file"),
+        };
+        match ws.call(
+            "edit_case",
+            &json!({"path": RE100, "base_hash": hash, "set": {"physics.nu": 0.02}, "reason": "U2 set-up"}),
+        ) {
+            Some(Ok(_)) => {}
+            other => panic!("edit_case: {:?}", other.map(|r| r.map(|_| ()))),
+        }
+        let want = ws.process_steps(RE100);
+        let r = ws
+            .export_view(&json!({"view": {"version": 1, "panels": [{"kind": "process", "case": RE100}]}}))
+            .unwrap();
+        let page = std::fs::read_to_string(dir.join(r["path"].as_str().unwrap())).unwrap();
+        let n = want["steps"].as_array().unwrap().len();
+        let lists = page.matches("<ol class=\"cv-process\"").count();
+        let head = format!(
+            "<ol class=\"cv-process\" data-steps=\"{n}\" data-steps-total=\"{}\">",
+            want["steps_total"]
+        );
+        let items = page.matches("<li class=\"cv-step\"").count();
+        let journal: Vec<String> = want["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["source"] == "journal")
+            .map(|s| s["seq"].to_string())
+            .collect();
+        let mut seqs = Vec::new();
+        let mut rest = page.as_str();
+        while let Some(at) = rest.find("data-source=\"journal\" data-seq=\"") {
+            let after = &rest[at + "data-source=\"journal\" data-seq=\"".len()..];
+            let end = after.find('"').unwrap();
+            seqs.push(after[..end].to_string());
+            rest = &after[end..];
+        }
+        let refs = page_references(&page);
+        let quiet = page_quiet_violations(&page);
+        eprintln!(
+            "U2: {} bytes; lists {lists}; head {}; items {items} of {n}; journal seq {seqs:?} against {journal:?}; references {refs:?}; quiet {quiet:?}",
+            page.len(),
+            page.contains(&head)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(r["exported"], json!(true));
+        assert_eq!(lists, 1);
+        assert!(page.contains(&head), "U2: the list's counts");
+        assert!(n > 0);
+        assert_eq!(items, n);
+        assert!(!journal.is_empty());
+        assert_eq!(seqs, journal, "U2: the journal steps in order");
+        assert!(refs.is_empty(), "{refs:?}");
+        assert!(quiet.is_empty(), "{quiet:?}");
     }
 }
