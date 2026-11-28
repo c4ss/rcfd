@@ -205,3 +205,35 @@ control's outcome and KK5 added.
   neither stepped from that open nor spent); it is not seen in ADR 0843's traces.
 - The palette's deferral (`afterFocusReturns`) and React Aria's focus on mount are not changed.
 - Load L is one form of load (CPU threads in one process); a load of disk or memory is not registered.
+
+## Addendum 1: amendment 1, U's outcome and the corrected negative control of KK5 (2026-11-28)
+
+REGISTERED 2026-11-28, written after U, after RD and KK5 (519b08b7, MD1 at 411d2bdf), after the runs U3 and R6, and
+before the corrected runs it registers; committed alone. Written by Claude Opus 5.5 (`claude-opus-5-5`).
+
+**U's outcome** (copy `u` of 064ef99c with the trace; scripts `u.sh`, `trace_u.py`, `classify_u.py`, log `u.out` and the
+logs it names, in the scratch folder; CPU 100 per cent at the start and the end of every run). U1 (KK4 under L): 2
+passed, 3 failed (runs 1, 4, 5). U2 (KK3 under L): 1 passed, 4 failed (runs 1, 3, 4, 5). All 7 failures **UE**: at the
+Escape no token, `opened` set to the stepped number, the focus outside the popover; `setOpened` had returned true 1500 ms
+before it in KK4 (the hold began after it) and 5 to 38 ms before it in KK3; the stepped popover was added after the
+Escape, or was already there unfocused (KK3 runs 1, 4, 5: `.pv-pop` count 1 at the Escape), and took the focus 4 to 16 ms
+after it. In KK3's failures the first late key's request stepped to "residual of u" before the second key, which then
+stepped to "residual of p" (0843's diagnosis of RA's 3 of 5): the Escape fell in p's window W. No UF, UJ, UH, UA or UX.
+Outcome **U-E**; RD1 and RD2 were written as registered (RD2 as the remedy of a mechanism not seen).
+
+**The defect.** KK5 is declared `mode: 'serial'`, so a failure of one of its tests stops the file: in U3 (KK5 on copy
+`u`) KK5a failed as expected ("the registry closed the popover that had no focus yet") and KK5b, KK5c and KK5d did not
+run. U3 therefore cannot show what it was registered to show, and a whole-file run of KK5 on a mutation shows only its
+first failing test. R6 (on RD's tree, 4 of 4 passed) is not affected. The test is not changed; the procedure is
+corrected. U3 stays recorded as made.
+
+**Corrected runs**, each of KK5's four tests alone (`npx playwright test tests/unit/provenance-focus-f1000.spec.ts
+--project=unit -g "KK5a"`, and so for KK5b, KK5c, KK5d), one run each:
+
+- **U3'**, on copy `u`: expected KK5a and KK5b fail, KK5c and KK5d pass (U3's expectation).
+- **KK5 on each mutation**, on copy `m` with the mutation applied alone (MD1, MD2, MD3, MC1'): all four tests. Expected
+  as registered: MD1 fails KK5a and KK5c; MD2 fails KK5a; MD3 fails KK5b; MC1' fails KK5c. A test that fails beyond
+  those is recorded. The whole-file runs of KK5 on the mutations, already in the rows script, are made and recorded as
+  they come and do not decide.
+
+The decision rule is unchanged, with U3' in place of U3 and the per-test runs as KK5's reads of the mutations.
