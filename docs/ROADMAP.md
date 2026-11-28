@@ -641,7 +641,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-106 items: 70 done, 20 partly done, 16 not started.
+106 items: 70 done, 21 partly done, 15 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1061,9 +1061,11 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-995** Studio and Canvas GUI compliance with G22 four-layer quiet architecture (Layers 1 to 4)
   - depends on: F-833, F-976, F-980
   - acceptance: Every limit not stated here is registered in the ADR before the run. Every live Studio surface, Canvas panel kind and exported HTML view separates the visible glance layer from the audit/test layer (Layer 1), routes figure and panel chrome through typed visual-slot components and one shared 3 to 4 significant-digit number formatter with no free-form prose caption parameter (Layer 3), passes one universal DOM and HTML quiet-invariant test covering every rendered view without per-surface registration or a data-words=data escape hatch for machine strings (Layer 2: zero visible <p> paragraphs outside <details>/exceptions/disclaimers, zero raw hashes, run paths, JSON, PIDs, ISO timestamps or 6+-decimal floats, zero sentence punctuation in visible labels, and a registered data-ink text-area ceiling on data panels, with negative controls), and passes an image-only visual-critic review on rendered 1440x900 PNGs of every Canvas layout and Studio view (Layer 4); once green across all surfaces, retire the superseded per-surface word-budget allow-list in apps/studio-web/tests/e2e/word-budget.spec.ts.
-- [ ] **F-996** Claude's canvas: the process view in an exported page
+- [~] **F-996** Claude's canvas: the process view in an exported page
   - depends on: F-978, F-980
   - acceptance: Every limit not stated here is registered in the ADR before the run. export_view draws a process panel as the list of the case's steps with the values the open Studio shows for them (the registered comparison of ADR 0823), instead of refusing it; every other default unchanged.
+  - gap: Missing by the registered rule: a passing registered npm test with this work; the one corrected run (ADR 0848 addendum 2) failed two store lengthUnit specs (F-837's) and trash.spec on an EPERM under load. The push's whole npm test of f10a83bc passed.
+  - note: ADR 0848, 2026-11-28, partial: export_view draws a process panel (the steps with the Studio's hooks, the phase at rest, the texts in a collapsed audit layer); every value held against the open Studio on V0 to V3, X1 to X5 unchanged, B2 of canvas_process_f978 now expects the page, M1 to M6 and M3' caught; the corrected npm test had 3 failures outside this work (two store lengthUnit specs, one EPERM in trash.spec). Lead (2026-11-28): merged at f10a83bc and pushed at 9c3cfbec; the push's whole npm test passed in its first run, with none of the three failures of addendum 2. Partial stays by the registered rule (its registered npm test failed).
 - [~] **F-997** A runner started without the caller's handles, and its exit when its project folder is gone
   - depends on: none
   - acceptance: Every limit not stated here is registered in the ADR before the run. A runner started detached (rcfd-runner ensure, the run tools' start) inherits no handle of its caller but its own standard streams: a parent whose standard output is a pipe starts a runner and exits, and the pipe reaches its end within a registered time while the runner lives, with the negative control on the code before the change; a runner whose project folder is removed, with no run queued, running or paused, exits by itself within a registered time as rcfd-runner shutdown does, and one whose folder is present keeps serving; every existing runner start test passes.

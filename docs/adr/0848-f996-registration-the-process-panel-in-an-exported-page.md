@@ -461,3 +461,11 @@ L4', run once after addendum 2: `cargo fmt --check` of rcfd-mcp and rcfd-workspa
 `process_report.py --check` named two failures: `docs/adr/index.md` not current (generated, left to the lead) and the
 brief's reading list above the limit (corrected on main in a6642c9b, as the lead said). L4' met. The decision stays
 **partial** (L2').
+
+## Answers of the maintainer (2026-11-28), written by the lead
+
+1. The `lengthUnit` failures of data-routes P12 and `data.spec.ts`: option (a), they are diagnosed under F-837, not F-996; taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+   They did not recur in the push's whole `npm test` of f10a83bc, which passed in its first run, so no follow-up is entered
+   now; one is entered under F-837 if they recur.
+
+Merged at f10a83bc and pushed at 9c3cfbec.
