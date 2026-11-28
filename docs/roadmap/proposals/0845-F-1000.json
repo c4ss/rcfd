@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0845",
+  "item": "F-1000",
+  "base": "064ef99c7011712ec492c7ec9b3dd29a66aee068",
+  "status": "partial",
+  "note": "ADR 0845, 2026-11-28, partial: a traced control of RC's tree under load showed every miss of KK4 (3 of 5) and KK3 (4 of 5) to be an Escape after the stepped popover took its open and before its dialog had the focus; the remedy RD (an Escape closes a Show provenance popover until its dialog has the focus, and a key pressed while an open is in flight is about that open) held in every run: KK2 10 of 10 alone and 5 of 5 in whole npm test under load, KK3 and KK4 5 of 5, KK5 4 of 4; ADR 0843's MA1 was caught by KK3 in 2 of 3.",
+  "gap": "The remedy holds: KK2 passed 10 of 10 alone and 5 of 5 in whole npm test under load, KK3 and KK4 5 of 5 each (ADR 0845). Missing: ADR 0843's committed mutation MA1 (a key's record dropped by time alone) was caught by KK3 in 2 of 3 runs, since KK3 catches it only when the second key comes before the first request; a deterministic check of RA, with MA1 committed beside it, is still to be registered.",
+  "follow_ups": []
+}

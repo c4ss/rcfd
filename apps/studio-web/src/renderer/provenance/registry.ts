@@ -42,9 +42,45 @@ let group: readonly TriggerEntry[] = [];
  * popover a key was pressed on has closed before its request runs (Escape), the key was about it, and is spent
  * (amendment 4, V2).
  */
-let pressedOn: { readonly at: { entry: TriggerEntry; close: () => void } | null; readonly t: number }[] = [];
+let pressedOn: { readonly at: { entry: TriggerEntry; close: () => void } | null; readonly t: number; frames?: number; via?: Opening }[] = [];
 /** A record older than this has lost its request (the deferral is two frames and a task). */
 const PRESS_LIFE_MS = 2000;
+/**
+ * F-1000, ADR 0843 (RA): and that has seen this many frames since its press; a loaded machine can hold the frames of a
+ * request's deferral for longer than PRESS_LIFE_MS, so time alone would drop a record whose request is still to run.
+ */
+const PRESS_LIFE_FRAMES = 10;
+/** Counts the frames a record sees, up to PRESS_LIFE_FRAMES, then lets it go. */
+function countFrames(r: { frames?: number }, last?: () => void): void {
+  r.frames ??= 0;
+  requestAnimationFrame(() => {
+    const n = (r.frames ?? 0) + 1;
+    r.frames = n;
+    if (n < PRESS_LIFE_FRAMES) countFrames(r, last);
+    else last?.();
+  });
+}
+/**
+ * F-1000, ADR 0843 amendment 1 (RC): an open that showNow asked for and that has not reached setOpened yet. A step closes
+ * the open popover at once and mounts the next a render later; an Escape pressed in between met no popover, and cancels
+ * the open instead. It lives PRESS_LIFE_FRAMES frames if no popover takes it.
+ * ADR 0845 (RD1): the popover that takes it (`claimed`) holds it until its dialog has the focus, since until then an
+ * Escape reaches the number, not the popover; the registry then closes that popover.
+ */
+interface Opening {
+  cancelled: boolean;
+  frames: number;
+  claimed: { entry: TriggerEntry; close: () => void } | null;
+}
+let opening: Opening | null = null;
+function askOpen(open: () => void): void {
+  const o: Opening = { cancelled: false, frames: 0, claimed: null };
+  opening = o;
+  countFrames(o, () => {
+    if (opening === o && o.claimed === null) opening = null;
+  });
+  open();
+}
 
 export function addTrigger(t: TriggerEntry): () => void {
   listen();
@@ -90,6 +126,33 @@ function listen(): void {
   }, true);
   document.addEventListener('focusin', (e) => {
     if (e.target instanceof HTMLElement && !e.target.closest(`${PALETTE}, ${POPOVER}`)) lastFocus = e.target;
+  }, true);
+  // F-1000, ADR 0843: after the key's record above, the frames it sees (RA); an Escape cancels an open not yet mounted (RC)
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.isComposing) return;
+    if (globalCommandFor(e) === 'provenance.show') {
+      const r = pressedOn[pressedOn.length - 1];
+      if (r !== undefined && r.frames === undefined) {
+        countFrames(r);
+        // ADR 0845 (RD2): a key pressed while an open is in flight is about that open
+        if (opening) r.via = opening;
+      }
+    } else if (e.key === 'Escape' && opening) {
+      // ADR 0845 (RD1): with the focus in the popover the key is React Aria's
+      if (document.activeElement?.closest(POPOVER)) return;
+      const o = opening;
+      if (o.claimed === null) o.cancelled = true;
+      else if (o.claimed === opened) {
+        opening = null;
+        o.claimed.close();
+      } else return;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+  // ADR 0845 (RD1): the dialog has the focus; an Escape is its own from now on
+  document.addEventListener('focusin', (e) => {
+    if (opening?.claimed && e.target instanceof Element && e.target.closest(POPOVER)) opening = null;
   }, true);
 }
 
@@ -137,17 +200,34 @@ function targets(): readonly TriggerEntry[] {
 /** The trigger "Show provenance" opens now, or null. */
 export const target = (): TriggerEntry | null => targets()[0] ?? null;
 
-/** ADR 0795: a popover opened; Ctrl+I steps on from it through the numbers of the element that has the focus now. */
-export function setOpened(entry: TriggerEntry, close: () => void): void {
+/**
+ * ADR 0795: a popover opened; Ctrl+I steps on from it through the numbers of the element that has the focus now. False
+ * (F-1000, RC) when an Escape cancelled this open before it mounted: the trigger shows nothing. ADR 0845 (RD1): the open
+ * asked for keeps its token, claimed by this popover, until the dialog has the focus.
+ */
+export function setOpened(entry: TriggerEntry, close: () => void): boolean {
+  const o = opening;
+  if (o?.cancelled) {
+    opening = null;
+    return false;
+  }
   opened = { entry, close };
-  if (group.includes(entry)) return;
+  if (o) {
+    if (o.claimed === null) o.claimed = opened;
+    else opening = null;
+  }
+  if (group.includes(entry)) return true;
   const a = document.activeElement;
   const of = a instanceof HTMLElement && a !== document.body ? numbersOf(live(), a) : [];
   group = of.includes(entry) ? of : [entry];
+  return true;
 }
 
 export function clearOpened(entry: TriggerEntry): void {
-  if (opened?.entry === entry) opened = null;
+  if (opened?.entry === entry) {
+    if (opening?.claimed === opened) opening = null;
+    opened = null;
+  }
 }
 
 const FOCUSABLE = 'button, input, [tabindex="0"]';
@@ -191,7 +271,7 @@ export function showUnavailable(): string | null {
 export function showNow(): boolean {
   // F-988, ADR 0813: a key pressed while a popover was open, that popover closed since: nothing opens
   const now = performance.now();
-  pressedOn = pressedOn.filter((r) => now - r.t <= PRESS_LIFE_MS);
+  pressedOn = pressedOn.filter((r) => now - r.t <= PRESS_LIFE_MS || (r.frames ?? 0) < PRESS_LIFE_FRAMES);
   const pressed = pressedOn.shift();
   if (pressed !== undefined && pressed.at !== null && pressed.at !== opened) return true;
   if (opened) {
@@ -202,21 +282,23 @@ export function showNow(): boolean {
     const next = rest[(rest.indexOf(at) + 1) % rest.length];
     if (next && next !== at) {
       opened.close();
-      next.open();
+      askOpen(next.open);
     }
     return true;
   }
+  // ADR 0845 (RD2): a key pressed while an open was in flight, cancelled since or its popover closed since: nothing opens
+  if (pressed?.via && (pressed.via.cancelled || pressed.via.claimed !== null)) return true;
   const of = targets();
   const t = of[0];
   if (t) {
     group = of;
-    t.open();
+    askOpen(t.open);
     return true;
   }
   const run = selectedRun();
   const open = run === null ? undefined : runOpeners.get(run);
   if (open) {
-    open();
+    askOpen(open);
     return true;
   }
   return false;
