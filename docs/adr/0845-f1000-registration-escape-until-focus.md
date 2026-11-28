@@ -237,3 +237,77 @@ corrected. U3 stays recorded as made.
   they come and do not decide.
 
 The decision rule is unchanged, with U3' in place of U3 and the per-test runs as KK5's reads of the mutations.
+
+## Addendum 2: results (2026-11-28)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits after the registration (1c2334bb): 519b08b7 (RD1, RD2, KK5),
+411d2bdf (MD1 committed in place of MC1), 2de40f18 (amendment 1). Every run with `RCFD_BIN`, `RCFD_MCP_BIN`,
+`RCFD_RUNNER_BIN` and `CARGO_TARGET_DIR` on this scratch folder's build of the tree's engine and `f447_bench`; the CPU at
+the start and the end of each run, free memory and the process counts in `u.out`, `rows.out` and `r2.out` of the scratch
+folder (scripts `u.sh`, `rows.sh`, `r2.sh`, `run.sh`, logs they name). Other agents' work ran throughout.
+
+**Correction to amendment 1**: in KK3's failures of U, `setOpened` had returned true 0.5 to 21 ms before the Escape (runs
+1, 3, 4, 5: 9.8, 0.5, 10.8, 21.4 ms), not "5 to 38 ms"; the classification does not change.
+
+**U**: U-E (amendment 1). **U3** (whole file, on copy `u`): KK5a failed, the rest did not run (the defect of amendment 1).
+**U3'** (test by test, on copy `u`): KK5a failed, KK5b failed, KK5c passed, KK5d passed: as expected.
+
+| Row | Check | Limit | Measured | CPU (per cent) | Met |
+|---|---|---|---|---|---|
+| R1 | KK2 alone after RD, under L, 10 runs | 10 of 10 | 10 of 10 | 100 at start and end of each | yes |
+| R2 | KK2 in whole `npm test` under L, 5 runs | 5 of 5 | 5 of 5 | 100 at start and end of each | yes |
+| R3 | the provenance specs in the same 5 runs | 0 failed in each | 0 failed in each of 5 | 100 | yes |
+| R4 | KK3 alone after RD, under L, 5 runs | 5 of 5 | 5 of 5 | 100 | yes |
+| R5 | KK4 alone after RD, under L, 5 runs | 5 of 5 | 5 of 5 | 100 | yes |
+| R6 | KK5 alone after RD, 1 run | 4 passed | 4 passed | 97 to 99 | yes |
+| R7 | the committed patches M3, MA1, MD1 apply to RD's tree | 3 of 3 | 3 of 3 | | yes |
+| R8 | `npm run typecheck` | exit 0 | exit 0 | | yes |
+| R9, R10, R11 | `docs_site`, `roadmap_proposals.py check`, `process_report.py --check` | as registered | run after this addendum is committed; in the report | | |
+
+Whole runs (R2), every failure (none in a provenance spec; all in specs this work does not touch): run 1 (1.3 h), 6 failed,
+907 passed: case-file-adr0737:121, close-guard:220, service:145, service:177, service:229, workspace-first-open:59; run 2
+(1.3 h), 5 failed, 907 passed: claude-code:159, close-guard:220, service:145, service:229, workspace-first-open:59; run 3
+(1.3 h), 6 failed, 906 passed: claude-code:159, close-guard:220, service:145, 177, 229, workspace-first-open:59; run 4
+(1.3 h), 5 failed, 907 passed: claude-code:159, close-guard:220, service:177, 229, workspace-first-open:59; run 5 (1.4 h),
+5 failed, 907 passed: claude-code:159, close-guard:220, service:177, 229, workspace-first-open:59. 7 skipped in each.
+
+| Mutation | What | KK4 or KK3 (3 runs, no L) | KK5, test by test | CPU (per cent) | Caught as registered |
+|---|---|---|---|---|---|
+| MD1 (committed) | the registry's Escape branch removed | KK4 3 of 3 | KK5a, KK5c fail (and KK5b) | 18 to 97 | yes |
+| MD2 | RD1's close of a claimed token removed | KK4 3 of 3 | KK5a fails | 20 to 87 | yes |
+| MD3 | RD2's spent test removed | (not a registered catcher) | KK5b fails | 37 to 70 | yes |
+| MC1' | `setOpened` ignores a cancelled token | (not run) | KK5c fails (and KK5b) | 14 to 54 | yes |
+| MA1 (ADR 0843's, committed) | the drop by time alone | KK3 **2 of 3** (run 1 passed) | (not a catcher) | 57 to 100 | **no** |
+
+Diagnosis of MA1's run 1, from U's traces only (no traced run of the mutation was made): in every U2 run KK3's first late
+request ran after the stall and 24 to 56 ms before the second key, with no other record queued; under MA1 that record is
+dropped by age, the request takes none and steps from `opened`, the same outcome as with RA. MA1 then changes nothing in
+that order, and KK3 catches it only when the second key is recorded before that request runs. KK3 is a timing-dependent
+catcher of RA; ADR 0843 recorded MA1 caught 3 of 3 in another load.
+
+Deviations: amendment 1 (KK5's serial mode; U3 test by test as U3'); its wrong number above; the whole-file runs of KK5 on
+the mutations were made as scripted and do not decide (MD3 and MC1' failed KK5b, MD1 and MD2 KK5a, the rest not run). No
+registered run was made again. Not run: a traced run of MA1. No crate was touched: no `cargo fmt`, `clippy` or `--lib`.
+
+Actual size: partial; 0; 5 (U, the mutations, R1 with R4 and R5, R2's five whole runs, U3 and U3'); 0; about 110 000
+bytes read.
+
+Decision by the registered rule (amendment 1): **partial**. U gave U-E, R1 to R8 hold, U3' is as expected and MD1, MD2,
+MD3 and MC1' were caught as registered, but MA1 was caught by KK3 in 2 of 3, not 3 of 3. The remedy held in every
+registered run: KK2 10 of 10 alone and 5 of 5 in whole `npm test` under L, KK3 and KK4 5 of 5 each under L.
+
+### Open questions for the maintainer
+
+1. MA1, ADR 0843's committed patch of KK3, is not caught by KK3 every time, so the push script's expect-fail of it can
+   pass. Options: (a) keep it, and accept that a push may report it as not caught; (b) register a deterministic check of
+   RA in node, as KK5 is of RD, under F-1000 by rule 13, and commit MA1 beside it in place of KK3's; (c) drop MA1 as a
+   committed patch and keep MD1 as this item's one. Recommendation: (b), since KK3 depends on whether the second key
+   comes before the first request, and a unit check does not.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0845, 2026-11-28, partial: a traced control of RC's tree under load showed every miss of KK4 (3 of 5) and KK3 (4 of 5) to be an Escape after the stepped popover took its open and before its dialog had the focus; the remedy RD (an Escape closes a Show provenance popover until its dialog has the focus, and a key pressed while an open is in flight is about that open) held in every run: KK2 10 of 10 alone and 5 of 5 in whole npm test under load, KK3 and KK4 5 of 5, KK5 4 of 4; ADR 0843's MA1 was caught by KK3 in 2 of 3.
+
+> Gap: The remedy holds: KK2 passed 10 of 10 alone and 5 of 5 in whole npm test under load, KK3 and KK4 5 of 5 each (ADR 0845). Missing: ADR 0843's committed mutation MA1 (a key's record dropped by time alone) was caught by KK3 in 2 of 3 runs, since KK3 catches it only when the second key comes before the first request; a deterministic check of RA, with MA1 committed beside it, is still to be registered.
