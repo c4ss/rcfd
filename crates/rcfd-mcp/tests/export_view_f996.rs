@@ -377,12 +377,179 @@ fn differences(tag: &str, page: &[Row], want: &[Row]) -> Vec<String> {
 
 /// ADR 0848 R1, R2, R3, G1, R4: the pages of V0 to V3 against `read_view`'s steps and the Studio's rules.
 #[test]
+#[ignore = "ADR 0848 amendment 2: a record; its edit_case reason of 600 code points is refused by the tools (at most 500)"]
 fn r1_r2_r3_g1_r4_the_process_pages_of_the_registered_set() {
     let dir = f996("r1");
     let mut c = Mcp::start(&["--project", &d(&dir)]);
     let mut studio = Mcp::start(&["--project", &d(&dir), "--client", "studio", "--read-only", "--canvas"]);
     studio.request("tools/list", json!({}));
     prepare(&mut c);
+    let (mut r1, mut r2, mut r3, mut g1, mut r4) = (0, 0, 0, 0, 0);
+    let mut misses: Vec<String> = Vec::new();
+    let (mut cut_seen, mut failed_seen) = (false, false);
+    for (tag, view) in views() {
+        ok(&c.call("show_view", json!({"view": view, "reason": format!("F-996 {tag}")})));
+        let read = ok(&studio.call("read_view", json!({})));
+        let lines_before = String::from_utf8_lossy(&journal(&dir)).matches(VIEW_EXPORTED).count();
+        let t0 = std::time::Instant::now();
+        let r = ok(&c.call("export_view", json!({"view": view, "reason": format!("F-996 {tag}")})));
+        let ms = t0.elapsed().as_millis();
+        let page = std::fs::read_to_string(dir.join(r["path"].as_str().unwrap())).unwrap();
+        let lines_after = String::from_utf8_lossy(&journal(&dir)).matches(VIEW_EXPORTED).count();
+        let panels: Vec<&str> = page.split("<div class=\"cv-panel\"").skip(1).collect();
+        let n_panels = view["panels"].as_array().unwrap().len();
+        // R1
+        let mut counts = Vec::new();
+        let mut want_counts = Vec::new();
+        let mut held_r1 = r["exported"] == true && panels.len() == n_panels && lines_after == lines_before + 1;
+        for (k, p) in panels.iter().enumerate() {
+            let steps = read["process"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["panel"] == json!(k))
+                .map(|x| x["steps"].as_array().unwrap().clone())
+                .unwrap_or_default();
+            let lists = p.matches("<ol class=\"cv-process\"").count();
+            let got = attr(p, "data-steps");
+            held_r1 &= lists == 1 && got == Some(steps.len().to_string());
+            counts.push(got.unwrap_or_default());
+            want_counts.push(steps.len());
+            // R2
+            let page_r = page_rows(p);
+            let want_r: Vec<Row> = steps.iter().map(studio_row).collect();
+            let diff = differences(&format!("{tag} panel {k}"), &page_r, &want_r);
+            if diff.is_empty() {
+                r2 += 1;
+            }
+            misses.extend(diff);
+            for w in &page_r {
+                if let Some((a, t)) = &w.change {
+                    if a.iter()
+                        .any(|(k, v)| *k == "data-reason-cut" && v.as_deref() == Some("true"))
+                    {
+                        // amendment 1: the code points after `why: `
+                        let words = t.split_once("why: ").map_or("", |x| x.1);
+                        cut_seen |= words.chars().count() == 501 && words.ends_with('…');
+                    }
+                }
+                failed_seen |= w.attrs.contains(&("data-step-kind", Some("state".into())))
+                    && w.facts
+                        .iter()
+                        .any(|f| f == "diverged: the residual of p rose above 1e+10");
+            }
+            // R4
+            let sources = attr(p, "data-sources").unwrap();
+            let hashes = attr(p, "data-hashes").unwrap();
+            let mut want_src = vec![view["panels"][k]["case"].as_str().unwrap().to_string()];
+            if steps.iter().any(|s| s["source"] == "journal") {
+                want_src.push(".rcfd/edits.jsonl".into());
+            }
+            let mut runs: Vec<String> = Vec::new();
+            for s in steps.iter().filter(|s| s["source"] == "run") {
+                let r = s["run"].as_str().unwrap().to_string();
+                if !runs.contains(&r) {
+                    runs.push(r);
+                }
+            }
+            for r in &runs {
+                let of = |k: &str| steps.iter().any(|s| s["run"] == json!(r) && s["step"] == k);
+                want_src.push(format!("runs/{r}/events.jsonl"));
+                if of("residuals") {
+                    want_src.push(format!("runs/{r}/residuals.jsonl"));
+                }
+                if of("results") {
+                    want_src.push(format!("runs/{r}/fields/store.rts"));
+                }
+            }
+            let listed: Vec<&str> = sources.split(' ').collect();
+            let mut held_r4 = listed == want_src.iter().map(String::as_str).collect::<Vec<_>>();
+            for (s, h) in listed.iter().zip(hashes.split(' ')) {
+                let got = if *s == ".rcfd/edits.jsonl" {
+                    // amendment 1: the journal as the page read it, before the export's own line
+                    let bytes = journal(&dir);
+                    let body = &bytes[..bytes.len() - 1];
+                    let cut = body.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+                    json!(rcfd_project::records::hash_bytes(&bytes[..cut]))
+                } else {
+                    ok(&c.call("hash_project_file", json!({"path": s})))["hash"].clone()
+                };
+                held_r4 &= dir.join(s).exists() && got == json!(h);
+            }
+            eprintln!("R4 {tag} panel {k}: {} files {listed:?}, held {held_r4}", listed.len());
+            if held_r4 {
+                r4 += 1;
+            }
+        }
+        eprintln!(
+            "R1 {tag}: {} bytes in {ms} ms; panels {}; data-steps {counts:?} against read_view {want_counts:?}; view_exported lines {lines_before} to {lines_after}; held {held_r1}",
+            page.len(),
+            panels.len()
+        );
+        if held_r1 {
+            r1 += 1;
+        }
+        // R3
+        let refs = page_references(&page);
+        let csp = page.contains(&format!(
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"{EXPORT_CSP}\">"
+        ));
+        eprintln!("R3 {tag}: references {refs:?}; CSP {csp}");
+        if refs.is_empty() && csp {
+            r3 += 1;
+        }
+        // G1
+        let quiet = page_quiet_violations(&page);
+        eprintln!("G1 {tag}: {quiet:?}");
+        if quiet.is_empty() {
+            g1 += 1;
+        }
+    }
+    for m in &misses {
+        eprintln!("R2 MISS {m}");
+    }
+    eprintln!(
+        "R1 {r1} of 4; R2 {r2} of 6 panels equal (cut seen {cut_seen}, failed state seen {failed_seen}); R3 {r3} of 4; G1 {g1} of 4; R4 {r4} of 6 panels"
+    );
+    drop(c);
+    drop(studio);
+    assert_eq!(r1, 4, "R1");
+    assert!(misses.is_empty(), "R2: {misses:?}");
+    assert_eq!(r2, 6, "R2: every process panel");
+    assert!(cut_seen && failed_seen, "R2: V2's cut reason and failed state");
+    assert_eq!(r3, 4, "R3");
+    assert_eq!(g1, 4, "G1");
+    assert_eq!(r4, 6, "R4");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// ADR 0848 amendment 2: D3 items 2 and 3, the long reason in a journal line written by hand.
+fn prepare_a2(c: &mut Mcp, dir: &Path) {
+    edit(c, RE100, json!({"physics.nu": 0.02}), Some("F-996: set-up"));
+    edit(c, RE100, json!({"solver.max_iterations": 400}), None);
+    let hash = ok(&c.call("read_project_file", json!({"path": RE100})))["hash"].clone();
+    ok(&c.call(
+        "refine_case_mesh",
+        json!({"case": RE100, "factor": 2, "base_hash": hash, "reason": "F-996: mesh"}),
+    ));
+    edit(c, FAILED, json!({"physics.nu": 0.005}), Some("F-996: failed set-up"));
+    let text = String::from_utf8(journal(dir)).unwrap();
+    let last: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    let line = json!({"kind": "edit", "t": last["t"], "seq": last["seq"].as_u64().unwrap() + 1, "path": FAILED,
+        "who": "edit_case", "actor": {"client": "mcp", "instance": {"pid": 4242, "started": "2026-11-28T00:00:00Z"}},
+        "changes": [{"path": "physics.nu", "old": 0.005, "new": 0.004}], "reason": long_reason()});
+    std::fs::write(dir.join(".rcfd/edits.jsonl"), format!("{text}{line}\n")).unwrap();
+}
+
+/// ADR 0848 amendment 2: R1, R2, R3, G1, R4 as registered, the f996 project prepared with the long reason written by
+/// hand.
+#[test]
+fn r1_r2_r3_g1_r4_a2_the_process_pages_of_the_registered_set() {
+    let dir = f996("r1a2");
+    let mut c = Mcp::start(&["--project", &d(&dir)]);
+    let mut studio = Mcp::start(&["--project", &d(&dir), "--client", "studio", "--read-only", "--canvas"]);
+    studio.request("tools/list", json!({}));
+    prepare_a2(&mut c, &dir);
     let (mut r1, mut r2, mut r3, mut g1, mut r4) = (0, 0, 0, 0, 0);
     let mut misses: Vec<String> = Vec::new();
     let (mut cut_seen, mut failed_seen) = (false, false);

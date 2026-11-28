@@ -256,7 +256,22 @@ test.beforeAll(async () => {
   await edit(RE100, { 'solver.max_iterations': 400 });
   const hash = (await client.ok('read_project_file', { path: RE100 }))['hash'];
   await client.ok('refine_case_mesh', { case: RE100, factor: 2, base_hash: hash, reason: 'F-996: mesh' });
-  await edit(FAILED, { 'physics.nu': 0.005 }, LONG);
+  // ADR 0848 amendment 2: the tools refuse a reason over 500 characters, so the long reason is a line written by hand
+  await edit(FAILED, { 'physics.nu': 0.005 }, 'F-996: failed set-up');
+  const journal = path.join(project, '.rcfd', 'edits.jsonl');
+  const text = readFileSync(journal, 'utf8');
+  const last = JSON.parse(text.trimEnd().split('\n').pop()!) as { t: string; seq: number };
+  const line = {
+    kind: 'edit',
+    t: last.t,
+    seq: last.seq + 1,
+    path: FAILED,
+    who: 'edit_case',
+    actor: { client: 'mcp', instance: { pid: 4242, started: '2026-11-28T00:00:00Z' } },
+    changes: [{ path: 'physics.nu', old: 0.005, new: 0.004 }],
+    reason: LONG,
+  };
+  writeFileSync(journal, `${text}${JSON.stringify(line)}\n`);
 });
 
 test.afterAll(async () => {
