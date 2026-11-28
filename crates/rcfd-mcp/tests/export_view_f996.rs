@@ -181,12 +181,15 @@ fn blocks<'a>(s: &'a str, open: &str, close: &str) -> Vec<&'a str> {
     out
 }
 
+/// ADR 0848 amendment 3: the named attributes of an element, in order, absent as `None`.
+type Attrs = Vec<(&'static str, Option<String>)>;
+
 /// One step as the page wrote it, or as the Studio writes it: its attributes, pick text, change line and facts.
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
-    attrs: Vec<(&'static str, Option<String>)>,
+    attrs: Attrs,
     pick: String,
-    change: Option<(Vec<(&'static str, Option<String>)>, String)>,
+    change: Option<(Attrs, String)>,
     facts: Vec<String>,
 }
 
