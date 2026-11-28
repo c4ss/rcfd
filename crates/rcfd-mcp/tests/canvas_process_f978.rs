@@ -3,8 +3,8 @@
 //! shown as a process panel to an `rcfd-mcp --project --canvas` process (the Studio's reading server), whose
 //! `read_view` gives the steps (`process`, D2): the journal's steps are the journal lines of the case, in order, none
 //! missing; the run's state steps are its state events; the residuals step's last values are `read_residuals`' last
-//! points; a results step; times never decrease; every step's view is accepted by `show_view`. B2: `export_view` of the
-//! process view is refused at `panels[0].kind` and writes nothing. B3: `show_view`'s description names the kind, and a
+//! points; a results step; times never decrease; every step's view is accepted by `show_view`. B2 (ADR 0848 amendment 4, F-996): `export_view`
+//! of the process view exports a page that holds one `ol.cv-process`. B3: `show_view`'s description names the kind, and a
 //! view without a process panel gets no `process`.
 
 mod common;
@@ -202,14 +202,15 @@ fn b1_b2_b3_the_process_of_a_case_built_from_new_to_a_finished_run() {
         want_states.len(),
         steps.len()
     );
-    // B2
-    let before = journal(&dir);
+    // B2 (ADR 0848 amendment 4): the process view is exported, its page holds one process list
     let r = c.call("export_view", json!({"view": view}));
-    let refused = r["isError"] == true && r["structuredContent"]["errors"][0]["key"] == "panels[0].kind"
-        || r.to_string().contains("panels[0].kind");
-    let nothing = !dir.join("exports").exists() && journal(&dir) == before;
+    let lists = r["structuredContent"]["path"]
+        .as_str()
+        .and_then(|p| std::fs::read_to_string(dir.join(p)).ok())
+        .map_or(0, |page| page.matches("<ol class=\"cv-process\"").count());
+    let exported = r["isError"] == false && r["structuredContent"]["exported"] == true;
     eprintln!(
-        "B2: export_view {}; nothing written {nothing}",
+        "B2: export_view {}; process lists in the page {lists}",
         r.to_string().chars().take(300).collect::<String>()
     );
     // B3
@@ -251,8 +252,8 @@ fn b1_b2_b3_the_process_of_a_case_built_from_new_to_a_finished_run() {
     assert!(last_setup, "B1: the set-up after the run is last");
     assert_eq!(opened, steps.len(), "B1: every step's view is shown");
     assert!(
-        refused && nothing,
-        "B2: export_view refused at panels[0].kind, nothing written"
+        exported && lists == 1,
+        "B2: export_view exported, and the page has one ol.cv-process"
     );
     assert!(b3, "B3");
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());

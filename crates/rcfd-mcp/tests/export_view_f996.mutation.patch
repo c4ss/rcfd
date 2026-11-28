@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test export_view_f996 --target-dir target/mutation
+diff --git a/crates/rcfd-workspace/src/view.rs b/crates/rcfd-workspace/src/view.rs
+index a5c4c097..dcd65a23 100644
+--- a/crates/rcfd-workspace/src/view.rs
++++ b/crates/rcfd-workspace/src/view.rs
+@@ -2221,7 +2221,7 @@ impl Workspace {
+         );
+         let mut sources = vec![kase.to_string()];
+         let mut runs: Vec<(String, bool, bool)> = Vec::new();
+-        for st in &steps {
++        for st in steps.iter().rev() {
+             let text = |k: &str| st[k].as_str().unwrap_or_default().to_string();
+             let (step, phase, source) = (text("step"), text("phase"), text("source"));
+             let mut attrs = format!(
