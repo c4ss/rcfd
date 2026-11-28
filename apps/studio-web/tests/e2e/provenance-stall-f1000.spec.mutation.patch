@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/provenance-stall-f1000.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/provenance/registry.ts b/apps/studio-web/src/renderer/provenance/registry.ts
+index a328595a..47adb8a5 100644
+--- a/apps/studio-web/src/renderer/provenance/registry.ts
++++ b/apps/studio-web/src/renderer/provenance/registry.ts
+@@ -235,7 +235,7 @@ export function showUnavailable(): string | null {
+ export function showNow(): boolean {
+   // F-988, ADR 0813: a key pressed while a popover was open, that popover closed since: nothing opens
+   const now = performance.now();
+-  pressedOn = pressedOn.filter((r) => now - r.t <= PRESS_LIFE_MS || (r.frames ?? 0) < PRESS_LIFE_FRAMES);
++  pressedOn = pressedOn.filter((r) => now - r.t <= PRESS_LIFE_MS);
+   const pressed = pressedOn.shift();
+   if (pressed !== undefined && pressed.at !== null && pressed.at !== opened) return true;
+   if (opened) {
