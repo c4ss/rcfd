@@ -245,7 +245,9 @@ fn compensated_difference(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
 fn stated_true_residual(e: &str) -> Option<f64> {
     let at = e.find("true residual ")? + "true residual ".len();
     let rest = &e[at..];
-    let end = rest.find(|c: char| c == ',' || c == ')' || c == ' ').unwrap_or(rest.len());
+    let end = rest
+        .find(|c: char| c == ',' || c == ')' || c == ' ')
+        .unwrap_or(rest.len());
     rest[..end].parse().ok()
 }
 
@@ -303,10 +305,7 @@ fn tet10_floor_arms_and_checks() {
         same,
         &format!("{differing} of {} values differ", ur.len()),
     );
-    println!(
-        "F2 correction ||d|| / ||u_d|| = {:.3e}",
-        norm2(&corr) / norm2(&ud)
-    );
+    println!("F2 correction ||d|| / ||u_d|| = {:.3e}", norm2(&corr) / norm2(&ud));
 
     // F3
     let opts2 = StaticOptions::with_solver(StaticSolver::Direct).refinement(2);
@@ -316,7 +315,12 @@ fn tet10_floor_arms_and_checks() {
     print_stats("F3 u_r2 (two compensated steps)", &s_r2);
     counted.push(("F3 u_r2".into(), s_r2.rho_w, false));
     let changed = ur2.iter().zip(&ur).filter(|(p, q)| p.to_bits() != q.to_bits()).count();
-    let max_ulps = ur2.iter().zip(&ur).map(|(p, q)| ulp_distance(*p, *q)).max().unwrap_or(0);
+    let max_ulps = ur2
+        .iter()
+        .zip(&ur)
+        .map(|(p, q)| ulp_distance(*p, *q))
+        .max()
+        .unwrap_or(0);
     println!(
         "F3 components changed from u_r: {changed} of {}; largest change {max_ulps} ulp",
         ur.len()

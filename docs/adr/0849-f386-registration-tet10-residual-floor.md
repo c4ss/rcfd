@@ -238,3 +238,115 @@ in release. One question for the maintainer.)
 - A compensated `relative_residual` in the report: not built (it would change a reported number of the CG and direct
   solves); it is one of the options of the open question.
 - The CLI subcommand and the MCP tool of the solid case file (F-405).
+
+## Addendum 1: results (2026-11-28)
+
+Commits: registration 21acf32c (alone); the test 8743179a; after the run, rustfmt's layout of the test (no change of a
+line's logic), the committed mutation patch, this addendum and the proposal file. No library file changed. The registered
+run, made once: `cargo test -p rcfd-api --release --test sb_solid_case_tet10_floor_adr0849 -- --test-threads=1 --nocapture`
+(log `f386-tet10-residual-floor-scratch/run1.log`): 2 passed, 0 failed, 6.2 s.
+
+### Measured
+
+The model: 6047 free unknowns, `||b||_2` = 263.5231 (as ADR 0438).
+
+| # | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1 | bits equal; equal | `relative_residual` 6.314506393367737e-10 equal to `rho_w(u_d)` (bits); unknowns 6047 equal | yes |
+| K2 | `<= 1e-20` each | 1.46e-25 (`u_d`), 1.87e-25 (`u_r`) | yes |
+| K3 | `<= 2` | 0.722 | yes |
+| K4 | bits equal | 0 of 6047 values differ | yes |
+| K5 | `<= 1e-9` each | block_jacobi 8.33e-10 (2276 iterations, 2 restarts), ic0 8.14e-10 (696, 1), ic_fill 8.83e-10 (308, 1; `cg-ic1, shift 4e-3 after 3 breakdown(s)`), amg 9.06e-10 (54, 2), amg_quadratic 9.13e-10 (41, 2), amg_quadratic_smoothed 9.24e-10 (21, 0) | yes |
+| C1 | `<= 2` | 0.396 | yes |
+| N1 | not converged | all six not converged after 3 restarts; true residual over the norm of b: block_jacobi 5.80e-10 (5063 iterations), ic0 5.66e-10 (1849), ic_fill 5.99e-10 (803), amg 6.01e-10 (71), amg_quadratic 5.69e-10 (54), amg_quadratic_smoothed 6.24e-10 (37): the iteration counts and residuals of ADR 0438 amendment 2 | as expected |
+| NC1 | `<= 1e-10` | 6.53e-12 (`phi_w` 1.28e-11, `phi_rep` 1.37e-12) | yes |
+| NC2 | `>= 1e5` | 3.88e6 | yes |
+| B1 | as stated | no file under `crates/*/src` changed; the runs of rule 7 in Addendum 2 | see Addendum 2 |
+
+Records (D3 against A14's 1e-10):
+
+| Arm | rho_w | rho_x | Estimate (rho_w, rho_x) |
+| --- | --- | --- | --- |
+| F1 `u_d` (direct) | 6.31e-10 | 4.87e-10 | 6e-10, 4.3e-10 |
+| F1 floors | `phi_w` 1.59e-9 | `phi_rep` 1.78e-10 | 1.7e-9, 1.9e-10 |
+| F2 `u_r` (one compensated step; correction 5.0e-11 of `u_d`) | 4.63e-10 | 1.285e-10 | 4.6e-10, 1.35e-10 |
+| F3 `u_r2` (two steps) | 4.63e-10 | 1.285e-10 | as F2 |
+| F4 one ulp, random | 6.62e-10 | 4.92e-10 (3.83 of `rho_x(u_r)`) | rho_x 2.7e-10 to 4.9e-10 |
+| F4 one ulp, all up | 4.55e-10 | 1.287e-10 (1.001) | record |
+| F4 one ulp, all down | 4.62e-10 | 1.287e-10 (1.001) | record |
+| F5 `e_w` | `u_d` 4.38e-10, `u_r` 4.49e-10 | | 4.2e-10 |
+| F6 CG `u_c` at 1e-9, six keys | 8.14e-10 to 9.24e-10 | 7.34e-10 to 8.47e-10 | 6e-10 to 1e-9 |
+| F6 `u_c` + f64 step, six keys | 5.75e-10 to 6.32e-10 | 4.02e-10 to 4.90e-10 | as F1 |
+| F6 `u_c` + compensated step, six keys | 4.6257e-10 each | 1.2851e-10 each | as F2 |
+
+F3: 172 of 6047 components of `u_r2` differ from `u_r`, the largest by 3 452 418 units in its last place, while `rho_w`
+and `rho_x` agree to five figures. The registration's estimate "at most 1 ulp" was wrong. The likely reason is components
+of small magnitude, whose ulp is tiny beside the solution's scale. That was not measured.
+
+### Decision of the hypotheses (D3)
+
+24 counted arms; the smallest `rho_w` is 4.55e-10 (F4, all up), 4.6 times A14's 1e-10; none at or below 1e-10; C1 met.
+**H1 holds; H2 does not** (no refined CG arm below 5.75e-10). The direct solve sits at 6.3e-10, beside the CG stall of
+5.7e-10 to 6.2e-10. An exact correction of a CG result by the direct factor lands where the direct solve and its
+refinement land: the compensated step gives the same `rho_w` and `rho_x` to five figures from every key. The evaluation
+of the residual in f64 alone carries 4.4e-10 of `||b||`. Further, even evaluated exactly, the best double vector's
+residual is 1.285e-10 (`rho_x(u_r)`, 0.72 `phi_rep`, `phi_rep` 1.78e-10): on this model no vector of doubles near the
+solution has a true relative residual of 1e-10, whatever the solver and however the residual is evaluated. A14's limit is
+below the representability floor of the model. By D4 no opt-in was built.
+
+### Mutations (scratch copy `f386-tet10-residual-floor-scratch/tree`, `git archive` of 8743179a, target `mut-target`, script `mutate.py`, logs `M1.log` to `M3.log`)
+
+| Id | Registered to be caught by | Caught by |
+| --- | --- | --- |
+| M1 (committed) | K2, and K3 likely | K2 (1.31e-10 and 1.36e-10 against 1e-20); K3 not (1.30, met) |
+| M2 | K1 | K1 (1.66e-10 against 6.31e-10) |
+| M3 | K4, and K3 | K4 (6047 of 6047 values differ), K3 (2.73 against 2) |
+
+The committed patch `crates/rcfd-api/tests/sb_solid_case_tet10_floor_adr0849.mutation.patch` is M1 made by `git diff`;
+`git apply --check` passes on the branch.
+
+### Deviations
+
+- F3's estimate (at most 1 ulp of change in the second step) was wrong for 172 components; a record, no limit.
+- The first launch of the mutation script failed in Python before it wrote a file (a keyword argument of `write_text` this
+  Python lacks). No cargo command ran. It was corrected, and each mutation was then run once.
+- `cargo fmt -p rcfd-api --check` fails on this machine with os error 206 (a command line too long); `rustfmt --check` was
+  run on the file touched instead. Its layout changes were applied after the registered run. They do not change the logic.
+
+### Not run, not done
+
+- The opt-in of D4 (H2 does not hold).
+- No other model than the two of the registration.
+
+### Size
+
+Size (agent): partial; 1; 0; 1; about 230000
+
+### Decision
+
+**Partial** by the registered rule: H1 holds, so A14's 1e-10 is not met on the Tet10 file cantilever by any opt-in. The
+floor is measured and recorded: `rho_w` of every vector tried is at least 4.55e-10, the direct solve 6.31e-10, `phi_w`
+1.59e-9, the representability floor `phi_rep` 1.78e-10 with the best double at 1.285e-10. Every K, C, N and NC row was
+met and each mutation caught.
+
+## Open questions for the maintainer
+
+1. **A14's limit (ADR 0438) on the Tet10 file cantilever.** The measured fact: no double vector tried reaches a relative
+   residual of 1e-10 on this model, even evaluated exactly (best 1.285e-10); in f64 evaluation, the measure A14 reads,
+   none is below 4.55e-10. Options: (a) amend A14 to a relative residual of at most 1e-9 at a file tolerance of 1e-9, with
+   this ADR's measurement as its source (the direct solve 6.3e-10; the six keys at 1e-9 converged at 8.1e-10 to 9.2e-10,
+   K5), the agreement with the direct run at 1e-7 kept; (b) amend A14 to a multiple of the model's own evaluation floor,
+   for example `rho_w <= 2 phi_w` (ADR 0397 C1, here 3.2e-9), computed in the test as here; (c) leave A14 as a recorded
+   miss and F-386 partial; (d) take the iterative 1e-10 as no part of F-386's acceptance (A14 came from the roadmap's
+   note, not from a clause) and decide F-386 on its clauses. Recommendation: (a). It is a fixed number above the measured
+   floor, with the set-up the file uses. A further registration of F-386 then runs A14 at 1e-9 for the six keys.
+
+## For the lead: roadmap entries
+
+Proposed status of F-386: **partial**. The same entries are in `docs/roadmap/proposals/0849-F-386.json`.
+
+> ADR 0849, 2026-11-28, partial: the CG stall of the Tet10 file cantilever is the floor of the residual in double precision (H1): the direct solve's relative residual is 6.3e-10 (evaluation floor phi_w 1.59e-9), any exact correction of a CG result by the direct factor gives 4.6e-10 to 6.3e-10, no vector of 24 tried is below 4.55e-10, and even evaluated exactly the best double is at 1.285e-10 (representability floor 1.78e-10), so ADR 0438's A14 limit of 1e-10 is unattainable on this model; no library change, three of three mutations caught.
+
+> Gap: ADR 0438's A14 (relative residual 1e-10 for the six CG keys on the Tet10 file cantilever) is below this model's representability floor (ADR 0849: best double 1.285e-10, f64 evaluation at least 4.55e-10); it stays a recorded miss until the maintainer amends the limit (ADR 0849 open question 1). The CLI subcommand and MCP tool are F-405's.
+
+No follow-up item: the answer on the limit is applied by a further registration of F-386.

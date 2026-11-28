@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sb_solid_case_tet10_floor_adr0849 tet10_floor_
+diff --git a/crates/rcfd-fem/src/refine.rs b/crates/rcfd-fem/src/refine.rs
+index 1d84ef5a..07e9081f 100644
+--- a/crates/rcfd-fem/src/refine.rs
++++ b/crates/rcfd-fem/src/refine.rs
+@@ -61,7 +61,7 @@ pub fn residual_compensated(a: &CsrMatrix, b: &[f64], x: &[f64]) -> Vec<f64> {
+             let (h, e) = two_product(a.val[k], x[a.col[k]]);
+             let (pn, q) = two_sum(p, -h);
+             p = pn;
+-            s += q - e;
++            s += q;
+         }
+         *ri = p + s;
+     }
