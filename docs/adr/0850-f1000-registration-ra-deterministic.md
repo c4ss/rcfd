@@ -259,3 +259,13 @@ KK6 catches MA1 in every one of 20 runs and passes in every one of 20 without it
 > Note: ADR 0850, 2026-11-28, partial: KK6, a unit check of RA with a fake clock and frames, passed in 20 of 20 runs and caught MA1 (now committed beside it) in 20 of 20, with MA2 to MA5 each caught; KK3 and KK4 passed 5 of 5 alone, but in the one whole npm test KK3 failed (a stepped popover open and focused after Escape, as in the push of df7afa01) and two data specs failed on a stale f447_bench of the set-up.
 
 > Gap: RA's rule is checked deterministically (KK6 20 of 20, MA1 caught 20 of 20, ADR 0850). Missing: KK3 fails in whole npm test runs (the push of df7afa01 and ADR 0850's run: the popover a late key stepped to, "residual of u", open and focused after Escape), though it passes alone 5 of 5; its mechanism in a whole run is not traced.
+
+## Answers of the maintainer (2026-11-28), written by the lead
+
+1. KK3's failures in whole `npm test` runs: option (a), a traced diagnosis under F-1000 by rule 13, F-1000 staying partial;
+   taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+The set-up note is taken: a Studio brief's build line now adds `cargo build --release -p rcfd-api --example f447_bench`. The
+two `lengthUnit` failures of ADR 0848's addendum 2 had the same cause (a stale `f447_bench.exe`).
+
+Merged at c4ac9ab2 and pushed at fbb00f09; the push's whole `npm test` passed in its first run and MA1's patch failed as expected.
