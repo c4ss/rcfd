@@ -370,3 +370,11 @@ Run after Addendum 1's commit a40dce22, each once, with the target directory und
   note + 544 characters", exit 0.
 
 B1 is met.
+
+## Answers of the maintainer (2026-11-28), written by the lead
+
+1. A14's limit: option (a), ADR 0438's A14 is amended to a relative residual of 1e-9 at a file tolerance of 1e-9, with this
+   ADR's measured floor as its source; taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). K5 has the six CG keys at 8.1e-10 to 9.2e-10, so A14 is met under the amended
+   limit, and the lead records F-386 done (the CLI subcommand and MCP tool are F-405's).
+
+Merged at 59b4089e and pushed at d1ab2569.

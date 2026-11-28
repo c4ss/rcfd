@@ -224,7 +224,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0435](0435-f522-registration-shells-on-the-transformation-and-body-loads.md) | F-522 registration: shells on the transformation path and body loads on shells (rigid sets, supports and linear constraints on shell nodes, the free rigid motions count with shell nodes, gravity and centrifugal loads on Shell4) | REGISTERED | 2026-11-14 | 1 | F-522 | done |
 | [0436](0436-f384-registration-one-way-deck-loads.md) | F-384 registration: loads of the F-237 deck applied to the solid surface (one-way coupling 1) | REGISTERED | 2026-11-14 | 1 | F-384 | partial |
 | [0437](0437-f521-registration-shell-solid-output.md) | F-521 registration: shell results in the solid output (Shell4 as VTK quad cells, rotations and reaction moments as point data, the resultants and surface stresses as cell data) | REGISTERED | 2026-11-14 | 2 | F-521 | done |
-| [0438](0438-f386-registration-solid-case-file.md) | F-386 registration: a solid case file of its own and the library entry that runs it | REGISTERED | 2026-11-14 | 1 | F-386 | partial |
+| [0438](0438-f386-registration-solid-case-file.md) | F-386 registration: a solid case file of its own and the library entry that runs it | REGISTERED | 2026-11-14 | 1 | F-386 | done |
 | [0439](0439-f524-registration-rotating-shell-disc.md) | F-524 registration: the rotating plane-stress disc of Shell4 facets against the closed form | REGISTERED | 2026-11-14 | 1 | F-524 | done |
 | [0440](0440-f408-registration-advanced-tier-scaffold.md) | F-408 registration: scaffold of the advanced tier (modules, material variants with a point context and a state layout, Shell3, the layup and the section-stiffness hook, the two extension points of the Newton driver, the complex type) | REGISTERED | 2026-11-14 | 1 | F-408 | partial |
 | [0441](0441-f523-registration-deck-nonparallelogram-faces.md) | F-523 registration: deck pressure loads on non-parallelogram faces | REGISTERED | 2026-11-14 | 1 | F-523 | done |
@@ -443,7 +443,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0806](0806-f975-registration-normwise-deflation-fallback-of-the-state-qr.md) | F-975 registration: a fallback of the state QR iteration with a normwise deflation test, so that whirl_stability of the wheel sector converges | REGISTERED | 2026-11-26 | 2 | F-975 | done |
 | [0814](0814-f975-registration-the-stalled-set-of-dg1-on-linux.md) | F-975 registration: why the diagnosis test DG1 of the wheel sector stalls at a different set on Linux, and its remedy | REGISTERED | 2026-11-26 | 1 | F-975 | done |
 | [0847](0847-f666-registration-hyperelastic-structures-on-the-open-paths.md) | F-666 registration: hyperelastic structural elements on the paths opened by default | REGISTERED | 2026-11-28 | 2 | F-666 | done |
-| [0849](0849-f386-registration-tet10-residual-floor.md) | F-386 registration: the residual floor of the Tet10 file cantilever, measured | REGISTERED | 2026-11-28 | 2 | F-386 | partial |
+| [0849](0849-f386-registration-tet10-residual-floor.md) | F-386 registration: the residual floor of the Tet10 file cantilever, measured | REGISTERED | 2026-11-28 | 2 | F-386 | done |
 
 ## Meshing and mesh formats (9)
 

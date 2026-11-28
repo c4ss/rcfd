@@ -471,3 +471,9 @@ F-386, F-381. Acceptance:
 ### Lead note, 2026-11-14
 
 The tests A1 and A7b both ran `cantilever_tet10.toml` into the same output folder, and the test runner runs them in parallel, so A1 could read a `.vtu` that A7b was rewriting (seen as an intermittent A1 failure after the merge of F-408). The helper `out_dir` now writes under a folder per test thread. No check, limit or model changed.
+
+## Answers of the maintainer (2026-11-28), written by the lead
+
+A14 is amended by ADR 0849's question 1, option (a), taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): its limit is a relative residual of 1e-9 at a file tolerance
+of 1e-9, from ADR 0849's measurement of this model's floor (the direct solve at 6.3e-10, the best double at 1.285e-10 even
+evaluated exactly). ADR 0849's K5 meets it for the six CG keys (8.1e-10 to 9.2e-10).
