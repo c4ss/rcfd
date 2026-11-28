@@ -453,3 +453,11 @@ B2', L1', L3') and every mutation is caught, but L2' missed: `npm test` did not 
 > Note: ADR 0848, 2026-11-28, partial: export_view draws a process panel (the steps with the Studio's hooks, the phase at rest, the texts in a collapsed audit layer); every value held against the open Studio on V0 to V3, X1 to X5 unchanged, B2 of canvas_process_f978 now expects the page, M1 to M6 and M3' caught; the corrected npm test had 3 failures outside this work (two store lengthUnit specs, one EPERM in trash.spec).
 
 > Gap: Missing: a passing npm test of the Studio with this work; its one corrected run (ADR 0848 addendum 2) failed data-routes P12 tiny raw and data.spec's both-routes test on the store's lengthUnit (cause not diagnosed; the specs are F-837's) and trash.spec on an EPERM of journal.lock under load.
+
+## Addendum 3 (2026-11-28): L4' result
+
+L4', run once after addendum 2: `cargo fmt --check` of rcfd-mcp and rcfd-workspace clean; clippy of both crates with
+`--all-targets -D warnings` clean; `docs_site` 2 passed; the proposal check passed (F-996: todo to partial, gap set);
+`process_report.py --check` named two failures: `docs/adr/index.md` not current (generated, left to the lead) and the
+brief's reading list above the limit (corrected on main in a6642c9b, as the lead said). L4' met. The decision stays
+**partial** (L2').
