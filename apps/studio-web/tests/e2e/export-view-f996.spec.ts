@@ -192,8 +192,15 @@ async function compare(tag: string, view: Record<string, unknown>, shot?: string
   console.log(`${tag}: requests ${JSON.stringify(off.requests)}; other than the page's own: ${others.length}`);
   if (shot) {
     try {
-      await off.page.setViewportSize({ width: 1440, height: 900 }).catch(() => undefined);
-      await off.page.screenshot({ path: shot, fullPage: true });
+      // ADR 0848 amendment 4: the hidden window shown without focus and captured by the main process
+      const png = await studio.app.evaluate(async ({ BrowserWindow }, f) => {
+        const w = BrowserWindow.getAllWindows().find((x) => decodeURIComponent(x.webContents.getURL()).replace(/\\/g, '/').endsWith(f));
+        if (!w) throw new Error(`no window of ${f}`);
+        w.showInactive();
+        await new Promise((r) => setTimeout(r, 500));
+        return (await w.webContents.capturePage()).toPNG().toString('base64');
+      }, (r['path'] as string).replace(/\\/g, '/'));
+      writeFileSync(shot, Buffer.from(png, 'base64'));
       console.log(`${tag}: P1 PNG written to ${shot}`);
     } catch (e) {
       console.log(`${tag}: P1 PNG not written: ${e instanceof Error ? e.message : String(e)}`);
