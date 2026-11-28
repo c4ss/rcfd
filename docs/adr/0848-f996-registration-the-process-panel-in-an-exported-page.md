@@ -374,3 +374,36 @@ The same entries are `docs/roadmap/proposals/0848-F-996.json`.
 
 Q1 and Q2 above stand; Q1 taken (a). Q2 is the lead's: B2 of `canvas_process_f978` fails until its assertion is
 replaced (recommendation (a)).
+
+## Amendment 4 (2026-11-28): the lead's answers, B2 of canvas_process_f978, the corrected npm test and P1's capture
+
+Written after addendum 1 and before any edit or run it covers; nothing above is changed. Written by Claude Opus 5.5
+(`claude-opus-5-5`), as a background agent of the lead. The lead's answers of 2026-11-28, taken on the maintainer's
+standing instruction of 2026-11-26 (go with the recommended option always): `RCFD_BIN` is the path of `rcfd.exe` itself
+(the folder was the lead's error in the brief's notes); Q1 (a); Q2 (a), and this work now owns B2 of
+`crates/rcfd-mcp/tests/canvas_process_f978.rs`.
+
+1. **B2.** In `b1_b2_b3_the_process_of_a_case_built_from_new_to_a_finished_run` (lines 205 to 213 and 253 to 256 at
+   fb7b10bf; the ignored record of ADR 0836, `b1_b2_b3_under_the_load_of_arm_h_adr0836`, calls that function, so the one
+   edit covers both), the refusal assertion is replaced by B2': `export_view` of the process view answers
+   `exported: true` and the page at its `path` holds exactly one `<ol class="cv-process"`. Nothing else in the file
+   changes; the file's header line for B2 says the same.
+2. **P1's capture.** Playwright's screenshot of the hidden window timed out (addendum 1). In E2 only, after the page's
+   values are read, the main process shows the page's window without focus (`showInactive`), waits 500 ms, captures it
+   with `webContents.capturePage()` and hands the PNG to the test, which writes it as `f996-v1.png` in the test's output
+   folder; a failure is logged, not thrown, as before. Nothing else in the spec changes.
+3. **The runs**, each once, CPU load recorded:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B2' | `cargo test --release -p rcfd-mcp --test canvas_process_f978` (its default test; the ADR 0836 record stays ignored and is not run) | pass: B1 and B3 as ADR 0826 registers them, B2' as above | F-996 acceptance; Q2 (a) | pass | exact | code verification |
+| L1' | `cargo test --release -p rcfd-workspace --lib`, once, its whole output kept | 22 passed; a refused file copy is recorded as it comes out, not run again | rule 7 | pass | exact | unchanged default output |
+| L2' | `npm test` in `apps/studio-web` once, `RCFD_BIN` the path of the scratch target's `release\rcfd.exe`, `CARGO_TARGET_DIR` the scratch target (E1 to E4 of this work run in it again) | pass, but main's 7 registered skips; E1 to E4 as registered | rule 7; G13 | pass | exact | unchanged default output |
+| P1' | the PNG of item 2, looked at by the agent | recorded: what it shows, and any visible text of a kind G22 Layer 2 bans | G22 Layer 4 | recorded | - | code verification |
+| L3' | `git apply --check` of every committed `*.mutation.patch` | 102 of 102 | rule 16 | 102 of 102 | exact | code verification |
+| L4' | `cargo fmt -p rcfd-mcp --check`; `cargo clippy -p rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings`; `docs_site`; the proposal check; the process report | clean; pass; only a generated file not current | rule 7; rule 9 | pass | exact | code verification |
+| M3' | M3 (the refusal restored) on the scratch copy with this amendment's `canvas_process_f978.rs` | fails B2' | rule 16 | caught | exact | code verification |
+
+Decision rule, replacing the registration's for this item: **done** if U1, U2, R1 to R4, R6, G1, K1 (addendum 1),
+E1 to E4 (in L2'), B2', L1', L2', L3', L4' hold, P1' is recorded, and M1 to M6 (addendum 1) and M3' are each caught;
+**partial** otherwise, naming the check that missed. No earlier limit, source or result changes.
