@@ -531,7 +531,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0841](0841-f1001-registration-every-added-tool-in-the-project-golden.md) | F-1001 registration: the project tool-list golden holds every tool added since 7c960bb | REGISTERED | 2026-11-27 | 2 | F-1001 | done |
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
 
-## Studio desktop app (39)
+## Studio desktop app (41)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -574,6 +574,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0836](0836-f978-registration-b1-to-b3-under-load-after-f998.md) | F-978 registration: B1 to B3 under arm H's load on main after F-998, F-978's closing run | REGISTERED | 2026-11-27 | 2 | F-978 | done |
 | [0838](0838-f987-registration-show-view-description-names-every-form.md) | F-987 registration: show_view's description names every panel kind, the three forms of ADR 0807 and the run form | REGISTERED | 2026-11-27 | 2 | F-987 | done |
 | [0840](0840-f990-registration-structural-runs-in-a-project.md) | F-990 registration: structural runs in a project, their records, and the structural layout shown from them | REGISTERED | 2026-11-27 | 1 | F-990 | done |
+| [0843](0843-f1000-registration-kk2-under-load.md) | F-1000 registration, KK2 of provenance-escape-f988.spec.ts under load |  |  | 2 | F-1000 | partial |
+| [0844](0844-f989-registration-case-facts-estimate-for-mesh-files.md) | F-989 registration, `case.facts` refuses by an estimate for mesh files and the generators that have none |  |  | 1 | F-989 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -581,7 +583,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (66)
+## Quality, docs and validation (67)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -651,6 +653,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0822](0822-f885-registration-the-order-floor-of-the-pimple-step-a-finer-order-case-and-check-h.md) | F-885 registration: why the pimple step's time-order case is first order, the remedy's order on a corrected case, then check H | REGISTERED | 2026-11-27 | 1 | F-885 | done |
 | [0824](0824-f885-registration-the-lag-of-the-kept-convection-gradient-its-arms-a-corrected-variant-and-check-h.md) | F-885 registration: the lag of the kept convection gradient, its arms fixed in advance, a corrected variant, then check H | REGISTERED | 2026-11-27 | 1 | F-885 | done |
 | [0827](0827-f879-registration-check-h-class-torque-and-pressure-rise-in-time.md) | F-879 registration: check H's class from ADR 0824's records, torque and pressure rise in time, and what it means for F-870 | REGISTERED | 2026-11-27 | 1 | F-879 | done |
+| [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
 
 ## Records with no item in the file name (261)
 
