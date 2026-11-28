@@ -419,3 +419,37 @@ caught. The corrected M3': on the same scratch copy with the same mutation appli
 L2' has ended; the copy's `view.rs` is restored after it. Its limit is unchanged: it fails B2'. Also recorded: the rules,
 AGENTS.md and the brief were read again in full after the conversation's summary only after amendment 4 and its edits
 were committed, not before them; nothing in amendment 4 conflicts with them.
+
+## Addendum 2 (2026-11-28): results of amendments 4 and 5
+
+Each run below was made once; nothing above is changed. Scratch logs are in the brief's scratch folder.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| B2' | pass | 1 passed, 1 ignored; B1 10 steps, journal seq 1 to 5; B2' exported (26 114 bytes), one process list; B3 held | met |
+| L1' | 22 passed | 22 passed, 0 failed | met |
+| L2' | pass, but main's 7 skips | 885 passed, 3 failed, 7 skipped, 30 did not run (13.7 min; CPU 64 % at start, 54 % at end); E1 to E4 passed | missed |
+| P1' | recorded | the PNG of V1's page was written (`f996-v1.png`, 1424 by 820): the title, the case, each step's phase and label, a collapsed audit marker per step; no visible text of a kind G22 Layer 2 bans | recorded |
+| L3' | 102 of 102 | 102 of 102 | met |
+| L4' | clean, pass | see below | see below |
+| M3' | caught by B2' | first run did not decide (amendment 5); corrected run: B1 and B3 held, B2' failed on the restored refusal | caught |
+
+L2''s three failures, recorded as they came out and not run again: `tests/unit/data-routes.spec.ts` P12 tiny raw
+(`lengthUnit` of the two routes not `[null, "m"]`, its three sibling cases then did not run), `tests/e2e/data.spec.ts`
+"open: both routes describe the same store" (the same `lengthUnit` comparison), and `tests/e2e/trash.spec.ts` (EPERM
+opening a temporary project's `.rcfd/locks/journal.lock`, a file refused by the operating system under the machine's
+load). This work changes neither the store readers, the data routes nor the trash; the `lengthUnit` cause is not
+diagnosed here (the specs date from F-837, ADR 0738 P5).
+
+Deviation: the rule-files re-read after the summary came after amendment 4 (amendment 5 records it).
+
+Decision by amendment 4's rule: **partial**. Every check of the export holds (U1, U2, R1 to R4, R6, G1, K1, E1 to E4,
+B2', L1', L3') and every mutation is caught, but L2' missed: `npm test` did not pass.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0848, 2026-11-28, partial: export_view draws a process panel (the steps with the Studio's hooks, the phase at rest, the texts in a collapsed audit layer); every value held against the open Studio on V0 to V3, X1 to X5 unchanged, B2 of canvas_process_f978 now expects the page, M1 to M6 and M3' caught; the corrected npm test had 3 failures outside this work (two store lengthUnit specs, one EPERM in trash.spec).
+
+> Gap: Missing: a passing npm test of the Studio with this work; its one corrected run (ADR 0848 addendum 2) failed data-routes P12 tiny raw and data.spec's both-routes test on the store's lengthUnit (cause not diagnosed; the specs are F-837's) and trash.spec on an EPERM of journal.lock under load.

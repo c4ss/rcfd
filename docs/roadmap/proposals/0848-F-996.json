@@ -4,7 +4,7 @@
   "item": "F-996",
   "base": "c3cf3b0b99dd96a234ca89eb9ce542cd8839c0f7",
   "status": "partial",
-  "note": "ADR 0848, 2026-11-28, partial: export_view draws a process panel (the case's steps with the Studio's hooks, the phase at rest, the Studio's texts in a collapsed audit layer) instead of refusing it; the e2e held every value against the open Studio on V0 to V3 (2, 34, 38, 74 values, 0 differ, 0 requests), the pages of X1 to X5 are byte-identical to the base build's, and M1 to M6 were caught; the one npm test run was defective (RCFD_BIN set to a folder) and P1's PNG was not written.",
-  "gap": "Missing: a passing npm test of the Studio with this work (its one run had RCFD_BIN set to the release folder, which tests/support/rcfd.ts takes as the rcfd.exe path, so the specs that spawn rcfd failed at once); P1, the PNG of V1's page (the screenshot of the hidden window timed out); a clean rcfd-workspace --lib run (l1_f977's fixture copy refused by the OS once). canvas_process_f978's B2 asserts the removed refusal (Q2).",
+  "note": "ADR 0848, 2026-11-28, partial: export_view draws a process panel (the steps with the Studio's hooks, the phase at rest, the texts in a collapsed audit layer); every value held against the open Studio on V0 to V3, X1 to X5 unchanged, B2 of canvas_process_f978 now expects the page, M1 to M6 and M3' caught; the corrected npm test had 3 failures outside this work (two store lengthUnit specs, one EPERM in trash.spec).",
+  "gap": "Missing: a passing npm test of the Studio with this work; its one corrected run (ADR 0848 addendum 2) failed data-routes P12 tiny raw and data.spec's both-routes test on the store's lengthUnit (cause not diagnosed; the specs are F-837's) and trash.spec on an EPERM of journal.lock under load.",
   "follow_ups": []
 }
