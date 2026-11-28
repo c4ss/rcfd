@@ -245,9 +245,7 @@ fn compensated_difference(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
 fn stated_true_residual(e: &str) -> Option<f64> {
     let at = e.find("true residual ")? + "true residual ".len();
     let rest = &e[at..];
-    let end = rest
-        .find(|c: char| c == ',' || c == ')' || c == ' ')
-        .unwrap_or(rest.len());
+    let end = rest.find([',', ')', ' ']).unwrap_or(rest.len());
     rest[..end].parse().ok()
 }
 

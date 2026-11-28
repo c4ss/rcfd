@@ -350,3 +350,23 @@ Proposed status of F-386: **partial**. The same entries are in `docs/roadmap/pro
 > Gap: ADR 0438's A14 (relative residual 1e-10 for the six CG keys on the Tet10 file cantilever) is below this model's representability floor (ADR 0849: best double 1.285e-10, f64 evaluation at least 4.55e-10); it stays a recorded miss until the maintainer amends the limit (ADR 0849 open question 1). The CLI subcommand and MCP tool are F-405's.
 
 No follow-up item: the answer on the limit is applied by a further registration of F-386.
+
+## Addendum 2: the checks of rule 7 (2026-11-28)
+
+Run after Addendum 1's commit a40dce22, each once, with the target directory under the scratch folder (logs there):
+
+- `rustfmt --edition 2021 --check crates/rcfd-api/tests/sb_solid_case_tet10_floor_adr0849.rs` (in place of `cargo fmt -p
+  rcfd-api --check`, which fails with os error 206 on this machine): clean.
+- `cargo clippy -p rcfd-api --all-targets -- -D warnings` (`clippy.log`): one finding in the new test,
+  `manual_pattern_char_comparison` in the helper that reads the true residual from a diagnostic. The closure
+  `|c: char| c == ',' || c == ')' || c == ' '` was replaced by the array `[',', ')', ' ']`, which matches the same
+  characters. Clippy again (`clippy2.log`): clean. No check's logic changed, and the registered run was not made again.
+- `cargo test -p rcfd-api --release --lib` (`lib.log`): 160 passed, 0 failed, 4 ignored.
+- `cargo test -p rcfd-api --release --test baseline_hashes` (`baseline.log`): 3 passed, 0 failed, 1 ignored (as before).
+  No shared solver file was changed; it was run for row B1.
+- B1: `git diff 1cd51d8a --stat -- crates` lists only the new test and its mutation patch.
+- The 73 committed mutation patches under `crates/*/tests` all pass `git apply --check` on the branch.
+- `python scripts/roadmap_proposals.py check docs/roadmap/proposals/0849-F-386.json`: "F-386: partial -> partial; gap set;
+  note + 544 characters", exit 0.
+
+B1 is met.
