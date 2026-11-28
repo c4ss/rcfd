@@ -252,3 +252,21 @@ missed or did not run. A missed limit is recorded with its number and held as a 
   of the process view answers `exported: true` and the page holds one `ol.cv-process`, at the merge, with the diff in
   the ledger; (b) B2 is left failing as a record. Recommendation: (a). It is an edit of an existing test, so it is the
   lead's (rule 2), and it is not made here.
+
+## Amendment 1 (2026-11-28): the set-up of R4's journal hash and of R2's numbers
+
+Written after the code was written and compiled, and before its commit and before any run of a check; nothing above is
+changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Two defects of the binary test's set-up, found by reading it:
+
+1. **R4, the journal.** The page hashes `.rcfd/edits.jsonl` as it reads it to build the page; `export_view` then appends
+   its own `view_exported` line (ADR 0823 D1), so `hash_project_file` of the journal after the export cannot give the
+   page's hash. R4 checks the journal's listed hash against `fnv64` (`rcfd_project::records::hash_bytes`) of the
+   journal's bytes without its last line (the export's own), read by the test; every other source against
+   `hash_project_file`, as registered.
+2. **R2, the numbers inside texts.** The rule "integral below 1e21, written with no `.` and no `e`" is for the numbers the
+   Studio writes with `String` (the facts of `last` and of `changes`); a text from the records, such as V2's state reason
+   `... above 1e+10`, is compared as text. So a fact agrees when it equals the test's text exactly, or else word for
+   word with the registered number rule. The test's check that V2's reason is cut counts the code points after `why: `
+   (501, the last `…`), not the whole line, which begins with the actor.
+
+No limit, source, view, mutation or the decision rule changes.
