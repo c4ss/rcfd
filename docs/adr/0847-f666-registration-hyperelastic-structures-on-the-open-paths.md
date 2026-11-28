@@ -234,3 +234,10 @@ Size (agent): done; 0; 0; 0; 330000
   solve and the load heights: the same element matrices; not run.
 - Large rotations and finite strain of beams and shells (the linearised material is the small-strain tangent).
 - The Mooney-Rivlin energy (run with the setting by ADR 0584 through the same functions).
+
+## Amendment 1 (2026-11-28, written and committed before the test code and before any run)
+
+Row N of the table of checks gives its limit as "holds (4 rows)" and lists three comparisons: the whirl of Beam B
+without `beams`, the whirl of P4 without `shells`, and Bw-P4 with block 1 named as the warping block. The count is a
+slip of the registration: row N has those three comparisons, each with the limit "holds", and no fourth is added. No
+other check, limit, set-up or mutation changes.
