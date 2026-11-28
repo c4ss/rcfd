@@ -270,3 +270,26 @@ changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Two defects of the bina
    (501, the last `…`), not the whole line, which begins with the actor.
 
 No limit, source, view, mutation or the decision rule changes.
+
+## Amendment 2 (2026-11-28): the long reason written by hand
+
+Written after the first run of `export_view_f996` and before any corrected run; nothing above is changed. Written by
+Claude Opus 5.5 (`claude-opus-5-5`).
+
+The first run of `r1_r2_r3_g1_r4_the_process_pages_of_the_registered_set` stopped in the set-up, at the test's own
+`edit_case` of `cases/failed-cavity.toml` with the reason of 600 code points: the tools refuse a reason of more than 500
+characters (-32602, "reason: at most 500 characters (this one has 600)", `journal::reason_arg`, ADR 0188 J4), so item 3
+of D3 cannot be made through the tools. Nothing of R1 to R4 or G1 was measured; R6 (`r6_invalid_process_panels_write_nothing`)
+held 2 of 2 in the same run. A defect of the set-up, not of the page. That test stays as an ignored record, its code
+unchanged.
+
+The corrected item 3: through the tools, `edit_case` of `cases/failed-cavity.toml` `physics.nu` to 0.005 with the
+reason `F-996: failed set-up`; then the test appends to `.rcfd/edits.jsonl` one line written by hand, as
+[ADR 0837](0837-f273-registration-the-reason-of-a-change-on-the-canvas.md) R1 did: `{"kind": "edit", "t": <the t of the
+journal's last line>, "seq": <its seq + 1>, "path": "cases/failed-cavity.toml", "who": "edit_case", "actor": {"client":
+"mcp", "instance": {"pid": 4242, "started": "2026-11-28T00:00:00Z"}}, "changes": [{"path": "physics.nu", "old": 0.005,
+"new": 0.004}], "reason": <the 600 code points of D3>}`. The feed reads its reason whole (`feed::journal_entry`), so the
+step's reason has 600 code points and the Studio cuts it to 500 (ADR 0837 D2). The corrected binary test is
+`r1_r2_r3_g1_r4_a2_the_process_pages_of_the_registered_set`; the e2e spec, not yet run, prepares the project the same way.
+(D3 says the repeated text has 22 code points; it has 23, `F-996: a long reason é ` with its last space. The 600 code
+points are the same in every test.) No row, limit, source, view, mutation or the decision rule changes.
