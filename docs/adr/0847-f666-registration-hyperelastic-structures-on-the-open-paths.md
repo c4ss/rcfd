@@ -342,3 +342,7 @@ file: clean.
 docs/roadmap/proposals/0847-F-666.json` (it gave "F-666: partial -> done; gap removed; note + 640 characters", exit 0)
 and `python scripts/process_report.py --check`: their results are given in the report to the lead; they are run after
 this addendum is written, since they read it.
+
+## Answers of the maintainer (2026-11-28), written by the lead
+
+No open questions. On the status rule's earlier clause (ADR 0593's run needed a library fix): this registration needed none beyond its registered cleanup, so the lead takes the item as done by the registered rule. Merged at 62de855f and pushed at aeecf4a5.
