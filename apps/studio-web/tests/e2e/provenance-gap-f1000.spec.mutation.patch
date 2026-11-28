@@ -1,14 +1,14 @@
 # expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/provenance-gap-f1000.spec.ts --project=electron
 diff --git a/apps/studio-web/src/renderer/provenance/registry.ts b/apps/studio-web/src/renderer/provenance/registry.ts
-index a328595a..97f76059 100644
+index 330caf4d..95d1a630 100644
 --- a/apps/studio-web/src/renderer/provenance/registry.ts
 +++ b/apps/studio-web/src/renderer/provenance/registry.ts
-@@ -181,7 +181,7 @@ export const target = (): TriggerEntry | null => targets()[0] ?? null;
- export function setOpened(entry: TriggerEntry, close: () => void): boolean {
-   const o = opening;
-   opening = null;
--  if (o?.cancelled) return false;
-+  if (o?.cancelled) void 0;
-   opened = { entry, close };
-   if (group.includes(entry)) return true;
-   const a = document.activeElement;
+@@ -137,7 +137,7 @@ function listen(): void {
+         // ADR 0845 (RD2): a key pressed while an open is in flight is about that open
+         if (opening) r.via = opening;
+       }
+-    } else if (e.key === 'Escape' && opening) {
++    } else if (e.key === 'Escape' && opening && e.repeat) {
+       // ADR 0845 (RD1): with the focus in the popover the key is React Aria's
+       if (document.activeElement?.closest(POPOVER)) return;
+       const o = opening;
