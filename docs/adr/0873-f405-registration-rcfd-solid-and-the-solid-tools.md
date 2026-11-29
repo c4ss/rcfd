@@ -294,3 +294,15 @@ that golden after its first 52 is the live entry of its name, byte for byte; (d)
 `design_run_study`, `design_evaluate` and `design_run_operating_map` (ADR 0196 B). Source: rule 3 (additive class); ADR
 0784 G2; ADR 0841 D3. The rest of the project list stays G3's (the existing list tests with the additive edit). No other
 row, limit or the decision rule changes; the decision rule reads G2 as this corrected G2.
+
+## Amendment 2 (2026-11-29): part (c) of the corrected G2 holds an index of the golden
+
+Written after the G3 run on the scratch copy of 2a8f0d50 and before any corrected run; nothing above is changed. On
+the branch `g2_project_list_after_amendment_1` held (60 live tools, 22 golden entries after 52 compared, 19 kept session
+tools). In G3, with the additive edit applied (the two entries in the project golden at index 34), it failed at (c):
+`pg[52..]` then starts two entries earlier (`cancel_run` against the live `export_view` place), so the test itself holds
+an index that the additive edit moves, as the existing tests hold their counts. That is a defect of the set-up of (c),
+not of the code. The record stays as the ignored test `g2_project_list_after_amendment_1` (rule 2). The corrected test
+`g2_project_list_after_amendment_2` takes `solid_check` and `solid_run` out of the golden before it slices (c) at 52, so
+it holds both before and after the lead's re-recording; parts (a), (b) and (d) and every limit are unchanged. It is run
+once on the branch and once in G3.
