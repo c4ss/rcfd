@@ -3,6 +3,9 @@
 //! s2 every panel form of the live description in the section, s3 every view form, s4 the keys of the five forms added,
 //! u1 the rest of the section as at 343292c8 byte for byte, n1 and n2 the negative controls: the section at 343292c8
 //! misses the five forms, and a form added to the description is missed by the section.
+//! Amendment 1 of ADR 0862: s2, s4, n1 and n2 missed on the section's line breaks and are kept as ignored
+//! `*_known_miss` records; s2_flat, s4_flat, n1_flat and n2_flat are the same tests on the section with its whitespace
+//! made single spaces.
 
 mod common;
 
@@ -221,6 +224,12 @@ fn show_view_description(name: &str) -> String {
     e["description"].as_str().unwrap().to_string()
 }
 
+/// ADR 0862 amendment 1: `text` with every run of whitespace (spaces and line breaks) made one space, as Markdown reads
+/// a wrapped line.
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn pairs(f: &[(&str, &str)]) -> Vec<(String, String)> {
     f.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
 }
@@ -252,7 +261,8 @@ fn s1_description_forms_as_registered() {
 
 /// s2: every panel form of the live description is named in the section.
 #[test]
-fn s2_section_names_every_panel_form() {
+#[ignore = "ADR 0862 amendment 1: known miss, 2 of 13 panel forms missing, (mesh, case) and (plot, run) (the section's line breaks); corrected by s2_flat"]
+fn s2_section_names_every_panel_form_known_miss() {
     let desc = show_view_description("f1007s2");
     let miss = missing_panel_forms(&desc, section(DOCS));
     eprintln!(
@@ -278,7 +288,8 @@ fn s3_section_names_every_view_form() {
 
 /// s4: the five new forms with all their keys.
 #[test]
-fn s4_section_gives_the_keys_of_the_new_forms() {
+#[ignore = "ADR 0862 amendment 1: known miss, 2 of 5 phrases missing (the section's line breaks); corrected by s4_flat"]
+fn s4_section_gives_the_keys_of_the_new_forms_known_miss() {
     let miss = missing_new(section(DOCS));
     eprintln!("s4: {} of {} missing {miss:?}", miss.len(), NEW.len());
     assert!(miss.is_empty(), "the section misses {miss:?}");
@@ -296,7 +307,8 @@ fn u1_section_otherwise_as_before() {
 
 /// n1: the section at 343292c8 misses the four panel forms, the run form and the five phrases.
 #[test]
-fn n1_old_section_misses_the_new_forms() {
+#[ignore = "ADR 0862 amendment 1: known miss, 5 panel forms, (plot, run) beside the 4 registered (the section's line breaks); corrected by n1_flat"]
+fn n1_old_section_misses_the_new_forms_known_miss() {
     let desc = show_view_description("f1007n1");
     let miss = missing_panel_forms(&desc, OLD);
     let views = missing_view_forms(&desc, OLD);
@@ -327,7 +339,8 @@ fn n1_old_section_misses_the_new_forms() {
 
 /// n2: a form added to the description is missed by the section.
 #[test]
-fn n2_added_form_is_missed() {
+#[ignore = "ADR 0862 amendment 1: known miss, missing (mesh, case), (plot, run) and (probe, run) (the section's line breaks); corrected by n2_flat"]
+fn n2_added_form_is_missed_known_miss() {
     let desc = show_view_description("f1007n2");
     let added = desc.replacen(
         ". Checked against the project first",
@@ -337,6 +350,74 @@ fn n2_added_form_is_missed() {
     let forms = panel_forms(&added);
     let miss = missing_panel_forms(&added, section(DOCS));
     eprintln!("n2: {} forms, missing {miss:?}", forms.len());
+    assert_eq!(forms.len(), 14);
+    assert_eq!(miss, pairs(&[("probe", "run")]));
+}
+
+/// ADR 0862 amendment 1: s2 with the section's whitespace made single spaces.
+#[test]
+fn s2_flat() {
+    let desc = show_view_description("f1007s2f");
+    let miss = missing_panel_forms(&desc, &flat(section(DOCS)));
+    eprintln!(
+        "s2_flat: {} of {} panel forms missing {miss:?}",
+        miss.len(),
+        panel_forms(&desc).len()
+    );
+    assert!(miss.is_empty(), "the section misses {miss:?}");
+}
+
+/// ADR 0862 amendment 1: s4 with the section's whitespace made single spaces.
+#[test]
+fn s4_flat() {
+    let miss = missing_new(&flat(section(DOCS)));
+    eprintln!("s4_flat: {} of {} missing {miss:?}", miss.len(), NEW.len());
+    assert!(miss.is_empty(), "the section misses {miss:?}");
+}
+
+/// ADR 0862 amendment 1: n1 with the section's whitespace made single spaces.
+#[test]
+fn n1_flat() {
+    let desc = show_view_description("f1007n1f");
+    let miss = missing_panel_forms(&desc, &flat(OLD));
+    let views = missing_view_forms(&desc, &flat(OLD));
+    let new = missing_new(&flat(OLD));
+    eprintln!(
+        "n1_flat: {} panel forms {miss:?}, {} view forms {views:?}, {} of {} phrases",
+        miss.len(),
+        views.len(),
+        new.len(),
+        NEW.len()
+    );
+    assert_eq!(
+        miss,
+        pairs(&[
+            ("mesh", "case"),
+            ("monitor", "case"),
+            ("setting", "case"),
+            ("process", "case")
+        ])
+    );
+    let run: Vec<String> = ["version", "run", "title?", "layout?"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(views, vec![run]);
+    assert_eq!(new, NEW.to_vec());
+}
+
+/// ADR 0862 amendment 1: n2 with the section's whitespace made single spaces.
+#[test]
+fn n2_flat() {
+    let desc = show_view_description("f1007n2f");
+    let added = desc.replacen(
+        ". Checked against the project first",
+        ", probe {run}. Checked against the project first",
+        1,
+    );
+    let forms = panel_forms(&added);
+    let miss = missing_panel_forms(&added, &flat(section(DOCS)));
+    eprintln!("n2_flat: {} forms, missing {miss:?}", forms.len());
     assert_eq!(forms.len(), 14);
     assert_eq!(miss, pairs(&[("probe", "run")]));
 }
