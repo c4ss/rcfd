@@ -257,3 +257,70 @@ to 1 (hash `81176da887c0f68b`); with `box.msh` it is refused, 1003 "gmsh: no 3D 
 
 **Corrected check.** E2's clause for panel 4 reads: its `.mp` `data-drawn` true and its counts start `64 cells` (not
 `400 cells`). Every other row, limit, mutation and the decision rule are unchanged.
+
+## Addendum 1: results (2026-11-29)
+
+Written after the runs; nothing above is changed. Release profile, `CARGO_TARGET_DIR` in the scratch folder. Commits:
+b6a3caf1 (this registration), e5cc9255 (amendment 1), 200df637 (engine and its tests), 9f93a345 (Studio and its
+tests), f39e8b65 (`cargo fmt`, whitespace and trailing commas only), 76eb12ed (the committed mutation), then this
+addendum and the proposal. Each registered run was made once, with these deviations: `npm run typecheck` was run once
+before `npm test` (exit 0; L2 names it); after the registered `rcfd-workspace --lib` run, V9 and V10 were run a second
+time with the filter `f984` only to print their names (both passed both times); the first attempts of M3 and M4 did not
+decide (below).
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V9 | P, and P with F-976's kinds, accepted | no error for either (`rcfd-workspace --lib`: 24 passed, 0 failed) | yes |
+| V10 | 18 of 18 refused with one error at the registered key | 18 of 18 | yes |
+| B5 | shown, `studios` 1, `panels` 5; `read_view` view equal to P; F-976's eight keys | as registered (`canvas_picture_f984`: 1 passed) | yes |
+| B6 | 1003 at `panels[0].level` and `panels[0].mesh`; file and journal unchanged | 1003, "500 is not inside the range of 'p' at snapshot 9, -441.3572692871094 to 403.3893737792969"; 1003, "meshes/box.msh: does not read as a mesh (... gmsh: no 3D cells found ...)"; both byte-identical | yes |
+| B7 | `export_view` of P 1003 at `panels[0].kind`; nothing written | 1003 at `panels[0].kind` (and panels 1 to 4); no `exports/` file; journal byte-identical | yes |
+| U3 | the slice taken and refused as registered; its flags | 2 passed (in the whole `npm test`) | yes |
+| E1 | 5 panels with their views within 1.6 s | 454 ms | yes |
+| E2 | each picture as the engine gives it | iso 16 441 triangles, slice 4 882 (each equal to `derive_picture`'s), `data-cut` `2 0.20000000298023224 below`, 981 arrows (equal), 12 streamlines (1 to 20), the mesh drawn with 64 cells; drawn 349 ms to 1 185 ms after the `derive_picture` calls (recorded) | yes |
+| E3 | font and ink of `.fv` and `.mp` equal the canvas root's; no colour literal in `Canvas.tsx` | Archivo, rgb(29, 58, 95) for all three; none | yes |
+| E4 | 1003 at `panels[0].level`; E1's view shown 1.6 s later | as registered | yes |
+| L1 | the named files and `--lib` pass unedited | `rcfd-mcp --lib` 18 passed (1 ignored, a known miss); `canvas_view_f976` 4, `canvas_live_f979` 2, `canvas_layout_f977` 1, `canvas_process_f978` 1 (1 ignored record), `export_view_f980` 4 (2 ignored records), `export_view_f996` 2 (1 ignored record), `derive_picture_adr0738` 2, `project_list_f270` 1, `tool_list_f275` 8 passed; `rcfd-workspace --lib` 24 passed | yes |
+| L2 | `npm ci`, typecheck and `npm test` pass, 7 skipped as on main | `npm ci` exit 0; typecheck exit 0; `npm test` 927 passed, 7 skipped, 0 failed, 15.4 min (12:20:51 to 12:36:25); CPU load of the machine in that time, 30 samples at 30 s: mean 75 %, largest 100 % | yes |
+| L3 | fmt clean; clippy clean; `docs_site`; proposal check; every committed patch applies | `cargo fmt -p rcfd-workspace -p rcfd-mcp --check` **failed**: line wrapping in `view.rs` (two calls of `e(..)` and `format!`, and the lines of the unit tests) and `canvas_picture_f984.rs` (five calls); clippy exit 0; 106 patches, all apply; `docs_site` and the proposal check below | **no** |
+
+L3's miss has its cause in the code as committed in 200df637: it was not formatted. `cargo fmt` was then run and its
+change committed alone (f39e8b65); with all whitespace and commas taken out, both files are the same text before and
+after it, so no test result depends on it. The fmt check was not run again on this branch: the lead's push runs it.
+
+### Mutations
+
+| Id | Caught by |
+|---|---|
+| M1 (no range check of `level`; committed as `canvas_picture_f984.mutation.patch`) | B6 (`canvas_picture_f984.rs` line 77: the level-500 view was shown) |
+| M2 (no build check of `mesh_picture`) | V10 (row 17: `meshes/box.msh` accepted) |
+| M3 (`DERIVE_KINDS` without `slice`) | U3 (the slice refused: "args.kind must be one of cut_surface, iso, streamlines") |
+| M4 (the field view asks for no slice) | E2 (panel 1's `data-slice` empty after 120 s; E1 passed, 549 ms) |
+| M5 (no refusal of the two kinds in `export_view`) | B7 (-32000 "'picture' is not a kind the page draws") |
+
+M3's first attempt ran no test (a wrong command line of Playwright); M4's first attempt did not compile (TypeScript
+lost the narrowing of `picture` behind `false &&`) and its second did not package (the packager looks for the engine in
+`CARGO_TARGET_DIR`, which the script had not set). Each was then run once and caught. M4 was run with the scratch
+copy's own `npm ci`, build and package. No process of these runs was left.
+
+Not run: `baseline_hashes` (no shared solver file). `python scripts/process_report.py --check`: below.
+
+Actual size: partial; 1 further registration (amendment 1); 2 heavy runs (`npm test` 15.4 min; the M4 build, package
+and spec, three attempts); 2 questions; about 250 000 bytes read.
+
+Decision by the registered rule: **partial**, because L3 missed (the fmt check of the code commit). Every behaviour row
+(V9, V10, B5 to B7, U3, E1 to E4), L1, L2 and every mutation hold.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0854, 2026-11-29, partial: the view specification gains the kinds picture (iso, streamlines, slice, cut_surface of derive_picture, drawn by the field view, the slice in its iso layer) and mesh_picture (a mesh of meshes/, drawn by MeshPreview), additive to version 1 and refused at their keys; the open Studio shows all five panels 454 ms after show_view and each picture as derive_picture gives it; npm test 927 passed; 5 of 5 mutations caught, one committed; L3 missed: the code commit was not formatted (fixed in a whitespace-only commit).
+
+> Gap: Every behaviour row, the whole npm test (927 passed) and all five mutations hold. Missing: the registered fmt check of the code commit failed (line wrapping only; cargo fmt committed alone after it, the text otherwise the same) and was not run again. Also open: show_view's description does not name picture and mesh_picture (Q1), and export_view refuses them (Q2).
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/0854-F-984.json`.

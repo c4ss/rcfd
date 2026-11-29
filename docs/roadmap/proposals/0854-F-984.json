@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0854",
+  "item": "F-984",
+  "base": "5f330d8a0f76f53086170b3a8e7014d9ecc36c88",
+  "status": "partial",
+  "note": "ADR 0854, 2026-11-29, partial: the view specification gains the kinds picture (iso, streamlines, slice, cut_surface of derive_picture, drawn by the field view, the slice in its iso layer) and mesh_picture (a mesh of meshes/, drawn by MeshPreview), additive to version 1 and refused at their keys; the open Studio shows all five panels 454 ms after show_view and each picture as derive_picture gives it; npm test 927 passed; 5 of 5 mutations caught, one committed; L3 missed: the code commit was not formatted (fixed in a whitespace-only commit).",
+  "gap": "Every behaviour row, the whole npm test (927 passed) and all five mutations hold. Missing: the registered fmt check of the code commit failed (line wrapping only; cargo fmt committed alone after it, the text otherwise the same) and was not run again. Also open: show_view's description does not name picture and mesh_picture (Q1), and export_view refuses them (Q2).",
+  "follow_ups": []
+}
