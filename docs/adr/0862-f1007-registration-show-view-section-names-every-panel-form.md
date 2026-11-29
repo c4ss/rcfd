@@ -176,3 +176,46 @@ holding; **partial** otherwise, naming the check that missed. A missed limit is 
   picture and mesh_picture), which needs reading the Studio, held by F-986's agent. Recommendation: (a); (b) as a small
   item of its own after F-986. Not taken here: a question of scope stays open (rule 6); this work does what the
   acceptance asks, which is (a).
+
+## Amendment 1 (2026-11-29): the section's line breaks; corrected tests that read a break as a space
+
+Written after the registered run of `run.sh` (once; `run.log` in the scratch folder) and before any corrected run or
+code; nothing above is changed.
+
+**What was measured.** `show_view_section_f1007`: `s1`, `s3` and `u1` passed; `s2` 2 of 13 panel forms missing,
+(mesh, case) and (plot, run); `s4` 2 of 5 phrases missing, `` `mesh` {`case` `` and
+`` `monitor` {`case`, `monitor` ``; `n1` 5 panel forms where 4 were registered, (plot, run) the fifth, the run form and
+5 of 5 phrases as registered; `n2` missing (mesh, case), (plot, run) and (probe, run) where (probe, run) alone was
+registered. These are misses of S2, S4 and S6, recorded as such.
+
+**Diagnosis.** The section is wrapped Markdown, where a line break is a space. Three of the phrases the test looks for
+are broken across lines in the file: `` `plot` `` and `` {`run`: its residuals} `` on lines 261 and 262 (text of
+343292c8, not of this work), and in I `` `mesh` `` / `` {`case`: ... `` and `` `monitor` {`case`, `` / `` `monitor`: ... ``.
+The test compares raw bytes, so it reads the break as a different character from the space of its pattern. The words
+of the section are as D1 registers them; the defect is in the set-up of the test, which did not normalise the
+wrapping (rule 2, a defective set-up).
+
+**Corrected set-up.** In `show_view_section_f1007.rs`:
+
+- The four tests that missed are kept as ignored records, renamed `s2_..._known_miss`, `s4_..._known_miss`,
+  `n1_..._known_miss`, `n2_..._known_miss`, with `#[ignore]` naming this amendment and the measured numbers; their
+  bodies and limits are not changed.
+- One function is added, `flat(text)`: the text with every run of whitespace (spaces and line breaks) made one space.
+- Four corrected tests, `s2_flat`, `s4_flat`, `n1_flat`, `n2_flat`, are the old four with the section (and, in
+  `n1_flat`, `OLD`) passed through `flat` before matching; the description is passed unchanged. Their limits are the
+  registered ones: `s2_flat` 0 of 13 missing; `s4_flat` 0 of 5 missing; `n1_flat` exactly (mesh, case),
+  (monitor, case), (setting, case), (process, case), the run form, 5 of 5 phrases; `n2_flat` exactly (probe, run), of 14
+  forms.
+- `s1`, `s3`, `u1` and the docs text are unchanged. The committed patch (M1) is unchanged; its command still names the
+  whole test file.
+
+**Rows.** S2, S4 and S6 stand as measured (missed). New rows S2', S4', S6' are the corrected tests with the limits above,
+same sources and kinds. The corrected test file is run once (`cargo test -p rcfd-mcp --release --test
+show_view_section_f1007`), then fmt and clippy of `rcfd-mcp` once more, since the file changed. The controls and
+mutations N1, M1 to M5 are run once more on a `git archive` copy of the corrected commit, each now required to fail
+the corrected test that stands for its registered one (`s2` read as `s2_flat`, `s4` as `s4_flat`), the rest as
+registered.
+
+**Decision.** By the registered rule, S2, S4 and S6 missed, so this registration's outcome is **partial** whatever the
+corrected run gives (rule 8: a miss with a diagnosed cause is proposed as partial). The corrected rows are reported
+beside it for the lead; whether they close F-1007 is Q2 below, added to the open questions in the addendum.
