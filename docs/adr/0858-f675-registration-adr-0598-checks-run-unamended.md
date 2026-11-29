@@ -286,3 +286,7 @@ docs/roadmap/proposals/0858-F-675.json`: "F-675: partial -> done; gap removed; n
 scripts/process_report.py --check`: one failure, "generated file is not current: docs/adr/index.md", which rule 7 leaves
 to the lead (rule 9); no other failure (log `process_report.log`). This addendum adds no link, no table and no change to
 the proposal file, so the three checks were not run again.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+No question was put. Recorded done as proposed. Merged at 605911e0 and pushed at 346c9280 with ADRs 0856 and 0857.

@@ -282,3 +282,12 @@ when it is run.
 > Proposed status: done.
 
 > ADR 0856, 2026-11-29, done: ADR 0567's checks run again on main as registered, with no amendment and no change of library or test (S1 measured as ADR 0567 amendment 1 fixed it, named before the run); the opt-in curvature Shell3 pressure gives the radial displacement of the unstructured sphere octant within 2.98e-14 (n = 16) and 7.76e-14 (n = 32) of p R^2 (1 - nu)/(2 E t) at every node (limit 2 %), the one-diagonal cylinder O1 within 2.03e-10 (limit 1 %), S1 exact, the defaults bit-identical (additions only, bit records, baseline_hashes pass), seven of seven mutations caught (MU6 committed as a patch).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Deviation 2 (B1 first run with a quoted pathspec that matched no file): option (a), done. The diff is of fixed commits, so
+   its result cannot depend on when it ran, and the registered text was run once.
+
+Merged at 01368a49 and pushed at 346c9280 with ADRs 0857 and 0858 as one joint push.

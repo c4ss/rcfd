@@ -332,3 +332,18 @@ check docs/roadmap/proposals/0854-F-984.json` exit 0 ("F-984: todo -> partial; g
 `cargo test -p rcfd-cli --release --test docs_site` 2 passed, 0 failed. `python scripts/process_report.py --check`: one
 failure, "generated file is not current: docs/adr/index.md", left to the lead (rule 7, rule 9). The decision stays
 **partial** (L3's fmt check).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Option (a), as its own item: F-1005 (show_view's description names the two kinds; the golden's changed entry re-recorded by
+   the lead).
+2. Option (b), after F-984: F-1006 (export_view draws picture and mesh_picture).
+3. The two files outside `src/renderer/` (`src/shared/data.ts`, `src/main/data/bridge.ts`), named in the registration: accepted.
+
+F-984 is written done, not the proposed partial, as F-979 was: L3's miss was the formatting of the code commit, fixed by a
+whitespace-only commit (f39e8b65) before the merge; `rustfmt --check` of every Rust file the branch changes is clean at its
+head, and every other row held. Merged at e28e9017 and pushed at 34ff6550: the push's whole `npm test` passed (927 passed, 0
+failed), every selected Rust test passed (`rcfd_workspace` `view::tests::p1_f978` failed once with os error 32, a file held by
+another process, and passed on its rerun; reported FLAKY by push_main), and the committed mutation failed as expected.

@@ -314,3 +314,7 @@ None. No question of scope came up: Beam2 (ADR 0799) and the independent whirl r
 > Proposed status: done.
 
 > ADR 0857, 2026-11-29, done: ADR 0561's checks run again on main as registered, with no amendment and no change of library or test (the corrected shell Coriolis library of ADR 0561 amendment 2 and its W0 check named before the run; NC1 left to ADR 0799, NC2 to NC4 as restated there); the Shell4 and Shell3 frustum sectors against their full rings at 0, 0.2 and 0.4 omega_1 agree within 2.67e-15 (modes with both effects, pre-stressed, spin-softened) and 1.85e-14 (whirl, Coriolis split 0.246) per harmonic (limit 1e-8), expanded modes M-orthonormal within 1.33e-15 (limit 1e-8), the uniform-field Coriolis forms within 8.9e-16 (limit 1e-13), default bits unchanged (B3, B4 hash, baseline_hashes), eleven of eleven mutations caught (MU1 committed as a patch).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+No question was put. Recorded done as proposed. Merged at 9e6ffae2 and pushed at 346c9280 with ADRs 0856 and 0858.
