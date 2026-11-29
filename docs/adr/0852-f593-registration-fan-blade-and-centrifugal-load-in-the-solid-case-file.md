@@ -372,3 +372,17 @@ The acceptance's "the existing solid-case and schema tests pass unedited" holds 
 > ADR 0852, 2026-11-29, done: the solid case file takes the mesh source generator = "fan_blade" (fan as the fan design's own table or its defaults, blade, divisions default [12, 2, 8]) and the load kind = "centrifugal" (axis, origin, speed in rad/s); the F-387 blade from a file equals the library run in bits (mesh and sets, centrifugal and pressure displacements, four frequencies, blade 1 of a deviated fan), the rotating bar from a file is within 1.1e-15 of rho omega^2 L^3/(3E) and its reaction within 4e-15 of rho omega^2 b^2 L^2/2, 27 refusals name key and line (two set-ups corrected by amendment 1), the schema diff is additive only (its two digest tests of F-616 and F-889 fail on that diff alone and are to be re-recorded), eight of eight mutations caught.
 
 The same entries are in `docs/roadmap/proposals/0852-F-593.json`.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+1. The two digests: option (a), re-recorded by the lead as an additive golden edit, taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); the class rule of agent rules rule 3
+   and the maintainer's approval of 2026-11-18 for this item apply. `S1` of `f616_superelement_case_default_bits.rs` went from
+   `0xc611_735a_b888_57f7` to `0x15aa_3ec0_02d7_66ce`, `S1` of `solid_case_reduction_keys_f889.rs` from `0x36594e64f4f9fb2d`
+   to `0x6bf0beceaa9e45f6`. The schema's diff adds 341 lines (the keys `axis`, `origin`, `speed`, the load kind `centrifugal`,
+   the mesh generator `fan_blade` and its keys `fan`, `blade`, `divisions`); its four removed lines come back with a comma added
+   (the enum lists that gained an entry).
+
+The status is recorded partial, not done as proposed: by agent rules rule 8, a miss with a diagnosed cause is proposed partial,
+and RF 8 and RF 12 missed in the registered run (two faults of the test) and were met only after amendment 1.
+
+Merged at 405ce122 and pushed at 60b61fff.
