@@ -31,6 +31,7 @@ import { FEED_POLL_MS } from '../../src/shared/project.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
+test.skip(true, 'ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts');
 test.describe.configure({ mode: 'serial' });
 
 /** ADR 0859 D3: 4 periods of the Studio's feed poll. */
