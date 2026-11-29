@@ -212,3 +212,93 @@ on T-0, or on any miss. This is the brief's rule.
 - No load is added in any run. ADR 0845's runs under its load L stand as recorded.
 - The window's system focus is read in the page (`document.hasFocus()`, window `focus` and `blur`); the main process
   is not traced.
+
+## Addendum 1: results (2026-11-29)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). The registration is fdba39b0; this addendum is the only commit after it.
+No code was written: T gave T-0. The engine and `f447_bench` were built from this tree into this work's target folder
+(`cargo build --release --bins -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace`, `cargo build --release -p
+rcfd-api --example f447_bench`), with `RCFD_BIN`, `RCFD_MCP_BIN`, `RCFD_RUNNER_BIN`, `RCFD_F447_BENCH` and
+`CARGO_TARGET_DIR` set to them. No load was added; other agents' work ran throughout. Scripts and logs are in the scratch
+folder: `trace_kk3.py`, `classify_kk3.py`, `run.sh`, `t.sh`, `t.out`, `t-1.log` to `t-8.log`, the traces
+`traces/kk3-*.json` and their summary `t-summary.txt`. Copy `t` was typechecked (`npm run typecheck`, exit 0) before
+the first run, as set-up.
+
+**T** (whole `npm test` in copy `t`, 8 runs, the most registered; KK3 never failed, so the runs did not stop early):
+
+| Run | Exit | Tests | KK3 | CPU at start, end (per cent) | Minutes |
+|---|---|---|---|---|---|
+| t-1 | 0 | 921 passed, 7 skipped | passed | 44, 40 | 13.2 |
+| t-2 | 0 | 921 passed, 7 skipped | passed | 26, 57 | 13.1 |
+| t-3 | 0 | 921 passed, 7 skipped | passed | 61, 79 | 13.1 |
+| t-4 | 1 | 1 failed (`run-control.spec.ts:268`, the queue with per-run settings), 5 did not run, 915 passed, 7 skipped | passed | 24, 45 | 13.0 |
+| t-5 | 0 | 921 passed, 7 skipped | passed | 23, 32 | 14.1 |
+| t-6 | 0 | 921 passed, 7 skipped | passed | 13, 100 | 15.1 |
+| t-7 | 0 | 921 passed, 7 skipped | passed | 85, 100 | 15.6 |
+| t-8 | 0 | 921 passed, 7 skipped | passed | 100, 55 | 13.9 |
+
+Outcome **T-0**: no failing run of KK3 in T, so no class was assigned to a failure, RX and KK7 were not written, and the
+rows R1 to R10 were not run (the registration makes them on T-1 only). t-4's failure is outside the provenance specs and
+does not decide T.
+
+**What the eight passing traces show** (each run's trace classified by `classify_kk3.py`; all "C5 (passed)"):
+
+- The first late key's request (k1's) ran 2501 to 2527 ms after k1, after the 2500 ms hold, in every run; k2 and the
+  Escape were handled 2504 to 2518 ms after k1.
+- In 7 of 8 the step was taken (to "residual of u", whose `setOpened` had a token) 2501 to 2502 ms after k1, and the
+  Escape came 4 to 9 ms after that `setOpened`, with the focus on the row and the token **claimed**: RD1's branch closed
+  the popover, and k2's request was spent through `via`. The Escape fell in ADR 0845's window W each time, and RD1 held
+  it.
+- In 1 of 8 (t-3) k1's request ran after k2 and the Escape, with the focus in "iterations": React Aria closed it, and
+  both requests were spent.
+- In 4 of 8 the dialog "iterations" lost the focus to no element (`focusout` with no `relatedTarget`) about 840 ms after
+  k0, at the moment of k1's keydown, and k1 was recorded with the focus on the body; the focus came back into the dialog
+  after the hold. In every run a later such `focusout` came 3335 to 3353 ms after k0, as the step closed the dialog. No
+  window `blur` or `focus` and no `visibilitychange` was recorded in any run; `document.hasFocus()` was true at every key.
+- The largest gap between frames after k1 was 2483 ms (the hold) in every run.
+
+What this says: in these 8 runs the failing state did not occur, so the mechanism of the two recorded failures is still
+not shown. The traces show that KK3's Escape lands in window W in most runs and that RD1's claimed token is what closes
+the popover there. They also show a path the code leaves to class C1: the dialog can lose the focus to no element with a
+popover open (seen at k1). If the stepped dialog took the focus (releasing the token) and then lost it so before the
+Escape, the Escape would meet no token and no focused popover. This was not seen at the Escape in any run.
+
+| Row | Check | Limit | Measured | Met |
+|---|---|---|---|---|
+| T | the traced whole runs, classified | as the outcomes | T-0: 8 runs, KK3 failed in 0 | T-0 (not a limit) |
+| R1 to R10 | KK7, MX1, KK2 to KK6 alone, 5 whole runs | as registered | not run: made on T-1 only | not run |
+| R11 | `cargo fmt`, `clippy`, `--lib` | not run, no crate touched | not run | as registered |
+| R12 | every committed `*.mutation.patch` under `apps/studio-web/tests` applies | all | 15 of 15 apply (at fdba39b0; this work changes no code) | yes |
+| R13, R14, R15 | `docs_site`, `roadmap_proposals.py check`, `process_report.py --check` | as registered | run after this addendum is committed; in the report | |
+
+Mutations MX1 to MX3: not made (no RX, no KK7). Negative control R2: not made.
+
+Deviations: none from the registered procedure. Each registered run was made once; no limit was changed, no test was
+ignored, skipped, removed or loosened. No crate and no code of the Studio was touched, so there was no `cargo fmt`,
+`clippy` or `--lib` run and no `npm test` of the branch beyond T (T ran on this registration's tree with the trace).
+
+Actual size: partial; 1 (a traced run under load, below); 1 (T's eight whole runs); 1; about 125 000 bytes read.
+
+Decision by the registered rule: **partial**. T gave T-0: the cause was not found in the trace, so no remedy was written
+or checked.
+
+### Open questions for the maintainer
+
+1. KK3's failure in whole `npm test` runs did not occur in 8 traced runs at 13 to 100 per cent CPU; both recorded
+   failures were in runs not traced (the push of df7afa01, its load not recorded; ADR 0850's R6, 97 per cent at its
+   start). Options: (a) register under F-1000 by rule 13 traced whole runs under ADR 0845's load L (the trace and
+   classification of this ADR, with RX and KK7 registered again as the remedy of C1), until KK3 has failed twice or 8
+   runs; (b) write RX now as the remedy of a path the code and these traces show (the dialog losing the focus to no
+   element with a popover open), as ADR 0843 wrote RA, with KK7 and MX1 to MX3 as registered here, and judge it in whole
+   runs; (c) take KK3's whole-run failure out of F-1000 as a new item and judge F-1000 on its acceptance, which ADR 0845
+   met; (d) leave it. Recommendation: (a), since the two failures came with the machine loaded and the traces show that
+   the outcome depends on the order of the stepped dialog's focus against the Escape, which a load moves; RX is then
+   written only if the trace shows C1.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0851, 2026-11-29, partial: KK3 traced in 8 whole npm test runs without added load passed in all 8 (exit 0 in 7; one unrelated run-control failure), so the failing state was not shown; the traces show the Escape landing in ADR 0845's window W in 7 of 8, closed there by RD1's claimed token, and the provenance dialog losing the focus to no element with a popover open; no remedy was written.
+
+> Gap: KK3 fails in some whole npm test runs (the push of df7afa01 and ADR 0850's run: a stepped popover "residual of u" open and focused after Escape), but 8 traced whole runs without added load did not reproduce it (ADR 0851), so its mechanism is not shown. A traced run under load, and ADR 0851's remedy RX if that trace shows class C1, are still to be registered.
