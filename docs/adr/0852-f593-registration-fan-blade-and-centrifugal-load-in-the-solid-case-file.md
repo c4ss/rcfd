@@ -245,3 +245,25 @@ finding 1.)
 - Mid-edge nodes on the curved surface (ADR 0505 open question 2) and the rotating blade's stress stiffening, spin
   softening and Coriolis effects: not part of the keys.
 - No CLI subcommand, no MCP tool (F-405), no Studio control.
+
+## Amendment 1 (2026-11-29): two defective set-ups of RF, written before the corrected run
+
+The registered run (commit 794ff983, the four tests once, log `run.log` in the scratch folder) met every row but RF, which
+gave 25 of 27. The two misses are defects of the test's set-up, not of the reader, read from the printed diagnostics:
+
+- **RF 8** (`divisions = [12, 0, 8]`): the diagnostic is `mesh.divisions.1` at line 3, "0 outside [Some(1),
+  Some(1000000)]". The schema names a list element by its index, as for every list of the file since ADR 0438
+  (`collect_errors` joins the index; `line_of` drops it for the line). The registration's expected path `mesh.divisions`
+  was wrong about that convention; the key and the line are both named.
+- **RF 12** (`blades = 7` in `[mesh.fan]`): the diagnostic is `mesh.fan.blades` at line 22, the line of `blades = 7`. The
+  test looked for the first line containing `blades = 7`, which is line 21, `n_blades = 7`. The marker matched the wrong
+  line.
+
+Correction: a test `rf_refusals_corrected` with the same 27 texts, the expected path of RF 8 `mesh.divisions.1`, and the
+line of each marker found as the first line that **starts** with it (after leading spaces), so that `blades = 7` no longer
+matches `n_blades = 7`. Limit unchanged: 27 of 27 with key and line; NC1 unchanged. The test `rf_refusals` stays as an
+ignored record of the registered run (rule 2). The corrected test is run once, with the same command restricted to it.
+
+A slip of the registration's arithmetic 2 is also recorded here, without effect on any check: `rho omega^2 b^2 L^2 / 2 =
+7850 * 9e4 * 0.01 / 2` is `3.5325e6 N`, not `3532.5 N` (the root stress `3.5325e8 Pa` times `b^2 = 0.01 m^2`). Check C3
+computes the formula, not the number, and its relative limit is unchanged; the run printed 3532500 N.
