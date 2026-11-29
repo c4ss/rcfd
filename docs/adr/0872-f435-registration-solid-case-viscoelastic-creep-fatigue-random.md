@@ -288,3 +288,15 @@ vibration; a `.vtu` of the random response. The CLI subcommand and MCP tools are
 1. **The digest of `intermediate_schema()` in F-973's S0.** Options: (a) the lead re-records it as an additive schema
    edit (keys added only, `schema()` unchanged), as at the merges of ADR 0866 and 0869; (b) a schema of its own for this
    part. Recommendation: (a). Not taken here (rule 6: a recorded digest).
+
+## Amendment 1 (2026-11-29): the base digests of D1, before any line of `solid_case.rs`
+
+Written after the base run that D1 names and before any line of `solid_case.rs` changed; no other check of this
+registration has run. `crates/rcfd-api/tests/solid_case_part2_default_bits_f435.rs` (the API of dc2d87bd only) was run once
+at 1b172754, the registration commit, whose `crates/` equal dc2d87bd's (`cargo test -p rcfd-api --release --test
+solid_case_part2_default_bits_f435 -- --nocapture`, log `base_d1.log` in the scratch folder); it failed, as it had to,
+against the zero constants it then held. Its two rows, `ortho_off_axis_30.toml` (report 0x305f0ad27ff56beb, `.vtu`
+0x79ff8725dcc0d7f6) and `direct_harmonic_bar.toml` (0x332e816d35add262, 0xed5010abf4bd4d1f), are now the constants of that
+file; D1 on the branch compares with these. The test file and the five case files of the checks were drafted in the working
+tree while `docs_site` checked this ADR's links, before the registration was committed; nothing of `solid_case.rs` was
+written before that commit.
