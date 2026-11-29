@@ -31,6 +31,10 @@
 //! F-621 (ADR 0864): the material `kind = "hyperelastic"` (`energy` neo_hookean or mooney_rivlin, `mu`, `kappa`, `c10`,
 //! `c01`) and its block formulation `formulation = "bbar"`. Every analysis of the file takes it as its small-strain tangent
 //! (the linearised material of ADR 0555 D1).
+//!
+//! F-435 part 1 (ADR 0869): `[orthotropic_materials.<name>]` (an orthotropic material with fixed axes, ADR 0452),
+//! `[direct_harmonic]` (the direct harmonic solve with a loss factor, ADR 0448) and `[radiated_sound]` (its equivalent
+//! radiated power, ADR 0468), checked by [`intermediate_schema`] and run by [`run_solid_case_any`].
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -43,10 +47,11 @@ use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
+use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mass::consistent;
-use rcfd_fem::material::HyperelasticEnergy;
+use rcfd_fem::material::{HyperelasticEnergy, MaterialAxes};
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
 use rcfd_fem::nonlinear::{self, NewtonOptions, NonlinearResult};
@@ -66,6 +71,7 @@ use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::precond::IcOptions;
 use rcfd_linalg::CsrMatrix;
 use rcfd_mesh::fan_design::ComputerFan;
+use rcfd_post::solid_acoustic::{equivalent_radiated_power, ErpReport, VibratingSurface};
 use rcfd_post::solid_output::{solid_fields, solid_vtu_string, vtk_from_fem};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -522,6 +528,8 @@ pub struct SolidSetup {
     pub dynamic: Option<DynamicAnalysis>,
     /// The nonlinear static analysis of `[nonlinear]` (ADR 0867); `None` without the table.
     pub nonlinear: Option<NonlinearSetup>,
+    /// The analysis of `[direct_harmonic]` (ADR 0869); `None` without the table.
+    pub advanced: Option<AdvancedAnalysis>,
     text: String,
 }
 
@@ -606,6 +614,8 @@ pub enum CaseRun {
     Dynamic(Box<DynamicRun>),
     /// A case with `[nonlinear]` (ADR 0867).
     Nonlinear(Box<NonlinearRun>),
+    /// A case with `[direct_harmonic]` (ADR 0869).
+    Advanced(Box<AdvancedRun>),
 }
 
 /// The outcome of a run.
@@ -746,6 +756,7 @@ impl SolidCase {
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
+            errs.extend(case.advanced_errors());
         }
         if case.nonlinear.is_some() {
             errs.extend(case.nonlinear_errors());
@@ -867,7 +878,7 @@ impl SolidCase {
                 len3(&mut out, &p, v, k, false);
             }
         }
-        if sorted_names(&d["materials"]).is_empty() {
+        if sorted_names(&d["materials"]).is_empty() && !self.given("orthotropic_materials") {
             out.push(diag(t, "materials", "required: at least one [materials.<name>] table"));
         }
         for name in sorted_names(&d["materials"]) {
@@ -1292,6 +1303,7 @@ impl SolidCase {
                 Err(e) => errs.push(diag(t, &path, e.to_string())),
             }
         }
+        errs.extend(self.orthotropic_materials(&mut model));
         let mut constraint_sets = Vec::new();
         for name in sorted_names(&d["constraints"]) {
             let v = &d["constraints"][&name];
@@ -1319,6 +1331,7 @@ impl SolidCase {
             }
         }
         errs.extend(self.model_data(&mut model));
+        errs.extend(self.advanced_sets(&model));
         // ADR 0797 D2: the model without its loads and the loads by name, for the load patterns of a reduction.
         let patterns = strings(&d["reduction"], "load_patterns");
         let unloaded = (!patterns.is_empty()).then(|| model.clone());
@@ -1516,6 +1529,7 @@ impl SolidCase {
             intermediate: self.intermediate_analysis(),
             dynamic: self.dynamic_analysis(),
             nonlinear: self.nonlinear_setup(),
+            advanced: self.advanced_analysis(),
             text: self.text.clone(),
         })
     }
@@ -1577,6 +1591,9 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
     let message =
         "this case is run by run_solid_case_any (the result of this entry holds a static or a modal outcome of \
                    the model alone)";
+    if let Some(a) = &setup.advanced {
+        return Some(diag(&setup.text, a.table(), message));
+    }
     if let Some(a) = &setup.dynamic {
         return Some(diag(&setup.text, a.table(), message));
     }
@@ -2010,6 +2027,9 @@ pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Res
         write_report_any(&mut run.report, outputs, &name, &dir, t, &mut run.written)?;
         return Ok(CaseRun::Superelements(Box::new(run)));
     }
+    if setup.advanced.is_some() {
+        return write_advanced(run_advanced(setup)?, &dir).map(|r| CaseRun::Advanced(Box::new(r)));
+    }
     if setup.dynamic.is_some() {
         return write_dynamic(run_dynamic(setup)?, &dir).map(|r| CaseRun::Dynamic(Box::new(r)));
     }
@@ -2105,7 +2125,7 @@ pub fn intermediate_schema() -> Schema {
         .field("buckling", buckling)
         .field("prestressed_modal", prestressed)
         .field("rotating", rotating);
-    dynamic_fields(s)
+    advanced_fields(dynamic_fields(s))
 }
 
 /// The parsed file split into the part [`schema`] checks and the tables of ADR 0863; `(None, None)` without them.
@@ -2119,6 +2139,7 @@ fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
             .iter()
             .chain(DYNAMIC_TABLES.iter())
             .chain(MODEL_DATA_TABLES.iter())
+            .chain(ADVANCED_TABLES.iter())
     };
     if !tables().any(|k| top.contains_key(*k)) {
         return (None, None);
@@ -4134,6 +4155,541 @@ fn write_dynamic(mut run: DynamicRun, dir: &Path) -> Result<DynamicRun, Vec<Diag
             outputs.insert("vtu".into(), json!(p.to_string_lossy()));
             run.written.push(p);
         }
+    }
+    let name = run.setup.report.clone();
+    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    Ok(run)
+}
+
+// ------------------------------------------------------------------------------------------------------------------------
+// F-435 part 1 (ADR 0869): orthotropic materials, the direct harmonic solve with a loss factor and the radiated sound.
+
+/// The top-level tables of ADR 0869, taken out with those of ADR 0863 and checked by [`intermediate_schema`].
+const ADVANCED_TABLES: [&str; 3] = ["direct_harmonic", "orthotropic_materials", "radiated_sound"];
+
+/// The fields of ADR 0869 added to [`intermediate_schema`].
+fn advanced_fields(s: Schema) -> Schema {
+    let moduli = |doc: &str| Schema::list(Schema::float(0.0).dim(Dimension::PRESSURE)).doc(doc);
+    let numbers = |doc: &str| Schema::list(Schema::float(0.0)).doc(doc);
+    let ortho = Schema::object()
+        .doc("An orthotropic linear elastic material in material axes (ADR 0452, ADR 0869 D1)")
+        .field(
+            "element_set",
+            Schema::string("all").doc("The element set of the material"),
+        )
+        .field("youngs_moduli", moduli("E1, E2, E3, pressures (required)"))
+        .field("poisson_ratios", numbers("nu12, nu13, nu23 (required)"))
+        .field("shear_moduli", moduli("G12, G13, G23, pressures (required)"))
+        .field("density", Schema::float(0.0).dim(Dimension::DENSITY).doc("Density"))
+        .field(
+            "expansion",
+            numbers("The expansion coefficients along the material axes, 1/K (3 numbers); empty = 0"),
+        )
+        .field(
+            "axes",
+            Schema::enumeration("global", &["global", "fixed"])
+                .doc("global: the global axes; fixed: the rows axis_1, axis_2, axis_3"),
+        )
+        .field("axis_1", numbers("fixed: the first material axis in global components"))
+        .field("axis_2", numbers("fixed: the second material axis"))
+        .field("axis_3", numbers("fixed: the third material axis"));
+    let direct = Schema::object()
+        .doc("The direct harmonic solve with a loss factor (ADR 0448, ADR 0869 D2)")
+        .field(
+            "frequencies",
+            Schema::list(Schema::float(0.0)).doc("The angular frequencies, rad/s, positive and increasing (required)"),
+        )
+        .field(
+            "loss_factor",
+            Schema::float(0.0).doc("The structural loss factor of every material, at least 0"),
+        )
+        .field(
+            "rayleigh_alpha",
+            Schema::float(0.0).doc("Rayleigh damping alpha M, 1/s, at least 0"),
+        )
+        .field(
+            "rayleigh_beta",
+            Schema::float(0.0).doc("Rayleigh damping beta K, s, at least 0"),
+        )
+        .field(
+            "threads",
+            Schema::int(0)
+                .range(0.0, 1.0e4)
+                .doc("Threads of the assembly (0 = the default); the result does not depend on it"),
+        )
+        .optional();
+    let sound = Schema::object()
+        .doc("The equivalent radiated power of a surface of the direct harmonic response (ADR 0468, ADR 0869 D3)")
+        .field("set", Schema::string("").doc("The surface set (required)"))
+        .field(
+            "density",
+            Schema::float(0.0).doc("The density of the fluid, kg/m^3, a plain number (required)"),
+        )
+        .field(
+            "sound_speed",
+            Schema::float(0.0).doc("The speed of sound, m/s, a plain number (required)"),
+        )
+        .optional();
+    s.field("direct_harmonic", direct)
+        .field(
+            "orthotropic_materials",
+            Schema::named(ortho).doc("Orthotropic materials (ADR 0869)"),
+        )
+        .field("radiated_sound", sound)
+}
+
+/// The direct harmonic analysis of ADR 0869 D2 and D3.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum AdvancedAnalysis {
+    /// `[direct_harmonic]`, with `[radiated_sound]` if given.
+    DirectHarmonic {
+        /// The angular frequencies, rad/s.
+        frequencies: Vec<f64>,
+        /// The loss factor of every material.
+        loss_factor: f64,
+        /// `(alpha, beta)` of Rayleigh damping.
+        rayleigh: (f64, f64),
+        /// The threads of the assembly (`None`: the default).
+        threads: Option<usize>,
+        /// `(surface set, fluid density, speed of sound)` of `[radiated_sound]`.
+        sound: Option<(String, f64, f64)>,
+    },
+}
+
+impl AdvancedAnalysis {
+    /// The name of the table.
+    pub fn table(&self) -> &'static str {
+        match self {
+            AdvancedAnalysis::DirectHarmonic { .. } => "direct_harmonic",
+        }
+    }
+}
+
+/// The sweep of a `[direct_harmonic]` run.
+#[derive(Debug, Clone)]
+pub struct DirectSweep {
+    /// The angular frequencies, rad/s.
+    pub omegas: Vec<f64>,
+    /// The response at each frequency.
+    pub responses: Vec<HarmonicResponse>,
+    /// The equivalent radiated power at each frequency, with `[radiated_sound]` (empty without).
+    pub sound: Vec<ErpReport>,
+}
+
+/// The outcome of an analysis of ADR 0869.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum AdvancedOutcome {
+    /// The direct harmonic sweep.
+    DirectHarmonic(DirectSweep),
+}
+
+/// A run of ADR 0869: the setup, its outcome, the report and the files written.
+#[derive(Debug, Clone)]
+pub struct AdvancedRun {
+    /// The setup.
+    pub setup: SolidSetup,
+    /// The outcome.
+    pub outcome: AdvancedOutcome,
+    /// The JSON report.
+    pub report: Value,
+    /// The files written.
+    pub written: Vec<PathBuf>,
+}
+
+/// The constant lists of an orthotropic material table.
+const ORTHO_LISTS: [(&str, &str); 3] = [
+    ("youngs_moduli", "the moduli E1, E2, E3"),
+    ("poisson_ratios", "the ratios nu12, nu13, nu23"),
+    ("shear_moduli", "the moduli G12, G13, G23"),
+];
+
+/// The key of an orthotropic table that holds the constant the library names.
+fn ortho_key(library_key: &str) -> &'static str {
+    if library_key.starts_with("e_") {
+        "youngs_moduli"
+    } else if library_key.starts_with("g_") {
+        "shear_moduli"
+    } else if library_key.starts_with("nu_") {
+        "poisson_ratios"
+    } else if library_key == "expansion" {
+        "expansion"
+    } else if library_key == "density" {
+        "density"
+    } else {
+        "axes"
+    }
+}
+
+fn three(v: &[f64]) -> [f64; 3] {
+    [v[0], v[1], v[2]]
+}
+
+impl SolidCase {
+    /// ADR 0869 D1: the orthotropic materials, added after the `[materials.<name>]` of the case, in name order.
+    fn orthotropic_materials(&self, model: &mut SolidModel) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let x = self.ext();
+        let mut out = Vec::new();
+        for name in sorted_names(&x["orthotropic_materials"]) {
+            let v = &x["orthotropic_materials"][&name];
+            let path = format!("orthotropic_materials.{name}");
+            let set = str_at(v, "element_set");
+            if model.mesh().element_set(set).is_none() {
+                let known: Vec<&str> = model.mesh().element_set_names().collect();
+                out.push(diag(
+                    t,
+                    &format!("{path}.element_set"),
+                    format!(
+                        "element set '{set}' does not exist (element sets: {})",
+                        known.join(", ")
+                    ),
+                ));
+                continue;
+            }
+            let lists: Vec<Vec<f64>> = ORTHO_LISTS.iter().map(|(k, _)| floats(v, k)).collect();
+            if lists.iter().any(|l| l.len() != 3) {
+                continue;
+            }
+            let expansion = match floats(v, "expansion") {
+                e if e.len() == 3 => three(&e),
+                _ => [0.0; 3],
+            };
+            let axes = if str_at(v, "axes") == "fixed" {
+                let rows: Vec<Vec<f64>> = ["axis_1", "axis_2", "axis_3"].iter().map(|k| floats(v, k)).collect();
+                if rows.iter().any(|r| r.len() != 3) {
+                    continue;
+                }
+                MaterialAxes::fixed([three(&rows[0]), three(&rows[1]), three(&rows[2])])
+            } else {
+                MaterialAxes::fixed([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+            };
+            let mat = axes.and_then(|axes| {
+                Material::orthotropic(
+                    three(&lists[0]),
+                    three(&lists[1]),
+                    three(&lists[2]),
+                    f64_at(v, "density"),
+                    expansion,
+                    axes,
+                )
+            });
+            match mat.and_then(|m| model.add_material(set, m)) {
+                Ok(()) => {}
+                Err(e @ FemError::InvalidMaterial { key, .. }) => {
+                    out.push(diag(t, &format!("{path}.{}", ortho_key(key)), e.to_string()))
+                }
+                Err(e @ FemError::InvalidValue { key: "axes", .. }) => {
+                    out.push(diag(t, &format!("{path}.axes"), e.to_string()))
+                }
+                Err(e) => out.push(diag(t, &path, e.to_string())),
+            }
+        }
+        out
+    }
+
+    /// The refusals of ADR 0869 that need no mesh (called for a case with a table checked by [`intermediate_schema`]).
+    fn advanced_errors(&self) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let x = self.ext();
+        let main = self.data();
+        let mut out = Vec::new();
+        let required = |out: &mut Vec<Diagnostic>, path: &str, what: &str| {
+            if !self.given(path) {
+                out.push(diag(t, path, format!("required: {what}")));
+            }
+        };
+        let three_values = |out: &mut Vec<Diagnostic>, key: &str, n: usize| {
+            if self.given(key) && n != 3 {
+                out.push(diag(t, key, format!("expected 3 values, got {n}")));
+            }
+        };
+        for name in sorted_names(&x["orthotropic_materials"]) {
+            let p = format!("orthotropic_materials.{name}");
+            let v = &x["orthotropic_materials"][&name];
+            for (k, what) in ORTHO_LISTS {
+                let key = format!("{p}.{k}");
+                required(&mut out, &key, what);
+                three_values(&mut out, &key, floats(v, k).len());
+            }
+            three_values(&mut out, &format!("{p}.expansion"), floats(v, "expansion").len());
+            let fixed = str_at(v, "axes") == "fixed";
+            for k in ["axis_1", "axis_2", "axis_3"] {
+                let key = format!("{p}.{k}");
+                if fixed {
+                    required(&mut out, &key, "a row of the material axes (3 numbers)");
+                    three_values(&mut out, &key, floats(v, k).len());
+                } else if self.given(&key) {
+                    out.push(diag(t, &key, "applies to axes = \"fixed\""));
+                }
+            }
+        }
+        if self.given("radiated_sound") {
+            let r = &x["radiated_sound"];
+            if !self.given("direct_harmonic") {
+                out.push(diag(
+                    t,
+                    "radiated_sound",
+                    "requires [direct_harmonic] (the radiated sound is a result of its response)",
+                ));
+            }
+            required(&mut out, "radiated_sound.set", "the surface set");
+            for (k, what) in [
+                ("density", "the density of the fluid"),
+                ("sound_speed", "the speed of sound"),
+            ] {
+                let key = format!("radiated_sound.{k}");
+                required(&mut out, &key, what);
+                let w = f64_at(r, k);
+                if self.given(&key) && !(w.is_finite() && w > 0.0) {
+                    out.push(diag(t, &key, format!("{w} must be positive and finite")));
+                }
+            }
+        }
+        if !self.given("direct_harmonic") {
+            return out;
+        }
+        let table = "direct_harmonic";
+        for other in INTERMEDIATE_TABLES
+            .iter()
+            .chain(DYNAMIC_TABLES.iter())
+            .chain(["nonlinear"].iter())
+        {
+            if self.given(other) {
+                out.push(diag(t, table, format!("one analysis per case: [{other}] is given")));
+            }
+        }
+        if self.given("analysis") {
+            out.push(diag(
+                t,
+                "analysis",
+                format!("does not apply: the analysis is [{table}]"),
+            ));
+        }
+        if self.given("reduction") {
+            out.push(diag(t, table, "does not apply with [reduction] (nothing is solved)"));
+        }
+        if self.given("superelements") {
+            out.push(diag(t, table, "does not apply with [superelements.<name>]"));
+        }
+        if sorted_names(&main["loads"]).is_empty() {
+            out.push(Diagnostic {
+                path: "loads".to_string(),
+                line: line_of(t, table),
+                message: "[direct_harmonic] requires at least one [loads.<name>]".to_string(),
+            });
+        }
+        let h = &x["direct_harmonic"];
+        let key = "direct_harmonic.frequencies";
+        required(&mut out, key, "the angular frequencies");
+        let w = floats(h, "frequencies");
+        if self.given(key) && w.is_empty() {
+            out.push(diag(t, key, "at least one value"));
+        }
+        for (j, &v) in w.iter().enumerate() {
+            if !(v.is_finite() && v > 0.0) {
+                out.push(diag(
+                    t,
+                    key,
+                    format!("index {j} is {v}: a value is finite and positive"),
+                ));
+            } else if j > 0 && v <= w[j - 1] {
+                out.push(diag(
+                    t,
+                    key,
+                    format!("not increasing: index {j} is {v} after {}", w[j - 1]),
+                ));
+            }
+        }
+        for k in ["loss_factor", "rayleigh_alpha", "rayleigh_beta"] {
+            let v = f64_at(h, k);
+            if !(v.is_finite() && v >= 0.0) {
+                out.push(diag(t, &format!("{table}.{k}"), format!("{v}: at least 0 and finite")));
+            }
+        }
+        out
+    }
+
+    /// The analysis of ADR 0869, `None` without `[direct_harmonic]`.
+    fn advanced_analysis(&self) -> Option<AdvancedAnalysis> {
+        if !self.given("direct_harmonic") {
+            return None;
+        }
+        let x = self.ext();
+        let h = &x["direct_harmonic"];
+        let r = &x["radiated_sound"];
+        let threads = h["threads"].as_i64().unwrap_or(0).max(0) as usize;
+        Some(AdvancedAnalysis::DirectHarmonic {
+            frequencies: floats(h, "frequencies"),
+            loss_factor: f64_at(h, "loss_factor"),
+            rayleigh: (f64_at(h, "rayleigh_alpha"), f64_at(h, "rayleigh_beta")),
+            threads: (threads > 0).then_some(threads),
+            sound: self.given("radiated_sound").then(|| {
+                (
+                    str_at(r, "set").to_string(),
+                    f64_at(r, "density"),
+                    f64_at(r, "sound_speed"),
+                )
+            }),
+        })
+    }
+
+    /// ADR 0869 D3: a surface set of `[radiated_sound]` that the mesh does not have.
+    fn advanced_sets(&self, model: &SolidModel) -> Vec<Diagnostic> {
+        let x = self.ext();
+        let set = str_at(&x["radiated_sound"], "set");
+        if !self.given("radiated_sound.set") || model.mesh().surface_set(set).is_some() {
+            return Vec::new();
+        }
+        let known: Vec<&str> = model.mesh().surface_set_names().collect();
+        vec![diag(
+            &self.text,
+            "radiated_sound.set",
+            format!(
+                "surface set '{set}' does not exist (surface sets: {})",
+                known.join(", ")
+            ),
+        )]
+    }
+}
+
+/// Runs a built case with `[direct_harmonic]` (no file written).
+pub fn run_advanced(setup: SolidSetup) -> Result<AdvancedRun, Vec<Diagnostic>> {
+    let Some(analysis) = setup.advanced.clone() else {
+        return Err(vec![diag(
+            &setup.text,
+            "",
+            "no table of ADR 0869 ([direct_harmonic]) in this case",
+        )]);
+    };
+    let t = setup.text.as_str();
+    let model = &setup.model;
+    let outcome = match &analysis {
+        AdvancedAnalysis::DirectHarmonic {
+            frequencies,
+            loss_factor,
+            rayleigh,
+            threads,
+            sound,
+        } => {
+            let err = |e: FemError| vec![diag(t, "direct_harmonic", e.to_string())];
+            let mut options = DirectHarmonicOptions::new();
+            if *loss_factor > 0.0 {
+                for (set, _) in model.materials() {
+                    options = options.loss_factor(set, LossFactor::Constant(*loss_factor));
+                }
+            }
+            if rayleigh.0 != 0.0 || rayleigh.1 != 0.0 {
+                options = options.rayleigh(rayleigh.0, rayleigh.1);
+            }
+            if let Some(n) = threads {
+                options = options.threads(*n);
+            }
+            let solver = DirectHarmonic::new(model, &options).map_err(err)?;
+            let load = HarmonicLoad::from_model(model).map_err(err)?;
+            let responses = solver.sweep(&load, frequencies).map_err(err)?;
+            let mut erp = Vec::new();
+            if let Some((set, rho, c)) = sound {
+                let serr = |e: String| vec![diag(t, "radiated_sound", e)];
+                for x in &responses {
+                    let s = VibratingSurface::from_response(model, set, x).map_err(|e| serr(e.to_string()))?;
+                    erp.push(equivalent_radiated_power(&s, *rho, *c).map_err(|e| serr(e.to_string()))?);
+                }
+            }
+            AdvancedOutcome::DirectHarmonic(DirectSweep {
+                omegas: frequencies.clone(),
+                responses,
+                sound: erp,
+            })
+        }
+    };
+    let report = advanced_report(&setup, &analysis, &outcome);
+    Ok(AdvancedRun {
+        setup,
+        outcome,
+        report,
+        written: Vec::new(),
+    })
+}
+
+fn advanced_report(setup: &SolidSetup, analysis: &AdvancedAnalysis, outcome: &AdvancedOutcome) -> Value {
+    let mesh = setup.model.mesh();
+    let dofs = setup.model.dof_map();
+    let mut r = Map::new();
+    r.insert("format".into(), json!(REPORT_FORMAT));
+    r.insert("title".into(), json!(setup.title));
+    r.insert(
+        "mesh".into(),
+        json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
+    );
+    r.insert("analysis".into(), json!(analysis.table()));
+    r.insert("unknowns".into(), json!(dofs.n_equations()));
+    let AdvancedOutcome::DirectHarmonic(s) = outcome;
+    r.insert("omegas".into(), json!(s.omegas));
+    let peaks: Vec<Value> = s
+        .responses
+        .iter()
+        .map(|x| {
+            let mut best = (0usize, 0.0f64);
+            for j in 0..x.re.len() {
+                let a = x.amplitude(j);
+                if a > best.1 {
+                    best = (j, a);
+                }
+            }
+            let (node, component) = dofs.node_component(best.0).unwrap_or((0, 0));
+            json!({"omega": x.omega, "amplitude": best.1, "node": node, "component": component,
+                   "phase": x.phase(best.0)})
+        })
+        .collect();
+    r.insert("peaks".into(), json!(peaks));
+    let AdvancedAnalysis::DirectHarmonic { sound, .. } = analysis;
+    if let Some((set, ..)) = sound {
+        let first = s.sound.first();
+        let per: Vec<Value> = s
+            .sound
+            .iter()
+            .zip(&s.omegas)
+            .map(|(e, w)| json!({"omega": w, "power": e.power, "level_db": e.level_db}))
+            .collect();
+        r.insert(
+            "radiated_sound".into(),
+            json!({"set": set, "area": first.map(|e| e.area), "note": first.map(|e| e.note.clone()),
+                   "frequencies": per}),
+        );
+    }
+    Value::Object(r)
+}
+
+/// The `.vtu` text of a run of ADR 0869: `re_<j>` and `im_<j>` per frequency.
+pub fn advanced_vtu_string(run: &AdvancedRun) -> rcfd_core::Result<String> {
+    let model = &run.setup.model;
+    let AdvancedOutcome::DirectHarmonic(s) = &run.outcome;
+    let (names, values): (Vec<String>, Vec<Vec<f64>>) = s
+        .responses
+        .iter()
+        .enumerate()
+        .flat_map(|(j, x)| {
+            [
+                (format!("re_{}", j + 1), node_array(model, &x.re)),
+                (format!("im_{}", j + 1), node_array(model, &x.im)),
+            ]
+        })
+        .unzip();
+    point_arrays_vtu(model, &names, &values)
+}
+
+/// Writes the files of a run of ADR 0869 into `dir`: the `.vtu`, then the report.
+fn write_advanced(mut run: AdvancedRun, dir: &Path) -> Result<AdvancedRun, Vec<Diagnostic>> {
+    let t = run.setup.text.clone();
+    let mut outputs = Map::new();
+    if !run.setup.vtu.is_empty() {
+        let text = advanced_vtu_string(&run).map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
+        let p = out_path(dir, &run.setup.vtu);
+        std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+        outputs.insert("vtu".into(), json!(p.to_string_lossy()));
+        run.written.push(p);
     }
     let name = run.setup.report.clone();
     write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;

@@ -1,0 +1,51 @@
+title = "Off-axis tension of an orthotropic block, material axes at 30 degrees about z (ADR 0452 O4; F-435, ADR 0869 B1, O1)"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 1.0, 1.0]
+divisions = [1, 1, 1]
+
+[node_sets.p0]
+box_min = [-1e-9, -1e-9, -1e-9]
+box_max = [1e-9, 1e-9, 1e-9]
+
+[node_sets.p1]
+box_min = [0.999999999, -1e-9, -1e-9]
+box_max = [1.000000001, 1e-9, 1e-9]
+
+[node_sets.p2]
+box_min = [-1e-9, 0.999999999, -1e-9]
+box_max = [1e-9, 1.000000001, 1e-9]
+
+[orthotropic_materials.fibre]
+youngs_moduli = [1.4e11, 1.0e10, 1.0e10]
+poisson_ratios = [0.3, 0.3, 0.45]
+shear_moduli = [5.0e9, 5.0e9, 3.5e9]
+density = 1600.0
+expansion = [-1e-6, 3e-5, 2e-5]
+axes = "fixed"
+axis_1 = [0.8660254037844387, 0.49999999999999994, 0.0]
+axis_2 = [-0.49999999999999994, 0.8660254037844387, 0.0]
+axis_3 = [0.0, 0.0, 1.0]
+
+[constraints.a_p0]
+set = "p0"
+components = ["x", "y", "z"]
+
+[constraints.b_p1]
+set = "p1"
+components = ["y", "z"]
+
+[constraints.c_p2]
+set = "p2"
+components = ["z"]
+
+[loads.a_xmax]
+kind = "traction"
+set = "xmax"
+traction = [1.0e6, 0.0, 0.0]
+
+[loads.b_xmin]
+kind = "traction"
+set = "xmin"
+traction = [-1.0e6, 0.0, 0.0]
