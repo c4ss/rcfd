@@ -1,6 +1,7 @@
 //! F-593 (ADR 0852): the mesh source `fan_blade` and the load `centrifugal` of the solid case file. Checks FB0 to FB4,
-//! C1 to C5, RF, G1, DOC1 and the negative controls NC1 to NC3 of the registration. The case files are texts of this file,
-//! parsed in memory (`SolidCase::parse_toml_in`) and run by `rcfd_api::solid_case::run`.
+//! C1 to C5, RF, G1, DOC1 and the negative controls NC1 to NC3 of the registration, RF as corrected by its amendment 1.
+//! The case files are texts of this file, parsed in memory (`SolidCase::parse_toml_in`) and run by
+//! `rcfd_api::solid_case::run`.
 
 use rcfd_api::case::Diagnostic;
 use rcfd_api::solid_case::{run, schema, SolidCase, SolidOutcome, SolidRun};
@@ -363,6 +364,19 @@ fn line_with(text: &str, marker: &str) -> usize {
         + 1
 }
 
+/// The 1-based line of the first line of `text` that starts with `marker` after leading spaces (ADR 0852 amendment 1).
+fn line_starting(text: &str, marker: &str) -> usize {
+    text.lines()
+        .position(|l| l.trim_start().starts_with(marker))
+        .unwrap_or_else(|| {
+            panic!(
+                "no line starts with {marker:?} in
+{text}"
+            )
+        })
+        + 1
+}
+
 fn fan_without(key: &str) -> String {
     fan_table(&ComputerFan::default())
         .lines()
@@ -385,8 +399,21 @@ fn fan_replaced(key: &str, value: &str) -> String {
         .join("\n")
 }
 
+/// The record of the registered run of RF (ADR 0852): RF 8 and RF 12 missed by two defects of this set-up (amendment 1).
 #[test]
+#[ignore = "ADR 0852 amendment 1: the registered set-up of RF 8 and RF 12 was defective; kept as the record of that run"]
 fn rf_refusals() {
+    rf_check(false);
+}
+
+/// RF and NC1 with the set-up of ADR 0852 amendment 1: the path of RF 8 is the schema's indexed `mesh.divisions.1`, and a
+/// marker's line is the first line that starts with it.
+#[test]
+fn rf_refusals_corrected() {
+    rf_check(true);
+}
+
+fn rf_check(corrected: bool) {
     let mut ck = Checks::new();
     let spin = blade_spin();
     let w = format!("{:?}", omega_blade());
@@ -561,9 +588,14 @@ fn rf_refusals() {
     ];
     let mut met = 0;
     for (n, text, path, marker) in &cases {
-        let line = line_with(text, marker);
+        let (path, line) = if corrected {
+            let path = if *n == 8 { "mesh.divisions.1" } else { *path };
+            (path, line_starting(text, marker))
+        } else {
+            (*path, line_with(text, marker))
+        };
         let found = problems(text);
-        let ok = found.iter().any(|d| d.path == *path && d.line == Some(line));
+        let ok = found.iter().any(|d| d.path == path && d.line == Some(line));
         let shown: Vec<String> = found
             .iter()
             .map(|d| format!("{} (line {:?}): {}", d.path, d.line, d.message))
