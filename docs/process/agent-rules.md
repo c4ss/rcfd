@@ -1,6 +1,6 @@
 # House rules for implementation agents
 
-Version 5 (2026-11-21). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
+Version 6 (2026-11-29). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
 stream and in the Studio stream alike. It replaces `w49i-work/AGENT_RULES.md` (2026-11-12) and `w49i-work/briefs/common.md`
 (2026-11-08) from the moment the lead's briefs point here; ADRs that cite "house rule N" of the earlier file mean the rule
 of the same number below. A change to a rule needs the maintainer's word, raises the version, and is dated in the list at
@@ -37,6 +37,10 @@ number, the branch, the worktree and your scratch folder.
    A new reference value goes in a new file `docs/reference-data.d/<ADR number>-<item>.part`; the page is generated from
    those files and is never edited.
 5. No new third-party crate, no unsafe code, and the crate graph stays acyclic. A new Studio dependency follows guardrail G5.
+   Two reviewed modules are the only exceptions to "no unsafe code", each in a crate that does not inherit the workspace
+   lint table and sets `unsafe_code = "deny"` with `allow` in that module alone: `rcfd-gpu`'s `src/cuda/launch.rs`
+   (ADR 0038 D2) and `rcfd-runner`'s Windows start without the caller's handles (F-997, ADR 0829 question 1, option (a)).
+   Any other unsafe code needs the maintainer's word and a new version of these rules.
 6. Open questions. Where you would ask the maintainer, take the option you would recommend and record in the ADR "taken on
    the maintainer's standing instruction of 2026-11-11 (take the recommendation)". Do not present it as a decision the
    maintainer made in person. If a question would change a default result, a golden or a hash table, changes the scope or
@@ -114,6 +118,9 @@ plainly anything that failed or was skipped.
 
 ## Changes
 
+- Version 6, 2026-11-29: rule 5 names its two exceptions to "no unsafe code": `rcfd-gpu`'s kernel launches (ADR 0038
+  D2) and `rcfd-runner`'s Windows start without the caller's handles (the maintainer's yes of that day to ADR 0829 question
+  1, option (a), F-997).
 - Version 5, 2026-11-21: rule 9 asks for the roadmap entries as a proposal file beside the quoted paragraphs, which the
   lead applies as written (the maintainer's answer of that day in ADR 0755, F-864).
 - Version 4, 2026-11-21: rule 7 asks for a run of `scripts/process_report.py --check` before the report (the maintainer's

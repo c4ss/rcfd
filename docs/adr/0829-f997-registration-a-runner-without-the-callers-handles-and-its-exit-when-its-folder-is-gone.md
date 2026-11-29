@@ -204,3 +204,12 @@ By the registered rule: **partial**. B1, B2, B3 and C hold and each mutation is 
 3. Active runs at a folder's removal: the runner serves until they end, then leaves, nothing cancelled, as taken; taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
 
 Merged at 6675d546 and pushed at 6ea8cd54.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+1. Question 1: option (a), the maintainer's own word of 2026-11-29 ("yes, go with option (a)"), given in the lead's
+   conversation after the lead explained the question. One reviewed unsafe module in `rcfd-runner` for the Windows start with
+   the handle list of design A. Agent rules version 6 (2026-11-29) names it in rule 5. The lead scopes the lint as `rcfd-gpu`
+   does (ADR 0038 D2): `rcfd-runner` stops inheriting the workspace lint table and sets `unsafe_code = "deny"`, with `allow`
+   in that module only, so the workspace's `forbid` stays for every other crate. The work is a follow-up registration under
+   F-997 (rule 13), ADR 0865.
