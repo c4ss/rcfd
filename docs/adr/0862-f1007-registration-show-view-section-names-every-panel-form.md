@@ -303,3 +303,14 @@ caught on the corrected tests. By the registered rule and rule 8: **partial**.
 > Follow-ups: none.
 
 The same entries are `docs/roadmap/proposals/0862-F-1007.json`.
+
+## Addendum 2: L4 (2026-11-29)
+
+Run once each after addendum 1 was committed (1269e5a6); log `l4.log` in the scratch folder.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| L4 | pass (process report: only a generated file not current may fail) | `docs_site` 2 passed, 0 failed; `roadmap_proposals.py check docs/roadmap/proposals/0862-F-1007.json` exit 0 ("F-1007: todo -> partial; gap set; note + 602 characters"); `process_report.py --check` 1 failure, only "generated file is not current: docs/adr/index.md", left to the lead (rule 9) | yes |
+
+With L4 met, the outcome stands: **partial** by the registered rule (S2, S4 and S6 missed, amendment 1), every
+corrected row met; Q1 and Q2 are for the lead.
