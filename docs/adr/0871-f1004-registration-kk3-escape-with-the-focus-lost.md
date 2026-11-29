@@ -366,3 +366,32 @@ push. `RCFD_F447_BENCH` stays on this work's `f447_bench`. Limit: **KK3 passed i
 name, recorded; `packaged-solid-run-f1003.spec.ts`, `a11y.spec.ts:427`, `commands.spec.ts:156` and `run-control.spec.ts:268`
 are outside this work and decide nothing here. The decision rule is unchanged; its verdict is stated again after these
 runs.
+
+
+## Addendum 2: results of amendment 3 (2026-11-29)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). The runs were made on c5515266 (amendment 3's commit; its code is
+6a30786c's, RX''), with `RCFD_BIN`, `RCFD_MCP_BIN` and `RCFD_RUNNER_BIN` unset as registered (`run3.sh`, `r9.sh`,
+`r9.out`, `c-r8-1.log` to `c-r8-5.log` in the scratch folder).
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| R8'' | KK3 passed in each of 5 whole runs on RX'' | 5 of 5 | yes |
+| R9'' | provenance specs 0 failed in each of 5 | 0 failed in each | yes |
+| R10'' | recorded | exit 0 in each of 5: 937 passed, 13 skipped, 0 failed (13.1 to 19.0 minutes; CPU 6 to 90 per cent) | recorded |
+
+With the three variables unset, `packaged-solid-run-f1003.spec.ts` passed in all five, as amendment 3 expected. None of
+the known flakes failed.
+
+Decision by the registered rule, stated again: **partial**. Every clause of F-1004's acceptance now holds on RX'': the
+trace showed the cause (addendum 1, T-1), KK3 passed alone 10 of 10 (RX') and 3 of 3 (RX''), and in 5 of 5 whole
+`npm test` runs on RX'' (all exiting 0). The rule makes any miss partial, and R7 and R11' missed before amendments 1
+and 2 corrected them. Question 1's option (a) (done on the corrected rows) is still the lead's to take.
+
+### For the lead: roadmap entries (replacing those of addendum 1)
+
+> Status: partial.
+
+> Note: ADR 0871, 2026-11-29, partial: a trace without ADR 0851's frame loop caught KK3's failure in 2 of 4 whole npm test runs, both with the Escape handled while the provenance dialog had lost the focus to no element and before the first late key's request; RX'' closes the open popover on such an Escape, and KK3 then passed 10 of 10 alone and 5 of 5 whole npm test runs on RX'' (all exit 0), with KK8 and its control; partial only because two registered rows (KK5d against the first RX, MD1's patch against RX') missed before amendments corrected them.
+
+> Gap: Every clause of the acceptance holds on RX'' (ADR 0871: the trace shows the cause, KK3 10 of 10 alone and 5 of 5 whole npm test runs, all exit 0). Missing only a clean pass by the registered rule: rows R7 and R11' missed on the earlier forms of the remedy and were corrected by amendments 1 and 2; whether that suffices for done is the lead's decision (question 1, option (a)).
