@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (290)
+## Structural solver (293)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -459,6 +459,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0872](0872-f435-registration-solid-case-viscoelastic-creep-fatigue-random.md) | F-435 registration, part 2: viscoelastic and creep materials in time, fatigue with mean and alternating cases, the Coriolis option and random vibration in the solid case file | REGISTERED | 2026-11-29 | 1 | F-435 | done |
 | [0873](0873-f405-registration-rcfd-solid-and-the-solid-tools.md) | F-405 registration: the subcommand rcfd solid, the MCP tools solid_check and solid_run, and the additive edits of the help and tool-list goldens | REGISTERED | 2026-11-29 | 1 | F-405 | done |
 | [0874](0874-f528-registration-adr-0543-checks-run-unamended.md) | F-528 registration: ADR 0543's checks of the direct harmonic solve on the transformation path and with a pre-stress, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-528 | done |
+| [0875](0875-f383-registration-adr-0284-checks-run-unamended.md) | F-383 registration: ADR 0284's checks of the consistent mass matrix and the linear modal analysis, run as registered with C5 from the start and no amendment | REGISTERED | 2026-11-29 | 1 | F-383 | partial |
+| [0876](0876-f593-registration-adr-0852-checks-run-unamended.md) | F-593 registration: ADR 0852's checks of the fan blade and the centrifugal load in the solid case file, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-593 | partial |
+| [0877](0877-f622-registration-adr-0557-checks-run-unamended.md) | F-622 registration: ADR 0557's checks of the Full Hex8 locking control of the inflated sphere, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-622 | partial |
 
 ## Meshing and mesh formats (9)
 

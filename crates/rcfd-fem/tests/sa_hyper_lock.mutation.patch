@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_hyper_lock a1_a2_a3_dx_displacement_control_to_1_10
+diff --git a/crates/rcfd-fem/src/nonlinear.rs b/crates/rcfd-fem/src/nonlinear.rs
+index 902cf09a..017e88cf 100644
+--- a/crates/rcfd-fem/src/nonlinear.rs
++++ b/crates/rcfd-fem/src/nonlinear.rs
+@@ -704,7 +704,8 @@ pub fn hex8_strains(formulation: SolidFormulation, coords: &[Vec3], displacement
+ 
+ /// Whether element `e` of `model` is a Hex8 of the BBar formulation (ADR 0506 D2).
+ fn is_fbar(model: &SolidModel, e: usize) -> bool {
+-    crate::hex8x::opted(model.mesh(), e) == Some(SolidFormulation::BBar)
++    let _ = (model, e);
++    false
+ }
+ 
+ /// Whether element `e` of `model` is a Hex8 of the Incompatible formulation (ADR 0608 D3).

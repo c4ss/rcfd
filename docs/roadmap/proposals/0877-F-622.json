@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0877",
+  "item": "F-622",
+  "base": "9fb2f0534664e08d45561f509298f6750eb254d3",
+  "status": "done",
+  "note": "ADR 0877, 2026-11-29, done: ADR 0557's checks run again on main as registered, with the dispatch mutations at is_fbar (MU1', MU2') registered from the start, no amendment and no change of library or test; the Full Hex8 sphere driven to the inner stretch 1.10 converged and misses the closed form by 15.61 (limit >= 0.1; the 1D full-integration model within 1.27e-4), the mean-dilatation Hex8 within 4.06e-3 (limit 1e-2); under p_c(1.5) Full reaches e_F = 2.28e-2 (limit 0.1) and mean-dilatation 8.82e-3 (limit 2e-2); defaults bit-identical (baseline_hashes pass); five of five mutations caught (MU1' committed as a patch)."
+}
