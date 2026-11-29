@@ -1,0 +1,31 @@
+title = "Bar B40 of ADR 0391 A4: a tip force of 1 N at 0.5 and 1.5 omega_1 (F-403, ADR 0866 B2, H3)"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 0.04, 0.04]
+divisions = [40, 1, 1]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[constraints.a_lateral]
+set = "all"
+components = ["y", "z"]
+
+[constraints.b_root]
+set = "xmin"
+components = ["x"]
+
+[loads.tip]
+kind = "nodal_force"
+set = "xmax"
+force = [0.25, 0.0, 0.0]
+
+[harmonic]
+modes = 10
+tolerance = 1e-12
+residual_test = "backward"
+frequencies = [0.5, 1.5]
+relative_to_mode = 1

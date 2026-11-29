@@ -1,0 +1,31 @@
+title = "Skew roller of ADR 0296 S1: a block turned by 30 degrees held by u.n = 0 (F-403, ADR 0866 B4, S1)"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 0.5, 0.4]
+divisions = [4, 2, 2]
+
+[mesh_map]
+kind = "rotate_z"
+angle = 30.0
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+
+[constraints.zmin]
+set = "zmin"
+components = ["z"]
+
+[linear_constraints.a_xmin]
+set = "xmin"
+direction = [0.8660254037844387, 0.49999999999999994, 0.0]
+
+[linear_constraints.b_ymin]
+set = "ymin"
+direction = [-0.49999999999999994, 0.8660254037844387, 0.0]
+
+[loads.end]
+kind = "traction"
+set = "xmax"
+traction = [866025.4037844387, 499999.99999999994, 0.0]

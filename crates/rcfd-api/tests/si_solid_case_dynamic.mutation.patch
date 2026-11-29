@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test si_solid_case_dynamic r3
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index 9604e6b2..1dbcb395 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -3255,7 +3255,7 @@ impl SolidCase {
+                 if sectors >= 2 {
+                     let half = sectors / 2;
+                     for k in h.iter().map(|&k| k as i64) {
+-                        if k > half {
++                        if k > sectors {
+                             out.push(diag(
+                                 t,
+                                 "cyclic_modal.harmonics",

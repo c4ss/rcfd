@@ -1,0 +1,29 @@
+title = "Bar on an end spring of ADR 0296 K1 (F-403, ADR 0866 B4, K1)"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 0.1, 0.1]
+divisions = [10, 1, 1]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+
+[constraints.a_ymin]
+set = "ymin"
+components = ["y"]
+
+[constraints.b_zmin]
+set = "zmin"
+components = ["z"]
+
+[supports.end]
+kind = "spring"
+set = "xmin"
+component = "x"
+stiffness = 1.25e8
+
+[loads.tip]
+kind = "nodal_force"
+set = "xmax"
+force = [2500.0, 0.0, 0.0]
