@@ -32,6 +32,7 @@ import { FEED_POLL_MS } from '../../src/shared/project.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
+test.skip(true, 'ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts');
 test.describe.configure({ mode: 'serial' });
 
 /** ADR 0859 D3: 4 periods of the Studio's feed poll. */
