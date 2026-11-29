@@ -395,3 +395,13 @@ and 2 corrected them. Question 1's option (a) (done on the corrected rows) is st
 > Note: ADR 0871, 2026-11-29, partial: a trace without ADR 0851's frame loop caught KK3's failure in 2 of 4 whole npm test runs, both with the Escape handled while the provenance dialog had lost the focus to no element and before the first late key's request; RX'' closes the open popover on such an Escape, and KK3 then passed 10 of 10 alone and 5 of 5 whole npm test runs on RX'' (all exit 0), with KK8 and its control; partial only because two registered rows (KK5d against the first RX, MD1's patch against RX') missed before amendments corrected them.
 
 > Gap: Every clause of the acceptance holds on RX'' (ADR 0871: the trace shows the cause, KK3 10 of 10 alone and 5 of 5 whole npm test runs, all exit 0). Missing only a clean pass by the registered rule: rows R7 and R11' missed on the earlier forms of the remedy and were corrected by amendments 1 and 2; whether that suffices for done is the lead's decision (question 1, option (a)).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (b). Five whole `npm test` runs on RX'' (amendment 3): KK3 passed in 5 of 5. F-1004 is written partial, as
+   proposed: R7 and R11' missed against the remedies RX and RX', defects of those remedies, not of a test's set-up.
+2. Q2: option (a). F-1012: `packaged-solid-run-f1003` clears the engine variables for the Studio it starts.
+
+Merged at 0e27263b and pushed at 6aa20d08; the push's whole `npm test` passed in its first run.
