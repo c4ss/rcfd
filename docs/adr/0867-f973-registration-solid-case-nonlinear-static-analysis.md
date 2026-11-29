@@ -332,3 +332,19 @@ run: H1. Two questions for the maintainer, both of scope: the other opt-ins of t
    Options: (a) a follow-up item that writes the Cauchy stress (and von Mises) at the integration points and the nodes from the
    driver's `element_second_piola_kirchhoff`, with a closed-form check on the uniaxial box of C1; (b) leave it. Recommendation:
    (a), before F-405 shows a nonlinear result in the CLI summary.
+
+## Amendment 1 (2026-11-29): the supports of FB3 and FB5 and the names of the constraints, written before any test code and any run
+
+Found while writing the test, before any of it was compiled or run. FB3 is registered with `divisions = [10, 1, 1]` and "support
+as FB1", but FB1's pins `root_n0`, `root_n1` sit at `z = 0.05`, where a mesh with one cell through the height has no node: the
+file would be refused at `node_sets.root_n0.box_min` and FB3 would not measure anything. FB5 says "two pins at `xmin`" without
+naming them. Corrected set-ups (no limit changes; the models are otherwise as registered):
+
+- **FB3**: the pins at the bottom edge of the root, `root_n0` the node `(0, 0, 0)` with `["y", "z"]` and `root_n1` the node
+  `(0, 0.1, 0)` with `["z"]`, `root_x` on `xmin` with `["x"]` as before. The rigid motions are held as in FB1.
+- **FB5**: `a_root` on `xmin` with `["x"]`, `b_pin0` the node `(0, 0, 0)` with `["y", "z"]`, `c_pin1` the node `(0, 0.05, 0)` with
+  `["z"]`, `d_end` on `xmax` with `["x"]` and `value = -0.05`.
+- **FB2** and **C1**: `a_xmin` on `xmin` `["x"]`, `b_ymin` on `ymin` `["y"]`, `c_zmin` on `zmin` `["z"]`, and the prescribed
+  face `d_zmax` on `zmax` `["z"]` `value = -0.2` (FB2) or `d_xmax` on `xmax` `["x"]` `value = 0.2` (C1). C1's reaction is
+  `reactions.d_xmax[0]` of the report.
+- Node sets are boxes of half-width `1e-9` about the node, as in `cantilever_hex8.toml`.
