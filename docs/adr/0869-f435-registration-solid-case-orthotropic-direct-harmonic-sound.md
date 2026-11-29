@@ -238,3 +238,20 @@ ADR 0866 amendment 1 recorded have the same digests there. D1 on the branch comp
 
 The test file and the two case files of the checks were drafted in the working tree while `docs_site` checked this
 ADR's links, before the registration was committed; nothing of `solid_case.rs` was written before that commit.
+
+## Amendment 2 (2026-11-29): a defective set-up of R5, after the registered run
+
+Written after the registered run (at 09863887, log `run1.log`), in which every check was met except one row of R5: the
+text with `poisson_ratios = [3.0, 0.3, 0.45]` was accepted, no diagnostic, where R5 expected a refusal at
+`orthotropic_materials.fibre.poisson_ratios` naming `nu_12`. **Diagnosis: the set-up, not the code.** With the moduli of
+arithmetic 1 these constants are positive definite: the minor test of ADR 0452 F2 refuses `nu12^2 >= E1/E2 = 14`, and
+`3^2 = 9` passes it; the determinant `1 - nu12 nu21 - nu13 nu31 - nu23 nu32 - 2 nu21 nu32 nu13` with `nu21 = 3 E2/E1 =
+0.2143`, `nu31 = 0.02143`, `nu32 = 0.45` is `1 - 0.6429 - 0.0064 - 0.2025 - 0.0579 = 0.090`, positive. The registration
+took the value without this arithmetic. The library and the reader did what they should.
+
+Correction, by rule 2: the test of the run is kept, unchanged in its checks, as the ignored record
+`r1_r2_r4_r5_refusals_known_miss`; a new test `r5_not_positive_definite_after_amendment_2` makes the same refusal with
+`poisson_ratios = [4.0, 0.3, 0.45]`: `4^2 = 16 >= 14`, so the first minor fails and the library names `nu_12`. Expected:
+a diagnostic at `orthotropic_materials.fibre.poisson_ratios`, the line of that key, its message naming `nu_12`. It runs
+once, after this amendment is committed. By the decision rule, a check met only after an amendment made after its run
+makes part 1 **partial**.
