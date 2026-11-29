@@ -31,6 +31,10 @@
 //! F-621 (ADR 0864): the material `kind = "hyperelastic"` (`energy` neo_hookean or mooney_rivlin, `mu`, `kappa`, `c10`,
 //! `c01`) and its block formulation `formulation = "bbar"`. Every analysis of the file takes it as its small-strain tangent
 //! (the linearised material of ADR 0555 D1).
+//!
+//! F-435 part 1 (ADR 0869): `[orthotropic_materials.<name>]` (an orthotropic material with fixed axes, ADR 0452),
+//! `[direct_harmonic]` (the direct harmonic solve with a loss factor, ADR 0448) and `[radiated_sound]` (its equivalent
+//! radiated power, ADR 0468), checked by [`intermediate_schema`] and run by [`run_solid_case_any`].
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};

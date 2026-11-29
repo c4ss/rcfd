@@ -41,6 +41,9 @@ file together.
 | `[cyclic_modal]` | `harmonics` (required, increasing, each at most N/2), `modes` (default 2), `tolerance`, `residual_test` |
 | `[harmonic]` | `modes` (default 10), `tolerance`, `residual_test`, `damping_ratio` (default 0), `static_correction` (default `true`), `load` = `model` / `mode` with `mode`, `frequencies` (required), `relative_to_mode` (default 0) |
 | `[transient]` | `time_step`, `steps` (required), `relative_to_mode`, `method` = `newmark` (`beta`, `gamma`) / `generalised_alpha` (`rho_inf`), `initial` = `rest` / `mode` with `mode`, `amplitude`; `modes`, `tolerance`, `residual_test` |
+| `[orthotropic_materials.<name>]` | `element_set` (default `all`), `youngs_moduli`, `poisson_ratios`, `shear_moduli` (3 each, required), `density`, `expansion`, `axes` = `global` / `fixed` with `axis_1`, `axis_2`, `axis_3` ([below](#orthotropic-materials-the-direct-harmonic-solve-and-the-radiated-sound)) |
+| `[direct_harmonic]` | `frequencies` (rad/s, required, increasing), `loss_factor` (default 0), `rayleigh_alpha`, `rayleigh_beta`, `threads` |
+| `[radiated_sound]` | `set` (surface set), `density`, `sound_speed` (all required); only with `[direct_harmonic]` |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -401,3 +404,49 @@ harmonics = [0, 2, 3]
 ```
 
 This is a twelfth of the thin ring of ADR 0386; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
+
+## Orthotropic materials, the direct harmonic solve and the radiated sound
+
+The tables of the first part of F-435 ([ADR 0869](adr/0869-f435-registration-solid-case-orthotropic-direct-harmonic-sound.md)),
+checked by `intermediate_schema()` beside `schema()`; a case without them runs as before, bit for bit.
+
+**`[orthotropic_materials.<name>]`** is an orthotropic linear elastic material of `rcfd_fem` (F-409,
+[ADR 0452](adr/0452-f409-registration-orthotropic-elasticity-and-temperature-tables.md)) on its element set, added after
+the `[materials.<name>]` of the case; a case may have only orthotropic materials. `youngs_moduli` are `E1, E2, E3`,
+`poisson_ratios` `nu12, nu13, nu23` and `shear_moduli` `G12, G13, G23`, in material axes; `expansion` the three
+coefficients along them. `axes = "global"` (default) takes the global axes; `axes = "fixed"` takes the rows `axis_1`,
+`axis_2`, `axis_3` (the material axes in global components, as written: they must be orthonormal and right-handed within
+1e-12). Refused, each with its key and line: a missing or short list, an axis row with `global` or missing with `fixed`,
+constants that are not positive definite (named by the library: `nu_12`, ...), axes that are not orthonormal, and an
+element set that does not exist. The static solve, the recovery and the modal analysis take it; cylindrical axes and
+tables against temperature are not in the file yet.
+
+**`[direct_harmonic]`** is the direct harmonic solve of F-412
+([ADR 0448](adr/0448-f412-registration-direct-harmonic-complex-ldlt.md)): one complex factorisation per frequency of
+`(1 + i eta) K - omega^2 M + i omega (alpha M + beta K)`, for the case's loads at each angular frequency of `frequencies`
+(rad/s), with the structural loss factor `loss_factor` on every material and Rayleigh damping `rayleigh_alpha`,
+`rayleigh_beta`. An undamped solve at a resonance is refused by the library with the frequency. It is one analysis per
+case: with `[analysis]`, a table of ADR 0863 or 0866, `[nonlinear]`, `[reduction]` or `[superelements.<name>]` it is
+refused, and it is run by `run_solid_case_any`. The report has `analysis` = `direct_harmonic`, `omegas` and per
+frequency the `peaks`; the `.vtu` has `re_<j>` and `im_<j>` per frequency.
+
+**`[radiated_sound]`** adds to it the equivalent radiated power of F-418
+([ADR 0468](adr/0468-f418-registration-radiated-power-rayleigh-integral.md)) of the surface set `set`, `(rho c/2) int
+|v . n|^2 dS` with the fluid's `density` and `sound_speed` and the velocity `i omega U` of the response; the report's
+`radiated_sound` has `set`, `area`, the `note` (a radiation efficiency of one) and per frequency `power` (W) and
+`level_db` (re 1e-12 W).
+
+```text
+[direct_harmonic]
+frequencies = [3964.332298758904, 7928.664597517808, 11892.996896276713]
+loss_factor = 0.02
+
+[radiated_sound]
+set = "xmax"
+density = 1.2
+sound_speed = 340.0
+```
+
+This is the bar of ADR 0448 with a loss factor of 0.02 at 0.5, 1 and 1.5 times its first frequency, its tip face a
+piston; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`. The viscoelastic and creep materials,
+fatigue, the Coriolis term and random vibration are the second part of F-435.

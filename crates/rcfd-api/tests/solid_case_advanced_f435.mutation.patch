@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_advanced_f435 r3
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index 0d5c4e90..12a9edd3 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -4490,7 +4490,7 @@ impl SolidCase {
+                     key,
+                     format!("index {j} is {v}: a value is finite and positive"),
+                 ));
+-            } else if j > 0 && v <= w[j - 1] {
++            } else if false && j > 0 && v <= w[j - 1] {
+                 out.push(diag(
+                     t,
+                     key,
