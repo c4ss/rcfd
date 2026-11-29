@@ -1,0 +1,55 @@
+# F-973 (ADR 0867) H1: the punch block of ADR 0694 (rule L, neo-Hookean, the die constraints, u_z = -0.1 on the punch) on
+# 16^3, solved with the indefinite tangent (IN-F of ADR 0694).
+title = "punch block 16^3 (ADR 0694)"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 1.0, 1.0]
+divisions = [16, 16, 16]
+
+[node_sets.punch]
+box_min = [-1e-9, -1e-9, 0.999999999]
+box_max = [0.500000001, 0.500000001, 1.000000001]
+
+[node_sets.corner]
+box_min = [0.999999999, 0.999999999, 0.999999999]
+box_max = [1.000000001, 1.000000001, 1.000000001]
+
+[materials.rubber]
+kind = "hyperelastic"
+energy = "neo_hookean"
+mu = 1.0e6
+kappa = 49666666.66666662
+density = 1000.0
+
+[constraints.a_xmin]
+set = "xmin"
+components = ["x"]
+
+[constraints.b_xmax]
+set = "xmax"
+components = ["x"]
+
+[constraints.c_ymin]
+set = "ymin"
+components = ["y"]
+
+[constraints.d_ymax]
+set = "ymax"
+components = ["y"]
+
+[constraints.e_zmin]
+set = "zmin"
+components = ["z"]
+
+[constraints.f_punch]
+set = "punch"
+components = ["z"]
+value = -0.1
+
+[nonlinear]
+steps = 10
+factor = "supernodal"
+formulation = "incompatible"
+stabilisation = "linear_stress"
+indefinite_tangent = true

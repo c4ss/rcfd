@@ -3,7 +3,8 @@
 A TOML file of its own for a linear solid model of `rcfd-fem` (F-386, [ADR 0438](adr/0438-f386-registration-solid-case-file.md)).
 It is not a flow case: the flow reader (`rcfd run`, `Case::load`) refuses it and the solid reader refuses a flow case. It is read
 and run by the library function `rcfd_api::solid_case::run_solid_case_file(path, out_dir)`, which writes the `.vtu` and a JSON
-report. There is no CLI subcommand or MCP tool for it yet. A case with one of the two tables of
+report. There is no CLI subcommand or MCP tool for it yet. A case with `[nonlinear]` is run by `run_solid_case_any` too
+([below](#the-nonlinear-static-analysis)). A case with one of the two tables of
 [reduced parts and superelements](#reduced-parts-and-superelements) is run by `run_solid_case_any(path, out_dir)`, which
 runs every solid case file.
 
@@ -30,6 +31,7 @@ file together.
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
 | `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
+| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -99,8 +101,8 @@ Every analysis of the file is linear: a static or modal analysis (and a reductio
 material as its small-strain tangent, the isotropic elasticity of the shear modulus `G = mu` (Mooney-Rivlin `2 (c10 +
 c01)`) and the bulk modulus `K = kappa` (the linearised material of
 [ADR 0555](adr/0555-f620-registration-hyperelastic-materials-on-the-method-step-and-the-linear-paths.md)), so that `E =
-9KG/(3K + G)` and `nu = (3K - 2G)/(2(3K + G))`. The finite-strain response needs the nonlinear static analysis, which the
-file does not have yet (F-973).
+9KG/(3K + G)` and `nu = (3K - 2G)/(2(3K + G))`. The finite-strain response is the [nonlinear static analysis](#the-nonlinear-static-analysis)
+(F-973).
 
 ```text
 [materials.rubber]
@@ -287,3 +289,46 @@ modes = 2
 ```
 
 This is the radial bar of ADR 0403; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
+
+## The nonlinear static analysis
+
+The table `[nonlinear]` (F-973, [ADR 0867](adr/0867-f973-registration-solid-case-nonlinear-static-analysis.md)) runs the
+load-stepping Newton driver `rcfd_fem::nonlinear::solve` instead of the linear static solve: total Lagrangian solids, the
+case's loads (as dead loads) and its prescribed displacements times the load factor, from 0 to 1 in `steps` equal steps, each
+solved by Newton's method with the consistent tangent; a failed attempt halves the increment. A hyperelastic material
+([above](#the-hyperelastic-material)) is taken at finite strain, the elastic material as St. Venant-Kirchhoff. The table has a
+schema of its own, `rcfd_api::solid_case::nonlinear_schema()`, beside `schema()`; a case without it runs as before, bit for
+bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and names that function).
+
+- `steps`: the load steps, at least 1; required.
+- `max_iterations` (default 20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5): the
+  tolerances and counts of `NewtonOptions`; the tolerances must be positive and finite.
+- `factor`: the factor of the tangent, `envelope` (default, the envelope `L D L^T` after reverse Cuthill-McKee) or
+  `supernodal` (the supernodal `L D L^T` after nested dissection).
+- `indefinite_tangent`: `true` accepts a regular tangent that is not positive definite (ADR 0694 D2); default `false`, where
+  a negative pivot refuses the attempt.
+- `formulation`: `full` (default) or `incompatible`, the incompatible-mode Hex8 on every block of the mesh (each must be
+  Hex8, and no material may set `formulation = "bbar"`).
+- `stabilisation`: with `formulation = "incompatible"`, the rule of the stabilisation of the modes: `off` (default),
+  `rest_stress`, `deviatoric` or `linear_stress` (rule L).
+- Refused, each with its key and line: an unknown key, a missing `steps`, a value out of range, `stabilisation` with
+  `formulation = "full"`, `incompatible` on a mesh that is not all Hex8 or with a B-bar material, and `[analysis]`,
+  `[solver]`, `[reduction]`, `[superelements.<name>]` or a table of ADR 0863 in the same case. A failure of the driver
+  (an inverted element, a singular tangent after the halvings) is reported at `nonlinear` with the library's text.
+
+The report has `analysis` = `nonlinear_static`, `unknowns`, `displacement` and `reactions` as a static report (no stress: the
+stress at finite strain is not written yet), `solver` (`name` = `newton` and the keys of the table) and `increments`: one
+object per converged increment, `step`, `load_factor`, `halvings`, `iterations`, `residuals` and `energies`. The `.vtu` has
+the point array `displacement`.
+
+```text
+[nonlinear]
+steps = 10
+factor = "supernodal"
+formulation = "incompatible"
+stabilisation = "linear_stress"
+indefinite_tangent = true
+```
+
+These are the keys of the punch block of ADR 0694 (`crates/rcfd-api/tests/solid_cases_si/nonlinear_block16.toml`), which gives
+the bits of the same model run by library calls.
