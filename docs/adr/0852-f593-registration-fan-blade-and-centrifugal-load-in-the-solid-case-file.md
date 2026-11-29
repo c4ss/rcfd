@@ -267,3 +267,108 @@ ignored record of the registered run (rule 2). The corrected test is run once, w
 A slip of the registration's arithmetic 2 is also recorded here, without effect on any check: `rho omega^2 b^2 L^2 / 2 =
 7850 * 9e4 * 0.01 / 2` is `3.5325e6 N`, not `3532.5 N` (the root stress `3.5325e8 Pa` times `b^2 = 0.01 m^2`). Check C3
 computes the formula, not the number, and its relative limit is unchanged; the run printed 3532500 N.
+
+## Addendum 1: results (2026-11-29)
+
+Code: commit 794ff983 (`crates/rcfd-api/src/solid_case.rs`: `fan_schema`, the fields `fan`, `blade`, `axis`, `origin`,
+`speed`, the enum values `fan_blade` and `centrifugal`, `SolidCase::fan`, the branches in `semantic_errors`, `mesh` and
+`build`; the test file; the two pages); amendment 1 and its test change (9fc37147, 2f5546c0); the committed mutation patch
+and this addendum after them. Registered run: the four tests once (`run.log`); RF corrected by amendment 1 and its test run
+once (`run-corrected.log`). Logs in the scratch folder. Run in release, Claude Opus 5.5.
+
+### Measured
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| FB0 | 0 differences; 1056 elements | 0; 1056 | met |
+| FB1 | `<= 1e-12`; bits recorded | 0; 0 components differ | met |
+| FB2 | `<= 1e-12` | 0; 0 differ | met |
+| FB3 | `<= 1e-12` | 0; 0 differ; 188.832747, 591.274531, 1283.053578, 1834.966925 Hz (the first equal to ADR 0505's 188.832747) | met |
+| FB4 | 0 differences, at least 1 against FB0; `<= 1e-12` | 0; 5712; 0 (0 differ) | met |
+| C1 | `<= 1e-2` | 1.105e-15 | met |
+| C2 | `<= 1e-2` | 5.893e-15 | met |
+| C3 | `<= 1e-8` | 3.955e-15 (`reactions.total` = [-3532499.999999986, -2.5e-9, -4.5e-10] N) | met |
+| C4 | `<= 1e-12` | 0 (0 differ) | met |
+| C5 | `<= 1e-12` | 0 (0 differ) | met |
+| RF (registered run) | 27 of 27 | 25 of 27: RF 8 and RF 12 missed by the set-up (amendment 1) | missed |
+| RF (corrected, amendment 1) | 27 of 27 | 27 of 27 | met |
+| NC1 | 3 of 3 | 3 of 3 (both runs) | met |
+| NC2 | at least 1 | 5712 | met |
+| NC3 | `> 1e-2` | 90.19 | met |
+| G1 | both digests equal | `0xc611735ab88857f7`, `0x36594e64f4f9fb2d` | met |
+| DOC1 | all named; docs_site passes | none missing; docs_site 2 passed | met |
+| B1 | pass except the two digests | rcfd-api `--lib` 160 passed, 4 ignored; baseline_hashes 3 passed, 1 ignored; sb_solid_case 8 passed, 4 ignored; sb_solid_case_iterative 3 passed, 1 ignored; f616_superelement_case 6 passed; f616_superelement_case_default_bits 1 passed, `s1_schema_without_the_keys` failed (new digest `0x15aa3ec002d766ce`); solid_case_reduction_keys_f889 11 passed, `s1_schema_without_the_new_keys` failed (new digest `0x6bf0beceaa9e45f6`); sb_solid_case_tet10_floor_adr0849 2 passed; rcfd-workspace solid_run_f990 2 passed | met (as registered) |
+| FM1 | clean | `cargo fmt -p rcfd-api --check` cannot start (os error 206); `rustfmt --check` of the two Rust files touched: clean; clippy `-p rcfd-api --all-targets -D warnings`: clean | met |
+
+Each refusal's message is printed in `run.log` with its key and its line, for example `mesh.blade` at line 3, "blade 7
+does not exist in a fan of 7 blades"; `loads.spin.speed` at line 16, "dimension mismatch: expected 1, found s^-1" for
+`"2000 rpm"`; `loads.spin.speed` at line 16, "expected number, got null" for `inf`.
+
+### Mutations (scratch copy `tree`, `git archive` of 2f5546c0, target `mut-target`, script `mutate.py`, logs `MU1.log` to `MU8.log`)
+
+| Id | Caught by |
+|---|---|
+| MU1 speed read as rpm (committed) | C1, C2, C3, C5 (each 0.989), NC3, FB1, FB4 |
+| MU2 origin ignored | C2 (0.75) |
+| MU3 blade ignored | FB4 (0 differences against blade 0), RF 10 |
+| MU4 fan ignored | FB4, RF 14 |
+| MU5 default divisions `[12, 2, 9]` | FB0 (1188 elements), FB1, FB2, FB3 |
+| MU6 fan and blade allowed with the box | RF 4, RF 5 |
+| MU7 library refusal at `mesh` | RF 10, RF 14 |
+| MU8 set allowed with centrifugal | RF 23 |
+
+Eight of eight caught. The committed patch `crates/rcfd-api/tests/solid_case_fan_blade_f593.mutation.patch` applies
+(`git apply --check`), as do the two committed patches of `rcfd-api` before it (F-889, ADR 0849).
+
+### The schema diff (additive)
+
+No golden file holds the solid schema (finding 1). The pretty JSON of `schema().to_json_schema()` of main (record R0, from
+F-889's own `F889_SCHEMA_OUT`) and of the branch (`F593_SCHEMA_OUT` of the new test) are `schema-main.json` and
+`schema-branch.json` in the scratch folder; their diff `schema.diff` has 341 added lines and 4 removed, and each removed
+line is the last element of an array that gains a trailing comma (`"gravity"` of the load kinds, `"acceleration"` of the
+load's `required`, `"box"` of the generators, `"quadratic"` of the mesh's `required`). Added: the enum values
+`centrifugal` and `fan_blade`; the properties `axis`, `origin`, `speed` of a load and `blade`, `fan` (optional, the
+mirrored fan design) of `[mesh]`; `axis`, `origin`, `speed` and `blade` in the two `required` lists. Nothing is removed or
+changed: G1 shows that removing exactly these gives main's schema under both existing digest procedures. To re-record
+(the lead's step): the constant `S1` of `crates/rcfd-api/tests/f616_superelement_case_default_bits.rs` becomes
+`0x15aa3ec002d766ce` (13408 bytes), and that of `crates/rcfd-api/tests/solid_case_reduction_keys_f889.rs` becomes
+`0x6bf0beceaa9e45f6` (14717 bytes), the values those tests print on this branch.
+
+### Deviations
+
+- RF's set-up was defective in two rows and was corrected by amendment 1 before its corrected run; the registered run's test
+  stays as the ignored record `rf_refusals`.
+- Arithmetic 2 of the registration had a slip (3532.5 N for 3.5325e6 N), recorded in amendment 1; no check depends on it.
+- `cargo fmt -p rcfd-api --check` cannot start on this machine (os error 206); `rustfmt --check` was run on the files touched.
+
+### Not run, not done
+
+The whole workspace suite and whole-crate integration runs (rule 7: the lead's). The two digest constants are not
+re-recorded (open question 1).
+
+### Size
+
+Size (agent): done; 0; 0; 1; about 200000
+
+### Decision
+
+**done** by the registered rule: both keys read and run (FB0 to FB4, C1 to C5 met), the bit test and the centrifugal check
+hold, every refusal names its key and line (RF as corrected, NC1), the schema's diff is additive only (G1), the pages name
+the keys (DOC1), the existing tests pass except the two digests of finding 1 (B1), and eight of eight mutations are caught.
+The acceptance's "the existing solid-case and schema tests pass unedited" holds once the lead re-records the two digests.
+
+## Open questions for the maintainer
+
+1. **The two schema digests (finding 1).** `s1_schema_without_the_keys` (F-616) and `s1_schema_without_the_new_keys`
+   (F-889) fail on this branch by the additive diff alone. Options: (a) the lead re-records both constants as an additive
+   golden edit (values above), with the diff in the ledger; (b) leave them failing until a further item; (c) replace the
+   digests by a test that strips every later addition (as G1 does). Recommendation: (a), under the class rule of rule 3
+   that the maintainer approved for this item on 2026-11-18.
+
+## For the lead: roadmap entries
+
+> F-593 status done.
+
+> ADR 0852, 2026-11-29, done: the solid case file takes the mesh source generator = "fan_blade" (fan as the fan design's own table or its defaults, blade, divisions default [12, 2, 8]) and the load kind = "centrifugal" (axis, origin, speed in rad/s); the F-387 blade from a file equals the library run in bits (mesh and sets, centrifugal and pressure displacements, four frequencies, blade 1 of a deviated fan), the rotating bar from a file is within 1.1e-15 of rho omega^2 L^3/(3E) and its reaction within 4e-15 of rho omega^2 b^2 L^2/2, 27 refusals name key and line (two set-ups corrected by amendment 1), the schema diff is additive only (its two digest tests of F-616 and F-889 fail on that diff alone and are to be re-recorded), eight of eight mutations caught.
+
+The same entries are in `docs/roadmap/proposals/0852-F-593.json`.
