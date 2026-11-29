@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_hyperelastic_f621 c_uniaxial
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index 3ba4a780..21ea58cc 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -1194,7 +1194,7 @@ impl SolidCase {
+                 let energy = if str_at(v, "energy") == "mooney_rivlin" {
+                     HyperelasticEnergy::mooney_rivlin(f64_at(v, "c10"), f64_at(v, "c01"), kappa)
+                 } else {
+-                    HyperelasticEnergy::neo_hookean(f64_at(v, "mu"), kappa)
++                    HyperelasticEnergy::neo_hookean(kappa, f64_at(v, "mu"))
+                 };
+                 energy.and_then(|e| Material::hyperelastic(e, f64_at(v, "density")))
+             } else {
