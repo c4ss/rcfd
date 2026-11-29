@@ -253,7 +253,8 @@ export interface MeshPreviewBridge {
 // ---- ADR 0738 (F-809, E-809d): derived pictures made by the engine ------------------------------------------------------
 
 /** The pictures the Studio asks the engine for (`rcfd post derive --kind`). */
-export const DERIVE_KINDS = ['cut_surface', 'iso', 'streamlines'] as const;
+// ADR 0854 D2: `slice` appended (F-984), drawn by the field view in its iso layer
+export const DERIVE_KINDS = ['cut_surface', 'iso', 'streamlines', 'slice'] as const;
 export type DeriveKind = (typeof DERIVE_KINDS)[number];
 
 /**

@@ -30,13 +30,21 @@
 // with the panels above, and picked again closes it. Hooks: ol.cv-process data-steps and data-steps-total, each li's
 // data-step, data-step-kind, data-phase, data-source, data-seq, data-run and data-t, the opened view's
 // data-opened-step and data-panels, and each opened panel's data-opened-panel and data-canvas-kind.
+//
+// F-984 (ADR 0854 D2) adds two kinds, each drawn by an existing view:
+//
+//   picture       a derived picture of derive_picture (iso, streamlines, slice, cut_surface) of a run's stored field,
+//                 drawn by the field view, which asks the engine for it as its own controls do (the slice in its
+//                 iso-surface layer); the view's hooks data-iso, data-slice, data-cut, data-arrows, data-streamlines
+//   mesh_picture  a mesh of meshes/ drawn by the case editor's MeshPreview, on a session of the case
+//                 {mesh: {source: "file", file}} made in the project folder, closed when the panel goes
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
 import type { StoreRef } from '../../shared/data.js';
 import type { RunSeries } from '../../shared/run.js';
 import { CasesTable, MeshesTable, RunsTable, changedAt } from '../project/ProjectHome.js';
 import RunWorkspace from '../workspace/RunWorkspace.js';
-import { FieldViewport } from '../field/FieldViewport.js';
+import { FieldViewport, type ViewPicture } from '../field/FieldViewport.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
 import { MONITOR_STYLE, residualStyles } from '../plots/style.js';
 import { useSeriesMap } from '../workspace/TimePanel.js';
@@ -97,7 +105,70 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
       return <SeriesPanel view={view} panel={panel} />;
     case 'process':
       return <ProcessPanel view={view} index={index} canvas={canvas} />;
+    case 'picture':
+      return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} picture={viewPicture(panel)} />;
+    case 'mesh_picture':
+      return <MeshFilePanel folder={view.folder} mesh={panel.mesh ?? ''} />;
   }
+}
+
+const AXES = { x: 0, y: 1, z: 2 } as const;
+
+/** F-984 (ADR 0854 D2): the field view's starting picture of a picture panel, its keys as the engine checked them. */
+function viewPicture(p: CanvasPanel): ViewPicture | undefined {
+  const axis = p.axis === undefined ? null : AXES[p.axis];
+  switch (p.picture) {
+    case 'iso':
+      return { kind: 'iso', level: p.level ?? 0 };
+    case 'slice':
+      return { kind: 'slice', axis: axis ?? 0, at: p.at ?? 0 };
+    case 'cut_surface':
+      return { kind: 'cut_surface', cut: axis === null ? null : { axis, at: Math.fround(p.at ?? 0), keep: p.keep ?? 'below' }, vectors: p.vectors === true };
+    case 'streamlines':
+      return { kind: 'streamlines', axis, n: p.seeds ?? 15 };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * F-984 (ADR 0854 D2 and amendment 1): a mesh of meshes/ drawn by MeshPreview, on a session of the case that names the
+ * file as its mesh; the session is closed when the panel goes.
+ */
+function MeshFilePanel({ folder, mesh }: { folder: string; mesh: string }) {
+  const [session, setSession] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let made: string | null = null;
+    void dispatch('session.create', { settings: { mesh: { source: 'file', file: mesh } }, base_dir: folder }, { undo: false }).then((r) => {
+      const s = r.ok ? (r.result as { session?: unknown }).session : null;
+      if (typeof s !== 'string') {
+        if (alive) setFailure(r.ok ? 'session.create answered without a session' : r.error.message);
+        return;
+      }
+      if (!alive) {
+        void dispatch('session.close', { session: s }, { undo: false });
+        return;
+      }
+      made = s;
+      setSession(s);
+    });
+    return () => {
+      alive = false;
+      if (made) void dispatch('session.close', { session: made }, { undo: false });
+    };
+  }, [folder, mesh]);
+  return (
+    <div className="cv-mesh" data-mesh-file={mesh}>
+      {session && <MeshPreview key={session} session={session} folder={folder} settingsEpoch={0} />}
+      {failure && (
+        <p className="cv-change" role="alert" data-words="exception">
+          The mesh {mesh} could not be read: {failure}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** F-978: what a step holds beyond its text, as the engine wrote it. */
@@ -173,7 +244,7 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
 }
 
 /** The field view of a run's store at a snapshot (default the last, from the store's own list). */
-function FieldPanel({ folder, run, field, snapshot }: { folder: string; run: string; field: string; snapshot: number | undefined }) {
+function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string; run: string; field: string; snapshot: number | undefined; picture?: ViewPicture | undefined }) {
   const store = useMemo<StoreRef>(() => ({ route: 'local', path: storePath(folder, run) }), [folder, run]);
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
@@ -186,7 +257,7 @@ function FieldPanel({ folder, run, field, snapshot }: { folder: string; run: str
     };
   }, [store, run]);
   if (count === null || count === 0) return null;
-  return <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} />;
+  return picture ? <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} picture={picture} /> : <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} />;
 }
 
 /** F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. */

@@ -31,7 +31,7 @@ import { AXIS, cellsOutside, cellsOutsideOf, domainExtents, domainText, fixedRan
 import { colourRange, f32Text, lutBytes, type ColourRange } from './colormap.js';
 import { FieldCanvas, type Backend, type FieldCanvasApi, type Pick } from './FieldCanvas.js';
 import { CutPanel, DerivedControls, IsoPanel, StreamPanel, pictureKey, useDerived } from './DerivedControls.js';
-import { availability, middleCut, rakeEnds, startRake, type Cut, type Rake } from './derived.js';
+import { availability, middleCut, rakeEnds, startRake, type Axis, type Cut, type Rake } from './derived.js';
 import { cutOf, isoOf, linesOf } from './glb.js';
 import type { DeriveArgs } from '../../shared/data.js';
 import { Legend, tickKeys, type Tick } from './Legend.js';
@@ -40,6 +40,17 @@ import { FieldPrep, type PreparedSurface } from './prepare.js';
 import { beginWork } from '../work/work.js';
 import { WorkProgress } from '../work/WorkProgress.js';
 import './field.css';
+
+/**
+ * F-984 (ADR 0854 D2): a derived picture the view starts with, as Claude's canvas names it (the view's own controls can
+ * change it afterwards). A slice is drawn in the iso-surface's layer, in place of the surface, where no iso-surface is
+ * asked for.
+ */
+export type ViewPicture =
+  | { readonly kind: 'iso'; readonly level: number }
+  | { readonly kind: 'cut_surface'; readonly cut: Cut | null; readonly vectors: boolean }
+  | { readonly kind: 'streamlines'; readonly axis: Axis | null; readonly n: number }
+  | { readonly kind: 'slice'; readonly axis: Axis; readonly at: number };
 
 export interface FieldViewportProps {
   readonly store: StoreRef;
@@ -79,6 +90,8 @@ export interface FieldViewportProps {
    * the numbers' provenance and behind the first path's Explain (G22, G19, PRODUCT Principle 5). The values are the same.
    */
   readonly learner?: { readonly quantity: string };
+  /** F-984 (ADR 0854 D2): the derived picture to start with; absent, none (as before). */
+  readonly picture?: ViewPicture;
   /**
    * F-832 (G21): the user cancelled the load of `snapshot`; the picture shown before stays, untouched, and this names
    * its snapshot (null when nothing was shown), so a host can put its line back there (no stale selection).
@@ -138,6 +151,7 @@ export function FieldViewport({
   derived = true,
   onCancelled,
   learner,
+  picture,
 }: FieldViewportProps) {
   const tagBase = useMemo(() => `field-view-${++views}`, []);
   const lut = useMemo(lutBytes, []);
@@ -159,10 +173,10 @@ export function FieldViewport({
   const [grid, setGrid] = useState(false);
   const [gridState, setGridState] = useState<'off' | 'computing' | 'on'>('off');
   // F-809: the derived pictures (./derived.ts): rcfd-render's cut plane and the vector arrows
-  const [cutAsked, setCut] = useState<Cut | null>(null);
-  const [vectorsAsked, setVectors] = useState(false);
+  const [cutAsked, setCut] = useState<Cut | null>(picture?.kind === 'cut_surface' ? picture.cut : null);
+  const [vectorsAsked, setVectors] = useState(picture?.kind === 'cut_surface' && picture.vectors);
   // ADR 0738: the engine's iso-surface (its level, null for off) and streamlines (their rake, null for off)
-  const [isoLevel, setIsoLevel] = useState<number | null>(null);
+  const [isoLevel, setIsoLevel] = useState<number | null>(picture?.kind === 'iso' ? picture.level : null);
   const [rakeAsked, setRake] = useState<Rake | null>(null);
   // the engine picture the canvas last drew, finished on the GPU (data-cut, data-arrows, data-iso, data-streamlines)
   const [pictureDrawn, setPictureDrawn] = useState<object | null>(null);
@@ -218,9 +232,20 @@ export function FieldViewport({
   const streamArgs: DeriveArgs | null =
     rake && layers ? { kind: 'streamlines', rake: { ...rakeEnds(layers, rake), n: rake.n }, direction: 'both', maxSteps: 2000 } : null;
   const shownSnapshot = shown?.snapshot ?? null;
+  // F-984 (ADR 0854 D2): the streamlines a picture names start once the surface's layers are read (startRake's default)
+  const rakeSeeded = useRef(false);
+  useEffect(() => {
+    if (picture?.kind !== 'streamlines' || rakeSeeded.current || !layers) return;
+    rakeSeeded.current = true;
+    setRake({ axis: picture.axis ?? startRake(layers).axis, n: picture.n });
+  }, [picture, layers]);
+  // F-984: the engine's slice a picture names, of the shown snapshot
+  const sliceArgs: DeriveArgs | null =
+    picture?.kind === 'slice' && derivedCtx && store.route === 'local' && !load ? { kind: 'slice', field, axis: picture.axis, at: picture.at } : null;
   const cutPic = useDerived(store, shownSnapshot, cutArgs, `${tagBase}-cut`, cut ? 'The cut plane' : 'The arrows');
   const isoPic = useDerived(store, shownSnapshot, isoArgs, `${tagBase}-iso`, 'The iso-surface');
   const streamPic = useDerived(store, shownSnapshot, streamArgs, `${tagBase}-stream`, 'The streamlines');
+  const slicePic = useDerived(store, shownSnapshot, sliceArgs, `${tagBase}-slice`, 'The slice');
   const cutGlb = cutPic.kind === 'on' ? cutPic.glb : null;
   const engineCutAll = useMemo(() => (cutGlb ? cutOf(cutGlb) : null), [cutGlb]);
   const isoGlb = isoPic.kind === 'on' ? isoPic.glb : null;
@@ -232,10 +257,13 @@ export function FieldViewport({
   const engineArrows = vectorsOn && engineCutAll ? engineCutAll.arrows : null;
   const iso = isoOn ? engineIso : null;
   const streamlines = rake && engineLines ? engineLines.segments : null;
+  const sliceGlb = slicePic.kind === 'on' ? slicePic.glb : null;
+  const engineSlice = useMemo(() => (sliceGlb ? isoOf(sliceGlb) : null), [sliceGlb]);
+  const slice = sliceArgs && !iso ? engineSlice : null;
   const current = (pic: typeof cutPic, args: DeriveArgs | null) =>
     pic.kind === 'on' && !pic.loading && args !== null && shownSnapshot !== null && pic.key === pictureKey(storeKey, shownSnapshot, args);
-  const drawnNow = pictureDrawn !== null && pictureDrawn === (engineCut ?? iso ?? engineArrows ?? streamlines);
-  const derivedErrors = [cutPic, isoPic, streamPic].flatMap((p) => (p.kind === 'error' ? [p.message] : []));
+  const drawnNow = pictureDrawn !== null && pictureDrawn === (engineCut ?? iso ?? slice ?? engineArrows ?? streamlines);
+  const derivedErrors = [cutPic, isoPic, streamPic, slicePic].flatMap((p) => (p.kind === 'error' ? [p.message] : []));
   // ADR 0738 P5 (F-837): the unit of the stored mesh's lengths as the engine names it: data.open's on the service route,
   // else the `length_unit` of a derived picture of this store (remembered for the store once named)
   const [namedUnit, setNamedUnit] = useState<{ store: string; unit: string } | null>(null);
@@ -771,6 +799,7 @@ export function FieldViewport({
         data-cut={cut && engineCut && current(cutPic, cutArgs) && drawnNow ? `${cut.axis} ${cut.at} ${cut.keep}` : undefined}
         data-iso={iso && current(isoPic, isoArgs) && drawnNow ? iso.triangles : undefined}
         data-streamlines={streamlines && engineLines && current(streamPic, streamArgs) && drawnNow ? engineLines.lines : undefined}
+        data-slice={slice && current(slicePic, sliceArgs) && drawnNow ? slice.triangles : undefined}
         data-range={drawnRange ? `${drawnRange.lo} ${drawnRange.hi}` : undefined}
         data-scale={bar ? bar.length : undefined}
         data-provenance={`${tagBase}-readout ${tagBase}-domain ${tagBase}-scalebar ${legend ? tickKeys(tagBase) : ''}${names ? ` ${names}` : ''}`}
@@ -791,7 +820,7 @@ export function FieldViewport({
           cut={cut}
           engineCut={engineCut}
           engineArrows={engineArrows}
-          iso={iso}
+          iso={iso ?? slice}
           streamlines={streamlines}
           onPictureDrawn={setPictureDrawn}
           prepared={opened?.prepared ?? null}

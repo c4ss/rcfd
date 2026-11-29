@@ -80,12 +80,15 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
     cut_surface: ['axis', 'at', 'keep', 'vectors'],
     iso: ['field', 'level'],
     streamlines: ['rake', 'direction', 'maxSteps'],
+    // ADR 0854 D2 (F-984): a slice names its field and its plane, all three required
+    slice: ['field', 'axis', 'at'],
   };
   const k = exactKeys(v, ['kind'], allowed[kind as DeriveKind]);
   if (k) return `args: ${k}`;
   const field = v['field'];
   if (field !== undefined && (typeof field !== 'string' || field.length === 0 || field.length > MAX_FIELD_NAME || field.startsWith('-'))) return `args.field must be a field name of 1 to ${MAX_FIELD_NAME} characters`;
   if (kind === 'iso' && (field === undefined || !isNum(v['level']))) return 'args: an iso-surface needs field and a finite level';
+  if (kind === 'slice' && (field === undefined || v['axis'] === undefined || v['at'] === undefined)) return 'args: a slice needs field, axis and at';
   const axis = v['axis'];
   if (axis !== undefined && axis !== 0 && axis !== 1 && axis !== 2) return 'args.axis must be 0, 1 or 2';
   if (v['at'] !== undefined && !isNum(v['at'])) return 'args.at must be a finite number';
