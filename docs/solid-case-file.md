@@ -30,6 +30,15 @@ file together.
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
 | `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
+| `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
+| `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
+| `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths) |
+| `[supports.<name>]` | `kind` = `spring` (default; `set` a node set, `component`, `stiffness` N/m per node) / `foundation` (`set` a surface set, `stiffness` Pa/m) |
+| `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]` |
+| `[properties.<name>]` | `element_set` (required), `formulation` = `full` (default) / `bbar` / `incompatible` |
+| `[cyclic_modal]` | `harmonics` (required, increasing, each at most N/2), `modes` (default 2), `tolerance`, `residual_test` |
+| `[harmonic]` | `modes` (default 10), `tolerance`, `residual_test`, `damping_ratio` (default 0), `static_correction` (default `true`), `load` = `model` / `mode` with `mode`, `frequencies` (required), `relative_to_mode` (default 0) |
+| `[transient]` | `time_step`, `steps` (required), `relative_to_mode`, `method` = `newmark` (`beta`, `gamma`) / `generalised_alpha` (`rho_inf`), `initial` = `rest` / `mode` with `mode`, `amplitude`; `modes`, `tolerance`, `residual_test` |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -287,3 +296,63 @@ modes = 2
 ```
 
 This is the radial bar of ADR 0403; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
+
+## Cyclic modes, harmonic response, linear transient and model data
+
+The tables of the second part of F-403 ([ADR 0866](adr/0866-f403-registration-solid-case-cyclic-harmonic-transient.md)),
+checked by `intermediate_schema()` beside `schema()`; a case without them runs as before, bit for bit. The three analyses
+are at most one per case, together with `[buckling]`, `[prestressed_modal]` and `[rotating]`, and are run by
+`run_solid_case_any` (`run_solid_case_file` refuses them and names that function); `[analysis]`, `[reduction]` and
+`[superelements.<name>]` do not apply with them. The model data may also be given to a static or modal case.
+
+**`[mesh_map]`** moves the nodes of the box generator: `polar` reads the box point `(r, phi, z)`, phi in radians, as `(r
+cos phi, r sin phi, z)` (the inner radius `mesh.origin[0]` must be positive); `rotate_z` turns it by `angle` degrees about
+z. `hex20 = true` upgrades the Hex8 box to Hex20 with every node placed by the map, so a ring sector has curved edges.
+Node sets by box select on the moved nodes. Not with a mesh file or the fan blade.
+
+**`[linear_constraints.<name>]`** holds `n_x u_x + n_y u_y + n_z u_z = value` at every node of `set`, with `n` as written
+(a skew roller is `direction` the normal of the face); **`[rigid_sets.<name>]`** makes the nodes of `set` follow the
+reference point rigidly; **`[supports.<name>]`** adds springs to ground (ADR 0296). They are added after the
+`[constraints.<name>]` of the case, and a model with one of them is solved on the library's transformation path.
+**`[properties.<name>]`** sets the formulation of the solid blocks of `element_set` (each block whole, and not one with
+a property already, such as a hyperelastic `bbar`).
+
+**`[cyclic]`** with **`[cyclic_modal]`**: the sector's modes at each harmonic index of `harmonics` (ADR 0386); an index
+above N/2 is refused. The report has `analysis` = `cyclic_modal`, `sectors` and per harmonic `harmonic`, `multiplicity`,
+`eigenvalues`, `values`, `frequencies`, `pair_splits`, `residuals`, `iterations`, `shift`; no `.vtu` is written.
+
+**`[harmonic]`**: the steady response by mode superposition (ADR 0391) to the case's loads (`load = "model"`, at least one
+load) or to `M phi_mode` of the basis (`load = "mode"`, no load), at each angular frequency of `frequencies` (rad/s, or
+multiples of `omega_m` with `relative_to_mode = m`). The `.vtu` has `re_<j>` and `im_<j>` per frequency; the report
+`omegas`, the basis `eigenvalues` and `frequencies` and per frequency the `peaks` (largest amplitude, its node, component
+and phase).
+
+**`[transient]`**: Newmark or generalised-alpha integration (ADR 0389) of `steps` steps of `time_step` (seconds, or
+`omega_m dt` with `relative_to_mode = m`), from rest or from `amplitude` times mode `mode`; the case's loads act with the
+factor 1 from `t = 0`. The `.vtu` has the last `displacement` and `velocity`; the report `time_step`, `omega`, and per step
+`time`, `kinetic` and `strain` energy and, from a mode, the `modal_coordinate` `q` and `p` of that mode.
+
+```text
+[mesh]
+element = "hex8"
+origin = [0.975, 0.0, -0.05]
+lengths = [0.05, 0.5235987755982988, 0.1]
+divisions = [1, 6, 1]
+
+[mesh_map]
+kind = "polar"
+hex20 = true
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[cyclic]
+sectors = 12
+
+[cyclic_modal]
+harmonics = [0, 2, 3]
+```
+
+This is a twelfth of the thin ring of ADR 0386; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
