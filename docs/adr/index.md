@@ -164,7 +164,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0687](0687-f757-registration-rhie-chow-ddt-correction-on-coupled-faces-in-the-fractional-step-and-with-bdf2.md) | F-757 registration: Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2 | REGISTERED | 2026-11-17 | 1 | F-757 | partial |
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 
-## Structural solver (277)
+## Structural solver (278)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -445,6 +445,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0847](0847-f666-registration-hyperelastic-structures-on-the-open-paths.md) | F-666 registration: hyperelastic structural elements on the paths opened by default | REGISTERED | 2026-11-28 | 2 | F-666 | done |
 | [0849](0849-f386-registration-tet10-residual-floor.md) | F-386 registration: the residual floor of the Tet10 file cantilever, measured | REGISTERED | 2026-11-28 | 2 | F-386 | done |
 | [0852](0852-f593-registration-fan-blade-and-centrifugal-load-in-the-solid-case-file.md) | F-593 registration: the fan blade and the centrifugal load in the solid case file | REGISTERED | 2026-11-29 | 1 | F-593 | partial |
+| [0855](0855-f683-registration-adr-0611-checks-run-unamended.md) | F-683 registration: ADR 0611's checks of the free-sector pre-stress on solid and shell sectors, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-683 | partial |
 
 ## Meshing and mesh formats (9)
 
