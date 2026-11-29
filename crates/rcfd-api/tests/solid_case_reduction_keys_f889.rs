@@ -188,7 +188,7 @@ const D1: [(&str, [u64; 2]); 9] = [
 ];
 const D1_HOST: [u64; 2] = [0xde0d5a2a00fe34bc, 0x7e4e75f630b4cff0];
 /// The schema of main without the properties `cutoff`, `residual_vectors` and `load_patterns` of `[reduction]`.
-const S1: u64 = 0x36594e64f4f9fb2d;
+const S1: u64 = 0x6bf0beceaa9e45f6;
 
 #[test]
 fn d1_part_cases_without_the_new_keys() {

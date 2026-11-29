@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_fan_blade_f593 c_rotating_bar
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index f57f835d..ead6e5e5 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -1124,7 +1124,7 @@ impl SolidCase {
+                 "centrifugal" => {
+                     let origin = floats(v, "origin");
+                     let origin = if origin.is_empty() { [0.0; 3] } else { vec3_of(&origin) };
+-                    Load::centrifugal(vec3_of(&floats(v, "axis")), origin, f64_at(v, "speed"))
++                    Load::centrifugal(vec3_of(&floats(v, "axis")), origin, f64_at(v, "speed") * 2.0 * std::f64::consts::PI / 60.0)
+                 }
+                 _ => Load::gravity(vec3_of(&floats(v, "acceleration"))),
+             };

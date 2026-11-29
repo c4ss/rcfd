@@ -17,11 +17,11 @@ file together.
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `box_min`, `box_max`: the nodes inside the box, bounds inclusive |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
-| `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `gravity` (`acceleration`, no set) |
+| `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
 | `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward` |
 | `[solver]` | static only. `method` = `direct` (default) or `cg`; for `cg`: `preconditioner`, `fill_level` (default 1) and `ordering` = `natural` / `node_rcm` (for `ic_fill` only), `tolerance` (1e-10), `max_iterations` (20000) |
 | `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`); empty = not written |
@@ -71,6 +71,56 @@ traction = [0.0, 0.0, "-100 kPa"]
   node, componentwise minimum and maximum), `stress` (largest nodal and element von Mises), `reactions` (per constraint the sum
   of the reaction vectors over its set's nodes, and `total`), `solver` (name, iterations, restarts, relative residual, shift,
   breakdowns); modal: `frequencies` (Hz), `eigenvalues`, `solver` (iterations, shift, residuals); `outputs` (paths written).
+
+## The fan blade and the centrifugal load
+
+Two keys of F-593 ([ADR 0852](adr/0852-f593-registration-fan-blade-and-centrifugal-load-in-the-solid-case-file.md)), as
+proposed in [ADR 0505](adr/0505-f593-registration-library-fan-blade-mesher-in-rcfd-fem-builders.md); a case without them
+runs as before.
+
+**The mesh source** `[mesh] generator = "fan_blade"` meshes one blade of a fan design with
+`rcfd_fem::builders::computer_fan_blade_tet10` (quadratic tetrahedra, the structured split of the fan-blade demonstration):
+
+- `fan`: a table, the fan design `rcfd_mesh::fan_design::ComputerFan` in its own form (plain SI numbers and degrees; every
+  field required except `deviation`). Absent: `ComputerFan::default()`, the 120 mm illustration of the parameter schema.
+- `blade`: the blade index, default 0; at or above the fan's `n_blades` it is refused.
+- `divisions`: `[n_c, n_t, n_s]`, the cells along the chord (at least 2), through the thickness and along the span; default
+  `[12, 2, 8]`.
+- Sets: the element set `all`; node sets `all`, `hub` and `tip`; surface sets `hub`, `tip`, `pressure` and `suction`.
+- Refused: `fan` or `blade` with `generator = "box"` or `source = "file"`; `element`, `origin` or `lengths` with
+  `fan_blade`; a fan design that does not read (an unknown key, a wrong type, a missing field) or whose blade does not
+  validate.
+
+**The load** `[loads.<name>] kind = "centrifugal"` is the centrifugal load of the whole model turning about an axis:
+
+- `axis`: three numbers, the direction (any length, not zero); required.
+- `origin`: three lengths, a point on the axis; default the origin.
+- `speed`: the angular speed in rad/s, a plain number (a string with a unit, such as `"2000 rpm"`, is refused); required.
+- Refused: a `set`, the keys of other kinds, a zero or non-finite axis, a non-finite speed; `axis`, `origin` and `speed`
+  with another kind.
+
+```text
+[mesh]
+generator = "fan_blade"
+blade = 0
+divisions = [12, 2, 8]
+
+[materials.pa]
+youngs_modulus = 2.5e9
+poisson_ratio = 0.38
+density = 1300.0
+
+[constraints.hub]
+set = "hub"
+components = ["x", "y", "z"]
+
+[loads.spin]
+kind = "centrifugal"
+axis = [0.0, 0.0, 1.0]
+speed = 209.43951023931953
+```
+
+This is the blade of the demonstration at 2000 rpm; it gives the bits of the same model built by library calls.
 
 ## Reduced parts and superelements
 

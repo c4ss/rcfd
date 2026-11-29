@@ -111,9 +111,10 @@ What it shows (measured 2026-11-14):
   the rotating blade are other roadmap items and are not part of this demonstration.
 * The blade surface is faceted (straight element edges): the meshed volume is 1.3 and 0.3 percent below the exact blade volume
   on the two meshes.
-* The structured blade mesh is available as a library function (see below). The solid case file cannot yet describe this blade
-  or the centrifugal load: the keys are proposed in [ADR 0505](adr/0505-f593-registration-library-fan-blade-mesher-in-rcfd-fem-builders.md)
-  and wait for the maintainer.
+* The structured blade mesh is available as a library function (see below). The solid case file describes this blade with
+  `[mesh] generator = "fan_blade"` and the load with `kind = "centrifugal"`
+  ([the solid case file](solid-case-file.md#the-fan-blade-and-the-centrifugal-load),
+  [ADR 0852](adr/0852-f593-registration-fan-blade-and-centrifugal-load-in-the-solid-case-file.md)).
 * The tetrahedral mesher does not mesh the thin blade reliably (see above); the structured split is the route that works.
 
 ## The blade mesher in the library

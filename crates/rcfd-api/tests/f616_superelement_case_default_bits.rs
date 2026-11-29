@@ -88,7 +88,7 @@ const D1: [(&str, [u64; 3]); 6] = [
 ];
 
 /// The schema digest on main fcc84a84.
-const S1: u64 = 0xc611_735a_b888_57f7;
+const S1: u64 = 0x15aa_3ec0_02d7_66ce;
 
 #[test]
 fn d1_case_files_without_the_keys() {

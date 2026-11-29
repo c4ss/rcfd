@@ -19,12 +19,15 @@
 //! 0532 by its key `interface_enrichment`, the cutoff and the load's residual vector of ADR 0474 by `cutoff` and
 //! `residual_vectors`, and the load patterns of ADR 0511 by `load_patterns` (F-889, ADR 0797). A case without them takes the
 //! paths it took before, bit for bit.
+//!
+//! F-593 (ADR 0852): the mesh source `generator = "fan_blade"` (`fan`, `blade`, `divisions`: blade `blade` of a fan design by
+//! `rcfd_fem::builders::computer_fan_blade_tet10`) and the load `kind = "centrifugal"` (`axis`, `origin`, `speed` in rad/s).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
+use rcfd_fem::builders::{computer_fan_blade_tet10, hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::cms::superelement::{SuperModes, SuperStatic, SuperelementModel};
 use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
 use rcfd_fem::loads::nodal_load_vector;
@@ -35,6 +38,7 @@ use rcfd_fem::{Constraint, FemError, Load, Material, SolidMesh, SolidModel, Soli
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::precond::IcOptions;
+use rcfd_mesh::fan_design::ComputerFan;
 use rcfd_post::solid_output::{solid_fields, solid_vtu_string, vtk_from_fem};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -47,6 +51,93 @@ fn len3() -> Schema {
     Schema::list(Schema::float(0.0).dim(Dimension::LENGTH))
 }
 
+/// The table `mesh.fan` (F-593, ADR 0852 D1): the fields of `rcfd_mesh::fan_design::ComputerFan` as its serde form has
+/// them, plain SI numbers and degrees, with the values of `ComputerFan::default()` shown as defaults. The values used are
+/// those of the fan design's own reader (every field required but `deviation`); this mirror reports unknown keys and wrong
+/// types with their dotted key.
+fn fan_schema() -> Schema {
+    let cf = ComputerFan::default();
+    let num = |v: f64, d: &str| Schema::float(v).doc(d);
+    let m = |v: f64, d: &str| Schema::float(v).unit("m").doc(d);
+    let deg = |v: f64, d: &str| Schema::float(v).unit("deg").doc(d);
+    let station = Schema::object()
+        .doc("A spanwise control point")
+        .field("span", num(0.0, "Span fraction (r - r_hub) / (r_tip - r_hub)"))
+        .field("chord", m(0.0, "Chord"))
+        .field("stagger_deg", deg(0.0, "Stagger from the axis"))
+        .field("camber", num(0.0, "Maximum camber (chord fraction)"))
+        .field("camber_pos", num(0.0, "Chordwise position of the maximum camber"))
+        .field("thickness", num(0.0, "Maximum thickness (chord fraction)"))
+        .field("sweep", m(0.0, "Axial shift of the leading edge"))
+        .field("skew_deg", deg(0.0, "Circumferential position of the leading edge"));
+    let hub = Schema::object()
+        .doc("The motor hub")
+        .field(
+            "z_start",
+            m(cf.hub.z_start, "Axial position of the hub's upstream face"),
+        )
+        .field("length", m(cf.hub.length, "Axial length of the hub"));
+    let frame = Schema::object()
+        .doc("The frame")
+        .field("side", m(cf.frame.side, "Outer side of the square outline"))
+        .field("depth", m(cf.frame.depth, "Axial depth"))
+        .field(
+            "inlet_bell_radius",
+            m(cf.frame.inlet_bell_radius, "Radius of the inlet bell (0 = sharp)"),
+        )
+        .field(
+            "n_struts",
+            Schema::int(cf.frame.n_struts as i64).doc("Number of motor struts"),
+        )
+        .field(
+            "strut_width",
+            m(cf.frame.strut_width, "Circumferential width of a strut"),
+        )
+        .field("strut_depth", m(cf.frame.strut_depth, "Axial depth of a strut"));
+    let blade = Schema::object()
+        .doc("The manufacturing error of one blade")
+        .field("stagger_deg", deg(0.0, "Stagger error of this blade"))
+        .field("chord_rel", num(0.0, "Relative chord error"))
+        .field("thickness_rel", num(0.0, "Relative error of the absolute thickness"))
+        .field("mass_rel", num(0.0, "Relative mass error"))
+        .field("roughness_ks", m(0.0, "Equivalent sand-grain roughness of this blade"));
+    let deviation = Schema::object()
+        .doc("Manufacturing errors of this specimen (absent: nominal)")
+        .field("stagger_common_deg", deg(0.0, "Stagger error common to all blades"))
+        .field("tip_gap_delta", m(0.0, "Error of the nominal tip gap"))
+        .field(
+            "eccentricity",
+            m(0.0, "Offset of the rotation axis from the bore centre"),
+        )
+        .field("eccentricity_angle_deg", deg(0.0, "Direction of that offset"))
+        .field(
+            "blades",
+            Schema::list(blade).doc("Per-blade errors (empty, or one per blade)"),
+        )
+        .optional();
+    Schema::object()
+        .doc(
+            "generator = fan_blade: the fan design (rcfd_mesh::fan_design::ComputerFan, every field but deviation required); \
+             absent: ComputerFan::default()",
+        )
+        .field("n_blades", Schema::int(cf.n_blades as i64).doc("Blade count"))
+        .field("r_hub", m(cf.r_hub, "Hub (blade root) radius"))
+        .field("r_tip", m(cf.r_tip, "Blade tip radius"))
+        .field("tip_gap", m(cf.tip_gap, "Nominal radial tip gap"))
+        .field("z_le_root", m(cf.z_le_root, "Axial position of the root leading edge"))
+        .field(
+            "family",
+            Schema::enumeration("naca4", &["naca4", "circular_arc"]).doc("Section family"),
+        )
+        .field("stations", Schema::list(station).doc("Spanwise control points"))
+        .field("hub", hub)
+        .field("frame", frame)
+        .field("density", Schema::float(cf.density).unit("kg/m^3").doc("Rotor material density"))
+        .field("roughness_ks", m(cf.roughness_ks, "Equivalent sand-grain roughness of the blades"))
+        .field("deviation", deviation)
+        .optional()
+}
+
 /// The schema of a solid case file (ADR 0438 D1). Separate from `crate::schema::case_schema`.
 pub fn schema() -> Schema {
     let mesh = Schema::object()
@@ -57,7 +148,7 @@ pub fn schema() -> Schema {
         )
         .field(
             "generator",
-            Schema::enumeration("box", &["box"])
+            Schema::enumeration("box", &["box", "fan_blade"])
                 .doc("The generator (source = generator): the box [origin, origin + lengths]"),
         )
         .field(
@@ -85,6 +176,13 @@ pub fn schema() -> Schema {
         .field(
             "quadratic",
             Schema::boolean(false).doc("source = file: upgrade a mesh of Tet4 to Tet10 by mid-edge nodes"),
+        )
+        .field("fan", fan_schema())
+        .field(
+            "blade",
+            Schema::int(0)
+                .at_least(0.0)
+                .doc("generator = fan_blade: the blade index (below the fan's n_blades)"),
         );
     let node_set = Schema::object()
         .doc("A node set: the nodes p with box_min <= p <= box_max componentwise (inclusive)")
@@ -124,8 +222,11 @@ pub fn schema() -> Schema {
         .doc("A load")
         .field(
             "kind",
-            Schema::enumeration("traction", &["traction", "pressure", "nodal_force", "gravity"])
-                .doc("The kind of load"),
+            Schema::enumeration(
+                "traction",
+                &["traction", "pressure", "nodal_force", "gravity", "centrifugal"],
+            )
+            .doc("The kind of load"),
         )
         .field(
             "set",
@@ -151,6 +252,21 @@ pub fn schema() -> Schema {
             "acceleration",
             Schema::list(Schema::float(0.0).dim(Dimension::ACCELERATION))
                 .doc("kind = gravity: the acceleration (3 accelerations)"),
+        )
+        .field(
+            "axis",
+            Schema::list(Schema::float(0.0))
+                .doc("kind = centrifugal: the direction of the axis of rotation (3 numbers, not zero)"),
+        )
+        .field(
+            "origin",
+            len3().doc("kind = centrifugal: a point on the axis (3 lengths); empty = the origin"),
+        )
+        .field(
+            "speed",
+            Schema::float(0.0)
+                .unit("rad/s")
+                .doc("kind = centrifugal: the angular speed, a plain number in rad/s (required)"),
         );
     let analysis = Schema::object()
         .doc("The analysis")
@@ -541,6 +657,14 @@ impl SolidCase {
         self.tree.to_json()
     }
 
+    /// `mesh.fan` read by the fan design's own reader (ADR 0852 D1); absent: `ComputerFan::default()`.
+    fn fan(&self) -> Result<ComputerFan, String> {
+        match self.raw.get("mesh").and_then(|m| m.get("fan")) {
+            Some(v) => serde_json::from_value(v.clone()).map_err(|e| format!("not a fan design: {e}")),
+            None => Ok(ComputerFan::default()),
+        }
+    }
+
     fn given(&self, path: &str) -> bool {
         let mut v = &self.raw;
         for s in path.split('.') {
@@ -569,12 +693,41 @@ impl SolidCase {
             }
         };
         let mesh = &d["mesh"];
-        if str_at(mesh, "source") == "generator" {
+        if str_at(mesh, "source") == "generator" && str_at(mesh, "generator") == "fan_blade" {
+            // ADR 0852 D1: the blade of a fan design.
+            for k in ["element", "origin", "lengths"] {
+                if self.given(&format!("mesh.{k}")) {
+                    out.push(diag(t, &format!("mesh.{k}"), "applies to generator = box"));
+                }
+            }
+            len3(&mut out, "mesh.divisions", mesh, "divisions", true);
+            let div = mesh["divisions"].as_array().map_or(0, Vec::len);
+            if div == 3 && mesh["divisions"][0].as_i64().is_some_and(|n| n < 2) {
+                out.push(diag(
+                    t,
+                    "mesh.divisions",
+                    "the blade needs n_c >= 2 cells along the chord ([n_c, n_t, n_s])",
+                ));
+            }
+            if let Err(e) = self.fan() {
+                out.push(diag(t, "mesh.fan", e));
+            }
+            for k in ["file", "quadratic"] {
+                if self.given(&format!("mesh.{k}")) {
+                    out.push(diag(t, &format!("mesh.{k}"), "applies to source = file"));
+                }
+            }
+        } else if str_at(mesh, "source") == "generator" {
             need(&mut out, "mesh.lengths", "the edge lengths of the box");
             need(&mut out, "mesh.divisions", "the divisions of the box");
             len3(&mut out, "mesh.origin", mesh, "origin", true);
             len3(&mut out, "mesh.lengths", mesh, "lengths", false);
             len3(&mut out, "mesh.divisions", mesh, "divisions", false);
+            for k in ["fan", "blade"] {
+                if self.given(&format!("mesh.{k}")) {
+                    out.push(diag(t, &format!("mesh.{k}"), "applies to generator = fan_blade"));
+                }
+            }
             for k in ["file", "quadratic"] {
                 if self.given(&format!("mesh.{k}")) {
                     out.push(diag(t, &format!("mesh.{k}"), "applies to source = file"));
@@ -582,7 +735,7 @@ impl SolidCase {
             }
         } else {
             need(&mut out, "mesh.file", "the Gmsh .msh file");
-            for k in ["generator", "element", "origin", "lengths", "divisions"] {
+            for k in ["generator", "element", "origin", "lengths", "divisions", "fan", "blade"] {
                 if self.given(&format!("mesh.{k}")) {
                     out.push(diag(t, &format!("mesh.{k}"), "applies to source = generator"));
                 }
@@ -628,6 +781,7 @@ impl SolidCase {
                 "traction" => "traction",
                 "pressure" => "pressure",
                 "nodal_force" => "force",
+                "centrifugal" => "axis",
                 _ => "acceleration",
             };
             need(&mut out, &p(own), &format!("the {own} of a {kind} load"));
@@ -639,9 +793,32 @@ impl SolidCase {
                     out.push(diag(t, &p(k), format!("does not apply to kind = {kind}")));
                 }
             }
-            if kind == "gravity" {
+            // ADR 0852 D1: the centrifugal load and its keys.
+            if kind == "centrifugal" {
+                need(&mut out, &p("speed"), "the angular speed of a centrifugal load (rad/s)");
+                len3(&mut out, &p("origin"), v, "origin", true);
+                let axis = floats(v, "axis");
+                if axis.len() == 3 && axis.iter().all(|&c| c == 0.0) {
+                    out.push(diag(t, &p("axis"), "the axis is the zero vector"));
+                }
+                for k in ["axis", "origin"] {
+                    if floats(v, k).iter().any(|c| !c.is_finite()) {
+                        out.push(diag(t, &p(k), "not finite"));
+                    }
+                }
+                if self.given(&p("speed")) && !f64_at(v, "speed").is_finite() {
+                    out.push(diag(t, &p("speed"), "not finite"));
+                }
+            } else {
+                for k in ["axis", "origin", "speed"] {
+                    if self.given(&p(k)) {
+                        out.push(diag(t, &p(k), format!("does not apply to kind = {kind}")));
+                    }
+                }
+            }
+            if kind == "gravity" || kind == "centrifugal" {
                 if self.given(&p("set")) {
-                    out.push(diag(t, &p("set"), "does not apply to kind = gravity"));
+                    out.push(diag(t, &p("set"), format!("does not apply to kind = {kind}")));
                 }
             } else {
                 need(&mut out, &p("set"), "the set of the load");
@@ -796,6 +973,26 @@ impl SolidCase {
             }
             return Ok(mesh);
         }
+        if str_at(m, "generator") == "fan_blade" {
+            // ADR 0852 D1: blade `blade` of the fan design, divisions [12, 2, 8] when not given.
+            let fan = self.fan().map_err(|e| diag(t, "mesh.fan", e))?;
+            let blade = m["blade"].as_i64().unwrap_or(0) as usize;
+            let div: Vec<usize> = m["divisions"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_i64).map(|i| i as usize).collect())
+                .unwrap_or_default();
+            let div = if div.len() == 3 {
+                [div[0], div[1], div[2]]
+            } else {
+                [12, 2, 8]
+            };
+            return computer_fan_blade_tet10(&fan, blade, div).map_err(|e| match e {
+                FemError::InvalidValue { key, .. } if ["divisions", "fan", "blade"].contains(&key) => {
+                    diag(t, &format!("mesh.{key}"), e.to_string())
+                }
+                _ => diag(t, "mesh", e.to_string()),
+            });
+        }
         let origin = floats(m, "origin");
         let origin = if origin.is_empty() { [0.0; 3] } else { vec3_of(&origin) };
         let lengths = vec3_of(&floats(m, "lengths"));
@@ -924,6 +1121,11 @@ impl SolidCase {
                 "traction" => Load::traction(set, vec3_of(&floats(v, "traction"))),
                 "pressure" => Load::pressure(set, f64_at(v, "pressure")),
                 "nodal_force" => Load::nodal_force(set, vec3_of(&floats(v, "force"))),
+                "centrifugal" => {
+                    let origin = floats(v, "origin");
+                    let origin = if origin.is_empty() { [0.0; 3] } else { vec3_of(&origin) };
+                    Load::centrifugal(vec3_of(&floats(v, "axis")), origin, f64_at(v, "speed"))
+                }
                 _ => Load::gravity(vec3_of(&floats(v, "acceleration"))),
             };
             if unloaded.is_some() {
