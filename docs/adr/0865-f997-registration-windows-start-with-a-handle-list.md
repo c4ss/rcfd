@@ -275,3 +275,72 @@ are each caught. Partial otherwise.
    platform; (b) an amendment of ADR 0146 and ADR 0829 that removes their Windows ignore, made by the lead with the
    maintainer's word; (c) a new non-ignored C2 twin in `rcfd-mcp` under a new registration. **Recommendation:** (a),
    with (c) if the run tools' path through `rcfd-mcp` should have its own Windows check.
+
+## Addendum 1: results (2026-11-29)
+
+Commits after the registration (dbb5d984): 05314197, the tests H1 and H2 (`crates/rcfd-runner/tests/handles_f997.rs`)
+with no library code changed, on which H1c ran; 1da9e7ca, the code (`crates/rcfd-runner/src/sys/win_start.rs`, the
+start calls in `sys.rs` and `client.rs`, the lint table in `crates/rcfd-runner/Cargo.toml`) and the tests Q1, Q2 and U1
+(`crates/rcfd-runner/tests/start_f997.rs`); 55df784f, the committed mutation M4 (`start_f997.mutation.patch`). Windows 11,
+rustc 1.99.0, release profile, `--test-threads 1`, every check run once; the registered runs and the mutations did not
+overlap.
+
+### Checks
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| H1 | both EOFs at most 3.0 s after the parent's exit; runner alive at the return | `ensure` exit 0 at 0.154 s; stdout and stderr EOF 0.0 s after the exit (10 ms polling); lock held, runner 31284 alive | met |
+| H1c (on 05314197) | held at 3.0 s | `ensure` exit 0 at 0.122 s; both EOFs still pending at 3.0 s (lock held, runner alive); stdout EOF 0.34 s after the teardown's shutdown request | met (the control holds the pipe) |
+| H2 | stdout pending 3.0 s after the exit; both EOFs at most 5.0 s after the shutdown request | pending at 3.0 s (runner 10172 alive); EOFs 0.215 s and 0.215 s after the request | met |
+| Q1 | each of the 11 lines equal to the expected text | 11 of 11 equal | met |
+| Q2 | the arguments read through the start equal std's and the inputs; exit 0 through `Started::try_wait` within 30 s | 13 of 13 arguments equal both; exit 0 after 0.021 s | met |
+| U1 | the registered surface alone | 39 files; the word outside the module: none; one `#![allow(unsafe_code)]`, in the module (line 11); declared exactly the seven functions; 9 blocks, none undocumented; lint entries wrong: none | met |
+| U2 (scratch copy) | the build fails naming `unsafe_code` | `cargo build -p rcfd-runner --release` exit 101: "error: usage of an `unsafe` block" at `sys.rs:136`, "requested on the command line with `-D unsafe-code`" | met |
+| C | `--lib` and the 15 named files pass; ignored tests stay ignored | `--lib` 37 passed, 1 ignored; `cancel_held_f262` 1; `config_adr0733` 5; `continue_f287` 1, 1 ignored; `contract_w48a` 2; `gone_f997` 2 (B1, B2), 1 ignored (A1); `native_start_w48i` 3; `no_window_scan` 1; `output_w48l` 8, 1 ignored (C1); `residuals_correctors_w48z` 1; `run_records_adr0734` 2; `runner_w47b` 13, 1 ignored (S5); `runner_wfix` 6; `sites_adr0739` 8 (its ninth test is Unix only); `started_by_qrl2` 6; `zombie_w48i` 1 | met |
+
+Reported, not in the decision: ADR 0829's A1 with `--ignored --exact` passed (stdout EOF 0.0 s after the exit, runner
+38184 alive, lock held); ADR 0146's C1 with `--ignored --exact` passed (returned 0.065 s after the start, runner 39000
+alive). Both stay ignored records (question 1).
+
+Also: `cargo clippy -p rcfd-runner --all-targets -- -D warnings` clean (run on the tree committed as 1da9e7ca);
+`cargo fmt -p rcfd-runner --check` clean; every committed `*.mutation.patch` (114, and the new one) applies with
+`git apply --check`; no `rcfd-runner` of this work's target folders was left running after the runs.
+
+### Mutations
+
+| Mutation | Caught by |
+|---|---|
+| M1 stdout's handle left out of the list | H2 (stdout released: not pending at 3.0 s) |
+| M2 the attribute not set | H1 (both EOFs pending at 3.0 s) |
+| M3 `bInheritHandles = FALSE` | `CreateProcessW` refused the call ("The parameter is incorrect", os error 87): H2's set-up (`ensure --stdout` exit 1) and `output_w48l` E1 (no exit code in the message) |
+| M4 the quoting changed (no quotes for a space or a tab) | Q1 (5 of 11 lines wrong) and Q2 (the arguments split at the spaces); committed as `start_f997.mutation.patch` |
+| U2 an `unsafe` block in `sys.rs` | the build (above) |
+
+### Deviations
+
+1. Before the registration's commit, the link check (`docs_site`) was first started under a shell `timeout` of 115 s,
+   which stopped this work's own build before any test ran (exit 143). It was run again in the background and passed
+   (2 passed); that run is a pre-commit link check, not one of the registered runs.
+2. M3 was caught through `CreateProcessW`'s refusal, the alternative the registration named, not through a started runner
+   without its handles.
+
+### Not run
+
+Linux and macOS (the Linux target's std is not installed here); `rcfd-mcp`'s C2; the Studio; `npm test` (no Studio
+file).
+
+### Size
+
+Size (agent, actual): done; 0; 1; 1; 150000
+
+### Decision
+
+By the registered rule: **done**. H1 holds on Windows (EOF 0.0 s after the parent's exit, the runner alive) and H1c held
+the pipe on the code before the change; H2, Q1, Q2 and U1 pass; U2 fails to build as required; every existing runner
+test of C passes; M1-M4 are each caught.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0865, 2026-11-29, done: on Windows a runner is now started by CreateProcessW with a handle list of its three standard handles only, in one reviewed unsafe module (rcfd-runner src/sys/win_start.rs, the crate's lint table copied with unsafe_code deny), so a capturing parent of rcfd-runner ensure reaches EOF 0.0 s after its exit while the runner lives (H1; held at 3.0 s on the code before, H1c); every existing runner test passes and 4 of 4 mutations are caught, one committed.

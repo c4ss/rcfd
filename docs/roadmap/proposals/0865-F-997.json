@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0865",
+  "item": "F-997",
+  "base": "85b95e705357f88eb22a4e3e3828617e10344af5",
+  "status": "done",
+  "note": "ADR 0865, 2026-11-29, done: on Windows a runner is now started by CreateProcessW with a handle list of its three standard handles only, in one reviewed unsafe module (rcfd-runner src/sys/win_start.rs, the crate's lint table copied with unsafe_code deny), so a capturing parent of rcfd-runner ensure reaches EOF 0.0 s after its exit while the runner lives (H1; held at 3.0 s on the code before, H1c); every existing runner test passes and 4 of 4 mutations are caught, one committed.",
+  "follow_ups": []
+}
