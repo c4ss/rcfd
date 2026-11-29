@@ -538,7 +538,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0841](0841-f1001-registration-every-added-tool-in-the-project-golden.md) | F-1001 registration: the project tool-list golden holds every tool added since 7c960bb | REGISTERED | 2026-11-27 | 2 | F-1001 | done |
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
 
-## Studio desktop app (48)
+## Studio desktop app (49)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -590,6 +590,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0851](0851-f1000-registration-kk3-whole-run-trace.md) | F-1000 registration, KK3 in whole npm test runs: a traced diagnosis of the popover left open after Escape |  |  | 2 | F-1000 | done |
 | [0853](0853-f1000-registration-kk3-trace-under-load.md) | F-1000 registration, KK3 traced in whole npm test runs under load L, with the remedy RX registered again |  |  | 1 | F-1000 | done |
 | [0854](0854-f984-registration-derived-pictures-and-a-mesh-picture-as-canvas-panels.md) | F-984 registration: derived pictures and a mesh picture as panels of Claude's canvas | REGISTERED | 2026-11-29 | 2 | F-984 | done |
+| [0860](0860-f1005-registration-show-view-description-names-picture-and-mesh-picture.md) | F-1005 registration: show_view's description names the picture and mesh_picture panel kinds | REGISTERED | 2026-11-29 | 2 | F-1005 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 

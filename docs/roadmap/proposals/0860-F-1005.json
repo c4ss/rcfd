@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0860",
+  "item": "F-1005",
+  "base": "44dfba153826577a18dccd71e461b01865d0c895",
+  "status": "done",
+  "note": "ADR 0860, 2026-11-29, done: show_view's description names picture (run, field, snapshot, and by picture iso level, slice axis and at, cut_surface axis, at, keep, vectors, streamlines axis and seeds) and mesh_picture (mesh) as docs/mcp-tools.md now gives them, 530 bytes inserted and nothing else changed; the golden's diff is show_view's entry alone (T at byte 45 285, 73 of 74 entries byte-identical), left for the lead to re-record; 7 of 7 controls and mutations caught, one committed.",
+  "follow_ups": []
+}
