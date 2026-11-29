@@ -265,3 +265,86 @@ mutation runs (which run the default tests of the file) did not. A new test `r1_
 holds those rows unchanged, without the defective one (whose corrected form is amendment 2's test). It runs once after
 this amendment is committed; the mutations are not run again (MU5 and MU6 stay as their single runs gave them, in
 addendum 1).
+
+## Addendum 1: results (2026-11-29)
+
+The registered run was made once, at 09863887 (`cargo test -p rcfd-api --release --test solid_case_advanced_f435 --test
+solid_case_advanced_default_bits_f435 -- --nocapture --test-threads=1`, log `run1.log` in the scratch folder): 5 tests, 4
+passed, 1 failed on one row of R5 (amendment 2). The corrected row ran once at 16c05992 (log `run2.log`), the active copy
+of the other refusal rows once at 872aa12b (amendment 3, log `run3.log`, passed).
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| B1 | 24 displacements, 0 (bit-identical) | 1e-12 | yes |
+| B2 | `re` and `im` of 972 equations at 3 frequencies, 0 (bit-identical) | 1e-12 | yes |
+| B3 | power at 3 frequencies, 0 (bit-identical) | 1e-12 | yes |
+| O1 | 15, 30, 45, 60 degrees: 2.2e-15, 8.9e-16, 1.2e-15, 3.3e-16 | 1e-10 | yes |
+| O2 | 3.4e-15, 1.1e-15, 2.4e-15, 2.6e-15 | 1e-10 | yes |
+| H1 | 0.5, 1.0, 1.5 omega_1: 2.29e-6, 3.88e-5, 2.06e-4 | 5e-3 | yes |
+| H2 | phase 4.2e-6, 1.03e-3, 1.9e-6; complex 2.29e-6, 1.61e-3, 2.06e-4 | 5e-3 | yes |
+| E1 | 5.9e-15, 5.8e-15, 7.3e-15 | 1e-12 | yes |
+| E2 | the note names a radiation efficiency of one; area 5.8e-15 from 0.0016 | as stated | yes |
+| R1 | `direct_harmonic.frequency` line 29, `orthotropic_materials.fibre.youngs_modulus` line 25, `radiated_sound.densty` line 32, `unknown setting` | as stated | yes |
+| R2 | `shear_moduli` and `axis_3` at the table's line 20, `required` | as stated | yes |
+| R3 | `direct_harmonic.frequencies` line 27, `not increasing: index 1 is 3964 after 7928` | as stated | yes |
+| R4 | `radiated_sound.set` line 31 naming `nowhere`; `orthotropic_materials.fibre.element_set` line 21 naming `blade` | as stated | yes |
+| R5 | ten of eleven rows met in the registered run; **the row "not positive definite" missed**: `[3.0, 0.3, 0.45]` was accepted (a defective set-up, amendment 2); its corrected row `[4.0, 0.3, 0.45]` met after amendment 2 (`poisson_ratios` line 22, `nu_12`) | as stated | no (met after an amendment made after the run) |
+| D1 | 25 of 25 files: report, `.vtu` and CSV digests equal to amendment 1's | equal | yes |
+| D2 | every named `rcfd-api` test passed in one run (exit 0), none edited, `baseline_hashes` among them; `rcfd-cli` `cli` 8 passed; `rcfd-mcp` `tool_list_f275` 8 passed; `rcfd-runner` `r1_f990` 1 passed; `solid_case_nonlinear_default_bits_f973` `b0` 30 of 30 digests equal | all pass | yes |
+| D3 | `s0_schemas_unchanged` failed as expected: `schema()` 0xa82e677d48228c0a (equal); `intermediate_schema()` 0x08e796042a4f1c5c against 0x4dcf25b788118302. The branch's JSON schema with the keys of this ADR removed (`/properties/direct_harmonic`, `/properties/orthotropic_materials`, `/properties/radiated_sound` and one name of `/required`) has the base digest 0x4dcf25b788118302 exactly (`schema_diff.log`): keys added only | additive only | yes |
+| D4 | `git diff aeacc003 --stat`: `solid_case.rs`, `docs/solid-case-file.md`, the two tests, the two case files, the patch, this ADR (and, after this addendum, the proposal file) | as stated | yes |
+
+Negative controls: N1 4.47e-2 (above 1e-6); N2 2.571e-2 (above 5e-3; arithmetic 4 gave 2.57e-2); each as expected.
+
+Mutations, each run once on a `git archive` copy of 16c05992 (logs `MU1.log` to `MU7.log`; the script ran the default
+tests of `solid_case_advanced_f435`):
+
+| Id | Caught by |
+| --- | --- |
+| MU1 the order test of the frequencies removed | R3 |
+| MU2 the loss factor ignored | B2, B3, H1, H2 |
+| MU3 `nu12` and `nu23` exchanged | B1, O1, O2 (and amendment 2's row, which then names `nu_23`) |
+| MU4 the velocity with `omega = 1` | B3, E1 |
+| MU5 the "required" test of the constants removed | **not caught**: its registered catcher R2 was by then in the ignored record of amendment 2, which the run did not run |
+| MU6 the missing-set test of `radiated_sound.set` removed | **not caught**: R4, likewise |
+| MU7 the material axes ignored | B1, O1, O2 |
+
+MU1 is committed as `crates/rcfd-api/tests/solid_case_advanced_f435.mutation.patch`; all 121 mutation patches apply
+(`git apply --check`). Since amendment 3 the rows R2 and R4 are in an active test again; the mutations were not run again.
+
+Also run: `cargo test -p rcfd-api --release --lib` 160 passed, 4 ignored; `cargo clippy -p rcfd-api --all-targets -- -D
+warnings` clean; `cargo fmt -p rcfd-api --check` stops on os error 206, so `rustfmt --edition 2021 --check` was run on the
+three changed Rust files: clean; `cargo test -p rcfd-cli --release --test docs_site` 2 passed. Not run: the whole
+workspace and the whole crates' integration suites (rule 7); nothing heavy; `nonlinear_block16.toml` is outside D1
+(heavy).
+
+Changed lines of the shared file `crates/rcfd-api/src/solid_case.rs` at the head, against aeacc003: the module text
+34-37; imports 50, 54, 74; `SolidSetup.advanced` 531-532; `CaseRun::Advanced` 617-618; the errors hook 759; the
+materials requirement 881; the materials hook 1306; the set hook 1334; the setup 1532; `other_entry` 1594-1596; the run
+entry 2030-2032; the schema 2128; the split 2142; the new section 4163-4697.
+
+Deviations: R5's defective row and amendments 2 and 3 (above); MU5 and MU6 not caught; the default-bits test and the case
+files drafted before the registration commit (amendment 1); `solid_case_advanced_default_bits_f435.rs` reformatted by
+rustfmt after amendment 1 (line width only, constants unchanged).
+
+Size (agent): partial; 1; 0; 4; about 200000
+
+Decision by the registered rule: **partial for part 1** (one row of R5 met only after an amendment made after its run,
+and two mutations not caught); every other check met on the single run. **F-435: partial** (part 2 open).
+
+## Open questions for the maintainer (after the run)
+
+4. **MU5 and MU6.** Options: (a) take them as not caught and leave part 1 partial; (b) run the two mutations once
+   against amendment 3's active test in part 2's registration. Recommendation: (b), one run each. Not taken here (rule 6:
+   it decides a status).
+
+## For the lead: roadmap entries
+
+> F-435 status partial.
+
+> ADR 0869, 2026-11-29, partial: part 1 of the solid case file's advanced tier: [orthotropic_materials.<name>] (fixed axes), [direct_harmonic] with a loss factor and Rayleigh damping, and [radiated_sound] (equivalent radiated power), in intermediate_schema(); each bit-identical to the library run; from files the off-axis block within 3.4e-15 (1e-10), the loss-factor bar within 1.6e-3 (5e-3), the piston's ERP within 7.3e-15 (1e-12); 25 existing case files bit-identical; one refusal set-up corrected after the run; 5 of 7 mutations caught.
+
+> Gap: part 1 (ADR 0869) reads and runs orthotropic materials with fixed axes, the direct harmonic solve with a loss factor and the radiated power; one refusal row was met only after an amendment and two mutations (MU5, MU6) were not run against an active test. Missing: the viscoelastic and creep materials (a time-stepping analysis of the file), fatigue with mean and alternating cases, the Coriolis option of [rotating] and random vibration from spectra (part 2).
+
+The same entries are in `docs/roadmap/proposals/0869-F-435.json`. If question 2 is answered (a), the lead re-records
+F-973's S0 digest of `intermediate_schema()` as 0x08e796042a4f1c5c (an additive schema edit: keys added only).
