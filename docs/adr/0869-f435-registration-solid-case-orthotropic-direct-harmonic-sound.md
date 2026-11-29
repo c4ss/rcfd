@@ -348,3 +348,15 @@ and two mutations not caught); every other check met on the single run. **F-435:
 
 The same entries are in `docs/roadmap/proposals/0869-F-435.json`. If question 2 is answered (a), the lead re-records
 F-973's S0 digest of `intermediate_schema()` as 0x08e796042a4f1c5c (an additive schema edit: keys added only).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a). Part 2 (viscoelastic and creep materials, fatigue, the Coriolis option, random vibration) is a further
+   registration under F-435, ADR 0872.
+2. Q2: option (a). The lead re-records F-973's S0 digest of `intermediate_schema()` as `0x08e796042a4f1c5c` in the merge.
+3. Q3: part 2 registers its checks on what the partial library items F-412, F-415 and F-418 met.
+4. Q4: option (b). Part 2 runs MU5 and MU6 of this ADR once each against an active test.
+
+Merged at 5de83722 and pushed at e02b7ae0. F-435 is partial until part 2.
