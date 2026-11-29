@@ -242,3 +242,9 @@ None. No question of scope came up: what ADR 0611 lists as not covered is F-686'
 > Proposed status: done.
 
 > ADR 0855, 2026-11-29, done: ADR 0611's checks run again on main as registered, with no amendment and no change of library or test (the corrected Hex8 set-up of ADR 0611 amendment 1 named before the run); the opt-in pre-stress of free Hex20, Hex8, Shell4 and Shell3 sectors agrees with a constrained-copy route within 1.03e-13 (limit 1e-10), the interior residual is within 1.59e-14 of the load (limit 1e-10), with stress stiffening off the opt-in changes no bit of unit_prestress, whirl frequencies or refusals on six models, baseline_hashes pass, five of five mutations caught (M9 committed as a patch).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+No question was put. The lead records F-683 done as proposed, by the registered rule. Merged at 798ebe6f and pushed at
+cb54ac20 (the push's selected Rust tests and the committed mutation's expect-fail as push_main ran them; no Studio file
+changed, so no `npm test`).

@@ -393,7 +393,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0608](0608-f596-registration-incompatible-modes-hex8-at-finite-strain.md) | F-596 registration: the incompatible-modes Hex8 at finite strain (an enhanced deformation gradient, the internal modes condensed in the Newton loop) | REGISTERED | 2026-11-15 | 1 | F-596 | done |
 | [0609](0609-f681-registration-the-inertia-term-residual-reference-on-the-energy-momentum-step.md) | F-681 registration: the inertia-term residual reference on the energy-momentum step | REGISTERED | 2026-11-12 | 1 | F-681 | partial |
 | [0610](0610-f682-registration-interaction-integral-on-curved-crack-fronts.md) | F-682 registration: the interaction integral on curved crack fronts (circular and elliptical), with the correction terms of the auxiliary fields | REGISTERED | 2026-11-15 | 1 | F-682 | partial |
-| [0611](0611-f683-registration-the-free-sector-prestress-on-solid-and-shell-sectors.md) | F-683 registration: the free-sector pre-stress on solid and shell sectors, and its scope without stress stiffening | REGISTERED | 2026-11-15 | 1 | F-683 | partial |
+| [0611](0611-f683-registration-the-free-sector-prestress-on-solid-and-shell-sectors.md) | F-683 registration: the free-sector pre-stress on solid and shell sectors, and its scope without stress stiffening | REGISTERED | 2026-11-15 | 1 | F-683 | done |
 | [0612](0612-f527-registration-through-thickness-temperature-gradient-on-shell4.md) | F-527 registration: through-thickness temperature gradient on Shell4 | REGISTERED | 2026-11-15 | 1 | F-527 | partial |
 | [0614](0614-f685-registration-hourglass-stability-of-the-incompatible-hex8-in-compression.md) | F-685 registration: hourglass stability of the incompatible-modes Hex8 at finite strain in compression (the lowest eigenvalue of the condensed tangent on a distorted patch, and an opt-in stabilisation of the modes) | REGISTERED | 2026-11-15 | 1 | F-685 | partial |
 | [0615](0615-f684-registration-line-search-on-the-other-total-lagrangian-contact-cases.md) | F-684 registration: the line search on the other total Lagrangian contact cases (ADR 0542 P, ADR 0551 HS20t and HS10t) | REGISTERED | 2026-11-15 | 1 | F-684 | done |
@@ -445,7 +445,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0847](0847-f666-registration-hyperelastic-structures-on-the-open-paths.md) | F-666 registration: hyperelastic structural elements on the paths opened by default | REGISTERED | 2026-11-28 | 2 | F-666 | done |
 | [0849](0849-f386-registration-tet10-residual-floor.md) | F-386 registration: the residual floor of the Tet10 file cantilever, measured | REGISTERED | 2026-11-28 | 2 | F-386 | done |
 | [0852](0852-f593-registration-fan-blade-and-centrifugal-load-in-the-solid-case-file.md) | F-593 registration: the fan blade and the centrifugal load in the solid case file | REGISTERED | 2026-11-29 | 1 | F-593 | partial |
-| [0855](0855-f683-registration-adr-0611-checks-run-unamended.md) | F-683 registration: ADR 0611's checks of the free-sector pre-stress on solid and shell sectors, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-683 | partial |
+| [0855](0855-f683-registration-adr-0611-checks-run-unamended.md) | F-683 registration: ADR 0611's checks of the free-sector pre-stress on solid and shell sectors, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-683 | done |
 
 ## Meshing and mesh formats (9)
 
