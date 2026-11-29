@@ -19,7 +19,7 @@ file together.
 | top level | `title` |
 | `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `box_min`, `box_max`: the nodes inside the box, bounds inclusive |
-| `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0) |
+| `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
 | `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
 | `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward` |
@@ -71,6 +71,43 @@ traction = [0.0, 0.0, "-100 kPa"]
   node, componentwise minimum and maximum), `stress` (largest nodal and element von Mises), `reactions` (per constraint the sum
   of the reaction vectors over its set's nodes, and `total`), `solver` (name, iterations, restarts, relative residual, shift,
   breakdowns); modal: `frequencies` (Hz), `eigenvalues`, `solver` (iterations, shift, residuals); `outputs` (paths written).
+
+## The hyperelastic material
+
+A material table with `kind = "hyperelastic"` is a compressible hyperelastic material of `rcfd_fem::mat_hyper` (F-621,
+[ADR 0864](adr/0864-f621-registration-case-file-key-for-hyperelastic-materials.md); the energies of
+[ADR 0541](adr/0541-f425-registration-hyperelastic-materials-with-the-mean-dilatation-hex8.md)). A material without `kind`
+is the isotropic linear elastic material, as before, bit for bit.
+
+- `energy`: `neo_hookean` (default), `W = (mu/2)(Ibar1 - 3) + (kappa/2)(J - 1)^2`, with `mu` and `kappa`; or
+  `mooney_rivlin`, `W = c10 (Ibar1 - 3) + c01 (Ibar2 - 3) + (kappa/2)(J - 1)^2`, with `c10`, `c01` and `kappa`.
+- `mu`, `kappa`, `c10`, `c01`: pressures (numbers in Pa or unit strings such as `"1 MPa"`), required where they apply, no
+  default. `mu` and `kappa` must be positive, `c10 + c01` positive (`c01` may be negative).
+- `density` as for the elastic material; `youngs_modulus`, `poisson_ratio` and `expansion` are refused with this kind.
+- `formulation`: `full` (default) or `bbar`, the mean-dilatation (B-bar) Hex8 of
+  [ADR 0493](adr/0493-f390-registration-hex8-b-bar-and-incompatible-modes.md), the element for a nearly incompressible
+  material (`kappa` much larger than `mu`). It is set on every block of the mesh that holds an element of the material's
+  element set; each such block must be a Hex8 block held whole by the set (the box generator gives one block).
+- Refused, each with its key and line: a key of the other energy or of the other kind (`energy`, `mu`, `kappa`, `c10`,
+  `c01` and `formulation` with the elastic kind), a missing required key, a modulus that is not positive, a value of
+  another dimension, and `bbar` on Tet4, Tet10 or the fan blade's elements.
+
+Every analysis of the file is linear: a static or modal analysis (and a reduction or a host case) takes a hyperelastic
+material as its small-strain tangent, the isotropic elasticity of the shear modulus `G = mu` (Mooney-Rivlin `2 (c10 +
+c01)`) and the bulk modulus `K = kappa` (the linearised material of
+[ADR 0555](adr/0555-f620-registration-hyperelastic-materials-on-the-method-step-and-the-linear-paths.md)), so that `E =
+9KG/(3K + G)` and `nu = (3K - 2G)/(2(3K + G))`. The finite-strain response needs the nonlinear static analysis, which the
+file does not have yet (F-973).
+
+```text
+[materials.rubber]
+kind = "hyperelastic"
+energy = "neo_hookean"
+mu = "1 MPa"
+kappa = "1 GPa"
+density = 1100.0
+formulation = "bbar"
+```
 
 ## The fan blade and the centrifugal load
 
