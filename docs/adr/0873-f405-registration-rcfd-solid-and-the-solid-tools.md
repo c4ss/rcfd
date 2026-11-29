@@ -306,3 +306,120 @@ not of the code. The record stays as the ignored test `g2_project_list_after_ame
 `g2_project_list_after_amendment_2` takes `solid_check` and `solid_run` out of the golden before it slices (c) at 52, so
 it holds both before and after the lead's re-recording; parts (a), (b) and (d) and every limit are unchanged. It is run
 once on the branch and once in G3.
+
+## Addendum 1: results (2026-11-29)
+
+Written after the runs; nothing above is changed. Release profile, `CARGO_TARGET_DIR` in the scratch folder, 8 build
+jobs, other agents on the machine. Commits: 9bd12f6d (this registration), 9ab932a0 (the code, tests and pages),
+57788dea (amendment 1), 2a8f0d50 (the corrected G2 of amendment 1), e8e99947 (amendment 2), dbf0dc93 (the test of amendment 2),
+87adc64e (the committed mutation), then this addendum and the proposal.
+Deviations: `cargo fmt` (a write) before each code commit; the code and tests were compiled with `--no-run` before the
+first code commit (not a check). Each registered run was made once; each corrected G2 test was run once on the branch
+after the amendment that registers it, and amendment 2's once more in G3.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| B1 | 17 of 17 byte-identical | 17 of 17 (exit 0, the same names, every file byte-identical); the control (another `out` string) differs in its report | yes |
+| B2 | the same files beside the case | 2 files beside the host case, byte-identical | yes |
+| B3 | the summary of D2 | as registered for all 17 (one increment line per report increment for `nonlinear_tolerances`, each `inertia not computed, retried false`; none elsewhere; one `wrote` line per file; no warning) | yes |
+| W1 | the texts of D2 | as registered (`cargo test -p rcfd-cli --release --bins`: 1 passed) | yes |
+| C1 | exit 0, the ok line, nothing written | 17 of 17 | yes |
+| E1 | exit 3 with key and line | (i) `line 6: mesh.colour: unknown setting`, (ii) `line 20: materials.steel.youngs_modulus:`, (iii) `line 20: materials.steel:`, with and without `--check`; nothing written | yes |
+| E2 | `--check` 0; the run 1 at `output.vtu` | `--check` 0; the run exit 1, `line 50: output.vtu:` | yes |
+| E3 | exit 2, nothing written | 4 of 4 | yes |
+| J1 | `--check --json` equal to `solid_check`; the run's report, paths, no warning | 17 of 17 equal (in `solid_tools_f405`); the run's `--json` as registered (`j1_run_json`) | yes |
+| T1 | the check of the 17 | 17 of 17 as registered, nothing written | yes |
+| T2 | the report and files of the 17 | 17 of 17: the report equal to the library's, the paths, every file byte-identical | yes |
+| T3 | the refusals through the tools | E1 (i) to (iii) and X1: `ok` false, exit 3, the key and the line; `solid_run` 1003 with them; E2: the check ok, the run -32000 at `output.vtu` line 50; nothing written | yes |
+| T4 | 1004, nothing written | 6 of 6 calls 1004 naming the path or the key (`../x.toml` twice, `../out`, `output.vtu`, `mesh.file` twice); no file in or outside the root; the control ran | yes |
+| T5 | permissions and descriptors | as registered | yes |
+| X1 | not reachable | `rcfd solid` exit 3 at `line 20: solid:`; `rcfd run --check-only` exit 3 naming `solid`; the tools as in T3 | yes |
+| G1 | the default golden byte for byte, the two after `design_sobol` | as registered for the three argument sets (asserted before G2 in the same test) | yes |
+| G2 (registered) | every project entry byte-identical to the project golden | failed at `design_run_operating_map` (class `execute` live, `write_files` in the golden): a defective set-up, amendment 1 | **no** (set-up) |
+| G2 (amendment 1) | (a) to (d) | held on the branch (60 live tools, 22 golden entries after 52, 19 kept session tools); in G3 its part (c) failed on its own index of the golden, amendment 2 | yes on the branch |
+| G2 (amendment 2) | (a) to (d), (c) without the two | held on the branch and in G3 | yes |
+| G3 | the list tests pass with the additive edit; the edit additive | each golden: 2 entries added at index 34, every earlier entry byte-identical and in order, 0 changed, 0 removed (35 to 37 entries, 32179 to 33725 bytes; 74 to 76 entries, 70694 to 72240 bytes). With 19 literals raised by two, the first pass: `--lib` (18 passed), `default_f1` (2), `design_uq_sobol_f339` (11), `golden_every_tool_f1001` (1), `project_runs_w48f` (3), `project_w48f` (10), `tool_list_f275` (8), `tool_list_adr0730` (2) passed; `project_list_f270` failed at three index pins not yet raised (`golds[54]`, `golds[55..]`, `truncate(55)`) and passed with them; `solid_tools_f405` failed at amendment 1's G2 (c) and passed (5, 2 ignored) after amendment 2 | yes, with three more pins than the first pass |
+| G4 | only added lines; 4 entries added | `main.rs` +8, -0 (the `mod`, the table line, the six help lines); `helpCapabilities` 217 to 221 entries, 4 added (`cli:rcfd solid`, `--out`, `--check`, `--json`), 0 removed, 0 changed | yes |
+| K1 | pass | 5 passed | yes |
+| L1 | pass, but the list tests at their list assertions | `rcfd-cli`: `cli` 8, `duct_modes_f451` 5, `ui_cli_adr0730` 6 passed; `baseline_hashes` 3 passed (1 ignored); of `rcfd-mcp --lib` and the 25 list files, 9 tests fail, each at a length or golden assertion of the tool list (below); every other test passes | yes |
+| L2 | clean; pass | fmt and clippy (`--release --all-targets -D warnings`) of `rcfd-cli` and `rcfd-mcp` clean; `docs_site`, the proposal check and the process report were run after this addendum, their results in the report | see the report |
+
+The failures L1 allows, on the branch (each fails until the lead re-records, then passes with the counts of G3):
+`src/tests.rs` `stdio_loop_handles_a_scripted_session` (line 295, 36, found 38); `default_f1` (line 54, 36, found 38);
+`design_uq_sobol_f339` `g1_the_list_without_a_project_is_the_golden_with_two_tools_added` (line 800, 33, found 35);
+`golden_every_tool_f1001` (line 47, `solid_check` not in the golden); `project_list_f270` `a2_...` (line 409, 42,
+found 44); `project_runs_w48f` `f3_f11_project_tools_on_runner_made_runs` and `f13_server_start` (58, found 60);
+`project_w48f` `f3_access_classes_read_only_and_schema` (line 137, 58, found 60); `tool_list_f275`
+`c5l_project_list_has_no_session_only_tool` (line 134, 58, found 60).
+
+### Mutations
+
+Each on the scratch copy of the final code (`git archive`, restored by `git checkout` with the two files touched after
+each; the binaries rebuilt unmutated at the end), the registered test file run once with `--target-dir target/mutation`.
+
+| Id | Caught by |
+|---|---|
+| MU1 (`run_solid_case_file`) | B1 (line 186, exit not 0 for an analysis table), and B2, J1 |
+| MU2 (exit 1 for an invalid case; committed as `solid_cli_f405.mutation.patch`) | E1 (line 324), and X1 |
+| MU3 (`nu >= 0`) | W1 |
+| MU4 (`out_dir` dropped) | T2 (the report's `outputs` paths) |
+| MU5 (`solid_check` without the build) | T3 (E1 (iii) accepted) |
+| MU6 (the output names not checked) | T4 |
+| MU7 (`--check` runs) | C1 (the run's summary in place of the ok line, before the assertion on `out`), and E1 |
+| MU8 (no increment lines) | B3 |
+
+Eight of eight caught. The committed patch applies to the branch, and the 123 other tracked `*.mutation.patch` files
+still apply (`git apply --check`).
+
+### The additive golden edits, for the lead (rule 3)
+
+Kind: additive golden edit. **The MCP tool-list goldens:** in `crates/rcfd-mcp/tests/golden/tools_list_default.json` and
+`tools_list_project_f270.json` the two entries `solid_check` (class read, required `path`) and `solid_run` (class
+write_files, required `path`, optional `out_dir`), as the server prints them, go right after `design_sobol` (index 34);
+nothing else of either file changes (the sizes and counts in G3). With them 22 count or index literals of 8 files rise
+by two: `default_f1.rs` 35, 36, "the 35 tools", `live[35]`; `golden_every_tool_f1001.rs` 52 three times;
+`project_list_f270.rs` `golds[54]`, `golds[55..]`, `truncate(55)`, 52, 42, 35, 58, 57; `project_runs_w48f.rs` 58 twice;
+`project_w48f.rs` `19 + 39`; `tool_list_f275.rs` `kept.len()` 19, 58, `live[19..]`; `src/tests.rs` 36.
+`design_uq_sobol_f339.rs` needs no edit. The edit as a patch that applies to dbf0dc93 is in the scratch folder,
+`g3_additive_edit.patch` (not in the repository; it holds the goldens).
+
+**The CLI help golden** (`apps/studio-web/capabilities/inventory.json`, ADR 0783 finding 5): four entries added, as
+`helpCapabilities` gives them (G4):
+
+    {"id":"cli:rcfd solid","kind":"cli_command","source":"help","usage":"solid <case.toml> [--out <dir>] [--check] [--json]"}
+    {"id":"cli:rcfd solid --out","kind":"cli_option","source":"help","parent":"cli:rcfd solid"}
+    {"id":"cli:rcfd solid --check","kind":"cli_option","source":"help","parent":"cli:rcfd solid"}
+    {"id":"cli:rcfd solid --json","kind":"cli_option","source":"help","parent":"cli:rcfd solid"}
+
+and the MCP rows `mcp:solid_check` (read in both modes) and `mcp:solid_run` (write_files in both modes), regenerated by
+`npm run capabilities`, with rows in `coverage.json` and `docs/studio-coverage.md` regenerated. Those files were not
+touched and the Studio's tests were not run (the brief).
+
+### Actual size and decision
+
+Not run: nothing registered was left out.
+
+Size (agent), actual: partial; 2; 1; 2; 380000
+
+(Two further registrations, amendments 1 and 2; one heavy run, the scratch copy's build for G3 and the mutations; two
+questions; about 380 000 bytes read.)
+
+Decision by the registered rule: **partial**. Every check holds as registered or as corrected and every mutation is
+caught, but G2 as registered missed on a defective set-up (amendment 1), and the first correction held an index of the
+golden that the additive edit moves (amendment 2); rule 8 proposes a miss with a diagnosed cause as partial. Every clause
+of the acceptance is met on the branch, with the goldens to be re-recorded by the lead; whether the item reads done is
+the lead's reading, as for F-435 (ADR 0872).
+
+Open questions: Q1 and Q2 above (under "Open questions for the maintainer"), unchanged; recommended (a) for both.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0873, 2026-11-29, partial: rcfd solid <file> [--out] [--check] [--json] runs any solid case file through run_solid_case_any, and the MCP tools solid_check (read) and solid_run (write_files, sandboxed, in both lists after design_sobol) check and run it; 17 cases of every analysis family byte-identical to the library run through both, refusals exit 3 (2 usage, 1 failed run) with key and line, the summary shows every increment's inertia and retry flag; 8 of 8 mutations caught; G2 corrected twice by amendment (a defective set-up); the golden edits are additive.
+
+> Gap: The goldens are not yet re-recorded: the two MCP tool-list goldens gain solid_check and solid_run after design_sobol with 22 count literals in 8 test files raised by two (patch in ADR 0873), and the Studio inventory gains cli:rcfd solid with 3 options and the two MCP rows. G2 was met only after two amendments of its set-up. A case file cannot reach an inertia until F-842 adds the opt-in.
+
+The same entries are `docs/roadmap/proposals/0873-F-405.json`.
