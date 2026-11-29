@@ -1,13 +1,84 @@
-//! Platform pieces, std only (the workspace forbids unsafe code): the runner lock, process liveness,
-//! killing a process by id, and detached spawning.
+//! Platform pieces, std only: the runner lock, process liveness, killing a process by id, and detached spawning.
+//! The one exception is the Windows start of a runner, in the child module `win_start` (F-997, ADR 0865), the only
+//! module of the crate allowed `unsafe` code (agent rules version 6, rule 5).
 
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+#[cfg(not(windows))]
+use std::process::Child;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
+
+#[cfg(windows)]
+mod win_start;
+
+/// A runner process that [`spawn_detached`] started: std's `Child` on Unix; on Windows the start's own handle
+/// (`win_start::Started`), with the same `id` and `try_wait`.
+#[cfg(not(windows))]
+pub type Started = Child;
+#[cfg(windows)]
+pub use win_start::Started;
+
+/// Where a started runner's stdout or stderr goes. On Unix each becomes the `Stdio` named here; on Windows the start
+/// needs the handle itself, to put it in the handle list (ADR 0865).
+#[derive(Debug)]
+pub enum Stream {
+    /// The null device (`Stdio::null()`).
+    Null,
+    /// This file (`Stdio::from(file)`).
+    File(File),
+    /// This process's own stream (`Stdio::inherit()`).
+    Caller,
+}
+
+impl From<Stream> for Stdio {
+    fn from(s: Stream) -> Stdio {
+        match s {
+            Stream::Null => Stdio::null(),
+            Stream::File(f) => Stdio::from(f),
+            Stream::Caller => Stdio::inherit(),
+        }
+    }
+}
+
+/// The Windows command line of `program args`, as std's spawn builds it (`make_command_line` and `append_arg` of
+/// rustc 1.99's `library/std/src/sys/process/windows.rs` and `sys/args/windows.rs`; ADR 0865 design Q): the program
+/// in quotes; then each argument after a space, in quotes when it is empty or holds a space or a tab, with each run of
+/// n backslashes before a `"` doubled plus one and the `"` escaped, and a run of n backslashes at the end of a quoted
+/// argument doubled. Plain text on every platform, so that it is tested everywhere.
+pub fn windows_command_line(program: &str, args: &[String]) -> String {
+    let mut cmd = String::new();
+    cmd.push('"');
+    cmd.push_str(program);
+    cmd.push('"');
+    for arg in args {
+        cmd.push(' ');
+        let quote = arg.is_empty() || arg.contains([' ', '\t']);
+        if quote {
+            cmd.push('"');
+        }
+        let mut backslashes = 0usize;
+        for c in arg.chars() {
+            if c == '\\' {
+                backslashes += 1;
+            } else {
+                if c == '"' {
+                    cmd.extend(std::iter::repeat('\\').take(backslashes + 1));
+                }
+                backslashes = 0;
+            }
+            cmd.push(c);
+        }
+        if quote {
+            cmd.extend(std::iter::repeat('\\').take(backslashes));
+            cmd.push('"');
+        }
+    }
+    cmd
+}
 
 /// Windows `CreateProcess` flag: a console program gets a console without a window.
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -142,11 +213,11 @@ pub fn detached_command(exe: &Path, args: &[String]) -> (Command, u32) {
 /// it: the only start route (ADR 0143). Its stdout and stderr go to `stdout` and `stderr`, its stdin is the null device
 /// (ADR 0146). Keep the child until it exits, or hand it to [`keep_started`], so that it is reaped.
 ///
-/// Windows: std's spawn passes the new process every inheritable handle of the caller (std's switch for it is
-/// unstable, and the workspace forbids unsafe code). A caller whose stdout is a pipe that another process reads to the
-/// end (a shell capturing `rcfd-runner start ...`) therefore keeps that reader waiting until the new process exits,
-/// whatever `stdout` and `stderr` are (ADR 0146 I1-I3).
-pub fn spawn_detached(exe: &Path, args: &[String], stdout: Stdio, stderr: Stdio) -> io::Result<Child> {
+/// Windows: the start is `win_start::spawn` with the flags of [`detached_command`]: the new process inherits its
+/// three standard handles and no other handle of the caller, so a caller whose stdout is a pipe that another process
+/// reads to the end (a shell capturing `rcfd-runner start ...`) is not kept waiting (F-997, ADR 0865; before it, ADR
+/// 0146 I1-I3).
+pub fn spawn_detached(exe: &Path, args: &[String], stdout: Stream, stderr: Stream) -> io::Result<Started> {
     spawn_detached_env(exe, args, stdout, stderr, &[])
 }
 
@@ -155,25 +226,33 @@ pub fn spawn_detached(exe: &Path, args: &[String], stdout: Stdio, stderr: Stdio)
 pub fn spawn_detached_env(
     exe: &Path,
     args: &[String],
-    stdout: Stdio,
-    stderr: Stdio,
+    stdout: Stream,
+    stderr: Stream,
     env: &[(&str, Option<String>)],
-) -> io::Result<Child> {
-    let (mut cmd, _) = detached_command(exe, args);
-    for (k, v) in env {
-        match v {
-            Some(v) => cmd.env(k, v),
-            None => cmd.env_remove(k),
-        };
+) -> io::Result<Started> {
+    #[cfg(windows)]
+    {
+        let (_, flags) = detached_command(exe, args);
+        win_start::spawn(exe, args, flags, stdout, stderr, env)
     }
-    cmd.stdout(stdout).stderr(stderr).spawn()
+    #[cfg(not(windows))]
+    {
+        let (mut cmd, _) = detached_command(exe, args);
+        for (k, v) in env {
+            match v {
+                Some(v) => cmd.env(k, v),
+                None => cmd.env_remove(k),
+            };
+        }
+        cmd.stdout(Stdio::from(stdout)).stderr(Stdio::from(stderr)).spawn()
+    }
 }
 
 /// The processes this process started with [`spawn_detached`] and handed over to be reaped, until they exit (ADR 0143).
-static STARTED: Mutex<Vec<Child>> = Mutex::new(Vec::new());
+static STARTED: Mutex<Vec<Started>> = Mutex::new(Vec::new());
 
 /// Keep `child` until it exits; [`reap_started`] collects it then.
-pub fn keep_started(child: Child) {
+pub fn keep_started(child: Started) {
     STARTED.lock().unwrap_or_else(|e| e.into_inner()).push(child);
 }
 
