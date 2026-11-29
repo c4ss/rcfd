@@ -176,3 +176,78 @@ brief's 49510 plus the test file (about 26000), the sites of `solid_case.rs`, AD
   curved surface (ADR 0505 open question 2); stress stiffening, spin softening and Coriolis effects of the rotating blade
   as part of these keys; no CLI subcommand, MCP tool or Studio control of these keys.
 - ADR 0505's mutations of the builder (its own record) and ADR 0852's ignored record `rf_refusals` (rule 2).
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration c504c62b (alone); this addendum with the proposal file. No library, test, golden or patch file
+changed (B0), and nothing was amended. The registered runs, each made once, at c504c62b, logs in the scratch folder: R1
+`R1.log` (`solid_case_fan_blade_f593`: 4 passed, 0 failed, 1 ignored, the record `rf_refusals`, not run); R2 `R2.log`
+(`sb_fan_blade_builder`: 2 passed, 41 rows met, none missed); R3 `R3.log`; R4 `R4.log`. Every number below is the one those
+runs printed; each equals ADR 0852's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| L1 | both pass | `builder_meshes_and_sets` and `builder_f387_results` pass; every printed row `met` (BM, BC1, BC2 with 5712 against blade 0, BS1 to BS5, BR, BF1 7 of 7, BF2) | yes |
+| FB0 | 0 differences; 1056 elements | 0; 1056 | yes |
+| FB1 | `<= 1e-12`; bits recorded | 0; 0 components differ | yes |
+| FB2 | `<= 1e-12` | 0; 0 differ | yes |
+| FB3 | `<= 1e-12` | 0; 0 differ; 188.83274715747146, 591.2745305953562, 1283.0535775828039, 1834.9669249759252 Hz | yes |
+| FB4 | 0 differences, at least 1 against blade 0; `<= 1e-12` | 0, 5712; 0 (0 differ) | yes |
+| C1 | `<= 1e-2` | `1.105e-15` (exact tip `1.177500e-3` m) | yes |
+| C2 | `<= 1e-2` | `5.893e-15` | yes |
+| C3 | `<= 1e-8` | `3.955e-15` (`reactions.total` = [-3532499.999999986, -2.48e-9, -4.54e-10] N against 3532500 N) | yes |
+| C4 | `<= 1e-12` | 0 (0 differ) | yes |
+| C5 | `<= 1e-12` | 0 (0 differ) | yes |
+| RF | 27 of 27 with key and line | 27 of 27; RF 8 `mesh.divisions.1` at line 3, RF 12 `mesh.fan.blades` at line 22 | yes |
+| NC1 | 3 of 3 | 3 of 3 | yes |
+| NC2 | at least 1 | 5712 | yes |
+| NC3 | `> 1e-2` | 90.19 | yes |
+| G1 | both equal | `0x5cf897b9378cb73e`, `0x3438264b24364046` | yes |
+| DOC1 | all named; docs_site passes | none missing; docs_site run after this addendum, in the report (an ADR is not edited after its commit) | yes (first half); second half in the report |
+| B0 | empty | `git diff 9fb2f053 --stat -- crates`: empty | yes |
+| B1 | all pass | rcfd-api `--lib` 160 passed, 4 ignored; `baseline_hashes` 3 passed, 1 ignored; `f616_superelement_case` 6 passed; `f616_superelement_case_default_bits` 2 passed; `sb_solid_case` 8 passed, 4 ignored; `sb_solid_case_iterative` 3 passed, 1 ignored; `sb_solid_case_tet10_floor_adr0849` 2 passed; `solid_case_reduction_keys_f889` 12 passed; rcfd-workspace `solid_run_f990` 2 passed (the ignored ones their own records) | yes |
+| FM1 | clean | `python scripts/fmt_check.py rcfd-api`: 310 target files in 8 batches, exit 0; `cargo clippy -p rcfd-api --all-targets -- -D warnings`: exit 0 | yes |
+
+All 93 committed `crates/*/tests/*.mutation.patch` files apply to c504c62b (`git apply --check`).
+
+**Mutations** (one `git archive` copy of c504c62b, `mutate.py`, target `target/mutation` in the copy, one `Compiling
+rcfd-api` per mutation; `mut_MU*.log` in the scratch folder; each run once with `--no-fail-fast`):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`) | As registered |
+| --- | --- | --- | --- |
+| MU1 speed read as rpm (committed) | C1, C3, C5, FB1 | C1, C2, C3, C5 (each 0.989), NC3, FB1, FB4; the patch's own command in the copy exit 101 | yes |
+| MU2 origin ignored | C2 | C2 (0.75), alone | yes |
+| MU3 blade ignored | FB4 | FB4 (0 against blade 0; displacement 3.33e-2), RF 10 | yes |
+| MU4 fan ignored | FB4 | FB4 (as MU3), RF 14 | yes |
+| MU5 default divisions `[12, 2, 9]` | FB0 | FB0 (1188 elements), FB1, FB2, FB3 (1.0e-2) | yes |
+| MU6 fan and blade allowed with the box | RF 4, 5 | RF 4, RF 5 (25 of 27) | yes |
+| MU7 library refusal at `mesh` | RF 10, 14 | RF 10, RF 14 (25 of 27) | yes |
+| MU8 set allowed with centrifugal | RF 23 | RF 23 (26 of 27) | yes |
+
+Eight of eight caught, each by a row it had to be caught by.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed; their results are in the report to the lead.
+
+What was not run: ADR 0852's ignored record `rf_refusals` and the ignored records of the B1 files (rule 2); ADR 0505's
+mutations of the builder (as registered).
+
+Size (actual): done; 0; 0; 0; 150000
+
+**Decision by the registered rule: done.** Every row L1, FB0 to FB4, C1 to C5, RF, G1, DOC1 (its page half; docs_site in
+the report), B0, B1 and every control NC1 to NC3 holds in its one registered run, with no amendment of this registration;
+the defaults are bit-identical (G1, B0, B1); each of MU1 to MU8 is caught by a row it had to be caught by. RF 8 and RF 12,
+the two rows ADR 0852 met only after its amendment, were registered here from the start and met: 27 of 27.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: what ADR 0852 does not cover stays outside this work (the brief).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0876, 2026-11-29, done: ADR 0852's checks run again on main as registered, with the corrected RF 8 and RF 12 registered from the start, no amendment and no change of library or test; the builder's checks of ADR 0505 pass, the F-387 blade from a file equals the library run in bits (mesh and sets, centrifugal and pressure displacements, four frequencies, blade 1 of a deviated fan), the rotating bar from a file is within 1.1e-15 of rho omega^2 L^3/(3E) and its reaction within 4e-15, 27 of 27 refusals name key and line, the schema less the keys equals main's digests, the existing solid-case tests and baseline_hashes pass, eight of eight mutations caught.
+
+The same entries are in `docs/roadmap/proposals/0876-F-593.json`.
