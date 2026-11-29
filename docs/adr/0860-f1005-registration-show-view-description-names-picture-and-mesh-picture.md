@@ -294,3 +294,13 @@ Run once each after addendum 1 was committed (57effd42).
 With L4 met, F-1005 is **done** by the registered rule. For the lead: the golden's show_view entry is to be re-recorded
 (D5; `golden_new.json` in the scratch folder); until then `project_list_f270` and `golden_every_tool_f1001` fail on
 show_view alone (G3).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a). The re-based `show_view_description_f987.mutation.patch` (the same deletion on the new line) is accepted.
+2. Q2: option (b). F-1007 (`docs/mcp-tools.md`'s show_view section names every panel kind the description names).
+
+The golden's show_view entry was re-recorded by the lead in the merge (5c2b3005) from the agent's file, checked first: the old
+golden with 530 bytes inserted at byte 45 285, show_view the only tool entry that differs. Pushed at f5dd0113.

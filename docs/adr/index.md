@@ -161,9 +161,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0674](0674-f753-registration-pressure-part-of-the-coupled-non-orthogonal-correction-on-rotational-pairs.md) | F-753 registration: pressure part of the coupled non-orthogonal correction on rotational pairs | REGISTERED | 2026-11-17 | 1 | F-753 | done |
 | [0675](0675-f754-registration-rhie-chow-ddt-correction-on-coupled-faces.md) | F-754 registration: Rhie-Chow ddt correction on coupled faces | REGISTERED | 2026-11-17 | 1 | F-754 | done |
 | [0677](0677-f756-registration-moving-immersed-shapes-at-lock-in-near-the-natural-frequency-at-the-smaller-amplitude.md) | F-756 registration: moving immersed shapes at lock-in near the natural frequency at the smaller amplitude | REGISTERED | 2026-11-17 | 1 | F-756 | partial |
-| [0687](0687-f757-registration-rhie-chow-ddt-correction-on-coupled-faces-in-the-fractional-step-and-with-bdf2.md) | F-757 registration: Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2 | REGISTERED | 2026-11-17 | 1 | F-757 | partial |
+| [0687](0687-f757-registration-rhie-chow-ddt-correction-on-coupled-faces-in-the-fractional-step-and-with-bdf2.md) | F-757 registration: Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2 | REGISTERED | 2026-11-17 | 1 | F-757 | done |
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
-| [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | partial |
+| [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
 ## Structural solver (281)
 
@@ -591,7 +591,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0851](0851-f1000-registration-kk3-whole-run-trace.md) | F-1000 registration, KK3 in whole npm test runs: a traced diagnosis of the popover left open after Escape |  |  | 2 | F-1000 | done |
 | [0853](0853-f1000-registration-kk3-trace-under-load.md) | F-1000 registration, KK3 traced in whole npm test runs under load L, with the remedy RX registered again |  |  | 1 | F-1000 | done |
 | [0854](0854-f984-registration-derived-pictures-and-a-mesh-picture-as-canvas-panels.md) | F-984 registration: derived pictures and a mesh picture as panels of Claude's canvas | REGISTERED | 2026-11-29 | 2 | F-984 | done |
-| [0860](0860-f1005-registration-show-view-description-names-picture-and-mesh-picture.md) | F-1005 registration: show_view's description names the picture and mesh_picture panel kinds | REGISTERED | 2026-11-29 | 2 | F-1005 | todo |
+| [0860](0860-f1005-registration-show-view-description-names-picture-and-mesh-picture.md) | F-1005 registration: show_view's description names the picture and mesh_picture panel kinds | REGISTERED | 2026-11-29 | 2 | F-1005 | done |
 
 ## Retired: the hand-navigated Studio (1)
 

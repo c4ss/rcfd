@@ -313,3 +313,12 @@ flow too (with F-771's opt-in) the fractional run with the opt-in stays within `
 > Proposed status: done.
 
 > ADR 0861, 2026-11-29, done: ADR 0687's checks run again on main as registered, with no amendment and no change of library or test (the BDF2 PISO set-up of ADR 0687 amendment 1, periodic_partner_extrapolated on in all four runs, named before the run); the fractional run with coupled_ddt_correction stays within 1.18e-14 U_ref of its unrolled twin on every one of 200 steps (limit 1e-8) against up to 3.2e-4 without it, the BDF2 PISO run within 3.41e-15 against up to 1.8e-5, pair fluxes opposite to 4.4e-16, the opt-ins bit-identical where not read, baseline_hashes and ADR 0687's suites pass, seven of seven mutations caught (MX1 committed as a patch); on the body-force flow with F-771's opt-in the fractional run is within 1.84e-14 too.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q2: option (a), the initial-velocity flow on ADR 0672's meshes; both readings are met, so the result does not depend on it.
+2. Whether the three coupled-face opt-ins become defaults: not taken; it changes default results and stays the maintainer's.
+
+Merged at cc6b518b and pushed at e61c5729.
