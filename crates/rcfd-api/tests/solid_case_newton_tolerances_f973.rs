@@ -153,11 +153,7 @@ fn compare(c: &mut Checks, file: &NonlinearRun, lib: &NonlinearResult) {
                 && rel_diff(&f64s(&r["residuals"]), &s.residuals).1 == 0
                 && rel_diff(&f64s(&r["energies"]), &s.energies).1 == 0
         });
-    c.holds(
-        "NT1 report increments",
-        same_report,
-        "equal to the LoadStep records",
-    );
+    c.holds("NT1 report increments", same_report, "equal to the LoadStep records");
     let full = lib.steps.last().is_some_and(|s| s.load_factor == 1.0);
     c.holds("NT1 full load", full, "the last increment at load factor 1");
 }
@@ -218,10 +214,7 @@ fn nt_tolerances_told_apart() {
             c.holds(
                 "NT2 displacement components whose bits differ",
                 ok,
-                &format!(
-                    "{bits} of {} (limit > 0)",
-                    swapped.result.displacement_values().len()
-                ),
+                &format!("{bits} of {} (limit > 0)", swapped.result.displacement_values().len()),
             );
         }
         Err(e) => c.holds("NT2", false, &e.to_string()),

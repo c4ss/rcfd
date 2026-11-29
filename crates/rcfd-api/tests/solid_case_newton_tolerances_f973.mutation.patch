@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_newton_tolerances_f973
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index a2861b5..7b38a9a 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -2777,8 +2777,8 @@ impl SolidCase {
+                 DirectFactor::Envelope
+             })
+             .indefinite_tangent(n["indefinite_tangent"].as_bool().unwrap_or(false));
+-        options.residual_tolerance = f64_at(&n, "residual_tolerance");
+-        options.energy_tolerance = f64_at(&n, "energy_tolerance");
++        options.residual_tolerance = f64_at(&n, "energy_tolerance");
++        options.energy_tolerance = f64_at(&n, "residual_tolerance");
+         options.max_halvings = int("max_halvings", 5);
+         Some(NonlinearSetup {
+             options,
