@@ -197,3 +197,83 @@ sites of `beam.rs` and `whirl.rs`, ADR 0855, ADR 0799 D1 and the tolerance table
   `gyro::gyroscopic_matrix` without beams, the warping beam; an independent whirl reference for beams (F-679, ADR 0602,
   which also catches X5).
 - ADR 0598's ignored run-1 record, which is not run (a record of a defective measure, rule 2).
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration 757e820b (alone); T5 and the committed mutation X5, b2086c4f (the new test file and the patch
+file only); this addendum with the proposal file. No library file and no existing test changed, and nothing was amended.
+The registered runs, each made once, at b2086c4f (logs `f675-beam-rotating-sector-unamended-scratch/run1.log`,
+`run2.log`): R1 4 passed, 0 failed, 1 ignored (ADR 0598's run-1 record, not run), 1.97 s; R2 1 passed, 0 failed, 4.01 s.
+Every number below is the one those runs printed; each equals ADR 0598's Addendum 1 to its printed digits. T5's test
+function is at line 269 of its file and its one assertion at line 422.
+
+The speeds by the D3 rule: `omega_1 = 135.555535` rad/s, so 27.1111 and 54.2222 rad/s; no loss of stiffness.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| CB1t | `<= 1e-13` | `2.220e-16` | yes |
+| CB1r | `<= 1e-13` | `6.661e-16` (section part `-1.633874e-3` of `-7.241063e-3`) | yes |
+| CB1m | `<= 1e-13` | `6.541e-17` | yes |
+| CB2e | exact; non-zero | skew bit for bit, non-zero | yes |
+| CB2a | exact; non-zero | sector and ring: `c_ij == -c_ji`, `c_ii == 0`, non-zero; 2 and 10 bit-differing pairs, all pairs of zeros | yes |
+| MA | equal; `<= 1e-8` | 18 / 18 at both speeds, ring complete; worst `9.299e-13` (`k = 0`, 27.11 rad/s) | yes |
+| MB | equal; `<= 1e-8` | 18 / 18; worst `2.747e-13` (`k = 1`, 27.11 rad/s) | yes |
+| MC | equal; `<= 1e-8` | 18 / 18; worst `1.256e-12` (`k = 0`, 54.22 rad/s) | yes |
+| W | equal; `<= 1e-8` | 19 / 19 at both speeds, ring complete; worst `9.547e-13` (`k = 0`, 54.22 rad/s); ring `omega_max` 6.3999e4 rad/s, `n_q` 180, `10 n_q eps omega_max / omega_lo` `1.885e-10` (records) | yes |
+| W0 | `>= 1e-4` | `6.8923e-2` (the lowest `k = 1` pair, 159.43 rad/s, splits to 148.60 and 170.42) | yes |
+| SM | `Ok`, finite | `split_modes`, `whirl_state` for `k = 0 .. 3`, `whirl_campbell`, `campbell` | yes |
+| NC1 | refused as before | both ring calls refused `NotYetSupported Beam2`, `beam::SOLID_ROUTINES` | yes |
+| NC2 | refused as before | `coriolis_matrix` and `coriolis_matrix_with_shells` of W refused | yes |
+| B1 | pass | `--lib` 17 passed, 1 ignored; the 34 named files 138 passed, 0 failed, 29 ignored (their own records); log `b1.log` | yes |
+| B2 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged); log `b2.log` | yes |
+| B3 | equal bits | (a) Hex8 part: Coriolis matrix and 4 whirl omegas equal bits; (b) W with and without `RotatingOptions::beams` equal bits | yes |
+| B4 | as stated | `git diff 5bc1acaa --stat -- crates`: the patch file (18 lines) and T5's file (423 lines) only | yes |
+
+`cargo fmt -p rcfd-fem --check` stopped with os error 206 (the command line too long on this machine); in its place
+`rustfmt --edition 2021 --check` on all 462 `.rs` files of `crates/rcfd-fem` (batches of 40, the workspace
+`rustfmt.toml`) gave exit 0 and no output. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: clean. All
+79 committed `crates/*/tests/*.mutation.patch` and other `crates/**.mutation.patch` files apply to b2086c4f (`git apply
+--check`).
+
+**Mutations** (scratch `run_mutations.sh`, `mutate.py`; one `git archive` copy of b2086c4f at a time at the same path,
+its `crates/rcfd-fem` files touched after each extraction so the build could not be stale, one `Compiling rcfd-fem` per
+build in each log `mut_X*.log`, summary `mut_summary.log`; each run once with `--no-fail-fast`):
+
+| Id | Caught by |
+| --- | --- |
+| X1 `b` zero | T1: CB1r `2.256e-1` |
+| X2 `I_y`, `I_z` exchanged | T1: CB1r `2.012e-1` |
+| X3 projector in place of `[a x]` | T1: CB1t `1.0`, CB1r `7.744e-1` |
+| X4 symmetrising `to_global` | T1: CB1t and CB1r `1.0`, CB2e zero; T2: CB2a zero on both matrices; T5: W0 `6.99e-13` |
+| X5 global axis components (committed) | T1: CB1t `1.295e-1`, CB1r `1.213e-1`, by the patch's own command (`--target-dir target/mutation` in its copy, exit 101) and by the whole file; T5 passes under X5 (W met, W0 `1.566e-1` against `6.89e-2`), as ADR 0598 found and this registration took |
+| X6 inverted guard | T4: NC1 `Ok` (not refused); T5: W refused (the `unwrap` of `sector_whirl`, line 243); T3: B3b refused (line 642); T2: refused (line 593) |
+
+Six of six caught, each by a test it had to be caught by.
+
+**Deviations.** (1) `cargo fmt -p rcfd-fem --check` could not run (os error 206); `rustfmt --check` on the files stands in
+for it, as registered. No other deviation: no amendment, no limit changed, no test edited, ignored or run again.
+
+What was not run: ADR 0598's ignored run-1 record (a record of a defective measure, rule 2, as registered). `docs_site`,
+`roadmap_proposals.py check` and `process_report.py --check` are run once after this addendum is committed; their output is
+recorded in Addendum 2.
+
+Size (actual): done; 0; 0; 0; 120000
+
+**Decision by the registered rule: done.** Every row CB1t to B4 holds in the one registered run of R1 and R2 with no
+amendment of this registration; the defaults are bit-identical (B1 to B4, NC1, NC2); each of X1 to X6 is caught by a test
+it had to be caught by. F-675's acceptance is met clause by clause: `RotatingSector` on the ADR 0595 wheel sector at
+27.11 and 54.22 rad/s gives the frequencies of each harmonic `k = 0 .. 3` of `RotatingPart` on the full ring of beams with
+both effects, pre-stressed and spin-softened within `1.26e-12`, and with Coriolis the whirl modes within `9.55e-13`,
+equal counts (limit `1e-8`), and the defaults are bit-identical. The skew check of the assembled matrices (CB2a) met its
+measure, named before the run, with no amendment.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: what ADR 0598 lists as not covered is F-674's (ADR 0601) and F-679's (ADR 0602), or
+stays listed under "What is not covered".
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0858, 2026-11-29, done: ADR 0598's checks run again on main as registered, with no amendment and no library change (the skew measure of ADR 0598 amendment 1 named before the run; MA to SM, whose only test on main was the ignored run-1 record, run by a new test file copying it without the defective CB2); the wheel sector against the full ring of beams at 0.2 and 0.4 omega_1 agrees per harmonic within 1.26e-12 for the modes with both effects, pre-stressed and spin-softened, and within 9.55e-13 for the whirl modes with Coriolis (limit 1e-8, equal counts), the assembled Coriolis matrices are skew, baseline_hashes and the bit checks pass, six of six mutations caught (X5 committed as a patch).
