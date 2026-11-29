@@ -240,3 +240,20 @@ limit is recorded with its number and held as a `*_known_miss` record (rule 2).
 The deviation from the brief's list of files (D2: `src/shared/data.ts` and `src/main/data/bridge.ts`) is taken on the
 maintainer's standing instruction of 2026-11-11 (take the recommendation), recommendation: accept it, since without it
 the slice of `derive_picture` has no view.
+
+## Amendment 1 (2026-11-29): finding 4 corrected, the mesh picture's session names its source
+
+Written after the registration's commit and before any code or run of F-984's checks; nothing above is changed.
+
+**What was wrong.** Finding 4 read the 400 cells of `mesh.preview` as the mesh of `hex_v2.2_ascii.msh`. A second
+session on the unchanged tree, `{settings: {mesh: {file: "meshes/box.msh"}}}` with `box.msh` the three-line text of the
+test project (no cells), also gave 400 cells and the same mesh hash `f706d550c5b4ea25`: without `mesh.source` the case
+builds its default generator, and `mesh.file` is not read. With `{settings: {mesh: {source: "file", file:
+"meshes/hex.msh"}}}` the preview is 64 cells, 240 faces, patches `inlet`, `outlet`, `walls`, bounds 0 to 2 by 0 to 1 by 0
+to 1 (hash `81176da887c0f68b`); with `box.msh` it is refused, 1003 "gmsh: no 3D cells found" at `mesh.file`.
+
+**Corrected design.** In D1 (the engine's check of `mesh_picture`) and D2 (the Studio's session), the case is
+`{mesh: {source: "file", file: <mesh>}}`. Nothing else of D1, D2 or D3 changes.
+
+**Corrected check.** E2's clause for panel 4 reads: its `.mp` `data-drawn` true and its counts start `64 cells` (not
+`400 cells`). Every other row, limit, mutation and the decision rule are unchanged.
