@@ -222,3 +222,96 @@ maintainer expected. Bytes to read: ADR 0284 (60159), ADR 0874 (26921), the rule
 - The library default of the residual tolerance for slender models (ADR 0284 remaining question 2), answered by ADR 0354.
 - ADR 0284's three ignored records of amendment 1 (lines 689, 707, 724) are not run, as rule 2 holds them; the ignored
   tests of `sb_modal_scale.rs` and the other E1 files are not run.
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration 956d8a56 (alone); the committed mutation M8, 010d7915 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs, each made once, at
+010d7915 (logs in `f383-mass-modal-unamended-scratch`): run 1 (`run1.log`): `sb_modal` 8 passed, 0 failed, 4 ignored (the
+three records of ADR 0284 amendment 1 and the heavy T1, not run in it); `sb_modal_scale` 3 passed; `sb_elements` 8,
+`sb_loads` 7, `sb_model` 11, `sb_static` 9 passed; run 2 (`run2_t1.log`): `t1_amended_tet10_cantilever_heavy` 1 passed
+(38 880 unknowns, 7 iterations, 8.66 s for the modal analysis under the machine's load); run 3 (`run3_lib.log`):
+`rcfd-fem --lib` 17 passed, 1 ignored (its own); run 4 (`run4_bh.log`): `baseline_hashes` 3 passed, 1 ignored (its own,
+unchanged). Every number below is the one these runs printed; each equals ADR 0284's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 (Tet4, Hex8, Tet10) | `<= 1e-12` | `1.21e-16`, `2.41e-16`, `6.03e-16` | yes |
+| C2 | `<= 1e-12` | `2.33e-16`, `3.50e-16`, `5.37e-16` | yes |
+| C3 about the origin; `mass_properties` mass, centre, inertia about the centre | `<= 1e-12` each | `4.19e-16`, `3.14e-16`, `7.32e-16`; mass `<= 6.03e-16`, centre `<= 8.59e-16`, inertia `3.26e-15`, `3.41e-15`, `3.86e-15` | yes |
+| C4 | `= 0`; bit for bit | 0 (all kinds); bit for bit | yes |
+| C5 (Tet4, Tet10, Hex8) | `<= 1e-13` | `4.46e-16`, `8.04e-16`, `1.43e-15` | yes |
+| F1 ratio (Tet4, Hex8, Tet10); M-orthonormality | `<= 1e-6`; `<= 1e-9` | `3.23e-8`, `3.40e-8`, `6.47e-8`; `8.9e-16`, `4.4e-16`, `4.4e-16` | yes |
+| F2 | `<= 1e-8` | `6.77e-16`, `8.05e-16`, `2.47e-15` | yes |
+| F3 | `0 < sigma < 0.1 lambda_7` | `sigma / lambda_7 = 2.77e-3` (Sturm 7 = 7) | yes |
+| B1 Hex8 32; M-orthonormality of every bar | `<= 5e-3`; `<= 1e-9` | `1.004e-4`, `9.038e-4`, `2.512e-3`; at most `8.9e-16` | yes |
+| B2 order of `f_1`, 16 -> 32; 8 -> 16 | `>= 1.8` | 2.0001; 2.0005 | yes |
+| B3 Hex8 8, 16, 32 | `<= 1e-9` | at most `2.18e-14` | yes |
+| B4 Tet4 32; Tet10 8; lower bound; `e(Tet4) - e(Hex8 32)` | `<= 5e-3`; `>= -1e-12`; `<= 1e-9` | Tet4 `9.09e-5`, `7.89e-4`, `2.04e-3`; Tet10 `6.19e-7`, `4.94e-5`, `3.70e-4`; all positive; `-9.5e-6`, `-1.15e-4`, `-4.76e-4` | yes |
+| B5 | modes 1, 2, 3 axial | modes 1 to 4 axial on every mesh | yes |
+| T1 Tet10 80 x 4 x 4 against `f^ref`: first pair; second pair; M-orthonormality | `<= 1e-2`; `<= 2.5e-2`; `<= 1e-9` | `2.68e-3`, `2.72e-3`; `2.89e-3`, `2.94e-3`; `6.0e-15` | yes |
+| T1b against `f^EB` | `<= 1e-2`; `<= 2.5e-2` | `6.83e-4`, `7.24e-4`; `1.076e-2`, `1.071e-2` | yes |
+| T2 Tet10 40 x 2 x 2 | `<= 3e-2`; `<= 6e-2`; `<= 1e-9` | `3.60e-3`, `3.81e-3`; `3.91e-3`, `4.21e-3`; `4.2e-15` | yes |
+| S1 Hex8 40 x 2 x 2: splits; M-orthonormality | `<= 1e-6`; `<= 1e-6`; `<= 1e-9` | `3.98e-11`; `1.02e-12`; `1.1e-15` | yes |
+| D1 | bit for bit | equal (27 iterations each) | yes |
+| X1 | as stated | `modes` 0 and 10000 of 20; non-zero `u_x` names node 0; density 0 names node 0 component 1 | yes |
+| N1 | `> 1e-6` | `7.31e-3` | holds |
+| N2 | `Err(Solver)` | refused: pivot `-7.6e-5` of row 14 fails the positive test | holds |
+| H1 | pass | 3 passed, 1 ignored (its own) | yes |
+| E1 | pass | `sb_modal_scale` 3, `sb_elements` 8, `sb_loads` 7, `sb_model` 11, `sb_static` 9, `--lib` 17 passed | yes |
+| G1 | the patch file only | `git diff 9fb2f053 --stat -- crates`: `crates/rcfd-fem/tests/sb_modal.mutation.patch`, 14 lines | yes |
+
+Records: Tet10 20 x 1 x 1 against `f^ref` `7.56e-3`, `8.65e-3`; `8.96e-3`, `1.09e-2`; Kuhn split of the first pair
+`1.09e-3`, `2.09e-4`, `4.15e-5` as `h` halves; Hex8 40 x 2 x 2 is 7.0 and 7.2 percent stiff against `f^ref` (locking, not
+limited); all as in ADR 0284.
+
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 95 committed `crates/*/tests/*.mutation.patch` files apply to 010d7915 (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of 010d7915, `mutate.py`, target `target/mutation` in the copy, one `Compiling
+rcfd-fem` per mutation; `mut_M*.log` in the scratch folder; each run once with `--no-fail-fast`, each source restored and
+equal by SHA-256):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, or a failing test) | As registered |
+| --- | --- | --- | --- |
+| M1 `w` without `det J` | C1 | C1 (36.5, 299, 36.5), C2, C3, C5 (Tet10, Hex8), B1 to B4 | yes |
+| M2 every component pair | C1 | C1 (1.0), C2, C3, C5, B1, B2, B4, B5 | yes |
+| M3 `rho = 1` | C1 | C1 (0.9999), C2, C3, C5, B1 to B3 | yes |
+| M4 Hex8 mass with `gauss_2` | C3 (Hex8) | C3 Hex8 (`3.33e-8` about the origin, `1.89e-7` about the centre), alone | yes |
+| M5 frequency without `2 pi` | B1 | B1 (5.28), B2, B3 | yes |
+| M6 shift always `Value(0)` | F1 | T-F fails before F1's rows: the free box's modal analysis is refused (`unwrap` of `Solver`, line 421) | yes |
+| M7 prescribed entries 1 | B1 | M-orthonormality of every bar (56 to 22) and of both cantilevers | yes |
+| M8 Tet10 mass with `tet_4` | C5 | C5 Tet10 (`0.274`), alone; also the committed patch's own command in the copy (exit 101) | yes |
+| M9 shift always `Auto` (informative) | none required | survived every row (exit 0): `Auto` accepts `sigma = 0` on the constrained models | recorded |
+
+M8 survived B4 again (no B4 row printed `MISSED`), as ADR 0284's Addendum 1 found; it was not named as a catcher.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. The file name has `f383`, not
+the brief's `f-383` (said in the header above). `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead (an ADR is not edited after its commit).
+
+What was not run: ADR 0284's three ignored records of amendment 1 (rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 170000
+
+**Decision by the registered rule: done.** Every row C1 to C5, F1 to F3, B1 to B5, T1, T1b, T2, S1, D1, X1, H1, E1, G1
+and both controls hold in the registered runs, with no amendment of this registration; the defaults are bit-identical
+(C4, D1, H1, E1, G1); each of M1 to M8 is caught by a row it had to be caught by, M8 by C5, which this time was registered
+before the run. F-383's acceptance is met clause by clause: mass, centre and inertia from rigid motions within `3.86e-15`
+(limit `1e-12`) for Tet4, Hex8 and Tet10; six rigid frequencies at most `6.47e-8` of the seventh (limit `1e-6`); the
+fixed-free bar within `2.512e-3` (limit `5e-3`) at an observed order 2.0001 (limit 1.8); the Tet10 cantilever within
+`2.72e-3` and `2.94e-3` of the corrected reference (limits 1 and 2.5 percent); the Hex8 bending planes equal within
+`3.98e-11` (limit `1e-6`); modes M-orthonormal within `6.0e-15` (limit `1e-9`).
+
+### Open questions for the maintainer
+
+None. No question of scope came up: what ADR 0284 lists as not covered is not this work's (the brief), and the slender
+default tolerance is ADR 0354's.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0875, 2026-11-29, done: ADR 0284's checks run again on main as registered, with C5 registered from the start, no amendment and no change of library or test; mass, centre and inertia from rigid motions within 3.86e-15 (limit 1e-12), free-box rigid frequencies at most 6.47e-8 of the seventh, fixed-free bar Hex8 32 within 2.51e-3 at observed order 2.0001, Tet10 cantilever within 2.72e-3 and 2.94e-3 of the corrected Euler-Bernoulli value, Hex8 bending planes equal within 3.98e-11, modes M-orthonormal within 6.0e-15, defaults bit-identical (baseline_hashes pass), eight of eight required mutations caught (M8 by C5, committed as a patch).
