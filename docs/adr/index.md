@@ -534,7 +534,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0841](0841-f1001-registration-every-added-tool-in-the-project-golden.md) | F-1001 registration: the project tool-list golden holds every tool added since 7c960bb | REGISTERED | 2026-11-27 | 2 | F-1001 | done |
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
 
-## Studio desktop app (45)
+## Studio desktop app (46)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -583,6 +583,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0846](0846-f989-registration-cgrid-over-limit-case-that-builds.md) | F-989 registration, an over-limit C-grid fan case that builds, with a small build of the leading-edge fan first |  |  | 1 | F-989 | done |
 | [0848](0848-f996-registration-the-process-panel-in-an-exported-page.md) | F-996 registration: the process panel in an exported page | REGISTERED | 2026-11-28 | 3 | F-996 | partial |
 | [0850](0850-f1000-registration-ra-deterministic.md) | F-1000 registration, a deterministic check of RA (a key's record lives ten frames), with MA1 committed beside it |  |  | 1 | F-1000 | partial |
+| [0851](0851-f1000-registration-kk3-whole-run-trace.md) | F-1000 registration, KK3 in whole npm test runs: a traced diagnosis of the popover left open after Escape |  |  | 2 | F-1000 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 

@@ -10,3 +10,5 @@
 0816-f885-registration-the-two-modes-of-the-fans-outer-loop.md: R1
 # 2026-11-28: row D3 of ADR 0840 has one cell too many, so its kind reads exact; amendment 2 of the ADR restates its cells, kind code verification.
 0840-f990-registration-structural-runs-in-a-project.md: D3
+# 2026-11-29: row R11 of ADR 0851 records that rule 7's runs do not apply (no crate touched), so it has no kind; addendum 2 of the ADR says so.
+0851-f1000-registration-kk3-whole-run-trace.md: R11
