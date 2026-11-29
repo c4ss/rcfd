@@ -331,3 +331,56 @@ control as expected, every mutation caught, the one amendment before the code).
 > ADR 0866, 2026-11-29, done: the solid case file gains [cyclic_modal], [harmonic] and [transient] with the model data [mesh_map], [linear_constraints], [rigid_sets], [supports], [cyclic] and [properties] (in intermediate_schema(); schema() and its digests unchanged), each bit-identical to the library run; from files the ring at index 2 is 4.4e-4 from the thin-ring formula (0.02), the resonance peak 0 (1e-8), the bar tip 9.2e-4 (0.005), the free bar 2.9e-15 in amplitude (1e-9), the skew roller 7.2e-16 (1e-10); 9 of 9 mutations caught.
 
 The same entries, with a longer note, are in `docs/roadmap/proposals/0866-F-403.json`.
+
+## Addendum 2 (2026-11-29): the merge of origin/main
+
+At the lead's request, origin/main (9a7b3da4, with F-973's `[nonlinear]` of ADR 0867 merged at 52336c4e) was merged into
+this branch as a merge commit (0f741348). Nothing of this ADR above is changed.
+
+**What was resolved.** `crates/rcfd-api/src/solid_case.rs` was taken as origin/main has it, and this work's hooks were
+put back beside F-973's:
+- the imports;
+- the `dynamic` field of `SolidSetup`, beside `nonlinear`;
+- `CaseRun::Dynamic`, beside `CaseRun::Nonlinear`;
+- the `dynamic_errors()` call, beside `nonlinear_errors()`;
+- the table split and the `dynamic_fields` call of `intermediate_schema()`;
+- the mesh map in `build`;
+- `properties()` after F-973's `nonlinear_formulation()`, so that a property on a block that `[nonlinear]` has already
+  made incompatible is refused ("already has a property");
+- `model_data()`;
+- the `dynamic` check first in `other_entry`;
+- the `run_dynamic` branch in `run_solid_case_any`.
+
+This work's end-of-file section follows F-973's. One line was added as part of the resolution, so that both works stand:
+an analysis of this ADR given together with `[nonlinear]` is refused at the table's path ("does not apply with
+[nonlinear]: one analysis per case"). F-973 refuses only ADR 0863's tables beside `[nonlinear]`, and without this line
+such a case would run the dynamic analysis and ignore `[nonlinear]`. `docs/solid-case-file.md` keeps both table rows and
+both sections, F-973's first.
+
+**Results after the merge** (each run once; logs `checks2.log` and `run2.log`):
+- This work's tests: `si_solid_case_dynamic` 9 passed and `si_solid_case_dynamic_default_bits` 1 passed (B1 to B4, C1,
+  H1 to H3, T1 to T4, S1, K1, R1 to R5, D1).
+- D2: every named test passed. `rcfd-api` named tests including `baseline_hashes` exit 0; `cli` 8 passed;
+  `tool_list_f275` 8 passed; `r1_f990` 1 passed.
+- `--lib`: 160 passed, 4 ignored.
+- clippy `-D warnings`: clean. `rustfmt --check` on the three changed files: clean.
+- Mutation patches: all 119 apply.
+- F-973's tests:
+  - `solid_case_nonlinear_f973`: 4 passed, with the heavy 16^3 test left ignored as it is.
+  - `solid_case_nonlinear_default_bits_f973`: B0 passed (30 of 30 digests equal).
+  - **`s0_schemas_unchanged` failed.** The digest of `schema()` is equal (0xa82e677d48228c0a). The digest of
+    `intermediate_schema()` is now 0x4dcf25b788118302 against the 0xe1b90d687607e8d0 it records. The cause is the new
+    fields this ADR adds to `intermediate_schema()` (D1, as the lead's answer to ADR 0863 question 2 placed them). The
+    change only adds keys: no key of ADR 0863 is removed or changed. F-973's S0 was recorded at the same time on the base,
+    so it pins the schema that this work extends. That test was not edited (rule 2).
+
+## Open questions for the maintainer (after the merge)
+
+2. **F-973's S0 against the tables of this ADR.** Options:
+   - (a) The lead re-records the second digest of `s0_schemas_unchanged` as 0x4dcf25b788118302, an additive schema edit
+     in the sense of rule 3: keys added, none changed.
+   - (b) Move the tables of this ADR to a third schema of their own, beside `intermediate_schema()`. That changes D1
+     after the run and needs an amendment and a rerun.
+
+   Recommendation: (a). The change only adds keys, and it is the placement the lead chose in ADR 0863's answer 2. Not
+   taken here (rule 6: it changes a recorded digest).
