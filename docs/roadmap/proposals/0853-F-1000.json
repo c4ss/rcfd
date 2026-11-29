@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "0853",
+  "item": "F-1000",
+  "base": "5c543260b7c72690ec5f1f5671e518d3ec5ff799",
+  "status": "partial",
+  "note": "ADR 0853, 2026-11-29, partial: KK3 traced in 8 whole npm test runs under ADR 0845's load L (100 per cent CPU) passed in all 8, so the failing state was not shown; under L the second Ctrl+I reached the page only after the first key's step had mounted and taken the focus, so the keys were never in flight together, and the Escape was closed by RD1's claimed token in 7 of 8 and by React Aria in 1; no remedy was written.",
+  "gap": "KK3 fails in some whole npm test runs (the push of df7afa01 and ADR 0850's run: a stepped popover \"residual of u\" open and focused after Escape), but 16 traced whole runs, 8 without added load (ADR 0851) and 8 under load L (ADR 0853), did not reproduce it, and under L the second key is not in flight with the first. The question of ADR 0853 (take KK3 out as its own item, write RX, or trace another load) is open.",
+  "follow_ups": [
+    {
+      "key": "kk3-whole-run",
+      "title": "KK3 of provenance-stall-f1000.spec.ts: a popover open after Escape in some whole npm test runs",
+      "deps": ["F-1000"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The failure of KK3 (tests/e2e/provenance-stall-f1000.spec.ts) in whole npm test runs (the push of df7afa01 and ADR 0850's run: the popover \"residual of u\" open and focused after Escape) is shown by a registered trace and remedied without loosening the case; KK3 then passes alone in at least 10 runs and in at least 5 whole npm test runs, every one with KK3 passing."
+    }
+  ]
+}
