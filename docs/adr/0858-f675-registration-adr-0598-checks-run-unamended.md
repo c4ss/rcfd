@@ -277,3 +277,12 @@ stays listed under "What is not covered".
 > Proposed status: done.
 
 > ADR 0858, 2026-11-29, done: ADR 0598's checks run again on main as registered, with no amendment and no library change (the skew measure of ADR 0598 amendment 1 named before the run; MA to SM, whose only test on main was the ignored run-1 record, run by a new test file copying it without the defective CB2); the wheel sector against the full ring of beams at 0.2 and 0.4 omega_1 agrees per harmonic within 1.26e-12 for the modes with both effects, pre-stressed and spin-softened, and within 9.55e-13 for the whirl modes with Coriolis (limit 1e-8, equal counts), the assembled Coriolis matrices are skew, baseline_hashes and the bit checks pass, six of six mutations caught (X5 committed as a patch).
+
+## Addendum 2: the closing checks (2026-11-29)
+
+Run once each at 82d8b30a, the commit of Addendum 1 and the proposal file. `cargo test -p rcfd-cli --release --test
+docs_site`: 2 passed, 0 failed (log `docs_site.log`). `python scripts/roadmap_proposals.py check
+docs/roadmap/proposals/0858-F-675.json`: "F-675: partial -> done; gap removed; note + 701 characters", exit 0. `python
+scripts/process_report.py --check`: one failure, "generated file is not current: docs/adr/index.md", which rule 7 leaves
+to the lead (rule 9); no other failure (log `process_report.log`). This addendum adds no link, no table and no change to
+the proposal file, so the three checks were not run again.
