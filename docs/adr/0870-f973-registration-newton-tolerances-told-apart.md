@@ -144,3 +144,60 @@ new test runs in about a second); no question for the maintainer.)
 ## Open questions for the maintainer
 
 None of scope arose: the model and tolerances are within the brief.
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration e1859a3b; the test and its case file f893134f; the committed mutation patch and the rustfmt of the
+new test (whitespace only, after the registered run) 23733be0; this addendum and the proposal after them. Registered run: the
+new test once at f893134f (`run.log`); E1 `e1.log`; MU2 on a scratch copy (`tree`, `git archive` of f893134f with
+the patch applied by `patch -p1`, target `tree/target/mutation`, log `MU2.log`); clippy `clippy.log`; the observation O1
+`observe1.log` to `observe3.log`. Logs in the scratch folder. Run in release (clippy in its dev profile), Claude Opus 5.5.
+
+### Measured
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| NT0 | as stated | accepted with no diagnostic; the report's `residual_tolerance` 0.01, `energy_tolerance` 1.0, bit for bit | met |
+| NT1 | `<= 1e-12`; bits recorded; increments equal | displacement 0, reactions 0; 0 of 567 displacement and 0 reaction components differ; iterations per increment 2, 2, 2, 2 from the file and from the library, the increments and the report's `increments` equal; full load | met |
+| NT2 | counts differ; `> 0` | 8 iterations (2, 2, 2, 2) from the file against 12 (3, 3, 3, 3) from the library with the two swapped; 555 of 567 displacement components differ | met |
+| MU2 | fails | fails (exit 101): NT0 (the report echoes 1.0 and 0.01), NT1 (displacement 6.58e-5, reactions 4.94e-5, 3 iterations per increment against 2) and NT2 (12 against 12, 0 of 567 differ) missed | met |
+| E1 | all pass | `solid_case_nonlinear_f973` 4 passed (1 ignored, `h_block16_heavy`, as registered by ADR 0867); `solid_case_nonlinear_default_bits_f973` 2 passed; `--lib` 160 passed (4 ignored); unedited | met |
+| FM1 | clean | `cargo fmt -p rcfd-api --check` cannot start (os error 206); `rustfmt --check` of the new file: clean after the rustfmt commit (the registered run's file had two calls wrapped differently); clippy `-D warnings`: clean | met |
+| MP | all | 121 patches, the new one among them: all apply (`git apply --check`) | met |
+| DOC | pass; only a generated file not current may fail | docs_site 2 passed (before the registration's commit and after this addendum, see the report); `roadmap_proposals.py check` of `0870-F-973.json`: "F-973: partial -> done; gap removed"; `process_report.py --check`: only `docs/adr/index.md` not current (the lead's) | met |
+
+O1 predicted the counts (8 and 12, 2 and 3 per increment) and the run gave them.
+
+### Deviations
+
+- The new test file was formatted by rustfmt after the registered run (two calls joined onto one line each); no token changed.
+- The mutation was applied to the scratch copy with `patch -p1`, because the patch was not yet committed in the archive
+  copied; the committed patch applies with `git apply --check` (MP).
+- The brief names the folder `tests/solid_cases_si/`; the case file is in `crates/rcfd-api/tests/solid_cases_si/`, beside ADR
+  0867's.
+
+### Not run, not done
+
+The whole workspace suite and whole-crate integration runs (rule 7: the lead's); `baseline_hashes` (no shared solver file
+touched); ADR 0867's heavy `h_block16_heavy` (no code it runs changed). No source file, golden or digest constant changed.
+
+### Size
+
+Size (agent): done; 0; 0; 0; about 150000
+
+### Decision
+
+**done** for F-973 by the registered rule: NT0, NT1 and NT2 met, MU2 caught, E1 passes with every existing test unedited, FM1,
+MP and DOC clean. With ADR 0867 every registered check of F-973 is met and each of its mutations is caught.
+
+## Open questions for the maintainer (from the results)
+
+None.
+
+## For the lead: roadmap entries
+
+> F-973 status done.
+
+> ADR 0870, 2026-11-29, done: a further registration under F-973 catches the swap of the two Newton tolerances that ADR 0867 missed; on FB1's cantilever with residual_tolerance = 1e-2 and energy_tolerance = 1.0 the file run equals the library run in bits (0 of 567 components differ, 2 iterations in each of 4 increments), the swapped pair takes 12 iterations instead of 8, and the mutation MU2 fails the test; every existing test passes unedited.
+
+The same entries are in `docs/roadmap/proposals/0870-F-973.json`.
