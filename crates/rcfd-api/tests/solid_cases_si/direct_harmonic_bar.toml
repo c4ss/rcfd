@@ -1,0 +1,33 @@
+title = "Bar of 80 Hex8 with a loss factor of 0.02 and a tip force of 1 N at 0.5, 1.0, 1.5 omega_1; its tip face radiates as a piston (ADR 0448 H1, ADR 0468 E1; F-435, ADR 0869 B2, B3, H1, H2, E1)"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 0.04, 0.04]
+divisions = [80, 1, 1]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[constraints.a_lateral]
+set = "all"
+components = ["y", "z"]
+
+[constraints.b_root]
+set = "xmin"
+components = ["x"]
+
+[loads.tip]
+kind = "nodal_force"
+set = "xmax"
+force = [0.25, 0.0, 0.0]
+
+[direct_harmonic]
+frequencies = [3964.332298758904, 7928.664597517808, 11892.996896276713]
+loss_factor = 0.02
+
+[radiated_sound]
+set = "xmax"
+density = 1.2
+sound_speed = 340.0
