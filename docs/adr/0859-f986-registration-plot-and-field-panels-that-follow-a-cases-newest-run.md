@@ -226,3 +226,28 @@ held as a `*_known_miss` record (rule 2).
 - **Q3. The description of `show_view` and `docs/mcp-tools.md`** do not name the two forms; they are F-1005's files now.
   (a) a follow-up of F-1005 names them (the golden's changed entry re-recorded by the lead); (b) left to the refusal's
   reason. Recommendation: (a).
+
+## Amendment 1 (2026-11-29): the plot count of E9 corrected
+
+Written after the registered run of `npm test` and before any corrected code or run; nothing above is changed.
+
+**What the run gave.** In the registered `npm test` (925 passed, 2 failed, 3 did not run, 7 skipped, 14.4 min), E5 of
+`tests/e2e/canvas-f986.spec.ts` passed and E6 passed (178 ms); the test of E6 to E9 then failed before E7, E8 or E9 was
+measured, at the plot count of the live run (`plotCount`, "Cannot convert undefined or null to object"); E10 did not
+run, as the file is serial. The defect is the test's set-up: for the live run, `read_residuals {run, max_points: 800}`
+over all its series is over the engine's size budget, and the reply has `path` and `series_names` in place of `series`
+(found after the run, on a copy of the project with the same `start_run`: 400 lines, four series, 44 753 bytes, the note
+"the series are over the size budget and were written to path"; the run finished at step 400 in 4.45 s with 10
+snapshots). The Studio reads each series on its own (`readRunSeries`), which is why its plot was drawn. No row of E7 to
+E10 was measured; L2 stays as it was run, a miss, and is reported so in addendum 1.
+
+**The corrected test.** A new spec `apps/studio-web/tests/e2e/canvas-f986-a1.spec.ts`, the same as the first but for
+the plot count: the names of the run's series from `read_residuals {run, max_points: 2}`, then each `residuals.*` series
+on its own, `read_residuals {run, names: [name], max_points: 800}`, as the Studio's `readRunSeries` reads them; the count
+(the samples with a finite value above 0) is unchanged. Its rows are E5 to E10 with their limits, sources and estimates
+unchanged. The first spec stays as the record of the defective set-up (rule 2): its tests are skipped with a line naming
+this amendment, and nothing else of it changes.
+
+**The corrected run.** Once: `npm run build`, `npm run package:dir` and `npx playwright test
+tests/e2e/canvas-f986-a1.spec.ts` in `apps/studio-web`, against the branch's engine, with nothing else of the Studio's
+suite run again. M4 and M5 are run against the corrected spec. The decision rule is unchanged.
