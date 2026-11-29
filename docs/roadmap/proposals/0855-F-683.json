@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0855",
+  "item": "F-683",
+  "base": "5f330d8a0f76f53086170b3a8e7014d9ecc36c88",
+  "status": "done",
+  "note": "ADR 0855, 2026-11-29, done: ADR 0611's checks run again on main as registered, with no amendment and no change of library or test (the corrected Hex8 set-up of ADR 0611 amendment 1 named before the run); the opt-in pre-stress of free Hex20, Hex8, Shell4 and Shell3 sectors agrees with a constrained-copy route within 1.03e-13 (limit 1e-10), the interior residual is within 1.59e-14 of the load (limit 1e-10), with stress stiffening off the opt-in changes no bit of unit_prestress, whirl frequencies or refusals on six models, baseline_hashes pass, five of five mutations caught (M9 committed as a patch)."
+}

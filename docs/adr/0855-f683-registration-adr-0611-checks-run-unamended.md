@@ -172,3 +172,73 @@ release builds of `rcfd-fem`. No question for the maintainer expected. Bytes to 
   sectors touching the axis, supported sectors with the opt-in and stress stiffening on; these went to F-686 (ADR 0633).
 - An independent reference for the whirl frequencies of the solid and shell sectors (WS compares with the copy route only).
 - ADR 0606's NC3 test, which on its own misses M9; it is recorded under M9, not edited.
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration d4e49967 (alone); the committed mutation M9, 66bdd9b2 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at 66bdd9b2:
+`cargo test -p rcfd-fem --release --test sa_free_sector_prestress_solids_shells_f683 -- --test-threads=1 --nocapture`
+(log `f683-free-sector-prestress-unamended-scratch/run1.log`): 3 passed, 0 failed, 2 ignored (ADR 0611's run-1 records,
+not run), 3.9 s. Every number below is the one that run printed; each equals ADR 0611's run 2 to the printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| FS | `<= 1e-10` each | S20 `1.03e-13`, S8 `1.40e-14`, SH4 `1.31e-15`, SH3 `2.42e-15` (copy route at nodes 4 and 67, 3 and 32, 1 and 10, 1 and 10) | yes |
+| RX | `<= 1e-10` each | S20 `1.59e-14`, S8 `3.77e-15`, SH4 `4.79e-15`, SH3 `2.52e-15` | yes |
+| RXc | `<= 1e-10` each | `3.03e-14`, `1.39e-14`, `6.21e-15`, `4.13e-15` | yes |
+| OR | `<= 1e-13` each | `r_1`, `r_2`: S20 `5.98e-18`, `1.83e-17`; S8 `1.35e-17`, `1.15e-17`; SH4 `7.73e-17`, `8.84e-17`; SH3 `4.10e-17`, `3.31e-18` | yes |
+| GN | interior; `<= 1e-12` | gauge nodes 7, 8, 1, 1, all interior; `2.22e-16`, `2.22e-16`, `0`, `0` | yes |
+| WS | `<= 1e-8`; equal | S20 `4.26e-14` (6 modes, `Omega` 1.670038e3), SH4 `0` (6 modes, `Omega` 1.617833e2); counts and directions equal | yes |
+| NC0s | refused | S20, SH4 refused `SingularStiffness` | yes |
+| DF | `false` | `false` | yes |
+| NS1 | bit-identical | bit-identical on all six models | yes |
+| NS2 | bit-identical | bit-identical on all six (6 modes each) | yes |
+| NS3 (a) | both `Ok` | the two clamped twins and the sprung S20 accepted both ways; sprung `unit_prestress` bit-identical | yes |
+| NS3 (b) | equal | refused both ways, equal | yes |
+| NS3 (c) | equal | `whirl_modes(7)` refused both ways, equal | yes |
+| NS3 (d) | refused | clamped and sprung S20 refused `"free_sector_prestress"` | yes |
+| B1 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 | pass | `sa_free_sector_prestress_f680` 5 passed, `sa_ring_whirl_beams_f679` 4 passed, `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff 5f330d8a --stat -- crates`: the patch file only (14 lines) | yes |
+
+`cargo fmt -p rcfd-fem --check` stopped with os error 206 (the command line too long on this machine); in its place
+`rustfmt --check` on all 461 `.rs` files of `crates/rcfd-fem` (batches of 40, the workspace `rustfmt.toml`) gave exit 0 and
+no output. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: clean. All 75 committed
+`crates/*/tests/*.mutation.patch` files apply to 66bdd9b2 (`git apply --check`).
+
+**Mutations** (a `git archive` copy of 66bdd9b2 each, its own target, one `Compiling rcfd-fem` per build in each log;
+`run_mutations.sh`, `mut_M*.log`, `mut_summary.log` in the scratch folder; each run once with `--no-fail-fast`):
+
+| Id | Caught by |
+| --- | --- |
+| M1 axial gauge dropped | T1: the `unwrap` at line 406 panics, `SingularStiffness { node: 45, component: 0 }` |
+| M2 tangential gauge dropped | T1: as M1 |
+| M5 a third, radial gauge | T1: FS `0.44` to `0.89`, RX `0.38` to `1.9`, WS `3.3e-2` (S20) and `6.9e-2` (SH4), on all four models |
+| M6 default `true` | T3 (DF `false` missed) and T2 (NC0s: S20, SH4 not refused) |
+| M9 branch without stress stiffening | T3, by the committed patch's own command (`--target-dir target/mutation` in its copy, exit 101) and by the whole file: NS1 on the four free models, NS3 (a) on the two clamped twins (refused `"free_sector_prestress"`) and the sprung S20. ADR 0606's `sa_free_sector_prestress_f680` still passes under M9 (5 of 5): its NC3, unedited, does not see it, as ADR 0611 recorded |
+
+**Deviations.** (1) `cargo fmt -p rcfd-fem --check` could not run (os error 206); `rustfmt --check` on the files stands in for
+it, as the lead allows. (2) `cargo test -p rcfd-cli --release --test docs_site` was run once before this addendum was
+written (2 passed) and once after it, for the record of the tree that is handed back; the run after it is the one that
+counts. No other deviation: no amendment, no limit changed, no test edited, ignored or run again.
+
+What was not run: the two ignored tests of ADR 0611's run 1 (records of a defective set-up, rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 120000
+
+**Decision by the registered rule: done.** Every row FS to B3 holds in the one registered run with no amendment of this
+registration; the defaults are bit-identical (DF, NS1 to NS3, B1 to B3); each of M1, M2, M5, M6 and M9 is caught by a test
+it had to be caught by. F-683's acceptance is met clause by clause: the opt-in pre-stress on free solid (Hex20, Hex8) and
+shell (Shell4, Shell3) sectors agrees with a constrained-copy route within `1.03e-13` (limit `1e-10`), the residual at the
+interior nodes is within `1.59e-14` of the load (limit `1e-10`), with stress stiffening off the opt-in leaves
+`unit_prestress`, the whirl frequencies and the refusals bit-identical on six models, and the defaults are bit-identical.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: what ADR 0611 lists as not covered is F-686's (ADR 0633, done).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0855, 2026-11-29, done: ADR 0611's checks run again on main as registered, with no amendment and no change of library or test (the corrected Hex8 set-up of ADR 0611 amendment 1 named before the run); the opt-in pre-stress of free Hex20, Hex8, Shell4 and Shell3 sectors agrees with a constrained-copy route within 1.03e-13 (limit 1e-10), the interior residual is within 1.59e-14 of the load (limit 1e-10), with stress stiffening off the opt-in changes no bit of unit_prestress, whirl frequencies or refusals on six models, baseline_hashes pass, five of five mutations caught (M9 committed as a patch).
