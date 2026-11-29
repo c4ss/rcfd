@@ -211,3 +211,88 @@ table.)
   pre-stress beyond the buckling load is not detected; beams and shells as the direct solve's model check has them.
 - A case-file key for the direct harmonic solve on this path (the brief: not this work's).
 - ADR 0448's ignored records in `sa_harmonic_direct.rs` (lines 297, 537, 660) are not run, as rule 2 holds them.
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration 1aa02d2f (alone); the committed mutation M2, 98fefb58 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at 98fefb58
+(log `f528-direct-harmonic-transformation-unamended-scratch/run1.log`): `sa_harmonic_direct_tp` 9 passed, 0 failed, 0
+ignored; `sa_harmonic_direct_tp_default_bits` 1 passed; `sa_harmonic_direct` 8 passed, 3 ignored (ADR 0448's records, not
+run); `sa_harmonic_direct_bm_default_bits` 1 passed. Every number below is the one that run printed; each equals ADR
+0543's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| B0 | 0 digests differ | 0 of 9 differ | yes |
+| K1a..c | `<= 1e-8` | `1.40e-13`, `3.37e-13`, `2.60e-13` | yes |
+| K1d..f | `<= 1e-8` | `1.57e-13`, `8.73e-14`, `1.45e-13` | yes |
+| K1g | `<= 1e-8` | `3.89e-13` | yes |
+| FD1 | `<= 1e-8` | `3.32e-13` | yes |
+| RS1a..c | `<= 1e-8` | `8.32e-16`, `1.10e-12`, `6.56e-15` | yes |
+| RS2a..c | `<= 1e-8` | `2.44e-14`, `1.19e-14`, `1.31e-14` (`w_1 = 1700.84` rad/s) | yes |
+| RY1a..d | `<= 1e-8` | `3.90e-12`, `9.09e-11`, `1.26e-12`, `6.38e-13` (141 modes) | yes |
+| RY2a..b | `<= 1e-8` | `4.08e-12`, `1.32e-12` | yes |
+| P1a..c | `<= 1e-8` | `8.21e-12`, `3.42e-12`, `1.62e-12` (162 modes, `w_1 = 1784.24` rad/s) | yes |
+| P2a..c | `<= 1e-8` | `5.85e-12`, `2.63e-12`, `8.91e-13` (141 modes, `w_1 = 1791.52` rad/s) | yes |
+| P3a..b | `<= 1e-8` | `1.41e-10`, `1.69e-12` | yes |
+| Z1 | `<= 1e-14` | 0 | yes |
+| T1 | 0 values differ | 0, 0, 0 (K1b, RS2b, P2b) | yes |
+| F1 | finite | finite in every row | yes |
+| RT1..RT4 | as stated | keys `base motion`, `solver`, `constraint` ("Cyclic"), `constraint` ("takes zero values only") with the stated texts | yes |
+| RT5 | refused | refused, key `prestress` (length 11, expected 25) | yes |
+| R1..R11' | as stated | every row as stated; R9' accepted and finite | yes |
+| N1a..c | `>= 1e-2` | `0.163`, `4.43e-2`, `1.59e-2` | yes |
+| N2 | `>= 1e-2` | `1.27` | yes |
+| N3 | `>= 1e-5` | `3.73e-3` | yes |
+| B1 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 | pass | `sa_harmonic_direct` 8 passed (3 ignored records), `sa_harmonic_direct_bm_default_bits` 1 passed, `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff e2b749c0 --stat -- crates`: the patch file only (21 lines) | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 94 committed `crates/*/tests/*.mutation.patch` files apply to 98fefb58 (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of 98fefb58, `mutate.py`, target `target/mutation` in the copy, one `Compiling
+rcfd-fem` per mutation in each log; `mut_M*.log` in the scratch folder; each run once with `--no-fail-fast`):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`) | As registered |
+| --- | --- | --- | --- |
+| M1 response not expanded | RS1, RY1, RY2, P2 | RS1a..c (0.54 to 0.92), RY1a..d, RY2a..b, P2a..c | yes |
+| M2 `F` at the independent unknowns | RY2 | RY2a..b (`9.88e-2`, `0.199`), alone; also by the committed patch's own command in the copy (exit 101) | yes |
+| M3 supports not added | K1, FD1, RY1, RY2, P2 | K1a..g, FD1, RY1, RY2, P2, and the control N2 (0) | yes |
+| M4 supports times the first part's coefficient | K1a..c, FD1 | K1a..c (`1.1e-2` to `2.0e-2`), FD1 | yes |
+| M5 `K_sigma` omitted, plain path | P1, P3, N1 | P1a..c, P3a..b, N1a..c (0) | yes |
+| M6 `K_sigma` sign flipped | P1, P3, P2 | P1a..c, P3a..b, P2a..c | yes |
+| M7 `beta` on `K_0` only | RY1, RY2, P3 | RY1a..d, RY2a..b, P3a..b | yes |
+| M8 dashpots dropped, transformation path | K1g | K1g (`0.157`) | yes |
+| M9 imaginary right-hand side dropped | RY1, RY2, P2 | RY1a..d, RY2a..b, P2a..c (about `0.196`) | yes |
+| M10 `K_sigma` omitted, transformation path | P2 | P2a..c | yes |
+
+RS2 caught none of them, as ADR 0543's diagnosis said it could not, and it was not named as a catcher.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: ADR 0448's three ignored records in `sa_harmonic_direct.rs` (rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 135000
+
+**Decision by the registered rule: done.** Every row B0 to B3 and every control N1 to N3 holds in the one registered run,
+with no amendment of this registration; the defaults are bit-identical (B0, R1..R11', B1 to B3); each of M1 to M10 is
+caught by a row it had to be caught by, M2 by RY2, which this time was registered before the run. F-528's acceptance is
+met clause by clause: the bar on a tip spring equals the 1-D chain within `3.89e-13` (limit `1e-8`), the models with a
+rigid set equal the merged ones within `1.10e-12` (limit `1e-8`), the pre-stressed undamped direct solve equals F-399 with
+all modes within `8.21e-12` (limit `1e-8`), and the defaults are bit-identical.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: base motion on the transformation path is F-619's (ADR 0565), and a case-file key for
+this path is not this work's (the brief).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0874, 2026-11-29, done: ADR 0543's checks run again on main as registered, with RY2 registered from the start, no amendment and no change of library or test; the bar on a tip spring equals the 1-D chain within 3.89e-13 (limit 1e-8), the split models with a rigid set equal the merged ones within 1.10e-12, the pre-stressed undamped direct solve equals F-399 with all modes within 8.21e-12 (5.85e-12 with rigid set and spring), the load on a dependent node (RY2) within 4.08e-12, the defaults bit-identical (B0 9 digests, baseline_hashes pass), ten of ten mutations caught (M2 by RY2, committed as a patch).
