@@ -258,3 +258,76 @@ si_solid_case_dynamic_default_bits -- --nocapture`, log `base_d1.log`; it failed
 constants it then held). Its fifteen rows of digests (FNV-1a 64 of the report without `outputs`, of the `.vtu` and of the
 `.csv`) are now the constants of that file; the nine of `tests/solid_cases/` equal those of ADR 0863 amendment 1. D1 on
 the branch compares with these, equal.
+
+## Addendum 1: results (2026-11-29)
+
+The registered run was made once, at 29e73d26 (`cargo test -p rcfd-api --release --test si_solid_case_dynamic --test
+si_solid_case_dynamic_default_bits -- --nocapture --test-threads=1`, log `run1.log` in the scratch folder): 10 tests, all
+passed. No amendment after a run.
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| B1 | k = 0, 2, 3: eigenvalues, values, cos and sin parts of every mode 0 (bit-identical) | 1e-12 | yes |
+| B2 | mode load and tip force: load, omegas, `re`, `im` 0 (bit-identical) | 1e-12 | yes |
+| B3 | time step, energies, `q`, `p` of all 3143 steps, last `u` and `v` 0 (bit-identical) | 1e-12 | yes |
+| B4 | skew roller, spring bar, rigid end, incompatible cantilever: displacement 0 (bit-identical) | 1e-12 | yes |
+| C1 | 4.402e-4 (+) | 0.02 | yes |
+| H1 | 0 | 1e-8 | yes |
+| H2 | 5.77e-15 rad | 1e-6 | yes |
+| H3 | s = 0.5: 1.247e-5; s = 1.5: 9.154e-4 | 0.005 | yes |
+| T1 | Omega 0.2: 6.7e-16; 0.1: 2.9e-15 | 1e-9 | yes |
+| T2 | 1.58e-14; 1.62e-14 | 1e-10 | yes |
+| T3 | 2.570e-3; 6.639e-4 | 0.05 | yes |
+| T4 | 1.997246 | >= 1.9 | yes |
+| S1 | 7.20e-16 | 1e-10 | yes |
+| K1 | 1.48e-14 | 1e-10 | yes |
+| R1 | `harmonic.frequency` line 30, `mesh_map.angel` line 10, `supports.end.stifness` line 24, `unknown setting` | as stated | yes |
+| R2 | `cyclic` at the line of `[cyclic_modal]`; `loads` at the line of `[harmonic]`; `cyclic` at `[cyclic]` without `[cyclic_modal]` | as stated | yes |
+| R3 | `cyclic_modal.harmonics` line 25, `harmonic index 7 is above N/2 = 6 for N = 12 sectors`; `[6]` accepted | as stated | yes |
+| R4 | `properties.all.element_set` line 13 naming `blade`; `linear_constraints.a_xmin.set` line 21 naming `nowhere` | as stated | yes |
+| R5 | all eleven refusals with their path and line | as stated | yes |
+| D1 | the fifteen files: report, `.vtu` and CSV digests equal to amendment 1's | equal | yes |
+| D2 | `rcfd-api` `si_solid_case`, `si_solid_case_default_bits`, `sb_solid_case`, `sb_solid_case_iterative`, `sb_solid_case_tet10_floor_adr0849` (added, as in ADR 0863), `f616_superelement_case`, `f616_superelement_case_default_bits`, `solid_case_fan_blade_f593`, `solid_case_reduction_keys_f889`, `physics_schema`, `case_hashes_w48u`, `w48v_case_hashes`, `rules_w19c`, `baseline_hashes` in one run, exit 0; `rcfd-cli` `cli` 8 passed; `rcfd-mcp` `tool_list_f275` 8 passed; `rcfd-runner` `r1_f990` 1 passed; none edited | all pass | yes |
+| D3 | `git diff 15c8e938 --stat`: `solid_case.rs`, `docs/solid-case-file.md`, the two new tests, the nine new case files, the patch, this ADR (and, after this addendum, the proposal file) | as stated | yes |
+
+Negative controls: N1 2.04e-2 (above 1e-6); N2 1.509e-2 (above 0.01); N3 1.537 (above 0.02); each as expected.
+
+Mutations, each run once on a `git archive` copy of 29e73d26 (logs `MU1.log` to `MU9.log`), all caught:
+
+| Id | Caught by |
+| --- | --- |
+| MU1 bound `k > N` | R3 |
+| MU2 direction `(n_y, n_x, n_z)` | B4, S1 |
+| MU3 `beta` and `gamma` exchanged | B3, T1 to T3 |
+| MU4 `relative_to_mode` ignored | B2, H1 (registered also H3: it reads the run's own omegas, so it does not see this mutation; a deviation of the expectation, not of a limit) |
+| MU5 static correction off | B2, H3 |
+| MU6 `incompatible` read as `full` | B4 |
+| MU7 missing property set skipped | R4 |
+| MU8 `hex20` ignored | B1, C1 |
+| MU9 spring stiffness doubled | B4, K1 |
+
+The first mutation script stopped at MU7 on an anchor that occurs twice in the file (the scratch script, not a check);
+MU7 to MU9 were run by a corrected script with a unique anchor, each once. MU1 is committed as
+`crates/rcfd-api/tests/si_solid_case_dynamic.mutation.patch`; all 118 mutation patches apply (`git apply --check`).
+
+Also run: `cargo test -p rcfd-api --release --lib` 160 passed, 4 ignored; `cargo clippy -p rcfd-api --all-targets -- -D
+warnings` clean; `cargo fmt -p rcfd-api --check` stops on os error 206, so `rustfmt --edition 2021 --check` was run on
+the three changed Rust files: clean; `cargo test -p rcfd-cli --release --test docs_site` 2 passed. Not run: the whole
+workspace and the whole crates' integration suites (rule 7); nothing heavy.
+
+Deviations: D2 has one more test than registered (`sb_solid_case_tet10_floor_adr0849`); MU4's catcher as above;
+`si_solid_case_dynamic_default_bits.rs` was reformatted by rustfmt after amendment 1 (line width only, constants
+unchanged).
+
+Size (agent): done; 0; 0; 1; about 190000
+
+Decision by the registered rule: **done for F-403** (with ADR 0863's part: every check met on the single run, every
+control as expected, every mutation caught, the one amendment before the code).
+
+## For the lead: roadmap entries
+
+> F-403 status done.
+
+> ADR 0866, 2026-11-29, done: the solid case file gains [cyclic_modal], [harmonic] and [transient] with the model data [mesh_map], [linear_constraints], [rigid_sets], [supports], [cyclic] and [properties] (in intermediate_schema(); schema() and its digests unchanged), each bit-identical to the library run; from files the ring at index 2 is 4.4e-4 from the thin-ring formula (0.02), the resonance peak 0 (1e-8), the bar tip 9.2e-4 (0.005), the free bar 2.9e-15 in amplitude (1e-9), the skew roller 7.2e-16 (1e-10); 9 of 9 mutations caught.
+
+The same entries, with a longer note, are in `docs/roadmap/proposals/0866-F-403.json`.
