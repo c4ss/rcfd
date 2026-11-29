@@ -300,3 +300,19 @@ against the zero constants it then held. Its two rows, `ortho_off_axis_30.toml` 
 file; D1 on the branch compares with these. The test file and the five case files of the checks were drafted in the working
 tree while `docs_site` checked this ADR's links, before the registration was committed; nothing of `solid_case.rs` was
 written before that commit.
+
+## Amendment 2 (2026-11-29): a defective set-up of R1, after the registered run
+
+Written after the registered run (at fc71f9c6, log `run1.log` in the scratch folder), in which every check was met except
+one row of R1: the text for `[random_vibration] spectrum` was made by replacing the first line of
+`random_bar_force.toml` that starts with `components`, which is the line of `[constraints.a_lateral_y]`, not that of
+`[random_vibration]`. The reader refused the key where it was written (`constraints.a_lateral_y.spectrum`, line 16,
+`unknown setting 'spectrum'`), and R1 expected `random_vibration.spectrum`. **Diagnosis: the set-up, not the code.** The
+reader did what it should; the other five R1 rows, and R2 to R6, were met.
+
+Correction, by rule 2: the test of the run is kept, unchanged in its checks, as the ignored record
+`r1_to_r6_refusals_known_miss`; a new test `r1_to_r6_refusals_after_amendment_2` holds every row of it unchanged except
+this one, whose key is written into `[random_vibration]` after its `excitation` line. Expected: a diagnostic at
+`random_vibration.spectrum`, the line of that key, `unknown setting`. It runs once, after this amendment is committed; it
+is also the active test the mutations of this registration run against (MU4 and MU6 need R3 and R4 in an active test).
+By the decision rule, a check met only after an amendment made after its run makes F-435 **partial**.

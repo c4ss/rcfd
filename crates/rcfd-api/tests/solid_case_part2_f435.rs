@@ -782,7 +782,8 @@ fn creep_m() -> String {
 const TIME_TABLE: &str = "\n[time_stepping]\ntime_step = 0.1\nsteps = 1\n";
 
 #[test]
-fn r1_to_r6_refusals() {
+#[ignore = "record of the registered run of ADR 0872 (fc71f9c6): every row met except R1 random_vibration.spectrum, a defective set-up (the key was written into [constraints.a_lateral_y], the first components line); corrected by amendment 2 as r1_to_r6_refusals_after_amendment_2"]
+fn r1_to_r6_refusals_known_miss() {
     let mut c = Checks::new();
     let unknown = "unknown setting";
     // R1: unknown keys.
@@ -814,6 +815,270 @@ fn r1_to_r6_refusals() {
         (
             "R1 random_vibration.spectrum",
             replace_line(&text_of("random_bar_force.toml"), "components", "spectrum = 1.0"),
+            "spectrum =",
+            "random_vibration.spectrum",
+        ),
+        (
+            "R1 rotating.corriolis",
+            replace_line(&text_of("coriolis_block.toml"), "modes", "corriolis = true"),
+            "corriolis",
+            "rotating.corriolis",
+        ),
+    ] {
+        let d = diagnostics(&text);
+        refused(&mut c, name, &d, path, line_with(&text, start), &[unknown]);
+    }
+    // R2: a material that lacks a required constant.
+    let t = replace_line(&visco_m(), "relaxation_times", "");
+    refused(
+        &mut c,
+        "R2 viscoelastic without relaxation_times",
+        &diagnostics(&t),
+        "viscoelastic_materials.m.relaxation_times",
+        line_with(&t, "[viscoelastic_materials.m]"),
+        &["required"],
+    );
+    for key in ["coefficient", "youngs_modulus"] {
+        let t = replace_line(&creep_m(), key, "");
+        refused(
+            &mut c,
+            &format!("R2 creep without {key}"),
+            &diagnostics(&t),
+            &format!("creep_materials.m.{key}"),
+            line_with(&t, "[creep_materials.m]"),
+            &["required"],
+        );
+    }
+    // R3: a fatigue request without a mean or an alternating case.
+    let fat = text_of("fatigue_cantilever.toml");
+    for key in ["mean_loads", "alternating_loads"] {
+        let t = replace_line(&fat, key, "");
+        refused(
+            &mut c,
+            &format!("R3 fatigue without {key}"),
+            &diagnostics(&t),
+            &format!("fatigue.{key}"),
+            line_with(&t, "[fatigue]"),
+            &["required"],
+        );
+    }
+    let t = replace_line(&fat, "mean_loads", "mean_loads = []");
+    refused(
+        &mut c,
+        "R3 fatigue with mean_loads = []",
+        &diagnostics(&t),
+        "fatigue.mean_loads",
+        line_with(&t, "mean_loads"),
+        &["at least one load"],
+    );
+    // R4: a table that is not increasing.
+    let rnd = text_of("random_bar_force.toml");
+    let t = replace_line(
+        &replace_line(
+            &rnd,
+            "spectrum_frequencies",
+            "spectrum_frequencies = [0.0, 100.0, 50.0]",
+        ),
+        "spectrum_values",
+        "spectrum_values = [1.0, 1.0, 1.0]",
+    );
+    refused(
+        &mut c,
+        "R4 spectrum_frequencies not increasing",
+        &diagnostics(&t),
+        "random_vibration.spectrum_frequencies",
+        line_with(&t, "spectrum_frequencies"),
+        &["not increasing", "index 2"],
+    );
+    // R5: an analysis that names a missing set.
+    let at = rnd.find("[random_vibration]").unwrap();
+    let (head, tail) = rnd.split_at(at);
+    let tail = tail.replace("set = \"xmax\"", "set = \"nowhere\"");
+    let t = format!("{head}{tail}");
+    refused(
+        &mut c,
+        "R5 random_vibration.set nowhere",
+        &diagnostics(&t),
+        "random_vibration.set",
+        line_with(&tail, "set =").map(|l| l + head.lines().count()),
+        &["nowhere"],
+    );
+    let t = replace_line(&visco_m(), "density", "density = 1200.0\nelement_set = \"blade\"");
+    refused(
+        &mut c,
+        "R5 viscoelastic_materials.m.element_set blade",
+        &diagnostics(&t),
+        "viscoelastic_materials.m.element_set",
+        line_with(&t, "element_set"),
+        &["blade"],
+    );
+    let t = replace_line(&fat, "mean_loads", "mean_loads = [\"nothing\"]");
+    refused(
+        &mut c,
+        "R5 fatigue.mean_loads nothing",
+        &diagnostics(&t),
+        "fatigue.mean_loads",
+        line_with(&t, "mean_loads"),
+        &["nothing"],
+    );
+    // R6: the other refusals of D1 to D6.
+    let one = "one analysis per case";
+    let any = |c: &mut Checks, name: &str, text: &str, words: &[&str]| {
+        let d = diagnostics(text);
+        let ok = d.iter().any(|x| words.iter().all(|w| x.message.contains(w)));
+        c.holds(name, ok, &format!("expected {words:?}; got {d:?}"));
+    };
+    any(
+        &mut c,
+        "R6 [time_stepping] with [fatigue]",
+        &format!("{fat}{TIME_TABLE}"),
+        &[one],
+    );
+    any(
+        &mut c,
+        "R6 [random_vibration] with [direct_harmonic]",
+        &format!("{rnd}\n[direct_harmonic]\nfrequencies = [100.0]\n"),
+        &[one],
+    );
+    any(
+        &mut c,
+        "R6 [fatigue] with [harmonic]",
+        &format!("{fat}\n[harmonic]\nfrequencies = [10.0]\n"),
+        &[one],
+    );
+    any(
+        &mut c,
+        "R6 [rotating] coriolis with [time_stepping]",
+        &format!("{}{TIME_TABLE}", text_of("coriolis_block.toml")),
+        &[one],
+    );
+    let t = format!(
+        "{}\n[analysis]\ntype = \"static\"\n",
+        text_of("visco_relaxation_cube.toml")
+    );
+    refused(
+        &mut c,
+        "R6 [analysis] with [time_stepping]",
+        &diagnostics(&t),
+        "analysis",
+        None,
+        &["does not apply"],
+    );
+    let t = remove_table(&text_of("visco_relaxation_cube.toml"), "[time_stepping]");
+    refused(
+        &mut c,
+        "R6 viscoelastic material without [time_stepping]",
+        &diagnostics(&t),
+        "viscoelastic_materials.polymer",
+        None,
+        &["runs only on [time_stepping]"],
+    );
+    let t = replace_line(&rnd, "spectrum_values", "spectrum_values = [1.0]");
+    refused(
+        &mut c,
+        "R6 spectrum_values of another length",
+        &diagnostics(&t),
+        "random_vibration.spectrum_values",
+        line_with(&t, "spectrum_values"),
+        &["one per frequency"],
+    );
+    let t = replace_line(&rnd, "spectrum_values", "spectrum_values = [1.0, -1.0]");
+    refused(
+        &mut c,
+        "R6 a negative spectrum value",
+        &diagnostics(&t),
+        "random_vibration.spectrum_values",
+        line_with(&t, "spectrum_values"),
+        &["index 1"],
+    );
+    let t = replace_line(&base_text(), "direction", "");
+    refused(
+        &mut c,
+        "R6 excitation = base without direction",
+        &diagnostics(&t),
+        "random_vibration.direction",
+        None,
+        &["required"],
+    );
+    let t = remove_table(&rnd, "[loads.tip]");
+    refused(
+        &mut c,
+        "R6 [random_vibration] force without a load",
+        &diagnostics(&t),
+        "loads",
+        line_with(&t, "[random_vibration]"),
+        &["at least one [loads.<name>]"],
+    );
+    let t = replace_line(&fat, "alternating_loads", "alternating_loads = [\"mean\"]");
+    refused(
+        &mut c,
+        "R6 a load in both fatigue cases",
+        &diagnostics(&t),
+        "fatigue.alternating_loads",
+        None,
+        &["in both cases"],
+    );
+    for name in [
+        "visco_relaxation_cube.toml",
+        "creep_rotating_bar.toml",
+        "fatigue_cantilever.toml",
+        "coriolis_block.toml",
+        "random_bar_force.toml",
+    ] {
+        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f435_part2_refusal");
+        std::fs::create_dir_all(&out).unwrap();
+        let d = run_solid_case_file(case_dir().join(name), Some(&out))
+            .err()
+            .unwrap_or_default();
+        c.holds(
+            &format!("R6 run_solid_case_file of {name} names run_solid_case_any"),
+            d.iter().any(|x| x.message.contains("run_solid_case_any")),
+            &format!("{d:?}"),
+        );
+    }
+    c.finish();
+}
+
+/// ADR 0872 amendment 2: every row of the registered refusal test, with the row R1 `random_vibration.spectrum` written into
+/// `[random_vibration]` (after its `excitation` line).
+#[test]
+fn r1_to_r6_refusals_after_amendment_2() {
+    let mut c = Checks::new();
+    let unknown = "unknown setting";
+    // R1: unknown keys.
+    for (name, text, start, path) in [
+        (
+            "R1 time_stepping.time_stp",
+            replace_line(&visco_m(), "steps", "time_stp = 3"),
+            "time_stp",
+            "time_stepping.time_stp",
+        ),
+        (
+            "R1 viscoelastic_materials.m.relaxation_time",
+            replace_line(&visco_m(), "density", "relaxation_time = 1.0"),
+            "relaxation_time =",
+            "viscoelastic_materials.m.relaxation_time",
+        ),
+        (
+            "R1 creep_materials.m.exponent",
+            replace_line(&creep_m(), "density", "exponent = 3.0"),
+            "exponent =",
+            "creep_materials.m.exponent",
+        ),
+        (
+            "R1 fatigue.mean_load",
+            replace_line(&text_of("fatigue_cantilever.toml"), "equivalent", "mean_load = 1.0"),
+            "mean_load =",
+            "fatigue.mean_load",
+        ),
+        (
+            "R1 random_vibration.spectrum",
+            replace_line(
+                &text_of("random_bar_force.toml"),
+                "excitation",
+                "excitation = \"force\"
+spectrum = 1.0",
+            ),
             "spectrum =",
             "random_vibration.spectrum",
         ),
