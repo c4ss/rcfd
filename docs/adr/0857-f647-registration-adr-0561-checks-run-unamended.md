@@ -218,3 +218,99 @@ builds of `rcfd-fem`. No question for the maintainer expected. Bytes to read: th
 ## Open questions for the maintainer
 
 None at registration.
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration bde562ea (alone); the committed mutation MU1, f898e1b1 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. Every run below was made once, at f898e1b1,
+with logs in the scratch folder (`run1.log`, `run2.log`, `run3.log`, `run3lib.log`, `run4bh.log`, `clippy.log`):
+
+- R1: 7 passed, 0 failed, 2 ignored (the run-1 record and ADR 0799's retired record, not run), 25.8 s and 3.8 s.
+- R2: 1 passed (6 filtered out), 0.2 s; ADR 0799's A-T3 rows in the same test were met (recorded, not checks here).
+- R3: 23 files, every one `ok`, 0 failed; `--lib` 17 passed, 1 ignored (its own).
+- R4: `baseline_hashes` 3 passed, 1 ignored (its own).
+
+Every number below is the one the run printed; each is within the printed digits of ADR 0561's run 2 or below it.
+`omega_1` = 2935.208 rad/s (Shell4) and 2950.535 rad/s (Shell3); no loss of stiffness at any speed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| F1 Shell4, Shell3 | counts, property, `1e-12` | 48 nodes, 36 / 72 elements, one block, the shell property with thickness 0.05 copied, clamp 12, 36 of 36 and 72 of 72 matched; positions `7.36e-16` | yes |
+| CO1a Shell4 | `1e-13` | translations `3.33e-16`, rotations `2.22e-16`, mixed `1.04e-16` | yes |
+| CO1b Shell3 | `1e-13` | `5.55e-16`, `2.22e-16`, `0` | yes |
+| CO1c layup | `1e-13` | `5.55e-16`, `8.88e-16`, mixed `2.22e-16` (`m0, m1, m2` = 217, -1.755, 0.0510583) | yes |
+| CO1d | exact | skew bit for bit: the three CO1 matrices and both sectors | yes |
+| MA4 / MA3 | complete; equal; `1e-8` | counts 9, 11, 12 / 11, 11, 12; worst per harmonic `1.78e-15` / `2.33e-15` | yes |
+| MB4 / MB3 | as MA | 9, 11, 12 / 11, 11, 12; `1.78e-15` / `2.67e-15` | yes |
+| MC4 / MC3 | as MA | 9, 9, 9 / 11, 11, 11; `1.33e-15` / `2.00e-15` | yes |
+| W4 / W3 | as MA | 9, 12, 16 / 11, 13, 14; `1.85e-14` / `1.31e-14` | yes |
+| W0 Shell4 / Shell3 | `>= 1e-4` | `0.246` / `0.251` | yes |
+| CA4 / CA3 | equal bits | equal | yes |
+| OR4 / OR3 | `1e-8` | `1.33e-15` / `1.11e-15` (24 modes per speed) | yes |
+| X24 / X23 | `1e-8` | `2.07e-10` / `3.77e-10` | yes |
+| SM4 / SM3 | `Ok`, finite | `Ok` | yes |
+| XF4 / XF3 | `1e-10` | `1.07e-14` / `6.29e-15` | yes |
+| XL4 / XL3 | `1e-14` | `1.59e-16` / `1.59e-16` | yes |
+| B3 | equal bits | equal, 1266 values | yes |
+| B4 | `0x8963b28998b2cdc6` | `0x8963b28998b2cdc6` over 1266 values | yes |
+| NC2 | refused `Shell4` | `UnsupportedKind { block: 1, kind: "Shell4", operation: "full_rotor" }` | yes |
+| NC3 | refused `Shell4` | `Element { NotYetSupported { variant: "Shell4", .. } }` | yes |
+| NC4 | refused `Shell4` | as NC3 | yes |
+| B1 | pass | the 23 named files and `--lib` pass | yes |
+| B2 | pass | `baseline_hashes` pass; `docs_site` 2 passed (run once on this text before its commit) | yes |
+| B5 | the patch file only | `git diff 5bc1acaa --stat -- crates`: the patch file, 14 lines | yes |
+
+`cargo fmt -p rcfd-fem --check` stopped with os error 206 (the command line too long on this machine); in its place
+`rustfmt --check` on all 461 `.rs` files of `crates/rcfd-fem` (batches of 40, the workspace `rustfmt.toml`) gave exit 0
+and no output. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: clean. All 76 committed
+`crates/*/tests/*.mutation.patch` files (the new one included) apply to f898e1b1 (`git apply --check`).
+
+**Mutations** (one `git archive` copy of f898e1b1, `mut`, its own target, `mutate.py` and `run_mutations.sh`, one
+`Compiling rcfd-fem` per build in each `mut_MU*.log`, `mut_summary.log`):
+
+| Id | Caught by |
+| --- | --- |
+| MU1 rotation block zero | CO1a, CO1b, CO1c rotations (`1.0`); by the committed patch's own command too (copy `mutpatch`, `target/mutation`, exit 101) |
+| MU2 rotation block negated | CO1a, CO1b, CO1c rotations (`2.0`) |
+| MU3 `P` for `[a x]` on the translations | CO1a, CO1b, CO1c translations (`1.0`) |
+| MU4 layup `m1` negated | CO1c mixed (`2.0`) |
+| MU5 `expand` without rotations | OR4, OR3 (up to `4.08e-2`), X24, X23 (up to `0.91`) |
+| MU6 `expand` rotations by `R^{-j}` | X24, X23 (up to `0.86`), and OR (up to `3.5e-3`) |
+| MU7 `expand_field` without rotations | XF4, XF3 (`1.0`) |
+| MU8 `expand_load` without rotations | XF4, XF3 (`14.4`, `38.6`), XL4, XL3 (`9.08e-2`) |
+| MU9 `full_rotor` takes shells without the option | NC2 (`Ok`); R1 passes under it, as expected |
+| MU10 shell block property dropped | F1 (property `None`), and the ring checks (the ring is refused: MA to W, XF, XL panic) |
+| MU11 inverted guard of `RotatingPart::coriolis` | W4, W3 (the sector's `whirl_modes` refused, line 644; SM not reached), CO1d on the sectors (refused, line 453), NC3 (`Ok`) |
+
+Eleven of eleven caught.
+
+**Deviations.** (1) The first start of the mutation script was a harness failure: `mutate.py` called
+`Path.write_text` with a `newline` argument, which this Python does not take, so every mutation stopped before any file
+was changed and no mutated build or test ran (logs kept in `harness_fail/`). The script was corrected to write through
+`open` and the eleven were run once. The committed patch's command, started in the same script on its own copy, ran then
+(that run is the one counted for it). (2) `cargo fmt -p rcfd-fem --check` could not run (os error 206); `rustfmt --check`
+on the files stands in for it, as the lead allows. No other deviation: no amendment, no limit changed, no test edited,
+ignored or run again.
+
+What was not run: the two ignored tests of `sa_rotating_cyclic_shells.rs` (records, rule 2), NC1 of ADR 0561 (as
+registered), every other rcfd-fem integration test (the lead's full run).
+
+Size (actual): done; 0; 0; 0; 200000
+
+**Decision by the registered rule: done.** Every row F1 to B5 and NC2 to NC4 holds in its one registered run with no
+amendment of this registration; the defaults are bit-identical (B1 to B5); each of MU1 to MU11 is caught by a check it had
+to be caught by. F-647's acceptance is met clause by clause: with `CyclicOptions::shells` the rotating sector's modes (both
+effects, pre-stressed, spin-softened), Campbell table and whirl paths take Shell4 and Shell3, `full_rotor` copies shell
+blocks and the three expansions turn six components; the spinning Shell4 ring and its Shell3 cut agree with one sector
+within `2.67e-15` (modes) and `1.85e-14` (whirl) per harmonic at each speed (limit `1e-8`), the Coriolis term is felt (W0
+`0.246`), the expanded modes are M-orthonormal within `1.33e-15` (limit `1e-8`), and models without shells keep their bits.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: Beam2 (ADR 0799) and the independent whirl reference (F-654) are not this work's.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0857, 2026-11-29, done: ADR 0561's checks run again on main as registered, with no amendment and no change of library or test (the corrected shell Coriolis library of ADR 0561 amendment 2 and its W0 check named before the run; NC1 left to ADR 0799, NC2 to NC4 as restated there); the Shell4 and Shell3 frustum sectors against their full rings at 0, 0.2 and 0.4 omega_1 agree within 2.67e-15 (modes with both effects, pre-stressed, spin-softened) and 1.85e-14 (whirl, Coriolis split 0.246) per harmonic (limit 1e-8), expanded modes M-orthonormal within 1.33e-15 (limit 1e-8), the uniform-field Coriolis forms within 8.9e-16 (limit 1e-13), default bits unchanged (B3, B4 hash, baseline_hashes), eleven of eleven mutations caught (MU1 committed as a patch).
