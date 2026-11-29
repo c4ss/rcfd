@@ -326,3 +326,147 @@ once, with the registered command restricted to it.
 A slip of the registration is also recorded here. It has no effect on any check: RF 21 is described as "`c10 + c01 < 0`",
 but with `c10 = 3.0e5` and `c01 = -3.0e5` the sum is 0. The library refuses `c10 + c01 <= 0`, and the run refused it at the
 registered key and line.
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration f55d2210; the record B0 390d6686, whose constants come from the record run R0 on the unchanged
+library (log `r0.log`); the code, the tests and the page b69d5f94; amendment 1 debe6030 and its test change a587d590; the
+committed mutation patch 76149cb3; this addendum and the proposal after them. Registered run: the four tests once, at
+b69d5f94 (`run.log`). FB3 was corrected by amendment 1 and its test run once (`run-corrected.log`). B1 and B0: `b1.log`,
+`b1-workspace.log`. Logs in the scratch folder. Run in release, Claude Opus 5.5.
+
+### Measured
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| FB1 | `<= 1e-12`; bits recorded | 0; 0 of 567 components differ | met |
+| FB2 | `<= 1e-12`; bits recorded | 0; 0 of 1575 differ | met |
+| FB3 (registered run) | `<= 1e-12` | not measured: the file run returned the eigensolver's error (residuals 4.3e-8 to 1.7e-9 against 1e-10), a defect of the set-up (amendment 1) | missed (not measured) |
+| FB3 (corrected, amendment 1) | `<= 1e-12`; bits recorded | eigenvalues 0, modes 0; 0 of 4 and 0 of 2268 differ; 0.22818, 0.22818, 1.41988, 1.41988 Hz | met |
+| C1 | `<= 1e-10` | 4.918e-15 | met |
+| C2 | `<= 1e-10` | 2.986e-15 | met |
+| C3 | `<= 1e-10` | 2.229e-14 | met |
+| RF | 26 of 26 | 26 of 26 | met |
+| NC1 | 6 of 6 | 6 of 6 | met |
+| NC2 | `> 1e-6` | 0.4681 (555 of 567 components differ) | met |
+| NC3 | `> 1e-2` | 0.1111 | met |
+| G1 | all four equal | `0x15aa3ec002d766ce`, `0x6bf0beceaa9e45f6`; less F-593's additions `0xc611735ab88857f7`, `0x36594e64f4f9fb2d` | met |
+| B0 | 27 of 27 | 27 of 27 | met |
+| DOC1 | all named; docs_site passes | none missing; docs_site passed (2 tests) | met |
+| B1 | pass except the three digests | rcfd-api `--lib` 160 passed, 4 ignored; baseline_hashes 3 passed, 1 ignored; sb_solid_case 8 passed, 4 ignored; sb_solid_case_iterative 3 passed, 1 ignored; f616_superelement_case 6 passed; f616_superelement_case_default_bits 1 passed, `s1_schema_without_the_keys` failed (new digest `0x59a159cc8e64601f`, 14723 bytes); solid_case_reduction_keys_f889 11 passed, `s1_schema_without_the_new_keys` failed (new digest `0x827229243bf4e705`, 16032 bytes); sb_solid_case_tet10_floor_adr0849 2 passed; solid_case_fan_blade_f593 3 passed, 1 ignored, `g_schema_and_page` failed on its G1 row (F-616 procedure `0x5cf897b9378cb73e`, F-889 procedure `0x3438264b24364046`; its DOC1 row met); rcfd-workspace solid_run_f990 2 passed | met (as registered) |
+| FM1 | clean | `cargo fmt -p rcfd-api --check` cannot start (os error 206); `rustfmt --check` of the three Rust files touched: clean; `cargo clippy -p rcfd-api --all-targets -- -D warnings`: clean | met |
+
+Each refusal's message is printed in `run.log` with its key and its line. Examples: `materials.rubber.mu` at line 8,
+"material key 'mu' = 0: must be positive and finite"; `materials.rubber.c10` at line 9, "c10 + c01 must be positive";
+`materials.rubber.mu` at line 8, "dimension mismatch: expected m^-1 kg s^-2, found m" for `"1 m"`;
+`materials.rubber.formulation` at line 11, "bbar is a Hex8 formulation: element set 'all' holds Tet10 elements (block 0)".
+
+### Mutations (scratch copy `tree`, `git archive` of a587d590, target `mut-target`, script `mutate.py`, logs `MU1.log` to `MU8.log`)
+
+Each run included the ignored record `fb_file_against_library`, so that FB1 and FB2 were also measured. Under every mutation
+that record still fails at its FB3 set-up, so a mutation counts as caught only through the rows it made miss.
+
+| Id | Caught by |
+|---|---|
+| MU1 mu and kappa swapped (committed) | C1, C2 (0.400 each), FB1 (0.997), FB3 corrected (1.08), RF 18 to 20 |
+| MU2 no block property for bbar | FB1 (0.319), FB3 corrected (0.114), NC2 (0, no difference left) |
+| MU3 energy ignored | C3 (0.600), FB2 (0.600), RF 21 |
+| MU4 c01 read as 0 | C3 (0.600), FB2 (0.600), RF 21 |
+| MU5 youngs_modulus allowed with the hyperelastic kind | RF 12 |
+| MU6 library refusal at `materials.<name>` | RF 18 to 21 |
+| MU7 formulation allowed with the elastic kind | RF 17 |
+| MU8 formulation bbar by default | B0 (2 of 27 equal: the two zero entries of the refused file) |
+
+Eight of eight caught. The committed patch `crates/rcfd-api/tests/solid_case_hyperelastic_f621.mutation.patch` applies
+(`git apply --check`), and so do all 84 committed `*.mutation.patch` files of the repository.
+
+### The schema diff (additive golden edit)
+
+No golden file holds the solid schema (finding 1). `schema-main.json` is the pretty JSON of `schema().to_json_schema()` on
+the unchanged library (R0, through F-616's `F616_SCHEMA_OUT`). `schema-branch.json` is the same on the branch (through
+`F621_SCHEMA_OUT` of the new test). Their diff `schema.diff` (scratch folder) has 95 added lines and 1 removed. The removed
+line is `"expansion"`, the last entry of the material table's `required`, which comes back with a trailing comma. Added: the
+properties `c01`, `c10`, `energy`, `formulation`, `kappa`, `kind` and `mu` of `[materials.<name>]` (pressures with their
+dimension, enumerations with their defaults `neo_hookean`, `full`, `elastic`), and the same seven names at the end of its
+`required`. Nothing is removed or changed: G1 shows that removing exactly these gives main's schema under all three existing
+procedures. The diff, with the added objects condensed (`schema.diff` has them one key per line, as the pretty JSON writes
+them):
+
+```text
+@@ -244,6 +244,36 @@  (in materials > additionalProperties > properties, before "density")
++          "c01": { "default": 0.0, "description": "energy = mooney_rivlin: the constant c01 (required)",
++                   "type": "number", "x-rcfd-dimension-exponents": [-1, 1, -2, 0, 0, 0, 0],
++                   "x-rcfd-si-dimension": "m^-1 kg s^-2" },
++          "c10": { as c01, "description": "energy = mooney_rivlin: the constant c10 (required)" },
+@@ -264,12 +294,69 @@  (before "expansion" and after it)
++          "energy": { "default": "neo_hookean", "description": "kind = hyperelastic: the strain energy",
++                      "enum": ["neo_hookean", "mooney_rivlin"], "type": "string" },
++          "formulation": { "default": "full", "description": "kind = hyperelastic: the formulation of the Hex8 blocks
++                           of the element set (bbar: mean dilatation)", "enum": ["full", "bbar"], "type": "string" },
++          "kappa": { as c01, "description": "kind = hyperelastic: the bulk modulus (required)" },
++          "kind": { "default": "elastic", "description": "The material: elastic (isotropic linear elastic) or
++                    hyperelastic (ADR 0864)", "enum": ["elastic", "hyperelastic"], "type": "string" },
++          "mu": { as c01, "description": "energy = neo_hookean: the shear modulus (required)" },
+@@ -296,7 +383,14 @@  (the material table's required)
+-          "expansion"
++          "expansion",
++          "kind",
++          "energy",
++          "mu",
++          "kappa",
++          "c10",
++          "c01",
++          "formulation"
+```
+
+For the lead to re-record: `S1` of `crates/rcfd-api/tests/f616_superelement_case_default_bits.rs` becomes
+`0x59a159cc8e64601f`, `S1` of `crates/rcfd-api/tests/solid_case_reduction_keys_f889.rs` becomes `0x827229243bf4e705`, and in
+`crates/rcfd-api/tests/solid_case_fan_blade_f593.rs` the constants `S1_F616` and `S1_F889` (which its G1 compares after
+removing F-593's additions) become `0x5cf897b9378cb73e` and `0x3438264b24364046`. Each is the value its test printed on
+this branch.
+
+### Deviations
+
+- FB3's set-up was defective: a relative residual floor above the default tolerance on a model with kappa/mu = 1e3. It was
+  corrected by amendment 1 before the corrected run, and the registered test stays as the ignored record
+  `fb_file_against_library`.
+- RF 21's note in the registration ("`c10 + c01 < 0`") was a slip for `= 0` (amendment 1); the row's key and line are as
+  registered.
+- `cargo fmt -p rcfd-api --check` cannot start on this machine (os error 206); `rustfmt --check` was run on the files touched.
+
+### Not run, not done
+
+The whole workspace suite and whole-crate integration runs (rule 7: the lead's). The four digest constants are not
+re-recorded (open question 1). The partial-block refusal of `formulation`, the reduction and the host case with a
+hyperelastic material are not checked (what is not covered).
+
+### Size
+
+Size (agent): partial; 0; 0; 3; about 260000
+
+### Decision
+
+**partial** by rule 8. Every clause of the decision rule now holds: the key reads and refuses as registered (C1 to C3, RF,
+NC1), the bit test holds (FB1, FB2, FB3 as corrected), a case without the key is bit-identical (B0 27 of 27, B1 as
+registered), the schema's diff is additive only (G1), the page names the keys (DOC1), FM1 is clean, and eight of eight
+mutations are caught. But FB3 was not measured in the registered run, because of a defect of its set-up whose cause is
+diagnosed (amendment 1), and rule 8 asks for partial in that case. The lead treated the same situation this way in ADR 0852.
+Done needs the lead's acceptance of the corrected FB3 row (question 3 below).
+
+## Open questions for the maintainer (from the results)
+
+3. **The corrected FB3.** FB3 of the registered run was not measured (amendment 1). The corrected row is bit-identical
+   (0 of 4 eigenvalues and 0 of 2268 mode values differ). Options: (a) accept the corrected row and record F-621 done;
+   (b) keep it partial until a further registration measures a near-incompressible modal model with a set-up that converges;
+   (c) keep it partial with no further work. Recommendation: (a). The defect was in the test's choice of model, not in the
+   reader, and the static B-bar bit test FB1 on the near-incompressible model holds in the registered run.
+
+## For the lead: roadmap entries
+
+> F-621 status partial.
+
+> ADR 0864, 2026-11-29, partial: the solid case file's [materials.<name>] takes kind = "hyperelastic" (energy neo_hookean or mooney_rivlin, mu, kappa, c10, c01, pressures with no default) and formulation = "bbar" (the B-bar Hex8 block property of ADR 0493 and ADR 0541, on Hex8 blocks held whole by the set); every analysis of the file takes the material as its small-strain tangent (ADR 0555 D1); file runs equal library runs in bits (B-bar neo-Hookean and Tet10 Mooney-Rivlin static, B-bar modal), the uniaxial box is within 2.3e-14 of E = 9KG/(3K+G), 26 refusals name key and line, the nine existing case files give the same .vtu, report and result bits, the schema diff is additive only (three digest tests of F-616, F-889 and F-593 fail on that diff alone and are to be re-recorded), eight of eight mutations caught; FB3 was not measured in the registered run (set-up defect, amendment 1) and met after it.
+
+> F-621 gap: Every clause holds after amendment 1: the key reads and refuses with key and line, file runs equal library runs in bits, cases without the key are bit-identical, the schema diff is additive. Missing: FB3 (the modal bit test) was not measured in the registered run because its model's relative residual floor was above the tolerance (amendment 1); done needs the lead's acceptance of the corrected row (ADR 0864 question 3). The four schema digest constants are to be re-recorded.
+
+The same entries are in `docs/roadmap/proposals/0864-F-621.json`.

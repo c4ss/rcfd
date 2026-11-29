@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0864",
+  "item": "F-621",
+  "base": "719fe334826f9bafd50f2dc481752dd54acdd4b9",
+  "status": "partial",
+  "note": "ADR 0864, 2026-11-29, partial: the solid case file's [materials.<name>] takes kind = \"hyperelastic\" (energy neo_hookean or mooney_rivlin, mu, kappa, c10, c01, pressures with no default) and formulation = \"bbar\" (the B-bar Hex8 block property of ADR 0493 and ADR 0541, on Hex8 blocks held whole by the set); every analysis of the file takes the material as its small-strain tangent (ADR 0555 D1); file runs equal library runs in bits (B-bar neo-Hookean and Tet10 Mooney-Rivlin static, B-bar modal), the uniaxial box is within 2.3e-14 of E = 9KG/(3K+G), 26 refusals name key and line, the nine existing case files give the same .vtu, report and result bits, the schema diff is additive only (three digest tests of F-616, F-889 and F-593 fail on that diff alone and are to be re-recorded), eight of eight mutations caught; FB3 was not measured in the registered run (set-up defect, amendment 1) and met after it.",
+  "gap": "Every clause holds after amendment 1: the key reads and refuses with key and line, file runs equal library runs in bits, cases without the key are bit-identical, the schema diff is additive. Missing: FB3 (the modal bit test) was not measured in the registered run because its model's relative residual floor was above the tolerance (amendment 1); done needs the lead's acceptance of the corrected row (ADR 0864 question 3). The four schema digest constants are to be re-recorded.",
+  "follow_ups": []
+}
