@@ -311,3 +311,11 @@ table records that rule 7's `cargo fmt`, `clippy` and `--lib` runs do not apply,
 check and has no limit, so it has no kind. The registration is not edited. For the lead: the line
 `0851-f1000-registration-kk3-whole-run-trace.md: R11` in `docs/process/exceptions/registration-kind.txt` passes it
 over, as for row R1 of ADR 0816. No result or decision changes.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+1. KK3's whole-run failure, not shown in 8 traced runs: option (a), traced whole runs under ADR 0845's load L, with the remedy
+   RX registered again for class C1, under F-1000 by rule 13; taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+Row R11 is entered in `docs/process/exceptions/registration-kind.txt` (it records that rule 7's runs do not apply). Merged at
+95406896 and pushed at cfc7d8f0.
