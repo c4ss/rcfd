@@ -450,8 +450,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0856](0856-f633-registration-adr-0567-checks-run-unamended.md) | F-633 registration: ADR 0567's checks of the curvature Shell3 pressure load, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-633 | done |
 | [0857](0857-f647-registration-adr-0561-checks-run-unamended.md) | F-647 registration: ADR 0561's checks of shells on the rotating cyclic paths and the full rotor, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-647 | done |
 | [0858](0858-f675-registration-adr-0598-checks-run-unamended.md) | F-675 registration: ADR 0598's checks of the rotating paths on a cyclic sector of beams, run as registered with no amendment | REGISTERED | 2026-11-29 | 2 | F-675 | done |
-| [0863](0863-f403-registration-solid-case-buckling-prestress-rotating.md) | F-403 registration: buckling, pre-stressed modes and rotating modes with a Campbell table in the solid case file | REGISTERED | 2026-11-29 | 1 | F-403 | todo |
-| [0864](0864-f621-registration-case-file-key-for-hyperelastic-materials.md) | F-621 registration: the case-file key for hyperelastic materials and the block formulation | REGISTERED | 2026-11-29 | 1 | F-621 | todo |
+| [0863](0863-f403-registration-solid-case-buckling-prestress-rotating.md) | F-403 registration: buckling, pre-stressed modes and rotating modes with a Campbell table in the solid case file | REGISTERED | 2026-11-29 | 1 | F-403 | partial |
+| [0864](0864-f621-registration-case-file-key-for-hyperelastic-materials.md) | F-621 registration: the case-file key for hyperelastic materials and the block formulation | REGISTERED | 2026-11-29 | 1 | F-621 | done |
 
 ## Meshing and mesh formats (9)
 
@@ -532,7 +532,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0741](0741-f271-registration-the-field-store-plan-as-the-default-of-start-run.md) | F-271 registration: the field-store plan as the default of start_run | REGISTERED | 2026-11-19 | 1 | F-271 | done |
 | [0774](0774-f862-registration-the-description-of-start-run-store-argument.md) | F-862 registration: the description of start_run's store argument says what the default is | REGISTERED | 2026-11-22 | 1 | F-862 | done |
 | [0794](0794-f274-registration-journal-lines-of-design-runs-and-records.md) | F-274 registration: journal lines of design runs and of stored design records | REGISTERED | 2026-11-25 | 1 | F-274 | done |
-| [0829](0829-f997-registration-a-runner-without-the-callers-handles-and-its-exit-when-its-folder-is-gone.md) | F-997 registration: a runner started without the caller's handles, and its exit when its project folder is gone | REGISTERED | 2026-11-27 | 1 | F-997 | partial |
+| [0829](0829-f997-registration-a-runner-without-the-callers-handles-and-its-exit-when-its-folder-is-gone.md) | F-997 registration: a runner started without the caller's handles, and its exit when its project folder is gone | REGISTERED | 2026-11-27 | 1 | F-997 | done |
 | [0833](0833-f998-registration-the-refused-replace-outside-temp-and-plainly-written.md) | F-998 registration: the refused case-file replace, with the project outside the temporary folder and the case written plainly | REGISTERED | 2026-11-27 | 2 | F-998 | done |
 | [0834](0834-f998-registration-the-holds-of-a-new-case-file-and-the-plain-write.md) | F-998 registration: the System process's holds of a new case file as the measure, and the plain write that removes them | REGISTERED | 2026-11-27 | 2 | F-998 | done |
 | [0835](0835-f998-registration-the-plain-write-for-new-case-files-only.md) | F-998 registration: the plain write for new case files only, and the arms H and P interleaved as the measure | REGISTERED | 2026-11-27 | 2 | F-998 | done |
@@ -540,7 +540,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0839](0839-f999-registration-canvas-tools-in-the-project-golden.md) | F-999 registration: the project tool-list golden holds show_view, read_view and export_view | REGISTERED | 2026-11-27 | 2 | F-999 | done |
 | [0841](0841-f1001-registration-every-added-tool-in-the-project-golden.md) | F-1001 registration: the project tool-list golden holds every tool added since 7c960bb | REGISTERED | 2026-11-27 | 2 | F-1001 | done |
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
-| [0865](0865-f997-registration-windows-start-with-a-handle-list.md) | F-997 registration: the Windows start of a runner with a handle list, in one reviewed unsafe module | REGISTERED | 2026-11-29 | 1 | F-997 | partial |
+| [0865](0865-f997-registration-windows-start-with-a-handle-list.md) | F-997 registration: the Windows start of a runner with a handle list, in one reviewed unsafe module | REGISTERED | 2026-11-29 | 1 | F-997 | done |
 
 ## Studio desktop app (51)
 
@@ -825,7 +825,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0143](0143-job48i-native-runner-start-unix-zombies-linux-known-misses.md) | Job 48I, the runner started natively (no PowerShell), dead Unix runners read as dead, two Linux known misses | REGISTERED | 2026-10-28 | 1 |  |
 | [0144](0144-wave48j-mesh-run-toggle-and-live-preview.md) | Wave 48J, the Mesh / Run toggle and a mesh preview that follows the case editor | REGISTERED | 2026-10-28 | 1 |  |
 | [0145](0145-job48k-end-time-remainder-step.md) | Job 48K, the end-time remainder step: a fixed-step transient run ends on a whole step | PROPOSED | 2026-10-28 | 1 |  |
-| [0146](0146-job48l-runner-output-early-exit-windows-inherited-handles.md) | Job 48L, the started runner's output handled explicitly, early exits reported at once, and what still holds a capturing caller on Windows | REGISTERED | 2026-10-28 | 1 |  |
+| [0146](0146-job48l-runner-output-early-exit-windows-inherited-handles.md) | Job 48L, the started runner's output handled explicitly, early exits reported at once, and what still holds a capturing caller on Windows | REGISTERED | 2026-10-28 | 1 | F-997 |
 | [0147](0147-job48m-run-gate-camera-skip-starter-data-files-run-order.md) | Job 48M, follow-ups of the live preview | REGISTERED | 2026-10-28 | 1 | F-270 |
 | [0148](0148-job48n-selected-case-middle-drag-units-scale-refine.md) | Job 48N, the selected case, the middle drag, Run page units and a finer mesh | REGISTERED | 2026-10-28 | 1 | F-270 |
 | [0149](0149-job48o-linked-selection-drafts-per-case-json-cases.md) | Job 48O, one selection for a case and its runs, unsaved edits per case, JSON cases | REGISTERED | 2026-10-28 | 1 |  |

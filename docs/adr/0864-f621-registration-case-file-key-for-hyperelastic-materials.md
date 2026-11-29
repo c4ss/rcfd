@@ -470,3 +470,14 @@ Done needs the lead's acceptance of the corrected FB3 row (question 3 below).
 > F-621 gap: Every clause holds after amendment 1: the key reads and refuses with key and line, file runs equal library runs in bits, cases without the key are bit-identical, the schema diff is additive. Missing: FB3 (the modal bit test) was not measured in the registered run because its model's relative residual floor was above the tolerance (amendment 1); done needs the lead's acceptance of the corrected row (ADR 0864 question 3). The four schema digest constants are to be re-recorded.
 
 The same entries are in `docs/roadmap/proposals/0864-F-621.json`.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: the four digest constants are re-recorded by the lead in the merge (the additive class).
+2. Q2: `formulation` for the elastic kind is F-1010, after F-973.
+3. Q3: F-621 is written done, not the proposed partial, as F-979 was: FB3's miss was the registered run's test set-up,
+   the corrected FB3 held, the push ran it and every other row held.
+
+Merged at ea8f9f74 (with F-997) and pushed at 45336896.

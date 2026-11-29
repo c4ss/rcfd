@@ -344,3 +344,16 @@ test of C passes; M1-M4 are each caught.
 > Status: done.
 
 > Note: ADR 0865, 2026-11-29, done: on Windows a runner is now started by CreateProcessW with a handle list of its three standard handles only, in one reviewed unsafe module (rcfd-runner src/sys/win_start.rs, the crate's lint table copied with unsafe_code deny), so a capturing parent of rcfd-runner ensure reaches EOF 0.0 s after its exit while the runner lives (H1; held at 3.0 s on the code before, H1c); every existing runner test passes and 4 of 4 mutations are caught, one committed.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a). ADR 0829 A1 and ADR 0146 C1 and C2 stay ignored records; H1 and H2 carry the check.
+
+The lead read `crates/rcfd-runner/src/sys/win_start.rs` before the merge. One residual is noted, not a blocker: std's own
+spawns take a lock this module cannot take, so a `Command::spawn` on another thread of the same process in the moment
+between the three clones being marked inheritable and `CreateProcessW` could inherit those clones (no other handle).
+The first push stopped on `errors_catalogue_adr0730`: `ERROR_INSUFFICIENT_BUFFER` was an `i32` constant, which that scan
+reads as a runner exit code. The lead made it a `u32` in the merge commit, outside every unsafe block; the push passed.
+Merged at 22a47924 and pushed at 45336896.

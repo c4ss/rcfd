@@ -331,3 +331,13 @@ and wait for the second registration of open question 1.
 > F-403 gap: Done in ADR 0863: buckling, pre-stressed modes, rotating modes with the Campbell table, their closed forms and refusals. Missing: cyclic modes by harmonic index (the ring at index 2, the refusal of an index above N/2), harmonic response (the resonance peak), linear transient (free vibration of the bar), linear constraints, rigid sets, supports and element properties (the skew roller, the refusal of a property naming a missing set). A second registration of F-403 (ADR 0863 Q1).
 
 The same entries are in `docs/roadmap/proposals/0863-F-403.json`.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a). A second registration under F-403 (rule 13), ADR 0866, for cyclic modes by harmonic index, the
+   harmonic response, the linear transient, and the constraints, supports and element properties.
+2. Q2: option (a). The new tables keep `intermediate_schema()` beside `schema()` until a schema export is needed.
+
+Merged at ce4400b6 and pushed at d9420fc9. F-403 stays partial until ADR 0866.
