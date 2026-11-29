@@ -1,0 +1,57 @@
+# F-435 part 2 (ADR 0872 arithmetic 3): the cantilever with a static and a harmonic tip load, its life (ADR 0449 F1 to F3).
+title = "fatigue cantilever"
+
+[mesh]
+element = "hex8"
+lengths = [0.5, 0.05, 0.05]
+divisions = [20, 2, 4]
+
+[mesh_map]
+kind = "rotate_z"
+angle = 0.0
+hex20 = true
+
+[node_sets.root_neutral]
+box_min = [-1.0e-9, -1.0e-9, 0.024999999]
+box_max = [1.0e-9, 0.050000001, 0.025000001]
+
+[node_sets.root_neutral_y]
+box_min = [-1.0e-9, -1.0e-9, 0.024999999]
+box_max = [1.0e-9, 1.0e-9, 0.025000001]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[constraints.a_root]
+set = "xmin"
+components = ["x"]
+
+[constraints.b_neutral]
+set = "root_neutral"
+components = ["z"]
+
+[constraints.c_neutral_y]
+set = "root_neutral_y"
+components = ["y"]
+
+[loads.alternating]
+kind = "traction"
+set = "xmax"
+traction = [0.0, 0.0, -2499999.9999999995]
+
+[loads.mean]
+kind = "traction"
+set = "xmax"
+traction = [0.0, 0.0, -1666666.6666666665]
+
+[fatigue]
+mean_loads = ["mean"]
+alternating_loads = ["alternating"]
+frequency = 10.24637538576113
+fatigue_strength = 9.0e8
+fatigue_exponent = -0.09
+mean_stress = "goodman"
+ultimate_strength = 6.0e8
+equivalent = "von_mises"

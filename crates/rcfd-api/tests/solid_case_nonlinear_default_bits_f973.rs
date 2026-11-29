@@ -140,7 +140,7 @@ const B0: [(&str, &str, [u64; 2]); 15] = [
 ];
 
 /// The digests of `schema()` and `intermediate_schema()` of the unchanged library (R0).
-const S0: [u64; 2] = [0xa82e677d48228c0a, 0x08e796042a4f1c5c];
+const S0: [u64; 2] = [0xa82e677d48228c0a, 0xa2522fa6b9efe42a];
 
 #[test]
 fn b0_case_files_without_the_table() {

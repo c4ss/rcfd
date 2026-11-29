@@ -30,7 +30,7 @@ file together.
 | `[reduction]` | `interface` (a node set, required), `modes` (fixed-interface modes kept, default 0 = static condensation), `interface_enrichment` (Krylov blocks, default 0 = none), `cutoff` (a plain number in rad/s, default none), `residual_vectors` (default `false`), `load_patterns` (a list of names of loads, default empty), `file` (the part file written, default `part.cms`) |
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
-| `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
+| `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `coriolis` (default `false`), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
 | `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
@@ -44,6 +44,11 @@ file together.
 | `[orthotropic_materials.<name>]` | `element_set` (default `all`), `youngs_moduli`, `poisson_ratios`, `shear_moduli` (3 each, required), `density`, `expansion`, `axes` = `global` / `fixed` with `axis_1`, `axis_2`, `axis_3` ([below](#orthotropic-materials-the-direct-harmonic-solve-and-the-radiated-sound)) |
 | `[direct_harmonic]` | `frequencies` (rad/s, required, increasing), `loss_factor` (default 0), `rayleigh_alpha`, `rayleigh_beta`, `threads` |
 | `[radiated_sound]` | `set` (surface set), `density`, `sound_speed` (all required); only with `[direct_harmonic]` |
+| `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
+| `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`; only with `[time_stepping]` |
+| `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10) |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life` |
+| `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -449,4 +454,70 @@ sound_speed = 340.0
 
 This is the bar of ADR 0448 with a loss factor of 0.02 at 0.5, 1 and 1.5 times its first frequency, its tip face a
 piston; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`. The viscoelastic and creep materials,
-fatigue, the Coriolis term and random vibration are the second part of F-435.
+fatigue, the Coriolis term and random vibration are the second part of F-435
+([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)).
+
+## Viscoelastic and creep materials, fatigue, the Coriolis option and random vibration
+
+The tables of the second part of F-435 ([ADR 0872](adr/0872-f435-registration-solid-case-viscoelastic-creep-fatigue-random.md)),
+checked by `intermediate_schema()` beside `schema()`; a case without them runs as before, bit for bit. `[time_stepping]`,
+`[fatigue]`, `[random_vibration]` and `[rotating]` with `coriolis = true` are each one analysis per case: with another
+analysis table, `[analysis]`, `[reduction]` or `[superelements.<name>]` they are refused, and they are run by
+`run_solid_case_any` (`run_solid_case_file` refuses them and names that function).
+
+**`[viscoelastic_materials.<name>]`** is a Prony series on an isotropic elastic base (F-410,
+[ADR 0485](adr/0485-f410-registration-linear-viscoelasticity-prony-series.md)): one term per entry of `shear_weights`,
+`bulk_weights` and `relaxation_times` (seconds), the shear modulus relaxing as `G(t) = G_0 (1 - sum g_i + sum g_i
+exp(-t/tau_i))` and the bulk modulus likewise. **`[creep_materials.<name>]`** is power-law creep with time hardening, the rate
+`A sigma^n t^m` (F-411, [ADR 0489](adr/0489-f411-registration-power-law-creep-time-hardening.md)), with `coefficient` (A),
+`stress_exponent` (n) and `time_exponent` (m). Both are added after the orthotropic materials and run only on
+`[time_stepping]`; they are refused, each with its key and line, without a required key, with lists of unequal length, with
+an element set that does not exist, and where the library refuses a constant.
+
+**`[time_stepping]`** runs the quasi-static time-stepping driver `rcfd_fem::nonlinear::solve_in_time`: the instantaneous
+response at `t = 0`, then `steps` steps of `time_step`; the case's loads are dead loads and its constraint values prescribed
+displacements, constant in time. A sub-step whose equivalent creep-strain increment exceeds `max_creep_increment` (0: no
+limit) is halved, at most `max_halvings` times. The report has `analysis` = `time_stepping` and per step end `time`,
+`halvings`, `substeps`, `iterations`, `max_creep_increment` and the largest displacement; the `.vtu` has the `displacement`
+of the last step end. At constant strain an increment starts at a residual of rounding size, so a relaxation test sets
+`energy_tolerance = 1.0` (the residual criterion alone; ADR 0485 arithmetic 6).
+
+**`[fatigue]`** is the stress-life fatigue of F-413 ([ADR 0449](adr/0449-f413-registration-stress-life-rainflow-miner.md))
+of two load cases of the model: the mean case, the static solve of the loads `mean_loads`, and the alternating case, the
+direct harmonic response at `frequency` (rad/s) to the loads `alternating_loads`. The stresses are averaged at the nodes;
+the Basquin curve (`fatigue_strength`, `fatigue_exponent`, `endurance`), the mean-stress correction and the equivalent
+stress give the life at every node. Refused: a request without a mean or an alternating case (or with an empty list), a
+load that does not exist, a load in both cases, and the strength of another correction. The report has `analysis` =
+`fatigue`, `frequency_hz` and `largest_damage` (node, position, amplitude, mean, equivalent amplitude, life, damage per
+cycle and per second, and the safety factor with `design_life`); the `.vtu` has `mean_displacement`, `re_1` and `im_1`.
+
+**`coriolis = true` in `[rotating]`** adds the Coriolis matrix of the rotating frame (F-415,
+[ADR 0472](adr/0472-f415-registration-coriolis-split-campbell-modal-subspace.md)): at each speed the split modes on the modal
+subspace, forward and backward whirl, and the split Campbell table written to `table`. The report has `analysis` =
+`rotating_split` and per speed `basis`, `stability`, `loss` and per mode `frequency` (Hz), `omega`, `growth` and `whirl`.
+Without the key, `[rotating]` runs as before.
+
+**`[random_vibration]`** is the random response by modal superposition of F-417
+([ADR 0477](adr/0477-f417-registration-random-vibration-by-modal-superposition.md)): the lowest `modes` modes with the
+modal `damping_ratio`, under a one-sided spectrum (`spectrum_frequencies` in Hz, strictly increasing, and
+`spectrum_values`, at least 0) of the force pattern of the case's loads (`excitation = "force"`) or of a base acceleration
+along `direction` (`excitation = "base"`, no loads). The outputs are the `components` of the nodes of `set` as `quantity`
+(displacement, velocity or acceleration; under base excitation the acceleration is absolute). The report has `analysis` =
+`random_vibration`, the basis `frequencies` and per output `node`, `component`, `m0`, `rms` and `zero_crossing_rate`;
+with `stress = true` the largest root-mean-square von Mises stress. No `.vtu` is written.
+
+```text
+[random_vibration]
+modes = 1
+damping_ratio = 0.02
+excitation = "force"
+spectrum_frequencies = [0.0, 12619.67]
+spectrum_values = [1.0, 1.0]
+set = "xmax"
+components = ["x"]
+```
+
+This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of the checks (`visco_relaxation_cube.toml`,
+`creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
+`crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
+shift of the Prony material, counted and spectral fatigue, the split modes of a cyclic sector, and cross-spectra.

@@ -1,0 +1,41 @@
+# F-435 part 2 (ADR 0872 arithmetic 5): the bar under a flat force spectrum at its tip, one mode (ADR 0477 M1).
+title = "random bar force"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 0.1, 0.1]
+divisions = [40, 1, 1]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[constraints.a_lateral_y]
+set = "all"
+components = ["y"]
+
+[constraints.b_lateral_z]
+set = "all"
+components = ["z"]
+
+[constraints.c_root]
+set = "xmin"
+components = ["x"]
+
+[loads.tip]
+kind = "nodal_force"
+set = "xmax"
+force = [0.25, 0.0, 0.0]
+
+[random_vibration]
+modes = 1
+tolerance = 1.0e-12
+residual_test = "backward"
+threads = 1
+damping_ratio = 0.02
+excitation = "force"
+spectrum_frequencies = [0.0, 12619.67]
+spectrum_values = [1.0, 1.0]
+set = "xmax"
+components = ["x"]

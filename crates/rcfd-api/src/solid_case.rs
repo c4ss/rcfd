@@ -35,6 +35,10 @@
 //! F-435 part 1 (ADR 0869): `[orthotropic_materials.<name>]` (an orthotropic material with fixed axes, ADR 0452),
 //! `[direct_harmonic]` (the direct harmonic solve with a loss factor, ADR 0448) and `[radiated_sound]` (its equivalent
 //! radiated power, ADR 0468), checked by [`intermediate_schema`] and run by [`run_solid_case_any`].
+//!
+//! F-435 part 2 (ADR 0872): `[viscoelastic_materials.<name>]` and `[creep_materials.<name>]` on `[time_stepping]` (the
+//! quasi-static time-stepping driver, ADR 0489), `[fatigue]` (a mean and an alternating case, ADR 0449), the option
+//! `coriolis` of `[rotating]` (the split modes, ADR 0472) and `[random_vibration]` (ADR 0477).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -45,17 +49,20 @@ use rcfd_fem::builders::{computer_fan_blade_tet10, hex_box, tet_box, upgrade_to_
 use rcfd_fem::cms::superelement::{SuperModes, SuperStatic, SuperelementModel};
 use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
+use rcfd_fem::fatigue::{Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve};
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
+use rcfd_fem::gyro::{SplitCampbell, SplitModes};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mass::consistent;
-use rcfd_fem::material::{HyperelasticEnergy, MaterialAxes};
+use rcfd_fem::material::{HyperelasticEnergy, MaterialAxes, PronyTerm};
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
-use rcfd_fem::nonlinear::{self, NewtonOptions, NonlinearResult};
-use rcfd_fem::recover::von_mises;
+use rcfd_fem::nonlinear::{self, solve_in_time, NewtonOptions, NonlinearResult, TimeHistory, TimeSteppingOptions};
+use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, RandomSolver, Spectrum};
+use rcfd_fem::recover::{nodal_average, von_mises, IntegrationPointField};
 use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart};
 use rcfd_fem::solve::{
     solve_static, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, SolveReport, StaticOptions,
@@ -530,6 +537,8 @@ pub struct SolidSetup {
     pub nonlinear: Option<NonlinearSetup>,
     /// The analysis of `[direct_harmonic]` (ADR 0869); `None` without the table.
     pub advanced: Option<AdvancedAnalysis>,
+    /// The analysis of ADR 0872 (`[time_stepping]`, `[fatigue]`, `[random_vibration]`, `[rotating]` coriolis); `None` without.
+    pub time_random: Option<Part2Analysis>,
     text: String,
 }
 
@@ -616,6 +625,8 @@ pub enum CaseRun {
     Nonlinear(Box<NonlinearRun>),
     /// A case with `[direct_harmonic]` (ADR 0869).
     Advanced(Box<AdvancedRun>),
+    /// A case with an analysis of ADR 0872.
+    Part2(Box<Part2Run>),
 }
 
 /// The outcome of a run.
@@ -757,6 +768,7 @@ impl SolidCase {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
             errs.extend(case.advanced_errors());
+            errs.extend(case.part2_errors());
         }
         if case.nonlinear.is_some() {
             errs.extend(case.nonlinear_errors());
@@ -878,7 +890,11 @@ impl SolidCase {
                 len3(&mut out, &p, v, k, false);
             }
         }
-        if sorted_names(&d["materials"]).is_empty() && !self.given("orthotropic_materials") {
+        if sorted_names(&d["materials"]).is_empty()
+            && !["orthotropic_materials", "viscoelastic_materials", "creep_materials"]
+                .iter()
+                .any(|k| self.given(k))
+        {
             out.push(diag(t, "materials", "required: at least one [materials.<name>] table"));
         }
         for name in sorted_names(&d["materials"]) {
@@ -1304,6 +1320,7 @@ impl SolidCase {
             }
         }
         errs.extend(self.orthotropic_materials(&mut model));
+        errs.extend(self.rate_materials(&mut model));
         let mut constraint_sets = Vec::new();
         for name in sorted_names(&d["constraints"]) {
             let v = &d["constraints"][&name];
@@ -1334,7 +1351,7 @@ impl SolidCase {
         errs.extend(self.advanced_sets(&model));
         // ADR 0797 D2: the model without its loads and the loads by name, for the load patterns of a reduction.
         let patterns = strings(&d["reduction"], "load_patterns");
-        let unloaded = (!patterns.is_empty()).then(|| model.clone());
+        let unloaded = (!patterns.is_empty() || self.given("fatigue")).then(|| model.clone());
         let mut named_loads: Vec<(String, Load)> = Vec::new();
         let before_loads = errs.len();
         for name in sorted_names(&d["loads"]) {
@@ -1513,6 +1530,7 @@ impl SolidCase {
         } else {
             None
         };
+        let time_random = self.part2_setup(&model, unloaded.as_ref(), &named_loads, &mut errs);
         if !errs.is_empty() {
             return Err(errs);
         }
@@ -1530,6 +1548,7 @@ impl SolidCase {
             dynamic: self.dynamic_analysis(),
             nonlinear: self.nonlinear_setup(),
             advanced: self.advanced_analysis(),
+            time_random,
             text: self.text.clone(),
         })
     }
@@ -1591,6 +1610,9 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
     let message =
         "this case is run by run_solid_case_any (the result of this entry holds a static or a modal outcome of \
                    the model alone)";
+    if let Some(a) = &setup.time_random {
+        return Some(diag(&setup.text, a.table(), message));
+    }
     if let Some(a) = &setup.advanced {
         return Some(diag(&setup.text, a.table(), message));
     }
@@ -2027,6 +2049,9 @@ pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Res
         write_report_any(&mut run.report, outputs, &name, &dir, t, &mut run.written)?;
         return Ok(CaseRun::Superelements(Box::new(run)));
     }
+    if setup.time_random.is_some() {
+        return write_part2(run_part2(setup)?, &dir).map(|r| CaseRun::Part2(Box::new(r)));
+    }
     if setup.advanced.is_some() {
         return write_advanced(run_advanced(setup)?, &dir).map(|r| CaseRun::Advanced(Box::new(r)));
     }
@@ -2111,6 +2136,10 @@ pub fn intermediate_schema() -> Schema {
         )
         .field("spin_softening", Schema::boolean(true).doc("The spin-softening mass"))
         .field(
+            "coriolis",
+            Schema::boolean(false).doc("The Coriolis matrix: the split modes of ADR 0472 (ADR 0872 D4)"),
+        )
+        .field(
             "orders",
             Schema::list(Schema::int(1).range(1.0, 1.0e4))
                 .doc("The engine orders of the crossings (empty = 1, 2, 3, 4)"),
@@ -2125,7 +2154,7 @@ pub fn intermediate_schema() -> Schema {
         .field("buckling", buckling)
         .field("prestressed_modal", prestressed)
         .field("rotating", rotating);
-    advanced_fields(dynamic_fields(s))
+    part2_fields(advanced_fields(dynamic_fields(s)))
 }
 
 /// The parsed file split into the part [`schema`] checks and the tables of ADR 0863; `(None, None)` without them.
@@ -2140,6 +2169,7 @@ fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
             .chain(DYNAMIC_TABLES.iter())
             .chain(MODEL_DATA_TABLES.iter())
             .chain(ADVANCED_TABLES.iter())
+            .chain(PART2_TABLES.iter())
     };
     if !tables().any(|k| top.contains_key(*k)) {
         return (None, None);
@@ -4689,6 +4719,1110 @@ fn write_advanced(mut run: AdvancedRun, dir: &Path) -> Result<AdvancedRun, Vec<D
         let p = out_path(dir, &run.setup.vtu);
         std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
+        run.written.push(p);
+    }
+    let name = run.setup.report.clone();
+    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    Ok(run)
+}
+
+// ------------------------------------------------------------------------------------------------------------------------
+// F-435 part 2 (ADR 0872): viscoelastic and creep materials on `[time_stepping]`, `[fatigue]` with mean and alternating
+// cases, the Coriolis option of `[rotating]` and `[random_vibration]`.
+
+/// The top-level tables of ADR 0872, taken out with those of ADR 0863 and checked by [`intermediate_schema`].
+const PART2_TABLES: [&str; 5] = [
+    "creep_materials",
+    "fatigue",
+    "random_vibration",
+    "time_stepping",
+    "viscoelastic_materials",
+];
+
+/// Every analysis table of the file that ADR 0872 D6 keeps to one per case.
+const ALL_ANALYSES: [&str; 11] = [
+    "buckling",
+    "prestressed_modal",
+    "rotating",
+    "cyclic_modal",
+    "harmonic",
+    "transient",
+    "nonlinear",
+    "direct_harmonic",
+    "time_stepping",
+    "fatigue",
+    "random_vibration",
+];
+
+/// The fields of ADR 0872 added to [`intermediate_schema`].
+fn part2_fields(s: Schema) -> Schema {
+    let numbers = |doc: &str| Schema::list(Schema::float(0.0)).doc(doc);
+    let base = |doc: &str| {
+        Schema::object()
+            .doc(doc)
+            .field(
+                "element_set",
+                Schema::string("all").doc("The element set of the material"),
+            )
+            .field(
+                "youngs_modulus",
+                Schema::float(0.0)
+                    .dim(Dimension::PRESSURE)
+                    .doc("Young's modulus of the elastic base (required)"),
+            )
+            .field(
+                "poisson_ratio",
+                Schema::float(0.0).doc("Poisson's ratio of the elastic base (required)"),
+            )
+            .field("density", Schema::float(0.0).dim(Dimension::DENSITY).doc("Density"))
+            .field("expansion", Schema::float(0.0).doc("The expansion coefficient, 1/K"))
+    };
+    let visco = base("A viscoelastic material: a Prony series on an elastic base (ADR 0485, ADR 0872 D1)")
+        .field("shear_weights", numbers("The shear weights of the terms (required)"))
+        .field("bulk_weights", numbers("The bulk weights of the terms (required)"))
+        .field(
+            "relaxation_times",
+            numbers("The relaxation times of the terms, s, plain numbers (required)"),
+        );
+    let creep = base("A power-law creep material with time hardening (ADR 0489, ADR 0872 D1)")
+        .field(
+            "coefficient",
+            Schema::float(0.0).doc("A of the creep rate A sigma^n t^m, a plain SI number (required)"),
+        )
+        .field(
+            "stress_exponent",
+            Schema::float(0.0).doc("n of the creep rate (required)"),
+        )
+        .field("time_exponent", Schema::float(0.0).doc("m of the creep rate"));
+    let time = Schema::object()
+        .doc("The quasi-static time-stepping solve (ADR 0489 D5, ADR 0872 D2)")
+        .field(
+            "time_step",
+            Schema::float(0.0).doc("The step length, s, a plain number (required)"),
+        )
+        .field(
+            "steps",
+            Schema::int(1).range(1.0, 1.0e7).doc("The number of steps (required)"),
+        )
+        .field(
+            "max_creep_increment",
+            Schema::float(0.0).doc("The largest equivalent creep-strain increment of a sub-step (0 = no limit)"),
+        )
+        .field(
+            "max_halvings",
+            Schema::int(5).range(0.0, 1.0e3).doc("The halvings of one step"),
+        )
+        .field(
+            "max_iterations",
+            Schema::int(20)
+                .range(1.0, 1.0e6)
+                .doc("The Newton corrections of one attempt"),
+        )
+        .field(
+            "residual_tolerance",
+            Schema::float(1e-10).doc("The relative residual tolerance of Newton's method"),
+        )
+        .field(
+            "energy_tolerance",
+            Schema::float(1e-10).doc("The relative energy tolerance of Newton's method"),
+        )
+        .optional();
+    let names = |doc: &str| Schema::list(Schema::string("")).doc(doc);
+    let pressure = |doc: &str| Schema::float(0.0).dim(Dimension::PRESSURE).doc(doc);
+    let fatigue = Schema::object()
+        .doc("High-cycle fatigue of a mean and an alternating load case (ADR 0449, ADR 0872 D3)")
+        .field("mean_loads", names("The loads of the mean (static) case (required)"))
+        .field(
+            "alternating_loads",
+            names("The loads of the alternating (harmonic) case (required)"),
+        )
+        .field(
+            "frequency",
+            Schema::float(0.0).doc("The angular frequency of the alternating case, rad/s (required)"),
+        )
+        .field("fatigue_strength", pressure("sigma_f of the Basquin curve (required)"))
+        .field(
+            "fatigue_exponent",
+            Schema::float(0.0).doc("b of the Basquin curve (required)"),
+        )
+        .field("endurance", pressure("An endurance limit (optional)"))
+        .field(
+            "mean_stress",
+            Schema::enumeration("goodman", &["none", "goodman", "gerber", "soderberg"])
+                .doc("The mean-stress correction"),
+        )
+        .field("ultimate_strength", pressure("goodman, gerber: the ultimate strength"))
+        .field("yield_strength", pressure("soderberg: the yield strength"))
+        .field(
+            "equivalent",
+            Schema::enumeration("von_mises", &["von_mises", "max_principal"]).doc("The equivalent stress"),
+        )
+        .field(
+            "design_life",
+            Schema::float(0.0).doc("A design life in cycles for the safety factor (optional)"),
+        )
+        .optional();
+    let random = Schema::object()
+        .doc("Random vibration by modal superposition (ADR 0477, ADR 0872 D5)")
+        .field("modes", Schema::int(6).range(1.0, 1.0e4).doc("The modes of the basis"))
+        .field(
+            "tolerance",
+            Schema::float(1e-10)
+                .range(0.0, 1.0)
+                .doc("The residual tolerance of each pair"),
+        )
+        .field(
+            "residual_test",
+            Schema::enumeration("relative", &["relative", "backward"]).doc("The residual measure of each pair"),
+        )
+        .field(
+            "threads",
+            Schema::int(0)
+                .range(0.0, 1.0e4)
+                .doc("Threads (0 = the default); the result does not depend on it"),
+        )
+        .field(
+            "damping_ratio",
+            Schema::float(0.0).doc("The modal damping ratio of every mode (required, positive)"),
+        )
+        .field(
+            "static_correction",
+            Schema::boolean(false).doc("The static correction of the omitted modes"),
+        )
+        .field(
+            "excitation",
+            Schema::enumeration("force", &["force", "base"])
+                .doc("force: the loads of the case; base: a base acceleration along direction"),
+        )
+        .field(
+            "direction",
+            numbers("base: the direction of the base acceleration (3 numbers)"),
+        )
+        .field(
+            "spectrum_frequencies",
+            numbers("The frequencies of the spectrum, Hz, at least 0 and strictly increasing (required)"),
+        )
+        .field(
+            "spectrum_values",
+            numbers("The one-sided spectral density at each frequency, at least 0 (required)"),
+        )
+        .field(
+            "interpolation",
+            Schema::enumeration("linear", &["linear", "log_log"]).doc("The interpolation of the spectrum"),
+        )
+        .field("set", Schema::string("").doc("The node set of the outputs (required)"))
+        .field(
+            "components",
+            Schema::list(Schema::enumeration("x", &["x", "y", "z"]))
+                .doc("The components of the outputs (empty = x, y, z)"),
+        )
+        .field(
+            "quantity",
+            Schema::enumeration("displacement", &["displacement", "velocity", "acceleration"])
+                .doc("The quantity of the outputs"),
+        )
+        .field(
+            "refinement",
+            Schema::int(1)
+                .range(1.0, 1.0e3)
+                .doc("The refinement of the frequency grid"),
+        )
+        .field("stress", Schema::boolean(false).doc("The root-mean-square stress"))
+        .optional();
+    s.field(
+        "creep_materials",
+        Schema::named(creep).doc("Creep materials (ADR 0872)"),
+    )
+    .field("fatigue", fatigue)
+    .field("random_vibration", random)
+    .field("time_stepping", time)
+    .field(
+        "viscoelastic_materials",
+        Schema::named(visco).doc("Viscoelastic materials (ADR 0872)"),
+    )
+}
+
+/// An analysis of ADR 0872 and its inputs.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum Part2Analysis {
+    /// `[time_stepping]`: the quasi-static time-stepping solve.
+    TimeStepping {
+        /// The step ends, s.
+        times: Vec<f64>,
+        /// The options of the driver.
+        options: TimeSteppingOptions,
+    },
+    /// `[fatigue]`: the mean and the alternating case.
+    Fatigue {
+        /// The model with the mean loads.
+        mean: Box<SolidModel>,
+        /// The model with the alternating loads.
+        alternating: Box<SolidModel>,
+        /// The angular frequency of the alternating case, rad/s.
+        frequency: f64,
+        /// The curve, correction and equivalent stress.
+        spec: FatigueSpec,
+    },
+    /// `[rotating]` with `coriolis = true`.
+    Coriolis {
+        /// The axis.
+        axis: Vec3,
+        /// A point on the axis.
+        origin: Vec3,
+        /// The speeds, rad/s.
+        speeds: Vec<f64>,
+        /// The options of ADR 0863 with the Coriolis matrix.
+        options: RotatingOptions,
+        /// `rotating.table` as given.
+        table: String,
+    },
+    /// `[random_vibration]`.
+    Random {
+        /// The options of the modal basis.
+        modal: ModalOptions,
+        /// The options of the harmonic solver.
+        harmonic: HarmonicOptions,
+        /// The excitation.
+        excitation: Excitation,
+        /// The request.
+        request: RandomRequest,
+        /// `(node, component)` of each output.
+        outputs: Vec<(usize, usize)>,
+    },
+}
+
+impl Part2Analysis {
+    /// The name of the table.
+    pub fn table(&self) -> &'static str {
+        match self {
+            Part2Analysis::TimeStepping { .. } => "time_stepping",
+            Part2Analysis::Fatigue { .. } => "fatigue",
+            Part2Analysis::Coriolis { .. } => "rotating",
+            Part2Analysis::Random { .. } => "random_vibration",
+        }
+    }
+}
+
+/// The outcome of an analysis of ADR 0872.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum Part2Outcome {
+    /// The step ends.
+    TimeStepping(TimeHistory),
+    /// The two cases and the fatigue field at the nodes.
+    Fatigue {
+        /// The static solution of the mean case.
+        mean: SolidResult,
+        /// The response of the alternating case.
+        response: HarmonicResponse,
+        /// The fatigue result at every node.
+        field: FatigueField,
+    },
+    /// The split modes at each speed and the split Campbell table (`None` without `rotating.table`).
+    Coriolis {
+        /// The split modes, one entry per speed.
+        speeds: Vec<SplitModes>,
+        /// The table.
+        campbell: Option<SplitCampbell>,
+    },
+    /// The basis frequencies (Hz) and the random response.
+    Random {
+        /// The frequencies of the basis, Hz.
+        frequencies: Vec<f64>,
+        /// The response.
+        response: RandomResponse,
+    },
+}
+
+/// A run of ADR 0872: the setup, its outcome, the report and the files written.
+#[derive(Debug, Clone)]
+pub struct Part2Run {
+    /// The setup.
+    pub setup: SolidSetup,
+    /// The outcome.
+    pub outcome: Part2Outcome,
+    /// The JSON report.
+    pub report: Value,
+    /// The files written.
+    pub written: Vec<PathBuf>,
+}
+
+/// The keys a material table of ADR 0872 D1 requires, with what they are.
+fn rate_required(table: &str) -> &'static [(&'static str, &'static str)] {
+    if table == "creep_materials" {
+        &[
+            ("youngs_modulus", "Young's modulus of the elastic base"),
+            ("poisson_ratio", "Poisson's ratio of the elastic base"),
+            ("coefficient", "the creep coefficient A"),
+            ("stress_exponent", "the stress exponent n"),
+        ]
+    } else {
+        &[
+            ("youngs_modulus", "Young's modulus of the elastic base"),
+            ("poisson_ratio", "Poisson's ratio of the elastic base"),
+            ("shear_weights", "the shear weights of the terms"),
+            ("bulk_weights", "the bulk weights of the terms"),
+            ("relaxation_times", "the relaxation times of the terms"),
+        ]
+    }
+}
+
+impl SolidCase {
+    /// Whether the case asks for the Coriolis option of `[rotating]` (ADR 0872 D4).
+    fn coriolis(&self) -> bool {
+        self.given("rotating") && self.ext()["rotating"]["coriolis"].as_bool().unwrap_or(false)
+    }
+
+    /// The analysis table of ADR 0872 of the case, if any.
+    fn part2_table(&self) -> Option<&'static str> {
+        ["time_stepping", "fatigue", "random_vibration"]
+            .into_iter()
+            .find(|k| self.given(k))
+            .or_else(|| self.coriolis().then_some("rotating"))
+    }
+
+    /// ADR 0872 D1: the viscoelastic, then the creep materials, each in name order.
+    fn rate_materials(&self, model: &mut SolidModel) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let x = self.ext();
+        let mut out = Vec::new();
+        for table in ["viscoelastic_materials", "creep_materials"] {
+            for name in sorted_names(&x[table]) {
+                let v = &x[table][&name];
+                let path = format!("{table}.{name}");
+                let set = str_at(v, "element_set");
+                if model.mesh().element_set(set).is_none() {
+                    let known: Vec<&str> = model.mesh().element_set_names().collect();
+                    out.push(diag(
+                        t,
+                        &format!("{path}.element_set"),
+                        format!(
+                            "element set '{set}' does not exist (element sets: {})",
+                            known.join(", ")
+                        ),
+                    ));
+                    continue;
+                }
+                if !rate_required(table)
+                    .iter()
+                    .all(|(k, _)| self.given(&format!("{path}.{k}")))
+                {
+                    continue;
+                }
+                let base = Material::isotropic_elastic(
+                    f64_at(v, "youngs_modulus"),
+                    f64_at(v, "poisson_ratio"),
+                    f64_at(v, "density"),
+                    f64_at(v, "expansion"),
+                );
+                let mat = if table == "creep_materials" {
+                    base.and_then(|b| {
+                        Material::creep(
+                            b,
+                            f64_at(v, "coefficient"),
+                            f64_at(v, "stress_exponent"),
+                            f64_at(v, "time_exponent"),
+                        )
+                    })
+                } else {
+                    let (g, k, tau) = (
+                        floats(v, "shear_weights"),
+                        floats(v, "bulk_weights"),
+                        floats(v, "relaxation_times"),
+                    );
+                    if g.len() != tau.len() || k.len() != tau.len() {
+                        continue;
+                    }
+                    let terms: Result<Vec<PronyTerm>, FemError> =
+                        (0..tau.len()).map(|i| PronyTerm::new(g[i], k[i], tau[i])).collect();
+                    base.and_then(|b| terms.and_then(|terms| Material::viscoelastic(b, terms, None)))
+                };
+                if let Err(e) = mat.and_then(|m| model.add_material(set, m)) {
+                    out.push(diag(t, &path, e.to_string()));
+                }
+            }
+        }
+        out
+    }
+
+    /// The refusals of ADR 0872 that need no mesh (called for a case with a table checked by [`intermediate_schema`]).
+    fn part2_errors(&self) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let x = self.ext();
+        let main = self.data();
+        let mut out = Vec::new();
+        let required = |out: &mut Vec<Diagnostic>, path: &str, what: &str| {
+            if !self.given(path) {
+                out.push(diag(t, path, format!("required: {what}")));
+            }
+        };
+        let positive = |out: &mut Vec<Diagnostic>, path: &str, v: f64| {
+            if self.given(path) && !(v.is_finite() && v > 0.0) {
+                out.push(diag(t, path, format!("{v} must be positive and finite")));
+            }
+        };
+        // D1: the materials.
+        for table in ["viscoelastic_materials", "creep_materials"] {
+            for name in sorted_names(&x[table]) {
+                let p = format!("{table}.{name}");
+                for (k, what) in rate_required(table) {
+                    required(&mut out, &format!("{p}.{k}"), what);
+                }
+                if table == "viscoelastic_materials" {
+                    let v = &x[table][&name];
+                    let n = ["shear_weights", "bulk_weights", "relaxation_times"].map(|k| floats(v, k).len());
+                    if n[0] != n[2] || n[1] != n[2] {
+                        out.push(diag(
+                            t,
+                            &format!("{p}.relaxation_times"),
+                            format!(
+                                "shear_weights, bulk_weights and relaxation_times have {}, {} and {} values: one per term",
+                                n[0], n[1], n[2]
+                            ),
+                        ));
+                    }
+                }
+                if !self.given("time_stepping") {
+                    out.push(diag(
+                        t,
+                        &p,
+                        "runs only on [time_stepping] (the linear analyses of the file refuse this material)",
+                    ));
+                }
+            }
+        }
+        // D6: one analysis per case.
+        let Some(table) = self.part2_table() else {
+            return out;
+        };
+        for other in ALL_ANALYSES {
+            if other != table && self.given(other) {
+                out.push(diag(t, table, format!("one analysis per case: [{other}] is given")));
+            }
+        }
+        if table != "rotating" {
+            if self.given("analysis") {
+                out.push(diag(
+                    t,
+                    "analysis",
+                    format!("does not apply: the analysis is [{table}]"),
+                ));
+            }
+            if self.given("reduction") {
+                out.push(diag(t, table, "does not apply with [reduction] (nothing is solved)"));
+            }
+            if self.given("superelements") {
+                out.push(diag(t, table, "does not apply with [superelements.<name>]"));
+            }
+        }
+        let loads = sorted_names(&main["loads"]);
+        match table {
+            "time_stepping" => {
+                let v = &x["time_stepping"];
+                required(&mut out, "time_stepping.time_step", "the step length in s");
+                required(&mut out, "time_stepping.steps", "the number of steps");
+                positive(&mut out, "time_stepping.time_step", f64_at(v, "time_step"));
+                for k in ["residual_tolerance", "energy_tolerance"] {
+                    positive(&mut out, &format!("time_stepping.{k}"), f64_at(v, k));
+                }
+                let m = f64_at(v, "max_creep_increment");
+                if !(m.is_finite() && m >= 0.0) {
+                    out.push(diag(
+                        t,
+                        "time_stepping.max_creep_increment",
+                        format!("{m}: at least 0 and finite (0 = no limit)"),
+                    ));
+                }
+            }
+            "fatigue" => {
+                let v = &x["fatigue"];
+                let mut seen: Vec<String> = Vec::new();
+                for (k, what) in [
+                    ("mean_loads", "the loads of the mean case"),
+                    ("alternating_loads", "the loads of the alternating case"),
+                ] {
+                    let key = format!("fatigue.{k}");
+                    required(&mut out, &key, what);
+                    let named = strings(v, k);
+                    if self.given(&key) && named.is_empty() {
+                        out.push(diag(t, &key, format!("at least one load: {what}")));
+                    }
+                    for n in named {
+                        if main["loads"].get(&n).is_none() {
+                            out.push(diag(
+                                t,
+                                &key,
+                                format!("load '{n}' does not exist (loads: {})", loads.join(", ")),
+                            ));
+                        } else if seen.contains(&n) {
+                            out.push(diag(t, &key, format!("load '{n}' is in both cases")));
+                        }
+                        seen.push(n);
+                    }
+                }
+                required(
+                    &mut out,
+                    "fatigue.frequency",
+                    "the angular frequency of the alternating case",
+                );
+                positive(&mut out, "fatigue.frequency", f64_at(v, "frequency"));
+                required(&mut out, "fatigue.fatigue_strength", "sigma_f of the Basquin curve");
+                required(&mut out, "fatigue.fatigue_exponent", "b of the Basquin curve");
+                let kind = str_at(v, "mean_stress");
+                for (k, applies) in [
+                    ("ultimate_strength", kind == "goodman" || kind == "gerber"),
+                    ("yield_strength", kind == "soderberg"),
+                ] {
+                    let key = format!("fatigue.{k}");
+                    if applies {
+                        required(&mut out, &key, "the strength of the mean-stress correction");
+                    } else if self.given(&key) {
+                        out.push(diag(t, &key, format!("does not apply to mean_stress = {kind}")));
+                    }
+                }
+            }
+            "random_vibration" => {
+                let v = &x["random_vibration"];
+                required(&mut out, "random_vibration.damping_ratio", "the modal damping ratio");
+                positive(&mut out, "random_vibration.damping_ratio", f64_at(v, "damping_ratio"));
+                required(&mut out, "random_vibration.set", "the node set of the outputs");
+                let fk = "random_vibration.spectrum_frequencies";
+                let vk = "random_vibration.spectrum_values";
+                required(&mut out, fk, "the frequencies of the spectrum in Hz");
+                required(&mut out, vk, "the values of the spectrum");
+                let f = floats(v, "spectrum_frequencies");
+                let g = floats(v, "spectrum_values");
+                if self.given(fk) && f.len() < 2 {
+                    out.push(diag(t, fk, "at least two frequencies"));
+                }
+                for (j, &w) in f.iter().enumerate() {
+                    if !(w.is_finite() && w >= 0.0) {
+                        out.push(diag(
+                            t,
+                            fk,
+                            format!("index {j} is {w}: a value is finite and at least 0"),
+                        ));
+                    } else if j > 0 && w <= f[j - 1] {
+                        out.push(diag(
+                            t,
+                            fk,
+                            format!("not increasing: index {j} is {w} after {}", f[j - 1]),
+                        ));
+                    }
+                }
+                if self.given(vk) && g.len() != f.len() {
+                    out.push(diag(
+                        t,
+                        vk,
+                        format!("{} values for {} frequencies: one per frequency", g.len(), f.len()),
+                    ));
+                }
+                for (j, &w) in g.iter().enumerate() {
+                    if !(w.is_finite() && w >= 0.0) {
+                        out.push(diag(
+                            t,
+                            vk,
+                            format!("index {j} is {w}: a value is finite and at least 0"),
+                        ));
+                    }
+                }
+                let dk = "random_vibration.direction";
+                if str_at(v, "excitation") == "base" {
+                    required(&mut out, dk, "the direction of the base acceleration (3 numbers)");
+                    let d = floats(v, "direction");
+                    if self.given(dk) && (d.len() != 3 || !direction_ok(&d)) {
+                        out.push(diag(t, dk, "expected 3 finite numbers, not all zero"));
+                    }
+                    if !loads.is_empty() {
+                        out.push(diag(t, "loads", "does not apply with excitation = base"));
+                    }
+                } else {
+                    if self.given(dk) {
+                        out.push(diag(t, dk, "applies to excitation = base"));
+                    }
+                    if loads.is_empty() {
+                        out.push(Diagnostic {
+                            path: "loads".to_string(),
+                            line: line_of(t, table),
+                            message: format!("[{table}] with excitation = force requires at least one [loads.<name>]"),
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+
+    /// The analysis of ADR 0872 with what needs the model: the cases of `[fatigue]` from the model without loads and the
+    /// loads by name, the outputs and the pattern of `[random_vibration]`. `None` without one of its tables.
+    fn part2_setup(
+        &self,
+        model: &SolidModel,
+        unloaded: Option<&SolidModel>,
+        named_loads: &[(String, Load)],
+        errs: &mut Vec<Diagnostic>,
+    ) -> Option<Part2Analysis> {
+        match self.part2_table()? {
+            "time_stepping" => Some(self.time_stepping_setup()),
+            "fatigue" => self.fatigue_setup(unloaded?, named_loads, errs),
+            "rotating" => match self.intermediate_analysis()? {
+                IntermediateAnalysis::Rotating {
+                    axis,
+                    origin,
+                    speeds,
+                    options,
+                    table,
+                    ..
+                } => Some(Part2Analysis::Coriolis {
+                    axis,
+                    origin,
+                    speeds,
+                    options: options.coriolis(true),
+                    table,
+                }),
+                _ => None,
+            },
+            _ => self.random_setup(model, errs),
+        }
+    }
+
+    /// ADR 0872 D2.
+    fn time_stepping_setup(&self) -> Part2Analysis {
+        let x = self.ext();
+        let v = &x["time_stepping"];
+        let dt = f64_at(v, "time_step");
+        let steps = v["steps"].as_i64().unwrap_or(1).max(1) as usize;
+        let limit = match f64_at(v, "max_creep_increment") {
+            m if m > 0.0 => m,
+            _ => f64::INFINITY,
+        };
+        let mut newton = NewtonOptions::new(1).max_iterations(v["max_iterations"].as_i64().unwrap_or(20) as usize);
+        newton.residual_tolerance = f64_at(v, "residual_tolerance");
+        newton.energy_tolerance = f64_at(v, "energy_tolerance");
+        let options = TimeSteppingOptions::new(limit)
+            .newton(newton)
+            .max_halvings(v["max_halvings"].as_i64().unwrap_or(5) as usize);
+        Part2Analysis::TimeStepping {
+            times: (1..=steps).map(|k| k as f64 * dt).collect(),
+            options,
+        }
+    }
+
+    /// ADR 0872 D3.
+    fn fatigue_setup(
+        &self,
+        unloaded: &SolidModel,
+        named_loads: &[(String, Load)],
+        errs: &mut Vec<Diagnostic>,
+    ) -> Option<Part2Analysis> {
+        let t = &self.text;
+        let x = self.ext();
+        let v = &x["fatigue"];
+        let case = |key: &str| -> Result<SolidModel, Diagnostic> {
+            let mut names = strings(v, key);
+            names.sort();
+            let mut m = unloaded.clone();
+            for n in names {
+                if let Some((_, load)) = named_loads.iter().find(|(name, _)| *name == n) {
+                    m.add_load(load.clone())
+                        .map_err(|e| diag(t, &format!("fatigue.{key}"), e.to_string()))?;
+                }
+            }
+            Ok(m)
+        };
+        let kind = match str_at(v, "mean_stress") {
+            "none" => MeanStress::None,
+            "gerber" => MeanStress::Gerber {
+                ultimate: f64_at(v, "ultimate_strength"),
+            },
+            "soderberg" => MeanStress::Soderberg {
+                yield_strength: f64_at(v, "yield_strength"),
+            },
+            _ => MeanStress::Goodman {
+                ultimate: f64_at(v, "ultimate_strength"),
+            },
+        };
+        let curve = SnCurve::basquin(f64_at(v, "fatigue_strength"), f64_at(v, "fatigue_exponent")).and_then(|c| {
+            if self.given("fatigue.endurance") {
+                c.with_endurance(f64_at(v, "endurance"))
+            } else {
+                Ok(c)
+            }
+        });
+        let equivalent = if str_at(v, "equivalent") == "max_principal" {
+            Equivalent::MaxPrincipal
+        } else {
+            Equivalent::VonMises
+        };
+        let spec = match curve {
+            Ok(c) => {
+                let s = FatigueSpec::new(c, MeanStressCorrection::new(kind), equivalent);
+                if self.given("fatigue.design_life") {
+                    s.with_design_life(f64_at(v, "design_life"))
+                } else {
+                    s
+                }
+            }
+            Err(e) => {
+                errs.push(diag(t, "fatigue", e.to_string()));
+                return None;
+            }
+        };
+        match (case("mean_loads"), case("alternating_loads")) {
+            (Ok(mean), Ok(alternating)) => Some(Part2Analysis::Fatigue {
+                mean: Box::new(mean),
+                alternating: Box::new(alternating),
+                frequency: f64_at(v, "frequency"),
+                spec,
+            }),
+            (a, b) => {
+                errs.extend(a.err());
+                errs.extend(b.err());
+                None
+            }
+        }
+    }
+
+    /// ADR 0872 D5.
+    fn random_setup(&self, model: &SolidModel, errs: &mut Vec<Diagnostic>) -> Option<Part2Analysis> {
+        let t = &self.text;
+        let x = self.ext();
+        let v = &x["random_vibration"];
+        let set = str_at(v, "set");
+        let Some(nodes) = model.mesh().node_set(set) else {
+            let known: Vec<&str> = model.mesh().node_set_names().collect();
+            errs.push(diag(
+                t,
+                "random_vibration.set",
+                format!("node set '{set}' does not exist (node sets: {})", known.join(", ")),
+            ));
+            return None;
+        };
+        let mut components: Vec<usize> = strings(v, "components").iter().map(|c| component_of(c)).collect();
+        if components.is_empty() {
+            components = vec![0, 1, 2];
+        }
+        let dofs = model.dof_map();
+        let held: Vec<usize> = rcfd_fem::constraint::prescribed_equations(model, &[])
+            .map(|p| p.into_iter().map(|(e, _)| e).collect())
+            .unwrap_or_default();
+        let mut outputs = Vec::new();
+        let mut equations = Vec::new();
+        for &n in nodes {
+            for &c in &components {
+                let Some(e) = dofs.equation(n, c).filter(|e| !held.contains(e)) else {
+                    errs.push(diag(
+                        t,
+                        "random_vibration.components",
+                        format!("component {c} of node {n} of '{set}' is prescribed: it has no response"),
+                    ));
+                    return None;
+                };
+                outputs.push((n, c));
+                equations.push(e);
+            }
+        }
+        let (f, g) = (floats(v, "spectrum_frequencies"), floats(v, "spectrum_values"));
+        let spectrum = if str_at(v, "interpolation") == "log_log" {
+            Spectrum::log_log(f, g)
+        } else {
+            Spectrum::new(f, g)
+        };
+        let excitation = spectrum.and_then(|s| {
+            if str_at(v, "excitation") == "base" {
+                Excitation::base(vec3_of(&floats(v, "direction")), s)
+            } else {
+                nodal_load_vector(model, &[]).map(|p| Excitation::force(p, s))
+            }
+        });
+        let excitation = match excitation {
+            Ok(e) => e,
+            Err(e) => {
+                errs.push(diag(t, "random_vibration", e.to_string()));
+                return None;
+            }
+        };
+        let threads = v["threads"].as_i64().unwrap_or(0).max(0) as usize;
+        let mut modal = ModalOptions::new(v["modes"].as_i64().unwrap_or(6).max(1) as usize)
+            .tolerance(f64_at(v, "tolerance"))
+            .residual_test(residual_test_of(v));
+        let mut harmonic = HarmonicOptions::new(ModalDamping::Ratio(f64_at(v, "damping_ratio")))
+            .static_correction(v["static_correction"].as_bool().unwrap_or(false));
+        if threads > 0 {
+            modal = modal.threads(threads);
+            harmonic = harmonic.threads(threads);
+        }
+        let quantity = match str_at(v, "quantity") {
+            "velocity" => Quantity::Velocity,
+            "acceleration" => Quantity::Acceleration,
+            _ => Quantity::Displacement,
+        };
+        let request = RandomRequest::new(equations)
+            .quantity(quantity)
+            .refinement(v["refinement"].as_i64().unwrap_or(1).max(1) as usize)
+            .stress(v["stress"].as_bool().unwrap_or(false));
+        Some(Part2Analysis::Random {
+            modal,
+            harmonic,
+            excitation,
+            request,
+            outputs,
+        })
+    }
+}
+
+/// Runs a built case with an analysis of ADR 0872 (no file written).
+pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
+    let Some(analysis) = setup.time_random.clone() else {
+        return Err(vec![diag(
+            &setup.text,
+            "",
+            "no analysis of ADR 0872 ([time_stepping], [fatigue], [random_vibration], [rotating] coriolis) in this case",
+        )]);
+    };
+    let t = setup.text.as_str();
+    let table = analysis.table();
+    let err = |e: FemError| vec![diag(t, table, e.to_string())];
+    let model = &setup.model;
+    let outcome = match &analysis {
+        Part2Analysis::TimeStepping { times, options } => {
+            Part2Outcome::TimeStepping(solve_in_time(model, &[], times, options).map_err(err)?)
+        }
+        Part2Analysis::Fatigue {
+            mean,
+            alternating,
+            frequency,
+            spec,
+        } => {
+            let result = solve_static(mean, &StaticOptions::default()).map_err(err)?;
+            let field = IntegrationPointField::from_result(mean, &result).map_err(err)?;
+            let solver = DirectHarmonic::new(alternating, &DirectHarmonicOptions::new()).map_err(err)?;
+            let load = HarmonicLoad::from_model(alternating).map_err(err)?;
+            let response = solver.response(&load, *frequency).map_err(err)?;
+            let stress = solver.stress(alternating, &response).map_err(err)?;
+            let nodal = |values: &[[f64; 6]]| -> Result<Vec<[f64; 6]>, Vec<Diagnostic>> {
+                nodal_average(mean, &field, values, None)
+                    .map_err(err)?
+                    .into_iter()
+                    .enumerate()
+                    .map(|(n, s)| s.ok_or_else(|| vec![diag(t, table, format!("node {n} has no stress"))]))
+                    .collect()
+            };
+            let (nm, nr, ni) = (nodal(field.stress())?, nodal(&stress.re)?, nodal(&stress.im)?);
+            let hz = frequency / (2.0 * std::f64::consts::PI);
+            let fatigue = FatigueField::harmonic(spec, Some(&nm), &nr, &ni, hz).map_err(err)?;
+            Part2Outcome::Fatigue {
+                mean: result,
+                response,
+                field: fatigue,
+            }
+        }
+        Part2Analysis::Coriolis {
+            axis,
+            origin,
+            speeds,
+            options,
+            table: csv,
+        } => {
+            let part = RotatingPart::new(model, *axis, *origin, options).map_err(err)?;
+            let per = speeds
+                .iter()
+                .map(|&w| part.split_modes(w))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(err)?;
+            let campbell = if csv.is_empty() {
+                None
+            } else {
+                Some(part.split_campbell(speeds).map_err(err)?)
+            };
+            Part2Outcome::Coriolis { speeds: per, campbell }
+        }
+        Part2Analysis::Random {
+            modal,
+            harmonic,
+            excitation,
+            request,
+            ..
+        } => {
+            let modes = modal_analysis(model, modal).map_err(err)?;
+            let basis = ModalBasis::from_result(&modes).map_err(err)?;
+            let solver = RandomSolver::new(model, basis, harmonic).map_err(err)?;
+            Part2Outcome::Random {
+                frequencies: modes.frequencies.clone(),
+                response: solver.response(model, excitation, request).map_err(err)?,
+            }
+        }
+    };
+    let report = part2_report(&setup, &analysis, &outcome);
+    Ok(Part2Run {
+        setup,
+        outcome,
+        report,
+        written: Vec::new(),
+    })
+}
+
+/// The largest displacement magnitude and its node.
+fn largest_displacement(model: &SolidModel, u: &[f64]) -> Value {
+    let a = node_array(model, u);
+    let (mut best, mut node) = (0.0f64, 0usize);
+    for (n, v) in a.chunks(3).enumerate() {
+        let m = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        if m > best {
+            (best, node) = (m, n);
+        }
+    }
+    json!({"magnitude": best, "node": node})
+}
+
+fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Outcome) -> Value {
+    let model = &setup.model;
+    let mesh = model.mesh();
+    let mut r = Map::new();
+    r.insert("format".into(), json!(REPORT_FORMAT));
+    r.insert("title".into(), json!(setup.title));
+    r.insert(
+        "mesh".into(),
+        json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
+    );
+    r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
+    match outcome {
+        Part2Outcome::TimeStepping(h) => {
+            r.insert("analysis".into(), json!("time_stepping"));
+            let steps: Vec<Value> = h
+                .steps
+                .iter()
+                .map(|s| {
+                    json!({"time": s.time, "halvings": s.halvings, "substeps": s.substeps, "iterations": s.iterations,
+                           "max_creep_increment": s.max_creep_increment,
+                           "displacement": largest_displacement(model, &s.u)})
+                })
+                .collect();
+            r.insert("steps".into(), json!(steps));
+        }
+        Part2Outcome::Fatigue { field, .. } => {
+            r.insert("analysis".into(), json!("fatigue"));
+            r.insert("frequency_hz".into(), json!(field.frequency_hz));
+            if let Some(p) = field.largest_damage() {
+                let x = &field.points[p];
+                let life = if x.life.is_finite() {
+                    json!(x.life)
+                } else {
+                    json!("infinite")
+                };
+                r.insert(
+                    "largest_damage".into(),
+                    json!({"node": p, "position": mesh.nodes()[p], "amplitude": x.amplitude, "mean": x.mean,
+                           "equivalent_amplitude": x.equivalent_amplitude, "life": life,
+                           "damage_per_cycle": x.damage_per_cycle, "damage_rate": field.damage_rate(p),
+                           "safety_factor": x.safety_factor}),
+                );
+            }
+        }
+        Part2Outcome::Coriolis { speeds, .. } => {
+            r.insert("analysis".into(), json!("rotating_split"));
+            if let Part2Analysis::Coriolis { axis, origin, .. } = analysis {
+                r.insert("axis".into(), json!(axis));
+                r.insert("origin".into(), json!(origin));
+            }
+            let per: Vec<Value> = speeds
+                .iter()
+                .map(|s| {
+                    let modes: Vec<Value> = s
+                        .modes
+                        .iter()
+                        .map(|m| {
+                            json!({"frequency": m.frequency, "omega": m.omega, "growth": m.growth, "whirl": m.whirl,
+                                   "direction": format!("{:?}", m.direction)})
+                        })
+                        .collect();
+                    json!({"speed": s.speed, "basis": s.basis.map(|b| format!("{b:?}")),
+                           "stability": s.stability.map(|b| format!("{b:?}")),
+                           "loss": s.loss.as_ref().map(|b| format!("{b:?}")), "modes": modes})
+                })
+                .collect();
+            r.insert("speeds".into(), json!(per));
+        }
+        Part2Outcome::Random { frequencies, response } => {
+            r.insert("analysis".into(), json!("random_vibration"));
+            r.insert("frequencies".into(), json!(frequencies));
+            if let Part2Analysis::Random { outputs, .. } = analysis {
+                let per: Vec<Value> = outputs
+                    .iter()
+                    .zip(&response.moments)
+                    .map(|((n, c), m)| {
+                        json!({"node": n, "component": c, "m0": m.m0, "rms": m.rms(),
+                               "zero_crossing_rate": m.zero_crossing_rate().ok()})
+                    })
+                    .collect();
+                r.insert("outputs".into(), json!(per));
+            }
+            if let Some(s) = &response.stress {
+                let (mut best, mut point) = (0.0f64, 0usize);
+                for p in 0..s.covariance.len() {
+                    let v = s.rms_von_mises(p);
+                    if v > best {
+                        (best, point) = (v, p);
+                    }
+                }
+                r.insert(
+                    "stress".into(),
+                    json!({"rms_von_mises": best, "point": point, "position": s.positions.get(point)}),
+                );
+            }
+        }
+    }
+    Value::Object(r)
+}
+
+/// The `.vtu` text of a run of ADR 0872: `displacement` of the last step end (time stepping); `mean_displacement`, `re_1`,
+/// `im_1` (fatigue); `None` for the other analyses.
+pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
+    let model = &run.setup.model;
+    match &run.outcome {
+        Part2Outcome::TimeStepping(h) => {
+            let last = h.steps.last()?;
+            Some(point_arrays_vtu(
+                model,
+                &["displacement".to_string()],
+                &[node_array(model, &last.u)],
+            ))
+        }
+        Part2Outcome::Fatigue { mean, response, .. } => Some(point_arrays_vtu(
+            model,
+            &["mean_displacement".to_string(), "re_1".to_string(), "im_1".to_string()],
+            &[
+                node_array(model, mean.displacement_values()),
+                node_array(model, &response.re),
+                node_array(model, &response.im),
+            ],
+        )),
+        _ => None,
+    }
+}
+
+/// Writes the files of a run of ADR 0872 into `dir`: the `.vtu` or the split Campbell table, then the report.
+fn write_part2(mut run: Part2Run, dir: &Path) -> Result<Part2Run, Vec<Diagnostic>> {
+    let t = run.setup.text.clone();
+    let mut outputs = Map::new();
+    if !run.setup.vtu.is_empty() {
+        if let Some(text) = part2_vtu_string(&run) {
+            let text = text.map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
+            let p = out_path(dir, &run.setup.vtu);
+            std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+            outputs.insert("vtu".into(), json!(p.to_string_lossy()));
+            run.written.push(p);
+        }
+    }
+    if let (Part2Outcome::Coriolis { campbell: Some(c), .. }, Some(Part2Analysis::Coriolis { table, .. })) =
+        (&run.outcome, &run.setup.time_random)
+    {
+        let p = out_path(dir, table);
+        std::fs::write(&p, c.to_csv())
+            .map_err(|e| vec![diag(&t, "rotating.table", format!("{}: {e}", p.display()))])?;
+        outputs.insert("table".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();

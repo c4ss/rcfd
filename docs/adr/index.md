@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (287)
+## Structural solver (288)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -456,6 +456,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0867](0867-f973-registration-solid-case-nonlinear-static-analysis.md) | F-973 registration: a nonlinear static analysis in the solid case file (load steps, the tolerances of NewtonOptions, the factor, the incompatible-mode Hex8 with its stabilisation rule, the hyperelastic material of ADR 0864, and the list of increments in the report) | REGISTERED | 2026-11-29 | 1 | F-973 | done |
 | [0869](0869-f435-registration-solid-case-orthotropic-direct-harmonic-sound.md) | F-435 registration, part 1: orthotropic materials, the direct harmonic solve with a loss factor and the radiated sound in the solid case file | REGISTERED | 2026-11-29 | 1 | F-435 | partial |
 | [0870](0870-f973-registration-newton-tolerances-told-apart.md) | F-973 registration: a check that tells the two Newton tolerances of `[nonlinear]` apart (the mutation MU2 of ADR 0867 again) | REGISTERED | 2026-11-29 | 1 | F-973 | done |
+| [0872](0872-f435-registration-solid-case-viscoelastic-creep-fatigue-random.md) | F-435 registration, part 2: viscoelastic and creep materials in time, fatigue with mean and alternating cases, the Coriolis option and random vibration in the solid case file | REGISTERED | 2026-11-29 | 1 | F-435 | partial |
 
 ## Meshing and mesh formats (9)
 

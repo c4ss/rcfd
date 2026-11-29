@@ -1,0 +1,41 @@
+# F-435 part 2 (ADR 0872 arithmetic 2): the radial bar creeping under its centrifugal load (ADR 0489 B1).
+title = "rotating creeping bar"
+
+[mesh]
+element = "hex8"
+lengths = [0.05, 5.0e-4, 5.0e-4]
+divisions = [10, 1, 1]
+
+[mesh_map]
+kind = "rotate_z"
+angle = 0.0
+hex20 = true
+
+[creep_materials.alloy]
+youngs_modulus = 2.0e9
+poisson_ratio = 0.3
+density = 1200.0
+coefficient = 5.688888888888889e-20
+stress_exponent = 3.0
+time_exponent = 0.0
+
+[constraints.a_xmin]
+set = "xmin"
+components = ["x"]
+
+[constraints.b_ymin]
+set = "ymin"
+components = ["y"]
+
+[constraints.c_zmin]
+set = "zmin"
+components = ["z"]
+
+[loads.spin]
+kind = "centrifugal"
+axis = [0.0, 0.0, 1.0]
+speed = 250.0
+
+[time_stepping]
+time_step = 0.1
+steps = 50

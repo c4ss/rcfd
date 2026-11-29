@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_part2_f435 r1_to_r6_refusals_after_amendment_2
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index 79859082..67d24bcb 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -5243,7 +5243,9 @@ impl SolidCase {
+                     ("alternating_loads", "the loads of the alternating case"),
+                 ] {
+                     let key = format!("fatigue.{k}");
+-                    required(&mut out, &key, what);
++                    if k != "mean_loads" {
++                        required(&mut out, &key, what);
++                    }
+                     let named = strings(v, k);
+                     if self.given(&key) && named.is_empty() {
+                         out.push(diag(t, &key, format!("at least one load: {what}")));
