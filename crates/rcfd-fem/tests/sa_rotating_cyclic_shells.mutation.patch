@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_rotating_cyclic_shells co1_shell_coriolis_uniform_fields_after_amendment_2
+diff --git a/crates/rcfd-fem/src/shell.rs b/crates/rcfd-fem/src/shell.rs
+index b983dea..b9478a5 100644
+--- a/crates/rcfd-fem/src/shell.rs
++++ b/crates/rcfd-fem/src/shell.rs
+@@ -888,7 +888,7 @@ pub(crate) fn coriolis_factors(a: Vec3) -> [[[f64; 3]; 3]; 4] {
+             wxw[c][d] = (0..3).map(|k| w[k][c] * xw[k][d]).sum();
+         }
+     }
+-    [x, xw, wx, wxw]
++    [x, xw, wx, wxw.map(|r| r.map(|v| 0.0 * v))]
+ }
+ 
+ /// The element matrix made skew in floating point (ADR 0561 D2): `c_ij <- (c_ij - c_ji) / 2`, `c_ji <- -c_ij`, `c_ii <- 0`.
