@@ -54,7 +54,7 @@ step() { # step <name> <command...>: runs it, logs it, records the exit code
 }
 
 if has cargo; then
-  step cargo bash -c 'cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-runner \
+  step cargo bash -c 'cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace \
     && cargo build --release --locked -p rcfd-api --example f447_bench' || exit 1
 fi
 for b in rcfd rcfd-mcp rcfd-runner examples/f447_bench; do

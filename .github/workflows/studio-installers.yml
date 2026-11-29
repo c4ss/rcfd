@@ -48,7 +48,7 @@ jobs:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
       # No build cache: what ships is built from an empty target folder, as the gate is.
       - name: engine (release)
-        run: cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-runner
+        run: cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.STUDIO_NODE_VERSION }}
@@ -97,10 +97,10 @@ jobs:
         working-directory: apps/studio-web/out/installers
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            for f in rcfd rcfd-mcp rcfd-runner; do dpkg-deb -c ./*.deb | grep -E "resources/bin/$f\$"; done
+            for f in rcfd rcfd-mcp rcfd-runner rcfd-solid-run; do dpkg-deb -c ./*.deb | grep -E "resources/bin/$f\$"; done
             dpkg-deb --info ./*.deb
           else
-            ls -l win-unpacked/resources/bin/rcfd.exe win-unpacked/resources/bin/rcfd-mcp.exe win-unpacked/resources/bin/rcfd-runner.exe
+            ls -l win-unpacked/resources/bin/rcfd.exe win-unpacked/resources/bin/rcfd-mcp.exe win-unpacked/resources/bin/rcfd-runner.exe win-unpacked/resources/bin/rcfd-solid-run.exe
           fi
           # the app folder is the tested one (package.json and dist/ only): no node_modules came along
           unpacked=$(find . -maxdepth 1 -type d -name '*-unpacked' | head -1)

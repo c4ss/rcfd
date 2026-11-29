@@ -1,11 +1,13 @@
 // Builds the Studio's installers for this platform with electron-builder (F-820, ADR 0801 Addendum 19): NSIS on Windows,
 // AppImage and .deb on Linux. macOS is not built (the maintainer has not asked for it); builderConfig() has no mac section.
 //
-//   node scripts/package-installers.mjs [--engine=<folder with rcfd, rcfd-mcp, rcfd-runner>] [--no-engine]
+//   node scripts/package-installers.mjs [--engine=<folder with rcfd, rcfd-mcp, rcfd-runner, rcfd-solid-run>] [--no-engine]
 //                                       [--version=X.Y.Z] [--out=<folder>]
 //
 // After npm run build. The engine is taken from --engine, else $CARGO_TARGET_DIR/release, else target/release here or
-// above (cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-runner). Installers land in out/installers/.
+// above (cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-runner -p rcfd-workspace: ENGINE_BINARIES of
+// installer-config.mjs, with the runner's solid driver rcfd-solid-run since F-1003, ADR 0868). It is looked for before
+// out/stage is touched, so a refusal leaves the stage as it was. Installers land in out/installers/.
 //
 // Signing (Windows) stays off unless RCFD_STUDIO_SIGN=1, and then needs CSC_LINK or WIN_CSC_LINK (a .pfx, path or
 // base64) and CSC_KEY_PASSWORD. With signing off those variables are removed before electron-builder starts, so a
@@ -13,7 +15,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { builderConfig, INSTALLER_METADATA, runtimePackage } from './installer-config.mjs';
+import { builderConfig, ENGINE_BINARIES, engineBuildCommand, engineFile, INSTALLER_METADATA, runtimePackage } from './installer-config.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -50,8 +52,7 @@ const stage = path.join(root, 'out', 'stage');
 const output = path.resolve(arg('out') ?? path.join(root, 'out', 'installers'));
 
 // The engine, beside the app as <resources>/bin.
-const exe = (n) => (process.platform === 'win32' ? `${n}.exe` : n);
-const engineNames = ['rcfd', 'rcfd-mcp', 'rcfd-runner'].map(exe);
+const engineNames = ENGINE_BINARIES.map((p) => engineFile(p.name));
 function findEngine() {
   const given = arg('engine');
   if (given) return path.resolve(given);
@@ -64,28 +65,32 @@ function findEngine() {
   return candidates.find((c) => engineNames.every((n) => existsSync(path.join(c, n)))) ?? null;
 }
 
+const noEngine = process.argv.includes('--no-engine');
+const engine = noEngine ? null : findEngine();
+if (!noEngine) {
+  if (!engine) {
+    console.error(`engine not found (${engineNames.join(', ')}): ${engineBuildCommand()}, or pass --engine=<folder> or --no-engine`);
+    process.exit(1);
+  }
+  const missing = ENGINE_BINARIES.filter((p) => !existsSync(path.join(engine, engineFile(p.name))));
+  if (missing.length) {
+    const files = missing.map((p) => engineFile(p.name)).join(', ');
+    console.error(`engine: ${files} not in ${engine}. Build with: ${engineBuildCommand(missing)}`);
+    process.exit(1);
+  }
+}
+
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(path.join(stage, 'app'), { recursive: true });
 mkdirSync(path.join(stage, 'bin'), { recursive: true });
 writeFileSync(path.join(stage, 'app', 'package.json'), JSON.stringify({ ...runtimePackage(pkg), version, ...INSTALLER_METADATA }, null, 2) + '\n');
 cpSync(path.join(root, 'dist'), path.join(stage, 'app', 'dist'), { recursive: true });
 
-if (process.argv.includes('--no-engine')) {
-  console.log('engine: not included (--no-engine)');
-} else {
-  const engine = findEngine();
-  if (!engine) {
-    console.error(`engine not found (${engineNames.join(', ')}): cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-runner, or pass --engine=<folder> or --no-engine`);
-    process.exit(1);
-  }
-  for (const n of engineNames) {
-    if (!existsSync(path.join(engine, n))) {
-      console.error(`engine: ${path.join(engine, n)} is missing`);
-      process.exit(1);
-    }
-    cpSync(path.join(engine, n), path.join(stage, 'bin', n));
-  }
+if (engine) {
+  for (const n of engineNames) cpSync(path.join(engine, n), path.join(stage, 'bin', n));
   console.log(`engine: ${engineNames.join(', ')} from ${engine}`);
+} else {
+  console.log('engine: not included (--no-engine)');
 }
 
 const { build, Platform } = await import('electron-builder');
