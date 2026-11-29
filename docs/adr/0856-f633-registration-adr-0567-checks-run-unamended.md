@@ -194,3 +194,91 @@ read: the brief's 49586 plus the test file and the module (about 57000), ADR 085
 ## Open questions for the maintainer
 
 None expected. No question of scope: what ADR 0567 lists as not covered went to F-656 (ADR 0579).
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration 6266341f (alone); the committed mutation MU6, 8a163de0 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at 8a163de0:
+`cargo test -p rcfd-fem --release --test sa_shell_pressure_curvature -- --test-threads=1 --nocapture` (log
+`f633-shell3-pressure-unamended-scratch/run1.log`): 4 passed, 0 failed, 1 ignored (ADR 0567's S1 run-1 record, not run),
+0.54 s. Every number below is the one that run printed; each equals ADR 0567's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | `<= 2e-2` | octant n = 16: `2.9754e-14` | yes |
+| A2 | `<= 2e-2` | octant n = 32: `7.7605e-14` | yes |
+| A3 | `<= 1e-2` | cylinder O1: `2.0332e-10` (`u_r / ref` in `0.999999999820 .. 1.000000000203`) | yes |
+| X1 | `<= 1e-8` each | `2.9754e-14`, `7.7605e-14`, `1.2257e-13` (n = 16, 32, 64) | yes |
+| X2 | `<= 1e-7` each | other diagonal `1.1322e-10`, checkerboard `1.3754e-10`, warped `3.8529e-11`, 16 x 8 `8.7934e-12` | yes |
+| X3 | `<= 1e-7` each | t = 0.001: `5.8842e-14` (n = 16), `1.4277e-13` (n = 32) | yes |
+| X4 | `<= 1e-8` | structured n = 16: `2.7867e-14` | yes |
+| L1 | `<= 1e-10` | `6.9426e-15` | yes |
+| L2 | `<= 1e-10` | `6.8458e-14` | yes |
+| K1 | `<= 1e-10` each | octant `1.4011e-13`, `2.7478e-15`; cylinder `3.6038e-13`, `5.9073e-15` | yes |
+| K2 | exact | `(361, 104, 96)`, `(377, 88, 96)` | yes |
+| T1 | `<= 3e-3`; `<= 2e-1`; `>= 1.5` | `1.2572e-3`; `1.3573e-1`; `1.5456` | yes |
+| T2 | `<= 2e-2`; `<= 2e-1` | `1.0810e-2`; `1.3742e-1` | yes |
+| S1 | exact | `true` (459 non-zero entries of 918) | yes |
+| NC1 | `> 2e-2` each | default `7.8775e-1` (n = 16), `2.2612e-1` (n = 32) | yes |
+| NC2 | `> 2e-2` | angle-weighted n = 32 `1.4014e-1` | yes |
+| NC3 | `> 1e-2` | default O1 `9.7210e-2` | yes |
+| RF1 | each as stated | Shell4 `"shell pressure"`, flat plate `"curvature"`, reversed triangle `"orientation"`, unknown set `UnknownSet`, NaN `"pressure"`; the octant n = 8 taken and built | yes |
+| B1 | as stated | `git diff b29c1383 ae9a86a6 -- crates/*/src` (the shell expands the glob): `lib.rs` +1, `loads.rs` +37, `model.rs` +33, `shell3_curvature.rs` +355 (new); 426 insertions, 0 lines removed | yes |
+| B1w | as stated | `git diff 5bc1acaa --stat -- crates`: the patch file only (14 lines) | yes |
+| B2 | pass | `rcfd-fem --lib` 17 passed, 1 ignored (its own); `sa_shell3_bits` 1, `sa_shell_pressure_angle` 3, `sa_shell_pressure_bits` 1, `sa_shell_pressure_curvature_torus` 5, `sa_shell_pressure_sphere` 1 passed (1 ignored, its own) | yes |
+| B3 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged); `docs_site`: run once after this addendum, its result in the report | yes (baseline_hashes); docs_site in the report |
+
+`cargo fmt -p rcfd-fem --check` stopped with os error 206 (the command line is too long on this machine). In its place,
+`python scripts/fmt_check.py rcfd-fem` (`rustfmt --check` on the 384 target files in 10 batches, the workspace edition)
+gave exit 0 and no diff. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: clean (exit 0). All 77 committed
+`crates/*/tests/*.mutation.patch` files apply to 8a163de0 (`git apply --check`).
+
+**Mutations** (a `git archive` copy of 8a163de0 each, its own target, one `Compiling rcfd-fem` per build in each log;
+`run_mutations.sh`, `mut_MU*.log`, `mut_summary.log` in the scratch folder; each run once with `--no-fail-fast`; the applied
+line of each is in its log):
+
+| Id | Caught by |
+| --- | --- |
+| MU1 boundary term removed whole | U1: A1 `1.68`, A2 `0.69`, A3 `33.6`, X1 to X4, L1 `4.0e-2`, L2 `0.50` |
+| MU2 raw `G_i` | U1: A3 and X2 `0.300` (the cylinder `0.7` everywhere), L2 `32.0` |
+| MU3 two rings everywhere | U1, U2, U3 (every load and estimate refused: the `unwrap`s at lines 259, 582, 637 panic) and U4 (RF1: the octant n = 8 load not built) |
+| MU4 curvature without the gradient term | U1: A1 to A3, X1 to X4, L1, L2, K1 (`0.50`, `1.0`); U3: T1, T2 |
+| MU5 quadric without `q^2` | as MU3: U1, U2, U3 panic at their first fit, U4 (RF1) |
+| MU6 `m_e = n_a` (committed) | U1, by the committed patch's own command (`--target-dir target/mutation` in its copy, exit 101) and by the whole file: X1 `1.22e-2`, `1.20e-3`, `2.26e-4`; X3, X4, L1 `1.18e-3`. A1 and A2 are met under it (`1.22e-2` inside 2 %), as ADR 0567 recorded |
+| MU7 angle-weighted path | U1: A1 `0.556`, A2 `0.140`, X1 to X4, L1, L2; U4: RF1 (the flat plate and the reversed triangle no longer refused) |
+
+**Deviations.** (1) `cargo fmt -p rcfd-fem --check` could not run (os error 206); `scripts/fmt_check.py` (rustfmt on the
+files) stands in for it, as the lead allows. (2) B1: my first invocation of B1 was not the registered text. I quoted the
+pathspec (`-- 'crates/*/src'`), which stops the shell from expanding the glob; git then matched no file and printed nothing.
+I then ran the registered text verbatim, once, and the table gives that output. Between the two I ran, as a diagnosis, the
+same diff with the pathspec `crates` (the four source files and the test file, no line removed) and with
+`'crates/*/src/*'` (the four source files). These commits are fixed history, so the outcome could not depend on when it
+was run. I name it here so that the lead can judge it; under rule 2 I do not count it as a second registered run. No
+other deviation: no amendment, no limit changed, no test edited, ignored or run again.
+
+What was not run: the ignored record `s1_negated_load_bits_known_miss` (rule 2, as registered); the whole `rcfd-fem`
+integration suite (rule 7, as registered under B2).
+
+Size (actual): done; 0; 0; 0; 130000
+
+**Decision by the registered rule: done.** Every row A1 to B3 holds in the one registered run, with no amendment of this
+registration. The defaults are bit-identical (B1, B1w, B2, B3), and each of MU1 to MU7 is caught. The decision assumes
+docs_site passes on the handed-back tree, as the report states. F-633's acceptance is met clause by clause. The opt-in
+`Load::shell_pressure_curvature` on the unstructured octant of ADR 0550 (t = 0.01) gives the radial displacement within
+`2.98e-14` (n = 16) and `7.76e-14` (n = 32) of `p R^2 (1 - nu)/(2 E t)` at every node (limit 2 %). The one-diagonal
+cylinder O1 is within `2.03e-10` (limit 1 %), and the defaults are bit-identical. S1, with the measure fixed before the
+run, holds in its first run under this registration.
+
+### Open questions for the maintainer
+
+None of scope: what ADR 0567 lists as not covered is F-656's (ADR 0579). Deviation (2) above is for the lead to judge.
+The options are (a) done as proposed: B1's registered text was run once and holds, and the first invocation was not that
+text; (b) partial, with a further registration under F-633 (rule 13) that runs only B1. I recommend (a), because the
+quoted invocation printed nothing and so measured nothing, and the outcome of a diff of fixed commits does not depend on
+when it is run.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0856, 2026-11-29, done: ADR 0567's checks run again on main as registered, with no amendment and no change of library or test (S1 measured as ADR 0567 amendment 1 fixed it, named before the run); the opt-in curvature Shell3 pressure gives the radial displacement of the unstructured sphere octant within 2.98e-14 (n = 16) and 7.76e-14 (n = 32) of p R^2 (1 - nu)/(2 E t) at every node (limit 2 %), the one-diagonal cylinder O1 within 2.03e-10 (limit 1 %), S1 exact, the defaults bit-identical (additions only, bit records, baseline_hashes pass), seven of seven mutations caught (MU6 committed as a patch).
