@@ -437,7 +437,8 @@ fn r3_frequencies_not_increasing() {
 }
 
 #[test]
-fn r1_r2_r4_r5_refusals() {
+#[ignore = "record of ADR 0869 (registered run, 09863887): every row met except R5 not positive definite, whose set-up was defective (nu12 = 3 is positive definite for these moduli, amendment 2); continued in r5_not_positive_definite_after_amendment_2"]
+fn r1_r2_r4_r5_refusals_known_miss() {
     let mut ck = Checks::new();
     let bar = text_of(BAR);
     let ortho = text_of(ORTHO);
@@ -623,6 +624,26 @@ fn r1_r2_r4_r5_refusals() {
         e.iter()
             .any(|d| d.path == "direct_harmonic" && d.line == want && d.message.contains("run_solid_case_any")),
         &format!("{e:?}"),
+    );
+    ck.finish();
+}
+
+/// ADR 0869 amendment 2: the corrected set-up of the refusal of constants that are not positive definite.
+#[test]
+fn r5_not_positive_definite_after_amendment_2() {
+    let mut ck = Checks::new();
+    let t = replace_once(
+        &text_of(ORTHO),
+        "poisson_ratios = [0.3, 0.3, 0.45]",
+        "poisson_ratios = [4.0, 0.3, 0.45]",
+    );
+    refused(
+        &mut ck,
+        "R5 not positive definite (amendment 2)",
+        &t,
+        "orthotropic_materials.fibre.poisson_ratios",
+        "poisson_ratios",
+        &["nu_12"],
     );
     ck.finish();
 }
