@@ -282,3 +282,15 @@ registered rule. Q1 (taken, recommendation (a)) and Q2 stay for the lead.
 > Follow-ups: none (Q2 is left for the lead).
 
 The same entries are `docs/roadmap/proposals/0860-F-1005.json`.
+
+## Addendum 2: L4 (2026-11-29)
+
+Run once each after addendum 1 was committed (57effd42).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| L4 | pass (process report: only a generated file not current may fail) | `docs_site` 2 passed, 0 failed; `roadmap_proposals.py check docs/roadmap/proposals/0860-F-1005.json` exit 0 ("F-1005: todo -> done; note + 488 characters"); `process_report.py --check` 1 failure, only "generated file is not current: docs/adr/index.md", left to the lead (rule 9) | yes |
+
+With L4 met, F-1005 is **done** by the registered rule. For the lead: the golden's show_view entry is to be re-recorded
+(D5; `golden_new.json` in the scratch folder); until then `project_list_f270` and `golden_every_tool_f1001` fail on
+show_view alone (G3).
