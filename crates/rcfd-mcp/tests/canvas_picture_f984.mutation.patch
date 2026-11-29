@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test canvas_picture_f984 --target-dir target/mutation
+diff --git a/crates/rcfd-workspace/src/view.rs b/crates/rcfd-workspace/src/view.rs
+index 5fd1be3..c63a0b7 100644
+--- a/crates/rcfd-workspace/src/view.rs
++++ b/crates/rcfd-workspace/src/view.rs
+@@ -792,7 +792,8 @@ impl Workspace {
+                                 .iter()
+                                 .filter(|x| x.is_finite())
+                                 .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+-                            if !(level > lo && level < hi) {
++                            // MUTATION M1 (ADR 0854): the range check of level removed
++                            if !(level > lo && level < hi) && false {
+                                 e(
+                                     errors,
+                                     k("level"),
