@@ -263,3 +263,71 @@ Written after the base run that S1 names and before any library line of F-403; n
    `crates/rcfd-api/tests/solid_cases_si/` instead (no test walks it; `case_hashes_w48u` hashes `tests/fixtures/` only).
    S2 adds that test: `cargo test -p rcfd-runner --release --lib r1_f990`. S3's list reads `tests/solid_cases_si/` for
    `tests/solid_cases/`.
+
+## Addendum 1: results (2026-11-29)
+
+The registered run was made once, at b353acfb (`cargo test -p rcfd-api --release --test si_solid_case --test
+si_solid_case_default_bits -- --nocapture --test-threads=1`, log `run1.log` in the scratch folder): 6 tests, all passed. No
+amendment after a run.
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| B1 | factors and modes 0 (bit-identical) | 1e-12 | yes |
+| B2 | tension and compression: eigenvalues, frequencies, modes 0 (bit-identical) | 1e-12 | yes |
+| B3 | softening only and both effects: every track's eigenvalues, frequencies, modes 0 (bit-identical), the same losses (none) and CSV text | 1e-12 | yes |
+| A1 | `lambda_1 s A / P_c`: 1.728e-3 from 1 (Tet10 `40 x 2 x 2`) | 0.01 | yes |
+| A2 | n = 1: 7.03e-10, n = 2: 5.72e-10 (largest over the 15 speeds above 0) | 1e-3 | yes |
+| A3 | track 0 one crossing with each k = 1..4, track 1 none with k = 1..3 and one with k = 4 | as stated | yes |
+| A4 | largest 3.1e-14 (track 0 k = 2); the others 2.0e-14, 4.4e-16, 1.8e-14, track 1 k = 4 1.8e-15 | 1e-8 | yes |
+| A5 | tension n = 1, 2: 6.01e-4, 2.11e-3; compression 4.44e-4, 1.96e-3 | 0.01 | yes |
+| K1 | report factors and eigenvalues by bits, the `.vtu` arrays `mode_1`, `mode_2`, the CSV file equal to `to_csv`, the report's `campbell` equal to `to_json(orders)`, no `.vtu` of a rotating run | as stated | yes |
+| R1 | `rotating.speed` line 17, `buckling.factor` line 21, `unknown setting` | as stated | yes |
+| R2 | `loads` at the line of `[buckling]` and of `[prestressed_modal]`; `rotating.speeds` `required` at the line of `[rotating]` | as stated | yes |
+| R4 | equal and decreasing speeds: `rotating.speeds` at the line of `speeds`, `not increasing: index 2 ...` | as stated | yes |
+| R6 | all eight refusals with their path and line | as stated | yes |
+| S1 | the nine basic files: report and `.vtu` digests equal to amendment 1's | equal | yes |
+| S2 | `rcfd-api` `sb_solid_case`, `sb_solid_case_iterative`, `sb_solid_case_tet10_floor_adr0849` (added, it runs the changed code), `f616_superelement_case`, `f616_superelement_case_default_bits`, `solid_case_fan_blade_f593`, `solid_case_reduction_keys_f889`, `physics_schema`, `case_hashes_w48u`, `w48v_case_hashes`, `rules_w19c`, `baseline_hashes` in one run, exit 0; `rcfd-cli` `cli` 8 passed; `rcfd-mcp` `tool_list_f275` 8 passed; `rcfd-runner` `r1_f990` 1 passed; none edited | all pass | yes |
+| S3 | `git diff 719fe334 --stat`: `solid_case.rs`, `docs/solid-case-file.md`, the two new tests, the six files of `tests/solid_cases_si/`, this ADR (and, after this addendum, the patch and the proposal file) | as stated | yes |
+
+Negative controls: N1 4.21e-11 (above 0, below 1e-6), as expected; N2 tension: no factor, `exhausted` = 1.026e10 in the
+report, as expected; N3 3.30e-2 (above 1e-3), as expected.
+
+Mutations, each run once on a `git archive` copy of b353acfb (logs `MU1.log` to `MU8.log`), all caught:
+
+| Id | Caught by |
+| --- | --- |
+| MU1 equal speeds accepted | R4 (the library then refuses the list under the path `rotating`, not at `speeds`) |
+| MU2 `stress_stiffening` ignored | B3, A2, A3, A4 |
+| MU3 `factors` ignored | B1, K1 (the `.vtu` array count), N1 |
+| MU4 pre-stress negated | B2, A5 (2.0 from 1) |
+| MU5 `[analysis]` refusal removed | R6 |
+| MU6 axis reversed in order | B3, A2, A3, A4 |
+| MU7 the new tables not checked | R1 |
+| MU8 report crossings with `k + 1` | K1 only (registered: A3, A4; those read the table's own crossings, not the report, a deviation of the expectation, not of a limit) |
+
+MU1 is committed as `crates/rcfd-api/tests/si_solid_case.mutation.patch`; all 115 committed mutation patches still apply
+(`git apply --check`).
+
+Also run: `cargo test -p rcfd-api --release --lib` 160 passed, 4 ignored; `cargo clippy -p rcfd-api --all-targets -- -D
+warnings` clean; `cargo fmt -p rcfd-api --check` stops on os error 206 on this machine, so `rustfmt --edition 2021
+--check` was run on the three changed Rust files: clean. Not run: the whole workspace and the whole crates' integration
+suites (rule 7); nothing heavy.
+
+Deviations: the case files are in `tests/solid_cases_si/` (amendment 1, before the code); S2 has one more test than
+registered (`sb_solid_case_tet10_floor_adr0849`); MU8's catcher as above.
+
+Size (agent): partial; 1; 0; 2; about 170000
+
+Decision by the registered rule: **done for this part** (every check met on the single run, every control as expected,
+every mutation caught, the one amendment before the code). **F-403 is partial**: c2d to c2g, c3c and c3e are not covered
+and wait for the second registration of open question 1.
+
+## For the lead: roadmap entries
+
+> F-403 status partial.
+
+> ADR 0863, 2026-11-29, partial: the solid case file gains [buckling], [prestressed_modal] and [rotating] (a schema of their own, intermediate_schema(); schema() and its digests unchanged; run by run_solid_case_any), each bit-identical to the library run; from files the clamped-free column is 1.73e-3 from pi^2 E I/(4 L^2) (limit 0.01), the knife-edge beam's pre-stress shifts 4.4e-4 to 2.1e-3 (0.01), the radial bar's spin softening 7.0e-10 (1e-3) and its Campbell crossings 3.1e-14 (1e-8); unknown key, missing pre-stress load, missing speeds and a non-increasing speed list are refused with key and line; the nine basic files give the same report and .vtu digests; 8 of 8 mutations caught.
+
+> F-403 gap: Done in ADR 0863: buckling, pre-stressed modes, rotating modes with the Campbell table, their closed forms and refusals. Missing: cyclic modes by harmonic index (the ring at index 2, the refusal of an index above N/2), harmonic response (the resonance peak), linear transient (free vibration of the bar), linear constraints, rigid sets, supports and element properties (the skew roller, the refusal of a property naming a missing set). A second registration of F-403 (ADR 0863 Q1).
+
+The same entries are in `docs/roadmap/proposals/0863-F-403.json`.
