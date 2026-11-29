@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sb_modal c5_element_mass_closed_forms
+diff --git a/crates/rcfd-fem/src/element.rs b/crates/rcfd-fem/src/element.rs
+index e14a00fc..365ec1f9 100644
+--- a/crates/rcfd-fem/src/element.rs
++++ b/crates/rcfd-fem/src/element.rs
+@@ -452,7 +452,7 @@ impl Element for Tet10 {
+         quadrature::tet_4()
+     }
+     fn mass_rule(&self) -> &'static QuadratureRule {
+-        quadrature::tet_14()
++        quadrature::tet_4()
+     }
+     fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
+         crate::geometric::element_geometric_stiffness(self, coords, stress)
