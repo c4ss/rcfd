@@ -1,0 +1,317 @@
+//! `rcfd solid <case.toml> [--out <dir>] [--check] [--json]` (F-405, ADR 0873 D1 to D3): a solid case file
+//! (docs/solid-case-file.md) run through the library entry `run_solid_case_any`, which writes its files; `--check` loads
+//! and builds the case without solving. Exit 3 for a case the reader or the build refuses, 1 for a run or a file that
+//! failed, 2 for a usage error.
+
+use crate::{usage_error, FAIL, INVALID, OK};
+use rcfd_api::case::Diagnostic;
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidAnalysis, SolidCase, SolidSetup};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+/// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
+pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
+    if setup.reduction.is_some() {
+        return "reduction";
+    }
+    if !setup.superelements.is_empty() {
+        return "superelements";
+    }
+    if let Some(a) = &setup.time_random {
+        return a.table();
+    }
+    if let Some(a) = &setup.advanced {
+        return a.table();
+    }
+    if let Some(a) = &setup.dynamic {
+        return a.table();
+    }
+    if let Some(a) = &setup.intermediate {
+        return a.table();
+    }
+    if setup.nonlinear.is_some() {
+        return "nonlinear";
+    }
+    match setup.analysis {
+        SolidAnalysis::Static(_) => "static",
+        SolidAnalysis::Modal(_) => "modal",
+    }
+}
+
+/// One accepted increment as the summary shows it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Increment {
+    pub step: usize,
+    pub load_factor: f64,
+    pub halvings: usize,
+    pub iterations: usize,
+    pub inertia: Option<usize>,
+    pub retried: bool,
+}
+
+/// ADR 0873 D2: the inertia field of an increment line.
+fn inertia_text(inc: &Increment, opt_in: bool) -> String {
+    match (opt_in, inc.inertia) {
+        (false, _) => "not computed".to_string(),
+        (true, Some(nu)) => nu.to_string(),
+        (true, None) => "unknown".to_string(),
+    }
+}
+
+/// ADR 0873 D2: the increment lines of the summary, `k` counted from 1.
+pub(crate) fn increment_lines(incs: &[Increment], opt_in: bool) -> Vec<String> {
+    incs.iter()
+        .enumerate()
+        .map(|(i, s)| {
+            format!(
+                "increment {}: step {}, load factor {:?}, halvings {}, iterations {}, inertia {}, retried {}",
+                i + 1,
+                s.step,
+                s.load_factor,
+                s.halvings,
+                s.iterations,
+                inertia_text(s, opt_in),
+                s.retried
+            )
+        })
+        .collect()
+}
+
+/// ADR 0873 D2 (the texts of ADR 0780 D3): one warning per accepted increment whose state has nu > 0, and, with the
+/// opt-in, per increment whose inertia could not be determined.
+pub(crate) fn warnings(incs: &[Increment], opt_in: bool) -> Vec<String> {
+    if !opt_in {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (i, s) in incs.iter().enumerate() {
+        let k = i + 1;
+        match s.inertia {
+            Some(nu) if nu > 0 => out.push(format!(
+                "increment {k} (load factor {:?}): the accepted state has inertia nu = {nu} > 0, the equilibrium is not \
+                 shown to be stable (ADR 0719 D2)",
+                s.load_factor
+            )),
+            Some(_) => {}
+            None => out.push(format!(
+                "increment {k} (load factor {:?}): the inertia of the accepted state could not be determined (ADR 0719 D2)",
+                s.load_factor
+            )),
+        }
+    }
+    out
+}
+
+/// The report and the files written of a run.
+fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
+    match run {
+        CaseRun::Solid(r) => (&r.report, &r.written),
+        CaseRun::Superelements(r) => (&r.report, &r.written),
+        CaseRun::Reduction(r) => (&r.report, &r.written),
+        CaseRun::Intermediate(r) => (&r.report, &r.written),
+        CaseRun::Dynamic(r) => (&r.report, &r.written),
+        CaseRun::Nonlinear(r) => (&r.report, &r.written),
+        CaseRun::Advanced(r) => (&r.report, &r.written),
+        CaseRun::Part2(r) => (&r.report, &r.written),
+        _ => (&NO_REPORT, &[]),
+    }
+}
+
+/// The report of a run of a kind this code does not know (`CaseRun` is non-exhaustive).
+static NO_REPORT: Value = Value::Null;
+
+/// The accepted increments of a nonlinear run and whether it had the opt-in of the retry (`None` for another run).
+fn increments_of(run: &CaseRun) -> Option<(Vec<Increment>, bool)> {
+    let CaseRun::Nonlinear(r) = run else {
+        return None;
+    };
+    let incs = r
+        .result
+        .steps
+        .iter()
+        .map(|s| Increment {
+            step: s.step,
+            load_factor: s.load_factor,
+            halvings: s.halvings,
+            iterations: s.energies.len(),
+            inertia: s.inertia,
+            retried: s.retried,
+        })
+        .collect();
+    let opt_in = r.setup.nonlinear.as_ref().is_some_and(|n| n.options.indefinite_retry);
+    Some((incs, opt_in))
+}
+
+fn diagnostics_json(diags: &[Diagnostic]) -> Value {
+    json!(diags)
+}
+
+fn print_diagnostics(path: &str, diags: &[Diagnostic]) {
+    for d in diags {
+        eprintln!("{path}: {d}");
+    }
+}
+
+pub(crate) fn cmd_solid(args: &[String]) -> u8 {
+    let mut pos: Vec<&str> = Vec::new();
+    let mut out: Option<&str> = None;
+    let (mut check, mut as_json) = (false, false);
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                let Some(v) = args.get(i + 1) else {
+                    return usage_error("solid: --out needs a folder");
+                };
+                out = Some(v.as_str());
+                i += 1;
+            }
+            "--check" => check = true,
+            "--json" => as_json = true,
+            a if a.starts_with("--") => return usage_error(&format!("solid: unknown option '{a}'")),
+            a => pos.push(a),
+        }
+        i += 1;
+    }
+    let [path] = pos[..] else {
+        return usage_error("solid takes exactly one solid case file");
+    };
+    // D1 step 1: an invalid case is exit 3
+    let built = SolidCase::load(path).and_then(|case| case.build());
+    let setup = match built {
+        Ok(s) => s,
+        Err(diags) => {
+            if as_json {
+                println!(
+                    "{}",
+                    json!({"ok": false, "exit_code": INVALID, "diagnostics": diagnostics_json(&diags)})
+                );
+            } else {
+                print_diagnostics(path, &diags);
+            }
+            return INVALID;
+        }
+    };
+    let analysis = analysis_name(&setup);
+    let mesh = setup.model.mesh();
+    let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
+    // D1 step 2: --check solves nothing and writes nothing
+    if check {
+        if as_json {
+            println!(
+                "{}",
+                json!({"ok": true, "exit_code": OK, "analysis": analysis,
+                       "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []})
+            );
+        } else {
+            println!("{path}: ok ({analysis}, {nodes} nodes, {elements} elements)");
+        }
+        return OK;
+    }
+    drop(setup);
+    // D1 step 3: the library entry writes the files; a failure of the run or of a file is exit 1
+    if let Some(dir) = out {
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            eprintln!("error: --out {dir}: {e}");
+            return FAIL;
+        }
+    }
+    let run = match run_solid_case_any(path, out.map(Path::new)) {
+        Ok(r) => r,
+        Err(diags) => {
+            if as_json {
+                println!(
+                    "{}",
+                    json!({"ok": false, "exit_code": FAIL, "diagnostics": diagnostics_json(&diags)})
+                );
+            } else {
+                print_diagnostics(path, &diags);
+            }
+            return FAIL;
+        }
+    };
+    let (report, written) = report_of(&run);
+    let (lines, warns) = match increments_of(&run) {
+        Some((incs, opt_in)) => (increment_lines(&incs, opt_in), warnings(&incs, opt_in)),
+        None => (Vec::new(), Vec::new()),
+    };
+    let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    if as_json {
+        println!(
+            "{}",
+            json!({"ok": true, "exit_code": OK, "analysis": analysis, "report": report,
+                   "written": written, "warnings": warns})
+        );
+    } else {
+        println!("{path}: {analysis} ({nodes} nodes, {elements} elements)");
+        for l in &lines {
+            println!("{l}");
+        }
+        for w in &written {
+            println!("wrote {w}");
+        }
+        for w in &warns {
+            eprintln!("warning: {w}");
+        }
+    }
+    OK
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rec(load_factor: f64, inertia: Option<usize>) -> Increment {
+        Increment {
+            step: 1,
+            load_factor,
+            halvings: 0,
+            iterations: 2,
+            inertia,
+            retried: false,
+        }
+    }
+
+    /// W1 (ADR 0873, from ADR 0780 W1): the warnings and the inertia field of records with inertia 0, 1, 21 and none.
+    #[test]
+    fn w1_warnings_and_inertia_fields() {
+        let incs = [
+            rec(0.25, Some(0)),
+            rec(0.5, Some(1)),
+            rec(0.75, Some(21)),
+            rec(1.0, None),
+        ];
+        let w = warnings(&incs, true);
+        assert_eq!(
+            w,
+            [
+                "increment 2 (load factor 0.5): the accepted state has inertia nu = 1 > 0, the equilibrium is not shown \
+                 to be stable (ADR 0719 D2)",
+                "increment 3 (load factor 0.75): the accepted state has inertia nu = 21 > 0, the equilibrium is not \
+                 shown to be stable (ADR 0719 D2)",
+                "increment 4 (load factor 1.0): the inertia of the accepted state could not be determined (ADR 0719 D2)",
+            ]
+        );
+        assert!(warnings(&incs, false).is_empty(), "no warning without the opt-in");
+        let fields = |opt_in: bool| -> Vec<String> {
+            increment_lines(&incs, opt_in)
+                .iter()
+                .map(|l| {
+                    l.split(", inertia ")
+                        .nth(1)
+                        .unwrap()
+                        .split(", retried")
+                        .next()
+                        .unwrap()
+                        .to_string()
+                })
+                .collect()
+        };
+        assert_eq!(fields(true), ["0", "1", "21", "unknown"]);
+        assert_eq!(fields(false), ["not computed"; 4]);
+        assert_eq!(
+            increment_lines(&incs[..1], false)[0],
+            "increment 1: step 1, load factor 0.25, halvings 0, iterations 2, inertia not computed, retried false"
+        );
+    }
+}

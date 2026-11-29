@@ -1,0 +1,214 @@
+//! The solid case tools `solid_check` and `solid_run` (F-405, ADR 0873 D4): a solid case file (docs/solid-case-file.md)
+//! loaded and built, or run through the library entry `run_solid_case_any`, inside the service's sandbox. They are not
+//! service methods; the server calls the library, as `design_uq` does (ADR 0784).
+
+use crate::policy::Access;
+use crate::{obj, Tool};
+use rcfd_api::case::Diagnostic;
+use rcfd_api::service::{code, RpcError, Service};
+use rcfd_api::solid_case::{
+    run_solid_case_any, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase, SolidSetup,
+};
+use serde_json::{json, Value};
+use std::path::{Component, Path, PathBuf};
+
+/// The two tools, in the order of the list (right after `design_sobol`).
+pub(crate) fn tools() -> [Tool; 2] {
+    [
+        Tool {
+            name: "solid_check",
+            description: "Check a solid case file (docs/solid-case-file.md) without solving it, as rcfd solid --check does: the file is read and its model built. Returns ok, the exit code the CLI would use (0 ok, 3 invalid), the analysis, the mesh counts and every diagnostic with its key and line.",
+            access: Access::Read,
+            schema: || {
+                obj(
+                    json!({"path": {"type": "string", "description": "the solid case file (.toml) inside the sandbox"}}),
+                    &["path"],
+                )
+            },
+        },
+        Tool {
+            name: "solid_run",
+            description: "Run a solid case file (docs/solid-case-file.md) through the library entry run_solid_case_any, as rcfd solid does, and write its files (the .vtu, the report and any part file or table) into out_dir. Returns the JSON report of the run and the paths written; an invalid case is error 1003 with its diagnostics, a failed run -32000.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "path": {"type": "string", "description": "the solid case file (.toml) inside the sandbox"},
+                        "out_dir": {"type": "string", "description": "folder of the files written, inside the sandbox (default: the case file's folder)"}
+                    }),
+                    &["path"],
+                )
+            },
+        },
+    ]
+}
+
+/// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
+fn analysis_name(setup: &SolidSetup) -> &'static str {
+    if setup.reduction.is_some() {
+        return "reduction";
+    }
+    if !setup.superelements.is_empty() {
+        return "superelements";
+    }
+    if let Some(a) = &setup.time_random {
+        return a.table();
+    }
+    if let Some(a) = &setup.advanced {
+        return a.table();
+    }
+    if let Some(a) = &setup.dynamic {
+        return a.table();
+    }
+    if let Some(a) = &setup.intermediate {
+        return a.table();
+    }
+    if setup.nonlinear.is_some() {
+        return "nonlinear";
+    }
+    match setup.analysis {
+        SolidAnalysis::Static(_) => "static",
+        SolidAnalysis::Modal(_) => "modal",
+    }
+}
+
+/// `path` with its `.` and `..` components resolved by name (the case's relative files, such as `../mesh.msh`, are
+/// checked where they lead).
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push("..");
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+fn err(c: i64, message: String) -> RpcError {
+    RpcError {
+        code: c,
+        message,
+        data: None,
+    }
+}
+
+/// A file of the case at `key` through the sandbox (1004 naming the key).
+fn in_sandbox(svc: &Service, key: &str, path: &Path) -> Result<(), RpcError> {
+    let p = lexical(path);
+    svc.sandbox_path(&p.to_string_lossy())
+        .map(|_| ())
+        .map_err(|e| err(e.code, format!("{key}: {}", e.message)))
+}
+
+/// A case file through the sandbox: its path, its folder and the case loaded and built (or the diagnostics).
+struct Loaded {
+    path: PathBuf,
+    base_dir: PathBuf,
+    setup: Result<SolidSetup, Vec<Diagnostic>>,
+}
+
+/// `Err` is a JSON-RPC error (the sandbox), the diagnostics of the reader and the build are in `setup`.
+fn load(svc: &Service, args: &Value) -> Result<Loaded, RpcError> {
+    let path = svc.sandbox_path(args["path"].as_str().unwrap_or_default())?;
+    let base_dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let case = match SolidCase::load(&path) {
+        Ok(c) => c,
+        Err(d) => {
+            return Ok(Loaded {
+                path,
+                base_dir,
+                setup: Err(d),
+            })
+        }
+    };
+    // ADR 0873 D4: the files the case reads, before the build reads them
+    let tree = case.tree.to_json();
+    if tree["mesh"]["source"].as_str() == Some("file") {
+        let file = tree["mesh"]["file"].as_str().unwrap_or_default();
+        in_sandbox(svc, "mesh.file", &case.base_dir.join(file))?;
+    }
+    if let Some(parts) = tree["superelements"].as_object() {
+        for (name, e) in parts {
+            let file = e["file"].as_str().unwrap_or_default();
+            in_sandbox(svc, &format!("superelements.{name}.file"), &case.base_dir.join(file))?;
+        }
+    }
+    let setup = case.build();
+    Ok(Loaded { path, base_dir, setup })
+}
+
+/// `solid_check {path}`.
+pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
+    Ok(match load(svc, args)?.setup {
+        Ok(s) => {
+            let mesh = s.model.mesh();
+            json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
+                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []})
+        }
+        Err(d) => json!({"ok": false, "exit_code": 3, "diagnostics": d}),
+    })
+}
+
+fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
+    match run {
+        CaseRun::Solid(r) => (&r.report, &r.written),
+        CaseRun::Superelements(r) => (&r.report, &r.written),
+        CaseRun::Reduction(r) => (&r.report, &r.written),
+        CaseRun::Intermediate(r) => (&r.report, &r.written),
+        CaseRun::Dynamic(r) => (&r.report, &r.written),
+        CaseRun::Nonlinear(r) => (&r.report, &r.written),
+        CaseRun::Advanced(r) => (&r.report, &r.written),
+        CaseRun::Part2(r) => (&r.report, &r.written),
+        _ => (&NO_REPORT, &[]),
+    }
+}
+
+/// The report of a run of a kind this code does not know (`CaseRun` is non-exhaustive).
+static NO_REPORT: Value = Value::Null;
+
+fn diagnostics_error(c: i64, what: &str, diags: Vec<Diagnostic>) -> RpcError {
+    let text = diags.iter().map(|d| d.to_string()).collect::<Vec<_>>().join("; ");
+    RpcError {
+        code: c,
+        message: format!("{what}: {text}"),
+        data: Some(json!({"diagnostics": diags})),
+    }
+}
+
+/// `solid_run {path, out_dir?}`.
+pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
+    let Loaded { path, base_dir, setup } = load(svc, args)?;
+    let setup = setup.map_err(|d| diagnostics_error(code::VALIDATION, "the solid case is not valid", d))?;
+    let out = match args.get("out_dir").and_then(Value::as_str) {
+        Some(d) => svc.sandbox_path(d)?,
+        None => base_dir,
+    };
+    // ADR 0873 D4: every file the run would write, before anything is written
+    let mut names: Vec<(&str, &str)> = vec![("output.vtu", &setup.vtu), ("output.report", &setup.report)];
+    if let Some(r) = &setup.reduction {
+        names.push(("reduction.file", &r.file));
+    }
+    if let Some(IntermediateAnalysis::Rotating { table, .. }) = &setup.intermediate {
+        names.push(("rotating.table", table));
+    }
+    if let Some(Part2Analysis::Coriolis { table, .. }) = &setup.time_random {
+        names.push(("rotating.table", table));
+    }
+    for (key, name) in names.iter().filter(|(_, n)| !n.is_empty()) {
+        in_sandbox(svc, key, &out.join(name))?;
+    }
+    let analysis = analysis_name(&setup);
+    drop(setup);
+    std::fs::create_dir_all(&out).map_err(|e| err(code::INTERNAL, format!("out_dir {}: {e}", out.display())))?;
+    let run = run_solid_case_any(&path, Some(&out))
+        .map_err(|d| diagnostics_error(code::INTERNAL, "the solid run failed", d))?;
+    let (report, written) = report_of(&run);
+    let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    Ok(json!({"ok": true, "analysis": analysis, "report": report, "written": written}))
+}

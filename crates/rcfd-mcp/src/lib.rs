@@ -13,6 +13,7 @@
 pub mod edit_hook;
 pub mod policy;
 pub mod project;
+mod solid;
 
 use policy::{Access, Policy, ToolCall};
 use rcfd_api::service::{RpcError, Service};
@@ -80,7 +81,7 @@ pub(crate) fn obj(props: Value, required: &[&str]) -> Value {
 }
 
 fn tools() -> Vec<Tool> {
-    vec![
+    let mut t = vec![
         Tool {
             name: "list_cases",
             description: "List the benchmark and validation cases shipped with rcfd and the built-in case templates.",
@@ -567,7 +568,14 @@ fn tools() -> Vec<Tool> {
                 )
             },
         },
-    ]
+    ];
+    // ADR 0873 D4 (F-405): the solid case tools, right after design_sobol
+    let at = t
+        .iter()
+        .position(|x| x.name == "design_sobol")
+        .map_or(t.len(), |i| i + 1);
+    t.splice(at..at, solid::tools());
+    t
 }
 
 /// ADR 0731 P3: `create_project`, listed only without a project (a server with a project already has one).
@@ -1031,6 +1039,8 @@ impl McpServer {
                 Ok(ok_result(svc.call(method, &p)?))
             }
             // F-339 (ADR 0784): the two studies of a named evaluator are functions of the design tools, not service methods
+            "solid_check" => Ok(ok_result(solid::check(svc, args)?)),
+            "solid_run" => Ok(ok_result(solid::run(svc, args)?)),
             "design_uq" => Ok(ok_result(rcfd_api::design::tools::uq_study(svc, args)?)),
             "design_sobol" => Ok(ok_result(rcfd_api::design::tools::sobol_study(svc, args)?)),
             "create_project" => {
