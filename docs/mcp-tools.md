@@ -267,6 +267,17 @@ together), `keep`? (`below` or `above`), `vectors`? (a boolean, arrows); a cut o
 `streamlines` {`axis`?, `seeds`? (1 to 1000)}}, a derived picture of `derive_picture` drawn by the field view, and
 `mesh_picture` {`mesh`: an entry of `list_meshes` that reads as a mesh}; `export_view` refuses both (1003 at
 `panels[i].kind`).
+[ADR 0807](adr/0807-f979-registration-live-meshes-settings-and-monitors-on-the-canvas.md) (F-979) adds `mesh`
+{`case`: a `.toml` or `.json` file under `cases/`, in place of `mesh`} (the mesh of that case), `monitor` {`case`,
+`monitor`: a report of the case, `reports.<name>`, in place of `run`} (followed in the case's newest run) and
+`setting` {`case`, `setting`: a dotted setting path of the case, as `edit_case` takes it, at most 200 characters}
+(its value, which `read_view` gives under `settings`);
+[ADR 0826](adr/0826-f978-registration-the-process-view-of-a-case.md) (F-978) adds `process` {`case`} (the case's
+steps from its creation to its last result, which `read_view` gives as `process`, at most 1000 steps with
+`steps_total` counting all; each step names the view of its state).
+[ADR 0817](adr/0817-f977-registration-layouts-chosen-by-the-case-category.md) (F-977) adds a second form,
+`{version: 1, run, title?, layout?}` without `panels`: a view of a run that takes the layout of its case's category
+(the panels chosen for the category of the run's case); `run` and `panels` together are refused at `panels`.
 Each run, case, mesh, field, snapshot and monitor must exist. An error's `key` is the dotted path of
 the value (`version`, `layout.columns`, `panels[2].kind`, `panels[1].colour` for a key that is not allowed). The Studio
 draws each kind with its existing view: the case's and the mesh's rows of the project home, the run workspace, the field
