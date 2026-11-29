@@ -137,12 +137,6 @@ function listen(): void {
         // ADR 0845 (RD2): a key pressed while an open is in flight is about that open
         if (opening) r.via = opening;
       }
-    } else if (e.key === 'Escape' && !opening && opened && (document.activeElement === null || document.activeElement === document.body)) {
-      // F-1004, ADR 0871 amendment 1 (RX'): no open in flight, a popover open and the focus lost from it to no element
-      // (the rest of the page is inert while it is open), so React Aria never sees this key; it is about that popover
-      opened.close();
-      e.stopPropagation();
-      e.preventDefault();
     } else if (e.key === 'Escape' && opening) {
       // ADR 0845 (RD1): with the focus in the popover the key is React Aria's
       if (document.activeElement?.closest(POPOVER)) return;
@@ -152,6 +146,12 @@ function listen(): void {
         opening = null;
         o.claimed.close();
       } else return;
+      e.stopPropagation();
+      e.preventDefault();
+    } else if (e.key === 'Escape' && !opening && opened && (document.activeElement === null || document.activeElement === document.body)) {
+      // F-1004, ADR 0871 amendments 1 and 2 (RX''): no open in flight, a popover open and the focus lost from it to no element
+      // (the rest of the page is inert while it is open), so React Aria never sees this key; it is about that popover
+      opened.close();
       e.stopPropagation();
       e.preventDefault();
     }
