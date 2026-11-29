@@ -301,3 +301,28 @@ for the elastic kind.)
    near 0.5) would gain from it. Options: (a) open it to the elastic kind in a follow-up, with its own bit test; (b) keep it
    with the hyperelastic kind; (c) fold it into F-973. Recommendation: (a), a small follow-up after F-973, since the key and
    the block code exist and only the refusal would be lifted.
+
+## Amendment 1 (2026-11-29): the defective set-up of FB3, written before the corrected run
+
+The registered run (commit b69d5f94, the four tests once, log `run.log` in the scratch folder) met every row of
+`c_uniaxial`, `rf_refusals` and `g_schema_and_page`, and in `fb_file_against_library` met FB1, FB2 and NC2. FB3 was not
+measured. The file run of the NH-B modal model returned the eigensolver's error, which the reader reported correctly at
+`analysis` with its line: "subspace iteration did not converge in 200 iterations (tolerance 1e-10); residuals of the wanted
+pairs: 4.286e-8 7.037e-8 1.149e-9 1.662e-9". The test then panicked before the library side ran. The reader is not at fault.
+The model was a poor choice: it pairs kappa/mu = 1e3 with the default relative residual test at 1e-10. The volumetric
+stiffness is 1e3 times the shear stiffness, which raises the rounding floor of the relative residual `|K x - lambda M x| /
+(lambda |M x|)` by about that factor over a compressible model. On a slender beam (`(L/h)^2 = 400`) that floor reaches the
+measured `1e-9` to `1e-7`. The relative test cannot reach 1e-10 on this model. The backward test of ADR 0354 measures the
+residual against `|K| |x|` and is meant for this case.
+
+Correction, from that derivation and not from a search: the NH-B modal model with `kappa = 3.0e6` (kappa/mu = 3, the bulk
+modulus of MR-F and U), `formulation = "bbar"` kept, and `residual_test = "backward"` in the file. On the library side
+`ModalOptions::new(4).tolerance(1e-10).residual_test(Backward)`. The test is `fb3_modal_corrected` and runs FB3 alone. Limit
+unchanged: `<= 1e-12` relative for the eigenvalues and the modes, bits recorded. `fb_file_against_library` stays as the
+ignored record of the registered run (rule 2); its FB1, FB2 and NC2 results stand as measured there. NC1's modal case was
+the old model and stays as it was measured (it parses and builds; the failure was in the solve). The corrected test is run
+once, with the registered command restricted to it.
+
+A slip of the registration is also recorded here. It has no effect on any check: RF 21 is described as "`c10 + c01 < 0`",
+but with `c10 = 3.0e5` and `c01 = -3.0e5` the sum is 0. The library refuses `c10 + c01 <= 0`, and the run refused it at the
+registered key and line.
