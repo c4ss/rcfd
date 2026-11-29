@@ -31,8 +31,8 @@ pub enum RunnerOutput {
 /// The standard output and error a runner is started with, and for a file its path and its length before the start (the
 /// early-exit report reads what the runner appended).
 struct StartOutput {
-    stdout: Stdio,
-    stderr: Stdio,
+    stdout: sys::Stream,
+    stderr: sys::Stream,
     file: Option<(PathBuf, u64)>,
 }
 
@@ -156,8 +156,7 @@ impl Client {
     /// its output where [`Client::output`] says (ADR 0146). It may have lost a start race and exited (exit 3) while the
     /// other runner holds the lock. A runner that exits otherwise before the lock is seen held is reported at once, with
     /// its exit code and the end of its output. The started process is reaped when it exits (`sys::keep_started`).
-    // shortcut (Windows): the direct start hands the runner the caller's inheritable handles, whatever its output
-    // (ADR 0146 I1-I3).
+    // Windows: the runner inherits its three standard handles only, no other handle of the caller (F-997, ADR 0865).
     ///
     /// A runner that holds the lock while a shutdown request is pending is waited for (at most 10 s), and another is
     /// started once it has let go: it would not scan a run queued just now (ADR 0229 D2).
@@ -237,8 +236,8 @@ impl Client {
             file: None,
         };
         let path = match &self.output {
-            RunnerOutput::Caller => return Ok(streams(Stdio::inherit(), Stdio::inherit())),
-            RunnerOutput::Null => return Ok(streams(Stdio::null(), Stdio::null())),
+            RunnerOutput::Caller => return Ok(streams(sys::Stream::Caller, sys::Stream::Caller)),
+            RunnerOutput::Null => return Ok(streams(sys::Stream::Null, sys::Stream::Null)),
             RunnerOutput::ProjectLog => dot.join("runner.log"),
             RunnerOutput::File(p) => p.clone(),
         };
@@ -250,8 +249,8 @@ impl Client {
         };
         let (f, g, len) = open().map_err(|e| format!("the runner's output file {}: {e}", path.display()))?;
         Ok(StartOutput {
-            stdout: Stdio::from(f),
-            stderr: Stdio::from(g),
+            stdout: sys::Stream::File(f),
+            stderr: sys::Stream::File(g),
             file: Some((path, len)),
         })
     }
