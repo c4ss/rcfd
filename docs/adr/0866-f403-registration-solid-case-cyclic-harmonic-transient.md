@@ -248,3 +248,13 @@ elements; the solid properties are the formulations). The CLI subcommand and MCP
 1. **What the file leaves out (above).** Options: (a) leave them to F-405 or to items it names when a user of the CLI asks
    for them; (b) add them under F-403 now. Recommendation: (a): the acceptance of F-403 is covered without them. Not
    taken here (rule 6: scope).
+
+## Amendment 1 (2026-11-29): the base digests of D1, before any library line
+
+Written after the base run that D1 names and before any library line of this part; no other check of this registration
+has run. `crates/rcfd-api/tests/si_solid_case_dynamic_default_bits.rs` (the API of 15c8e938 only) was run once on a `git
+archive` copy of 15c8e938 in the scratch folder (`cargo test -p rcfd-api --release --test
+si_solid_case_dynamic_default_bits -- --nocapture`, log `base_d1.log`; it failed, as it had to, against the zero
+constants it then held). Its fifteen rows of digests (FNV-1a 64 of the report without `outputs`, of the `.vtu` and of the
+`.csv`) are now the constants of that file; the nine of `tests/solid_cases/` equal those of ADR 0863 amendment 1. D1 on
+the branch compares with these, equal.
