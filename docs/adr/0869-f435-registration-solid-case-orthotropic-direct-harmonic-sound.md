@@ -226,3 +226,15 @@ subcommand and MCP tools are F-405's.
    the one-ulp probe at k a = 10, not a check of this part). F-415's gap (zero-speed frequencies against F-396) does not
    block the plane oscillator's split of part 2, which the library met (1.4e-15). Options: (a) register part 2's checks on
    what the library met; (b) wait for F-554 and F-555. Recommendation: (a). Not taken here (it is part 2's scope).
+
+## Amendment 1 (2026-11-29): the base digests of D1, before any line of `solid_case.rs`
+
+Written after the base run that D1 names and before any line of `solid_case.rs` changed; no other check of this
+registration has run. `crates/rcfd-api/tests/solid_case_advanced_default_bits_f435.rs` (the API of aeacc003 only) was
+run once at d03936e2, the registration commit, whose `crates/` equal aeacc003's (`cargo test -p rcfd-api --release --test
+solid_case_advanced_default_bits_f435 -- --nocapture`, log `base_d1.log` in the scratch folder); it failed, as it had to,
+against the zero constants it then held. Its 25 rows of digests are now the constants of that file; the fifteen files that
+ADR 0866 amendment 1 recorded have the same digests there. D1 on the branch compares with these.
+
+The test file and the two case files of the checks were drafted in the working tree while `docs_site` checked this
+ADR's links, before the registration was committed; nothing of `solid_case.rs` was written before that commit.
