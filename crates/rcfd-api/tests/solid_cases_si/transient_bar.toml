@@ -1,0 +1,27 @@
+title = "Bar B of ADR 0389 A1 to A4: free vibration from phi_1 at omega dt = 0.2 (F-403, ADR 0866 B3, T1 to T4)"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 0.1, 0.1]
+divisions = [20, 1, 1]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[constraints.a_lateral]
+set = "all"
+components = ["y", "z"]
+
+[constraints.b_root]
+set = "xmin"
+components = ["x"]
+
+[transient]
+time_step = 0.2
+relative_to_mode = 1
+steps = 3142
+initial = "mode"
+mode = 1
+modes = 2

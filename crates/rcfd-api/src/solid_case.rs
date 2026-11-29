@@ -40,8 +40,12 @@ use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
 use rcfd_fem::builders::{computer_fan_blade_tet10, hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::cms::superelement::{SuperModes, SuperStatic, SuperelementModel};
 use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
+use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
+use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
+use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::loads::nodal_load_vector;
+use rcfd_fem::mass::consistent;
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::recover::von_mises;
@@ -49,10 +53,15 @@ use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart};
 use rcfd_fem::solve::{
     solve_static, solve_static_report, CgPreconditioner, IcOrdering, SolveReport, StaticOptions, StaticSolver,
 };
-use rcfd_fem::{Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel, SolidResult};
+use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
+use rcfd_fem::{
+    BlockProperty, Constraint, ElasticSupport, ElementKind, FemError, LinearTerm, Load, Material, SolidFormulation,
+    SolidMesh, SolidModel, SolidResult,
+};
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::precond::IcOptions;
+use rcfd_linalg::CsrMatrix;
 use rcfd_mesh::fan_design::ComputerFan;
 use rcfd_post::solid_output::{solid_fields, solid_vtu_string, vtk_from_fem};
 use serde_json::{json, Map, Value};
@@ -504,6 +513,8 @@ pub struct SolidSetup {
     pub reduction: Option<ReductionSetup>,
     /// The analysis of a table of ADR 0863 (`[buckling]`, `[prestressed_modal]`, `[rotating]`); `None` without one.
     pub intermediate: Option<IntermediateAnalysis>,
+    /// The analysis of a table of ADR 0866 (`[cyclic_modal]`, `[harmonic]`, `[transient]`); `None` without one.
+    pub dynamic: Option<DynamicAnalysis>,
     text: String,
 }
 
@@ -584,6 +595,8 @@ pub enum CaseRun {
     Reduction(Box<ReductionRun>),
     /// A case with `[buckling]`, `[prestressed_modal]` or `[rotating]` (ADR 0863).
     Intermediate(Box<IntermediateRun>),
+    /// A case with `[cyclic_modal]`, `[harmonic]` or `[transient]` (ADR 0866).
+    Dynamic(Box<DynamicRun>),
 }
 
 /// The outcome of a run.
@@ -710,6 +723,7 @@ impl SolidCase {
         let mut errs = case.semantic_errors();
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
+            errs.extend(case.dynamic_errors());
         }
         if errs.is_empty() {
             Ok(case)
@@ -1179,7 +1193,8 @@ impl SolidCase {
     pub fn build(&self) -> Result<SolidSetup, Vec<Diagnostic>> {
         let t = &self.text;
         let d = self.data();
-        let mut mesh = self.mesh(&d).map_err(|e| vec![e])?;
+        let mesh = self.mesh(&d).map_err(|e| vec![e])?;
+        let mut mesh = self.mapped(mesh).map_err(|e| vec![e])?;
         let mut errs = Vec::new();
         for name in sorted_names(&d["node_sets"]) {
             let v = &d["node_sets"][&name];
@@ -1205,6 +1220,7 @@ impl SolidCase {
             return Err(errs);
         }
         errs.extend(self.formulations(&d, &mut mesh));
+        errs.extend(self.properties(&mut mesh));
         let list = |names: Vec<&str>| names.join(", ");
         let mut model = SolidModel::new(mesh);
         for name in sorted_names(&d["materials"]) {
@@ -1275,6 +1291,7 @@ impl SolidCase {
                 }
             }
         }
+        errs.extend(self.model_data(&mut model));
         // ADR 0797 D2: the model without its loads and the loads by name, for the load patterns of a reduction.
         let patterns = strings(&d["reduction"], "load_patterns");
         let unloaded = (!patterns.is_empty()).then(|| model.clone());
@@ -1470,6 +1487,7 @@ impl SolidCase {
             superelements,
             reduction,
             intermediate: self.intermediate_analysis(),
+            dynamic: self.dynamic_analysis(),
             text: self.text.clone(),
         })
     }
@@ -1531,6 +1549,9 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
     let message =
         "this case is run by run_solid_case_any (the result of this entry holds a static or a modal outcome of \
                    the model alone)";
+    if let Some(a) = &setup.dynamic {
+        return Some(diag(&setup.text, a.table(), message));
+    }
     if setup.reduction.is_some() {
         Some(diag(&setup.text, "reduction", message))
     } else if !setup.superelements.is_empty() {
@@ -1959,6 +1980,9 @@ pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Res
         write_report_any(&mut run.report, outputs, &name, &dir, t, &mut run.written)?;
         return Ok(CaseRun::Superelements(Box::new(run)));
     }
+    if setup.dynamic.is_some() {
+        return write_dynamic(run_dynamic(setup)?, &dir).map(|r| CaseRun::Dynamic(Box::new(r)));
+    }
     if setup.intermediate.is_some() {
         return write_intermediate(run_intermediate(setup)?, &dir).map(|r| CaseRun::Intermediate(Box::new(r)));
     }
@@ -2043,11 +2067,12 @@ pub fn intermediate_schema() -> Schema {
             Schema::string("campbell.csv").doc("The CSV file of the Campbell table (empty: none)"),
         )
         .optional();
-    Schema::object()
+    let s = Schema::object()
         .doc("The analyses of a solid case file built on a pre-stress (F-403, ADR 0863)")
         .field("buckling", buckling)
         .field("prestressed_modal", prestressed)
-        .field("rotating", rotating)
+        .field("rotating", rotating);
+    dynamic_fields(s)
 }
 
 /// The parsed file split into the part [`schema`] checks and the tables of ADR 0863; `(None, None)` without them.
@@ -2055,12 +2080,19 @@ fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
     let Some(top) = raw.as_object() else {
         return (None, None);
     };
-    if !INTERMEDIATE_TABLES.iter().any(|k| top.contains_key(*k)) {
+    // ADR 0866: its tables are taken out with those of ADR 0863.
+    let tables = || {
+        INTERMEDIATE_TABLES
+            .iter()
+            .chain(DYNAMIC_TABLES.iter())
+            .chain(MODEL_DATA_TABLES.iter())
+    };
+    if !tables().any(|k| top.contains_key(*k)) {
         return (None, None);
     }
     let mut main = top.clone();
     let mut ext = Map::new();
-    for k in INTERMEDIATE_TABLES {
+    for &k in tables() {
         if let Some(v) = main.remove(k) {
             ext.insert(k.to_string(), v);
         }
@@ -2463,6 +2495,1227 @@ fn write_intermediate(mut run: IntermediateRun, dir: &Path) -> Result<Intermedia
         std::fs::write(&p, text).map_err(|e| vec![diag(&t, path, format!("{}: {e}", p.display()))])?;
         outputs.insert(key.into(), json!(p.to_string_lossy()));
         run.written.push(p);
+    }
+    let name = run.setup.report.clone();
+    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    Ok(run)
+}
+
+// ------------------------------------------------------------------------------------------------------------------------
+// F-403 part 2 (ADR 0866): cyclic modes, harmonic response, linear transient; the mesh map, linear constraints, rigid
+// sets, supports, the cyclic constraint and element properties.
+
+/// The analysis tables of ADR 0866, in ascending order of their names (one analysis per case with those of ADR 0863).
+const DYNAMIC_TABLES: [&str; 3] = ["cyclic_modal", "harmonic", "transient"];
+
+/// The model-data tables of ADR 0866 D1.
+const MODEL_DATA_TABLES: [&str; 6] = [
+    "cyclic",
+    "linear_constraints",
+    "mesh_map",
+    "properties",
+    "rigid_sets",
+    "supports",
+];
+
+/// The fields of ADR 0866 added to [`intermediate_schema`].
+fn dynamic_fields(s: Schema) -> Schema {
+    let test = |default: &str| {
+        Schema::enumeration(default, &["relative", "backward"]).doc("The residual measure of each pair (ADR 0354)")
+    };
+    let tol = || {
+        Schema::float(1e-10)
+            .range(0.0, 1.0)
+            .doc("The residual tolerance of each pair")
+    };
+    let set = |doc: &str| Schema::string("").doc(doc);
+    let mesh_map = Schema::object()
+        .doc("A map of the box generator's nodes (ADR 0866 D1)")
+        .field(
+            "kind",
+            Schema::enumeration("polar", &["polar", "rotate_z"])
+                .doc("polar: (r, phi, z) to (r cos phi, r sin phi, z); rotate_z: a turn about z (required)"),
+        )
+        .field(
+            "angle",
+            Schema::float(0.0).doc("rotate_z: the angle about z, degrees (required there)"),
+        )
+        .field(
+            "hex20",
+            Schema::boolean(false).doc("Upgrade the Hex8 box to Hex20 with every node placed by the map"),
+        )
+        .optional();
+    let linear = Schema::object()
+        .doc("u.n = value at every node of a node set (ADR 0296)")
+        .field("set", set("The node set (required)"))
+        .field(
+            "direction",
+            Schema::list(Schema::float(0.0)).doc("n, 3 numbers, not zero (required)"),
+        )
+        .field(
+            "value",
+            Schema::float(0.0)
+                .dim(Dimension::LENGTH)
+                .doc("The right-hand side, a length"),
+        );
+    let rigid = Schema::object()
+        .doc("The nodes of a node set follow a reference point rigidly (ADR 0296)")
+        .field("set", set("The node set (required)"))
+        .field("reference", len3().doc("The reference point (required)"));
+    let support = Schema::object()
+        .doc("An elastic support to ground (ADR 0296)")
+        .field(
+            "kind",
+            Schema::enumeration("spring", &["spring", "foundation"]).doc("spring: per node; foundation: per area"),
+        )
+        .field("set", set("spring: a node set; foundation: a surface set (required)"))
+        .field(
+            "component",
+            Schema::enumeration("x", &["x", "y", "z"]).doc("spring: the component (required)"),
+        )
+        .field(
+            "stiffness",
+            Schema::float(0.0).doc("N/m per node (spring) or Pa/m (foundation), positive (required)"),
+        );
+    let cyclic = Schema::object()
+        .doc("Cyclic symmetry of one sector (ADR 0386)")
+        .field("low", Schema::string("ymin").doc("The surface set of the low boundary"))
+        .field(
+            "high",
+            Schema::string("ymax").doc("The surface set of the high boundary"),
+        )
+        .field(
+            "axis",
+            Schema::list(Schema::float(0.0)).doc("The axis (3 numbers); empty = z"),
+        )
+        .field("origin", len3().doc("A point on the axis; empty = the origin"))
+        .field(
+            "sectors",
+            Schema::int(0)
+                .range(0.0, 1.0e6)
+                .doc("The number of sectors, at least 2 (required)"),
+        )
+        .optional();
+    let property = Schema::object()
+        .doc("The property of the solid blocks of an element set (ADR 0291 D3)")
+        .field("element_set", set("The element set (required)"))
+        .field(
+            "formulation",
+            Schema::enumeration("full", &["full", "bbar", "incompatible"]).doc("The Hex8 formulation"),
+        );
+    let cyclic_modal = Schema::object()
+        .doc("The modes of the sector by harmonic index (ADR 0386)")
+        .field(
+            "harmonics",
+            Schema::list(Schema::int(0).range(0.0, 1.0e6))
+                .doc("The harmonic indices, increasing, each at most N/2 (required)"),
+        )
+        .field(
+            "modes",
+            Schema::int(2).range(1.0, 1.0e4).doc("The modes per harmonic index"),
+        )
+        .field("tolerance", tol())
+        .field("residual_test", test("relative"))
+        .optional();
+    let harmonic = Schema::object()
+        .doc("The harmonic response by mode superposition (ADR 0391)")
+        .field("modes", Schema::int(10).range(1.0, 1.0e4).doc("The modes of the basis"))
+        .field("tolerance", tol())
+        .field("residual_test", test("relative"))
+        .field(
+            "damping_ratio",
+            Schema::float(0.0)
+                .range(0.0, 1.0e3)
+                .doc("The modal damping ratio of every mode"),
+        )
+        .field(
+            "static_correction",
+            Schema::boolean(true).doc("The static correction of the truncated modes"),
+        )
+        .field(
+            "load",
+            Schema::enumeration("model", &["model", "mode"]).doc("model: the case's loads; mode: M phi_mode"),
+        )
+        .field(
+            "mode",
+            Schema::int(1)
+                .range(1.0, 1.0e4)
+                .doc("load = mode: the mode of the basis"),
+        )
+        .field(
+            "frequencies",
+            Schema::list(Schema::float(0.0)).doc("The angular frequencies, positive and increasing (required)"),
+        )
+        .field(
+            "relative_to_mode",
+            Schema::int(0)
+                .range(0.0, 1.0e4)
+                .doc("0: frequencies in rad/s; m: in multiples of omega_m of the basis"),
+        )
+        .optional();
+    let transient = Schema::object()
+        .doc("Linear transient dynamics (ADR 0389)")
+        .field(
+            "time_step",
+            Schema::float(0.0).doc("The time step, s; with relative_to_mode = m, omega_m dt (required)"),
+        )
+        .field(
+            "relative_to_mode",
+            Schema::int(0)
+                .range(0.0, 1.0e4)
+                .doc("0: time_step in s; m: dt = time_step / omega_m"),
+        )
+        .field(
+            "steps",
+            Schema::int(0)
+                .range(0.0, 1.0e9)
+                .doc("The number of steps, at least 1 (required)"),
+        )
+        .field(
+            "method",
+            Schema::enumeration("newmark", &["newmark", "generalised_alpha"]).doc("The integration method"),
+        )
+        .field("beta", Schema::float(0.25).doc("newmark: beta"))
+        .field("gamma", Schema::float(0.5).doc("newmark: gamma"))
+        .field(
+            "rho_inf",
+            Schema::float(1.0)
+                .range(0.0, 1.0)
+                .doc("generalised_alpha: the spectral radius at infinite frequency"),
+        )
+        .field(
+            "initial",
+            Schema::enumeration("rest", &["rest", "mode"]).doc("rest: u = v = 0; mode: u = amplitude phi_mode"),
+        )
+        .field("mode", Schema::int(1).range(1.0, 1.0e4).doc("initial = mode: the mode"))
+        .field("amplitude", Schema::float(1.0).doc("initial = mode: the factor of phi"))
+        .field(
+            "modes",
+            Schema::int(0)
+                .range(0.0, 1.0e4)
+                .doc("The modes computed (0 = the larger of mode and relative_to_mode)"),
+        )
+        .field("tolerance", tol())
+        .field("residual_test", test("relative"))
+        .optional();
+    s.field("cyclic", cyclic)
+        .field("cyclic_modal", cyclic_modal)
+        .field("harmonic", harmonic)
+        .field(
+            "linear_constraints",
+            Schema::named(linear).doc("Linear constraints along a direction (ADR 0866)"),
+        )
+        .field("mesh_map", mesh_map)
+        .field(
+            "properties",
+            Schema::named(property).doc("Element properties (ADR 0866)"),
+        )
+        .field("rigid_sets", Schema::named(rigid).doc("Rigid sets (ADR 0866)"))
+        .field("supports", Schema::named(support).doc("Elastic supports (ADR 0866)"))
+        .field("transient", transient)
+}
+
+/// An analysis of ADR 0866 and its options.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum DynamicAnalysis {
+    /// `[cyclic_modal]`: the modes of the sector at each harmonic index.
+    CyclicModal {
+        /// The harmonic indices.
+        harmonics: Vec<usize>,
+        /// The options of each harmonic index.
+        options: ModalOptions,
+    },
+    /// `[harmonic]`: the response by mode superposition at each frequency.
+    Harmonic {
+        /// The options of the modal basis.
+        modal: ModalOptions,
+        /// The modal damping ratio.
+        damping_ratio: f64,
+        /// The static correction.
+        static_correction: bool,
+        /// `Some(m)`: the load `M phi_m`; `None`: the case's loads.
+        mode_load: Option<usize>,
+        /// `frequencies` as given.
+        frequencies: Vec<f64>,
+        /// 0: rad/s; `m`: multiples of `omega_m`.
+        relative_to_mode: usize,
+    },
+    /// `[transient]`: the integration from an initial state.
+    Transient {
+        /// The options of the modal analysis, when a mode is needed.
+        modal: Option<ModalOptions>,
+        /// `time_step` as given.
+        time_step: f64,
+        /// 0: seconds; `m`: `dt = time_step / omega_m`.
+        relative_to_mode: usize,
+        /// The number of steps.
+        steps: u64,
+        /// The method.
+        method: Method,
+        /// `Some((mode, amplitude))`: `u_0 = amplitude phi_mode`; `None`: at rest.
+        initial: Option<(usize, f64)>,
+    },
+}
+
+impl DynamicAnalysis {
+    /// The name of the table.
+    pub fn table(&self) -> &'static str {
+        match self {
+            DynamicAnalysis::CyclicModal { .. } => "cyclic_modal",
+            DynamicAnalysis::Harmonic { .. } => "harmonic",
+            DynamicAnalysis::Transient { .. } => "transient",
+        }
+    }
+}
+
+/// The sweep of a `[harmonic]` run.
+#[derive(Debug, Clone)]
+pub struct HarmonicSweep {
+    /// The eigenvalues of the basis.
+    pub eigenvalues: Vec<f64>,
+    /// The angular frequencies evaluated, rad/s.
+    pub omegas: Vec<f64>,
+    /// The real load vector over the mesh equations.
+    pub load: Vec<f64>,
+    /// The response at each frequency.
+    pub responses: Vec<HarmonicResponse>,
+}
+
+/// The history of a `[transient]` run, step 0 included.
+#[derive(Debug, Clone)]
+pub struct TransientHistory {
+    /// The time step, s.
+    pub time_step: f64,
+    /// `omega_m` of `relative_to_mode`, else of the initial mode; `None` without a modal analysis.
+    pub omega: Option<f64>,
+    /// The time of each step.
+    pub time: Vec<f64>,
+    /// The kinetic energy of each step.
+    pub kinetic: Vec<f64>,
+    /// The strain energy of each step.
+    pub strain: Vec<f64>,
+    /// With `initial = "mode"`: `phi^T M u` of each step (empty otherwise).
+    pub q: Vec<f64>,
+    /// With `initial = "mode"`: `phi^T M v` of each step.
+    pub p: Vec<f64>,
+    /// The displacement of the last step.
+    pub displacement: Vec<f64>,
+    /// The velocity of the last step.
+    pub velocity: Vec<f64>,
+}
+
+/// The outcome of an analysis of ADR 0866.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum DynamicOutcome {
+    /// The modes of each harmonic index.
+    CyclicModal(Vec<HarmonicModes>),
+    /// The harmonic sweep.
+    Harmonic(HarmonicSweep),
+    /// The transient history.
+    Transient(TransientHistory),
+}
+
+/// A run of ADR 0866: the setup, its outcome, the report and the files written.
+#[derive(Debug, Clone)]
+pub struct DynamicRun {
+    /// The setup.
+    pub setup: SolidSetup,
+    /// The outcome.
+    pub outcome: DynamicOutcome,
+    /// The JSON report.
+    pub report: Value,
+    /// The files written.
+    pub written: Vec<PathBuf>,
+}
+
+/// The nodes of a mesh moved by `map`, its blocks and sets kept.
+fn remapped(mesh: &SolidMesh, map: impl Fn(Vec3) -> Vec3) -> rcfd_fem::Result<SolidMesh> {
+    let mut out = SolidMesh::new(mesh.nodes().iter().map(|&p| map(p)).collect())?;
+    for b in mesh.blocks() {
+        out.add_block(b.kind(), b.connectivity().to_vec())?;
+    }
+    for n in mesh.node_set_names() {
+        out.add_node_set(n, mesh.node_set(n).unwrap_or_default().to_vec())?;
+    }
+    for n in mesh.element_set_names() {
+        out.add_element_set(n, mesh.element_set(n).unwrap_or_default().to_vec())?;
+    }
+    for n in mesh.surface_set_names() {
+        out.add_surface_set(n, mesh.surface_set(n).unwrap_or_default().to_vec())?;
+    }
+    Ok(out)
+}
+
+fn component_of(s: &str) -> usize {
+    match s {
+        "y" => 1,
+        "z" => 2,
+        _ => 0,
+    }
+}
+
+fn matvec(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
+    let mut y = vec![0.0; m.n];
+    m.matvec(x, &mut y);
+    y
+}
+
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// Whether a list is 3 finite numbers, not all zero.
+fn direction_ok(n: &[f64]) -> bool {
+    n.len() == 3 && n.iter().all(|v| v.is_finite()) && n.iter().any(|&v| v != 0.0)
+}
+
+impl SolidCase {
+    fn ext(&self) -> Value {
+        self.intermediate
+            .as_ref()
+            .map(SettingsTree::to_json)
+            .unwrap_or_default()
+    }
+
+    /// ADR 0866 D1: the box generator's mesh moved by `[mesh_map]` (the mesh itself without the table).
+    fn mapped(&self, mesh: SolidMesh) -> Result<SolidMesh, Diagnostic> {
+        if !self.given("mesh_map") {
+            return Ok(mesh);
+        }
+        let x = self.ext();
+        let m = &x["mesh_map"];
+        let hex20 = m["hex20"].as_bool().unwrap_or(false);
+        let built = if str_at(m, "kind") == "rotate_z" {
+            let a = f64_at(m, "angle").to_radians();
+            let (c, s) = (a.cos(), a.sin());
+            let map = move |p: Vec3| [c * p[0] - s * p[1], s * p[0] + c * p[1], p[2]];
+            if hex20 {
+                upgrade_to_hex20_mapped(&mesh, map).map(|(m, _)| m)
+            } else {
+                remapped(&mesh, map)
+            }
+        } else {
+            let map = |p: Vec3| [p[0] * p[1].cos(), p[0] * p[1].sin(), p[2]];
+            if hex20 {
+                upgrade_to_hex20_mapped(&mesh, map).map(|(m, _)| m)
+            } else {
+                remapped(&mesh, map)
+            }
+        };
+        built.map_err(|e| diag(&self.text, "mesh_map", e.to_string()))
+    }
+
+    /// ADR 0866 D1: `[properties.<name>]` on the blocks of their element sets.
+    fn properties(&self, mesh: &mut SolidMesh) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let x = self.ext();
+        let mut out = Vec::new();
+        for name in sorted_names(&x["properties"]) {
+            let v = &x["properties"][&name];
+            let path = format!("properties.{name}");
+            let set_name = str_at(v, "element_set");
+            let Some(set) = mesh.element_set(set_name) else {
+                let known: Vec<&str> = mesh.element_set_names().collect();
+                out.push(diag(
+                    t,
+                    &format!("{path}.element_set"),
+                    format!(
+                        "element set '{set_name}' does not exist (element sets: {})",
+                        known.join(", ")
+                    ),
+                ));
+                continue;
+            };
+            let formulation = match str_at(v, "formulation") {
+                "bbar" => SolidFormulation::BBar,
+                "incompatible" => SolidFormulation::Incompatible,
+                _ => SolidFormulation::Full,
+            };
+            let mut held = vec![0usize; mesh.blocks().len()];
+            for &e in set {
+                held[mesh.block_of(e)] += 1;
+            }
+            let mut blocks = Vec::new();
+            let mut problem = None;
+            for (b, &n) in held.iter().enumerate().filter(|(_, &n)| n > 0) {
+                let block = &mesh.blocks()[b];
+                if n != block.len() {
+                    problem.get_or_insert(format!(
+                        "a property is a property of a whole block: element set '{set_name}' holds {n} of the {} \
+                         elements of block {b}",
+                        block.len()
+                    ));
+                } else if block.property().is_some() {
+                    problem.get_or_insert(format!("block {b} already has a property"));
+                }
+                blocks.push(b);
+            }
+            if let Some(m) = problem {
+                out.push(diag(t, &path, m));
+                continue;
+            }
+            for b in blocks {
+                if let Err(e) = mesh.set_block_property(b, BlockProperty::solid(formulation)) {
+                    out.push(diag(t, &format!("{path}.formulation"), e.to_string()));
+                }
+            }
+        }
+        out
+    }
+
+    /// ADR 0866 D1: the linear constraints, rigid sets, cyclic constraint and supports, in that order.
+    fn model_data(&self, model: &mut SolidModel) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let x = self.ext();
+        let mut out = Vec::new();
+        let node_set_missing = |model: &SolidModel, set: &str| {
+            model.mesh().node_set(set).is_none().then(|| {
+                let known: Vec<&str> = model.mesh().node_set_names().collect();
+                format!("node set '{set}' does not exist (node sets: {})", known.join(", "))
+            })
+        };
+        let surface_set_missing = |model: &SolidModel, set: &str| {
+            model.mesh().surface_set(set).is_none().then(|| {
+                let known: Vec<&str> = model.mesh().surface_set_names().collect();
+                format!(
+                    "surface set '{set}' does not exist (surface sets: {})",
+                    known.join(", ")
+                )
+            })
+        };
+        for name in sorted_names(&x["linear_constraints"]) {
+            let v = &x["linear_constraints"][&name];
+            let path = format!("linear_constraints.{name}");
+            let set = str_at(v, "set");
+            if let Some(m) = node_set_missing(model, set) {
+                out.push(diag(t, &format!("{path}.set"), m));
+                continue;
+            }
+            let n = floats(v, "direction");
+            if !direction_ok(&n) {
+                continue;
+            }
+            let nodes = model.mesh().node_set(set).unwrap_or_default().to_vec();
+            for a in nodes {
+                let terms: Vec<LinearTerm> = (0..3)
+                    .filter(|&c| n[c] != 0.0)
+                    .map(|c| LinearTerm::new(a, c, n[c]))
+                    .collect();
+                if let Err(e) = model.add_constraint(Constraint::linear(terms, f64_at(v, "value"))) {
+                    out.push(diag(t, &path, e.to_string()));
+                    break;
+                }
+            }
+        }
+        for name in sorted_names(&x["rigid_sets"]) {
+            let v = &x["rigid_sets"][&name];
+            let path = format!("rigid_sets.{name}");
+            let set = str_at(v, "set");
+            if let Some(m) = node_set_missing(model, set) {
+                out.push(diag(t, &format!("{path}.set"), m));
+                continue;
+            }
+            let r = floats(v, "reference");
+            if r.len() != 3 {
+                continue;
+            }
+            if let Err(e) = model.add_constraint(Constraint::rigid_set(set, vec3_of(&r))) {
+                out.push(diag(t, &path, e.to_string()));
+            }
+        }
+        if self.given("cyclic") {
+            let v = &x["cyclic"];
+            let before = out.len();
+            for key in ["low", "high"] {
+                if let Some(m) = surface_set_missing(model, str_at(v, key)) {
+                    out.push(diag(t, &format!("cyclic.{key}"), m));
+                }
+            }
+            let axis = floats(v, "axis");
+            let origin = floats(v, "origin");
+            let sectors = v["sectors"].as_i64().unwrap_or(0).max(0) as usize;
+            if out.len() == before && sectors >= 2 && (axis.is_empty() || direction_ok(&axis)) {
+                let axis = if axis.is_empty() {
+                    [0.0, 0.0, 1.0]
+                } else {
+                    vec3_of(&axis)
+                };
+                let origin = if origin.len() == 3 { vec3_of(&origin) } else { [0.0; 3] };
+                let c = Constraint::cyclic(str_at(v, "low"), str_at(v, "high"), axis, origin, sectors);
+                if let Err(e) = model.add_constraint(c) {
+                    out.push(diag(t, "cyclic", e.to_string()));
+                }
+            }
+        }
+        for name in sorted_names(&x["supports"]) {
+            let v = &x["supports"][&name];
+            let path = format!("supports.{name}");
+            let set = str_at(v, "set");
+            let k = f64_at(v, "stiffness");
+            let (missing, support) = if str_at(v, "kind") == "foundation" {
+                (surface_set_missing(model, set), ElasticSupport::foundation(set, k))
+            } else {
+                (
+                    node_set_missing(model, set),
+                    ElasticSupport::nodal_spring(set, component_of(str_at(v, "component")), k),
+                )
+            };
+            if let Some(m) = missing {
+                out.push(diag(t, &format!("{path}.set"), m));
+                continue;
+            }
+            if let Err(e) = model.add_support(support) {
+                out.push(diag(t, &path, e.to_string()));
+            }
+        }
+        out
+    }
+
+    /// The refusals of ADR 0866 D1 and D2 that need no mesh (called only for a case with a table checked by
+    /// [`intermediate_schema`]).
+    fn dynamic_errors(&self) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let x = self.ext();
+        let main = self.data();
+        let mut out = Vec::new();
+        let required = |out: &mut Vec<Diagnostic>, path: &str, what: &str| {
+            if !self.given(path) {
+                out.push(diag(t, path, format!("required: {what}")));
+            }
+        };
+        // D1: the mesh map.
+        if self.given("mesh_map") {
+            let m = &main["mesh"];
+            let mm = &x["mesh_map"];
+            if str_at(m, "source") == "file" || str_at(m, "generator") == "fan_blade" {
+                out.push(diag(t, "mesh_map", "applies to the box generator only"));
+            } else if mm["hex20"].as_bool() == Some(true) && str_at(m, "element") != "hex8" {
+                out.push(diag(
+                    t,
+                    "mesh_map.hex20",
+                    format!("upgrades a hex8 box, not {}", str_at(m, "element")),
+                ));
+            }
+            required(&mut out, "mesh_map.kind", "polar or rotate_z");
+            if str_at(mm, "kind") == "rotate_z" {
+                required(&mut out, "mesh_map.angle", "the angle about z in degrees");
+                if !f64_at(mm, "angle").is_finite() {
+                    out.push(diag(t, "mesh_map.angle", "the angle is not finite"));
+                }
+            } else if self.given("mesh_map.kind") {
+                if self.given("mesh_map.angle") {
+                    out.push(diag(t, "mesh_map.angle", "does not apply to kind = \"polar\""));
+                }
+                let r0 = floats(m, "origin").first().copied().unwrap_or(0.0);
+                if r0.is_nan() || r0 <= 0.0 {
+                    out.push(diag(
+                        t,
+                        "mesh_map.kind",
+                        format!("polar: the inner radius mesh.origin[0] = {r0} must be positive"),
+                    ));
+                }
+            }
+        }
+        // D1: the named tables of model data.
+        for name in sorted_names(&x["linear_constraints"]) {
+            let p = format!("linear_constraints.{name}");
+            required(&mut out, &format!("{p}.set"), "a node set");
+            required(&mut out, &format!("{p}.direction"), "the direction (3 numbers)");
+            let n = floats(&x["linear_constraints"][&name], "direction");
+            if self.given(&format!("{p}.direction")) && !direction_ok(&n) {
+                out.push(diag(
+                    t,
+                    &format!("{p}.direction"),
+                    "the direction is 3 finite numbers, not zero",
+                ));
+            }
+        }
+        for name in sorted_names(&x["rigid_sets"]) {
+            let p = format!("rigid_sets.{name}");
+            required(&mut out, &format!("{p}.set"), "a node set");
+            required(&mut out, &format!("{p}.reference"), "the reference point (3 lengths)");
+            if self.given(&format!("{p}.reference")) && floats(&x["rigid_sets"][&name], "reference").len() != 3 {
+                out.push(diag(t, &format!("{p}.reference"), "expected 3 values"));
+            }
+        }
+        for name in sorted_names(&x["supports"]) {
+            let p = format!("supports.{name}");
+            let v = &x["supports"][&name];
+            required(&mut out, &format!("{p}.set"), "a set");
+            required(&mut out, &format!("{p}.stiffness"), "the stiffness");
+            let k = f64_at(v, "stiffness");
+            if self.given(&format!("{p}.stiffness")) && !(k.is_finite() && k > 0.0) {
+                out.push(diag(
+                    t,
+                    &format!("{p}.stiffness"),
+                    format!("{k} must be positive and finite"),
+                ));
+            }
+            if str_at(v, "kind") == "foundation" {
+                if self.given(&format!("{p}.component")) {
+                    out.push(diag(
+                        t,
+                        &format!("{p}.component"),
+                        "does not apply to a foundation (it acts along the normal)",
+                    ));
+                }
+            } else {
+                required(
+                    &mut out,
+                    &format!("{p}.component"),
+                    "the component of the spring (x, y or z)",
+                );
+            }
+        }
+        for name in sorted_names(&x["properties"]) {
+            required(&mut out, &format!("properties.{name}.element_set"), "an element set");
+        }
+        let sectors = x["cyclic"]["sectors"].as_i64().unwrap_or(0);
+        if self.given("cyclic") {
+            required(&mut out, "cyclic.sectors", "the number of sectors");
+            if self.given("cyclic.sectors") && sectors < 2 {
+                out.push(diag(t, "cyclic.sectors", format!("{sectors}: at least 2 sectors")));
+            }
+            if self.given("cyclic.axis") && !direction_ok(&floats(&x["cyclic"], "axis")) {
+                out.push(diag(t, "cyclic.axis", "the axis is 3 finite numbers, not zero"));
+            }
+            if !self.given("cyclic_modal") {
+                out.push(diag(
+                    t,
+                    "cyclic",
+                    "requires [cyclic_modal] (the cyclic constraint is the model of the modes by harmonic index)",
+                ));
+            }
+        }
+        // D2: the analyses.
+        let Some(&table) = DYNAMIC_TABLES.iter().find(|k| self.given(k)) else {
+            return out;
+        };
+        let mut all: Vec<&str> = INTERMEDIATE_TABLES
+            .iter()
+            .chain(DYNAMIC_TABLES.iter())
+            .copied()
+            .filter(|k| self.given(k))
+            .collect();
+        all.sort_unstable();
+        let first = all[0];
+        for k in all.iter().skip(1) {
+            if DYNAMIC_TABLES.contains(k) || DYNAMIC_TABLES.contains(&first) {
+                out.push(diag(t, k, format!("one analysis per case: [{first}] is given")));
+            }
+        }
+        if self.given("analysis") && !INTERMEDIATE_TABLES.iter().any(|k| self.given(k)) {
+            out.push(diag(
+                t,
+                "analysis",
+                format!("does not apply: the analysis is [{table}]"),
+            ));
+        }
+        if self.given("reduction") {
+            out.push(diag(t, table, "does not apply with [reduction] (nothing is solved)"));
+        }
+        if self.given("superelements") {
+            out.push(diag(t, table, "does not apply with [superelements.<name>]"));
+        }
+        let loads = sorted_names(&main["loads"]);
+        let increasing = |out: &mut Vec<Diagnostic>, path: &str, v: &[f64], positive: bool| {
+            if v.is_empty() {
+                out.push(diag(t, path, "at least one value"));
+            }
+            for (j, &w) in v.iter().enumerate() {
+                if !w.is_finite() || (positive && w <= 0.0) {
+                    out.push(diag(
+                        t,
+                        path,
+                        format!("index {j} is {w}: a value is finite and positive"),
+                    ));
+                } else if j > 0 && w <= v[j - 1] {
+                    out.push(diag(
+                        t,
+                        path,
+                        format!("not increasing: index {j} is {w} after {}", v[j - 1]),
+                    ));
+                }
+            }
+        };
+        if self.given("cyclic_modal") {
+            if !self.given("cyclic") {
+                out.push(Diagnostic {
+                    path: "cyclic".to_string(),
+                    line: line_of(t, "cyclic_modal"),
+                    message: "[cyclic_modal] requires the cyclic constraint: [cyclic]".to_string(),
+                });
+            }
+            required(&mut out, "cyclic_modal.harmonics", "the harmonic indices");
+            if self.given("cyclic_modal.harmonics") {
+                let h = floats(&x["cyclic_modal"], "harmonics");
+                increasing(&mut out, "cyclic_modal.harmonics", &h, false);
+                if sectors >= 2 {
+                    let half = sectors / 2;
+                    for k in h.iter().map(|&k| k as i64) {
+                        if k > half {
+                            out.push(diag(
+                                t,
+                                "cyclic_modal.harmonics",
+                                format!("harmonic index {k} is above N/2 = {half} for N = {sectors} sectors"),
+                            ));
+                        }
+                    }
+                }
+            }
+            if self.given("output.vtu") {
+                out.push(diag(
+                    t,
+                    "output.vtu",
+                    "does not apply to [cyclic_modal] (the run writes the report)",
+                ));
+            }
+        }
+        if self.given("harmonic") {
+            let h = &x["harmonic"];
+            required(&mut out, "harmonic.frequencies", "the angular frequencies");
+            if self.given("harmonic.frequencies") {
+                increasing(&mut out, "harmonic.frequencies", &floats(h, "frequencies"), true);
+            }
+            let modes = h["modes"].as_i64().unwrap_or(1);
+            if str_at(h, "load") == "mode" {
+                for name in &loads {
+                    out.push(diag(
+                        t,
+                        &format!("loads.{name}"),
+                        "does not apply: the load of [harmonic] is M phi_mode (load = \"mode\")",
+                    ));
+                }
+                if h["mode"].as_i64().unwrap_or(1) > modes {
+                    out.push(diag(
+                        t,
+                        "harmonic.mode",
+                        format!("above the {modes} modes of the basis"),
+                    ));
+                }
+            } else {
+                if loads.is_empty() {
+                    out.push(Diagnostic {
+                        path: "loads".to_string(),
+                        line: line_of(t, "harmonic"),
+                        message: "[harmonic] with load = \"model\" requires at least one [loads.<name>]".to_string(),
+                    });
+                }
+                if self.given("harmonic.mode") {
+                    out.push(diag(t, "harmonic.mode", "does not apply to load = \"model\""));
+                }
+            }
+            if h["relative_to_mode"].as_i64().unwrap_or(0) > modes {
+                out.push(diag(
+                    t,
+                    "harmonic.relative_to_mode",
+                    format!("above the {modes} modes of the basis"),
+                ));
+            }
+        }
+        if self.given("transient") {
+            let tr = &x["transient"];
+            required(&mut out, "transient.time_step", "the time step");
+            required(&mut out, "transient.steps", "the number of steps");
+            let dt = f64_at(tr, "time_step");
+            if self.given("transient.time_step") && !(dt.is_finite() && dt > 0.0) {
+                out.push(diag(
+                    t,
+                    "transient.time_step",
+                    format!("{dt}: the time step is positive and finite"),
+                ));
+            }
+            if self.given("transient.steps") && tr["steps"].as_i64().unwrap_or(0) < 1 {
+                out.push(diag(t, "transient.steps", "at least 1 step"));
+            }
+            let alpha = str_at(tr, "method") == "generalised_alpha";
+            for (k, applies) in [("beta", !alpha), ("gamma", !alpha), ("rho_inf", alpha)] {
+                if !applies && self.given(&format!("transient.{k}")) {
+                    out.push(diag(
+                        t,
+                        &format!("transient.{k}"),
+                        format!("does not apply to method = \"{}\"", str_at(tr, "method")),
+                    ));
+                }
+            }
+            let from_mode = str_at(tr, "initial") == "mode";
+            if !from_mode {
+                for k in ["mode", "amplitude"] {
+                    if self.given(&format!("transient.{k}")) {
+                        out.push(diag(
+                            t,
+                            &format!("transient.{k}"),
+                            "does not apply to initial = \"rest\"",
+                        ));
+                    }
+                }
+            }
+            let mode = if from_mode { tr["mode"].as_i64().unwrap_or(1) } else { 0 };
+            let rel = tr["relative_to_mode"].as_i64().unwrap_or(0);
+            let modes = tr["modes"].as_i64().unwrap_or(0);
+            if modes > 0 {
+                for (k, m) in [("mode", mode), ("relative_to_mode", rel)] {
+                    if m > modes {
+                        out.push(diag(
+                            t,
+                            &format!("transient.{k}"),
+                            format!("above transient.modes = {modes}"),
+                        ));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The analysis of a table of ADR 0866, `None` without one.
+    fn dynamic_analysis(&self) -> Option<DynamicAnalysis> {
+        let x = self.ext();
+        let count = |v: &Value, k: &str, d: i64| v[k].as_i64().unwrap_or(d).max(0) as usize;
+        let modal_of = |v: &Value, n: usize| {
+            ModalOptions::new(n.max(1))
+                .tolerance(f64_at(v, "tolerance"))
+                .residual_test(residual_test_of(v))
+        };
+        if self.given("cyclic_modal") {
+            let c = &x["cyclic_modal"];
+            return Some(DynamicAnalysis::CyclicModal {
+                harmonics: floats(c, "harmonics").iter().map(|&k| k as usize).collect(),
+                options: modal_of(c, count(c, "modes", 2)),
+            });
+        }
+        if self.given("harmonic") {
+            let h = &x["harmonic"];
+            return Some(DynamicAnalysis::Harmonic {
+                modal: modal_of(h, count(h, "modes", 10)),
+                damping_ratio: f64_at(h, "damping_ratio"),
+                static_correction: h["static_correction"].as_bool().unwrap_or(true),
+                mode_load: (str_at(h, "load") == "mode").then(|| count(h, "mode", 1)),
+                frequencies: floats(h, "frequencies"),
+                relative_to_mode: count(h, "relative_to_mode", 0),
+            });
+        }
+        if !self.given("transient") {
+            return None;
+        }
+        let tr = &x["transient"];
+        let initial = (str_at(tr, "initial") == "mode").then(|| (count(tr, "mode", 1), f64_at(tr, "amplitude")));
+        let rel = count(tr, "relative_to_mode", 0);
+        let need = initial.map_or(0, |(m, _)| m).max(rel);
+        let modes = match count(tr, "modes", 0) {
+            0 => need,
+            n => n,
+        };
+        let method = if str_at(tr, "method") == "generalised_alpha" {
+            Method::GeneralisedAlpha {
+                rho_inf: f64_at(tr, "rho_inf"),
+            }
+        } else {
+            Method::Newmark {
+                beta: f64_at(tr, "beta"),
+                gamma: f64_at(tr, "gamma"),
+            }
+        };
+        Some(DynamicAnalysis::Transient {
+            modal: (need > 0).then(|| modal_of(tr, modes)),
+            time_step: f64_at(tr, "time_step"),
+            relative_to_mode: rel,
+            steps: tr["steps"].as_i64().unwrap_or(1).max(1) as u64,
+            method,
+            initial,
+        })
+    }
+}
+
+/// Runs a built case with a table of ADR 0866 (no file written).
+pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
+    let Some(analysis) = setup.dynamic.clone() else {
+        return Err(vec![diag(
+            &setup.text,
+            "",
+            "no table of ADR 0866 ([cyclic_modal], [harmonic], [transient]) in this case",
+        )]);
+    };
+    let t = setup.text.as_str();
+    let table = analysis.table();
+    let err = |e: FemError| vec![diag(t, table, e.to_string())];
+    let model = &setup.model;
+    let outcome = match &analysis {
+        DynamicAnalysis::CyclicModal { harmonics, options } => {
+            let mut all = Vec::with_capacity(harmonics.len());
+            for &k in harmonics {
+                all.push(modal_analysis_harmonic(model, &[], k, options).map_err(|e| match e {
+                    FemError::InvalidValue { key: "harmonic", .. } => {
+                        vec![diag(t, "cyclic_modal.harmonics", e.to_string())]
+                    }
+                    _ => err(e),
+                })?);
+            }
+            DynamicOutcome::CyclicModal(all)
+        }
+        DynamicAnalysis::Harmonic {
+            modal,
+            damping_ratio,
+            static_correction,
+            mode_load,
+            frequencies,
+            relative_to_mode,
+        } => {
+            let basis = ModalBasis::from_result(&modal_analysis(model, modal).map_err(err)?).map_err(err)?;
+            let eigenvalues = basis.eigenvalues().to_vec();
+            let scale = match *relative_to_mode {
+                0 => 1.0,
+                m => eigenvalues
+                    .get(m - 1)
+                    .map(|l| l.sqrt())
+                    .ok_or_else(|| vec![diag(t, "harmonic.relative_to_mode", "above the modes found")])?,
+            };
+            let omegas: Vec<f64> = frequencies.iter().map(|w| w * scale).collect();
+            let load = match mode_load {
+                None => HarmonicLoad::from_model(model).map_err(err)?,
+                Some(m) => {
+                    let phi = basis
+                        .modes()
+                        .get(m - 1)
+                        .ok_or_else(|| vec![diag(t, "harmonic.mode", "above the modes found")])?;
+                    HarmonicLoad::real(matvec(&consistent(model).map_err(err)?, phi)).map_err(err)?
+                }
+            };
+            let options =
+                HarmonicOptions::new(ModalDamping::Ratio(*damping_ratio)).static_correction(*static_correction);
+            let solver = HarmonicSolver::new(model, basis, &options).map_err(err)?;
+            let responses = solver.sweep(&load, &omegas).map_err(err)?;
+            DynamicOutcome::Harmonic(HarmonicSweep {
+                eigenvalues,
+                omegas,
+                load: load.re().to_vec(),
+                responses,
+            })
+        }
+        DynamicAnalysis::Transient {
+            modal,
+            time_step,
+            relative_to_mode,
+            steps,
+            method,
+            initial,
+        } => DynamicOutcome::Transient(
+            run_transient(
+                model,
+                modal.as_ref(),
+                *time_step,
+                *relative_to_mode,
+                *steps,
+                *method,
+                *initial,
+            )
+            .map_err(|e| match e {
+                Ok(fe) => err(fe),
+                Err(d) => vec![d(t)],
+            })?,
+        ),
+    };
+    let report = dynamic_report(&setup, &analysis, &outcome);
+    Ok(DynamicRun {
+        setup,
+        outcome,
+        report,
+        written: Vec::new(),
+    })
+}
+
+/// A problem of a transient run: a refusal of the library, or a diagnostic built from the text.
+type TransientProblem = Result<FemError, fn(&str) -> Diagnostic>;
+
+/// The transient run of ADR 0866 D2.
+fn run_transient(
+    model: &SolidModel,
+    modal: Option<&ModalOptions>,
+    time_step: f64,
+    relative_to_mode: usize,
+    steps: u64,
+    method: Method,
+    initial: Option<(usize, f64)>,
+) -> Result<TransientHistory, TransientProblem> {
+    let n = model.dof_map().n_equations();
+    let result = match modal {
+        Some(o) => Some(modal_analysis(model, o).map_err(Ok)?),
+        None => None,
+    };
+    let eigen = |m: usize| result.as_ref().and_then(|r| r.eigenvalues.get(m - 1)).map(|l| l.sqrt());
+    let mut omega = None;
+    let dt = match relative_to_mode {
+        0 => time_step,
+        m => {
+            let w = eigen(m).ok_or(Err(
+                (|t: &str| diag(t, "transient.relative_to_mode", "above the modes found")) as fn(&str) -> Diagnostic,
+            ))?;
+            omega = Some(w);
+            time_step / w
+        }
+    };
+    let (mut u0, v0) = (vec![0.0; n], vec![0.0; n]);
+    let mut mphi = None;
+    if let Some((m, amplitude)) = initial {
+        let missing = (|t: &str| diag(t, "transient.mode", "above the modes found")) as fn(&str) -> Diagnostic;
+        let w = eigen(m).ok_or(Err(missing))?;
+        omega.get_or_insert(w);
+        let phi = result.as_ref().and_then(|r| r.modes.get(m - 1)).ok_or(Err(missing))?;
+        u0 = phi.iter().map(|x| amplitude * x).collect();
+        mphi = Some(matvec(&consistent(model).map_err(Ok)?, phi));
+    }
+    let loads = if model.loads().is_empty() {
+        Vec::new()
+    } else {
+        let t_end = (steps as f64 + 1.0) * dt;
+        vec![LoadHistory::model_loads(model, LoadTable::constant(1.0, 0.0, t_end).map_err(Ok)?).map_err(Ok)?]
+    };
+    let options = TransientOptions::new(dt).method(method);
+    let mut it = Integrator::new(model, &loads, &options).map_err(Ok)?;
+    it.start(0.0, &u0, &v0).map_err(Ok)?;
+    let mut h = TransientHistory {
+        time_step: dt,
+        omega,
+        time: Vec::new(),
+        kinetic: Vec::new(),
+        strain: Vec::new(),
+        q: Vec::new(),
+        p: Vec::new(),
+        displacement: Vec::new(),
+        velocity: Vec::new(),
+    };
+    for s in 0..=steps {
+        if s > 0 {
+            it.step().map_err(Ok)?;
+        }
+        h.time.push(it.time().map_err(Ok)?);
+        h.kinetic.push(it.kinetic_energy().map_err(Ok)?);
+        h.strain.push(it.strain_energy().map_err(Ok)?);
+        if let Some(mp) = &mphi {
+            h.q.push(dot(mp, &it.displacement().map_err(Ok)?));
+            h.p.push(dot(mp, &it.velocity().map_err(Ok)?));
+        }
+    }
+    h.displacement = it.displacement().map_err(Ok)?;
+    h.velocity = it.velocity().map_err(Ok)?;
+    Ok(h)
+}
+
+/// The JSON report of a run of ADR 0866 (D2).
+fn dynamic_report(setup: &SolidSetup, analysis: &DynamicAnalysis, outcome: &DynamicOutcome) -> Value {
+    let mesh = setup.model.mesh();
+    let dofs = setup.model.dof_map();
+    let mut r = Map::new();
+    r.insert("format".into(), json!(REPORT_FORMAT));
+    r.insert("title".into(), json!(setup.title));
+    r.insert(
+        "mesh".into(),
+        json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
+    );
+    r.insert("analysis".into(), json!(analysis.table()));
+    r.insert("unknowns".into(), json!(dofs.n_equations()));
+    match outcome {
+        DynamicOutcome::CyclicModal(all) => {
+            r.insert("sectors".into(), json!(all.first().map_or(0, |h| h.sectors)));
+            let list: Vec<Value> = all
+                .iter()
+                .map(|h| {
+                    json!({"harmonic": h.harmonic, "multiplicity": h.multiplicity, "eigenvalues": h.eigenvalues,
+                           "values": h.values, "frequencies": h.frequencies, "pair_splits": h.pair_splits,
+                           "residuals": h.residuals, "iterations": h.iterations, "shift": h.shift})
+                })
+                .collect();
+            r.insert("harmonics".into(), json!(list));
+        }
+        DynamicOutcome::Harmonic(s) => {
+            r.insert("omegas".into(), json!(s.omegas));
+            r.insert("eigenvalues".into(), json!(s.eigenvalues));
+            let hz: Vec<f64> = s
+                .eigenvalues
+                .iter()
+                .map(|l| l.max(0.0).sqrt() / (2.0 * std::f64::consts::PI))
+                .collect();
+            r.insert("frequencies".into(), json!(hz));
+            let peaks: Vec<Value> = s
+                .responses
+                .iter()
+                .map(|x| {
+                    let mut best = (0usize, 0.0f64);
+                    for j in 0..x.re.len() {
+                        let a = x.amplitude(j);
+                        if a > best.1 {
+                            best = (j, a);
+                        }
+                    }
+                    let (node, component) = dofs.node_component(best.0).unwrap_or((0, 0));
+                    json!({"omega": x.omega, "amplitude": best.1, "node": node, "component": component,
+                           "phase": x.phase(best.0)})
+                })
+                .collect();
+            r.insert("peaks".into(), json!(peaks));
+        }
+        DynamicOutcome::Transient(h) => {
+            r.insert("time_step".into(), json!(h.time_step));
+            r.insert("omega".into(), json!(h.omega));
+            r.insert("time".into(), json!(h.time));
+            r.insert("kinetic".into(), json!(h.kinetic));
+            r.insert("strain".into(), json!(h.strain));
+            if !h.q.is_empty() {
+                r.insert("modal_coordinate".into(), json!({"q": h.q, "p": h.p}));
+            }
+        }
+    }
+    Value::Object(r)
+}
+
+/// The values of a vector over the mesh equations as a point array of 3 per node (0 where a node has no equation).
+fn node_array(model: &SolidModel, v: &[f64]) -> Vec<f64> {
+    let dofs = model.dof_map();
+    (0..model.mesh().nodes().len())
+        .flat_map(|node| (0..3).map(move |c| (node, c)))
+        .map(|(node, c)| dofs.equation(node, c).map_or(0.0, |e| v[e]))
+        .collect()
+}
+
+/// The `.vtu` text of a run of ADR 0866: `re_<j>` and `im_<j>` per frequency (harmonic), `displacement` and `velocity` of
+/// the last step (transient); `None` for cyclic modes.
+pub fn dynamic_vtu_string(run: &DynamicRun) -> Option<rcfd_core::Result<String>> {
+    let model = &run.setup.model;
+    let (names, values): (Vec<String>, Vec<Vec<f64>>) = match &run.outcome {
+        DynamicOutcome::CyclicModal(_) => return None,
+        DynamicOutcome::Harmonic(s) => s
+            .responses
+            .iter()
+            .enumerate()
+            .flat_map(|(j, x)| {
+                [
+                    (format!("re_{}", j + 1), node_array(model, &x.re)),
+                    (format!("im_{}", j + 1), node_array(model, &x.im)),
+                ]
+            })
+            .unzip(),
+        DynamicOutcome::Transient(h) => (
+            vec!["displacement".to_string(), "velocity".to_string()],
+            vec![node_array(model, &h.displacement), node_array(model, &h.velocity)],
+        ),
+    };
+    Some(point_arrays_vtu(model, &names, &values))
+}
+
+/// Writes the files of a run of ADR 0866 into `dir`: the `.vtu` (harmonic, transient), then the report.
+fn write_dynamic(mut run: DynamicRun, dir: &Path) -> Result<DynamicRun, Vec<Diagnostic>> {
+    let t = run.setup.text.clone();
+    let mut outputs = Map::new();
+    if !run.setup.vtu.is_empty() {
+        if let Some(text) = dynamic_vtu_string(&run) {
+            let text = text.map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
+            let p = out_path(dir, &run.setup.vtu);
+            std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+            outputs.insert("vtu".into(), json!(p.to_string_lossy()));
+            run.written.push(p);
+        }
     }
     let name = run.setup.report.clone();
     write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;

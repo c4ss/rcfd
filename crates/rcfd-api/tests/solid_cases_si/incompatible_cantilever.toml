@@ -1,0 +1,23 @@
+title = "Cantilever of Hex8 with incompatible modes (F-403, ADR 0866 B4)"
+
+[mesh]
+element = "hex8"
+lengths = [2.0, 0.1, 0.1]
+divisions = [10, 2, 2]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+
+[properties.all]
+element_set = "all"
+formulation = "incompatible"
+
+[constraints.root]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[loads.tip]
+kind = "traction"
+set = "xmax"
+traction = [0.0, 0.0, "-100 kPa"]
