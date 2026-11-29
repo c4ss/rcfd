@@ -56,7 +56,7 @@ const ACTIVE = new Set(['queued', 'running', 'paused']);
 const playSpeeds = new Map<string, PlaySpeed>();
 
 /** How soon a running run's store is opened again after the last open answered (Follow live sees new snapshots). */
-const LIVE_STORE_MS = 250;
+export const LIVE_STORE_MS = 250;
 
 /**
  * The store of a run: opened again whenever the runner reports a new step of an active run (a live store grows), and
