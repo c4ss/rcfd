@@ -577,14 +577,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0836](0836-f978-registration-b1-to-b3-under-load-after-f998.md) | F-978 registration: B1 to B3 under arm H's load on main after F-998, F-978's closing run | REGISTERED | 2026-11-27 | 2 | F-978 | done |
 | [0838](0838-f987-registration-show-view-description-names-every-form.md) | F-987 registration: show_view's description names every panel kind, the three forms of ADR 0807 and the run form | REGISTERED | 2026-11-27 | 2 | F-987 | done |
 | [0840](0840-f990-registration-structural-runs-in-a-project.md) | F-990 registration: structural runs in a project, their records, and the structural layout shown from them | REGISTERED | 2026-11-27 | 1 | F-990 | done |
-| [0843](0843-f1000-registration-kk2-under-load.md) | F-1000 registration, KK2 of provenance-escape-f988.spec.ts under load |  |  | 2 | F-1000 | partial |
+| [0843](0843-f1000-registration-kk2-under-load.md) | F-1000 registration, KK2 of provenance-escape-f988.spec.ts under load |  |  | 2 | F-1000 | done |
 | [0844](0844-f989-registration-case-facts-estimate-for-mesh-files.md) | F-989 registration, `case.facts` refuses by an estimate for mesh files and the generators that have none |  |  | 1 | F-989 | done |
-| [0845](0845-f1000-registration-escape-until-focus.md) | F-1000 registration, an Escape held until the provenance dialog has the focus |  |  | 2 | F-1000 | partial |
+| [0845](0845-f1000-registration-escape-until-focus.md) | F-1000 registration, an Escape held until the provenance dialog has the focus |  |  | 2 | F-1000 | done |
 | [0846](0846-f989-registration-cgrid-over-limit-case-that-builds.md) | F-989 registration, an over-limit C-grid fan case that builds, with a small build of the leading-edge fan first |  |  | 1 | F-989 | done |
 | [0848](0848-f996-registration-the-process-panel-in-an-exported-page.md) | F-996 registration: the process panel in an exported page | REGISTERED | 2026-11-28 | 3 | F-996 | partial |
-| [0850](0850-f1000-registration-ra-deterministic.md) | F-1000 registration, a deterministic check of RA (a key's record lives ten frames), with MA1 committed beside it |  |  | 1 | F-1000 | partial |
-| [0851](0851-f1000-registration-kk3-whole-run-trace.md) | F-1000 registration, KK3 in whole npm test runs: a traced diagnosis of the popover left open after Escape |  |  | 2 | F-1000 | partial |
-| [0853](0853-f1000-registration-kk3-trace-under-load.md) | F-1000 registration, KK3 traced in whole npm test runs under load L, with the remedy RX registered again |  |  | 1 | F-1000 | partial |
+| [0850](0850-f1000-registration-ra-deterministic.md) | F-1000 registration, a deterministic check of RA (a key's record lives ten frames), with MA1 committed beside it |  |  | 1 | F-1000 | done |
+| [0851](0851-f1000-registration-kk3-whole-run-trace.md) | F-1000 registration, KK3 in whole npm test runs: a traced diagnosis of the popover left open after Escape |  |  | 2 | F-1000 | done |
+| [0853](0853-f1000-registration-kk3-trace-under-load.md) | F-1000 registration, KK3 traced in whole npm test runs under load L, with the remedy RX registered again |  |  | 1 | F-1000 | done |
 
 ## Retired: the hand-navigated Studio (1)
 

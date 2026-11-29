@@ -272,3 +272,13 @@ or checked.
 > Gap: KK3 fails in some whole npm test runs (the push of df7afa01 and ADR 0850's run: a stepped popover "residual of u" open and focused after Escape), but 16 traced whole runs, 8 without added load (ADR 0851) and 8 under load L (ADR 0853), did not reproduce it, and under L the second key is not in flight with the first. The question of ADR 0853 (take KK3 out as its own item, write RX, or trace another load) is open.
 
 > Follow-up: title "KK3 of provenance-stall-f1000.spec.ts: a popover open after Escape in some whole npm test runs"; deps F-1000; acceptance "Every limit not stated here is registered in the ADR before the run. The failure of KK3 (tests/e2e/provenance-stall-f1000.spec.ts) in whole npm test runs (the push of df7afa01 and ADR 0850's run: the popover "residual of u" open and focused after Escape) is shown by a registered trace and remedied without loosening the case; KK3 then passes alone in at least 10 runs and in at least 5 whole npm test runs, every one with KK3 passing."
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Option (a). KK3's failure in whole `npm test` runs is taken out of F-1000 as F-1004 (the follow-up above, deps F-1000).
+   F-1000 is judged on its acceptance, which names KK2 alone; ADR 0845 met it (KK2 10 of 10 alone and 5 of 5 in whole
+   `npm test` runs under load L), so F-1000 is recorded done. This ADR's own verdict (partial, T-0) stands as written.
+
+Merged at 174bf7c1 and pushed at 92805139 (no Studio file changed, so the push ran no `npm test`).
