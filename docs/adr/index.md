@@ -457,7 +457,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0869](0869-f435-registration-solid-case-orthotropic-direct-harmonic-sound.md) | F-435 registration, part 1: orthotropic materials, the direct harmonic solve with a loss factor and the radiated sound in the solid case file | REGISTERED | 2026-11-29 | 1 | F-435 | done |
 | [0870](0870-f973-registration-newton-tolerances-told-apart.md) | F-973 registration: a check that tells the two Newton tolerances of `[nonlinear]` apart (the mutation MU2 of ADR 0867 again) | REGISTERED | 2026-11-29 | 1 | F-973 | done |
 | [0872](0872-f435-registration-solid-case-viscoelastic-creep-fatigue-random.md) | F-435 registration, part 2: viscoelastic and creep materials in time, fatigue with mean and alternating cases, the Coriolis option and random vibration in the solid case file | REGISTERED | 2026-11-29 | 1 | F-435 | done |
-| [0873](0873-f405-registration-rcfd-solid-and-the-solid-tools.md) | F-405 registration: the subcommand rcfd solid, the MCP tools solid_check and solid_run, and the additive edits of the help and tool-list goldens | REGISTERED | 2026-11-29 | 1 | F-405 | todo |
+| [0873](0873-f405-registration-rcfd-solid-and-the-solid-tools.md) | F-405 registration: the subcommand rcfd solid, the MCP tools solid_check and solid_run, and the additive edits of the help and tool-list goldens | REGISTERED | 2026-11-29 | 1 | F-405 | done |
 
 ## Meshing and mesh formats (9)
 

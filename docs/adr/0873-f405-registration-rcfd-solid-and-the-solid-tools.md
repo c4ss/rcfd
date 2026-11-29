@@ -423,3 +423,16 @@ Open questions: Q1 and Q2 above (under "Open questions for the maintainer"), unc
 > Gap: The goldens are not yet re-recorded: the two MCP tool-list goldens gain solid_check and solid_run after design_sobol with 22 count literals in 8 test files raised by two (patch in ADR 0873), and the Studio inventory gains cli:rcfd solid with 3 options and the two MCP rows. G2 was met only after two amendments of its set-up. A case file cannot reach an inertia until F-842 adds the opt-in.
 
 The same entries are `docs/roadmap/proposals/0873-F-405.json`.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a). `solid_run` inside `--project` stays as built.
+2. Q2: option (a). No structural results view beyond `show_view`'s layout now.
+
+The lead re-recorded the two MCP tool-list goldens and the count literals (the agent's patch) and the Studio capability
+inventory (regenerated from the built binaries; four help entries and two tools added, none removed or changed) in the merge,
+the additive edits the maintainer approved on 2026-11-29. F-405 is written done, not the proposed partial, as F-979 was: G2's
+misses were the registered test's set-up, and the corrected G2 is an active test the push ran and passed. Merged at 0a972d62
+and pushed at d344fd06.
