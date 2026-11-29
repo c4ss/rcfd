@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_ortho_modal p1_n2_tabulated_temperature
+diff --git a/crates/rcfd-fem/src/mat_ortho.rs b/crates/rcfd-fem/src/mat_ortho.rs
+index 519bc387..a4484590 100644
+--- a/crates/rcfd-fem/src/mat_ortho.rs
++++ b/crates/rcfd-fem/src/mat_ortho.rs
+@@ -343,6 +343,10 @@ pub fn element_stiffness(points: &MaterialPoints, ctx: &ElementContext) -> Resul
+     let mut db = vec![0.0; 6 * size];
+     for ip in element.integration_points(ctx.coords, element.stiffness_rule())? {
+         let (point, _) = points.context(ctx.element, ctx.material, ip.geometry.x, &ip.geometry.n)?;
++        let point = match points.reference() {
++            Some(r) => point.with_temperature(r)?,
++            None => point,
++        };
+         let d = ctx.material.elasticity_at(&point)?;
+         let b = b_matrix(&ip.geometry.grad);
+         for r in 0..6 {
