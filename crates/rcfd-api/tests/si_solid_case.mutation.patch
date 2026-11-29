@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test si_solid_case r4
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index 99a8c0b7..4558ebb7 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -2090,7 +2090,7 @@ impl SolidCase {
+                         "rotating.speeds",
+                         format!("index {j} is {w}: a speed is finite and at least 0"),
+                     ));
+-                } else if j > 0 && w <= speeds[j - 1] {
++                } else if j > 0 && w < speeds[j - 1] {
+                     out.push(diag(
+                         t,
+                         "rotating.speeds",

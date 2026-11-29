@@ -22,18 +22,28 @@
 //!
 //! F-593 (ADR 0852): the mesh source `generator = "fan_blade"` (`fan`, `blade`, `divisions`: blade `blade` of a fan design by
 //! `rcfd_fem::builders::computer_fan_blade_tet10`) and the load `kind = "centrifugal"` (`axis`, `origin`, `speed` in rad/s).
+//!
+//! F-403 (ADR 0863): three analyses built on a pre-stress, each an optional table checked against a schema of its own
+//! ([`intermediate_schema`]; [`schema`] is unchanged) and run by [`run_solid_case_any`]: `[buckling]` (linear buckling of
+//! the case's static load, ADR 0390), `[prestressed_modal]` (the modes about that load's pre-stress, ADR 0390) and
+//! `[rotating]` (the modes of the part spinning at each speed of a list and its Campbell table, ADR 0403).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::Vec3;
+use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
 use rcfd_fem::builders::{computer_fan_blade_tet10, hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::cms::superelement::{SuperModes, SuperStatic, SuperelementModel};
 use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
+use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::recover::von_mises;
-use rcfd_fem::solve::{solve_static_report, CgPreconditioner, IcOrdering, SolveReport, StaticOptions, StaticSolver};
+use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart};
+use rcfd_fem::solve::{
+    solve_static, solve_static_report, CgPreconditioner, IcOrdering, SolveReport, StaticOptions, StaticSolver,
+};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidMesh, SolidModel, SolidResult};
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
 use rcfd_linalg::eigen::ResidualTest;
@@ -414,6 +424,8 @@ pub struct SolidCase {
     /// The directory of the case file.
     pub base_dir: PathBuf,
     raw: Value,
+    /// The tables of ADR 0863 checked against [`intermediate_schema`]; `None` without them.
+    intermediate: Option<SettingsTree>,
 }
 
 /// The analysis of a built case.
@@ -444,6 +456,8 @@ pub struct SolidSetup {
     pub superelements: Vec<SuperelementEntry>,
     /// The reduction asked instead of an analysis (ADR 0785); `None` without the table.
     pub reduction: Option<ReductionSetup>,
+    /// The analysis of a table of ADR 0863 (`[buckling]`, `[prestressed_modal]`, `[rotating]`); `None` without one.
+    pub intermediate: Option<IntermediateAnalysis>,
     text: String,
 }
 
@@ -522,6 +536,8 @@ pub enum CaseRun {
     Superelements(Box<SuperRun>),
     /// A case with `[reduction]`.
     Reduction(Box<ReductionRun>),
+    /// A case with `[buckling]`, `[prestressed_modal]` or `[rotating]` (ADR 0863).
+    Intermediate(Box<IntermediateRun>),
 }
 
 /// The outcome of a run.
@@ -616,22 +632,39 @@ impl SolidCase {
                 message: e.message().to_string(),
             }]
         })?;
+        // ADR 0863 D1: the tables of the intermediate analyses are taken out and checked against their own schema; a file
+        // without them takes the path it took before.
+        let (main, ext) = split_intermediate(&raw);
+        let main = main.as_ref().unwrap_or(&raw);
         let mut errs = Vec::new();
-        collect_errors(&schema(), &raw, "", &mut errs);
+        collect_errors(&schema(), main, "", &mut errs);
+        if let Some(ext) = &ext {
+            collect_errors(&intermediate_schema(), ext, "", &mut errs);
+        }
         if !errs.is_empty() {
             for e in &mut errs {
                 e.line = line_of(text, &e.path);
             }
             return Err(errs);
         }
-        let tree = SettingsTree::from_json(schema(), &raw).map_err(|e| vec![diag(text, "", e.to_string())])?;
+        let tree = SettingsTree::from_json(schema(), main).map_err(|e| vec![diag(text, "", e.to_string())])?;
+        let intermediate = match &ext {
+            Some(v) => Some(
+                SettingsTree::from_json(intermediate_schema(), v).map_err(|e| vec![diag(text, "", e.to_string())])?,
+            ),
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
             base_dir: base_dir.to_path_buf(),
             raw,
+            intermediate,
         };
-        let errs = case.semantic_errors();
+        let mut errs = case.semantic_errors();
+        if case.intermediate.is_some() {
+            errs.extend(case.intermediate_errors());
+        }
         if errs.is_empty() {
             Ok(case)
         } else {
@@ -1286,6 +1319,7 @@ impl SolidCase {
             report: str_at(o, "report").to_string(),
             superelements,
             reduction,
+            intermediate: self.intermediate_analysis(),
             text: self.text.clone(),
         })
     }
@@ -1352,7 +1386,10 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
     } else if !setup.superelements.is_empty() {
         Some(superelements_diag(setup, message.to_string()))
     } else {
-        None
+        setup
+            .intermediate
+            .as_ref()
+            .map(|a| diag(&setup.text, a.table(), message))
     }
 }
 
@@ -1772,5 +1809,512 @@ pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Res
         write_report_any(&mut run.report, outputs, &name, &dir, t, &mut run.written)?;
         return Ok(CaseRun::Superelements(Box::new(run)));
     }
+    if setup.intermediate.is_some() {
+        return write_intermediate(run_intermediate(setup)?, &dir).map(|r| CaseRun::Intermediate(Box::new(r)));
+    }
     run_solid_case_file(path, out_dir).map(|r| CaseRun::Solid(Box::new(r)))
+}
+
+// ------------------------------------------------------------------------------------------------------------------------
+// F-403 (ADR 0863): buckling, pre-stressed modes and rotating modes with a Campbell table.
+
+/// The top-level tables of ADR 0863, in ascending order of their names; at most one per case.
+const INTERMEDIATE_TABLES: [&str; 3] = ["buckling", "prestressed_modal", "rotating"];
+
+/// The schema of the tables of ADR 0863, checked beside [`schema`] (which does not know them): `[buckling]`,
+/// `[prestressed_modal]` and `[rotating]`.
+pub fn intermediate_schema() -> Schema {
+    let test = |default: &str| {
+        Schema::enumeration(default, &["relative", "backward"]).doc("The residual measure of each pair (ADR 0354)")
+    };
+    let buckling = Schema::object()
+        .doc("Linear buckling of the static load of the case (ADR 0390): the lowest positive load factors")
+        .field(
+            "factors",
+            Schema::int(2).range(1.0, 1.0e4).doc("The number of load factors"),
+        )
+        .field(
+            "tolerance",
+            Schema::float(1e-10)
+                .range(0.0, 1.0)
+                .doc("The residual tolerance of each pair"),
+        )
+        .field("residual_test", test("backward"))
+        .optional();
+    let prestressed = Schema::object()
+        .doc("The lowest modes about the pre-stress of the static load of the case (ADR 0390)")
+        .field("modes", Schema::int(6).range(1.0, 1.0e4).doc("The number of modes"))
+        .field(
+            "tolerance",
+            Schema::float(1e-10)
+                .range(0.0, 1.0)
+                .doc("The residual tolerance of each pair"),
+        )
+        .field("residual_test", test("relative"))
+        .optional();
+    let rotating = Schema::object()
+        .doc("The modes of the part spinning about an axis at each speed of a list, and its Campbell table (ADR 0403)")
+        .field(
+            "axis",
+            Schema::list(Schema::float(0.0)).doc("The direction of the axis (3 numbers, not zero; required)"),
+        )
+        .field(
+            "origin",
+            len3().doc("A point on the axis (3 lengths); empty = the origin"),
+        )
+        .field(
+            "speeds",
+            Schema::list(Schema::float(0.0).unit("rad/s"))
+                .doc("The speeds, plain numbers in rad/s, at least 0 and strictly increasing (required)"),
+        )
+        .field(
+            "modes",
+            Schema::int(4).range(1.0, 1.0e4).doc("The number of modes tracked"),
+        )
+        .field(
+            "tolerance",
+            Schema::float(1e-10)
+                .range(0.0, 1.0)
+                .doc("The residual tolerance of each pair"),
+        )
+        .field("residual_test", test("relative"))
+        .field(
+            "stress_stiffening",
+            Schema::boolean(true).doc("The centrifugal pre-stress (stress stiffening)"),
+        )
+        .field("spin_softening", Schema::boolean(true).doc("The spin-softening mass"))
+        .field(
+            "orders",
+            Schema::list(Schema::int(1).range(1.0, 1.0e4))
+                .doc("The engine orders of the crossings (empty = 1, 2, 3, 4)"),
+        )
+        .field(
+            "table",
+            Schema::string("campbell.csv").doc("The CSV file of the Campbell table (empty: none)"),
+        )
+        .optional();
+    Schema::object()
+        .doc("The analyses of a solid case file built on a pre-stress (F-403, ADR 0863)")
+        .field("buckling", buckling)
+        .field("prestressed_modal", prestressed)
+        .field("rotating", rotating)
+}
+
+/// The parsed file split into the part [`schema`] checks and the tables of ADR 0863; `(None, None)` without them.
+fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
+    let Some(top) = raw.as_object() else {
+        return (None, None);
+    };
+    if !INTERMEDIATE_TABLES.iter().any(|k| top.contains_key(*k)) {
+        return (None, None);
+    }
+    let mut main = top.clone();
+    let mut ext = Map::new();
+    for k in INTERMEDIATE_TABLES {
+        if let Some(v) = main.remove(k) {
+            ext.insert(k.to_string(), v);
+        }
+    }
+    (Some(Value::Object(main)), Some(Value::Object(ext)))
+}
+
+/// An analysis of ADR 0863 and its options.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum IntermediateAnalysis {
+    /// `[buckling]`: the static solve of the load of the case, its pre-stress, then the load factors.
+    Buckling {
+        /// The options of the static solve (`[solver]`).
+        static_options: StaticOptions,
+        /// The options of the factors.
+        options: BucklingOptions,
+    },
+    /// `[prestressed_modal]`: the static solve of the load of the case, its pre-stress, then the modes.
+    PrestressedModal {
+        /// The options of the static solve (`[solver]`).
+        static_options: StaticOptions,
+        /// The options of the modes.
+        options: ModalOptions,
+    },
+    /// `[rotating]`: the modes at each speed and the Campbell table.
+    Rotating {
+        /// The axis.
+        axis: Vec3,
+        /// A point on the axis.
+        origin: Vec3,
+        /// The speeds, rad/s.
+        speeds: Vec<f64>,
+        /// The options (`static_options` from `[solver]`).
+        options: RotatingOptions,
+        /// The engine orders of the crossings.
+        orders: Vec<u32>,
+        /// `rotating.table` as given.
+        table: String,
+    },
+}
+
+impl IntermediateAnalysis {
+    /// The name of the table.
+    pub fn table(&self) -> &'static str {
+        match self {
+            IntermediateAnalysis::Buckling { .. } => "buckling",
+            IntermediateAnalysis::PrestressedModal { .. } => "prestressed_modal",
+            IntermediateAnalysis::Rotating { .. } => "rotating",
+        }
+    }
+}
+
+/// The outcome of an analysis of ADR 0863.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum IntermediateOutcome {
+    /// The load factors and buckling modes.
+    Buckling(BucklingResult),
+    /// The pre-stressed modes.
+    PrestressedModal(ModalResult),
+    /// The Campbell table.
+    Rotating(CampbellTable),
+}
+
+/// A run of ADR 0863: the setup, its outcome, the report and the files written.
+#[derive(Debug, Clone)]
+pub struct IntermediateRun {
+    /// The setup.
+    pub setup: SolidSetup,
+    /// The outcome.
+    pub outcome: IntermediateOutcome,
+    /// The JSON report.
+    pub report: Value,
+    /// The files written.
+    pub written: Vec<PathBuf>,
+}
+
+fn residual_test_of(v: &Value) -> ResidualTest {
+    match str_at(v, "residual_test") {
+        "backward" => ResidualTest::Backward,
+        _ => ResidualTest::Relative,
+    }
+}
+
+impl SolidCase {
+    /// The refusals of ADR 0863 D2 (called only for a case with one of its tables).
+    fn intermediate_errors(&self) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let mut out = Vec::new();
+        let given: Vec<&str> = INTERMEDIATE_TABLES.iter().copied().filter(|k| self.given(k)).collect();
+        let Some(&table) = given.first() else {
+            return out;
+        };
+        for k in given.iter().skip(1) {
+            out.push(diag(t, k, format!("one analysis per case: [{table}] is given")));
+        }
+        if self.given("analysis") {
+            out.push(diag(
+                t,
+                "analysis",
+                format!("does not apply: the analysis is [{table}]"),
+            ));
+        }
+        if self.given("reduction") {
+            out.push(diag(t, table, "does not apply with [reduction] (nothing is solved)"));
+        }
+        if self.given("superelements") {
+            out.push(diag(t, table, "does not apply with [superelements.<name>]"));
+        }
+        let d = self.data();
+        let loads = sorted_names(&d["loads"]);
+        if table != "rotating" {
+            if loads.is_empty() {
+                out.push(Diagnostic {
+                    path: "loads".to_string(),
+                    line: line_of(t, table),
+                    message: format!("[{table}] requires the pre-stress load: at least one [loads.<name>]"),
+                });
+            }
+            return out;
+        }
+        for name in &loads {
+            out.push(diag(
+                t,
+                &format!("loads.{name}"),
+                "does not apply: the pre-stress of a rotating part is its centrifugal load (the loads of the model \
+                 are not part of it)",
+            ));
+        }
+        if self.given("output.vtu") {
+            out.push(diag(
+                t,
+                "output.vtu",
+                "does not apply to [rotating] (the run writes the Campbell table and the report)",
+            ));
+        }
+        let r = self
+            .intermediate
+            .as_ref()
+            .map(SettingsTree::to_json)
+            .unwrap_or_default();
+        let r = &r["rotating"];
+        if !self.given("rotating.axis") {
+            out.push(diag(t, "rotating.axis", "required: the axis of rotation (3 numbers)"));
+        } else {
+            let axis = floats(r, "axis");
+            if axis.len() != 3 {
+                out.push(diag(
+                    t,
+                    "rotating.axis",
+                    format!("expected 3 values, got {}", axis.len()),
+                ));
+            } else if !axis.iter().all(|x| x.is_finite()) || axis.iter().all(|&x| x == 0.0) {
+                out.push(diag(t, "rotating.axis", "the axis is zero or not finite"));
+            }
+        }
+        let origin = floats(r, "origin");
+        if !(origin.is_empty() || origin.len() == 3) {
+            out.push(diag(
+                t,
+                "rotating.origin",
+                format!("expected 3 values, got {}", origin.len()),
+            ));
+        }
+        if !self.given("rotating.speeds") {
+            out.push(diag(t, "rotating.speeds", "required: the speeds in rad/s"));
+        } else {
+            let speeds = floats(r, "speeds");
+            if speeds.is_empty() {
+                out.push(diag(t, "rotating.speeds", "at least one speed"));
+            }
+            for (j, &w) in speeds.iter().enumerate() {
+                if !w.is_finite() || w < 0.0 {
+                    out.push(diag(
+                        t,
+                        "rotating.speeds",
+                        format!("index {j} is {w}: a speed is finite and at least 0"),
+                    ));
+                } else if j > 0 && w <= speeds[j - 1] {
+                    out.push(diag(
+                        t,
+                        "rotating.speeds",
+                        format!("not increasing: index {j} is {w} after {}", speeds[j - 1]),
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    /// The analysis of a table of ADR 0863, `None` without one.
+    fn intermediate_analysis(&self) -> Option<IntermediateAnalysis> {
+        let d = self.intermediate.as_ref()?.to_json();
+        let static_options = match self.analysis() {
+            SolidAnalysis::Static(o) => o,
+            SolidAnalysis::Modal(_) => StaticOptions::with_solver(StaticSolver::Direct),
+        };
+        let count = |v: &Value, k: &str| v[k].as_i64().unwrap_or(1).max(1) as usize;
+        if self.given("buckling") {
+            let b = &d["buckling"];
+            return Some(IntermediateAnalysis::Buckling {
+                static_options,
+                options: BucklingOptions::new(count(b, "factors"))
+                    .tolerance(f64_at(b, "tolerance"))
+                    .residual_test(residual_test_of(b)),
+            });
+        }
+        if self.given("prestressed_modal") {
+            let p = &d["prestressed_modal"];
+            return Some(IntermediateAnalysis::PrestressedModal {
+                static_options,
+                options: ModalOptions::new(count(p, "modes"))
+                    .tolerance(f64_at(p, "tolerance"))
+                    .residual_test(residual_test_of(p)),
+            });
+        }
+        if !self.given("rotating") {
+            return None;
+        }
+        let r = &d["rotating"];
+        let modes = count(r, "modes");
+        let mut options = RotatingOptions::new(modes)
+            .modal(
+                ModalOptions::new(modes)
+                    .tolerance(f64_at(r, "tolerance"))
+                    .residual_test(residual_test_of(r)),
+            )
+            .stress_stiffening(r["stress_stiffening"].as_bool().unwrap_or(true))
+            .spin_softening(r["spin_softening"].as_bool().unwrap_or(true));
+        options.static_options = static_options;
+        let origin = floats(r, "origin");
+        let mut orders: Vec<u32> = r["orders"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+            .map(|k| k as u32)
+            .collect();
+        if orders.is_empty() {
+            orders = vec![1, 2, 3, 4];
+        }
+        Some(IntermediateAnalysis::Rotating {
+            axis: vec3_of(&floats(r, "axis")),
+            origin: if origin.is_empty() { [0.0; 3] } else { vec3_of(&origin) },
+            speeds: floats(r, "speeds"),
+            options,
+            orders,
+            table: str_at(r, "table").to_string(),
+        })
+    }
+}
+
+/// Runs a built case with a table of ADR 0863 (no file written).
+pub fn run_intermediate(setup: SolidSetup) -> Result<IntermediateRun, Vec<Diagnostic>> {
+    let Some(analysis) = setup.intermediate.clone() else {
+        return Err(vec![diag(
+            &setup.text,
+            "",
+            "no table of ADR 0863 ([buckling], [prestressed_modal], [rotating]) in this case",
+        )]);
+    };
+    let t = setup.text.as_str();
+    let table = analysis.table();
+    let err = |e: FemError| vec![diag(t, table, e.to_string())];
+    let model = &setup.model;
+    let prestress = |o: &StaticOptions| -> Result<Prestress, Vec<Diagnostic>> {
+        let r = solve_static(model, o).map_err(err)?;
+        Prestress::from_static(model, &r).map_err(err)
+    };
+    let outcome = match &analysis {
+        IntermediateAnalysis::Buckling {
+            static_options,
+            options,
+        } => IntermediateOutcome::Buckling(factors(model, &prestress(static_options)?, options).map_err(err)?),
+        IntermediateAnalysis::PrestressedModal {
+            static_options,
+            options,
+        } => IntermediateOutcome::PrestressedModal(
+            prestressed_modes(model, &prestress(static_options)?, options).map_err(err)?,
+        ),
+        IntermediateAnalysis::Rotating {
+            axis,
+            origin,
+            speeds,
+            options,
+            ..
+        } => {
+            let part = RotatingPart::new(model, *axis, *origin, options).map_err(err)?;
+            IntermediateOutcome::Rotating(part.campbell(speeds).map_err(err)?)
+        }
+    };
+    let report = intermediate_report(&setup, &analysis, &outcome);
+    Ok(IntermediateRun {
+        setup,
+        outcome,
+        report,
+        written: Vec::new(),
+    })
+}
+
+/// The JSON report of a run of ADR 0863 (D3).
+fn intermediate_report(setup: &SolidSetup, analysis: &IntermediateAnalysis, outcome: &IntermediateOutcome) -> Value {
+    let mesh = setup.model.mesh();
+    let mut r = Map::new();
+    r.insert("format".into(), json!(REPORT_FORMAT));
+    r.insert("title".into(), json!(setup.title));
+    r.insert(
+        "mesh".into(),
+        json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
+    );
+    match outcome {
+        IntermediateOutcome::Buckling(b) => {
+            r.insert("analysis".into(), json!("buckling"));
+            r.insert("unknowns".into(), json!(b.unknowns));
+            r.insert("factors".into(), json!(b.factors));
+            r.insert("exhausted".into(), json!(b.exhausted));
+            r.insert(
+                "solver".into(),
+                json!({"name": "subspace", "iterations": b.iterations, "residuals": b.residuals,
+                       "sturm_shift": b.sturm.shift, "sturm_counted": b.sturm.counted}),
+            );
+        }
+        IntermediateOutcome::PrestressedModal(m) => {
+            r.insert("analysis".into(), json!("prestressed_modal"));
+            r.insert("unknowns".into(), json!(m.unknowns));
+            r.insert("frequencies".into(), json!(m.frequencies));
+            r.insert("eigenvalues".into(), json!(m.eigenvalues));
+            r.insert(
+                "solver".into(),
+                json!({"name": "subspace", "iterations": m.iterations, "shift": m.shift,
+                       "residuals": m.residuals, "rigid_free": m.rigid_free}),
+            );
+        }
+        IntermediateOutcome::Rotating(table) => {
+            r.insert("analysis".into(), json!("rotating_modal"));
+            if let IntermediateAnalysis::Rotating {
+                axis, origin, orders, ..
+            } = analysis
+            {
+                r.insert("axis".into(), json!(axis));
+                r.insert("origin".into(), json!(origin));
+                r.insert("orders".into(), json!(orders));
+                let campbell = serde_json::from_str(&table.to_json(orders)).unwrap_or(Value::Null);
+                r.insert("campbell".into(), campbell);
+            }
+        }
+    }
+    Value::Object(r)
+}
+
+/// The `.vtu` text of a buckling result: the mesh with one point array `mode_<k>` (3 per node) per factor.
+pub fn buckling_vtu_string(model: &SolidModel, result: &BucklingResult) -> rcfd_core::Result<String> {
+    let dofs = result.dofs();
+    let n = model.mesh().nodes().len();
+    let names: Vec<String> = (1..=result.modes.len()).map(|k| format!("mode_{k}")).collect();
+    let values: Vec<Vec<f64>> = result
+        .modes
+        .iter()
+        .map(|phi| {
+            (0..n)
+                .flat_map(|node| (0..3).map(move |c| (node, c)))
+                .map(|(node, c)| dofs.equation(node, c).map_or(0.0, |e| phi[e]))
+                .collect()
+        })
+        .collect();
+    point_arrays_vtu(model, &names, &values)
+}
+
+/// Writes the files of a run of ADR 0863 into `dir`: the `.vtu` of the modes (buckling, pre-stressed) or the CSV table
+/// (rotating), then the report.
+fn write_intermediate(mut run: IntermediateRun, dir: &Path) -> Result<IntermediateRun, Vec<Diagnostic>> {
+    let t = run.setup.text.clone();
+    let mut outputs = Map::new();
+    let file = match (&run.outcome, &run.setup.intermediate) {
+        (IntermediateOutcome::Rotating(table), Some(IntermediateAnalysis::Rotating { table: name, .. })) => {
+            (!name.is_empty()).then(|| ("table", "rotating.table", name.clone(), Ok(table.to_csv())))
+        }
+        (IntermediateOutcome::Buckling(b), _) => (!run.setup.vtu.is_empty()).then(|| {
+            (
+                "vtu",
+                "output.vtu",
+                run.setup.vtu.clone(),
+                buckling_vtu_string(&run.setup.model, b),
+            )
+        }),
+        (IntermediateOutcome::PrestressedModal(m), _) => (!run.setup.vtu.is_empty()).then(|| {
+            (
+                "vtu",
+                "output.vtu",
+                run.setup.vtu.clone(),
+                modal_vtu_string(&run.setup.model, m),
+            )
+        }),
+        _ => None,
+    };
+    if let Some((key, path, name, text)) = file {
+        let text = text.map_err(|e| vec![diag(&t, path, e.to_string())])?;
+        let p = out_path(dir, &name);
+        std::fs::write(&p, text).map_err(|e| vec![diag(&t, path, format!("{}: {e}", p.display()))])?;
+        outputs.insert(key.into(), json!(p.to_string_lossy()));
+        run.written.push(p);
+    }
+    let name = run.setup.report.clone();
+    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    Ok(run)
 }

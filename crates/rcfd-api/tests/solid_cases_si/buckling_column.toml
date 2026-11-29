@@ -1,0 +1,23 @@
+title = "Column C of ADR 0390, clamped-free, Tet10 (F-403, ADR 0863 B1, A1)"
+
+[mesh]
+element = "tet10"
+lengths = [2.0, 0.1, 0.1]
+divisions = [40, 2, 2]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[constraints.clamp]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[loads.end]
+kind = "traction"
+set = "xmax"
+traction = [-1.0e6, 0.0, 0.0]
+
+[buckling]
+factors = 2

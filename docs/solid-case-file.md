@@ -27,6 +27,9 @@ file together.
 | `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`); empty = not written |
 | `[superelements.<name>]` | `file` (a reduced part file, relative to the case file), `set` (the node set of the model the part attaches to); both required |
 | `[reduction]` | `interface` (a node set, required), `modes` (fixed-interface modes kept, default 0 = static condensation), `interface_enrichment` (Krylov blocks, default 0 = none), `cutoff` (a plain number in rad/s, default none), `residual_vectors` (default `false`), `load_patterns` (a list of names of loads, default empty), `file` (the part file written, default `part.cms`) |
+| `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
+| `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
+| `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -192,3 +195,58 @@ set = "xmin"
   a harmonic analysis (the case file has none). The node sets where parts attach must be free of constraints, and every
   constraint of the model must have the value 0.
 - `run_solid_case_file` refuses a case with one of the two tables and names `run_solid_case_any`.
+
+## Buckling, pre-stressed modes and rotating modes
+
+Three tables of F-403 ([ADR 0863](adr/0863-f403-registration-solid-case-buckling-prestress-rotating.md)), each an analysis
+built on a pre-stress; at most one per case, and a case without them runs as before, bit for bit. They have a schema of
+their own, `rcfd_api::solid_case::intermediate_schema()`, beside `schema()`; a case with one of them is run by
+`run_solid_case_any` (`run_solid_case_file` refuses it and names that function). `[analysis]`, `[reduction]` and
+`[superelements.<name>]` do not apply with them and are refused.
+
+**`[buckling]`**: the static solve of the case's constraints and loads (with `[solver]`), its pre-stress, then the lowest
+positive load factors of linear buckling ([ADR 0390](adr/0390-f395-registration-geometric-stiffness-prestressed-modes-and-buckling.md)):
+the loads times `factors[j]` buckle in mode `j`. At least one `[loads.<name>]` is required. The `.vtu` has one point array
+`mode_<k>` per factor; the report has `analysis` = `buckling`, `factors`, `exhausted` (the bound below which there is no
+further factor, when fewer than asked exist; a load with no compression gives no factor and the bound) and `solver`
+(`iterations`, `residuals`, `sturm_shift`, `sturm_counted`).
+
+**`[prestressed_modal]`**: the same pre-stress, then the lowest modes of `K + K_sigma` (ADR 0390). At least one load is
+required. The `.vtu` and the report are those of a modal analysis, with `analysis` = `prestressed_modal`.
+
+**`[rotating]`**: the modes of the part spinning about `axis` through `origin` at each speed of `speeds`, in the rotating
+frame, with the centrifugal pre-stress (`stress_stiffening`) and the spin-softening mass (`spin_softening`), tracked from
+speed to speed by the modal assurance; the crossings with the engine orders `orders` and the losses of stiffness are those
+of the Campbell table of [ADR 0403](adr/0403-f396-registration-rotating-part-modes-and-campbell-table.md). Speeds are plain
+numbers in rad/s (a string with a unit is refused), at least 0 and strictly increasing. The pre-stress is the centrifugal
+load at 1 rad/s of the case's constraints, so `[loads.<name>]` and `output.vtu` are refused. The run writes the table as CSV
+(`table`) and the report: `analysis` = `rotating_modal`, `axis`, `origin`, `orders` and `campbell` (the speeds, each track's
+frequencies in Hz and modal assurance, the losses of stiffness, the crossings with speed and frequency).
+
+```text
+[mesh]
+element = "hex8"
+origin = [0.0, -0.025, -0.025]
+lengths = [1.0, 0.05, 0.05]
+divisions = [40, 1, 1]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[constraints.a_root]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[constraints.b_lateral]
+set = "all"
+components = ["y", "z"]
+
+[rotating]
+axis = [0.0, 0.0, 1.0]
+speeds = [0.0, 500.0, 1000.0, 2000.0, 4000.0, 7000.0]
+modes = 2
+```
+
+This is the radial bar of ADR 0403; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.

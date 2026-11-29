@@ -1,0 +1,45 @@
+title = "Beam B of ADR 0390 on knife edges, Tet10 (F-403, ADR 0863 B2, A5: compression)"
+
+[mesh]
+element = "tet10"
+lengths = [2.0, 0.1, 0.1]
+divisions = [40, 2, 1]
+
+[node_sets.ke0]
+box_min = [-1e-9, 0.049999999, -1e-9]
+box_max = [1e-9, 0.050000001, 0.100000001]
+
+[node_sets.ke1]
+box_min = [1.999999999, 0.049999999, -1e-9]
+box_max = [2.000000001, 0.050000001, 0.100000001]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+density = 7850.0
+
+[constraints.a_ke0]
+set = "ke0"
+components = ["x", "y"]
+
+[constraints.b_ke1]
+set = "ke1"
+components = ["y"]
+
+[constraints.c_plane]
+set = "all"
+components = ["z"]
+
+[loads.a_xmax]
+kind = "traction"
+set = "xmax"
+traction = [-1.0e8, 0.0, 0.0]
+
+[loads.b_xmin]
+kind = "traction"
+set = "xmin"
+traction = [1.0e8, 0.0, 0.0]
+
+[prestressed_modal]
+modes = 2
+residual_test = "backward"

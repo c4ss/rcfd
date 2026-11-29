@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (281)
+## Structural solver (282)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -450,6 +450,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0856](0856-f633-registration-adr-0567-checks-run-unamended.md) | F-633 registration: ADR 0567's checks of the curvature Shell3 pressure load, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-633 | done |
 | [0857](0857-f647-registration-adr-0561-checks-run-unamended.md) | F-647 registration: ADR 0561's checks of shells on the rotating cyclic paths and the full rotor, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-647 | done |
 | [0858](0858-f675-registration-adr-0598-checks-run-unamended.md) | F-675 registration: ADR 0598's checks of the rotating paths on a cyclic sector of beams, run as registered with no amendment | REGISTERED | 2026-11-29 | 2 | F-675 | done |
+| [0863](0863-f403-registration-solid-case-buckling-prestress-rotating.md) | F-403 registration: buckling, pre-stressed modes and rotating modes with a Campbell table in the solid case file | REGISTERED | 2026-11-29 | 1 | F-403 | todo |
 
 ## Meshing and mesh formats (9)
 
