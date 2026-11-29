@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0870",
+  "item": "F-973",
+  "base": "aeacc003bab02895c794975877a9bc879a1a2b09",
+  "status": "done",
+  "note": "ADR 0870, 2026-11-29, done: a further registration under F-973 catches the swap of the two Newton tolerances that ADR 0867 missed; on FB1's cantilever with residual_tolerance = 1e-2 and energy_tolerance = 1.0 the file run equals the library run in bits (0 of 567 components differ, 2 iterations in each of 4 increments), the swapped pair takes 12 iterations instead of 8, and the mutation MU2 fails the test; every existing test passes unedited.",
+  "follow_ups": []
+}
