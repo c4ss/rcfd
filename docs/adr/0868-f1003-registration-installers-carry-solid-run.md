@@ -176,3 +176,16 @@ its number (rule 2).
   by hand) is the check: its Windows job installs the build and `check-installed.mjs` uses the shipped engine; a solid
   run of an installed Studio is a follow-up check if wanted; (b) build the NSIS installer on this machine in a later item.
   Recommendation: (a), since the installers carry exactly the stage's `bin/`, which this work checks.
+
+## Amendment 1 (2026-11-29): the f447_bench example in the engine of the later runs
+
+Written after the registered run of the unit project (L2) and before the named e2e specs and the whole `npm test`;
+nothing above is changed. That run had one failure outside this work: `data-routes.spec.ts:94` ("P12, tiny raw"), at
+line 103, `lengthUnit` null where `'m'` is expected. Diagnosis: the scratch target held the four engine programs and no
+`f447_bench` example, so `findBench` (`tests/support/f447.ts`) took the first one above the worktree,
+`E:/projects/cfd/rcfd/target/release/examples/f447_bench.exe` of 2026-11-16, built before ADR 0738 P5 (2026-11-17) gave
+`data.open` its length unit. The set-up is corrected, as the studio-web job of `ci.yml` has it (line 155): before the
+named e2e specs and the whole `npm test`, `cargo build --release --locked -p rcfd-api --example f447_bench` into the
+scratch target, so `$CARGO_TARGET_DIR/release/examples` is found first. The unit run stays recorded as it came out (one
+failure, diagnosed, outside this work's files); it is not made again. No row, limit, source or the decision rule changes;
+L2 is decided by the runs below and the unit run's failure is reported with its cause.
