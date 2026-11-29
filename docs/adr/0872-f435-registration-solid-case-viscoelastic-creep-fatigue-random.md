@@ -402,3 +402,17 @@ after the run. By the registered rule that makes this partial.
 > Note: ADR 0872, 2026-11-29, partial: part 2 of the solid case file's advanced tier: viscoelastic and creep materials on [time_stepping], [fatigue] with mean and alternating cases, rotating.coriolis and [random_vibration], in intermediate_schema(); each bit-identical to the library run; the relaxation curve within 4.7e-16 (1e-10), the creeping bar within 9.6e-4 (5e-3), the cantilever life ratio 0.952655, the oscillator split within 2.7e-12 (1e-3), the single-mode mean square within 1.1e-7 (1e-5); one refusal set-up corrected after the run; all 7 mutations and ADR 0869's MU5 and MU6 caught.
 
 > Gap: Every analysis and refusal of the acceptance reads and runs from files (ADR 0869, ADR 0872), each bit test and closed-form check met; one refusal row of each part was met only after an amendment made after its run (ADR 0869 R5, ADR 0872 R1). Not in the file: temperatures and load histories in time, the Prony shift, cylindrical axes, counted and spectral fatigue, cyclic split modes, cross-spectra.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+1. Q1: option (a), taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). The lead re-records F-973's S0 digest of `intermediate_schema()` as
+   `0xa2522fa6b9efe42a` in the merge.
+2. Q2: not taken. F-435 is written done, not the proposed partial, as F-979, F-984, F-986, F-1007, F-621 and F-1003 were:
+   the rows met only after amendment (ADR 0869's R5 and this ADR's R1) were the registered tests' set-up, the corrected rows
+   are active tests that the push ran and passed, every other row held, and every mutation of both parts is caught.
+
+Merged at f2f3eed6 and pushed at b90508fd.
+
+The first push stopped: the expect-fail line of `solid_case_part2_f435.mutation.patch` named the filter `r3`, which matches no
+test, so the mutation run passed with no test run. The lead ran the patch against `r1_to_r6_refusals_after_amendment_2`, which
+caught it (R3, `fatigue.mean_loads` missed), and changed the line to name that test in the merge commit.
