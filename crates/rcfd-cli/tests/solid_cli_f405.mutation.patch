@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-cli --test solid_cli_f405 e1_refusals_exit_codes_and_located_errors
+diff --git a/crates/rcfd-cli/src/cmd_solid.rs b/crates/rcfd-cli/src/cmd_solid.rs
+index 99749a4..b93c4eb 100644
+--- a/crates/rcfd-cli/src/cmd_solid.rs
++++ b/crates/rcfd-cli/src/cmd_solid.rs
+@@ -189,7 +189,7 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
+             } else {
+                 print_diagnostics(path, &diags);
+             }
+-            return INVALID;
++            return FAIL;
+         }
+     };
+     let analysis = analysis_name(&setup);
