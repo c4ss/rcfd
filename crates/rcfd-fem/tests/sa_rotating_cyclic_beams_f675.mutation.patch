@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_rotating_cyclic_beams_f675 cb1_cb2_beam_coriolis_rigid_fields
+diff --git a/crates/rcfd-fem/src/beam.rs b/crates/rcfd-fem/src/beam.rs
+index dfd53a5..f03893d 100644
+--- a/crates/rcfd-fem/src/beam.rs
++++ b/crates/rcfd-fem/src/beam.rs
+@@ -871,11 +871,7 @@ pub fn element_coriolis(
+ ) -> Result<ElementMatrix> {
+     let f = frame_of(coords, orientation)?;
+     let a = unit_or_error(axis)?;
+-    let al = [
+-        (0..3).map(|k| f.axes[0][k] * a[k]).sum(),
+-        (0..3).map(|k| f.axes[1][k] * a[k]).sum(),
+-        (0..3).map(|k| f.axes[2][k] * a[k]).sum(),
+-    ];
++    let al = a;
+     let mut c = congruence(&local_coriolis(f.length, section, material, al), &f.axes);
+     crate::shell::skew(&mut c);
+     Ok(c)
