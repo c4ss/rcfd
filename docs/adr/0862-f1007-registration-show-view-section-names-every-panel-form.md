@@ -219,3 +219,87 @@ registered.
 **Decision.** By the registered rule, S2, S4 and S6 missed, so this registration's outcome is **partial** whatever the
 corrected run gives (rule 8: a miss with a diagnosed cause is proposed as partial). The corrected rows are reported
 beside it for the lead; whether they close F-1007 is Q2 below, added to the open questions in the addendum.
+
+## Addendum 1: results (2026-11-29)
+
+Written after the runs; nothing above is changed. Release profile, `CARGO_TARGET_DIR` in the scratch folder,
+`CARGO_BUILD_JOBS=8`. Commits: e4f15d51 (this registration, alone), c81c4ce5 (`docs/mcp-tools.md` and the test, after
+`cargo fmt -p rcfd-mcp`), eb71bcd7 (the committed mutation M1), 9cdd6d3d (amendment 1, alone), 32378cc0 (the corrected
+tests of amendment 1, after `cargo fmt -p rcfd-mcp`), then this addendum and the proposal file. Runs, each once:
+`run.sh` on eb71bcd7 (`run.log`); `mut.sh` on a `git archive` copy of eb71bcd7 (`run1-mut.log`, `run1-mut-*.log`);
+after amendment 1, the test file, fmt and clippy on 32378cc0 (`run2.log`) and `mut.sh` on a copy of 32378cc0
+(`mut.log`, `mut-*.log`). Logs are in the scratch folder.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | 13 forms as finding 1; 11 kinds | 13 forms, equal to finding 1 in order; 11 kinds; 2 view forms | yes |
+| S2 | 0 of 13 panel forms missing | 2 of 13: (mesh, case), (plot, run) (line breaks, amendment 1) | **no** |
+| S3 | 0 of 2 view forms missing | 0 of 2 | yes |
+| S4 | 0 of 5 phrases missing | 2 of 5: `` `mesh` {`case` ``, `` `monitor` {`case`, `monitor` `` (line breaks) | **no** |
+| S5 | I once; the rest equal to `OLD` | I once; 2 974 bytes, 1 852 without I, `OLD` 1 852, equal | yes |
+| S6 | `n1` exactly 4 panel forms, the run form, 5 of 5; `n2` exactly (probe, run) of 14 | `n1` 5 panel forms ((plot, run) besides the 4), the run form, 5 of 5; `n2` 14 forms, 3 missing ((mesh, case), (plot, run), (probe, run)) | **no** |
+| S2' | `s2_flat` 0 of 13 missing | 0 of 13 | yes |
+| S4' | `s4_flat` 0 of 5 missing | 0 of 5 | yes |
+| S6' | `n1_flat` exactly 4, the run form, 5 of 5; `n2_flat` exactly (probe, run) of 14 | `n1_flat` the 4 registered, the run form, 5 of 5; `n2_flat` 14 forms, (probe, run) alone | yes |
+| E1 | the five files pass unedited | `show_view_description_f987` 3, `show_view_description_f1005` 4, `project_list_f270` 1, `golden_every_tool_f1001` 1, `tool_list_f275` 8 passed | yes |
+| L1 | `rcfd-mcp --lib` passes | 18 passed, 0 failed, 1 ignored (an existing known miss of ADR 0067) | yes |
+| L2 | fmt and clippy clean | on eb71bcd7 and again on 32378cc0: `cargo fmt -p rcfd-mcp --check` exit 0, `cargo clippy -p rcfd-mcp --release --all-targets -- -D warnings` exit 0 | yes |
+| L3 | only the registered files; one hunk inside the section; every patch applies | on eb71bcd7: the ADR, `docs/mcp-tools.md` (one hunk, `@@ -269,0 +270,11 @@`, lines 270 to 280, inside the section of lines 257 to 284), the test and its patch; 113 of 113 committed patches apply (the proposal file comes with this addendum) | yes |
+| L4 | `docs_site`, the proposal check, the process report | in addendum 2, run after this addendum is committed | addendum 2 |
+
+The corrected run of `show_view_section_f1007`: 7 passed, 0 failed, 4 ignored (the four `*_known_miss` records).
+
+### Negative controls and mutations
+
+First run, on the test as registered (where `s2`, `s4`, `n1`, `n2` already failed on the unchanged copy, as measured
+above): every change exited 101 and failed the tests it must, with these numbers: N1 `s2` 5 of 13, `s3` 1 of 2, `s4`
+5 of 5; M1 `s2` 3 of 13 ((setting, case) added), `s4` 3 of 5; M2 `s3` 1 of 2, `s4` 3 of 5; M3 `s1` 14 forms, `s2` 3
+of 14 ((probe, run) added); M4 `s2` 3 of 13 ((process, case) added), `s4` 3 of 5; M5 `u1`. For `s2` and `s4`, which
+already failed, this run does not decide; the second run does:
+
+| Id | Must (amendment 1) | Measured on 32378cc0's copy (unchanged copy: 7 passed) | Caught |
+|---|---|---|---|
+| N1 | fail `s2_flat` (4), `s3` (1), `s4_flat` (5) | `s2_flat` 4 of 13, `s3` 1 of 2, `s4_flat` 5 of 5; `n2_flat`, `u1` failed too | yes |
+| M1 (committed) | fail `s2_flat` and `s4_flat` | `s2_flat` 1 of 13 (setting, case), `s4_flat` 1 of 5; `n2_flat`, `u1` too | yes |
+| M2 | fail `s3` and `s4_flat` | `s3` 1 of 2 (the run form), `s4_flat` 1 of 5; `u1` too | yes |
+| M3 | fail `s1` and `s2_flat` | `s1` 14 forms, `s2_flat` 1 of 14 (probe, run); `n1_flat`, `n2_flat` too | yes |
+| M4 | fail `s2_flat` and `s4_flat` | `s2_flat` 1 of 13 (process, case), `s4_flat` 1 of 5; `n2_flat`, `u1` too | yes |
+| M5 | fail `u1` | `u1` alone failed | yes |
+
+### Deviations and what was not run
+
+Amendment 1 (S2, S4 and S6 missed on the section's line breaks; four `*_known_miss` records and four corrected tests).
+M5's text `1 to 10 distinct run ids` spans a line break in the file, so the copy's change was made on the bytes
+`` runs`: 1 to 10 `` (the same change, 10 to 12). Not run: `baseline_hashes` (no solver file), `npm test` (no Studio
+file; held by F-986's agent), the other integration tests of `rcfd-mcp`.
+
+Actual size: partial; 1 further registration (amendment 1); 0 heavy runs; 2 questions (Q1, Q2); about 80 000 bytes read.
+
+### Decision
+
+S2, S4 and S6 missed as registered, with a diagnosed cause (the test read a line break as a character other than a
+space); the corrected rows S2', S4', S6' are met, S1, S3, S5, E1, L1 to L3 hold, and every control and mutation is
+caught on the corrected tests. By the registered rule and rule 8: **partial**.
+
+### Open questions for the maintainer
+
+- **Q1** stays as written above (the section's closing sentences; recommendation (a)).
+- **Q2. F-1007 on the corrected checks.** (a) the lead records F-1007 done on amendment 1's corrected rows S2', S4',
+  S6', which test the acceptance's clauses with the registered limits, the four first tests held as known-miss records;
+  (b) partial, until a further registration runs the checks once more. Recommendation: (a), since the section's words
+  were as registered at the first run and only the test's reading of a line break was wrong; not taken here, as it
+  changes the item's status.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0862, 2026-11-29, partial: the show_view section of docs/mcp-tools.md now names the run form, mesh {case}, monitor {case, monitor}, setting {case, setting} and process {case} with their keys (11 lines inside the section, nothing else changed), so all 13 panel forms and 2 view forms of show_view's description are named; the test show_view_section_f1007 parses the live description; its first run missed 2 of 13 and 2 of 5 on the section's line breaks (amendment 1, known-miss records), the corrected tests pass with 0 of 13 and 0 of 5 missing; 6 of 6 controls and mutations caught, one committed.
+
+> Gap: Every form of the description is named in the section and the corrected tests of amendment 1 pass (0 of 13 panel forms, 0 of 2 view forms, 0 of 5 key phrases missing). Missing: the registered first tests s2, s4, n1 and n2 missed on the section's line breaks (2 of 13, 2 of 5) and are known-miss records; done needs the lead's acceptance of the corrected rows (ADR 0862 Q2) or a further registration.
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/0862-F-1007.json`.
