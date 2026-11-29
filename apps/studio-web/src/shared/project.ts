@@ -336,7 +336,7 @@ export interface ProjectView {
 export const VIEW_SHOWN = 'view_shown';
 
 /** F-976: the kinds of panel of the view specification `rcfd-view` 1 (crates/rcfd-workspace/src/view.rs). */
-export type CanvasKind = 'case' | 'run' | 'field' | 'mesh' | 'plot' | 'monitor' | 'table' | 'setting' | 'process';
+export type CanvasKind = 'case' | 'run' | 'field' | 'mesh' | 'plot' | 'monitor' | 'table' | 'setting' | 'process' | 'picture' | 'mesh_picture';
 
 /** F-976: one panel of a view specification, as the engine validated it. */
 export interface CanvasPanel {
@@ -351,6 +351,14 @@ export interface CanvasPanel {
   readonly runs?: readonly string[];
   /** F-979 (ADR 0807 D1): a setting panel's dotted setting path. */
   readonly setting?: string;
+  /** F-984 (ADR 0854 D1): a picture panel's derived picture and its keys, as the engine checked them. */
+  readonly picture?: 'iso' | 'streamlines' | 'slice' | 'cut_surface';
+  readonly level?: number;
+  readonly axis?: 'x' | 'y' | 'z';
+  readonly at?: number;
+  readonly keep?: 'below' | 'above';
+  readonly vectors?: boolean;
+  readonly seeds?: number;
 }
 
 /** F-979 (ADR 0807 D2): one shown setting's value as `read_view` read it from its case file. */
