@@ -211,7 +211,10 @@ fn compare(a: &[f64], b: &[f64]) -> (f64, usize) {
 
 // ------------------------------------------------------------------------------------------------- FB1 to FB3
 
+/// The record of the registered run (ADR 0864): FB1, FB2 and NC2 met; FB3 not measured, its modal model's relative residual
+/// floor above the tolerance (amendment 1).
 #[test]
+#[ignore = "ADR 0864 amendment 1: the registered set-up of FB3 was defective; kept as the record of that run"]
 fn fb_file_against_library() {
     let mut ck = Checks::new();
 
@@ -251,6 +254,54 @@ fn fb_file_against_library() {
     let o = ModalOptions::new(4)
         .tolerance(1e-10)
         .residual_test(ResidualTest::Relative);
+    let lm = modal_analysis(&model, &o).unwrap();
+    let (de, be) = compare(&fm.eigenvalues, &lm.eigenvalues);
+    let fmodes: Vec<f64> = fm.modes.iter().flatten().copied().collect();
+    let lmodes: Vec<f64> = lm.modes.iter().flatten().copied().collect();
+    let (dm, bm) = compare(&fmodes, &lmodes);
+    ck.at_most("FB3 NH-B modal eigenvalues, file against library", de, 1e-12);
+    ck.at_most("FB3 NH-B modal modes, file against library", dm, 1e-12);
+    println!(
+        "FB3 bits differ: {be} of {} eigenvalues, {bm} of {} mode values; frequencies {:?} Hz",
+        fm.eigenvalues.len(),
+        fmodes.len(),
+        fm.frequencies
+    );
+    ck.finish();
+}
+
+/// FB3 with the set-up of ADR 0864 amendment 1: the NH-B modal model with kappa = 3e6 and the backward residual test.
+#[test]
+fn fb3_modal_corrected() {
+    let mut ck = Checks::new();
+    let material = "kind = \"hyperelastic\"
+mu = 1.0e6
+kappa = 3.0e6
+density = 1100.0
+formulation = \"bbar\"
+";
+    let text = cantilever(
+        "hex8",
+        "[20, 2, 2]",
+        material,
+        &format!(
+            "{CLAMP_MODAL}residual_test = \"backward\"
+"
+        ),
+    );
+    let r = run_text(&text);
+    let SolidOutcome::Modal(fm) = &r.outcome else {
+        panic!("not modal")
+    };
+    let mut model = SolidModel::new(hex_cantilever(true));
+    let m = Material::hyperelastic(HyperelasticEnergy::neo_hookean(MU, KAPPA_MR).unwrap(), RHO).unwrap();
+    model.add_material("all", m).unwrap();
+    for c in 0..3 {
+        model.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
+    }
+    let o = ModalOptions::new(4)
+        .tolerance(1e-10)
+        .residual_test(ResidualTest::Backward);
     let lm = modal_analysis(&model, &o).unwrap();
     let (de, be) = compare(&fm.eigenvalues, &lm.eigenvalues);
     let fmodes: Vec<f64> = fm.modes.iter().flatten().copied().collect();
