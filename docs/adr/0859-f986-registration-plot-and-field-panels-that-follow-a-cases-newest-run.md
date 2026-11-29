@@ -346,3 +346,11 @@ E7 to E10 in the corrected run of amendment 2, and every mutation was caught.
 > Follow-ups: none.
 
 The same entries are `docs/roadmap/proposals/0859-F-986.json`.
+
+## Addendum 2: the last checks (2026-11-29)
+
+Written after addendum 1 (8d584cfd); nothing above is changed. L3's remaining parts: `python scripts/roadmap_proposals.py
+check docs/roadmap/proposals/0859-F-986.json` exit 0 ("F-986: todo -> partial; gap set; note + 537 characters");
+`cargo test -p rcfd-cli --release --test docs_site` 2 passed, 0 failed; the 111 committed `*.mutation.patch` files
+apply (`git apply --check`). L3 is met. `python scripts/process_report.py --check`: one failure, "generated file is not
+current: docs/adr/index.md", left to the lead (rule 7, rule 9). The decision stays **partial** (L2).
