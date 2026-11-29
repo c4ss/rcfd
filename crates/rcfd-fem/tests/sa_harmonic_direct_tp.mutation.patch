@@ -1,0 +1,21 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_harmonic_direct_tp ry2_load_on_a_dependent_unknown
+diff --git a/crates/rcfd-fem/src/harmonic_direct.rs b/crates/rcfd-fem/src/harmonic_direct.rs
+index 96a60589..92c39f29 100644
+--- a/crates/rcfd-fem/src/harmonic_direct.rs
++++ b/crates/rcfd-fem/src/harmonic_direct.rs
+@@ -1637,10 +1637,11 @@ impl DirectHarmonic {
+             x
+         };
+         let (b_re, b_im) = match base {
+-            None => (
+-                t.tr.transpose_times(&extend(load.re())),
+-                t.tr.transpose_times(&extend(load.im())),
+-            ),
++            None => {
++                let ind = t.tr.independent();
++                let pick = |v: &[f64]| -> Vec<f64> { ind.iter().map(|&i| if i < self.n { v[i] } else { 0.0 }).collect() };
++                (pick(load.re()), pick(load.im()))
++            }
+             Some((g_re, g_im)) => {
+                 // ADR 0565 D1: F - A_ext G on the mesh rows (the reference rows of A_ext are zero)
+                 let e = &t.ext;

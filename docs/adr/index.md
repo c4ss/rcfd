@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (289)
+## Structural solver (290)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -458,6 +458,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0870](0870-f973-registration-newton-tolerances-told-apart.md) | F-973 registration: a check that tells the two Newton tolerances of `[nonlinear]` apart (the mutation MU2 of ADR 0867 again) | REGISTERED | 2026-11-29 | 1 | F-973 | done |
 | [0872](0872-f435-registration-solid-case-viscoelastic-creep-fatigue-random.md) | F-435 registration, part 2: viscoelastic and creep materials in time, fatigue with mean and alternating cases, the Coriolis option and random vibration in the solid case file | REGISTERED | 2026-11-29 | 1 | F-435 | done |
 | [0873](0873-f405-registration-rcfd-solid-and-the-solid-tools.md) | F-405 registration: the subcommand rcfd solid, the MCP tools solid_check and solid_run, and the additive edits of the help and tool-list goldens | REGISTERED | 2026-11-29 | 1 | F-405 | done |
+| [0874](0874-f528-registration-adr-0543-checks-run-unamended.md) | F-528 registration: ADR 0543's checks of the direct harmonic solve on the transformation path and with a pre-stress, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-528 | partial |
 
 ## Meshing and mesh formats (9)
 
