@@ -177,3 +177,98 @@ provenance specs passing in 5 of 5 whole `npm test` runs under L) and MX1 to MX3
 - Load L is one form of load (CPU threads in one process); a load of disk or memory is not registered.
 - The failures of other specs under L (R9) are recorded, not diagnosed.
 - The window's system focus is read in the page; the main process is not traced.
+
+## Addendum 1: results (2026-11-29)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). The registration is df912102; this addendum and the proposal file are the
+only commit after it. No code was written: T gave T-0. The engine and `f447_bench` were built from this tree into this
+work's target folder (`cargo build --release --bins -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace`, `cargo
+build --release -p rcfd-api --example f447_bench`, `CARGO_BUILD_JOBS=8`), with `RCFD_BIN` (the path of `rcfd.exe`),
+`RCFD_MCP_BIN`, `RCFD_RUNNER_BIN`, `RCFD_F447_BENCH` and `CARGO_TARGET_DIR` on them. Copy `t` of df912102 had ADR 0851's
+`trace_kk3.py` applied (it printed "ok"), its own `npm ci` and `npm run typecheck` (exit 0) before the first run, as
+set-up. Scripts and logs are in the scratch folder: `build.sh`, `run.sh`, `t.sh`, `hn_kk3.py`, `t.out`, `t-1.log` to
+`t-8.log`, `load-t-1.txt` to `load-t-8.txt`, the traces `traces/kk3-*.json`, `t-classify.txt`, `t-hn.txt` and
+`t-summary.txt`.
+
+**T** (whole `npm test` in copy `t`, each under its own L of 16 threads; 8 runs, the most registered; KK3 never failed, so
+the runs did not stop early):
+
+| Run | Exit | Tests | KK3 | CPU at start, end (per cent) | Minutes |
+|---|---|---|---|---|---|
+| t-1 | 1 | 7 failed, 4 did not run, 910 passed, 7 skipped | passed | 100, 100 | 80.9 |
+| t-2 | 1 | 5 failed, 916 passed, 7 skipped | passed | 100, 100 | 77.6 |
+| t-3 | 1 | 5 failed, 2 did not run, 914 passed, 7 skipped | passed | 100, 100 | 74.2 |
+| t-4 | 1 | 2 failed, 919 passed, 7 skipped | passed | 100, 100 | 77.2 |
+| t-5 | 1 | 5 failed, 916 passed, 7 skipped | passed | 100, 100 | 74.0 |
+| t-6 | 1 | 5 failed, 916 passed, 7 skipped | passed | 100, 100 | 72.7 |
+| t-7 | 1 | 2 failed, 919 passed, 7 skipped | passed | 100, 100 | 71.9 |
+| t-8 | 1 | 5 failed, 2 did not run, 914 passed, 7 skipped | passed | 100, 100 | 72.0 |
+
+The failures, all outside the provenance specs, as under ADR 0845's L: `workspace-first-open.spec.ts:59` (8 runs),
+`service.spec.ts:229` (7), `close-guard.spec.ts:220` (6), `service.spec.ts:145` (6), `service.spec.ts:177` (5),
+`claude-code.spec.ts:159` (2), `project.spec.ts:245` (1, t-1), `run-control.spec.ts:372` (1, t-8). They do not decide T.
+
+Outcome **T-0**: no failing run of KK3 in T, so no class was assigned to a failure. RX and KK7 were not written, and rows
+R1 to R10 were not run (the registration makes them on T-1 only). Every trace was classified by `classify_kk3.py`: all 8
+"C5 (passed)", label HG in all 8 (each a `focusout` from the popover to no element with no keydown in the 50 ms before it,
+at the step that closes "iterations"), the largest gap between frames after k1 2483 ms (the hold) in every run.
+
+**What the eight traces under L show**:
+
+- k1's request stepped from "iterations" to "residual of u" 2502 ms after k1 in every run, with a token; the stepped
+  dialog took the focus (`released`) 2517 to 2540 ms after k1.
+- k2's keydown reached the page **2544 to 2569 ms after k1**, after the stepped dialog had the focus, and the Escape 21 to
+  51 ms after k2. ADR 0851's unloaded runs had k2 and the Escape handled 2504 to 2518 ms after k1, around the step. Under
+  L the second key was therefore never in flight with the first: it was a new key pressed in the focused popover "residual
+  of u".
+- In 7 of 8, k2's request stepped again (to "residual of p"), and the Escape met that open's claimed token with the focus
+  outside the popover; RD1's branch closed it. In 1 of 8 (t-3) the Escape came with the focus in "residual of u", React
+  Aria closed it, and k2's request was spent.
+- No window `blur` or `focus`, no `visibilitychange`; `document.hasFocus()` true at every key.
+- The arm HN: `hn_kk3.py` labelled 7 of 8 traces HN (a `released`, then a `focusout` from the popover to no element before
+  the Escape, not followed by a `focusin` into the popover). Each of those losses was the second step closing "residual of
+  u" (`show` "stepped" 1 ms before it), and the Escape met the next open's claimed token, so none was class C1. HN's
+  prediction (C1 at the Escape) was not seen.
+
+What this says: under L the failing state did not occur either, and the order L gives is not the one that fails. L delays
+the delivery of k2 until after k1's step, so KK3 under L does not exercise "two keys in flight". The two recorded failures
+(the push of df7afa01 and ADR 0850's R6) are therefore still not shown by any trace: 16 traced whole runs, 8 without added
+load (ADR 0851) and 8 under L, passed.
+
+| Row | Check | Limit | Measured | Met |
+|---|---|---|---|---|
+| T | the traced whole runs under L, classified | as the outcomes | T-0: 8 runs, KK3 failed in 0; all C5 (passed) | T-0 (not a limit) |
+| R1 to R10 | KK7, MX1, KK2 to KK7 alone under L, 5 whole runs under L, build | as registered | not run: made on T-1 only | not run |
+| R11 | `cargo fmt`, `clippy`, `--lib` | not run, no crate touched | not run | as registered |
+| R12 to R15 | mutation patches apply, `docs_site`, `roadmap_proposals.py check`, `process_report.py --check` | as registered | run after this addendum is committed; in the report | |
+
+Mutations MX1 to MX3: not made (no RX, no KK7); none committed. Negative control R2: not made.
+
+Deviations: none from the registered procedure. Each registered run was made once; no limit was changed, no test was
+ignored, skipped, removed or loosened. No crate and no code of the Studio was touched.
+
+Actual size: partial; 1 (below); 1 (T's eight whole runs under L, 10.0 hours); 1; about 100 000 bytes read.
+
+Decision by the registered rule: **partial**. T gave T-0: the cause was not found in the trace, so no remedy was written
+or checked.
+
+### Open questions for the maintainer
+
+1. KK3's whole-run failure did not occur in 16 traced whole runs (8 without added load, ADR 0851; 8 under L here), and
+   under L the second key is delivered after the first key's step, so L does not make the case's "two keys in flight".
+   Options: (a) take KK3's whole-run failure out of F-1000 as a new item (below) and judge F-1000 on its acceptance, which
+   is about KK2 and which ADR 0845 met (KK2 10 of 10 alone and 5 of 5 in whole runs under L); (b) write ADR 0851's RX now
+   as the remedy of a path the code leaves open (an Escape with no token and the focus outside an open popover), with KK7
+   and MX1 to MX3, judged in whole runs; (c) register a further trace with another load (disk, memory or the GPU process)
+   until KK3 fails; (d) leave it. Recommendation: (a). The acceptance of F-1000 names KK2 alone. Two traced campaigns did
+   not show KK3's failure, and a remedy written without its cause cannot be judged by its trace.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0853, 2026-11-29, partial: KK3 traced in 8 whole npm test runs under ADR 0845's load L (100 per cent CPU) passed in all 8, so the failing state was not shown; under L the second Ctrl+I reached the page only after the first key's step had mounted and taken the focus, so the keys were never in flight together, and the Escape was closed by RD1's claimed token in 7 of 8 and by React Aria in 1; no remedy was written.
+
+> Gap: KK3 fails in some whole npm test runs (the push of df7afa01 and ADR 0850's run: a stepped popover "residual of u" open and focused after Escape), but 16 traced whole runs, 8 without added load (ADR 0851) and 8 under load L (ADR 0853), did not reproduce it, and under L the second key is not in flight with the first. The question of ADR 0853 (take KK3 out as its own item, write RX, or trace another load) is open.
+
+> Follow-up: title "KK3 of provenance-stall-f1000.spec.ts: a popover open after Escape in some whole npm test runs"; deps F-1000; acceptance "Every limit not stated here is registered in the ADR before the run. The failure of KK3 (tests/e2e/provenance-stall-f1000.spec.ts) in whole npm test runs (the push of df7afa01 and ADR 0850's run: the popover "residual of u" open and focused after Escape) is shown by a registered trace and remedied without loosening the case; KK3 then passes alone in at least 10 runs and in at least 5 whole npm test runs, every one with KK3 passing."
