@@ -314,3 +314,13 @@ Run once each after addendum 1 was committed (1269e5a6); log `l4.log` in the scr
 
 With L4 met, the outcome stands: **partial** by the registered rule (S2, S4 and S6 missed, amendment 1), every
 corrected row met; Q1 and Q2 are for the lead.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a); the section's closing sentences are left as they are.
+2. Q2: option (a); F-1007 is recorded done on the corrected rows S2', S4' and S6' (the first rows' miss was the test's reading
+   of wrapped Markdown, not the section's text).
+
+Merged at 1cdadb6a and pushed at da757b11.

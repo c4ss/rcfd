@@ -5,11 +5,11 @@ by phase, each with its prerequisites, acceptance criterion, status, gap (what a
 The list below the marker line is generated from `roadmap.json` by `python scripts/render_roadmap.py`; change an item
 there, on main, never here. The text above the marker is written by hand.
 
-Current priority (set by the maintainer, 2026-11-26):
-1. Claude and the MCP server: the workspace layer F-270 to F-275 first (budget 15 registrations a week)
-2. Studio desktop app, as Claude's canvas: F-976 to F-981 first (budget 40 registrations a week)
-3. Moving meshes, rotors and coupling: the fan path and the FAN-01 diagnosis (budget 40 registrations a week)
-4. Structural solver: close partial items before opening new ones (budget 100 registrations a week)
+Current priority (set by the maintainer, 2026-11-29):
+1. Structural solver: F-405 (the CLI subcommand and MCP tools) fully featured first, with F-403, F-621, F-973 and F-435 upstream of it; then close partial items (budget 100 registrations a week)
+2. Claude and the MCP server: the workspace layer F-270 to F-275 first (budget 15 registrations a week)
+3. Studio desktop app, as Claude's canvas: F-976 to F-981 first (budget 40 registrations a week)
+4. Moving meshes, rotors and coupling: the fan path and the FAN-01 diagnosis (budget 40 registrations a week)
 5. Quality, docs and validation: the gate, the process and validation cases (budget 25 registrations a week)
 6. Design studies and optimisation (budget 15 registrations a week)
 7. Numerics and solvers (budget 10 registrations a week)
@@ -21,7 +21,9 @@ and a line that is not named has none. This statement is the maintainer's go-ahe
 ([process](process/lead-process.md)); it replaces the statement of 2026-11-04, which put F-270 to F-275, the workspace layer
 of [ADR 0173](adr/0173-workspace-layer-between-the-project-folder-the-mcp-server-and-the-studio.md), ahead of the FAN-01
 diagnosis. Drafted by Claude from the registrations of the two weeks before and adopted as drafted by the maintainer. Restated
-2026-11-26: line 2 is the Studio as Claude's canvas, and the hand-navigated Studio ends ([ADR 0803](adr/0803-the-studio-as-claudes-canvas-record.md)).
+2026-11-26: line 2 (line 3 since 2026-11-29) is the Studio as Claude's canvas, and the hand-navigated Studio ends ([ADR 0803](adr/0803-the-studio-as-claudes-canvas-record.md)). Restated 2026-11-29: the structural solver is line 1, with F-405 made fully featured first (the analyses of
+F-403, F-435 and F-973 upstream of it), the maintainer's instruction of that day; F-405's two golden edits (the CLI help and
+the MCP tool list, by exactly the added subcommand and tools) are approved by it; the budgets are unchanged.
 
 Critical path to the in-app assistant: F-001 > F-003 > F-005 > F-010 > F-020 > F-028 > F-030 > F-074 > F-085 > F-090 >
 F-091 > F-146 > F-147 > F-148 > F-145 > F-094. The Claude Code mod panel (F-092/F-093) is an optional extra off this path.
@@ -641,7 +643,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-112 items: 74 done, 20 partly done, 18 not started.
+112 items: 75 done, 20 partly done, 17 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1106,10 +1108,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-984
   - acceptance: Every limit not stated here is registered in the ADR before the run. export_view writes the panel kinds picture and mesh_picture, and a field panel that names a case (drawn for its newest run), into its self-contained page instead of refusing them: the page's pictures against the open Studio's on a registered set of cases within registered limits, the page making no request beyond its own file, every other panel's output and every default unchanged.
   - note: Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-11-29): widened to a field panel of a case on ADR 0859 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
-- [ ] **F-1007** docs/mcp-tools.md's show_view section names every panel kind the description names
+- [x] **F-1007** docs/mcp-tools.md's show_view section names every panel kind the description names
   - depends on: F-1005
   - acceptance: Every limit not stated here is registered in the ADR before the run. The show_view section of docs/mcp-tools.md names every panel kind and form show_view's description names (mesh {case}, setting, monitor {case}, process and the run form among them) with their keys, checked by a test against the description; no tool description, golden or default changes.
-  - note: Lead (2026-11-29): entered on ADR 0860 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+  - note: Lead (2026-11-29): entered on ADR 0860 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0862, 2026-11-29, partial: the show_view section of docs/mcp-tools.md now names the run form, mesh {case}, monitor {case, monitor}, setting {case, setting} and process {case} with their keys (11 lines inside the section, nothing else changed), so all 13 panel forms and 2 view forms of show_view's description are named; the test show_view_section_f1007 parses the live description; its first run missed 2 of 13 and 2 of 5 on the section's line breaks (amendment 1, known-miss records), the corrected tests pass with 0 of 13 and 0 of 5 missing; 6 of 6 controls and mutations caught, one committed. Lead (2026-11-29): on ADR 0862 question 2 the lead took option (a), on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): done on the corrected rows S2', S4' and S6' of amendment 1 (only the test's reading of wrapped Markdown was wrong; the section's text was as registered); question 1 option (a), the section's closing sentences left. Merged at 1cdadb6a and pushed at da757b11.
 - [ ] **F-1008** Claude's canvas: a field panel of a run with no snapshot follows that run's new snapshots
   - depends on: F-986
   - acceptance: Every limit not stated here is registered in the ADR before the run. A field panel naming a run and no snapshot shows that run's latest snapshot while it is live, within ADR 0188's poll limit, shown by an e2e test that drives the open Studio from the rcfd-mcp binary; a panel naming a snapshot keeps it; every default unchanged.
@@ -1820,9 +1822,9 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - acceptance: Every limit not stated here is registered in the ADR before the run. Gate (as check K0 of ADR 0257): with the optional table in the schema the tests case_hashes_w48u, baseline_hashes, w48v_adaptive_correctors, rules_w19c, mesh_transform_w48u and physics_schema of rcfd-api, cli of rcfd-cli, and default_f1, project_list_f270 and tool_list_f275 of rcfd-mcp pass with no file edited. The piston of ADR 0304 written as a flow case with a [solid] table and a solid case file and run by the library entry gives the interface displacement history of the library set-up within 1e-12 (expected identical) and so its frequency; the report carries the iterations and residuals of every step. A case with the table run through the ordinary path is refused with the key; a missing patch, a missing surface set, a solid file without a transient analysis and a time step that differs between the two files are each refused with the key and the line. A flow case without the table gives the bytes it gave before.
   - note: Structural solver, intermediate tier (plan ADR 0290, 2026-11-12). Size M. Stub ADR 0307; the registration is written by the implementation agent before any code. The optional table follows the route of ADR 0257 (no golden edit); the one refusal in the ordinary run path is decision N3 of ADR 0290.
 - [ ] **F-405** Command-line subcommand and MCP tools for the solid solver (needs the maintainer: two golden files change)
-  - depends on: F-403, F-386
+  - depends on: F-403, F-386, F-435, F-973
   - acceptance: Every limit not stated here is registered in the ADR before the run. NEEDS THE MAINTAINER'S APPROVAL of two golden edits before it starts. rcfd solid <file> runs a solid case file and writes the files and the report of the library entry with the same bytes; --check validates without solving; exit codes and located errors follow the existing subcommands (an unknown key exits non-zero with the key and the line). The MCP tools solid_check and solid_run return the validation result and the JSON report of the same run. The CLI help golden and the MCP tool-list golden change by exactly the added subcommand and the two added tools (the diff is listed in the addendum for the maintainer); every other golden, the hash tables and the flow-case behaviour are unchanged; the coupled run of ADR 0307 is reachable only through the library until a further decision. Amended 2026-11-25: the summary of rcfd solid also shows the inertia and the retry flag of every accepted increment, with a warning when an accepted state has nu > 0, once the case file reports increments (F-973); moved here from F-842 by the maintainer's answer of that day to ADR 0780 question 1, option (c).
-  - note: Structural solver, intermediate tier (plan ADR 0290, 2026-11-12). Size S. Stub ADR 0308; the registration is written by the implementation agent before any code. Blocked until the maintainer approves the edits of the CLI help golden and the MCP tool-list golden (decision N2 of ADR 0290); no library package depends on it.
+  - note: Structural solver, intermediate tier (plan ADR 0290, 2026-11-12). Size S. Stub ADR 0308; the registration is written by the implementation agent before any code. Blocked until the maintainer approves the edits of the CLI help golden and the MCP tool-list golden (decision N2 of ADR 0290); no library package depends on it. Maintainer (2026-11-29): F-405 is a priority (line 1 of the priority statement of that day), fully featured, with F-403, F-435 and F-973 upstream of it (F-435 and F-973 added to its deps; F-621 comes before F-973 by F-973's own deps). The instruction is taken by the lead as the approval of its two golden edits that blocked it (decision N2 of ADR 0290): the CLI help golden and the MCP tool-list golden change by exactly the added subcommand and tools, the diff shown in the ADR and re-recorded by the lead.
 - [ ] **F-406** Demonstration on the fan rotor: Campbell diagram of the blade, the bladed disc by cyclic symmetry, response to blade-passing forcing
   - depends on: F-394, F-396, F-399, F-403, F-387
   - milestones: fan-structure

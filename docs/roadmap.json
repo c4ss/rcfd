@@ -4155,11 +4155,13 @@
     "phase": 9,
     "deps": [
       "F-403",
-      "F-386"
+      "F-386",
+      "F-435",
+      "F-973"
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. NEEDS THE MAINTAINER'S APPROVAL of two golden edits before it starts. rcfd solid <file> runs a solid case file and writes the files and the report of the library entry with the same bytes; --check validates without solving; exit codes and located errors follow the existing subcommands (an unknown key exits non-zero with the key and the line). The MCP tools solid_check and solid_run return the validation result and the JSON report of the same run. The CLI help golden and the MCP tool-list golden change by exactly the added subcommand and the two added tools (the diff is listed in the addendum for the maintainer); every other golden, the hash tables and the flow-case behaviour are unchanged; the coupled run of ADR 0307 is reachable only through the library until a further decision. Amended 2026-11-25: the summary of rcfd solid also shows the inertia and the retry flag of every accepted increment, with a warning when an accepted state has nu > 0, once the case file reports increments (F-973); moved here from F-842 by the maintainer's answer of that day to ADR 0780 question 1, option (c).",
-    "note": "Structural solver, intermediate tier (plan ADR 0290, 2026-11-12). Size S. Stub ADR 0308; the registration is written by the implementation agent before any code. Blocked until the maintainer approves the edits of the CLI help golden and the MCP tool-list golden (decision N2 of ADR 0290); no library package depends on it."
+    "note": "Structural solver, intermediate tier (plan ADR 0290, 2026-11-12). Size S. Stub ADR 0308; the registration is written by the implementation agent before any code. Blocked until the maintainer approves the edits of the CLI help golden and the MCP tool-list golden (decision N2 of ADR 0290); no library package depends on it. Maintainer (2026-11-29): F-405 is a priority (line 1 of the priority statement of that day), fully featured, with F-403, F-435 and F-973 upstream of it (F-435 and F-973 added to its deps; F-621 comes before F-973 by F-973's own deps). The instruction is taken by the lead as the approval of its two golden edits that blocked it (decision N2 of ADR 0290): the CLI help golden and the MCP tool-list golden change by exactly the added subcommand and tools, the diff shown in the ADR and re-recorded by the lead."
   },
   {
     "id": "F-406",
@@ -10563,9 +10565,9 @@
     "deps": [
       "F-1005"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The show_view section of docs/mcp-tools.md names every panel kind and form show_view's description names (mesh {case}, setting, monitor {case}, process and the run form among them) with their keys, checked by a test against the description; no tool description, golden or default changes.",
-    "note": "Lead (2026-11-29): entered on ADR 0860 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "note": "Lead (2026-11-29): entered on ADR 0860 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0862, 2026-11-29, partial: the show_view section of docs/mcp-tools.md now names the run form, mesh {case}, monitor {case, monitor}, setting {case, setting} and process {case} with their keys (11 lines inside the section, nothing else changed), so all 13 panel forms and 2 view forms of show_view's description are named; the test show_view_section_f1007 parses the live description; its first run missed 2 of 13 and 2 of 5 on the section's line breaks (amendment 1, known-miss records), the corrected tests pass with 0 of 13 and 0 of 5 missing; 6 of 6 controls and mutations caught, one committed. Lead (2026-11-29): on ADR 0862 question 2 the lead took option (a), on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): done on the corrected rows S2', S4' and S6' of amendment 1 (only the test's reading of wrapped Markdown was wrong; the section's text was as registered); question 1 option (a), the section's closing sentences left. Merged at 1cdadb6a and pushed at da757b11."
   },
   {
     "id": "F-1008",
