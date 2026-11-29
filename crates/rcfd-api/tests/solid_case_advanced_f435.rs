@@ -647,3 +647,183 @@ fn r5_not_positive_definite_after_amendment_2() {
     );
     ck.finish();
 }
+
+/// ADR 0869 amendment 3: the rows of the record above that its run met, as an active test (the defective row is in
+/// `r5_not_positive_definite_after_amendment_2`).
+#[test]
+fn r1_r2_r4_r5_refusals_after_amendment_3() {
+    let mut ck = Checks::new();
+    let bar = text_of(BAR);
+    let ortho = text_of(ORTHO);
+    // R1: unknown keys.
+    let t = replace_once(&bar, "loss_factor = 0.02", "loss_factor = 0.02\nfrequency = [1.0]");
+    refused(
+        &mut ck,
+        "R1 direct_harmonic.frequency",
+        &t,
+        "direct_harmonic.frequency",
+        "frequency =",
+        &["unknown setting"],
+    );
+    let t = replace_once(&ortho, "density = 1600.0", "density = 1600.0\nyoungs_modulus = 1.0");
+    refused(
+        &mut ck,
+        "R1 orthotropic_materials.fibre.youngs_modulus",
+        &t,
+        "orthotropic_materials.fibre.youngs_modulus",
+        "youngs_modulus =",
+        &["unknown setting"],
+    );
+    let t = replace_once(&bar, "density = 1.2", "densty = 1.2");
+    refused(
+        &mut ck,
+        "R1 radiated_sound.densty",
+        &t,
+        "radiated_sound.densty",
+        "densty",
+        &["unknown setting"],
+    );
+    // R2: a material lacking a required constant.
+    let t = replace_once(&ortho, "shear_moduli = [5.0e9, 5.0e9, 3.5e9]\n", "");
+    refused(
+        &mut ck,
+        "R2 shear_moduli missing",
+        &t,
+        "orthotropic_materials.fibre.shear_moduli",
+        "[orthotropic_materials.fibre]",
+        &["required"],
+    );
+    let t = replace_once(&ortho, "axis_3 = [0.0, 0.0, 1.0]\n", "");
+    refused(
+        &mut ck,
+        "R2 axis_3 missing",
+        &t,
+        "orthotropic_materials.fibre.axis_3",
+        "[orthotropic_materials.fibre]",
+        &["required"],
+    );
+    // R4: a missing set.
+    let t = replace_once(&bar, "set = \"xmax\"\ndensity", "set = \"nowhere\"\ndensity");
+    refused(
+        &mut ck,
+        "R4 radiated_sound.set",
+        &t,
+        "radiated_sound.set",
+        "set = \"nowhere\"",
+        &["nowhere"],
+    );
+    let t = replace_once(
+        &ortho,
+        "[orthotropic_materials.fibre]\n",
+        "[orthotropic_materials.fibre]\nelement_set = \"blade\"\n",
+    );
+    refused(
+        &mut ck,
+        "R4 orthotropic element_set",
+        &t,
+        "orthotropic_materials.fibre.element_set",
+        "element_set",
+        &["blade"],
+    );
+    // R5.
+    let t = format!("{bar}\n[harmonic]\nfrequencies = [1.0]\n");
+    refused(
+        &mut ck,
+        "R5 with [harmonic]",
+        &t,
+        "direct_harmonic",
+        "[direct_harmonic]",
+        &["one analysis per case", "[harmonic]"],
+    );
+    let t = format!("{bar}\n[buckling]\n");
+    refused(
+        &mut ck,
+        "R5 with [buckling]",
+        &t,
+        "direct_harmonic",
+        "[direct_harmonic]",
+        &["one analysis per case", "[buckling]"],
+    );
+    let t = format!("{bar}\n[nonlinear]\nsteps = 1\n");
+    refused(
+        &mut ck,
+        "R5 with [nonlinear]",
+        &t,
+        "direct_harmonic",
+        "[direct_harmonic]",
+        &["one analysis per case", "[nonlinear]"],
+    );
+    let t = format!("{bar}\n[analysis]\ntype = \"static\"\n");
+    refused(
+        &mut ck,
+        "R5 [analysis] with it",
+        &t,
+        "analysis",
+        "[analysis]",
+        &["does not apply"],
+    );
+    let t = format!("{ortho}\n{SOUND}");
+    refused(
+        &mut ck,
+        "R5 [radiated_sound] alone",
+        &t,
+        "radiated_sound",
+        "[radiated_sound]",
+        &["requires [direct_harmonic]"],
+    );
+    let t = replace_once(&bar, "loss_factor = 0.02", "loss_factor = -0.1");
+    refused(
+        &mut ck,
+        "R5 negative loss factor",
+        &t,
+        "direct_harmonic.loss_factor",
+        "loss_factor",
+        &["at least 0"],
+    );
+    let t = replace_once(
+        &ortho,
+        AXIS_2_30,
+        "axis_2 = [-0.5150380749100542, 0.8571673007021123, 0.0]",
+    );
+    refused(
+        &mut ck,
+        "R5 axes not orthonormal",
+        &t,
+        "orthotropic_materials.fibre.axes",
+        "axes",
+        &["orthonormal"],
+    );
+    let t = replace_once(&ortho, "axes = \"fixed\"", "axes = \"global\"");
+    refused(
+        &mut ck,
+        "R5 axis_1 with global axes",
+        &t,
+        "orthotropic_materials.fibre.axis_1",
+        "axis_1",
+        &["applies to axes"],
+    );
+    let t = replace_once(
+        &bar,
+        "[loads.tip]\nkind = \"nodal_force\"\nset = \"xmax\"\nforce = [0.25, 0.0, 0.0]\n",
+        "",
+    );
+    refused(
+        &mut ck,
+        "R5 no load",
+        &t,
+        "loads",
+        "[direct_harmonic]",
+        &["requires at least one"],
+    );
+    let e = run_solid_case_file(cases().join(BAR), Some(&out_dir("r5_file")))
+        .err()
+        .unwrap_or_default();
+    let want = line(&bar, "[direct_harmonic]");
+    ck.holds(
+        "R5 run_solid_case_file names run_solid_case_any",
+        e.iter()
+            .any(|d| d.path == "direct_harmonic" && d.line == want && d.message.contains("run_solid_case_any")),
+        &format!("{e:?}"),
+    );
+    ck.finish();
+}
