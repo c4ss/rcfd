@@ -164,7 +164,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0687](0687-f757-registration-rhie-chow-ddt-correction-on-coupled-faces-in-the-fractional-step-and-with-bdf2.md) | F-757 registration: Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2 | REGISTERED | 2026-11-17 | 1 | F-757 | partial |
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 
-## Structural solver (278)
+## Structural solver (281)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -446,6 +446,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0849](0849-f386-registration-tet10-residual-floor.md) | F-386 registration: the residual floor of the Tet10 file cantilever, measured | REGISTERED | 2026-11-28 | 2 | F-386 | done |
 | [0852](0852-f593-registration-fan-blade-and-centrifugal-load-in-the-solid-case-file.md) | F-593 registration: the fan blade and the centrifugal load in the solid case file | REGISTERED | 2026-11-29 | 1 | F-593 | partial |
 | [0855](0855-f683-registration-adr-0611-checks-run-unamended.md) | F-683 registration: ADR 0611's checks of the free-sector pre-stress on solid and shell sectors, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-683 | done |
+| [0856](0856-f633-registration-adr-0567-checks-run-unamended.md) | F-633 registration: ADR 0567's checks of the curvature Shell3 pressure load, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-633 | partial |
+| [0857](0857-f647-registration-adr-0561-checks-run-unamended.md) | F-647 registration: ADR 0561's checks of shells on the rotating cyclic paths and the full rotor, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-647 | partial |
+| [0858](0858-f675-registration-adr-0598-checks-run-unamended.md) | F-675 registration: ADR 0598's checks of the rotating paths on a cyclic sector of beams, run as registered with no amendment | REGISTERED | 2026-11-29 | 2 | F-675 | partial |
 
 ## Meshing and mesh formats (9)
 
