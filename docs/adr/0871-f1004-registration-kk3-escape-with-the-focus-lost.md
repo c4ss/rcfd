@@ -213,3 +213,33 @@ KK8. **Partial** otherwise: on T-0 or T-X, or on any miss. This is the brief's r
 - KK8 makes O3 with synthetic key events in one task; the browser's own delivery of keys after a hold is covered by KK3 in
   the whole runs.
 - The main process is not traced.
+
+## Amendment 1 (2026-11-29): RX narrowed to the focus on no element (RX'), and the copies of R2 with their own npm ci
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after T and rows R1 to R7, R2 and MX2 were run on the code commit 4e65e902
+(RX as registered, MX1 at bfc6dc05), and before any run below. Their results stand as they came out and are reported in
+the results addendum; nothing above is changed.
+
+**Why.** R7 missed: the unit test KK5d of `tests/unit/provenance-focus-f1000.spec.ts` (ADR 0845, "a popover opened by a
+click ... is not closed by the registry") failed on RX, since its stand-in moves the focus to the row with a popover open
+and no token, and RX closes the popover there. KK5d is an existing test and is not edited (rule 2). RX's own derivation
+says the focus can only be in the popover, the palette or on no element while a popover is open (the page is inert); O3,
+every failing trace of T and KK8 have it on no element. So RX is narrowed to that case. And R2's ten runs and MX2's one
+did not decide: the copies `m1` and `m2` had the worktree's `node_modules` joined by a junction, and
+`scripts/package-dir.mjs` failed to move Electron's binary out of it (ENOENT), so no app was packaged and KK8 failed at
+its launch, not on a popover open. That is a defect of the set-up.
+
+**RX'** (replaces RX in the code): the registry's branch is taken only when `document.activeElement` is `null` or the body
+(the focus on no element), with the other conditions of RX unchanged (no token, a popover `opened`, not a repeat, not
+composing). An Escape with the focus on any element outside the popover (a click-opened popover with the focus left on the
+row, KK5d) stays as before. MX1 is made again on RX' (`git diff`, same file name and first line); MX2 is RX' forgetting in
+place of closing. A further mutation **MX3**: RX' with its focus test widened back to RX's (focus outside the popover and
+the palette). Expected: KK5d fails (the unit project), KK8 passes.
+
+**Corrected rows**, each made once on the amended code commit, as R1 to R11 were registered: **R1'** KK8 10 runs, **R2'**
+KK8 with MX1' 10 runs in a copy `m1` with its own `npm ci` (no junction), **R3'** KK3 alone 10 runs, **R4'** KK2 and KK4 5
+runs each, **R5'** the other provenance e2e specs once, **R6'** typecheck, **R7'** the unit project once, **R8'** to
+**R10'** five whole `npm test` runs with the limits of R8 to R10, **R11'** the patches apply and MX1' by `verify_patch`'s
+procedure. MX2' and MX3 by one run each in copies `m2` and `m3` with their own `npm ci` (MX3 by the unit project's
+`provenance-focus-f1000.spec.ts` and by KK8). The limits are those of the registration. The decision rule is unchanged:
+since R7 missed as registered, the item is partial whatever the corrected rows give; they are recorded for the lead.
