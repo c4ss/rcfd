@@ -217,3 +217,68 @@ deciding. Every other test of that run ran its body (its results go in the adden
 **Corrected set-up.** `cargo build --release -p rcfd-cli -p rcfd-runner` into the same target folder, then
 `cargo test -p rcfd-mcp --release --test canvas_process_f978` run once. The limit (pass) is unchanged; the test is not
 edited.
+
+## Addendum 1: results (2026-11-29)
+
+Written after the runs; nothing above is changed. Release profile, `CARGO_TARGET_DIR` in the scratch folder,
+`CARGO_BUILD_JOBS=8`. Commits: 24ab7b4a (this registration, alone), 24ae28b8 (the description, `docs/mcp-tools.md` and
+`show_view_description_f1005.rs`, after `cargo fmt -p rcfd-mcp`), b437f426 (the committed mutation and the re-based
+patch of D3), 5352878c (amendment 1), then this addendum and the proposal file. Runs: `run.sh` once (13:45 to 13:48),
+then, after amendment 1, the build of `rcfd-cli` and `rcfd-runner`, `canvas_process_f978` once and `make_golden.py`
+once (`run2.log`); the controls and mutations once by `mut.sh` on a `git archive` copy of 5352878c (`mut.log`). Logs
+are in the scratch folder.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | 0 of 14 phrases missing | 0 of 14 (`d1` ok) | yes |
+| S2 | T once; the rest equal to `OLD` | T once; 2 078 bytes, 1 548 without T, equal to `OLD` (`d2` ok) | yes |
+| S3 | 0 of 7 phrases missing in `docs/mcp-tools.md` | 0 of 7 (`d3` ok) | yes |
+| S4 | `OLD` misses 14 of 14 | 14 of 14 (`n1` ok) | yes |
+| G1 | the made golden is the old one with T at byte 45 285: 70 694 bytes, 74 entries, 73 byte-identical | live list 58 tools, re-serialised equal to the response; golden 70 164 to 70 694 bytes, 74 to 74 entries, 73 byte-identical, equal to the old with T at 45 285: true; show_view is entry 52 | yes |
+| G2 | with G1's golden, `project_list_f270` and `golden_every_tool_f1001` pass | 1 passed and 1 passed | yes |
+| G3 | on the branch each fails, only because show_view differs from the golden | `project_list_f270` exit 101 at line 211, `"show_view" differs from the golden`; `golden_every_tool_f1001` exit 101 at line 59, `"show_view" differs from the golden` (the name printed as a JSON value, with quotes) | yes |
+| E1 | the six files pass unedited | `show_view_description_f987` 3, `canvas_view_f976` 4, `canvas_picture_f984` 1, `tool_list_f275` 8, `default_f1` 2 passed; `canvas_process_f978`: the first run stopped in its set-up (amendment 1, not deciding), the corrected run 1 passed, 1 ignored (an existing record of ADR 0836) | yes |
+| L1 | `rcfd-mcp --lib` passes | 18 passed, 0 failed, 1 ignored (an existing known miss of ADR 0067) | yes |
+| L2 | fmt and clippy clean | `cargo fmt -p rcfd-mcp --check` exit 0; `cargo clippy -p rcfd-mcp --release --all-targets -- -D warnings` exit 0 | yes |
+| L3 | only the registered files; every patch applies | `git diff --name-only 44dfba15 HEAD`: `project.rs`, `show_view_description_f1005.rs` and its patch, the re-based `show_view_description_f987.mutation.patch`, `docs/mcp-tools.md`, this ADR (the proposal file comes with this addendum); 111 committed patches, 111 apply (`git apply --check`) | yes |
+| L4 | `docs_site`, the proposal check, the process report | in addendum 2, run after this addendum is committed | addendum 2 |
+
+### Negative controls and mutations
+
+| Id | Must | Measured | Caught |
+|---|---|---|---|
+| N1 | fail `d1` (14 missing) and `d2` | exit 101; `d1` 14 of 14 missing, `d2` failed | yes |
+| M1 (committed) | fail `d1` | exit 101; `d1` 2 of 14 missing (`mesh_picture {`, `mesh_picture {mesh: an entry of list_meshes`), `d2` failed too | yes |
+| M2 | fail `d1` | exit 101; `d1` missing `streamlines {axis?, seeds?: 1 to 1000}`, `d2` failed too | yes |
+| M3 | fail `d2` | exit 101; `d2` 2 080 bytes, 1 550 without T against `OLD`'s 1 548; `d1` passed | yes |
+| M4 | fail `d3` | exit 101; `d3` missing `` `mesh_picture` {`mesh` `` | yes |
+| M5 | fail `project_list_f270` with G1's golden | exit 101, `"show_view" differs from the golden` | yes |
+| R1 | fail `show_view_description_f987` (`d1`) | exit 101; `d1` 1 of 22 missing, `mesh {case}` | yes |
+
+### Deviations and what was not run
+
+Amendment 1 (the first `canvas_process_f978` run stopped in its set-up). G3's and M5's message reads
+`"show_view" differs ...` with quotes, as ADR 0839 recorded. `make_golden.py` left its fresh project folder (`f1005-*`)
+in the scratch folder. Not run: `baseline_hashes` (no solver file), `npm test` (no Studio file; held by F-986's agent),
+the other integration tests of `rcfd-mcp`. The golden is not edited: G1's file
+`w49i-work/f1005-show-view-description-scratch/golden_new.json` is the old golden with T inserted at byte 45 285
+(D5), for the lead to re-record; it is a changed entry, not the additive class.
+
+Actual size: done; 1 further registration (amendment 1); 0 heavy runs; 2 questions (Q1, Q2); about 135 000 bytes read.
+
+### Decision
+
+S1 to S4, G1 to G3, E1, L1 to L3 hold and N1, M1 to M5 and R1 are each caught; with L4 (addendum 2), **done** by the
+registered rule. Q1 (taken, recommendation (a)) and Q2 stay for the lead.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0860, 2026-11-29, done: show_view's description names picture (run, field, snapshot, and by picture iso level, slice axis and at, cut_surface axis, at, keep, vectors, streamlines axis and seeds) and mesh_picture (mesh) as docs/mcp-tools.md now gives them, 530 bytes inserted and nothing else changed; the golden's diff is show_view's entry alone (T at byte 45 285, 73 of 74 entries byte-identical), left for the lead to re-record; 7 of 7 controls and mutations caught, one committed.
+
+> Follow-ups: none (Q2 is left for the lead).
+
+The same entries are `docs/roadmap/proposals/0860-F-1005.json`.
