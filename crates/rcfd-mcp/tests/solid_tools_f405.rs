@@ -451,6 +451,7 @@ fn names(v: &[Value]) -> Vec<String> {
 
 /// G1, G2 (ADR 0873): the lists are the goldens with exactly the two tools added right after `design_sobol`.
 #[test]
+#[ignore = "record of the registered run of ADR 0873 (9ab932a0): G1 held; G2 failed at design_run_operating_map, a defective set-up (the project golden holds the class write_files of the three tools of ADR 0196); corrected by amendment 1 as g2_project_list_after_amendment_1"]
 fn g1_g2_the_lists_are_the_goldens_with_the_two_tools() {
     let gold: Value = serde_json::from_str(DEFAULT).unwrap();
     let gold = gold["tools"].as_array().unwrap().clone();
@@ -507,5 +508,80 @@ fn g1_g2_the_lists_are_the_goldens_with_the_two_tools() {
         "G1: {} golden tools + 2 + create_project; G2: {} live tools, {compared} compared with the project golden",
         gold.len(),
         live.len()
+    );
+}
+
+/// G2 as amendment 1 of ADR 0873 corrects it: the project list holds the two right after `design_sobol` with the
+/// descriptors of the list without a project; every live name is in the project golden; the golden's entries after its
+/// first 52 are live byte for byte; every live tool of the default golden is that golden's entry but the class `execute`
+/// of the three tools of ADR 0196.
+#[test]
+fn g2_project_list_after_amendment_1() {
+    let plain = live_list(&[]);
+    let pn = names(&plain);
+    let pa = pn.iter().position(|x| x == "design_sobol").unwrap();
+    let entries: Vec<Value> = plain[pa + 1..pa + 3].to_vec();
+    assert_eq!(names(&entries), NEW);
+    let dir = common::project("f405-g2a1");
+    let live = live_list(&["--project", &dir.to_string_lossy()]);
+    let n = names(&live);
+    let at = n.iter().position(|x| x == "design_sobol").unwrap();
+    // (a)
+    assert_eq!(n[at + 1..at + 3], NEW, "G2 (a): the two after design_sobol");
+    assert_eq!(
+        live[at + 1..at + 3].to_vec(),
+        entries,
+        "G2 (a): the descriptors of the list without a project"
+    );
+    let rest: Vec<&Value> = live
+        .iter()
+        .filter(|t| !NEW.contains(&t["name"].as_str().unwrap()))
+        .collect();
+    let pg: Value = serde_json::from_str(PROJECT).unwrap();
+    let pg = pg["tools"].as_array().unwrap();
+    // (b)
+    for t in &rest {
+        assert!(
+            pg.iter().any(|g| g["name"] == t["name"]),
+            "G2 (b): {} is not in the project golden",
+            t["name"]
+        );
+    }
+    // (c)
+    for g in &pg[52..] {
+        let l = rest
+            .iter()
+            .find(|t| t["name"] == g["name"])
+            .unwrap_or_else(|| panic!("G2 (c): {} is not listed", g["name"]));
+        assert_eq!(
+            l.to_string(),
+            g.to_string(),
+            "G2 (c): {} differs from the project golden",
+            g["name"]
+        );
+    }
+    // (d)
+    let dg: Value = serde_json::from_str(DEFAULT).unwrap();
+    let mut kept = 0;
+    for g in dg["tools"].as_array().unwrap() {
+        let Some(l) = rest.iter().find(|t| t["name"] == g["name"]) else {
+            continue;
+        };
+        let mut want = g.clone();
+        if ["design_run_study", "design_evaluate", "design_run_operating_map"].contains(&g["name"].as_str().unwrap()) {
+            want["_meta"]["rcfd/access"] = json!("execute");
+        }
+        assert_eq!(
+            l.to_string(),
+            want.to_string(),
+            "G2 (d): {} differs from the default golden",
+            g["name"]
+        );
+        kept += 1;
+    }
+    eprintln!(
+        "G2: {} live tools, the two after design_sobol; {} golden entries after 52 compared; {kept} kept session tools",
+        live.len(),
+        pg.len() - 52
     );
 }
