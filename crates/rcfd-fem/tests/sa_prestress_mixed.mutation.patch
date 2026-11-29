@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_prestress_mixed a1_rf1_model_prestress_after_f557
+diff --git a/crates/rcfd-fem/src/geometric_struct.rs b/crates/rcfd-fem/src/geometric_struct.rs
+index 9489c985..ae9d2e74 100644
+--- a/crates/rcfd-fem/src/geometric_struct.rs
++++ b/crates/rcfd-fem/src/geometric_struct.rs
+@@ -163,7 +163,7 @@ pub fn prestress_from_displacement(model: &SolidModel, displacement: &[f64]) ->
+     let mut stress = Vec::with_capacity(ne);
+     for e in 0..ne {
+         if let Some(field) = solids.as_ref().filter(|_| !is_structural(mesh.element_kind(e))) {
+-            stress.extend_from_slice(&field.stress()[field.points_of(e)]);
++            stress.extend(field.stress()[field.points_of(e)].iter().map(|_| [0.0; 6]));
+             offsets.push(stress.len());
+             continue;
+         }
