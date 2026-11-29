@@ -62,12 +62,14 @@ F-147, F-148):
 | `design_ledger_rerun_check` | read | `design.ledger_rerun_check` | compare a re-run's metrics with a ledger entry |
 | `design_uq` | write_files | (library, `design::uq::run`) | tolerance study of a named evaluator, recorded in a design ledger |
 | `design_sobol` | write_files | (library, `design::sensitivity::run`) | Sobol sensitivity indices of a named evaluator, recorded in a design ledger |
+| `solid_check` | read | (library, `solid_case::SolidCase::load` and `build`) | check a solid case file without solving it, as `rcfd solid --check` |
+| `solid_run` | write_files | (library, `solid_case::run_solid_case_any`) | run a solid case file as `rcfd solid` does: its report and the paths of its files |
 | `render_image` | read | `render.png` | PNG image of a field |
 | `create_project` | write_files | (local, `rcfd_workspace::create_project`) | make a project folder; only without `--project` |
 
 With `--project` the 16 tools above that need a session of the server's memory, or make one, are not offered (see
 [Project mode](#project-mode-the-session-tools-that-are-not-offered)), nor is `create_project` (the server already has a
-project); the other 19 are.
+project); the other 21 are.
 
 `create_project {path, name?}` (ADR 0731) makes a project folder with `rcfd_project::Project::create`, as
 `rcfd project init <dir> [--name <name>]` does: `rcfd-project.json` and the folders `cases`, `meshes`, `runs`, `designs`,
@@ -173,10 +175,34 @@ that is missing, unknown or invalid, and a study name the ledger already holds a
 call writes nothing. Neither tool is idempotent: a repeated call needs a new name. With `--project` both stay, with the
 class `write_files`; they run in the server process and start no run of the project's runner.
 
+## Solid case tools
+
+`solid_check` and `solid_run` ([ADR 0873](adr/0873-f405-registration-rcfd-solid-and-the-solid-tools.md), F-405) take a
+solid case file ([docs/solid-case-file.md](solid-case-file.md)) as `rcfd solid` does. They are not service methods: the
+server calls the library, and the numbers are the library's.
+
+- `solid_check {path}` (class `read`) reads the file and builds its model without solving. The result is
+  `{ok, exit_code, analysis, mesh: {nodes, elements}, diagnostics}`: `exit_code` is the one `rcfd solid --check` gives
+  (0, or 3 for an invalid case), `analysis` the analysis the file asks for (`static`, `modal`, `reduction`,
+  `superelements`, `nonlinear` or the name of the analysis table, such as `buckling` or `random_vibration`), and each
+  diagnostic `{path, line, message}` names its dotted key and line. A refused case is a result with `ok` false, not an
+  error.
+- `solid_run {path, out_dir?}` (class `write_files`) runs the file through `solid_case::run_solid_case_any` and writes its
+  files (the `.vtu`, the report, a part file or a Campbell table) into `out_dir`, by default the case file's folder.
+  The result is `{ok, analysis, report, written}`: the report as the library made it (with `outputs`), and the paths
+  written. An invalid case is error 1003 with `data.diagnostics`; a run or a file that failed is -32000 with
+  `data.diagnostics`.
+
+Every file the case names goes through the sandbox before anything is read or written: the case itself, `mesh.file` and
+`superelements.<name>.file` (relative to the case file), and the files of the run (`output.vtu`, `output.report`,
+`reduction.file`, `rotating.table`, relative to `out_dir`); one outside the root is 1004 naming the key. With
+`--project` both tools stay with the same descriptors; `solid_run` runs in the server process and makes no project run
+(a project run of a solid case is `start_run`).
+
 ## Project tools (`--project`)
 
 `rcfd-mcp --project <dir>` adds 38 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
-folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leaves out 16 session tools (below), so it lists 57.
+folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leaves out 16 session tools (below), so it lists 59.
 Without `--project` the tool list is unchanged. The server
 refuses to start (exit 2, a message naming the folder) when `<dir>` holds no `rcfd-project.json`. The Claude Code plugin in
 `clients/claude-plugin` starts `rcfd-mcp --project ${CLAUDE_PROJECT_DIR} --root ${CLAUDE_PROJECT_DIR}` from PATH (PATH only).
@@ -334,7 +360,7 @@ checked (ADR 0188 Q4).
 With `--project`, a session tool whose every use needs a session of the server's memory, or makes one, is neither listed nor
 callable (a call is the JSON-RPC error -32602 `unknown tool`), because in project mode cases, meshes and runs live in the
 project folder ([ADR 0195](adr/0195-adr-0173-amendment-6-f275-registration-project-mode-tool-list-and-plugin-edit-hook.md) P1).
-The 19 others (`list_cases`, `check_case_headless`, `read_status_stream` and the design, ledger and study tools) stay, with the same
+The 21 others (`list_cases`, `check_case_headless`, `read_status_stream`, the design, ledger and study tools and the solid case tools) stay, with the same
 descriptors except the access class `execute` of `design_run_study`, `design_evaluate` and `design_run_operating_map` (ADR 0196
 B, ADR 0200 S9); their `session`
 arguments cannot be used there. `initialize`'s first sentence then names no session tool.

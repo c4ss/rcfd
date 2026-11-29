@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0873",
+  "item": "F-405",
+  "base": "5cae25690c97273541ec84319271959f904f95e2",
+  "status": "partial",
+  "note": "ADR 0873, 2026-11-29, partial: rcfd solid <file> [--out] [--check] [--json] runs any solid case file through run_solid_case_any, and the MCP tools solid_check (read) and solid_run (write_files, sandboxed, in both lists after design_sobol) check and run it; 17 cases of every analysis family byte-identical to the library run through both, refusals exit 3 (2 usage, 1 failed run) with key and line, the summary shows every increment's inertia and retry flag; 8 of 8 mutations caught; G2 corrected twice by amendment (a defective set-up); the golden edits are additive.",
+  "gap": "The goldens are not yet re-recorded: the two MCP tool-list goldens gain solid_check and solid_run after design_sobol with 22 count literals in 8 test files raised by two (patch in ADR 0873), and the Studio inventory gains cli:rcfd solid with 3 options and the two MCP rows. G2 was met only after two amendments of its set-up. A case file cannot reach an inertia until F-842 adds the opt-in.",
+  "follow_ups": []
+}

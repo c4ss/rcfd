@@ -12,6 +12,7 @@ mod cmd_fwh;
 mod cmd_gapc;
 mod cmd_map;
 mod cmd_project;
+mod cmd_solid;
 mod cmd_study;
 mod cmd_w19c;
 mod cmd_wiring;
@@ -173,6 +174,12 @@ COMMANDS:
                                on duct sections (rcfd-surface-series, one file per section; <shape> is rect:a,b
                                or circ:r): one section gives the amplitudes, two or more the waves towards +x
                                and -x with their powers (rcfd-duct-modes format, docs/acoustics.md)
+    solid <case.toml> [--out <dir>] [--check] [--json]
+                               run a solid case file (docs/solid-case-file.md) as the library entry
+                               run_solid_case_any does: its files into --out (default: the case file's folder) and
+                               a summary on stdout, with each nonlinear increment's inertia and retry flag;
+                               --check validates and builds without solving; --json prints the result as JSON;
+                               exit 3 for an invalid case, 1 for a failed run or file
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every
@@ -280,6 +287,7 @@ fn dispatch(args: &[String]) -> u8 {
         "acoustics" => cmd_gapc::cmd_acoustics(rest),
         "fwh" => cmd_fwh::cmd_fwh(rest),
         "duct-modes" => cmd_duct_modes::cmd_duct_modes(rest),
+        "solid" => cmd_solid::cmd_solid(rest),
         "site" => cmd_site(rest),
         other => usage_error(&format!("unknown command '{other}'")),
     }

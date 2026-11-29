@@ -3,7 +3,9 @@
 A TOML file of its own for a linear solid model of `rcfd-fem` (F-386, [ADR 0438](adr/0438-f386-registration-solid-case-file.md)).
 It is not a flow case: the flow reader (`rcfd run`, `Case::load`) refuses it and the solid reader refuses a flow case. It is read
 and run by the library function `rcfd_api::solid_case::run_solid_case_file(path, out_dir)`, which writes the `.vtu` and a JSON
-report. There is no CLI subcommand or MCP tool for it yet. A case with `[nonlinear]` is run by `run_solid_case_any` too
+report. `rcfd solid <file> [--out <dir>] [--check] [--json]` runs any solid case file through `run_solid_case_any`, with
+the same bytes, and the MCP tools `solid_check` and `solid_run` do the same ([ADR 0873](adr/0873-f405-registration-rcfd-solid-and-the-solid-tools.md),
+[MCP tools](mcp-tools.md#solid-case-tools)). A case with `[nonlinear]` is run by `run_solid_case_any` too
 ([below](#the-nonlinear-static-analysis)). A case with one of the two tables of
 [reduced parts and superelements](#reduced-parts-and-superelements) is run by `run_solid_case_any(path, out_dir)`, which
 runs every solid case file.

@@ -17,12 +17,12 @@
   },
   "counts": {
     "service_method": 69,
-    "mcp_tool": 75,
-    "cli_command": 54,
-    "cli_option": 221,
+    "mcp_tool": 77,
+    "cli_command": 55,
+    "cli_option": 224,
     "case_key": 951,
     "monitor_format_key": 6,
-    "total": 1376
+    "total": 1382
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -162,6 +162,8 @@
     {"id":"mcp:set_runner_config","kind":"mcp_tool","source":"tools/list","access":{"project":"write_files"}},
     {"id":"mcp:set_setting","kind":"mcp_tool","source":"tools/list","access":{"default":"mutate"}},
     {"id":"mcp:show_view","kind":"mcp_tool","source":"tools/list","access":{"project":"write_files"}},
+    {"id":"mcp:solid_check","kind":"mcp_tool","source":"tools/list","access":{"default":"read","project":"read"}},
+    {"id":"mcp:solid_run","kind":"mcp_tool","source":"tools/list","access":{"default":"write_files","project":"write_files"}},
     {"id":"mcp:start_run","kind":"mcp_tool","source":"tools/list","access":{"project":"execute"}},
     {"id":"mcp:status","kind":"mcp_tool","source":"tools/list","access":{"default":"read"}},
     {"id":"mcp:trash_case","kind":"mcp_tool","source":"tools/list","access":{"project":"write_files"}},
@@ -200,6 +202,7 @@
     {"id":"cli:rcfd serve","kind":"cli_command","source":"help","usage":"serve [--addr <host:port>] [--root <dir>] [--stdio] [--cosim <case>] [--ui] [--journal-dir <dir>]"},
     {"id":"cli:rcfd site check","kind":"cli_command","source":"help","usage":"site check <name> [--confirm]"},
     {"id":"cli:rcfd site list","kind":"cli_command","source":"help","usage":"site list [--json]"},
+    {"id":"cli:rcfd solid","kind":"cli_command","source":"help","usage":"solid <case.toml> [--out <dir>] [--check] [--json]"},
     {"id":"cli:rcfd study","kind":"cli_command","source":"help","usage":"study <case> [--out dir] [--parallel n] [--resume] [--max-new-points n] [--no-fields] [--list] [--json] [--set path=value]"},
     {"id":"cli:rcfd validate","kind":"cli_command","source":"help","usage":"validate <case>"},
     {"id":"cli:rcfd version","kind":"cli_command","source":"help","usage":"version [--json]"},
@@ -386,6 +389,9 @@
     {"id":"cli:rcfd serve --ui","kind":"cli_option","source":"help","parent":"cli:rcfd serve"},
     {"id":"cli:rcfd site check --confirm","kind":"cli_option","source":"help","parent":"cli:rcfd site check"},
     {"id":"cli:rcfd site list --json","kind":"cli_option","source":"help","parent":"cli:rcfd site list"},
+    {"id":"cli:rcfd solid --check","kind":"cli_option","source":"help","parent":"cli:rcfd solid"},
+    {"id":"cli:rcfd solid --json","kind":"cli_option","source":"help","parent":"cli:rcfd solid"},
+    {"id":"cli:rcfd solid --out","kind":"cli_option","source":"help","parent":"cli:rcfd solid"},
     {"id":"cli:rcfd study --json","kind":"cli_option","source":"help","parent":"cli:rcfd study"},
     {"id":"cli:rcfd study --list","kind":"cli_option","source":"help","parent":"cli:rcfd study"},
     {"id":"cli:rcfd study --max-new-points","kind":"cli_option","source":"help","parent":"cli:rcfd study"},

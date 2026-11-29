@@ -50,8 +50,8 @@ fn every_live_tool_is_in_the_golden_and_every_added_entry_is_live() {
             t["name"]
         );
     }
-    assert!(gold.len() > 52, "the golden holds no added entry");
-    for g in &gold[52..] {
+    assert!(gold.len() > 54, "the golden holds no added entry");
+    for g in &gold[54..] {
         let l = live
             .iter()
             .find(|t| t["name"] == g["name"])
@@ -62,6 +62,6 @@ fn every_live_tool_is_in_the_golden_and_every_added_entry_is_live() {
         "F-1001: {} live tools, golden {} entries, {} added compared",
         live.len(),
         gold.len(),
-        gold.len() - 52
+        gold.len() - 54
     );
 }
