@@ -255,3 +255,96 @@ amended commit: **R6''** typecheck exit 0; **R7''** the unit project, 0 failed; 
 **R3''** KK3 alone 3 runs, 3 of 3; **R11''** every committed patch applies, and MX1'' by `verify_patch`'s procedure
 (non-zero exit, the tree clean after). The limits are the registration's; the runs of amendment 1 stand for the rest, the
 code being the same in behaviour. The decision rule is unchanged (the item is partial since R7 missed).
+
+## Addendum 1: results (2026-11-29)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: c3817e9f (registration), 4e65e902 (RX, KK8), bfc6dc05 (MX1),
+fb168064 (amendment 1), 1ae863e7 (RX'), 499ed7eb (MX1'), 4ed28fa6 (amendment 2), 22c40f54 (RX''), 725d9f9a (MX1''), and
+this addendum with the proposal file. The engine and `f447_bench` were built from this tree into the scratch target
+folder (`CARGO_BUILD_JOBS=8`), with `RCFD_BIN`, `RCFD_MCP_BIN`, `RCFD_RUNNER_BIN`, `RCFD_F447_BENCH` and
+`CARGO_TARGET_DIR` on them for every run. Logs, scripts and traces are in the scratch folder (`t.out`, `t-1.log` to
+`t-4.log`, `traces/`, `t-classify.txt`, `r.out`, `rr.out` and the per-run logs `r*`, `a-*`, `b-*`).
+
+**T** (whole `npm test` in copy `t`, the trace without the frame loop): 4 runs, then the registered stop after the second
+failure.
+
+| Run | Exit | KK3 | Order | k1 − k0 (ms) | Escape; first `show` after k1 (ms from k1) | Other failures |
+|---|---|---|---|---|---|---|
+| t-1 | 1 | **failed** ("residual of u" open and focused) | O3 | 339 | 2504.6; 2509.9 stepped | `commands.spec.ts:156`, `packaged-solid-run-f1003.spec.ts:164` |
+| t-2 | 1 | passed | O2 | 340 | 2506.7; 2525.4 spent | `packaged-solid-run-f1003.spec.ts:164`, `run-control.spec.ts:268` |
+| t-3 | 1 | passed | O2 | 341 | 2504.9; 2526.9 spent | `packaged-solid-run-f1003.spec.ts:164` |
+| t-4 | 1 | **failed** ("residual of u" open and focused) | O3 | 338 | 2504.5; 2512.6 stepped | `packaged-solid-run-f1003.spec.ts:164` |
+
+Outcome **T-1**: KK3 failed in 2 of 4 traced runs (against 0 of 16 with ADR 0851's frame loop, so HR holds), and both
+are O3. In each failing trace the dialog "iterations" lost the focus to no element about 1 ms after the hold ended (2501
+ms after k1); k2 and the Escape were handled with the focus on the body, no token and "iterations" opened; FocusScope gave
+the focus back 2509 to 2512 ms after k1; k1's request then stepped to "residual of u", and k2's was spent. All four runs
+were of the fast group (k1 − k0 about 340 ms). The cause is in the Studio's renderer, not the engine or the test host.
+
+Deviation of T's set-up: `t.sh` counted a failure by line 66 of KK3's spec, but the traced spec has KK3 at line 103, so
+it counted none. After t-1, before t-2 ended, `run.sh` was replaced (a new file) by one that applies the registered stop
+itself; t-5 and t-6 were not started. `packaged-solid-run-f1003.spec.ts:164` failed in every whole run of this work: it
+expects the packaged engine, and the registered set-up's `RCFD_BIN` points the Studio at the scratch build. It is outside
+the provenance specs and decides only R10.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| T | as the outcomes | T-1: 2 failures in 4 runs, both O3 | T-1 |
+| R1 | KK8 1 passed in each of 10 (RX) | 10 of 10 | yes |
+| R2 | KK8 failed in each of 10 with MX1, a popover open | 10 failed at launch (no app packaged: the junction) | not deciding (amendment 1) |
+| R3 | KK3 alone 10 of 10 (RX) | 10 of 10 | yes |
+| R4 | KK2, KK4 5 of 5 each (RX) | 5 of 5, 5 of 5 | yes |
+| R5 | `provenance-f828`, `provenance` 0 failed (RX) | 16 passed, 1 skipped | yes |
+| R6 | typecheck exit 0 (RX) | exit 0 | yes |
+| R7 | the unit project 0 failed (RX) | **1 failed**: KK5d (`provenance-focus-f1000.spec.ts:142`), 588 passed | **no** |
+| R1' | KK8 10 of 10 (RX') | 10 of 10 | yes |
+| R2' | KK8 failed in each of 10 with MX1' | 10 of 10 failed, each with "Provenance of residual of u" open | yes |
+| R3' | KK3 alone 10 of 10 | 10 of 10 | yes |
+| R4' | KK2, KK4 5 of 5 each | 5 of 5, 5 of 5 | yes |
+| R5' | 0 failed | 16 passed, 1 skipped | yes |
+| R6', R7' | exit 0; 0 failed | exit 0; 589 passed | yes |
+| R8' | KK3 passed in each of 5 whole runs | 5 of 5 | yes |
+| R9' | provenance specs 0 failed in each of 5 | 0 failed in each (KK2, KK3, KK4, KK8 and the rest passed) | yes |
+| R10' | recorded | exit 1 in each: `packaged-solid-run-f1003.spec.ts:164` in 5 (set-up), `a11y.spec.ts:427` in 2 (known flake) | recorded |
+| R11' | all patches apply | **120 of 121**: MD1 (`provenance-gap-f1000.spec.mutation.patch`) did not apply; MX1' by `verify_patch`'s procedure exit 1, tree clean | **no** (amendment 2) |
+| R6'', R7'' | exit 0; 0 failed (RX'') | exit 0; 589 passed | yes |
+| R1'', R3'' | KK8 3 of 3, KK3 3 of 3 | 3 of 3, 3 of 3 | yes |
+| R11'' | all apply; MX1'' exit non-zero, tree clean | 121 of 121 apply; exit 1; `git status --short` empty | yes |
+| R12 to R14 | `docs_site`, `roadmap_proposals.py check`, `process_report.py --check` | run after this addendum is committed; in the report | |
+
+| Mutation | Test | Result |
+|---|---|---|
+| MX1 (RX removed) | KK8 | not deciding (set-up), see R2 |
+| MX1' (RX' removed) | KK8 | caught, 10 of 10 ("residual of u" open) |
+| MX1'' (committed, RX'' removed) | KK8 | caught (R11'', exit 1) |
+| MX2 (RX forgets the popover) | KK8 | not deciding (set-up) |
+| MX2' (RX' forgets the popover) | KK8 | caught ("Provenance of iterations" left open) |
+| MX3 (RX' widened back to RX) | KK5d; KK8 | caught by KK5d; KK8 passed, as expected |
+
+Not run: five whole `npm test` runs on RX'' (RX'' is RX' at another place of the same `if` chain; R8' ran on RX'). No
+crate was touched. Actual size: partial; 0; 2 (T, 4 whole runs; R8', 5 whole runs); 2; about 150 000 bytes read.
+
+Decision by the registered rule: **partial**. T showed the cause (T-1, both failures O3), and the remedy held in every
+corrected run (KK3 10 of 10 alone and 5 of 5 in whole runs, KK8 10 of 10, the control failing 10 of 10 with the recorded
+signature, each mutation caught). But R7 missed on the remedy as registered (RX closed a popover that the existing KK5d
+says stays open) and R11' missed on RX' (MD1's patch no longer applied); both were corrected by amendments, and a miss
+makes the item partial by the rule.
+
+### Open questions for the maintainer
+
+1. F-1004's acceptance is met by the corrected rows (the trace shows the cause; KK3 10 of 10 alone and 5 of 5 in whole
+   runs), but the registered rule makes the item partial for two misses on the way. Options: (a) record F-1004 done on
+   the corrected rows of amendments 1 and 2, the misses kept as recorded; (b) keep it partial and register one more set
+   of five whole runs on RX'' with KK3 passing in each; (c) partial, no further work. Recommendation: (b), since the rule
+   was registered before the runs and RX'' itself has had no whole runs; it costs about 70 minutes.
+2. `packaged-solid-run-f1003.spec.ts:164` fails whenever `RCFD_BIN` points at an engine outside the package, as every
+   agent's registered set-up does. Options: (a) a follow-up in which that spec clears the variables for its own launch;
+   (b) the Studio briefs leave `RCFD_BIN` unset for whole runs; (c) leave it. Recommendation: (a).
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0871, 2026-11-29, partial: a trace without ADR 0851's frame loop caught KK3's failure in 2 of 4 whole npm test runs, both with the Escape handled while the provenance dialog had lost the focus to no element and before the first late key's request; RX'' closes the open popover on such an Escape, and KK3 then passed 10 of 10 alone and 5 of 5 in whole runs, with KK8 and its control (10 of 10 failing with the remedy removed); two registered rows missed on the way and were corrected by amendments.
+
+> Gap: The cause of KK3's whole-run failure is shown and remedied (RX'', ADR 0871), with KK3 10 of 10 alone and 5 of 5 in whole npm test runs on RX'. Missing: a clean pass by the registered rule: R7 (KK5d against the first RX) and R11' (MD1's patch against RX') missed and were corrected by amendments, and RX'' itself has had no whole npm test runs.
