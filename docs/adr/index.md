@@ -591,7 +591,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0851](0851-f1000-registration-kk3-whole-run-trace.md) | F-1000 registration, KK3 in whole npm test runs: a traced diagnosis of the popover left open after Escape |  |  | 2 | F-1000 | done |
 | [0853](0853-f1000-registration-kk3-trace-under-load.md) | F-1000 registration, KK3 traced in whole npm test runs under load L, with the remedy RX registered again |  |  | 1 | F-1000 | done |
 | [0854](0854-f984-registration-derived-pictures-and-a-mesh-picture-as-canvas-panels.md) | F-984 registration: derived pictures and a mesh picture as panels of Claude's canvas | REGISTERED | 2026-11-29 | 2 | F-984 | done |
-| [0859](0859-f986-registration-plot-and-field-panels-that-follow-a-cases-newest-run.md) | F-986 registration: plot and field panels that follow a case's newest run and a live run's snapshot | REGISTERED | 2026-11-29 | 2 | F-986 | todo |
+| [0859](0859-f986-registration-plot-and-field-panels-that-follow-a-cases-newest-run.md) | F-986 registration: plot and field panels that follow a case's newest run and a live run's snapshot | REGISTERED | 2026-11-29 | 2 | F-986 | done |
 | [0860](0860-f1005-registration-show-view-description-names-picture-and-mesh-picture.md) | F-1005 registration: show_view's description names the picture and mesh_picture panel kinds | REGISTERED | 2026-11-29 | 2 | F-1005 | done |
 
 ## Retired: the hand-navigated Studio (1)

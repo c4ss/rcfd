@@ -354,3 +354,16 @@ check docs/roadmap/proposals/0859-F-986.json` exit 0 ("F-986: todo -> partial; g
 `cargo test -p rcfd-cli --release --test docs_site` 2 passed, 0 failed; the 111 committed `*.mutation.patch` files
 apply (`git apply --check`). L3 is met. `python scripts/process_report.py --check`: one failure, "generated file is not
 current: docs/adr/index.md", left to the lead (rule 7, rule 9). The decision stays **partial** (L2).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (b), F-1008 (a field panel of a run with no snapshot follows its new snapshots).
+2. Q2: option (b), with F-1006: F-1006 is widened to a field panel that names a case.
+3. Q3: option (a), F-1009 (show_view's description and `docs/mcp-tools.md` name plot {case} and field {case, field}).
+
+F-986 is written done, not the proposed partial, as F-979 was. Merged at 9438f659. The first push stopped (run-control.spec.ts:268
+in one whole `npm test`, KK3 of F-1004 in the other; F-986's corrected specs passed in both); the second push's first run failed
+commands.spec.ts:156 and KK3, its rerun passed (930 passed, 0 failed), and it was pushed at c1dbb27a. The corrected spec's whole
+run is the push's; every other row held.

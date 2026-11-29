@@ -10335,9 +10335,9 @@
     "deps": [
       "F-984"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A plot or field panel naming a case follows that case's newest run, and a live run's latest snapshot, within ADR 0188's poll limit, shown by an e2e test that drives the open Studio from the rcfd-mcp binary; every default unchanged.",
-    "note": "Lead (2026-11-26): entered on ADR 0807 question 2, taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "note": "Lead (2026-11-26): entered on ADR 0807 question 2, taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0859, 2026-11-29, partial: plot and field panels name a case (additive to rcfd-view 1, refused at their keys), the field panel drawn for the case's newest run at its latest snapshot; in the corrected e2e the panels follow a new run 314 ms after start_run, every live snapshot is drawn within 230 ms of being written with the engine's step and range, and the end within 25 ms (limit 1.6 s); 5 of 5 mutations caught, one committed; L2 missed: npm test had 2 failures, the first e2e set-up (amendments 1 and 2) and a11y reduced motion. Lead (2026-11-29): merged at 9438f659 and pushed at c1dbb27a. The push's whole npm test ran with the corrected spec of amendments 1 and 2: its first push stopped with run-control.spec.ts:268 (P2, F-991's timing spec) failing in one run and KK3 (F-1004) in the other; the second push's first run failed commands.spec.ts:156 and KK3, and its rerun passed (930 passed, 0 failed), every selected Rust test passed and the committed mutation failed as expected. Written done, not the proposed partial, as for F-979: L2's miss was the registered run's, made with the first spec (a test set-up defect) and an a11y wait under load outside this work; the corrected spec's whole run is the push's, and every other row held. ADR 0859's questions answered (F-1008, F-1006, F-1009)."
   },
   {
     "id": "F-987",
@@ -10547,14 +10547,14 @@
   },
   {
     "id": "F-1006",
-    "title": "Claude's canvas: picture and mesh_picture panels in an exported page",
+    "title": "Claude's canvas: picture, mesh_picture and a case's field panels in an exported page",
     "phase": 8,
     "deps": [
       "F-984"
     ],
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. export_view writes the panel kinds picture and mesh_picture into its self-contained page instead of refusing them: the page's pictures against the open Studio's on a registered set of cases within registered limits, the page making no request beyond its own file, every other panel's output and every default unchanged.",
-    "note": "Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. export_view writes the panel kinds picture and mesh_picture, and a field panel that names a case (drawn for its newest run), into its self-contained page instead of refusing them: the page's pictures against the open Studio's on a registered set of cases within registered limits, the page making no request beyond its own file, every other panel's output and every default unchanged.",
+    "note": "Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-11-29): widened to a field panel of a case on ADR 0859 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   },
   {
     "id": "F-1007",
@@ -10566,5 +10566,28 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The show_view section of docs/mcp-tools.md names every panel kind and form show_view's description names (mesh {case}, setting, monitor {case}, process and the run form among them) with their keys, checked by a test against the description; no tool description, golden or default changes.",
     "note": "Lead (2026-11-29): entered on ADR 0860 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+  },
+  {
+    "id": "F-1008",
+    "title": "Claude's canvas: a field panel of a run with no snapshot follows that run's new snapshots",
+    "phase": 8,
+    "deps": [
+      "F-986"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A field panel naming a run and no snapshot shows that run's latest snapshot while it is live, within ADR 0188's poll limit, shown by an e2e test that drives the open Studio from the rcfd-mcp binary; a panel naming a snapshot keeps it; every default unchanged.",
+    "note": "Lead (2026-11-29): entered on ADR 0859 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+  },
+  {
+    "id": "F-1009",
+    "title": "show_view's description and docs/mcp-tools.md name the plot and field panels of a case",
+    "phase": 8,
+    "deps": [
+      "F-986",
+      "F-1007"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The description of show_view and the show_view section of docs/mcp-tools.md name the forms plot {case} and field {case, field} of ADR 0859 with their keys; the project golden changes only in show_view's entry, its diff shown in the ADR and re-recorded by the lead; every other entry and every default unchanged.",
+    "note": "Lead (2026-11-29): entered on ADR 0859 question 3, option (a), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   }
 ]

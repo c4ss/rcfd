@@ -641,7 +641,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-110 items: 73 done, 20 partly done, 17 not started.
+112 items: 74 done, 20 partly done, 18 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1026,10 +1026,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-979, F-823, F-981
   - acceptance: Every limit not stated here is registered in the ADR before the run. The case editor and the settings surface are retired as hand-only surfaces (ADR 0803), their G18 undo and close-guard checks kept where a canvas action still uses them, every retired test named in the ADR; apps/studio-web/README.md describes the canvas and not the coverage map or the first path; the e2e specs that start a run end its rcfd-runner when they end; npm test passes.
   - note: Lead (2026-11-26): entered on ADR 0808 question 1, option (a), taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); ADR 0808 question 2 (keep the help on demand) taken the same way. The runner left alive by the F-979 e2e (ADR 0807 deviations) is part of it.
-- [ ] **F-986** Claude's canvas: plot and field panels that follow a case's newest run and a live run's snapshot
+- [x] **F-986** Claude's canvas: plot and field panels that follow a case's newest run and a live run's snapshot
   - depends on: F-984
   - acceptance: Every limit not stated here is registered in the ADR before the run. A plot or field panel naming a case follows that case's newest run, and a live run's latest snapshot, within ADR 0188's poll limit, shown by an e2e test that drives the open Studio from the rcfd-mcp binary; every default unchanged.
-  - note: Lead (2026-11-26): entered on ADR 0807 question 2, taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+  - note: Lead (2026-11-26): entered on ADR 0807 question 2, taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0859, 2026-11-29, partial: plot and field panels name a case (additive to rcfd-view 1, refused at their keys), the field panel drawn for the case's newest run at its latest snapshot; in the corrected e2e the panels follow a new run 314 ms after start_run, every live snapshot is drawn within 230 ms of being written with the engine's step and range, and the end within 25 ms (limit 1.6 s); 5 of 5 mutations caught, one committed; L2 missed: npm test had 2 failures, the first e2e set-up (amendments 1 and 2) and a11y reduced motion. Lead (2026-11-29): merged at 9438f659 and pushed at c1dbb27a. The push's whole npm test ran with the corrected spec of amendments 1 and 2: its first push stopped with run-control.spec.ts:268 (P2, F-991's timing spec) failing in one run and KK3 (F-1004) in the other; the second push's first run failed commands.spec.ts:156 and KK3, and its rerun passed (930 passed, 0 failed), every selected Rust test passed and the committed mutation failed as expected. Written done, not the proposed partial, as for F-979: L2's miss was the registered run's, made with the first spec (a test set-up defect) and an a11y wait under load outside this work; the corrected spec's whole run is the push's, and every other row held. ADR 0859's questions answered (F-1008, F-1006, F-1009).
 - [x] **F-987** show_view's tool description lists every panel kind
   - depends on: F-979
   - acceptance: show_view's description in the MCP tool list names the mesh-of-a-case, setting and monitor-of-a-case forms of ADR 0807 as well as F-976's kinds; the tool-list goldens are re-recorded by the lead for that one entry, with the maintainer's word recorded; every other entry unchanged. The description also names the run form of show_view (a run without a layout takes its category's layout, ADR 0817).
@@ -1102,14 +1102,22 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-984
   - acceptance: Every limit not stated here is registered in the ADR before the run. The description of the show_view tool names the panel kinds picture and mesh_picture with their keys as docs/mcp-tools.md gives them; the project golden of ADR 0839 is changed only in that entry, its diff shown in the ADR and re-recorded by the lead; every other tool's entry and every default unchanged.
   - note: Lead (2026-11-29): entered on ADR 0854 question 1, option (a), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0860, 2026-11-29, done: show_view's description names picture (run, field, snapshot, and by picture iso level, slice axis and at, cut_surface axis, at, keep, vectors, streamlines axis and seeds) and mesh_picture (mesh) as docs/mcp-tools.md now gives them, 530 bytes inserted and nothing else changed; the golden's diff is show_view's entry alone (T at byte 45 285, 73 of 74 entries byte-identical), left for the lead to re-record; 7 of 7 controls and mutations caught, one committed. Lead (2026-11-29): merged at 5c2b3005 with the golden's show_view entry re-recorded by the lead (the agent's file checked: the old golden with 530 bytes inserted at byte 45 285, show_view the only entry changed), pushed at f5dd0113. ADR 0860's questions answered (F-1007).
-- [ ] **F-1006** Claude's canvas: picture and mesh_picture panels in an exported page
+- [ ] **F-1006** Claude's canvas: picture, mesh_picture and a case's field panels in an exported page
   - depends on: F-984
-  - acceptance: Every limit not stated here is registered in the ADR before the run. export_view writes the panel kinds picture and mesh_picture into its self-contained page instead of refusing them: the page's pictures against the open Studio's on a registered set of cases within registered limits, the page making no request beyond its own file, every other panel's output and every default unchanged.
-  - note: Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+  - acceptance: Every limit not stated here is registered in the ADR before the run. export_view writes the panel kinds picture and mesh_picture, and a field panel that names a case (drawn for its newest run), into its self-contained page instead of refusing them: the page's pictures against the open Studio's on a registered set of cases within registered limits, the page making no request beyond its own file, every other panel's output and every default unchanged.
+  - note: Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-11-29): widened to a field panel of a case on ADR 0859 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
 - [ ] **F-1007** docs/mcp-tools.md's show_view section names every panel kind the description names
   - depends on: F-1005
   - acceptance: Every limit not stated here is registered in the ADR before the run. The show_view section of docs/mcp-tools.md names every panel kind and form show_view's description names (mesh {case}, setting, monitor {case}, process and the run form among them) with their keys, checked by a test against the description; no tool description, golden or default changes.
   - note: Lead (2026-11-29): entered on ADR 0860 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+- [ ] **F-1008** Claude's canvas: a field panel of a run with no snapshot follows that run's new snapshots
+  - depends on: F-986
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A field panel naming a run and no snapshot shows that run's latest snapshot while it is live, within ADR 0188's poll limit, shown by an e2e test that drives the open Studio from the rcfd-mcp binary; a panel naming a snapshot keeps it; every default unchanged.
+  - note: Lead (2026-11-29): entered on ADR 0859 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+- [ ] **F-1009** show_view's description and docs/mcp-tools.md name the plot and field panels of a case
+  - depends on: F-986, F-1007
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The description of show_view and the show_view section of docs/mcp-tools.md name the forms plot {case} and field {case, field} of ADR 0859 with their keys; the project golden changes only in show_view's entry, its diff shown in the ADR and re-recorded by the lead; every other entry and every default unchanged.
+  - note: Lead (2026-11-29): entered on ADR 0859 question 3, option (a), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
