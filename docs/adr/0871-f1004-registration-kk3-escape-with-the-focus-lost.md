@@ -243,3 +243,15 @@ runs each, **R5'** the other provenance e2e specs once, **R6'** typecheck, **R7'
 procedure. MX2' and MX3 by one run each in copies `m2` and `m3` with their own `npm ci` (MX3 by the unit project's
 `provenance-focus-f1000.spec.ts` and by KK8). The limits are those of the registration. The decision rule is unchanged:
 since R7 missed as registered, the item is partial whatever the corrected rows give; they are recorded for the lead.
+
+## Amendment 2 (2026-11-29): RX' moved after RD1's branch, so that MD1's committed patch applies
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after the rows of amendment 1 were run on 1ae863e7 (MX1' at 499ed7eb),
+before any run below. R11' missed: `apps/studio-web/tests/e2e/provenance-gap-f1000.spec.mutation.patch` (ADR 0845's MD1)
+no longer applies, since RX' sits on the lines its hunk has as context. RX'' is RX' written after RD1's branch
+(`else if (e.key === 'Escape' && opening)`) in place of before it; the two conditions exclude each other (`opening` set or
+not), so the behaviour is RX''s. MX1 is made again on RX'' (MX1'', same file and first line). Rows, each once, on the
+amended commit: **R6''** typecheck exit 0; **R7''** the unit project, 0 failed; **R1''** KK8 alone 3 runs, 3 of 3;
+**R3''** KK3 alone 3 runs, 3 of 3; **R11''** every committed patch applies, and MX1'' by `verify_patch`'s procedure
+(non-zero exit, the tree clean after). The limits are the registration's; the runs of amendment 1 stand for the rest, the
+code being the same in behaviour. The decision rule is unchanged (the item is partial since R7 missed).
