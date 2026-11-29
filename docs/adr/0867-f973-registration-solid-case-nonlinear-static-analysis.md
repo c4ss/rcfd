@@ -348,3 +348,108 @@ naming them. Corrected set-ups (no limit changes; the models are otherwise as re
   face `d_zmax` on `zmax` `["z"]` `value = -0.2` (FB2) or `d_xmax` on `xmax` `["x"]` `value = 0.2` (C1). C1's reaction is
   `reactions.d_xmax[0]` of the report.
 - Node sets are boxes of half-width `1e-9` about the node, as in `cantilever_hex8.toml`.
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration 06c9515a; the record B0 and S0 9e50baf2, whose constants come from the record run R0 on the
+unchanged library (log `r0.log`); amendment 1 b478f03e; the code, the tests, the two case files and the page 9a36d8b0; the
+committed mutation patch, this addendum and the proposal after them. Registered run: the four tests once at 9a36d8b0
+(`run.log`); the heavy test once in the background (`heavy.log`); B0 and B1 `b1.log`; clippy `clippy.log`; mutations
+`mutations.log`, `MU1.log` to `MU8.log` (script `mutate.py`, scratch copy `tree`, target `mut-target`). Logs in the scratch
+folder. Run in release, Claude Opus 5.5.
+
+### Measured
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| FB1 | `<= 1e-12`; bits recorded; increments equal | 0 and 0 (displacement, reactions); 0 of 567 components differ; 4 increments equal, report equal | met |
+| FB2 | as FB1 | 0, 0; 0 of 375; 5 increments | met |
+| FB3 | as FB1 | 0, 0; 0 of 132; 3 increments | met |
+| FB4 | as FB1 | 0, 0; 0 of 1575; 2 increments | met |
+| FB5-D | both fail, the file at `nonlinear` with the library's text, `singular tangent` | both fail with "solver newton: load step 1 of 10 (load factor 4.0625e-2 to 4.375e-2) after 5 halvings: singular tangent: pivot -4.0209e4 at node 22 component 0", the file at `nonlinear`, line 38 | met |
+| FB5-I | as FB1; full load | 0, 0; 0 of 252; 10 increments, load factor 1 | met |
+| FB6 | as FB1; full load | 0, 0; 0 of 2187; 10 increments, load factor 1 | met |
+| H1 | as FB1; full load; time reported | 0, 0; 0 of 14739 displacement and 0 reaction components differ; 10 increments, load factor 1; file run 28.9 s, library run 22.3 s, 51.2 s in all | met |
+| H2 | `<= 3e-8`, `<= 1.6e-7` | `R/mu` 0.3393762740, 1.17e-8 relative; `w_c` 0.0624530812, 1.85e-8 relative | met |
+| C1 | `<= 1e-8` | 5.56e-13 (reaction 4.493526855118e5 against `P_11 A` 4.493526855116e5) | met |
+| C2 | as stated | 4 increments at 0.25, 0.5, 0.75, 1, no halvings, the counts consistent | met |
+| RF | 22 of 22 | 22 of 22, each at its registered key and line | met |
+| NC1 | 9 of 9 | 9 of 9 | met |
+| NC2 | `> 0` | 551 of 567 components differ | met |
+| NC3 | `> 1e-2` | 0.458 | met |
+| R1 | as stated | the keys of D2, no `stress`, `name` newton, `factor` envelope; the `.vtu` has `displacement`; `run_solid_case_file` refuses at `nonlinear` naming `run_solid_case_any` | met |
+| G1 | equal; pass | S0 equal to R0 (`0xa82e677d48228c0a`, `0xe1b90d687607e8d0`); `f616_superelement_case_default_bits` 2 passed, `solid_case_reduction_keys_f889` 12 passed, `solid_case_fan_blade_f593` 4 passed (1 ignored), unedited | met |
+| B0 | 30 of 30 | 30 of 30 | met |
+| DOC1 | all named; passes | none missing; docs_site passed after this addendum (see the report) | met |
+| B1 | all pass | `--lib` 160 passed (4 ignored); baseline_hashes 3 (1 ignored); sb_solid_case 8 (4 ignored); sb_solid_case_iterative 3 (1 ignored); sb_solid_case_tet10_floor_adr0849 2; si_solid_case 5; si_solid_case_default_bits 1; f616_superelement_case 6; f616_superelement_case_default_bits 2; solid_case_reduction_keys_f889 12; solid_case_fan_blade_f593 4 (1 ignored); solid_case_hyperelastic_f621 4 (1 ignored); solid_case_hyperelastic_default_bits_f621 1; no failure | met |
+| FM1 | clean | `cargo fmt -p rcfd-api --check` cannot start (os error 206); `rustfmt --check` of the three Rust files touched: clean; clippy `-D warnings`: clean | met |
+| MP | all apply | the 117 committed patches and the new one apply (`git apply --check`) | met |
+
+The 16^3 run reproduces the IN-F values of ADR 0694 to their eight digits, and the file gives the bits of the library. Examples
+of the refusals (`run.log`): `nonlinear.steps` at line 39, "0 outside [Some(1), Some(1000000)]"; `nonlinear.stabilisation` at
+line 40, "applies to formulation = incompatible"; `nonlinear.formulation` at line 40, "incompatible is a Hex8 formulation:
+block 0 holds Tet10 elements"; `solver` at line 44, "does not apply with [nonlinear] (the driver factors by
+nonlinear.factor)".
+
+### Mutations
+
+| Id | Caught by |
+|---|---|
+| MU1 stabilisation not set (committed) | FB3 (9.99e-8), FB6 (the file run inverts element 475) |
+| MU2 the two tolerances swapped | **not caught**: every row met |
+| MU3 factor always envelope | FB2, FB3, FB6 (the residuals of the increments differ; the displacement bits agree) |
+| MU4 steps read as 1 | FB1 to FB4 and FB5-I (the increment counts), FB3 (4.6e-12), C2 |
+| MU5 incompatible not set | FB3 (0.629), FB5-D (another text), FB5-I, FB6 (0.198) |
+| MU6 indefinite tangent ignored | FB5-I (the file fails at load step 1); FB6 did not see it (the `8^3` block needs no indefinite factor, as ADR 0719 found) |
+| MU7 the refusal of `[analysis]` removed | RF 16 |
+| MU8 incompatible on every Hex8 block without `[nonlinear]` | B0 (1 of 30 equal) |
+
+Seven of eight caught. **MU2 was not caught.** Diagnosis: FB1 sets `residual_tolerance = 1e-9` and `energy_tolerance =
+1e-12` so that a swap would matter, but Newton's method with the consistent tangent converges quadratically, so the iterate at
+which the residual first falls below 1e-9 is also the first at which the energy falls below 1e-12, and the swapped options stop
+at the same iterate. The test cannot see the swap on this model; a model with a slow final convergence, or tolerances many
+orders apart, would. No registered row is changed and no test is added after the run.
+
+### Deviations
+
+- Amendment 1 corrected the supports of FB3 and FB5 before any test code (FB3's pins at mid-height do not exist on a mesh with
+  one cell through the height).
+- MU6 was registered as caught by FB5-I and FB6; FB5-I caught it, FB6 did not.
+- The first clippy run overlapped by a few seconds the edit of the worktree that made the committed patch (the edit was undone
+  at once); clippy is run again on the final tree.
+- The first start of the mutation script stopped at its `tar` call before any mutation was applied or run; it was started again
+  with the call fixed.
+
+### Not run, not done
+
+The whole workspace suite and whole-crate integration runs (rule 7: the lead's). MU2 was not caught. No digest constant or
+golden needs re-recording: `schema()` and `intermediate_schema()` are unchanged (G1), so the additive class is not used.
+
+### Size
+
+Size (agent): partial; 0; 1; 3; about 240000
+
+### Decision
+
+**partial** by the registered rule: every check of the table met (the analysis reads, runs and refuses as registered; each bit
+test holds, the 16^3 block of ADR 0694 among them; a case without the keys is bit-identical; the schema's diff is empty), but
+one of the eight mutations (MU2, the swap of the two tolerances) was not caught, and the rule asks that each mutation be caught.
+
+## Open questions for the maintainer (from the results)
+
+3. **MU2.** Options: (a) accept the result as done, since the miss of MU2 is a property of the test model (quadratic
+   convergence) and every registered check met; (b) a follow-up registration under F-973 (rule 13) with a model on which the
+   two tolerances stop Newton at different iterates, the item partial until it is caught; (c) keep partial with no further
+   work. Recommendation: (b), small and fast; F-405 does not wait on it.
+
+## For the lead: roadmap entries
+
+> F-973 status partial.
+
+> ADR 0867, 2026-11-29, partial: the solid case file gains the opt-in table [nonlinear] (its own schema, nonlinear_schema(); schema() and intermediate_schema() unchanged; run by run_solid_case_any): steps, max_iterations, residual_tolerance, energy_tolerance, max_halvings, factor (envelope or supernodal), indefinite_tangent, formulation = incompatible with its stabilisation rule, on the hyperelastic material of ADR 0864, and a list of increments in the report; file runs equal library runs in bits on six models and the 16^3 punch block of ADR 0694 (R/mu 0.3393762740, w_c 0.0624530812, 1.2e-8 and 1.8e-8 from IN-F), the uniaxial closed form within 5.6e-13, 22 refusals at key and line, the 15 existing case files bit-identical; 7 of 8 mutations caught (the swap of the two tolerances was not).
+
+> F-973 gap: Every registered check met: the table reads, runs and refuses as registered, file runs equal library runs in bits (the 16^3 block among them), cases without it are bit-identical, the schema is unchanged. Missing: one mutation, the swap of residual_tolerance and energy_tolerance, was not caught, because Newton converges quadratically on the test model and both tolerances stop it at the same iterate (ADR 0867 question 3).
+
+> Follow-up proposed: Solid case file: the stress at finite strain in the report and the .vtu of [nonlinear]. Deps F-973. Acceptance: Every limit not stated here is registered in the ADR before the run. The report and the .vtu of the nonlinear static analysis carry the Cauchy stress and its von Mises value at the nodes and the elements, from the second Piola-Kirchhoff stress of the driver; on the uniaxial neo-Hookean box of ADR 0867 C1 the Cauchy stress is within 1e-8 of the closed form tau_11/J; a case without [nonlinear] gives every result bit-identical.
+
+The same entries are in `docs/roadmap/proposals/0867-F-973.json`.
