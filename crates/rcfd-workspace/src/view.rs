@@ -50,6 +50,13 @@ pub const MAX_SETTING: usize = 200;
 pub const KINDS_F978: [&str; 1] = ["process"];
 /// Most steps a process panel is given (ADR 0826 D2, the feed's `KEEP`); `steps_total` counts all.
 pub const MAX_STEPS: usize = 1000;
+/// The kinds of panel F-984 adds (ADR 0854 D1): a derived picture of `derive_picture`, and the picture of a mesh of
+/// `meshes/`.
+pub const KINDS_F984: [&str; 2] = ["picture", "mesh_picture"];
+/// The derived pictures a `picture` panel names (`derive_picture`'s kinds, ADR 0738).
+pub const PICTURES: [&str; 4] = ["iso", "streamlines", "slice", "cut_surface"];
+/// Most seeds of a `picture` panel's streamlines (the Studio data port's `MAX_RAKE_SEEDS`).
+pub const MAX_PICTURE_SEEDS: u64 = 1000;
 
 /// One located error of a specification: the dotted path of the value and the reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,14 +188,22 @@ impl Workspace {
         };
         let all = || {
             format!(
-                "{}, {}, {}",
+                "{}, {}, {}, {}",
                 KINDS.join(", "),
                 KINDS_F979.join(", "),
-                KINDS_F978.join(", ")
+                KINDS_F978.join(", "),
+                KINDS_F984.join(", ")
             )
         };
         let kind = match o.get("kind").and_then(Value::as_str) {
-            Some(k) if KINDS.contains(&k) || KINDS_F979.contains(&k) || KINDS_F978.contains(&k) => k,
+            Some(k)
+                if KINDS.contains(&k)
+                    || KINDS_F979.contains(&k)
+                    || KINDS_F978.contains(&k)
+                    || KINDS_F984.contains(&k) =>
+            {
+                k
+            }
             Some(k) => {
                 e(
                     errors,
@@ -202,7 +217,14 @@ impl Workspace {
                 return;
             }
         };
+        let picture_keys;
         let keys: &[&str] = match kind {
+            // ADR 0854 D1: a derived picture's keys are those of the picture it names
+            "picture" => {
+                picture_keys = picture_keys_of(o);
+                &picture_keys
+            }
+            "mesh_picture" => &["kind", "title", "mesh"],
             "case" => &["kind", "title", "case"],
             // ADR 0807 D1: a mesh panel names a mesh of meshes/ or a case whose mesh is drawn
             "mesh" => &["kind", "title", "mesh", "case"],
@@ -218,6 +240,8 @@ impl Workspace {
         extra_keys(o, keys, at, errors);
         title(o, at, errors);
         match kind {
+            "picture" => self.picture_ref(o, at, errors),
+            "mesh_picture" => self.mesh_picture_ref(o.get("mesh"), &format!("{at}.mesh"), errors),
             "case" => self.case_ref(o.get("case"), &format!("{at}.case"), errors),
             "mesh" if o.contains_key("case") => {
                 if o.contains_key("mesh") {
@@ -623,6 +647,264 @@ impl Workspace {
             out["process"] = Value::Array(process);
         }
         Ok(out)
+    }
+}
+
+/// ADR 0854 D1: the keys a `picture` panel may have, by the picture it names.
+fn picture_keys_of(o: &Map<String, Value>) -> Vec<&'static str> {
+    let mut keys = vec!["kind", "title", "run", "field", "snapshot", "picture"];
+    keys.extend_from_slice(match o.get("picture").and_then(Value::as_str) {
+        Some("iso") => &["level"][..],
+        Some("slice") => &["axis", "at"][..],
+        Some("cut_surface") => &["axis", "at", "keep", "vectors"][..],
+        Some("streamlines") => &["axis", "seeds"][..],
+        _ => &[][..],
+    });
+    keys
+}
+
+/// ADR 0854 D1: an axis key, `x`, `y` or `z`: its index, `None` when absent, or an error at `key`.
+fn axis_key(v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) -> Option<usize> {
+    let a = v?;
+    match a.as_str() {
+        Some("x") => Some(0),
+        Some("y") => Some(1),
+        Some("z") => Some(2),
+        _ => {
+            e(errors, key, format!("{a} is not an axis (x, y or z)"));
+            None
+        }
+    }
+}
+
+/// ADR 0854 D1: a finite number, or an error at `key`.
+fn finite_key(v: &Value, key: &str, errors: &mut Vec<ViewError>) -> Option<f64> {
+    let x = v.as_f64().filter(|x| x.is_finite());
+    if x.is_none() {
+        e(errors, key, format!("{v} is not a finite number"));
+    }
+    x
+}
+
+impl Workspace {
+    /// ADR 0854 D1: a `picture` panel: the run's stored field as a `field` panel checks it, the picture it names and
+    /// that picture's keys, against the store (what the field view and `derive_picture` would refuse).
+    fn picture_ref(&self, o: &Map<String, Value>, at: &str, errors: &mut Vec<ViewError>) {
+        use rcfd_tsstore::{Location, Reader};
+        let k = |s: &str| format!("{at}.{s}");
+        let before = errors.len();
+        let dir = self.run_ref(o.get("run"), &k("run"), errors);
+        if let Some(dir) = &dir {
+            self.field_ref(o, dir, at, errors);
+        }
+        let pic = match o.get("picture") {
+            None => {
+                e(errors, k("picture"), format!("is required: one of {}", PICTURES.join(", ")));
+                return;
+            }
+            Some(p) => match p.as_str() {
+                Some(s) if PICTURES.contains(&s) => s,
+                _ => {
+                    e(
+                        errors,
+                        k("picture"),
+                        format!("{p} is not a picture (one of {})", PICTURES.join(", ")),
+                    );
+                    return;
+                }
+            },
+        };
+        let Some(dir) = dir else { return };
+        if errors.len() > before {
+            return;
+        }
+        // field_ref read the store; it is read again for the snapshot's fields, the mesh and its layers
+        let Ok(mut r) = Reader::open(&dir.join("fields")) else {
+            return;
+        };
+        let n = r.snapshots().len();
+        let i = o
+            .get("snapshot")
+            .and_then(Value::as_u64)
+            .map_or(n.saturating_sub(1), |s| s as usize);
+        let field = o.get("field").and_then(Value::as_str).unwrap_or_default().to_string();
+        let (Ok(fields), Ok(mesh)) = (r.fields(i), r.mesh()) else {
+            return;
+        };
+        let n_cells = mesh.n_cells();
+        let is_cell = |name: &str| {
+            fields
+                .iter()
+                .any(|f| f.name == name && f.location == Location::Cell && f.n == n_cells)
+        };
+        let cell = is_cell(&field);
+        let velocity = is_cell("ux") && is_cell("uy");
+        let Ok(surface) = rcfd_post::picture::store_surface(&mesh) else {
+            return;
+        };
+        let layers = rcfd_post::picture::mesh_layers(&surface, n_cells);
+        // `at` strictly inside the stored surface's bounds along `axis`, compared as the f32 a cut holds
+        let at_inside = |axis: usize, x: f64, errors: &mut Vec<ViewError>| {
+            let (lo, hi, a) = (layers.min[axis] as f32, layers.max[axis] as f32, x as f32);
+            if !(a > lo && a < hi) {
+                e(
+                    errors,
+                    k("at"),
+                    format!(
+                        "{x} is not inside the stored mesh along {} ({lo} to {hi} m)",
+                        ["x", "y", "z"][axis]
+                    ),
+                );
+            }
+        };
+        let point_field = |errors: &mut Vec<ViewError>| {
+            e(
+                errors,
+                k("field"),
+                format!("'{field}' is a point field; a {pic} is drawn of a cell field"),
+            );
+        };
+        let no_velocity = format!("need the stored velocity (cell fields ux and uy) at snapshot {i}");
+        match pic {
+            "iso" => {
+                if !cell {
+                    point_field(errors);
+                }
+                if layers.two_d {
+                    e(
+                        errors,
+                        k("picture"),
+                        "a 2D store (one cell layer) has no volume for an iso-surface",
+                    );
+                }
+                match o.get("level") {
+                    None => e(
+                        errors,
+                        k("level"),
+                        "is required for an iso-surface: a value inside the field's range",
+                    ),
+                    Some(v) => {
+                        if let (Some(level), true) = (finite_key(v, &k("level"), errors), cell) {
+                            let Ok(values) = r.read_field(i, &field) else {
+                                return;
+                            };
+                            let (lo, hi) = values
+                                .iter()
+                                .filter(|x| x.is_finite())
+                                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+                            if !(level > lo && level < hi) {
+                                e(
+                                    errors,
+                                    k("level"),
+                                    format!("{level} is not inside the range of '{field}' at snapshot {i}, {lo} to {hi}"),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            "slice" => {
+                if !cell {
+                    point_field(errors);
+                }
+                let axis = axis_key(o.get("axis"), &k("axis"), errors);
+                if !o.contains_key("axis") {
+                    e(errors, k("axis"), "is required for a slice: x, y or z");
+                }
+                match o.get("at") {
+                    None => e(errors, k("at"), "is required for a slice: the plane's coordinate (m)"),
+                    Some(v) => {
+                        if let (Some(x), Some(a)) = (finite_key(v, &k("at"), errors), axis) {
+                            at_inside(a, x, errors);
+                        }
+                    }
+                }
+            }
+            "cut_surface" => {
+                let axis = axis_key(o.get("axis"), &k("axis"), errors);
+                match (o.contains_key("axis"), o.contains_key("at")) {
+                    (true, false) => e(errors, k("at"), "a cut names its plane by axis and at together"),
+                    (false, true) => e(errors, k("axis"), "a cut names its plane by axis and at together"),
+                    _ => {}
+                }
+                if let Some(a) = axis {
+                    if layers.two_d {
+                        e(
+                            errors,
+                            k("axis"),
+                            "a 2D store (one cell layer) is drawn whole: a cut plane would only hide part of it",
+                        );
+                    } else if let Some(x) = o.get("at").and_then(|v| finite_key(v, &k("at"), errors)) {
+                        at_inside(a, x, errors);
+                    }
+                }
+                if let Some(keep) = o.get("keep") {
+                    if !o.contains_key("axis") {
+                        e(errors, k("keep"), "is given with a cut (axis and at)");
+                    } else if keep != "below" && keep != "above" {
+                        e(errors, k("keep"), format!("{keep} is not a side (below or above)"));
+                    }
+                }
+                let vectors = match o.get("vectors") {
+                    None => false,
+                    Some(Value::Bool(b)) => *b,
+                    Some(v) => {
+                        e(errors, k("vectors"), format!("{v} is not a boolean"));
+                        false
+                    }
+                };
+                if vectors && !velocity {
+                    e(errors, k("vectors"), format!("arrows {no_velocity}"));
+                }
+                if !o.contains_key("axis") && !o.contains_key("at") && !vectors {
+                    e(
+                        errors,
+                        k("picture"),
+                        "a cut_surface panel names a cut (axis and at) or vectors: true",
+                    );
+                }
+            }
+            _ => {
+                axis_key(o.get("axis"), &k("axis"), errors);
+                if let Some(s) = o.get("seeds") {
+                    if !s.as_u64().is_some_and(|n| (1..=MAX_PICTURE_SEEDS).contains(&n)) {
+                        e(
+                            errors,
+                            k("seeds"),
+                            format!("{s} is not an integer 1 to {MAX_PICTURE_SEEDS}"),
+                        );
+                    }
+                }
+                if !velocity {
+                    e(errors, k("picture"), format!("streamlines {no_velocity}"));
+                }
+            }
+        }
+    }
+
+    /// ADR 0854 D1 and amendment 1: a `mesh_picture` panel's mesh, an entry of `list_meshes` that builds as the mesh of
+    /// the case `{mesh: {source: "file", file}}`.
+    fn mesh_picture_ref(&self, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
+        let before = errors.len();
+        self.mesh_ref(v, key, errors);
+        if errors.len() > before {
+            return;
+        }
+        let m = v.and_then(Value::as_str).unwrap_or_default().replace('\\', "/");
+        let built = Case::from_json_in(&json!({"mesh": {"source": "file", "file": m}}), self.project.root())
+            .map_err(|d| d.first().map(|d| d.message.clone()).unwrap_or_default())
+            .and_then(|case| {
+                self.build_case_mesh(&m, &case).map(|_| ()).map_err(|x| {
+                    let first = x
+                        .data
+                        .as_ref()
+                        .and_then(|d| d["diagnostics"][0]["message"].as_str().map(String::from));
+                    first.unwrap_or(x.message)
+                })
+            });
+        if let Err(x) = built {
+            e(errors, key, format!("{m}: does not read as a mesh ({x})"));
+        }
     }
 }
 
@@ -1691,6 +1973,21 @@ impl Workspace {
         let errors = self.view_errors(&view);
         if !errors.is_empty() {
             return Err(refusal(&errors));
+        }
+        // ADR 0854 D1: the kinds of F-984 are shown in the Studio only
+        let not_drawn: Vec<ViewError> = view["panels"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter(|(_, p)| p["kind"].as_str().is_some_and(|k| KINDS_F984.contains(&k)))
+            .map(|(i, _)| ViewError {
+                key: format!("panels[{i}].kind"),
+                reason: "is not a kind the exported page draws (F-984: shown in the Studio only)".into(),
+            })
+            .collect();
+        if !not_drawn.is_empty() {
+            return Err(refusal(&not_drawn));
         }
         let view = match view.get("run").and_then(Value::as_str) {
             Some(run) => {
@@ -4053,5 +4350,116 @@ store_fields = ["alpha", "ux", "uy", "p"]
         assert_eq!(seqs, journal, "U2: the journal steps in order");
         assert!(refs.is_empty(), "{refs:?}");
         assert!(quiet.is_empty(), "{quiet:?}");
+    }
+
+    /// ADR 0854: a copy of example-projects/axial-fan with `meshes/hex.msh` (a Gmsh hex mesh of rcfd-io's tests) and
+    /// `meshes/box.msh` (no cells), the test project of the registration.
+    fn f984_project() -> (PathBuf, Workspace) {
+        let dir = std::env::temp_dir().join(format!("rcfd-f984-unit-{}-{}", std::process::id(), rand_tag()));
+        copy_dir(&repo().join("example-projects/axial-fan"), &dir);
+        std::fs::copy(
+            repo().join("crates/rcfd-io/tests/data/hex_v2.2_ascii.msh"),
+            dir.join("meshes/hex.msh"),
+        )
+        .unwrap();
+        std::fs::write(dir.join("meshes/box.msh"), "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n").unwrap();
+        let ws = Workspace::open(&dir).unwrap();
+        (dir, ws)
+    }
+
+    /// ADR 0854: the picture view P of the registration.
+    fn picture_view() -> Value {
+        json!({"version": 1, "layout": {"columns": 2}, "panels": [
+            {"kind": "picture", "run": FAN, "field": "p", "picture": "iso", "level": 0},
+            {"kind": "picture", "run": FAN, "field": "p", "picture": "slice", "axis": "z", "at": 0.2},
+            {"kind": "picture", "run": FAN, "field": "p", "picture": "cut_surface", "axis": "z", "at": 0.2, "keep": "below", "vectors": true},
+            {"kind": "picture", "run": FAN, "field": "p", "picture": "streamlines", "seeds": 10},
+            {"kind": "mesh_picture", "mesh": "meshes/hex.msh"}
+        ]})
+    }
+
+    /// ADR 0854 V9: P, and P's panels with F-976's kinds, are accepted.
+    #[test]
+    fn v9_f984_the_picture_kinds_are_valid() {
+        let (dir, ws) = f984_project();
+        let p = ws.view_errors(&picture_view());
+        let mut mixed = picture_view();
+        let panels = mixed["panels"].as_array_mut().unwrap();
+        panels.push(json!({"kind": "field", "run": FAN, "field": "p"}));
+        panels.push(json!({"kind": "plot", "run": FAN}));
+        panels.push(json!({"kind": "case", "case": "cases/fan01-passage-upwind.toml"}));
+        let m = ws.view_errors(&mixed);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(p, vec![], "P is refused");
+        assert_eq!(m, vec![], "P with F-976's kinds is refused");
+    }
+
+    /// The middle of the finite range of `field` in the last snapshot of `run`'s store (a level inside the range).
+    fn mid_level(ws: &Workspace, run: &str, field: &str) -> f64 {
+        let mut r = rcfd_tsstore::Reader::open(&ws.project.root().join(format!("runs/{run}/fields"))).unwrap();
+        let i = r.snapshots().len() - 1;
+        let v = r.read_field(i, field).unwrap();
+        let (lo, hi) = v
+            .iter()
+            .filter(|x| x.is_finite())
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+        0.5 * (lo + hi)
+    }
+
+    /// ADR 0854 V10: the 18 invalid views, each one panel, each refused with one error at its key.
+    #[test]
+    fn v10_f984_invalid_picture_panels_are_refused_at_their_key() {
+        let (dir, ws) = f984_project();
+        let (qdir, qs) = quick_start();
+        let q_level = mid_level(&qs, RUN, "p");
+        let pic = |extra: Value| {
+            let mut p = json!({"kind": "picture", "run": FAN, "field": "p"});
+            for (k, v) in extra.as_object().unwrap() {
+                p[k] = v.clone();
+            }
+            p
+        };
+        let two_d = |extra: Value| {
+            let mut p = json!({"kind": "picture", "run": RUN, "field": "p"});
+            for (k, v) in extra.as_object().unwrap() {
+                p[k] = v.clone();
+            }
+            p
+        };
+        // (panel, on the 2D quick-start, the registered key, a word of the reason)
+        let cases: Vec<(Value, bool, &str, &str)> = vec![
+            (pic(json!({})), false, "picture", "required"),
+            (pic(json!({"picture": "volume"})), false, "picture", "not a picture"),
+            (pic(json!({"picture": "iso"})), false, "level", "required"),
+            (pic(json!({"picture": "iso", "level": 500})), false, "level", "range"),
+            (pic(json!({"picture": "iso", "level": 0, "field": "nope"})), false, "field", "not stored"),
+            (two_d(json!({"picture": "iso", "level": q_level})), true, "picture", "2D"),
+            (pic(json!({"picture": "slice", "at": 0.2})), false, "axis", "required"),
+            (pic(json!({"picture": "slice", "axis": "w", "at": 0.2})), false, "axis", "not an axis"),
+            (pic(json!({"picture": "slice", "axis": "z", "at": 0.4})), false, "at", "not inside"),
+            (pic(json!({"picture": "cut_surface", "axis": "z"})), false, "at", "together"),
+            (pic(json!({"picture": "cut_surface"})), false, "picture", "names a cut"),
+            (pic(json!({"picture": "cut_surface", "axis": "z", "at": 0.2, "keep": "left"})), false, "keep", "not a side"),
+            (two_d(json!({"picture": "cut_surface", "axis": "z", "at": 0.01})), true, "axis", "2D"),
+            (pic(json!({"picture": "streamlines", "seeds": 0})), false, "seeds", "not an integer"),
+            (pic(json!({"picture": "iso", "level": 0, "axis": "z"})), false, "axis", "not a key"),
+            (pic(json!({"picture": "iso", "level": 0, "snapshot": 99})), false, "snapshot", "not a snapshot"),
+            (json!({"kind": "mesh_picture", "mesh": "meshes/box.msh"}), false, "mesh", "does not read as a mesh"),
+            (json!({"kind": "mesh_picture", "mesh": "meshes/none.msh"}), false, "mesh", "not a mesh of meshes/"),
+        ];
+        let mut failed = Vec::new();
+        for (n, (panel, q, key, word)) in cases.iter().enumerate() {
+            let w = if *q { &qs } else { &ws };
+            let errors = w.view_errors(&json!({"version": 1, "panels": [panel]}));
+            let want = format!("panels[0].{key}");
+            let ok = errors.len() == 1 && errors[0].key == want && errors[0].reason.contains(word);
+            if !ok {
+                failed.push(format!("row {}: {panel}: {errors:?}", n + 1));
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&qdir);
+        assert_eq!(cases.len(), 18);
+        assert!(failed.is_empty(), "{} of 18 not refused as registered:\n{}", failed.len(), failed.join("\n"));
     }
 }
