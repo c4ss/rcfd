@@ -348,3 +348,21 @@ makes the item partial by the rule.
 > Note: ADR 0871, 2026-11-29, partial: a trace without ADR 0851's frame loop caught KK3's failure in 2 of 4 whole npm test runs, both with the Escape handled while the provenance dialog had lost the focus to no element and before the first late key's request; RX'' closes the open popover on such an Escape, and KK3 then passed 10 of 10 alone and 5 of 5 in whole runs, with KK8 and its control (10 of 10 failing with the remedy removed); two registered rows missed on the way and were corrected by amendments.
 
 > Gap: The cause of KK3's whole-run failure is shown and remedied (RX'', ADR 0871), with KK3 10 of 10 alone and 5 of 5 in whole npm test runs on RX'. Missing: a clean pass by the registered rule: R7 (KK5d against the first RX) and R11' (MD1's patch against RX') missed and were corrected by amendments, and RX'' itself has had no whole npm test runs.
+
+## Amendment 3 (2026-11-29): five whole npm test runs on RX'', after the lead's answers
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after the lead's message of 2026-11-29 (question 1 of addendum 1, option
+(b); question 2, option (a), a follow-up the lead enters), taken on the maintainer's standing instruction of 2026-11-26.
+Registered before any run below; the head is 6a30786c (RX'' at 22c40f54, MX1'' at 725d9f9a), and `git merge-tree` shows
+no conflict with main at 3f58046b, so main is not merged.
+
+**R8''**: whole `npm test` in the worktree's `apps/studio-web` on 6a30786c, 5 runs, one after another, each once, no
+added load, CPU at start and end, under amendment 1's set-up with one change: `RCFD_BIN`, `RCFD_MCP_BIN` and
+`RCFD_RUNNER_BIN` are left unset. `CARGO_TARGET_DIR` stays on this work's scratch target folder, which holds the engine
+built from this tree, so `npm run package:dir` packages that engine, the tests find `rcfd` and `rcfd-mcp` through
+`checkoutRelease` (`$CARGO_TARGET_DIR/release`), and the packaged Studio uses the engine it ships with, as in the lead's
+push. `RCFD_F447_BENCH` stays on this work's `f447_bench`. Limit: **KK3 passed in each of 5** (F-1004's acceptance).
+**R9''**: the provenance specs as R9, 0 failed in each of 5 (the brief). **R10''**: exit status and each other failure by
+name, recorded; `packaged-solid-run-f1003.spec.ts`, `a11y.spec.ts:427`, `commands.spec.ts:156` and `run-control.spec.ts:268`
+are outside this work and decide nothing here. The decision rule is unchanged; its verdict is stated again after these
+runs.
