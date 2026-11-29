@@ -316,3 +316,89 @@ this one, whose key is written into `[random_vibration]` after its `excitation` 
 `random_vibration.spectrum`, the line of that key, `unknown setting`. It runs once, after this amendment is committed; it
 is also the active test the mutations of this registration run against (MU4 and MU6 need R3 and R4 in an active test).
 By the decision rule, a check met only after an amendment made after its run makes F-435 **partial**.
+
+## Addendum 1: results (2026-11-29)
+
+The registered run at fc71f9c6 (`cargo test -p rcfd-api --release --test solid_case_part2_f435 --test
+solid_case_part2_default_bits_f435 -- --nocapture --test-threads=1`, log `run1.log` in the scratch folder): 6 of 7 tests
+passed. R1 had one defective row, corrected by amendment 2 (69b191db). Its test ran once after that commit (`run2.log`):
+every row was met. Model: Claude Opus 5.5.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| BV | 1e-12, identical | 2424 values of `u`, 19392 state values: 0, bits identical | met |
+| V1 | <= 1e-10 | 4.654e-16 | met |
+| BC | 1e-12, identical | 19584 and 96390 values: 0, bits identical | met |
+| C1 | <= 5e-3 | 9.603e-4 | met |
+| BF | 1e-12, identical | 4309 values: 0, bits identical | met |
+| F1 | `x = 0`, `z = h` | node 915 at [0, 0.0125, 0.05] | met |
+| F2 | in [0.767541, 1.308433] | 0.952655 | met |
+| F3 | each <= 0.02 | 3.66e-3 (amplitude), 3.55e-3 (mean) | met |
+| BG | 1e-12, identical | 1029 values: 0, bits identical; the CSV text equal | met |
+| P3 | <= 1e-3 | 2.7456e-12 | met |
+| BR | 1e-12, identical | force: 16 moments and the frequency; base likewise: 0, bits identical | met |
+| M1 | <= 1e-5 (set-up <= 1e-10) | 1.1447e-7 (set-up 8.5e-15; f_1 = 1261.967247 Hz) | met |
+| S1 | <= 5e-3 | 8.7056e-6 | met |
+| M2 | <= 1e-5 | 1.1499e-7 | met |
+| R1 | as stated | registered run: 5 of 6 rows met, `random_vibration.spectrum` **missed** (set-up defect, amendment 2); after amendment 2: 6 of 6 met (diagnostic at `random_vibration.spectrum`, line 38) | met after an amendment made after its run |
+| R2 | as stated | 3 of 3 | met |
+| R3 | as stated | 3 of 3 | met |
+| R4 | as stated | 1 of 1 | met |
+| R5 | as stated | 3 of 3 | met |
+| R6 | as stated | 16 of 16 | met |
+| D1 | equal | `solid_case_advanced_default_bits_f435` passed (25 files); 2 of 2 files equal to amendment 1's digests | met |
+| D2 | all pass | 22 `rcfd-api` test files: 92 passed, 0 failed, 12 ignored records; `cli` 8, `tool_list_f275` 8, `r1_f990` 1 passed | met |
+| D3 | `schema()` equal; additive only | S0 `[0xa82e677d48228c0a, 0xa2522fa6b9efe42a]`: the first equal, the second changed; JSON diff of dc2d87bd and the branch: 0 removed, 0 changed; `properties` gains `creep_materials`, `fatigue`, `random_vibration`, `time_stepping` and `viscoelastic_materials`; `rotating` gains `coriolis`; the two `required` lists gain those names (the builder lists every field with a default, as `orthotropic_materials` already is) | met (additive) |
+| D4 | owned files only | `git diff dc2d87bd --stat`: `solid_case.rs`, `docs/solid-case-file.md`, the two tests, the patch, the five case files, this ADR and the proposal file | met |
+| A1 | each caught | ADR 0869's MU5: `R2 shear_moduli missing`; MU6: `R4 radiated_sound.set`; both in `r1_r2_r4_r5_refusals_after_amendment_3` | met |
+
+Negative controls: N1 0.586 (> 0.1), N2 3.36 (> 1e-2), N3 0.1256 (outside the window), N4 1.00 (> 0.1), each as expected.
+
+Mutations were run once each on a `git archive` copy of 69b191db against `solid_case_part2_f435`. Each one failed
+exactly the test named below:
+
+| Id | Caught by |
+| --- | --- |
+| MU1 | `bv_v1_n1_relaxation`: BV, V1 (and N1) |
+| MU2 | `bc_c1_rotating_creeping_bar`: BC, C1 |
+| MU3 | `bf_f1_f2_f3_n3_cantilever_life`: BF, F1, F2, F3 (and N3) |
+| MU4 | `r1_to_r6_refusals_after_amendment_2`: R3 `fatigue without mean_loads`; committed as `solid_case_part2_f435.mutation.patch` |
+| MU5 | `bg_p3_n2_plane_oscillator_split`: BG (P3 printed errors of 1.1e-1 to 3.4e0; the test failed at BG) |
+| MU6 | `r1_to_r6_refusals_after_amendment_2`: R4 |
+| MU7 | `br_m1_s1_m2_n4_single_mode_mean_square`: BR, M1, S1, M2 (and N4) |
+
+All 91 committed `*.mutation.patch` files under `crates/*/tests` apply (`git apply --check`).
+
+Further checks: `cargo test -p rcfd-api --release --lib` 160 passed, 4 ignored. `docs_site` 2 passed. Clippy
+(`-p rcfd-api --all-targets -D warnings`) was clean. `cargo fmt -p rcfd-api --check` stops with os error 206, so
+`rustfmt --check` was run on the three changed Rust files instead: clean. `baseline_hashes` passed (in D2).
+`solid_case_nonlinear_default_bits_f973`: `b0` 30 of 30, `s0_schemas_unchanged` fails, as expected (D3).
+
+Deviations:
+
+1. R1, as above.
+2. The first D2 run was not a valid run, and its logs are kept under `contaminated/` in the scratch folder. Cargo hashes
+   the scratch copies' packages like the worktree's, so that run used the last mutant's binary (ADR 0869's MU6) and
+   missed its R4 row. The binaries were cleaned, the worktree's own binary passed that test, and D2 was run once more on
+   the worktree. The base schema dump then got a target folder of its own.
+3. After amendment 1, rustfmt re-wrapped `solid_case_part2_default_bits_f435.rs`. Its constants are unchanged.
+
+Actual size: partial; 1; 0; 2; about 300000.
+
+**Decision: partial for F-435.** Every check was met, but R1's last row was met only after amendment 2, which was made
+after the run. By the registered rule that makes this partial.
+
+## Open questions for the maintainer (after the run)
+
+1. The S0 digest of F-973 (question 1 above). The new constant is `[0xa82e677d48228c0a, 0xa2522fa6b9efe42a]`.
+   Recommendation: (a), the lead re-records it as an additive schema edit.
+2. How F-435 reaches done. Options: (a) a further registration that runs ADR 0869's R5 and this ADR's R1 once each,
+   unamended; (b) the maintainer accepts the two set-up corrections as they stand. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0872, 2026-11-29, partial: part 2 of the solid case file's advanced tier: viscoelastic and creep materials on [time_stepping], [fatigue] with mean and alternating cases, rotating.coriolis and [random_vibration], in intermediate_schema(); each bit-identical to the library run; the relaxation curve within 4.7e-16 (1e-10), the creeping bar within 9.6e-4 (5e-3), the cantilever life ratio 0.952655, the oscillator split within 2.7e-12 (1e-3), the single-mode mean square within 1.1e-7 (1e-5); one refusal set-up corrected after the run; all 7 mutations and ADR 0869's MU5 and MU6 caught.
+
+> Gap: Every analysis and refusal of the acceptance reads and runs from files (ADR 0869, ADR 0872), each bit test and closed-form check met; one refusal row of each part was met only after an amendment made after its run (ADR 0869 R5, ADR 0872 R1). Not in the file: temperatures and load histories in time, the Prony shift, cylindrical axes, counted and spectral fatigue, cyclic split modes, cross-spectra.

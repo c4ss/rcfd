@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0872",
+  "item": "F-435",
+  "base": "dc2d87bd7f45a8092dfd847a94377b8765c2ce4d",
+  "status": "partial",
+  "note": "ADR 0872, 2026-11-29, partial: part 2 of the solid case file's advanced tier: viscoelastic and creep materials on [time_stepping], [fatigue] with mean and alternating cases, rotating.coriolis and [random_vibration], in intermediate_schema(); each bit-identical to the library run; the relaxation curve within 4.7e-16 (1e-10), the creeping bar within 9.6e-4 (5e-3), the cantilever life ratio 0.952655, the oscillator split within 2.7e-12 (1e-3), the single-mode mean square within 1.1e-7 (1e-5); one refusal set-up corrected after the run; all 7 mutations and ADR 0869's MU5 and MU6 caught.",
+  "gap": "Every analysis and refusal of the acceptance reads and runs from files (ADR 0869, ADR 0872), each bit test and closed-form check met; one refusal row of each part was met only after an amendment made after its run (ADR 0869 R5, ADR 0872 R1). Not in the file: temperatures and load histories in time, the Prony shift, cylindrical axes, counted and spectral fatigue, cyclic split modes, cross-spectra.",
+  "follow_ups": []
+}
