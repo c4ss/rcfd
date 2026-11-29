@@ -14,6 +14,9 @@
 //! F-977 (ADR 0817 D1 to D3) adds, by addition, the view of a run: `{version: 1, run}` with no `panels`, which
 //! `show_view` shows as the layout of the category of the run's case ([`flow_category`], [`category_of_text`],
 //! [`Workspace::layout_of_run`]), recording the choice as `chosen` in the shown file.
+//!
+//! F-986 (ADR 0859 D1) adds two forms, by addition: a `plot` panel with `case` and a `field` panel with `case` (and
+//! `field`), which the Studio draws for the newest run of the case, the field at that run's latest snapshot.
 
 use crate::{err, journal, project_error, RpcError, Workspace, BAD_STATE, INTERNAL, VALIDATION};
 use rcfd_api::case::Case;
@@ -228,8 +231,10 @@ impl Workspace {
             "case" => &["kind", "title", "case"],
             // ADR 0807 D1: a mesh panel names a mesh of meshes/ or a case whose mesh is drawn
             "mesh" => &["kind", "title", "mesh", "case"],
-            "run" | "plot" => &["kind", "title", "run"],
-            "field" => &["kind", "title", "run", "field", "snapshot"],
+            "run" => &["kind", "title", "run"],
+            // ADR 0859 D1: a plot or field panel names a run, or a case whose newest run it follows
+            "plot" => &["kind", "title", "run", "case"],
+            "field" => &["kind", "title", "run", "field", "snapshot", "case"],
             // ADR 0807 D1: a monitor panel names a run, or a case whose newest run it follows
             "monitor" => &["kind", "title", "run", "monitor", "case"],
             "setting" => &["kind", "title", "case", "setting"],
@@ -272,6 +277,34 @@ impl Workspace {
                     );
                 } else if let Some(case) = self.case_read(o.get("case"), &format!("{at}.case"), errors) {
                     report_ref(&case, o.get("monitor"), &format!("{at}.monitor"), errors);
+                }
+            }
+            "plot" if o.contains_key("case") => {
+                if o.contains_key("run") {
+                    e(
+                        errors,
+                        format!("{at}.case"),
+                        "a plot panel names its run or its case, not both",
+                    );
+                } else {
+                    self.case_read(o.get("case"), &format!("{at}.case"), errors);
+                }
+            }
+            "field" if o.contains_key("case") => {
+                if o.contains_key("run") {
+                    e(
+                        errors,
+                        format!("{at}.case"),
+                        "a field panel names its run or its case, not both",
+                    );
+                } else if o.contains_key("snapshot") {
+                    e(
+                        errors,
+                        format!("{at}.snapshot"),
+                        "a field panel of a case shows the latest snapshot of the case's newest run; name a run to show a chosen snapshot",
+                    );
+                } else if let Some(case) = self.case_read(o.get("case"), &format!("{at}.case"), errors) {
+                    store_field_ref(&case, o.get("field"), &format!("{at}.field"), errors);
                 }
             }
             "table" => {
@@ -938,6 +971,32 @@ fn setting_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<ViewE
 }
 
 /// ADR 0807 D1: `monitor` of a `monitor` panel with `case`, a report of the case (`reports.<monitor>`).
+/// ADR 0859 D1: the field of a field panel of a case: a non-empty name, one of the case's `output.store_fields` where
+/// the case gives a list of names.
+fn store_field_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
+    let Some(f) = v.and_then(Value::as_str).filter(|f| !f.is_empty()) else {
+        e(
+            errors,
+            key,
+            "is required: a field the case stores (output.store_fields)",
+        );
+        return;
+    };
+    if let Ok(Value::Array(a)) = case.get("output.store_fields") {
+        let names: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
+        if !names.is_empty() && !names.contains(&f) {
+            e(
+                errors,
+                key,
+                format!(
+                    "'{f}' is not a field the case stores (output.store_fields: {})",
+                    names.join(", ")
+                ),
+            );
+        }
+    }
+}
+
 fn report_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
     let Some(name) = v.and_then(Value::as_str) else {
         e(errors, key, "is required: a report of the case (reports.<name>)");
@@ -1994,6 +2053,21 @@ impl Workspace {
             .collect();
         if !not_drawn.is_empty() {
             return Err(refusal(&not_drawn));
+        }
+        // ADR 0859 D1: a field panel of a case is shown in the Studio only
+        let follows: Vec<ViewError> = view["panels"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter(|(_, p)| p["kind"] == "field" && p.get("case").is_some())
+            .map(|(i, _)| ViewError {
+                key: format!("panels[{i}].case"),
+                reason: "is not a form the exported page draws (F-986: shown in the Studio only)".into(),
+            })
+            .collect();
+        if !follows.is_empty() {
+            return Err(refusal(&follows));
         }
         let view = match view.get("run").and_then(Value::as_str) {
             Some(run) => {
@@ -4529,6 +4603,106 @@ store_fields = ["alpha", "ux", "uy", "p"]
         assert!(
             failed.is_empty(),
             "{} of 18 not refused as registered:\n{}",
+            failed.len(),
+            failed.join("\n")
+        );
+    }
+
+    /// ADR 0859: the follow view F of the registration (two panels of RE100, two of the fixed run).
+    fn follow() -> Value {
+        json!({"version": 1, "layout": {"columns": 2}, "panels": [
+            {"kind": "field", "case": RE100, "field": "p"},
+            {"kind": "plot", "case": RE100},
+            {"kind": "field", "run": "r-20261028T152641-f8c2", "field": "p"},
+            {"kind": "plot", "run": "r-20261028T152641-f8c2"}
+        ]})
+    }
+
+    /// ADR 0859 V11: F, and F's two forms with F-976's seven kinds in one view of 8 panels or fewer, are accepted.
+    #[test]
+    fn v11_f986_the_follow_forms_are_valid() {
+        let (dir, ws) = quick_start();
+        let f = follow();
+        let mut with_kinds = valid();
+        with_kinds["panels"]
+            .as_array_mut()
+            .unwrap()
+            .push(f["panels"][0].clone());
+        let mut with_both = valid();
+        with_both["panels"].as_array_mut().unwrap().truncate(6);
+        with_both["panels"].as_array_mut().unwrap().push(f["panels"][0].clone());
+        with_both["panels"].as_array_mut().unwrap().push(f["panels"][1].clone());
+        let errors_f = ws.view_errors(&f);
+        let errors_kinds = ws.view_errors(&with_kinds);
+        let errors_both = ws.view_errors(&with_both);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(errors_f, vec![], "F is refused");
+        assert_eq!(
+            errors_kinds,
+            vec![],
+            "the field of a case with the seven kinds is refused"
+        );
+        assert_eq!(errors_both, vec![], "the two forms with six kinds are refused");
+    }
+
+    /// ADR 0859 V12: 9 invalid views of one panel, each refused at its key.
+    #[test]
+    fn v12_f986_invalid_follow_forms_are_refused_at_their_key() {
+        let (dir, ws) = quick_start();
+        let cases: Vec<(Value, &str, &str)> = vec![
+            (
+                json!({"kind": "field", "case": RE100, "run": RUN, "field": "p"}),
+                "case",
+                "not both",
+            ),
+            (
+                json!({"kind": "field", "case": RE100, "field": "p", "snapshot": 0}),
+                "snapshot",
+                "latest snapshot",
+            ),
+            (json!({"kind": "field", "case": RE100}), "field", "required"),
+            (
+                json!({"kind": "field", "case": RE100, "field": "vorticity"}),
+                "field",
+                "not a field the case stores",
+            ),
+            (json!({"kind": "field", "case": RE100, "field": 7}), "field", "required"),
+            (
+                json!({"kind": "field", "case": "notes/README.md", "field": "p"}),
+                "case",
+                "under cases/",
+            ),
+            (json!({"kind": "plot", "case": RE100, "run": RUN}), "case", "not both"),
+            (
+                json!({"kind": "plot", "case": "cases/nope.toml"}),
+                "case",
+                "no such case",
+            ),
+            (
+                json!({"kind": "plot", "case": RE100, "field": "p"}),
+                "field",
+                "not a key",
+            ),
+        ];
+        let mut failed = Vec::new();
+        for (n, (panel, key, word)) in cases.iter().enumerate() {
+            let errors = ws.view_errors(&json!({"version": 1, "panels": [panel]}));
+            let want = format!("panels[0].{key}");
+            let ok = errors.len() == 1 && errors[0].key == want && errors[0].reason.contains(word);
+            eprintln!(
+                "V12 row {}: {panel}: {errors:?} -> {}",
+                n + 1,
+                if ok { "refused at its key" } else { "WRONG" }
+            );
+            if !ok {
+                failed.push(format!("row {}: {panel}: {errors:?}", n + 1));
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(cases.len(), 9);
+        assert!(
+            failed.is_empty(),
+            "{} of 9 not refused as registered:\n{}",
             failed.len(),
             failed.join("\n")
         );
