@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (282)
+## Structural solver (283)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -451,6 +451,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0857](0857-f647-registration-adr-0561-checks-run-unamended.md) | F-647 registration: ADR 0561's checks of shells on the rotating cyclic paths and the full rotor, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-647 | done |
 | [0858](0858-f675-registration-adr-0598-checks-run-unamended.md) | F-675 registration: ADR 0598's checks of the rotating paths on a cyclic sector of beams, run as registered with no amendment | REGISTERED | 2026-11-29 | 2 | F-675 | done |
 | [0863](0863-f403-registration-solid-case-buckling-prestress-rotating.md) | F-403 registration: buckling, pre-stressed modes and rotating modes with a Campbell table in the solid case file | REGISTERED | 2026-11-29 | 1 | F-403 | todo |
+| [0864](0864-f621-registration-case-file-key-for-hyperelastic-materials.md) | F-621 registration: the case-file key for hyperelastic materials and the block formulation | REGISTERED | 2026-11-29 | 1 | F-621 | todo |
 
 ## Meshing and mesh formats (9)
 
@@ -516,7 +517,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 
-## Claude and the MCP server (19)
+## Claude and the MCP server (20)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -539,6 +540,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0839](0839-f999-registration-canvas-tools-in-the-project-golden.md) | F-999 registration: the project tool-list golden holds show_view, read_view and export_view | REGISTERED | 2026-11-27 | 2 | F-999 | done |
 | [0841](0841-f1001-registration-every-added-tool-in-the-project-golden.md) | F-1001 registration: the project tool-list golden holds every tool added since 7c960bb | REGISTERED | 2026-11-27 | 2 | F-1001 | done |
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
+| [0865](0865-f997-registration-windows-start-with-a-handle-list.md) | F-997 registration: the Windows start of a runner with a handle list, in one reviewed unsafe module | REGISTERED | 2026-11-29 | 1 | F-997 | partial |
 
 ## Studio desktop app (51)
 

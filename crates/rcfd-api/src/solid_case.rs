@@ -27,6 +27,10 @@
 //! ([`intermediate_schema`]; [`schema`] is unchanged) and run by [`run_solid_case_any`]: `[buckling]` (linear buckling of
 //! the case's static load, ADR 0390), `[prestressed_modal]` (the modes about that load's pre-stress, ADR 0390) and
 //! `[rotating]` (the modes of the part spinning at each speed of a list and its Campbell table, ADR 0403).
+//!
+//! F-621 (ADR 0864): the material `kind = "hyperelastic"` (`energy` neo_hookean or mooney_rivlin, `mu`, `kappa`, `c10`,
+//! `c01`) and its block formulation `formulation = "bbar"`. Every analysis of the file takes it as its small-strain tangent
+//! (the linearised material of ADR 0555 D1).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -38,13 +42,14 @@ use rcfd_fem::cms::superelement::{SuperModes, SuperStatic, SuperelementModel};
 use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::loads::nodal_load_vector;
+use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::recover::von_mises;
 use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart};
 use rcfd_fem::solve::{
     solve_static, solve_static_report, CgPreconditioner, IcOrdering, SolveReport, StaticOptions, StaticSolver,
 };
-use rcfd_fem::{Constraint, FemError, Load, Material, SolidMesh, SolidModel, SolidResult};
+use rcfd_fem::{Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel, SolidResult};
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::precond::IcOptions;
@@ -214,6 +219,47 @@ pub fn schema() -> Schema {
             Schema::float(0.0)
                 .unit("1/K")
                 .doc("Thermal expansion coefficient (a plain number per kelvin)"),
+        )
+        // ADR 0864 D1: the hyperelastic material and the block formulation.
+        .field(
+            "kind",
+            Schema::enumeration("elastic", &["elastic", "hyperelastic"])
+                .doc("The material: elastic (isotropic linear elastic) or hyperelastic (ADR 0864)"),
+        )
+        .field(
+            "energy",
+            Schema::enumeration("neo_hookean", &["neo_hookean", "mooney_rivlin"])
+                .doc("kind = hyperelastic: the strain energy"),
+        )
+        .field(
+            "mu",
+            Schema::float(0.0)
+                .dim(Dimension::PRESSURE)
+                .doc("energy = neo_hookean: the shear modulus (required)"),
+        )
+        .field(
+            "kappa",
+            Schema::float(0.0)
+                .dim(Dimension::PRESSURE)
+                .doc("kind = hyperelastic: the bulk modulus (required)"),
+        )
+        .field(
+            "c10",
+            Schema::float(0.0)
+                .dim(Dimension::PRESSURE)
+                .doc("energy = mooney_rivlin: the constant c10 (required)"),
+        )
+        .field(
+            "c01",
+            Schema::float(0.0)
+                .dim(Dimension::PRESSURE)
+                .doc("energy = mooney_rivlin: the constant c01 (required)"),
+        )
+        .field(
+            "formulation",
+            Schema::enumeration("full", &["full", "bbar"]).doc(
+                "kind = hyperelastic: the formulation of the Hex8 blocks of the element set (bbar: mean dilatation)",
+            ),
         );
     let constraint = Schema::object()
         .doc("A prescribed displacement of the components of a node set")
@@ -786,12 +832,45 @@ impl SolidCase {
             out.push(diag(t, "materials", "required: at least one [materials.<name>] table"));
         }
         for name in sorted_names(&d["materials"]) {
+            let v = &d["materials"][&name];
+            if str_at(v, "kind") == "hyperelastic" {
+                // ADR 0864 D1: the keys of the hyperelastic material.
+                let p = |k: &str| format!("materials.{name}.{k}");
+                for k in ["youngs_modulus", "poisson_ratio", "expansion"] {
+                    if self.given(&p(k)) {
+                        out.push(diag(t, &p(k), "applies to kind = elastic"));
+                    }
+                }
+                need(&mut out, &p("kappa"), "the bulk modulus of a hyperelastic material");
+                let energy = str_at(v, "energy");
+                let (own, other, theirs): (&[&str], &[&str], &str) = if energy == "mooney_rivlin" {
+                    (&["c10", "c01"], &["mu"], "neo_hookean")
+                } else {
+                    (&["mu"], &["c10", "c01"], "mooney_rivlin")
+                };
+                for k in own {
+                    need(&mut out, &p(k), &format!("{k} of the energy {energy}"));
+                }
+                for k in other {
+                    if self.given(&p(k)) {
+                        out.push(diag(t, &p(k), format!("applies to energy = {theirs}")));
+                    }
+                }
+                continue;
+            }
             need(&mut out, &format!("materials.{name}.youngs_modulus"), "Young's modulus");
             need(
                 &mut out,
                 &format!("materials.{name}.poisson_ratio"),
                 "the Poisson ratio",
             );
+            // ADR 0864 D1: the keys of the hyperelastic material with the elastic kind.
+            for k in ["energy", "mu", "kappa", "c10", "c01", "formulation"] {
+                let p = format!("materials.{name}.{k}");
+                if self.given(&p) {
+                    out.push(diag(t, &p, "applies to kind = hyperelastic"));
+                }
+            }
         }
         for name in sorted_names(&d["constraints"]) {
             need(&mut out, &format!("constraints.{name}.set"), "the node set");
@@ -936,6 +1015,58 @@ impl SolidCase {
         out
     }
 
+    /// ADR 0864 D1: `formulation = "bbar"` of a hyperelastic material sets the mean-dilatation property
+    /// (`rcfd_fem::nonlinear_md::block_property`) on every block that holds an element of its element set. Each such block
+    /// must be a Hex8 block held whole by the set. An element set that does not exist is left to the material loop of
+    /// [`SolidCase::build`].
+    fn formulations(&self, d: &Value, mesh: &mut SolidMesh) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let mut out = Vec::new();
+        for name in sorted_names(&d["materials"]) {
+            let v = &d["materials"][&name];
+            if str_at(v, "kind") != "hyperelastic" || str_at(v, "formulation") != "bbar" {
+                continue;
+            }
+            let path = format!("materials.{name}.formulation");
+            let set_name = str_at(v, "element_set");
+            let Some(set) = mesh.element_set(set_name) else {
+                continue;
+            };
+            let mut held = vec![0usize; mesh.blocks().len()];
+            for &e in set {
+                held[mesh.block_of(e)] += 1;
+            }
+            let mut blocks = Vec::new();
+            let mut problem = None;
+            for (b, &n) in held.iter().enumerate().filter(|(_, &n)| n > 0) {
+                let block = &mesh.blocks()[b];
+                if block.kind() != ElementKind::Hex8 {
+                    problem.get_or_insert(format!(
+                        "bbar is a Hex8 formulation: element set '{set_name}' holds {} elements (block {b})",
+                        block.kind().name()
+                    ));
+                } else if n != block.len() {
+                    problem.get_or_insert(format!(
+                        "a formulation is a property of a whole block: element set '{set_name}' holds {n} of the {} \
+                         elements of block {b}",
+                        block.len()
+                    ));
+                }
+                blocks.push(b);
+            }
+            if let Some(m) = problem {
+                out.push(diag(t, &path, m));
+                continue;
+            }
+            for b in blocks {
+                if let Err(e) = mesh.set_block_property(b, rcfd_fem::nonlinear_md::block_property()) {
+                    out.push(diag(t, &path, e.to_string()));
+                }
+            }
+        }
+        out
+    }
+
     /// The analysis and its options (ADR 0438 D5).
     pub fn analysis(&self) -> SolidAnalysis {
         let d = self.data();
@@ -1073,6 +1204,7 @@ impl SolidCase {
         if !errs.is_empty() {
             return Err(errs);
         }
+        errs.extend(self.formulations(&d, &mut mesh));
         let list = |names: Vec<&str>| names.join(", ");
         let mut model = SolidModel::new(mesh);
         for name in sorted_names(&d["materials"]) {
@@ -1088,14 +1220,32 @@ impl SolidCase {
                 ));
                 continue;
             }
-            let mat = Material::isotropic_elastic(
-                f64_at(v, "youngs_modulus"),
-                f64_at(v, "poisson_ratio"),
-                f64_at(v, "density"),
-                f64_at(v, "expansion"),
-            );
+            let hyper = str_at(v, "kind") == "hyperelastic";
+            let mat = if hyper {
+                // ADR 0864 D1: the energy of the hyperelastic material.
+                let kappa = f64_at(v, "kappa");
+                let energy = if str_at(v, "energy") == "mooney_rivlin" {
+                    HyperelasticEnergy::mooney_rivlin(f64_at(v, "c10"), f64_at(v, "c01"), kappa)
+                } else {
+                    HyperelasticEnergy::neo_hookean(f64_at(v, "mu"), kappa)
+                };
+                energy.and_then(|e| Material::hyperelastic(e, f64_at(v, "density")))
+            } else {
+                Material::isotropic_elastic(
+                    f64_at(v, "youngs_modulus"),
+                    f64_at(v, "poisson_ratio"),
+                    f64_at(v, "density"),
+                    f64_at(v, "expansion"),
+                )
+            };
             match mat.and_then(|m| model.add_material(set, m)) {
                 Ok(()) => {}
+                // ADR 0864 D1: a refusal of the energy at the key the library names.
+                Err(e @ FemError::InvalidMaterial { key, .. })
+                    if hyper && ["mu", "kappa", "c10", "c01"].contains(&key) =>
+                {
+                    errs.push(diag(t, &format!("{path}.{key}"), e.to_string()))
+                }
                 Err(e) => errs.push(diag(t, &path, e.to_string())),
             }
         }

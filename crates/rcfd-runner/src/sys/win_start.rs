@@ -27,7 +27,7 @@ type Bool = i32;
 // std `windows_sys.rs` lines 470, 1603, 2391, 2771, 3266, 3419-3420; windows-sys 0.61.2
 // `Win32/System/Threading/mod.rs` line 808 (ADR 0865, "What was read").
 const CREATE_UNICODE_ENVIRONMENT: u32 = 1024;
-const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
+const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 const EXTENDED_STARTUPINFO_PRESENT: u32 = 524_288;
 const HANDLE_FLAG_INHERIT: u32 = 1;
 const STARTF_USESTDHANDLES: u32 = 256;
@@ -157,7 +157,7 @@ impl AttrList {
         let ok = unsafe { InitializeProcThreadAttributeList(ptr::null_mut(), 1, 0, &mut size) };
         if ok == 0 {
             let e = io::Error::last_os_error();
-            if e.raw_os_error() != Some(ERROR_INSUFFICIENT_BUFFER) {
+            if e.raw_os_error() != Some(ERROR_INSUFFICIENT_BUFFER as i32) {
                 return Err(e);
             }
         }
