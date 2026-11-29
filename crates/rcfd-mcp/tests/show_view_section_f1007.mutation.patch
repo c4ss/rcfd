@@ -1,0 +1,16 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test show_view_section_f1007
+diff --git a/docs/mcp-tools.md b/docs/mcp-tools.md
+index e958bc2e..bf9577ca 100644
+--- a/docs/mcp-tools.md
++++ b/docs/mcp-tools.md
+@@ -269,9 +269,7 @@ together), `keep`? (`below` or `above`), `vectors`? (a boolean, arrows); a cut o
+ `panels[i].kind`).
+ [ADR 0807](adr/0807-f979-registration-live-meshes-settings-and-monitors-on-the-canvas.md) (F-979) adds `mesh`
+ {`case`: a `.toml` or `.json` file under `cases/`, in place of `mesh`} (the mesh of that case), `monitor` {`case`,
+-`monitor`: a report of the case, `reports.<name>`, in place of `run`} (followed in the case's newest run) and
+-`setting` {`case`, `setting`: a dotted setting path of the case, as `edit_case` takes it, at most 200 characters}
+-(its value, which `read_view` gives under `settings`);
++`monitor`: a report of the case, `reports.<name>`, in place of `run`} (followed in the case's newest run);
+ [ADR 0826](adr/0826-f978-registration-the-process-view-of-a-case.md) (F-978) adds `process` {`case`} (the case's
+ steps from its creation to its last result, which `read_view` gives as `process`, at most 1000 steps with
+ `steps_total` counting all; each step names the view of its state).

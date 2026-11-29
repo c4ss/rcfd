@@ -539,7 +539,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0841](0841-f1001-registration-every-added-tool-in-the-project-golden.md) | F-1001 registration: the project tool-list golden holds every tool added since 7c960bb | REGISTERED | 2026-11-27 | 2 | F-1001 | done |
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
 
-## Studio desktop app (50)
+## Studio desktop app (51)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -593,6 +593,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0854](0854-f984-registration-derived-pictures-and-a-mesh-picture-as-canvas-panels.md) | F-984 registration: derived pictures and a mesh picture as panels of Claude's canvas | REGISTERED | 2026-11-29 | 2 | F-984 | done |
 | [0859](0859-f986-registration-plot-and-field-panels-that-follow-a-cases-newest-run.md) | F-986 registration: plot and field panels that follow a case's newest run and a live run's snapshot | REGISTERED | 2026-11-29 | 2 | F-986 | done |
 | [0860](0860-f1005-registration-show-view-description-names-picture-and-mesh-picture.md) | F-1005 registration: show_view's description names the picture and mesh_picture panel kinds | REGISTERED | 2026-11-29 | 2 | F-1005 | done |
+| [0862](0862-f1007-registration-show-view-section-names-every-panel-form.md) | F-1007 registration: the show_view section of docs/mcp-tools.md names every panel kind and form the description names | REGISTERED | 2026-11-29 | 2 | F-1007 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
