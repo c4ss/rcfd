@@ -184,3 +184,72 @@ P0, DX, DX' and the records MU1, MU2 do not enter the rule.
   stretch `1.5` (the discrete Full model has no stable state beyond about `1.133`); the arc-length step with a follower
   load direction (since F-572, ADR 0560, and F-649, ADR 0576, not this work's); one mesh; F-425's small-strain clause.
 - ADR 0541's ignored records in `sa_hyper.rs` are not run, as rule 2 holds them.
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration e1820dda (alone); the committed mutation MU1', ddddc00e (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at ddddc00e
+(log `f622-full-hex8-sphere-unamended-scratch/run1.log`): `sa_hyper_lock` 3 passed, 0 failed, 0 ignored, no row printed
+`MISSED`. Every number below is the one that run printed; each equals ADR 0557's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | converges; `>= 0.1` | Full to `l_a = 1.10` converged (10 steps, 4 iterations each); `p_FE / mu = 4.7701138` against `p_c = 0.2871548`: `15.61` (locking factor `16.61`) | yes |
+| A2 | `<= 1e-2` | BBar to `1.10`: `p_FE / mu = 0.2883210`: `4.061e-3` | yes |
+| A3 | `<= 5e-2` | `1.272e-4` | yes |
+| P1 | converges; `0 < e_F <= 0.1` | Full at `p_c(1.5)` converged (10 steps, 4 iterations each); `l_mean = 1.0114106`, `e_F = 2.2821e-2` | yes |
+| P2 | `<= 0.1` | `2.125e-4` | yes |
+| P3 | converges; `<= 2e-2` | BBar converged (69 increments, 5 to 6 iterations each); `l_mean = 1.4955904`: `8.819e-3` | yes |
+| F1 | finite | finite in every row | yes |
+| B1 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 | pass | `rcfd-fem --lib`: 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff 9fb2f053 --stat -- crates`: the patch file only (15 lines) | yes |
+
+Reported (no limit): P0 spread / `(l_mean - 1)` Full `2.614e-3`, BBar `3.593e-3`; cavity-volume stretch Full `1.0114119`,
+BBar `1.4956508`. DX (default eigen tolerance): `omega_1^2` at rest `8.377e3`, at `1.10` `2.171e3`, at `1.125` not measured
+(the subspace iteration stopped at the residual `3.53e-10` against `1e-10`, as in ADR 0557 run 1; the Full solve to
+`1.125` itself converged in 11 increments). DX': `8.377e3`, `2.171e3`, `5.038e2`, zero crossing `l_a = 1.13255`, within
+the expectation `[1.125, 1.20]` of ADR 0557 arithmetic 6.
+
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 94 committed `crates/*/tests/*.mutation.patch` files apply to the branch head
+(`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of ddddc00e, `mutate.py`, target `target/mutation` in the copy, one `Compiling
+rcfd-fem` per mutation in each log; `mut_*.log` in the scratch folder; each run once with `--no-fail-fast`):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`) | As registered |
+| --- | --- | --- | --- |
+| MU1' `is_fbar` false | A2, P3 | A2 (`15.61`), P3 (`0.977`); also by the committed patch's own command in the copy (exit 101, A2) | yes |
+| MU2' `is_fbar` true | A1, A3, P1, P2 | A1 (`4.06e-3`), A3 (`0.940`), P1 (`0.991`), P2 (`42.4`) | yes |
+| MU3 traction sign | P1, P2, P3 | P1 (`e_F = -2.09e-2`), P2 (`1.92`), P3 (the solve did not converge, step 8) | yes |
+| MU4 reference faces | P3 | P3 (the solve did not converge, step 10) | yes |
+| MU5 volumetric stress halved | A3 (or A1, P1 not converging) | A1, A2, A3 (the solves did not converge in step 1), P2 (`0.983`), P3 (did not converge, step 8) | yes |
+| MU1 (record, declared equivalent) | none | none: 3 passed, the numbers of run 1 | as declared |
+| MU2 (record, declared equivalent) | none | none: 3 passed, the numbers of run 1 | as declared |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: ADR 0541's ignored records in `sa_hyper.rs` (rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 95000
+
+**Decision by the registered rule: done.** A1 and every companion A2, A3, P1 to P3 and F1 hold in their single registered
+run, with no amendment of this registration; the defaults are bit-identical (B1 to B3); each of MU1', MU2', MU3, MU4 and
+MU5 is caught by a row it had to be caught by. F-622's acceptance is met: the Full Hex8 locking control of the inflated
+sphere of ADR 0541 with a converging set-up, the inner stretch `1.10` under displacement control, misses the closed form by
+`15.61` (registered limit `>= 0.1`), while the mean-dilatation Hex8 on the same set-up meets it within `4.06e-3`.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: the arc-length step with a follower load direction is F-572 and F-649 (ADRs 0560,
+0576), and F-425's small-strain clause is not this work's (ADR 0557, "Limits (not covered)").
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0877, 2026-11-29, done: ADR 0557's checks run again on main as registered, with the dispatch mutations at is_fbar (MU1', MU2') registered from the start, no amendment and no change of library or test; the Full Hex8 sphere driven to the inner stretch 1.10 converged and misses the closed form by 15.61 (limit >= 0.1; the 1D full-integration model within 1.27e-4), the mean-dilatation Hex8 within 4.06e-3 (limit 1e-2); under p_c(1.5) Full reaches e_F = 2.28e-2 (limit 0.1) and mean-dilatation 8.82e-3 (limit 2e-2); defaults bit-identical (baseline_hashes pass); five of five mutations caught (MU1' committed as a patch).
