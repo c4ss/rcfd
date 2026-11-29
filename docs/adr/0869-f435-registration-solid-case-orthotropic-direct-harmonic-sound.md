@@ -255,3 +255,13 @@ Correction, by rule 2: the test of the run is kept, unchanged in its checks, as 
 a diagnostic at `orthotropic_materials.fibre.poisson_ratios`, the line of that key, its message naming `nu_12`. It runs
 once, after this amendment is committed. By the decision rule, a check met only after an amendment made after its run
 makes part 1 **partial**.
+
+## Amendment 3 (2026-11-29): the other refusal rows as an active test
+
+Written after the mutation runs and before the run of the test it adds. Amendment 2 kept the refusal test of the
+registered run as an ignored record and made only its defective row a new test, so the rows R1, R2, R4 and the other R5
+rows, all met in the registered run, were left in an ignored test: the per-merge runs would not see them, and the
+mutation runs (which run the default tests of the file) did not. A new test `r1_r2_r4_r5_refusals_after_amendment_3`
+holds those rows unchanged, without the defective one (whose corrected form is amendment 2's test). It runs once after
+this amendment is committed; the mutations are not run again (MU5 and MU6 stay as their single runs gave them, in
+addendum 1).
