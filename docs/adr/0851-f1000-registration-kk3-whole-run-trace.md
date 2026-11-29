@@ -302,3 +302,12 @@ or checked.
 > Note: ADR 0851, 2026-11-29, partial: KK3 traced in 8 whole npm test runs without added load passed in all 8 (exit 0 in 7; one unrelated run-control failure), so the failing state was not shown; the traces show the Escape landing in ADR 0845's window W in 7 of 8, closed there by RD1's claimed token, and the provenance dialog losing the focus to no element with a popover open; no remedy was written.
 
 > Gap: KK3 fails in some whole npm test runs (the push of df7afa01 and ADR 0850's run: a stepped popover "residual of u" open and focused after Escape), but 8 traced whole runs without added load did not reproduce it (ADR 0851), so its mechanism is not shown. A traced run under load, and ADR 0851's remedy RX if that trace shows class C1, are still to be registered.
+
+## Addendum 2: amendment, row R11 is not a check (2026-11-29)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), after `python scripts/process_report.py --check` named the failure
+"r: kind '' is not one of the four, 0851-f1000-registration-kk3-whole-run-trace.md: R11". Row R11 of the registration's
+table records that rule 7's `cargo fmt`, `clippy` and `--lib` runs do not apply, since no crate is touched; it is not a
+check and has no limit, so it has no kind. The registration is not edited. For the lead: the line
+`0851-f1000-registration-kk3-whole-run-trace.md: R11` in `docs/process/exceptions/registration-kind.txt` passes it
+over, as for row R1 of ADR 0816. No result or decision changes.
