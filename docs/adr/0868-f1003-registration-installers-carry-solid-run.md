@@ -189,3 +189,63 @@ named e2e specs and the whole `npm test`, `cargo build --release --locked -p rcf
 scratch target, so `$CARGO_TARGET_DIR/release/examples` is found first. The unit run stays recorded as it came out (one
 failure, diagnosed, outside this work's files); it is not made again. No row, limit, source or the decision rule changes;
 L2 is decided by the runs below and the unit run's failure is reported with its cause.
+
+## Addendum 1: results (2026-11-29)
+
+Written after the runs; nothing above is changed. Engine: the four programs of 3baa9d62 and (amendment 1) the
+`f447_bench` example, release, in the scratch target (`CARGO_TARGET_DIR`, 8 build jobs). Commits: 57196d7c (this
+registration), 1beaae2d (scripts and the workflow's build line), d7b764ea (the two new specs), 9e1098c9 (the mutation patch,
+`installers-solid-run-f1003.spec.mutation.patch`), 59870659 (amendment 1), then this addendum and the
+proposal. Each registered run was made once. Deviation: before the code commit the test sources were compiled with
+`npx tsc --noEmit -p tsconfig.test.json` (not a check). CPU load (Windows `LoadPercentage`): 48 % at the typecheck, 34 %
+at the unit run, 57 % at the named e2e specs, 12 % at the start and 100 % at the end of `npm test`.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| U1 | the four names and packages; the first three equal `ENGINE_PARTS`; `ENGINE_PARTS` the three; `.exe` on win32 only; three present gives `rcfd-solid-run` alone and `cargo build --release -p rcfd-workspace` | as registered (passed in the unit run and in `npm test`) | yes |
+| U2 | exit 1, the four files and the four-package command, `out/packaged.json` unchanged | exit 1, `engine: rcfd-mcp.exe, rcfd.exe, rcfd-runner.exe, rcfd-solid-run.exe not in <folder>. Build with: cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-runner -p rcfd-workspace`, the marker unchanged | yes |
+| U3 | exit 1, the four files and `-p rcfd-workspace`, `out/stage` untouched | exit 1, the same text, `out/stage` absent before and after | yes |
+| U4 | one `cargo build` line with the four packages, `--release --locked`; `--engine="$GITHUB_WORKSPACE/target/release"` | as registered | yes |
+| P0 | exactly the four files in `<resources>/bin`, each byte-identical to the checkout engine's | `rcfd-mcp.exe, rcfd-runner.exe, rcfd-solid-run.exe, rcfd.exe`, the four SHA-256 equal | yes |
+| P1 | finished within 60 s; `launch.json` `argv[0]` the packaged `rcfd-solid-run`; structural, `studios` 1; six panels within 1.6 s; each panel drawn, the monitors the report's values | named run: `r-20261129T170358-fcd4` finished 486 ms after `start_run`, launched `out\packaged\resources\bin\rcfd-solid-run.exe`, structural (rule "a solid case file (docs/solid-case-file.md)"), studios 1, the six panels shown **631 ms** after the tool's result, every panel drawn at 837 ms, monitors `0.0015527103817975585` and `11577681.623922525`; in `npm test`: finished 1067 ms, the same driver, shown 712 ms, drawn 826 ms | yes |
+| L1 | only the owned files | `git diff --stat 3baa9d62..HEAD`: the two scripts, `installer-config.mjs` and `.d.mts`, line 51 of `studio-installers.yml`, the two new specs and the patch, this ADR, the proposal; nothing under `src/` or `crates/`, no existing test, golden, roadmap or ledger | yes |
+| L2 | typecheck clean; every test passes, the new specs skip nothing; the whole run passes but the four known places | typecheck clean. Unit run (`npm run test:unit`): 566 passed, **1 failed**, `data-routes.spec.ts:94` (P12, tiny raw: `lengthUnit` null, not `'m'`), diagnosed in amendment 1 as a stale `f447_bench` of 2026-11-16 found above the worktree, not this work's code. Named e2e specs (`packaged-solid-run-f1003`, `structural-run-f990`, `project`): 14 passed. Whole `npm test` (after amendment 1): **936 passed, 13 skipped, 0 failed**, 14.7 min; the 13 skips are existing specs' own conditions (canvas-f979 E0 to E3, canvas-f986 and -a1 E5, E6 to E9, E10, provenance-f828 SC KT KQ, reason-f273 A4 A5, workspace Follow live); none of the four known flakes failed; `data-routes.spec.ts:94` passed | unit run: missed (one failure outside this work, cause diagnosed); the rest: yes |
+| L3 | `docs_site`, the proposal check, the process report; every patch applies | the patches: 118 of 118 apply (`git apply --check`) before this addendum; the other three in the report | see the report |
+
+### Mutations
+
+Run on a scratch copy (`git archive` of HEAD, the worktree's `node_modules` linked by a junction). With the junction,
+`package-dir.mjs` needs `node --preserve-symlinks` (Node otherwise resolves `electron` to the real path and the renamed
+executable's path is wrong); that is a switch of the scratch run, not of the script. A first attempt from PowerShell
+applied no mutation (its `$m` and `$M` are one variable) and ran the unmutated copy: U1 to U4 passed, a baseline.
+
+| Id | Caught by |
+|---|---|
+| M1 (`rcfd-solid-run` out of `ENGINE_BINARIES`; committed) | U1, and U2 and U3 (their texts name three files) |
+| M2 (not copied into the package) | P0 (the listing, 3 files); P1 run alone with `--grep P1:`: the run **failed** 118 ms after `start_run` (no `launch.json`) |
+| M3 (copied to `<resources>`, not beside the runner) | P0; P1 alone: the run **failed** 134 ms after `start_run` |
+| M4 (the build line without `-p rcfd-workspace`) | U4 |
+
+In the serial spec P0's failure stops P1, so P1 was run alone on each of M2 and M3's packages to show that it catches
+them as registered.
+
+Not run: no installer was built (as registered, Q2). Actual size: done; 1 further registration (amendment 1); 2 heavy runs
+(`npm test`, the mutations); 2 questions; about 120 000 bytes read.
+
+Decision by the registered rule: **partial**. U1 to U4, P0, P1, L1 and L3's patch check held, and M1 to M4 were each
+caught, but L2's registered unit run missed: one failure (`data-routes.spec.ts:94`), whose cause is a stale engine
+example outside this work and which passed in the whole `npm test` after amendment 1. Rule 8 asks for partial when a
+check missed, so partial is proposed. The lead may hold the item done if the miss, diagnosed as the set-up's and not the
+code's, is accepted.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0868, 2026-11-29, partial: the packaging and the installers ship rcfd-solid-run beside rcfd-mcp, rcfd and rcfd-runner from one list (ENGINE_BINARIES), the workflow builds rcfd-workspace, and the packaged Studio with its own engine ran the cantilever_hex8 solid case as a project run with the packaged driver and showed the structural layout 631 ms after show_view (limit 1.6 s); 4 of 4 mutations caught; one registered unit run missed at data-routes.spec.ts:94 from a stale f447_bench outside the work (whole npm test: 936 passed, 0 failed).
+
+> Gap: the registered unit run of ADR 0868 missed at data-routes.spec.ts:94 (a stale f447_bench above the worktree, amendment 1), although the whole npm test passed; ci.yml's studio-web build line and docker/linux-test/inside.sh need -p rcfd-workspace and the installers workflow's check step rcfd-solid-run (ADR 0868 Q1); no installer was built with the driver (Q2).
+
+The same entries for F-1003 are `docs/roadmap/proposals/0868-F-1003.json`.
