@@ -324,3 +324,11 @@ Decision by the registered rule: **partial**, because L3 missed (the fmt check o
 > Follow-ups: none.
 
 The same entries are `docs/roadmap/proposals/0854-F-984.json`.
+
+## Addendum 2: the last checks (2026-11-29)
+
+Written after addendum 1 (e526de40); nothing above is changed. L3's remaining parts: `python scripts/roadmap_proposals.py
+check docs/roadmap/proposals/0854-F-984.json` exit 0 ("F-984: todo -> partial; gap set; note + 546 characters");
+`cargo test -p rcfd-cli --release --test docs_site` 2 passed, 0 failed. `python scripts/process_report.py --check`: one
+failure, "generated file is not current: docs/adr/index.md", left to the lead (rule 7, rule 9). The decision stays
+**partial** (L3's fmt check).
