@@ -260,7 +260,14 @@ The view specification of `show_view` (`rcfd-view`, version 1; checked by `crate
 kind and no other: `case` {`case`: a `.toml` or `.json` file under `cases/`}, `run` {`run`}, `field` {`run`, `field` (stored
 in the run's field store), `snapshot`? (an index; default the last)}, `mesh` {`mesh`: an entry of `list_meshes`}, `plot`
 {`run`: its residuals}, `monitor` {`run`, `monitor`: a name of its `monitors.<name>` series}, `table` {`runs`: 1 to 10
-distinct run ids}. Each run, case, mesh, field, snapshot and monitor must exist. An error's `key` is the dotted path of
+distinct run ids}. [ADR 0854](adr/0854-f984-registration-derived-pictures-and-a-mesh-picture-as-canvas-panels.md)
+(F-984) adds `picture` {`run`, `field`, `snapshot`? (as `field`), `picture`: one of `iso` {`level`: inside the field's
+range at the snapshot}, `slice` {`axis` (`x`, `y` or `z`), `at`}, `cut_surface` {`axis`?, `at`? (a cut plane, given
+together), `keep`? (`below` or `above`), `vectors`? (a boolean, arrows); a cut or `vectors` true} or
+`streamlines` {`axis`?, `seeds`? (1 to 1000)}}, a derived picture of `derive_picture` drawn by the field view, and
+`mesh_picture` {`mesh`: an entry of `list_meshes` that reads as a mesh}; `export_view` refuses both (1003 at
+`panels[i].kind`).
+Each run, case, mesh, field, snapshot and monitor must exist. An error's `key` is the dotted path of
 the value (`version`, `layout.columns`, `panels[2].kind`, `panels[1].colour` for a key that is not allowed). The Studio
 draws each kind with its existing view: the case's and the mesh's rows of the project home, the run workspace, the field
 view, the residual and monitor plots of the time panel, the project home's rows of the runs.
