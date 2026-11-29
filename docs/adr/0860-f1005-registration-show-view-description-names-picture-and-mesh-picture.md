@@ -202,3 +202,18 @@ and held as a `*_known_miss` record (rule 2).
 - **Q2. The rest of the show_view section of `docs/mcp-tools.md` (scope).** (a) leave it; (b) an item that adds the
   forms the description names and the section lacks (finding 2, "Not covered"). Recommendation: (b), a small item of its
   own; not taken here, as it is outside F-1005's acceptance.
+
+## Amendment 1 (2026-11-29): E1's `canvas_process_f978` needs the engine binaries built
+
+Written after the first run of the registered checks (`run.sh`, 13:45 to 13:48) and before any corrected run; nothing
+above is changed.
+
+**What was wrong.** The set-up built only `rcfd-mcp` and its tests (`cargo build --release -p rcfd-mcp --tests`). E1's
+`canvas_process_f978` starts runs, and its helper (`tests/common/mod.rs` line 147) stopped before any check:
+`...\target\release\rcfd.exe missing: the project run tools need it next to rcfd-mcp (cargo build -p rcfd-cli -p
+rcfd-runner)`. Its one test failed in 0.00 s and checked nothing; that run decides nothing and is recorded as not
+deciding. Every other test of that run ran its body (its results go in the addendum as they came out).
+
+**Corrected set-up.** `cargo build --release -p rcfd-cli -p rcfd-runner` into the same target folder, then
+`cargo test -p rcfd-mcp --release --test canvas_process_f978` run once. The limit (pass) is unchanged; the test is not
+edited.
