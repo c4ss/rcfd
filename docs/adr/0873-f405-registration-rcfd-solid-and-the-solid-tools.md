@@ -273,3 +273,24 @@ are exactly that. **partial** otherwise, naming the check that missed or did not
 - **Q2. A structural results view beyond the structural layout (scope).** (a) none now: `show_view`'s structural layout
   (ADR 0840 D5) shows the stored fields and the report of a project run; (b) a new item for views of the other analyses
   (mode shapes, Campbell tables, increments). Recommendation: (a) until a run of those analyses is a project run.
+
+## Amendment 1 (2026-11-29): the set-up of G2
+
+Written after the registered run of `solid_tools_f405` (commit 9ab932a0) and before any corrected run; nothing above is
+changed. In that run T1, T2, J1, T3, T4, T5 and X1 held, and in `g1_g2_the_lists_are_the_goldens_with_the_two_tools`
+the G1 assertions (all three server argument sets) held before G2 failed at its first kept session tool:
+`design_run_operating_map` has `_meta."rcfd/access"` `execute` live and `write_files` in the project golden. The set-up
+was defective, not the code: the registration called "every entry byte-identical to the project golden" the property
+of `golden_every_tool_f1001`, but that test compares bytes only for the golden's entries after the first 52 (the list of
+7c960bb), whose live forms differ by the changes `project_list_f270.rs` takes off one by one (the class `execute` of the
+three tools of ADR 0196 among them). The record stays as the ignored test
+`g1_g2_the_lists_are_the_goldens_with_the_two_tools` (rule 2) with this reason.
+
+The corrected G2, a new test `g2_project_list_after_amendment_1` in the same file, limits fixed here: with `--project`
+(binary) (a) `solid_check` and `solid_run` sit right after `design_sobol` and are byte-identical to the entries of the
+list without a project; (b) with them taken out, every live name is in `tools_list_project_f270.json`; (c) every entry of
+that golden after its first 52 is the live entry of its name, byte for byte; (d) every live tool that
+`tools_list_default.json` holds is that golden's entry byte for byte, except `_meta."rcfd/access"` `execute` for
+`design_run_study`, `design_evaluate` and `design_run_operating_map` (ADR 0196 B). Source: rule 3 (additive class); ADR
+0784 G2; ADR 0841 D3. The rest of the project list stays G3's (the existing list tests with the additive edit). No other
+row, limit or the decision rule changes; the decision rule reads G2 as this corrected G2.
