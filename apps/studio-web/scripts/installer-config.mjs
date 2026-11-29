@@ -17,6 +17,8 @@
 // "rcfd Studio", the version from the git tag only (a manual build stays package.json's 0.0.0, so a test build never
 // looks newer than a release).
 
+import path from 'node:path';
+
 /** The productName that names the userData folder. Changing it moves every user's settings: never without a migration. */
 export const PRODUCT_NAME = 'rcfd Studio';
 /** NSIS finds the installed copy it upgrades by this id. Changing it installs a second copy beside the first. */
@@ -46,6 +48,33 @@ export const INSTALLER_METADATA = {
   desktopName: DESKTOP_NAME,
 };
 
+/**
+ * The engine's programs the Studio ships in <resources>/bin (out/packaged and every installer), each with the cargo
+ * package that builds it. The first three are ENGINE_PARTS of src/main/engine/locate.ts, in its order: the programs the
+ * Studio itself looks for. rcfd-solid-run (F-1003, ADR 0868) is the runner's solid driver (ADR 0840 D1), which the
+ * runner starts from beside itself, as rcfd-mcp starts the runner from beside itself; so it is found in <resources>/bin
+ * the way rcfd-runner is, and the Studio's own lookup does not name it.
+ */
+export const ENGINE_BINARIES = [
+  { name: 'rcfd-mcp', pkg: 'rcfd-mcp' },
+  { name: 'rcfd', pkg: 'rcfd-cli' },
+  { name: 'rcfd-runner', pkg: 'rcfd-runner' },
+  { name: 'rcfd-solid-run', pkg: 'rcfd-workspace' },
+];
+
+/** The file name of a program on `platform`. */
+export const engineFile = (name, platform = process.platform) => (platform === 'win32' ? `${name}.exe` : name);
+
+/** The entries of ENGINE_BINARIES whose file is not in `dir`. */
+export function missingEngineBinaries(dir, isFile, platform = process.platform) {
+  return ENGINE_BINARIES.filter((p) => !isFile(path.join(dir, engineFile(p.name, platform))));
+}
+
+/** The one cargo command that builds these programs (all of ENGINE_BINARIES when none are given). */
+export function engineBuildCommand(parts = ENGINE_BINARIES) {
+  return `cargo build --release ${(parts.length ? parts : ENGINE_BINARIES).map((p) => `-p ${p.pkg}`).join(' ')}`;
+}
+
 /** The package.json of the packaged app (resources/app), from the repository's package.json. */
 export function runtimePackage(pkg) {
   return {
@@ -61,7 +90,7 @@ export function runtimePackage(pkg) {
 
 /**
  * The electron-builder configuration. `stage` is the folder holding app/ (runtimePackage() and dist/) and bin/ (the
- * engine: rcfd, rcfd-mcp, rcfd-runner), `output` where the installers go, `sign` whether Windows signing is on.
+ * engine: the programs of ENGINE_BINARIES), `output` where the installers go, `sign` whether Windows signing is on.
  */
 export function builderConfig({ pkg, stage, output, sign }) {
   return {
