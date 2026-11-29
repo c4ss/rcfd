@@ -274,3 +274,75 @@ record of this set-up: its tests are skipped with a line naming this amendment, 
 
 **The corrected run.** Once, as amendment 1 says, with `canvas-f986-a2.spec.ts`. M4 and M5 are run against it. The
 decision rule is unchanged.
+
+## Addendum 1: results (2026-11-29)
+
+Written after the runs; nothing above is changed. Release profile, `CARGO_TARGET_DIR` in the scratch folder. Commits:
+ed6cbc99 (this registration), 20029e6f (engine and its tests), 4c246337 (Studio and the e2e spec), 226623f7 (the
+committed mutation), fa5ed4d0 (amendment 1), 65a86b42 (its spec), 12ce1552 (amendment 2), 5f0d4bcd (its spec), then this
+addendum and the proposal. Each registered run was made once, except as amendments 1 and 2 say. Deviations: before the
+code commits, `cargo fmt` (a write), `cargo test --no-run` of the touched crates and `tsc --noEmit` of the Studio were
+run to compile the code (no test was run); after the registered `npm test`, one diagnostic run on a copy of the project
+(a `start_run` of L, then `read_residuals` and `field_summary` of it; its runner shut down after it) found the cause of
+amendment 1.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V11 | F, and its forms with the seven kinds, accepted | no error (`rcfd-workspace --lib`: 26 passed, 0 failed) | yes |
+| V12 | 9 of 9 refused at the registered key and word | 9 of 9 | yes |
+| B8 | shown, `studios` 1, `panels` 4; `read_view` view F; F-976's eight keys | as registered (`canvas_follow_f986`: 1 passed) | yes |
+| B9 | 1003 at `panels[0].field`, `.snapshot`, `.case`; file and journal unchanged | "'vorticity' is not a field the case stores (output.store_fields: ux, uy, p)"; "a field panel of a case shows the latest snapshot ..."; "a plot panel names its run or its case, not both"; both byte-identical | yes |
+| B10 | F refused at `panels[0].case`, nothing written; the plots exported with FIXED's glance twice | 1003 "is not a form the exported page draws (F-986: shown in the Studio only)"; no `exports/` file, the journal unchanged; exported, 31 383 bytes, the glance twice | yes |
+| E5 | shown within 1.6 s; the values of FIXED | registered run: 358 ms, snapshot 24 (step 121, range -0.6143839359283447 1.179577350616455) and 363 samples, drawn 1028 ms after the result; amendment 2's run: 449 ms, the same values, drawn 1005 ms after it | yes |
+| E6 | both panels follow L within 1.6 s | registered run: 178 ms; amendment 1's run: 275 ms; amendment 2's run: 314 ms | yes |
+| E7 | every snapshot drawn (it or a later one) within 1.6 s of the test seeing it | registered run: not measured (amendment 1); amendment 1's run: snapshots 0 to 8 within the limit, 9 without a sample (amendment 2); amendment 2's run: 10 snapshots, the largest time 230 ms, none late | yes (amendment 2's run) |
+| E8 | at least 2 snapshots before the last drawn while L runs; each equal to `field_summary` | amendment 1's and 2's runs: 9 (0 to 8); 10 distinct drawn in amendment 2's run, 0 not equal | yes (corrected runs) |
+| E9 | L's end within 1.6 s with its last snapshot and plot count; controls unchanged | amendment 1's run: 56 ms; amendment 2's run: 25 ms; `finished`, snapshot 9 (step 400, range -1.3376911878585815 2.090254306793213), 1200 samples; panel 2 snapshot 24 and its range, panel 3 363 samples, as in E5 | yes (corrected runs) |
+| E10 | 1003 at `panels[0].snapshot`; F shown 1.6 s later | amendment 2's run: as registered (the registered and amendment 1's runs did not reach it) | yes (amendment 2's run) |
+| L1 | the named files and `--lib` pass unedited | `rcfd-mcp --lib` 18 passed (1 ignored, a known miss); `canvas_view_f976` 4, `canvas_live_f979` 2, `canvas_layout_f977` 1, `canvas_process_f978` 1 (1 ignored record), `canvas_picture_f984` 1, `export_view_f980` 4 (2 ignored records), `export_view_f996` 2 (1 ignored record), `project_list_f270` 1, `tool_list_f275` 8 passed; `rcfd-workspace --lib` 26 passed | yes |
+| L2 | `npm ci`, typecheck and `npm test` pass, 7 skipped as on main; CPU load; no process left | `npm ci` exit 0; typecheck exit 0; `npm test` 925 passed, **2 failed**, 3 did not run, 7 skipped, 14.4 min (13:55:50 to 14:10:27); CPU load of the machine, 28 samples at 30 s: mean 49 %, largest 100 %; no `rcfd` process left after it, nor after the corrected and mutation runs | **no** |
+| L3 | fmt, clippy, `docs_site`, proposal check, patches apply | `cargo fmt -p rcfd-workspace -p rcfd-mcp --check` exit 0 at the code commit; clippy exit 0; the 110 committed patches and the new one apply; `docs_site` and the proposal check: addendum 2 | see addendum 2 |
+
+L2's two failures: (1) E6 to E9 of `canvas-f986.spec.ts`, the set-up defect of amendment 1 (the plot count over the
+size budget); (2) `a11y.spec.ts:427` "reduced motion", which waited 30 s for the heading "An empty project" after
+opening a project from the keyboard and did not see it. (2) is in a spec and code this work does not touch (the open of
+a project and the project home); it is reported as the run gave it and not run again (the brief: a failure under the
+load of other agents is reported, not retried). The corrected specs passed alone; a whole `npm test` with them has not
+been run on this branch. Held as the run gave it.
+
+### Mutations
+
+| Id | Caught by |
+|---|---|
+| M1 (no `output.store_fields` check; committed as `canvas_follow_f986.mutation.patch`) | B9 (`canvas_follow_f986.rs` line 72: the `vorticity` view was shown); its expect-fail command exit 101 |
+| M2 (`case` not a key of `plot`) | V11 and V12 (`rcfd-workspace --lib`), and B8 (line 66) |
+| M3 (no refusal of a field panel of a case in `export_view`) | B10 (-32000 "runs//fields: io error ... (os error 3)") |
+| M4 (the run followed at mount kept) | E6 (the panel did not follow L in 30 s) |
+| M5 (the store opened once per run) | the test of E6 to E9: E6 passed (82 ms), then the panel drew no snapshot of L and E9's wait ran out at 30 s, before E7's count, which is computed after it |
+
+M1 to M3 were run on a scratch copy of the code at 226623f7 with `--target-dir target/mutation`; M4 and M5 with the
+copy's own `npm ci`, build and package and `canvas-f986-a2.spec.ts` alone, each once. No process of these runs was left.
+
+Not run: `baseline_hashes` (no shared solver file). No golden changed.
+
+Actual size: partial; 2 further registrations (amendments 1 and 2); 5 heavy runs (`npm test` 14.4 min; the two
+corrected specs with their builds and packages; the two packaged mutation builds); 3 questions; about 250 000 bytes
+read.
+
+Decision by the registered rule: **partial**, because L2 missed (the registered `npm test` had 2 failures: the set-up
+defect of amendment 1 and `a11y.spec.ts` reduced motion). Every behaviour row (V11, V12, B8 to B10, E5 to E10) holds,
+E7 to E10 in the corrected run of amendment 2, and every mutation was caught.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0859, 2026-11-29, partial: plot and field panels name a case (additive to rcfd-view 1, refused at their keys), the field panel drawn for the case's newest run at its latest snapshot; in the corrected e2e the panels follow a new run 314 ms after start_run, every live snapshot is drawn within 230 ms of being written with the engine's step and range, and the end within 25 ms (limit 1.6 s); 5 of 5 mutations caught, one committed; L2 missed: npm test had 2 failures, the first e2e set-up (amendments 1 and 2) and a11y reduced motion.
+
+> Gap: Every behaviour row holds in the corrected e2e (canvas-f986-a2.spec.ts, amendments 1 and 2) and all five mutations are caught. Missing: a whole npm test that passes with it; the registered one had 2 failures, the first spec's plot count over read_residuals' size budget (now a skipped record) and a11y.spec.ts reduced motion (a 30 s wait for the project heading, in code this work does not touch). Also open: Q1 to Q3 of ADR 0859.
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/0859-F-986.json`.
