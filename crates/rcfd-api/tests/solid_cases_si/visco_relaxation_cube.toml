@@ -1,0 +1,38 @@
+# F-435 part 2 (ADR 0872 arithmetic 1): the relaxation of one Hex8 after a strain step, three Prony branches (ADR 0485 R1).
+title = "viscoelastic relaxation cube"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 1.0, 1.0]
+divisions = [1, 1, 1]
+
+[viscoelastic_materials.polymer]
+youngs_modulus = 2.0e9
+poisson_ratio = 0.35
+density = 1200.0
+shear_weights = [0.3, 0.2, 0.1]
+bulk_weights = [0.3, 0.2, 0.1]
+relaxation_times = [0.01, 0.1, 1.0]
+
+[constraints.a_xmin]
+set = "xmin"
+components = ["x"]
+
+[constraints.b_ymin]
+set = "ymin"
+components = ["y"]
+
+[constraints.c_zmin]
+set = "zmin"
+components = ["z"]
+
+[constraints.d_pull]
+set = "xmax"
+components = ["x"]
+value = 1.0e-3
+
+[time_stepping]
+time_step = 0.02
+steps = 100
+residual_tolerance = 1.0e-13
+energy_tolerance = 1.0

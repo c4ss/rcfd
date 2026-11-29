@@ -1,0 +1,34 @@
+# F-435 part 2 (ADR 0872 arithmetic 4): a stiff block on springs spinning in their plane, the split of its translation pair
+# (ADR 0472 P3).
+title = "coriolis block"
+
+[mesh]
+element = "hex8"
+origin = [-0.05, -0.05, -0.05]
+lengths = [0.1, 0.1, 0.1]
+divisions = [1, 1, 1]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.plane]
+set = "all"
+components = ["z"]
+
+[supports.kx]
+set = "all"
+component = "x"
+stiffness = 981250.0000000001
+
+[supports.ky]
+set = "all"
+component = "y"
+stiffness = 981250.0000000001
+
+[rotating]
+axis = [0.0, 0.0, 1.0]
+speeds = [100.0, 300.0, 500.0, 700.0, 900.0, 1200.0, 1500.0]
+modes = 3
+coriolis = true

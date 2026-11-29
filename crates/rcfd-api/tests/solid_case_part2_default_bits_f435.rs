@@ -31,7 +31,9 @@ fn of_ext(written: &[PathBuf], ext: &str) -> u64 {
 
 /// The two digests of one file: the report (or, for a run that fails, the diagnostics) and the `.vtu`.
 fn digests(name: &str) -> (u64, u64) {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("solid_cases_si");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("solid_cases_si");
     let out = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("f435_part2_default_bits")
         .join(name.trim_end_matches(".toml"));
