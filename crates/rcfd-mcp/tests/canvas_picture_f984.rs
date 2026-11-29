@@ -107,10 +107,22 @@ fn b5_b6_b7_picture_panels_are_shown_refused_at_their_key_and_not_exported() {
     let before = journal(&dir);
     let mut level = picture_view();
     level["panels"][0]["level"] = json!(500);
-    refused_at(&c.call("show_view", json!({"view": level})), "panels[0].level", "B6 level 500");
+    refused_at(
+        &c.call("show_view", json!({"view": level})),
+        "panels[0].level",
+        "B6 level 500",
+    );
     let bad = json!({"version": 1, "panels": [{"kind": "mesh_picture", "mesh": "meshes/box.msh"}]});
-    refused_at(&c.call("show_view", json!({"view": bad})), "panels[0].mesh", "B6 box.msh");
-    assert_eq!(std::fs::read(root.join(CURRENT)).unwrap(), file, "B6: the shown view changed");
+    refused_at(
+        &c.call("show_view", json!({"view": bad})),
+        "panels[0].mesh",
+        "B6 box.msh",
+    );
+    assert_eq!(
+        std::fs::read(root.join(CURRENT)).unwrap(),
+        file,
+        "B6: the shown view changed"
+    );
     assert_eq!(journal(&dir), before, "B6: the journal changed");
     // B7: not exported, nothing written
     refused_at(
@@ -118,7 +130,10 @@ fn b5_b6_b7_picture_panels_are_shown_refused_at_their_key_and_not_exported() {
         "panels[0].kind",
         "B7 export_view",
     );
-    assert!(!root.join("exports").exists() || std::fs::read_dir(root.join("exports")).unwrap().next().is_none(), "B7: a file was written");
+    assert!(
+        !root.join("exports").exists() || std::fs::read_dir(root.join("exports")).unwrap().next().is_none(),
+        "B7: a file was written"
+    );
     assert_eq!(journal(&dir), before, "B7: the journal changed");
     drop(c);
     drop(studio);

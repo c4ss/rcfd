@@ -699,7 +699,11 @@ impl Workspace {
         }
         let pic = match o.get("picture") {
             None => {
-                e(errors, k("picture"), format!("is required: one of {}", PICTURES.join(", ")));
+                e(
+                    errors,
+                    k("picture"),
+                    format!("is required: one of {}", PICTURES.join(", ")),
+                );
                 return;
             }
             Some(p) => match p.as_str() {
@@ -796,7 +800,9 @@ impl Workspace {
                                 e(
                                     errors,
                                     k("level"),
-                                    format!("{level} is not inside the range of '{field}' at snapshot {i}, {lo} to {hi}"),
+                                    format!(
+                                        "{level} is not inside the range of '{field}' at snapshot {i}, {lo} to {hi}"
+                                    ),
                                 );
                             }
                         }
@@ -4432,20 +4438,80 @@ store_fields = ["alpha", "ux", "uy", "p"]
             (pic(json!({"picture": "volume"})), false, "picture", "not a picture"),
             (pic(json!({"picture": "iso"})), false, "level", "required"),
             (pic(json!({"picture": "iso", "level": 500})), false, "level", "range"),
-            (pic(json!({"picture": "iso", "level": 0, "field": "nope"})), false, "field", "not stored"),
-            (two_d(json!({"picture": "iso", "level": q_level})), true, "picture", "2D"),
+            (
+                pic(json!({"picture": "iso", "level": 0, "field": "nope"})),
+                false,
+                "field",
+                "not stored",
+            ),
+            (
+                two_d(json!({"picture": "iso", "level": q_level})),
+                true,
+                "picture",
+                "2D",
+            ),
             (pic(json!({"picture": "slice", "at": 0.2})), false, "axis", "required"),
-            (pic(json!({"picture": "slice", "axis": "w", "at": 0.2})), false, "axis", "not an axis"),
-            (pic(json!({"picture": "slice", "axis": "z", "at": 0.4})), false, "at", "not inside"),
-            (pic(json!({"picture": "cut_surface", "axis": "z"})), false, "at", "together"),
+            (
+                pic(json!({"picture": "slice", "axis": "w", "at": 0.2})),
+                false,
+                "axis",
+                "not an axis",
+            ),
+            (
+                pic(json!({"picture": "slice", "axis": "z", "at": 0.4})),
+                false,
+                "at",
+                "not inside",
+            ),
+            (
+                pic(json!({"picture": "cut_surface", "axis": "z"})),
+                false,
+                "at",
+                "together",
+            ),
             (pic(json!({"picture": "cut_surface"})), false, "picture", "names a cut"),
-            (pic(json!({"picture": "cut_surface", "axis": "z", "at": 0.2, "keep": "left"})), false, "keep", "not a side"),
-            (two_d(json!({"picture": "cut_surface", "axis": "z", "at": 0.01})), true, "axis", "2D"),
-            (pic(json!({"picture": "streamlines", "seeds": 0})), false, "seeds", "not an integer"),
-            (pic(json!({"picture": "iso", "level": 0, "axis": "z"})), false, "axis", "not a key"),
-            (pic(json!({"picture": "iso", "level": 0, "snapshot": 99})), false, "snapshot", "not a snapshot"),
-            (json!({"kind": "mesh_picture", "mesh": "meshes/box.msh"}), false, "mesh", "does not read as a mesh"),
-            (json!({"kind": "mesh_picture", "mesh": "meshes/none.msh"}), false, "mesh", "not a mesh of meshes/"),
+            (
+                pic(json!({"picture": "cut_surface", "axis": "z", "at": 0.2, "keep": "left"})),
+                false,
+                "keep",
+                "not a side",
+            ),
+            (
+                two_d(json!({"picture": "cut_surface", "axis": "z", "at": 0.01})),
+                true,
+                "axis",
+                "2D",
+            ),
+            (
+                pic(json!({"picture": "streamlines", "seeds": 0})),
+                false,
+                "seeds",
+                "not an integer",
+            ),
+            (
+                pic(json!({"picture": "iso", "level": 0, "axis": "z"})),
+                false,
+                "axis",
+                "not a key",
+            ),
+            (
+                pic(json!({"picture": "iso", "level": 0, "snapshot": 99})),
+                false,
+                "snapshot",
+                "not a snapshot",
+            ),
+            (
+                json!({"kind": "mesh_picture", "mesh": "meshes/box.msh"}),
+                false,
+                "mesh",
+                "does not read as a mesh",
+            ),
+            (
+                json!({"kind": "mesh_picture", "mesh": "meshes/none.msh"}),
+                false,
+                "mesh",
+                "not a mesh of meshes/",
+            ),
         ];
         let mut failed = Vec::new();
         for (n, (panel, q, key, word)) in cases.iter().enumerate() {
@@ -4460,6 +4526,11 @@ store_fields = ["alpha", "ux", "uy", "p"]
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&qdir);
         assert_eq!(cases.len(), 18);
-        assert!(failed.is_empty(), "{} of 18 not refused as registered:\n{}", failed.len(), failed.join("\n"));
+        assert!(
+            failed.is_empty(),
+            "{} of 18 not refused as registered:\n{}",
+            failed.len(),
+            failed.join("\n")
+        );
     }
 }
