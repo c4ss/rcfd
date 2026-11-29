@@ -38,18 +38,27 @@
 //                 iso-surface layer); the view's hooks data-iso, data-slice, data-cut, data-arrows, data-streamlines
 //   mesh_picture  a mesh of meshes/ drawn by the case editor's MeshPreview, on a session of the case
 //                 {mesh: {source: "file", file}} made in the project folder, closed when the panel goes
+//
+// F-986 (ADR 0859 D2) adds two forms that follow the newest run of a case:
+//
+//   plot {case}    the residual lines of the newest run of the case (the SeriesPanel of monitor {case})
+//   field {case}   the field view of the newest run of the case at its latest snapshot: the run's store opened again
+//                  on each change of its state or step and, while the run is active, LIVE_STORE_MS after the last
+//                  open answered, as the run workspace follows a live store; hooks data-follow-run, data-state and
+//                  data-snapshots on its wrapper
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
-import type { StoreRef } from '../../shared/data.js';
+import type { StoreInfo, StoreRef } from '../../shared/data.js';
 import type { RunSeries } from '../../shared/run.js';
+import { isActiveRunState } from '../../shared/runner-lifetime.js';
 import { CasesTable, MeshesTable, RunsTable, changedAt } from '../project/ProjectHome.js';
-import RunWorkspace from '../workspace/RunWorkspace.js';
+import RunWorkspace, { LIVE_STORE_MS } from '../workspace/RunWorkspace.js';
 import { FieldViewport, type ViewPicture } from '../field/FieldViewport.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
 import { MONITOR_STYLE, residualStyles } from '../plots/style.js';
 import { useSeriesMap } from '../workspace/TimePanel.js';
 import { runSeries } from '../workspace/door.js';
-import { openStore } from '../data/door.js';
+import { cancelLoads, openStore } from '../data/door.js';
 import { storePath } from '../workspace/model.js';
 import { runRows } from '../runs/model.js';
 import { MeshPreview } from '../case/MeshPreview.js';
@@ -99,6 +108,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
     case 'run':
       return <RunWorkspace view={view} selected={panel.run ?? null} onSelect={noop} />;
     case 'field':
+      if (typeof panel.case === 'string') return <CaseFieldPanel view={view} panel={panel} />;
       return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} />;
     case 'plot':
     case 'monitor':
@@ -258,6 +268,52 @@ function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string;
   }, [store, run]);
   if (count === null || count === 0) return null;
   return picture ? <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} picture={picture} /> : <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} />;
+}
+
+/**
+ * F-986 (ADR 0859 D2): the field view of the newest run of a case at its latest snapshot. The run's store is opened
+ * again when the run changes, on each change of its state or step and, while the run is active, LIVE_STORE_MS after the
+ * last open answered; a failed open keeps what was read before. The field view is keyed by the run, so a new run is
+ * drawn anew, and reads the store's snapshots again when their number grows (`reopen`, F-810).
+ */
+function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
+  const run = panelRun(panel, view.runs.items);
+  const row = useMemo(() => (run === null ? null : (runRows(view.runs.items, view.runDetails, view.runDetailErrors).find((r) => r.id === run) ?? null)), [run, view.runs.items, view.runDetails, view.runDetailErrors]);
+  const store = useMemo<StoreRef | null>(() => (run === null ? null : { route: 'local', path: storePath(view.folder, run) }), [view.folder, run]);
+  const live = row ? `${row.state}/${row.step}` : '';
+  const active = row ? isActiveRunState(row.state) : false;
+  const [tick, setTick] = useState(0);
+  const [got, setGot] = useState<{ run: string; info: StoreInfo } | null>(null);
+  useEffect(() => {
+    if (run === null || store === null) return;
+    let alive = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const tag = `canvas-follow-${run}-${live}-${tick}`;
+    void openStore(store, { tag }).then((r) => {
+      if (!alive) return;
+      if (r.ok) {
+        setGot((g) => {
+          // the same store as before (no new snapshot): kept, so nothing below renders again
+          const same = g && g.run === run && g.info.meshHash === r.result.meshHash && g.info.snapshots.length === r.result.snapshots.length;
+          return same ? g : { run, info: r.result };
+        });
+      }
+      if (active) again = setTimeout(() => setTick((n) => n + 1), LIVE_STORE_MS);
+    });
+    return () => {
+      alive = false;
+      clearTimeout(again);
+      void cancelLoads(tag);
+    };
+    // the store is named by the run; `live` changes with its state and step, `tick` while it is active
+  }, [run, live, tick, active]);
+  const info = got && got.run === run ? got.info : null;
+  const n = info?.snapshots.length ?? 0;
+  return (
+    <div className="cv-follow" data-follow-run={run ?? undefined} data-state={row?.state} data-snapshots={info ? n : undefined}>
+      {store && run !== null && n > 0 && <FieldViewport key={run} store={store} snapshot={n - 1} field={panel.field ?? ''} reopen={n} />}
+    </div>
+  );
 }
 
 /** F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. */

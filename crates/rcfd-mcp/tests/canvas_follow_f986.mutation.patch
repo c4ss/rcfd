@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test canvas_follow_f986 --target-dir target/mutation
+diff --git a/crates/rcfd-workspace/src/view.rs b/crates/rcfd-workspace/src/view.rs
+index 7b255b64..875dfe5a 100644
+--- a/crates/rcfd-workspace/src/view.rs
++++ b/crates/rcfd-workspace/src/view.rs
+@@ -984,7 +984,8 @@ fn store_field_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<V
+     };
+     if let Ok(Value::Array(a)) = case.get("output.store_fields") {
+         let names: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
+-        if !names.is_empty() && !names.contains(&f) {
++        // MUTATION M1 (ADR 0859): the output.store_fields check of a field panel of a case removed
++        if !names.is_empty() && !names.contains(&f) && false {
+             e(
+                 errors,
+                 key,
