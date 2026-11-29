@@ -251,3 +251,26 @@ this amendment, and nothing else of it changes.
 **The corrected run.** Once: `npm run build`, `npm run package:dir` and `npx playwright test
 tests/e2e/canvas-f986-a1.spec.ts` in `apps/studio-web`, against the branch's engine, with nothing else of the Studio's
 suite run again. M4 and M5 are run against the corrected spec. The decision rule is unchanged.
+
+## Amendment 2 (2026-11-29): E7's samples corrected
+
+Written after the corrected run of amendment 1 and before any further code or run; nothing above is changed.
+
+**What the corrected run gave.** `canvas-f986-a1.spec.ts` (build, package and the spec alone, once): E5 passed (shown
+352 ms after the tool's result, drawn 919 ms after it, recorded); E6 275 ms; E8 9 snapshots before the last drawn
+while L ran (0 to 8), each equal to `field_summary`; E9 56 ms, `finished`, snapshot 9 (step 400) and 1200 residual
+samples equal; the controls unchanged. The test failed at E7 for one snapshot only, the last (9), which E7's samples do
+not hold ("9: Infinity ms"), although E9's own wait saw snapshot 9 drawn 56 ms after the client read the run's end. The
+defect is the test's set-up: E7's panel samples are taken every 50 ms and stop as soon as E9's wait answers (polling
+every 10 ms), so a snapshot first drawn within the 50 ms before that answer has no sample. E7 did not decide for
+snapshot 9; for snapshots 0 to 8 its samples hold. E10 did not run (the file is serial).
+
+**The corrected test.** A new spec `apps/studio-web/tests/e2e/canvas-f986-a2.spec.ts`, the same as
+`canvas-f986-a1.spec.ts` but that the moment E9's wait answers is added to E7's samples as the drawing of L's last
+snapshot (what that wait checks: `data-ready`, the last index, its step and range), before the samplers stop. That
+moment is no earlier than the drawing, so the time E7 measures for the last snapshot can only be longer than the true
+one. Its rows are E5 to E10 with their limits, sources and estimates unchanged. `canvas-f986-a1.spec.ts` stays as the
+record of this set-up: its tests are skipped with a line naming this amendment, and nothing else of it changes.
+
+**The corrected run.** Once, as amendment 1 says, with `canvas-f986-a2.spec.ts`. M4 and M5 are run against it. The
+decision rule is unchanged.
