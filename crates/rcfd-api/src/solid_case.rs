@@ -48,10 +48,13 @@ use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
+use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
+use rcfd_fem::nonlinear::{self, NewtonOptions, NonlinearResult};
 use rcfd_fem::recover::von_mises;
 use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart};
 use rcfd_fem::solve::{
-    solve_static, solve_static_report, CgPreconditioner, IcOrdering, SolveReport, StaticOptions, StaticSolver,
+    solve_static, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, SolveReport, StaticOptions,
+    StaticSolver,
 };
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
 use rcfd_fem::{
@@ -481,6 +484,8 @@ pub struct SolidCase {
     raw: Value,
     /// The tables of ADR 0863 checked against [`intermediate_schema`]; `None` without them.
     intermediate: Option<SettingsTree>,
+    /// The table `[nonlinear]` of ADR 0867 checked against [`nonlinear_schema`]; `None` without it.
+    nonlinear: Option<SettingsTree>,
 }
 
 /// The analysis of a built case.
@@ -515,6 +520,8 @@ pub struct SolidSetup {
     pub intermediate: Option<IntermediateAnalysis>,
     /// The analysis of a table of ADR 0866 (`[cyclic_modal]`, `[harmonic]`, `[transient]`); `None` without one.
     pub dynamic: Option<DynamicAnalysis>,
+    /// The nonlinear static analysis of `[nonlinear]` (ADR 0867); `None` without the table.
+    pub nonlinear: Option<NonlinearSetup>,
     text: String,
 }
 
@@ -597,6 +604,8 @@ pub enum CaseRun {
     Intermediate(Box<IntermediateRun>),
     /// A case with `[cyclic_modal]`, `[harmonic]` or `[transient]` (ADR 0866).
     Dynamic(Box<DynamicRun>),
+    /// A case with `[nonlinear]` (ADR 0867).
+    Nonlinear(Box<NonlinearRun>),
 }
 
 /// The outcome of a run.
@@ -693,12 +702,18 @@ impl SolidCase {
         })?;
         // ADR 0863 D1: the tables of the intermediate analyses are taken out and checked against their own schema; a file
         // without them takes the path it took before.
-        let (main, ext) = split_intermediate(&raw);
-        let main = main.as_ref().unwrap_or(&raw);
+        // ADR 0867 D1: the table `[nonlinear]` likewise, against its own schema.
+        let (without_nl, nl) = split_nonlinear(&raw);
+        let base = without_nl.as_ref().unwrap_or(&raw);
+        let (main, ext) = split_intermediate(base);
+        let main = main.as_ref().unwrap_or(base);
         let mut errs = Vec::new();
         collect_errors(&schema(), main, "", &mut errs);
         if let Some(ext) = &ext {
             collect_errors(&intermediate_schema(), ext, "", &mut errs);
+        }
+        if let Some(nl) = &nl {
+            collect_errors(&nonlinear_schema(), nl, "", &mut errs);
         }
         if !errs.is_empty() {
             for e in &mut errs {
@@ -713,17 +728,27 @@ impl SolidCase {
             ),
             None => None,
         };
+        let nonlinear = match &nl {
+            Some(v) => {
+                Some(SettingsTree::from_json(nonlinear_schema(), v).map_err(|e| vec![diag(text, "", e.to_string())])?)
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
             base_dir: base_dir.to_path_buf(),
             raw,
             intermediate,
+            nonlinear,
         };
         let mut errs = case.semantic_errors();
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
+        }
+        if case.nonlinear.is_some() {
+            errs.extend(case.nonlinear_errors());
         }
         if errs.is_empty() {
             Ok(case)
@@ -1220,9 +1245,11 @@ impl SolidCase {
             return Err(errs);
         }
         errs.extend(self.formulations(&d, &mut mesh));
+        errs.extend(self.nonlinear_formulation(&mut mesh));
         errs.extend(self.properties(&mut mesh));
         let list = |names: Vec<&str>| names.join(", ");
         let mut model = SolidModel::new(mesh);
+        self.nonlinear_stabilisation(&mut model);
         for name in sorted_names(&d["materials"]) {
             let v = &d["materials"][&name];
             let set = str_at(v, "element_set");
@@ -1488,6 +1515,7 @@ impl SolidCase {
             reduction,
             intermediate: self.intermediate_analysis(),
             dynamic: self.dynamic_analysis(),
+            nonlinear: self.nonlinear_setup(),
             text: self.text.clone(),
         })
     }
@@ -1552,7 +1580,9 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
     if let Some(a) = &setup.dynamic {
         return Some(diag(&setup.text, a.table(), message));
     }
-    if setup.reduction.is_some() {
+    if setup.nonlinear.is_some() {
+        Some(diag(&setup.text, "nonlinear", message))
+    } else if setup.reduction.is_some() {
         Some(diag(&setup.text, "reduction", message))
     } else if !setup.superelements.is_empty() {
         Some(superelements_diag(setup, message.to_string()))
@@ -1985,6 +2015,9 @@ pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Res
     }
     if setup.intermediate.is_some() {
         return write_intermediate(run_intermediate(setup)?, &dir).map(|r| CaseRun::Intermediate(Box::new(r)));
+    }
+    if setup.nonlinear.is_some() {
+        return write_nonlinear(run_nonlinear(setup)?, &dir).map(|r| CaseRun::Nonlinear(Box::new(r)));
     }
     run_solid_case_file(path, out_dir).map(|r| CaseRun::Solid(Box::new(r)))
 }
@@ -2494,6 +2527,388 @@ fn write_intermediate(mut run: IntermediateRun, dir: &Path) -> Result<Intermedia
         let p = out_path(dir, &name);
         std::fs::write(&p, text).map_err(|e| vec![diag(&t, path, format!("{}: {e}", p.display()))])?;
         outputs.insert(key.into(), json!(p.to_string_lossy()));
+        run.written.push(p);
+    }
+    let name = run.setup.report.clone();
+    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    Ok(run)
+}
+
+// ------------------------------------------------------------------------------------------------------------------------
+// F-973 (ADR 0867): the nonlinear static analysis, the optional table `[nonlinear]` with a schema of its own.
+
+/// The schema of the table `[nonlinear]` of ADR 0867 D1, checked beside [`schema`] (which does not know it): the load steps
+/// and the tolerances of `rcfd_fem::nonlinear::NewtonOptions`, the factor, the indefinite tangent, and the incompatible-mode
+/// Hex8 with its stabilisation rule. The defaults are the library's.
+pub fn nonlinear_schema() -> Schema {
+    let nonlinear = Schema::object()
+        .doc("The nonlinear static analysis (ADR 0867): rcfd_fem::nonlinear::solve in load steps")
+        .field(
+            "steps",
+            Schema::int(1)
+                .range(1.0, 1.0e6)
+                .doc("Load steps of equal size (required)"),
+        )
+        .field(
+            "max_iterations",
+            Schema::int(20)
+                .range(1.0, 1.0e6)
+                .doc("Newton corrections allowed per attempt"),
+        )
+        .field(
+            "residual_tolerance",
+            Schema::float(1e-10).doc("The relative residual at convergence (positive)"),
+        )
+        .field(
+            "energy_tolerance",
+            Schema::float(1e-10).doc("The relative energy of the last correction at convergence (positive)"),
+        )
+        .field(
+            "max_halvings",
+            Schema::int(5)
+                .range(0.0, 1.0e3)
+                .doc("Halvings of the increment allowed per load step"),
+        )
+        .field(
+            "factor",
+            Schema::enumeration("envelope", &["envelope", "supernodal"])
+                .doc("The factor of the tangent: envelope L D L^T (RCM) or supernodal L D L^T (nested dissection)"),
+        )
+        .field(
+            "indefinite_tangent",
+            Schema::boolean(false).doc("Accept a regular tangent that is not positive definite (ADR 0694 D2)"),
+        )
+        .field(
+            "formulation",
+            Schema::enumeration("full", &["full", "incompatible"])
+                .doc("The formulation of every block: full, or the incompatible-mode Hex8"),
+        )
+        .field(
+            "stabilisation",
+            Schema::enumeration("off", &["off", "rest_stress", "deviatoric", "linear_stress"])
+                .doc("formulation = incompatible: the stabilisation rule of the modes (ADR 0614, ADR 0630)"),
+        )
+        .optional();
+    Schema::object()
+        .doc("The nonlinear static analysis of a solid case file (F-973, ADR 0867)")
+        .field("nonlinear", nonlinear)
+}
+
+/// The parsed file without `[nonlinear]` and that table alone (as `{"nonlinear": ...}`); `(None, None)` without it.
+fn split_nonlinear(raw: &Value) -> (Option<Value>, Option<Value>) {
+    let Some(top) = raw.as_object() else {
+        return (None, None);
+    };
+    let Some(v) = top.get("nonlinear") else {
+        return (None, None);
+    };
+    let mut main = top.clone();
+    main.remove("nonlinear");
+    (Some(Value::Object(main)), Some(json!({ "nonlinear": v })))
+}
+
+/// The options of the nonlinear static analysis (ADR 0867 D1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NonlinearSetup {
+    /// The options of the driver.
+    pub options: NewtonOptions,
+    /// `nonlinear.factor` (or its default).
+    pub factor: String,
+    /// `nonlinear.formulation`.
+    pub formulation: String,
+    /// `nonlinear.stabilisation`.
+    pub stabilisation: String,
+}
+
+/// A run of the nonlinear static analysis: the setup, the driver's result, the report and the files written.
+#[derive(Debug, Clone)]
+pub struct NonlinearRun {
+    /// The setup.
+    pub setup: SolidSetup,
+    /// The result of `rcfd_fem::nonlinear::solve`.
+    pub result: NonlinearResult,
+    /// The JSON report.
+    pub report: Value,
+    /// The files written.
+    pub written: Vec<PathBuf>,
+}
+
+/// The keys of the library's refusals of `NewtonOptions` and the key of `[nonlinear]` each is reported at (the library
+/// names the factor `solver`).
+const NONLINEAR_KEYS: [(&str, &str); 6] = [
+    ("steps", "steps"),
+    ("max_iterations", "max_iterations"),
+    ("residual_tolerance", "residual_tolerance"),
+    ("energy_tolerance", "energy_tolerance"),
+    ("indefinite_tangent", "indefinite_tangent"),
+    ("solver", "factor"),
+];
+
+fn stabilisation_of(name: &str) -> IncompatibleStabilisation {
+    match name {
+        "rest_stress" => IncompatibleStabilisation::RestStress,
+        "deviatoric" => IncompatibleStabilisation::Deviatoric,
+        "linear_stress" => IncompatibleStabilisation::LinearStress,
+        _ => IncompatibleStabilisation::Off,
+    }
+}
+
+impl SolidCase {
+    fn nonlinear_data(&self) -> Option<Value> {
+        self.nonlinear.as_ref().map(|t| t.to_json()["nonlinear"].clone())
+    }
+
+    /// The refusals of ADR 0867 D1 that the schema cannot see (called only for a case with `[nonlinear]`).
+    fn nonlinear_errors(&self) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let mut out = Vec::new();
+        let Some(n) = self.nonlinear_data() else {
+            return out;
+        };
+        if !self.given("nonlinear.steps") {
+            out.push(diag(t, "nonlinear.steps", "required: the number of load steps"));
+        }
+        for k in ["residual_tolerance", "energy_tolerance"] {
+            let v = f64_at(&n, k);
+            if !(v > 0.0 && v.is_finite()) {
+                out.push(diag(
+                    t,
+                    &format!("nonlinear.{k}"),
+                    format!("{v:e}: must be positive and finite"),
+                ));
+            }
+        }
+        let incompatible = str_at(&n, "formulation") == "incompatible";
+        if !incompatible && self.given("nonlinear.stabilisation") {
+            out.push(diag(
+                t,
+                "nonlinear.stabilisation",
+                "applies to formulation = incompatible",
+            ));
+        }
+        let d = self.data();
+        if incompatible {
+            for name in sorted_names(&d["materials"]) {
+                if str_at(&d["materials"][&name], "formulation") == "bbar" {
+                    out.push(diag(
+                        t,
+                        "nonlinear.formulation",
+                        format!("a block has one formulation: material '{name}' sets formulation = bbar"),
+                    ));
+                }
+            }
+        }
+        for k in ["analysis", "solver", "reduction"] {
+            if self.given(k) {
+                let why = if k == "solver" {
+                    "does not apply with [nonlinear] (the driver factors by nonlinear.factor)"
+                } else {
+                    "does not apply with [nonlinear]"
+                };
+                out.push(diag(t, k, why));
+            }
+        }
+        if let Some(first) = sorted_names(&d["superelements"]).first() {
+            out.push(Diagnostic {
+                path: "superelements".to_string(),
+                line: line_of(t, &format!("superelements.{first}")),
+                message: "does not apply with [nonlinear]".to_string(),
+            });
+        }
+        for k in INTERMEDIATE_TABLES {
+            if self.given(k) {
+                out.push(diag(t, k, "does not apply with [nonlinear]: one analysis per case"));
+            }
+        }
+        out
+    }
+
+    /// ADR 0867 D1: `formulation = "incompatible"` sets the incompatible-mode Hex8 on every block of the mesh; each block
+    /// must be a Hex8 block. Nothing is set without `[nonlinear]` or with `formulation = "full"`.
+    fn nonlinear_formulation(&self, mesh: &mut SolidMesh) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        let Some(n) = self.nonlinear_data() else {
+            return out;
+        };
+        if str_at(&n, "formulation") != "incompatible" {
+            return out;
+        }
+        let path = "nonlinear.formulation";
+        for (b, block) in mesh.blocks().iter().enumerate() {
+            if block.kind() != ElementKind::Hex8 {
+                out.push(diag(
+                    &self.text,
+                    path,
+                    format!(
+                        "incompatible is a Hex8 formulation: block {b} holds {} elements",
+                        block.kind().name()
+                    ),
+                ));
+            }
+        }
+        if !out.is_empty() {
+            return out;
+        }
+        for b in 0..mesh.blocks().len() {
+            if let Err(e) = mesh.set_block_property(b, BlockProperty::solid(SolidFormulation::Incompatible)) {
+                out.push(diag(&self.text, path, e.to_string()));
+            }
+        }
+        out
+    }
+
+    /// ADR 0867 D1: the stabilisation rule of the modes, set on the model of a case with `[nonlinear]`.
+    fn nonlinear_stabilisation(&self, model: &mut SolidModel) {
+        if let Some(n) = self.nonlinear_data() {
+            model.set_incompatible_stabilisation(stabilisation_of(str_at(&n, "stabilisation")));
+        }
+    }
+
+    /// The options of `[nonlinear]`, `None` without it.
+    fn nonlinear_setup(&self) -> Option<NonlinearSetup> {
+        let n = self.nonlinear_data()?;
+        let int = |k: &str, d: i64| n[k].as_i64().unwrap_or(d).max(0) as usize;
+        let factor = str_at(&n, "factor").to_string();
+        let mut options = NewtonOptions::new(int("steps", 1))
+            .max_iterations(int("max_iterations", 20))
+            .factor(if factor == "supernodal" {
+                DirectFactor::SupernodalNestedDissection
+            } else {
+                DirectFactor::Envelope
+            })
+            .indefinite_tangent(n["indefinite_tangent"].as_bool().unwrap_or(false));
+        options.residual_tolerance = f64_at(&n, "residual_tolerance");
+        options.energy_tolerance = f64_at(&n, "energy_tolerance");
+        options.max_halvings = int("max_halvings", 5);
+        Some(NonlinearSetup {
+            options,
+            factor,
+            formulation: str_at(&n, "formulation").to_string(),
+            stabilisation: str_at(&n, "stabilisation").to_string(),
+        })
+    }
+}
+
+/// A refusal or failure of the driver: at the key of `[nonlinear]` the library names, else at the table.
+fn nonlinear_diag(text: &str, e: &FemError) -> Diagnostic {
+    let key = match e {
+        FemError::InvalidValue { key, .. } => NONLINEAR_KEYS.iter().find(|(k, _)| k == key).map(|(_, own)| *own),
+        _ => None,
+    };
+    match key {
+        Some(k) => diag(text, &format!("nonlinear.{k}"), e.to_string()),
+        None => diag(text, "nonlinear", e.to_string()),
+    }
+}
+
+/// Runs a built case with `[nonlinear]` (no file written): `rcfd_fem::nonlinear::solve` of the model with its dead loads
+/// and prescribed displacements in the load steps of the table (ADR 0867 D2).
+pub fn run_nonlinear(setup: SolidSetup) -> Result<NonlinearRun, Vec<Diagnostic>> {
+    let Some(nl) = setup.nonlinear.clone() else {
+        return Err(vec![diag(&setup.text, "", "no table [nonlinear] in this case")]);
+    };
+    let result =
+        nonlinear::solve(&setup.model, &[], &[], &nl.options).map_err(|e| vec![nonlinear_diag(&setup.text, &e)])?;
+    let report = nonlinear_report(&setup, &nl, &result);
+    Ok(NonlinearRun {
+        setup,
+        result,
+        report,
+        written: Vec::new(),
+    })
+}
+
+/// The JSON report of a nonlinear static run (ADR 0867 D2).
+fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResult) -> Value {
+    let model = &setup.model;
+    let mesh = model.mesh();
+    let result = &run.result;
+    let n = mesh.nodes().len();
+    let mut r = Map::new();
+    r.insert("format".into(), json!(REPORT_FORMAT));
+    r.insert("title".into(), json!(setup.title));
+    r.insert("mesh".into(), json!({"nodes": n, "elements": mesh.n_elements()}));
+    r.insert("analysis".into(), json!("nonlinear_static"));
+    r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for node in 0..n {
+        let u = result.displacement(node);
+        for c in 0..3.min(u.len()) {
+            lo[c] = lo[c].min(u[c]);
+            hi[c] = hi[c].max(u[c]);
+        }
+    }
+    let (mag, mag_node) = max_by_index((0..n).map(|node| {
+        let u = result.displacement(node);
+        u.iter().map(|x| x * x).sum::<f64>().sqrt()
+    }));
+    r.insert(
+        "displacement".into(),
+        json!({"max_magnitude": mag, "max_magnitude_node": mag_node, "min": lo, "max": hi}),
+    );
+    let mut reactions = Map::new();
+    if let Some(re) = result.reactions() {
+        let rd = result.dofs();
+        let sum = |nodes: &mut dyn Iterator<Item = usize>| {
+            let mut s = [0.0; 3];
+            for node in nodes {
+                for (c, sc) in s.iter_mut().enumerate() {
+                    if let Some(eq) = rd.equation(node, c) {
+                        *sc += re[eq];
+                    }
+                }
+            }
+            s
+        };
+        for (name, set) in &setup.constraint_sets {
+            let nodes = mesh.node_set(set).unwrap_or(&[]);
+            reactions.insert(name.clone(), json!(sum(&mut nodes.iter().copied())));
+        }
+        reactions.insert("total".into(), json!(sum(&mut (0..n))));
+    }
+    r.insert("reactions".into(), Value::Object(reactions));
+    let o = &nl.options;
+    r.insert(
+        "solver".into(),
+        json!({"name": "newton", "factor": nl.factor, "steps": o.steps, "max_iterations": o.max_iterations,
+               "residual_tolerance": o.residual_tolerance, "energy_tolerance": o.energy_tolerance,
+               "max_halvings": o.max_halvings, "indefinite_tangent": o.indefinite_tangent,
+               "formulation": nl.formulation, "stabilisation": nl.stabilisation}),
+    );
+    let increments: Vec<Value> = run
+        .steps
+        .iter()
+        .map(|s| {
+            json!({"step": s.step, "load_factor": s.load_factor, "halvings": s.halvings,
+                   "iterations": s.energies.len(), "residuals": s.residuals, "energies": s.energies})
+        })
+        .collect();
+    r.insert("increments".into(), Value::Array(increments));
+    Value::Object(r)
+}
+
+/// The `.vtu` text of a nonlinear static result: the mesh with the point array `displacement` (ADR 0867 D2).
+pub fn nonlinear_vtu_string(model: &SolidModel, result: &NonlinearResult) -> rcfd_core::Result<String> {
+    let n = model.mesh().nodes().len();
+    let values: Vec<f64> = (0..n)
+        .flat_map(|node| {
+            let u = result.result.displacement(node);
+            (0..3).map(move |c| u.get(c).copied().unwrap_or(0.0))
+        })
+        .collect();
+    point_arrays_vtu(model, &["displacement".to_string()], &[values])
+}
+
+/// Writes the `.vtu` and the report of a nonlinear static run into `dir`.
+fn write_nonlinear(mut run: NonlinearRun, dir: &Path) -> Result<NonlinearRun, Vec<Diagnostic>> {
+    let t = run.setup.text.clone();
+    let mut outputs = Map::new();
+    if !run.setup.vtu.is_empty() {
+        let p = out_path(dir, &run.setup.vtu);
+        let text = nonlinear_vtu_string(&run.setup.model, &run.result)
+            .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
+        std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+        outputs.insert("vtu".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();
@@ -3205,6 +3620,9 @@ impl SolidCase {
             if DYNAMIC_TABLES.contains(k) || DYNAMIC_TABLES.contains(&first) {
                 out.push(diag(t, k, format!("one analysis per case: [{first}] is given")));
             }
+        }
+        if self.given("nonlinear") {
+            out.push(diag(t, table, "does not apply with [nonlinear]: one analysis per case"));
         }
         if self.given("analysis") && !INTERMEDIATE_TABLES.iter().any(|k| self.given(k)) {
             out.push(diag(
