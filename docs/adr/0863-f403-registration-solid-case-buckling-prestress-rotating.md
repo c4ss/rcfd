@@ -242,3 +242,24 @@ no linear constraint, rigid set or support). The CLI subcommand and MCP tools ar
    golden changes in this work. Options: (a) keep two schemas, F-405 validates against both; (b) fold them into `schema()`
    in a later item as an additive golden edit of the three digests. Recommendation: (a) until a schema export of the solid
    case file is needed, then (b). Not taken here (rule 6: it would change goldens).
+
+## Amendment 1 (2026-11-29): the base digests of S1 and the folder of the new case files, before any library line
+
+Written after the base run that S1 names and before any library line of F-403; no check of this registration has run.
+
+1. **The base digests of S1.** `crates/rcfd-api/tests/si_solid_case_default_bits.rs` (the API of 719fe334 only) was run once
+   on a `git archive` copy of 719fe334 in the scratch folder (`cargo test -p rcfd-api --release --test
+   si_solid_case_default_bits`, log `base_s1.log`). Its digests, FNV-1a 64 of the report without `outputs` and of the
+   `.vtu` bytes, are now the constants of that file: `bar_hex8` `0x71d9853df694dc18`, `0x8768e683116457a9`;
+   `box_exact_bounds` `0xc7825639084ee23f`, `0xe6eef6a7466fe599`; `cantilever_f381_hex8` `0x26001aecd0e30e80`,
+   `0xe6eef6a7466fe599`; `cantilever_hex8` `0x7f75b31da515730f`, `0x03d6666f4abe98b2`; `cantilever_tet10`
+   `0x1606c37ced5fd0bd`, `0xcdf4cbb6f54e636b`; `cantilever_tet10_amg` `0x44b8b5dcc003876b` (the run is refused at the
+   rounding floor of ADR 0849: the digest is of its diagnostics), no `.vtu`; `cantilever_tet10_amg_1e8`
+   `0xe836549e332e5c5a`, `0x9cadc6fd22673639`; `gmsh_uniaxial` `0xadc90d29e14e9994`, `0xaa42e24872ef0ea8`;
+   `gmsh_uniaxial_v22` `0xf95c618169205855`, `0x755a552e375fa0a3`. S1 on the branch compares with these, equal.
+2. **The folder of the new case files.** The registration put them under `crates/rcfd-api/tests/solid_cases/`. The unit
+   test `r1_f990_solid_case_files_are_told_from_flow_cases` of `crates/rcfd-runner/src/mesh.rs` (ADR 0840) counts the
+   `.toml` files of that folder and asserts 9: a new file there would fail an existing test. They go to
+   `crates/rcfd-api/tests/solid_cases_si/` instead (no test walks it; `case_hashes_w48u` hashes `tests/fixtures/` only).
+   S2 adds that test: `cargo test -p rcfd-runner --release --lib r1_f990`. S3's list reads `tests/solid_cases_si/` for
+   `tests/solid_cases/`.
