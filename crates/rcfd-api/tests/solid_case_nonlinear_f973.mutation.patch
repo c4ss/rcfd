@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_nonlinear_f973 fb_file_against_library
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index bdf811c5..36ba22b7 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -2731,7 +2731,7 @@ impl SolidCase {
+     /// ADR 0867 D1: the stabilisation rule of the modes, set on the model of a case with `[nonlinear]`.
+     fn nonlinear_stabilisation(&self, model: &mut SolidModel) {
+         if let Some(n) = self.nonlinear_data() {
+-            model.set_incompatible_stabilisation(stabilisation_of(str_at(&n, "stabilisation")));
++            let _ = (&model, stabilisation_of(str_at(&n, "stabilisation")));
+         }
+     }
+ 
