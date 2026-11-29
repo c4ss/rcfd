@@ -137,6 +137,12 @@ function listen(): void {
         // ADR 0845 (RD2): a key pressed while an open is in flight is about that open
         if (opening) r.via = opening;
       }
+    } else if (e.key === 'Escape' && !opening && opened && !document.activeElement?.closest(`${PALETTE}, ${POPOVER}`)) {
+      // F-1004, ADR 0871 (RX): no open in flight, a popover open and the focus lost from it (to no element: the rest of
+      // the page is inert while it is open), so React Aria never sees this key; it is about that popover, which closes
+      opened.close();
+      e.stopPropagation();
+      e.preventDefault();
     } else if (e.key === 'Escape' && opening) {
       // ADR 0845 (RD1): with the focus in the popover the key is React Aria's
       if (document.activeElement?.closest(POPOVER)) return;
