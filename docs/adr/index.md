@@ -450,10 +450,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0856](0856-f633-registration-adr-0567-checks-run-unamended.md) | F-633 registration: ADR 0567's checks of the curvature Shell3 pressure load, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-633 | done |
 | [0857](0857-f647-registration-adr-0561-checks-run-unamended.md) | F-647 registration: ADR 0561's checks of shells on the rotating cyclic paths and the full rotor, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-647 | done |
 | [0858](0858-f675-registration-adr-0598-checks-run-unamended.md) | F-675 registration: ADR 0598's checks of the rotating paths on a cyclic sector of beams, run as registered with no amendment | REGISTERED | 2026-11-29 | 2 | F-675 | done |
-| [0863](0863-f403-registration-solid-case-buckling-prestress-rotating.md) | F-403 registration: buckling, pre-stressed modes and rotating modes with a Campbell table in the solid case file | REGISTERED | 2026-11-29 | 1 | F-403 | partial |
+| [0863](0863-f403-registration-solid-case-buckling-prestress-rotating.md) | F-403 registration: buckling, pre-stressed modes and rotating modes with a Campbell table in the solid case file | REGISTERED | 2026-11-29 | 1 | F-403 | done |
 | [0864](0864-f621-registration-case-file-key-for-hyperelastic-materials.md) | F-621 registration: the case-file key for hyperelastic materials and the block formulation | REGISTERED | 2026-11-29 | 1 | F-621 | done |
-| [0866](0866-f403-registration-solid-case-cyclic-harmonic-transient.md) | F-403 registration, part 2: cyclic modes, harmonic response, linear transient, constraints, supports and properties in the solid case file | REGISTERED | 2026-11-29 | 2 | F-403 | partial |
-| [0867](0867-f973-registration-solid-case-nonlinear-static-analysis.md) | F-973 registration: a nonlinear static analysis in the solid case file (load steps, the tolerances of NewtonOptions, the factor, the incompatible-mode Hex8 with its stabilisation rule, the hyperelastic material of ADR 0864, and the list of increments in the report) | REGISTERED | 2026-11-29 | 1 | F-973 | todo |
+| [0866](0866-f403-registration-solid-case-cyclic-harmonic-transient.md) | F-403 registration, part 2: cyclic modes, harmonic response, linear transient, constraints, supports and properties in the solid case file | REGISTERED | 2026-11-29 | 2 | F-403 | done |
+| [0867](0867-f973-registration-solid-case-nonlinear-static-analysis.md) | F-973 registration: a nonlinear static analysis in the solid case file (load steps, the tolerances of NewtonOptions, the factor, the incompatible-mode Hex8 with its stabilisation rule, the hyperelastic material of ADR 0864, and the list of increments in the report) | REGISTERED | 2026-11-29 | 1 | F-973 | partial |
 
 ## Meshing and mesh formats (9)
 
@@ -599,7 +599,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0859](0859-f986-registration-plot-and-field-panels-that-follow-a-cases-newest-run.md) | F-986 registration: plot and field panels that follow a case's newest run and a live run's snapshot | REGISTERED | 2026-11-29 | 2 | F-986 | done |
 | [0860](0860-f1005-registration-show-view-description-names-picture-and-mesh-picture.md) | F-1005 registration: show_view's description names the picture and mesh_picture panel kinds | REGISTERED | 2026-11-29 | 2 | F-1005 | done |
 | [0862](0862-f1007-registration-show-view-section-names-every-panel-form.md) | F-1007 registration: the show_view section of docs/mcp-tools.md names every panel kind and form the description names | REGISTERED | 2026-11-29 | 2 | F-1007 | done |
-| [0868](0868-f1003-registration-installers-carry-solid-run.md) | F-1003 registration: the Studio's packaging and installers carry rcfd-solid-run | REGISTERED | 2026-11-29 | 1 | F-1003 | todo |
+| [0868](0868-f1003-registration-installers-carry-solid-run.md) | F-1003 registration: the Studio's packaging and installers carry rcfd-solid-run | REGISTERED | 2026-11-29 | 1 | F-1003 | done |
 
 ## Retired: the hand-navigated Studio (1)
 

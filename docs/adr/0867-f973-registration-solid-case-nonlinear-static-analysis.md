@@ -453,3 +453,14 @@ one of the eight mutations (MU2, the swap of the two tolerances) was not caught,
 > Follow-up proposed: Solid case file: the stress at finite strain in the report and the .vtu of [nonlinear]. Deps F-973. Acceptance: Every limit not stated here is registered in the ADR before the run. The report and the .vtu of the nonlinear static analysis carry the Cauchy stress and its von Mises value at the nodes and the elements, from the second Piola-Kirchhoff stress of the driver; on the uniaxial neo-Hookean box of ADR 0867 C1 the Cauchy stress is within 1e-8 of the closed form tau_11/J; a case without [nonlinear] gives every result bit-identical.
 
 The same entries are in `docs/roadmap/proposals/0867-F-973.json`.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (b). The other NewtonOptions opt-ins are added on demand.
+2. Q2: option (a). F-1011, the stress at finite strain in the report and the `.vtu`.
+3. Q3: option (b). A further registration under F-973, ADR 0870, with a model where the two tolerances stop Newton at
+   different iterates.
+
+Merged at 52336c4e and pushed at 9a7b3da4. F-973 is written partial, as proposed.

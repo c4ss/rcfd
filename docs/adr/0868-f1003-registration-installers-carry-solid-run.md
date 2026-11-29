@@ -249,3 +249,15 @@ code's, is accepted.
 > Gap: the registered unit run of ADR 0868 missed at data-routes.spec.ts:94 (a stale f447_bench above the worktree, amendment 1), although the whole npm test passed; ci.yml's studio-web build line and docker/linux-test/inside.sh need -p rcfd-workspace and the installers workflow's check step rcfd-solid-run (ADR 0868 Q1); no installer was built with the driver (Q2).
 
 The same entries for F-1003 are `docs/roadmap/proposals/0868-F-1003.json`.
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a). The lead added, at the merge, `-p rcfd-workspace` to the studio-web engine build of `ci.yml` and to
+   `docker/linux-test/inside.sh`, and `rcfd-solid-run` to the installers workflow's check step (both platforms).
+2. Q2: option (a). The next installers workflow run is the installer check.
+
+F-1003 is written done, not the proposed partial, as F-979 was: the registered unit run's one miss was its set-up (a stale
+example outside the scratch target), and the same test passed in the whole `npm test` runs of the agent and of the push.
+Merged at 1a80b62c and pushed at 3a9972a6.

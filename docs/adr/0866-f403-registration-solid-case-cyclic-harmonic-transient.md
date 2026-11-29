@@ -384,3 +384,14 @@ both sections, F-973's first.
 
    Recommendation: (a). The change only adds keys, and it is the placement the lead chose in ADR 0863's answer 2. Not
    taken here (rule 6: it changes a recorded digest).
+
+## Answers of the maintainer (2026-11-29), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a). The cyclic sector `.vtu`, loads on a rigid set, time-dependent load tables, Rayleigh damping and
+   beam or shell sections are left to F-405 or later items.
+2. Q2: option (a). The lead re-records F-973's S0 digest of `intermediate_schema()` as `0x4dcf25b788118302` in the merge
+   (keys added only; `schema()`'s digest unchanged).
+
+Merged at c6982c19 and pushed at a6f36dfb. F-403 is done, with ADR 0863's part.
