@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0871",
+  "item": "F-1004",
+  "base": "aeacc003bab02895c794975877a9bc879a1a2b09",
+  "status": "partial",
+  "note": "ADR 0871, 2026-11-29, partial: a trace without ADR 0851's frame loop caught KK3's failure in 2 of 4 whole npm test runs, both with the Escape handled while the provenance dialog had lost the focus to no element and before the first late key's request; RX'' closes the open popover on such an Escape, and KK3 then passed 10 of 10 alone and 5 of 5 whole npm test runs on RX'' (all exit 0), with KK8 and its control; partial only because two registered rows (KK5d against the first RX, MD1's patch against RX') missed before amendments corrected them.",
+  "gap": "Every clause of the acceptance holds on RX'' (ADR 0871: the trace shows the cause, KK3 10 of 10 alone and 5 of 5 whole npm test runs, all exit 0). Missing only a clean pass by the registered rule: rows R7 and R11' missed on the earlier forms of the remedy and were corrected by amendments 1 and 2; whether that suffices for done is the lead's decision (question 1, option (a))."
+}

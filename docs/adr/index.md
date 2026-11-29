@@ -549,7 +549,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
 | [0865](0865-f997-registration-windows-start-with-a-handle-list.md) | F-997 registration: the Windows start of a runner with a handle list, in one reviewed unsafe module | REGISTERED | 2026-11-29 | 1 | F-997 | done |
 
-## Studio desktop app (52)
+## Studio desktop app (53)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -605,6 +605,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0860](0860-f1005-registration-show-view-description-names-picture-and-mesh-picture.md) | F-1005 registration: show_view's description names the picture and mesh_picture panel kinds | REGISTERED | 2026-11-29 | 2 | F-1005 | done |
 | [0862](0862-f1007-registration-show-view-section-names-every-panel-form.md) | F-1007 registration: the show_view section of docs/mcp-tools.md names every panel kind and form the description names | REGISTERED | 2026-11-29 | 2 | F-1007 | done |
 | [0868](0868-f1003-registration-installers-carry-solid-run.md) | F-1003 registration: the Studio's packaging and installers carry rcfd-solid-run | REGISTERED | 2026-11-29 | 1 | F-1003 | done |
+| [0871](0871-f1004-registration-kk3-escape-with-the-focus-lost.md) | F-1004 registration, KK3 in whole npm test runs: a trace without the frame recorder, and the remedy RX for an Escape with the focus lost |  |  | 2 | F-1004 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
