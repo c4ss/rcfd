@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test start_f997 q1_
+diff --git a/crates/rcfd-runner/src/sys.rs b/crates/rcfd-runner/src/sys.rs
+index c85e756e..ffe9ae2b 100644
+--- a/crates/rcfd-runner/src/sys.rs
++++ b/crates/rcfd-runner/src/sys.rs
+@@ -56,7 +56,7 @@ pub fn windows_command_line(program: &str, args: &[String]) -> String {
+     cmd.push('"');
+     for arg in args {
+         cmd.push(' ');
+-        let quote = arg.is_empty() || arg.contains([' ', '\t']);
++        let quote = arg.is_empty();
+         if quote {
+             cmd.push('"');
+         }
