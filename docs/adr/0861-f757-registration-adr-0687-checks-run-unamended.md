@@ -219,3 +219,97 @@ expected: Q2, a question of scope, left open. Bytes to read: the brief's 51648 p
   flow, and the body-force flow's twin check belongs to F-771.
 </content>
 </invoke>
+
+## Addendum 1: results (2026-11-29)
+
+Commits: the registration 0a34cf83 (alone, first); the committed mutation MX1, a6bc0bea (the patch file only); this
+addendum with the proposal file. No library or test file changed, and nothing was amended. The registered run, made once,
+at a6bc0bea: `cargo test -p rcfd-fv --release --test coupled_ddt_fractional_bdf2_f757 -- --test-threads=1 --nocapture`
+(log `f757-coupled-ddt-unamended-scratch/run1.log`): 5 passed, 0 failed, 1 ignored (ADR 0687's known-miss record, not
+run), 11.0 s. Every number below is the one that run printed; each equals ADR 0687's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P1f (c3f) | `<= 1e-8` each step | `1.1821e-14` (step 52; step 1 `2.67e-15`) | yes |
+| NC1f | `> 1e-8` on one step | largest `3.1928e-4` (step 6); from step 2 at least `2.05e-6` | yes |
+| P2f | `<= 1e-8` each step | `1.3847e-13` | yes |
+| D1Lf | `<= 1e-9` each step | `5.4956e-15` | yes |
+| C1f (c1) | `<= 1e-12` each step | `4.441e-16` (16 pairs) | yes |
+| G0 | `<= 1e-12`, one-to-one | `8.88e-16`, yes (T1 and T4) | yes |
+| NCL | `> 1e-6` on one step | `1.8850e-2` (step 16) | yes |
+| D5 (c2) | bit for bit | equal every step | yes |
+| D6 (c2) | bit for bit, 20 steps | equal | yes |
+| P1b' (c3b) | `<= 1e-8` each step | `3.4116e-15` (step 24; step 1 `2.06e-15`) | yes |
+| NC1b' | `> 1e-8` on one step | largest `1.8432e-5` (step 6); from step 2 at least `8.07e-6` | yes |
+| P2b' | `<= 1e-8` each step | `8.4432e-14` | yes |
+| D1Lb' | `<= 1e-9` each step | `6.3768e-15` | yes |
+| C1b' (c1) | `<= 1e-12` each step | `4.441e-16` | yes |
+| D7 (c2) | bit for bit, 20 steps | equal | yes |
+| D8 (c2) | bit for bit, 20 steps | equal | yes |
+| S1fb | `<= 1e-8` each step | `1.0908e-14` | yes |
+| SNC1fb | `> 1e-8` on one step | `5.3067e-4` (step 3) | yes |
+| B1 (c2) | pass | `baseline_hashes` 3 passed, 1 ignored (its own); `rcfd-fv --lib` 115 passed, 6 ignored; `coupled_ddt_correction_f754` 2; `skewed_periodic_channel_f752` 3; `rotational_sector_pressure_part_f753` 3; `periodic` 3; `consistent_periodic_f367` 13 (2 ignored); `fractional_step` 13 (3 ignored); `fractional_step_consistent_f454` 3; `w33b_default_bits` 1; `w33b_transient_order` 6 (9 ignored); `step_consistent_paths_f443` 5 (2 ignored); `piso_thin_gap_f299` 18 (2 ignored, 62 s); `sliding_annulus_inlet_f744` 2 (1 ignored); every ignored test its file's own | yes |
+| B2 (c2) | the patch file only | `git diff 44dfba15 --stat -- crates`: the patch file, 14 lines | yes |
+| Q2b (beside the rule) | P1 `<= 1e-8` each step; NC1 `> 1e-8` on one step | P1 `1.8430e-14` (step 32); NC1 `1.4986e-3` (step 1), from step 2 at least `4.43e-4` | yes |
+
+Printed, no limit: fractional `T_on` against `T_off` `5.90e-6 U_ref`, BDF2 PISO `1.46e-8`, fractional BDF2 `1.42e-5`; the
+old-level defect on `T_on`'s faces at the images of the cut `3.26e-3` (fractional), `4.29e-5` (PISO BDF2), `3.78e-3`
+(fractional BDF2) `U_ref h dz`; C1 of `P_off` `4.4e-16`, `3.3e-16`, `4.4e-16`; fractional BDF2 pressure `3.24e-13`,
+divergence `5.50e-15`, pair sums `4.4e-16`.
+
+`cargo fmt -p rcfd-fv --check`: exit 0, no output (no os error 206 for this crate). `cargo clippy -p rcfd-fv --release
+--all-targets -- -D warnings`: clean (exit 0). All 80 committed `crates/*/tests/*.mutation.patch` files, the new one
+included, apply to a6bc0bea (`git apply --check`).
+
+**Mutations** (one `git archive` copy of a6bc0bea, `mut/`, target `mut/target`; scripts `mutate.py`,
+`run_mutations.sh`, `run_mutations2.sh`; logs `mut_*.log`, `mut_summary.log` in the scratch folder; the copy's `src`
+compared equal to the head's before and after; one `Compiling rcfd-fv` per mutation log; the test file run once per
+mutation):
+
+| Id | Must be caught by | Result |
+| --- | --- | --- |
+| MF1 term not read | T1 (P1f) | caught: P1f `3.19e-4`, P2f `3.7e-3`; S1fb `5.3e-4`; P1b' met |
+| MF2 `dte` kept | T1 (P1f) | caught: P1f `1.13e-3`, P2f `1.3e-2`; S1fb `8.9e-4` |
+| MF3 defect's sign | T1 (P1f) | caught: P1f `1.21e-3`, P2f `2.0e-2`; S1fb `1.9e-3` |
+| MB1 BDF2 weights swapped | T4 (P1b'), T3 (S1fb); P1f met | caught: P1b' `2.86e-5`, P2b' `1.5e-4`; S1fb `2.27e-3`; P1f met (`1.18e-14`) |
+| MB2 older level dropped | T4 (P1b') | caught: P1b' `2.65e-6`, P2b' `2.5e-5`; S1fb `2.1e-4`; P1f met |
+| ML1 implicit partner not read | T1 (P1f) | caught: P1f `1.73e-2`, P2f `0.11`; S1fb `7.3e-3` |
+| MX1 extrapolated partner not read (committed) | T4 (P1b') | caught: by the committed patch's own command in the copy (`--target-dir target/mutation`, exit 101) and by the whole file: P1b' `4.2194e-4` (step 85), P2b' `8.2756e-4`, equal to the known-miss record |
+| MF4 (diagnostic) arithmetic pair mean | none | caught too: P1f `2.24e-6`, S1fb `2.06e-6` |
+
+Seven of seven required mutations caught; D5 to D8 held under every mutation.
+
+**Deviations.** (1) The first mutation script (`run_mutations.sh`) stopped at the application of each of MF1, MF2, MF3,
+MB1, MB2, ML1 and MF4: `mutate.py` called `Path.write_text(..., newline="")`, which Python 3.9 refuses, and the call failed
+before any file was written, so no test was built or run for them; its MX1 part ran (the committed patch). After the write
+call was corrected, `run_mutations2.sh` checked that the copy's `src` equalled the head's and ran the seven, each once. No
+mutation run was made twice. (2) Q2b is a test of F-771, run beside the rule as registered. No other deviation: no
+amendment, no limit changed, no test edited, ignored or run again.
+
+What was not run: the ignored record `bdf2_piso_channel_against_the_twin_known_miss` (rule 2, as registered); the ignored
+tests of the B1 files (their own records).
+
+Size (actual): done; 0; 0; 1; 130000
+
+**Decision by the registered rule: done.** Every clause holds in its one registered run with no amendment of this
+registration: c1 (C1f `4.4e-16`, C1b' `4.4e-16`, limit `1e-12`), c2 (D5 to D8 bit for bit, B1, B2), c3f (P1f `1.18e-14`
+against the limit `1e-8`, with the control at `3.19e-4`), c3b (P1b' `3.41e-15` against `1e-8`, the control at `1.84e-5`);
+every supporting row is met, the defaults are bit-identical, and each of MF1, MF2, MF3, MB1, MB2, ML1 and MX1 is caught by
+a test it had to be caught by. c3f is read with ADR 0687's Q2 (a), as registered; Q2b shows that on ADR 0672's body-force
+flow too (with F-771's opt-in) the fractional run with the opt-in stays within `1.84e-14` of the twin, against `4.4e-4` to
+`1.5e-3` without it.
+
+### Open questions for the maintainer
+
+- **Q2**, as stated above this addendum: (a) the initial-velocity flow on ADR 0672's meshes (P1f), (b) the body-force flow
+  (Q2b, met with F-771's opt-in), (c) both. Recommendation (a), with Q2b recorded: either reading is met by a run of this
+  registration, so the answer does not change the result here.
+- Whether `coupled_ddt_correction`, `fractional_periodic_implicit` and `periodic_partner_extrapolated` become defaults
+  stays the maintainer's (ADR 0687 remaining questions 2 and 3). It is not this work's and is not taken here, because it
+  changes default results.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0861, 2026-11-29, done: ADR 0687's checks run again on main as registered, with no amendment and no change of library or test (the BDF2 PISO set-up of ADR 0687 amendment 1, periodic_partner_extrapolated on in all four runs, named before the run); the fractional run with coupled_ddt_correction stays within 1.18e-14 U_ref of its unrolled twin on every one of 200 steps (limit 1e-8) against up to 3.2e-4 without it, the BDF2 PISO run within 3.41e-15 against up to 1.8e-5, pair fluxes opposite to 4.4e-16, the opt-ins bit-identical where not read, baseline_hashes and ADR 0687's suites pass, seven of seven mutations caught (MX1 committed as a patch); on the body-force flow with F-771's opt-in the fractional run is within 1.84e-14 too.
