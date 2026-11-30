@@ -167,6 +167,17 @@
     {"id": "nl_solver", "feature": "nonlinear", "kind": "conflicts", "when": {"path": "solver", "op": "ne", "value": null}, "enforced_by": "solid_case.rs::nonlinear_errors"},
     {"id": "nl_bbar", "feature": "nonlinear", "kind": "conflicts", "when": {"all": [{"path": "nonlinear.formulation", "op": "eq", "value": "incompatible"}, {"count": "materials", "op": "ge", "value": 1, "where": {"path": "@.formulation", "op": "eq", "value": "bbar"}}]}, "enforced_by": "solid_case.rs::nonlinear_errors"}
   ],
+  "conditions_f1113": [
+    {"id": "ld_rotating", "feature": "loads", "kind": "conflicts", "when": {"all": [{"path": "rotating", "op": "ne", "value": null}, {"not": {"path": "buckling", "op": "ne", "value": null}}, {"not": {"path": "prestressed_modal", "op": "ne", "value": null}}]}, "enforced_by": "solid_case.rs::intermediate_errors"},
+    {"id": "ld_harmonic_mode", "feature": "loads", "kind": "conflicts", "when": {"path": "harmonic.load", "op": "eq", "value": "mode"}, "enforced_by": "solid_case.rs::dynamic_errors"},
+    {"id": "ld_random_base", "feature": "loads", "kind": "conflicts", "when": {"all": [{"path": "random_vibration.excitation", "op": "eq", "value": "base"}, {"not": {"path": "time_stepping", "op": "ne", "value": null}}, {"not": {"path": "fatigue", "op": "ne", "value": null}}]}, "enforced_by": "solid_case.rs::part2_errors"},
+    {"id": "hy_bbar", "feature": "hyperelastic_material", "kind": "conflicts", "when": {"all": [{"path": "nonlinear.formulation", "op": "eq", "value": "incompatible"}, {"count": "materials", "op": "ge", "value": 1, "where": {"path": "@.formulation", "op": "eq", "value": "bbar"}}]}, "enforced_by": "solid_case.rs::nonlinear_errors"},
+    {"id": "vm_time_stepping", "feature": "viscoelastic_materials", "kind": "requires", "when": {"path": "time_stepping", "op": "ne", "value": null}, "enforced_by": "solid_case.rs::part2_errors"},
+    {"id": "cm_time_stepping", "feature": "creep_materials", "kind": "requires", "when": {"path": "time_stepping", "op": "ne", "value": null}, "enforced_by": "solid_case.rs::part2_errors"},
+    {"id": "cc_modal", "feature": "cyclic", "kind": "requires", "when": {"path": "cyclic_modal", "op": "ne", "value": null}, "enforced_by": "solid_case.rs::dynamic_errors"},
+    {"id": "mm_box_only", "feature": "mesh_map", "kind": "conflicts", "when": {"any": [{"path": "mesh.source", "op": "eq", "value": "file"}, {"path": "mesh.generator", "op": "eq", "value": "fan_blade"}]}, "enforced_by": "solid_case.rs::dynamic_errors"},
+    {"id": "mm_hex20", "feature": "mesh_map", "kind": "conflicts", "when": {"all": [{"path": "mesh_map.hex20", "op": "eq", "value": true}, {"path": "mesh.element", "op": "ne", "value": "hex8"}, {"not": {"any": [{"path": "mesh.source", "op": "eq", "value": "file"}, {"path": "mesh.generator", "op": "eq", "value": "fan_blade"}]}}]}, "enforced_by": "solid_case.rs::dynamic_errors"}
+  ],
   "conditions": [
     {"id": "tu_energy", "feature": "turbulence", "kind": "conflicts", "when": {"path": "energy.enabled", "op": "eq", "value": true}, "enforced_by": "turb.rs::check"},
     {"id": "tu_nu", "feature": "turbulence", "kind": "requires", "when": {"path": "physics.nu", "op": "gt", "value": 0}, "enforced_by": "turb.rs::check"},
