@@ -73,7 +73,10 @@ fn flow(rel: &str, steps: usize, options: &[String]) -> (usize, u64, f64, f64) {
         text = converge(&text);
     }
     if options.iter().any(|o| o == "tol_p_1e-5") {
-        assert!(text.contains("tolerance_p = 1e-6"), "N1 needs tolerance_p = 1e-6 in the file");
+        assert!(
+            text.contains("tolerance_p = 1e-6"),
+            "N1 needs tolerance_p = 1e-6 in the file"
+        );
         text = text.replace("tolerance_p = 1e-6", "tolerance_p = 1e-5");
     }
     let t0 = Instant::now();
@@ -82,7 +85,11 @@ fn flow(rel: &str, steps: usize, options: &[String]) -> (usize, u64, f64, f64) {
     let mut sim = Simulation::new(&case).unwrap_or_else(|d| panic!("simulation does not build: {d:?}"));
     apply_opt_ins(&mut sim, options);
     let t1 = Instant::now();
-    let steps = if options.iter().any(|o| o == "converge") { 20000 } else { steps };
+    let steps = if options.iter().any(|o| o == "converge") {
+        20000
+    } else {
+        steps
+    };
     let n = sim.run(steps);
     let t2 = Instant::now();
     let mut acc = FNV0;
@@ -128,10 +135,14 @@ fn converge(text: &str) -> String {
 }
 
 /// The opt-ins of ADR 0943 named on the command line.
-fn apply_opt_ins(_sim: &mut Simulation, options: &[String]) {
+fn apply_opt_ins(sim: &mut Simulation, options: &[String]) {
     for o in options {
         match o.as_str() {
             "converge" | "tol_p_1e-5" => {}
+            "amg" => assert!(
+                sim.set_steady_amg_pressure(true),
+                "O1 applies to the steady engine only"
+            ),
             other => panic!("unknown option {other}"),
         }
     }

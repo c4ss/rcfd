@@ -3238,6 +3238,19 @@ impl Simulation {
         }))
     }
 
+    /// ADR 0943 O1 (opt-in, library only): the pressure CG of the steady SIMPLE/SIMPLEC engine preconditioned by the
+    /// aggregation AMG instead of DIC. It changes the iterates (not the converged solution beyond the solver tolerances), so
+    /// a case never sets it. `false` (and nothing changed) for another engine.
+    pub fn set_steady_amg_pressure(&mut self, on: bool) -> bool {
+        match &mut self.engine {
+            Engine::Steady(s) => {
+                s.amg_pressure = on;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Test switch of ADR 0162 (its control B): set the dt trigger's factor of the adaptive corrector count (0 turns the trigger
     /// off, ADR 0156's schedule). `false` (and nothing changed) when the run has no adaptive count.
     pub fn set_corrector_dt_factor(&mut self, factor: f64) -> bool {
