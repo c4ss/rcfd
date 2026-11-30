@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test inspect_mesh_f1023 c3_counts_areas_volumes_equal_the_mesh_sums
+diff --git a/crates/rcfd-workspace/src/inventory.rs b/crates/rcfd-workspace/src/inventory.rs
+index b8c8fadc..9ff21ad9 100644
+--- a/crates/rcfd-workspace/src/inventory.rs
++++ b/crates/rcfd-workspace/src/inventory.rs
+@@ -246,6 +246,7 @@ fn face_set(mesh: &Mesh, fr: &Frame, faces: &[usize], l: f64) -> (f64, V3, Optio
+             }
+         }
+     }
++    let area = norm(s_sum);
+     let centroid = if area > 0.0 { scale(c, 1.0 / area) } else { [0.0; 3] };
+     let sn = norm(s_sum);
+     let normal = (sn > 0.0).then(|| scale(s_sum, 1.0 / sn)).filter(|n| {
