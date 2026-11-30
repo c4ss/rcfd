@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_shell3 ss_simply_supported_plate_diagonals_and_locking_controls
+diff --git a/crates/rcfd-fem/src/shell3.rs b/crates/rcfd-fem/src/shell3.rs
+index 1231cbe7..aef03194 100644
+--- a/crates/rcfd-fem/src/shell3.rs
++++ b/crates/rcfd-fem/src/shell3.rs
+@@ -45,7 +45,7 @@ pub const SOLID_ROUTINES: &str =
+ pub const MIN_ANGLE_DEGREES: f64 = 1.0;
+ 
+ /// The factor `alpha` of the shear stabilisation `t^2 / (t^2 + alpha h^2)`, `h` the longest edge (ADR 0454 arithmetic 4).
+-pub const SHEAR_STABILISATION: f64 = 0.1;
++pub const SHEAR_STABILISATION: f64 = 0.0;
+ 
+ /// The membrane of a Shell3 element (ADR 0466): the default constant-strain triangle with Shell4's drilling penalty, Allman's
+ /// triangle with vertex rotations, or the ANDES optimal membrane triangle. Chosen per block by
