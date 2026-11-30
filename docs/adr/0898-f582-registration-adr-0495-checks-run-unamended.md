@@ -298,3 +298,9 @@ required. MU7 was not caught by RF (vii) nor by the X3 row; it stays outside the
 > Proposed status: done.
 
 > ADR 0898, 2026-11-30, done: ADR 0495's checks run again on main as registered, no amendment and no change of library or test, MU7 declared equivalent before the run; rod A's first root equals the discrete chain's with E*(omega_ref) within 2.5e-14 (limit 1e-8, bases 2, 6 and 39), its loss factor E''/E' within 6.2e-4 (limit 1e-2); rods B and C, the 3-D cantilever (1.0e-13), the shift and every refusal as registered; B0 digests and baseline hashes unchanged; MU1 to MU6 caught, MU7 not caught (the J2 refusal repeated in modal_analysis), outside the rule.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question: option (b). F-1015 adds the refusal rows MU7 also unguards.
+
+Merged at eeaa8025.
