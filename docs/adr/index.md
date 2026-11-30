@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (349)
+## Structural solver (350)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -522,6 +522,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | done |
 | [0940](0940-f1038-registration-adr-0937-checks-again-with-a-probed-limit.md) | F-1038 registration: ADR 0937's checks again, with the displacement and ply-stress limits of the permuted facets taken from a probe of the element's own node-order spread, unamended | REGISTERED | 2026-11-30 | 1 | F-1038 | done |
 | [0965](0965-f1112-registration-solid-analysis-conditions-from-the-checks.md) | F-1112 registration: the requirements and conflicts of the solid analyses in the feature registry, taken from the checks the solid case makes today, with the one-analysis-per-case rule, seeded agreement, the solid case files of the repository and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1112 | done |
+| [0966](0966-f1113-registration-solid-model-data-conditions-and-set-kinds-from-the-checks.md) | F-1113 registration: the requirements and conflicts of the solid model data in the feature registry, taken from the checks the solid case makes today, with the set kind each attaches to, the solid case files of the repository and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 2 | F-1113 | todo |
 
 ## Meshing and mesh formats (13)
 
