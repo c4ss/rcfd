@@ -398,3 +398,9 @@ verdict is partial.
 > ADR 0903, 2026-11-30, partial: ADR 0525's checks run again on main with no change of library or test, ES3b in ADR 0530's form and RF3 on its amended set-up from the start; every row met unamended (free thermal expansion worst 7.35e-11 against 1e-10, orthotropic patch 1.7e-14, Euler strip 5.1e-4, damped and direct harmonic paths, Incompatible viscoelastic refused, patch recovery 1.8e-12), defaults bit-identical and baseline_hashes pass; 14 of 15 mutations caught, MU10 not, because the registration restated its site wrongly (the corrected site, run once after Amendment 1, is caught by DH1).
 
 > Gap: Every check of ADR 0525 was met unamended on main (ADR 0903), but its mutation MU10 (the multi-set closure of the direct harmonic solve with the compatible stiffness) was registered at the wrong site and not caught; the right site (harmonic_direct.rs, the element_stiffness_of call of the multi-set closure) is caught by DH1 in a diagnostic run only. Equal-weight viscoelastic Incompatible is left as optional.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (b), one short registration runs MU10 at its real site from the start. Question 2: F-1018 adds the direct harmonic test of an elastic block beside a viscoelastic one.
+
+Merged at 1139fc4a.

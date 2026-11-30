@@ -290,3 +290,9 @@ names for them, and the brief's rule requires each to be caught.
 > ADR 0905, 2026-11-30, partial: ADR 0407's checks run again on main as registered, the tracking check in amendment 1's cluster form from the start, no amendment and no change of library or test; sector frequencies equal the full rotor's within 8.79e-14 (limit 1e-8), the expanded modes' Rayleigh quotients within 2.02e-13, the rest bits of modal_analysis_harmonic, the inertia identity exact, track assurance 0.9999999 and 0.999979 (limit 0.9), 463 crossings within 6.73e-8 of direct solves, baseline_hashes pass; five of seven mutations caught (M6 committed), M3 and M4 not.
 
 > Gap: Every registered check is met with no amendment (ADR 0905). Two mutations of ADR 0407 are not caught on the disc D: the loss count divided by the multiplicity (only the single family k = 0 loses stiffness there) and the zero-speed shortcut removed (the general path at rest gives the same bits on D). A check with a pair family in loss and a rest check with a non-zero shift would see them. Coriolis is neglected (F-499).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question: option (a). F-1017 adds a sector whose pair family loses stiffness and a rest check with a non-zero shift.
+
+Merged at 1cf25aa3.
