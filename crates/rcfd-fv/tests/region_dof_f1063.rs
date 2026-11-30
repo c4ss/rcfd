@@ -553,6 +553,61 @@ fn b2_brake_engaged_at_speed_slips_to_rest_and_sticks_known_miss() {
     assert!(ok, "B2 missed");
 }
 
+/// B2 again on the corrected slip law (ADR 0950, Amendment 1), with B2's model and limits.
+#[test]
+fn b2a1_brake_engaged_at_speed_slips_to_rest_and_sticks() {
+    let mut ok = true;
+    for (integ, name) in BOTH {
+        let mut s = drum(0.6, Engage::AtSpeed(0.9));
+        let (mut worst, mut rest): (f64, f64) = (0.0, 0.0);
+        for _ in 0..1500 {
+            s.advance(0.007, integ, &[0.0]).unwrap();
+            let t = s.time();
+            let exact = if t <= 3.0 {
+                0.3 * t
+            } else if t <= 7.5 {
+                0.9 - 0.2 * (t - 3.0)
+            } else {
+                0.0
+            };
+            worst = worst.max((s.rate(0) - exact).abs() / 0.9);
+            if t > 7.5 {
+                rest = rest.max(s.rate(0).abs());
+            }
+        }
+        let ev = s.events().to_vec();
+        println!("B2-A1 {name}: events {ev:?}");
+        let two = ev.len() == 2 && ev[0].kind == EventKind::BrakeEngaged && ev[1].kind == EventKind::BrakeStick;
+        ok &= flag(
+            "B2-A1",
+            &format!("{name} events BrakeEngaged then BrakeStick, no other"),
+            two,
+        );
+        if two {
+            ok &= row(
+                "B2-A1",
+                &format!("{name} engagement time, relative"),
+                rel(ev[0].time, 3.0),
+                1e-12,
+            );
+            ok &= row(
+                "B2-A1",
+                &format!("{name} stick time, relative"),
+                rel(ev[1].time, 7.5),
+                1e-12,
+            );
+        }
+        ok &= row(
+            "B2-A1",
+            &format!("{name} largest error of Omega over 0.9"),
+            worst,
+            1e-12,
+        );
+        ok &= row("B2-A1", &format!("{name} largest abs(Omega) after t_s"), rest, 1e-14);
+    }
+    assert!(ok, "B2-A1 missed");
+}
+
 fn massless_system() -> Result<DofSystem, String> {
     let spring = |k: f64| ConnectorKind::TorsionalSpring {
         stiffness: k,

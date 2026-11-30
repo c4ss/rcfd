@@ -1167,9 +1167,8 @@ impl DofSystem {
                 ExtraKind::Brake { torque, .. } => {
                     let s = x.xs[k];
                     if s.engaged && s.hold != Hold::Stuck {
-                        let d = self.xrel(k, v);
-                        let dir = if d != 0.0 { sign(d) } else { s.slip };
-                        -torque * dir
+                        // The slip direction is held over the step (ADR 0950, Amendment 1).
+                        -torque * s.slip
                     } else {
                         0.0
                     }
@@ -1282,6 +1281,14 @@ impl DofSystem {
 
     /// Revise the held constraints at a step's start (ADR 0950 D3).
     fn revise(&mut self, ext: &[f64]) -> Result<(), String> {
+        // A slipping brake takes its direction for the step from its rate at the step's start (ADR 0950, Amendment 1).
+        for k in 0..self.xt().extras.len() {
+            let d = self.xrel(k, &self.v);
+            let st = &mut self.xt_mut().xs[k];
+            if st.engaged && st.hold != Hold::Stuck && d != 0.0 {
+                st.slip = sign(d);
+            }
+        }
         loop {
             let active = self.active();
             if active.is_empty() {
