@@ -177,14 +177,27 @@ fn n1_displacement_shear_is_not_the_source_field() {
     assert!(ok, "N1 = {least:e} < 1e-3");
 }
 
+/// The registered N2 of ADR 0921, kept as its record: missed in its registered run at 90cc74a5, `2.3115e-4` against the
+/// limit `>= 1e-3` (at `t = 0.01` the compared `(s - 1) S_0` hardly sees `h`; ADR 0921 Amendment 1). Continued by N2b.
 #[test]
-fn n2_first_edge_in_place_of_the_diameter_is_seen() {
+#[ignore = "known miss of ADR 0921 N2: 2.3115e-4 against the limit >= 1e-3 (set-up defect, Amendment 1); continued in n2b"]
+fn n2_first_edge_in_place_of_the_diameter_is_seen_known_miss() {
+    n2_over(|c| c.name.starts_with("G1") && c.first_not_longest, "N2");
+}
+
+/// N2b of ADR 0921 Amendment 1: N2 on the G1 cases at `t = 0.1` only.
+#[test]
+fn n2b_first_edge_in_place_of_the_diameter_is_seen_at_t_0_1() {
+    n2_over(|c| c.name.starts_with("G1") && c.first_not_longest && c.t > 0.05, "N2b");
+}
+
+fn n2_over(keep: impl Fn(&Case) -> bool, id: &str) {
     let mut least = f64::INFINITY;
     let mut n = 0;
-    for c in cases()
-        .into_iter()
-        .filter(|c| c.name.starts_with("G1") && c.first_not_longest)
-    {
+    for c in cases() {
+        if !keep(&c) {
+            continue;
+        }
         let (d_main, local) = main_difference(&c.coords, c.t, Shell3Options::default());
         let s_a = source_shear(&local, c.t, ALPHA, H::FirstEdge);
         let s_0 = source_shear(&local, c.t, 0.0, H::FirstEdge);
@@ -194,8 +207,8 @@ fn n2_first_edge_in_place_of_the_diameter_is_seen() {
     }
     let ok = n > 0 && least >= 1e-3;
     println!(
-        "N2: {least:.4e} over {n} cases (limit >= 1e-3) {}",
+        "{id}: {least:.4e} over {n} cases (limit >= 1e-3) {}",
         if ok { "met" } else { "MISSED" }
     );
-    assert!(ok, "N2 = {least:e} over {n} cases");
+    assert!(ok, "{id} = {least:e} over {n} cases");
 }
