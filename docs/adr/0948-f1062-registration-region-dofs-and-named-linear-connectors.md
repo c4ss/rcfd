@@ -263,3 +263,62 @@ DOF with inertia) needs an algebraic or first-order equation. This changes the s
 - (a) Refuse it in F-1062 (as registered) and add it to the acceptance of F-1063 or a follow-up item.
 - (b) Build it in F-1062 by an amendment: the massless DOF eliminated by static condensation of its springs and dampers.
 - Recommendation: (a). The acceptance of F-1062 does not ask for it, and the condensation needs its own checks.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 84889830 alone; the code and tests a82d3987 (`crates/rcfd-fv/src/region_dof.rs` new, one line
+`pub mod region_dof;` in `crates/rcfd-fv/src/lib.rs`, `crates/rcfd-fv/tests/region_dof_f1062.rs` new); this addendum with
+the mutation patch and the roadmap proposal. No other file changed. Every registered run was made once, in release, with
+`CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`; no limit was changed, no test ignored or run
+again.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| C1 | speed: 0 change over 100000 steps (RK4, Newmark); angle 1.50e-12 (both) | `1e-15`; `1e-9` | met |
+| C2 | 1.23e-14 for each of RK4 and Newmark, (a) connector and (b) external load | `1e-12` | met |
+| C3 | RK4: `T_d` 8.06e-8, `delta` 7.16e-8; Newmark: `T_d` 5.17e-5, `delta` 1.04e-4 (21 sign changes, 10 maxima) | `1e-6`, `1e-6`; `2e-4`, `3e-4` | met |
+| C4 | RK4 3.32e-9; Newmark 5.26e-5 (20 sign changes) | `1e-8`; `1e-4` | met |
+| C5 | RK4 3.57e-9; Newmark 5.03e-15 (largest energy 1.456) | `1e-8`; `1e-12` | met |
+| C6 | 2 of 2 refused ("motion 'flywheel', DOF 'spin': zero inertia and no connector: the DOF floats"); the control builds | as registered | met |
+| C7 | the `git diff --stat` from ccc33433 of `sixdof.rs` and its three test files is empty; `sixdof` 7 passed (1 ignored, an existing record), `sixdof_coupled` 2 passed (1 ignored, existing), `sixdof_flow_f244` 8 passed (1 ignored, existing) | empty; pass | met |
+| B1 | `baseline_hashes`: 3 passed, 1 ignored (existing) | pass | met |
+| X1 | RK4: angle and rate 0 (bit for bit); Newmark: angle 1.22e-16, rate 1.20e-16 | `1e-10` | met |
+| U1 | 2.22e-16 | `1e-14` | met |
+| N1 | 14 of 14 refused, each naming its object | 14 of 14 | met |
+| DE | `rcfd-fv --lib` 116 passed, 6 ignored (existing); `cargo fmt -p rcfd-fv --check` clean; `cargo clippy -p rcfd-fv --all-targets -- -D warnings` clean; `docs_site` below | pass | met |
+
+Mutations, on a `git archive` copy of a82d3987 built with `--target-dir target/mutation`, each with a one-line
+`git diff --stat` and run once against the registered test file:
+
+| Id | Caught by |
+|---|---|
+| M1 | C3 (RK4 decrement 2.0; Newmark period and decrement), C5 (both), X1 (both) |
+| M2 | C4 (RK4 1.5e-1, Newmark 6.9e-2), C5 (Newmark 1.5e-1) |
+| M3 | C6 (0 of 2 refused), N1 (13 of 14) |
+| M4 | C3 (Newmark period 2.2e-4, decrement 2.5e-2), C5 (Newmark 4.3e-2), X1 (Newmark) |
+| M5 | C5 (RK4 1.6e-2) |
+| M6 | C2 (RK4 5.0e-1, Newmark 2.5e-1), C5 (Newmark 6.4e-2) |
+
+6 of 6 caught. M2 is committed as `crates/rcfd-fv/tests/region_dof_f1062.mutation.patch`; `git apply --check` accepts it
+at the tip. The mutation copy was deleted after the runs.
+
+Deviations: none from the registration. Not run: nothing registered was left out. The location of the module (in
+`rcfd-fv`, by the acceptance, not in `rcfd-api` or `rcfd-mesh` as the brief's list of owned files says) was registered
+before the code.
+
+Size (actual): done; 0; 0; 1; 135000
+
+Decision by the registered rule: **done**. Every row C1 to C7, B1, X1, U1, N1 and DE held in its registered run with no
+amendment, the defaults are bit-identical (no existing source or test file but the one module line changed; B1 and the
+F-229 tests pass) and each of M1 to M6 was caught by a registered check. Open question Q1 (a massless DOF) stays open
+for the maintainer; it does not bear on the acceptance of F-1062.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0948, 2026-11-30, done: rcfd_fv::region_dof beside Body of F-229 holds motions (a rotation about an axis through an origin, a translation along an axis, each with its inertia, with or without a region) and named linear and torsional springs, dampers and constant loads between a DOF and ground or two DOFs, integrated by RK4 and a direct Newmark solve with each connector's load and work; free spin keeps its speed exactly, constant torque within 1.2e-14 of Q t/I, damped period and decrement within 8.1e-8 and 7.2e-8 (RK4) and 5.2e-5 and 1.0e-4 (Newmark), shaft frequency within 3.3e-9 and 5.3e-5, energy balance within 3.6e-9 and 5.0e-15 over ten periods, a floating DOF refused by name; sixdof.rs untouched; 6 of 6 mutations caught.
+
+> Follow-ups: none proposed; a massless DOF waits for the answer to Q1.
+
+The same entries are in `docs/roadmap/proposals/0948-F-1062.json`.
