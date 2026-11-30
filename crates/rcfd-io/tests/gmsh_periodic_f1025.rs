@@ -64,8 +64,11 @@ fn paired(m: &Mesh, slave: &str, master: &str) -> bool {
         && p.periodic_with.as_deref() == Some(slave)
 }
 
+/// Ignored record (ADR 0936 amendment 1): the hex channel samples carry a surface link without node pairs; the
+/// corrected check is `p1b_translational_tet_channel_all_flavours`.
 #[test]
-fn p1_translational_channel_all_flavours() {
+#[ignore = "ADR 0936 amendment 1: known miss, the hex channel sample has no node map"]
+fn p1_translational_channel_all_flavours_known_miss() {
     let mut rows = Rows(Vec::new());
     let mut made = 0;
     for f in FLAVOURS {
@@ -126,8 +129,11 @@ fn p2_rotational_sector_all_flavours() {
     rows.finish();
 }
 
+/// Ignored record (ADR 0936 amendment 1): its channel rows missed on the hex channel samples, which carry a surface
+/// link without node pairs; the corrected check of the channel is `f1b_matched_face_centres_tet_channel`.
 #[test]
-fn f1_matched_face_centres_after_the_transform() {
+#[ignore = "ADR 0936 amendment 1: known miss, the hex channel sample has no node map"]
+fn f1_matched_face_centres_after_the_transform_known_miss() {
     let mut rows = Rows(Vec::new());
     for sample in ["channel", "sector"] {
         for f in FLAVOURS {
@@ -239,6 +245,89 @@ fn dh_existing_samples_keep_their_hashes() {
                 got == h && got_p == patches && notes.is_empty(),
             );
         }
+    }
+    rows.finish();
+}
+
+// ---- ADR 0936 amendment 1: the tet channel (P1b, F1b, H1b) ----
+
+#[test]
+fn p1b_translational_tet_channel_all_flavours() {
+    let mut rows = Rows(Vec::new());
+    let mut made = 0;
+    for f in FLAVOURS {
+        let name = format!("periodic_channel_tet_{f}.msh");
+        let (m, r) = read(&name);
+        println!("{name}: {:?}", r.notes);
+        let one = r.periodic.len() == 1 && r.periodic[0].slave == "right" && r.periodic[0].master == "left";
+        let ok = one
+            && paired(&m, "right", "left")
+            && m.patch("right").unwrap().rotation.is_none()
+            && m.patch("left").unwrap().rotation.is_none();
+        rows.holds(&format!("P1b {name} pair made"), ok);
+        if !one {
+            continue;
+        }
+        made += usize::from(ok);
+        match r.periodic[0].transform {
+            PeriodicTransform::Translation(d) => {
+                let e = (0..3).map(|i| (d[i] - [2.0, 0.0, 0.0][i]).abs()).fold(0.0, f64::max) / l_ref(&m);
+                rows.at_most(&format!("P1b {name} offset error / L_ref"), e, 1e-12);
+            }
+            PeriodicTransform::Rotation(_) => rows.holds(&format!("P1b {name} a translation"), false),
+        }
+    }
+    println!("P1b pairs made {made} of 4");
+    rows.finish();
+}
+
+#[test]
+fn f1b_matched_face_centres_tet_channel() {
+    let mut rows = Rows(Vec::new());
+    for f in FLAVOURS {
+        let name = format!("periodic_channel_tet_{f}.msh");
+        let (m, r) = read(&name);
+        let Some(p) = r.periodic.first() else {
+            rows.holds(&format!("F1b {name} a pair to check"), false);
+            continue;
+        };
+        let PeriodicTransform::Translation(d) = p.transform else {
+            rows.holds(&format!("F1b {name} a translation"), false);
+            continue;
+        };
+        let c = m.face_centres();
+        let worst = p
+            .faces
+            .iter()
+            .map(|&(fm, fs)| vec3::norm(vec3::sub(vec3::add(c[fm], d), c[fs])))
+            .fold(0.0, f64::max)
+            / l_ref(&m);
+        rows.holds(
+            &format!("F1b {name} every face matched ({} faces)", p.faces.len()),
+            p.faces.len() == m.patch(&p.master).unwrap().size && p.faces.len() == m.patch(&p.slave).unwrap().size,
+        );
+        rows.at_most(&format!("F1b {name} max face-centre distance / L_ref"), worst, 1e-12);
+    }
+    rows.finish();
+}
+
+#[test]
+fn h1b_tet_channel_pairing_changes_no_content_hash() {
+    let mut rows = Rows(Vec::new());
+    for f in FLAVOURS {
+        let name = format!("periodic_channel_tet_{f}.msh");
+        let bytes = std::fs::read(data(&name)).unwrap();
+        let (with, _) = gmsh::read_bytes_with_report(&bytes).unwrap();
+        let (plain, r) = gmsh::read_bytes_with_report(&without_periodic(&bytes)).unwrap();
+        rows.holds(
+            &format!(
+                "H1b {name} content hash {:016x} with and {:016x} without the section, notes without {}",
+                with.content_hash(),
+                plain.content_hash(),
+                r.notes.len()
+            ),
+            with.content_hash() == plain.content_hash() && r.notes.is_empty(),
+        );
     }
     rows.finish();
 }

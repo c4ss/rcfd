@@ -6,6 +6,8 @@ channel: the box [0,2]x[0,1]x[0,1], transfinite hexahedra 4x2x2; `right` (x = 2)
 by the translation (2, 0, 0).
 sector: the annular sector 1 <= r <= 2, 0 <= z <= 1, 30 degrees, about the axis through (0.3, -0.2, 0) along +z,
 tetrahedra; `side_b` (the end face) is the periodic copy of `side_a` (the start face) by the rotation of +30 degrees.
+channel_tet (ADR 0936 amendment 1): the channel's box, groups and translation, meshed with unstructured tetrahedra; Gmsh
+writes the hex channel's surface link without node pairs (transfinite surfaces), the tet channel's with them.
 The transform is passed as the 16 entries of a 4x4 matrix by row, which maps a master point to its slave point (Gmsh
 reference manual, `gmsh/model/mesh/setPeriodic`; tutorial t18). Each mesh is written as MSH 2.2 and 4.1, ASCII and binary.
 """
@@ -55,6 +57,26 @@ def channel():
     gmsh.finalize()
 
 
+def channel_tet():
+    gmsh.initialize()
+    gmsh.option.setNumber("General.Terminal", 0)
+    gmsh.model.add("channel_tet")
+    gmsh.model.occ.addBox(0, 0, 0, 2, 1, 1)
+    gmsh.model.occ.synchronize()
+    com = {t: gmsh.model.occ.getCenterOfMass(2, t) for _, t in gmsh.model.getEntities(2)}
+    left = [t for t, c in com.items() if abs(c[0]) < 1e-9][0]
+    right = [t for t, c in com.items() if abs(c[0] - 2) < 1e-9][0]
+    gmsh.model.mesh.setPeriodic(2, [right], [left], [1, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+    gmsh.option.setNumber("Mesh.MeshSizeMax", 0.5)
+    gmsh.model.addPhysicalGroup(2, [left], 1, "left")
+    gmsh.model.addPhysicalGroup(2, [right], 2, "right")
+    gmsh.model.addPhysicalGroup(2, [t for t in com if t not in (left, right)], 3, "walls")
+    gmsh.model.addPhysicalGroup(3, [1], 4, "fluid")
+    gmsh.model.mesh.generate(3)
+    write_all("channel_tet")
+    gmsh.finalize()
+
+
 def sector():
     th = math.radians(30.0)
     ox, oy = 0.3, -0.2
@@ -86,3 +108,4 @@ def sector():
 
 channel()
 sector()
+channel_tet()

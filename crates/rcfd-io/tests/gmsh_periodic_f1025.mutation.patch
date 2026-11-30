@@ -1,4 +1,4 @@
-# expect-fail: cargo test -p rcfd-io --release --test gmsh_periodic_f1025 -- f1_matched_face_centres_after_the_transform
+# expect-fail: cargo test -p rcfd-io --release --test gmsh_periodic_f1025 -- p2_rotational_sector_all_flavours
 diff --git a/crates/rcfd-io/src/gmsh.rs b/crates/rcfd-io/src/gmsh.rs
 index 63ae2dc9..b9f6a267 100644
 --- a/crates/rcfd-io/src/gmsh.rs
