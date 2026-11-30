@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_arrhenius_creep_f1014 k0_k1_the_file_reproduces_the_library_run_of_a1e
 diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
-index d19657d2..71fac6c7 100644
+index beb4c173..46c5a086 100644
 --- a/crates/rcfd-api/src/solid_case.rs
 +++ b/crates/rcfd-api/src/solid_case.rs
-@@ -5137,7 +5137,7 @@ impl SolidCase {
+@@ -5150,7 +5150,7 @@ impl SolidCase {
                          f64_at(v, "time_exponent"),
                      );
                      // ADR 0922 D2: with `activation`, the Arrhenius factor of ADR 0558 D1.
 -                    if self.given(&format!("{path}.activation")) {
 +                    if false && self.given(&format!("{path}.activation")) {
-                         base.and_then(|b| Material::creep_arrhenius(b, a, n, m, f64_at(v, "activation")))
+                         let q = self.raw_number(&format!("{path}.activation")).unwrap_or(f64::NAN);
+                         base.and_then(|b| Material::creep_arrhenius(b, a, n, m, q))
                      } else {
-                         base.and_then(|b| Material::creep(b, a, n, m))
