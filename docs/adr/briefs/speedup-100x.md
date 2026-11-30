@@ -16,7 +16,7 @@ rules. The Size (lead) line copies the agent's own size of ADR 0943, as the lead
 
 - AGENTS.md 1698
 - docs/process/agent-rules.md 12991
-- docs/ROADMAP.md (the priority statement at its head)
+- docs/ROADMAP.md 2163551 (only the priority statement at its head was read)
 
 ## Task
 
