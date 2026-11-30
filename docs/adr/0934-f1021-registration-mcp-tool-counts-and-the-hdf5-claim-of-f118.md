@@ -158,3 +158,67 @@ of the two pages, the code and the scripts named above.)
 - The live tool list: the test counts the goldens and `SESSION_ONLY`, as the acceptance says; `project_list_f270.rs` already
   ties the live project list to the golden.
 - The other numbers of `docs/mcp-tools.md` (the rows of its tables) are not counted by the test.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration alone (770932e6); the page, the test and the proposal file (c55da0aa); the committed mutation
+patch alone (c5afc826). The registered run was made once at c5afc826 in the worktree (logs `r1.log` to `r5-docs.log` in the
+scratch folder), after `python scripts/fmt_check.py rcfd-mcp` (clean; an earlier fmt check during writing found the new
+file unformatted, `rustfmt` was applied before the code commit) and `cargo clippy -p rcfd-mcp --release --all-targets --
+-D warnings` (clean). No amendment; no limit, test or golden changed.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| C1 added count | equal | stated 39, golden 39 | yes |
+| C2 listed count | equal | stated 60, golden less `SESSION_ONLY` 60 | yes |
+| D1 left out and kept | equal | 16 and 16; 21 and 21 | yes |
+| C3 the test fails on drift | each of MU1, MU2, MU3, N1 caught | all four caught (below) | yes |
+| C4 title, page and reader agree | all four hold | note true, title true, mesh-import true, reader true ("HDF5 (.cas.h5) files are not supported yet; ...") | yes |
+| E1 `project_list_f270`, `tool_list_f275`, `default_f1` | 0 failed | 1, 8 and 2 passed | yes |
+| E2 `rcfd-mcp --lib` | 0 failed | 18 passed, 1 ignored (an existing record) | yes |
+| E3 `errors_catalogue_adr0730` | 0 failed | 5 passed | yes |
+| B1 `baseline_hashes` | pass | 3 passed, 1 ignored (an existing record) | yes |
+| G1 `git diff e2943556 --stat` | only the test and the patch | only `doc_counts_f1021.rs` and `doc_counts_f1021.mutation.patch` | yes |
+
+Also: `docs_site` 2 passed; `python scripts/roadmap_proposals.py check docs/roadmap/proposals/0934-F-1021.json` gave
+"F-1021: todo -> done", exit 0.
+
+**Mutations** (on a `git archive` copy of c5afc826 in the scratch folder, `target/mutation`, `git diff --stat` shown before
+each, restored after each):
+
+| Id | Caught by |
+|---|---|
+| MU1 (committed patch, applied with `git apply`; its `# expect-fail:` command failed with exit 101) | C1 |
+| MU2 | C2 |
+| MU3 | C2 and D1 |
+| MU4 | C4 (the reader's message became "unexpected data outside a section at byte 0") |
+| MU5 | C4 |
+| MU6 | C4 |
+| N1 (the page of e2943556) | C1 and C2 |
+
+Every mutant compiled. One deviation of the mutation script, not of a check: its first pass did not apply MU4, because
+the pattern's `\x89` was written into the script as one byte rather than the four characters of the source; the script
+stopped before building, so no MU4 run had been made. The pattern was corrected and MU4 run once. All 176 committed
+`*.mutation.patch` files of the repository (23 in `crates/rcfd-mcp/tests/`) still apply to the branch head.
+
+**Not run:** the roadmap's own title of F-118, which changes only when the lead applies the proposal.
+
+**Actual size:** Size (actual): done; 0; 0; 0; 115000.
+
+**Decision by the registered rule: done.** C1, C2, D1, C3 and C4 hold in the registered run with no amendment; E1, E2, E3,
+B1 and G1 hold; MU1 to MU6 and N1 are each caught by a test they had to be caught by; fmt and clippy clean.
+
+## Open questions for the maintainer
+
+1. **F-118's new title.** (a) "Fluent case/mesh import (.cas/.msh, ASCII and binary mesh sections; HDF5 .cas.h5 refused)
+   from public file-structure documentation", which only replaces the HDF5 claim (recommended: the smallest change, and the
+   test of this item holds it); (b) drop the HDF5 part of the title altogether. Taken: (a), on the maintainer's standing
+   instruction of 2026-11-11 (take the recommendation); the lead writes the title.
+
+## For the lead: roadmap entries
+
+> Status of F-1021: done.
+
+> ADR 0934, 2026-11-30, done: docs/mcp-tools.md now says --project adds 39 tools and lists 60, the counts of the project golden and SESSION_ONLY, and doc_counts_f1021.rs fails when they differ; the lead is asked to retitle F-118 to "Fluent case/mesh import (.cas/.msh, ASCII and binary mesh sections; HDF5 .cas.h5 refused) from public file-structure documentation", which agrees with docs/mesh-import.md and with the reader's refusal of HDF5 in crates/rcfd-io/src/fluent.rs; no golden, schema or solver output changed.
+
+> F-118 title (the lead's edit, by this item's acceptance): "Fluent case/mesh import (.cas/.msh, ASCII and binary mesh sections; HDF5 .cas.h5 refused) from public file-structure documentation".
