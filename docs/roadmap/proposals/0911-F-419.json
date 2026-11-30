@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0911",
+  "item": "F-419",
+  "base": "06fe2c507e7c26e9571b57990139b5666c5f61c0",
+  "status": "done",
+  "note": "ADR 0911, 2026-11-30, done: ADR 0454's checks run again on main as registered, the .vtu check (po1b) and the one-diagonal cylinder on the angle-weighted pressure of F-540 from the start, no amendment and no change of library or test; patch tests within 9.3e-14 (limit 1e-8), SS plate 1.84e-3 and 2.56e-3 of Navier (limits 2e-2, 3e-2), diagonals 3.3e-12, cantilever 1.40e-4, pinched ring 8.93e-4, cylinder 1.76e-3 checkerboard and 3.01e-4 one-diagonal opt-in (limit 1e-2), first frequency 1.71e-3, free plate 1.85e-7 (limit 1e-6), six zero eigenvalues, small angle refused; 13 default digests and baseline_hashes unchanged; MU1 to MU15 caught (MU1 committed)."
+}
