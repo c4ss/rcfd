@@ -220,3 +220,76 @@ scope. Bytes to read: the brief's reading list 46193, the test files and sites a
    Options: (a) keep opt-in; (b) a new item that makes rule L the default of `SolidFormulation::Incompatible`, which would
    change default results and hash tables. Recommendation: (a); a default change is the maintainer's and outside this work
    (rule 6), so it is listed, not taken.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 3c19d792 (alone); the committed mutation MU24, 253c64f3 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+253c64f3 by one script (`run_registered.sh`, logs `run_r1.log` to `run_r4.log` in
+`f708-incompatible-hex8-load-unamended-scratch`): R1 `si_eas_hg4` 2 passed, 1 ignored (G5, its own); `si_eas_hg3` 4 passed,
+6 ignored (its own heavy and known-miss records); `si_eas_hg3_rl` 6 passed; the four bit records 1 passed each; R2 1
+passed; R3 1 passed (303.8 s); R4 passed. Every number below is the one those runs printed; each equals ADR 0636's Addendum 1
+(and ADR 0649's for FR2) to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| PB1 `e_R`, `e_w` (block `4^3`) | `<= 0.15` | `0.12142`, `0.013367` (`R_L = 0.43284260`, `R_Fbar = 0.38597738`) | yes |
+| PB2 `e_R`, `e_w` (block `8^3`) | `<= 0.10` | `0.065568`, `0.040733` (`R_L = 0.36659596`, `R_Fbar = 0.34403791`) | yes |
+| PC1 `e_P`, `e_d` (cantilever `10 x 2 x 2`) | `<= 0.15` | `0.056659`, `0.0062130` | yes |
+| PC2 `e_P`, `e_d` (cantilever `20 x 4 x 4`) | `<= 0.10` | `0.018460`, `0.0024333` | yes |
+| N1 Full against F-bar | `>= 0.15`, `0.10`, `0.15`, `0.10` | block `0.78964`, `0.39769`; cantilever `0.73171`, `0.34165` | yes |
+| SL block `4^3`, cantilever `10 x 2 x 2` | `> 0` | `6.4668e-3`, `1.6007e-5` | yes |
+| G5 `m_L`, six cases | `>= 0.5` | U30 `0.558961` (at 0.50), C30 `0.727190` (0.50), C45 `1.005111` (1.00), C49 `1.055499` (1.00), U45 `1.003151` (0.74), U49 `1.055277` (0.96) | yes, all six |
+| HF3 | passes | passes (every row met) | yes |
+| HG3o | pass | `s2b_s3_coefficients_of_the_rules`, `h3c_equilibrium_of_the_rules`, `e_strain_energy_of_the_rules_at_a_large_strain` pass | yes |
+| R-*L | ADR 0608 limits | 6 of 6 pass | yes |
+| FR2 | `<= 1e-5`, `1e-5`, `2e-5`, `2e-5` | `9.7571e-7`, `6.9641e-7`, `5.4999e-6`, `8.4557e-6` | yes |
+| NF1 | `>= 0.1` | `0.36122` (largest `0.55652`) | yes |
+| B5 | as stated | `git diff b89125d0 --stat -- crates`: the patch file only (12 lines) | yes |
+| B6 | pass | the four bit records pass | yes |
+| S5 | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| L1 | pass | `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+
+Reported, no limit: X1 block `+0.25812`, cantilever `+0.13856`; N2 `w_c` of the Full Hex8 within `0.095687` (`4^3`) and
+`0.11193` (`8^3`) of F-bar; rule R on the coarse block `e_R = 0.14766`, `e_w = 0.036499`, the plain element `0.055120`,
+`0.039405`; on the coarse cantilever rule R `e_P = 0.057484`, plain `0.051921`; the plain element on the `8^3` block fails
+again (negative pivot `-1.127e6` against the diagonal `3.618e6` at load factor `0.93`, after 5 halvings), as ADR 0636 N3
+recorded.
+
+`python scripts/fmt_check.py rcfd-fem` (386 files in 10 batches): exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. `cargo test -p rcfd-cli --release --test docs_site`: 2 passed (run before this
+addendum, which adds no link). All 114 committed `*.mutation.patch` files under `crates/` apply to the branch head
+(`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 253c64f3 made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy, log `mutations.log`, `mut-MU*.log`; each entry shows the `git diff --stat` of its mutant, the
+`Compiling` of `rcfd-fem`, and an empty diff after the restore; every mutant compiled; each ran once; MU0 passed M-A and M-B;
+the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU21 rule L made `Off` | HF3 | HF3 (`m_L` down to `-139.37` at C49 0.5); also S3b L, E1L, and PB2 (the `8^3` rule L solve fails, a negative pivot) | yes |
+| MU22 rule L times 4 | PB1 `e_R` | PB1 `e_R = 0.17695`; also HF3 O2 (`m_L - m_R` up to `4.23e-2`), S3b L, E1L | yes |
+| MU23 `b` term dropped | R-*L (R-T1 L) | R-T1 (b) `6.14e-5`, (e) `4.80e-5`, R-T3 (b) `8.94e-6`, R-Q1 (7 of 14) | yes |
+| MU24 F-bar `a2m1 = 0` (committed) | FR2 | FR2 all four rows (`1.748e-2`, `2.998e-2`, `1.102e-3`, `1.702e-3`); the patch's own command failed in the copy (exit 101); NF1 met; M-A passed (PB1 `e_R = 0.14137`, PB2 `0.080359`, as ADR 0636 found) | yes |
+
+**Deviations.** None from the registered runs. The two changes from ADR 0636 (MU24's catcher FR2, the row HG3o) were
+registered before any run.
+
+What was not run: `si_fbar.rs`, the distorted-mesh tests of `si_eas_hg5.rs` (FR1) and the rest of `rcfd-fem`'s integration
+tests (rule 7, as registered).
+
+Size (actual): done; 0; 1; 1; 100000
+
+**Decision by the registered rule: done.** Every row PB1 to L1 holds in its single registered run, with no amendment of this
+registration; the defaults are bit-identical (B5, B6, S5, L1); each of MU21 to MU24 is caught by the check it must be caught
+by (MU24 by FR2).
+
+The open question registered above (the default, ADR 0636 remaining question 3) stays open, with its options and
+recommendation (a), keep every rule opt-in.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0900, 2026-11-30, done: ADR 0636's checks run again on main as registered, with FR2 of ADR 0649 registered from the start as the catcher of mutation MU24 and no amendment, no change of library or test; rule L within 0.121 (4^3) and 0.066 (8^3) of the F-bar punch reaction at nu = 0.49 and within 0.057 and 0.018 of the cantilever tip reaction, the Full Hex8 0.34 to 0.79 off; the ADR 0628 sweep keeps m_L >= 0.559 in all six cases; the ADR 0608 checks hold; bit records and baseline_hashes unchanged; four of four mutations caught (MU24 by FR2, committed as a patch).
