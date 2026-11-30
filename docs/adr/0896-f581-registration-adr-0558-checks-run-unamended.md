@@ -215,3 +215,82 @@ list 47549, the test files and sites about 45000.)
   ADR 0578) are not this work's. Its question 1 (re-registration for done) is what the lead decided and this registration
   answers.
 - `si_fbar.rs`, `sa_scaffold.rs` and the rest of `rcfd-fem`'s integration tests (rule 7; the lead's run).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 0b560788 (alone); the committed mutation MU5, 8fbc70c5 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+8fbc70c5 (logs in `f581-creep-temperature-factor-unamended-scratch`): R1 (`run_r1.log`) `sa_creep_arrhenius` 6 passed,
+`sa_creep_arrhenius_default_bits` 1 passed, `sa_qs_visco` 6 passed; R2 (`run_r2.log`) passed. Every number below is the one
+those runs printed; each equals ADR 0558's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 (a1) | `<= 1e-8` | 5.831e-13 | yes |
+| A1e (a1) | `<= 1e-8` | 4.515e-10 | yes |
+| A2 | `<= 1e-3` | 1.950e-13 | yes |
+| A3 | `<= 1e-8` | 1.130e-9 | yes |
+| NA4 | `<= 1e-8` | 1.346e-9 (ratio 9.8838488885 against 9.8838489018) | yes |
+| TA | `<= 1e-6`; creeping | 4.764e-10 (n = 3, 3 local iterations) and 3.956e-10 (n = 4, 9 local iterations), both creeping | yes |
+| RA (a3) | `<= 5e-3` | 1.719e-3 (S_xx(10 s)/S_xx(0) = 0.3017) | yes |
+| CH1 (a2) | bits equal | (i), (ii), (iii) with 2 and 2 halvings, (iv): all equal | yes |
+| R1t (a3) | `<= 1e-10` | 4.654e-16 (808 point values) | yes |
+| C1t (a3) | `<= 1e-3` | 1.209e-5 | yes |
+| C2t (a3) | `>= 1.9` | 1.996 | yes |
+| P1 (a4) | bits equal | equal, equal | yes |
+| NA1 | refused | (i) key temperature; (ii) `InvalidValue` key temperature (the message of ADR 0558 D3) | yes |
+| NA2 | refused | `T = 0`, `T = -1 K`, underflow at `1e-3 K`: key temperature | yes |
+| NA2b | refused | `update` and `arrhenius_factor` at `T = -1e10 K`: key temperature | yes |
+| NA3 | refused | activation 0, -1, NaN, inf: key activation | yes |
+| N1 (a4) | 10 of 10 | 10 digests equal to `EXPECTED` of 15f1fee9 | yes |
+| N5 (a4) | pass | `sa_creep_default_bits`, `sa_qs_visco_default_bits`, `sa_temp_history_default_bits`, `sa_temp_field_default_bits`, `si_fbar_default_bits` 1 passed each; `sa_creep` 9 passed; `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| N4 (a4) | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| B0 | as stated | `git diff e0a28835 --stat -- crates`: the patch file only (14 lines) | yes |
+
+`python scripts/fmt_check.py rcfd-fem` (386 files in 10 batches): exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. `cargo test -p rcfd-cli --release --test docs_site`: 2 passed (run before this
+addendum, which adds no link). All 109 committed `*.mutation.patch` files under `crates/` apply to the branch head
+(`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 8fbc70c5 made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy, log `mutations.log`; each entry shows the `git diff --stat` of its mutant, the `Compiling`
+of `rcfd-fem`, and an empty diff after the restore; every mutant compiled; each ran once; MU0 passed 6 of 6; the copy's
+`target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 sign of the exponent | one of A1, A1e, NA4 | A1 (its computation panics: `update` fails in the stress control, line 214); also CH1 (iv), RA, TA | yes |
+| MU2 factor dropped | one of A1, A1e, A3, NA4 | A1 (the same panic, line 214); also CH1 (iv), RA | yes |
+| MU3 `R = 8.314` | A1 | A1 1.910e-3; also A2, A1e, A3 1.910e-3, NA4 1.275e-4 | yes |
+| MU4 missing temperature as factor 1, D3 removed | NA1 (i) | NA1 (i) (accepted); NA1 (ii) still met (ADR 0578 D2) | yes |
+| MU5 `T > 0` removed (committed) | NA2b | NA2b both rows (`arrhenius_factor(Q, -1e10) = 1.0000024`); NA2 met; the patch's own command failed in the copy (exit 101) | yes |
+| MU6 temperature history at the attempt's start | A3 | A3 1.484e-1 | yes |
+| MU7 load histories ignored at `t = 0` | CH1 (i) or (iv) | CH1 (i) and (iv) | yes |
+| MU8 the driver's up-front refusal removed (both lines) | NA1 (ii) | NA1 (ii): a `Solver` error after 5 halvings instead | yes |
+| MU8a D3 alone removed (record) | expected not caught | not caught: refused by `check_factor_temperature` with the same key (exit 0) | as expected |
+
+**Deviations.** None from the registered runs. The three changes from ADR 0558 (MU5's catcher, MU8 against main, N5 by rule
+7) were registered before any run.
+
+What was not run: `si_fbar.rs`, `sa_scaffold.rs` and the rest of `rcfd-fem`'s integration tests (rule 7, as registered).
+
+Size (actual): done; 0; 0; 1; 100000
+
+**Decision by the registered rule: done.** Every row A1 to B0 holds in its single registered run, with no amendment of
+this registration; the defaults are bit-identical (N1, N4, N5, P1, CH1, B0); each of MU1 to MU8 is caught by a check it
+must be caught by (MU5 by NA2b).
+
+### Open questions for the maintainer
+
+1. **The case-file key** `creep = { base, a, n, m, activation }` (ADR 0558 remaining question 2, in F-581's gap), outside
+   this work as the brief says. Options: (a) a new item that adds it with the quasi-static time study of ADR 0499
+   remaining question 1; (b) leave the factor to the library API. Recommendation: (a), so the gap's second sentence moves to
+   an item of its own when F-581 is set done.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0896, 2026-11-30, done: ADR 0558's checks run again on main as registered, with NA2b registered from the start as the catcher of mutation MU5 and no amendment, no change of library or test; uniaxial creep with the factor within 5.8e-13 at the material point and 4.5e-10 on one Hex8 by the driver (limit 1e-8), a temperature step within 1.1e-9, constant histories bit-equal to solve_in_time in four set-ups, ADR 0485 R1, C1, C2 on the driver at 4.7e-16, 1.21e-5 and order 1.996; ten default digests, the default-bits files and baseline_hashes unchanged; eight of eight mutations caught (MU5 by NA2b, committed as a patch; MU8 written against main, where ADR 0578 duplicates the D3 refusal).
+
+> Follow-up proposed: "Case-file key for Arrhenius creep". Deps F-581. Acceptance: Every limit not stated here is registered in the ADR before the run. A case file key creep = { base, a, n, m, activation } builds Material::creep_arrhenius (and Material::creep without activation), refuses a non-positive or non-finite activation with the key activation, and a one-element case run by the quasi-static time study reproduces the library run of ADR 0558 A1e bit for bit; files without the key keep their bits.
