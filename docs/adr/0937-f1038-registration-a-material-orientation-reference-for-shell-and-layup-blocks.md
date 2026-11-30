@@ -271,3 +271,122 @@ records: `p1_layup_plate_with_permuted_facets` is renamed `p1_layup_plate_with_p
 `#[ignore]` naming this ADR and the measured numbers. They are not run again. No limit, row, model or other test changes;
 the rows of these tests that were met (every ply-stress row of P1 and P2, NP1, NP2, and P3's other ply-stress rows) are
 recorded as met in Addendum 1 from that one run. The diagnosis is in Addendum 1.
+
+## Addendum 1 (2026-11-30): results
+
+The code (commit f622503c) adds `SolidMesh::set_shell_orientation`, `ElementBlock::shell_orientation`,
+`shell::MIN_REFERENCE_ANGLE_DEGREES`, `shell::reference_angle`, the crate function `shell::oriented_plies` and its calls in
+`model_section`, the two thermal loads of a model, `shell::stresses` and `laminate::layup_response`, and the refusal in
+`check_shell_model`, as D1 to D4 say. Shared solver files changed (line numbers of the branch head):
+`crates/rcfd-fem/src/shell.rs` lines 57 to 125 (the new items after `SHEAR_FACTOR`), 1164 to 1168 (`model_section`), 1558,
+1624 (the thermal loads), 1770 to 1776 (`check_shell_model`) and 1888 to 1892 (`stresses`); `crates/rcfd-fem/src/mesh.rs`
+lines 479 to 480, 504 to 509, 626 and 683 to 712; `crates/rcfd-fem/src/laminate.rs` lines 18 to 21 (module doc) and 407 to
+409 (`layup_response`). The registered run, in release: step 1 (`run1.log` in the scratch folder) stopped after the
+failing binary `sa_layup_orientation_f1038`, so DB1's binary was not reached; DB1 was then run once by itself
+(`run1b.log`), its first run. Steps 2 and 3 (`run2.log`, `run3.log`) passed.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| P1 displacement, shifts 1, 2, 3, e mod 4 | `<= 1e-12` | `2.25e-13`, `4.48e-12`, `1.77e-13`, `3.17e-12` | **missed** (shifts 2 and e mod 4) |
+| P1 ply stresses, same shifts | `<= 1e-10` | `3.31e-13`, `4.49e-12`, `3.05e-13`, `3.23e-12` | yes |
+| P2 displacement, same shifts | `<= 1e-12` | `9.42e-13`, `6.04e-13`, `1.64e-12`, `1.08e-12` | **missed** (shifts 3 and e mod 4) |
+| P2 ply stresses, same shifts | `<= 1e-10` | `1.21e-12`, `7.29e-13`, `1.88e-12`, `1.25e-12` | yes |
+| P3 displacement, same shifts | `<= 1e-12` | `9.11e-10`, `8.41e-11`, `1.06e-9`, `6.60e-11` | **missed** (all) |
+| P3 ply stresses, same shifts | `<= 1e-10` | `3.95e-12`, `4.92e-11`, `1.80e-10`, `9.29e-11` | **missed** (shift 3) |
+| NP1 (ply stresses without the reference, shift 1) | `> 1e-2` | `0.534` | yes |
+| NP2 (displacement without the reference, shift 1) | `> 1e-4` | `5.68e-2` | yes |
+| BT (PL1 with `r = (1, 0, 0)` and `(2, 0, 0.7)`: displacement and reactions, `layup_response`, `shell::stresses`, frequencies; the coupon at 30 degrees) | equal bits | equal, nine of nine | yes |
+| CO1 (15, 30, 45, 60 degrees; `r` in plane and with `0.5` out of plane) | `<= 1e-10` | `2.74e-14`, `4.19e-14`, `3.67e-14`, `5.74e-14` (both `r` alike) | yes |
+| CO2 (Tsai-Hill failure stress 126.84, 95.77, 76.82, 66.56 MPa) | `<= 1e-10` | `2.81e-14`, `5.27e-14`, `4.55e-14`, `7.46e-14` | yes |
+| CO3 (against the ply at theta) | `<= 1e-10` | `0` at every angle (bit-equal) | yes |
+| RF1 (`r = (0, 0, 1)` names element 1; `r = (1, 0, 0)` names element 0) | refused, naming | as stated | yes |
+| RF2 (5 and 175 degrees refused, 7 accepted; Shell4 Layup, Shell4 Shell, Shell3 Shell) | as stated | nine of nine | yes |
+| OR (accepted and read back on three blocks; refused: missing block, zero, NaN, inf, Hex8) | as stated | as stated | yes |
+| SB (Shell4 and Shell3 Shell blocks with `r`) | equal bits | equal | yes |
+| DB1 (eight digests and the count) | equal to the base | equal, nine of nine | yes |
+| DB2 (`rcfd-fem --lib` and the eight named files) | 0 failed | 0 failed (17, 9, 6, 1, 1, 1, 3, 4, 1 passed; ignored records not run) | yes |
+| B1 (`baseline_hashes`) | pass | 3 passed, 1 ignored | yes |
+
+fmt (`python scripts/fmt_check.py rcfd-fem`) clean; clippy (`cargo clippy -p rcfd-fem --release --all-targets -- -D
+warnings`) clean before the run, after two lint fixes in the new code (a negated float comparison, a complex tuple type),
+and again on the final tests after amendment 1.
+
+### Diagnosis of the misses
+
+Diagnostic runs in the mutation copy (a test file there only; `diag.log`, `diag2.log`; not registered rows):
+
+- The direct solve's own rounding: the unshifted meshes solved plainly and with three steps of iterative refinement
+  (ADR 0397) differ by `9.7e-14` (P1), `3.6e-13` (P2) and `2.2e-10` (P3). For the free heated strip of P3, held by one
+  node, the solve alone is two orders above the limit.
+- With both meshes refined, the shifted against unshifted differences stay (P1 shift 2 `4.9e-12`, P2 `1.0e-12` to
+  `1.7e-12`, P3 `8.9e-11` to `8.6e-10`): the difference is in the assembled matrices (element matrices formed in local
+  axes turned by 90 or 180 degrees round differently), amplified by the conditioning of a thin shell.
+- Without any orientation code, an isotropic `Shell` block of steel on the same plate differs under the same shifts by
+  `2.5e-13` to `9.4e-13`, and on the same strip under a non-uniform temperature by `2.5e-8` to `2.8e-7`. The Shell4
+  element itself is not invariant to its node order below about `1e-12` on these models; the orientation code adds a
+  rounding of `phi` (about `1e-16`) and does not change the order of the effect.
+
+Cause: arithmetic 5 underestimated the rounding floor of a node permutation of the Shell4 element on these models (by a
+factor of about 25 on P1, 10 on P2 and up to 5000 on P3). The orientation itself is right where the acceptance measures it
+in material terms: every ply-stress row of P1 and P2 holds by a factor of 20 or more, the coupon rows hold to `7.5e-14`,
+and the negative controls and the mutations show the rows see a wrong angle at `1e-4` to `1`. The `1e-12` displacement
+limit is the acceptance's and is not changed (question 3). The `2.8e-7` of the steel strip under a non-uniform
+temperature is above any rounding seen elsewhere and is proposed as its own item.
+
+### Mutations
+
+Each run once on the `git archive` copy of ae4dffb7 (`MU1.log` to `MU7.log`; `git diff --stat` shown before each, one file
+changed each). Every mutant compiled.
+
+| Id | Caught by | Named but not catching |
+|---|---|---|
+| MU1 (committed patch) | CO1 and CO3 (`0.5` to `1.0` at every angle); the patch's own command failed (exit 101) | P2: a sign error of `phi` is self-consistent under shifts of 90 degrees (ply angles are equal modulo 180) |
+| MU2 | CO1, CO2, CO3 (`0.29` to `0.99`), P1 ply stresses (`0.53`), P2 (`1.58`) | none |
+| MU3 | CO1, CO2 (`0.14` to `0.77`), P1 (`3.1e-4`), P2 (`0.14`) | none |
+| MU4 | RF2 (six refusal rows return `Ok`) | none |
+| MU5 | RF2 (the four Shell-block refusal rows) | none |
+| MU6 | BT (nine of nine), CO1 | none |
+| MU7 | P3 (displacement `0.18`, ply stresses `0.22`) | none |
+
+Every mutation was caught by a row it must be caught by. Every committed `*.mutation.patch` under `crates/` (146) still
+applies to the branch head (`git apply --check`).
+
+### Deviations and what was not run
+
+- Step 1 had no `--no-fail-fast`, so DB1 was run by itself afterwards, once.
+- After the run, commit dd53291d removed a run of blanks from the refusal message (text only; no number depends on it);
+  the mutation copy was made after it.
+- The three known-miss records are not run again (amendment 1).
+- Not run: the through-thickness gradient load with a reference; buckling of a layup with a reference.
+
+### Actual size
+
+Size (actual): partial; 0; 0; 3; 175000
+
+### Decision
+
+**partial** by the registered rule: the default rows SB, DB1, DB2 and B1 are met and every mutation is caught, but rows
+of P1, P2 and P3 missed (amendment 1 holds them as known-miss records). Clauses c1, c2, c4, c5 and c6 hold; c3 holds for
+the ply stresses of the acceptance's plate and misses on its displacement.
+
+### Open questions for the maintainer
+
+3. **The displacement limit of c3.** The acceptance's `1e-12` relative is below the Shell4 element's own node-permutation
+   rounding on the PL1 plate (`9.4e-13` for steel without any orientation code; `4.5e-12` for the layup). (a) Amend the
+   displacement limit to `1e-10` (the acceptance's ply-stress limit, about 20 times the largest measured `4.5e-12` on the
+   plate) and run c3 again from the start under a further registration of F-1038; (b) keep `1e-12` and make the Shell4
+   matrices invariant to the node order (a change of the element's default bits, so a separate item); (c) measure the
+   displacement in the energy norm rather than by the largest unknown. Recommendation: (a), with P3 (not in the
+   acceptance) kept as a record. This changes the item's acceptance, so it is not taken here (rule 6).
+
+Questions 1 and 2 of the registration stand as written there.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0937, 2026-11-30, partial: a Shell or Layup block takes an orientation reference (SolidMesh::set_shell_orientation); ply angles are measured from its projection on each facet and a facet within 6 degrees of it is refused naming the element; the F-428 coupon with the reference turned gives ply stresses and Tsai-Hill within 7.5e-14 (limit 1e-10), first-edge-along-r runs and all defaults are bit-identical, seven mutations caught; the permuted layup plate meets the ply stresses (4.5e-12, limit 1e-10) but misses the displacement limit 1e-12 (4.5e-12), the Shell4 element's own permutation rounding.
+
+> Gap: The permuted F-428 plate misses the acceptance's displacement limit 1e-12 relative (4.48e-12 at a shift of two nodes; ply stresses met at 4.5e-12 against 1e-10): the Shell4 element is not invariant to its node order below about 1e-12 (9.4e-13 for steel without any reference). Held as known-miss records P1, P2, P3 of ADR 0937; its open question 3 asks to amend that limit.
+
+> Follow-up: Shell4 under a non-uniform temperature independent of the node order. Deps: F-392, F-525. Acceptance: Every limit not stated here is registered in the ADR before the run. The free Shell4 steel strip of ADR 0937's diagnosis (20 x 4 elements on 0.1 x 0.02 m, t = 0.002 m, one node clamped, a temperature rise of 10 + (k mod 7) K at node k) meshed again with every facet's nodes shifted cyclically gives the displacement of the unshifted mesh within a limit registered from a rounding analysis, or the registration names the node-order-dependent term of the Shell4 thermal load or stiffness and its correction as an opt-in; models that do not ask for it keep their bits.
