@@ -249,3 +249,12 @@ There is no roadmap item; the decision is the one the lead records for this work
 - Distributed runs (`rcfd-dist`), the compressible, VOF and particle engines, the Studio and the MCP server: not in B.
 - New case keys for the opt-ins (schema golden, rule 3): proposed, not made.
 - Mixed precision, larger stable time steps, a new multigrid: proposed follow-ups with estimated factors.
+
+## Amendment 1 (2026-11-30): S3's eigen tolerance, the registered set-up being refused
+
+Written and committed before any timed run of R0, after one untimed smoke run of the set (each benchmark once at one
+thread, to see that each set-up builds; it is not a registered run). S3 was refused by the solver: `solver
+lowest_eigenpairs: subspace iteration did not converge in 200 iterations (tolerance 1e-10)`, the residuals of the wanted
+pairs being between 7e-13 and 1.02e-9. This is a defect of the set-up (rule 2), not a result. Correction, fixed from
+that refusal alone: `[analysis] tolerance = 1e-8` in `bench/speed/s3_modal_hex8.toml` (the largest printed residual,
+1.02e-9, is below it by a factor of about 10). Nothing else of B changes. Every other benchmark built and ran.
