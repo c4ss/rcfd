@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_scaffold_bits b1_to_b8_registered_models_have_the_bits_of_main
+diff --git a/crates/rcfd-fem/src/shell.rs b/crates/rcfd-fem/src/shell.rs
+index b983dea7..2f47d038 100644
+--- a/crates/rcfd-fem/src/shell.rs
++++ b/crates/rcfd-fem/src/shell.rs
+@@ -461,7 +461,7 @@ pub fn homogeneous_section(material: &Material, thickness: f64) -> SectionStiffn
+     SectionStiffness {
+         membrane: plane_matrix(e, nu, t),
+         coupling: None,
+-        bending: plane_matrix(e, nu, t * t * t / 12.0),
++        bending: plane_matrix(e, nu, t * (t * t / 12.0)),
+         shear: ShearStiffness::Isotropic(SHEAR_FACTOR * g * t),
+         drilling: [g, t],
+     }
