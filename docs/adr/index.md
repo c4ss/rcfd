@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (311)
+## Structural solver (314)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -480,6 +480,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0894](0894-f461-registration-adr-0358-checks-run-unamended.md) | F-461 registration: ADR 0358's constant-strain patch test of Hex8 on a moved mesh, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-461 | done |
 | [0895](0895-f505-registration-adr-0416-checks-run-unamended.md) | F-505 registration: ADR 0416's checks of the whirl modes above the loss of stiffness, run as registered with the odd-index check on amendment 1's set-up from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-505 | done |
 | [0896](0896-f581-registration-adr-0558-checks-run-unamended.md) | F-581 registration: ADR 0558's checks of the Arrhenius creep factor on the time-stepping driver, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-581 | done |
+| [0897](0897-f687-registration-adr-0626-checks-run-unamended.md) | F-687 registration: ADR 0626's checks of the through-thickness gradient on Shell3 and Layup shells, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-687 | partial |
+| [0898](0898-f582-registration-adr-0495-checks-run-unamended.md) | F-582 registration: ADR 0495's checks of the viscoelastic material in the damped modes, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-582 | partial |
+| [0899](0899-f680-registration-adr-0606-checks-run-unamended.md) | F-680 registration: ADR 0606's checks of the free-sector pre-stress, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-680 | partial |
 
 ## Meshing and mesh formats (9)
 
