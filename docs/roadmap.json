@@ -11849,9 +11849,10 @@
     "deps": [
       "F-1108"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Each feature of the group is in the registry with its switch, attachment, requirements and conflicts, taken from the checks the code makes today (cited by file and function); for each feature, on at least two seeded cases per requirement and per conflict, the registry's rule fires exactly where the existing check refuses; every case file of the inventory that has the feature at its default gives the same bits; turning the feature on and off through the registry's switch leaves a case text byte-equal to the original. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-flow-models) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. Lead (2026-11-30): runs ADR 0947's A3b again on the registry it extends (F-1108's gap)."
+    "gap": "The on-and-off round trip (c4) returns 398 of 400 case texts byte for byte; the compressible switch, which shares solver.algorithm with other algorithms, is turned off to simplec instead of the file's own piso (2 files). One negative control of the round trip stops before the comparison it names. A registration under F-1109 that restores the original value for a switch with an on value and runs G4 and N1 again closes it.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-flow-models) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. Lead (2026-11-30): runs ADR 0947's A3b again on the registry it extends (F-1108's gap). ADR 0956, 2026-11-30, partial: 118 requirements and conflicts of the 16 flow-model features taken from the checks the code makes today (by file, function and line) in a new conditions list of the feature registry, with switch text edits; the registry fires exactly where the check refuses on 236 of 236 seeds, every feature is at its default in the inventory with the hash tables and baseline_hashes unchanged, 5 of 5 mutations caught; the on-and-off round trip missed 2 of 400 (the compressible switch over solver.algorithm = piso) and one negative control missed its stated reason. Lead (2026-11-30): ADR 0956 merged at 7a267b69. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (a), per-region turbulence stays in F-1110; Q2 (a), case-level relations only, the per-patch, mesh- and file-dependent checks listed as not covered; Q3 (a), the misses G4 and N1 are closed by ADR 0960 under F-1109 (switch_clear restores the file's own value; control (e) rebuilt). The conditions list placed before features (a deviation from the registration's wording, no line changed) is accepted."
   },
   {
     "id": "F-1110",
@@ -12080,9 +12081,9 @@
     "deps": [
       "F-1036"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The flow case's mesh.file, rcfd check-mesh and rcfd convert read an Exodus II file (netCDF classic or 64-bit offset) through rcfd_io::exodus, recognised by its CDF magic before the Fluent and Gmsh dispatch; the samples of ADR 0951 built through a flow case give the topology of their Gmsh twins bit for bit; every file another reader reads today keeps its path and its content_hash, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): entered from ADR 0951 Q1 (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); priority line 1."
+    "note": "Lead (2026-11-30): entered from ADR 0951 Q1 (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); priority line 1. ADR 0958, 2026-11-30, done: the flow case reads a mesh.file that starts with the netCDF magic CDF through rcfd_io::exodus before the Fluent and Gmsh dispatch, and rcfd check-mesh and convert read .exo, .e and other CDF files the same way; ADR 0951's three samples give their Gmsh twins' topology with 0 differences through a flow case and the same check-mesh and convert bytes; 49 data files keep their paths and content hashes; 4 of 4 mutations caught. Lead (2026-11-30): ADR 0958 merged at ebeab1d0; done. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (a), the help edit as F-1138, waiting for the maintainer's word at its merge; Q2 (b), F-1139."
   },
   {
     "id": "F-1128",
@@ -12191,5 +12192,27 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The flow case's mesh.file, rcfd check-mesh and rcfd convert read a file with the extension .inp through rcfd_io::calculix, in the dispatch F-1127 adds for Exodus; the decks of ADR 0954 built through a flow case give the topology of their Gmsh twins bit for bit; every file another reader reads today keeps its path and its content_hash, and baseline_hashes.rs and the case and mesh hash tables pass unedited."
+  },
+  {
+    "id": "F-1138",
+    "phase": 1,
+    "title": "The help of rcfd check-mesh and convert names the Exodus suffixes .exo and .e",
+    "deps": [
+      "F-1127"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .exo and .e beside the other suffixes; the CLI help golden gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): ADR 0958 question 1 answered (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); the help-text edit waits for the maintainer's word at its merge."
+  },
+  {
+    "id": "F-1139",
+    "phase": 1,
+    "title": "netCDF-4 (HDF5) Exodus files in the flow case sent to the Exodus reader's refusal",
+    "deps": [
+      "F-1127"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A file named .exo or .e whose bytes start with the HDF5 signature is sent to the Exodus reader in the flow case and the command line, which refuses it naming ADR 0048 D7 (netCDF-4 not read) instead of the Fluent HDF5 refusal; a Fluent .cas.h5 and every other file keep their path and message. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): ADR 0958 question 2 answered (b) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   }
 ]

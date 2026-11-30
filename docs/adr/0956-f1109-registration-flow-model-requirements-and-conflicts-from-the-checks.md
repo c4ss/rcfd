@@ -365,3 +365,9 @@ Questions 1 (per-region turbulence) and 2 (what counts as a requirement or confl
 > ADR 0956, 2026-11-30, partial: 118 requirements and conflicts of the 16 flow-model features taken from the checks the code makes today (by file, function and line) in a new conditions list of the feature registry, with switch text edits; the registry fires exactly where the check refuses on 236 of 236 seeds, every feature is at its default in the inventory with the hash tables and baseline_hashes unchanged, 5 of 5 mutations caught; the on-and-off round trip missed 2 of 400 (the compressible switch over solver.algorithm = piso) and one negative control missed its stated reason.
 
 > Gap of F-1109: The on-and-off round trip (c4) returns 398 of 400 case texts byte for byte; the compressible switch, which shares solver.algorithm with other algorithms, is turned off to simplec instead of the file's own piso (2 files). One negative control of the round trip stops before the comparison it names. A registration under F-1109 that restores the original value for a switch with an on value and runs G4 and N1 again closes it.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a); question 2, option (a); question 3, option (a), ADR 0960 under F-1109.
+
+Merged at 7a267b69.

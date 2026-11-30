@@ -537,7 +537,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0343](0343-f441-registration-coarsening-in-the-directional-loop.md) | F-441 registration: box coarsening inside the directional adaptive loop | REGISTERED | 2026-11-12 | 1 | F-441 | done |
 | [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-015 | done |
 | [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-1087 | done |
-| [0958](0958-f1127-registration-exodus-flow-case.md) | F-1127 registration: Exodus II meshes in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 1 | F-1127 | todo |
+| [0958](0958-f1127-registration-exodus-flow-case.md) | F-1127 registration: Exodus II meshes in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 1 | F-1127 | done |
 
 ## Post-processing and output (1)
 
@@ -595,7 +595,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0947](0947-f1108-registration-feature-registry-data-file-and-its-schema-checks.md) | F-1108 registration: a feature registry, a data file of every flow and solid feature with its switch, attachment, requirements and conflicts, and its checks against the schemas | REGISTERED | 2026-11-30 | 1 | F-1108 | done |
 | [0955](0955-f1108-registration-adr-0947-checks-run-unamended.md) | F-1108 registration: ADR 0947's checks of the feature registry run again on main, with A3 in amendment 1's form from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-1108 | done |
-| [0956](0956-f1109-registration-flow-model-requirements-and-conflicts-from-the-checks.md) | F-1109 registration: the flow models' requirements and conflicts in the feature registry, taken from the checks the code makes today, with seeded agreement and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1109 | todo |
+| [0956](0956-f1109-registration-flow-model-requirements-and-conflicts-from-the-checks.md) | F-1109 registration: the flow models' requirements and conflicts in the feature registry, taken from the checks the code makes today, with seeded agreement and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1109 | partial |
 
 ## Claude and the MCP server (29)
 

@@ -204,3 +204,9 @@ The open questions 1 and 2 above stay open for the maintainer.
 > Status of F-1127: done.
 
 > ADR 0958, 2026-11-30, done: the flow case reads a mesh.file that starts with the netCDF magic CDF through rcfd_io::exodus before the Fluent and Gmsh dispatch, and rcfd check-mesh and convert read .exo, .e and other CDF files the same way; ADR 0951's three samples give their Gmsh twins' topology with 0 differences through a flow case and the same check-mesh and convert bytes; 49 data files keep their paths and content hashes; 4 of 4 mutations caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a), entered as F-1138 (the help edit waits for the maintainer's word at its merge); question 2, option (b), entered as F-1139.
+
+Merged at ebeab1d0.
