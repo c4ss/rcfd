@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0883",
+  "item": "F-412",
+  "base": "dc65b63bbed97a53ca61051c303594e458c12e02",
+  "status": "done",
+  "note": "ADR 0883, 2026-11-30, done: ADR 0448's checks run again on main as registered, with S1 against DirectHarmonic::stress and the corrected R8 registered from the start, no amendment and no change of library or test; random complex order 200 residual 4.06e-16 (limit 1e-12), real Laplacian bit-equal to the real factor, zero pivots refused at rows 1 and 2; loss-factor bar tip within 2.06e-4 amplitude and 1.61e-3 complex (limit 5e-3); Rayleigh direct against F-399 with all 162 modes within 2.60e-10 (limit 1e-8); dashpots within 3.44e-4, base motion within 3.15e-6; constant table bit-equal; resonance refused with omega; threads bit-identical; stress 7.17e-6 (limit 1e-3); defaults bit-identical (B0 9 digests, baseline_hashes pass); eleven of eleven mutations caught (M6 by H2, committed as a patch)."
+}

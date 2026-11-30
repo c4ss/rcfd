@@ -202,3 +202,93 @@ the two sources and ADR 0874.)
   a table for non-isotropic materials, a frequency-dependent dashpot and pivoting stay out.
 - ADR 0448's ignored records in `sa_harmonic_direct.rs` (lines 297, 537, 660) and the retired X1 copies of `sa_scaffold.rs`
   are not run, as rule 2 holds them.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 29da7e57 (alone); the committed mutation M6, 307f81ae (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at 307f81ae
+(log `f412-direct-harmonic-ldlt-unamended-scratch/run1.log`): `sa_cskyline` 4 passed; `sa_harmonic_direct` 8 passed, 3
+ignored (ADR 0448's records, not run); `sa_harmonic_direct_tp_default_bits` 1 passed; `sa_harmonic_direct_tp`
+`r1_to_r11_refusals_f528` 1 passed; the live X1 of `sa_scaffold` 1 passed; `rcfd-fem --lib` 17 passed, 1 ignored (its
+own); `baseline_hashes` 3 passed, 1 ignored (its own). Every number below is the one that run printed; each equals ADR
+0448's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| L1 | `<= 1e-12` | `4.06e-16` (2240 stored entries) | yes |
+| L5 | 0 bits | solution and pivots bit-equal | yes |
+| L2 | `<= 1e-13`; `== 0` | 0; 0 | yes |
+| L3 | refused at rows 1 and 2 | `Pivot` row 1 (pivot 0, threshold `8.9e-16`), row 2 (pivot 0, threshold `1.3e-15`), each message naming the row | yes |
+| L3n | `<= 1e-10` | 0 | yes |
+| L3t | as stated | `tau = 0.2` refused at row 1, `tau = 0.05` accepted | yes |
+| L4 | as stated | `NonFinite (0, 1)`, `Unsymmetric (0, 1)`, `Malformed` | yes |
+| H1a..c | `<= 5e-3` | `2.29e-6`, `3.88e-5`, `2.06e-4` | yes |
+| H1d..f | `<= 5e-3` | `4.23e-6`, `1.03e-3`, `1.87e-6` | yes |
+| H1g..i | `<= 5e-3` | `2.29e-6`, `1.61e-3`, `2.06e-4` | yes |
+| H2 (11 cases) | `<= 1e-8` | `5.6e-14` to `1.31e-11` | yes |
+| H3 (162 modes) | `<= 1e-8` | `1.45e-11`, `2.60e-10`, `6.0e-12`, `2.87e-12`, `1.12e-12` | yes |
+| H4a..c | `<= 5e-3` | `2.28e-6`, `2.52e-4`, `2.05e-4` | yes |
+| H5a..e | `<= 5e-3` | `1.15e-6`, `3.2e-10`, `1.03e-4`, `3.44e-4`, `2.3e-7` | yes |
+| H6 | `<= 5e-3` | `3.15e-6` | yes |
+| H7 | `<= 1e-12` | 0, 0, 0 | yes |
+| H7b | `<= 1e-10` | `9.25e-14` | yes |
+| H8 | refused, key, `{w:e}` | refused, key `frequency`, `omega 7.936818423772328e3 rad/s`, relative pivot `7.9e-15` | yes |
+| H8n | accepted | accepted, finite (tip `1.27e-6` m) | yes |
+| H9 | 0 bits differ | 0 (H1, H3, H4, H6) | yes |
+| S1 (`DirectHarmonic::stress`) | `<= 1e-3` | `7.17e-6` | yes |
+| S1c | equal | equal | yes |
+| SW1 | 0 bits | 0 | yes |
+| R1..R11 | as stated | every row as stated; R8 refused with key `constraint`, `prescribed value 1e-3 at node 10 component 0`; R9' accepted and finite | yes |
+| X1 | passes | passes | yes |
+| B0 | 0 digests differ | 0 of 9 differ | yes |
+| B1 | pass | 3 passed, 1 ignored (its own) | yes |
+| B2 | pass | 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff dc65b63b --stat -- crates`: the patch file only (14 lines) | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 98 committed `crates/*/tests/*.mutation.patch` files apply to 307f81ae (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of 307f81ae, `mutate.py`, target `target/mutation` in the copy; every mutant
+compiled, at least one `Compiling rcfd-` line in each log; `mut_M*.log` in the scratch folder; each run once with
+`--no-fail-fast`):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`) | As registered |
+| --- | --- | --- | --- |
+| M1 conjugated update | L1, H1, H3 | L1, H1, H2, H3, H4, H5, S1 | yes |
+| M2 pivot test removed | L3, H8 | L3 (both), L3t, H8 | yes |
+| M3 diagonal multiplies | L1, L2, L3n, H1 | L1, L2, L3n, H1, H2, H3, H4, H5, H6, S1 | yes |
+| M4 `K (1 - i eta)` | H1d..i, H2 | H1d..i, H2, H7, H7b, S1 | yes |
+| M5 dashpot without `w` | H4, H5, H2 | H2, H4, H5 | yes |
+| M6 base right-hand side sign | H2 | H2 (base bar) alone; also by the committed patch's own command in the copy (exit 101) | yes |
+| M7 Rayleigh times `w^2` | H3 | H3 | yes |
+| M8 table takes the lower point | H7b | H7b | yes |
+| M9 resonance threshold 0 | H8 | H8 | yes |
+| M10 loss factor on the mass | H1, H2 | H1 (phase, complex, H1b), H2, H7b, S1 | yes |
+| M11 stress coefficient conjugated | S1 | S1 | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: ADR 0448's three ignored records in `sa_harmonic_direct.rs` and the retired X1 copies (rule 2, as
+registered).
+
+Size (actual): done; 0; 0; 0; 150000
+
+**Decision by the registered rule: done.** Every row L1 to X1 and B0 to B3, with the controls L3n, H8n and S1c, holds in
+the one registered run, with no amendment of this registration; the defaults are bit-identical (B0 to B3, H9, SW1, L2,
+L5); each of M1 to M11 is caught by a row it had to be caught by. S1 met against `DirectHarmonic::stress` (`7.17e-6`,
+limit `1e-3`) and R8 met as registered from the start.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: the transformation path and pre-stress are F-528's (done, ADR 0874), and the other
+limits of ADR 0448 stay out of scope as the brief says.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0883, 2026-11-30, done: ADR 0448's checks run again on main as registered, with S1 against DirectHarmonic::stress and the corrected R8 registered from the start, no amendment and no change of library or test; random complex order 200 residual 4.06e-16 (limit 1e-12), real Laplacian bit-equal to the real factor, zero pivots refused at rows 1 and 2; loss-factor bar tip within 2.06e-4 amplitude and 1.61e-3 complex (limit 5e-3); Rayleigh direct against F-399 with all 162 modes within 2.60e-10 (limit 1e-8); dashpots within 3.44e-4, base motion within 3.15e-6; constant table bit-equal; resonance refused with omega; threads bit-identical; stress 7.17e-6 (limit 1e-3); defaults bit-identical (B0 9 digests, baseline_hashes pass); eleven of eleven mutations caught (M6 by H2, committed as a patch).
