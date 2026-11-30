@@ -247,3 +247,7 @@ Open questions for the maintainer: none; no question of scope arose.
 > Proposed status: done.
 
 > ADR 0939, 2026-11-30, done: ADR 0935's checks run again on main in their corrected form from the start (sector spec S1, C2a on the blade's face nodes), with no amendment and no change of code, data or test; the four meshes and truth files hold every row (S1 accepted, 369 cells; 29 regions all named; 108 blade nodes in [0.10, 0.30], seam rotation 2.22e-16 against 3e-9; files regenerate with 0 differing tokens; scorer counts exact), the guess_kind baseline scores 4 of 29 (no limit), defaults bit-identical, six of six mutations caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+No open questions. Merged at 8adf1dba; F-1022 recorded done.
