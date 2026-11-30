@@ -203,3 +203,90 @@ recommendation.
   effects.
 - What ADR 0914 lists: a pair family in loss with stress stiffening on, an explicit non-zero shift at rest, the general
   path at a speed on a free sector.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 1756efd3 (alone); this addendum with the proposal file. No library, test, golden or patch
+file changed, and nothing was amended. The registered runs R-1, R-2, L, G1, FMT and CLIPPY were made once each at
+1756efd3 by one script (`run1.sh`, log `run1.log` in the scratch folder). Derived set-up values, printed by the run, equal
+ADR 0905's and ADR 0914's: `omega_ref = 1599.7736` rad/s; the loss checks took the registered fallback (stress
+stiffening off), `Omega_L = 3395.5329` rad/s, `k* = 0`; `Omega_P = 7518.3405` rad/s, `k_P = 1`; the automatic shift of
+the free sector F is `8.6365e5` at `k = 0` and `k = 1` (`rigid_free` true) and 0 at `k = 2 .. 6`.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | count equal; `<= 1e-8` | counts 25 = 25, 25 = 25, 23 = 23 at 0, 0.5, 0.9 `omega_ref`; `8.79e-14`, `5.26e-14`, `1.37e-14` | yes |
+| C1b | `<= 1e-8` | `9.73e-14`, `1.06e-13`, `3.86e-14` | yes |
+| C2 | `<= 1e-8` | `2.02e-13`, `9.26e-14`, `4.83e-14` | yes |
+| C3 | identical | `k = 0 .. 6`, every field by `to_bits` | yes |
+| C3b | identical | the speed-0 column of every family | yes |
+| C3c | `<= 1e-8` | `1.55e-12` | yes |
+| C3d | identical | the four eigenvalues have the bits of `RotatingPart::modes` | yes |
+| Z0 | `!= 0` | `8.636525e5` | yes |
+| Z1 | identical | `k = 0 .. 6`, every field, `rigid_free` and `==` | yes |
+| L1 | each | `HarmonicLoss { harmonic: 0, multiplicity: 1, negative: Some(1) }` with the speed's bits | yes |
+| L2 | exact | full rotor `Some(1)` = sum 1; pair counts even | yes |
+| L3 | each | no loss at `0.9 omega_ref`, sector and full rotor | yes |
+| Q0 | each | `k_P = 1`; `HarmonicLoss { harmonic: 1, multiplicity: 2, negative: Some(2) }` with the speed's bits | yes |
+| Q1 | even, `>= 2` | 2 | yes |
+| Q2 | equal | full rotor `Some(3)` = sum 3 (1 + 2) | yes |
+| Q3 | each even | index 1: 2; indices 2 to 5: modes | yes |
+| P1 | each | 7 families, multiplicities 1, 2, 2, 2, 2, 2, 1, 4 tracks each, the loss of `k = 0` with `None`, all finite | yes |
+| P2 | `>= 0.9` | `0.9999999` (`P2b`) | yes |
+| P2' | each; `>= 0.9` | shape holds; `0.9999789` | yes |
+| P3 | `>= 1` per family; `<= 1e-2` | 463 crossings, per family 80, 78, 74, 65, 59, 55, 52; `6.73e-8` | yes |
+| P3' | `>= 1` per family; `<= 1e-2` | per family 80, 78, 71, 63, 57, 54, 50; `2.28e-5` | yes |
+| P4 | all equal | all equal | yes |
+| P5 | each | CSV and JSON hold | yes |
+| R1 | each | the nine refusals | yes |
+| B1 | passes | `baseline_hashes` 3 passed, 1 ignored (its own); the file unchanged | yes |
+| B2 | passes | `si_rotating` 9 passed, 1 ignored; `si_cyclic` 11 passed, 1 ignored; `si_cyclic_harmonic` 9 passed, 1 ignored; `rcfd-fem --lib` 17 passed, 1 ignored; in R-1 `si_rotating_cyclic` 7 passed, 1 ignored (ADR 0407's record, not run) and `si_rotating_cyclic_loss_rest_f1017` 2 passed | yes |
+| B3 | empty | `git diff 47f21af0 --stat -- crates`: empty | yes |
+| N1 | `> 1e-3` | `0.330` | as expected |
+| N2 | `> 1e-3` | `0.324` | as expected |
+| N3 | reported | `5.68e-9` | reported |
+| NQ | differs | halved sum 2 against full count 3 | as expected |
+| NZ | differs | `Shift::Value(0)` at `k = 0` on F refused (`K + sigma M` not positive definite, pivot `1.68e-4` of row 59) | as expected |
+
+`python scripts/fmt_check.py rcfd-fem`: 389 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. All 130 committed `*.mutation.patch` files apply to the branch head (`git apply
+--check`).
+
+**Mutations** (one `git archive` copy of 1756efd3 with a git repository made in it, `run_mutations.py` in the scratch
+folder with the texts of ADR 0905's `mutate_0407.py`, target `target/mutation` in the copy; the copy clean before each and
+`git diff --stat` showing `rotating.rs | 2 +-` before each run; one compile of `rcfd-fem` in each mutant log, no mutant
+failed to compile; the unmutated copy passed first, 7 of 7 and 2 of 2; each run once; the copy restored afterwards,
+status clean, and its `target/mutation` deleted):
+
+| Id | Must be caught by | Caught by | As required |
+| --- | --- | --- | --- |
+| M1 sine block without `M_perp` | one of C1, C1b, C2 | C1 (counts 27 against 25 and 25 against 24; `9.17e-3`, `2.91e-2`), C1b (`1.42e-2`, `4.41e-2`), C2 (`1.81e-2`, `5.56e-2`); also Q1, Q2, Q3 (count of `k = 1` 1, sum 2 against 3) | yes |
+| M2 `K_sigma,1` left out at `k > 0` | C1 or C2 | C1 (counts; `0.147`, `0.308`), C2 (`0.375`, `1.23`) | yes |
+| M3 loss count divided by the multiplicity (committed by ADR 0914) | Q1, Q2 or Q3 | Q1 (count 1), Q2 (sum 2 against 3), Q3; the patch's own command failed (exit 101); L1 and L2 pass, as in ADR 0905 | yes |
+| M4 zero-speed shortcut removed | Z1 | Z1 at `k = 0` and `k = 1` (the general path reports `LossOfStiffness { speed: 0, negative: None }`); C3 and C3b pass, as in ADR 0905 | yes |
+| M5 vector MAC in the tracker | P2 or P2' | P2 (`5.68e-9`), P2' (`1.28e-8`) | yes |
+| M6 `order mod N == k` only (committed by ADR 0905) | P4 | P4; the patch's own command failed (exit 101) | yes |
+| M7 transformation of index `k + 1` | C1 or C2 | C1 (counts; `0.692`, `0.632`), C2 (`12.7`, `7.98`); also C3c (`2.31`), P2 (`2.8e-23`), P2' (`2.9e-23`), P3 (`0.171`), P3' (`0.170`), Q0, Q1, Q2 | yes |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+Size (actual): done; 0; 1; 0; 85000
+
+**Decision by the registered rule: done.** Every row of the check table holds in its single registered run with no
+amendment; the defaults are bit-identical (C3, C3b, Z1, B1 to B3); and each of M1 to M7 is caught by a row the mutation
+table names for it, M3 by Q1, Q2 and Q3 and M4 by Z1.
+
+### Open questions for the maintainer
+
+None. The scope ADR 0905 names as not covered (Coriolis, F-499, among it) stays outside F-500's acceptance and is not
+raised here.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0916, 2026-11-30, done: ADR 0905's checks run again on main with ADR 0914's rows from the start, no amendment and no change of library or test; sector frequencies equal the full rotor's within 8.79e-14 (limit 1e-8), the rest bits of modal_analysis_harmonic on the clamped and the free sector, the pair family k = 1 loses stiffness with count 2 and the full rotor's count 3 equals the sum, track assurance 0.9999999 and 0.9999789 (limit 0.9), 463 crossings within 6.73e-8, baseline_hashes pass; all seven mutations of ADR 0407 caught.
