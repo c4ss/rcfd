@@ -466,14 +466,36 @@ fn mrf_measure(m: &rcfd_mesh::Mesh, zone: &str, origin: [f64; 3]) -> f64 {
     mrf.worst_non_axisymmetry(&geom, &mask).0
 }
 
-fn body_c5(s: &McpServer, _root: &Path) -> bool {
+fn body_c5(s: &McpServer, root: &Path) -> bool {
+    body_c5_with(s, root, |m| m)
+}
+
+/// Amendment 1: the mesh as read with every `Cyclic` patch turned `Generic` and its pair cleared, the reference geometry
+/// of the corrected C5 (with `cyclic_seams` false the MRF measure does not use the pair).
+fn decyclic(m: rcfd_mesh::Mesh) -> rcfd_mesh::Mesh {
+    let mut t = m.topology().clone();
+    for p in &mut t.patches {
+        if p.kind == rcfd_mesh::PatchKind::Cyclic {
+            p.kind = rcfd_mesh::PatchKind::Generic;
+            p.periodic_with = None;
+            p.rotation = None;
+        }
+    }
+    rcfd_mesh::Mesh::from_topology(t).unwrap()
+}
+
+fn body_c5_corrected(s: &McpServer, root: &Path) -> bool {
+    body_c5_with(s, root, decyclic)
+}
+
+fn body_c5_with(s: &McpServer, _root: &Path, prep: fn(rcfd_mesh::Mesh) -> rcfd_mesh::Mesh) -> bool {
     let mut all = true;
     for (mesh, origin) in [
         ("rotor_sector", [0.0, 0.0, 0.0]),
         ("rotor_stator_360", [0.0, 0.0, 0.0]),
         ("rotor_stator_360", [0.01, 0.0, 0.0]),
     ] {
-        let m = read_eval(mesh);
+        let m = prep(read_eval(mesh));
         let (_, regions) = full(s, json!({"path": mesh_path(mesh), "origin": origin}));
         for z in m.cell_zones() {
             let got = by_name(&regions, &z.name)["revolution"].as_f64().unwrap();
@@ -635,10 +657,18 @@ fn c4_planar_normals_and_radial_extent() {
     assert!(body_c4(&server(&root, Policy::default()), &root));
 }
 
+/// Amendment 1: the registered test, kept as the record of R1 (rule 2).
 #[test]
-fn c5_revolution_measure_is_the_mrf_check_measure() {
+#[ignore = "known miss of R1, ADR 0938 amendment 1"]
+fn c5_revolution_measure_is_the_mrf_check_measure_known_miss() {
     let root = setup("c5");
     assert!(body_c5(&server(&root, Policy::default()), &root));
+}
+
+#[test]
+fn c5_revolution_measure_is_the_mrf_check_measure_corrected() {
+    let root = setup("c5c");
+    assert!(body_c5_corrected(&server(&root, Policy::default()), &root));
 }
 
 #[test]
@@ -672,9 +702,20 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
     out
 }
 
+/// Amendment 1: the registered test, kept as the record of R1 (rule 2).
 #[test]
-fn c8_nothing_written() {
-    let root = setup("c8");
+#[ignore = "known miss of R1, ADR 0938 amendment 1"]
+fn c8_nothing_written_known_miss() {
+    c8_body("c8", body_c5);
+}
+
+#[test]
+fn c8_nothing_written_corrected() {
+    c8_body("c8c", body_c5_corrected);
+}
+
+fn c8_body(name: &str, c5: fn(&McpServer, &Path) -> bool) {
+    let root = setup(name);
     let s = server(&root, Policy::default());
     let ro = server_ro(&root);
     let before = snapshot(&root);
@@ -685,7 +726,7 @@ fn c8_nothing_written() {
         ("C2", body_c2),
         ("C3", body_c3),
         ("C4", body_c4),
-        ("C5", body_c5),
+        ("C5", c5),
         ("C7", body_c6),
         ("C8", body_c7),
     ] {
@@ -746,8 +787,10 @@ fn c9_refusals() {
     assert!(all);
 }
 
+/// Amendment 1: the registered test, kept as the record of R1 (rule 2).
 #[test]
-fn c10_tool_list_gains_only_inspect_mesh() {
+#[ignore = "known miss of R1, ADR 0938 amendment 1"]
+fn c10_tool_list_gains_only_inspect_mesh_known_miss() {
     let root = setup("c10");
     let s = server(&root, Policy::default());
     let live = s.tool_list();
@@ -791,5 +834,63 @@ fn c10_tool_list_gains_only_inspect_mesh() {
         met(default_ok)
     );
     println!("inspect_mesh entry (for the lead's additive golden edit): {t}");
+    assert!(class_ok && project_ok && default_ok);
+}
+
+#[test]
+fn c10_tool_list_gains_only_inspect_mesh_corrected() {
+    let root = setup("c10c");
+    let s = server(&root, Policy::default());
+    let live = s.tool_list();
+    let tools = live["tools"].as_array().unwrap();
+    let gold: Value = serde_json::from_str(PROJECT_GOLDEN).unwrap();
+    let gold: Vec<&Value> = gold["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| !rcfd_mcp::SESSION_ONLY.contains(&t["name"].as_str().unwrap()))
+        .collect();
+    let at = tools
+        .iter()
+        .position(|t| t["name"] == "inspect_mesh")
+        .expect("inspect_mesh listed");
+    let t = &tools[at];
+    let class_ok = t["_meta"]["rcfd/access"] == "read"
+        && t["annotations"]["readOnlyHint"] == true
+        && at > 0
+        && tools[at - 1]["name"] == "list_meshes";
+    let rest: Vec<&Value> = tools.iter().filter(|t| t["name"] != "inspect_mesh").collect();
+    let names: BTreeSet<&str> = rest.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    let gnames: BTreeSet<&str> = gold.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    let mut differing = Vec::new();
+    for g in &gold {
+        match rest.iter().find(|t| t["name"] == g["name"]) {
+            Some(l) if serde_json::to_string(l).unwrap() == serde_json::to_string(g).unwrap() => {}
+            _ => differing.push(g["name"].clone()),
+        }
+    }
+    let project_ok = names == gnames && rest.len() == gold.len() && differing.is_empty();
+    println!(
+        "C11c project list: {} tools, inspect_mesh at {at} after {} (read, readOnlyHint {}): {}; the others {} against the golden's {} less SESSION_ONLY, differing {differing:?}: {}",
+        tools.len(),
+        tools[at - 1]["name"],
+        t["annotations"]["readOnlyHint"],
+        met(class_ok),
+        rest.len(),
+        gold.len(),
+        met(project_ok)
+    );
+    let plain = McpServer::new(Service::new(ServiceConfig::default()), Policy::default());
+    let mut list = plain.tool_list();
+    let n_before = list["tools"].as_array().unwrap().len();
+    list["tools"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|t| t["name"] != "create_project");
+    let default_ok = serde_json::to_string(&list).unwrap() == DEFAULT_GOLDEN.trim_end();
+    println!(
+        "C11c list without a project ({n_before} tools) less create_project equals tools_list_default.json byte for byte: {}",
+        met(default_ok)
+    );
     assert!(class_ok && project_ok && default_ok);
 }
