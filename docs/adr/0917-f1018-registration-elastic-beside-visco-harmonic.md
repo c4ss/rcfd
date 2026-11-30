@@ -351,3 +351,9 @@ the rule names a row met only after an amendment, so the verdict is partial.
 > ADR 0917, 2026-11-30, partial: the direct harmonic solve of a strip with an Incompatible or BBar elastic block (loss factor 0.05) beside a viscoelastic Full block agrees with the modal route on every mode to 8.0e-10 and 2.7e-10 (limit 1e-3), defaults bit-identical, and ADR 0903's MU10 at the elastic-beside-viscoelastic branch of viscoelastic_parts is caught (0.63), as is a second mutation there; met only after Amendment 1, because the registered basis of 119 of 120 modes stopped the subspace iteration at set-up.
 
 > Gap: The checks of ADR 0917 were met only after its Amendment 1 (the modal route on the complete dense basis, not 119 of 120 modes, which stopped the subspace iteration at set-up); the amended test si_harmonic_elastic_beside_visco and its mutation patch are on main, and a run of them from the start, with no amendment, is what is missing.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (b), one short registration runs the amended test from the start with no new code. Question 2: closed with no action, as recommended.
+
+Merged at fcfc1dbb.
