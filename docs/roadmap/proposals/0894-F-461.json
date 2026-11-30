@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0894",
+  "item": "F-461",
+  "base": "e0a28835179ca8c7c1afa81ca57471aebceb01c4",
+  "status": "done",
+  "note": "ADR 0894, 2026-11-30, done: ADR 0358's checks run again on main as registered, with ADR 0362's stored-mesh check registered from the start as the catcher of mutation M3 and no amendment, no change of library or test; over the 36 solves on moved Hex8 boxes the relative L2 error is at most 3.0e-16 and the energy error at most 2.4e-15 (limit 1e-9), the one-point stiffness rule gives energy errors of 6.1e-5 to 6.7e-3 (limit 1e-5), the quadratic control is not reproduced, an unmoved mesh in both test files is caught by the absolute floors S2b and S4 on all 18 meshes (committed as a patch), baseline_hashes passes, and seven of seven mutations behave as registered."
+}

@@ -183,3 +183,67 @@ one copy. No question for the maintainer expected. Bytes to read: the brief's re
   with the same seed and tags, not the same objects (ADR 0362's remaining question 1, recommendation (a), leave). M3 changes
   both files, so the unmoved mesh reaches the solves and the stored check alike.
 - ADR 0358's remaining question 2 (the mutation is a scratch-copy library edit, not an in-test switch) is not this work's.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration e59f75e1 (alone); the committed mutation M3, d53a2e40 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+d53a2e40 (logs in `f461-hex8-moved-patch-unamended-scratch`): R1 (`run_r1.log`) `sb_patch_moved` 3 passed,
+`sb_patch_moved_stored` 3 passed; R2 (`run_r2.log`) `baseline_hashes` 3 passed, 1 ignored (its own), `rcfd-fem --lib` 17
+passed, 1 ignored. Every number below is the one R1 printed; each equals ADR 0358's or ADR 0362's Addendum 1 to its printed
+digits, except the upper end of V1's minimum at alpha 0.05, which R1 prints as 0.89989 where ADR 0358's text gives 0.95 (an
+upper end, against no limit; the lower end 0.782, which the limit is against, is the same).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P1 (c1 to c6) | `<= 1e-9` | 36 solves, relative L2 1.62e-16 to 2.96e-16 | yes |
+| P2 (c7) | `<= 1e-9` | 36 solves, relative energy 5.52e-16 to 2.36e-15 | yes |
+| V1 (c3) | `>= (1 - 6 alpha)^3`; `<= alpha` | min det J / regular: alpha 0.15, 0.389 to 0.700 (bound 1.0e-3); alpha 0.05, 0.782 to 0.900 (bound 0.343); largest offset 0.1414 to 0.1499 (0.15), 0.0471 to 0.04995 (0.05) | yes |
+| V2 (c3) | `>= 0.3 alpha` | 0.534 alpha to 0.634 alpha | yes |
+| N1 (c9) | `>= 1e-3` both | L2 2.26e-3 to 9.14e-3; energy 3.30e-2 to 6.69e-2 | yes |
+| S (c3) | as stated | S0 64 to 343 nodes, 8 to 125 interior, equal; S1 0; S2 0.534 to 0.634 alpha; S2b 0.0267 to 0.0951; S3 0.1414 to 0.1499 (0.15) and 0.0471 to 0.04995 (0.05); S4 3.92e-3 to 8.38e-2; S5 0; all 18 meshes | yes |
+| C (c3) | as stated, all 18 | C1: S2, S2b, S4 miss on all 18, the others met; C2: S2b, S4 miss on all 18, S2 met (0 >= 0) | yes |
+| M1 (c8) | `>= 1e-5` | one-point rule (mutant M1): relative energy 6.05e-5 to 6.71e-3 over the 36 solves (summary line), relative L2 up to 4.24e-4 | yes |
+| B | pass | `baseline_hashes` passed; `rcfd-fem --lib` passed | yes |
+| B0 | as stated | `git diff e0a28835 --stat -- crates`: the patch file only (27 lines) | yes |
+
+`python scripts/fmt_check.py rcfd-fem` (386 files in 10 batches): exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean (exit 0). All 110 committed `*.mutation.patch` files under `crates/` apply to the
+branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of d53a2e40 made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy; each log `mut_M*.log` shows the `git diff --stat` of its mutant, the `Compiling` of
+`rcfd-fem`, and an empty diff after the restore; every mutant compiled; each run once with `--no-fail-fast`; the copy's
+`target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Result | As registered |
+| --- | --- | --- | --- |
+| M1 `gauss_1` | P1 and P2, energy `>= 1e-5` in each solve | P1 and P2 MISSED in all 36 solves, relative energy 6.05e-5 to 6.71e-3; V1, V2, N1, S, C passed | yes |
+| M2 `gauss_3` | survives | every test passed (P1 at most 2.75e-16, P2 at most 2.47e-15) | yes |
+| M3 `ALPHAS` 0 in both files (committed) | S2b and S4 | T-S: S2b and S4 MISSED on all 18 meshes (0 against 1e-3 and 1e-5), S2 and S3 met trivially (limits 0); the patch's own command failed in the copy (exit 101). Recorded, not counted: V1 MISSED at n = 6 (min det J / regular 1.0000 against 1.0, rounding, as in ADR 0358); V2, P1, P2, N1 met; C1 also failed (its S2 against the registered alpha, now 0, is met) | yes |
+| M4 amplitude 0.4 | V1 | all three tests of `sb_patch_moved.rs` panic at the mesh build (`add_block` refuses the inverted element, line 260), T-V among them | yes |
+| M5 node 0 +1e-6 | P1 and P2 | P1 (up to 5.28e-8) and P2 (1.84e-7 to 2.77e-7) MISSED in all 36 solves; N1 passed | yes |
+| M6 `gauss_1` on the unmoved mesh | control: P1, P2 met | P1 at most 3.45e-16, P2 at most 4.10e-15, all 36 met; V1 MISSED at n = 6 by the same rounding as M3 | yes |
+| M7 N1 field linear | N1 | N1 MISSED on all 18 meshes | yes |
+
+**Deviations.** None from the registered runs. No registered run was repeated; the mutation script ran each mutant once.
+
+What was not run: nothing of what was registered was left out.
+
+Size (actual): done; 0; 0; 0; 115000
+
+**Decision by the registered rule: done.** P1, P2, V1, V2, N1, S, C, B and B0 hold in their single registered run, with no
+amendment; M1 is caught by P1 and P2 with the relative energy error `>= 1e-5` (6.05e-5 at least) in each of the 36 solves;
+M3 is caught by S2b and S4; M4, M5, M7 are caught by their checks; M2 survives and M6 meets P1 and P2, as registered.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: ADR 0358's limits not covered and its remaining question 2, and ADR 0362's remaining
+question 1 (the stored check and the solves build separate mesh objects from the same generator), are outside this work,
+as the brief says.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0894, 2026-11-30, done: ADR 0358's checks run again on main as registered, with ADR 0362's stored-mesh check registered from the start as the catcher of mutation M3 and no amendment, no change of library or test; over the 36 solves on moved Hex8 boxes the relative L2 error is at most 3.0e-16 and the energy error at most 2.4e-15 (limit 1e-9), the one-point stiffness rule gives energy errors of 6.1e-5 to 6.7e-3 (limit 1e-5), the quadratic control is not reproduced, an unmoved mesh in both test files is caught by the absolute floors S2b and S4 on all 18 meshes (committed as a patch), baseline_hashes passes, and seven of seven mutations behave as registered.
