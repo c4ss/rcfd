@@ -237,3 +237,96 @@ A5 count after amendment 1) is answered by this run, whatever its result.
 - The ignored records `a2_n1_c4_rigid_rotation_and_entry_points`, `a5_linear_limit_known_miss`,
   `r1_to_r4_n1_n2_rollback_of_a_failed_attempt` and the ignored tests of `si_scaffold.rs`: not run.
 - ADR 0404 S1 (the whole crate) and S2 (`rcfd-post`): not run, as stated under "Checks".
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 0f80cb3b (alone); the committed mutation M7, 9d6baee1 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs T-1, T-2, L and G1, with
+fmt, clippy, S1 and the patch check, were made once each at 9d6baee1 by one script (log
+`f397-total-lagrangian-newton-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 state 1 | each `<= 1e-6` | `3.7513e-11` / `5.0841e-11` / `3.1134e-11` / `1.9782e-11` | yes |
+| A1 state 2 | each `<= 1e-6` | `7.3660e-11` / `7.5557e-11` / `3.2925e-11` / `4.7758e-11` | yes |
+| A2 | each `<= 1e-10` | `6.7222e-17` / `7.3981e-17` / `9.4010e-17` / `2.0473e-16`; Hex8 box `1.6484e-16` | yes |
+| A3 disp. | each `<= 1e-9` | `2.2204e-16` / `1.1102e-16` / `3.3307e-16` / `2.2204e-16` | yes |
+| A3 load | each `<= 1e-9` | `2.2204e-16` each | yes |
+| A4 | each `>= 1.8`, three residuals above `1e-12` | step 1 `2.077886`, step 2 `2.018072`, every kind (the last residuals, `5.9e-13` and `6.3e-16` to `1.2e-15`, below the floor, left out as registered) | yes |
+| A5 | each `<= 1e-5` | cantilever `2.0006e-7`; Tet10 block `2.4775e-9` | yes |
+| A6 `alpha = 1` | each `<= 0.02` | `v`: `2.3627e-4`; `d`: `4.8012e-4` | yes |
+| A6 `alpha = 2` | each `<= 0.02` | `v`: `2.9852e-4`; `d`: `5.7853e-4` | yes |
+| A7 inv. | as stated | `Element { element: 1, InvalidValue { key: "deformation gradient" } }`, `det F = -3.127e-2` at point 0 of a Hex8, naming `"load step 1 of 1"` | yes |
+| A7 conv. | as stated | `Solver { "newton" }`, `"load step 1 of 1 (load factor 0e0 to 3.125e-2) after 5 halvings: not converged in 1 iterations"` | yes |
+| C1 | each `<= 1e-13` | `<= 1.9289e-16` | yes |
+| C2 | each `<= 1e-14` | 0, bit-equal for every kind | yes |
+| C3 | `== 1`; `<= 1e-12` | 1 halving, 2 increments; 0 (bit-equal) | yes |
+| C4 | bitwise; as stated | four kinds bitwise; Beam2 `NotYetSupported` naming `beam::SOLID_ROUTINES` | yes |
+| C5 | as stated | linear constraint and temperature load `InvalidValue { key: "nonlinear" }`; `steps = 0` `InvalidValue { key: "steps" }`; `FieldLength { key: "state", expected: 0, found: 3 }` | yes |
+| C6 | bitwise | displacements and tangent bit-equal for 1 and 4 threads | yes |
+| C7 | each `<= 1e-12` | `<= 2.2661e-17` | yes |
+| C8 | each `<= 1e-6` | `3.7998e-9`, `8.2517e-10` | yes |
+| R1 | `== 0` | 0 | yes |
+| R2 | `== 0` | 0 | yes |
+| R3 | as stated | two records each, halvings 1, load factors 0.5 and 1, histories bitwise | yes |
+| R4 | as stated | iterations 8 and 8, states equal | yes |
+| D1 | pass | `si_scaffold`: 8 passed, 0 failed, 23 ignored (records, not run) | yes |
+| L | passes | `rcfd-fem --lib`: 17 passed, 1 ignored | yes |
+| G1 | passes | `baseline_hashes`: 3 passed, 1 ignored (its own), the file unchanged | yes |
+| S1 | the patch file only | `git diff 874569a4 --stat -- crates`: `crates/rcfd-fem/tests/si_nonlinear_rollback.mutation.patch`, 41 lines | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| N1 | each `>= 1e-2` | 0.3314 / 0.5583 / 0.2705 / 0.7329 | yes |
+| N2 | each `>= 1e-3` | 0.2585 / 0.1712 / 0.2742 / 0.1357 | yes |
+| N3 | each `>= 0.05` | 0.1050, 0.3513 | yes |
+| RN1 | refused, `"0 halvings"` | `Solver { "newton" }`, `"load step 1 of 1 (load factor 0e0 to 1e0) after 0 halvings: not converged in 4 iterations"` | yes |
+| RN2 | one record, no halving | 1 record against 2 | yes |
+
+T-1: `si_nonlinear` 7 passed, 2 ignored (the records, not run); `si_nonlinear_rollback` 1 passed, 1 ignored (the record,
+not run). The elastica took 5 to 6 iterations per load step with no halving. `python scripts/fmt_check.py rcfd-fem`: 386
+target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit 0. All 117
+committed `*.mutation.patch` files apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 9d6baee1 with a git repository made in it, `mutate.py` and `mut.sh` in the
+scratch folder, target `target/mutation` in the copy; `git diff --stat` showed the one changed file before each run; one
+compile of `rcfd-fem` in each log `mut_*.log`, no mutant failed to compile; the unmutated copy passed first, 7 and 1
+passed; each run once; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by (one of) | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 tangent without `K_sigma` | A1, A4 | A1 (`0.12` to `0.33`), A4 (order `1.00`), A6 and C3 (the solves stop at their `unwrap`) | yes |
+| M2 `B_NL` with `F = I` | A1, A2 | A1 (up to `1.31`), A3 (`0.167`, `3.0e-2`), A4 (order `1.00`), A6, C3; A2 not (a rigid motion keeps `S = 0`, as in ADR 0404) | yes |
+| M3 linear strain | A2, A3 | A1, A2 (`0.30` to `1.33`), A3 (`9.1e-2`, `1.4e-2`), A4, A6, C3 | yes |
+| M4 no halving | C3 | C3 (the one-step solve fails at its `unwrap`, line 686), A7 conv. (refused after 0 halvings) | yes |
+| M5 no inversion test | A7 inv. | A7 inv. (`Ok`) | yes |
+| M6 prescribed increment dropped | A3 disp. | A3 disp. (the solve fails at its `unwrap`, line 435), A7 inv. (refused as a step, not by the element) | yes |
+| M7 failed attempt not rolled back (committed) | R1, R2, R3, R4 | R1 (19 entries), R2 (16 entries), R3; `si_nonlinear` passed (7 passed: C3 does not see it, as ADR 0404 found); the patch's own command failed (exit 101) | yes |
+
+**Deviations.** None in the runs. No check was run more than once; no limit, test or golden was changed. One wording
+point of the registration: the cell of M7 is emptied at the start of `solve_with`, the function behind `solve`, at the line
+the registration gives (2967 before the patch). The brief's "A5 at amendment 1's load factor (2e-7)" was read as the
+registration states (load factor `1e-6`, the corrected strain); the measured `2.0006e-7` is the number the brief quotes.
+
+What was not run: nothing registered was left out. The ignored records of T-1 and T-2 were not run (as registered); ADR
+0404 S1 and S2, as stated under "Checks". `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+Size (actual): done; 0; 1; 0; 170000
+
+**Decision by the registered rule: done.** Every row A1 to A7, C1 to C8 and R1 to R4 holds in its single registered run
+with no amendment (A5 on the corrected strain registered from the start: `2.0e-7` and `2.5e-9` against `1e-5`); N1 to N3,
+RN1 and RN2 as expected; the defaults bit-identical (D1, L, G1, S1); each of M1 to M7 caught by a registered check, M7 by
+R1 to R3.
+
+### Open questions for the maintainer
+
+None. Nothing came up in the runs. ADR 0404's question 1 is answered by this run: A5 holds in a registered run with no
+amendment.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0904, 2026-11-30, done: ADR 0404's checks run again on main as registered, with A5 on the corrected strain of its amendment 1 registered from the start (load factor 1e-6, limit 1e-5) and the roll-back mutation caught by ADR 0406's bit-equality check, no amendment and no change of library or test; tangent against central differences within 7.6e-11 (limit 1e-6), rigid rotation 2.0e-16 E l^2, uniform stretch within 3.3e-16, order 2.02 to 2.08, linear limit 2.0e-7 and 2.5e-9, elastica within 5.8e-4 (limit 2e-2), inversion and non-convergence located; baseline hashes unchanged; 7 of 7 mutations caught.

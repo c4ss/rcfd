@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0904",
+  "item": "F-397",
+  "base": "874569a4506997b65f128de4efb41b2427dff325",
+  "status": "done",
+  "note": "ADR 0904, 2026-11-30, done: ADR 0404's checks run again on main as registered, with A5 on the corrected strain of its amendment 1 registered from the start (load factor 1e-6, limit 1e-5) and the roll-back mutation caught by ADR 0406's bit-equality check, no amendment and no change of library or test; tangent against central differences within 7.6e-11 (limit 1e-6), rigid rotation 2.0e-16 E l^2, uniform stretch within 3.3e-16, order 2.02 to 2.08, linear limit 2.0e-7 and 2.5e-9, elastica within 5.8e-4 (limit 2e-2), inversion and non-convergence located; baseline hashes unchanged; 7 of 7 mutations caught."
+}
