@@ -253,3 +253,106 @@ ADR 0463, ADR 0879, the test files and the source sites.)
 
 None at registration. A question of scope that comes up in the run is listed in the addendum with options and a
 recommendation.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 5e7f50e3 (alone); the committed mutation Mu1, 5064a57c (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. Before the runs: `python scripts/fmt_check.py
+rcfd-fem` (392 target files in 10 batches, exit 0) and `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`
+(clean, exit 0). The registered runs, each made once at 5064a57c, release profile, `CARGO_TARGET_DIR` in the scratch folder
+(logs `run1.log` to `run4.log` there): run 1 `sa_ortho_rotating` 8 passed, 3 ignored (the records, not run),
+`sa_ortho_rotating_default_bits` 1 passed, `sa_transient_iso_equiv` 1 passed; run 2, 22 files, 104 passed, 0 failed, 46
+ignored (their own records, not run); run 3 `rcfd-fem --lib` 17 passed, 1 ignored; run 4 `baseline_hashes` 3 passed, 1
+ignored (its own, unchanged). Every number below is the one the run printed; each equals ADR 0459's (and for T-EQ ADR
+0463's) Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| RB1 | `<= 5e-3` | lag `7.6213e-4`, `6.0939e-4`, `3.2512e-4`; flap `2.7490e-4`, `2.8257e-4`, `4.5728e-4` (`f` = 30.1400, 36.1393, 83.3504; 74.6342, 78.6940, 124.1237 Hz) | yes |
+| RB2 | `<= 1e-2` | lag `5.2030e-4`, `5.1859e-4`; flap `7.0239e-4`, `1.1207e-3` | yes |
+| RB3 | `<= 2e-2` | lag `9.0856e-3`; flap `9.9209e-3` | yes |
+| RB4 | `<= 1e-9` | `9.8360e-11` | yes |
+| RC2 | `<= 1e-12` | `4.5297e-14`; `6.4171e-14`; `5.0737e-14` | yes |
+| RC2t | `<= 1e-12` | `5.6621e-15`; `1.0769e-14`; `9.3259e-15` | yes |
+| W1 | `<= 1e-9` | `1.9651e-13` | yes |
+| RQ1 | `<= 1e-10` | `TAB` BLK `1.6875e-14`, TRB `7.7716e-16`; `CYL` BLK `1.1102e-14`, TRB `2.6645e-15` | yes |
+| RP1 | `<= 1e-12` | `TAB_U`, `TAB_A`: frequencies 0, 0; unit pre-stress 0, 0 | yes |
+| RP1t | `<= 1e-12` | 0 | yes |
+| BK1 | `<= 1e-2` | `2.6709e-3`, both factors (`17.9434138`) | yes |
+| BK1b | `<= 3e-3` | `4.0516e-4`, both | yes |
+| BK2 | `<= 1e-12` | `6.3394e-14`; `6.8390e-14` | yes |
+| BK2t | `<= 1e-12` | `3.5527e-15`; `1.5543e-14` | yes |
+| BK3 | `<= 1e-12` | 0; 0 | yes |
+| BK4 | `<= 1e-9` | `TAB` `2.2204e-16`, `2.2204e-16`; `CYL` `1.3323e-15`, `6.6613e-16` | yes |
+| TR1 | `<= 1e-8` | `TAB` BLK `9.1238e-13`, TRB `9.5479e-15`; `CYL` BLK `3.0165e-13`, TRB `1.8963e-13` | yes |
+| TR2t | `<= 1e-12` | `Fixed(I)` `1.1232e-14`, `3.4228e-13`; `Fixed(rot)` `1.4798e-14`, `2.2901e-13` | yes |
+| TR2b | `<= 5e-11` | `Fixed(I)` `1.6508e-12`, `9.2509e-12`; `Fixed(rot)` `3.8511e-12`, `6.2392e-12`; `Cylindrical` `2.2277e-12`, `8.9891e-12` | yes |
+| TR2h | `<= 2e-12` | `1.1232e-14`, `3.4228e-13`; `1.4798e-14`, `2.2901e-13`; `6.8439e-15`, `3.9065e-13` | yes |
+| EQ | `<= 2e-12`; `<= 6e-13` | H20T at most `7.7822e-13`; H8E at most `1.2131e-13` | yes |
+| TR3 | `<= 1e-12` | 0 (all four) | yes |
+| R1 | every row as stated | 21 of 21 rows met | yes |
+| R3 | every row as stated | 31 of 31 rows met (the refusals of clause a5, the Shell4 modal, the five cyclic rows refused by name, the sector rows solving, `TAB` without a field) | yes |
+| B1 | 0 digests differ | 0 of 20 differ | yes |
+| B2 | pass | run 2 and run 3 pass, as above | yes |
+| B3 | pass | 3 passed, 1 ignored | yes |
+| B4 | as stated | `git diff d34a29c9 --stat -- crates`: the patch file only (18 lines) | yes |
+| NB1 | `< 0.5` | `0.3180` | as expected |
+| NB2 | `> 0.3` | `0.60168` | as expected |
+| NB3b | `> 0.5` | `1.0003` (`S = -9.2343e-4`) | as expected |
+| NB4 | `> 1e-2` | `0.61189` | as expected |
+| NB5 | `< 0.5` | `9.9963e-2` | as expected |
+| NR1 | `> 1` | `4.4855e4` | as expected |
+| NC1 | `> 100 L` | `1.1857e-6` (H20E), `1.7339e-6` (H20T), `3.1382e-6` (H8E), `3.2878e-7` (H8T) | as expected |
+| NC2 | `== 0` | 0 on all four, `u` and `v` | as expected |
+
+The transient isotropic equivalence on the Hex20 block, TR2b, is `9.25e-12` against ADR 0463's probed limit `5e-11` (ratio
+0.19); the same numbers missed ADR 0459's `1e-12`, which lay below the set-up's own one-ulp spread `1.08e-11`. On `TRB`
+ADR 0459's stricter `1e-12` holds (`3.42e-13`).
+
+All 136 committed `crates/*/tests/*.mutation.patch` files apply to 5064a57c (`git apply --check`).
+
+**Mutations** (one `git archive` copy of 5064a57c made a git repository, `mutate.py`, target `target/mutation` in the copy,
+`git diff --stat` shown before each run and empty after the restore; logs `mut_Mu1.log` to `mut_Mu7.log` in the scratch
+folder; `sa_ortho_rotating` run once per mutant with `--no-fail-fast`; every mutant compiled):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| Mu1 the unit model keeps the expansions | RP1 (`TAB_A`) | RP1 `TAB_A`: loss of stiffness at `Omega_c` (66 negative, `modes_of` line 211), after the `TAB_U` rows met; the committed patch's own command in the copy, exit 101 | yes |
+| Mu2 the unit model without the temperature field | RQ1, RP1, R3 | RQ1 `TAB` refused at line 629 (key `temperature`); R3 `Tabulated RotatingPart::new solves` MISSED | yes |
+| Mu3 `K_sigma,1` left out for a per-point material | RB1, RB2, RC2, RQ1 | RB (loss of stiffness at 379 rad/s), RC2 and RC2t (`0.181`, `0.193`), W1 (`0.181`), RQ1 (`0.319` to `0.336`), RP1 and RP1t | yes |
+| Mu4 `M_perp` left out for a per-point material | RB2 (lag), RC2 | RB1 lag (`8.29e-2`, `0.234`), RB2 lag (`0.571`, `0.602`), RB3 lag, RC2 and RC2t (`5.02e-2`, `5.35e-2`), W1, RP1, RP1t | yes |
+| Mu5 buckling on the transformation without the supports | BK4 (`TRB`) | BK4 `TAB` TRB `0.731`, `CYL` TRB `9.83` | yes |
+| Mu6 the integrator on the transformation without the supports | TR1 (`TRB`) | TR1 `TAB` TRB `1.99`, `CYL` TRB `1.76e-5` | yes |
+| Mu7 `refuse_with_cyclic` returns `Ok` | R3 (cyclic rows of buckling and the integrator) | R3 `buckling::factors` and `Integrator::new` with the cyclic constraint MISSED (refused for the geometry, key `cyclic`, instead of by name) | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: the ignored records of the named files (rule 2, as registered), NB3 at `Omega_b` (as declared), ADR
+0463's own mutations (not this item's).
+
+Size (actual): done; 0; 0; 0; 200000
+
+**Decision by the registered rule: done.** Every row RB1 to B4 holds in its one registered run and every control as
+expected, with no amendment of this registration; the defaults are bit-identical (B1 20 of 20 digests, B2,
+`baseline_hashes`, B4); each of Mu1 to Mu7 is caught by a row it had to be caught by. F-542's acceptance is met clause by
+clause: the rotating modes, buckling and the transient integrator take both variants through the per-point stiffness; the
+orthotropic blade with cylindrical axes is within `7.6e-4` of the rotating Timoshenko reference (limit `5e-3`); isotropic
+constants in an orthotropic material give the isotropic results within `6.8e-14` on the rotating and buckling paths and
+within `3.4e-13` on the transient transformation block (limit `1e-12`), and within `9.25e-12` on the transient Hex20 block
+against the probed limit `5e-11`; a cyclic constraint with cylindrical axes about its own axis is opened (the sector, ADR
+0462) and every other cyclic case is refused by name; the paths not opened refuse both variants by name; defaults
+bit-identical.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: the cyclic paths F-544 opened are its own, and buckling and the transient integrator
+with a cyclic constraint stay refused by name, as the brief says.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0925, 2026-11-30, done: ADR 0459's checks run again on main as registered, with the transient isotropic check on the Hex20 block registered from the start on ADR 0463's probed limit (4 x the one-ulp spread 1.08e-11, rounded up: 5e-11) and NB3b from the start, no amendment and no change of library or test; the orthotropic blade with cylindrical axes within 7.6e-4 of the rotating Timoshenko reference (limit 5e-3), stiffening coefficients within 1.1e-3, the orthotropic column 4.05e-4 above Engesser, isotropic constants in an orthotropic material within 6.8e-14 on the rotating and buckling paths and 3.4e-13 on the transient transformation block (limit 1e-12) and 9.25e-12 on the transient Hex20 block (limit 5e-11), the paths not opened and buckling and the integrator with a cyclic constraint refused by name, the defaults bit-identical (20 digests, baseline_hashes pass), seven of seven mutations caught (Mu1 committed as a patch).
