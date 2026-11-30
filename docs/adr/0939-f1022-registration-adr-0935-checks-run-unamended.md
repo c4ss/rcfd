@@ -176,3 +176,74 @@ test file, the module, parts of the support module, ADR 0874 and the mutation sc
   `inspect_mesh`'s suggestions (F-1023); meshes from the Fluent reader, polyhedral or tetrahedral cells and face zones; a
   solid case run on `solid_blade.msh` (F-1028).
 - The ignored record `eval_set_covers_the_four_required_meshes_known_miss`, held by rule 2, is not run.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: 76e3403e (this registration, alone); this addendum with the proposal file `docs/roadmap/proposals/0939-F-1022.json`.
+No code, data or test file changed, nothing was amended, and no further mutation patch was committed (MU1's is ADR
+0935's). Each registered run was made once at 76e3403e, with `CARGO_TARGET_DIR` in the scratch folder and
+`CARGO_BUILD_JOBS=8`; logs `clippy.log`, `r0.log`, `r1.log`, `r1b.log`, `r2.log`, `mutants.out` and `mutants.log` in
+`f1022-region-roles-unamended-scratch`. Before the runs `python scripts/fmt_check.py rcfd-io` (21 files, exit 0) and
+`cargo clippy -p rcfd-io --release --all-targets -- -D warnings` (exit 0, no warning). R1: 7 passed, 0 failed, 1 ignored
+(the known-miss record of ADR 0935, not run). Every number below is the one the runs printed; each equals ADR 0935's
+Addendum 1.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C0 | `spec S1` printed | R0: `rotor_sector: spec S1 of ADR 0935 amendment 2, 369 cells` (and the same line in T3) | yes |
+| C1 | 4 or more meshes, 0 differences | 4 truth files; 8, 8, 3 and 10 regions, none unnamed or absent, roles filled | yes |
+| C2a | as stated | pair and blade wall in the truth; 108 blade face nodes with radii in `[0.10, 0.30]` to `1e-12`; seams 42 and 42; worst rotated distance `2.2247955386312803e-16` (limit `3e-9`) | yes |
+| C2b | as stated | one rotor zone, interface pair partnered, zones partition 112 cells, rotor inside and stator outside `r = 0.10`, 12 of 12 azimuth bins, both interface patches with faces | yes |
+| C2c | as stated | solid zone, root and wetted node sets in the truth; zone holds 12 of 12 cells; 3 root faces at `z = 0`; root + wetted = 38 of 38 boundary faces | yes |
+| C2d | as stated | no `$PhysicalNames`, 10 regions, all `entity_<dim>_<tag>` | yes |
+| C3 | 0 differing tokens, 0 other files | 14 mesh files regenerated, 0 differing tokens; 18 files, none other, none lacking | yes |
+| C4a | exact counts | correct 2, wrong 2, missing 1, unknown `zz`, share 0.4; per-region outcomes and report lines as stated | yes |
+| C4b | as stated | R1b: 8 region lines, all correct, and `correct 8 wrong 0 missing 0 unknown 0 share 1` | yes |
+| C5a | as stated | 5 entries as stated (`hub` none) | yes |
+| C5b | none (recorded) | `rotor_sector` 2 of 8 (0.25), `rotor_stator_360` 2 of 8 (0.25), `solid_blade` 0 of 3, `cad_export` 0 of 10; 4 of 29 (0.13793103448275862) in all; no wrong label; T7's sums hold; R1b's baseline prints the same | recorded |
+| N1 | as stated | `zz` only as unknown | yes |
+| N2 | as stated | unchanged: none; without `rotor`: `rotor` unnamed; with `ghost`: `ghost` absent | yes |
+| N3 | each refused | malformed JSON, kind `blade`, feature `boundary`, `a` twice: each refused, naming it | yes |
+| B1 | as stated | `git diff 8c3cb972 --stat`: this ADR and the proposal file only | yes |
+| B2 | pass | `rcfd-io --lib` 32 passed; `gmsh_samples` 1 passed; none edited | yes |
+| B3 | pass | `baseline_hashes` 3 passed, 1 ignored (existing) | yes |
+
+Mutations, on one `git archive` copy of 76e3403e in `target/mutation`. MU0 passed (7 passed, 1 ignored); every mutant
+compiled, and `git diff --stat` showed `region_roles.rs` changed before each run:
+
+| Id | Must be caught by | Result |
+|---|---|---|
+| MU1 | C4a | caught (correct 3, wrong 1, share 0.6) |
+| MU2 | C4a | caught (wrong 3, missing 0) |
+| MU3 | C4a | caught (share 0.5) |
+| MU4 | C5a | caught (6 entries) |
+| MU5 | N2 | caught (N2 missed: `rotor`, `stator` absent; C1 missed on all four meshes) |
+| MU6 | N3 | caught (kind `blade` accepted) |
+
+Under MU6, T3 also failed, with `set written: Io("There is not enough space on the disk. (os error 112)")`: drive E: of
+the shared machine had filled (0 bytes free when looked at). It is not a result of the mutant and not a catcher of it.
+After the six mutants, the committed patch MU1 applied by `git apply` (exit 0, `region_roles.rs` 2 lines changed), but its
+first line's command did not compile (`rustc-LLVM ERROR: IO failure on output stream: no space on device`): by the
+registration that is not a run, and it was not made again; MU1 was caught by C4a in the script's run above. The copy was
+then deleted to free space. All 147 committed `crates/*/tests/*.mutation.patch` files apply to the branch head
+(`git apply --check`).
+
+By rule 7: `cargo test -p rcfd-cli --release --test docs_site` 2 passed (on this addendum before its commit);
+`python scripts/roadmap_proposals.py check --start 1127` on the proposal file: `F-1022: partial -> done; gap removed`,
+exit 0; `python scripts/process_report.py --check` is run after this commit and its output is in the report.
+
+Deviations: none from the registered checks or limits; the one extra command of the committed patch was not a run (disk
+full, above). Not run: a session of a real client (a6); the ignored record of ADR 0935. Actual size: done; 0 further
+registrations; 0 heavy runs; 0 questions; about 175000 bytes read.
+
+Decision by the registered rule: **done**. Every row C0 to C5b and every control N1 to N3 held in its registered run
+with no amendment, the defaults are bit-identical (B1 to B3) and each of MU1 to MU6 was caught by the check it must be
+caught by.
+
+Open questions for the maintainer: none; no question of scope arose.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0939, 2026-11-30, done: ADR 0935's checks run again on main in their corrected form from the start (sector spec S1, C2a on the blade's face nodes), with no amendment and no change of code, data or test; the four meshes and truth files hold every row (S1 accepted, 369 cells; 29 regions all named; 108 blade nodes in [0.10, 0.30], seam rotation 2.22e-16 against 3e-9; files regenerate with 0 differing tokens; scorer counts exact), the guess_kind baseline scores 4 of 29 (no limit), defaults bit-identical, six of six mutations caught.
