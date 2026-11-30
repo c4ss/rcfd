@@ -140,7 +140,8 @@ fn boundary_face(inc: &BTreeMap<Vec<usize>, Vec<FaceRef>>, key: &[usize], what: 
 /// point `i` (same coordinates), element `i` is cell `i`, in one Tet4 or Hex8 block; the node order of each element is
 /// recovered from the cell's face loops (topologically: warped cells are recovered as well; an element the order makes
 /// inverted is refused by [`SolidMesh::add_block`]). Each patch with at least one face gives a surface set and a node set of
-/// its name; each cell zone with at least one cell an element set of its name; plus the sets `all`.
+/// its name; each cell zone with at least one cell an element set of its name; each node set of the mesh a node set of
+/// its name (ADR 0951 D7); plus the sets `all`.
 ///
 /// Refused: a prism, a pyramid or any other polyhedron, and a cell of the other shape than cell 0
 /// ([`FemError::UnsupportedCell`] naming the cell); a mesh without cells; a patch or zone named `all` (a duplicate set).
@@ -202,6 +203,10 @@ pub fn from_mesh(mesh: &Mesh) -> Result<SolidMesh> {
         if !z.ids.is_empty() {
             out.add_element_set(&z.name, z.ids.clone())?;
         }
+    }
+    // F-1036 (ADR 0951 D7): the mesh's own node sets, by name; a name already taken is refused, not merged.
+    for s in mesh.node_sets() {
+        out.add_node_set(&s.name, s.ids.clone())?;
     }
     Ok(out)
 }

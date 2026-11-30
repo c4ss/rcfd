@@ -100,6 +100,21 @@ format are refused with a message that names the file and the byte or section. B
 references of a solid mesh are not stored in version 1; they come from the case. No command writes the file yet: the
 mesh-build tool is F-1088.
 
+## Exodus II (F-1036)
+
+rcfd reads Exodus II meshes stored in netCDF classic or 64-bit-offset form (files that start with `CDF` and the version
+byte 1 or 2), written from the netCDF classic format specification and the Exodus II descriptions listed in ADR 0951. Each
+element block of linear tetrahedra (`TETRA`, `TET4`) or hexahedra (`HEX`, `HEX8`) becomes a cell zone, each side set a patch
+(or a face zone where its faces are interior), and each node set a named node set of the mesh. Names come from `eb_names`,
+`ss_names` and `ns_names`; an object without a name is called `block_<id>`, `sideset_<id>` or `nodeset_<id>` by its ID.
+A solid case reads a `mesh.file` with the extension `.exo` or `.e`; its node sets can be named by constraints and loads like
+the case's own. The project tools `import_mesh` and `inspect_mesh` read the file and list its blocks, side sets and node sets
+with their IDs as tags. Other element types (wedges, pyramids, shells, quadratic elements) and 2D models are refused with
+the block and the type named. A netCDF-4 file, which is an HDF5 file, is refused because rcfd has no HDF5 reader (ADR 0048
+D7), and so is the CDF5 form; write the file in classic or 64-bit-offset form instead. Distribution factors, number maps,
+element attributes and results variables are not read; the reader's notes name them. A flow case does not read Exodus files
+yet.
+
 ## Where to go next
 
 - [Mesh quality](mesh-quality.md): the quality report that the mesh check prints for an imported mesh.
