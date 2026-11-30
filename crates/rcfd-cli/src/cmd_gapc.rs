@@ -1,21 +1,10 @@
 //! `rcfd reactor` (0D reactor toolkit, F-112) and `rcfd acoustics` (FW-H far field, F-136).
 
+use super::{opt, FAIL, INVALID, OK, USAGE_ERR};
 use rcfd_post::fwh::Surface;
 use std::path::Path;
 
-const OK: u8 = 0;
-const FAIL: u8 = 1;
-const USAGE_ERR: u8 = 2;
-const INVALID: u8 = 3;
-
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1))
-        .map(String::as_str)
-}
-
-fn opts<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
+pub(super) fn opts<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
     args.iter()
         .enumerate()
         .filter(|(_, a)| *a == name)
@@ -23,7 +12,7 @@ fn opts<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
         .collect()
 }
 
-fn first_positional<'a>(args: &'a [String], value_opts: &[&str]) -> Option<&'a str> {
+pub(super) fn first_positional<'a>(args: &'a [String], value_opts: &[&str]) -> Option<&'a str> {
     let mut skip = false;
     for a in args {
         if skip {
