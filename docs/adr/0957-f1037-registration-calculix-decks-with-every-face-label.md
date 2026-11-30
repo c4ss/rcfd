@@ -259,3 +259,7 @@ None.
 > ADR 0957, 2026-11-30, done: ADR 0954's checks of rcfd_io::calculix ran again on main with no amendment and all held, and new decks whose surfaces use every face label (a Hex8 deck S1 to S6, 168 faces, and a Tet4 deck S1 to S4, 20 faces) equal their MSH 2.2 twins label by label, the hexahedral labels each on the side Figure 57 gives; defaults bit-identical and 8 of 8 mutations caught by their registered check, M6 (tetrahedron face S2) by the new I6.
 
 No follow-up. The same entries are in `docs/roadmap/proposals/0957-F-1037.json`.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+No open questions. Merged at c5423bfc; F-1037 recorded done.
