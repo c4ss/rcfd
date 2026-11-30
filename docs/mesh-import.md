@@ -73,6 +73,17 @@ rcfd 2D generators do. `mesh.scale` applies to all three directions.
   as declared and five boundary zones plus `frontAndBack`. It passes the mesh quality check, and the extruded volume equals
   thickness times the shoelace area computed independently from the file's boundary edges (relative difference 5e-16).
 
+## Gmsh periodic sections (F-1025)
+
+The Gmsh reader reads the `$Periodic` section of MSH 2.2 and 4.1 files, ASCII and binary, by the layout of the Gmsh
+reference manual, chapter 10 (ADR 0936). Each surface link whose node map covers two named patches becomes a periodic pair:
+a translation through `Mesh::set_periodic` on both patches, a rotation through `Mesh::set_periodic_rotation`, with the
+axis, origin and angle recovered from the link's affine matrix and checked against its node map. A link that cannot be
+mapped (a patch the node map covers only in part, a matrix that is neither a translation nor a rotation, an entity without
+a physical group, both sides in one physical group, a section that cannot be parsed) is left unpaired and named in the
+reader's notes, which `rcfd check-mesh` and the workspace's mesh import show. A file without the section reads as before.
+Using such a pair from a case is not yet a case key.
+
 ## Where to go next
 
 - [Mesh quality](mesh-quality.md): the quality report that the mesh check prints for an imported mesh.

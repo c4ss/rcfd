@@ -4,12 +4,17 @@
 //! and pyramids (only corner nodes are used) as cells; triangles/quads as
 //! boundary (or interior) surfaces. Physical group names become patch / zone
 //! names. Format 4.0 is rejected with a clear error.
+//!
+//! A `$Periodic` section (F-1025, ADR 0936) is read by the layout of the Gmsh reference manual, chapter 10 (section 10.1
+//! for format 4.1, section 10.3.1 for format 2): each surface link whose node map covers two named patches becomes a
+//! translational or rotational periodic pair; a link that cannot be mapped is listed in [`GmshReport::notes`] and left
+//! unpaired. A file without the section reads exactly as before.
 
 use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
-use rcfd_core::vec3::Vec3;
+use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
-use rcfd_mesh::Mesh;
-use std::collections::{BTreeMap, HashMap};
+use rcfd_mesh::{Mesh, PeriodicRotation};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 fn bad<T>(msg: impl Into<String>) -> Result<T> {
@@ -164,6 +169,17 @@ struct Elem {
     entity: i64,
 }
 
+/// One link of a `$Periodic` section: the mesh of entity (`dim`, `tag`) is the periodic copy of entity (`dim`, `master`)
+/// by the affine map `affine` (16 values, a 4x4 matrix by row, master point to slave point); `nodes` holds (slave node
+/// tag, master node tag) pairs.
+struct Link {
+    dim: i64,
+    tag: i64,
+    master: i64,
+    affine: Vec<f64>,
+    nodes: Vec<(usize, usize)>,
+}
+
 #[derive(Default)]
 struct Raw {
     names: HashMap<(i64, i64), String>,
@@ -171,16 +187,62 @@ struct Raw {
     elems: Vec<Elem>,
     /// (dim, entity tag) -> physical tags (v4)
     entity_phys: HashMap<(i64, i64), Vec<i64>>,
+    /// The links of a `$Periodic` section, when the file has one that was read.
+    periodic: Option<Vec<Link>>,
+    /// Why a `$Periodic` section could not be read.
+    periodic_error: Option<String>,
+}
+
+/// The transform of a periodic pair made from a `$Periodic` section.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PeriodicTransform {
+    /// The slave patch is the master translated by this offset.
+    Translation(Vec3),
+    /// The slave patch is the master rotated by this rotation.
+    Rotation(PeriodicRotation),
+}
+
+/// A periodic pair made from a `$Periodic` section.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PeriodicPairMade {
+    /// The patch that is the periodic copy.
+    pub slave: String,
+    /// The master patch.
+    pub master: String,
+    /// Master to slave.
+    pub transform: PeriodicTransform,
+    /// The faces matched through the node map, as (master face, slave face).
+    pub faces: Vec<(usize, usize)>,
+}
+
+/// What the reader reports beside the mesh (F-1025, ADR 0936): notes (empty for a file without `$Periodic`) and the
+/// periodic pairs made.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GmshReport {
+    /// Non-fatal notes: the pairs made, and every periodic link left unpaired with its reason.
+    pub notes: Vec<String>,
+    /// The periodic pairs made.
+    pub periodic: Vec<PeriodicPairMade>,
 }
 
 /// Read a `.msh` file.
 pub fn read_file(path: impl AsRef<Path>) -> Result<Mesh> {
-    let data = std::fs::read(path)?;
-    read_bytes(&data)
+    read_file_with_report(path).map(|(m, _)| m)
 }
 
 /// Parse a `.msh` file held in memory.
 pub fn read_bytes(data: &[u8]) -> Result<Mesh> {
+    read_bytes_with_report(data).map(|(m, _)| m)
+}
+
+/// Read a `.msh` file, with the reader's report.
+pub fn read_file_with_report(path: impl AsRef<Path>) -> Result<(Mesh, GmshReport)> {
+    let data = std::fs::read(path)?;
+    read_bytes_with_report(&data)
+}
+
+/// Parse a `.msh` file held in memory, with the reader's report.
+pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, GmshReport)> {
     let mut r = Reader {
         data,
         pos: 0,
@@ -245,6 +307,20 @@ pub fn read_bytes(data: &[u8]) -> Result<Mesh> {
                 }
                 r.expect_end("Elements")?;
             }
+            "$Periodic" => {
+                let start = r.pos;
+                match read_periodic(&mut r, version) {
+                    Ok(links) => {
+                        raw.periodic = Some(links);
+                        r.expect_end("Periodic")?;
+                    }
+                    Err(e) => {
+                        r.pos = start;
+                        raw.periodic_error = Some(e.to_string());
+                        r.skip_section("Periodic")?;
+                    }
+                }
+            }
             t if t.starts_with("$End") => {}
             t if t.starts_with('$') => r.skip_section(&t[1..])?,
             other => return bad(format!("unexpected token '{other}'")),
@@ -286,6 +362,74 @@ fn read_entities(r: &mut Reader, raw: &mut Raw) -> Result<()> {
             }
             raw.entity_phys.insert((dim as i64, tag), phys);
         }
+    }
+    Ok(())
+}
+
+/// A `$Periodic` section. Format 4.x: the typed layout of the manual's section 10.1 (binary by the declared types). Format
+/// 2.x: ASCII tokens, also in a binary file (Gmsh writes the section as text there; ADR 0936), with an optional `Affine`
+/// line.
+fn read_periodic(r: &mut Reader, version: f64) -> Result<Vec<Link>> {
+    let mut links = Vec::new();
+    if version >= 4.0 {
+        if r.binary {
+            r.skip_newline();
+        }
+        let n = r.size()?;
+        for _ in 0..n {
+            let (dim, tag, master) = (r.int()?, r.int()?, r.int()?);
+            let na = r.size()?;
+            let mut affine = Vec::new();
+            for _ in 0..na {
+                affine.push(r.float()?);
+            }
+            let nn = r.size()?;
+            let mut nodes = Vec::new();
+            for _ in 0..nn {
+                nodes.push((r.size()?, r.size()?));
+            }
+            links.push(Link {
+                dim,
+                tag,
+                master,
+                affine,
+                nodes,
+            });
+        }
+    } else {
+        let binary = r.binary;
+        r.binary = false;
+        let out = read_periodic_v2(r, &mut links);
+        r.binary = binary;
+        out?;
+    }
+    Ok(links)
+}
+
+fn read_periodic_v2(r: &mut Reader, links: &mut Vec<Link>) -> Result<()> {
+    let n = r.size()?;
+    for _ in 0..n {
+        let (dim, tag, master) = (r.int()?, r.int()?, r.int()?);
+        let mut affine = Vec::new();
+        let mut t = r.token()?;
+        if t == "Affine" {
+            for v in r.line_rest().split_ascii_whitespace() {
+                affine.push(v.parse().or_else(|_| bad(format!("bad affine value '{v}'")))?);
+            }
+            t = r.token()?;
+        }
+        let nn: usize = t.parse().or_else(|_| bad(format!("expected node count, got '{t}'")))?;
+        let mut nodes = Vec::new();
+        for _ in 0..nn {
+            nodes.push((r.size()?, r.size()?));
+        }
+        links.push(Link {
+            dim,
+            tag,
+            master,
+            affine,
+            nodes,
+        });
     }
     Ok(())
 }
@@ -440,19 +584,22 @@ fn group_names(raw: &Raw, e: &Elem, dim: i64) -> Vec<String> {
     }
 }
 
-fn assemble(raw: Raw) -> Result<Mesh> {
+fn assemble(raw: Raw) -> Result<(Mesh, GmshReport)> {
     let index: HashMap<usize, usize> = raw.nodes.iter().enumerate().map(|(i, (t, _))| (*t, i)).collect();
     if index.len() != raw.nodes.len() {
         return bad("duplicate node tags");
     }
     let mut remap: HashMap<usize, usize> = HashMap::new();
     let mut points: Vec<Vec3> = Vec::new();
+    // the node tag of each mesh point, for the periodic node maps
+    let mut point_tag: Vec<usize> = Vec::new();
     let mut map_node = |tag: usize| -> Result<usize> {
         let i = *index
             .get(&tag)
             .ok_or_else(|| Error::Io(format!("gmsh: element references unknown node {tag}")))?;
         Ok(*remap.entry(i).or_insert_with(|| {
             points.push(raw.nodes[i].1);
+            point_tag.push(tag);
             points.len() - 1
         }))
     };
@@ -503,7 +650,339 @@ fn assemble(raw: Raw) -> Result<Mesh> {
         } else {
             cell_groups.into_iter().collect()
         };
-    build_mesh(points, cells, surfaces, cell_groups)
+    let mut mesh = build_mesh(points, cells, surfaces, cell_groups)?;
+    let mut report = GmshReport::default();
+    if let Some(e) = &raw.periodic_error {
+        report
+            .notes
+            .push(format!("$Periodic section not read: {e}; no periodic pairs made"));
+    }
+    if let Some(links) = &raw.periodic {
+        make_pairs(&mut mesh, &raw, links, &index, &point_tag, &mut report);
+    }
+    Ok((mesh, report))
+}
+
+/// Tolerance of the transform tests and of the node-map check, relative (ADR 0936 D4: the tolerance table's row "Same
+/// discrete problem by two routes").
+const EPS: f64 = 1e-8;
+
+/// Recover a translation or a rotation from a 4x4 affine matrix by row (master point to slave point), ADR 0936 D4.
+/// `l_ref` is the length scale of the mesh. The error says why the matrix is neither.
+pub(crate) fn recover_transform(a: &[f64], l_ref: f64) -> std::result::Result<PeriodicTransform, String> {
+    if a.len() != 16 {
+        return Err(format!(
+            "no affine transform (the link gives {} values, 16 needed)",
+            a.len()
+        ));
+    }
+    if a[12].abs().max(a[13].abs()).max(a[14].abs()).max((a[15] - 1.0).abs()) > EPS {
+        return Err("the affine transform's last row is not [0, 0, 0, 1]".into());
+    }
+    let l = [[a[0], a[1], a[2]], [a[4], a[5], a[6]], [a[8], a[9], a[10]]];
+    let t = [a[3], a[7], a[11]];
+    let mut dev_i: f64 = 0.0;
+    let mut dev_orth: f64 = 0.0;
+    for i in 0..3 {
+        for j in 0..3 {
+            let id = if i == j { 1.0 } else { 0.0 };
+            dev_i = dev_i.max((l[i][j] - id).abs());
+            let ltl = (0..3).map(|k| l[k][i] * l[k][j]).sum::<f64>();
+            dev_orth = dev_orth.max((ltl - id).abs());
+        }
+    }
+    if dev_i <= EPS {
+        return Ok(PeriodicTransform::Translation(t));
+    }
+    let det = l[0][0] * (l[1][1] * l[2][2] - l[1][2] * l[2][1]) - l[0][1] * (l[1][0] * l[2][2] - l[1][2] * l[2][0])
+        + l[0][2] * (l[1][0] * l[2][1] - l[1][1] * l[2][0]);
+    let neither = || "the affine transform is neither a translation nor a rotation".to_string();
+    if dev_orth > EPS || det <= 0.0 {
+        return Err(neither());
+    }
+    // Rodrigues: L = c I + s [a]x + (1 - c) a a^T
+    let sa = [
+        (l[2][1] - l[1][2]) / 2.0,
+        (l[0][2] - l[2][0]) / 2.0,
+        (l[1][0] - l[0][1]) / 2.0,
+    ];
+    let c = (l[0][0] + l[1][1] + l[2][2] - 1.0) / 2.0;
+    let s = vec3::norm(sa);
+    let (axis, angle) = if s <= 1e-6 && c < 0.0 {
+        // angle near pi: (L + I) / 2 = a a^T; its column of largest diagonal
+        let j = (0..3).max_by(|&p, &q| l[p][p].total_cmp(&l[q][q])).unwrap_or(0);
+        let col = [0, 1, 2].map(|i| (l[i][j] + if i == j { 1.0 } else { 0.0 }) / 2.0);
+        (vec3::unit(col), std::f64::consts::PI)
+    } else if s > 0.0 {
+        (vec3::scale(sa, 1.0 / s), s.atan2(c))
+    } else {
+        return Err(neither());
+    };
+    let along = vec3::dot(t, axis);
+    if along.abs() > EPS * l_ref {
+        return Err(format!("{} (a screw motion: {along:.3e} along the axis)", neither()));
+    }
+    // o = (t + cot(angle/2) (a x t)) / 2, the point of the axis nearest the coordinate origin
+    let tp = vec3::sub(t, vec3::scale(axis, along));
+    let cot = (angle / 2.0).cos() / (angle / 2.0).sin();
+    let origin = vec3::scale(vec3::add(tp, vec3::scale(vec3::cross(axis, tp), cot)), 0.5);
+    Ok(PeriodicTransform::Rotation(PeriodicRotation { origin, axis, angle }))
+}
+
+fn apply_transform(t: &PeriodicTransform, p: Vec3) -> Vec3 {
+    match t {
+        PeriodicTransform::Translation(d) => vec3::add(p, *d),
+        PeriodicTransform::Rotation(r) => r.apply_point(p),
+    }
+}
+
+fn apply_affine(a: &[f64], p: Vec3) -> Vec3 {
+    [0, 1, 2].map(|i| a[4 * i] * p[0] + a[4 * i + 1] * p[1] + a[4 * i + 2] * p[2] + a[4 * i + 3])
+}
+
+/// The patch name of surface entity `tag` (ADR 0936 D2), or why it has none.
+fn entity_patch(raw: &Raw, mesh: &Mesh, tag: i64) -> std::result::Result<String, String> {
+    let mut phys: BTreeSet<i64> = BTreeSet::new();
+    let mut any = false;
+    for e in &raw.elems {
+        if e.entity == tag && matches!(classify(e.etype), Class::Surface(_)) {
+            any = true;
+            phys.extend(e.phys.iter().copied().filter(|&p| p != 0));
+        }
+    }
+    if !any {
+        return Err(format!("entity 2 {tag} has no surface element in the file"));
+    }
+    let names: Vec<String> = phys
+        .iter()
+        .map(|&p| {
+            raw.names
+                .get(&(2, p))
+                .cloned()
+                .unwrap_or_else(|| format!("physical_2_{p}"))
+        })
+        .collect();
+    match names.len() {
+        0 => Err(format!("entity 2 {tag} has no physical group (an unnamed entity)")),
+        1 if mesh.patch(&names[0]).is_some() => Ok(names[0].clone()),
+        1 => Err(format!("entity 2 {tag} ('{}') is not a boundary patch", names[0])),
+        _ => Err(format!(
+            "entity 2 {tag} is in more than one physical group ({})",
+            names.join(", ")
+        )),
+    }
+}
+
+/// What the pairing reads beside the links.
+struct PairInput<'a> {
+    raw: &'a Raw,
+    index: &'a HashMap<usize, usize>,
+    point_tag: &'a [usize],
+    tag_to_point: HashMap<usize, usize>,
+    l_ref: f64,
+}
+
+/// Make the periodic pairs of the surface links (ADR 0936 D2 to D7).
+fn make_pairs(
+    mesh: &mut Mesh,
+    raw: &Raw,
+    links: &[Link],
+    index: &HashMap<usize, usize>,
+    point_tag: &[usize],
+    report: &mut GmshReport,
+) {
+    let other = links.iter().filter(|l| l.dim != 2).count();
+    if other > 0 {
+        report.notes.push(format!(
+            "{other} periodic links of dimension 0, 1 or 3 not used: pairs are made from surface links"
+        ));
+    }
+    let l_ref = {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for p in mesh.points() {
+            for d in 0..3 {
+                lo[d] = lo[d].min(p[d]);
+                hi[d] = hi[d].max(p[d]);
+            }
+        }
+        vec3::norm(vec3::sub(hi, lo))
+    };
+    let input = PairInput {
+        raw,
+        index,
+        point_tag,
+        tag_to_point: point_tag.iter().enumerate().map(|(i, &t)| (t, i)).collect(),
+        l_ref,
+    };
+    // (slave, master) -> links
+    let mut groups: BTreeMap<(String, String), Vec<&Link>> = BTreeMap::new();
+    for l in links.iter().filter(|l| l.dim == 2) {
+        match (entity_patch(raw, mesh, l.tag), entity_patch(raw, mesh, l.master)) {
+            (Ok(s), Ok(m)) => groups.entry((s, m)).or_default().push(l),
+            (Err(e), _) | (_, Err(e)) => report.notes.push(format!(
+                "periodic link of entity 2 {} to entity 2 {} not paired: {e}",
+                l.tag, l.master
+            )),
+        }
+    }
+    let mut uses: HashMap<&str, usize> = HashMap::new();
+    for (s, m) in groups.keys() {
+        *uses.entry(s.as_str()).or_default() += 1;
+        if m != s {
+            *uses.entry(m.as_str()).or_default() += 1;
+        }
+    }
+    let mut made = Vec::new();
+    for ((slave, master), group) in &groups {
+        let fail = |why: String| format!("periodic link of '{slave}' to '{master}' not paired: {why}");
+        if slave == master {
+            report.notes.push(fail(
+                "both sides are in the same patch (two named patches are needed)".into(),
+            ));
+            continue;
+        }
+        if uses[slave.as_str()] > 1 || uses[master.as_str()] > 1 {
+            report
+                .notes
+                .push(fail("a patch of the link is in more than one periodic link".into()));
+            continue;
+        }
+        let a = &group[0].affine;
+        if group
+            .iter()
+            .any(|l| l.affine.len() != a.len() || l.affine.iter().zip(a).any(|(x, y)| (x - y).abs() > EPS))
+        {
+            report
+                .notes
+                .push(fail("its entity links carry different transforms".into()));
+            continue;
+        }
+        let transform = match recover_transform(a, l_ref) {
+            Ok(t) => t,
+            Err(e) => {
+                report.notes.push(fail(e));
+                continue;
+            }
+        };
+        match check_and_match(mesh, &input, group, a, &transform, slave, master) {
+            Ok(faces) => made.push(PeriodicPairMade {
+                slave: slave.clone(),
+                master: master.clone(),
+                transform,
+                faces,
+            }),
+            Err(e) => report.notes.push(fail(e)),
+        }
+    }
+    for p in made {
+        let set = match &p.transform {
+            PeriodicTransform::Translation(_) => mesh
+                .set_periodic(&p.slave, &p.master)
+                .and_then(|_| mesh.set_periodic(&p.master, &p.slave)),
+            PeriodicTransform::Rotation(r) => {
+                mesh.set_periodic_rotation(&p.master, &p.slave, r.origin, r.axis, r.angle)
+            }
+        };
+        if let Err(e) = set {
+            report.notes.push(format!(
+                "periodic link of '{}' to '{}' not paired: {e}",
+                p.slave, p.master
+            ));
+            continue;
+        }
+        let what = match &p.transform {
+            PeriodicTransform::Translation(d) => format!("translated by ({}, {}, {})", d[0], d[1], d[2]),
+            PeriodicTransform::Rotation(r) => format!(
+                "rotated by {} degrees about the axis ({}, {}, {}) through ({}, {}, {})",
+                r.angle.to_degrees(),
+                r.axis[0],
+                r.axis[1],
+                r.axis[2],
+                r.origin[0],
+                r.origin[1],
+                r.origin[2]
+            ),
+        };
+        report.notes.push(format!(
+            "periodic pair made: '{}' is '{}' {what} ({} faces)",
+            p.slave,
+            p.master,
+            p.faces.len()
+        ));
+        report.periodic.push(p);
+    }
+}
+
+/// Check the node map against the matrix and the recovered transform (D5) and match the faces through it (D6).
+fn check_and_match(
+    mesh: &Mesh,
+    input: &PairInput,
+    group: &[&Link],
+    a: &[f64],
+    transform: &PeriodicTransform,
+    slave: &str,
+    master: &str,
+) -> std::result::Result<Vec<(usize, usize)>, String> {
+    let mut map: HashMap<usize, usize> = HashMap::new();
+    let (mut worst, mut worst_node) = (0.0f64, 0usize);
+    for l in group {
+        for &(s, m) in &l.nodes {
+            let (Some(&is), Some(&im)) = (input.index.get(&s), input.index.get(&m)) else {
+                return Err(format!(
+                    "the node map names a node the file does not define ({s} or {m})"
+                ));
+            };
+            let (xs, xm) = (input.raw.nodes[is].1, input.raw.nodes[im].1);
+            let d = vec3::norm(vec3::sub(apply_affine(a, xm), xs))
+                .max(vec3::norm(vec3::sub(apply_transform(transform, xm), xs)));
+            if d > worst {
+                worst = d;
+                worst_node = s;
+            }
+            map.insert(s, m);
+        }
+    }
+    if worst > EPS * input.l_ref {
+        return Err(format!(
+            "the node map disagrees with the transform (worst distance {worst:.3e} at node {worst_node})"
+        ));
+    }
+    let key = |f: &[usize]| {
+        let mut k = f.to_vec();
+        k.sort_unstable();
+        k
+    };
+    let (Some(ps), Some(pm)) = (mesh.patch(slave), mesh.patch(master)) else {
+        return Err("a patch of the link is not in the mesh".into());
+    };
+    let master_faces: HashMap<Vec<usize>, usize> = pm.faces().map(|f| (key(mesh.face_points(f)), f)).collect();
+    let mut hit = vec![false; pm.size];
+    let mut faces = Vec::with_capacity(ps.size);
+    for f in ps.faces() {
+        let image: Option<Vec<usize>> = mesh
+            .face_points(f)
+            .iter()
+            .map(|&p| {
+                map.get(&input.point_tag[p])
+                    .and_then(|t| input.tag_to_point.get(t).copied())
+            })
+            .collect();
+        if let Some(g) = image.and_then(|k| master_faces.get(&key(&k)).copied()) {
+            if !hit[g - pm.start] {
+                hit[g - pm.start] = true;
+                faces.push((g, f));
+            }
+        }
+    }
+    if faces.len() != ps.size || ps.size != pm.size {
+        return Err(format!(
+            "a partial patch: the node map carries {} of the {} faces of '{slave}' onto the {} faces of '{master}'",
+            faces.len(),
+            ps.size,
+            pm.size
+        ));
+    }
+    Ok(faces)
 }
 
 #[cfg(test)]
@@ -810,5 +1289,213 @@ mod tests {
             .unwrap()
             .replace("5 2 9 1 1 2 5 4 7 8 11 10", "5 2 9 1 1 2 5 4 7 8 11 99");
         assert!(read_bytes(unknown_node.as_bytes()).is_err());
+    }
+
+    // ---- F-1025, ADR 0936: $Periodic ----
+
+    /// A `$Periodic` section linking surface entity 2 (slave) to entity 1 (master) of the fixture, in the layout of the
+    /// manual's section 10.1 (v4) or 10.3.1 (v2, ASCII also in a binary file).
+    fn periodic_section(v4: bool, binary: bool, affine: &[f64], pairs: &[(usize, usize)]) -> Vec<u8> {
+        if v4 && binary {
+            let mut b = b"$Periodic\n".to_vec();
+            b.extend(1u64.to_le_bytes());
+            for v in [2i32, 2, 1] {
+                b.extend(v.to_le_bytes());
+            }
+            b.extend((affine.len() as u64).to_le_bytes());
+            for x in affine {
+                b.extend(x.to_le_bytes());
+            }
+            b.extend((pairs.len() as u64).to_le_bytes());
+            for &(s, m) in pairs {
+                b.extend((s as u64).to_le_bytes());
+                b.extend((m as u64).to_le_bytes());
+            }
+            b.extend(b"\n$EndPeriodic\n");
+            return b;
+        }
+        let vals = affine.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ");
+        let mut s = String::from("$Periodic\n1\n2 2 1\n");
+        if v4 {
+            s += &format!("{} {vals}\n", affine.len());
+        } else {
+            s += &format!("Affine {vals}\n");
+        }
+        s += &format!("{}\n", pairs.len());
+        for (a, b) in pairs {
+            s += &format!("{a} {b}\n");
+        }
+        s += "$EndPeriodic\n";
+        s.into_bytes()
+    }
+
+    fn translation(dx: f64) -> Vec<f64> {
+        vec![1., 0., 0., dx, 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.]
+    }
+
+    /// The outlet (x = 2) nodes paired with the inlet (x = 0) nodes.
+    fn outlet_pairs() -> Vec<(usize, usize)> {
+        let mut v = Vec::new();
+        for z in 0..2 {
+            for y in 0..2 {
+                v.push((nid(2, y, z), nid(0, y, z)));
+            }
+        }
+        v
+    }
+
+    fn with(mut base: Vec<u8>, section: Vec<u8>) -> Vec<u8> {
+        base.extend(section);
+        base
+    }
+
+    /// No pair made, a note containing `why`, and the content hash of the file read without the section.
+    fn assert_unpaired(bytes: &[u8], plain: &[u8], why: &str) {
+        let (m, r) = read_bytes_with_report(bytes).unwrap();
+        let h = read_bytes(plain).unwrap().content_hash();
+        println!("notes: {:?}", r.notes);
+        assert!(r.periodic.is_empty());
+        assert!(m
+            .patches()
+            .iter()
+            .all(|p| p.kind != PatchKind::Cyclic && p.periodic_with.is_none()));
+        assert!(r.notes.iter().any(|n| n.contains(why)), "no note containing '{why}'");
+        assert_eq!(m.content_hash(), h);
+    }
+
+    #[test]
+    fn t1_affine_recovery_closed_form() {
+        // T1: matrices built by PeriodicRotation::matrix with t = (I - L) o, o perpendicular to the axis
+        let mut worst: f64 = 0.0;
+        for deg in [30.0f64, 90.0, 179.0, 180.0] {
+            for axis in [[0.0, 0.0, 1.0], [1.0, 2.0, 3.0], [-1.0, 0.5, 0.2]] {
+                let a = vec3::unit(axis);
+                let p = [0.3, -0.2, 0.7];
+                let o = vec3::sub(p, vec3::scale(a, vec3::dot(p, a)));
+                let rot = PeriodicRotation {
+                    origin: o,
+                    axis: a,
+                    angle: deg.to_radians(),
+                };
+                let l = rot.matrix();
+                let ro = [0, 1, 2].map(|i| l[i][0] * o[0] + l[i][1] * o[1] + l[i][2] * o[2]);
+                let t = vec3::sub(o, ro);
+                let m = vec![
+                    l[0][0], l[0][1], l[0][2], t[0], l[1][0], l[1][1], l[1][2], t[1], l[2][0], l[2][1], l[2][2], t[2],
+                    0.0, 0.0, 0.0, 1.0,
+                ];
+                let PeriodicTransform::Rotation(r) = recover_transform(&m, 1.0).unwrap() else {
+                    panic!("{deg} {axis:?}: not a rotation");
+                };
+                // at 180 degrees the axis sign is free
+                let along = vec3::dot(r.axis, a);
+                let e = (r.angle - rot.angle)
+                    .abs()
+                    .max(1.0 - if deg == 180.0 { along.abs() } else { along })
+                    .max(vec3::norm(vec3::sub(r.origin, o)) / (1.0 + vec3::norm(o)));
+                println!("T1 {deg} deg, axis {axis:?}: {e:.3e}");
+                worst = worst.max(e);
+            }
+        }
+        let PeriodicTransform::Translation(d) = recover_transform(&translation(2.5), 1.0).unwrap() else {
+            panic!("translation not recognised");
+        };
+        let et = vec3::norm(vec3::sub(d, [2.5, 0.0, 0.0]));
+        println!("T1 translation: {et:.3e}");
+        worst = worst.max(et);
+        println!(
+            "T1 worst {worst:.3e} limit 1e-12 {}",
+            if worst <= 1e-12 { "met" } else { "MISSED" }
+        );
+        assert!(worst <= 1e-12);
+    }
+
+    #[test]
+    fn fx_fixture_periodic_all_flavours() {
+        let tr = translation(2.0);
+        let mut made = 0;
+        for (label, plain, v4, bin) in [
+            ("v2 ascii", v2_ascii(), false, false),
+            ("v2 bin le", v2_binary(false), false, true),
+            ("v2 bin be", v2_binary(true), false, true),
+            ("v4 ascii", v4_ascii(), true, false),
+            ("v4 bin", v4_binary(), true, true),
+        ] {
+            let bytes = with(plain.clone(), periodic_section(v4, bin, &tr, &outlet_pairs()));
+            let (m, r) = read_bytes_with_report(&bytes).unwrap_or_else(|e| panic!("{label}: {e}"));
+            println!("FX {label}: {:?}", r.notes);
+            let ok = r.periodic.len() == 1
+                && r.periodic[0].slave == "outlet"
+                && r.periodic[0].master == "inlet"
+                && m.patch("outlet").unwrap().kind == PatchKind::Cyclic
+                && m.patch("inlet").unwrap().periodic_with.as_deref() == Some("outlet")
+                && m.content_hash() == read_bytes(&plain).unwrap().content_hash();
+            made += usize::from(ok);
+        }
+        println!("FX made {made} of 5 {}", if made == 5 { "met" } else { "MISSED" });
+        assert_eq!(made, 5);
+    }
+
+    #[test]
+    fn n1_partial_patch_noted() {
+        let pairs: Vec<(usize, usize)> = outlet_pairs().into_iter().take(2).collect();
+        let bytes = with(v2_ascii(), periodic_section(false, false, &translation(2.0), &pairs));
+        assert_unpaired(&bytes, &v2_ascii(), "partial");
+    }
+
+    #[test]
+    fn n2_shear_noted() {
+        let mut a = translation(2.0);
+        a[1] = 0.5;
+        let bytes = with(v4_ascii(), periodic_section(true, false, &a, &outlet_pairs()));
+        assert_unpaired(&bytes, &v4_ascii(), "neither a translation nor a rotation");
+    }
+
+    #[test]
+    fn n3_unnamed_entity_noted() {
+        // the inlet quad (element 1, entity 1) written without a physical group
+        let plain = String::from_utf8(v2_ascii())
+            .unwrap()
+            .replacen("\n1 3 2 1 1 ", "\n1 3 2 0 1 ", 1)
+            .into_bytes();
+        let bytes = with(
+            plain.clone(),
+            periodic_section(false, false, &translation(2.0), &outlet_pairs()),
+        );
+        assert_unpaired(&bytes, &plain, "no physical group");
+    }
+
+    #[test]
+    fn n4_node_map_disagrees_noted() {
+        let bytes = with(
+            v4_binary(),
+            periodic_section(true, true, &translation(3.0), &outlet_pairs()),
+        );
+        assert_unpaired(&bytes, &v4_binary(), "node map disagrees");
+    }
+
+    #[test]
+    fn n5_both_sides_in_one_patch_noted() {
+        // the outlet quad (element 2, entity 2) put in the inlet's physical group
+        let plain = String::from_utf8(v2_ascii())
+            .unwrap()
+            .replacen("\n2 3 2 2 2 ", "\n2 3 2 1 2 ", 1)
+            .into_bytes();
+        let bytes = with(
+            plain.clone(),
+            periodic_section(false, false, &translation(2.0), &outlet_pairs()),
+        );
+        assert_unpaired(&bytes, &plain, "same patch");
+    }
+
+    #[test]
+    fn n6_unreadable_section_noted() {
+        // a 4.1 binary section cut after the matrix: the node count is read from the end marker's bytes
+        let full = periodic_section(true, true, &translation(2.0), &outlet_pairs());
+        let cut = 10 + 8 + 12 + 8 + 16 * 8;
+        let mut section = full[..cut].to_vec();
+        section.extend(b"\n$EndPeriodic\n");
+        let bytes = with(v4_binary(), section);
+        assert_unpaired(&bytes, &v4_binary(), "$Periodic section not read");
     }
 }
