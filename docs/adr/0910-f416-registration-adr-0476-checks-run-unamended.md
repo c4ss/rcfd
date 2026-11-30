@@ -249,3 +249,101 @@ the start.
 - The tests of F-562, F-563 and F-564 (`sa_rotor_massless*.rs`, `sa_rotor_speed*.rs`, `sa_rotor_peaks*.rs`): not run;
   they are those items' records.
 - ADR 0476's whole-crate run of `rcfd-fem`: not run, as stated under "Checks".
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration b8df12a9 (alone); the committed mutation MU7, 21fc0cbe (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered runs T-1, T-2, T-3, L
+and G0, with fmt, clippy, S1 and the patch check, were made once each at 21fc0cbe by one script (log
+`f416-rotor-bearings-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| Z1 | each `<= 1e-10` | Z-a `4.3876e-12`, Z-b `1.0644e-11` (80 and 84 modes, 8 compared) | yes |
+| Z2 | stable; `<= 1e-12` | stable; `1.9890e-16`, `4.8195e-16` | yes |
+| J1 | `<= 1e-3`; labels | two speeds, each `7.7716e-15`; Forward and Backward (whirl `1.0`, `-1.0`) | yes |
+| J2 | each `<= 1e-3` | `9.7700e-15`, `0`, `1.5543e-15` at `r = 0.5, 1, 2` | yes |
+| J3 | each | Forward, sense and minor over major `1.000000000000` at each `r` | yes |
+| X1 | each | Stable at 0.98; Unstable (growth `0.6062`) at 1.02 | yes |
+| X2 | `<= 1e-2` | `2.0150e-7` | yes |
+| X3 | `<= 1e-8`; each | `1.4321e-16`; the growing mode (`608.75 rad/s`, growth `15.12`) Forward | yes |
+| K1 | `<= 1e-6` | `7.5103e-9`, two forward speeds | yes |
+| K2 | each `<= 1e-6` | `2.2031e-8`, `1.4186e-7`, `2.6087e-8` | yes |
+| K3 | `<= 1e-6`; each | `6.2132e-9`; directions as `rotordyn` | yes |
+| K4 | each `<= 1e-4` | `425.528521` (`3.4754e-6`), `743.141177` (`1.5834e-6`) | yes |
+| R1 | each `<= 5e-3` | 12 values, max `7.9489e-6` (n = 2 Backward at `30 w_1R`), one mode each | yes |
+| R2 | each | `+1.000000000000` and `-1.000000000000` | yes |
+| O1 | each `<= 5e-3` | four modes and four roots at each speed, max `1.0991e-14` | yes |
+| T1 | 4; `<= 0.1`; each; `<= 5e-3` | 4; `3.4475e-3`; one direction per track; `1.2546e-14` | yes |
+| A1 | each `<= 1e-3` | `6.7198e-6`, `1.5119e-5` | yes |
+| A2 | each | Neutral, whirl 0, both | yes |
+| L1 | equality, every mode of the 16 runs | no mismatch in any run: J 2 modes, R 80 modes each (3, 2, 3 judged by the tilt orbit), O 4 each, U 4 each | yes |
+| U1 | each | `unstable()` exactly `j = 0 .. 4` (growth 9.959, 8.091, 5.998, 3.817, 1.681) by bits; Stable at `j = 5 .. 8`; 9 CSV rows | yes |
+| U2 | each | a growing Forward mode at each of `j = 0 .. 4` | yes |
+| G1 | `== 0` | `0`, `max abs(G) = 3.96e-2` | yes |
+| X0 | each | 12 refusals with their keys (`"speed"` twice) | yes |
+| S1j | `<= 1e-12` | 0 | yes |
+| S2 | `<= 1e-12`; `<= 1e-15` m | `2.2204e-16`, `8.8818e-16`, `8.8818e-16`; `8.1143e-19` | yes |
+| S3 | each | `"inertia"`, `"centre"`, `"eta"`, `"bearing"` | yes |
+| B1 | `==` | five digests equal `BASE` | yes |
+| B2 | `==`; pass | three digests equal `BASE`; `w46c_rotordyn` 12 passed, 2 ignored | yes |
+| D1 | pass | `sa_scaffold`: 9 passed, 0 failed, 32 ignored (records, not run) | yes |
+| L | passes | `rcfd-fem --lib`: 17 passed, 1 ignored | yes |
+| G0 | passes | `baseline_hashes`: 3 passed, 1 ignored (its own), the file unchanged | yes |
+| S1 | as stated | `git diff 06fe2c50 --stat -- crates`: `crates/rcfd-fem/tests/sa_rotor.mutation.patch`, 14 lines; `PENDING = None` at `rotor.rs` 33 and `solid_rotor.rs` 18 | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| N1 | `> 0.1` | `0.16715` | yes |
+| N2 | `> 1e-6` | `2.7370e-5` | yes |
+| N3 | each | two speeds `447.21059030863523`, equal by bits, Forward and Backward | yes |
+| N4 | each | stable, 2 modes, `3.678e-16` | yes |
+
+T-1: `sa_rotor` 11 passed, 1 ignored (the L1 record, not run); `sa_rotor_default_bits` 1 passed, 1 ignored. T-2:
+`sa_solid_rotor` 2 passed; `sa_solid_rotor_default_bits` 1 passed, 1 ignored. `python scripts/fmt_check.py rcfd-fem`: 386
+target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit 0. All 125
+committed `*.mutation.patch` files apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 21fc0cbe with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed `rotor.rs` changed before each run; one compile of
+`rcfd-fem` in each log `mut_*.log`, no mutant failed to compile; the unmutated copy passed first; each run once; the
+copy's target deleted afterwards):
+
+| Id | Caught by (rows that printed `MISSED`) | As registered |
+| --- | --- | --- |
+| MU1 `G` reversed | K1, K2, K3, K4, O1, R1, T1, U1 (R2 not, as in ADR 0476) | yes |
+| MU2 shaft polar inertia halved | R1 | yes |
+| MU3 disc `I_p` dropped | K1, K2, K3, K4, O1, T1, U1 | yes |
+| MU4 bearing stiffness transposed | X3, U1, U2 | yes |
+| MU5 condensation without coupling | A1, A2, J1, K1, K3, K4, O1, T1, U1, U2, X1, X2, X3 (and N4) | yes |
+| MU6 growing roots dropped | K3, O1, R1, T1, U2, X3, Z1 | yes |
+| MU7 whirl number's sign (committed) | L1, K1, K3, K4, O1, R1, T1, U2, X3; the patch's own command failed (exit 101) | yes |
+| MU8 time scale not undone | K3, O1, R1, T1, X3, Z1 | yes |
+| MU9 unbalance force backward | J3 (K2 not: its load comes from `rotordyn`) | yes |
+| MU10 cluster resolution skipped | J1 (and N3) | yes |
+
+**Deviations.** None in the runs. No check was run more than once; no limit, test or golden was changed. X0 has twelve
+refusal rows on main (`whirl(-1)` and `whirl(NaN)` both give `"speed"`); the registration said eleven keys, which is the
+number of distinct keys. The MU5 and MU10 lists include the controls N4 and N3, which do not count for the rule; each has
+registered catchers besides.
+
+What was not run: nothing registered was left out. The ignored records were not run (as registered). `cargo test -p
+rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py
+--check` are run after this addendum is committed, and their results are in the report to the lead.
+
+Size (actual): done; 0; 1; 0; 185000
+
+**Decision by the registered rule: done.** Every row Z1 to X0 and S1j to S3 holds in its single registered run with no
+amendment (L1 in amendment 2's form registered from the start: no mismatch in 16 runs); N1 to N4 as expected; the defaults
+bit-identical (B1, B2, D1, L, G0, S1); each of MU1 to MU10 caught by a registered check, MU7 by L1.
+
+### Open questions for the maintainer
+
+None. Nothing came up in the runs. ADR 0476's question 1 is answered by this run: L1 holds in amendment 2's form in a
+registered run with no amendment. Its question 2 (a case-file key) stays outside this work.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0910, 2026-11-30, done: ADR 0476's checks run again on main as registered, with L1 in amendment 2's form (the tilt orbit on translation-free modes) registered from the start, no amendment and no change of library or test; zero speed against F-391 within 1.06e-11 (limit 1e-10), Jeffcott critical speed 7.8e-15 and unbalance amplitude 9.8e-15 (limit 1e-3), stiff-shaft limit 7.5e-9 and 1.4e-7 (limit 1e-6), Rayleigh shaft 7.9e-6 and overhung disc 1.1e-14 (limit 5e-3), anisotropic split 1.5e-5, cross-coupling threshold 2.0e-7, labels equal to the orbit sense in all 16 runs, unstable speeds reported; defaults bit-identical; 10 of 10 mutations caught.

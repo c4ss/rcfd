@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0910",
+  "item": "F-416",
+  "base": "06fe2c507e7c26e9571b57990139b5666c5f61c0",
+  "status": "done",
+  "note": "ADR 0910, 2026-11-30, done: ADR 0476's checks run again on main as registered, with L1 in amendment 2's form (the tilt orbit on translation-free modes) registered from the start, no amendment and no change of library or test; zero speed against F-391 within 1.06e-11 (limit 1e-10), Jeffcott critical speed 7.8e-15 and unbalance amplitude 9.8e-15 (limit 1e-3), stiff-shaft limit 7.5e-9 and 1.4e-7 (limit 1e-6), Rayleigh shaft 7.9e-6 and overhung disc 1.1e-14 (limit 5e-3), anisotropic split 1.5e-5, cross-coupling threshold 2.0e-7, labels equal to the orbit sense in all 16 runs, unstable speeds reported; defaults bit-identical; 10 of 10 mutations caught."
+}
