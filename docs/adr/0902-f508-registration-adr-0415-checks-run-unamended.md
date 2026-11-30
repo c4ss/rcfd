@@ -188,3 +188,72 @@ copy). One question for the maintainer: the mapped route, carried as out of scop
   the lead decided and this registration answers.
 - The rest of `rcfd-fem`'s integration tests, `si_hex20.rs` beyond `e7_e8_volume_and_mass` included (rule 7; the lead's
   run).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration b6ab3660 (alone); the committed mutation M4, d7ef21cb (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+d7ef21cb (logs in `f508-curved-hex20-unamended-scratch`): R1 (`run_r1.log`) `sb_convert_hex20` 2 passed; R2
+(`run_r2.log`) `e7_e8_volume_and_mass` 1 passed; R3 (`run_r3.log`) passed. Every number below is the one those runs
+printed; each equals ADR 0415's Addendum 1 (E7: ADR 0292's result) to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 (a1) | exact | 4, 32, 256, 2048 Hex20; 56, 261, 1505, 10017 nodes; 13, 42, 148, 552 projected per wall; none refused | yes |
+| C2 (a2) | `<= 1e-14` | 4.441e-16, 2.220e-16, 4.441e-16, 4.441e-16 | yes |
+| C3 (a3) | each `>= 3` | 3.99503, 3.99876, 3.99969 (errors 4.93179e-5, 3.09300e-6, 1.93479e-7, 1.20950e-8) | yes |
+| C4 (a4) | each `>= 3` | inner 3.99048, 3.99761, 3.99940; outer the same to 9 digits (errors 2.45551e-5, 1.54486e-6, 9.67137e-8, 6.04711e-9 for both) | yes |
+| C5 | `<= 1e-12` | 0, 3.770e-16, 5.654e-16, 3.770e-15 | yes |
+| C6 | `<= 1e-12`; exact | max 0, 1.414e-16, 8.481e-16, 2.827e-15; `4 k^2` faces per set | yes |
+| C7 | `<= 1e-14` | max 2.220e-16 | yes |
+| C8 (a1) | exact | equal at every level | yes |
+| N1 | each in `[1.9, 2.1]` | 1.99166, 1.99791, 1.99948 | yes |
+| N2 | each in `[1.9, 2.1]` | both 1.99791, 1.99948, 1.99987 | yes |
+| N3 | `<= 1e-12` | max 9.805e-15 (volume, `k = 8`), areas `<= 8.485e-16` | yes |
+| E7 | `<= 1e-13` | reference 0, distorted 6.6613e-16 (E8, recorded: 7.2735e-16) | yes |
+| L0 | pass | `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| BH | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| B0 | as stated | `git diff b89125d0 --stat -- crates`: the patch file only (14 lines) | yes |
+
+`python scripts/fmt_check.py rcfd-fem` (386 files in 10 batches): exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. All 115 committed `*.mutation.patch` files under `crates/` apply to the branch head
+(`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of d7ef21cb made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy, log `mutations.log`; each entry shows the `git diff --stat` of its mutant (one file, one
+line), the `Compiling` of `rcfd-fem`, and an empty diff after the restore; every mutant compiled; each ran once; M0 passed
+both commands; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 projection's position ignored | one of C2, C3, C4 | C2 (assertion line 145, `k = 1`) | yes |
+| M2 node sets not extended | one of C1, C8 | C8 (line 48, `k = 1`, node set inner), in both tests | yes |
+| M3 `onto_cylinder` by `radius / norm(d)` | C2 | C2 (line 145, `k = 1`) | yes |
+| M4 `hex20::volume` with `gauss_2` (committed) | E7 | E7 distorted 1.3446e-4 (exit 101), the patch's own command; on T-C not caught (C5 7.5e-16 at `k = 1`, 3.4e-15 at `k = 8`), as written in design item 1 | yes |
+| M5 face area from the centre point | one of C6, C4 | C6 6.389e-3 at `k = 1` (line 183) | yes |
+| M6 2 x 2 face rule | C6 | C6 1.633e-5 at `k = 1` (line 183) | yes |
+
+**Deviations.** None from the registered runs. The two changes from ADR 0415 (M4's catcher E7, the default-bits rows)
+were registered before any run.
+
+What was not run: the rest of `rcfd-fem`'s integration tests, `si_hex20.rs` beyond `e7_e8_volume_and_mass` included (rule
+7, as registered); the mapped route (L1).
+
+Size (actual): done; 0; 0; 1; 80000
+
+**Decision by the registered rule: done.** Every row C1 to B0 holds in its single registered run, with no amendment of
+this registration; the defaults are bit-identical (L0, BH, B0); each of M1 to M6 is caught by a check it must be caught
+by (M4 by E7).
+
+### Open questions for the maintainer
+
+1. **The curved route through `upgrade_to_hex20_mapped`** (ADR 0415 L1 and its remaining question 2, in F-508's gap),
+   outside this work as the brief says. Options: (a) leave it to meshes built in a parameter space (the bore of ADR 0385)
+   and drop the sentence from the gap; (b) a new item with a polar map for meshes given in `(r, theta, z)`.
+   Recommendation: (a), as ADR 0415 recommended: the acceptance allows either route and the projection route is checked.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0902, 2026-11-30, done: ADR 0415's checks run again on main as registered, with si_hex20 E7 registered from the start as the catcher of the 2 x 2 x 2 volume rule and no amendment, no change of library or test; projected wall nodes on their radius within 4.4e-16 (limit 1e-14), volume orders 3.995, 3.999, 4.000 and inner and outer area orders 3.990, 3.998, 3.999 (limit 3), volume and areas within 3.8e-15 of the closed forms, unprojected orders 1.99 to 2.00; rcfd-fem --lib and baseline_hashes unchanged; six of six mutations caught (the 2 x 2 x 2 rule by E7, 1.3e-4 against 1e-13, committed as a patch). The mapped route stays outside (open question 1).
