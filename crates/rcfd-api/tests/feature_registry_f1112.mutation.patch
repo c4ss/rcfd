@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test feature_registry_f1112 -- z2_registry_fires_exactly_where_the_check_refuses
+diff --git a/crates/rcfd-api/rules/feature_registry.json b/crates/rcfd-api/rules/feature_registry.json
+index 802df7e6..45a01000 100644
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -154,7 +154,7 @@
+     {"id": "se_part2", "feature": "superelements", "kind": "conflicts", "when": {"any": [{"path": "time_stepping", "op": "ne", "value": null}, {"path": "fatigue", "op": "ne", "value": null}, {"path": "random_vibration", "op": "ne", "value": null}]}, "enforced_by": "solid_case.rs::part2_errors"},
+     {"id": "bk_loads", "feature": "buckling", "kind": "requires", "when": {"count": "loads", "op": "ge", "value": 1}, "enforced_by": "solid_case.rs::intermediate_errors"},
+     {"id": "pm_loads", "feature": "prestressed_modal", "kind": "requires", "when": {"count": "loads", "op": "ge", "value": 1}, "enforced_by": "solid_case.rs::intermediate_errors"},
+-    {"id": "rt_loads", "feature": "rotating", "kind": "conflicts", "when": {"count": "loads", "op": "ge", "value": 1}, "enforced_by": "solid_case.rs::intermediate_errors"},
++    {"id": "rt_loads", "feature": "rotating", "kind": "conflicts", "when": {"count": "loads", "op": "ge", "value": 2}, "enforced_by": "solid_case.rs::intermediate_errors"},
+     {"id": "rt_vtu", "feature": "rotating", "kind": "conflicts", "when": {"path": "output.vtu", "op": "ne", "value": null}, "enforced_by": "solid_case.rs::intermediate_errors"},
+     {"id": "cy_cyclic", "feature": "cyclic_modal", "kind": "requires", "when": {"path": "cyclic", "op": "ne", "value": null}, "enforced_by": "solid_case.rs::dynamic_errors"},
+     {"id": "cy_vtu", "feature": "cyclic_modal", "kind": "conflicts", "when": {"path": "output.vtu", "op": "ne", "value": null}, "enforced_by": "solid_case.rs::dynamic_errors"},

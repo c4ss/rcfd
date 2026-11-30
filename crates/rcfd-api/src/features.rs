@@ -41,6 +41,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "not_features",
     "conditions",
     "conditions_f1110",
+    "conditions_f1112",
 ];
 
 /// The validation statuses (the roadmap's).
@@ -441,6 +442,7 @@ impl FeatureRegistry {
         }
         merge_conditions(&doc, &mut features)?;
         merge_group_conditions(&doc, "conditions_f1110", "F-1110", &mut features)?;
+        merge_group_conditions(&doc, "conditions_f1112", "F-1112", &mut features)?;
         Ok(FeatureRegistry { features, not_features })
     }
 
@@ -1050,4 +1052,59 @@ pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> 
         worst = worst.max(m.worst_non_axisymmetry(geom, &zone).0);
     }
     json!({ "mrf_non_axisymmetry": worst })
+}
+
+/// The settings a solid condition is evaluated on (ADR 0965 D1'): the file as parsed by TOML, as JSON, with no default
+/// filled in, because the solid case's checks read presence by `SolidCase::given` on the raw file. Nothing in a case or a run
+/// calls it.
+pub fn solid_settings(text: &str) -> Result<Value, String> {
+    toml::from_str::<Value>(text).map_err(|e| format!("does not parse: {e}"))
+}
+
+/// The case text with an `absent` switch turned on (ADR 0965 D4): each key of the object `value` set under the switch's
+/// path by the rule of `edit_case` (`case_text::toml_set`), which appends a missing table at the end of the text. TOML only;
+/// `None` for another switch form, an empty object or a key that cannot be placed.
+pub fn table_switch_set(text: &str, feature: &Feature, value: &Value) -> Option<String> {
+    if feature.switch.off != Off::Absent {
+        return None;
+    }
+    let keys = value.as_object().filter(|o| !o.is_empty())?;
+    let mut t = text.to_string();
+    for (k, v) in keys {
+        t = crate::case_text::toml_set(&t, &format!("{}.{k}", feature.switch.path), v)?;
+    }
+    Some(t)
+}
+
+/// The case text with an `absent` switch restored to `original`, the text before [`table_switch_set`] (ADR 0965 D4): every
+/// line of a table at the switch's path or under it is removed, each header with one blank line before it. TOML only; `None`
+/// for another switch form, when `original` holds a table at the path or under it, or when nothing is removed.
+pub fn table_switch_restore(text: &str, original: &str, feature: &Feature) -> Option<String> {
+    if feature.switch.off != Off::Absent {
+        return None;
+    }
+    let path = &feature.switch.path;
+    let under = format!("{path}.");
+    let at_path = |t: &str| t == path.as_str() || t.starts_with(&under);
+    let orig: Vec<&str> = original.split_inclusive('\n').collect();
+    if line_tables(&orig).iter().any(|(t, _)| at_path(t)) {
+        return None;
+    }
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let table = line_tables(&lines);
+    let mut keep = vec![true; lines.len()];
+    let mut any = false;
+    for i in 0..lines.len() {
+        if at_path(&table[i].0) {
+            keep[i] = false;
+            if table[i].1 == Some(i) && i > 0 && lines[i - 1].trim().is_empty() && keep[i - 1] {
+                keep[i - 1] = false;
+            }
+            any = true;
+        }
+    }
+    if !any {
+        return None;
+    }
+    Some(lines.iter().zip(&keep).filter(|(_, k)| **k).map(|(l, _)| *l).collect())
 }
