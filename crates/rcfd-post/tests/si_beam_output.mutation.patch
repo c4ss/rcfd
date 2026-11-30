@@ -1,0 +1,35 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test si_beam_output n2b_same_count_other_layout_refused
+diff --git a/crates/rcfd-post/src/solid_output.rs b/crates/rcfd-post/src/solid_output.rs
+index 55621674..14d64291 100644
+--- a/crates/rcfd-post/src/solid_output.rs
++++ b/crates/rcfd-post/src/solid_output.rs
+@@ -193,29 +193,6 @@ fn check_layout(model: &SolidModel, result: &SolidResult) -> Result<()> {
+             result.displacement_values().len(),
+         ));
+     }
+-    // The model's number of unknowns in another layout (ADR 0430): name the first node and both counts.
+-    let rd = result.dofs();
+-    if rd.n_nodes() != dofs.n_nodes() {
+-        return Err(Error::InvalidValue {
+-            path: "displacement".into(),
+-            reason: format!(
+-                "the result numbers {} nodes and the model {}; the unknowns of the result are laid out for another model",
+-                rd.n_nodes(),
+-                dofs.n_nodes()
+-            ),
+-        });
+-    }
+-    if let Some(k) = (0..dofs.n_nodes()).find(|&k| rd.components(k) != dofs.components(k)) {
+-        return Err(Error::InvalidValue {
+-            path: "displacement".into(),
+-            reason: format!(
+-                "node {k} has {} unknowns in the result and {} in the model; the result has the model's number of unknowns ({}) in another layout",
+-                rd.components(k),
+-                dofs.components(k),
+-                dofs.n_equations()
+-            ),
+-        });
+-    }
+     Ok(())
+ }
+ 
