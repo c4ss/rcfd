@@ -112,8 +112,20 @@ the case's own. The project tools `import_mesh` and `inspect_mesh` read the file
 with their IDs as tags. Other element types (wedges, pyramids, shells, quadratic elements) and 2D models are refused with
 the block and the type named. A netCDF-4 file, which is an HDF5 file, is refused because rcfd has no HDF5 reader (ADR 0048
 D7), and so is the CDF5 form; write the file in classic or 64-bit-offset form instead. Distribution factors, number maps,
-element attributes and results variables are not read; the reader's notes name them. A flow case does not read Exodus files
-yet.
+element attributes and results variables are not read; the reader's notes name them. Flow cases and the command line read
+Exodus files too (next section).
+
+## Exodus II in the flow case and the CLI (F-1127)
+
+A flow case's `mesh.file` is read by the Exodus reader when the file starts with the netCDF magic `CDF`, checked after an
+OpenFOAM folder and the native mesh magic and before the Fluent and Gmsh readers (ADR 0958). The test is by the magic, not
+the name: a Gmsh file named `.e` or `.exo` is still read by Gmsh, and an Exodus file named `.msh` is read as Exodus. No file
+another reader reads changes its reader, since the Fluent and Gmsh readers refuse every file that starts with `CDF`. The mesh
+is the one the reader builds, so ADR 0951's samples give exactly the topology and coordinates of their Gmsh twins; it keeps
+its node sets, which the flow solver does not use. `rcfd check-mesh` and `rcfd convert` read a file with the extension
+`.exo` or `.e` (any letter case), or any other file with the netCDF magic that is not a Plot3D grid or a case file, through
+the same reader, and print its notes as `note:` lines; a netCDF-4 file so named is refused naming ADR 0048 D7. In a flow
+case a netCDF-4 file keeps the Fluent reader's HDF5 refusal.
 
 ## CalculiX input decks (F-1037)
 

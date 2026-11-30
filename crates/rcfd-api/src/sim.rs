@@ -690,6 +690,16 @@ pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     crate::mesh_transform::apply(case, mesh)
 }
 
+/// True for a file whose first bytes are the netCDF magic `CDF` (F-1127, ADR 0958 D1); false where it cannot be read.
+fn starts_with_netcdf_magic(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 3];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head == b"CDF"
+}
+
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
@@ -716,6 +726,10 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
                     })
                 })
                 .map_err(|e| diag("mesh.file", e.to_string()))?)
+        } else if starts_with_netcdf_magic(&path) {
+            // F-1127 (ADR 0958 D3): an Exodus II file, recognised by the netCDF magic `CDF` before the Fluent and Gmsh
+            // dispatch, which refuse every such file; any other file takes the reader below unchanged.
+            rcfd_io::exodus::read_file(&path)
         } else {
             rcfd_io::read_msh_file(&path)
         }
