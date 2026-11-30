@@ -485,8 +485,11 @@ def sec_e(root, adrs):
 
 
 def checks_table(text):
-    """The first table of a registration whose header has a cell "limit": (header cells in lower case, rows of cells)."""
+    """The table of checks of a registration: the first table whose header has a cell "limit" and a cell "kind", or, when
+    none has both, the first whose header has a cell "limit": (header cells in lower case, rows of cells). A small table of
+    limits above the table of checks (ADR 0925 derives a limit in one) is passed over that way."""
     lines = text.splitlines()
+    found = []
     for n, ln in enumerate(lines):
         if ln.startswith("|") and n + 1 < len(lines) and re.match(r"^\|[\s:|-]+\|\s*$", lines[n + 1]):
             head = [c.strip().lower() for c in ln.strip().strip("|").split("|")]
@@ -496,8 +499,11 @@ def checks_table(text):
                     if not row.startswith("|"):
                         break
                     rows.append([c.strip() for c in row.strip().strip("|").split("|")])
-                return head, rows
-    return None, []
+                found.append((head, rows))
+    for head, rows in found:
+        if any(c.startswith("kind") for c in head):
+            return head, rows
+    return found[0] if found else (None, [])
 
 
 def kinds_table(text):
