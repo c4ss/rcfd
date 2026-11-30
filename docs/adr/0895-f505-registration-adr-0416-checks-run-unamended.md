@@ -222,3 +222,76 @@ which the library's mutation sites in part.)
   to done) is what the lead decided and this registration answers.
 - The ignored record `b1_x1_f1_f2_f3_p3_n1_isotropic_cube_known_miss` is not run, as rule 2 holds it; F2 and F3 are not
   checks of this registration (Design item 1).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration bb6284f4 (alone); the committed mutation M4, 7ba46d6d (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+7ba46d6d (logs in `f505-gyroscopic-stabilisation-unamended-scratch`): R1 (`run_r1.log`) 7 passed, 1 ignored (the record
+`b1_x1_f1_f2_f3_p3_n1_isotropic_cube_known_miss`, not run); R2 (`run_r2.log`) 17 passed, 1 ignored; R3 (`run_r3a.log`
+7 passed; `run_r3b.log` `baseline_hashes` 3 passed, 1 ignored, its own); B0 (`run_b0.log`). Every number below is the one
+those runs printed; each equals ADR 0416's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 (c2) | `<= 1e-10`; Stable | 1.773e-15 (n = 1, 2, 5, 12: 0, 5.5e-16, 1.5e-15, 1.8e-15); Stable at all four | yes |
+| A2 (c2) | `<= 1e-9` | 2.961e-15 | yes |
+| B1 (c2) | each | loss `Some(2)`, 32 finite eigenvalues, 16 reported | yes |
+| Q1 (c2) | `<= 1e-9` each | PMI 1.847e-15, PMA 1.051e-14, CBA 8.798e-11, CBI 3.230e-12 | yes |
+| X1 (c2) | count; `<= 1e-9`; each | 16 = 16; 3.554e-12; loss None, Stable | yes |
+| F1 (c3) | flag; `<= 1e-8` | Unstable, growth 663.3250 1/s; 1.007e-12 | yes |
+| F2b (c3) | flag; `<= 1e-8`; `<= 1e-8` | Unstable, growth 1000.0000000000001 1/s; 1.137e-16; in-plane 500.0000000000012, 2499.999999999996 rad/s, 2.442e-15 | yes |
+| F3b (c3) | each | results equal; CSV 5 lines, rows `500,0,true,0,...`, `1200,2,true,0,...`, `1500,2,true,0,...`, `2000,2,true,0,...`, numbers round-trip | yes |
+| P1 (c4) | `<= 1e-8`; Stable | 3.331e-15; Stable at all five (real defect at most 1.5e-16) | yes |
+| P2 (c4) | each | `kappa = -1.0` for all ten modes | yes |
+| P3 (c4) | `<= 1e-8`; each | 1.942e-12; `Some(2)`, Stable, both backward | yes |
+| AN1 (c5) | flags exact; `<= 1e-8` | Unstable exactly at 1.02 to 1.18 (growth 59.7344, 86.2300, 99.5893, 86.2623, 59.7702 1/s); 1.091e-14 | yes |
+| AN2 (c5) | `<= 1e-8` each | edges 1000.000000000002 and 1199.999999999997 rad/s: 2.220e-15, 2.220e-15 | yes |
+| AN3 (c5) | flags exact; `<= 1e-8`; exact | Unstable exactly at 1.05, 1.1, 1.18; 2.442e-12; None, `Some(1)` x 3, `Some(2)` | yes |
+| R1 | each its key | `speed` twice, `speeds`, `matrix`, `mass`, `unknowns` | yes |
+| R2 | pass | `rcfd-fem --lib` 17 passed; `si_rotating_whirl` 7 passed (L1 included); `baseline_hashes` 3 passed | yes |
+| B0 | as stated | `git diff e0a28835 --stat -- crates`: the patch file only (14 lines) | yes |
+| N1 | holds | growth 663.3250 1/s `> 1e2` | holds |
+| N2 | holds | Unstable, growth 1118.034 1/s `> 1e3`, deviation 0 | holds |
+
+`python scripts/fmt_check.py rcfd-fem` (386 files in 10 batches): exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean (exit 0). All 110 committed `*.mutation.patch` files under `crates/` apply to the
+branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 7ba46d6d made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy; each log `mut_M*.log` shows the `git diff --stat` of its mutant, the `Compiling` of
+`rcfd-fem`, and an empty diff after the restore; every mutant compiled; each run once with `--no-fail-fast`; summary
+`mutations.log`; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by (rows that printed a miss) | As registered |
+| --- | --- | --- | --- |
+| M1 `G^` dropped | P1, P3 and AN1 | P1, P3, AN1, also A1, P2, X1, AN3, F2b, Q1 (AN2 not decided: its bracket assertion panicked) | yes |
+| M2 sign of `G^` reversed | none (equivalent, outside the rule) | nothing; every test passed; CBA growth at 1.1 omega_0 99.58931373522208 against 99.58931373283329 unmutated (rounding), as the equivalence predicts | as declared |
+| M3 imaginary part halved | A1, A2, P1 and AN1 | A1, A2 (3.33e-1), P1, AN1, also P2, P3, X1, AN3, F2b, Q1 | yes |
+| M4 `STABILITY_TOLERANCE = 1e-2` (committed) | AN2 | AN2 (2.271e-3, 2.259e-3), also AN3, F1; the patch's own command failed in the copy (exit 101) | yes |
+| M5 inverse iteration on `Q(conj s)` | Q1 and P2 | Q1 (residuals about 1), P2, also P3 | yes |
+| M6 right-hand reflections left out | A2 and P1 | A2 (6.74e-1), P1, also P2, F2b, Q1 and the F-975 unit tests DG1 to DG3; the QR iteration refused on the cubes and on A1's problems | yes |
+| M7 `G = Omega C` | P3 and AN3 | P3, AN3, also X1 | yes |
+| M8 reported set from `Im s < 0` | P1 | P1, also P2, P3, AN1, AN3, F2b | yes |
+
+**Deviations.** None from the registered runs. `cargo test -p rcfd-cli --release --test docs_site` was run once on the
+registration's commit as the brief's check of its links (2 passed) and once after this addendum, as rule 7's run.
+
+What was not run: the ignored record `b1_x1_f1_f2_f3_p3_n1_isotropic_cube_known_miss` (rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 75000
+
+**Decision by the registered rule: done.** A1, A2, B1, Q1, X1, F1, F2b, F3b, P1, P2, P3, AN1, AN2, AN3, R1, R2 and B0
+hold in their single registered run, with no amendment of this registration; N1 and N2 hold; each of M1, M3, M4, M5, M6,
+M7 and M8 is caught by every check it must be caught by. M2 is equivalent, as declared before the run.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: ADR 0416's remaining questions 2 and 3 and its limits not covered are outside this
+work, as the brief says.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0895, 2026-11-30, done: ADR 0416's checks run again on main as registered, with the odd-index check on amendment 1's three-unknown point mass (F2b) and the CSV self-consistency (F3b) registered from the start and the sign-of-G mutation declared equivalent before the run, no amendment and no change of library or test; isotropic point mass above omega_0 at Omega - omega_0 and Omega + omega_0 within 3.3e-15 relative, both backward, flagged stable; cube on springs gyroscopically stabilised, pair within 1.9e-12; odd index unstable with growth omega_0 within 1.1e-16; anisotropic band exact with growth within 1.1e-14 of omega_0, edges by bisection within 2.2e-15, on the cube within 2.4e-12; defaults unchanged and baseline_hashes passes; seven of seven non-equivalent mutations caught (M4 committed as a patch).
