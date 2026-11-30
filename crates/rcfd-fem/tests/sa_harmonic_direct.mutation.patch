@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_harmonic_direct h4_h5_h6_dashpots_and_base
+diff --git a/crates/rcfd-fem/src/harmonic_direct.rs b/crates/rcfd-fem/src/harmonic_direct.rs
+index 96a60589..aeb573db 100644
+--- a/crates/rcfd-fem/src/harmonic_direct.rs
++++ b/crates/rcfd-fem/src/harmonic_direct.rs
+@@ -1361,7 +1361,7 @@ impl DirectHarmonic {
+             let mut b = C64::new(load.re()[i], load.im()[i]);
+             for e in &self.rows_fixed[r] {
+                 if given[e.col] {
+-                    b -= self.value(e, &coef, omega) * g[e.col];
++                    b += self.value(e, &coef, omega) * g[e.col];
+                 }
+             }
+             rhs.push(b);
