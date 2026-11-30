@@ -353,7 +353,9 @@ name = "rcfd-mcp"
 version = "0.1.0"
 dependencies = [
  "rcfd-api",
+ "rcfd-fv",
  "rcfd-io",
+ "rcfd-mesh",
  "rcfd-post",
  "rcfd-project",
  "rcfd-runner",

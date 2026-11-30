@@ -331,6 +331,24 @@ pub(crate) fn tools() -> Vec<Tool> {
             },
         },
         Tool {
+            name: "inspect_mesh",
+            description: "Read-only inventory of the regions of a mesh: a project case's mesh (as check_case_mesh builds it) or a mesh under meshes/ (a Gmsh or Fluent file, or an OpenFOAM folder). Every cell zone, patch and face zone with its kind, name, integer tag where the format has one, dimension, counts, volume or area, centroid, bounding box, the normal of a planar face set, the radial and axial extent and the surface-of-revolution measure about axis and origin (the measure of the MRF check: the largest |(a x r).S|/(|r_perp||S|) over its faces; a cell zone over the faces it shares with other cells or the boundary), the zones a patch bounds, zone-to-zone interfaces, and suggested roles, each with its rule and evidence. Suggestions are never applied: a role is set by naming the region in the case (boundaries.*, sources.*.zone). Nothing is written. Paged (offset, limit; next_offset when more).",
+            access: Access::Read,
+            schema: || {
+                obj(
+                    json!({
+                        "case": case_schema(),
+                        "path": {"type": "string", "description": "project-relative mesh under meshes/: a .msh or .cas file, or an OpenFOAM folder (give case or path, not both)"},
+                        "axis": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "axis of the radial extent and the revolution measure (default [0, 0, 1])"},
+                        "origin": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "a point on that axis (default [0, 0, 0])"},
+                        "offset": {"type": "integer", "minimum": 0},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": rcfd_workspace::inventory::MAX_LIMIT, "description": "regions per page (default 100); a page also stops under the size budget"}
+                    }),
+                    &[],
+                )
+            },
+        },
+        Tool {
             name: "runner_config",
             description: "The run service's budgets: .rcfd/runner-config.json (exists, hash: the base_hash for set_runner_config, values, problem: why the runner would refuse the file), the runner's defaults on this machine, and in_use: the values the runner running now started with. The runner reads the file when it starts (applies: next_start).",
             access: Access::Read,
@@ -626,6 +644,10 @@ impl ProjectTools {
         // ADR 0823 (F-980) D1: answered by the workspace's method, not one of its COMMANDS
         if name == "export_view" {
             return Some(self.ws.export_view(args).map(ok_result));
+        }
+        // ADR 0938 (F-1023) D7: read-only, answered by the workspace's inventory, not one of its COMMANDS
+        if name == "inspect_mesh" {
+            return Some(self.ws.inspect_mesh(args).map(ok_result));
         }
         Some(self.ws.call(name, args)?.map(|a| match a {
             Answer::Value(v) => ok_result(v),

@@ -17,7 +17,8 @@
 //! one `.rcfd/edits.jsonl` line per accepted write ([`write`]; the Studio's save, [`save`]). New case files are created
 //! without ever replacing one ([`cases`]), from the shipped [`examples`], the built-in [`templates`], text, settings or a
 //! copy (`new_case`, ADR 0186). A case's mesh is checked, drawn, imported into `meshes/` and listed by [`meshes`]
-//! (ADR 0187), with its mesh file confined to the project. Runs go through one handle on the project's run service
+//! (ADR 0187), with its mesh file confined to the project; [`inventory`] lists its regions read-only (`inspect_mesh`,
+//! ADR 0938). Runs go through one handle on the project's run service
 //! ([`runs::RunService`]), with the start plan of [`plan`] (ADR 0173 D7) when asked.
 //!
 //! Every accepted write, case creation, mesh import, run submission and run control request leaves one line in the
@@ -37,6 +38,7 @@ pub mod examples;
 mod facts;
 pub mod feed;
 mod init;
+pub mod inventory;
 pub mod journal;
 pub mod meshes;
 pub mod plan;

@@ -28,3 +28,9 @@ rcfd-post.workspace = true
 [[bin]]
 name = "rcfd-mcp"
 path = "src/main.rs"
+
+[dev-dependencies]
+# ADR 0938 (F-1023): the inventory test compares the revolution measure with the MRF check of rcfd-fv and names the
+# mesh type. Workspace crates, not new ones.
+rcfd-fv.workspace = true
+rcfd-mesh.workspace = true
