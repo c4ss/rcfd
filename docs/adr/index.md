@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (298)
+## Structural solver (301)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -467,6 +467,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0880](0880-f557-registration-adr-0486-checks-run-unamended.md) | F-557 registration: ADR 0486's checks of the mixed solid and structural pre-stress, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-557 | done |
 | [0882](0882-f566-registration-adr-0497-checks-run-unamended.md) | F-566 registration: ADR 0497's checks of the broadband (Dirlik) fatigue rate from the spectral moments, run as registered with no amendment and a registered catcher of the gamma refusal | REGISTERED | 2026-11-30 | 1 | F-566 | done |
 | [0883](0883-f412-registration-adr-0448-checks-run-unamended.md) | F-412 registration: ADR 0448's checks of the direct harmonic solve with the complex symmetric factorisation, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-412 | done |
+| [0884](0884-f408-registration-adr-0440-checks-run-unamended.md) | F-408 registration: ADR 0440's checks of the advanced-tier scaffold, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-408 | partial |
+| [0885](0885-f512-registration-adr-0423-checks-run-unamended.md) | F-512 registration: ADR 0423's checks of the beam results in the solid output, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-512 | partial |
+| [0886](0886-f548-registration-adr-0467-checks-run-unamended.md) | F-548 registration: ADR 0467's checks of the pseudo-mode flag of the damped modes, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-548 | partial |
 
 ## Meshing and mesh formats (9)
 
