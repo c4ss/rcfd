@@ -742,7 +742,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0827](0827-f879-registration-check-h-class-torque-and-pressure-rise-in-time.md) | F-879 registration: check H's class from ADR 0824's records, torque and pressure rise in time, and what it means for F-870 | REGISTERED | 2026-11-27 | 1 | F-879 | done |
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
 
-## Records with no item in the file name (261)
+## Records with no item in the file name (264)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1007,3 +1007,6 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0801](0801-studio-web-dependencies-and-layout.md) | The dependencies and the directory layout of apps/studio-web | ACCEPTED | 2026-11-16 | 25 | F-800, F-801, F-803, F-804, F-805, F-807, F-808, F-809, F-810, F-811, F-813, F-814 and 13 more |
 | [0803](0803-the-studio-as-claudes-canvas-record.md) | The Studio as Claude's canvas, and the end of the hand-navigated Studio (record) | RECORDED | 2026-11-26 | 0 | F-151, F-264, F-266, F-273, F-293, F-448, F-813, F-828, F-830, F-974, F-976, F-977 and 4 more |
 | [0825](0825-g22-four-layer-quiet-architecture-record.md) | G22 four-layer quiet architecture replacing the per-surface word budget (record) | RECORDED | 2026-11-27 | 0 | F-833, F-978 |
+| [0931](0931-three-solver-gaps-of-a-rotating-turbine-on-an-imported-mesh-scoping-record.md) | Three solver gaps of a rotating turbine on an imported mesh: shells with layups in the solid case, rotation with a deforming fluid mesh, turbulence on sliding meshes (scoping record) | RECORDED | 2026-11-30 | 0 | F-688, F-1038, F-1039, F-1040, F-1041, F-1042, F-1043, F-1044, F-1045, F-1046, F-1047, F-1048 and 1 more |
+| [0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) | scoping proposal: named mesh regions, not generator names, as the contract between an imported mesh, the features and the MCP server | PROPOSED | 2026-11-30 | 0 | F-1021, F-1022, F-1023, F-1024, F-1025, F-1026, F-1027, F-1028, F-1029, F-1030, F-1031, F-1032 and 5 more |
+| [0933](0933-frequency-domain-flutter-milestone-plan.md) | Frequency-domain flutter of a rotating blade: aerodynamic damping of the rotating modes, the stability table and the stress of the critical mode (scoping plan) | PROPOSED | 2026-11-30 | 0 | F-421, F-1050, F-1051, F-1052, F-1053, F-1054, F-1055, F-1056, F-1057, F-1058, F-1059 |

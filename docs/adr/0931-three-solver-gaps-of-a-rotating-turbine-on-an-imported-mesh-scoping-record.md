@@ -380,3 +380,9 @@ the partial items; line 4's names the fan path and the FAN-01 diagnosis.
 - (a) Enter the items on lines 1 and 4 as above, behind the items those lines name first.
 - (b) Enter them as a named sub-line of line 4 ("the turbine on an imported mesh") with a budget of its own.
 - Recommendation: (a), since the priority statement names no turbine line and the budgets of lines 1 and 4 are the largest.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (c), native Wedge6 and Wedge15 with pyramids refused with a located diagnostic; Q2 (a), quadratic surface elements on shell groups are refused; Q3 (a), the rotor-stator cavity against Daily and Nece 1960 now, NREL Phase VI or MEXICO later in the turbine tiers; Q4 (a), the items sit on lines 1 and 4 behind what those lines name first. The lead set the ADR 0932 placeholders to interface-pair-case-key and sliding-on-named-interface, kept the BDF2-on-sliding item as its own item beside F-345, and made F-688 depend on the shell sections item.
+
+Items entered: layup-orientation-reference = F-1038, gmsh-shell-and-solid-import = F-1039, solid-case-shell-sections = F-1040, solid-case-ply-results = F-1041, fem-wedge-elements = F-1042, sliding-rotor-with-deforming-walls = F-1043, sliding-deforming-rotor-case-key = F-1044, coupled-wall-on-rotating-rotor = F-1045, sst-on-sliding-mesh = F-1046, bdf2-on-sliding-mesh = F-1047, sst-on-deforming-mesh = F-1048, turbulent-rotor-stator-cavity-validation = F-1049.

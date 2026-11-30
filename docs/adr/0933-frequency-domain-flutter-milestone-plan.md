@@ -391,3 +391,16 @@ Carta, J. Eng. Power 89 (1967), stays cited from memory, as in ADR 0446. No vend
 
 Questions 1, 3, 4, 5 and 7 change the scope or priority of items. Question 2 needs the maintainer's word on recorded
 reference values. None is taken here (rule 6).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (a), S809 pitch damping plus the Theodorsen verification; Q2 (a), record only the derived numbers with the DOI and the deriving script; Q3 (a), the placeholders are set to ADR 0931's sst-on-deforming-mesh and sliding-deforming-rotor-case-key and ADR 0932's mesh-recipe-region-selectors and validate-case-tool; Q4 (a), the twisted plate of F-420 now, the Phase VI blade later; Q5 (a), the user states the amplitude; Q6 (a), ADR 0446 Q1 to Q3 closed by reference (noted on F-421); Q7, the validation item on line 5.
+
+Items entered: aerodamp-deforming-wall-modes = F-1050, mode-shape-wall-transfer = F-1051, aerodamp-operating-point-driver = F-1052, aeroelastic-stability-table = F-1053, mode-stress-strain-at-amplitude = F-1054, pitching-section-theodorsen-verification = F-1055, s809-pitch-damping-validation = F-1056, rotor-blade-frequency-domain-flutter = F-1057, flutter-study-case-file-and-mcp = F-1058, time-domain-two-way-blade-flutter = F-1059.
+
+## Sources read (2026-11-30)
+
+Written by the lead at the merge, in the form docs/process/lead-process.md asks for: the sources this scoping read are the
+table "Sources read in this work" above (NASA CR-3940, NACA Report 496, NREL/TP-442-7817, the IRPWind open data set report,
+STCF Appendix A2 and the ISUAAAT configuration page, each with where it was read). Two items stay named and not read, and
+the registrations that use them must read or derive them: the oscillating-cylinder closed form (item 1) and Carta 1967.

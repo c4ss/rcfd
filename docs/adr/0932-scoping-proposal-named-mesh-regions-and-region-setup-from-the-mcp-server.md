@@ -283,3 +283,9 @@ Questions raised by the code read:
     `mesh.recipe`. (a) adds no schema key; (b) is more explicit to a reader of the case.
 11. **Locked fields.** The report suggests that fields the user stated can be locked against repair loops. (a) Not now, the
     journal's who-and-why is enough to review (recommended); (b) a `locks` list per case revision.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 to Q7 at the recommended options as scoped (extend the settings tree; linked flow and solid files; length_unit reported unknown until set, mesh.scale unchanged; suggested roles always confirmed; Exodus and .inp before CGNS; MCP tasks optional with start_run as the fallback; generator-only options on imported meshes deferred until after T1); Q8 mesh.periodic_pairs and mesh.interfaces; Q9 the readers on line 2 (Claude and the MCP server) as recommended, which the maintainer may still move; Q10 a recipe as mesh.file; Q11 no locked fields now. The lead set the phases to the roadmap's phases (the ADR's stage numbers are stages, not phases). Every additive golden edit named in the items still needs the maintainer's word at its merge.
+
+Items entered: doc-counts-and-hdf5-claim = F-1021, region-role-eval-set = F-1022, inspect-mesh-tool = F-1023, import-mesh-length-unit-and-warnings = F-1024, gmsh-periodic-import = F-1025, list-features-tool = F-1026, mesh-recipe-region-selectors = F-1027, solid-node-set-selectors = F-1028, periodic-pair-case-key = F-1029, interface-pair-case-key = F-1030, sliding-on-named-interface = F-1031, validate-case-tool = F-1032, turbine-plausibility-rules = F-1033, case-revisions-and-run-gate = F-1034, mcp-tasks-optional = F-1035, exodus-classic-reader = F-1036, calculix-inp-reader = F-1037.
