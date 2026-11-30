@@ -238,3 +238,90 @@ plus ADR 0399, ADR 0924, the test files and the library sites, about 195000.)
 - ADR 0399's own rows (FB1, FB2, FR, FS, C1, E1 to E3) are run as part of its file under S1 but are F-488's checks, not
   F-486's; ADR 0384's record `a1_o1_h1_springs_only_and_n1_known_miss` and the ignored records of `si_scaffold.rs`,
   `si_mpc.rs`, `sb_modal.rs` and `sa_coordinate_modes.rs` (its heavy H1) are not run (rule 2).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration e306f994 (alone); the committed mutation MU4, 325e4019 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. Before the run: `python
+scripts/fmt_check.py rcfd-fem` (392 target files in 10 batches, no diff reported) and `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings` (exit 0). The registered run, made once, at 325e4019 (logs `run1.log`, `run2_lib.log`,
+`run2_bh.log` in the scratch folder): `sa_coordinate_modes` 5 passed, 1 ignored; `sb_modal` 8 passed, 4 ignored;
+`sb_modal_scale` 3 passed; `si_modal_mpc` 10 passed, 1 ignored (the A1 record, not run); `si_mpc` 18 passed, 2 ignored;
+`si_scaffold` 8 passed, 23 ignored; `si_scaffold_bits` 2 passed; `si_zero_modes_mpc` 3 passed; exit 0. Every number
+below is the one that run printed; each equals ADR 0384's Addendum 1 (and, for A1z, ADR 0399's) to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P1 | bit-equal | CP: `uses_transformation` false; eigenvalues, modes, shift, `unknowns` bit-equal to the elimination in the test | yes |
+| P2 | pass | `sb_modal` 8, `sb_modal_scale` 3, `si_scaffold_bits` 2 passed, files unedited | yes |
+| P3 | pass | `sa_coordinate_modes` E1 to E5 passed (E1 coordinates against levels `1.051e-15`, limit 1e-9) | yes |
+| L1 | `<= 1e-12`; as stated | CL1 0, CL2 0; `rigid_free` false, shift 0 | yes |
+| D1 | bit-equal | KB, RB, SR bit-equal to the reduction in the test | yes |
+| Z1 | as stated | CN "constraint 3 (Linear): value 1e-3; a modal analysis takes zero values only"; KN "the prescribed displacement of node 20 component 0: ..."; KE "the prescribed displacement of node 0 component 0: ..." | yes |
+| B1 | `<= 5e-3` | KB mode 0 axial (share 1.0); `f_0 = 385.68913273 Hz` against `385.67987237 Hz`: `2.4010e-5` | yes |
+| B2 | `<= 1e-9` | `5.4956e-14` | yes |
+| B3 | `<= 5e-3`; `<= 1e-9` | RB mode 0 axial (1.0); `f_0 = 1262.2105190 Hz` against `c/(4L) = 1261.8861628 Hz`: `2.5704e-4`; discrete `9.770e-15`; 1 row dropped | yes |
+| O1 | `<= 1e-10` | KB `4.4e-16`, KF `8.9e-16`, RB `6.7e-16`, SR `6.7e-16` | yes |
+| H1 | `<= 1e-12`; 0 | KB 0 over 84 rows, KF 0 (no rows), RB `1.53e-16` over 100 rows, SR `1.23e-16` over 39 rows; prescribed exactly 0 | yes |
+| A1 | as stated; `<= 1e-9` | KF `rigid_free` true, shift `> 0` (asserted; `sigma = 3.058e6` printed by T-ZM on the same model); axial mode against KB `1.527e-13` | yes |
+| A1z | `n0 = 3`, lowest; `<= 1e-9` | KF: `n0 = 3` = count 3, the lowest three (eigenvalues `-3.75e-7`, `4.89e-8`, `6.50e-7`); `max abs(lambda_i)/sigma = 2.124e-13`; next `lambda_3/sigma = 4.95e-2` | yes |
+| A2 | as stated | KB, RB, SR: `rigid_free` false, shift 0 | yes |
+| G1 | `<= 1e-10`; `<= 1e-6` | eigenvalues `8.9e-16`; vectors `2.16e-11` over all six modes (gaps `5.0e-2` to 2.3) | yes |
+| T1 | bit-equal | KB threads 1 and 8 bit-equal | yes |
+| N1 | `Err(Solver)` | KF at `Shift::Value(0.0)` refused `Solver` (asserted, T-KF passed) | as expected |
+| N2 | as stated | RC: key `density`, "the reference rotation y of constraint 3 (RigidSet) has no mass (diagonal 0e0)" | as expected |
+| N3 | `> 1e-2` | `0.2651` | as expected |
+| N4 | `> 1e-6` | `4.764e-3` | as expected |
+| S1 | 0 failed | the eight files: 57 passed, 0 failed (31 ignored records not run); `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| S3 | as stated | `git diff f6abff3f --stat -- crates`: the patch file only (22 lines) | yes |
+| B0 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+
+All 172 committed `*.mutation.patch` files apply to 325e4019 (`git apply --check`).
+
+**Mutations** (one `git archive` copy of 325e4019 made a git repository, `mutate.py`, target `target/mutation` in the
+copy; `git diff --stat` shown before each run and after the restore, one `Compiling rcfd-fem` per mutant, every mutant
+compiled; logs `mut_MU*.log` in the scratch folder; each run once):
+
+| Id | Must be caught by | Caught by (the assertion that failed, or the solve that panicked) | As registered |
+| --- | --- | --- | --- |
+| MU1 supports not added | B1 | B1 (T-KB line 480), A1 axial (T-KF line 654, no axial mode), D1; A1z (KF count, `si_zero_modes_mpc` line 465) | yes |
+| MU2 selection instead of `T q` | H1 | H1 measured `1.0` (RB) and `0.588` (SR), printed before the tests stop at O1 RB (line 546, `6.7e-2`) and G1 vectors (line 615, `0.866`), asserted first; D1 | yes (as in ADR 0384: H1 measured far over its limit, the test stops at an earlier assertion) |
+| MU3 `M_r` diagonal | O1 | O1 KF (T-KF line 655); B1, B3, D1, G1, L1 | yes |
+| MU4 Linear value accepted (committed) | Z1 | Z1 (T-Z1, CN solved, line 430); the committed patch's own command in the copy: exit 101 | yes |
+| MU5 `rigid_free` false | A1 | A1 shift (T-KF line 653); A1z (line 463) | yes |
+| MU6 default shift 0 | A1 | A1: KF's solve refused at zero shift, T-KF panics at its solve (line 55); A1z likewise (line 459) | yes |
+| MU7 no mass check | N2 | N2 (T-N2 line 562: the eigensolver fails instead) | yes |
+| MU8 every model on the transformation | P1 or P3 | P3: `sa_coordinate_modes` E1, E3, E4 refused `factorisation` (lines 87, 148, 189); P1 printed "bit-equal: true", survived, as ADR 0384 recorded | yes (by P3) |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. The deviations from ADR
+0384's table (A1z for A1's zero-mode ratio, P3, S1's scope, B0) were registered before the run. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`
+are run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after
+its commit).
+
+What was not run: the ignored records of the eight files, as rule 2 holds them (ADR 0384's A1 record among them).
+
+Size (actual): done; 0; 0; 1; 200000
+
+**Decision by the registered rule: done.** Every row P1 to P3, L1, D1, Z1, B1 to B3, O1, H1, A1, A1z, A2, G1, T1, S1, S3
+and B0 holds in the one registered run, with no amendment of this registration, and the controls N1 to N4 came out as
+expected; the defaults are bit-identical (P1 to P3, S1, S3, B0); each of MU1 to MU8 is caught by a registered check, MU8
+by P3 (not by P1, its target in ADR 0384, which it survives again).
+
+### Open questions for the maintainer
+
+1. **MU8 is caught by P3, a row this registration added, and still survives P1.** Options: (a) count it caught, as the
+   brief's rule reads ("each mutation is caught by a registered check"), and F-486 is done; (b) count only ADR 0384's
+   target P1, so MU8 survives and F-486 stays partial. Recommendation (a): P3 was registered before any run, is an
+   existing test on main of the prescribed-only modal path (clause c2), and fails for the reason the mutation is wrong
+   (a prescribed-only model sent down the transformation path loses the coordinate order); P1's survival is the
+   equivalence ADR 0384 explained (`K_r = K_FF` entry for entry). A question of scope; it changes no result.
+2. **ADR 0384's record `a1_o1_h1_springs_only_and_n1_known_miss` stays ignored** with its old measure. Options: (a) leave
+   it (rule 2; the zero modes are run on every merge by ADR 0399's `z1_r1_s1_springs_only_and_n3`); (b) a follow-up that
+   retires it in favour of ADR 0399's measure. Recommendation (a): rule 2 keeps records unedited, and (b) adds no check.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0927, 2026-11-30, done: ADR 0384's checks run again on main as registered, with the zero modes of the springs-only bar registered from the start in ADR 0399's measure, no amendment and no change of library or test; the bar on an end spring 2.40e-5 from z tan z = kL/(EA) (limit 5e-3), 5.5e-14 from the discrete form; rigid end 2.57e-4 from c/(4L); M-orthonormality 8.9e-16 (limit 1e-10); constraint rows 1.5e-16 (limit 1e-12); skew rollers 8.9e-16; the springs-only bar shifted (rigid_free) with three zero modes at 2.1e-13 sigma (limit 1e-9 sigma); prescribed-only models bit-equal and baseline_hashes pass; eight of eight mutations caught, the dispatch of every model to the transformation by ADR 0531's coordinate-order test (not by P1); the Linear value check removal committed as a patch.
