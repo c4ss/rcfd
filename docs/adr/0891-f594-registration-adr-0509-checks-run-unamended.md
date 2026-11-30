@@ -206,3 +206,89 @@ reading list 55243 and the three test files about 20000.)
   size, the coordinate dissection in the eigensolvers, F-595) are not this work's. Its question 1 (M5) is what the lead
   decided and this registration answers.
 - The ignored record `f3_refusals` of `sa_supernodal_solve.rs` is not run, as rule 2 holds it.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration a9583885 (alone); the committed mutation M5, 2fb3f74c (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+2fb3f74c (logs in `f594-supernodal-in-solves-unamended-scratch`): R1 (`run_r1.log`) 5 passed; R2 (`run_r2.log`)
+`sa_f594_bits` 1 passed, `sa_supernodal_modes` 8 passed and 1 ignored (H1, run by R3); R3 (`run_h1.log`,
+`run_h1_memory.log`; free memory at the start 26.1e9 bytes, the test alone) passed; R4 (`run_r4.log`) passed. Every number
+below is the one those runs printed; each equals ADR 0509's Addendum 1 to its printed digits except H1's times.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| L1 (c4) | `< 1e-12`; `<= 1e-11` | (a) residual 7.659e-16, against the envelope 2.090e-15; (b) 1.255e-15, 2.015e-15; 5 510 supernodes, largest front 469, 13 fronts split | yes |
+| L2 | `==`; imaginary 0 | 591 826 values of L, D and the solution equal; imaginary parts zero | yes |
+| L3 (c11) | bit for bit; `> 0` | order, L, D, x equal for 1 and 8 threads; 13 fronts split | yes |
+| L4 | as stated | (a) row 0 at position 1; (b) row 46 at position 0, threshold = scale = 4; (c) NonFinite (3, 4); (d) Unsymmetric (1, 2); (e) BadOrdering; (f) Malformed | yes |
+| L5 (c2, c3) | `<= 1e-9`; Sturm; 3; `<= 1e-9` | (a) 6.125e-14, Sturm 5 = 5, 12 iterations; (b) 3 values, 6.192e-14 | yes |
+| E1 (c2, c6) | `<= 1e-9`; `<= 1e-10`; Sturm | 4 752 unknowns; 1.472e-15; largest residual 4.563e-11; Sturm 6 = 6; 23 iterations each | yes |
+| E2 (c3, c7) | 2; `<= 1e-9` | 2 factors; 1.779e-15 (239.61515575162, double) | yes |
+| E3 (c4, c8) | `<= 1e-8` each | (a) 1.932e-13; (b) 1.086e-14; (c) 8.705e-15; supernodal 0.078 to 0.082 s per frequency, envelope 0.309 to 0.335 s | yes |
+| E4 (c4) | as stated | (a) refused at omega_1 = 3 396.878 rad/s, key "frequency", "a resonance without damping", pivot modulus 1.772e-3 at scale 1.708e10; (b) accepted; (c) refused, key "solver" | yes |
+| E5 (c5, c9) | `<= 1e-10` (three); factor, name; `<= 1e-12` | 4 326 reduced unknowns; displacements 4.082e-15, translation 2.857e-15, rotation 1.894e-15; Supernodal and Envelope, "sparse-ldlt-supernodal"; residual 2.345e-14 | yes |
+| E6 (c2, c5) | `<= 1e-9` | 2.310e-15 | yes |
+| E7 (c11) | bit for bit | modal, buckling, harmonic and transformation-path results equal for 1 and 8 threads | yes |
+| E8 | as stated | refinement refused (`Solver`); hinge `SingularStiffness` at node 13 component 0 | yes |
+| H1 (c10) | completes; residuals `<= 1e-10`; Sturm; recorded | 104 544 unknowns; `modal_analysis` 94.0 s (process 96.4 s), 22 iterations, peak working set 2.941e9 B; frequencies 537.05 (double), 729.96, 1 282.81, 1 420.87 (double) Hz; largest residual 6.284e-11; Sturm 6 = 6; nnz(K_FF) 7 960 014, nnz(L) 110 872 668 by level structures, 92 953 458 by coordinates (0.838) | yes |
+| B (c12) | 22 of 22; pass | 22 of 22 digests equal to `BASE`; `sa_nd_bits` 1 passed, `sa_sparse_bits` 1 passed; `baseline_hashes` 3 passed, 1 ignored (its own); `rcfd-linalg --lib` 20 passed, 1 ignored; `rcfd-fem --lib` 17 passed, 1 ignored | yes |
+| B0 | as stated | `git diff 58e66d1c --stat -- crates`: the patch file only (14 lines) | yes |
+| N1 | holds | bit-equal to the envelope's false, to the minimum degree's false | holds |
+| N2 | holds | false | holds |
+| N3 | holds | false | holds |
+| N4 | holds | false | holds |
+
+H1 took 94 s against ADR 0509's 78 s (other agents ran on the machine; no time limit is registered), at the same memory
+and the same numbers.
+
+`python scripts/fmt_check.py rcfd-linalg` (26 files) and `rcfd-fem` (386 files in 10 batches): exit 0. `cargo clippy -p
+rcfd-linalg -p rcfd-fem --release --all-targets -- -D warnings`: clean (exit 0). All 107 committed `*.mutation.patch` files
+under `crates/` apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 2fb3f74c made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy; each log `mut_M*.log` shows the `git diff --stat` of its mutant, the `Compiling` of the
+changed crate, and an empty diff after the restore; every mutant compiled; each run once with `--no-fail-fast`; the copy's
+`target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by (failed assertion, file line) | As registered |
+| --- | --- | --- | --- |
+| M1 minimum degree in the `Supernodal` arm | N1 | N1 (`sa_supernodal_modes.rs` line 109) | yes |
+| M2 `PivotRule::Positive` | E1 and L5 | L5 (`sa_supernodal_complex.rs` line 345: the Sturm count refused, `CountFailed`), E1 (line 85: the count refused), also E2, E6, E7 | yes |
+| M3 real parts only | L1 | L1 (line 155, residual), also L3 (line 215) | yes |
+| M4 conjugated `l` | L1 | L1 (line 155) | yes |
+| M5 `tau` ignored (committed) | L4 (b) | L4 (b) (line 286: the factor accepted); the patch's own command failed in the copy (exit 101); `sa_supernodal_modes` passed (E4 (a) refuses the resonance by the rounding threshold, as ADR 0509 diagnosed) | yes |
+| M6 panel width by threads | L3 | L3 (line 237, values) | yes |
+| M7 backward substitution skipped | L1 | L1 (line 155), also L5 | yes |
+| M8 harmonic `factor` ignored | N2 | N2 (line 176) | yes |
+| M9 envelope `direct` on the transformation path | N3 | N3 (line 263) | yes |
+| M10 envelope arm supernodal | B (G1) | B (line 238): G1, G3, G4, G6 digests differ | yes |
+| M11 `dot4` order | B (G7 or G8) | B (line 238): G7 values, D, solve and G8 digests differ | yes |
+
+M2's catch in L5 and E1 is the failure of the eigen call itself (the `unwrap` of the result, lines 345 and 85) before the
+limit assertions: the Sturm count of the indefinite shifted matrix is refused under the positive rule, the mode ADR 0509
+named for M2 (the Sturm count of the indefinite `K - s M` refused) and the one its run recorded. The lead may weigh whether
+a refused call counts as the check's assertion failing; this addendum counts it, as ADR 0509 did.
+
+**Deviations.** None from the registered runs. The mutation script ran each mutant's tests once; no registered run was
+repeated.
+
+What was not run: the ignored record `f3_refusals` (rule 2, as registered).
+
+Size (actual): done; 0; 1; 0; 80000
+
+**Decision by the registered rule: done.** L1 to L5, E1 to E8, H1, N1 to N4, B and B0 hold in their single registered
+run, with no amendment of this registration; each of M1 to M11 is caught by the check or checks it must be caught by (M2 by
+both E1 and L5, M5 by L4 (b)).
+
+### Open questions for the maintainer
+
+None. No question of scope came up: ADR 0509's remaining questions 2 to 5 (the case-file key, the `#[ignore]` of
+`f3_refusals`, a supernodal default above a size, the coordinate dissection in the eigensolvers) and its limits not
+covered are outside this work, as the brief says.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0891, 2026-11-30, done: ADR 0509's checks run again on main as registered, with L4 (b) registered from the start as the catcher of mutation M5 and no amendment, no change of library or test; on the clamped Hex8 cube of 4 752 unknowns the supernodal modal frequencies are 1.5e-15 and buckling factors 1.8e-15 from the envelope's (limit 1e-9), the harmonic response 1.9e-13 at most (limit 1e-8), the transformation-path solve with a rigid set 4.1e-15 (limit 1e-10); the 104 544-unknown modal analysis completes in 94 s at a peak working set of 2.9 GB; results bit-identical for 1 and 8 threads; 22 of 22 default digests equal and baseline_hashes passes; eleven of eleven mutations caught (M5 by L4 (b), committed as a patch).
