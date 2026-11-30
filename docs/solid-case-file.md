@@ -21,7 +21,7 @@ file together.
 | --- | --- |
 | top level | `title` |
 | `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
-| `[node_sets.<name>]` | `box_min`, `box_max`: the nodes inside the box, bounds inclusive |
+| `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
 | `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
@@ -131,6 +131,39 @@ mu = "1 MPa"
 kappa = "1 GPa"
 density = 1100.0
 formulation = "bbar"
+```
+
+
+## Node sets by cylinder, radius band or surface
+
+F-1028 ([ADR 0949](adr/0949-f1028-registration-solid-node-sets-by-cylinder-radius-band-and-surface.md)). A node set
+chooses its selector by `by`; without it the set is the box of `box_min` and `box_max`, as before. With `d = p - origin`,
+`a` the unit vector of `axis`, `h = d . a` and `r` the distance of `p` from the axis (the length of `d - h a`):
+
+- `by = "cylinder"`: the nodes with `r <= radius` and, if `axial = [h0, h1]` is given, `h0 <= h <= h1`. `radius` is
+  required and above 0; `h0 < h1`.
+- `by = "radius_band"`: the nodes with `r_min <= r <= r_max`; both required, `0 <= r_min < r_max`.
+- `by = "surface"`: the nodes of the faces of the surface set `surface` of the mesh (a Gmsh patch, a face of the box, or
+  `hub`, `tip`, `pressure`, `suction` of the fan blade), every node of each face, the mid-edge nodes of a quadratic face
+  among them.
+- `origin` (3 lengths, default the origin) and `axis` (3 numbers, any length but not zero, default `[0, 0, 1]`) are the
+  axis of the cylinder and the band, as in the region selectors of mesh recipes.
+- Refused, each at its key and line: a key of another selector (`radius` with `by = "box"`, `box_min` with a cylinder),
+  a missing or invalid parameter, a selection that takes no node ("selects no node"), a surface set the mesh does not
+  hold (with the names it holds), and a name already used by a set of the mesh (a Gmsh patch gives a node set of its own
+  name, so a `surface` set of that patch takes another name).
+
+For example, the root of the fan blade (rows of radius `r_hub` and the next), and the nodes of its pressure side:
+
+```toml
+[node_sets.root]
+by = "radius_band"
+r_min = 0.020359375
+r_max = 0.027203125
+
+[node_sets.pressure_nodes]
+by = "surface"
+surface = "pressure"
 ```
 
 ## The fan blade and the centrifugal load
