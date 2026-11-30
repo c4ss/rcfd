@@ -160,3 +160,75 @@ creep activation's temperature), refusals on a feature's own keys only, elastic_
 ## Open questions for the maintainer
 
 None of scope at registration. Any that the run raises go in the addendum.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 23265066 (alone, the first commit of this work); this addendum and the proposal file in the commit
+after it. No library, data, test, golden or mutation patch was changed. Each registered run was made once, in the
+worktree at 23265066, with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`.
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` exited 0 (324 files in 9 batches, no difference);
+`cargo clippy -p rcfd-api --all-targets -- -D warnings` exited 0 with no warning.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Z1 | 13 features, 9 conditions, 0 problems | 13, 9, 0 | met |
+| Z2 | 23 of 23 seeds agree, at least 2 per condition | 23 of 23 over 9 conditions | met |
+| Z3a | at least 1 file for each of the 13 features | 13 of 13 (38 files; elastic_material at its default in 38, constraints in 1) | met |
+| Z3c | at least 38 files, all accepted, 0 violations | 38 files, 38 accepted, 0 violations | met |
+| Z3b | pass; empty diff | `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, its one tool test ignored before this work; 0 failed; `git diff --stat b410f52b HEAD` of `solid_case.rs` 0 lines | met |
+| Z4 | 0 failures, at least 1 round trip per feature | 489 round trips byte-equal, 5 pairs with an absent switch already on not tried, 0 failures | met |
+| Z5 | 32 of 32 builds as stated, 13 of 13 attachments equal | 32 of 32, 13 of 13 | met |
+| N1m | 8 of 8 as stated | 8 of 8: (a) 0 of 3 seeds agree; (b) "feature 'buckling' is of group F-1112, not F-1113"; (c) "duplicate id rt_loads"; (d) "unknown key 'colour'"; (e) "not toggled"; (f) "not byte-equal"; (g) accepted and cc_modal fires; (h) constraints named node sets only, unequal | met |
+| DE1 | 6 passed, 0 failed | 6 passed, 0 failed, 1 ignored (A3, ADR 0947's record) | met |
+| DE4 | 17 passed, 0 failed | `feature_registry_f1109` 3 passed (2 known-miss records ignored before this work), `feature_registry_f1109_restore` 2, `feature_registry_f1110` 6, `feature_registry_f1112` 6; 0 failed | met |
+| DE2 | 0 failed | 160 passed, 0 failed, 4 ignored before this work | met |
+| DE3 | pass | `case_schema_page` 2 passed | met |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed, 1 ignored before this work | met |
+
+Run 1 gave `7 passed; 0 failed; 0 ignored`.
+
+**Mutations**, on a `git archive` copy of 23265066 made a git repository of its own, `--target-dir target/mutation`, the
+whole of `feature_registry_f1113` run for each. `git diff --stat` showed one file changed, one line, before each (M1
+applied from the committed patch, `git apply` exit 0; M2 to M6 by ADR 0966's `mutate.py`, copied unchanged); every
+mutation compiled, and the copy showed 0 changed files after each restore. The copy was deleted after the runs.
+
+| Id | Caught by |
+|---|---|
+| M1 | Z2 (22 of 23: the gate seed, load, buckling, rotating) and N1m (7 of 8: control (a) has 1 of 3 agreeing) |
+| M2 | Z1 (9 problems), Z2 (0 of 23) and N1m (4 of 8) |
+| M3 | Z2 (22 of 23: the holding seed with time_stepping) and Z3c (1 violation: `visco_relaxation_cube.toml`) |
+| M4 | Z2 (22 of 23: the violating seed on tet4) |
+| M5 | Z5 (31 of 32 builds, 12 of 13 attachments: constraints named node sets, registered surface sets) |
+| M6 | Z2 (22 of 23: the violating seed) |
+
+Six of six caught, each by a registered check that runs, as in ADR 0966. The committed patch stays ADR 0966's
+`crates/rcfd-api/tests/feature_registry_f1113.mutation.patch`.
+
+**Deviations.** None. The registered runs and the mutations ran at the same time on the shared machine, in separate
+target folders; no test failed on a refused file.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** done; 0; 0; 0; 110000.
+
+**Decision by the registered rule: done.** Every clause holds in its registered run with no amendment (c1 to c8 by Z1,
+Z2, Z3a, Z3b, Z3c, Z4, Z5, N1m, DE1 to DE4 and B1), the defaults are bit-identical (Z3b, DE2, DE3, B1; nothing touched)
+and M1 to M6 are each caught by a registered check.
+
+### Open questions for the maintainer
+
+None. No question of scope came up in the run; ADR 0966's two questions were answered on 2026-11-30 (both left to
+F-1116).
+
+### For the lead: roadmap entries
+
+> Status of F-1113: done.
+
+> ADR 0967, 2026-11-30, done: ADR 0966's checks run again on main with Z5 at 13 attachments from the start and no amendment: 13 features and 9 conditions with 0 problems, 23 of 23 seeds agree, 38 solid files accepted with no violation, 489 round trips byte-equal, 32 of 32 builds and 13 of 13 attachments take the set kind build looks up, 8 of 8 negative controls, existing tests and baseline_hashes pass, 6 of 6 mutations caught.
+
+**After this addendum was written**, each once, on the working tree of the commit that adds it: `cargo test -p rcfd-cli
+--release --test docs_site` 2 passed; `python scripts/roadmap_proposals.py check --start 1141
+docs/roadmap/proposals/0967-F-1113.json` gave "F-1113: partial -> done; gap removed; note + 429 characters";
+`python scripts/process_report.py --check` gave one failure, the generated `docs/adr/index.md` not current (left to the
+lead, rule 9). This paragraph holds no link.
