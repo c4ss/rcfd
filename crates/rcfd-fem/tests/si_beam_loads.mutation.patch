@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_beam_loads l1_to_l6_n1_n4_one_element_line_load
+diff --git a/crates/rcfd-fem/src/beam.rs b/crates/rcfd-fem/src/beam.rs
+index dfd53a5f..67b10c6b 100644
+--- a/crates/rcfd-fem/src/beam.rs
++++ b/crates/rcfd-fem/src/beam.rs
+@@ -1003,9 +1003,9 @@ pub fn line_load_vector(coords: &[Vec3], q: Vec3) -> Result<[f64; 12]> {
+     let mut f = [0.0; 12];
+     for k in 0..3 {
+         f[k] = h * q[k];
+-        f[3 + k] = c * m[k];
++        f[3 + k] = 0.0;
+         f[6 + k] = h * q[k];
+-        f[9 + k] = -c * m[k];
++        f[9 + k] = 0.0;
+     }
+     Ok(f)
+ }
