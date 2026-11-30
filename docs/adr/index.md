@@ -584,6 +584,12 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 
+## Command line, Python and API (1)
+
+| ADR | Title | Status word | Date | Addenda | Item | Item status |
+|---|---|---|---|---|---|---|
+| [0947](0947-f1108-registration-feature-registry-data-file-and-its-schema-checks.md) | F-1108 registration: a feature registry, a data file of every flow and solid feature with its switch, attachment, requirements and conflicts, and its checks against the schemas | REGISTERED | 2026-11-30 | 1 | F-1108 | todo |
+
 ## Claude and the MCP server (25)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |

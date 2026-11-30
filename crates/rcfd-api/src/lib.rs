@@ -19,6 +19,7 @@ pub mod errors;
 pub mod exprs;
 pub mod facts;
 pub mod fan_case;
+pub mod features;
 pub mod fieldstore;
 pub mod inflate;
 pub mod init;
