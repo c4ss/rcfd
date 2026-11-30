@@ -296,3 +296,76 @@ and each mutation is caught by a registered check; partial otherwise.
 3. **The flow case and `.inp`.** (a) Add the `.inp` extension to the dispatch F-1127 adds for Exodus (flow case `mesh.file`,
    `rcfd check-mesh`, `rcfd convert`); (b) keep `.inp` for the solid case. Recommended (a): one dispatch for both readers,
    and no file another reader reads today changes path (the extension `.inp` is read by no reader now).
+
+## Addendum 1: results (2026-11-30)
+
+Every check below ran once, in the release profile, on the code of commit 4f951777 (reader, samples, callers and tests),
+with no amendment and no limit changed. clippy (`--release --all-targets -- -D warnings` for `rcfd-io`, `rcfd-api` and
+`rcfd-workspace`) and `scripts/fmt_check.py` for the three crates passed before the runs.
+
+| Id | Measured | Met |
+|---|---|---|
+| I1 | 80 cells, 189 points, 0 topology differences from `exodus_cantilever_hex8.msh`; zone `solid` 80; `xmin` 4, `xmax` 4; `Nall` 189; `root_n0` at (0, 0, 0.05), `root_n1` at (0, 0.1, 0.05) bit for bit; 9 of 9 keywords named in the note "keywords not read: *HEADING (line 2), *MATERIAL (line 291), ..., *END STEP (line 301)" | met |
+| I2 | 12 cells, 0 differences from `exodus_tet_two_blocks.msh`; `left` 6, `right` 6; patch `xmin` 2; face zone `mid` 2; `corner` the node (0, 0, 0); `x2` the four nodes at x = 2 | met |
+| I3 | 3 cells; zones `E1` [0, 2], `Left` [0, 1], `e2` [0, 1, 2]; `Nall` 16, `n1` the 4 nodes at x = 0, `n2` those and (1, 0, 0); `ends` at x 0 and 3, `bottom` 3 faces at z = 0; 12 of 12 named (ten keywords, `SYSTEM of *NODE (line 5)`, `pts (line 46)`) | met |
+| I4 | 1139 cells, 351 points; faces, owner and neighbour, patches and face zones equal; zone `solid` equal to the twin's, `Volume1` every cell, node set `solid` every point; max abs coordinate difference / diagonal (2.449) = 2.04e-14 (limit 1e-12) | met |
+| R1 | 12 of 12 refused with the stated words, for example `calculix: line 12: *ELEMENT TYPE=C3D10 is not read (C3D4 and C3D8 only)`, `line 10: ... TYPE=C3D8R ...`, `line 356: ... TYPE=CPS3 ...` (the Gmsh-written deck), `element 1 names node 99, which is not defined`, `node set 'nope' is not defined before this line`, `face S7 of element 1 (C3D8) does not exist`, `node 2 is defined twice`, `*ELEMENT without the parameter TYPE`; 1010 of 1010 byte prefixes of `calculix_sets.inp` returned without a panic (325 read, 685 refused) | met |
+| U1 | `calculix::tests::face_table_is_the_cell_faces` passed in `rcfd-io --lib` (10 of 10 faces) | met |
+| C1 | `Nall` (189), `root_n0` and `root_n1` (1 each) equal in the mesh and the `SolidMesh`; element set `solid` of 80 | met |
+| S1 | A (Gmsh twin): 567 displacement values, max abs 1.1265e-3 m; B (`.inp`): relative difference 0 (limit 1e-12) | met |
+| S2 | `calculix_c3d10.inp` refused at `mesh.file` naming C3D10; `x.vtk` kept `'x.vtk': only Gmsh .msh files are read`; the quadratic `.inp` and its twin both ran, 135 values, relative difference 0 | met |
+| W1 | `import_mesh`: `meshes/calculix_cantilever_hex8.inp`, format `calculix`, 80 cells, zones `[solid]`, patches `xmin`, `xmax`, `defaultFaces`, notes naming `*MATERIAL`; `inspect_mesh`: format `calculix`, cell zone `solid`, patches `xmin`, `xmax`, node sets `Nall` 189, `root_n0` 1, `root_n1` 1 (tags `null`), the node set note; `calculix_c3d10.inp` refused naming C3D10, nothing written | met |
+| DE | `--lib`: `rcfd-io` 34 passed, `rcfd-api` 160 (4 ignored before this work), `rcfd-workspace` 27; `gmsh_samples` 1; `gmsh_periodic_f1025` 6 (2 ignored before this work), with `dh_existing_samples_keep_their_hashes`; `exodus_f1036` 5; `native_mesh_f1087` 8; `sb_solid_case` 8 (4); `exodus_solid_f1036` 2; `case_hashes_w48u` 1; `w48v_case_hashes` 0 (its test ignored before this work); `mesh_f272` 7; `exodus_import_f1036` 1; `inspect_mesh_f1023` 9 (4); `inspect_mesh_list_f1023` 1; 0 failed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+| G1 | `git diff --name-status f3c4a578`: added files and 5 modified (`solid_case.rs` lines 1228 to 1235, `rcfd-io/src/lib.rs`, `inventory.rs` lines 911 to 924, `meshes.rs` lines 417 to 435, `docs/mesh-import.md`); no golden, hash table, existing test, schema text, `Cargo.toml`, `Cargo.lock`, file of `rcfd-mesh` or `rcfd-fem`, `docs/roadmap.json` or `docs/adr/index.md`; S1 the only source | met |
+
+Mutations, each on a `git archive` copy of 4f951777 with `--target-dir target/mutation`, `git diff --stat` one file each
+(M5 two lines, the others one), run once against the registered test:
+
+| Id | Caught by |
+|---|---|
+| M1 | I1 (faces, owners, patches and face zones differ from the twin; `xmin` 2 faces) |
+| M2 | I2 (`x2` of 10 nodes) and I3 (`E1` all three cells, `n1` 13 nodes) |
+| M3 | I1 (0 of 9 named) and I3 (2 of 12 named) |
+| M4 | R1 (`C3D8R` read, not refused; 11 of 12) |
+| M5 | I3 (the deck refused: `element set 'e1' is not defined before this line`) |
+| M6 | **not caught** by I2: the tetrahedral deck uses the labels S1 and S3 only, so the mutated face S2 is not reached; I2 passed |
+| M7 | S1 (B: `only Gmsh .msh files are read`) |
+| M8 | W1 (the import is refused by the Gmsh reader) |
+
+7 of 8 caught by their registered check. After M6's miss, M6 was applied once more to the copy and the unit test U1 (a
+registered check, not named for M6 in the table) was run once as a diagnosis: it failed (`assertion left == right`, the
+face table no longer one to one). This is reported, not counted (open question 4).
+
+Deviations: M4 was written as `t if t.starts_with("C3D8")` (C3D8R read as C3D8), since the type is known before the node
+count; it is the registered mutation's effect. W1, S1 and S2 ran on the reader as committed: the patch file of M1 was made
+by editing `calculix.rs` in the worktree for a moment while the `rcfd-api` build of these runs was compiling its
+dependencies, before it reached `rcfd-io`; the file was restored before that crate was compiled, and S1, which M1 would
+fail, passed. Not run: the docs site test and the process report come after this addendum, as rule 7 asks.
+
+Size (actual): partial; 1; 0; 4; 230000.
+
+Decision by the registered rule: **partial**. Every clause held in its registered run with no amendment and the defaults
+are bit-identical (DE, B1, G1), but mutation M6 was not caught by a registered check in its registered run.
+
+## Open questions for the maintainer (results)
+
+4. **M6 and U1.** (a) Count U1's diagnosis run as the catch of M6 and record F-1037 as done; (b) keep F-1037 partial and
+   close the gap by a follow-up registered under F-1037 (rule 13) with a deck that uses every face label, S1 to S6 and S1
+   to S4. Recommended (b): U1 was run on M6 only after I2 missed it, and the gap in the deck-level checks is real.
+
+Questions 1 to 3 above stay open.
+
+### For the lead: roadmap entries
+
+> Status of F-1037: partial.
+
+> ADR 0954, 2026-11-30, partial: rcfd_io::calculix reads CalculiX .inp decks (*NODE, *ELEMENT C3D4 and C3D8, *NSET and *ELSET with GENERATE and set references, *SURFACE of element faces) into cell zones, node sets and patches, names every other keyword, parameter and nodal surface in its notes and refuses other element types with type and line; the hand-written cantilever and tetrahedral decks equal their Gmsh twins bit for bit, a Gmsh-written deck its .msh within 2.0e-14, the solid case reproduces the Gmsh cantilever with difference 0, import_mesh and inspect_mesh list the sets; 7 of 8 mutations caught by their registered check (M6, a tetrahedron face S2, not reached by I2).
+
+> Gap: The registered deck-level checks do not reach every face label: the tetrahedral deck uses S1 and S3 only, so mutation M6 (tetrahedron face S2) was not caught by its registered check I2 (the unit test U1 catches it, run afterwards as a diagnosis). A follow-up registered under F-1037 with a deck that uses every label S1 to S6 and S1 to S4 closes it.
+
+> Follow-up calculix-same-shape-names: "CalculiX reader: C3D8R, C3D8I, F3D8, DC3D8, F3D4 and DC3D4 read as linear hexahedra and tetrahedra", deps F-1037; acceptance: Every limit not stated here is registered in the ADR before the run. rcfd_io::calculix reads elements of type C3D8R, C3D8I, F3D8 and DC3D8 as linear hexahedra and F3D4 and DC3D4 as linear tetrahedra, each with a note that the element formulation is not carried; a deck of each type gives the topology of the same deck written as C3D8 or C3D4 bit for bit; every other type keeps its refusal; the samples of ADR 0954 keep their results.
+
+> Follow-up calculix-surface-elements: "CalculiX reader: 2D elements of an .inp (CPS3, CPS4, S3, S4) as surface groups", deps F-1037; acceptance: Every limit not stated here is registered in the ADR before the run. rcfd_io::calculix reads 2D elements whose nodes form faces of the deck's 3D elements as a surface group named by their element set, as the Gmsh reader reads boundary elements; a Gmsh-written deck with a physical surface gives the patches of the same model written as MSH 2.2, faces equal and coordinates within 1e-12 of the bounding-box diagonal; a 2D element that is no face of a 3D element is refused naming it; the samples of ADR 0954 keep their results.
+
+> Follow-up calculix-flow-case: "CalculiX .inp decks in the flow case, rcfd check-mesh and convert", deps F-1037, F-1127; acceptance: Every limit not stated here is registered in the ADR before the run. The flow case's mesh.file, rcfd check-mesh and rcfd convert read a file with the extension .inp through rcfd_io::calculix, in the dispatch F-1127 adds for Exodus; the decks of ADR 0954 built through a flow case give the topology of their Gmsh twins bit for bit; every file another reader reads today keeps its path and its content_hash, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
