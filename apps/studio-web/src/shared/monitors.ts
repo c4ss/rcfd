@@ -16,14 +16,6 @@ export interface MonitorSeriesWire {
   readonly y: Float64Array | readonly (number | null)[];
 }
 
-/** A `monitors.get` reply. `x_label` is `iteration` or `time` (the schema of rcfd-post's monitor_json_schema). */
-export interface MonitorsReply {
-  readonly format: string;
-  readonly version: number;
-  readonly x_label: string;
-  readonly series: Readonly<Record<string, MonitorSeriesWire>>;
-}
-
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The numbers of a JSON array as f64, `null` as NaN; null when an element is neither a number nor null. */

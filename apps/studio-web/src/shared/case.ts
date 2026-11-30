@@ -28,8 +28,6 @@ export const CASE_PORT_CHANNEL = 'studio.case-port';
 /** The tools of the engine's project server the case editor calls; nothing else is sent to it. */
 export const CASE_TOOLS = ['read_project_file', 'edit_case', 'new_case', 'check_case_headless'] as const;
 export type CaseTool = (typeof CASE_TOOLS)[number];
-/** The tools of CASE_TOOLS that write to the project folder. */
-export const CASE_WRITE_TOOLS = ['edit_case', 'new_case'] as const satisfies readonly CaseTool[];
 
 /** The `reason` the editor gives with every write: kept in the project journal and shown by the change feed. */
 export const SAVE_REASON = 'rcfd Studio case editor: save';

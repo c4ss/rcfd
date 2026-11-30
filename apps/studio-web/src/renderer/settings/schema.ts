@@ -18,7 +18,7 @@
 // The Studio checks nothing here (G2): `encode` turns typed text into the JSON value to send (a number when the text is a
 // number, otherwise the text, which the engine may read as a value with a unit or refuse), and the engine's reply says
 // whether it was taken.
-import type { JsonObject, JsonValue } from '../../shared/actions/params.js';
+import type { JsonValue } from '../../shared/actions/params.js';
 
 export type SchemaNode = { readonly [k: string]: unknown };
 
@@ -357,9 +357,4 @@ export function entrySeed(entry: SettingNode, entryPath: string): { path: string
     return null;
   };
   return find(entry, entryPath);
-}
-
-/** A JSON value as an object, for the parameters of an action. */
-export function asJsonObject(v: unknown): JsonObject {
-  return isObject(v) ? (v as JsonObject) : {};
 }
