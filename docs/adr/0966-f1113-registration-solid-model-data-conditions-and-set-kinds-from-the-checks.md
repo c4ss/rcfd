@@ -289,3 +289,79 @@ registration's description of D6 ("one per feature but mesh_map, which has none,
 is corrected to "32 of 32 builds as stated, 13 of 13 attachments equal", and the test is written with that limit. No other
 limit, seed, condition or check changes; the 16 variants and 32 builds stand. By the registered decision rule ("with no
 amendment"), this amendment makes the outcome partial even if every check is met; the addendum of results states it.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 07a97791; addendum A (the amendment of Z5's count) 2a1339b1, before any code; data file,
+`features.rs` and the new test file f77bcf79; the committed mutation patch, this addendum and the proposal file in the
+commit after. Each registered run was made once, on f77bcf79, in the worktree, with `CARGO_TARGET_DIR` the scratch
+folder's `target` and `CARGO_BUILD_JOBS=8`.
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` found formatting differences in the new test file; it
+was formatted with `rustfmt` and the check then passed (exit 0). `cargo clippy -p rcfd-api --all-targets -- -D warnings`:
+clean (exit 0). The limit of Z5 in the test was then changed from 14 to 13 by addendum A (two numbers of one line; the
+formatting check passed again, exit 0). All before the code commit.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Z1 | 13 features, 9 conditions, 0 problems | 13, 9, 0 | met |
+| Z2 | 23 of 23 seeds agree, at least 2 per condition | 23 of 23 over 9 conditions | met |
+| Z3a | at least 1 file for each of the 13 features | 13 of 13 (38 files; at its default in 1 to 38; elastic_material on in none, constraints on in 37) | met |
+| Z3c | at least 38 files, all accepted, 0 violations | 38 files, 38 accepted, 0 violations | met |
+| Z3b | pass; empty diff | `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, its one test ignored before this work; 0 failed; the diff of `solid_case.rs` against b410f52b has 0 lines | met |
+| Z4 | 0 failures, at least 1 round trip per feature | 489 round trips byte-equal (34 to 38 per feature), 5 pairs with an absent switch already on not tried, 0 failures | met |
+| Z5 (as amended by addendum A) | 32 of 32 builds as stated, 13 of 13 attachments equal | 32 of 32, 13 of 13 (materials, the three material tables and properties: element sets; constraints, rigid sets and linear constraints: node sets; loads and supports: node and surface sets by their kind; cyclic low and high: surface sets) | met |
+| N1m | 8 of 8 as stated | 8 of 8: (a) 0 of 3 `ld_rotating` seeds agree; (b) "feature 'buckling' is of group F-1112, not F-1113"; (c) "duplicate id rt_loads"; (d) "unknown key 'colour'"; (e) "not toggled"; (f) "not byte-equal"; (g) the split Campbell seed accepted and cc_modal fires; (h) constraints named node sets only, unequal to surface_set | met |
+| DE1 | 6 passed, 0 failed | 6 passed, 0 failed (A3 its ignored record); A3b among them | met |
+| DE4 | 17 passed, 0 failed | `feature_registry_f1109` 3 passed (2 known-miss records ignored before this work), `feature_registry_f1109_restore` 2, `feature_registry_f1110` 6, `feature_registry_f1112` 6 | met |
+| DE2 | 0 failed | 160 passed, 0 failed (4 ignored before this work) | met |
+| DE3 | pass | `case_schema_page` 2 passed | met |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+
+The five existing committed patches and the new one pass `git apply --check` on the tip of the code.
+
+**Mutations**, on a `git archive` copy of f77bcf79 made a git repository of its own, `--target-dir target/mutation`, run
+1 made for each; the copy was clean after the runs and was deleted.
+
+| Id | Caught by |
+|---|---|
+| M1 | Z2 (22 of 23: the gate seed, load, buckling, rotating) and N1m (7 of 8: control (a) has 1 of 3 agreeing) |
+| M2 | Z1 (9 problems: no condition merged), Z2 (0 of 23) and N1m (4 of 8) |
+| M3 | Z2 (22 of 23: the holding seed with time_stepping) and Z3c (1 violation: `visco_relaxation_cube.toml`) |
+| M4 | Z2 (22 of 23: the violating seed on tet4) |
+| M5 | Z5 (31 of 32 builds, 12 of 13 attachments: constraints named node sets, registered surface sets) |
+| M6 | Z2 (22 of 23: the violating seed) |
+
+Six of six caught, each by a test that runs in the tip. M1 is committed as
+`crates/rcfd-api/tests/feature_registry_f1113.mutation.patch` (its `# expect-fail:` line names
+`z2_registry_fires_exactly_where_the_check_refuses`, which runs).
+
+**Deviations.** (1) Addendum A, before the code: Z5 counts 13 attachments, not 14. (2) M5: the scratch script's first
+attempt selected the feature's first line, which in the data file does not hold the attachment, so the edit was refused
+and `git diff --stat` showed no file changed; the test then ran on the unmutated copy (7 passed), which is not a run of
+M5. The selector was corrected to the attachment's line, `git diff --stat` showed one file changed, and M5 was run once;
+both logs are in the scratch folder. No limit was changed after a run, no registered run was repeated, and no test,
+ignored record, committed patch, golden or table was edited.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** partial; 1; 0; 2; 330000.
+
+**Decision by the registered rule: partial.** Every check is met in its registered run (Z1, Z2, Z3a, Z3b, Z3c, Z4, Z5,
+N1m, DE1 to DE4, B1), the defaults are bit-identical (Z3b, DE2, DE3, B1; no golden or table touched, no line of
+`solid_case.rs` changed) and M1 to M6 were each caught by a registered check that runs; but the rule asks for "no
+amendment", and addendum A amended Z5's limit before the code. A registration under F-1113 (rule 13) that runs ADR 0966's
+checks, Z5 at 13, unamended would decide done.
+
+### Open questions for the maintainer
+
+Questions 1 (a variant whose value is the schema default) and 2 (the checks no condition states) stand as registered
+above, not taken.
+
+### For the lead: roadmap entries
+
+> Status of F-1113: partial.
+
+> ADR 0966, 2026-11-30, partial: 9 requirements and conflicts of the 13 solid model-data features ([loads] with [rotating], harmonic load mode and base excitation, the bbar material with the incompatible formulation, the rate materials on [time_stepping], [cyclic] on [cyclic_modal], [mesh_map] on the hex8 box) from the checks parse_toml_in makes today, in a new conditions_f1113 list; 23 of 23 seeds agree, 38 solid files accepted with no violation, 489 of 489 round trips byte-equal, 13 of 13 attachments take the set kind build looks up, 6 of 6 mutations caught; partial only for an amendment of Z5's count before the code.
+
+> Gap of F-1113: every check of ADR 0966 met and 6 of 6 mutations caught, but Z5's limit was amended before the code (13 attachments, not 14), and the registered rule makes any amendment partial; a registration under F-1113 (rule 13) that runs ADR 0966's checks, Z5 at 13, unamended closes it. Left open: the split Campbell exception, the polar inner radius, the case's material requirement, the creep temperature, elastic_material read off without kind.
