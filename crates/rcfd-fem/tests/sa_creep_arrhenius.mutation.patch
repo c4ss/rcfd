@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_creep_arrhenius na2b_a_large_negative_temperature_is_refused
+diff --git a/crates/rcfd-fem/src/mat_creep.rs b/crates/rcfd-fem/src/mat_creep.rs
+index bc129c98..4c8a00c4 100644
+--- a/crates/rcfd-fem/src/mat_creep.rs
++++ b/crates/rcfd-fem/src/mat_creep.rs
+@@ -126,7 +126,7 @@ fn temperature_error(reason: String) -> FemError {
+ /// `R` = [`crate::mat_visco::GAS_CONSTANT`] (ADR 0558 D1). Refused (key `"temperature"`): a temperature not finite or not
+ /// positive, a factor that underflows to 0.
+ pub fn arrhenius_factor(activation: f64, temperature: f64) -> Result<f64> {
+-    if !(temperature.is_finite() && temperature > 0.0) {
++    if !temperature.is_finite() {
+         return Err(temperature_error(format!(
+             "{temperature:e} K: the Arrhenius factor of a creep material needs a positive, finite temperature"
+         )));
