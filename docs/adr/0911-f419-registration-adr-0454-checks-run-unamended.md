@@ -248,3 +248,111 @@ registration; CY1b is read from its own printed row.
   of the files run (rule 2).
 - The whole `rcfd-fem`, `rcfd-io` and `rcfd-post` integration suites of ADR 0454's B2 (rule 7: the lead's push script and
   the full run).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 84db0d41 (alone); the committed mutation MU1, aec18d05 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at aec18d05:
+T-S, T-B, T-A, T-P, T-K, G1, L (log `f419-shell3-unamended-scratch/run1.log`); fmt and clippy (`run2.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| PT1 | `<= 1e-8`; 18 of 18 | `1.7217e-14`; 18 of 18 | yes |
+| PT2 | `<= 1e-8` each | `1.7101e-15`; `2.6842e-16` | yes |
+| PT3 | `<= 1e-8` | `8.3502e-15` (stresses 18 of 18) | yes |
+| PT4 | `<= 1e-8` each | `4.2473e-15`; `8.6934e-13` | yes |
+| PT5 | `<= 1e-8` each | `9.3393e-14`; `1.4964e-15` (15 of 15, 3 Shell4) | yes |
+| PT6 | `<= 1e-8` each | `4.3862e-14`; `1.3177e-14` | yes |
+| SS1 | `<= 2e-2` | `1.8423e-3` (ratio 0.9981577495) | yes |
+| SS2 | `<= 3e-2` | `2.5570e-3` (ratio 0.9974430087) | yes |
+| SS3 | `<= 1e-2` each | `3.3473e-12`, `2.8534e-12` | yes |
+| SS4 | `<= 5e-7` | `3.5266e-7` (c = 0.004062352661) | yes |
+| CT1 | `<= 1e-2` | `1.3950e-4` (ratio 0.9998605036) | yes |
+| CT2 | `<= 2e-2` each | `1.3056e-6` (elements 14, 15, top and bottom) | yes |
+| RG1 | `<= 3e-2` | `8.9346e-4` (ratio 0.9991065415) | yes |
+| CY1 | `<= 1e-2` | `1.7586e-3` (range 0.9982414459 .. 1.0016208371) | yes |
+| CY1b | `<= 1e-2` | `3.0118e-4` (row A1) | yes |
+| FQ1 | `<= 2e-2` each | `1.7088e-3` both diagonals (f_1 48.0684613149 Hz) | yes |
+| FR1 | `<= 1e-6`; `> 0` | `1.8545e-7`; f_7 395.4141 Hz | yes |
+| FR2 | `<= 1e-4`; `> 0` | `2.2264e-6`; f_7 40.8196 Hz | yes |
+| FR3 | `= 6` | 6 and 6 | yes |
+| SE1 | `= 6`; `> 1e-7` | 6, `3.7847e-6` (t = 0.01); 6, `7.0566e-6` (t = 0.1) | yes |
+| SE2 | `<= 1e-12`; exact | `2.1008e-16`, `1.6733e-16`; symmetric bit for bit | yes |
+| ISO1 | `<= 1e-12` | `8.4030e-16` largest | yes |
+| AN1 | as stated | three refusals of element 1, `0.9000 deg`, `limit 1 deg` | yes |
+| AN2 | solves | solves | yes |
+| AN3 | as stated | refused, key `geometry`, element 1 | yes |
+| S1 | as stated | three refusals naming node 2 | yes |
+| N2 | as stated | the eight rows as stated | yes |
+| N3 | as stated | the three rows as stated | yes |
+| LD1 | `<= 1e-12` each | `2.3067e-16`, `2.6085e-16`, `2.0549e-16` | yes |
+| LD2 | `<= 1e-12` each | `2.1707e-16`; 0 | yes |
+| LD3 | `<= 1e-8` each | `5.6298e-12`; `4.0112e-15` | yes |
+| M1 | `<= 1e-12` each | `2.2204e-16`, `1.0344e-16`, `5.0674e-16` | yes |
+| PO1 | as stated | arrays bit-equal on both models; types `[9, 5, 5]` and `[5, 5, 5, 5]` | yes |
+| P1 | `<= 1e-5` each | `1.6497e-11`, `5.3491e-11`; N4 `2.2403e-9`, N5 `7.0391e-8` | yes |
+| P2 to P6 | `<= 1e-5` each | largest `8.1733e-11` (P4 max) | yes |
+| B1 | all equal | 13 of 13 digests equal `EXPECTED` | yes |
+| K1R | pass | `sa_scaffold`: 9 passed, 32 ignored, 0 failed (K1 and R2c met) | yes |
+| G1 | passes | 3 passed, 1 ignored (its own record); the file unchanged | yes |
+| L | passes | 17 passed, 1 ignored (its own record) | yes |
+| B9 | as stated | `git diff 06fe2c50 --stat -- crates`: the patch file only (14 lines) | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| N1 | `> 6` | 31 | yes |
+| N4 | `< 0.95` | 0.8988341458 | yes |
+| N5 | `< 0.2` | `2.8630787985e-3` | yes |
+| O1 | printed | 0.9027895620 .. 1.0950504406 | observation |
+
+T-S: 11 passed, 1 ignored. T-A: `cy_angle_weighted_cylinder` passed, every row of ADR 0461 in it met. T-P: 1 passed, 1
+ignored. `python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem
+--release --all-targets -- -D warnings`: exit 0. All 126 committed `crates/*/tests/*.mutation.patch` files apply to the
+branch head (`git apply --check`), the new one included, each with its `# expect-fail:` line.
+
+**Mutations** (one `git archive` copy of aec18d05, `mutate.py` and `mutate_mu1.sh` in the scratch folder, target
+`target/mutation` in the copy; `git diff --stat` of the copy showed the mutated file changed before each run; no mutant
+failed to compile; each run once; logs `mut_MU*.log`; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by (registered rows that missed) | As registered |
+| --- | --- | --- | --- |
+| MU1 (committed) | SS2, P1 | SS2 (`1.0117e-1`), P1, P2 to P6; the patch's own command failed (exit 101) | yes |
+| MU2 | PT3 | PT3, PT4, PT6, SS1, SS2, CT1, CT2, RG1, CY1, FQ1, P1 to P5 | yes |
+| MU3 | SE1 | SE1 (both thicknesses), AN2, N2 (singular stiffness); PO1 (singular stiffness) | yes |
+| MU4 | PT1, SE2 | PT1, PT5, SE2 | yes |
+| MU5 | PT3, SS1 | PT3, PT4, PT6, SS1 to SS3, CT1, CT2, RG1, FQ1, SE1, ISO1, N4, P1 to P6 | yes |
+| MU6 | M1, P5 | M1 (inertia), P5, P6 | yes |
+| MU7 | LD2, SS1 | LD2, SS1, SS2, CY1, N4, P1, P4 | yes |
+| MU8 | AN1 | AN1 (three refusals) | yes |
+| MU9 | N2 | N2 (`check_supported`) | yes |
+| MU10 | P1 | P1 to P6 | yes |
+| MU11 | PT1, PT2, CT2, PO1 | PT1 to PT6 (stresses of 0 elements), CT2 (panic, index out of bounds), PO1 | yes |
+| MU12 | LD1 | LD1 (all three loads) | yes |
+| MU13 | LD3 | LD3 (translations) | yes |
+| MU14 | PO1 | PO1 (the writer refused 6 indices for a 4-node cell) | yes |
+| MU15 | S1, N3 | S1 (three paths), N3 (block without property) | yes |
+
+Rows of ADR 0461 in T-A (NC1, P1 of CY4, and others) also missed under several mutations; they are F-540's and not
+counted.
+
+**Deviations.** None in a registered check, limit or test. The mutation campaign ran at the same time as the end of the
+registered run, in its own copy and target. What was not run: the ignored records (rule 2) and the whole integration
+suites of ADR 0454's B2 (rule 7, the lead's). `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed; their results are in the report to the lead.
+
+Size (actual): done; 0; 2; 1; 170000
+
+**Decision by the registered rule: done.** Every row of the check table holds in its single registered run with no
+amendment (PO1 and CY1b registered from the start); N1, N4, N5 as expected; the defaults bit-identical (B1, G1, L, B9);
+each of MU1 to MU15 caught by a row it had to be caught by, MU1 by SS2 and P1.
+
+### Open questions for the maintainer
+
+Question 1 of the registration stands as written there, with its recommendation (b). Nothing new came up in the runs.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0911, 2026-11-30, done: ADR 0454's checks run again on main as registered, the .vtu check (po1b) and the one-diagonal cylinder on the angle-weighted pressure of F-540 from the start, no amendment and no change of library or test; patch tests within 9.3e-14 (limit 1e-8), SS plate 1.84e-3 and 2.56e-3 of Navier (limits 2e-2, 3e-2), diagonals 3.3e-12, cantilever 1.40e-4, pinched ring 8.93e-4, cylinder 1.76e-3 checkerboard and 3.01e-4 one-diagonal opt-in (limit 1e-2), first frequency 1.71e-3, free plate 1.85e-7 (limit 1e-6), six zero eigenvalues, small angle refused; 13 default digests and baseline_hashes unchanged; MU1 to MU15 caught (MU1 committed).
