@@ -339,3 +339,9 @@ Question 1 of the registration stands as written there (the acceptance text of c
 > Status: done.
 
 > Note: ADR 0940, 2026-11-30, done: ADR 0937's checks run again on main with no amendment and no library change; the permuted-facet rows of the F-428 plate, the angle-ply plate and the heated strip meet limits probed on Shell4's own node-order spread without the orientation code (4 x largest, ADR 0463's rule: 3e-11, 2e-11, 4e-9 displacement; measured at most 4.48e-12, 1.64e-12, 1.06e-9); coupon, refusal, first-edge, setter and all default-bit rows met; seven of seven mutations caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the question: option (a), the acceptance of F-1038 now names the probed limits.
+
+Merged at ba341b32.

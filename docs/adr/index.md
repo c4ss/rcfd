@@ -515,8 +515,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0928](0928-f519-registration-adr-0428-checks-with-q1-of-the-cube-refined.md) | F-519 registration: ADR 0428's checks of the sparse whirl state solver, run as registered with no amendment and with Q1 of the cube under ADR 0442's opt-in refinement | REGISTERED | 2026-11-30 | 1 | F-519 | done |
 | [0929](0929-f561-registration-adr-0512-checks-on-16-layers-run-unamended.md) | F-561 registration: ADR 0512's checks of the thick sphere with J2 run again on ADR 0518's 16-layer octant, as registered, with no amendment | REGISTERED | 2026-11-30 | 1 | F-561 | done |
 | [0930](0930-f681-registration-adr-0609-checks-run-unamended-with-the-off-rest-control.md) | F-681 registration: ADR 0609's checks of the inertia-term reference on the energy-momentum step, run as registered with no amendment and with ADR 0625's off-rest control in place of the control from rest | REGISTERED | 2026-11-30 | 1 | F-681 | done |
-| [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | partial |
-| [0940](0940-f1038-registration-adr-0937-checks-again-with-a-probed-limit.md) | F-1038 registration: ADR 0937's checks again, with the displacement and ply-stress limits of the permuted facets taken from a probe of the element's own node-order spread, unamended | REGISTERED | 2026-11-30 | 1 | F-1038 | partial |
+| [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | done |
+| [0940](0940-f1038-registration-adr-0937-checks-again-with-a-probed-limit.md) | F-1038 registration: ADR 0937's checks again, with the displacement and ply-stress limits of the permuted facets taken from a probe of the element's own node-order spread, unamended | REGISTERED | 2026-11-30 | 1 | F-1038 | done |
 
 ## Meshing and mesh formats (11)
 
@@ -532,7 +532,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0341](0341-f439-registration-box-merge-for-directional-coarsening.md) | F-439 registration: coarsening on the directional lattice by a box merge | REGISTERED | 2026-11-12 | 1 | F-439 | done |
 | [0343](0343-f441-registration-coarsening-in-the-directional-loop.md) | F-441 registration: box coarsening inside the directional adaptive loop | REGISTERED | 2026-11-12 | 1 | F-441 | done |
 | [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-015 | done |
-| [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-1087 | todo |
+| [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-1087 | done |
 
 ## Post-processing and output (1)
 
@@ -611,7 +611,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0934](0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md) | F-1021 registration: the project tool counts of docs/mcp-tools.md kept equal to the golden by a test, and F-118's title without the HDF5 claim | REGISTERED | 2026-11-30 | 1 | F-1021 | done |
 | [0935](0935-f1022-registration-region-role-eval-set-and-scorer.md) | F-1022 registration: an evaluation set of four meshes with ground-truth region roles, and a scorer | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
 | [0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md) | F-1025 registration: Gmsh $Periodic sections read into translational and rotational periodic pairs | REGISTERED | 2026-11-30 | 1 | F-1025 | partial |
-| [0938](0938-f1023-registration-inspect-mesh-region-inventory.md) | F-1023 registration: inspect_mesh, a read-only region inventory of a project mesh with suggested roles and their evidence | REGISTERED | 2026-11-30 | 1 | F-1023 | todo |
+| [0938](0938-f1023-registration-inspect-mesh-region-inventory.md) | F-1023 registration: inspect_mesh, a read-only region inventory of a project mesh with suggested roles and their evidence | REGISTERED | 2026-11-30 | 1 | F-1023 | partial |
 | [0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) | F-1022 registration: ADR 0935's checks of the region-role evaluation set run again in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
 
 ## Studio desktop app (54)

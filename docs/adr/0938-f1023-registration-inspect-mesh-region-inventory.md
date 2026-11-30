@@ -365,3 +365,9 @@ missed twice by defects of its comparison, and MU8 was not caught by C11.
 > ADR 0938, 2026-11-30, partial: inspect_mesh, a read-only project tool, lists every cell zone, patch and face zone of a case's mesh or a meshes/ mesh with kind, tag, counts, volume or area, centroid, box, planar normal, radial extent, the MRF check's revolution measure (equal to it within 1.1e-16) and adjacency, paged under 36 000 bytes, with suggested roles and evidence scoring 25 of 29 on the F-1022 set; sums equal the mesh's exactly and nothing is written; C5 needed amendment 1 and the tool-list comparison C11 missed twice by defects of the comparison.
 
 > Gap: The inventory's checks hold, but C5 held only after amendment 1 and C11 (the tool list less inspect_mesh against the golden) missed by defects of its comparison, so MU8 was caught only by the nothing-written check; the additive golden edit (the inspect_mesh entry, ADDED and the count literals, docs counts 40 and 61) waits for the maintainer; node sets are listed as none because Mesh carries none.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (a). Question 2: option (a). The additive golden edit was approved by the maintainer on 2026-11-30 and made by the lead before the merge. The partial status is answered with ADR 0945, ADR 0938's checks run again on main from the start (rule 13).
+
+Merged at 014343ee.
