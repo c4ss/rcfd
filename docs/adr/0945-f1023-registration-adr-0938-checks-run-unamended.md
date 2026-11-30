@@ -206,3 +206,65 @@ and no heavy run. No question for the maintainer expected. Bytes read: about 150
 What ADR 0938 names as not covered: node sets (`rcfd_mesh::Mesh` carries none; F-1036), tags of OpenFOAM folders and
 generator meshes, the import sidecar and length unit (F-1024), applying a suggestion, a recorded session of a real
 client. The independence of the suggestion score from the rules (ADR 0938 question 2, answered (a)) is not tested here.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: 9dc7c289 (this registration, alone), f285af8a (the new test `inspect_mesh_list_f1023.rs` of C11, before any
+run), and the commit of this addendum with the proposal file. Runs with `CARGO_TARGET_DIR` in the scratch folder and
+`CARGO_BUILD_JOBS=8`; logs `build_clippy.log`, `r1.log`, `r2.log`, `r3.log`, `docs_site.log`, `mutants.log` and
+`mutants.out` in `f1023-inspect-mesh-unamended-scratch`. Before R1: `cargo build --release -p rcfd-cli -p rcfd-runner`
+exit 0; `python scripts/fmt_check.py rcfd-mcp` first named two lines of the new, uncommitted test, which `rustfmt` put in
+the house form before its commit (no check had run), then exit 0; `cargo clippy -p rcfd-workspace -p rcfd-mcp --release
+--all-targets -- -D warnings` exit 0.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 0 differences; 36 000 bytes | five inputs, all pages at `limit` 3: names equal, 0 node sets with the note, largest page 3 144 bytes (`cad_export`), `next_offset` null on the last page only | yes |
+| C2 | as stated | every field on every region; `cad_export` 10 elementary tags; `solid_blade` 1, 2, 3 physical; OpenFOAM and generator tags null | yes |
+| C3 | exact; `1e-12` relative | counts 0 differing; area and volume relative difference 0 on all five; centroid at most `1.32e-16 L`; boxes 0 differing; patch faces equal boundary faces (342, 224, 38, 224, 336) | yes |
+| C4 | `1e-12` | inlet `[0, 0, -1]`, outlet `[0, 0, 1]`; radii 0.05, 0.15, 0.10, 0.10 to at most `3e-16` relative; blade normal null | yes |
+| C5 | `1e-12` | five zone comparisons, largest difference `1.11e-16` (`rotor_sector` rotor 0.99990; off axis 0.2068 and 0.1014) | yes |
+| C6 | `1e-12`; `> 1e-3` | the eight surfaces at most `6.93e-16`; hub about `+x` 0.605, blade 0.967 | yes |
+| C7 | exact; `1e-12` | `rotor_interface` bounds rotor, `stator_interface` stator, inlet both, 0 interfaces; two_zones one interface `left`-`right` of 12 faces, area 0.083333 equal | yes |
+| C8 | none (recorded) | evidence on every suggestion, `applied` false, in the vocabulary; score 25 of 29 (0.862): `rotor_sector` 7 of 8, `rotor_stator_360` 8 of 8, `solid_blade` 0 of 3 (2 wrong, 1 missing), `cad_export` 10 of 10; counts sum | recorded |
+| C9 | equal | 31 paths before and after, none changed, journal unchanged, after C1 to C8 and C1 on a read-only server | yes |
+| C10 | as stated | the seven refusals -32602, -32602, 1004, 1202, -32602, -32602, -32602 | yes |
+| C11 | as stated | C11a `inspect_mesh` once, index 41, after `list_meshes`, read, `readOnlyHint` true; C11b entry equal to the golden's; C11c 61 live names equal the golden's 77 less 16, the 20 entries after `export_view` equal; C11d list without a project (38) less `create_project` equal to the default golden; `project_list_f270` passed in R3 | yes |
+| C12 | as stated | U1 passed in `rcfd-workspace --lib` | yes |
+| B1 | as stated | `git diff 5b96221e --stat` before this addendum: the new test (119 lines) and this ADR; with this commit the proposal file | yes |
+| B2 | pass | `baseline_hashes` 3 passed, 1 ignored (existing) | yes |
+| B3 | pass | `rcfd-workspace --lib` 27 passed; `rcfd-mcp --lib` 18 passed, 1 ignored (existing); `mesh_setup_f272` 2, `default_f1` 2, `doc_counts_f1021` 4 passed (`c8c` decided this time, `rcfd.exe` built) | yes |
+| B4 | as stated | all pass: `project_list_f270` 1, `golden_every_tool_f1001` 1, `tool_list_f275` 8, `project_w48f` 10, `project_runs_w48f` 3, `tool_list_adr0730` 2 | yes |
+
+Mutations, on one `git archive` copy of f285af8a in `target/mutation`, each text found once and `git diff --stat`
+showing the changed file before its run; MU0 passed (9 passed, 4 records ignored; 1 passed):
+
+| Id | Must be caught by | Failing tests | Result |
+|---|---|---|---|
+| MU1 | C3 | the committed patch's `expect-fail` command exit 101 (`c3_...`); the full run: `c3_...` | caught by C3 |
+| MU2 | C5 | `c5_..._corrected` | caught by C5 |
+| MU3 | C5 | `c5_..._corrected` | caught by C5 |
+| MU4 | C7 | `c6_adjacency` | caught by C7 |
+| MU5 | C1 or C12 | `c1_...` and `inventory::tests::page_cuts_to_the_budget` | caught by both |
+| MU6 | C8 | `c7_suggestions_...` | caught by C8 |
+| MU7 | C4 | `c4_planar_normals_...` | caught by C4 |
+| MU8 | C11 | `c11_...` (C11a access `write_files`, `readOnlyHint` false; C11b and C11c the entry differs) and `c8_nothing_written_corrected` | caught by C11 |
+
+The copy was deleted after the runs. By rule 7: `cargo test -p rcfd-cli --release --test docs_site` 2 passed (on the
+ADR before this addendum, which adds no link); `python scripts/roadmap_proposals.py check --start 1127` on the proposal
+file and `python scripts/process_report.py --check` are run after this commit and their output is in the report.
+
+Deviations: none from the registered checks, limits or runs. Not run: ADR 0938's four ignored records (held by rule 2,
+as registered). Actual size: done; 0 further registrations; 0 heavy runs; 0 questions; about 160000 bytes read.
+
+Decision by the registered rule: **done**. Every clause held in its registered run with no amendment (C1 to C7 and C9 to
+C12 met, C8 recorded at 25 of 29), the defaults are bit-identical (B1 to B4) and each of MU1 to MU8 was caught by the
+check it must be caught by, MU8 by C11.
+
+Open questions for the maintainer: none; no question of scope arose.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0945, 2026-11-30, done: ADR 0938's checks of inspect_mesh run again on main with no amendment and no library change, C5 and C9 in amendment 1's form and C11 against the golden that holds inspect_mesh (a new test); counts, areas and volumes equal the mesh's sums (relative difference 0), the revolution measure equals the MRF check's within 1.1e-16, nothing is written, the tool list gains only inspect_mesh, suggestions score 25 of 29; defaults bit-identical and eight of eight mutations caught, MU8 by C11.
