@@ -250,3 +250,23 @@ fail on a property of the export, not of the case file. It is replaced, before a
 
 A1's removal takes the eight keys out of the item's `required` array as well as out of `properties` (as the F-593 and
 F-621 procedures do for their keys). Nothing else of the registration changes.
+
+## Amendment 2 (2026-11-30): K2 missed by a defect of its set-up; K2' corrected
+
+Written after the registered run 1 (on 2e4bfc7d) and before any corrected test or run. K2 missed: 8 of 9 files equal,
+limit 9 of 9. The one file that differed, `cantilever_tet10_amg.toml`, is refused at run time (its CG with aggregation
+multigrid stops at 54 iterations and 3 restarts, true residual `1.4986694542224546e-7` against the target
+`2.6352313834736504e-8`; the same in both texts), and the refusal is a diagnostic with the line of `[solver]`: line 46 in
+the file, line 48 in K2's text, because K2 inserts one line `by = "box"` after each of the file's two `[node_sets.*]`
+headers and so moves every later line by two. The digests compared include that line number. Diagnosed on a scratch copy
+of 2e4bfc7d (a temporary test that ran the file twice as it is and once with the insertion: the two plain runs gave the
+same text at line 46, the other the same text at line 48). The node sets of the two texts were equal; the selection is
+not the cause. Rule 2: K2 stays in the test file as the ignored record `k2_box_by_default_known_miss` with its limit
+(9 of 9) and the measured 8 of 9.
+
+| Id | Clause | Check (test) | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| K2' | c1, c5 | as K2, except that `by = "box"` takes the place of the blank line above each `[node_sets.*]` header (the header moves up one line and `by` follows it), so that no other line of the file moves; a `[node_sets.*]` header with no blank line above it is counted as a set-up failure; the run once (`k2_box_by_default_lines_kept`) | 9 of 9 equal | as K2 | 9 of 9 | 1 | unchanged default output |
+
+The decision rule is not changed: with this amendment the item is partial whatever K2' gives, since a clause was not met in
+its registered run without amendment.
