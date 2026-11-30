@@ -222,3 +222,9 @@ B1 and G1 hold; MU1 to MU6 and N1 are each caught by a test they had to be caugh
 > ADR 0934, 2026-11-30, done: docs/mcp-tools.md now says --project adds 39 tools and lists 60, the counts of the project golden and SESSION_ONLY, and doc_counts_f1021.rs fails when they differ; the lead is asked to retitle F-118 to "Fluent case/mesh import (.cas/.msh, ASCII and binary mesh sections; HDF5 .cas.h5 refused) from public file-structure documentation", which agrees with docs/mesh-import.md and with the reader's refusal of HDF5 in crates/rcfd-io/src/fluent.rs; no golden, schema or solver output changed.
 
 > F-118 title (the lead's edit, by this item's acceptance): "Fluent case/mesh import (.cas/.msh, ASCII and binary mesh sections; HDF5 .cas.h5 refused) from public file-structure documentation".
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question, option (a); F-118's title is now "Fluent case/mesh import (.cas/.msh, ASCII and binary mesh sections; HDF5 .cas.h5 refused) from public file-structure documentation".
+
+Merged at cd66c1d6.
