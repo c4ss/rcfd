@@ -82,7 +82,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0230](0230-f323-registration-droplet-feedback-and-exchange-record.md) | F-323 registration: the mass, heat and momentum of evaporating and breaking parcels in the exchange record | REGISTERED | 2026-11-12 | 1 | F-323 | done |
 | [0348](0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md) | F-326 registration: droplet feedback in the transient two-way path (the vapour species, the momentum and the heat of evaporating and breaking parcels given to the carrier of a case) | REGISTERED | 2026-11-12 | 1 | F-326 | done |
 
-## Moving meshes, rotors and coupling (81)
+## Moving meshes, rotors and coupling (82)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -167,6 +167,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0948](0948-f1062-registration-region-dofs-and-named-linear-connectors.md) | F-1062 registration: solved rigid DOFs of a motion with named linear connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1062 | done |
 | [0950](0950-f1063-registration-table-limit-and-brake-connectors-and-massless-dofs.md) | F-1063 registration: table, limit and brake connectors and massless DOFs, in the library | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
+| [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | todo |
 
 ## Structural solver (348)
 
@@ -587,13 +588,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 
-## Command line, Python and API (1)
+## Command line, Python and API (2)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
 | [0947](0947-f1108-registration-feature-registry-data-file-and-its-schema-checks.md) | F-1108 registration: a feature registry, a data file of every flow and solid feature with its switch, attachment, requirements and conflicts, and its checks against the schemas | REGISTERED | 2026-11-30 | 1 | F-1108 | partial |
+| [0955](0955-f1108-registration-adr-0947-checks-run-unamended.md) | F-1108 registration: ADR 0947's checks of the feature registry run again on main, with A3 in amendment 1's form from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-1108 | partial |
 
-## Claude and the MCP server (27)
+## Claude and the MCP server (28)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -624,6 +626,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) | F-1022 registration: ADR 0935's checks of the region-role evaluation set run again in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
 | [0945](0945-f1023-registration-adr-0938-checks-run-unamended.md) | F-1023 registration: ADR 0938's checks of inspect_mesh run again on main in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1023 | done |
 | [0951](0951-f1036-registration-exodus-classic-reader.md) | F-1036 registration: an Exodus II reader (netCDF classic and 64-bit offset) with element blocks, side sets and node sets | REGISTERED | 2026-11-30 | 1 | F-1036 | done |
+| [0954](0954-f1037-registration-calculix-inp-reader.md) | F-1037 registration: a CalculiX input deck (.inp) reader with nodes, C3D4 and C3D8 elements, node and element sets and element-face surfaces | REGISTERED | 2026-11-30 | 1 | F-1037 | todo |
 
 ## Studio desktop app (54)
 

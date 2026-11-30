@@ -414,6 +414,25 @@ impl Workspace {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             (mesh, notes, "exodus", vec![(name, bytes)], false)
+        } else if rcfd_io::calculix::claims(&src) {
+            // F-1037 (ADR 0954 D8): a CalculiX input deck by its extension `.inp`
+            let bytes = atomic::read(&src).map_err(perr)?;
+            let (mesh, report) = std::str::from_utf8(&bytes)
+                .map_err(|e| {
+                    err(
+                        VALIDATION,
+                        format!("import_mesh: {src_rel}: calculix: the deck is not UTF-8 text: {e}"),
+                    )
+                })
+                .and_then(|t| {
+                    rcfd_io::calculix::read_str_with_report(t)
+                        .map_err(|e| err(VALIDATION, format!("import_mesh: {src_rel}: {e}")))
+                })?;
+            let name = src
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (mesh, report.notes, "calculix", vec![(name, bytes)], false)
         } else {
             let bytes = atomic::read(&src).map_err(perr)?;
             let (mesh, notes) = rcfd_io::read_msh_with_notes(&src).map_err(|e| {

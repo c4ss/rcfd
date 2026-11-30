@@ -908,6 +908,20 @@ impl Workspace {
                 .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))?;
             return Ok((mesh, json!({"path": rel, "format": "exodus"}), exodus_tags(&report)));
         }
+        if rcfd_io::calculix::claims(&p) {
+            // F-1037 (ADR 0954 D8): a CalculiX input deck; its sets have names and no integer IDs
+            let mesh = std::str::from_utf8(&bytes)
+                .map_err(|e| {
+                    err(
+                        VALIDATION,
+                        format!("inspect_mesh: {rel}: calculix: the deck is not UTF-8 text: {e}"),
+                    )
+                })
+                .and_then(|t| {
+                    rcfd_io::calculix::read_str(t).map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))
+                })?;
+            return Ok((mesh, json!({"path": rel, "format": "calculix"}), Tags::default()));
+        }
         let (mesh, _) = rcfd_io::read_msh_with_notes(&p)
             .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: no mesh reader reads it: {e}")))?;
         let tags = file_tags(&bytes);
