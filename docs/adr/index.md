@@ -590,7 +590,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0947](0947-f1108-registration-feature-registry-data-file-and-its-schema-checks.md) | F-1108 registration: a feature registry, a data file of every flow and solid feature with its switch, attachment, requirements and conflicts, and its checks against the schemas | REGISTERED | 2026-11-30 | 1 | F-1108 | todo |
 
-## Claude and the MCP server (25)
+## Claude and the MCP server (26)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -619,6 +619,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md) | F-1025 registration: Gmsh $Periodic sections read into translational and rotational periodic pairs | REGISTERED | 2026-11-30 | 1 | F-1025 | partial |
 | [0938](0938-f1023-registration-inspect-mesh-region-inventory.md) | F-1023 registration: inspect_mesh, a read-only region inventory of a project mesh with suggested roles and their evidence | REGISTERED | 2026-11-30 | 1 | F-1023 | partial |
 | [0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) | F-1022 registration: ADR 0935's checks of the region-role evaluation set run again in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
+| [0945](0945-f1023-registration-adr-0938-checks-run-unamended.md) | F-1023 registration: ADR 0938's checks of inspect_mesh run again on main in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1023 | partial |
 
 ## Studio desktop app (54)
 
