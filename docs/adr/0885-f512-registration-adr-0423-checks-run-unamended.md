@@ -174,3 +174,83 @@ the maintainer expected. Bytes to read: the brief's reading list 37835, the test
   Shell4 output (since written by F-521, ADR 0437, not this item's).
 - The refusal text of a layout mismatch (ADR 0423 remaining question 2) was F-516's (ADR 0430) and is not checked here
   beyond N2b's `displacement`.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration da654932 (alone); the committed mutation MU7, c5fb18c6 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at
+c5fb18c6 (log `f512-beam-results-output-unamended-scratch/run1.log`): `si_beam_output` 3 passed, `si_beam_output_bytes`
+2 passed, `sb_solid_output` 4 passed, `si_scaffold_output` 2 passed, 0 failed, 0 ignored, no row printed `MISSED`.
+B3 and B4 made once each (logs `run2_lib.log`, `run3_bh.log`). Every number below is the one those runs printed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | `<= 1e-15`; NaN exact | F and F': displacement `0`, rotation `0`; rotation NaN exactly at node 4, finite at 0 to 3 | yes |
+| A2 | `<= 1e-15`; NaN and absence exact | F: reaction `0`, reaction_moment `0`, NaN at node 4, root moment nonzero; F': both absent | yes |
+| A3 | exact | F and F': 3 cells, types `3, 3, 3`, offsets `2, 4, 6`, connectivity `0 1 1 2 2 3`; 5 points, node bits | yes |
+| A4 | `<= 1e-15` each | F and F': section_force_start `0`, section_force_end `0` | yes |
+| A5 | exact | F: points displacement 3, rotation 3, reaction 3, reaction_moment 3; F': displacement 3, rotation 3; cells section_force_start 6, section_force_end 6 | yes |
+| A6 | exact | F and F': `beam_fields` bit-equal; file equal to string | yes |
+| B1 | exact | all six fixtures: hash and length equal to Addendum 0 of ADR 0423 (for example Hex8 reactions `0x63fed7daa56f1a63`, 15571) | yes |
+| B2 | pass | `sb_solid_output` 4 passed, `si_scaffold_output` 2 passed, files unedited | yes |
+| B3 | pass | `rcfd-post --lib`: 31 passed, 0 failed | yes |
+| B4 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own record, unchanged) | yes |
+| B5 | as stated | `git diff 0c7b2152 --stat -- crates`: the patch file only (35 lines) | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| N1 | names `Beam2` and `ADR 0423` | `block 0 is Tet4 in a model with Beam2 blocks; ... a follow-up of ADR 0423` (both calls) | yes |
+| N2 | names `displacement` | `key 'displacement': length 15, expected 27` | yes |
+| N3 | `node 0 has 6 components; the solid output writes 3` | that text | yes |
+| N2b | names `displacement` | `node 3 has 3 unknowns in the result and 6 in the model; ... (27) in another layout` | yes |
+
+`python scripts/fmt_check.py rcfd-post`: 67 target files in 2 batches, exit 0. `cargo clippy -p rcfd-post --release
+--all-targets -- -D warnings`: clean (exit 0). All 132 committed `*.mutation.patch` files apply to the branch head
+(`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of c5fb18c6, `mutate.py`, `run_mut.sh` and `run_mut_b.sh` in the scratch
+folder, target `target/mutation` in the copy, one `Compiling rcfd-post` per mutant in each log; each mutant run once
+with `--no-fail-fast`; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, or tests that failed) | As registered |
+| --- | --- | --- | --- |
+| MU1 rotation from `u[0..3]` | A1, A6 | A1 rotation (`1.1207`, F and F'), A6 | yes |
+| MU2 reaction_moment from components 0 to 2 | A2, A6 | A2 reaction_moment (`1.0827`), A6 | yes |
+| MU3 section_force_end from `.start` | A4, A6 | A4 section_force_end (`0.62143`, F and F'), A6 | yes |
+| MU4 rotation 0 instead of NaN | A1, A6 | A1 NaN positions (F and F'), A6 | yes |
+| MU5 beam branch for every model | B1, N3, B2 | B0 and B1 (refused), N3 (`the model has no Beam2 block`), all four `sb_solid_output` tests | yes |
+| MU6 Beam2 nodes reversed | A3 | A3 (connectivity `1 0 2 1 3 2`, F and F') | yes |
+| MU7 layout tests removed (committed) | N2b | N2b (`unwrap_err` on an `Ok`, line 416); the patch's own first-line command failed in the copy (exit 101) | yes |
+
+**Deviations.** Two, both in the mutation step; no registered test, limit or row changed and no registered run repeated.
+(1) The first `mutate.py` failed before writing any file (`write_text` of this Python has no `newline` argument), so
+the first pass over MU1 to MU6 (`mut_MU1.log` to `mut_MU6.log`) built no mutant: those runs tested the unchanged
+source and are not mutant runs. The script's file writes were corrected (the substitutions, sites and catching rows
+unchanged), the runner made to stop at a mutation that does not apply, and MU1 to MU6 were then built and run once each
+(`mut_MU1b.log` to `mut_MU6b.log`); the copy's source was checked equal to the worktree's after the last restore. MU7
+(applied by `git apply`) ran in the first pass. (2) The registered span of MU7, "lines 196 to 219", includes the
+`Ok(())` at line 219; the patch removes lines 196 to 218 and keeps `Ok(())`, which is the registered mutation (the two
+layout tests removed, the length test kept); removing line 219 too would not compile. `cargo test -p rcfd-cli --release
+--test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run
+after this addendum is committed, and their results are in the report to the lead.
+
+What was not run: the whole `rcfd-post` suite and the workspace (the lead's gate); `si_beam_layout.rs` (F-516's,
+not registered here).
+
+Size (actual): done; 0; 0; 0; 95000
+
+**Decision by the registered rule: done.** A1 to A6 and B1 to B5 hold in their single registered run, with no amendment
+of this registration; N1, N2, N3 and N2b as expected; the defaults are bit-identical (B1, B4); each of MU1 to MU7 is caught
+by a row it had to be caught by. MU7, uncaught by ADR 0423's registered checks, is caught by N2b, registered here before
+its run. The failed first pass of the mutation script is disclosed above for the lead to weigh.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: mixed beam and solid output, interpolated or global-axis section forces and the
+modal and transient output of beam models are outside F-512 (ADR 0423, "Limits (not covered)").
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0885, 2026-11-30, done: ADR 0423's checks run again on main as registered, with N2b registered from the start as the catcher of MU7 and no amendment and no change of library or test; a model of Beam2 elements is written with displacement, rotation, reaction and reaction_moment point arrays, VTK_LINE cells and section_force_start and section_force_end cell data, every array read back with error 0 (limit 1e-15); the six no-beam fixtures keep the FNV-1a hashes and lengths of 3cf27f63 and baseline_hashes passes; all seven mutations caught, MU7 by N2b (committed as a patch).

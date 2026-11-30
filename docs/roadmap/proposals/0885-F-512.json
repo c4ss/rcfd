@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0885",
+  "item": "F-512",
+  "base": "0c7b21525218daf8b10ba87ac6a950b415847684",
+  "status": "done",
+  "note": "ADR 0885, 2026-11-30, done: ADR 0423's checks run again on main as registered, with N2b registered from the start as the catcher of MU7 and no amendment and no change of library or test; a model of Beam2 elements is written with displacement, rotation, reaction and reaction_moment point arrays, VTK_LINE cells and section_force_start and section_force_end cell data, every array read back with error 0 (limit 1e-15); the six no-beam fixtures keep the FNV-1a hashes and lengths of 3cf27f63 and baseline_hashes passes; all seven mutations caught, MU7 by N2b (committed as a patch)."
+}
