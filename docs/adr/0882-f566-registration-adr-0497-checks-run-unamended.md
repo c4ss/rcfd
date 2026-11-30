@@ -299,3 +299,14 @@ in every bit; a non-positive `m0` or `m2` refused.
 > Proposed status: done.
 
 > ADR 0882, 2026-11-30, done: ADR 0497's checks run again on main as registered, with C2 and C6 on the one-mode basis from the start and a new test G1 registered before the run as the catcher of mutation M10 (the gamma > 1 refusal), no amendment and no library change; one mode at zeta = 0.01, broadband over narrow band 0.99340 (m = 3) and 0.99301 (m = 5); two modes, the counted damage of the synthesised history (seed 20261114, 212925 cycles) 6.21 percent above the broadband rate and the narrow-band rate 19.6 percent above it; the RandomSolver and channel moments feed it in every bit; non-positive m0 or m2 refused; defaults bit-identical (baseline_hashes pass); ten of ten mutations caught (M10 by G1, committed as a patch).
+
+## Sources read (2026-11-30)
+
+Written by Claude Opus 5.5 after Addendum 1, because `python scripts/process_report.py --check` (section e) counted this
+ADR among those that cite from memory; nothing above this heading was changed. This ADR makes no citation from memory of
+its own: each place where it says "from memory" quotes ADR 0497's citation of the Dirlik thesis, and every value it uses
+comes from ADR 0497's Addendum 1, its registered constants or the plain arithmetic disclosed above.
+
+| citation | status | where | finding |
+| --- | --- | --- | --- |
+| T. Dirlik, PhD thesis, University of Warwick, 1985, as ADR 0497 names it (the coefficients `D1, D2, D3, R, Q` and the density `p(Z)`), quoted here only to say what ADR 0497 did | not a source | not opened in this work: this ADR takes no value from it, and the check of the form against a text that was read is open question Q1, option (b) | none: no value of this ADR rests on it; ADR 0497 has no "Sources read" addendum of its own |
