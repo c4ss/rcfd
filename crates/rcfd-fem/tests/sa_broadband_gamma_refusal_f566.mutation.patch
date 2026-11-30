@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_broadband_gamma_refusal_f566 g1_gamma_refusal_names_the_cauchy_schwarz_bound
+diff --git a/crates/rcfd-fem/src/fatigue.rs b/crates/rcfd-fem/src/fatigue.rs
+index 24a66c35..7c00c108 100644
+--- a/crates/rcfd-fem/src/fatigue.rs
++++ b/crates/rcfd-fem/src/fatigue.rs
+@@ -81,12 +81,6 @@ pub fn dirlik_coefficients(m0: f64, m1: f64, m2: f64, m4: f64) -> Result<DirlikC
+     }
+     let x_m = m1 / m0 * (m2 / m4).sqrt();
+     let g = m2 / (m0 * m4).sqrt();
+-    if !g.is_finite() || g > 1.0 + 1e-12 {
+-        return Err(invalid(
+-            BROADBAND,
+-            format!("gamma = m2/sqrt(m0 m4) = {g:e} exceeds 1 (m2^2 > m0 m4)"),
+-        ));
+-    }
+     let d1 = 2.0 * (x_m - g * g) / (1.0 + g * g);
+     let den = 1.0 - g - d1 + d1 * d1;
+     let r = (g - x_m - d1 * d1) / den;
