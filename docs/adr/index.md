@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (304)
+## Structural solver (306)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -473,6 +473,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0887](0887-f429-registration-adr-0547-checks-run-unamended.md) | F-429 registration: ADR 0547's checks of the fracture parameters by the domain integral, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-429 | done |
 | [0888](0888-f514-registration-adr-0422-checks-run-unamended.md) | F-514 registration: ADR 0422's checks of line loads and gravity on beams, run as registered with no amendment and the gravity row of the retired refusal's copy in its corrected form from the start | REGISTERED | 2026-11-30 | 1 | F-514 | done |
 | [0889](0889-f560-registration-adr-0515-checks-run-unamended.md) | F-560 registration: ADR 0515's checks of the Newton order reading for an active-set change, run again on main with the catcher of MR4 registered from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-560 | done |
+| [0890](0890-f529-registration-adr-0503-checks-run-unamended.md) | F-529 registration: ADR 0503's checks of nested dissection and the supernodal L D L^T, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-529 | partial |
+| [0891](0891-f594-registration-adr-0509-checks-run-unamended.md) | F-594 registration: ADR 0509's checks of the supernodal L D L^T in the modal, buckling and harmonic solves and on the transformation path, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-594 | partial |
 
 ## Meshing and mesh formats (9)
 
