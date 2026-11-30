@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0938",
+  "item": "F-1023",
+  "base": "8c3cb972afcce2df1227dd6dacf9d75b01a425a1",
+  "status": "partial",
+  "note": "ADR 0938, 2026-11-30, partial: inspect_mesh, a read-only project tool, lists every cell zone, patch and face zone of a case's mesh or a meshes/ mesh with kind, tag, counts, volume or area, centroid, box, planar normal, radial extent, the MRF check's revolution measure (equal to it within 1.1e-16) and adjacency, paged under 36 000 bytes, with suggested roles and evidence scoring 25 of 29 on the F-1022 set; sums equal the mesh's exactly and nothing is written; C5 needed amendment 1 and the tool-list comparison C11 missed twice by defects of the comparison.",
+  "gap": "The inventory's checks hold, but C5 held only after amendment 1 and C11 (the tool list less inspect_mesh against the golden) missed by defects of its comparison, so MU8 was caught only by the nothing-written check; the additive golden edit (the inspect_mesh entry, ADDED and the count literals, docs counts 40 and 61) waits for the maintainer; node sets are listed as none because Mesh carries none.",
+  "follow_ups": []
+}
