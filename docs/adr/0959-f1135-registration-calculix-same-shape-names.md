@@ -212,3 +212,63 @@ before any code and is not an amendment.
    R1 keeps its purpose and its limit, and the read of `C3D8R` is checked by N1. Not taken here: the lead asked at launch
    that a refusal test of ADR 0954 naming one of these types be named in the registration and reported before it is
    changed, so this work stops after this commit.
+
+## Addendum 1: results (2026-11-30)
+
+The lead's answer to question 1, sent to this agent on 2026-11-30: option (a), taken by the lead on the maintainer's
+standing instruction of 2026-11-26 (go with the recommended option always). R1's `C3D8R` entry in
+`crates/rcfd-io/tests/calculix_f1037.rs` becomes `S8R` (the same eight nodes, refused at line 10, R1 keeps 12 of 12), in
+its own commit naming this question and answer; ADR 0954's committed patch is checked to apply after it; the rest of this
+registration is carried out from 870424c8 as registered.
+
+Commits after the registration (870424c8): b62c0420, the change F6 alone (lines 297 to 299 of `calculix_f1037.rs`; after
+it `git apply --check` passed for `calculix_f1037.mutation.patch` and `calculix_every_face_f1037.mutation.patch`);
+eb72d713, the code, the decks, the test and the topic page. Every check below ran once, in the release profile, on
+eb72d713, with no amendment and no limit changed. Before them `python scripts/fmt_check.py rcfd-io` passed (25 target
+files) and `cargo clippy -p rcfd-io --release --all-targets -- -D warnings` passed.
+
+| Id | Measured | Met |
+|---|---|---|
+| N1 | 5 of 5 decks (C3D8R, C3D8I, F3D8, DC3D8, mixed C3D8 and C3D8R) with 0 differences from `calculix_every_face_hex8.inp` (80 cells; topology, `Nall`, report counts, other notes); one note each, for example `elements of TYPE=C3D8R read as linear hexahedra (C3D8); the element formulation is not carried (80 elements, line 192)`, the mixed deck's `(40 elements, line 233)` | met |
+| N2 | 2 of 2 decks (F3D4, DC3D4 with a lower-case block) with 0 differences from `calculix_every_face_tet4.inp` (12 cells); notes `... read as linear tetrahedra (C3D4); ... (12 elements, lines 15, 22)` | met |
+| N3 | 64 of 64: the 58 other types of S1 7.49 and the 4 near-names refused at line 10 naming `TYPE=<type> is not read`; `S7` on a C3D8R refused naming `(C3D8R)`, `S5` on an F3D4 naming `(F3D4)` | met |
+| A5 | `rcfd-io --lib` 34 passed (U1 among them); `calculix_f1037` 6 passed (R1 12 of 12, its `S8R` entry refused at line 10); `calculix_every_face_f1037` 2 passed; `rcfd-api` `calculix_solid_f1037` 2 passed; `rcfd-workspace` `calculix_import_f1037` 1 passed; 0 failed; both committed patches apply | met |
+| G2 | 15 of 15 files written by the script into the scratch folder equal the repository's byte for byte (8 of ADR 0954 and 0957, 7 new) | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+| G1 | `git diff --name-status 475d98d0`: the files F1 to F7 name and this ADR and the proposal file, nothing else | met |
+
+Mutations M1 to M7, each once on a `git archive` copy of eb72d713 with `--target-dir target/mutation`, `git diff --stat`
+one file each, the test file `calculix_same_shape_f1135` run once:
+
+| Id | Caught by |
+|---|---|
+| M1 | N1 (the C3D8R and mixed decks refused); also N3 (its C3D8R control refused at the type) |
+| M2 | N2 (the F3D4 deck refused); also N3 (its F3D4 control) |
+| M3 | N1 and N2 (no note for DC3D8 and DC3D4) |
+| M4 | N3 (`C3D20R` read) |
+| M5 | N3 (`C3D8RH` read) |
+| M6 | N3 (the C3D8R control names `C3D8`) |
+| M7 | N2 (the tetrahedral notes say hexahedra) |
+
+7 of 7 caught by their registered check. M1 is committed as `crates/rcfd-io/tests/calculix_same_shape_f1135.mutation.patch`
+(the same one-line edit, made with `git diff`; `git apply --check` passed).
+
+Deviations: none in the checks. The script's run for G2 also rewrote the three Gmsh-written decks of ADR 0954 D10 into
+the scratch folder; they differ from the repository's copies. They are not in G2's list and the repository's copies are
+unchanged (the script writes them only where it is pointed). In the first draft of the code, two Rust strings and two
+Python lines were written wrongly by a shell quoting fault and corrected before the code commit; nothing had been built or
+run on them.
+
+Not run: nothing registered was left out. `docs_site`, `roadmap_proposals.py check` and `process_report.py --check` run
+after this addendum.
+
+Size (actual): done; 0; 0; 1; 150000.
+
+Decision by the registered rule: **done**. Every clause held in its registered run with no amendment, the defaults are
+bit-identical (A5, G2, B1, G1) and each of the seven mutations was caught by a registered check.
+
+### For the lead: roadmap entries
+
+> Status of F-1135: done.
+
+> ADR 0959, 2026-11-30, done: rcfd_io::calculix reads C3D8R, C3D8I, F3D8 and DC3D8 as linear hexahedra and F3D4 and DC3D4 as linear tetrahedra, one note per type that the element formulation is not carried; seven decks (each type, and C3D8 mixed with C3D8R) equal their C3D8 or C3D4 twins of ADR 0957 bit for bit, 64 of 64 other types and controls refused naming type and line, ADR 0954's and 0957's tests pass with R1's C3D8R entry changed to S8R (question 1 (a)); 7 of 7 mutations caught.
