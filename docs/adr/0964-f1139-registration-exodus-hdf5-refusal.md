@@ -175,3 +175,24 @@ no code is written and the item stays todo.
    check, and it changes a reader for every caller; (d) leave F-1139 undone (the flow case keeps the Fluent HDF5 message).
    Recommended: (a), the smallest change that keeps F2's meaning for every other file. Not taken: it edits an existing
    test, which rule 2 does not allow without the maintainer's word.
+
+## Addendum 1: results (2026-11-30)
+
+This work stopped after the registration (commit daea7f2c), as the brief says for a design that needs an existing test
+changed: finding R1 (ADR 0958's F2 lists every file of `crates/rcfd-io/tests/data` and requires the HDF5 sample
+`exodus_netcdf4_signature.exo` to keep the Fluent HDF5 refusal in the flow case, which c1 changes). No code and no test
+was written, and no registered check (H1, H2, K1 to K4, DE, B1, G1) or mutation (M1 to M4) was run: each is not run, none
+is met or missed. The mutation patch of M1 is not committed (there is no code to mutate). Deviations: none. The only run
+of this work is `cargo test -p rcfd-cli --release --test docs_site` on the registration before its commit (2 passed).
+
+Size (agent), actual: todo; 1; 0; 1; 110000
+
+### Decision
+
+By the registered rule: **todo**. No clause was run; open question 1 decides how the next issue proceeds.
+
+### For the lead: roadmap entries
+
+> Status of F-1139: todo (unchanged).
+
+> ADR 0964, 2026-11-30, todo: registered and stopped before code, because ADR 0958's existing test F2 lists every file of the rcfd-io data folder and requires the netCDF-4 sample exodus_netcdf4_signature.exo, an HDF5 file named .exo, to keep the Fluent HDF5 refusal in the flow case, which the acceptance changes; the command line already refuses such files naming ADR 0048 D7 except through a case file; the design (one branch in build_untransformed_mesh), 9 checks and 4 mutations are registered for the next issue; open question 1 asks for one edit of F2 (recommended).
