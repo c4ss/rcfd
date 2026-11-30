@@ -205,3 +205,93 @@ read: the brief's 59443 plus ADR 0605's 42863, the test files and the source sit
   ellipse since ADR 0605); no singular elements; the Paris law without threshold or closure; no case-file key.
 - The checks of later items on the same module (`sa_fracture_modes.rs` other than EU2 and the R5 row it carries,
   `sa_fracture_closed.rs`, `sa_fracture_curved.rs`) are theirs and are not run here.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration d4839420 (alone); the committed mutation M12, 55b1677c (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at 55b1677c
+(logs `f429-fracture-domain-integral-unamended-scratch/run1.log` and, for PH alone after it, `heavy.log`): `sa_fracture` 7
+passed, 1 ignored (PH, run by step 2); PH 1 passed (32 089 nodes, 7128 Hex20, 96 267 unknowns, supernodal solve 30.1 s);
+`eu2_r5_coarse_penny` 1 passed; the live X1 of `sa_scaffold` 1 passed; `rcfd-fem --lib` 17 passed, 1 ignored (its own);
+`baseline_hashes` 3 passed, 1 ignored (its own). Every number below is the one that run printed; each equals ADR 0547's
+Addendum 1 (and, for EU2, ADR 0605's) to its printed digits, except PH's solve time.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P1 | `<= 0.02` | `2.1249e-3` | yes |
+| P2 | `<= 0.01` | `1.2016e-3` | yes |
+| P3 | `<= 0.02` | `7.4479e-5` (`J_E` 1442.875, ring-3 J 1442.768 J/m^2) | yes |
+| P4 | `<= 0.05` | `1.2019e-2` (`K_0` 1.7620e7, 9 points) | yes |
+| P5 | `<= 1e-8` | `1.2547e-13` | yes |
+| P6 | `<= 1e-10` | `2.7737e-14` | yes |
+| PH1 | `<= 0.03` | `2.2353e-3` | yes |
+| PH2 | `<= 0.02` | `2.7142e-7` | yes |
+| PH3 | printed; finite | ring 2 `2.7645e-3`, ring 4 `2.2161e-3`, both finite | yes |
+| PF | `<= 0.10` | `1.2718e-2` | yes |
+| G1 | `<= 1e-6` | `4.4409e-16` | yes |
+| G2 | `<= 1e-6` | `2.2204e-16` | yes |
+| G3 | `<= 1e-6` | `6.6613e-16` | yes |
+| R1a | refused | refused, `crack front`, "not straight" (`5.0e-8` from the line) | yes |
+| R1b | accepted | accepted, 2 finite values | yes |
+| R2a | refused | ring 19 refused, `ring`, "reaches the boundary" (node 243 on `x = W`) | yes |
+| R2b | accepted | ring 18 accepted, J 1442.98 at both stations | yes |
+| R3 | refused (each) | all 13 refused, each with its key | yes |
+| R4a | refused | refused, "not straight" | yes |
+| R4b | as stated | `1e-4 a` refused ("off the circle"); `1e-8 a` accepted (5 values) | yes |
+| N1 | `<= 1e-12` | 0 | yes |
+| N2 | printed | ring 1 `7.1986e-2` below ring 3 | (record) |
+| EU2 | `<= 1e-8` | rings 1, 2, 3: `3.2993e-15`, `2.1602e-14`, `9.0964e-15` | yes |
+| X1 | passes | passes | yes |
+| F1 | finite | every aggregated value finite | yes |
+| B1 | pass | 3 passed, 1 ignored (its own) | yes |
+| B2 | pass | 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff 4a77d6a9 --stat -- crates`: the patch file only (16 lines) | yes |
+
+The row R5 of ADR 0605 that `eu2_r5_coarse_penny` carries: the interaction integral of a circular front refused (as
+there). `python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 101 committed `crates/*/tests/*.mutation.patch` files apply to 55b1677c (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of 55b1677c, `mutate.py`, target `target/mutation` in the copy; before each run
+`git diff --stat` in the copy showed `fracture.rs` alone changed; every mutant compiled, `Compiling rcfd-fem` in each log;
+`mut_M*.log` in the scratch folder; each run once with `--no-fail-fast`):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, value) | As registered |
+| --- | --- | --- | --- |
+| M1 `- W q_k,k` dropped | P1, P3 | P1 (`7.66e-2`), P2, P3 (`0.160`) | yes |
+| M2 gradient transposed | P3 | P3 (`3.10`) | yes |
+| M3 half-symmetric factor dropped | PF | PF (`0.302`) | yes |
+| M4 plane stress | P1 | P1 (`4.81e-2`) | yes |
+| M5 `sqrt(pi/r)` | P4 | P4 (`0.301`) | yes |
+| M6 opening from `x` | P4 | P4 (`1.00`), P5 | yes |
+| M7 normalisation by the front length | P1, P3, P6 | P1 (`0.294`), P3, PF | yes |
+| M8 `rho` from `S_k` | R2b | R2b, P1, P2, P3, P6, EU2 (rings 1 to 3) | yes |
+| M9 boundary test disabled | R2a | R2a | yes |
+| M10 straightness test disabled | R1a, R4a | R1a, R4a | yes |
+| M11 substitution Jacobian dropped | G1, G2, G3 | G1, G2, G3 (`0.566` each) | yes |
+| M12 inner rings left out | EU2 | EU2 rings 2 and 3 (`0.500`, `2.00`; ring 1 unchanged, the control); `sa_fracture` all passed, as in ADR 0547; the committed patch's own command failed (exit 101) | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: the checks of later items on `fracture.rs` other than EU2 and the R5 row it carries, as registered.
+
+Size (actual): done; 0; 1; 0; 160000
+
+**Decision by the registered rule: done.** Every clause c1 to c10 (P1 to P5, PH1, PH2, G1, G2, R1a, R2a, R4a) and every
+other row (P6, PH3, PF, G3, R1b, R2b, R3, R4b, N1, EU2, X1, F1) holds in the one registered run, with no amendment of this
+registration; the defaults are bit-identical (B1 to B3); each of M1 to M12 is caught by a row it had to be caught by, M12
+by EU2 as registered from the start.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: mode separation and the elliptical front are F-632's (ADR 0605), and the other limits
+of ADR 0547 stay out of scope as the brief says.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0887, 2026-11-30, done: ADR 0547's checks run again on main as registered, with EU2 of ADR 0605 registered from the start as the catcher of M12 (inner rings left out), no amendment and no change of library or test; centre crack W = 10 a: K from J of rings 2-4 within 2.12e-3 of the secant form (limit 2e-2), rings within 1.20e-3, J against the energy difference within 7.45e-5, K from the opening within 1.20e-2 (limit 5e-2), shear opening factor 1.25e-13 (limit 1e-8); penny heavy record (96 267 unknowns) K within 2.24e-3 (limit 3e-2), uniform within 2.7e-7; Paris within 6.7e-16; bent front and ring at the boundary refused; defaults bit-identical (baseline_hashes pass); twelve of twelve mutations caught (M12 by EU2 at 0.50 and 2.0, committed as a patch).
