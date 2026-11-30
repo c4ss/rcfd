@@ -194,3 +194,68 @@ What ADR 0954 lists as not covered: the flow case, `rcfd check-mesh` and `rcfd c
 than C3D4 and C3D8 (F-1135), 2D elements of a deck (F-1136), nodal surfaces, `*INCLUDE` and every other keyword, a node set
 and a surface of one name, decks written by CalculiX itself (not installed). The label of a surface given through an
 element set (`<set>, Sk`) is read by the same face table and is checked by I3 (`E2, S1`), not for every label.
+
+## Addendum 1: results (2026-11-30)
+
+Every check below ran once, in the release profile, on commit 0d2cc816 (the generator's two new functions, the four new
+sample files and the test file; the tip adds only the M6 patch and the proposal file), with no amendment and no limit
+changed. `scripts/fmt_check.py rcfd-io` passed (after `rustfmt` of the new test file, before its commit) and `cargo clippy
+-p rcfd-io --release --all-targets -- -D warnings` passed before the runs.
+
+| Id | Measured | Met |
+|---|---|---|
+| I1 | 80 cells, 189 points, 0 differences from the twin; `solid` 80; `xmin` 4, `xmax` 4; `Nall` 189; `root_n0` (0, 0, 0.05), `root_n1` (0, 0.1, 0.05); 9 of 9 keywords named | met |
+| I2 | 12 cells, 0 differences; `left` 6, `right` 6; patch `xmin` 2; face zone `mid` 2; `corner` (0, 0, 0); `x2` the four nodes at x = 2 | met |
+| I3 | zones `E1` [0, 2], `Left` [0, 1], `e2` [0, 1, 2]; `Nall` 16, `n1` 4 nodes at x = 0, `n2` those and (1, 0, 0); `ends` at x 0 and 3; `bottom` 3 faces at z = 0; 12 of 12 named | met |
+| I4 | 1139 cells, 351 points; topology equal apart from coordinates; max abs coordinate difference / diagonal (2.449) = 2.04e-14 (limit 1e-12) | met |
+| R1 | 12 of 12 refused with the stated words; 1010 of 1010 byte prefixes without a panic (325 read, 685 refused) | met |
+| U1 | 10 of 10 faces, in `rcfd-io --lib` (34 passed) | met |
+| C1 | the sets passed on to the `SolidMesh` | met |
+| I5 | 80 cells, 0 differences from `calculix_every_face_hex8.msh`; `solid` 80; patches `S1` to `S6` of 40, 40, 40, 4, 40, 4, sum 168 of 168 boundary faces; 6 of 6 labels equal to the twin; 6 of 6 labels on their sides; report surfaces as stated | met |
+| I6 | 12 cells, 0 differences from `calculix_every_face_tet4.msh`; `left` 6, `right` 6; patches `S1` to `S4` of 6, 5, 4, 5, sum 20 of 20 boundary faces; 4 of 4 labels equal to the twin; report surfaces as stated | met |
+| S1 | A (the twin): 567 values, max abs 1.1265e-3 m; B (`.inp`): relative difference 0 (limit 1e-12) | met |
+| S2 | `calculix_c3d10.inp` refused at `mesh.file` naming C3D10; `x.vtk` kept its message; the quadratic `.inp` and its twin both ran, 135 values, relative difference 0 | met |
+| W1 | `import_mesh`: `meshes/calculix_cantilever_hex8.inp`, `calculix`, 80 cells, zones `[solid]`, patches `xmin`, `xmax`, `defaultFaces`, notes naming `*MATERIAL`; `inspect_mesh`: the cell zone, patches and node sets `Nall`, `root_n0`, `root_n1` with the note; `calculix_c3d10.inp` refused naming C3D10, nothing written | met |
+| DE | `--lib`: `rcfd-io` 34 passed, `rcfd-api` 160 (4 ignored before this work), `rcfd-workspace` 27; `gmsh_samples` 1; `gmsh_periodic_f1025` 6 (2 ignored before); `exodus_f1036` 5; `native_mesh_f1087` 8; `sb_solid_case` 8 (4 ignored before); `exodus_solid_f1036` 2; `case_hashes_w48u` 1; `w48v_case_hashes` 0 (1 ignored before); `mesh_f272` 7; `exodus_import_f1036` 1; `inspect_mesh_f1023` 9 (4 ignored before); `inspect_mesh_list_f1023` 1; 0 failed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+| G1 | `git diff --name-status 898342fd` at ff4dc565 plus the proposal commit: 8 added files (this ADR, the proposal, the test file, its patch, four sample files) and one modified, `gen_calculix_samples.py`, 83 lines added and 0 removed; nothing else; S1 the only source | met |
+| G2 | the script run into the scratch folder: the four hand-written decks of ADR 0954 equal the repository's byte for byte (4 of 4). Reported, not counted: the three Gmsh-written files differ only in line endings (Gmsh writes CRLF on Windows; the repository holds LF), line for line equal | met |
+
+Mutations, each once on a `git archive` copy of 0d2cc816 with `--target-dir target/mutation`, `git diff --stat` one file
+each (M5 two lines, the others one):
+
+| Id | Caught by | Tests that failed in the run |
+|---|---|---|
+| M1 | I1, I5 | I1 (faces, owners, patches, face zones; `xmin` 2), I5 (`S6` 0 faces, 5 of 6 labels equal), I3 (`ends` at x 0.5 and 3); U1 failed too |
+| M2 | I2, I3 | I2 (`x2` 10 nodes), I3 (`E1` all three cells, `n1` 13 nodes) |
+| M3 | I1, I3 | I1 (0 of 9 named), I3 |
+| M4 | R1 | R1 (`C3D8R` read, 11 of 12) |
+| M5 | I3 | I3 (the deck refused at its set reference) |
+| M6 | I6 | I6 (`S2` 0 faces, 3 of 4 labels equal, faces, owners, patches and face zones differ); I2 passed, as the arithmetic said; U1 failed too |
+| M7 | S1 | S1 (B: `only Gmsh .msh files are read`), S2 |
+| M8 | W1 | W1 (the import refused by the Gmsh reader: `unexpected token '**'`) |
+
+8 of 8 caught by the registered check of their row. The committed patch (M6) is the mutation of that run, and its
+`# expect-fail:` command names I6, which failed in it.
+
+Deviations: the mutation copy was made from 0d2cc816, not the tip; the tip differs from it only by the patch file and the
+proposal file. The `rcfd-api --lib` log prints panic messages of `design::sensitivity::tests::c7_failed_evaluations_drop_their_rows`,
+a test that catches them and passes. Not run: nothing of the registration. `docs_site` and the process report run after
+this addendum.
+
+Size (actual): done; 0; 0; 0; 140000.
+
+Decision by the registered rule: **done**. Every clause held in its registered run with no amendment, the defaults are
+bit-identical (DE, B1, G1, G2) and each of M1 to M8 was caught by the registered check of its row.
+
+## Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status of F-1037: done.
+
+> ADR 0957, 2026-11-30, done: ADR 0954's checks of rcfd_io::calculix ran again on main with no amendment and all held, and new decks whose surfaces use every face label (a Hex8 deck S1 to S6, 168 faces, and a Tet4 deck S1 to S4, 20 faces) equal their MSH 2.2 twins label by label, the hexahedral labels each on the side Figure 57 gives; defaults bit-identical and 8 of 8 mutations caught by their registered check, M6 (tetrahedron face S2) by the new I6.
+
+No follow-up. The same entries are in `docs/roadmap/proposals/0957-F-1037.json`.
