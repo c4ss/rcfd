@@ -38,8 +38,11 @@ fn rel(a: f64, b: f64) -> f64 {
     (a - b).abs() / b.abs()
 }
 
-/// The registered spectra (ADR 0919): one-sided `G(f) = A` on `[f1, f2]` Hz, summed over the blocks.
-const SPECTRA: [(&str, &[(f64, f64, f64)]); 5] = [
+/// A block `(f1, f2, A)` of a spectrum: one-sided `G(f) = A` on `[f1, f2]` Hz.
+type Block = (f64, f64, f64);
+
+/// The registered spectra (ADR 0919), summed over the blocks.
+const SPECTRA: [(&str, &[Block]); 5] = [
     ("P1", &[(10.0, 20.0, 1.0)]),
     ("P2", &[(1.0, 100.0, 1.0)]),
     ("P3", &[(10.0, 12.0, 1.0), (90.0, 100.0, 0.05)]),
@@ -48,7 +51,7 @@ const SPECTRA: [(&str, &[(f64, f64, f64)]); 5] = [
 ];
 
 /// `m_k = sum A (f2^(k+1) - f1^(k+1))/(k + 1)`, `k = 0, 1, 2, 4`.
-fn moments(blocks: &[(f64, f64, f64)]) -> [f64; 4] {
+fn moments(blocks: &[Block]) -> [f64; 4] {
     let m = |k: i32| -> f64 {
         blocks
             .iter()
