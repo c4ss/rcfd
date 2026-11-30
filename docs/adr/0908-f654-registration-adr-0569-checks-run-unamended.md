@@ -217,3 +217,76 @@ read: the reading list 50774, the test file 20000, the library parts 40000, ADR 
 - The run-1 records `ring_shell4_whirl_against_the_closed_form_known_miss` and
   `ring_shell3_whirl_against_the_closed_form_known_miss`: not run.
 - ADR 0569's B1 (the whole crate): not run, as stated under "Checks".
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration a457dabc (alone); the committed mutation MU2, 8c979a04 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs T-1, T-2, L and G1, with
+fmt, clippy, S1 and the patch check, were made once each at 8c979a04 by one script (log
+`f654-spinning-shell-whirl-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| RF1 | each `<= 1e-12` | worst `2.2204e-16` | yes |
+| RF2 | each `<= 1e-8` | worst `9.6034e-14` | yes |
+| WF4 coarse | `2.41e-3` / `5.42e-3` (`k = 2` / `3`) | worst `2.0714e-3` / `2.8656e-3` | yes |
+| WF4 fine | `6.02e-4` / `1.36e-3` | worst `5.0181e-4` / `6.9130e-4` | yes |
+| WF3 coarse | `4.82e-3` / `1.08e-2` | worst `1.6943e-3` / `2.3485e-3` | yes |
+| WF3 fine | `1.20e-3` / `2.71e-3` | worst `4.0857e-4` / `5.6431e-4` | yes |
+| OD4 / OD3 | each `abs(p - 2) <= 0.5` | `p = 2.0439 .. 2.0515` / `2.0479 .. 2.0572` | yes |
+| SP4 / SP3 | each `<= 1e-2` | worst `1.2703e-3` / `1.2678e-3` (coarse `k = 3`); fine `<= 3.08e-4` | yes |
+| KA4 / KA3 | each `<= 1e-2` | worst `1.2703e-3` / `1.2679e-3`, both members | yes |
+| DI4 / DI3 | as stated | every case `Forward` `tau = 1.000000`, `Backward` `tau = -1.000000`; `omega_3 / omega_b >= 2.036` / `1.9904` | yes |
+| NC1 | each `<= 1e-10` | Shell4 `k = 2` `8.8198e-10`, `k = 3` `1.9712e-10`; Shell3 `k = 2` `3.6067e-9`, `k = 3` `9.7049e-11` | **no** (three of four) |
+| L | passes | `rcfd-fem --lib`: 17 passed, 1 ignored | yes |
+| G1 | passes | `baseline_hashes`: 3 passed, 1 ignored (its own), the file unchanged | yes |
+| S1 | the patch file only | `git diff 1837464f --stat -- crates`: `crates/rcfd-fem/tests/sa_ring_whirl_shells.mutation.patch`, 14 lines | yes |
+
+T-1: 3 passed, 3 ignored (the records, not run), 8.2 s; no row printed `MISSED`. T-2: the record failed as expected, with
+the numbers of ADR 0569's run 1 to the digits it gave. NC1's miss has the cause ADR 0569 amendment 1 diagnosed (the
+rounding of the dense solver over a spectrum up to `2.3e7` rad/s, not a defect); it is held by the existing record, whose
+limit is intact; no new record is needed. `python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0.
+`cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit 0. All 123 committed `*.mutation.patch` files
+apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 8c979a04 with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed the one changed file before each run; every mutant
+compiled; the unmutated copy passed first, 2 passed; each run once; logs `mut_*.log`; the copy's `target/mutation` deleted
+afterwards). Counts are the rows that printed `MISSED`:
+
+| Id | Must be caught by (one of) | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 translation block zero | SP, KA, DI | WF, SP (`1.0`), KA (`1.0`), DI, OD, both kinds, every case | yes |
+| MU2 translation block negated (committed) | DI | DI4 and DI3, 24 cases each; nothing else moved; the patch's own command failed (exit 101) | yes |
+| MU3 `G = Omega C` | SP, WF | WF (`0.244`), SP (`0.49996`), OD, both kinds; KA not (as ADR 0569 found) | yes |
+| MU4 Shell4 spin softening zero | WF4 | WF4 (44 rows, `0.223`), OD4; Shell3 passed | yes |
+| MU5 Shell4 geometric stiffness without the normal | WF4 (set F) | WF4 (24 rows, set F, `0.277`), OD4; Shell3 passed | yes |
+| MU6 Shell3 Coriolis halved | SP3, KA3 | WF3 (`0.244`), SP3 (`0.49996`), KA3 (`0.49996`), OD3; Shell4 passed | yes |
+
+**Deviations.** None in the runs. No check was run more than once; no limit, test or golden was changed. G2 (`docs_site`)
+is run once after this addendum is committed, so that it checks this file's final links; its result, with `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`, is in the report to the lead.
+
+What was not run: nothing registered was left out. The run-1 records of KA were not run (as registered); ADR 0569's B1,
+as stated under "Checks".
+
+Size (actual): partial; 1; 1; 1; 135000
+
+**Decision by the registered rule: partial.** Every row RF1 to DI3 holds in its single registered run with no amendment
+(the backward whirl number on amendment 1's formula from the start: `1.27e-3` against `1e-2`); the defaults are
+bit-identical (L, G1, S1); each of MU1 to MU6 is caught as required, MU2 by DI. NC1 missed three of its four cases
+(`3.6e-9` worst against `1e-10`), as its estimate expected, and the rule counts it.
+
+### Open questions for the maintainer
+
+1. NC1, as stated at registration (question 1 above): (a) partial, with a follow-up registration under F-654 (rule 13)
+   whose no-Coriolis control has a limit derived before its run from what the control is for; (b) done, NC1 judged a
+   control and not a clause of the acceptance; (c) partial with no further work. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0908, 2026-11-30, partial: ADR 0569's checks run again on main as registered, the backward whirl number on amendment 1's formula from the start, no amendment and no change of library or test; Shell4 and Shell3 free ring within 2.87e-3 coarse and 6.9e-4 fine of the closed form (limits 0.25 and 0.5 (k Delta)^2), observed order 2.04 to 2.06, splits and whirl numbers within 1.27e-3 (limit 1e-2), directions exact, baseline_hashes pass, six of six mutations caught (MU2 committed); the no-Coriolis control NC1 missed again with its limit unchanged (3.6e-9 against 1e-10, rounding).
+
+> Gap: NC1, the no-Coriolis negative control, missed again in its unamended run with its limit 1e-10 unchanged (8.8e-10 and 2.0e-10 Shell4, 3.6e-9 Shell3; the dense solver's rounding, ADR 0908); every other check of ADR 0569 holds with no amendment and all six mutations are caught. A control with a limit derived before its run would close it (ADR 0908 question 1). The rotary block of the shell Coriolis matrix has no independent reference yet (F-657).
