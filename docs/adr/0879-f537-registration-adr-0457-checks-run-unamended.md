@@ -210,3 +210,92 @@ not catch no longer exists. No further registration. No heavy run: ordinary rele
   opened (buckling, the transient integrator, the rotating part, and cyclic constraints with cylindrical axes about their
   axis). Those rows in T-R1 and T-R3 are recorded, not claimed for F-537.
 - The two ignored records of `sa_ortho_modal.rs` and the ignored records of the other named files are not run (rule 2).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration db2c29bd (alone); the committed mutation Mu8, 4cbb049e (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered runs, each made once at
+4cbb049e, release profile, `CARGO_TARGET_DIR` in the scratch folder (logs `run1.log` to `run4.log` there): run 1
+`sa_ortho_modal` 5 passed, 2 ignored (ADR 0457's records, not run); `sa_ortho_modal_default_bits` 1 passed;
+`sa_ortho_default_bits` 1 passed; `sa_ortho` 7 passed, 1 ignored; `sa_mat_table` 4 passed; `sa_scaffold` 9 passed, 32
+ignored; `sa_scaffold_bits` 2 passed; run 2 `sa_ortho_rotating` 2 passed, 9 filtered out; run 3 `rcfd-fem --lib` 17
+passed, 1 ignored; run 4 `baseline_hashes` 3 passed, 1 ignored (its own, unchanged). Every number below is the one the
+run printed; each equals ADR 0457's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | `<= 0.01` | `2.6655e-3`, modes 1 and 2 (`f = 9.4190072` Hz) | yes |
+| C1b | `<= 3e-3` | `3.4816e-4`, both | yes |
+| C1c | `<= 5e-3` | `1.2770e-3`, both (`f = 37.375019` Hz); against `f_EB` `-1.0634e-2` (recorded) | yes |
+| C2 | `<= 1e-12` | axes I `3.1863e-14`; rotated `3.9524e-14` | yes |
+| C2p | `<= 1e-12` | `3.7970e-14`; `5.9064e-14` | yes |
+| C2t | `<= 1e-12` | `1.7764e-15`; `8.9928e-15` | yes |
+| C2tp | `<= 1e-12` | `1.9984e-15`; `1.3767e-14` | yes |
+| Q1 | `<= 1e-9` | `TAB` `6.6613e-16`; `CYL` `1.3323e-15` | yes |
+| Q1t | `<= 1e-9` | `TAB` `5.5511e-16`; `CYL` `1.3323e-15` | yes |
+| Z1 | `==` (bits) | bit-equal, `TAB` and `CYL` | yes |
+| Z1t | `<= 1e-12` | 0, both | yes |
+| P1 | `<= 1e-12` | modal 0; pre-stressed 0 | yes |
+| P1t | `<= 1e-12` | 0 | yes |
+| T1 | `<= 1e-10` | 0 | yes |
+| T3 | `<= 1e-10` | 0 | yes |
+| R1 | every row as stated | 21 of 21 rows met (E1, E2, E3, E6, E7, E8, E9, E10 solve and E4, E5 refused for both variants; R2) | yes |
+| R3 | every row as stated | 31 of 31 rows met (the refusals of clause a4, the Shell4 modal, D3's cyclic row, `TAB` without a field; the rows of F-542 and F-544) | yes |
+| B1 | 0 digests differ | 0 of 17 differ | yes |
+| B2 | pass | the five files and `--lib` pass, as above | yes |
+| B3 | pass | 3 passed, 1 ignored | yes |
+| B4 | as stated | `git diff 519cfb3c --stat -- crates`: the patch file only (16 lines) | yes |
+| N1 | `< 0.5` | `0.3161` | as expected |
+| N2 | `> 1e-3` | `4.0091e-2` | as expected |
+| N3 | `> 1e-9` | `3.0538e-7` | as expected |
+
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 96 committed `crates/*/tests/*.mutation.patch` files apply to 4cbb049e (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of 4cbb049e, `mutate.py`, target `target/mutation` in the copy, two `Compiling
+rcfd-fem` lines per mutation in each log, the source restored after each; logs `mut_Mu*.log` in the scratch folder; each
+run once with `--no-fail-fast`):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| Mu1 modal, element-constant `D` | Q1, P1, R1 (E3) | Q1 and P1 (the `TAB` model refused by the element-constant matrix at the solve, lines 391, 425), R1 Tabulated E3 | yes |
+| Mu2 `modal_analysis_mpc`, element-constant `D` | Q1t, R1 (E10) | Q1t (refused at line 401), R1 Tabulated E10 | yes |
+| Mu3 pre-stressed (elimination), element-constant `D` | P1, Z1, R1 (E8) | Z1 (refused at line 394), P1 (line 428), R1 Tabulated E8 | yes |
+| Mu4 pre-stressed transformation without the supports | Z1t, C2tp, P1t | Z1t (`0.418` `TAB`, `0.730` `CYL`); C2tp and P1t not (see below) | yes |
+| Mu5 the geometric stiffness left out for the variants | C2p, C2tp, P1, P1t | C2p (`3.35e-2`), C2tp (`1.42e-2`), P1 (`3.79e-2`), P1t (`1.51e-2`) | yes |
+| Mu6 D3's cyclic refusal removed | R3 (cyclic row) | R3 cyclic row: the model reaches the transformation and is refused for its geometry (key `cyclic`) instead of by name | yes |
+| Mu7 | not applicable (declared) | not run | not counted |
+| Mu8 the point temperature at the reference | P1, P1t | P1 (`4.18e-2` modal, `4.18e-2` pre-stressed), P1t (`4.18e-2`), N2 (0); and the committed patch's own command in the copy (exit 101) | yes |
+
+Mu4 was written as the removal of the call for every model, so C2tp and P1t, which compare the variant with its isotropic
+twin on the same mutated path, see the same change on both sides; ADR 0457's run found them catching, and the
+registration asks for at least one of the three. Z1t, which compares with the modal analysis on the unmutated path,
+caught it.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: the ignored records of the named files (rule 2, as registered); Mu7 (as declared).
+
+Size (actual): done; 0; 0; 0; 150000
+
+**Decision by the registered rule: done.** Every row C1 to B4 holds in its one registered run and N1 to N3 as expected,
+with no amendment of this registration; the defaults are bit-identical (B1 17 of 17 digests, B2, `baseline_hashes`, B4);
+each of Mu1 to Mu6 and Mu8 is caught by a row it had to be caught by, and Mu7, the equivalent mutant of ADR 0457, is the
+code on main since F-542. F-537's acceptance is met clause by clause: the first bending pair of the orthotropic Hex20
+cantilever is `2.67e-3` from the beam value with `E1` (limit 1 percent), isotropic constants in an orthotropic material
+give the isotropic frequencies within `5.9e-14` (limit `1e-12`), the paths not opened refuse both variants by name, and
+the defaults are bit-identical.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: the paths ADR 0457 left closed and that F-542 and F-544 have since opened are theirs.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0879, 2026-11-30, done: ADR 0457's checks run again on main as registered, with Mu7 declared before the run as gone (buckling's entry check is the mutant since F-542), no amendment and no change of library or test; the orthotropic Hex20 cantilever's first bending pair 2.67e-3 below Euler-Bernoulli with E1 (limit 1 percent; 3.5e-4 against Timoshenko), isotropic constants in an orthotropic material within 5.9e-14 of the isotropic frequencies (limit 1e-12, modal and pre-stressed, both paths), the inverse-iteration identity 1.3e-15, the paths not opened refused by name, the defaults bit-identical (17 digests, baseline_hashes pass), seven of seven mutations caught (Mu8 committed as a patch).
