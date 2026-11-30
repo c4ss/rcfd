@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (294)
+## Structural solver (296)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -463,6 +463,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0876](0876-f593-registration-adr-0852-checks-run-unamended.md) | F-593 registration: ADR 0852's checks of the fan blade and the centrifugal load in the solid case file, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-593 | done |
 | [0877](0877-f622-registration-adr-0557-checks-run-unamended.md) | F-622 registration: ADR 0557's checks of the Full Hex8 locking control of the inflated sphere, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-622 | done |
 | [0878](0878-f671-registration-adr-0596-checks-run-unamended.md) | F-671 registration: ADR 0596's checks of the contributions about a nonlinear state on the buckling and direct harmonic paths, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-671 | partial |
+| [0879](0879-f537-registration-adr-0457-checks-run-unamended.md) | F-537 registration: ADR 0457's checks of the orthotropic and tabulated materials on the modal, pre-stressed modal and transformation paths, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-537 | partial |
+| [0880](0880-f557-registration-adr-0486-checks-run-unamended.md) | F-557 registration: ADR 0486's checks of the mixed solid and structural pre-stress, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-557 | partial |
 
 ## Meshing and mesh formats (9)
 
