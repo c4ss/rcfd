@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test sa_supernodal_complex l4_refusals
+diff --git a/crates/rcfd-linalg/src/sparse_chol.rs b/crates/rcfd-linalg/src/sparse_chol.rs
+index affbeac5..eebe8820 100644
+--- a/crates/rcfd-linalg/src/sparse_chol.rs
++++ b/crates/rcfd-linalg/src/sparse_chol.rs
+@@ -1713,7 +1713,7 @@ impl ComplexSupernodalLdlt {
+         let c = permuted_lower_parts(n, &a.row_ptr, &a.col, &a.val, &order, C64::ZERO);
+         let test = |akk: C64, dk: C64, w: usize| -> Option<(f64, f64)> {
+             let scale = akk.abs() + (akk - dk).abs();
+-            let theta = ((w as f64 + 1.0) * f64::EPSILON * scale).max(tau * scale);
++            let theta = ((w as f64 + 1.0) * f64::EPSILON * scale).max(0.0 * tau * scale);
+             (dk.abs() <= theta || !dk.is_finite()).then_some((theta, scale))
+         };
+         match supernodal_factor(c, &test) {
