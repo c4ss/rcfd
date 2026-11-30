@@ -348,6 +348,24 @@ pub(crate) fn tools() -> Vec<Tool> {
                 )
             },
         },
+        // ADR 0946 (F-1027) D8: one step appended to a mesh recipe, right after inspect_mesh
+        Tool {
+            name: "define_region",
+            description: "Define a region on a mesh of meshes/ without editing the mesh file: append one step to the mesh recipe meshes/<name>.recipe.json (created over the mesh named by source when it does not exist; give base_hash, the recipe's hash from read_project_file, when it does). A step is {kind: \"cell_zone\", name, select} with select.by cylinder {origin, axis, radius, axial [h0, h1]}, radius_band {origin, axis, r_min, r_max}, box {min, max} or union {zones}, tested on cell centres, or {kind: \"patch_split\", name, patch, select} with select.by radius_band, plane_side {point, normal} or adjacent_zone {zone}, which moves the faces of patch it takes into the new patch name (origin default [0, 0, 0], axis [0, 0, 1]). The recipe is built before it is written: a selector that takes nothing, a name already used by a patch or zone, or any other error is refused (error 1003, data.diagnostics with the place in the recipe as a JSON pointer) and nothing is written. Returns the recipe's path and hashes, the step count and the new region's inventory entry (as inspect_mesh lists it); one journal line. Point a case at the recipe with edit_case: mesh.source = \"file\", mesh.file = the recipe.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "recipe": {"type": "string", "description": "project-relative recipe, meshes/<name>.recipe.json"},
+                        "step": {"type": "object", "description": "the step to append: {kind, name, select} or {kind, name, patch, select}"},
+                        "source": {"type": "string", "description": "project-relative mesh under meshes/ (a .msh, .cas or .rcfdmesh file or an OpenFOAM folder): required when the recipe does not exist yet"},
+                        "base_hash": {"type": "string", "description": "the recipe's hash as read (required when it exists)"},
+                        "reason": reason_schema()
+                    }),
+                    &["recipe", "step"],
+                )
+            },
+        },
         Tool {
             name: "runner_config",
             description: "The run service's budgets: .rcfd/runner-config.json (exists, hash: the base_hash for set_runner_config, values, problem: why the runner would refuse the file), the runner's defaults on this machine, and in_use: the values the runner running now started with. The runner reads the file when it starts (applies: next_start).",
@@ -648,6 +666,10 @@ impl ProjectTools {
         // ADR 0938 (F-1023) D7: read-only, answered by the workspace's inventory, not one of its COMMANDS
         if name == "inspect_mesh" {
             return Some(self.ws.inspect_mesh(args).map(ok_result));
+        }
+        // ADR 0946 (F-1027) D7: answered by the workspace's recipe method, not one of its COMMANDS
+        if name == "define_region" {
+            return Some(self.ws.define_region(args).map(ok_result));
         }
         Some(self.ws.call(name, args)?.map(|a| match a {
             Answer::Value(v) => ok_result(v),

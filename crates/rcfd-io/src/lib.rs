@@ -11,6 +11,7 @@
 //! * [`container`] - native case/data container (F-015)
 //! * [`native_mesh`] - native region-annotated mesh file `.rcfdmesh` in that container (F-1087, ADR 0944)
 //! * [`region_roles`] - ground-truth region roles of an evaluation set, a scorer and the name-guess baseline (F-1022, ADR 0935)
+//! * [`recipe`] - mesh recipes: a source mesh by path and hash and region-defining steps (F-1027, ADR 0946)
 //!
 //! All formats are implemented from their public documentation.
 
@@ -28,6 +29,7 @@ pub mod native_mesh;
 pub mod obj;
 pub mod openfoam;
 pub mod plot3d;
+pub mod recipe;
 pub mod region_roles;
 pub mod registry;
 pub mod stl;
