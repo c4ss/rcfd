@@ -230,3 +230,92 @@ T1r, the printed records, and the declared M11 and M8 do not enter the rule.
 - ADR 0503's open questions (the case-file key, the default above a size) are not this work's.
 - The ignored records `f3_refusals` and `h1_heavy_clamped_cube_solved_by_the_supernodal_factor` are not run (rule 2 and the
   lead's decision).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 37bc4691 (alone); the committed mutation M3, f297f2fc (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at f297f2fc
+(logs in the scratch folder: `run1_linalg.log`, `run2_fem.log`, `run3_e8.log`, `run4_linalg_lib.log`, `run4_fem_lib.log`,
+`run5_baseline.log`): `sa_supernodal` 10 passed, 0 failed; `sa_supernodal_solve` 2 passed, 2 ignored (the records
+`f3_refusals` and H1, as registered); `sa_nd_bits` 1 passed; `sa_sparse_bits` 1 passed; E8 1 passed. Every number below is
+the one that run printed; each equals ADR 0503's Addendum 1 to its printed digits, apart from the times.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1 (c2, c4) | `<= 0.6` | nnz(L) nested dissection 3 360 870, minimum degree 5 659 458: 0.5939; ordering 0.062 s | yes |
+| T2 (c3, c5) | `< 1e-12` | 1.185e-15; factor 2.154 s, 18 629 supernodes, largest front 1 059, 51 fronts split | yes |
+| T3 | equal, equal; `<= 1e-11` | 3 360 870 = 3 360 870 = 3 360 870; 1.048e-14 | yes |
+| T4 | `< 1e-12` | 2.761e-15 | yes |
+| T5 (c9) | as stated | (a) row 137 at elimination position 270, pivot -2.313, message "row 137 (elimination position 270)"; (b) 137, 262; (c) 137, 270 | yes |
+| T6 | 10, 95, 190 | 10, 95, 190 | yes |
+| T7 (c11) | bit for bit; `> 0` | order, L (591 826 values), D, x equal; 13 fronts split | yes |
+| T8 | as stated | NotSquare (2, 3), NonFinite (3, 4), Unsymmetric (1, 2), BadOrdering (7 repeated) | yes |
+| T9 | permutations; `< 1e-12` | 15 cases; largest 8.401e-14 (tridiagonal 500, levels) | yes |
+| T10 | bit for bit | equal | yes |
+| F1 (c10) | as stated; `<= 1e-10`; `<= 1e-12` | Supernodal / Envelope / SparseMinimumDegree / None, name "sparse-ldlt-supernodal"; 7.147e-15; 1.168e-13 (supernodal 0.137 s, envelope 0.231 s) | yes |
+| F2 (c11) | bit for bit | displacements and reactions equal | yes |
+| E8 | as stated | refinement refused (`Solver`, "applies to the direct solve only"); hinge `SingularStiffness` at node 13 component 0 | yes |
+| H1 (c6, c7, c8) | residual `<= 1e-10`; `< 8.0e9` B | not run (the lead's decision); ADR 0503's record: 2.224e-12, 5.044e9 B, 80.8 s | yes (record) |
+| B0 (c12) | equal | 17 of 17 digests equal to base | yes |
+| B0' (c12) | pass | B1 to B6 of ADR 0447 pass | yes |
+| B1 (c12) | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 (c12) | pass | `rcfd-linalg --lib` 20 passed, 1 ignored; `rcfd-fem --lib` 17 passed, 1 ignored (their own) | yes |
+| B3 (c12) | as stated | `git diff 58e66d1c --stat -- crates`: the patch file only (14 lines) | yes |
+| N1 | `> 0.6` | 23 516 129 / 5 659 458 = 4.1552 | holds |
+| N2 | some differ | 3 224 040 of 3 360 870 values differ | holds |
+| N3 | row = position = 137 | 137, 137 | holds |
+| N4 | not bit-equal | not equal (the test's `assert_ne` passed) | holds |
+
+Reported (no limit): T1r 30^3 geometric 6 180 043; 5-point 100 x 100 level-structure 172 416, geometric 257 050, minimum
+degree 185 035; T2 peak front bytes 10 664 760, storage bytes 30 947 800.
+
+`python scripts/fmt_check.py rcfd-linalg`: 26 target files in 1 batch, exit 0. `cargo clippy -p rcfd-linalg --release
+--all-targets -- -D warnings`: clean. All 104 committed `crates/*/tests/*.mutation.patch` files apply to the branch head
+(`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of f297f2fc in `mut/tree`, `mutate.py`, target `target/mutation` in the copy; one
+file changed by `git diff --stat` before each run and none after its restore; every mutant compiled; `mut_*.log` in the
+scratch folder; each run once with `--no-fail-fast`):
+
+| Id | Must be caught by | Caught by (failed assertions) | As registered |
+| --- | --- | --- | --- |
+| M1 | T1 | T1 (ratio 1, line 175), T5a (position equals row, line 273) | yes |
+| M2 | T1 | T1 (ratio 2.362, line 175), T7 (no front split, line 371) | yes |
+| M3 (committed) | T2 | T2 (line 217), T4, T5, T6, T9; and the patch's own command in the copy (exit 101, T2) | yes |
+| M4 | T2 | T2 (line 217), T4, T6, T9 | yes |
+| M5 | T5 | T5a row (line 271) | yes |
+| M6 | T7 | T7 values of a column (line 362) | yes |
+| M7 | F1 | F1 `factor` (line 74) | yes |
+| M8' | E8 | E8 F3b: the refinement solve returned `Ok` (line 342) | yes |
+| M9 | B0 (D2 or D3) | B0: D2 (3 digests) and D3 (6 digests) differ (line 220); `sa_supernodal` passes | yes |
+| M10 | T6 | T6 (line 339) | yes |
+| M12 | T2 | T2 (line 217), T4, T9 | yes |
+| M11 (record, declared equivalent) | none | none: 10 passed | as declared |
+| M8 (ADR 0503) | none | not run (no site on main) | as declared |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: H1 and `f3_refusals`, as registered.
+
+Size (actual): done; 0; 0; 0; 130000
+
+**Decision by the registered rule: done.** Every row T1 to T10, F1, F2 and E8 held in its single registered run with no
+amendment, H1 holds as ADR 0503's record, N1 to N4 hold, the defaults are bit-identical (B0, B0', B1 to B3), and each of
+M1 to M7, M8', M9, M10 and M12 was caught by a row it had to be caught by. M11 survived as declared before the run.
+
+### Open questions for the maintainer
+
+1. **H1 on main** (scope). c6 to c8 rest on ADR 0503's run of H1 at 93f3f582; the supernodal kernel has since been made
+   generic (ADR 0509) and given a cached analysis (ADR 0566), and the fast tests on that path (T2, T7, F1, F2) give the same
+   numbers as in ADR 0503. Options: (a) accept ADR 0503's record for c6 to c8, as the lead decided; (b) a further
+   registration that runs H1 once on main (about 5 GB and 90 s on the shared machine). Recommendation: (a); F-529 stays done
+   by this ADR either way, and (b) is a separate heavy run if the maintainer wants the 3e5 record on the current code.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0890, 2026-11-30, done: ADR 0503's checks run again on main as registered, with M11 declared equivalent before the run and no amendment, no change of library or test; 7-point 30^3 nnz(L) 3 360 870 against minimum degree's 5 659 458 (0.594, limit 0.6), residual 1.2e-15 (limit 1e-12); a refusal names equation 137 at elimination position 270; the static report names the factor built; factor and solution bit-identical for 1 and 8 threads; 17 of 17 digests equal and baseline_hashes pass; the heavy cube of 304 842 unknowns held by ADR 0503's record (2.2e-12, 5.04 GB, 81 s); eleven of eleven mutations caught (M3 committed as a patch).
