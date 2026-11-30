@@ -178,3 +178,80 @@ brief's reading list 33794, the two test files about 21000, the sites and ADR 08
 - ADR 0467's remaining questions (flags on oscillating pseudo-roots; a caller-set threshold) are not this work's.
 - The ignored record `d3_option_on_results_unchanged_known_miss` and the ignored records of `sa_scaffold.rs` are not run,
   as rule 2 holds them.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 44c64fdd (alone); the committed mutation MU1, 01b60031 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at
+01b60031 (log `f548-damped-pseudo-mode-unamended-scratch/run1.log`): `sa_damped_flag` 2 passed, `sa_damped_flag_default_bits`
+2 passed and 1 ignored (the D3 record), no row printed `MISSED`. The default checks, made once each (log `run2.log`).
+Every number below is the one those runs printed; each equals ADR 0467's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P1 | in range; `<= 1e-10` | in range both; `1.22e-15` (0.9 Z), `2.22e-15` (2 Z) | yes |
+| P2 | exact | holds; 7 flagged (0.9 Z), 8 (2 Z), note present | yes |
+| T0 | `false`; `<= 1e-2` | none flagged; `1.4628e-4` | yes |
+| T1 | `false`; `<= 1e-2` | none flagged; `1.7007e-4` (real target `3.22e-6`) | yes |
+| R1 | all | 6 of 6 flagged (share 1.0) | yes |
+| R2 | all | 7 of 7 flagged | yes |
+| M1 | `>= 0.3` | `1.0` (0.9 Z), `0.68226` (2 Z) | yes |
+| M2 | `<= 5e-2` | `1.2731e-2` (0.9 Z), `1.5041e-2` (2 Z); flagged oscillating 1 each (`0.3989`, `0.1816`) | yes |
+| H1 | bits | identical, both set-ups | yes |
+| D1a | 9 of 9 | 9 of 9 digests equal | yes |
+| D1b | holds | `Z/2`, `2 Z`, `0.9 Z`: share 0, no flag, no count, no note | yes |
+| D2 | bits | Rayleigh and loss factor: on equals off, no flag | yes |
+| D3b | 2 of 2 | 2 of 2 digests equal | yes |
+| E1 | pass | `sa_damped` 7, `sa_damped_residual` 5, `sa_damped_residual_default_bits` 1, `sa_scaffold` 9 passed (32 ignored, its own) | yes |
+| B1 | passes | `baseline_hashes` 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 | pass | `rcfd-fem --lib`: 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff 0c7b2152 --stat -- crates`: the patch file only (14 lines) | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean (exit 0). All 99 committed `crates/*/tests/*.mutation.patch` files apply to the
+branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 01b60031, `mutate.py` and `run_mut.sh` in the scratch folder, target
+`target/mutation` in the copy, one `Compiling rcfd-fem` per mutation in each log, `mut_*.log`; each run once with
+`--no-fail-fast`; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, digests that differ, tests that failed) | As registered |
+| --- | --- | --- | --- |
+| MU1 `1 - share` (committed) | P1, T0, R1, M1 | P1 (`1.0`), T0, T1 (largest target share `0.99999`), R1, R2, M1 (`0`); the committed patch's own command in the copy failed (exit 101) | yes |
+| MU2 flag when below | P2, T0, R1, M2, D1b | P2 (20 flagged), T0, T1, R1, R2, M2 (`0.399`, `0.182`), D1b, D2, D1a (0 of 9) | yes |
+| MU3 only the first residual coordinate | P1, R1, R2, M1 | P1 (`0.998`, `0.9998`), R1, R2, M1 (`2.33e-3`, `1.78e-4`) | yes |
+| MU4 threshold 0.9 | P2, R2, M2 | P2, R2, M2 (`0.399`, `0.182`) | yes |
+| MU5 threshold 1e-4 | P2, T0, T1 | P2 (25 flagged), T0, T1 | yes |
+| MU6 count not set | P2 | P2 (both set-ups) | yes |
+| MU7 share 1.0 without the option | D1a, D1b, D2 | D1a (0 of 9), D1b, D2 | yes |
+
+**Deviations.** One, in the mutation step. The first pass of `run_mut.sh` applied MU1 by the committed patch, but
+`mutate.py` stopped for MU2 to MU7 before writing the source (`TypeError`: the `newline` argument of `Path.write_text` is
+not in the Python of this machine), so those six runs built the unmutated copy: no mutant was built, all their tests
+passed, and they are not mutation runs (kept as `mut_MU2_notapplied.log` to `mut_MU7_notapplied.log`, with empty diffs).
+The script's write was corrected (`open(..., newline="")`), the mutations, sites and catching rows unchanged, and MU2 to
+MU7 were then built and run once each (`mut_MU2.log` to `mut_MU7.log`, each with its diff). No registered test, limit or
+row was changed, and no registered run was repeated. `cargo test -p rcfd-cli --release --test docs_site`,
+`python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+What was not run: the ignored record `d3_option_on_results_unchanged_known_miss` and the ignored records of
+`sa_scaffold.rs` (rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 75000
+
+**Decision by the registered rule: done.** P1, P2, T0, T1, R1, R2, M1, M2 and H1 hold in their single registered run,
+with no amendment of this registration (D3b registered from the start); the defaults are bit-identical (D1a, D1b, D2,
+D3b, E1, B1, B2, B3); each of MU1 to MU7 is caught by a row it had to be caught by. The repeat of MU2 to MU7 after a
+script fault that built no mutant is disclosed above for the lead to weigh.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: ADR 0467's remaining questions (flags on oscillating pseudo-roots, a caller-set
+threshold) and its limits not covered are outside F-548's acceptance.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0886, 2026-11-30, done: ADR 0467's checks run again on main as registered, with D3b (option-on numbers without the notes) registered from the start and no amendment, no change of library or test; the share agrees with the one recomputed from the public shapes within 2.2e-15; on the bar of F-532 with 20 modes and the residual vectors the target roots are not flagged (shares at most 1.70e-4, limit 1e-2) and every other real root is (6 and 7 roots, smallest share 0.682, limit 0.3); the largest unflagged oscillating share is 1.50e-2 (limit 5e-2); defaults bit-identical (9 of 9 and 2 of 2 digests, baseline_hashes pass); seven of seven mutations caught (MU1 committed as a patch).
