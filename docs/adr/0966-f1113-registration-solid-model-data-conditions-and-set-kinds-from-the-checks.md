@@ -277,3 +277,15 @@ None of these is taken: each concerns the scope of the item (rule 6).
 2. **The checks no condition states (D2's list).** (a) Leave them to F-1116 with the keys outside the schemas of ADR 0965
    question 1 (recommended); (b) a registration under F-1113 that teaches `resolve` list indices and raw keys, an edit of
    existing code.
+
+## Addendum A: amendment before the code (2026-11-30)
+
+Written and committed after the registration and before any code commit or run of a registered check. While writing the
+test of Z5, the attachments of the group were counted again from the registry: eleven features with one attachment each
+(elastic_material, hyperelastic_material, orthotropic_materials, viscoelastic_materials, creep_materials, constraints,
+loads, rigid_sets, supports, linear_constraints, solid_properties), two of cyclic and none of mesh_map, which is 13. The
+registration's description of D6 ("one per feature but mesh_map, which has none, and two of cyclic") gives 13; the number
+14 written beside it, in the arithmetic beforehand, in D6 and in the limit of Z5, is a slip of counting. The limit of Z5
+is corrected to "32 of 32 builds as stated, 13 of 13 attachments equal", and the test is written with that limit. No other
+limit, seed, condition or check changes; the 16 variants and 32 builds stand. By the registered decision rule ("with no
+amendment"), this amendment makes the outcome partial even if every check is met; the addendum of results states it.
