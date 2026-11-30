@@ -8,8 +8,9 @@
 //! read.
 //!
 //! Element sets become cell zones, node sets named node sets of the [`Mesh`] and element-face surfaces patches (or face
-//! zones where the faces are interior). Every other element type is refused naming its type and line; every keyword,
-//! parameter or nodal surface that is not read is named in the notes.
+//! zones where the faces are interior). F3D4 and DC3D4 are read as C3D4, and C3D8R, C3D8I, F3D8 and DC3D8 as C3D8, each
+//! type with a note that the element formulation is not carried (F-1135, ADR 0959). Every other element type is refused
+//! naming its type and line; every keyword, parameter or nodal surface that is not read is named in the notes.
 
 use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::Vec3;
@@ -97,6 +98,8 @@ enum Block {
     Element {
         shape: Shape,
         n: usize,
+        /// The type as read, upper case.
+        ty: String,
         elset: Option<String>,
         /// Entries of an element not yet complete, and the line it started on.
         partial: Vec<String>,
@@ -164,6 +167,8 @@ struct Surface {
 struct Element {
     number: i64,
     shape: Shape,
+    /// The type as read, upper case.
+    ty: String,
     nodes: Vec<i64>,
     line: usize,
 }
@@ -210,6 +215,18 @@ fn entries(raw: &str) -> Vec<String> {
         .collect()
 }
 
+/// The element types read (ADR 0954, ADR 0959): the shape, its node count and, for the types the ccx manual gives the
+/// node order and faces of C3D4 or C3D8 (sections 6.2.1, 6.2.2, 6.2.3, 6.2.6 and 7.49), that linear name.
+fn element_type(ty: &str) -> Option<(Shape, usize, Option<&'static str>)> {
+    match ty {
+        "C3D4" => Some((Shape::Tet, 4, None)),
+        "C3D8" => Some((Shape::Hex, 8, None)),
+        "F3D4" | "DC3D4" => Some((Shape::Tet, 4, Some("C3D4"))),
+        "C3D8R" | "C3D8I" | "F3D8" | "DC3D8" => Some((Shape::Hex, 8, Some("C3D8"))),
+        _ => None,
+    }
+}
+
 fn int(e: &str, line: usize, what: &str) -> Result<i64> {
     e.parse::<i64>()
         .or_else(|_| bad(line, format!("{what} '{e}' is not an integer")))
@@ -228,6 +245,8 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
     let mut skipped: Vec<(String, Vec<usize>)> = Vec::new();
     let mut params_not_read: Vec<String> = Vec::new();
     let mut nodal_surfaces: Vec<String> = Vec::new();
+    // types read as the linear shapes (ADR 0959 F2): type, linear name, *ELEMENT lines, in order of first appearance
+    let mut same_shape: Vec<(String, &'static str, Vec<usize>)> = Vec::new();
     let mut block: Option<Block> = None;
 
     for (i, raw) in text.lines().enumerate() {
@@ -259,15 +278,27 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                     let Some(ty) = value("TYPE") else {
                         return bad(line, "*ELEMENT without the parameter TYPE");
                     };
-                    let (shape, n) = match ty.to_ascii_uppercase().as_str() {
-                        "C3D4" => (Shape::Tet, 4),
-                        "C3D8" => (Shape::Hex, 8),
-                        _ => return bad(line, format!("*ELEMENT TYPE={ty} is not read (C3D4 and C3D8 only)")),
+                    let upper = ty.to_ascii_uppercase();
+                    let Some((shape, n, linear)) = element_type(&upper) else {
+                        return bad(
+                            line,
+                            format!(
+                                "*ELEMENT TYPE={ty} is not read (C3D4 and C3D8 only, and F3D4, DC3D4, C3D8R, C3D8I, F3D8 \
+                                 and DC3D8 read as them)"
+                            ),
+                        );
                     };
+                    if let Some(lin) = linear {
+                        match same_shape.iter_mut().find(|(t, _, _)| *t == upper) {
+                            Some((_, _, lines)) => lines.push(line),
+                            None => same_shape.push((upper.clone(), lin, vec![line])),
+                        }
+                    }
                     let elset = value("ELSET").map(|n| elsets.open(&n, line));
                     Block::Element {
                         shape,
                         n,
+                        ty: upper,
                         elset,
                         partial: Vec::new(),
                         start: line,
@@ -376,6 +407,7 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             Block::Element {
                 shape,
                 n,
+                ty,
                 elset,
                 partial,
                 start,
@@ -405,6 +437,7 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                     elements.push(Element {
                         number,
                         shape: *shape,
+                        ty: ty.clone(),
                         nodes,
                         line: *start,
                     });
@@ -524,6 +557,21 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
         cells.push(tpl.iter().map(|f| f.iter().map(|&i| nodes[i]).collect()).collect());
         local.push(nodes);
     }
+    // the types read as the linear shapes, each with its note (ADR 0959 F2), before the other notes
+    for (ty, lin, lines) in &same_shape {
+        let count = elements.iter().filter(|el| el.ty == *ty).count();
+        let word = if *lin == "C3D4" { "tetrahedra" } else { "hexahedra" };
+        let l: Vec<String> = lines.iter().map(|x| x.to_string()).collect();
+        let at = if lines.len() == 1 {
+            format!("line {}", l[0])
+        } else {
+            format!("lines {}", l.join(", "))
+        };
+        report.notes.push(format!(
+            "elements of TYPE={ty} read as linear {word} ({lin}); the element formulation is not carried ({count} \
+             elements, {at})"
+        ));
+    }
     let unused = coords.len() - points.len();
     if unused > 0 {
         report.notes.push(format!("{unused} nodes used by no element dropped"));
@@ -545,10 +593,12 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                 (Shape::Tet, 1..=4) => &TET_FACES[k - 1],
                 (Shape::Hex, 1..=6) => &HEX_FACES[k - 1],
                 _ => {
-                    let ty = if el.shape == Shape::Tet { "C3D4" } else { "C3D8" };
                     return bad(
                         line,
-                        format!("*SURFACE '{}': face S{k} of element {e} ({ty}) does not exist", s.name),
+                        format!(
+                            "*SURFACE '{}': face S{k} of element {e} ({}) does not exist",
+                            s.name, el.ty
+                        ),
                     );
                 }
             };

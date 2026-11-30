@@ -294,9 +294,9 @@ fn r1_other_types_and_bad_decks_are_refused() {
             vec!["C3D10", "line 12"],
         ),
         (
-            "C3D8R".into(),
-            format!("{NODES8}*ELEMENT, TYPE=C3D8R\n1,1,2,3,4,5,6,7,8\n"),
-            vec!["C3D8R", "line 10"],
+            "S8R".into(),
+            format!("{NODES8}*ELEMENT, TYPE=S8R\n1,1,2,3,4,5,6,7,8\n"),
+            vec!["S8R", "line 10"],
         ),
         (
             "C3D6".into(),
