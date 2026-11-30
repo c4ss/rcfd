@@ -522,7 +522,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | done |
 | [0940](0940-f1038-registration-adr-0937-checks-again-with-a-probed-limit.md) | F-1038 registration: ADR 0937's checks again, with the displacement and ply-stress limits of the permuted facets taken from a probe of the element's own node-order spread, unamended | REGISTERED | 2026-11-30 | 1 | F-1038 | done |
 
-## Meshing and mesh formats (11)
+## Meshing and mesh formats (12)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -537,6 +537,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0343](0343-f441-registration-coarsening-in-the-directional-loop.md) | F-441 registration: box coarsening inside the directional adaptive loop | REGISTERED | 2026-11-12 | 1 | F-441 | done |
 | [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-015 | done |
 | [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-1087 | done |
+| [0958](0958-f1127-registration-exodus-flow-case.md) | F-1127 registration: Exodus II meshes in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 1 | F-1127 | todo |
 
 ## Post-processing and output (1)
 
@@ -588,12 +589,13 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 
-## Command line, Python and API (2)
+## Command line, Python and API (3)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
 | [0947](0947-f1108-registration-feature-registry-data-file-and-its-schema-checks.md) | F-1108 registration: a feature registry, a data file of every flow and solid feature with its switch, attachment, requirements and conflicts, and its checks against the schemas | REGISTERED | 2026-11-30 | 1 | F-1108 | done |
 | [0955](0955-f1108-registration-adr-0947-checks-run-unamended.md) | F-1108 registration: ADR 0947's checks of the feature registry run again on main, with A3 in amendment 1's form from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-1108 | done |
+| [0956](0956-f1109-registration-flow-model-requirements-and-conflicts-from-the-checks.md) | F-1109 registration: the flow models' requirements and conflicts in the feature registry, taken from the checks the code makes today, with seeded agreement and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1109 | todo |
 
 ## Claude and the MCP server (29)
 
