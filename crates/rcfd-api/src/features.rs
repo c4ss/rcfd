@@ -871,3 +871,76 @@ pub fn switch_clear(text: &str, feature: &Feature) -> Option<String> {
     }
     Some(lines.iter().zip(&keep).filter(|(_, k)| **k).map(|(l, _)| *l).collect())
 }
+
+/// The table each line belongs to, with the index of its header line (an array of tables counts as the table `[[`).
+fn line_tables(lines: &[&str]) -> Vec<(String, Option<usize>)> {
+    let mut out = Vec::with_capacity(lines.len());
+    let mut cur: (String, Option<usize>) = (String::new(), None);
+    for (i, l) in lines.iter().enumerate() {
+        if let Some(h) = toml_header(l) {
+            cur = (h, Some(i));
+        } else if l.trim_start().starts_with("[[") {
+            cur = ("[[".to_string(), Some(i));
+        }
+        out.push(cur.clone());
+    }
+    out
+}
+
+/// The index of the `key = value` line of `key` in table `tab`.
+fn key_line(lines: &[&str], tab: &str, key: &str) -> Option<usize> {
+    let table = line_tables(lines);
+    (0..lines.len())
+        .find(|&i| table[i].0 == tab && table[i].1 != Some(i) && toml_line_key(lines[i]).as_deref() == Some(key))
+}
+
+/// The case text with the feature's switch restored to the state of `original`, the text before [`switch_set`] (ADR 0960
+/// D1). A switch off at a value: the line of its key in `original` replaces the key's line in `text`, byte for byte; when
+/// `original` holds no line of the key, [`switch_clear`]. An `empty` switch: every table under its path whose entry
+/// `original` does not have is removed, each with one blank line before its header; when `original` has no entry,
+/// [`switch_clear`]. TOML only; `None` for an `absent` switch, when `text` holds no line of a key `original` holds, or when
+/// nothing is removed.
+pub fn switch_restore(text: &str, original: &str, feature: &Feature) -> Option<String> {
+    let path = &feature.switch.path;
+    let orig: Vec<&str> = original.split_inclusive('\n').collect();
+    let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+    match &feature.switch.off {
+        Off::Value(_) => {
+            let (tab, key) = path.rsplit_once('.')?;
+            let Some(o) = key_line(&orig, tab, key) else {
+                return switch_clear(text, feature);
+            };
+            let i = key_line(&lines, tab, key)?;
+            lines[i] = orig[o];
+            Some(lines.concat())
+        }
+        Off::Empty => {
+            let under = format!("{path}.");
+            let entry = |t: &str| {
+                t.strip_prefix(&under)
+                    .map(|r| r.split('.').next().unwrap_or("").to_string())
+            };
+            let kept: Vec<String> = line_tables(&orig).iter().filter_map(|(t, _)| entry(t)).collect();
+            if kept.is_empty() {
+                return switch_clear(text, feature);
+            }
+            let table = line_tables(&lines);
+            let mut keep = vec![true; lines.len()];
+            let mut any = false;
+            for i in 0..lines.len() {
+                if entry(&table[i].0).is_some_and(|e| !kept.contains(&e)) {
+                    keep[i] = false;
+                    if table[i].1 == Some(i) && i > 0 && lines[i - 1].trim().is_empty() && keep[i - 1] {
+                        keep[i - 1] = false;
+                    }
+                    any = true;
+                }
+            }
+            if !any {
+                return None;
+            }
+            Some(lines.iter().zip(&keep).filter(|(_, k)| **k).map(|(l, _)| *l).collect())
+        }
+        Off::Absent => None,
+    }
+}
