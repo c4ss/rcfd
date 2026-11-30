@@ -11860,9 +11860,9 @@
     "deps": [
       "F-1108"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. As group 1, for porous, rotating_frame, mrf (its surface-of-revolution requirement as a mesh property), acceleration, actuator_disk, lorentz, zone_sources, solids and thermal_interfaces, regions of F-216 and the boundary condition kinds with the patch kinds each takes. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-flow-zone-features) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. Lead (2026-11-30): runs ADR 0947's A3b again on the registry it extends (F-1108's gap)."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-flow-zone-features) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. Lead (2026-11-30): runs ADR 0947's A3b again on the registry it extends (F-1108's gap). ADR 0963, 2026-11-30, done: 58 requirements and conflicts of the 12 zone and patch features (sources, zone sources, regions, CHT solids and thermal interfaces, components, bc kinds) taken from the checks the code makes today, by file, function and line, in a new conditions_f1110 list of the feature registry, mrf's surface of revolution as the mesh property mrf_non_axisymmetry; 116 of 116 seeds agree with the checks, 300 of 300 on-and-off round trips byte-equal, the bc kinds and patch kinds recorded and checked 10 of 10, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught. Lead (2026-11-30): ADR 0963 merged at dfd7378c; done. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (a), the per-patch refusals as F-1140; Q2 (a), the every-patch-has-a-boundary requirement left to F-1116. The deviation recorded before the code (conditions_f1110 as its own list, one changed line of features.rs, TOP_LEVEL_KEYS) is accepted. Finding recorded: setup rule SV001 refuses a solid zone unless the flow is frozen, while cht.rs::check also accepts a coupled algorithm, so SV001 is narrower than the code."
   },
   {
     "id": "F-1111",
@@ -12214,5 +12214,17 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A file named .exo or .e whose bytes start with the HDF5 signature is sent to the Exodus reader in the flow case and the command line, which refuses it naming ADR 0048 D7 (netCDF-4 not read) instead of the Fluent HDF5 refusal; a Fluent .cas.h5 and every other file keep their path and message. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
     "note": "Lead (2026-11-30): ADR 0958 question 2 answered (b) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+  },
+  {
+    "id": "F-1140",
+    "phase": 1,
+    "title": "Feature registry: the per-patch refusals of the group 1 checking functions",
+    "deps": [
+      "F-1110",
+      "F-1109"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The per-patch refusals of the group 1 checking functions that ADR 0956 left uncovered and ADR 0963 question 1 handed on are in the registry, each taken from the check the code makes today and cited by file and function; on at least two seeded cases per condition the registry's rule fires exactly where the existing check refuses; refusals the condition grammar cannot express are listed as not covered. Every existing test, ignored record and committed patch stays unedited. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): ADR 0963 question 1 answered (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   }
 ]

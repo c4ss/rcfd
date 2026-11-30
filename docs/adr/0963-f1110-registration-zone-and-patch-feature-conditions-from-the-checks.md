@@ -387,3 +387,9 @@ above, not taken.
 > Status of F-1110: done.
 
 > ADR 0963, 2026-11-30, done: 58 requirements and conflicts of the 12 zone and patch features (sources, zone sources, regions, CHT solids and thermal interfaces, components, bc kinds) taken from the checks the code makes today, by file, function and line, in a new conditions_f1110 list of the feature registry, mrf's surface of revolution as the mesh property mrf_non_axisymmetry; 116 of 116 seeds agree with the checks, 300 of 300 on-and-off round trips byte-equal, the bc kinds and patch kinds recorded and checked 10 of 10, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a), entered as F-1140; question 2, option (a), left to F-1116. The deviation recorded before the code is accepted.
+
+Merged at dfd7378c.
