@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_fbar_bore f636_bore_zone_witness_of_the_b_bar_creep_cylinder
+diff --git a/crates/rcfd-fem/src/mat_creep.rs b/crates/rcfd-fem/src/mat_creep.rs
+index bc129c98..f08cc77a 100644
+--- a/crates/rcfd-fem/src/mat_creep.rs
++++ b/crates/rcfd-fem/src/mat_creep.rs
+@@ -86,7 +86,7 @@ pub fn time_factor(m: f64, t1: f64, dt: f64) -> f64 {
+         return 0.0;
+     }
+     if m == 0.0 {
+-        return dt;
++        return 0.5 * dt;
+     }
+     let t0 = (t1 - dt).max(0.0);
+     (t1.powf(m + 1.0) - t0.powf(m + 1.0)) / (m + 1.0)

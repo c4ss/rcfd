@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (328)
+## Structural solver (329)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -495,6 +495,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0909](0909-f654-registration-no-coriolis-limit-derived.md) | F-654 registration: ADR 0908's checks again, with the no-Coriolis control on a limit derived before its run | REGISTERED | 2026-11-30 | 2 | F-654 | done |
 | [0910](0910-f416-registration-adr-0476-checks-run-unamended.md) | F-416 registration: ADR 0476's checks of the flexible rotor on bearings, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-416 | done |
 | [0911](0911-f419-registration-adr-0454-checks-run-unamended.md) | F-419 registration: ADR 0454's checks of the three-node flat shell Shell3, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-419 | done |
+| [0912](0912-f580-registration-adr-0549-checks-run-unamended.md) | F-580 registration: ADR 0549's checks of creep on the B-bar Hex8 run again on main with no amendment, with the bore-zone witness of ADR 0563 as the catcher of MU3 and MU4 | REGISTERED | 2026-11-30 | 1 | F-580 | partial |
 | [0913](0913-f1015-registration-visco-clone-refusals-beyond-j2.md) | F-1015 registration: refusal rows for the models the viscoelastic clone check guards beyond J2 | REGISTERED | 2026-11-30 | 1 | F-1015 | partial |
 | [0914](0914-f1017-registration-pair-family-loss-and-rest-shift-checks.md) | F-1017 registration: checks that see the loss count of a pair family and the zero-speed shortcut of a rotating cyclic sector | REGISTERED | 2026-11-30 | 1 | F-1017 | done |
 
