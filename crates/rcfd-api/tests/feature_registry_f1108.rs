@@ -66,6 +66,7 @@ fn a2_every_table_is_a_feature_or_not_a_feature() {
 }
 
 #[test]
+#[ignore = "ADR 0947 amendment 1: record of a set-up defect (read the roadmap root as an object); A3b is the corrected check"]
 fn a3_every_feature_has_its_fields_and_existing_references() {
     let reg = FeatureRegistry::builtin();
     let text = std::fs::read_to_string(repo_root().join("docs/roadmap.json")).expect("docs/roadmap.json");
@@ -102,6 +103,50 @@ fn a3_every_feature_has_its_fields_and_existing_references() {
     let ok = problems.is_empty();
     println!(
         "A3: {} features, {attached} with attachments, {conditions} conditions, {refs} references checked; problems {} (limit 0): {}",
+        reg.features.len(),
+        problems.len(),
+        verdict(ok)
+    );
+    assert!(ok);
+}
+
+#[test]
+fn a3b_every_feature_has_its_fields_and_existing_references() {
+    let reg = FeatureRegistry::builtin();
+    let text = std::fs::read_to_string(repo_root().join("docs/roadmap.json")).expect("docs/roadmap.json");
+    let doc: Value = serde_json::from_str(&text).expect("roadmap JSON");
+    let ids: BTreeSet<String> = doc
+        .as_array()
+        .expect("the root of docs/roadmap.json is a list of items")
+        .iter()
+        .filter_map(|i| i["id"].as_str().map(String::from))
+        .collect();
+    let mut problems = Vec::new();
+    for f in &reg.features {
+        if f.items.is_empty() {
+            problems.push(format!("{}: no validation item", f.name));
+        }
+        for i in f.items.iter().chain(f.group.iter()) {
+            if !ids.contains(i) {
+                problems.push(format!("{}: {i} is not a roadmap id", f.name));
+            }
+        }
+        for c in f.requires.iter().chain(&f.conflicts) {
+            if c.enforced_by.is_empty() {
+                problems.push(format!("{}: a condition without enforced_by", f.name));
+            }
+        }
+    }
+    problems.extend(reg.reference_problems(&repo_root()));
+    for p in &problems {
+        println!("A3b problem: {p}");
+    }
+    let conditions: usize = reg.features.iter().map(|f| f.requires.len() + f.conflicts.len()).sum();
+    let refs: usize = reg.features.iter().map(|f| f.checked_by.len()).sum::<usize>() + conditions;
+    let attached = reg.features.iter().filter(|f| !f.attachments.is_empty()).count();
+    let ok = problems.is_empty();
+    println!(
+        "A3b: {} features, {attached} with attachments, {conditions} conditions, {refs} references checked; problems {} (limit 0): {}",
         reg.features.len(),
         problems.len(),
         verdict(ok)
