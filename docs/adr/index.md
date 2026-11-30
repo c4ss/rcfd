@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (317)
+## Structural solver (320)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -486,6 +486,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0900](0900-f708-registration-adr-0636-checks-run-unamended.md) | F-708 registration: ADR 0636's checks of the linear-stress coefficient of the stabilised incompatible-modes Hex8 under load, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-708 | done |
 | [0901](0901-f555-registration-adr-0481-checks-run-unamended.md) | F-555 registration: ADR 0481's checks of the split Campbell table of a cyclic sector on the modal subspace, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-555 | done |
 | [0902](0902-f508-registration-adr-0415-checks-run-unamended.md) | F-508 registration: ADR 0415's checks of curved Hex20 on the quarter annulus, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-508 | done |
+| [0903](0903-f588-registration-adr-0525-checks-run-unamended.md) | F-588 registration: ADR 0525's checks of the Hex8 formulations on the remaining linear paths, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-588 | partial |
+| [0904](0904-f397-registration-adr-0404-checks-run-unamended.md) | F-397 registration: ADR 0404's checks of the total Lagrangian solids and the Newton driver, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-397 | partial |
+| [0905](0905-f500-registration-adr-0407-checks-run-unamended.md) | F-500 registration: ADR 0407's checks of the rotating modes of a cyclic sector, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-500 | partial |
 
 ## Meshing and mesh formats (9)
 

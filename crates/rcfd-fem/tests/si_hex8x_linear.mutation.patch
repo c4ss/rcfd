@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_hex8x_linear th4a_th4b_element_identities_with_a_non_uniform_temperature
+diff --git a/crates/rcfd-fem/src/hex8x.rs b/crates/rcfd-fem/src/hex8x.rs
+index b87cf89..b49a47c 100644
+--- a/crates/rcfd-fem/src/hex8x.rs
++++ b/crates/rcfd-fem/src/hex8x.rs
+@@ -551,7 +551,7 @@ pub fn element_thermal_load(
+             cholesky_solve(&l, &mut x);
+             for (i, fi) in f.iter_mut().enumerate() {
+                 let s: f64 = (0..MODES).map(|k| kua[i * MODES + k] * x[k]).sum();
+-                *fi -= s;
++                let _ = s;
+             }
+             Ok(f)
+         }
