@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_split_campbell_f1016 x1_campbell_refusals
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index e3a97119..0e03490c 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -5109,7 +5109,7 @@ impl SolidCase {
+             return out;
+         }
+         let key = "rotating.campbell";
+-        if !self.split_campbell() {
++        if false {
+             let v = &self.raw["rotating"]["campbell"];
+             out.push(diag(
+                 t,
