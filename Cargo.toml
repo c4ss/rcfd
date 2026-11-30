@@ -64,3 +64,12 @@ missing_docs = "warn"
 all = { level = "warn", priority = -1 }
 needless_range_loop = "allow"
 too_many_arguments = "allow"
+
+# ADR 0943 D2d: an opt-in build profile (`cargo build --profile fast`), the release profile with whole-program LTO and
+# one code-generation unit. It changes no floating-point result (Rust neither contracts nor reassociates floating-point
+# operations without an explicit call; ADR 0943 checks B4 by the digests of its benchmark set); it is not the release
+# profile because it lengthens every build.
+[profile.fast]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
