@@ -1,0 +1,195 @@
+[
+  {
+    "key": "doc-counts-and-hdf5-claim",
+    "title": "Correct the project tool count in docs/mcp-tools.md and the HDF5 claim of F-118, with a test that keeps the count true",
+    "deps": [
+      "F-275",
+      "F-118"
+    ],
+    "acceptance": "docs/mcp-tools.md states the number of tools --project adds and the number project mode lists as the project golden tools_list_project_f270.json and SESSION_ONLY of crates/rcfd-mcp/src/lib.rs give them (39 and 60 at d4770c33 by ADR 0932's count, recounted in the registration), and a test fails when the stated numbers and the golden differ; the item's proposal file asks the lead to retitle F-118 so that it no longer claims HDF5 .cas.h5, which crates/rcfd-io/src/fluent.rs refuses, and docs/mesh-import.md and the roadmap agree; no golden, schema or solver output changes.",
+    "phase": 0,
+    "line": 2
+  },
+  {
+    "key": "region-role-eval-set",
+    "title": "An evaluation set of imported meshes with ground-truth region roles, and a scorer",
+    "deps": [
+      "F-272"
+    ],
+    "acceptance": "At least four meshes in a test-data folder, each with a ground-truth file naming every region's role (kind, the feature that uses it, its pair partner): a rotor sector with a rotational periodic pair and a blade wall, a 360-degree rotor-stator pair with a rotor cell zone and two interface patches, a solid blade with root and wetted node sets, and a CAD-style export whose regions carry only entity_<dim>_<tag> names; every mesh comes from rcfd's generators, its OpenFOAM writer or a hand-written file, and no third-party geometry is used without its licence named in the ADR; a scorer reads a role assignment as JSON and prints per-region correct, wrong and missing counts and the share correct; the score of the name guess (rcfd_io::common::guess_kind) is recorded as a baseline with no pass limit, and a recorded session of a real client, if made, is evidence, not a check.",
+    "phase": 0,
+    "line": 2
+  },
+  {
+    "key": "inspect-mesh-tool",
+    "title": "inspect_mesh: a read-only region inventory of a project mesh with suggested roles and their evidence",
+    "deps": [
+      "F-272",
+      "F-275",
+      "new:region-role-eval-set"
+    ],
+    "acceptance": "A read tool inspect_mesh in project mode takes a case or a meshes/ path and returns, paged under the 36 000-byte budget, every cell zone, patch, face zone and node set with kind, name, integer tag where the format has one, dimension, counts, area or volume, centroid, bounding box, the normal of a planar patch, radial extent and the surface-of-revolution measure about a given axis and origin (the measure of the MRF check of crates/rcfd-api/src/sources.rs, exposed as a query), and adjacency (the zones a patch bounds, zone-to-zone interfaces); suggested roles each carry their evidence and are never applied; on the meshes of the evaluation set the counts, areas and volumes equal the mesh's own sums to 1e-12 relative and the suggestions' score is recorded; nothing is written to the project. The tools-list golden gains only this entry; that golden edit is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 1,
+    "line": 2
+  },
+  {
+    "key": "import-mesh-length-unit-and-warnings",
+    "title": "import_mesh: an optional length_unit, a region-inventory sidecar and warnings for unnamed or dropped elements",
+    "deps": [
+      "F-272",
+      "new:inspect-mesh-tool"
+    ],
+    "acceptance": "import_mesh takes an optional length_unit (m, cm, mm, in or unknown; default unknown) and writes beside the mesh meshes/<name>.import.json with the unit, the source hash, the inventory of inspect_mesh and warnings; a warning is given for a Gmsh file without physical groups, a MSH2 file whose elements carry no physical tag, every element the reader dropped (counted), a region name used in two dimensions and each entity_<dim>_<tag> fallback name, each checked on a sample that raises it; the existing result fields keep their values for the same call and the new fields are additive; mesh.scale keeps its meaning and nothing writes it from the unit; a mesh without a sidecar behaves as before. The change of import_mesh's input schema in the tools-list golden is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 1,
+    "line": 2
+  },
+  {
+    "key": "gmsh-periodic-import",
+    "title": "Gmsh $Periodic sections read into translational and rotational periodic pairs",
+    "deps": [
+      "F-013",
+      "F-107"
+    ],
+    "acceptance": "The Gmsh reader reads $Periodic of MSH 2.2 and 4.1, ASCII and binary, and makes each entity pair whose node map covers two named patches a periodic pair through Mesh::set_periodic or set_periodic_rotation, axis, origin and angle recovered from the affine matrix and checked against the node map; a pair it cannot map (a partial patch, a transform neither a translation nor a rotation, an unnamed entity) is listed in the reader's notes and left unpaired, never dropped silently; on a rotational sector sample and a translational channel sample the matched face centres agree after the transform to 1e-12 relative; every existing Gmsh sample without $Periodic reads to the same Mesh::content_hash as before; the section layout comes from the Gmsh reference manual's file-format chapter, read and located in the registration. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 1,
+    "line": 2
+  },
+  {
+    "key": "list-features-tool",
+    "title": "list_features: the catalogue of features that attach to regions, what each needs and how far it is validated",
+    "deps": [
+      "F-275",
+      "F-240"
+    ],
+    "acceptance": "A read tool list_features returns the flow and solid case features that attach to named regions (at least boundaries by patch kind, the sources rotating_frame, mrf and actuator_disk, regions of F-216, mesh.sliding, periodic pairs and the solid case's node sets and sets), each with its case path, the region kinds and mesh properties it needs (mrf: a cell zone whose boundary is a surface of revolution; mesh.sliding: an interface pair), its valid variants and its validation status with the roadmap item that states it; the catalogue is built from case_schema(), the solid schema and one table, and a test fails when a catalogue path is not in the schema or a listed enumeration differs from the schema's; nothing is written. The tools-list golden gains only this entry; that golden edit is additive and needs the maintainer's approval.",
+    "phase": 1,
+    "line": 2
+  },
+  {
+    "key": "mesh-recipe-region-selectors",
+    "title": "Mesh recipes under meshes/ with region selectors, and the define_region tool (the recipe format of ADR 0173 D8 (b))",
+    "deps": [
+      "F-272",
+      "F-273",
+      "new:inspect-mesh-tool"
+    ],
+    "acceptance": "A recipe meshes/<name>.recipe.json names a source mesh of meshes/ by path and hash and an ordered list of steps: a cell zone by cylinder, radius band, box or union of zones, and a patch split of a named patch by radius band, plane side or adjacency to a cell zone; mesh.file may name a recipe, the mesh build applies its steps to the source and the run record's mesh_hash covers recipe and source; a project tool define_region appends one step through the workspace write rule with one journal line and returns the new region's inventory entry; a selector that selects nothing, or a name already in use, is refused with a located diagnostic and nothing is written; on the evaluation set's unnamed export, selectors recreate the rotor zone and interface patches of the named mesh with the same cells and faces; a case whose mesh.file is not a recipe builds the same mesh as before; surface-to-volume steps stay out. The tools-list golden gains only this entry; that golden edit is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 2,
+    "line": 2
+  },
+  {
+    "key": "solid-node-set-selectors",
+    "title": "Solid case node sets selected by cylinder, radius band or named surface, beside the box",
+    "deps": [
+      "F-386",
+      "F-435"
+    ],
+    "acceptance": "node_sets.<name> of the solid case file takes an optional by = box (default, today's selection), cylinder, radius_band or surface (the nodes of a named boundary set of the mesh file) with the parameters each needs; on a blade mesh a radius band at the root selects exactly the nodes whose distance from the axis lies in the band, checked node by node, and a surface set equals the nodes of that set's faces; a selection that is empty is a located error; a solid case without by gives every result bit-identical. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 2,
+    "line": 1
+  },
+  {
+    "key": "periodic-pair-case-key",
+    "title": "Case key for periodic pairs on imported meshes: mesh.periodic_pairs",
+    "deps": [
+      "F-107",
+      "new:gmsh-periodic-import"
+    ],
+    "acceptance": "An optional named table mesh.periodic_pairs.<name> {a, b, type = rotational or translational, origin, axis, angle or offset, tolerance} makes two patches of a mesh file or recipe a periodic pair through Mesh::set_periodic_rotation or set_periodic; a pair whose faces do not match within the tolerance is refused before the run with the worst mismatch and its place; the annulus_3d_sector mesh written to a file without its pair and paired by the key gives the generator's mesh geometry to 1e-12 and its steady laminar run within a limit registered before the run; F-746's implicit mode applies to these pairs unchanged. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 2,
+    "line": 2
+  },
+  {
+    "key": "interface-pair-case-key",
+    "title": "Named interface pairs on imported meshes: a frozen non-conformal rotor-stator join by case key",
+    "deps": [
+      "F-114",
+      "F-126",
+      "new:mesh-recipe-region-selectors"
+    ],
+    "acceptance": "An optional named table mesh.interfaces.<name> {rotor_zone, rotor_patch, stator_patch, origin, axis} splits a mesh file or recipe of two disconnected blocks into the rotor block (the cells of rotor_zone) and the stator block and joins the two patches through the frozen cylindrical join annulus_3d_cylindrical_interface uses, with ADR 0112's 70-degree non-orthogonality refusal; blocks that share nodes on the interface are refused with a located message; the generator's two blocks written to one file with zone rotor and joined by the key give the generator's joined mesh (face areas and centres and cell volumes to 1e-12) and its frozen steady run within a limit registered before the run; an axis other than +z is checked on the same mesh turned by a rotation. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 2,
+    "line": 4
+  },
+  {
+    "key": "sliding-on-named-interface",
+    "title": "[mesh.sliding] on a named interface pair instead of the generator name",
+    "deps": [
+      "F-303",
+      "new:interface-pair-case-key"
+    ],
+    "acceptance": "[mesh.sliding] takes an optional interface = <name of mesh.interfaces> and turns that pair's rotor block about its axis; the checks of crates/rcfd-api/src/sim/sliding.rs that compare mesh.generator with GENERATOR and SECTOR_GENERATOR become a check that the mesh provides an interface pair, which the two annulus generators provide under fixed names, so every existing sliding case gives bit-identical results and a refused generator case keeps its message bytes; the generator's mesh written to a file and run through interface = gives the generator case's sliding run, over at least one full cell pitch, within a limit registered before the run; laminar as F-303 (turbulence on sliding meshes belongs to ADR 0931); the sector form stays generator-only unless the registration extends it. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 2,
+    "line": 4
+  },
+  {
+    "key": "validate-case-tool",
+    "title": "validate_case: the resolved spec with defaults tagged, and coded, located diagnostics with valid names and nearest matches",
+    "deps": [
+      "F-240",
+      "F-275",
+      "new:inspect-mesh-tool",
+      "new:list-features-tool"
+    ],
+    "acceptance": "A read tool validate_case takes a project case (flow or solid) and returns the resolved spec with every value tagged source = file, default or derived, and every diagnostic of the existing checks (the case's semantic checks, the F-240 rule set, the mesh build, solid_check for a solid case) with a stable code (the F-240 rule id or a new code per check), severity, path, region, message and suggestion; a reference to a region the mesh does not have lists the valid names of that kind and the nearest three by edit distance; regions no feature names, dimension mismatches and interface or periodic pairs that do not overlap are reported; on at least 10 seeded broken cases from the evaluation set each expected code appears at the expected path, and the shipped examples raise no error-level diagnostic that rcfd validate does not raise; the F-240 mesh context gains the region names additively and no existing rule's result changes; nothing is written. The tools-list golden gains only this entry; that golden edit is additive and needs the maintainer's approval.",
+    "phase": 3,
+    "line": 2
+  },
+  {
+    "key": "turbine-plausibility-rules",
+    "title": "Plausibility rules for rotor set-ups: length unit, rotation axis and sense, rpm read as rad/s, sector validity, degrees per step",
+    "deps": [
+      "new:validate-case-tool",
+      "new:import-mesh-length-unit-and-warnings"
+    ],
+    "acceptance": "Rules in the F-240 format, reported by validate_case: a mesh whose sidecar says length_unit unknown, or whose extent in the stated unit lies outside a range registered before the run, is an error for a case that uses it without an explicit mesh.scale (a mesh without a sidecar raises nothing); a rotating source or sliding interface whose axis and angular velocity sign are not set explicitly is a warning; an angular velocity whose tip speed is plausible read as rpm and implausible read as rad/s, by a range registered before the run, is a warning; a periodic sector with gravity or inflow off its axis is a warning; a transient rotor step turning more than a limit taken from a source read in the registration (ADR 0932 cites arXiv 2305.03840 for 5 degrees) is a warning; each rule fires on a seeded case and the shipped examples fire no error rule; no turbine-specific key is added.",
+    "phase": 3,
+    "line": 2
+  },
+  {
+    "key": "case-revisions-and-run-gate",
+    "title": "Immutable case revisions bound to their validation, and start_run gated on it",
+    "deps": [
+      "F-271",
+      "F-273",
+      "new:validate-case-tool"
+    ],
+    "acceptance": "Every accepted edit_case, new_case and define_region write keeps the written bytes as an immutable revision named by the hash the journal records; validate_case's result is stored with the revision it checked; start_run validates the revision it starts and refuses it with code 1003 and the located diagnostics when an error-level diagnostic stands, queuing nothing; a case that starts today with no error-level diagnostic starts with the same run.json and run bytes, and the reply gains only a validation field {revision, errors, warnings}; a revision is removed only through the trash of ADR 0736. The start_run reply golden start_run_project_f1002.json gains only that field; that golden edit is additive and needs the maintainer's approval.",
+    "phase": 3,
+    "line": 2
+  },
+  {
+    "key": "mcp-tasks-optional",
+    "title": "MCP tasks as an option for start_run and run waits, with start_run, run_status and wait_run kept as the fallback",
+    "deps": [
+      "F-271",
+      "new:case-revisions-and-run-gate"
+    ],
+    "acceptance": "The server offers the MCP tasks utility of protocol 2025-11-25 as optional for start_run and run waits: a client that asks for a task gets one whose status follows the run record to the run's end, cancel included, and a client that does not ask gets today's start_run, run_status and wait_run results byte for byte; a run started as a task is listed by list_runs like any other. The initialize and tools-list goldens change only by the added capability and task-support fields; that golden edit is additive and needs the maintainer's approval.",
+    "phase": 3,
+    "line": 2
+  },
+  {
+    "key": "exodus-classic-reader",
+    "title": "Exodus II reader (netCDF classic and 64-bit offset) with element blocks, side sets and node sets",
+    "deps": [
+      "F-013",
+      "F-386",
+      "new:inspect-mesh-tool"
+    ],
+    "acceptance": "rcfd-io reads an Exodus II file in netCDF classic or 64-bit-offset form: element blocks of linear tetrahedra and hexahedra (other element types refused and named) become cell zones, side sets patches and node sets named node sets, which rcfd_mesh::Mesh now carries (empty by default and outside content_hash when empty, so every existing mesh hashes as before) and rcfd_fem::convert passes on; a netCDF-4 (HDF5) file is refused with a message naming ADR 0048 D7; a solid case with mesh.file .exo or .e runs, and a hand-written cantilever sample reproduces the result of the same mesh read from Gmsh to 1e-12; import_mesh and inspect_mesh list its regions; the sources are the netCDF classic format specification and the SEACAS Exodus II description, read and located; no new crate. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 4,
+    "line": 2
+  },
+  {
+    "key": "calculix-inp-reader",
+    "title": "CalculiX input deck (.inp) reader: nodes, C3D4 and C3D8 elements, node and element sets, element-face surfaces",
+    "deps": [
+      "F-386",
+      "new:exodus-classic-reader"
+    ],
+    "acceptance": "rcfd-io reads a CalculiX .inp deck: *NODE, *ELEMENT of C3D4 and C3D8 (other types refused and named), *NSET and *ELSET with GENERATE, and *SURFACE of element faces; every other keyword is listed in the reader's notes as not read, never dropped silently; sets become node sets, cell zones and patches; a solid case with mesh.file .inp runs and the cantilever sample reproduces the Gmsh result to 1e-12; import_mesh and inspect_mesh list its regions; the source is the CalculiX ccx user manual, read and located, and no commercial solver documentation is used (rule 4); no new crate. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "phase": 4,
+    "line": 2
+  }
+]
