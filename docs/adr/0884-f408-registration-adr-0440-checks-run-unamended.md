@@ -371,3 +371,12 @@ the runs.
 > Proposed status: done.
 
 > ADR 0884, 2026-11-30, done: ADR 0440's checks run again on main as registered, with D6c and R2c to R4c from the start, no amendment and no change of library or test; the 57 bit digests of the earlier tiers equal those of d3d05478, the driver without extensions and the default point context are bit-identical, the off-pattern contribution is within 1.39e-16 (limit 1e-10), the complex identities within 3.4e-16 (limit 1e-15) and 598 of 598 print-parse pairs are lossless, the 84 sb_ and si_ files of d3d05478 pass and the baseline hashes pass; MU4 caught by B7, MU5 to MU14 by their checks, MU1 to MU3 equivalent on main because every package has landed (open question 1).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. Q1: option (a). c14, c15 and MU1 to MU3 are read through their copies on main; MU1 to MU3 are equivalent.
+2. Q2: the recommended reading kept: "passes unedited" is the 84 files of d3d05478.
+
+Merged at a7b6c0c5.
