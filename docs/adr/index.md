@@ -581,7 +581,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 
-## Claude and the MCP server (23)
+## Claude and the MCP server (24)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -608,6 +608,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0934](0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md) | F-1021 registration: the project tool counts of docs/mcp-tools.md kept equal to the golden by a test, and F-118's title without the HDF5 claim | REGISTERED | 2026-11-30 | 1 | F-1021 | done |
 | [0935](0935-f1022-registration-region-role-eval-set-and-scorer.md) | F-1022 registration: an evaluation set of four meshes with ground-truth region roles, and a scorer | REGISTERED | 2026-11-30 | 1 | F-1022 | partial |
 | [0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md) | F-1025 registration: Gmsh $Periodic sections read into translational and rotational periodic pairs | REGISTERED | 2026-11-30 | 1 | F-1025 | partial |
+| [0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) | F-1022 registration: ADR 0935's checks of the region-role evaluation set run again in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1022 | partial |
 
 ## Studio desktop app (54)
 
