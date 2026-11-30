@@ -211,3 +211,91 @@ Bytes to read: the brief's 42415, the test file (about 20000), the library sites
 - The recalled form of the Dirlik coefficients: ADR 0497 cites the thesis from memory, its details unverified, and
   corroborates the form by C1, C3 and C4 only. Checking the form against a published statement that was read is not this
   work's (a question of scope, for the addendum).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 42401f14 (alone); the new test G1, e60a4e38 (the test file only, written after the registration
+and before any run); the committed mutation M10, 0778821f (the patch file only); this addendum with the proposal file. No
+library file and no existing test changed, and nothing was amended. The registered run, made once, at 0778821f (log
+`f566-dirlik-fatigue-unamended-scratch/run1.log`): `sa_broadband` 5 passed, 0 failed, 1 ignored (the record of ADR 0497
+amendment 1, not run); `sa_broadband_default_bits` 1 passed, 1 ignored (`print_base_digests`, not run);
+`sa_broadband_gamma_refusal_f566` 1 passed. Every number below is the one that run printed; each of C1 to C9 equals ADR
+0497's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | `<= 1e-2` | `6.601565e-3` (ratio `0.993398435`) | yes |
+| C1b | `<= 1e-2` | `6.987945e-3` (ratio `0.993012055`) | yes |
+| C1x | `<= 1e-5` | `1.302853e-10` | yes |
+| C2 | `<= 1e-5` | `1.519707e-10` (one-mode basis, `f_1 = 1261.967247` Hz, ratio `0.988826467623`) | yes |
+| C2b | `<= 1e-5` | `5.308017e-10` (ratio `0.974816779190`) | yes |
+| C3 | `<= 1e-8` | `int p` `3.723688e-13`; `Z^3` `3.508305e-14`; `Z^5` `2.375877e-14` | yes |
+| C4 | `<= 1e-1` | `6.210364e-2` (counted `9.527921724e-8`, broadband `8.970802210e-8`, variance over `m0` `0.99864`) | yes |
+| C4b | `>= 1e5` | `212925` | yes |
+| C5 | `> 1` | `1.195901` | yes |
+| C5b | `> 1` | `1.125974` | yes |
+| C5c | `>= 0.10` | `0.1959006` | yes |
+| C6 | equal bits | broadband `3.442692942377065e-18` both; narrow band `3.48159465295516e-18` both | yes |
+| C6b | equal bits | `8.970802210458567e-8` both | yes |
+| C7 | all | all eight refused with key `broadband` and the moment named; the base moments accepted | yes |
+| C7b | all | all eight refused as registered (`m2^2 > m0 m4` by the gamma text) | yes |
+| G1 | all | G1a, the three G1b entries and G1c (`gamma = 1.000000001`) refused with `gamma = m2/sqrt(m0 m4) = ... exceeds 1`; G1d accepted, rate `9.226065629451279e-8` | yes |
+| C8 | `<= 1e-12` | `1.110223e-16`; `2.220446e-16` | yes |
+| C9 | `<= 1e-15` | 0; 0 | yes |
+| B1 | equal; pass | `b1_default_paths_unchanged` passed; `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| B2 | pass | `sa_benasciutti_tovo` 5 passed (2 ignored records not run), `sa_random_stress_moments` 6, `sa_random_stress_default_bits` 1 (1 ignored); `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff dc65b63b --stat -- crates`: the new test file (71 lines) and its patch (18 lines) only | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 97 committed `crates/*/tests/*.mutation.patch` files apply to 0778821f (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of 0778821f, `mutate.py`, target `target/mutation` in the copy, one `Compiling
+rcfd-fem` per mutation in each log, so every mutant compiled; `mut_M*.log` in the scratch folder; each run once with
+`--no-fail-fast`; the copy's source clean after the last):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 | C1x, C2, C2b | T1, T2, T3 fail at the `unwrap` of the mutated rate (lines 184, 312, 349: the coefficients are refused); also T4, T5 (C7 base accepted `MISSED`), G1d | yes |
+| M2 | C1x, C2, C2b, C4, C5 | C1x `5.81e-2`, C2 `0.107`, C2b `0.218`, C4 `0.455`; also C1, C1b | yes |
+| M3 | C2b | C2b `9.00e-4`, alone | yes |
+| M4 | C1, C1x, C3, C4 | C1 `3.48`, C1x `3.51`, C3 `0.778` and `0.972`, C4 `0.764`; also C1b, C2, C2b, C5, C5c | yes |
+| M5 | C1x, C2, C2b | C1x `1.216e-5`, C2 `1.41e-4`, C2b `2.31e-3` (C3 blind, as ADR 0497 found) | yes |
+| M6 | C6, C6b, C1, C2, C2b, C4 | T2 (C6, C6b) fails at the `unwrap` of the mutated method (line 312); T1, T3, T4 likewise (lines 184, 349, 398) | yes |
+| M7 | C7 | C7 `m2 = 0` (refused instead by `Dirlik coefficient Q = NaN`), alone | yes |
+| M8 | C1, C1x, C3, C4 | C1 `1.81`, C1x `1.83`, C3 `0.646` and `0.823`, C4 `0.624`; also C1b, C2, C2b, C5, C5c | yes |
+| M9 | C3, C9 | T3 (C3, C9) fails at the `unwrap` of the mutated rate (line 349) before its rows; also T1, T2, T4, T5, G1d | yes |
+| M10 | G1 | G1a, G1b (three), G1c `MISSED` (refused instead by `Dirlik coefficient D1 ... out of range`), alone; `sa_broadband` passes (C7b blind, as ADR 0497 found); the committed patch's own command in the copy exits 101 | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`
+are run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after
+its commit).
+
+What was not run: the ignored records of the files above (rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 85000
+
+**Decision by the registered rule: done.** Every row C1 to B3, G1 included, holds in the one registered run, with no
+amendment of this registration; C2 and C6 ran on the one-mode basis from the start; the defaults are bit-identical (B1 to
+B3); each of M1 to M10 is caught by a row it had to be caught by, M10 by G1, which this time was registered before the
+run. F-566's acceptance is met clause by clause: one mode at `zeta = 0.01`, broadband within `6.60e-3` of narrow band
+(limit `1e-2`); two modes, the counted damage of the synthesised history (seed 20261114, 212925 cycles) `6.21` percent
+above the broadband rate (limit 10) and the narrow-band rate `19.6` percent above it; the `RandomSolver` moments feed it
+in every bit; a non-positive `m0` or `m2` refused.
+
+### Open questions for the maintainer
+
+- Q1 (scope). ADR 0497 registered the Dirlik coefficients from a citation made from memory (T. Dirlik, PhD thesis,
+  Warwick, 1985, details unverified); C1, C3 and C4 corroborate the form but do not verify it against a text that was
+  read. Options: (a) leave it as ADR 0497 records it; (b) a follow-up item that reads a published statement of Dirlik's
+  density (the thesis or an open review that restates it), records it with its locator in `docs/reference-data.d/`, and
+  checks the coefficients of S and T against it; (c) reopen F-566. Recommended (b): the acceptance's "formula registered
+  from a cited source" is met as ADR 0497 read it, and a source check is new work, not a gap of this item. Not taken
+  here (rule 6: it changes scope).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0882, 2026-11-30, done: ADR 0497's checks run again on main as registered, with C2 and C6 on the one-mode basis from the start and a new test G1 registered before the run as the catcher of mutation M10 (the gamma > 1 refusal), no amendment and no library change; one mode at zeta = 0.01, broadband over narrow band 0.99340 (m = 3) and 0.99301 (m = 5); two modes, the counted damage of the synthesised history (seed 20261114, 212925 cycles) 6.21 percent above the broadband rate and the narrow-band rate 19.6 percent above it; the RandomSolver and channel moments feed it in every bit; non-positive m0 or m2 refused; defaults bit-identical (baseline_hashes pass); ten of ten mutations caught (M10 by G1, committed as a patch).
