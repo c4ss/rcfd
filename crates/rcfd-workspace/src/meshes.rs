@@ -178,6 +178,9 @@ fn get_str(case: &Case, path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The bytes, mesh and notes of an Exodus II file read by `import_mesh` (F-1036, ADR 0951 D8).
+type ExodusRead = (Vec<u8>, Mesh, Vec<String>);
+
 fn patch_json(mesh: &Mesh) -> Vec<Value> {
     mesh.patches()
         .iter()
@@ -527,7 +530,7 @@ impl Workspace {
 
     /// The bytes, mesh and notes of an Exodus II file (F-1036, ADR 0951 D8), or `None` for a file the Exodus reader does
     /// not claim.
-    fn read_exodus(&self, src: &Path, src_rel: &str) -> Result<Option<(Vec<u8>, Mesh, Vec<String>)>, RpcError> {
+    fn read_exodus(&self, src: &Path, src_rel: &str) -> Result<Option<ExodusRead>, RpcError> {
         let bytes = atomic::read(src).map_err(perr)?;
         if !rcfd_io::exodus::claims(src, &bytes) {
             return Ok(None);
