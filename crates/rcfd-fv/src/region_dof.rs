@@ -10,6 +10,9 @@
 //! and Newmark's average acceleration solved directly, since every connector is linear. Each connector carries its load
 //! and the work it has done, integrated by the integrator's own rule (ADR 0948 D3). Nothing in the solver calls this
 //! module yet; it sits beside `Body` of [`crate::sixdof`], which it does not change.
+//!
+//! F-1063 (ADR 0950) adds, through [`DofSystem::with_connectors`] only, the table, limit and brake connectors and massless
+//! DOFs solved by static condensation. A system built without them takes the code path of F-1062 unchanged.
 
 use crate::sixdof::Integrator;
 use rcfd_core::vec3::{self, Vec3};
@@ -178,6 +181,7 @@ pub struct DofSystem {
     v: Vec<f64>,
     acc: Vec<f64>,
     work: Vec<f64>,
+    x: Option<Box<Extended>>,
 }
 
 fn finite3(v: Vec3) -> bool {
@@ -187,6 +191,14 @@ fn finite3(v: Vec3) -> bool {
 impl DofSystem {
     /// Build the system; every set-up error is refused with a message that names the motion, DOF or connector.
     pub fn new(motions: Vec<MotionSpec>, connectors: Vec<ConnectorSpec>) -> Result<DofSystem, String> {
+        Self::build(motions, connectors, false)
+    }
+
+    fn build(
+        motions: Vec<MotionSpec>,
+        connectors: Vec<ConnectorSpec>,
+        allow_massless: bool,
+    ) -> Result<DofSystem, String> {
         let mut dofs = Vec::new();
         let (mut q, mut v) = (Vec::new(), Vec::new());
         for (mi, m) in motions.iter().enumerate() {
@@ -316,6 +328,9 @@ impl DofSystem {
             if d.inertia == 0.0 {
                 let at = format!("motion '{}', DOF '{}'", motions[d.motion].name, d.name);
                 if cons.iter().any(|c| c.a == i || c.b == Some(i)) {
+                    if allow_massless {
+                        continue;
+                    }
                     return Err(format!(
                         "{at}: zero inertia: a massless DOF is not supported (give an inertia)"
                     ));
@@ -333,6 +348,7 @@ impl DofSystem {
             v,
             acc: vec![0.0; n],
             work: vec![0.0; connectors.len()],
+            x: None,
         };
         let zero = vec![0.0; n];
         s.acc = s.accel(&s.q, &s.v, &zero);
@@ -517,6 +533,9 @@ impl DofSystem {
         if !dt.is_finite() || dt <= 0.0 {
             return Err("dt: must be finite and positive".into());
         }
+        if self.x.is_some() {
+            return self.advance_x(dt, integrator, loads);
+        }
         match integrator {
             Integrator::Rk4 => self.rk4(dt, loads),
             Integrator::Newmark => self.newmark(dt, loads)?,
@@ -593,6 +612,1061 @@ impl DofSystem {
             let l1 = self.load(c, &self.q, &self.v);
             self.work[c] += 0.5 * (loads0[c] + l1) * (self.rel(c, &self.q) - d0[c]);
         }
+        Ok(())
+    }
+}
+
+/// The argument of a table connector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Argument {
+    /// The relative rate `d'`.
+    Speed,
+    /// The relative position `d`.
+    Position,
+    /// The time.
+    Time,
+}
+
+/// What a table does outside its range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extrapolation {
+    /// Refuse the step, naming the connector.
+    Refuse,
+    /// Hold the end value.
+    Hold,
+}
+
+/// The quantity a limit bounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LimitOn {
+    /// The relative position `d`.
+    Position,
+    /// The relative rate `d'`.
+    Speed,
+}
+
+/// What a limit does when its quantity reaches a bound.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LimitAction {
+    /// Stop: a position bound reverses the relative rate with the restitution; a speed bound holds the rate at the bound.
+    Stop {
+        /// Restitution in `[0, 1]` (zero for a speed bound).
+        restitution: f64,
+    },
+    /// End the run at the event.
+    EndRun,
+}
+
+/// When a brake engages.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Engage {
+    /// When `abs(d')` first reaches this speed.
+    AtSpeed(f64),
+    /// At this time.
+    AtTime(f64),
+}
+
+/// The law of an extra connector (F-1063, ADR 0950 D2).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExtraKind {
+    /// A load by points `[x, y]` against an argument, piecewise linear.
+    Table {
+        /// The argument.
+        against: Argument,
+        /// Points, the argument strictly increasing.
+        points: Vec<[f64; 2]>,
+        /// Outside the range.
+        extrapolation: Extrapolation,
+    },
+    /// An end stop or a speed limit.
+    Limit {
+        /// Position or speed.
+        on: LimitOn,
+        /// Lower bound.
+        min: Option<f64>,
+        /// Upper bound.
+        max: Option<f64>,
+        /// The action at a bound.
+        action: LimitAction,
+    },
+    /// A friction torque or force with stick and slip.
+    Brake {
+        /// The friction torque or force (non-negative).
+        torque: f64,
+        /// When it engages.
+        engage: Engage,
+    },
+}
+
+/// A named extra connector between `a` and `b` (`None`: ground).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtraConnectorSpec {
+    /// Name, unique over all connectors.
+    pub name: String,
+    /// The law.
+    pub kind: ExtraKind,
+    /// First DOF.
+    pub a: DofRef,
+    /// Second DOF, or ground.
+    pub b: Option<DofRef>,
+}
+
+/// The kind of a recorded event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventKind {
+    /// A position stop was reached.
+    Stop,
+    /// A speed bound was reached and is held.
+    SpeedHeld,
+    /// A limit ended the run.
+    EndRun,
+    /// A brake engaged.
+    BrakeEngaged,
+    /// A slipping brake came to rest and sticks.
+    BrakeStick,
+}
+
+/// An event of an extra connector.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DofEvent {
+    /// The connector.
+    pub connector: String,
+    /// Its time.
+    pub time: f64,
+    /// What happened.
+    pub kind: EventKind,
+    /// The relative rate before.
+    pub rate_before: f64,
+    /// The relative rate after.
+    pub rate_after: f64,
+}
+
+#[derive(Debug, Clone)]
+struct Extra {
+    name: String,
+    kind: ExtraKind,
+    a: usize,
+    b: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    Free,
+    Max,
+    Min,
+    Stuck,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct XState {
+    engaged: bool,
+    hold: Hold,
+    slip: f64,
+}
+
+#[derive(Debug, Clone)]
+struct Extended {
+    extras: Vec<Extra>,
+    xs: Vec<XState>,
+    xwork: Vec<f64>,
+    mset: Vec<usize>,
+    events: Vec<DofEvent>,
+    ended: Option<usize>,
+    ext_last: Vec<f64>,
+}
+
+struct Trial {
+    q: Vec<f64>,
+    v: Vec<f64>,
+    work: Vec<f64>,
+    xwork: Vec<f64>,
+}
+
+enum Ev {
+    Bound(usize, Hold),
+    Engage(usize),
+    Stick(usize),
+}
+
+type Matrices = (Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<f64>);
+
+fn interp(p: &[[f64; 2]], x: f64) -> f64 {
+    let n = p.len();
+    if x <= p[0][0] {
+        return p[0][1];
+    }
+    if x >= p[n - 1][0] {
+        return p[n - 1][1];
+    }
+    let j = p.partition_point(|r| r[0] <= x) - 1;
+    let ([x0, y0], [x1, y1]) = (p[j], p[j + 1]);
+    y0 + (x - x0) * (y1 - y0) / (x1 - x0)
+}
+
+fn sign(x: f64) -> f64 {
+    if x > 0.0 {
+        1.0
+    } else if x < 0.0 {
+        -1.0
+    } else {
+        0.0
+    }
+}
+
+fn sub_matrix(k: &[Vec<f64>], m: &[usize]) -> Vec<Vec<f64>> {
+    m.iter().map(|&i| m.iter().map(|&j| k[i][j]).collect()).collect()
+}
+
+impl DofSystem {
+    /// Build a system with extra connectors (tables, limits, brakes) and, with `allow_massless`, massless DOFs solved by
+    /// static condensation (F-1063, ADR 0950). With no extra connector and `allow_massless == false` this is [`Self::new`].
+    /// Every set-up error is refused with a message that names the connector, or the motion and the DOF.
+    pub fn with_connectors(
+        motions: Vec<MotionSpec>,
+        connectors: Vec<ConnectorSpec>,
+        extras: Vec<ExtraConnectorSpec>,
+        allow_massless: bool,
+    ) -> Result<DofSystem, String> {
+        if extras.is_empty() && !allow_massless {
+            return Self::new(motions, connectors);
+        }
+        let mut s = Self::build(motions, connectors, allow_massless)?;
+        let n = s.dofs.len();
+        let at = |s: &DofSystem, i: usize| {
+            format!(
+                "motion '{}', DOF '{}'",
+                s.motions[s.dofs[i].motion].name, s.dofs[i].name
+            )
+        };
+        let mset: Vec<usize> = (0..n).filter(|&i| s.dofs[i].inertia == 0.0).collect();
+        for c in &s.connectors {
+            if let ConnectorKind::Damper { .. } = c.kind {
+                for i in std::iter::once(c.a).chain(c.b) {
+                    if mset.contains(&i) {
+                        return Err(format!(
+                            "connector '{}': a damper on the massless DOF ({}) is not supported (static condensation \
+                             covers springs and constant loads)",
+                            c.name,
+                            at(&s, i)
+                        ));
+                    }
+                }
+            }
+        }
+        let mut list: Vec<Extra> = Vec::new();
+        let mut states = Vec::new();
+        for c in &extras {
+            let nm = &c.name;
+            if nm.is_empty() {
+                return Err("connector: the name is empty".into());
+            }
+            if s.connectors.iter().any(|o| &o.name == nm) || list.iter().any(|o| &o.name == nm) {
+                return Err(format!("connector '{nm}': the name is used twice"));
+            }
+            let find = |r: &DofRef| -> Result<usize, String> {
+                let mi = s
+                    .motions
+                    .iter()
+                    .position(|m| m.name == r.motion)
+                    .ok_or_else(|| format!("connector '{nm}': no motion '{}'", r.motion))?;
+                (0..n)
+                    .find(|&i| s.dofs[i].motion == mi && s.dofs[i].name == r.dof)
+                    .ok_or_else(|| format!("connector '{nm}': motion '{}' has no DOF '{}'", r.motion, r.dof))
+            };
+            let a = find(&c.a)?;
+            let b = match &c.b {
+                Some(r) => Some(find(r)?),
+                None => None,
+            };
+            if b == Some(a) {
+                return Err(format!("connector '{nm}': both ends are the same DOF"));
+            }
+            if let Some(b) = b {
+                if s.dofs[a].rotation != s.dofs[b].rotation {
+                    return Err(format!(
+                        "connector '{nm}': one end is a rotation and the other a translation"
+                    ));
+                }
+            }
+            for i in std::iter::once(a).chain(b) {
+                if mset.contains(&i) {
+                    return Err(format!(
+                        "connector '{nm}': an end is the massless DOF ({}); a table, limit or brake needs an inertia",
+                        at(&s, i)
+                    ));
+                }
+            }
+            let rel = |x: &[f64]| match b {
+                Some(b) => x[a] - x[b],
+                None => x[a],
+            };
+            let (d0, r0) = (rel(&s.q), rel(&s.v));
+            let mut st = XState {
+                engaged: false,
+                hold: Hold::Free,
+                slip: 0.0,
+            };
+            match &c.kind {
+                ExtraKind::Table {
+                    against,
+                    points,
+                    extrapolation,
+                } => {
+                    if points.len() < 2 {
+                        return Err(format!("connector '{nm}': a table needs at least two points"));
+                    }
+                    if points.iter().any(|p| !p[0].is_finite() || !p[1].is_finite()) {
+                        return Err(format!("connector '{nm}': a table value is not finite"));
+                    }
+                    if points.windows(2).any(|w| w[1][0] <= w[0][0]) {
+                        return Err(format!(
+                            "connector '{nm}': the argument column is not strictly increasing (non-monotone)"
+                        ));
+                    }
+                    let x0 = match against {
+                        Argument::Speed => r0,
+                        Argument::Position => d0,
+                        Argument::Time => s.t,
+                    };
+                    let (lo, hi) = (points[0][0], points[points.len() - 1][0]);
+                    if *extrapolation == Extrapolation::Refuse && (x0 < lo || x0 > hi) {
+                        return Err(format!(
+                            "connector '{nm}': the initial argument {x0} is outside the table's range [{lo}, {hi}] \
+                             (extrapolation refuse)"
+                        ));
+                    }
+                }
+                ExtraKind::Limit { on, min, max, action } => {
+                    if min.is_none() && max.is_none() {
+                        return Err(format!("connector '{nm}': a limit needs a bound"));
+                    }
+                    if min.iter().chain(max.iter()).any(|x| !x.is_finite()) {
+                        return Err(format!("connector '{nm}': a bound is not finite"));
+                    }
+                    if let (Some(lo), Some(hi)) = (min, max) {
+                        if lo > hi {
+                            return Err(format!("connector '{nm}': min is above max"));
+                        }
+                    }
+                    if let LimitAction::Stop { restitution } = action {
+                        if !(0.0..=1.0).contains(restitution) {
+                            return Err(format!("connector '{nm}': the restitution must lie in [0, 1]"));
+                        }
+                        if *on == LimitOn::Speed && *restitution != 0.0 {
+                            return Err(format!("connector '{nm}': a speed limit takes no restitution"));
+                        }
+                    }
+                    let g = if *on == LimitOn::Position { d0 } else { r0 };
+                    if min.is_some_and(|lo| g < lo) || max.is_some_and(|hi| g > hi) {
+                        return Err(format!("connector '{nm}': the initial state {g} is beyond a bound"));
+                    }
+                }
+                ExtraKind::Brake { torque, engage } => {
+                    if !torque.is_finite() || *torque < 0.0 {
+                        return Err(format!("connector '{nm}': the torque must be finite and non-negative"));
+                    }
+                    let (start, ok) = match engage {
+                        Engage::AtSpeed(w) => (r0.abs() >= *w, w.is_finite() && *w >= 0.0),
+                        Engage::AtTime(te) => (*te <= s.t, te.is_finite()),
+                    };
+                    if !ok {
+                        return Err(format!(
+                            "connector '{nm}': the engagement speed must be finite and non-negative, the time finite"
+                        ));
+                    }
+                    st.engaged = start;
+                }
+            }
+            list.push(Extra {
+                name: nm.clone(),
+                kind: c.kind.clone(),
+                a,
+                b,
+            });
+            states.push(st);
+        }
+        // Massless DOFs: each needs a spring path to ground or to a DOF with inertia (MO001 of ADR 0941).
+        if !mset.is_empty() {
+            let (kmat, _, _) = s.assemble(&vec![0.0; n]);
+            let floats = |i: usize| {
+                format!(
+                    "{}: zero inertia and no spring to ground or to a DOF with inertia: the DOF floats",
+                    at(&s, i)
+                )
+            };
+            if let Some(&i) = mset.iter().find(|&&i| kmat[i][i] == 0.0) {
+                return Err(floats(i));
+            }
+            if solve(sub_matrix(&kmat, &mset), vec![0.0; mset.len()]).is_none() {
+                return Err(floats(mset[0]));
+            }
+        }
+        let nx = list.len();
+        s.x = Some(Box::new(Extended {
+            extras: list,
+            xs: states.iter().map(|st| XState { engaged: false, ..*st }).collect(),
+            xwork: vec![0.0; nx],
+            mset,
+            events: Vec::new(),
+            ended: None,
+            ext_last: vec![0.0; n],
+        }));
+        let zero = vec![0.0; n];
+        let (mut q, mut v) = (s.q.clone(), s.v.clone());
+        s.condense(&mut q, &mut v, &zero)?;
+        s.q = q;
+        s.v = v;
+        for (k, st) in states.iter().enumerate() {
+            if st.engaged {
+                s.engage(k);
+            }
+        }
+        s.revise(&zero)?;
+        let (mut q, mut v) = (s.q.clone(), s.v.clone());
+        s.acc = s.eval(s.t, &mut q, &mut v, &zero, true)?.0;
+        Ok(s)
+    }
+
+    fn xt(&self) -> &Extended {
+        self.x.as_ref().expect("an extended system")
+    }
+
+    fn xt_mut(&mut self) -> &mut Extended {
+        self.x.as_mut().expect("an extended system")
+    }
+
+    fn xs(&self, k: usize) -> XState {
+        self.xt().xs[k]
+    }
+
+    /// Index of an extra connector by name.
+    pub fn extra_index(&self, name: &str) -> Option<usize> {
+        self.x.as_ref()?.extras.iter().position(|c| c.name == name)
+    }
+
+    /// Load of extra connector `c` at the current state (a constraint's load included), with the last step's external
+    /// loads.
+    pub fn extra_load(&self, c: usize) -> f64 {
+        let (mut q, mut v) = (self.q.clone(), self.v.clone());
+        let ext = self.xt().ext_last.clone();
+        self.eval(self.t, &mut q, &mut v, &ext, true)
+            .map(|r| r.1[c])
+            .unwrap_or(f64::NAN)
+    }
+
+    /// Work done by extra connector `c` since the start.
+    pub fn extra_work(&self, c: usize) -> f64 {
+        self.xt().xwork[c]
+    }
+
+    /// The events recorded so far (empty for a system without extra connectors).
+    pub fn events(&self) -> &[DofEvent] {
+        match &self.x {
+            Some(x) => &x.events,
+            None => &[],
+        }
+    }
+
+    /// The event that ended the run, if a limit with `EndRun` was reached.
+    pub fn run_ended(&self) -> Option<&DofEvent> {
+        let x = self.x.as_ref()?;
+        x.ended.map(|e| &x.events[e])
+    }
+
+    fn ends(&self, k: usize) -> Vec<(usize, f64)> {
+        let x = &self.xt().extras[k];
+        match x.b {
+            Some(b) => vec![(x.a, 1.0), (b, -1.0)],
+            None => vec![(x.a, 1.0)],
+        }
+    }
+
+    fn xrel(&self, k: usize, x: &[f64]) -> f64 {
+        let c = &self.xt().extras[k];
+        match c.b {
+            Some(b) => x[c.a] - x[b],
+            None => x[c.a],
+        }
+    }
+
+    /// `K`, `D` and `P` of the linear connectors, `P` with the external loads (as in the Newmark solve of F-1062).
+    fn assemble(&self, ext: &[f64]) -> Matrices {
+        let n = self.dofs.len();
+        let mut kmat = vec![vec![0.0; n]; n];
+        let mut dmat = vec![vec![0.0; n]; n];
+        let mut p = ext.to_vec();
+        for k in &self.connectors {
+            let ends: Vec<(usize, f64)> = match k.b {
+                Some(b) => vec![(k.a, 1.0), (b, -1.0)],
+                None => vec![(k.a, 1.0)],
+            };
+            let (stiff, damp, cons) = match k.kind {
+                ConnectorKind::LinearSpring { stiffness, rest }
+                | ConnectorKind::TorsionalSpring { stiffness, rest } => (stiffness, 0.0, stiffness * rest),
+                ConnectorKind::Damper { damping } => (0.0, damping, 0.0),
+                ConnectorKind::ConstantLoad { value } => (0.0, 0.0, value),
+            };
+            for &(i, ei) in &ends {
+                p[i] += ei * cons;
+                for &(j, ej) in &ends {
+                    kmat[i][j] += stiff * ei * ej;
+                    dmat[i][j] += damp * ei * ej;
+                }
+            }
+        }
+        (kmat, dmat, p)
+    }
+
+    /// Static condensation (ADR 0950 D5): the massless positions and rates from the others.
+    fn condense(&self, q: &mut [f64], v: &mut [f64], ext: &[f64]) -> Result<(), String> {
+        let m = &self.xt().mset;
+        if m.is_empty() {
+            return Ok(());
+        }
+        let (kmat, _, p) = self.assemble(ext);
+        let off =
+            |x: &[f64], i: usize| -> f64 { (0..x.len()).filter(|j| !m.contains(j)).map(|j| kmat[i][j] * x[j]).sum() };
+        let rq: Vec<f64> = m.iter().map(|&i| p[i] - off(q, i)).collect();
+        let rv: Vec<f64> = m.iter().map(|&i| -off(v, i)).collect();
+        let sq = solve(sub_matrix(&kmat, m), rq).ok_or("region_dof: the massless stiffness is singular")?;
+        let sv = solve(sub_matrix(&kmat, m), rv).ok_or("region_dof: the massless stiffness is singular")?;
+        for (n, &i) in m.iter().enumerate() {
+            q[i] = sq[n];
+            v[i] = sv[n];
+        }
+        Ok(())
+    }
+
+    /// The loads of the extra connectors without the constraints; a table out of range with `Refuse` is an error.
+    fn xfree(&self, t: f64, q: &[f64], v: &[f64]) -> Result<Vec<f64>, String> {
+        let x = self.xt();
+        let mut out = Vec::with_capacity(x.extras.len());
+        for (k, c) in x.extras.iter().enumerate() {
+            let l = match &c.kind {
+                ExtraKind::Table {
+                    against,
+                    points,
+                    extrapolation,
+                } => {
+                    let arg = match against {
+                        Argument::Speed => self.xrel(k, v),
+                        Argument::Position => self.xrel(k, q),
+                        Argument::Time => t,
+                    };
+                    let (lo, hi) = (points[0][0], points[points.len() - 1][0]);
+                    if *extrapolation == Extrapolation::Refuse && !(arg >= lo && arg <= hi) {
+                        return Err(format!(
+                            "connector '{}': the argument {arg} is outside the table's range [{lo}, {hi}] \
+                             (extrapolation refuse)",
+                            c.name
+                        ));
+                    }
+                    interp(points, arg)
+                }
+                ExtraKind::Limit { .. } => 0.0,
+                ExtraKind::Brake { torque, .. } => {
+                    let s = x.xs[k];
+                    if s.engaged && s.hold != Hold::Stuck {
+                        let d = self.xrel(k, v);
+                        let dir = if d != 0.0 { sign(d) } else { s.slip };
+                        -torque * dir
+                    } else {
+                        0.0
+                    }
+                }
+            };
+            out.push(l);
+        }
+        Ok(out)
+    }
+
+    fn active(&self) -> Vec<usize> {
+        let x = self.xt();
+        (0..x.extras.len()).filter(|&k| x.xs[k].hold != Hold::Free).collect()
+    }
+
+    /// The unclamped constraint loads that make the relative accelerations of `active` zero, from the free accelerations.
+    fn lambdas(&self, a: &[f64], active: &[usize]) -> Result<Vec<f64>, String> {
+        let ends: Vec<Vec<(usize, f64)>> = active.iter().map(|&k| self.ends(k)).collect();
+        let r: Vec<f64> = ends
+            .iter()
+            .map(|e| -e.iter().map(|&(i, s)| s * a[i]).sum::<f64>())
+            .collect();
+        let mat: Vec<Vec<f64>> = ends
+            .iter()
+            .map(|ek| {
+                ends.iter()
+                    .map(|el| {
+                        let mut s = 0.0;
+                        for &(i, ei) in ek {
+                            for &(j, ej) in el {
+                                if i == j {
+                                    s += ei * ej / self.dofs[i].inertia;
+                                }
+                            }
+                        }
+                        s
+                    })
+                    .collect()
+            })
+            .collect();
+        solve(mat, r).ok_or_else(|| {
+            let names: Vec<&str> = active.iter().map(|&k| self.xt().extras[k].name.as_str()).collect();
+            format!("connectors {names:?}: the held constraints are dependent")
+        })
+    }
+
+    fn clamp(&self, k: usize, l: f64) -> f64 {
+        match (self.xs(k).hold, &self.xt().extras[k].kind) {
+            (Hold::Max, _) => l.min(0.0),
+            (Hold::Min, _) => l.max(0.0),
+            (Hold::Stuck, ExtraKind::Brake { torque, .. }) => l.clamp(-torque, *torque),
+            _ => l,
+        }
+    }
+
+    /// Accelerations and the extra connectors' loads at a state, completed by the condensation; with `held`, the
+    /// constraints of ADR 0950 D3 are applied.
+    fn eval(
+        &self,
+        t: f64,
+        q: &mut [f64],
+        v: &mut [f64],
+        ext: &[f64],
+        held: bool,
+    ) -> Result<(Vec<f64>, Vec<f64>), String> {
+        self.condense(q, v, ext)?;
+        let mut f = self.forces(q, v, ext);
+        let mut xl = self.xfree(t, q, v)?;
+        for (k, c) in self.xt().extras.iter().enumerate() {
+            f[c.a] += xl[k];
+            if let Some(b) = c.b {
+                f[b] -= xl[k];
+            }
+        }
+        let mut a: Vec<f64> = f
+            .iter()
+            .zip(&self.dofs)
+            .map(|(f, d)| if d.inertia > 0.0 { f / d.inertia } else { 0.0 })
+            .collect();
+        let active = self.active();
+        if held && !active.is_empty() {
+            let lam = self.lambdas(&a, &active)?;
+            for (j, &k) in active.iter().enumerate() {
+                let l = self.clamp(k, lam[j]);
+                xl[k] += l;
+                for (i, e) in self.ends(k) {
+                    a[i] += l * e / self.dofs[i].inertia;
+                }
+            }
+        }
+        let m = &self.xt().mset;
+        if !m.is_empty() {
+            let (kmat, _, _) = self.assemble(ext);
+            let r: Vec<f64> = m
+                .iter()
+                .map(|&i| {
+                    -(0..a.len())
+                        .filter(|j| !m.contains(j))
+                        .map(|j| kmat[i][j] * a[j])
+                        .sum::<f64>()
+                })
+                .collect();
+            let am = solve(sub_matrix(&kmat, m), r).ok_or("region_dof: the massless stiffness is singular")?;
+            for (n, &i) in m.iter().enumerate() {
+                a[i] = am[n];
+            }
+        }
+        Ok((a, xl))
+    }
+
+    /// Revise the held constraints at a step's start (ADR 0950 D3).
+    fn revise(&mut self, ext: &[f64]) -> Result<(), String> {
+        loop {
+            let active = self.active();
+            if active.is_empty() {
+                return Ok(());
+            }
+            let (mut q, mut v) = (self.q.clone(), self.v.clone());
+            let (a, _) = self.eval(self.t, &mut q, &mut v, ext, false)?;
+            let lam = self.lambdas(&a, &active)?;
+            let mut worst: Option<(usize, f64, f64)> = None;
+            for (j, &k) in active.iter().enumerate() {
+                let l = lam[j];
+                let viol = match (self.xs(k).hold, &self.xt().extras[k].kind) {
+                    (Hold::Max, _) => l,
+                    (Hold::Min, _) => -l,
+                    (Hold::Stuck, ExtraKind::Brake { torque, .. }) => l.abs() - torque,
+                    _ => 0.0,
+                };
+                if viol > 0.0 && worst.map_or(true, |w| viol > w.1) {
+                    worst = Some((k, viol, l));
+                }
+            }
+            match worst {
+                None => return Ok(()),
+                Some((k, _, l)) => {
+                    let st = &mut self.xt_mut().xs[k];
+                    if st.hold == Hold::Stuck {
+                        st.slip = -sign(l);
+                    }
+                    st.hold = Hold::Free;
+                }
+            }
+        }
+    }
+
+    fn trial(&self, h: f64, integ: Integrator, ext: &[f64]) -> Result<Trial, String> {
+        match integ {
+            Integrator::Rk4 => self.trial_rk4(h, ext),
+            Integrator::Newmark => self.trial_newmark(h, ext),
+        }
+    }
+
+    fn trial_rk4(&self, h: f64, ext: &[f64]) -> Result<Trial, String> {
+        type Stage = (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>);
+        let t0 = self.t;
+        let (q0, v0) = (self.q.clone(), self.v.clone());
+        let stage = |q: &[f64], v: &[f64], t: f64| -> Result<Stage, String> {
+            let (mut q, mut v) = (q.to_vec(), v.to_vec());
+            let (a, xl) = self.eval(t, &mut q, &mut v, ext, true)?;
+            let pw = self.powers(&q, &v);
+            let xp: Vec<f64> = (0..xl.len()).map(|k| xl[k] * self.xrel(k, &v)).collect();
+            Ok((v, a, pw, xp))
+        };
+        let off = |x: &[f64], d: &[f64], h: f64| -> Vec<f64> { x.iter().zip(d).map(|(x, d)| x + h * d).collect() };
+        let k1 = stage(&q0, &v0, t0)?;
+        let k2 = stage(&off(&q0, &k1.0, 0.5 * h), &off(&v0, &k1.1, 0.5 * h), t0 + 0.5 * h)?;
+        let k3 = stage(&off(&q0, &k2.0, 0.5 * h), &off(&v0, &k2.1, 0.5 * h), t0 + 0.5 * h)?;
+        let k4 = stage(&off(&q0, &k3.0, h), &off(&v0, &k3.1, h), t0 + h)?;
+        let c = h / 6.0;
+        let (mut q, mut v) = (q0.clone(), v0.clone());
+        for i in 0..q0.len() {
+            q[i] += c * (k1.0[i] + 2.0 * k2.0[i] + 2.0 * k3.0[i] + k4.0[i]);
+            v[i] += c * (k1.1[i] + 2.0 * k2.1[i] + 2.0 * k3.1[i] + k4.1[i]);
+        }
+        self.condense(&mut q, &mut v, ext)?;
+        let mut work = self.work.clone();
+        for (j, w) in work.iter_mut().enumerate() {
+            *w += c * (k1.2[j] + 2.0 * k2.2[j] + 2.0 * k3.2[j] + k4.2[j]);
+        }
+        let mut xwork = self.xt().xwork.clone();
+        for (j, w) in xwork.iter_mut().enumerate() {
+            *w += c * (k1.3[j] + 2.0 * k2.3[j] + 2.0 * k3.3[j] + k4.3[j]);
+        }
+        Ok(Trial { q, v, work, xwork })
+    }
+
+    fn trial_newmark(&self, h: f64, ext: &[f64]) -> Result<Trial, String> {
+        let n = self.dofs.len();
+        let (mut q0, mut v0) = (self.q.clone(), self.v.clone());
+        let (a0, xl0) = self.eval(self.t, &mut q0, &mut v0, ext, true)?;
+        let (kmat, dmat, p) = self.assemble(ext);
+        let mut a = vec![vec![0.0; n]; n];
+        let qp: Vec<f64> = (0..n).map(|i| q0[i] + h * v0[i] + 0.25 * h * h * a0[i]).collect();
+        let vp: Vec<f64> = (0..n).map(|i| v0[i] + 0.5 * h * a0[i]).collect();
+        for i in 0..n {
+            for j in 0..n {
+                a[i][j] = 0.5 * h * dmat[i][j] + 0.25 * h * h * kmat[i][j];
+            }
+            a[i][i] += self.dofs[i].inertia;
+        }
+        let loads0: Vec<f64> = (0..self.connectors.len()).map(|c| self.load(c, &q0, &v0)).collect();
+        let d0: Vec<f64> = (0..self.connectors.len()).map(|c| self.rel(c, &q0)).collect();
+        let xd0: Vec<f64> = (0..xl0.len()).map(|k| self.xrel(k, &q0)).collect();
+        let mut guess = xl0.clone();
+        for _ in 0..100 {
+            let mut rhs = p.clone();
+            for (k, c) in self.xt().extras.iter().enumerate() {
+                rhs[c.a] += guess[k];
+                if let Some(b) = c.b {
+                    rhs[b] -= guess[k];
+                }
+            }
+            for i in 0..n {
+                for j in 0..n {
+                    rhs[i] -= kmat[i][j] * qp[j] + dmat[i][j] * vp[j];
+                }
+            }
+            let a1 = solve(a.clone(), rhs).ok_or("region_dof: the Newmark matrix is singular")?;
+            let mut q: Vec<f64> = (0..n)
+                .map(|i| q0[i] + h * v0[i] + 0.25 * h * h * (a0[i] + a1[i]))
+                .collect();
+            let mut v: Vec<f64> = (0..n).map(|i| v0[i] + 0.5 * h * (a0[i] + a1[i])).collect();
+            let (_, xl1) = self.eval(self.t + h, &mut q, &mut v, ext, true)?;
+            let diff = xl1.iter().zip(&guess).map(|(x, g)| (x - g).abs()).fold(0.0, f64::max);
+            let scale = 1.0 + xl1.iter().map(|x| x.abs()).fold(0.0, f64::max);
+            guess = xl1;
+            if diff <= 1e-14 * scale {
+                let mut work = self.work.clone();
+                for (c, w) in work.iter_mut().enumerate() {
+                    let l1 = self.load(c, &q, &v);
+                    *w += 0.5 * (loads0[c] + l1) * (self.rel(c, &q) - d0[c]);
+                }
+                let mut xwork = self.xt().xwork.clone();
+                for (k, w) in xwork.iter_mut().enumerate() {
+                    *w += 0.5 * (xl0[k] + guess[k]) * (self.xrel(k, &q) - xd0[k]);
+                }
+                return Ok(Trial { q, v, work, xwork });
+            }
+        }
+        Err(
+            "region_dof: the Newmark iteration for the table, limit and brake loads did not converge in 100 passes"
+                .into(),
+        )
+    }
+
+    fn accept(&mut self, tr: Trial, h: f64) {
+        self.q = tr.q;
+        self.v = tr.v;
+        self.work = tr.work;
+        self.xt_mut().xwork = tr.xwork;
+        self.t += h;
+    }
+
+    /// Whether event `e` has happened by the end of trial `tr` (from the current start).
+    fn crossed(&self, e: &Ev, tr: &Trial) -> bool {
+        match *e {
+            Ev::Bound(k, side) => {
+                let (on, lo, hi) = match &self.xt().extras[k].kind {
+                    ExtraKind::Limit { on, min, max, .. } => (*on, *min, *max),
+                    _ => return false,
+                };
+                let g = if on == LimitOn::Position {
+                    self.xrel(k, &tr.q)
+                } else {
+                    self.xrel(k, &tr.v)
+                };
+                match side {
+                    Hold::Max => g > hi.unwrap_or(f64::INFINITY),
+                    _ => g < lo.unwrap_or(f64::NEG_INFINITY),
+                }
+            }
+            Ev::Engage(k) => match &self.xt().extras[k].kind {
+                ExtraKind::Brake {
+                    engage: Engage::AtSpeed(w),
+                    ..
+                } => self.xrel(k, &tr.v).abs() >= *w,
+                _ => false,
+            },
+            Ev::Stick(k) => {
+                let d0 = self.xrel(k, &self.v);
+                let s = if d0 != 0.0 { sign(d0) } else { self.xs(k).slip };
+                s * self.xrel(k, &tr.v) <= 0.0
+            }
+        }
+    }
+
+    /// The earliest event of a trial of length `h`: its length and the event (ADR 0950 D4).
+    fn first_event(&self, tr: &Trial, h: f64, integ: Integrator, ext: &[f64]) -> Result<Option<(f64, Ev)>, String> {
+        let mut cands: Vec<Ev> = Vec::new();
+        let mut best: Option<(f64, Ev)> = None;
+        for (k, c) in self.xt().extras.iter().enumerate() {
+            let st = self.xs(k);
+            match &c.kind {
+                ExtraKind::Limit { min, max, .. } => {
+                    if max.is_some() && st.hold != Hold::Max {
+                        cands.push(Ev::Bound(k, Hold::Max));
+                    }
+                    if min.is_some() && st.hold != Hold::Min {
+                        cands.push(Ev::Bound(k, Hold::Min));
+                    }
+                }
+                ExtraKind::Brake { engage, .. } => {
+                    if !st.engaged {
+                        match engage {
+                            Engage::AtTime(te) => {
+                                let he = te - self.t;
+                                if he > 0.0 && he <= h && best.as_ref().map_or(true, |x| he < x.0) {
+                                    best = Some((he, Ev::Engage(k)));
+                                }
+                            }
+                            Engage::AtSpeed(_) => cands.push(Ev::Engage(k)),
+                        }
+                    } else if st.hold != Hold::Stuck {
+                        cands.push(Ev::Stick(k));
+                    }
+                }
+                ExtraKind::Table { .. } => {}
+            }
+        }
+        for e in cands {
+            if !self.crossed(&e, tr) {
+                continue;
+            }
+            let (mut lo, mut hi) = (0.0, h);
+            while hi - lo > 4.0 * f64::EPSILON * h {
+                let mid = 0.5 * (lo + hi);
+                if mid <= lo || mid >= hi {
+                    break;
+                }
+                if self.crossed(&e, &self.trial(mid, integ, ext)?) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            if best.as_ref().map_or(true, |b| hi < b.0) {
+                best = Some((hi, e));
+            }
+        }
+        Ok(best)
+    }
+
+    fn record(&mut self, k: usize, kind: EventKind, before: f64) {
+        let after = self.xrel(k, &self.v);
+        let (name, t) = (self.xt().extras[k].name.clone(), self.t);
+        self.xt_mut().events.push(DofEvent {
+            connector: name,
+            time: t,
+            kind,
+            rate_before: before,
+            rate_after: after,
+        });
+    }
+
+    /// Change the relative rate of extra connector `k` to `target` by an impulse that keeps the pair's momentum.
+    fn impulse(&mut self, k: usize, target: f64) {
+        let ends = self.ends(k);
+        let inv: f64 = ends.iter().map(|&(i, e)| e * e / self.dofs[i].inertia).sum();
+        let j = (target - self.xrel(k, &self.v)) / inv;
+        for (i, e) in ends {
+            self.v[i] += j * e / self.dofs[i].inertia;
+        }
+    }
+
+    fn engage(&mut self, k: usize) {
+        let d = self.xrel(k, &self.v);
+        let st = &mut self.xt_mut().xs[k];
+        st.engaged = true;
+        if d == 0.0 {
+            st.hold = Hold::Stuck;
+        } else {
+            st.slip = sign(d);
+        }
+        self.record(k, EventKind::BrakeEngaged, d);
+    }
+
+    fn apply(&mut self, e: Ev, dt: f64, ext: &[f64]) -> Result<(), String> {
+        match e {
+            Ev::Engage(k) => self.engage(k),
+            Ev::Stick(k) => {
+                let before = self.xrel(k, &self.v);
+                self.impulse(k, 0.0);
+                self.xt_mut().xs[k].hold = Hold::Stuck;
+                self.record(k, EventKind::BrakeStick, before);
+            }
+            Ev::Bound(k, side) => {
+                let (on, bound, action) = match &self.xt().extras[k].kind {
+                    ExtraKind::Limit { on, min, max, action } => (
+                        *on,
+                        if side == Hold::Max {
+                            max.unwrap_or(0.0)
+                        } else {
+                            min.unwrap_or(0.0)
+                        },
+                        *action,
+                    ),
+                    _ => return Err("region_dof: a bound event of a connector that is not a limit".into()),
+                };
+                let before = self.xrel(k, &self.v);
+                match (action, on) {
+                    (LimitAction::EndRun, _) => {
+                        self.record(k, EventKind::EndRun, before);
+                        let n = self.xt().events.len() - 1;
+                        self.xt_mut().ended = Some(n);
+                    }
+                    (LimitAction::Stop { .. }, LimitOn::Speed) => {
+                        self.impulse(k, bound);
+                        self.xt_mut().xs[k].hold = side;
+                        self.record(k, EventKind::SpeedHeld, before);
+                    }
+                    (LimitAction::Stop { restitution }, LimitOn::Position) => {
+                        let (a, b) = (self.xt().extras[k].a, self.xt().extras[k].b);
+                        self.q[a] = bound + b.map_or(0.0, |b| self.q[b]);
+                        self.impulse(k, -restitution * before);
+                        let (mut q, mut v) = (self.q.clone(), self.v.clone());
+                        let (af, _) = self.eval(self.t, &mut q, &mut v, ext, true)?;
+                        let r: f64 = self.ends(k).iter().map(|&(i, s)| s * af[i]).sum();
+                        let into = if side == Hold::Max { r > 0.0 } else { r < 0.0 };
+                        if into && self.xrel(k, &self.v).abs() <= r.abs() * dt {
+                            self.impulse(k, 0.0);
+                            self.xt_mut().xs[k].hold = side;
+                        }
+                        self.record(k, EventKind::Stop, before);
+                    }
+                }
+            }
+        }
+        let (mut q, mut v) = (self.q.clone(), self.v.clone());
+        self.condense(&mut q, &mut v, ext)?;
+        self.q = q;
+        self.v = v;
+        Ok(())
+    }
+
+    fn advance_x(&mut self, dt: f64, integ: Integrator, loads: &[f64]) -> Result<(), String> {
+        if let Some(e) = self.run_ended() {
+            return Err(format!(
+                "connector '{}': the run ended at t = {} (end_run); no further step",
+                e.connector, e.time
+            ));
+        }
+        let saved = self.clone();
+        let r = self.advance_events(dt, integ, loads);
+        if r.is_err() {
+            *self = saved;
+        }
+        r
+    }
+
+    fn advance_events(&mut self, dt: f64, integ: Integrator, loads: &[f64]) -> Result<(), String> {
+        let t_end = self.t + dt;
+        self.xt_mut().ext_last = loads.to_vec();
+        let mut left = dt;
+        let mut count = 0usize;
+        // A time engagement that the previous step ended on.
+        for k in 0..self.xt().extras.len() {
+            if let ExtraKind::Brake {
+                engage: Engage::AtTime(te),
+                ..
+            } = self.xt().extras[k].kind
+            {
+                if !self.xs(k).engaged && te <= self.t {
+                    self.engage(k);
+                }
+            }
+        }
+        loop {
+            self.revise(loads)?;
+            if left <= 0.0 {
+                self.t = t_end;
+                break;
+            }
+            let tr = self.trial(left, integ, loads)?;
+            match self.first_event(&tr, left, integ, loads)? {
+                None => {
+                    self.accept(tr, left);
+                    self.t = t_end;
+                    break;
+                }
+                Some((h, e)) => {
+                    let tr = if h == left { tr } else { self.trial(h, integ, loads)? };
+                    self.accept(tr, h);
+                    self.apply(e, dt, loads)?;
+                    count += 1;
+                    if count > 1000 {
+                        return Err("region_dof: more than 1000 events in one step".into());
+                    }
+                    if self.run_ended().is_some() {
+                        break;
+                    }
+                    left -= h;
+                }
+            }
+        }
+        let (mut q, mut v) = (self.q.clone(), self.v.clone());
+        self.acc = self.eval(self.t, &mut q, &mut v, loads, true)?.0;
         Ok(())
     }
 }
