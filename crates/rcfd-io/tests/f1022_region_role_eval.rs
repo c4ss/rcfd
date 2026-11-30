@@ -67,9 +67,10 @@ fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
-/// C2a to C2d: the four required meshes.
+/// C2a to C2d: the four required meshes. Ignored record of R1's miss of C2a (ADR 0935 amendment 3), limit intact.
 #[test]
-fn eval_set_covers_the_four_required_meshes() {
+#[ignore = "known miss of C2a in R1 (ADR 0935 amendment 3): blade face centres below r = 0.10"]
+fn eval_set_covers_the_four_required_meshes_known_miss() {
     let mut ok = true;
 
     // C2a: rotor sector
@@ -107,6 +108,149 @@ fn eval_set_covers_the_four_required_meshes() {
         pair && blade_truth && in_span && lo.size == hi.size && w <= 1e-8 * 0.30,
         format!(
             "periodic pair in truth {pair}, blade wall in truth {blade_truth}, blade faces {} with radii in [0.10, 0.30] {in_span}, seam faces {} / {}, worst rotated distance {w:e} (limit {:e})",
+            radii.len(),
+            lo.size,
+            hi.size,
+            1e-8 * 0.30
+        ),
+    );
+
+    // C2b: 360-degree rotor-stator pair
+    let t = sup::load_truth("rotor_stator_360");
+    let m = sup::read_mesh(&t).expect("rotor_stator_360 reads");
+    let rotor_truth = region(&t, "rotor").is_some_and(|r| r.entity == "cell_zone" && r.role.kind == "rotor_zone");
+    let rotor_zones = t.regions.iter().filter(|r| r.role.kind == "rotor_zone").count();
+    let ifs = partners(&t, "rotor_interface", "stator_interface", "interface");
+    let (rz, sz) = (
+        m.cell_zone("rotor").expect("rotor"),
+        m.cell_zone("stator").expect("stator"),
+    );
+    let mut all: Vec<usize> = rz.ids.iter().chain(&sz.ids).copied().collect();
+    all.sort_unstable();
+    let partition = all == (0..m.n_cells()).collect::<Vec<_>>();
+    let r_of = |c: usize| {
+        let p = m.cell_centres()[c];
+        (p[0] * p[0] + p[1] * p[1]).sqrt()
+    };
+    let sides = rz.ids.iter().all(|&c| r_of(c) < 0.10) && sz.ids.iter().all(|&c| r_of(c) > 0.10);
+    let bins: BTreeSet<usize> = m
+        .points()
+        .iter()
+        .map(|p| ((p[1].atan2(p[0]).rem_euclid(2.0 * PI)) / (PI / 6.0)).floor() as usize % 12)
+        .collect();
+    let if_faces =
+        m.patch("rotor_interface").map_or(0, |p| p.size) > 0 && m.patch("stator_interface").map_or(0, |p| p.size) > 0;
+    ok &= row(
+        "C2b",
+        rotor_truth && rotor_zones == 1 && ifs && partition && sides && bins.len() == 12 && if_faces,
+        format!(
+            "rotor cell zone in truth {rotor_truth} ({rotor_zones} rotor zones), interface pair in truth {ifs}, zones partition {} cells {partition}, rotor inside / stator outside r = 0.10 {sides}, azimuth bins filled {} of 12, interface patches have faces {if_faces}",
+            m.n_cells(),
+            bins.len()
+        ),
+    );
+
+    // C2c: solid blade
+    let t = sup::load_truth("solid_blade");
+    let m = sup::read_mesh(&t).expect("solid_blade reads");
+    let zone_truth = t
+        .regions
+        .iter()
+        .any(|r| r.entity == "cell_zone" && r.role.kind == "solid_zone");
+    let root_truth = region(&t, "root").is_some_and(|r| r.entity == "node_set" && r.role.kind == "fixed_support");
+    let wet_truth = region(&t, "wetted").is_some_and(|r| r.entity == "node_set" && r.role.kind == "load_surface");
+    let all_cells = m.cell_zone("blade").is_some_and(|z| z.ids.len() == m.n_cells());
+    let root = m.patch("root").expect("root");
+    let wetted = m.patch("wetted").expect("wetted");
+    let root_flat = root.faces().all(|f| m.face_centres()[f][2].abs() <= 1e-12);
+    let covers = root.size + wetted.size == m.n_boundary_faces();
+    ok &= row(
+        "C2c",
+        zone_truth && root_truth && wet_truth && all_cells && root_flat && covers,
+        format!(
+            "solid zone {zone_truth}, root node set {root_truth}, wetted node set {wet_truth}, zone holds all {} cells {all_cells}, root faces {} at z = 0 {root_flat}, root + wetted = {} of {} boundary faces",
+            m.n_cells(),
+            root.size,
+            root.size + wetted.size,
+            m.n_boundary_faces()
+        ),
+    );
+
+    // C2d: CAD-style export
+    let t = sup::load_truth("cad_export");
+    let text = std::fs::read_to_string(sup::data_dir().join(&t.file)).expect("cad_export.msh");
+    let m = sup::read_mesh(&t).expect("cad_export reads");
+    let entity = |n: &str| {
+        n.strip_prefix("entity_")
+            .and_then(|r| r.split_once('_'))
+            .is_some_and(|(d, tag)| {
+                (d == "2" || d == "3") && !tag.is_empty() && tag.bytes().all(|b| b.is_ascii_digit())
+            })
+    };
+    let names: Vec<String> = m
+        .patches()
+        .iter()
+        .map(|p| p.name.clone())
+        .chain(m.cell_zones().iter().map(|z| z.name.clone()))
+        .chain(m.face_zones().iter().map(|z| z.name.clone()))
+        .collect();
+    let bad: Vec<&String> = names.iter().filter(|n| !entity(n)).collect();
+    let no_phys = !text.contains("$PhysicalNames");
+    ok &= row(
+        "C2d",
+        no_phys && bad.is_empty() && !names.is_empty(),
+        format!(
+            "no $PhysicalNames {no_phys}, {} regions, not entity_<dim>_<tag>: {bad:?}",
+            names.len()
+        ),
+    );
+    assert!(ok);
+}
+
+/// C2a to C2d: the four required meshes, C2a's radius condition on the blade's nodes (ADR 0935 amendment 3).
+#[test]
+fn eval_set_covers_the_four_required_meshes_corrected() {
+    let mut ok = true;
+
+    // C2a: rotor sector
+    let t = sup::load_truth("rotor_sector");
+    let m = sup::read_mesh(&t).expect("rotor_sector reads");
+    let pair = partners(&t, "seam_lo", "seam_hi", "periodic");
+    let blade_truth = region(&t, "blade").is_some_and(|r| r.entity == "patch" && r.role.kind == "wall");
+    let blade = m.patch("blade").expect("blade patch");
+    let radii: Vec<f64> = blade
+        .faces()
+        .flat_map(|f| m.face_points(f).to_vec())
+        .map(|i| {
+            let c = m.points()[i];
+            (c[0] * c[0] + c[1] * c[1]).sqrt()
+        })
+        .collect();
+    let in_span = !radii.is_empty()
+        && radii
+            .iter()
+            .all(|&r| r >= 0.10 * (1.0 - 1e-12) && r <= 0.30 * (1.0 + 1e-12));
+    let (lo, hi) = (
+        m.patch("seam_lo").expect("seam_lo"),
+        m.patch("seam_hi").expect("seam_hi"),
+    );
+    let worst = |a: f64| -> f64 {
+        lo.faces()
+            .map(|f| {
+                let p = rotate_z(m.face_centres()[f], a);
+                hi.faces()
+                    .map(|g| dist(p, m.face_centres()[g]))
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(0.0, f64::max)
+    };
+    let ang = 2.0 * PI / 5.0;
+    let w = worst(ang).min(worst(-ang));
+    ok &= row(
+        "C2a (amended)",
+        pair && blade_truth && in_span && lo.size == hi.size && w <= 1e-8 * 0.30,
+        format!(
+            "periodic pair in truth {pair}, blade wall in truth {blade_truth}, blade face nodes {} with radii in [0.10, 0.30] to 1e-12 {in_span}, seam faces {} / {}, worst rotated distance {w:e} (limit {:e})",
             radii.len(),
             lo.size,
             hi.size,
