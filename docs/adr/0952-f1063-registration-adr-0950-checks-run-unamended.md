@@ -238,3 +238,7 @@ None; no question of scope arose.
 > Follow-ups: none.
 
 The same entries are in `docs/roadmap/proposals/0952-F-1063.json`.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+No open questions. Merged at 78b563e1; F-1063 recorded done.
