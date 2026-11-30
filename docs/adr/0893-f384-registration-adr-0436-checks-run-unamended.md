@@ -206,3 +206,90 @@ the explicit tolerance) are settled by the brief and are not reopened.
 - N2 of ADR 0436 (the defective set-up): read from the record, outside the rule.
 - Refusals of Tet10 (Tri6) and Hex20 (8-node) surfaces: the same 4-node test at line 66 of `solid_loads.rs` refuses them,
   but no test on main builds such a surface; only the Tri3 case is checked (N5 Tri3).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 6ab2ac64 (alone); the committed mutation MU4, 1c967a3a (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs T-1, T-R, T-2, L and G1,
+with fmt and clippy, were made once each at 1c967a3a by one script (log `f384-deck-loads-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 plane | each `<= 1e-12` | `1.2688e-16`, `5.7185e-17` | yes |
+| A1 U | each `<= 1e-12` | `2.9341e-16`, `2.0833e-16` | yes |
+| A1 V | each `<= 1e-12` | `3.6808e-17`, `1.8227e-16` | yes |
+| A1b plane; V | each `<= 1e-12` | `1.2688e-16`; `1.6940e-16` | yes |
+| A2 (a) | `Err` naming the grid | `deck grid 1 at [0.050000002, 0.0, 0.0] matches no solid node of surface set 'inner' within 1e-9 m` | yes |
+| A2 (b) | accepted | `Ok(1344)` | yes |
+| A2 (c) | `Err` naming the element | `deck element 1: its grids match solid nodes [0, 320, 325, 1000], which are not the corners of a face ...` | yes |
+| A2 (d) | `Err` naming the grid | `deck grid 1 at [0.05, 0.0, 0.500000002] matches no solid node of the solid within 1e-9 m` | yes |
+| A2 (e) | `Err` naming the node | `solid node 0 has no TEMP value of set 5 ...` | yes |
+| A2 (f) | `Err` naming the grid | `deck grid 1: solid node 0 already has a TEMP value of set 5 ...` | yes |
+| A3 | `<= 1e-2` | `3.2019e-4` | yes |
+| A4 | `<= 2e-2` | `5.5913e-3` | yes |
+| A5 | `<= 1e-3` | `1.5516e-4` | yes |
+| A6 | each `<= 1e-6` | `9.4702e-14`, `5.3787e-14` | yes |
+| K1 | as stated | 1344 nodes, 1280 quads, largest distance 0 m; every normal toward the axis | yes |
+| K2 | `<= 1e-3`; `<= 5e-3`; `<= 5e-3` | `1.5516e-4`; `1.7559e-15`; `1.5550e-15` | yes |
+| K3 | `<= 1e-14` | 0 | yes |
+| K4 | exact | 128 of 128 cards | yes |
+| K5 | exact | every node bit-identical | yes |
+| K6 | `<= 1e-9` | `1.3701e-15` | yes |
+| B1, B2, B3 | each `<= 1e-14` | 0, 0, 0 | yes |
+| R1 | each `<= 1e-12` | 0, `1.5794e-16` | yes |
+| S1 | the patch file only | `git diff 6c5afecb --stat -- crates`: `crates/rcfd-post/tests/sb_deck_loads_np.mutation.patch`, 14 lines | yes |
+| G1 | passes | 3 passed, 1 ignored (its own); the file unchanged | yes |
+| L | passes | `rcfd-post --lib` 31 passed | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| N1 | `> 2e-2` | `3.1156e-2` | yes |
+| N2a | `<= 1e-12`; `> 1e-6` | `1.2673e-16`; `2.0036e-4` | yes |
+| N3 | `Err` naming an element, "into the solid" | `deck element 1: its normal points into the solid (face 1 of element 0) ...` | yes |
+| N4 | `Err` naming "temperature" | `key 'temperature': a model has one temperature field; a second Load::Temperature was given` | yes |
+| N5 corner | `Err` naming the element, "corner-varying" | `deck element 1: corner-varying PLOAD4 pressures [1.0, 2.0, 3.0, 4.0] ...` | yes |
+| N5 Tri3 (T-R) | `Err` naming face, element, "3 nodes" | `face 0 of element 0 in set 'zmin' has 3 nodes ...` | yes |
+| D1, D2, D3 | each `> 1e-2` | `1.0000e-1`, `4.1712e-2`, `1.0000e-1` | yes |
+| T-R N2 rows | force met, moment `MISSED`, one entry | force `7.9579e-18` met; moment `1.1435e-17` `MISSED`; the record failed with exactly that one entry | yes |
+
+T-1: 5 passed, 1 ignored (the record). T-2: 1 passed. `python scripts/fmt_check.py rcfd-post`: 67 target files in 2
+batches, exit 0. `cargo clippy -p rcfd-post --release --all-targets -- -D warnings`: exit 0. All 108 committed
+`*.mutation.patch` files apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 1c967a3a with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed the one changed file before each run; one compile of
+`rcfd-post` in each log `mut_*.log`, no mutant failed to compile; the unmutated copy passed first; each run once; the
+copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 face load `+p` | one of A1, A3, A5 | A1 plane (2.0, 0.233), A1 V (0.435), A1b, A3 (2.0), A4 (2.0), A5 (0.435), K3 (2.0), N2a force, B1 to B3 (2.0), R1 | yes |
+| MU2 nearest node whatever its distance | one of A2 (a), (d) | A2 (a) and A2 (d) (`Ok` instead of `Err`) | yes |
+| MU3 `grid id - 1` as node index | one of K5, A2 | K5: the test stopped inside K5's call (index out of range at the renumbered ids, after A6 and N4 printed) | yes |
+| MU4 lumped `-p A/4` (committed) | each of B1, B2, B3 | B1 (1.0e-1), B2 (4.17e-2), B3 (1.0e-1), and R1's moment (7.86e-2); the patch's own command failed (exit 101); K3 not caught, as ADR 0436 found | yes |
+| MU5 quads reversed | one of A1, A3 | A1 plane, A1 U and V and A3: the tests stopped at the `unwrap` of `deck_pressure_loads` (the orientation refusal) before the rows; K1 normals `MISSED`; N2a and T-2 stopped likewise | yes |
+| MU6 `2 reference - T` | A6 | A6 (2.0, 2.0), K5 | yes |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. The ignored record's N2 rows count for nothing (registered as outside
+the rule). `cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python
+scripts/process_report.py --check` are run after this addendum is committed, and their results are in the report to the
+lead.
+
+Size (actual): done; 0; 1; 0; 160000
+
+**Decision by the registered rule: done.** Every row of the check table holds in its single registered run with no
+amendment (N2a and B1 to B3 registered from the start); N1, N2a, N3, N4, N5 corner, N5 Tri3 and D1 to D3 as expected and
+T-R's outcome exactly the registered one; the defaults bit-identical (S1, G1, L); each of MU1 to MU6 caught as required,
+MU4 by each of B1, B2 and B3.
+
+### Open questions for the maintainer
+
+None. Nothing came up in the runs.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0893, 2026-11-30, done: ADR 0436's checks run again on main as registered, with the asymmetric warped-face control N2a and F-523's node-by-node checks registered from the start, no amendment and no change of library or test; resultants equal deck_force_moment within 2.9e-16 (limit 1e-12), Lame bore u_r 3.2e-4 (limit 1e-2) and hoop stress 5.6e-3 (limit 2e-2), reactions against the fluid force 1.55e-4 S (limit 1e-3), free expansion 9.5e-14 (limit 1e-6), every refusal by id; baseline hashes pass; all six mutations caught, the lumped face load by B1 to B3 of F-523; Tet, Tet10 and Hex20 surfaces stay refused.
