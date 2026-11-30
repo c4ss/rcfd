@@ -294,3 +294,9 @@ must be caught by (MU5 by NA2b).
 > ADR 0896, 2026-11-30, done: ADR 0558's checks run again on main as registered, with NA2b registered from the start as the catcher of mutation MU5 and no amendment, no change of library or test; uniaxial creep with the factor within 5.8e-13 at the material point and 4.5e-10 on one Hex8 by the driver (limit 1e-8), a temperature step within 1.1e-9, constant histories bit-equal to solve_in_time in four set-ups, ADR 0485 R1, C1, C2 on the driver at 4.7e-16, 1.21e-5 and order 1.996; ten default digests, the default-bits files and baseline_hashes unchanged; eight of eight mutations caught (MU5 by NA2b, committed as a patch; MU8 written against main, where ADR 0578 duplicates the D3 refusal).
 
 > Follow-up proposed: "Case-file key for Arrhenius creep". Deps F-581. Acceptance: Every limit not stated here is registered in the ADR before the run. A case file key creep = { base, a, n, m, activation } builds Material::creep_arrhenius (and Material::creep without activation), refuses a non-positive or non-finite activation with the key activation, and a one-element case run by the quasi-static time study reproduces the library run of ADR 0558 A1e bit for bit; files without the key keep their bits.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question: option (a). F-1014 is the case-file key for Arrhenius creep.
+
+Merged at c644694b.
