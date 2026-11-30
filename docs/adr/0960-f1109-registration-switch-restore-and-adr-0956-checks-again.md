@@ -181,3 +181,70 @@ removed ones), which no round trip of D2 makes.
 ## Open questions for the maintainer
 
 None. ADR 0956's questions 1 and 2 are answered; no question of scope arose in writing this.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 425f2092; `switch_restore` and the new test file cedc03b2; the committed mutation patch and this
+addendum with the proposal file in the commit after. Each registered run was made once, on cedc03b2, in the worktree,
+with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`.
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` found formatting differences in the two new pieces of
+code only (the test file and the appended function); they were formatted with `rustfmt` before the code commit and the
+check then passed (exit 0). `cargo clippy -p rcfd-api --all-targets -- -D warnings`: clean (exit 0).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| G1 | 16 features, 118 conditions, 0 problems | 16, 118, 0 | met |
+| G2 | 236 of 236 seeds agree | 236 of 236 over 118 conditions | met |
+| G3a | at least 1 file for each of 16 features | 16 of 16 (25 flow case files) | met |
+| G3b | pass | `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, its one test ignored before this work; 0 failed | met |
+| G4r | 0 failures, at least 1 round trip per feature | 25 TOML flow case files, 400 round trips byte-equal (33 with the key held, restored; 367 with the key absent, cleared), 0 not applicable, 0 failures; 25 round trips for each of the 16 features, `compressible_density_based` among them | met |
+| N1r | 6 of 6 refused as stated | 6 of 6: (a) both `ra_energy` seeds differ; (b), (c), (d) parse errors naming `turbulance`, `needs`, `duplicate id tu_energy`; (e) "not toggled"; (f) "not byte-equal" | met |
+| DE1 | 6 passed, 0 failed | 6 passed, 0 failed (A3 its ignored record) | met |
+| DE2 | 0 failed | 160 passed, 0 failed (4 ignored before this work) | met |
+| DE3 | pass | `case_schema_page` 2 passed | met |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+
+Run 1 also showed ADR 0956's two known-miss records ignored, as they were left.
+
+**Mutations**, on a `git archive` copy of cedc03b2 made a git repository of its own, `--target-dir target/mutation`,
+runs 1 and 2 made for each; `git diff --stat` showed one file changed before each (M1 and M5 the data file, the others
+`features.rs`), each compiled, the copy was clean after each and was deleted after the runs. G4r's counts show each text
+edit's mutated line reached: 367 round trips go through `switch_clear` (M3 failed all 367), 33 through the restore of a
+held line (M7 failed all 33), all 400 through `switch_set` and `switch_restore`.
+
+| Id | Caught by |
+|---|---|
+| M1 | G2 (234 of 236) and N1r (5 of 6: control (a) no longer differs) |
+| M2 | G1 (0 conditions, 119 problems) and G2 (0 of 236) |
+| M3 | G4r (367 failures) |
+| M4 | G4r (350 failures) and N1r (5 of 6: control (f) stops at the middle text) |
+| M5 | G2 (235 of 236) |
+| M6 | G4r (400 failures) |
+| M7 | G4r (33 failures) |
+
+Seven of seven caught, each by a test that runs in the tip; M1 by N1r besides the expected G2. M3 is committed as
+`crates/rcfd-api/tests/feature_registry_f1109_restore.mutation.patch` (its `# expect-fail:` line names
+`g4_on_and_off_restores_the_case_text`, which runs). `git apply --check` passes for it and for the patches of
+`feature_registry_f1108` and `feature_registry_f1109`.
+
+**Deviations.** None from the registered checks, limits or runs. No test, data file, golden or table was edited; ADR
+0956's known-miss records stay ignored and unedited.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** done; 0; 0; 0; 150000.
+
+**Decision by the registered rule: done.** Every clause holds in its registered run with no amendment (G1, G2, G3a, G3b,
+G4r, N1r, DE1 to DE3, B1 all met), the defaults are bit-identical (G3b, DE2, DE3, B1; no golden or table touched) and
+M1 to M7 were each caught by a registered check that runs.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status of F-1109: done.
+
+> ADR 0960, 2026-11-30, done: switch_restore puts back the original line of a switch key (or clears a key the file did not hold), and ADR 0956's checks ran again with the round trip and its controls in that form: 400 of 400 on-and-off round trips byte-equal on 25 TOML flow case files (the compressible switch over piso among them), 6 of 6 negative controls, 236 of 236 seeds, hash tables and baseline_hashes unchanged, 7 of 7 mutations caught by tests that run.
