@@ -316,3 +316,53 @@ G1) and each mutation is caught by a registered check; partial otherwise. The ch
    CAX3, CAX4 and CAX4R by their corner nodes, as faces; (b) keep the four types the item names. Recommended (b) until a
    deck that needs them is met: Gmsh writes CPS3 and CPS4, and the item's title names four types. Not taken: it widens the
    scope (rule 6).
+
+## Addendum 1: state when stopped (2026-11-30)
+
+**Question 1 waits for the maintainer.** On 2026-11-30 the lead first answered question 1 with option (a) and question 2
+with option (b), on the maintainer's standing instruction of 2026-11-26. The lead then withdrew the answer to question 1:
+rule 2 ("Existing tests and ignored records are not edited") has no exception the lead can grant, so editing R1 and N3
+needs the maintainer's word. The answer to question 2 (option (b), the four types only) stands. This work stopped on that
+word. Nothing after this addendum builds on C1 or C2.
+
+Commits after the registration (19ca24d4), all made before the withdrawal arrived and left on the branch as they are:
+c68f73f5 (C1 alone, one line of `calculix_f1037.rs`), 456afec7 (C2 alone, `calculix_same_shape_f1135.rs`), and
+e4727db2 (the reader's 2D branch, the generator's new functions and Gmsh writes, the four new data files, the test file
+`calculix_surface_elements_f1136.rs`, U2 and the section of `docs/mesh-import.md`). After C1 and C2 and again on
+e4727db2, `git apply --check` passed for the three committed patches of ADRs 0954, 0957 and 0959.
+
+Before the runs `python scripts/fmt_check.py rcfd-io` and `cargo clippy -p rcfd-io --release --all-targets -- -D
+warnings` passed. The runs below were each made once, in the release profile, on e4727db2, with no limit changed. That
+commit holds C1 and C2, so A4 depends on them. E1, E2, E3, U2, G2 and B1 do not touch R1 or N3. They are recorded as
+measured and are not a verdict.
+
+| Id | Measured | Met |
+|---|---|---|
+| E1 | hex deck: 80 cells, 0 differences from `calculix_cantilever_hex8.inp`, node sets equal, `xmin` 4 and `xmax` 4, zones `[solid]`, 4 of 4 notes (S4 and CPS4 at lines 195 and 200, `Face1` and `Face2` with no surface group); tet deck: 12 cells, 0 differences from `calculix_tet_two_blocks.inp`, `xmin` 2, face zone `mid` 2, zones `[left, right]`, 2 of 2 notes | met |
+| E2 | 1139 cells, 351 points; patches `xmin` (start 1990, 66 faces) and `defaultFaces` (2056, 510), equal to the MSH 2.2 twin, faces, owner, neighbour and face zones equal; zone `solid` equal; max coordinate difference / diagonal (2.449) = 2.04e-14 (limit 1e-12); notes for `TYPE=CPS3` (66 elements, line 356) and `Surface1` | met |
+| E3 | 16 of 16 refused with the stated words, for example `line 13: element 9 (*ELEMENT TYPE=CPS3, line 12) is no face of a 3D element of the deck` and, for the Gmsh-written `calculix_gmsh_surface_only.inp`, `line 50: element 1224 (*ELEMENT TYPE=CPS3, line 49) ...`; 685 of 685 byte prefixes of the tet deck returned without a panic (129 read, 556 refused) | met |
+| U2 | `face_types_are_the_four` passed in `rcfd-io --lib` (35 passed) | met |
+| A4 | `rcfd-io --lib` 35 passed; `calculix_f1037` 6 passed (R1 12 of 12, with C1); `calculix_every_face_f1037` 2; `calculix_same_shape_f1135` 3 (N3 60 of 60, with C2); `gmsh_periodic_f1025` 6 (2 ignored before this work); `gmsh_samples` 1; `rcfd-api` `calculix_solid_f1037` 2; `rcfd-workspace` `calculix_import_f1037` 1; 0 failed; 3 of 3 patches apply | met, with C1 and C2 |
+| G2 | 22 of 22 files: 17 byte for byte, the 5 Gmsh-written ones equal with CR removed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+| G1 | not run | not run |
+
+Mutations M1 to M7, each once on a `git archive` copy of e4727db2 with `--target-dir target/mutation`. Each diff was one
+file (`git diff --stat`), and the test file was run once per mutation:
+
+| Id | Caught by |
+|---|---|
+| M1 | E2 (patch `Surface1`, not `xmin`) and E1 (`Face1`, `Face2`) |
+| M2 | E1 and E2 (`cell zone ... has out-of-range cell`) |
+| M3 | E3 (10 of 16; the five decks read, and the Gmsh deck refused by `build_mesh` without the element) |
+| M4 | E1 (the tet deck refused at `TYPE=S3`) and E3 |
+| M5 | E1 and E2 (each refused as no face) |
+| M6 | E1 and E2 (the notes) |
+| M7 | E1 and E2 (the notes on `Face1`, `Face2` and `Surface1`) |
+
+7 of 7 caught. Not done: the committed patch of M1 (`calculix_surface_elements_f1136.mutation.patch`), G1, and the
+proposal file `docs/roadmap/proposals/0961-F-1136.json`. These come after the maintainer's answer.
+
+Decision by the registered rule: none yet. F-1136 stays todo until the maintainer answers question 1. Under answer (a),
+c68f73f5 and 456afec7 can stand as made, and the rest of the registration (M1's patch, G1, the proposal) follows. Under
+another answer, those two commits are reverted and the runs that depend on them are made again by an amendment.
