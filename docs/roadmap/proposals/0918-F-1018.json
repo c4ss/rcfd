@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0918",
+  "item": "F-1018",
+  "base": "1eb376be117dd0e4b7beae2305b595e144196ade",
+  "status": "done",
+  "note": "ADR 0918, 2026-11-30, done: ADR 0917's checks run again on main on the amended test from the start (the modal route on every mode of the storage model, with the loss stiffness of the auxiliary elastic model), no amendment and no change of library or test; the direct harmonic solve of the strip with an Incompatible or BBar elastic block (loss factor 0.05) beside a viscoelastic Full block agrees with the modal route to 8.0e-10 and 2.7e-10 (limit 1e-3); controls N1 to N3 met (1.69, 1.69, 5.5e-2); baseline_hashes and the bit files unchanged; ADR 0903's MU10 at the elastic-beside-viscoelastic branch of viscoelastic_parts caught by A1-I (0.63, the committed patch), and the dropped damping of the elastic part caught by A1-I and A1-B (5.5e-2, 4.9e-2)."
+}
