@@ -324,3 +324,16 @@ None.
 > Proposed status: done.
 
 > ADR 0909, 2026-11-30, done: ADR 0908's checks run again on main with no amendment, and the no-Coriolis control on limits derived before its run from the element matrices and the dense solver's rounding (largest frequency at most 2.4e7 rad/s, split at most 2 x 192 x eps x 2.4e7 / omega, 1.2e-8 and 3.7e-9, and 1e-4 of the Coriolis split); measured 3.6e-9 worst (Shell3 k = 2), largest frequency 2.28e7; every other row as in ADR 0908; baseline_hashes pass; seven of seven mutations caught (MU7 committed).
+
+## Addendum 2: a defect of the table of checks (2026-11-30)
+
+Found by `python scripts/process_report.py --check` after addendum 1, which reported "kind '' is not one of the four" for
+the row NA. The source cell of row NA holds the norm bars of `p(n) epsilon ||A||_2` inside a code span, and those bars
+split the table's cells, so the row is read with its source, estimate, margin and kind shifted. The row as meant, written
+out here without a table: source, the LAPACK Users' Guide page "Further Details: Error Bounds for the Symmetric
+Eigenproblem" (the bound `p(n) epsilon` times the 2-norm of `A`) with `p = mm` (D3), the 2-norm of `A` at most
+`omega_bar` (D2) and `omega_nc` (D4); estimate `8.7e-10`, `2.7e-10`; margin `13.9`; kind code verification. The limits
+of NA (`1.2e-8`, `3.7e-9`) are stated in their own cell and are unchanged; the run of addendum 1 used them as registered.
+Nothing above this addendum is changed. For the lead: the line
+`0909-f654-registration-no-coriolis-limit-derived.md: NA` in `docs/process/exceptions/registration-kind.txt`, as for
+ADRs 0767 and 0806.
