@@ -229,7 +229,7 @@ fn eval_set_covers_the_four_required_meshes_corrected() {
     let in_span = !radii.is_empty()
         && radii
             .iter()
-            .all(|&r| r >= 0.10 * (1.0 - 1e-12) && r <= 0.30 * (1.0 + 1e-12));
+            .all(|&r| (0.10 * (1.0 - 1e-12)..=0.30 * (1.0 + 1e-12)).contains(&r));
     let (lo, hi) = (
         m.patch("seam_lo").expect("seam_lo"),
         m.patch("seam_hi").expect("seam_hi"),
