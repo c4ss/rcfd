@@ -222,3 +222,88 @@ The record MU3 does not enter the rule.
   with an orthotropic or tabulated solid or a temperature field.
 - ADR 0486's ignored records (`h1_h3_n4_hub_with_a_shell_blade_rotating`, `rf1_mixed_model_prestress_refused`) are not
   run, as rule 2 holds them; nor are the ignored records of `si_shell_thermal.rs`.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 0d782b78 (alone); the committed mutation MU1, e48d9fc5 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at
+e48d9fc5 (log `f557-mixed-prestress-unamended-scratch/run1.log`): `sa_prestress_mixed` 5 passed, 0 failed, 1 ignored (the
+six-mode record), no row printed `MISSED` or `NOT AS EXPECTED`. The default checks, made once each (log `run2.log`). Every
+number below is the one those runs printed; each equals ADR 0486's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | holds, equal | taken; fits; Hex8 part equal; Shell4 part equal | yes |
+| T1 | `<= 1e-2` each | `n = 1`: `+2.4382e-3`; `n = 2`: `+7.3026e-4` | yes |
+| T2 | `<= 1e-2` each | `n = 1`: `+3.4791e-3`; `n = 2`: `+6.1238e-3` | yes |
+| T2b | `<= 1e-2` each | `n = 1`: `+3.3521e-3`; `n = 2`: `+5.3032e-3` | yes |
+| M1 | equal | T1 equal; T2 equal | yes |
+| M2 | equal | T1 equal; T2 equal | yes |
+| M3 | 0 differ, 0 missing | T1 0, 0; T2 0, 0 | yes |
+| T3 | `<= 3e-2` | `lambda` 517.756 against 513.702 (`sigma_cr` 5.178e8 Pa): `+7.8928e-3` | yes |
+| T3u | `<= 1e-8` | mixed `2.3082e-13`, solid `4.2610e-12` | yes |
+| T3m | `>= 0.5` | mixed rib `1.6857e-4` over plate `1.6911e-4` (0.997); solid `1.6871e-4` over `1.6873e-4` | yes |
+| H1 | `<= 2e-2` | `2.2925e-3` (track 1 at rest), 8 modes, no solver refusal | yes |
+| H2 | `<= 3e-2` | increments 5518.60 against 5527.83 Hz^2: `1.6709e-3` | yes |
+| H3 | `> 0.9` | mixed: 0 losses, lowest MAC 0.999692; solid: 0, 0.999693 | yes |
+| S1 | holds | `compute` of the shell model refused: `Element { element: 0, source: NotYetSupported { variant: "Shell4", package: shell::SOLID_ROUTINES } }` | yes |
+| B0 | equal | `b0_default_bits_of_models_without_mixed_elements`: 22 digests equal, passed | yes |
+| B1b | passes | `b1b_default_paths_keep_their_bits` passed (27 digests); `baseline_hashes` 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 | pass | `rcfd-fem --lib`: 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff 519cfb3c --stat -- crates`: the patch file only (14 lines) | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| N1 | `> 5e-2` each | T1 `0.50004`, T2 `0.49926` | yes |
+| N2 | `> 3e-2` | `0.37554` | yes |
+| N3 | `> 3e-2` | `2.4543` | yes |
+| N4 | `> 5e-2` | `0.55585` | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean (exit 0). All 96 committed `crates/*/tests/*.mutation.patch` files apply to the
+branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of e48d9fc5, `mutate.py` and `run_mut.sh` in the scratch folder, target
+`target/mutation` in the copy, one `Compiling rcfd-fem` per mutation in each log, `mut_*.log`; each run once with
+`--no-fail-fast`; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, or tests that failed) | As registered |
+| --- | --- | --- | --- |
+| MU1 solid stress zero (committed) | A1, M1, M3, T3u, T3 | A1 (Hex8 part), M1 and M3 in T1 and T2 (4059 entries), T3u (`1.0`), T3 (`0.3755`); the committed patch's own command in the copy failed (exit 101, A1) | yes |
+| MU2 previous element's points | M1, M3 | M1 and M3 in T1 and T2 (3216 entries) | yes |
+| MU3 dummy point per structural element (declared equivalent) | none | none: every test passed | as declared |
+| MU4 RF1 restored | A1, T1, T2, T3, H1 | A1 (the pre-stress refused naming `FOLLOW_UP`) and the tests of T1, T2, T3, H1 (each refused at its pre-stress, panicked) | yes (see deviations) |
+| MU5 structural stress zero | T1, T2, T3, H1 | T1 (`0.498`, `0.199`), T2 (`0.497`, `0.194`), T2b, T3u (`1.0`), T3 (`2.454`), H1 (`0.556`), H2 (`1.0`), B0 (a digest differs) | yes |
+| MU6 default `compute` with the flag on | S1 | S1 (`compute` of the shell model returned a field: `None` for the error) | yes |
+
+**Deviations.** One, in the mutation step. The MU4 mutant as `mutate.py` first wrote it did not compile (`E0282`: the
+variable `solids` lost its type once its branch returned the refusal), so no test ran under it (`mut_MU4.log`). The
+script was corrected to give `solids` its type (`Option<crate::recover::IntegrationPointField>`), the mutation itself, its
+site and its catching rows unchanged, and MU4 was then built and run once (`mut_MU4b.log`), after the other five. No
+registered test, limit or row was changed, and no registered run was repeated: the first attempt built no mutant. No
+amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli --release --test docs_site`,
+`python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+What was not run: the ignored records of `sa_prestress_mixed.rs`, `sa_geometric_struct.rs` and `si_shell_thermal.rs`
+(rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 120000
+
+**Decision by the registered rule: done.** A1, T1, T2, M1 to M3, T3 and every supplementary row T2b, T3u, T3m, H1 to H3
+hold in their single registered run, with no amendment of this registration (the hub checks with 8 modes registered from
+the start); every control N1 to N4 as expected; the defaults are bit-identical (S1, B0, B1b, B2, B3); each of MU1, MU2,
+MU4, MU5 and MU6 is caught by a row it had to be caught by. MU6, uncaught in ADR 0486, is caught by S1 (ADR 0445's N3):
+the default `compute` refuses a shell model, and with the flag on it does not. MU3 is equivalent, as declared before the
+run, and outside the rule. The MU4 build correction is disclosed above for the lead to weigh.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: the offset-joint lever (ADR 0486 R2) and the whirl, Coriolis, cyclic and transient
+paths with beams or shells are outside F-557 (ADR 0486, "Limits (not covered)").
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0880, 2026-11-30, done: ADR 0486's checks run again on main as registered, with the hub checks at 8 modes registered from the start, no amendment and no change of library or test; a Hex20 block carrying a beam in tension gives n = 1, 2 at 2.44e-3 and 7.30e-4 of the taut-beam formula, a Shell4 strip 3.48e-3 and 6.12e-3 (Shell3 3.35e-3, 5.30e-3; limit 1e-2); the solid and structural parts' pre-stress and K_sigma are bit-equal to the parts alone; the Shell4 plate on a Hex20 rib buckles at 7.89e-3 of the all-Hex20 model (limit 3e-2); the Hex20 hub with a Shell4 blade matches all-Hex20 within 2.29e-3 (limit 2e-2); defaults bit-identical (22 digests, baseline_hashes pass); MU6 now caught by ADR 0445's N3, MU3 declared equivalent before the run, the other four mutations caught (MU1 committed as a patch).
