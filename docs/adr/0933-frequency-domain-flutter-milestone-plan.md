@@ -2,7 +2,7 @@
 
 Status: **PROPOSED 2026-11-30 (scoping only).** No code, no test and no check is written or registered here. This plan scopes
 new roadmap items. The lead gives them F ids and enters them in `docs/roadmap.json` on main. The machine-readable list is
-[docs/roadmap/scope/0933.json](../roadmap/scope/0933.json). Each item gets its own registration, written by its
+`docs/roadmap/scope/0933.json`. Each item gets its own registration, written by its
 implementation agent before any code (agent rules, rule 1). Every limit not stated here is fixed in that registration
 before the run.
 

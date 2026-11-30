@@ -2,7 +2,7 @@
 
 Status: **proposed 2026-11-30** (scoping only; no code, no test and no check is registered here). Read at main d4770c33 on
 branch `scope-0932-region-setup-mcp`. The items are proposed in
-[docs/roadmap/scope/0932.json](../roadmap/scope/0932.json); the lead gives them F ids and enters them. Each item's
+`docs/roadmap/scope/0932.json`; the lead gives them F ids and enters them. Each item's
 registration fixes its limits and checks before its code (rules 1, 14 and 15 of
 [agent-rules.md](../process/agent-rules.md), version 6).
 
