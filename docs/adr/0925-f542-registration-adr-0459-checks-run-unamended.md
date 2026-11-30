@@ -356,3 +356,9 @@ with a cyclic constraint stay refused by name, as the brief says.
 > Proposed status: done.
 
 > ADR 0925, 2026-11-30, done: ADR 0459's checks run again on main as registered, with the transient isotropic check on the Hex20 block registered from the start on ADR 0463's probed limit (4 x the one-ulp spread 1.08e-11, rounded up: 5e-11) and NB3b from the start, no amendment and no change of library or test; the orthotropic blade with cylindrical axes within 7.6e-4 of the rotating Timoshenko reference (limit 5e-3), stiffening coefficients within 1.1e-3, the orthotropic column 4.05e-4 above Engesser, isotropic constants in an orthotropic material within 6.8e-14 on the rotating and buckling paths and 3.4e-13 on the transient transformation block (limit 1e-12) and 9.25e-12 on the transient Hex20 block (limit 5e-11), the paths not opened and buckling and the integrator with a cyclic constraint refused by name, the defaults bit-identical (20 digests, baseline_hashes pass), seven of seven mutations caught (Mu1 committed as a patch).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the report-check finding: option (b). process_report now takes the table of checks with a column kind before the table of limits above it.
+
+Merged at 72b4d4b0.

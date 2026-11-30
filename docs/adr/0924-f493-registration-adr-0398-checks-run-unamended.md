@@ -301,3 +301,9 @@ that ADR 0398 missed is now refused (C13m), its record passing.
 > Proposed status: done.
 
 > ADR 0924, 2026-11-30, done: ADR 0398's checks run again on main as registered, with ADR 0401's refusal registered from the start for the mechanism case, no amendment and no change of library or test; prestressed_modes and buckling::factors equal the reduction by T bit for bit for linear rows, a spring and a rigid set; the knife-edge beam with Linear knife edges gives the prescribed model's factors and frequencies bit for bit (limit 1e-10), rotated by 30 degrees within 1.19e-11; the roller replaced by a lateral spring gives k L within 1.18e-4 (limit 1e-2); the mechanism without roller rows is refused (pivot ratio 2.47e-11) and ADR 0398's known-miss record passes; defaults bit-identical (baseline_hashes pass), eight of eight mutations caught (G_r doubled committed as a patch).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the scope question: option (a). ADR 0398's known-miss record stays ignored; ADR 0401's refusal test already runs the mechanism case on every merge.
+
+Merged at 76fd24b2.
