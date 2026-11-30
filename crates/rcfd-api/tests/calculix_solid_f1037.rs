@@ -1,0 +1,202 @@
+//! ADR 0954, F-1037: a solid case reads a CalculiX input deck (`mesh.file` with the extension `.inp`).
+//!
+//! Rows S1 and S2 of the registration. The decks are the samples of `crates/rcfd-io/tests/data` written by
+//! `gen_calculix_samples.py` (ADR 0954 D9); their Gmsh twins are those of F-1036 (ADR 0951). The case texts are those of
+//! ADR 0951 S1 and S2. Each test prints its numbers and `met` or `MISSED` per row before its one assertion.
+
+use rcfd_api::case::Diagnostic;
+use rcfd_api::solid_case::{self, SolidCase, SolidOutcome};
+use std::path::{Path, PathBuf};
+
+fn data() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../rcfd-io/tests/data")
+}
+
+fn row(ok: bool) -> &'static str {
+    if ok {
+        "met"
+    } else {
+        "MISSED"
+    }
+}
+
+fn messages(d: &[Diagnostic]) -> String {
+    d.iter()
+        .map(|x| format!("{}: {}", x.path, x.message))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// `cantilever_hex8.toml` (ADR 0438) without `[output]`, its mesh the file `file`; the node sets by box when `boxes`.
+fn cantilever(file: &str, boxes: bool) -> String {
+    let sets = if boxes {
+        r#"
+[node_sets.root_n0]
+box_min = [-1e-9, -1e-9, 0.049999999]
+box_max = [1e-9, 1e-9, 0.050000001]
+
+[node_sets.root_n1]
+box_min = [-1e-9, 0.099999999, 0.049999999]
+box_max = [1e-9, 0.100000001, 0.050000001]
+"#
+    } else {
+        ""
+    };
+    format!(
+        r#"title = "cantilever L/h = 20, Hex8 20 x 2 x 2 from a file"
+
+[mesh]
+source = "file"
+file = "{file}"
+{sets}
+[materials.steel]
+element_set = "all"
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.root_n0]
+set = "root_n0"
+components = ["y", "z"]
+
+[constraints.root_n1]
+set = "root_n1"
+components = ["z"]
+
+[constraints.root_x]
+set = "xmin"
+components = ["x"]
+
+[loads.tip]
+kind = "traction"
+set = "xmax"
+traction = [0.0, 0.0, -1.0e5]
+
+[analysis]
+type = "static"
+
+[solver]
+method = "direct"
+"#
+    )
+}
+
+/// The tetrahedral sample with `xmin` clamped and `defaultFaces` loaded, quadratic (ADR 0951 S2, ADR 0954 S2).
+fn tet_quadratic(file: &str) -> String {
+    format!(
+        r#"title = "two tetrahedral blocks, quadratic"
+
+[mesh]
+source = "file"
+file = "{file}"
+quadratic = true
+
+[materials.steel]
+element_set = "all"
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.clamp]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[loads.push]
+kind = "traction"
+set = "defaultFaces"
+traction = [0.0, 0.0, -1.0e3]
+
+[analysis]
+type = "static"
+
+[solver]
+method = "direct"
+"#
+    )
+}
+
+/// The static displacements of a case text, or its diagnostics.
+fn run(text: &str) -> Result<Vec<f64>, String> {
+    let setup = SolidCase::parse_toml_in(text, &data())
+        .and_then(|c| c.build())
+        .map_err(|e| messages(&e))?;
+    let r = solid_case::run(setup).map_err(|e| messages(&e))?;
+    match r.outcome {
+        SolidOutcome::Static { result, .. } => Ok(result.displacement_values().to_vec()),
+        SolidOutcome::Modal(_) => Err("static expected".into()),
+    }
+}
+
+/// `max abs(b - a) / max abs(a)`.
+fn rel_diff(a: &[f64], b: &[f64]) -> f64 {
+    if a.len() != b.len() {
+        return f64::INFINITY;
+    }
+    let scale = a.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    a.iter().zip(b).fold(0.0f64, |m, (x, y)| m.max((x - y).abs())) / scale
+}
+
+#[test]
+fn s1_inp_cantilever_reproduces_gmsh() {
+    let a = run(&cantilever("exodus_cantilever_hex8.msh", true)).unwrap_or_else(|e| panic!("A: {e}"));
+    let tip = a.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    println!("S1 A (Gmsh twin): {} displacement values, max abs {tip:e} m", a.len());
+    let ok = match run(&cantilever("calculix_cantilever_hex8.inp", false)) {
+        Ok(u) => {
+            let d = rel_diff(&a, &u);
+            let met = !a.is_empty() && d <= 1e-12;
+            println!(
+                "S1 B (calculix_cantilever_hex8.inp): max abs(u_B - u_A) / max abs(u_A) = {d:e} (limit 1e-12): {}",
+                row(met)
+            );
+            met
+        }
+        Err(e) => {
+            println!("S1 B (calculix_cantilever_hex8.inp): did not run: {e}: MISSED");
+            false
+        }
+    };
+    assert!(ok, "S1 missed");
+}
+
+#[test]
+fn s2_solid_case_refusals_keep_their_paths() {
+    let mut ok = true;
+    let quad = run(&cantilever("calculix_c3d10.inp", false));
+    let m = quad
+        .as_ref()
+        .err()
+        .cloned()
+        .unwrap_or_else(|| "ran, not refused".into());
+    let met = m.starts_with("mesh.file:") && m.contains("C3D10");
+    ok &= met;
+    println!("S2 calculix_c3d10.inp: \"{m}\": {}", row(met));
+    let vtk = run(&cantilever("x.vtk", false));
+    let m = vtk.as_ref().err().cloned().unwrap_or_else(|| "ran, not refused".into());
+    let met = m == "mesh.file: 'x.vtk': only Gmsh .msh files are read";
+    ok &= met;
+    println!("S2 x.vtk: \"{m}\": {}", row(met));
+    let c = run(&tet_quadratic("calculix_tet_two_blocks.inp"));
+    let g = run(&tet_quadratic("exodus_tet_two_blocks.msh"));
+    let met = match (&c, &g) {
+        (Ok(uc), Ok(ug)) => {
+            let d = rel_diff(ug, uc);
+            println!(
+                "S2 quadratic: both ran, {} values, max abs(u_inp - u_msh) / max abs(u_msh) = {d:e}",
+                uc.len()
+            );
+            d <= 1e-12
+        }
+        (Err(mc), Err(mg)) => {
+            println!("S2 quadratic: both refused: \"{mc}\" and \"{mg}\"");
+            mc.replace("calculix_tet_two_blocks.inp", "F") == mg.replace("exodus_tet_two_blocks.msh", "F")
+        }
+        _ => {
+            println!("S2 quadratic: different outcomes: {c:?} and {g:?}");
+            false
+        }
+    };
+    ok &= met;
+    println!("S2 quadratic, same path for the .inp and its twin: {}", row(met));
+    assert!(ok, "S2 missed");
+}

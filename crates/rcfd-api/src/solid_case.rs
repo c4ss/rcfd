@@ -1225,10 +1225,14 @@ impl SolidCase {
                 .extension()
                 .and_then(|e| e.to_str())
                 .is_some_and(|e| rcfd_io::exodus::EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)));
-            if !is_msh && !is_exodus {
+            // F-1037 (ADR 0954 D7): a CalculiX input deck by its extension `.inp`, converted as a .msh is.
+            let is_inp = rcfd_io::calculix::claims(&path);
+            if !is_msh && !is_exodus && !is_inp {
                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
             }
-            let fv = if is_exodus {
+            let fv = if is_inp {
+                rcfd_io::calculix::read_file(&path)
+            } else if is_exodus {
                 rcfd_io::exodus::read_file(&path)
             } else {
                 rcfd_io::gmsh::read_file(&path)
