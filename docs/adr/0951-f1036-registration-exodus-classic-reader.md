@@ -282,3 +282,58 @@ and each mutation is caught by a registered check; partial otherwise.
    `exodus::claims` and to `rcfd check-mesh` and `convert` (recommended: an imported Exodus mesh is listed by
    `import_mesh` but no flow case can use it yet, and the dispatch is by magic, so no existing file changes path); (b) keep
    Exodus for the solid case. This widens the scope of the item and is listed, not taken (rule 6).
+
+## Addendum 1: results (2026-11-30)
+
+Every check below ran once, in the release profile, on the code of commit 1d7acf93 (the samples, reader, callers and
+tests), with no amendment and no limit changed. The commit a00debb9 after the runs only names a tuple type for clippy's
+`type_complexity` lint in `import_mesh` (`type ExodusRead`); it changes no behaviour, and W1 was not run again.
+
+| Id | Measured | Met |
+|---|---|---|
+| E1 | classic and 64-bit offset (one record): 80 cells, 189 points, 0 topology differences from the Gmsh twin; zone `solid` 80; `xmin` 4, `xmax` 4; `root_n0` at (0, 0, 0.05), `root_n1` at (0, 0.1, 0.05) bit for bit; the two forms' node sets equal; notes "variables not read: time_whole, eb_status, ns_status, ss_status, coor_names" | met |
+| E2 | 12 cells, 0 differences from the twin; `left` 6, `right` 6; patch `xmin` 2; face zone `mid` 2; `nodeset_10` the node (0, 0, 0), `nodeset_20` the four nodes at x = 2 | met |
+| R1 | 6 of 6 refused with the stated words (`block 7 ('w'): element type 'WEDGE6' with 6 nodes ...`, likewise `SHELL4` 4 and `HEX20` 20; `num_dim 2: only 3-dimensional models are read`; `netCDF-4 (HDF5) files are not read: no HDF5 reader is adopted (ADR 0048 D7) ...`; `the file is in the CDF5 (64-bit data) form ...`); 8984 of 8984 proper prefixes refused, 0 read, 0 panics | met |
+| N1 | the twin has no node sets; hash f38b4cff46016913 without, ad0080f44acb70d6 with `{a: [3]}` and the same with `{a: [3, 3]}`; `[5, 1, 5]` kept as `[1, 5]`; point 189 of 189 refused | met |
+| C1 | `root_n0` [4] and `root_n1` [87] in the mesh and in the `SolidMesh`; a node set `xmin` refused: "node set 'xmin' is defined twice" | met |
+| U1 | `exodus::tests::side_table_is_the_cell_faces` passed in `rcfd-io --lib` (10 of 10 sides) | met |
+| S1 | A (Gmsh twin): 567 displacement values, max abs 1.1265e-3 m; B (`.exo`) and C (`.e`): relative difference 0 (limit 1e-12) | met |
+| S2 | netCDF-4 signature refused at `mesh.file` naming ADR 0048 D7; `x.vtk` kept `'x.vtk': only Gmsh .msh files are read`; the quadratic tetrahedral `.exo` and its twin both ran, 135 values, relative difference 0 | met |
+| W1 | `import_mesh`: `meshes/exodus_cantilever_hex8.exo`, format `exodus`, 80 cells, zones `[solid]`, patches `xmin`, `xmax`, `defaultFaces`; `inspect_mesh`: `solid` tag 1, `xmin` 1, `xmax` 2, `root_n0` 1 and `root_n1` 2 (1 node each), tag source `exodus_id`, the new note; the twin: format `gmsh`, 0 node set regions, the old note; the netCDF-4 signature refused naming ADR 0048 D7, nothing written | met |
+| DE | `--lib`: `rcfd-mesh` 77 passed (2 ignored before this work), `rcfd-fem` 17 (1), `rcfd-io` 33, `rcfd-api` 160 (4), `rcfd-workspace` 27; `gmsh_samples` 1; `gmsh_periodic_f1025` 6 (2 known misses ignored before this work), with `dh_existing_samples_keep_their_hashes`; `native_mesh_f1087` 8; `sb_solid_case` 8 (4); `case_hashes_w48u` 1; `w48v_case_hashes` 0 (its one test ignored before this work); `mesh_f272` 7; `inspect_mesh_f1023` 9 (4); `inspect_mesh_list_f1023` 1; 0 failed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+| G1 | `git diff --name-status 44f006db`: added files and 7 modified (`solid_case.rs`, `convert.rs`, `rcfd-io/src/lib.rs`, `mesh.rs`, `inventory.rs`, `meshes.rs`, `docs/mesh-import.md`); no golden, hash table, existing test, schema text, `Cargo.toml`, `Cargo.lock`, `docs/roadmap.json` or `docs/adr/index.md` | met |
+
+Mutations, each on a `git archive` copy of the branch tip with `--target-dir target/mutation`, `git diff --stat` one file
+and one line each, the mutated line reached as the failure shows:
+
+| Id | Caught by |
+|---|---|
+| M1 | E1 (both forms: faces, owners, patches and face zones differ from the twin; `xmin` 2 faces) |
+| M2 | E1 (the 64-bit offset file is not read: the test's read fails) |
+| M3 | DE, `dh_existing_samples_keep_their_hashes` (every sample's content hash differs from ADR 0936's table) |
+| M4 | C1 (node sets not passed on; the clash not refused) and S1 (B and C: "node set 'root_n0' does not exist") |
+| M5 | R1 (the netCDF-4 message without `ADR 0048 D7`) |
+| M6 | R1 (`exodus_shell4.exo` read, not refused) |
+| M7 | W1 (no `node_set` regions, the old note) |
+| M8 | S1 (B and C: "only Gmsh .msh files are read") |
+
+8 of 8 caught. Deviations: the mutation driver stopped twice before running a test (a `tar` path and a read-only file of
+the copy's `.git`); no test ran in those attempts. M4 was run against both of its registered tests. fmt
+(`scripts/fmt_check.py` for the five crates) and clippy (`--all-targets -- -D warnings`) pass; clippy failed once on
+`type_complexity`, fixed by a00debb9.
+
+Size (actual): done; 0; 0; 1; 260000.
+
+Decision by the registered rule: **done**. Every clause held in its registered run with no amendment, the defaults are
+bit-identical (DE, B1, G1) and each of the 8 mutations was caught by a registered check.
+
+Open question 1 above stays open for the maintainer.
+
+### For the lead: roadmap entries
+
+> Status of F-1036: done.
+
+> ADR 0951, 2026-11-30, done: rcfd_io::exodus reads Exodus II in netCDF classic and 64-bit-offset form (tetrahedral and hexahedral blocks to cell zones, side sets to patches or face zones, node sets to the new node sets of rcfd_mesh::Mesh, outside content_hash when empty, passed on by from_mesh); other types, 2D, CDF5 and netCDF-4 refused (ADR 0048 D7); a solid case reads .exo and .e and the cantilever reproduces its Gmsh twin with difference 0; import_mesh and inspect_mesh list blocks, side sets and node sets with their IDs; 8 of 8 mutations caught.
+
+> Follow-up exodus-flow-case: "Exodus II meshes in the flow case, rcfd check-mesh and convert", deps F-1036; acceptance: Every limit not stated here is registered in the ADR before the run. The flow case's mesh.file, rcfd check-mesh and rcfd convert read an Exodus II file (netCDF classic or 64-bit offset) through rcfd_io::exodus, recognised by its CDF magic before the Fluent and Gmsh dispatch; the samples of ADR 0951 built through a flow case give the topology of their Gmsh twins bit for bit; every file another reader reads today keeps its path and its content_hash, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
