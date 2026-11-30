@@ -345,3 +345,75 @@ The amendment's run, once, after the code change: `cargo test -p rcfd-fv --relea
 changed; their limits are unchanged). The mutations M1 to M7 are run against the corrected code, and those registered to be
 caught by B2 count B2-A1. By the decision rule F-1063 is **partial** whatever this run gives (a registered row missed and
 an amendment was needed); a passing B2-A1 is the remedy of the miss under rule 13.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration bd0d8e53 alone; the code and tests eb9c7554 (`crates/rcfd-fv/src/region_dof.rs`: F-1062's `new`
+now calls a private `build` with the same body and one `continue` for an allowed massless DOF, one field `x`, two lines in
+`advance` that send an extended system to the new path, and the new types and functions after F-1062's `impl` block;
+`crates/rcfd-fv/tests/region_dof_f1063.rs` new), with B2 held as a known miss; Amendment 1 98700849 alone; its code and
+test e5492283; this addendum with the mutation patch and the roadmap proposal. Every registered run was made once, in
+release, with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`; no limit was changed and no test
+ignored but B2 as a known miss (rule 2).
+
+Registered run (code eb9c7554):
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| T1 | RK4 4.47e-14; Newmark 1.226e-7 | `1e-12`; `3e-7` | met |
+| T2 | (a) 0 for each integrator; (b) 8 steps, the 9th refused naming `drive`, state equal bit for bit; (c) refused at `t_0 = 3.46` (`t_c = 3.4657`) naming `generator`, state equal, each integrator | as registered | met |
+| L1 | one `Stop` of `end` at 0.37499999999999994 (1.5e-16), rate after 2.8e-16, final position 1.2e-15, each integrator | `1e-12` | met |
+| L2 | one `Stop`; time RK4 3.6e-16, Newmark 1.6e-15; position and rate after 0; the stop's load 0 | `1e-12` | met |
+| S1 | (a) one `SpeedHeld` at 3 (4.6e-15), `Omega` 4.6e-15; (b) one `EndRun` at 3 (4.6e-15), time equal to it, the next step refused naming `governor`; each integrator | `1e-12`; as registered | met |
+| B1 | (a) `abs(Omega)` 0, load 0; (b) one `BrakeEngaged` at 0.5 (0), `Omega` 7.3e-15, load 0; each integrator | `1e-14`, `1e-12`; `1e-12` | met |
+| B2 | RK4: the engagement only, no stick; `Omega` 3.000e-3; after `t_s` 2.700e-3. Newmark: a step refused (fixed point did not converge), rows not measured | `1e-12`; `1e-14` | **missed** |
+| MS1 | period RK4 3.32e-9, Newmark 5.26e-5 (20 sign changes); identity 0 | `1e-8`, `1e-4`; `1e-14` | met |
+| R2 | `new` and `with_connectors` without extras equal bit for bit; the path of D6 with a zero table 0 difference; each integrator | bits; `1e-13` | met |
+| N2 | 16 of 16 refused, each naming its connector (MO001: `'node', DOF 'spin'`); the control builds | 16 of 16 | met |
+
+Amendment 1's run (code e5492283), once: B2-A1 held with each integrator: events `BrakeEngaged` at 3.0000000000000133
+(4.4e-15) and `BrakeStick` at 7.499999999999913 (1.2e-14), no other; `Omega` 1.94e-14; `abs(Omega)` after `t_s` 0. Every
+other test of the file gave the same numbers as in the registered run (10 passed, 1 ignored: the known miss).
+
+| Id | Measured | Met |
+|---|---|---|
+| R1 | the `git diff --stat` from 1bfbc820 of F-1062's test file and patch is empty; `region_dof_f1062` 9 passed; its patch applies at the tip (`git apply --check`) | met |
+| B0 | `baseline_hashes`: 3 passed, 1 ignored (existing) | met |
+| DE | `rcfd-fv --lib` 116 passed, 6 ignored (existing); `cargo fmt -p rcfd-fv --check` clean; `cargo clippy -p rcfd-fv --all-targets -- -D warnings` clean; `docs_site` in the report | met |
+
+Mutations, on a `git archive` copy of e5492283 built with `--target-dir target/mutation`, each with a one-line `git diff
+--stat`, run once against the test file:
+
+| Id | Caught by |
+|---|---|
+| M1 | T1 (the speed leaves the table and the step is refused, the test panics), T2 (a) 3.2e-1 and (c) |
+| M2 | B1 (b) 3.5, B2-A1 7.7 |
+| M3 | L1 (rate after 1.0), L2 (no rest) |
+| M4 | T2 (b), (c) |
+| M5 | MS1 (period 8.5e-3 RK4, 4.9e-3 Newmark; identity 1e-2) |
+| M6 | B1 (a) 3.0, B2-A1 1.0 |
+| M7 | N2 (14 of 16) |
+
+7 of 7 caught. M1 is committed as `crates/rcfd-fv/tests/region_dof_f1063.mutation.patch`; F-1062's patch still applies.
+The mutation copy was deleted after the runs.
+
+Deviations: B2 missed and Amendment 1 changed the slipping brake's law (D2) before its own run. The mutations ran on the
+amended code, so B2's role in them is played by B2-A1, as the amendment says. Not run: nothing registered was left out.
+
+Size (actual): partial; 0 (one amendment in this record); 0; 1; 175000
+
+Decision by the registered rule: **partial**. Row B2 missed in the registered run and an amendment was needed. Every
+other row held with no amendment, the defaults are bit-identical (R1, R2, B0) and 7 of 7 mutations were caught. The
+remedy B2-A1 passed, so under rule 13 the lead may record the item done on B2-A1.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0950, 2026-11-30, partial: rcfd_fv::region_dof gains, through DofSystem::with_connectors, table loads against speed, position or time (refuse or hold), position and speed limits (stop with restitution, or end_run, events recorded), brakes with stick and slip engaged at a speed or a time, and massless DOFs by static condensation; table spin-up within 4.5e-14 (RK4) and 1.2e-7 (Newmark) of a/b, stops, limits and stick within 1e-14, series-spring period within 3.3e-9 and 5.3e-5; the brake test B2 missed in the registered run and passed after Amendment 1; 7 of 7 mutations caught.
+
+> Gap: The registered run missed B2 of ADR 0950 (a brake engaged at speed that slips to rest and sticks): the slip direction was taken per stage and chattered at zero speed. Amendment 1 held it over the step and B2-A1 then held with every other row, but by the registered rule the item is partial; it can close on B2-A1 under rule 13. A damper on a massless DOF stays refused (ADR 0950 Q1).
+
+> Follow-ups: none proposed; Q1 waits for the maintainer.
+
+The same entries are in `docs/roadmap/proposals/0950-F-1063.json`.
