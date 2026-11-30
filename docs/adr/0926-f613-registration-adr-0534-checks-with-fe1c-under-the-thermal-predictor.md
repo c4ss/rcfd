@@ -253,3 +253,92 @@ are not reopened.
 - The tests of F-617 other than the FE1c row and its default bits (`sa_temp_predictor.rs` P1 to P5, CONV, INT, UBp, RFp):
   not run; they are that item's record.
 - ADR 0534's whole-crate run of `rcfd-fem`: replaced by T-3, as stated under "Checks".
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration edaf1a00 (alone); the committed mutation MU2, d4af20d8 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered runs T-1, T-2, T-3, L
+and N4, with fmt, clippy, S1 and the patch check, were made once each at d4af20d8 by one script (log
+`f613-temperature-nonlinear-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| FE1 | `<= 1e-12` | `3.469447e-18` | yes |
+| FE1s | `<= 1e-10` | `7.250356e-17` | yes |
+| FE1c (predictor on) | halvings 0; 4 entries; `<= 1e-12`; corrections `<= 2` | 0; 4; `0`; 1 | yes |
+| FE1c-0 | each | `u(0) = 0`, 4 entries (halvings 2 printed, as ADR 0534 measured) | yes |
+| FE2 | `<= 1e-12` | `3.469447e-18` | yes |
+| HB1 | `<= 1e-10` | `7.667352e-16` (`S_xx = -4.975247524752e9` Pa at all three step ends) | yes |
+| HB1u | `<= 1e-12` | `3.744525e-16` | yes |
+| TG1 | `<= 1e-6` | `4.244697e-11` | yes |
+| LIN-h | `<= 1e-4` | `5.421200e-7` | yes |
+| LIN-t | `<= 1e-4` | `1.158589e-6` | yes |
+| LINo-h, LINo-t | in `[1.8, 2.2]` | `2.000000`, `2.000000` | yes |
+| UB1 | bits equal | 101 and 101 entries, none differing | yes |
+| NCU | `>= 1e-3` | `0.2700851` | yes |
+| UB2 | bits equal | 800 and 800 steps, none differing, bytes equal, halvings 0 and 0 | yes |
+| FEi | 50 steps; `<= 1e-12` | 50; `2.672014e-18` | yes |
+| V3T | bits equal; 0 halvings | 40 and 40 steps, none differing, bytes equal; 0 and 0 | yes |
+| NC3 | `>= 1e-2` | `0.3139144` | yes |
+| RF4 | each | all seventeen with their keys; the run beyond the field leaves the time at 0 | yes |
+| N1 | `==` | the 12 digests equal `EXPECTED` | yes |
+| N1b | `==` | the 9 digests equal `EXPECTED` | yes |
+| N5 | pass | nine test binaries: 10, 1, 7, 1, 6, 1, 3, 1, 7 passed, 0 failed (their ignored records not run) | yes |
+| L | passes | `rcfd-fem --lib`: 17 passed, 1 ignored | yes |
+| N4 | passes | `baseline_hashes`: 3 passed, 1 ignored, the file unchanged | yes |
+| S1 | as stated | `git diff d34a29c9 --stat -- crates`: only `sa_temp_field.mutation.patch`, 14 lines | yes |
+
+The other rows of T-2's test (ADR 0539's, not counted here) were met as well: FE1p `1.73e-18`, FE1s-p `6.48e-17`, NCp,
+FE2p `3.47e-18`, FE0p `1.73e-18`, NC0 (refused, pivot `-2.17e10` at node 5 component 2), HB1p `7.67e-16` and `3.74e-16`.
+`python scripts/fmt_check.py rcfd-fem`: exit 0. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit
+0. All 136 committed `*.mutation.patch` files apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (a `git archive` copy of d4af20d8 with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed the mutated file before each run; every mutant compiled;
+the unmutated copy passed first; each mutant ran once; logs `mutations-part1.log` and `mutations.log`):
+
+| Id | Caught by (rows that printed `MISSED`, or the measure's run refused) | As registered |
+| --- | --- | --- |
+| MU1 additive Green-Lagrange | FE1, FE2 (`4.95e-5`), HB1 (`4.98e-3`), FEi | yes |
+| MU2 `S = S_e` (committed) | HB1 (`9.90e-3`), TG1 (`5.69e-3`); the patch's own command failed (exit 101) | yes |
+| MU3 `D = D_e` | TG1 (`5.70e-3`) | yes |
+| MU4 element-mean temperature | LIN-h (`0.837`), LIN-t (`0.630`), LINo (`1.000` both) | yes |
+| MU5 driver at the step-start field | UB1 (first differing entry 51); the FE1 run refused (line 244); FE1c's run refused (`sa_temp_predictor.rs` 247) | yes |
+| MU6 integrator at the step-start field | V3T (step 20), UB2 (step 400) | yes |
+| MU7 reference ignored | FE1 (run refused), FEi (`4.24e-2`), LIN-h (`2.9e3`), LIN-t (`1.3e3`), LINo (`0.5`); FE1c's run refused | yes |
+| MU8 uniform-element shortcut removed | UB1 (entry 1), UB2 (step 0) | yes |
+| MU9 driver coverage check removed | RF4 (the run accepted and refused later by the solver instead) | yes |
+| MU10 field length check removed | RF4 (a panic in `thermal.rs` 464 inside `rf4_refusals`) | yes |
+| MU11 integrator run coverage removed | RF4 (a panic in `thermal.rs` 401 inside `rf4_refusals`) | yes |
+| MU12 sub-step without the field | FEi (`1.52e-2`), NC3 (`0`), UB2 (refused, line 654) | yes |
+| MU13 thermal reference left out | FE1 (run refused, line 244), LIN (refused, line 424), FE1c's run refused (`sa_temp_predictor.rs` 247) | yes |
+| E1 (equivalent) | not caught, as registered | yes |
+
+**Deviations.** (1) The mutation script was stopped by this agent during MU9, after MU0 to MU8 had run, when the lead's
+coordinator asked for a report (the request was for a report only); MU1 to MU8 stand as run. On resumption a first start
+failed in its set-up before any mutant was built (the old copy's read-only git files could not be deleted; it then had no
+git repository); the copy was deleted and made again from the same head d4af20d8, and MU9 to MU13 and E1 were run once
+each. MU9 had not reached its test run before the stop. No registered value is changed by this. Nothing else deviated. No
+check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. The ignored records were not run (as registered). `cargo test -p
+rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py
+--check` are run after this addendum is committed, and their results are in the report to the lead.
+
+Size (actual): done; 0; 1; 0; 200000
+
+**Decision by the registered rule: done.** Every row FE1 to RF4 holds in its single registered run with no amendment
+(FE1c with the thermal predictor on: no halving, 4 entries, `u(0) = 0`, one correction per entry); NCU and NC3 as
+registered; the defaults bit-identical (N1, N1b, N5, L, N4, S1); each of MU1 to MU13 caught by a registered check; E1
+equivalent, as registered.
+
+### Open questions for the maintainer
+
+None. ADR 0534's remaining questions 2 to 5 (the damping tangent with a field, the strain energy with a field, shells and
+the F-bar Hex8 with a field, a case-file key) stay outside this work by the brief.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0926, 2026-11-30, done: ADR 0534's checks run again on main as registered, with FE1c under the thermal predictor of F-617 registered from the start, no amendment and no change of library or test; free expansion of the 3-2-1 cube 3.5e-18 (limit 1e-12) and its full step with the predictor without halving (one correction per entry), the ramp 3.5e-18, the held cube's stress 7.7e-16, the tangent 4.2e-11, the small-strain limit 5.4e-7 and 1.2e-6 with order 2.000, a uniform field without expansion bit-equal to ADR 0526 on the driver and the integrator, the integrator at equilibrium 2.7e-18 and bit-equal to a restart under a field step, seventeen refusals; defaults bit-identical (12 and 9 digests, baseline hashes); 13 of 13 mutations caught.
