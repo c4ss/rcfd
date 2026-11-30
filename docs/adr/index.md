@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (347)
+## Structural solver (348)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -516,6 +516,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0929](0929-f561-registration-adr-0512-checks-on-16-layers-run-unamended.md) | F-561 registration: ADR 0512's checks of the thick sphere with J2 run again on ADR 0518's 16-layer octant, as registered, with no amendment | REGISTERED | 2026-11-30 | 1 | F-561 | done |
 | [0930](0930-f681-registration-adr-0609-checks-run-unamended-with-the-off-rest-control.md) | F-681 registration: ADR 0609's checks of the inertia-term reference on the energy-momentum step, run as registered with no amendment and with ADR 0625's off-rest control in place of the control from rest | REGISTERED | 2026-11-30 | 1 | F-681 | done |
 | [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | partial |
+| [0940](0940-f1038-registration-adr-0937-checks-again-with-a-probed-limit.md) | F-1038 registration: ADR 0937's checks again, with the displacement and ply-stress limits of the permuted facets taken from a probe of the element's own node-order spread, unamended | REGISTERED | 2026-11-30 | 1 | F-1038 | partial |
 
 ## Meshing and mesh formats (9)
 
