@@ -172,3 +172,69 @@ What ADR 0950 names as not covered: a damper or an extra connector on a massless
 (a)); the release of a contact or stuck brake seen at the next step's start; kinks of a table inside a step; one
 coefficient for static and kinetic friction; a brake that disengages; a work balance of limits and brakes; controllers
 (F-1064), case keys (F-1069), the MO diagnostics (F-1077) and the fluid coupling (F-1065 on).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: 0f09ebc5 (this registration, alone) and the commit of this addendum with the proposal file. No library file,
+test or patch was changed. Runs once each, in the worktree at 0f09ebc5, with `CARGO_TARGET_DIR` in the scratch folder and
+`CARGO_BUILD_JOBS=8`; logs `runs.out`, `r0_fmt.log`, `r0_clippy.log`, `r1.log`, `r2_f1062.log`, `r2_diff.log`,
+`r2_apply.log`, `r3_b0.log`, `r3_lib.log`, `r3_docs.log`, `mutations.log` and `m1_expect.log` in
+`f1063-connectors-unamended-scratch`. R0: `fmt_check.py rcfd-fv` exit 0 (212 files); `clippy -p rcfd-fv --release
+--all-targets -- -D warnings` exit 0. R1: 10 passed, 1 ignored (the known-miss record, not run).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | RK4 `1e-12`; Newmark `3e-7` | RK4 4.474e-14; Newmark 1.226e-7 | yes |
+| T2 | (a) `1e-12`; (b), (c) as stated | (a) 0 for each integrator; (b) 8 steps, the 9th refused naming `drive`, state equal bit for bit; (c) refused naming `generator` in the step holding `t_c`, state equal; each integrator | yes |
+| L1 | `1e-12`; one event | one `Stop` of `end` at 0.37499999999999994: time 1.48e-16, rate after (-0.40000000000000013) 2.78e-16, final position 1.16e-15; each integrator | yes |
+| L2 | `1e-12` | one `Stop`; time RK4 3.65e-16, Newmark 1.58e-15; position and rate after 0; the stop's load 0 | yes |
+| S1 | `1e-12`; as stated | (a) one `SpeedHeld` at 3.0000000000000138 (4.59e-15), `Omega` 4.56e-15; (b) one `EndRun` at the same time, `time()` equal to it after 429 steps, the next step refused naming `governor`; each integrator | yes |
+| B1 | (a) `1e-14`, `1e-12`; (b) `1e-12` | (a) `abs(Omega)` 0, load 0; (b) one `BrakeEngaged` at 0.5 (0), `Omega` 7.28e-15, load 0; each integrator | yes |
+| B2-A1 | `1e-12`; `1e-14` | events `BrakeEngaged` at 3.0000000000000133 (4.44e-15) and `BrakeStick` at 7.499999999999913 (1.16e-14), no other; `Omega` 1.94e-14; `abs(Omega)` after `t_s` 0; each integrator | yes |
+| MS1 | RK4 `1e-8`, Newmark `1e-4`; `1e-14` | period RK4 3.324e-9, Newmark 5.263e-5 (20 sign changes); identity 0 | yes |
+| R1 | empty; pass; applies | `git diff --stat 1bfbc820 HEAD` of F-1062's test file and patch empty; `region_dof_f1062` 9 passed; its patch applies | yes |
+| R2 | bits; `1e-13` | `new` and `with_connectors` without extras equal bit for bit; the path of D6 with a zero table 0; each integrator | yes |
+| N2 | 16 of 16; the control builds | 16 of 16 refused with names; the control builds | yes |
+| B0 | pass | `baseline_hashes` 3 passed, 1 ignored (existing) | yes |
+| DE | pass | R0 above; `rcfd-fv --lib` 116 passed, 6 ignored (existing); `docs_site` 2 passed (on the registration) | yes |
+| BF | as stated | `git diff 0a3a3f4e --stat` before this addendum: this ADR only; with this commit the proposal file | yes |
+
+Mutations, on one `git archive` copy of 0f09ebc5 made a git repository, built in `target/mutation`, each text found once
+and `git diff --stat` showing one line of `crates/rcfd-fv/src/region_dof.rs` changed before its run. M0 passed (10
+passed, 1 ignored). M1's committed patch applied by `git apply`: its `expect-fail` command exit 101
+(`t1_table_torque_spin_up` panicked at line 105, the step refused when the speed leaves the table).
+
+| Id | Must be caught by | Failing tests and rows | Result |
+|---|---|---|---|
+| M1 | T1 | `t1_...` (step refused at line 105), `t2_...` (a) 3.19e-1 RK4, 3.04e-1 Newmark, and (c) | caught by T1 |
+| M2 | B1 (b), B2-A1 | `b1_...` (b) `Omega` 3.455, load 2.0; `b2a1_...` no stick, `Omega` 7.667 | caught by both |
+| M3 | L1 | `l1_...` rate after 1.0, position 8.33e-1; `l2_...` | caught by L1 |
+| M4 | T2 (b), (c) | `t2_...` (b) and (c), each integrator | caught by T2 |
+| M5 | MS1 | `ms1_...` period 8.47e-3 RK4, 4.86e-3 Newmark; identity 1.0e-2 | caught by MS1 |
+| M6 | B1 (a), B2-A1 | `b1_...` (a) `abs(Omega)` 3.0, load 1.0; `b2a1_...` `Omega` 1.0, after `t_s` 0.9 | caught by both |
+| M7 | N2 | `n2_...` 14 of 16 | caught by N2 |
+
+7 of 7 caught, each by the check it must be caught by. The copy was deleted after the runs. `python scripts/roadmap_proposals.py
+check --start 1127` and `python scripts/process_report.py --check` are run after this commit; their
+output is in the report.
+
+Deviations: none from the registered checks, limits or runs. Not run: the known-miss record of ADR 0950's B2 (held by
+rule 2, as registered). Actual size: done; 0 further registrations; 0 heavy runs; 0 questions; about 125000 bytes read.
+
+Decision by the registered rule: **done**. Every clause held in its registered run with no amendment of this
+registration (T1, T2, L1, L2, S1, B1, B2-A1, MS1, R1, R2, N2, B0, DE and BF met), the defaults are bit-identical (R1, R2,
+B0, BF) and each of M1 to M7 was caught by a registered check.
+
+## Open questions for the maintainer
+
+None; no question of scope arose.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0952, 2026-11-30, done: ADR 0950's checks run again on main with B2 in amendment 1's form and no amendment all held (table spin-up within 4.5e-14 RK4 and 1.2e-7 Newmark of a/b, stops, limits, brake stick and slip and events within 2e-14, series-spring period within 3.3e-9 and 5.3e-5, 16 of 16 refusals, F-1062's results bit for bit) and 7 of 7 mutations were caught.
+
+> Follow-ups: none.
+
+The same entries are in `docs/roadmap/proposals/0952-F-1063.json`.
