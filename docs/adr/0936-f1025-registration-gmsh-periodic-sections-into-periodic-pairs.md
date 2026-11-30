@@ -317,3 +317,70 @@ amendment. This amendment does not change that rule.
 the two patches geometrically through the file's matrix, as the solver's `periodic_map` does, and note that the match was
 geometric. (b) would pair Gmsh's transfinite periodic meshes, which are common for structured channels; it widens the
 acceptance, so it is listed and not taken. Recommended: (b), as a follow-up item.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 929263e5; code, tests and samples a34ce04d; the committed mutation a460c488; amendment 1 e9a15098;
+its code and samples 548640ca. Each registered run was made once, in the worktree, with `CARGO_TARGET_DIR` the scratch
+folder's `target` and `CARGO_BUILD_JOBS=8`. Before it: `python scripts/fmt_check.py rcfd-io` (no difference) and
+`cargo clippy -p rcfd-io --release --all-targets -- -D warnings` (clean), both again before amendment 1's run.
+
+| Id | Measured | Met |
+|---|---|---|
+| P1 | pair made 0 of 4 (the hex channel's link has no node pairs; the reader noted "a partial patch: ... 0 of the 4 faces"); offset rows not run | **missed**, held as `p1_translational_channel_all_flavours_known_miss` (amendment 1) |
+| P2 | pair made 4 of 4; `abs(angle - pi/6)` `2.22e-16` in each flavour; `1 - a . e_z` `0`; origin off the axis over `L_ref` `3.06e-17` (2.2 ASCII, 2.2 binary, 4.1 ASCII), `3.42e-17` (4.1 binary) | met |
+| F1 | sector, 4 of 4, all 90 faces matched: `4.15e-16`, `3.92e-16`, `4.15e-16`, `3.52e-16`; channel, 0 of 4 (no pair to check) | sector rows met; channel rows **missed**, held as `f1_matched_face_centres_after_the_transform_known_miss` |
+| T1 | worst `6.43e-16` (179 degrees about `(-1, 0.5, 0.2)`), translation `0` | met |
+| FX | 5 of 5 | met |
+| N1 to N6 | each: no pair, no cyclic patch, the content hash unchanged, with the notes "a partial patch: ... 0 of the 1 faces", "neither a translation nor a rotation", "entity 2 1 has no physical group (an unnamed entity)", "the node map disagrees with the transform (worst distance 1.000e0 at node 3)", "both sides are in the same patch", "$Periodic section not read: ... unexpected end of binary data" | met |
+| H1 | 8 of 8 equal (channel `252287c64c01ccef` in all flavours; sector `e5a4dd6954f786cc` ASCII, `06746082b4e7bcbb` binary), no notes without the section | met |
+| DH | 12 of 12 equal to the recorded `content_hash` and patches hash, 0 notes each | met |
+| DE | `rcfd-io` `--lib` 32 passed; `gmsh_samples` 1, `interchange` 17, `w27c_registry` 4, `rcfd-workspace` `mesh_f272` 7 passed; 0 failed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+| P1b | pair made 4 of 4, 66 faces each; offset error `0` | met |
+| F1b | 4 of 4, all 66 faces matched, `4.53e-17` in each flavour | met |
+| H1b | 4 of 4 equal (`b737425e7712e02e` ASCII, `50d965cc0eceaa4c` binary), no notes | met |
+
+**Mutations**, on a `git archive` copy of 548640ca made a git repository of its own (`git diff --stat` showed one file
+and one line before each mutant; reverted and clean after each), `--target-dir target/mutation`; each mutant compiled:
+
+| Id | Caught by |
+|---|---|
+| M1 | P2 (no pair made in any flavour: the wrong origin fails D5's check) and T1 (worst `0.83`) |
+| M2 | P2 (`abs(angle - pi/6)` `1.047` in each flavour) |
+| M3 | N4 |
+| M4 | N1 |
+| M5 | N3 |
+| M6 | P2, P1b and F1b (the 2.2 flavours), FX (2 of 5) |
+| M7 | P2, P1b and F1b (4.1 binary), FX (4 of 5) |
+
+Seven of seven caught. M1 is the committed patch, whose first line names P2 since amendment 1; `git apply --check`
+passes for it and for all 176 committed `*.mutation.patch` files of the repository.
+
+**Deviations.** Amendment 1 (the hex channel sample has no node map and was replaced by a tet channel; P1 and F1 are held
+as known-miss records). Before the registered run, a smoke run of the reader on the scratch files `explore/*.msh` (not a
+registered input) was made once, to see that the code ran. No limit was changed and no registered run was repeated.
+
+**Not run.** A solver run on an imported periodic mesh (not in the registration).
+
+**Size (actual):** partial; 0; 0; 2; 140000. One amendment, inside this registration.
+
+**Decision by the registered rule: partial.** Every clause holds on the corrected inputs (c2 and c5 on the translational
+sample only after amendment 1). The defaults are bit-identical (DH, H1, H1b, DE, B1) and every mutation is caught. But the
+rule requires no amendment, and one was needed.
+
+### Open questions for the maintainer
+
+Questions 1 and 3 above stay open, because each widens the scope. Question 1, both sides of a link in one physical group:
+recommended (a), note it and leave it unpaired; splitting belongs with F-1027. Question 3, a link with an empty node map:
+recommended (b), pair it geometrically through the matrix, as a follow-up item. Question 2 was taken at (a).
+
+### For the lead: roadmap entries
+
+> Status of F-1025: partial.
+
+> ADR 0936, 2026-11-30, partial: the Gmsh reader reads $Periodic of MSH 2.2 and 4.1, ASCII and binary (manual chapter 10, sections 10.1 and 10.3.1), and makes translational and rotational pairs with axis, origin and angle recovered from the matrix and checked against the node map (sector: angle 2.2e-16, face centres 4.2e-16 of L_ref; tet channel 4.5e-17; limit 1e-12); unmappable links noted (six negative controls); defaults bit-identical, 7 of 7 mutations caught; the hex channel sample needed amendment 1 (no node map written by Gmsh).
+
+> Gap of F-1025: Met only after amendment 1: Gmsh 4.15.2 wrote the transfinite hex channel's periodic link without node pairs, so the registered channel checks P1 and F1 missed (held as known-miss records) and a tet channel sample replaced it. Links with an empty node map, as Gmsh writes for transfinite periodic surfaces, are noted and left unpaired.
+
+> Follow-up: "Gmsh periodic links without a node map paired through the file's matrix"; deps F-1025; acceptance: Every limit not stated here is registered in the ADR before the run. A Gmsh surface link whose node map is empty is paired by matching the two patches' faces through the link's affine matrix and is noted as matched geometrically; on the transfinite hex channel samples of ADR 0936 the pair is made in all four flavours and the matched face centres agree after the transform to 1e-12 relative; a link whose faces do not match is noted and left unpaired; files that read a pair through their node map keep their result.
