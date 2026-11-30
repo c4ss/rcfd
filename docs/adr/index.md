@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (343)
+## Structural solver (346)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -511,7 +511,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0924](0924-f493-registration-adr-0398-checks-run-unamended.md) | F-493 registration: ADR 0398's checks of pre-stressed modes and buckling on the transformation path, run as registered with no amendment and with ADR 0401's refusal for the mechanism case | REGISTERED | 2026-11-30 | 1 | F-493 | done |
 | [0925](0925-f542-registration-adr-0459-checks-run-unamended.md) | F-542 registration: ADR 0459's checks of the orthotropic and tabulated materials on the rotating, buckling and transient paths, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-542 | done |
 | [0926](0926-f613-registration-adr-0534-checks-with-fe1c-under-the-thermal-predictor.md) | F-613 registration: ADR 0534's checks of the nodal temperature field on the nonlinear paths, run again with FE1c under the thermal predictor, no amendment | REGISTERED | 2026-11-30 | 1 | F-613 | done |
+| [0927](0927-f486-registration-adr-0384-checks-run-unamended.md) | F-486 registration: ADR 0384's checks of the modal analysis on the transformation, run as registered with no amendment and with ADR 0399's measure for the zero modes | REGISTERED | 2026-11-30 | 1 | F-486 | partial |
 | [0928](0928-f519-registration-adr-0428-checks-with-q1-of-the-cube-refined.md) | F-519 registration: ADR 0428's checks of the sparse whirl state solver, run as registered with no amendment and with Q1 of the cube under ADR 0442's opt-in refinement | REGISTERED | 2026-11-30 | 1 | F-519 | partial |
+| [0929](0929-f561-registration-adr-0512-checks-on-16-layers-run-unamended.md) | F-561 registration: ADR 0512's checks of the thick sphere with J2 run again on ADR 0518's 16-layer octant, as registered, with no amendment | REGISTERED | 2026-11-30 | 1 | F-561 | partial |
+| [0930](0930-f681-registration-adr-0609-checks-run-unamended-with-the-off-rest-control.md) | F-681 registration: ADR 0609's checks of the inertia-term reference on the energy-momentum step, run as registered with no amendment and with ADR 0625's off-rest control in place of the control from rest | REGISTERED | 2026-11-30 | 1 | F-681 | partial |
 
 ## Meshing and mesh formats (9)
 
