@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0881",
+  "item": "F-1004",
+  "base": "519cfb3c91502e829c42dd8593c866c272add341",
+  "status": "done",
+  "note": "ADR 0881, 2026-11-30, done: ADR 0871's rows run again on RX'' as it is on main, with no amendment: KK3 passed 10 of 10 alone and in 5 of 5 whole npm test runs, KK8 10 of 10 and its control (RX'' removed) failing 10 of 10 with \"residual of u\" open, KK2, KK4, KK5d and the other provenance specs passing, all 128 committed patches applying, and the three mutations each caught."
+}

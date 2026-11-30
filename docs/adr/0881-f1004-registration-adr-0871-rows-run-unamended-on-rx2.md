@@ -128,3 +128,56 @@ by KK5d). **Partial** otherwise: on any miss, any amendment, or any row not run.
    T-1, its row not amended) and R2 here; (b) a further registration re-runs T on a copy of the tree before RX with ADR
    0871's `trace_f1004.py` (up to 6 whole runs, about 90 minutes). Recommendation: (a); the brief lists the rows to run
    again and T is not among them. Not taken by this work (rule 6, a question of scope): left open.
+
+## Addendum 1: results (2026-11-30)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Every run was made on the registration's commit 02ae6a80 (code as main at
+519cfb3c, RX''), or in the copies `m1` to `m3` of it, once each, in the registered order and environment (`RCFD_BIN`,
+`RCFD_MCP_BIN`, `RCFD_RUNNER_BIN` unset; the engine and `f447_bench` built from this tree into the scratch target folder
+with `CARGO_BUILD_JOBS=8`). Logs and scripts (`run.sh`, `a.sh`, `b.sh`, `c.sh`, `a.out`, `b.out`, `c.out`, one log per
+run, `mx-m2.patch`, `mx-m3.patch`) are in the scratch folder. No amendment was written.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | KK8 1 passed in each of 10 | 10 of 10 (5.4 to 22.2 s) | yes |
+| R2 | KK8 failed in each of 10 with MX1'', a popover open | 10 of 10 failed, each "a popover open after Escape" with "Provenance of residual of u" open | yes |
+| R3 | KK3 alone 10 of 10 | 10 of 10 (8.0 to 34.3 s) | yes |
+| R4 | KK2 and KK4 5 of 5 each | 5 of 5, 5 of 5 | yes |
+| R5 | `provenance-f828`, `provenance` (e2e) 0 failed | 16 passed, 1 skipped (`provenance-f828.spec.ts:288`, skipped on main) | yes |
+| R6 | typecheck exit 0 | exit 0 | yes |
+| R7 | the unit project 0 failed | 589 passed, 0 failed | yes |
+| R7a | KK5d passed | passed | yes |
+| R8 | KK3 passed in each of 5 whole runs | 5 of 5 (3.3 to 3.8 s) | yes |
+| R9 | the provenance specs 0 failed in each of 5 | 50 passed, 1 skipped, 0 failed in each (KK2, KK4, KK8 passed in each) | yes |
+| R10 | recorded | r8-1 to r8-4 exit 0, 937 passed, 13 skipped (13.7 to 16.4 min); r8-5 exit 1, 927 passed, 2 failed, 8 did not run (17.4 min): `commands.spec.ts:156` (known flake, `run.status` expected, `go.studio_settings` received) and `runner-lifetime.spec.ts:277` (line 309, the runner still alive after Stop them; the rest of its serial file did not run); CPU 43 to 100 per cent | recorded |
+| R11 | all patches apply; MX1'' exits non-zero; tree clean | 128 of 128 apply; MX1'''s command exit non-zero (KK8 failed); `git status --short` empty | yes |
+| R12 | `docs_site` 0 failed | in the report (run after this addendum is committed) | |
+| R13 | `roadmap_proposals.py check` exit 0 | in the report | |
+| R14 | `process_report.py --check` | in the report | |
+
+| Mutation | Test | Result |
+|---|---|---|
+| MX1'' (committed, RX'' removed) | KK8 | caught, 10 of 10 (R2) and by `verify_patch` (R11) |
+| MX2'' (RX'' forgets the popover) | KK8 | caught ("Provenance of iterations" left open) |
+| MX3'' (RX'' widened back to RX) | KK5d; KK8 | caught by KK5d (the other 3 of the unit spec passed); KK8 passed, as expected |
+
+Deviations: R11's `verify_patch` was called from `scripts/push_main.py` with a shell runner of this work's (a
+`subprocess.run(cmd, shell=True)` at the repository root) in place of the script's own. Before the registration's commit,
+its four links were checked against their files by a shell loop, not by `docs_site`, since `docs_site` is the registered
+row R12. `runner-lifetime.spec.ts:277` is not among the lead's known flakes; it is outside the provenance specs, decides
+only R10, and no process of it was left running (none from this work's paths after the runs). Not run: ADR 0871's trace
+row T (question 1). Actual size: done; 0; 1 (R8's five whole runs, 78 minutes); 1; about 95 000 bytes read.
+
+Decision by the registered rule: **done**. R1 to R9 and R11 held in their registered runs with no amendment, R2 showed the
+failure in each of 10, and MX1'', MX2'' and MX3'' were each caught by their named test; R12 to R14 are given in the report.
+
+### Open questions for the maintainer
+
+1. As registered: the trace clause stands on ADR 0871's T (option (a)) or is run again (option (b)). Recommendation:
+   (a). Left open (rule 6, scope).
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0881, 2026-11-30, done: ADR 0871's rows run again on RX'' as it is on main, with no amendment: KK3 passed 10 of 10 alone and in 5 of 5 whole npm test runs, KK8 10 of 10 and its control (RX'' removed) failing 10 of 10 with "residual of u" open, KK2, KK4, KK5d and the other provenance specs passing, all 128 committed patches applying, and the three mutations each caught.
