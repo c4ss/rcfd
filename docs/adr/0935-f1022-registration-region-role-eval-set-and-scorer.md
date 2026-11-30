@@ -374,3 +374,9 @@ amendment 3 (and the set-up needed amendments 1 and 2).
 > ADR 0935, 2026-11-30, partial: four meshes with ground-truth region roles (rotor sector from the fan generator, 360-degree rotor-stator pair from two annulus blocks, both by the OpenFOAM writer; a hand-written twisted solid blade and a CAD-style export with entity names only) and the scorer rcfd_io::region_roles; files regenerate from code with 0 differing tokens; the guess_kind baseline scores 4 of 29 (no limit); six of six mutations caught; C2a met only after amendment 3 (blade face centres lie inside the hub cylinder), and the sector spec needed amendments 1 and 2.
 
 > Gap: Every check holds, but C2a held only after amendment 3 (its first condition put on face centres, which lie inside the cylinder) and the sector spec only after amendments 1 and 2; by the registered rule the item is partial. The maintainer may accept the set as it stands (no further code is expected) or ask for a clean re-registration; no recorded session of a real client was made.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (a), the vocabulary stays in region_roles.rs. Question 2: option (a), more meshes when F-1023's suggestions are scored. The partial status is answered with ADR 0939, ADR 0935's checks run again in their corrected form from the start (rule 13).
+
+Merged at 1cd4538a.

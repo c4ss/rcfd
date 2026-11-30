@@ -390,3 +390,9 @@ Questions 1 and 2 of the registration stand as written there.
 > Gap: The permuted F-428 plate misses the acceptance's displacement limit 1e-12 relative (4.48e-12 at a shift of two nodes; ply stresses met at 4.5e-12 against 1e-10): the Shell4 element is not invariant to its node order below about 1e-12 (9.4e-13 for steel without any reference). Held as known-miss records P1, P2, P3 of ADR 0937; its open question 3 asks to amend that limit.
 
 > Follow-up: Shell4 under a non-uniform temperature independent of the node order. Deps: F-392, F-525. Acceptance: Every limit not stated here is registered in the ADR before the run. The free Shell4 steel strip of ADR 0937's diagnosis (20 x 4 elements on 0.1 x 0.02 m, t = 0.002 m, one node clamped, a temperature rise of 10 + (k mod 7) K at node k) meshed again with every facet's nodes shifted cyclically gives the displacement of the unshifted mesh within a limit registered from a rounding analysis, or the registration names the node-order-dependent term of the Shell4 thermal load or stiffness and its correction as an opt-in; models that do not ask for it keep their bits.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (a). Question 2: option (a), decided in F-1041. Question 3: neither 1e-12 nor the recommended 1e-10 (P3 measured 1.06e-9); a re-run registration, ADR 0940 under rule 13, derives the displacement limit before its run from the element's own node-order spread on the same models without the orientation code, as ADR 0463 probed its limit; Shell4's default bits stay (option (b) is not taken). The follow-up of the addendum is entered as F-1061.
+
+Merged at 33fbf2c9.

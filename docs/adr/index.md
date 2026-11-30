@@ -515,7 +515,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0928](0928-f519-registration-adr-0428-checks-with-q1-of-the-cube-refined.md) | F-519 registration: ADR 0428's checks of the sparse whirl state solver, run as registered with no amendment and with Q1 of the cube under ADR 0442's opt-in refinement | REGISTERED | 2026-11-30 | 1 | F-519 | done |
 | [0929](0929-f561-registration-adr-0512-checks-on-16-layers-run-unamended.md) | F-561 registration: ADR 0512's checks of the thick sphere with J2 run again on ADR 0518's 16-layer octant, as registered, with no amendment | REGISTERED | 2026-11-30 | 1 | F-561 | done |
 | [0930](0930-f681-registration-adr-0609-checks-run-unamended-with-the-off-rest-control.md) | F-681 registration: ADR 0609's checks of the inertia-term reference on the energy-momentum step, run as registered with no amendment and with ADR 0625's off-rest control in place of the control from rest | REGISTERED | 2026-11-30 | 1 | F-681 | done |
-| [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | todo |
+| [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | partial |
 
 ## Meshing and mesh formats (9)
 
@@ -606,8 +606,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
 | [0865](0865-f997-registration-windows-start-with-a-handle-list.md) | F-997 registration: the Windows start of a runner with a handle list, in one reviewed unsafe module | REGISTERED | 2026-11-29 | 1 | F-997 | done |
 | [0934](0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md) | F-1021 registration: the project tool counts of docs/mcp-tools.md kept equal to the golden by a test, and F-118's title without the HDF5 claim | REGISTERED | 2026-11-30 | 1 | F-1021 | done |
-| [0935](0935-f1022-registration-region-role-eval-set-and-scorer.md) | F-1022 registration: an evaluation set of four meshes with ground-truth region roles, and a scorer | REGISTERED | 2026-11-30 | 1 | F-1022 | todo |
-| [0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md) | F-1025 registration: Gmsh $Periodic sections read into translational and rotational periodic pairs | REGISTERED | 2026-11-30 | 1 | F-1025 | todo |
+| [0935](0935-f1022-registration-region-role-eval-set-and-scorer.md) | F-1022 registration: an evaluation set of four meshes with ground-truth region roles, and a scorer | REGISTERED | 2026-11-30 | 1 | F-1022 | partial |
+| [0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md) | F-1025 registration: Gmsh $Periodic sections read into translational and rotational periodic pairs | REGISTERED | 2026-11-30 | 1 | F-1025 | partial |
 
 ## Studio desktop app (54)
 

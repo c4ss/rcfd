@@ -384,3 +384,9 @@ recommended (b), pair it geometrically through the matrix, as a follow-up item. 
 > Gap of F-1025: Met only after amendment 1: Gmsh 4.15.2 wrote the transfinite hex channel's periodic link without node pairs, so the registered channel checks P1 and F1 missed (held as known-miss records) and a tet channel sample replaced it. Links with an empty node map, as Gmsh writes for transfinite periodic surfaces, are noted and left unpaired.
 
 > Follow-up: "Gmsh periodic links without a node map paired through the file's matrix"; deps F-1025; acceptance: Every limit not stated here is registered in the ADR before the run. A Gmsh surface link whose node map is empty is paired by matching the two patches' faces through the link's affine matrix and is noted as matched geometrically; on the transfinite hex channel samples of ADR 0936 the pair is made in all four flavours and the matched face centres agree after the transform to 1e-12 relative; a link whose faces do not match is noted and left unpaired; files that read a pair through their node map keep their result.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (a). Question 2: option (a). Question 3: option (b), entered as F-1060.
+
+Merged at 74d8a343.
