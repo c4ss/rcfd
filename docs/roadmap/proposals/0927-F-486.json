@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0927",
+  "item": "F-486",
+  "base": "f6abff3f35919d11c15a10788198e46476683279",
+  "status": "done",
+  "note": "ADR 0927, 2026-11-30, done: ADR 0384's checks run again on main as registered, with the zero modes of the springs-only bar registered from the start in ADR 0399's measure, no amendment and no change of library or test; the bar on an end spring 2.40e-5 from z tan z = kL/(EA) (limit 5e-3), 5.5e-14 from the discrete form; rigid end 2.57e-4 from c/(4L); M-orthonormality 8.9e-16 (limit 1e-10); constraint rows 1.5e-16 (limit 1e-12); skew rollers 8.9e-16; the springs-only bar shifted (rigid_free) with three zero modes at 2.1e-13 sigma (limit 1e-9 sigma); prescribed-only models bit-equal and baseline_hashes pass; eight of eight mutations caught, the dispatch of every model to the transformation by ADR 0531's coordinate-order test (not by P1); the Linear value check removal committed as a patch."
+}

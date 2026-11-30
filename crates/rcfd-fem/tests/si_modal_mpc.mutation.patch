@@ -1,0 +1,22 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_modal_mpc z1_non_zero_values_refused
+diff --git a/crates/rcfd-fem/src/mpc.rs b/crates/rcfd-fem/src/mpc.rs
+index 0b4bbcc4..6dcaa9ad 100644
+--- a/crates/rcfd-fem/src/mpc.rs
++++ b/crates/rcfd-fem/src/mpc.rs
+@@ -1763,16 +1763,6 @@ pub fn modal_analysis_mpc(model: &SolidModel, extra: &[Prescribed], options: &Mo
+             ));
+         }
+     }
+-    for (i, c) in model.constraints().iter().enumerate() {
+-        if let Constraint::Linear { value, .. } = c {
+-            if *value != 0.0 {
+-                return Err(zero_values_only(
+-                    RowOrigin::Linear { constraint: i }.description(model),
+-                    *value,
+-                ));
+-            }
+-        }
+-    }
+     let tr = transformation(model, extra)?;
+     let n = tr.n_mesh();
+     let mut k = crate::assemble::stiffness_with_materials(model, options.threads)?;
