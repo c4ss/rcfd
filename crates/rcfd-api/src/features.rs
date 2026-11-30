@@ -71,6 +71,8 @@ pub struct Attachment {
 /// A requirement or a conflict: an F-240 condition and the existing check that enforces it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Condition {
+    /// The id of a condition of the top-level `conditions` list (ADR 0956 D3); none for one written inside a feature.
+    pub id: Option<String>,
     /// The condition (F-240 grammar).
     pub when: Value,
     /// A rule id of `setup_rules.json` or `<file under crates/rcfd-api/src>::<fn>`.
@@ -198,11 +200,63 @@ fn conditions(v: &Value, key: &str, what: &str) -> Result<Vec<Condition>, String
         }
         one_rule(&c["when"]).map_err(|e| format!("{at}.when: {e}"))?;
         out.push(Condition {
+            id: None,
             when: c["when"].clone(),
             enforced_by,
         });
     }
     Ok(out)
+}
+
+/// Append the entries of the optional top-level list `conditions` (ADR 0956 D3), each `{"id", "feature", "kind", "when",
+/// "enforced_by"}`, to the named feature's requirements or conflicts.
+fn merge_conditions(doc: &Value, features: &mut [Feature]) -> Result<(), String> {
+    let Some(v) = doc.get("conditions") else {
+        return Ok(());
+    };
+    let list = v.as_array().ok_or("registry file: 'conditions' must be a list")?;
+    let mut seen = std::collections::BTreeSet::new();
+    for (i, c) in list.iter().enumerate() {
+        let mut at = format!("conditions[{i}]");
+        if let Some(id) = c.get("id").and_then(Value::as_str) {
+            at = format!("conditions[{i}] ({id})");
+        }
+        let keys = ["id", "feature", "kind", "when", "enforced_by"];
+        check_keys(c, &keys, &keys, &at)?;
+        let id = string(c, "id", &at)?;
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
+        {
+            return Err(format!("{at}: an id is [a-z0-9_]+"));
+        }
+        if !seen.insert(id.clone()) {
+            return Err(format!("{at}: duplicate id {id}"));
+        }
+        let name = string(c, "feature", &at)?;
+        let kind = string(c, "kind", &at)?;
+        let enforced_by = string(c, "enforced_by", &at)?;
+        if enforced_by.is_empty() {
+            return Err(format!("{at}: 'enforced_by' is empty"));
+        }
+        one_rule(&c["when"]).map_err(|e| format!("{at}.when: {e}"))?;
+        let f = features
+            .iter_mut()
+            .find(|f| f.name == name)
+            .ok_or(format!("{at}: no feature named '{name}'"))?;
+        let cond = Condition {
+            id: Some(id),
+            when: c["when"].clone(),
+            enforced_by,
+        };
+        match kind.as_str() {
+            "requires" => f.requires.push(cond),
+            "conflicts" => f.conflicts.push(cond),
+            _ => return Err(format!("{at}: unknown kind '{kind}' (requires or conflicts)")),
+        }
+    }
+    Ok(())
 }
 
 fn parse_switch(v: &Value, what: &str) -> Result<Switch, String> {
@@ -243,7 +297,7 @@ impl FeatureRegistry {
         let doc: Value = serde_json::from_str(text).map_err(|e| format!("registry file: {e}"))?;
         check_keys(
             &doc,
-            &["format", "version", "comment", "features", "not_features"],
+            &["format", "version", "comment", "features", "not_features", "conditions"],
             &["format", "version", "features", "not_features"],
             "registry file",
         )?;
@@ -374,6 +428,7 @@ impl FeatureRegistry {
             }
             not_features.push(nf);
         }
+        merge_conditions(&doc, &mut features)?;
         Ok(FeatureRegistry { features, not_features })
     }
 
@@ -710,4 +765,109 @@ pub fn schema_tables(case: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// The table path a TOML header line opens (`[a."b"]` -> `a.b`), `None` for any other line and for an array of tables.
+fn toml_header(line: &str) -> Option<String> {
+    let t = line.trim();
+    if t.starts_with("[[") {
+        return None;
+    }
+    let inner = t.strip_prefix('[')?;
+    let end = inner.find(']')?;
+    let parts: Vec<String> = inner[..end]
+        .split('.')
+        .map(|p| p.trim().trim_matches('"').trim_matches('\'').to_string())
+        .collect();
+    Some(parts.join("."))
+}
+
+/// The key of a `key = value` line, `None` for a blank line, a comment or a header.
+fn toml_line_key(line: &str) -> Option<String> {
+    let t = line.trim_start();
+    if t.is_empty() || t.starts_with('#') || t.starts_with('[') {
+        return None;
+    }
+    let eq = t.find('=')?;
+    Some(t[..eq].trim().trim_matches('"').trim_matches('\'').to_string())
+}
+
+/// The case text with the feature's switch set (ADR 0956 D4), by the rule of `edit_case` (`case_text::toml_set`): a switch
+/// off at a value gets `value` at its key; an `empty` switch takes `{entry: {key: value}}` and sets each key of each entry.
+/// TOML only; `None` for another switch form or a key that cannot be placed.
+pub fn switch_set(text: &str, feature: &Feature, value: &Value) -> Option<String> {
+    let path = &feature.switch.path;
+    match &feature.switch.off {
+        Off::Value(_) => crate::case_text::toml_set(text, path, value),
+        Off::Empty => {
+            let mut t = text.to_string();
+            for (entry, keys) in value.as_object()? {
+                for (k, v) in keys.as_object()? {
+                    t = crate::case_text::toml_set(&t, &format!("{path}.{entry}.{k}"), v)?;
+                }
+            }
+            Some(t)
+        }
+        Off::Absent => None,
+    }
+}
+
+/// The case text with the feature's switch cleared (ADR 0956 D4): a switch off at a value loses the line of its key, and its
+/// table's header (with one blank line before it) when no key line is left in the table; an `empty` switch loses every table
+/// under its path, each with one blank line before it. The key then holds its schema default, the off value. TOML only;
+/// `None` when there is nothing to clear.
+pub fn switch_clear(text: &str, feature: &Feature) -> Option<String> {
+    let path = &feature.switch.path;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let mut keep = vec![true; lines.len()];
+    // the table each line belongs to, with the index of its header line
+    let mut table: Vec<(String, Option<usize>)> = Vec::with_capacity(lines.len());
+    let mut cur: (String, Option<usize>) = (String::new(), None);
+    for (i, l) in lines.iter().enumerate() {
+        if let Some(h) = toml_header(l) {
+            cur = (h, Some(i));
+        } else if l.trim_start().starts_with("[[") {
+            cur = ("[[".to_string(), Some(i));
+        }
+        table.push(cur.clone());
+    }
+    let is_header = |i: usize| table[i].1 == Some(i);
+    let drop_blank_before = |keep: &mut [bool], h: usize| {
+        if h > 0 && lines[h - 1].trim().is_empty() && keep[h - 1] {
+            keep[h - 1] = false;
+        }
+    };
+    match &feature.switch.off {
+        Off::Value(_) => {
+            let (tab, key) = path.rsplit_once('.')?;
+            let i = (0..lines.len())
+                .find(|&i| table[i].0 == tab && !is_header(i) && toml_line_key(lines[i]).as_deref() == Some(key))?;
+            keep[i] = false;
+            let h = table[i].1;
+            let left = (0..lines.len())
+                .any(|j| j != i && table[j].1 == h && !is_header(j) && toml_line_key(lines[j]).is_some());
+            if let (Some(h), false) = (h, left) {
+                keep[h] = false;
+                drop_blank_before(&mut keep, h);
+            }
+        }
+        Off::Empty => {
+            let under = format!("{path}.");
+            let mut any = false;
+            for i in 0..lines.len() {
+                if table[i].0.starts_with(&under) {
+                    keep[i] = false;
+                    if is_header(i) {
+                        drop_blank_before(&mut keep, i);
+                    }
+                    any = true;
+                }
+            }
+            if !any {
+                return None;
+            }
+        }
+        Off::Absent => return None,
+    }
+    Some(lines.iter().zip(&keep).filter(|(_, k)| **k).map(|(l, _)| *l).collect())
 }
