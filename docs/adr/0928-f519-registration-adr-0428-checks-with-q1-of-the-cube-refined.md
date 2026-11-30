@@ -226,3 +226,104 @@ test files, about 190000.)
 - The default-path mode vectors of the cube's far elastic modes: their residual (8.466e-8 in ADR 0428's run 1) is not a
   row here; ADR 0428's record `e1_f1_l1_w1_q1_i1_n2_n3_cube_known_miss`, ADR 0427's record and heavy record in
   `si_rotating_whirl_sparse.rs` and ADR 0416's record in `si_rotating_whirl_state.rs` are not run (rule 2).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 390c90cc (alone); the committed mutation Mu3, 01c29df7 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. Before the run: `python
+scripts/fmt_check.py rcfd-fem` (392 target files in 10 batches, exit 0) and `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings` (clean, exit 0). The registered run 1, made once, at 01c29df7 (log
+`f519-sparse-whirl-unamended-scratch/run1.log`, exit 0): `si_rotating_whirl` 7 passed; `si_rotating_whirl_sector_state` 3
+passed; `si_rotating_whirl_sparse` 4 passed, 2 ignored (ADR 0427's record and heavy record, not run);
+`si_rotating_whirl_state` 7 passed, 1 ignored (ADR 0416's record, not run); `si_rotating_whirl_state_refine` 3 passed;
+`si_rotating_whirl_state_sparse` 4 passed, 1 ignored (ADR 0428's record, not run). Run 2 (`run2.log`): `rcfd-fem --lib`
+17 passed, 1 ignored (its own); `cargo check -p rcfd-post --tests` exit 0; `baseline_hashes` 3 passed, 1 ignored (its
+own); `git diff f6abff3f --stat -- crates`: the patch file only (14 lines). The review of A2: `grep` finds no
+`check_size` or `dense_of` in `arnoldi.rs` or `arnoldi/refine.rs` (exit 1). Every number below is the one run 1 printed;
+each equals ADR 0428's Addendum 1 (and, for Q1c and RQ, ADR 0442's) to its printed digits. Derived speeds as ADR 0428:
+DS `Omega_T = 2.784375417335e4` rad/s; MP `omega_mp = 1.552223654e3`, `Omega_T,mp = 2.718075855930e4` rad/s.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | holds | 390c90cc alone, first | yes |
+| A2 | each | 2112 unknowns, dense refused `"unknowns"`, 20 eigenvalues, loss `Some(2)`; review holds; sparse solve 1.11 s, dense union 3.49 s | yes |
+| E1 | `<= 1e-9` | `1.592e-10`, every boundary valid | yes |
+| F1 | equal, each | equal; as expected at every speed | yes |
+| L1 | equal; each | cube equal and Some; DS an index lost | yes |
+| W1 | `<= 1e-6` | cube `1.599e-11` (84 modes); DS `5.955e-12` (64 modes) | yes |
+| Q1c | `<= 1e-8` | `2.236e-10` (refined, 14 solves) | yes |
+| Q1p | `<= 1e-8` | `9.862e-14` | yes |
+| Q1d | `<= 1e-8` | `4.935e-11` | yes |
+| Q1m | `<= 1e-8` | `2.530e-11` | yes |
+| I1 | `<= 1e-10` | PM and RND `1.495e-16`, cube `1.212e-16`, DS `7.925e-17`, MP `3.503e-17` | yes |
+| E2 | `<= 1e-9` | `4.354e-12`, every boundary valid | yes |
+| F2 | equal | index and rotor flags equal | yes |
+| E3 | `<= 1e-9`; equal | `1.279e-13`; flags equal | yes |
+| M1 | `<= 1e-8` | `3.325e-13`, boundary valid | yes |
+| M2 | equal | equal (sparse Stable, union Stable; exercised) | yes |
+| P1 | `<= 1e-9`; each | PMI `4.885e-15` Stable; PMA `3.553e-15` Unstable | yes |
+| U1b | `<= 1e-9`; equal where exercised | `6.659e-15`, boundaries valid; flags exercised on 0 of 4 (as ADR 0428) | yes |
+| R1 | each its key | every key as registered | yes |
+| N1 | refused; `<= 1e-12` | refused (`"2 Ritz values not converged in 1 Arnoldi steps (breakdown)"`); 0 | as expected |
+| N2 | `> 1e-2` | `3.601` | as expected |
+| N3 | `<= 1e-8`; `> 1e3` | Unstable; `9.726e-14`; `1118.034` | as expected |
+| RQ | as ADR 0442 | E1R `1.592e-10`, F1R equal, B1 bitwise (cube, N3C, PM and RND), K1 `3.331e-16` (84 modes, 3 far each), W1R `1.502e-12`, N1R `8.466e-8` as expected, N2R 6 pairs `1.0` as expected, K3 `6.470e-13` with 4 clusters and cosine `4.1e-17`, Q2 `1.796e-15` | yes |
+| R2 | 0 failed; builds | the six files 28 passed, 0 failed (4 records not run); `--lib` 17 passed; `rcfd-post` builds | yes |
+| S3 | as stated | the patch file only | yes |
+| B1h | pass | 3 passed, 1 ignored | yes |
+
+Information, not a row: T-CB printed the default-path Q1 of the cube as `8.466e-8` (line 593), the number of ADR 0428's
+miss, unchanged, as the lead's decision leaves the default bits as they are.
+
+All 172 committed `*.mutation.patch` files apply to 01c29df7 (`git apply --check`).
+
+**Mutations** (one `git archive` copy of 01c29df7 made a git repository, `mutate.py`, target `target/mutation` in the
+copy; `git diff --stat` shown before each run and empty after each restore, one `Compiling rcfd-fem` per mutant, every
+mutant compiled; logs `mut_Mu*.log` in the scratch folder; each run once):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, `NOT AS EXPECTED` or `FAILS`) | As registered |
+| --- | --- | --- | --- |
+| Mu1 `R` without `-sigma M` | E1, E2, U1b, P1 | E1 `68.6`, E2 `0.39`, E3, U1b `0.62`, P1, F1, M1, Q1c, Q1d, Q1m, Q1p, N3, RQ; T-AL then panics at R1 (the zero pivot no longer refused) | yes |
+| Mu2 `-G f~ / c` dropped | E1, P1, U1b | E1 `13.0`, P1 `1.0` and PMI flag, U1b `0.30`, F1, E2, F2, E3, M1, M2, Q1c, Q1d, Q1m, Q1p, RQ | yes |
+| Mu3 `s^2 = 1/nu + sigma` (committed) | E1, P1, U1b | E1 `50.2`, P1 `0.29`, U1b `2.0`, F1, E2, F2, E3, M1, M2, N1, N3, Q1c, Q1d, Q1m, Q1p, RQ; the patch's own command in the copy: exit 101 | yes |
+| Mu4 only `rho` returned | E1, U1b | E1 `1795`, U1b (boundary and `1.9`), A2 (10 eigenvalues), E2, E3, M1, N1, RQ (E1R) | yes |
+| Mu5 sign of `G / c` in `Omega^` | E1, U1b | E1 `22.4`, U1b `0.45`, F1, E2, F2, E3, M1, P1, Q1c, Q1d, Q1m, Q1p, RQ | yes |
+| Mu6 mode of `-rho` | Q1 (any), W1 | W1 cube `2.0`, W1 DS `2.0`, Q1p `1.0`, Q1d `1.0`, Q1m `1.0`; not Q1c and not RQ (the refinement at `rho` corrects the vector, as registered) | yes |
+| Mu7 `TOL = 1e-2` | E2, M1 | E2 `2.1e-3`, M1 `4.6e-6`, E1, E3, U1b, Q1c, Q1d, Q1m, Q1p, RQ | yes |
+| Mu8 flag tolerance 0.1 | F1 | F1, N3 (flag), P1 (PMA flag), RQ (F1R) | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: the four ignored tests of the six files (ADR 0428's record, ADR 0427's record and heavy record, ADR
+0416's record), as rule 2 holds them.
+
+Size (actual): done; 0; 0; 0; 195000
+
+**Decision by the registered rule: done.** Every row A1, A2, E1, F1, L1, W1, Q1c, Q1p, Q1d, Q1m, I1, E2, F2, E3, M1, M2,
+P1, U1b, R1, RQ, R2, S3 and B1h holds in the one registered run, with no amendment of this registration, and the controls
+N1 to N3 came out as expected; the defaults are bit-identical (R2, S3, B1h); each of Mu1 to Mu8 is caught by a row it had
+to be caught by. F-519's acceptance is met clause by clause: the 2112-unknown ring above the dense cap and above its loss
+of stiffness is solved by the shift-invert Arnoldi process with one skyline factor whose diagonal blocks are `K_eff -
+sigma M`, and matches the dense sector union within `3.3e-13`; the eigenvalues equal the dense state solver's within
+`1.6e-10` on the cube and `4.4e-12` on the disc sector, with the flags equal; and every stored mode residual is within
+`1e-8`, the cube's on the refined modes (`2.2e-10`).
+
+### Open questions for the maintainer
+
+1. **The default of the refinement.** The cube's mode residual meets `1e-8` only with `SparseStateOptions::refine(true)`;
+   the default path still gives `8.466e-8` on its far elastic modes. Options: (a) keep the refinement opt-in, as the lead's
+   decision registered it; (b) a new item that makes it the default, which changes the default mode vectors of the sparse
+   state solver (no hash table or golden reads them). Recommendation (a) for F-519; (b) is ADR 0442's remaining question 1
+   and changes a default result, so by rule 6 it is not taken here and stays the maintainer's.
+2. **Scope of the refined check.** The disc sector, its full rotor and the ring are not run with `refine(true)` (their
+   default residuals are already within `5e-11`). Options: (a) leave it; (b) a follow-up running them refined.
+   Recommendation (a): no clause of F-519 needs it.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0928, 2026-11-30, done: ADR 0428's checks run again on main as registered, with Q1 of the cube registered from the start on the modes refined by ADR 0442's opt-in, no amendment and no change of library or test; the 2112-unknown ring above the dense cap and the loss of stiffness matches the dense sector union within 3.3e-13; eigenvalues equal the dense state solver's within 1.6e-10 on the cube and 4.4e-12 on the disc sector (limit 1e-9), flags equal; every stored mode residual within 1e-8 (cube refined 2.2e-10; the default-path cube vectors stay at 8.5e-8); defaults bit-identical (baseline_hashes pass), eight of eight mutations caught (s^2 = 1/nu + sigma committed as a patch).
