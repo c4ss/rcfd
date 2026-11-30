@@ -289,3 +289,25 @@ the next build, and the choice depends only on the generator's acceptance, never
 The test and the example use the same list, so the committed files and the regenerated ones are made by the same spec.
 If none is accepted, that is recorded and corrected by a further amendment before any check runs. No limit, check,
 mutation or decision rule changes.
+
+## Amendment 3 (2026-11-30): C2a's radius condition, a defect of the check found by R1
+
+Written and committed after the registered run R1 (logged in the scratch folder as `r1.log`) and before any corrected
+run. In R1 every row was met except C2a, recorded here as a miss with its numbers: "blade faces 27 with radii in [0.10,
+0.30] false"; the other parts of C2a were met (the pair in the truth, the blade wall in the truth, seam faces 42 and 42,
+worst rotated distance `2.2247955386312803e-16` against the limit `3e-9`).
+
+Diagnosis, on the scratch copy (a throwaway test, not committed): of the 27 `blade` faces, 2 have centre radii below
+0.10 (the smallest `9.73025930113765e-2`), and the nodes of all 27 lie in `[9.999999999999999e-2, 3.0000000000000004e-1]`,
+that is on `[0.10, 0.30]` to one unit in the last place. A face whose corners lie on the cylinder `r = 0.10` and span an
+angle `d` in theta has its centre at about `0.10 cos(d / 2)`, inside the cylinder (the hub's 60 faces, all nodes at
+`r = 0.10`, have centres down to `9.39e-2`). The check took face centres for a property of the surface's nodes; the
+mesh is as the generator makes it. This is a defect of the check (rule 2), not of the mesh.
+
+Correction: the existing test `eval_set_covers_the_four_required_meshes` is kept as the ignored record
+`eval_set_covers_the_four_required_meshes_known_miss`, its limit intact. A corrected test
+`eval_set_covers_the_four_required_meshes_corrected` holds C2a to C2d unchanged except one condition of C2a: every node of
+every `blade` face has a radius in `[0.10 (1 - 1e-12), 0.30 (1 + 1e-12)]` (tolerance table, "Same discrete problem by two
+routes", `<= 1e-12` where only rounding separates the two; the generator puts the blade's root and tip nodes on the radii
+0.10 and 0.30). It runs once, R1c: `cargo test -p rcfd-io --release --test f1022_region_role_eval eval_set_covers_the_four_required_meshes_corrected -- --exact --nocapture`.
+By the decision rule, an amendment makes the item partial whatever R1c gives.
