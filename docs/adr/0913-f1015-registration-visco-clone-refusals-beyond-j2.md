@@ -270,3 +270,9 @@ caught by RO, so clause c4 is not met for the orthotropic row.
 > ADR 0913, 2026-11-30, partial: new rows refuse by their key a viscoelastic material beside a Beam2 block, an orthotropic and a tabulated material on another set, all met on main with no library change and the defaults unchanged; under ADR 0898's MU7 the Beam2 row fails (the model solves, 3 roots) and the tabulated row fails (another key), but the orthotropic row cannot fail, as stiffness_with repeats its refusal with the same key; MB, MO, MT caught.
 
 > Gap: Under ADR 0898's MU7 the orthotropic row of ADR 0913 does not fail: stiffness_with (damped.rs line 687) repeats the per-point material refusal with the same key, so MU7 is equivalent for that model, as for J2. The acceptance's clause that each row fails under MU7 is not met for it; ADR 0913 question 1 asks whether to amend it.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (a), in the form the re-run rule allows. A short follow-up registration under F-1015 (rule 13) declares MU7 equivalent on the orthotropic row before its run, with the reason found here, and runs the rows again; this run stays partial. Question 2: option (a), as the agent took it.
+
+Merged at 74e925e7.

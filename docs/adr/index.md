@@ -495,8 +495,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0909](0909-f654-registration-no-coriolis-limit-derived.md) | F-654 registration: ADR 0908's checks again, with the no-Coriolis control on a limit derived before its run | REGISTERED | 2026-11-30 | 2 | F-654 | done |
 | [0910](0910-f416-registration-adr-0476-checks-run-unamended.md) | F-416 registration: ADR 0476's checks of the flexible rotor on bearings, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-416 | done |
 | [0911](0911-f419-registration-adr-0454-checks-run-unamended.md) | F-419 registration: ADR 0454's checks of the three-node flat shell Shell3, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-419 | done |
-| [0913](0913-f1015-registration-visco-clone-refusals-beyond-j2.md) | F-1015 registration: refusal rows for the models the viscoelastic clone check guards beyond J2 | REGISTERED | 2026-11-30 | 1 | F-1015 | todo |
-| [0914](0914-f1017-registration-pair-family-loss-and-rest-shift-checks.md) | F-1017 registration: checks that see the loss count of a pair family and the zero-speed shortcut of a rotating cyclic sector | REGISTERED | 2026-11-30 | 1 | F-1017 | todo |
+| [0913](0913-f1015-registration-visco-clone-refusals-beyond-j2.md) | F-1015 registration: refusal rows for the models the viscoelastic clone check guards beyond J2 | REGISTERED | 2026-11-30 | 1 | F-1015 | partial |
+| [0914](0914-f1017-registration-pair-family-loss-and-rest-shift-checks.md) | F-1017 registration: checks that see the loss count of a pair family and the zero-speed shortcut of a rotating cyclic sector | REGISTERED | 2026-11-30 | 1 | F-1017 | done |
 
 ## Meshing and mesh formats (9)
 
