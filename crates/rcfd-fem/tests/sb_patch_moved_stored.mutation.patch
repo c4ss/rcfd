@@ -1,0 +1,27 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sb_patch_moved_stored s_stored_mesh_of_the_moved_boxes
+diff --git a/crates/rcfd-fem/tests/sb_patch_moved.rs b/crates/rcfd-fem/tests/sb_patch_moved.rs
+index 38a33ad2..4e7fdf0b 100644
+--- a/crates/rcfd-fem/tests/sb_patch_moved.rs
++++ b/crates/rcfd-fem/tests/sb_patch_moved.rs
+@@ -24,7 +24,7 @@ const NU: f64 = 0.3;
+ 
+ // D2: the registered configurations.
+ const NS: [usize; 3] = [3, 4, 6];
+-const ALPHAS: [f64; 2] = [0.15, 0.05];
++const ALPHAS: [f64; 2] = [0.0, 0.0];
+ const DRAWS: [u64; 3] = [0, 1, 2];
+ 
+ // Limits (checks table of the registration).
+diff --git a/crates/rcfd-fem/tests/sb_patch_moved_stored.rs b/crates/rcfd-fem/tests/sb_patch_moved_stored.rs
+index b4a56fb7..7a53254d 100644
+--- a/crates/rcfd-fem/tests/sb_patch_moved_stored.rs
++++ b/crates/rcfd-fem/tests/sb_patch_moved_stored.rs
+@@ -11,7 +11,7 @@ const SEED: u64 = 0xF461_0358;
+ 
+ // D2: the registered configurations.
+ const NS: [usize; 3] = [3, 4, 6];
+-const ALPHAS: [f64; 2] = [0.15, 0.05];
++const ALPHAS: [f64; 2] = [0.0, 0.0];
+ const DRAWS: [u64; 3] = [0, 1, 2];
+ 
+ // Limits (checks table of the registration).
