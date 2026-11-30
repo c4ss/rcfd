@@ -271,3 +271,9 @@ Status proposed for F-561: done.
 > ADR 0929, 2026-11-30, done: ADR 0512's checks run again on main on ADR 0518's octant (4 x 4 cells per face, 16 radial Hex20 layers), as registered, with no amendment and no change of library or test; residual hoop stress at the bore after unloading from p(1.25 a) -0.626058 sigma_y against sigma_y - (12/7) p1 = -0.628903 (error 4.52e-3, limit 2e-2); elastic Lame hoop stress at every one of the 1296 points of the inner layer, largest error 9.30e-3 (limit 1e-2); S1 2.75e-4 and S2 1.15e-3 (limit 1e-2), C1 0 wrong of 20736 each; the 8-layer misses of ADR 0512 reproduced as a control (2.70e-2 and 1.16e-2) and stay its known-miss records; defaults bit-identical (baseline_hashes pass), seven of seven mutations caught (hoop stress read as sigma_rr committed as a patch); the acceptance's 8-layer wording is an open question of scope in the ADR.
 
 No follow-up proposed. The same entry is in `docs/roadmap/proposals/0929-F-561.json`.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question: option (a), F-561 is closed on the 16-layer run with ADR 0512's limits unchanged; the 8-layer misses stay as ADR 0512's records and as control N1.
+
+Merged at 67a71d11.

@@ -327,3 +327,9 @@ sigma M`, and matches the dense sector union within `3.3e-13`; the eigenvalues e
 > Proposed status: done.
 
 > ADR 0928, 2026-11-30, done: ADR 0428's checks run again on main as registered, with Q1 of the cube registered from the start on the modes refined by ADR 0442's opt-in, no amendment and no change of library or test; the 2112-unknown ring above the dense cap and the loss of stiffness matches the dense sector union within 3.3e-13; eigenvalues equal the dense state solver's within 1.6e-10 on the cube and 4.4e-12 on the disc sector (limit 1e-9), flags equal; every stored mode residual within 1e-8 (cube refined 2.2e-10; the default-path cube vectors stay at 8.5e-8); defaults bit-identical (baseline_hashes pass), eight of eight mutations caught (s^2 = 1/nu + sigma committed as a patch).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: the refinement stays opt-in; making it the default changes a default result and is the maintainer's. Question 2: no, no clause needs the other models refined.
+
+Merged at e5eecb7e.

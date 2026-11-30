@@ -288,3 +288,9 @@ clippy clean.
 > Proposed status: done.
 
 > ADR 0930, 2026-11-30, done: ADR 0609's checks run again on main as registered, with ADR 0625's off-rest control in place of the control from rest, no amendment and no change of library or test; the energy-momentum step takes ResidualReference::InertiaTerms; at the default tolerance the cantilever runs 100 periods (4000 steps, 0 halvings, energy 1.13e-11, limit 1e-6) and the spinning bar ten turns (1000 steps, 0 halvings, energy 5.6e-14), where the driver reference is refused at the floor on the bar (1.29e-10) and on the centred step off rest (2.31e-5); default bits unchanged (DB1, DB2, baseline_hashes), five of five mutations caught (R1 not taken committed as a patch), the damping-product mutation not caught as declared.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question: option (a), the damping products are a declared limit of F-681.
+
+Merged at ef77fc10.

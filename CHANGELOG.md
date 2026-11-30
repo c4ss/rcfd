@@ -19,7 +19,7 @@ Nothing yet.
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 856 roadmap items, 506 are done, 246 partly done and 104 not started; a partly done item works for some
+comes with no warranty. Of the 856 roadmap items, 510 are done, 242 partly done and 104 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Added
