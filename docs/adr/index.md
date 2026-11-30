@@ -746,7 +746,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0827](0827-f879-registration-check-h-class-torque-and-pressure-rise-in-time.md) | F-879 registration: check H's class from ADR 0824's records, torque and pressure rise in time, and what it means for F-870 | REGISTERED | 2026-11-27 | 1 | F-879 | done |
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
 
-## Records with no item in the file name (264)
+## Records with no item in the file name (266)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1014,3 +1014,5 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0931](0931-three-solver-gaps-of-a-rotating-turbine-on-an-imported-mesh-scoping-record.md) | Three solver gaps of a rotating turbine on an imported mesh: shells with layups in the solid case, rotation with a deforming fluid mesh, turbulence on sliding meshes (scoping record) | RECORDED | 2026-11-30 | 0 | F-688, F-1038, F-1039, F-1040, F-1041, F-1042, F-1043, F-1044, F-1045, F-1046, F-1047, F-1048 and 1 more |
 | [0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) | scoping proposal: named mesh regions, not generator names, as the contract between an imported mesh, the features and the MCP server | PROPOSED | 2026-11-30 | 0 | F-1021, F-1022, F-1023, F-1024, F-1025, F-1026, F-1027, F-1028, F-1029, F-1030, F-1031, F-1032 and 5 more |
 | [0933](0933-frequency-domain-flutter-milestone-plan.md) | Frequency-domain flutter of a rotating blade: aerodynamic damping of the rotating modes, the stability table and the stress of the critical mode (scoping plan) | PROPOSED | 2026-11-30 | 0 | F-421, F-1050, F-1051, F-1052, F-1053, F-1054, F-1055, F-1056, F-1057, F-1058, F-1059 |
+| [0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md) | Solved region motion, connectors and general set-up diagnostics from the MCP server (scoping record) | RECORDED | 2026-11-30 | 0 | F-1062, F-1063, F-1064, F-1065, F-1066, F-1067, F-1068, F-1069, F-1070, F-1071, F-1072, F-1073 and 13 more |
+| [0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) | Retiring the mesh generator enumeration: mesh-build tools, cases on mesh files, a feature registry with toggles, region roles per physics and analysis selection (plan) | PROPOSED | 2026-11-30 | 0 | F-1026, F-1087, F-1088, F-1089, F-1090, F-1091, F-1092, F-1093, F-1094, F-1095, F-1096, F-1097 and 29 more |

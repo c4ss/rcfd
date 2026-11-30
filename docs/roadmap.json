@@ -10740,11 +10740,12 @@
     "phase": 8,
     "deps": [
       "F-275",
-      "F-240"
+      "F-240",
+      "F-1108"
     ],
     "status": "todo",
     "acceptance": "A read tool list_features returns the flow and solid case features that attach to named regions (at least boundaries by patch kind, the sources rotating_frame, mrf and actuator_disk, regions of F-216, mesh.sliding, periodic pairs and the solid case's node sets and sets), each with its case path, the region kinds and mesh properties it needs (mrf: a cell zone whose boundary is a surface of revolution; mesh.sliding: an interface pair), its valid variants and its validation status with the roadmap item that states it; the catalogue is built from case_schema(), the solid schema and one table, and a test fails when a catalogue path is not in the schema or a listed enumeration differs from the schema's; nothing is written. The tools-list golden gains only this entry; that golden edit is additive and needs the maintainer's approval.",
-    "note": "Lead (2026-11-30): scoped by ADR 0932 (key list-features-tool) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 2."
+    "note": "Lead (2026-11-30): scoped by ADR 0932 (key list-features-tool) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 2. Lead (2026-11-30): depends on F-1108 (ADR 0942, the feature registry), whose table list_features reads."
   },
   {
     "id": "F-1027",
@@ -11229,5 +11230,849 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The free Shell4 steel strip of ADR 0937's diagnosis (20 x 4 elements on 0.1 x 0.02 m, t = 0.002 m, one node clamped, a temperature rise of 10 + (k mod 7) K at node k) meshed again with every facet's nodes shifted cyclically gives the displacement of the unshifted mesh within a limit registered from a rounding analysis, or the registration names the node-order-dependent term of the Shell4 thermal load or stiffness and its correction as an opt-in; models that do not ask for it keep their bits.",
     "note": "Lead (2026-11-30): entered from ADR 0937 on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+  },
+  {
+    "id": "F-1062",
+    "title": "Solved rigid DOFs with named linear connectors between DOFs and ground or between two DOFs, in the library",
+    "phase": 9,
+    "deps": [
+      "F-229"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. In rcfd-fv, a motion holds a DOF set (a rotation about a given axis through a given origin; a translation along an axis), an inertia about each DOF, and named connectors, each a linear or torsional spring, a damper or a constant load acting between one DOF and ground or between two DOFs of two motions; a motion may have no region (a lumped inertia); it is built on or beside Body of F-229 (crates/rcfd-fv/src/sixdof.rs), whose tests pass unedited. Checks: a free rotation keeps its speed to round-off over a registered number of steps; a constant torque Q gives Omega = Q t/I within 1e-12 relative; a torsional spring and damper give the damped frequency and logarithmic decrement of the closed form within registered limits for both integrators; a shaft spring between two inertias oscillates at sqrt(k (I1 + I2)/(I1 I2)) within a registered limit; the work of every connector balances the kinetic and spring energy within a registered limit over ten periods; a DOF with zero inertia and no connector is refused naming the motion and the DOF; F-229's existing body runs keep their bits.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key region-dof-model-and-linear-connectors) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1063",
+    "title": "Table loads against speed, position or time, limits and brakes as connectors",
+    "phase": 9,
+    "deps": [
+      "F-1062"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Connector types table (a torque or force given by points against speed, position or time, piecewise linear, with extrapolation refuse or hold), limit (an end stop at a position or a speed with action stop or end_run, the event recorded) and brake (a friction torque with stick and slip, engaged at a speed or a time). Checks: a table torque a - b Omega on an inertia I spins up as Omega = a/b (1 - exp(-b t/I)) (the linear model of a cup rotor, Pedersen and Dahlberg 2024 Eq. 52 form, ADR 0941 D10) within a registered limit; a position stop holds the DOF at the stop with the registered restitution and records the time; a brake holds a DOF whose load is below its torque (speed zero to round-off) and lets it slip with the friction torque above it, against the closed form of a constant load and a Coulomb friction; a table whose argument leaves its range stops the step with refuse naming the connector and holds the end value with hold; a non-monotone argument column or fewer than two points is refused naming the connector; the connectors of region-dof-model-and-linear-connectors keep their results.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key table-limit-and-brake-connectors) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1064",
+    "title": "Controller connectors: a PI law on a measured DOF and a user expression",
+    "phase": 9,
+    "deps": [
+      "F-1063"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A controller connector applies a torque or force from a PI law on a measured DOF quantity (position or speed) against a setpoint, with output limits and the anti-windup rule the registration fixes, or from an expression of the measured quantities and t. Checks: an inertia with a linear damper under a step load, held at a speed setpoint by the PI law, follows the closed-form response of a first-order plant under PI control within a registered limit; the same law written as an expression gives the same history within 1e-12; with the output limit active the integrator does not wind up (registered check); an expression that names an unknown DOF is refused naming the connector; cases without a controller keep their bits.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key controller-connectors) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1065",
+    "title": "One interface from a motion (prescribed or solved) to the mesh techniques: sliding join and dynamic mesh",
+    "phase": 9,
+    "deps": [
+      "F-063",
+      "F-229",
+      "F-250",
+      "F-303",
+      "F-711"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A library interface (ADR 0941 D3) through which a motion source gives the rigid pose of the end of a step (angle, speed, acceleration; later the translation) from the fluid load of the trial step and restores its state for a sub-iteration, and a mesh technique takes the pose and returns the step data and the fluid force and moment on the motion's wall patches; the sliding join (annulus and sector) and the rigid and smoothed dynamic mesh implement it. Checks: a prescribed constant speed through the interface gives the run of today's mesh.sliding.angular_velocity bit for bit on the annulus and the sector pair; a prescribed angle expression theta(t) is turned to the expression's value at every step to round-off, and the interface mass conservation and the GCL keep the limits of F-250 and F-711 at a speed that changes every step, sub-iterations taken back included; the existing six_dof and prescribed dynamic-mesh cases give their bits through the interface; baseline hashes unchanged.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key motion-source-to-mesh-technique) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1066",
+    "title": "A solved rotation drives the sliding rotor zone, explicit coupling",
+    "phase": 9,
+    "deps": [
+      "F-1062",
+      "F-1065",
+      "F-303",
+      "F-711"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The rotor zone of a sliding join turns by the angle of a solved rotation whose load is the torque of the fluid on the zone's wall patches plus its connectors, with the fluid load of the start of the step (explicit), the rotor walls taking the current speed; laminar piso or pimple as F-303. Checks, on the annulus pair with symmetry ends (ADR 0941 D10): a free rotor's speed decays as exp(-c t/I), c = 4 pi mu L R1^2 R2^2/(R2^2 - R1^2); a constant torque Q0 reaches Q0/c; a table torque a - b Omega reaches a/(b + c); each within a limit the registration derives from the quasi-steady error and the mesh error before the run, at an inertia ratio inside the explicit stability bound; a rotor with an inertia a registered factor above the fluid's keeps its initial speed and its run equals the prescribed run within a registered limit; interface mass and GCL within F-250's limits at every step; the sector pair passes the same checks or is refused naming its limit, as the registration fixes; cases without a solved motion keep their bits.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solved-rotation-on-sliding-explicit) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1067",
+    "title": "Sub-iterated coupling of a solved rotation with Aitken, least squares and added inertia: light rotors in dense fluid",
+    "phase": 9,
+    "deps": [
+      "F-1066",
+      "F-251",
+      "F-361",
+      "F-350"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The step of solved-rotation-on-sliding-explicit sub-iterated to a tolerance on the torque, with the fixed factor, Aitken's factor, the least-squares update of F-361 and the added-inertia relaxation of F-251 written for a rotation; a step that does not converge within its cap stops the run naming the step with the flow and the motion restored. Checks: at two inertia ratios on either side of the explicit bound dt < 2 I_eff/c derived in the registration (ADR 0941 D10), the explicit run grows or diverges above the bound (registered control) and the implicit run converges every step, its iteration counts recorded, and reproduces the decay and balance speeds of D10 within the limits of solved-rotation-on-sliding-explicit; a torsionally sprung rotor oscillates at the damped frequency of D10 within a registered limit with Aitken and with least squares; with one sub-iteration the run equals the explicit run bit for bit.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solved-rotation-implicit-coupling) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1068",
+    "title": "Mass, centre of mass and inertia tensor of a solid case's set, and a motion's inertia taken from it",
+    "phase": 9,
+    "deps": [
+      "F-386",
+      "F-1028"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd-fem computes the mass, centre of mass and inertia tensor of the elements of a set with their materials' densities, by the element quadrature; a solid case reports them for a named set, and a flow case's motion takes inertia_from = {solid_case, set} as its inertia about its axis through its origin by the parallel-axis rule. Checks: a box, a solid cylinder and a hollow cylinder meshed with Hex8, Tet4 and Tet10 against their closed forms within 1e-12 relative where the quadrature integrates the moments exactly (the registration states where) and within a registered mesh limit elsewhere; the parallel-axis shift to 1e-12; inertia_from gives the number the solid case reports to 1e-12; a set without density is refused naming the material; solid cases without the request keep their bytes.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key inertia-from-solid-region) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1069",
+    "title": "Optional [motions] and [connectors] tables, and [mesh.sliding] motion =",
+    "phase": 9,
+    "deps": [
+      "F-1066",
+      "F-1063",
+      "F-1030",
+      "F-1031"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Optional top-level tables motions.<name> {region, kind = fixed, prescribed or solved, axis, origin, dofs, angular_velocity or angle_expression, inertia or inertia_from, initial, force_patches, coupling} and connectors.<name> {type, a, b, and the parameters of each type} (ADR 0941, data model), and [mesh.sliding] motion = <name>, exclusive of angular_velocity, on a named interface of F-1030 and F-1031 or on the two annulus generators. Checks: a tree run equals the library run of solved-rotation-on-sliding-explicit and of the table connectors within 1e-12; a case with angular_velocity and the same case with a prescribed motion of that speed give the same run bit for bit; a missing region, an unknown connector end, a motion with both angular_velocity and motion, and an axis of zero length are refused at load with the key and the line; a region moved by two motions is refused naming both. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key motions-and-connectors-case-keys) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1070",
+    "title": "A named motion drives a dynamic mesh: today's six_dof table as a case of the general model",
+    "phase": 9,
+    "deps": [
+      "F-1069",
+      "F-1065",
+      "F-244",
+      "F-290",
+      "F-350"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. dynamic_mesh.region_motion = <name> drives the moving patches of a rigid or smoothed dynamic mesh by a motion of motions.<name> with the general connectors, explicit or with the strong coupling of F-350; the six_dof table stays and maps onto the same model. Checks: the falling block and the spring-mounted piston of F-244 and the strongly coupled piston of F-251 written with motions and connectors give their runs bit for bit; a hinged flat plate on a torsional spring in fluid at rest, on the smoothed mesh of F-290, oscillates at a frequency within a registered limit of the one the registration derives or reads, the moment of the fluid recorded; dynamic_mesh.region_motion together with six_dof is refused with the key. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solved-motion-on-dynamic-mesh-regions) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1071",
+    "title": "A rotating frame whose speed comes from a motion, with the angular-acceleration term",
+    "phase": 9,
+    "deps": [
+      "F-1069",
+      "F-031"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. sources.<n>.motion = <name> gives a rotating_frame source (pimple, ADR 0183 P-C) its speed per step from a prescribed or solved motion about the motion's axis, and the momentum equation gains the term -dOmega/dt x r of the frame's angular acceleration. Checks: fluid at rest in a closed cylinder whose frame spins up by a prescribed Omega(t) stays at rest in the laboratory frame within a registered limit (the relative velocity equals -Omega x r at every step); a constant prescribed speed gives today's rotating_frame run bit for bit; a solved rotation of an axisymmetric rotor in the frame gives the decay of D10 within a registered limit of the sliding run; type = mrf with a motion is refused with MO006. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key time-varying-rotating-frame) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1072",
+    "title": "The motion history as a result, and spin-up, balance speed, overspeed, runaway and oscillation classified from it",
+    "phase": 6,
+    "deps": [
+      "F-1069"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run with motions writes results/motions/<name>.csv (time, angle, speed, acceleration, fluid torque, each connector's torque, power, coupling iterations and residual) and a summary in the run's metrics read by read_metrics: spin-up times to registered fractions of the final speed, the balance speed and whether it is steady over a registered window, overspeed events against limit connectors, runaway (net torque positive and speed rising at the end of the run with no balance inside a table's range) and oscillation (period and amplitude of the speed about its mean), each by a rule fixed in the registration. Checks: each rule fires on a synthetic history built for it and on none of the others; the history of the D10 decay run equals the run's own record to round-off; a run without motions writes exactly the files it wrote before.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key motion-history-and-outcomes) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1073",
+    "title": "A speed history on the solid case's transient rotating path: centrifugal, angular-acceleration and Coriolis loads",
+    "phase": 9,
+    "deps": [
+      "F-403",
+      "F-396",
+      "F-499"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The solid case's [transient] analysis takes an optional speed history (a table of time and speed about an axis and origin) and applies the centrifugal load scaled by omega(t)^2, the angular-acceleration load rho alpha(t) a x (x - p) scaled by alpha(t), opt-in the Coriolis matrix of F-499 scaled by omega(t) and the spin softening of F-396 scaled by omega(t)^2 (ADR 0941 D6). Checks: a uniform rod clamped at the hub under a ramp slow against its first period gives the axial force rho A omega^2 (R^2 - r^2)/2 at each speed, and under constant alpha the root bending moment rho A alpha int_r0^R r (r - r0) dr, within registered limits (ADR 0941 D10); at a constant speed the run settles to the static centrifugal result within a registered limit; with zero acceleration and no Coriolis the load equals the static centrifugal pattern to 1e-12; a speed history with a non-increasing time is refused with the key. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. A solid case without the key keeps its bytes.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solid-transient-speed-history-loads) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1074",
+    "title": "The solid case reads a flow run's motion history",
+    "phase": 9,
+    "deps": [
+      "F-1072",
+      "F-1073"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The speed history of solid-transient-speed-history-loads may name the motion history of a flow run (a project run and a motion name, or a path), read with the axis and origin of the motion; the time base and the interpolation are registered. Checks: the history the solid case uses equals the file to round-off at its own times; a history whose axis or origin differs from the solid case's beyond a registered tolerance is refused (CP007); a missing run or motion is refused naming the valid ones; the solid result from a written-out table equals the one from the run reference bit for bit. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key flow-speed-history-to-solid-case) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1075",
+    "title": "list_features lists motion kinds, connector types and techniques with what each needs",
+    "phase": 8,
+    "deps": [
+      "F-1026",
+      "F-1069"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The catalogue of list_features (F-1026) gains the motion kinds and DOFs, each connector type with its parameters, and each technique (sliding join, dynamic mesh, rotating frame) with the motion kinds it takes and the regions it needs, each with its validation status and the item that states it; a test fails when a listed path is not in the schema or a listed enumeration differs from the schema's; nothing is written. The tools-list golden changes only by added entries or fields; that golden edit is additive and needs the maintainer's approval.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key list-features-motions-and-connectors) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1076",
+    "title": "validate_case returns the set-up graph of regions, motions, DOFs, connectors, techniques, pairs and couplings",
+    "phase": 8,
+    "deps": [
+      "F-1032",
+      "F-1023",
+      "F-1069"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case (F-1032) gains an additive field setup_graph: nodes for the regions of the inventory (F-1023), motions, DOFs, connectors, techniques, interface and periodic pairs, coupling surfaces and a linked solid case, and edges labelled moves, drives, loads, joins and couples (ADR 0941, data model); on the seeded cases of the motion items each expected node and edge is present and no other; a case without motions returns the graph of its regions and pairs; the existing fields of the reply keep their values; nothing is written. The tools-list golden changes only by added entries or fields; that golden edit is additive and needs the maintainer's approval.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-graph-in-validate-case) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1077",
+    "title": "Diagnostics MO: floating, undriven and over-constrained DOFs, dangling connectors, axes that miss their region",
+    "phase": 8,
+    "deps": [
+      "F-1076"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports the codes MO001 to MO007 (errors), MO101 to MO104 (warnings) and MO201 (info) of ADR 0941's catalogue, each with severity, path, region, message and suggestion, as rules in the F-240 format or as coded checks over the set-up graph: floating DOF, dangling connector end with the valid names and the nearest three, over-constraint, empty or missing region, axis that misses its region or an interface that is not a surface of revolution about it, technique that cannot take the motion kind, invalid table, motion without wet walls, undriven DOF, two inertias that disagree, unbounded drive, undamped spring loop. Checks: each code fires on a seeded case at the expected path with its severity and on none of the clean cases; the shipped examples raise no new error; an error blocks start_run with code 1003 (F-1034) and a warning does not; the F-240 rules keep their results.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-motion-graph) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1078",
+    "title": "Diagnostics CP: interface gaps and overlaps, moving regions without an interface, unpartnered wet surfaces, unit mismatch",
+    "phase": 8,
+    "deps": [
+      "F-1076",
+      "F-1024",
+      "F-1030",
+      "F-362"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports CP002 to CP007 (errors) and CP101 and CP102 (warnings) of ADR 0941's catalogue (CP001 is F-1032's): a gap between the surfaces of an interface pair above a registered fraction of the local cell size with the worst point; rotor and stator cells on the wrong side of the interface; a moving region whose boundary with a region that does not move with it is not in an interface pair; a wet surface of a coupled solid whose unmapped area under F-362's map is above a registered share; a length-unit or scale mismatch between linked fluid and solid meshes (bounding boxes that differ by a factor near a power of ten, or sidecar units of F-1024 that differ with no reconciling mesh.scale); a solid rotating axis that differs from the motion's; a partly coupled moving wall; coupling normals that do not face each other. Checks: each code fires on a seeded case at the expected path and on none of the clean ones, including meshes written out and imported; an error blocks start_run (F-1034); the F-240 rules keep their results.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-coupling-surfaces) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1079",
+    "title": "Diagnostics MG: empty regions, disconnected cell regions, inconsistent normals, open or non-manifold surfaces, duplicated nodes",
+    "phase": 8,
+    "deps": [
+      "F-1032",
+      "F-1023"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports MG002 to MG005 (errors), MG006 (warning) and the full count for MG007 of ADR 0941's catalogue (MG001, MG007's first fault and the quality limits are F-1032's and F-240's): a named region or patch with no cells or faces; a face-connected cell component not joined by an interface or periodic pair and with no pressure reference of its own; inconsistent normals on a shell element set or coupling surface; a non-manifold or open surface where a closed one is needed (the counts of rcfd-mesh's surface diagnostics); points within a registered fraction of the local edge length that are not one node; every faulty cell of Mesh::validate counted, not the first only. Checks: each code fires on a seeded mesh at the expected region and on none of the evaluation set's clean meshes (F-1022) or the generator meshes; Mesh::validate and the quality report keep their results; nothing is written.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-mesh-topology) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1080",
+    "title": "Diagnostic SD: free rigid-body motions of a solid model found before the solve, and declared free-free analyses",
+    "phase": 8,
+    "deps": [
+      "F-1032",
+      "F-386"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case on a solid case runs rcfd_fem::constraint::check_rigid_body_motions before any solve and reports SD001 (error) for a static, transient or harmonic model with a free rigid-body motion of a connected part, naming the part by a node and its node count and the free motions, SD101 (warning) for a modal analysis with free rigid modes that the case does not declare free-free, and SD102 (warning) for a part touched by no support, constraint, load or coupling surface; a solid case may declare free-free on its modal analysis by an optional key. Checks: a bar with no support, a bar with one pinned node (rotation about it free), a two-part mesh with one part supported and the cantilever of F-386 give SD001 with the expected count, SD001 on the free part only, and nothing respectively; the message equals the solver's RigidBodyMotionFree count on the same model; solid_check and solid_run keep their results. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-solid-rigid-modes) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1081",
+    "title": "Diagnostics TS: time step against rotation per step, connector and coupled frequencies, explicit stability",
+    "phase": 8,
+    "deps": [
+      "F-1077",
+      "F-1033"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports TS101 to TS104 (warnings) of ADR 0941's catalogue, extending F-1033's degrees-per-step rule to solved motions: the rotation per step at the largest speed the set-up states (initial speed, a limit connector's speed, or the balance speed of a table torque against a registered estimate of the fluid's) above F-1033's limit; fewer steps per period than a registered count for each connector's natural frequency sqrt(k/I), for the coupled frequency with the fluid's added inertia estimated as the registration fixes, and for the lowest mode of a linked solid case; explicit coupling with dt above the stability bound of ADR 0941 D10. Each suggestion gives the dt that meets the limit. Checks: each code fires on a seeded case and is silent one registered step below its threshold; the shipped examples raise no new warning that F-1033 does not.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-time-step-and-frequencies) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1082",
+    "title": "A mesh-build tool for a bladed rotor head that writes a region-annotated mesh into the project, imported like any other mesh",
+    "phase": 8,
+    "deps": [
+      "F-1088",
+      "F-1024",
+      "F-1027",
+      "F-1030",
+      "F-1031",
+      "F-1069"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A build step of ADR 0942's mesh-build tools, called through the MCP server, builds a bladed rotor head from blade count, hub and tip radius, chord and twist tables against radius (default a flat plate of constant chord and zero twist), interface radius, domain extent and sizes, full annulus or one blade passage with its periodic pair, and writes into meshes/ a mesh file with the rotor cell zone, the stationary zone, the interface patches, inflow, outflow, hub and blade patches under stated names, and the sidecar of F-1024 with the unit, the inventory and suggested roles; the case imports it by mesh.file and declares its pairs by mesh.interfaces and mesh.periodic_pairs like any imported mesh. No case key, schema entry or solver path names the tool or its parameters. Checks: the equivalence check, a case on the built mesh (prescribed and solved rotation with connectors) and the same case on the same mesh written out by rcfd's writer and re-imported with its regions give equal results within 1e-12, and the region inventories of F-1023 are equal; the same parameters build the same bytes twice; a blade surface that is not closed (MG005), a tip radius at or beyond the interface radius and a blade count below 1 are refused with the parameter; the mesher and its quality limits are registered; the call writes through the workspace write rule with one journal line. The tools-list golden changes only by added entries or fields; that golden edit is additive and needs the maintainer's approval.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key bladed-rotor-mesh-build-tool) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1083",
+    "title": "A mesh-build tool for the same blade as a solid mesh, with the root and wetted sets the coupling and the inertia need",
+    "phase": 8,
+    "deps": [
+      "F-1088",
+      "F-1082",
+      "F-1068",
+      "F-386",
+      "F-1028"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A build step of ADR 0942's mesh-build tools builds the blade of bladed-rotor-mesh-build-tool from the same parameters as a solid mesh file in meshes/ with a root set, a wetted set and an element set per blade, which a solid case imports like any other mesh. Checks: the wetted set and the flow mesh's blade patch built from the same parameters coincide within a registered distance and CP005 raises nothing on the pair; the equivalence check, a solid case (static centrifugal and modal) on the built mesh and on the same mesh written out and re-imported with its sets give equal results within 1e-12; the blade's mass and inertia by inertia-from-solid-region equal the volume integral of the section tables within a registered mesh limit; the call writes through the workspace write rule with one journal line. The tools-list golden changes only by added entries or fields; that golden edit is additive and needs the maintainer's approval.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key bladed-blade-solid-mesh-build-tool) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1084",
+    "title": "A torsionally sprung flap in a stream: equilibrium and divergence against the solver's own moment curve",
+    "phase": 9,
+    "deps": [
+      "F-1070",
+      "F-1072"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A hinged flat plate on a torsional spring in a laminar stream at a registered Reynolds number, on the smoothed dynamic mesh (ADR 0941 D10): the fluid moment M(theta) from fixed-angle runs at registered angles on the same mesh; the solved equilibrium angle equals the root of k (theta - theta0) = M(theta) interpolated from those runs within a registered limit at two stiffnesses above the divergence stiffness; at a stiffness registered below dM/dtheta the angle departs from zero and the run is classified as divergence by motion-history-and-outcomes, and above it does not; halving dt changes the equilibrium angle by less than a registered limit. Kind: solution verification.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key sprung-flap-in-flow-verification) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1085",
+    "title": "Validation of a free-running rotor's spin-up against measured data (needs the maintainer: the source)",
+    "phase": 9,
+    "deps": [
+      "F-1067",
+      "F-1072",
+      "F-1046",
+      "F-1047"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. NEEDS THE MAINTAINER'S APPROVAL of the source before it starts (ADR 0941 Q3). A free-running rotor released in a stream from rest (a cup rotor or a drag-type rotor from an open source read and located in the registration, its measured spin-up history or time constant and balance speed taken into a docs/reference-data.d fragment): the computed time constant or distance constant and balance speed agree with the measured values within the scatter the source reports (a row of kind validation); three meshes give the GCI of the balance speed; the same rotor at the measured balance speed with a prescribed motion gives a net torque within a registered limit of zero.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key rotor-spin-up-validation) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1086",
+    "title": "Demonstration: a bladed rotor head driven by a stream against a table resistance, with the structural history",
+    "phase": 9,
+    "deps": [
+      "F-1082",
+      "F-1083",
+      "F-1067",
+      "F-1072",
+      "F-1074",
+      "F-1077",
+      "F-1078",
+      "F-1046",
+      "F-1047"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A rotor head built by bladed-rotor-mesh-build-tool with registered parameters, set up from the MCP server only (the build tool, edit_case, validate_case with no error, start_run), driven by a stream against a table resistance connector: spin-up to a balance speed; the resistance removed by a brake release or a table step, classified as overspeed or runaway; a shaft spring to a lumped inertia giving a torque-speed oscillation with its period against the two-inertia frequency of region-dof-model-and-linear-connectors; the blade's solid transient under the run's speed history with its stress extremes. Kind: demonstration, recorded; no validation claim; every set-up diagnostic raised on the way is listed in the ADR with the fix applied.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key bladed-rotor-solved-speed-demonstration) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+  },
+  {
+    "id": "F-1087",
+    "title": "A native region-annotated mesh file: the finite-volume mesh and the solid mesh bit for bit, with regions, provided structures and the recipe",
+    "phase": 1,
+    "deps": [
+      "F-015",
+      "F-386",
+      "F-010"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A file meshes/<name>.rcfdmesh in the sectioned container of crates/rcfd-io/src/container.rs holds an rcfd_mesh::Mesh by mesh_to_bytes (raw IEEE-754 bits), optionally an rcfd_fem SolidMesh (node coordinates as bits, element blocks with their types including the mid-edge nodes of Tet10, node, element and surface sets), node sets of the finite-volume mesh, the provided structures a build records (lattice, layer stack, interface blocks, recipe counts) and the recipe as JSON. build_untransformed_mesh (crates/rcfd-api/src/sim.rs) reads it by its magic before the Fluent and Gmsh dispatch, and the solid case reads it for mesh.file with that extension (other extensions keep the message 'only Gmsh .msh files are read'). Checks: the mesh of every generator of case_schema() at its schema defaults and the solid box (hex8, tet4, tet10) and fan_blade meshes written and read back equal the originals bit for bit (content_hash, coordinates, patch kind, periodic partner and rotation, zones, sets, element connectivity and derived geometry); a file of a newer major version and a truncated file are refused with a located message; a file without the magic is read by today's readers with an unchanged content_hash. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key native-mesh-file) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1088",
+    "title": "build_mesh: one project tool that runs a named mesh-build recipe and writes a region-annotated mesh file with its recipe into meshes/",
+    "phase": 8,
+    "deps": [
+      "F-272",
+      "F-273",
+      "F-275",
+      "F-1027",
+      "F-1087"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A project tool build_mesh {family, params, name} runs the build code of a named recipe family (the generator code of crates/rcfd-api/src/sim.rs and solid_case.rs called unchanged as a library function) and writes meshes/<name>.rcfdmesh and meshes/<name>.recipe.json (the recipe format of F-1027 with a first step of kind build: family, params with every default materialised and tagged default, the rcfd version) through the workspace write rule with one journal line; it never replaces a file; it returns the patches, zones and sets as import_mesh returns them and the provided structures; a call with verify = true rebuilds a file from its recorded recipe and reports whether the bytes are equal; an unknown family, an unknown parameter or an option the family refuses today is refused with a located diagnostic that lists the valid names and the message text the generator gives today, and nothing is written. The first family is cavity_2d, with E1 to E3 of ADR 0942 on the cavity cases of the inventory (the other families are their own items). The tools-list golden tools_list_project_f270.json gains only this tool; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key mesh-build-tools) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1089",
+    "title": "inspect_mesh and list_meshes report a built mesh's recipe and provided structures",
+    "phase": 8,
+    "deps": [
+      "F-1023",
+      "F-1088"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. For a .rcfdmesh file inspect_mesh adds to its inventory the recipe (family, parameters, each tagged file or default) and the provided structures (lattice, layer stack, interface blocks, periodic pairs, counts), and list_meshes gives each mesh's origin (built, imported, recipe) beside used_by; for every other mesh both replies keep their bytes; on the built meshes of the build-recipe items the reported counts equal the file's own to the integer and the recipe equals the recipe file's. A golden that holds these replies gains only the new fields; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key inspect-mesh-lists-recipe-and-structures) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1090",
+    "title": "Build recipes of the 2-D block family: cavity_2d, box_2d, channel_2d, wedge_2d, nozzle_2d, channel_2d_interface",
+    "phase": 1,
+    "deps": [
+      "F-1088"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. build_mesh takes the families box_2d, channel_2d, wedge_2d, nozzle_2d and channel_2d_interface with every option the generator takes today as a build parameter (grading, wall_layers with first_layer_height, target_y_plus, layer_growth, layer_walls and the layer reference values, periodic_x and periodic_y, ramp, throat and exit heights, the _right counts) and refuses with today's message text an option check_mesh_options (crates/rcfd-api/src/sim.rs:425-489) refuses. Equivalence E1 to E3 of ADR 0942, for each generator of the family and each case of the inventory that uses it (the case files case_hashes_w48u.rs reads, the inline cases of baseline_hashes.rs, read and not edited, and cases of the registration that cover every option of the family): E1, the mesh written by the build tool and read back from its file equals the generator's mesh in memory (content_hash, the bits of every coordinate, every patch's kind, start, size, periodic partner and rotation, every zone); E2, its derived geometry (face centres, area vectors, cell centres, volumes) is equal bit for bit; E3, the case run with mesh.file naming the built file gives the field and face-flux bits of the generator path after the registered iterations, hashed as baseline_hashes.rs hashes them. A difference is a known miss with a diagnosis, never a tolerance, and the family stays disabled in the translator until E1 to E3 pass. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipes-2d-blocks) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1091",
+    "title": "Build recipes of the annulus and pipe family: cylinder_ogrid, annulus_3d, annulus_3d_interface, annulus_3d_stage, annulus_3d_sector, pipe_sweep",
+    "phase": 1,
+    "deps": [
+      "F-1088"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. build_mesh takes these six families with their options (grading, the _right counts, sector_angle, periodic_z, core_fraction); the rotational pair theta_min / theta_max of annulus_3d_sector and the zmin / zmax pair of pipe_sweep are carried in the file with their rotation or translation and need no case key; a mixing_plane case on the built annulus_3d_stage mesh names the same patches. Equivalence E1 to E3 of ADR 0942, for each generator of the family and each case of the inventory that uses it (the case files case_hashes_w48u.rs reads, the inline cases of baseline_hashes.rs, read and not edited, and cases of the registration that cover every option of the family): E1, the mesh written by the build tool and read back from its file equals the generator's mesh in memory (content_hash, the bits of every coordinate, every patch's kind, start, size, periodic partner and rotation, every zone); E2, its derived geometry (face centres, area vectors, cell centres, volumes) is equal bit for bit; E3, the case run with mesh.file naming the built file gives the field and face-flux bits of the generator path after the registered iterations, hashed as baseline_hashes.rs hashes them. A difference is a known miss with a diagnosis, never a tolerance, and the family stays disabled in the translator until E1 to E3 pass. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipes-annulus-and-pipe) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1092",
+    "title": "Periodic sector sliding on a named interface pair: the sector half of F-1031 (amends its clause that the sector form stays generator-only)",
+    "phase": 9,
+    "deps": [
+      "F-1031",
+      "F-1029",
+      "F-711"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. [mesh.sliding] interface = <name> accepts a pair of mesh.interfaces whose two blocks are sectors of the same pitch with a rotational periodic pair each (mesh.periodic_pairs, F-1029) and runs the periodic sliding of F-711 on them: the checks of crates/rcfd-api/src/sim/sliding.rs that compare mesh.generator with SECTOR_GENERATOR (the forward-only speed, the coincidences table) become checks on the declared pair, and a generator case keeps its results and its refusal messages byte for byte; the two sector blocks of annulus_3d_sector_cylindrical_interface written to one file and run through interface = give the generator case's sliding run, over at least one full pitch, bit for bit (expected identical; a difference is a known miss with a diagnosis). Laminar as F-711. The schema golden gains only the keys this item adds, if any; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key sector-sliding-on-named-interface) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1093",
+    "title": "Build recipes of the rotor-stator pair: annulus_3d_cylindrical_interface and its sector form, written as two blocks with a declared interface",
+    "phase": 1,
+    "deps": [
+      "F-1088",
+      "F-1030",
+      "F-1031",
+      "F-1092"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. build_mesh writes the rotor and stator blocks of each of the two families unjoined in one file with the cell zone rotor, the two interface patches under distinct names and, for the sector, both periodic pairs, and returns the mesh.interfaces and mesh.periodic_pairs entries a case needs; with r_interface, isotropic_interface, grading and the _right counts as build parameters and ADR 0112's 70-degree refusal at build time. E1 and E2 of ADR 0942 compare the joined mesh of F-1030 with the generator's joined mesh; E3 compares the frozen steady run and, through F-1031 and the sector item, the sliding run over one full pitch with the generator path, bit for bit (expected identical; a difference is a known miss with a diagnosis), on every case of the inventory that uses the two generators. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipes-rotor-stator) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1094",
+    "title": "Build recipe of box_3d with its sections, and layering accepted on a built box by its recorded layer stack",
+    "phase": 9,
+    "deps": [
+      "F-1088",
+      "F-259"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. build_mesh takes box_3d with section = box, rectangles or triangles and records the layer stack (layers, axis, piston patch) as a provided structure; dynamic_mesh.deformation = layering accepts a mesh file that provides a layer stack when the stack rebuilt from the recorded recipe gives the file's mesh bit for bit (the same_mesh check of crates/rcfd-api/src/dynmesh.rs), and refuses any other mesh file with a located message naming the missing structure; the generator path keeps its refusal texts (dynmesh.rs:391-399, 617-626). Equivalence E1 to E3 of ADR 0942, for each generator of the family and each case of the inventory that uses it (the case files case_hashes_w48u.rs reads, the inline cases of baseline_hashes.rs, read and not edited, and cases of the registration that cover every option of the family): E1, the mesh written by the build tool and read back from its file equals the generator's mesh in memory (content_hash, the bits of every coordinate, every patch's kind, start, size, periodic partner and rotation, every zone); E2, its derived geometry (face centres, area vectors, cell centres, volumes) is equal bit for bit; E3, the case run with mesh.file naming the built file gives the field and face-flux bits of the generator path after the registered iterations, hashed as baseline_hashes.rs hashes them. A difference is a known miss with a diagnosis, never a tolerance, and the family stays disabled in the translator until E1 to E3 pass. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipe-box-3d-and-layering) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1095",
+    "title": "[mesh.adapt] on a built cavity_2d, box_2d or box_3d mesh by its recorded lattice",
+    "phase": 7,
+    "deps": [
+      "F-1090",
+      "F-1094",
+      "F-342"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A built mesh of the three families records its lattice (axis coordinates and side patches) as a provided structure; [mesh.adapt] (crates/rcfd-api/src/sim/adapt.rs) accepts a mesh file that provides a lattice and builds base_lattice from it instead of from mesh.generator, and refuses any other mesh file with a located message naming the missing structure; the adaptive cavity case cases/cavity/adapt_re100.toml run on its built mesh gives the generator run's cycle records and field bits (expected identical); generator cases keep their results and refusal texts. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key adapt-on-built-lattice-meshes) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1096",
+    "title": "Build recipe of the axial fan passage (h_slit and c_grid) from the mesh.fan parameters",
+    "phase": 1,
+    "deps": [
+      "F-1088"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. build_mesh takes the family axial_fan_sector with every key of mesh.fan (crates/rcfd-api/src/fan_case.rs) as a build parameter, the station checks of fan_case.rs refusing with today's texts, and records n_blades, the sector angle and the rotor zone as provided structures; both shipped fan examples (cases/axial_fan_sector, cases/axial_fan_cgrid) and the example project's fan01 case are in the inventory. Equivalence E1 to E3 of ADR 0942, for each generator of the family and each case of the inventory that uses it (the case files case_hashes_w48u.rs reads, the inline cases of baseline_hashes.rs, read and not edited, and cases of the registration that cover every option of the family): E1, the mesh written by the build tool and read back from its file equals the generator's mesh in memory (content_hash, the bits of every coordinate, every patch's kind, start, size, periodic partner and rotation, every zone); E2, its derived geometry (face centres, area vectors, cell centres, volumes) is equal bit for bit; E3, the case run with mesh.file naming the built file gives the field and face-flux bits of the generator path after the registered iterations, hashed as baseline_hashes.rs hashes them. A difference is a known miss with a diagnosis, never a tolerance, and the family stays disabled in the translator until E1 to E3 pass. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipe-axial-fan-sector) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1097",
+    "title": "Build recipes of the solid case's meshes: the box (hex8, tet4, tet10, with mesh_map) and the fan blade",
+    "phase": 9,
+    "deps": [
+      "F-1088",
+      "F-593",
+      "F-403"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. build_mesh takes the solid families box (element, origin, lengths, divisions, and the [mesh_map] of ADR 0866 as a build option) and fan_blade (the ComputerFan design, blade, divisions), writing a .rcfdmesh with the solid mesh and its sets (xmin to zmax, all, the blade's sets) with the mid-edge nodes as built; a solid case with mesh.source = file naming the built file gives, for every solid case file of the repository that uses the generator and for each analysis the registration lists, the displacement, stress, frequency and report bits of the generator path (expected identical; a difference is a known miss with a diagnosis); the solid generator path keeps its messages. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipes-solid-box-and-fan-blade) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1098",
+    "title": "The benchmark registry's mesh recipes (cavity_2d, channel, box, backward_step) as build recipes",
+    "phase": 1,
+    "deps": [
+      "F-1088",
+      "F-006"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The generator names of MeshRecipe in crates/rcfd-io/src/cases.rs (cavity_2d, channel, box, backward_step) are build families of build_mesh with their parameters, backward_step among them; the registry's case.json files can name a built mesh file instead of a generator; for each registry case the mesh built through the tool equals the registry's mesh bit for bit (content_hash and coordinates) at every resolution the registry lists; the registry's validation tests pass unedited. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipes-benchmark-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1099",
+    "title": "refine_case_mesh, the coarse pre-solve and the cell estimates of a built mesh from its recipe",
+    "phase": 7,
+    "deps": [
+      "F-1088",
+      "F-1090",
+      "F-1091"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. For a case whose mesh.file is a built mesh, refine_case_mesh builds a new mesh file from the recorded recipe with every count of crates/rcfd-api/src/refine.rs count_keys doubled and edits mesh.file through edit_case's rule; initial.method = coarse (crates/rcfd-api/src/init.rs) builds its coarse mesh in memory from the recipe with the counts divided; the cell estimates of plan.rs and mesh_preview.rs read the recipe counts; on built cavity, annulus and pipe cases the refined file equals the mesh of the generator at doubled counts bit for bit and the coarse pre-solve gives the generator path's bits; a mesh file without a recipe keeps today's refusal texts; generator cases keep their results and texts. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key refine-and-coarse-by-recipe) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1100",
+    "title": "The canvas's flow category from the mesh's regions and recipe instead of mesh.generator = axial_fan_sector",
+    "phase": 8,
+    "deps": [
+      "F-1096",
+      "F-976"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. flow_category (crates/rcfd-workspace/src/view.rs:1065) gives internal_flow_and_turbomachinery for a case whose mesh file provides a rotor cell zone with a rotational periodic pair or records the family axial_fan_sector, with the reason naming the region; every case that has a category today keeps it and its reason text (the generator test stays for legacy cases); the built fan examples get the category of their generator originals. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key studio-flow-category-by-regions) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1101",
+    "title": "Parameter studies and design variants that vary a build parameter rebuild the mesh file per variant",
+    "phase": 7,
+    "deps": [
+      "F-1088",
+      "F-1090"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A study of crates/rcfd-api/src/study.rs may name a build parameter of a case's recipe (recipe:<mesh>.<param>) as a variable; each variant builds its mesh file through build_mesh and names it in the variant's case; a mesh-convergence study of the cavity over nx on built meshes gives, per variant, the bits of the same study over mesh.nx on the generator path; a study over generator keys keeps its results. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key studies-over-build-parameters) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1102",
+    "title": "Translator of a generator case to a built mesh file and a mesh.file case, in the library, the CLI and a project tool",
+    "phase": 7,
+    "deps": [
+      "F-1088",
+      "F-1090",
+      "F-1091",
+      "F-1094",
+      "F-1096",
+      "F-1097"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A library function, an rcfd subcommand and a project tool migrate_case read a flow or solid case with mesh.source = generator, build its mesh through the build tool into meshes/, and write the case with mesh.source = file, mesh.file and the generator's keys removed (they are in the recipe), keeping comments and every other key byte for byte; the translation is enabled per family only once that family's equivalence item has passed, and a disabled family is refused with the item that enables it; for every case file of the inventory whose family is enabled the translated case gives the run bits of the original (E3 of ADR 0942); a translation never replaces a file; in memory, a legacy text is still read and run by the same build code, so baseline_hashes.rs and the case hash tables keep passing. The tools-list golden and the CLI help gains only the new tool and subcommand; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key legacy-case-translator) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1103",
+    "title": "A located deprecation warning for mesh.generator in validate_case and the project tools, with the translation as its suggestion",
+    "phase": 7,
+    "deps": [
+      "F-1102",
+      "F-1032"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports, for a case with mesh.source = generator, a warning with a stable code at the path mesh.generator whose suggestion names migrate_case and the build family (or, for a family not yet enabled, the item that enables it); check_case_mesh, new_case and edit_case replies carry the same warning as an added field; no error-level diagnostic is added, rcfd validate and rcfd run print what they print today, and no run result changes; docs/case-schema.md and docs/mcp-tools.md say that the generator form is read for old cases and that new cases name built or imported mesh files. A reply golden that holds these replies gains only the warning field; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key generator-deprecation-diagnostics) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1104",
+    "title": "The shipped example cases on built mesh files, beside the legacy texts that the hash tables keep",
+    "phase": 7,
+    "deps": [
+      "F-1102",
+      "F-1098"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Each TOML case of cases/ (the ten of EXAMPLES in crates/rcfd-workspace/src/examples.rs and cases/cavity/adapt_re100.toml) gets a built counterpart: its .rcfdmesh and recipe in its folder and a case text that names them, made by the translator; each counterpart's run gives the bits of its legacy text over the registered iterations; the legacy files stay where they are, unedited, as the inputs of baseline_hashes.rs and case_hashes_w48u.rs; the case hash table gains rows for the new files only. EXAMPLES lists the counterparts under the same example names once their checks pass; that switch, which changes what new_case writes for an example, waits for the maintainer's word. The case hash table gains only the rows of the new files; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key shipped-examples-on-built-meshes) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1105",
+    "title": "The lid_driven_cavity template and the example projects on built mesh files",
+    "phase": 8,
+    "deps": [
+      "F-1104"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. new_case with template = lid_driven_cavity in project mode can write the built cavity mesh into meshes/ and a case that names it (the template's name and the tools-list enum unchanged); the session tool create_case keeps the legacy text, since a session has no project folder; the example projects quick-start and axial-fan get built counterparts of their cases beside the legacy files, each with the run bits of its legacy case; the switch of the template's text in project mode waits for the maintainer's word. The case hash table gains only the rows of the new files; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key template-and-example-projects-on-built-meshes) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1106",
+    "title": "start_run refuses a project case whose meshes are not built or imported files of meshes/ and validated",
+    "phase": 8,
+    "deps": [
+      "F-1034",
+      "F-1024",
+      "F-1088",
+      "F-1103"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. In a project whose rcfd-project.json sets the mesh gate (written by new projects after this item; absent in every existing project), start_run refuses, with a located diagnostic and nothing queued, a flow or solid case or set-up whose mesh is not a file under meshes/ with a build recipe or an import sidecar (F-1024), or whose revision has an error-level diagnostic (F-1034), and names build_mesh, import_mesh or migrate_case as the remedy; a project without the gate starts every case it starts today with the same run.json and run bytes. Turning the gate on for existing projects, which refuses their generator cases, waits for the maintainer's word. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key run-requires-built-or-imported-mesh) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1107",
+    "title": "Retire mesh.generator from the case contract of the project tools: writes refused, legacy texts still read",
+    "phase": 7,
+    "deps": [
+      "F-1102",
+      "F-1103",
+      "F-1104",
+      "F-1105",
+      "F-1106",
+      "F-1093",
+      "F-1098",
+      "F-1095",
+      "F-1099",
+      "F-1100",
+      "F-1101"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Only after every family's E1 to E3 have passed: edit_case, new_case and every project tool refuse a write that sets mesh.source = generator or a generator-only key, with a located diagnostic naming build_mesh and migrate_case; no tool, template or example writes the generator form; a test lists every reader of mesh.generator in crates/ and fails on a new one outside the legacy translation path; the library still reads and runs legacy texts through the build code, so baseline_hashes.rs and the case hash tables pass unedited; no generator code is deleted. The refusal changes the result of calls that succeed today and the schema's doc text of mesh.generator would change; both wait for the maintainer's word, and the item is done without them only as partial. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key retire-generator-from-case-contract) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1108",
+    "title": "A feature registry: every flow and solid feature with its switch, what it attaches to, its requirements, conflicts and default",
+    "phase": 7,
+    "deps": [
+      "F-240",
+      "F-005",
+      "F-386"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A data file in the format of crates/rcfd-api/rules/setup_rules.json lists features, each with name, case kind (flow, solid, set-up), switch (the existing key or table that turns it on and the value or absence that means off), attachment (the key that names its region and the region kinds it takes: cell zone, patch, face zone, node, element or surface set, or none), requirements and conflicts as F-240 conditions over the resolved settings and the mesh context, the existing check that enforces each (by function or rule id; the registry adds no refusal of its own), and validation status with roadmap ids; a test fails when a registered off value differs from case_schema()'s or the solid schema's default, when a switch or attachment path is not in the schema, or when a table of either schema is neither a feature nor listed as not a feature. Nothing in a case changes; no run changes. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key feature-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1109",
+    "title": "Registry group 1: the flow models (turbulence and per-region turbulence, energy, radiation, compressible, rheology, multiphase, phase change, electric, species and chemistry, particles)",
+    "phase": 7,
+    "deps": [
+      "F-1108"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Each feature of the group is in the registry with its switch, attachment, requirements and conflicts, taken from the checks the code makes today (cited by file and function); for each feature, on at least two seeded cases per requirement and per conflict, the registry's rule fires exactly where the existing check refuses; every case file of the inventory that has the feature at its default gives the same bits; turning the feature on and off through the registry's switch leaves a case text byte-equal to the original. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-flow-models) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1110",
+    "title": "Registry group 2: features attached to zones and patches (sources, zone sources, conjugate heat transfer solids and thermal interfaces, F-216 regions, boundary condition kinds by patch kind)",
+    "phase": 7,
+    "deps": [
+      "F-1108"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. As group 1, for porous, rotating_frame, mrf (its surface-of-revolution requirement as a mesh property), acceleration, actuator_disk, lorentz, zone_sources, solids and thermal_interfaces, regions of F-216 and the boundary condition kinds with the patch kinds each takes. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-flow-zone-features) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1111",
+    "title": "Registry group 3: mesh motion, interfaces and coupling (dynamic mesh and six-DOF, layering, sliding, mixing plane, periodic and interface pairs, adaptation, co-simulation, the coupled case; overset listed as not in the tree)",
+    "phase": 9,
+    "deps": [
+      "F-1108",
+      "F-1029",
+      "F-1030"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. As group 1, with the mesh properties each needs as provided structures or region kinds (sliding: an interface pair; layering: a layer stack; adapt: a lattice; mixing plane: two patches), cosim of F-444 and the [solid] table of F-404 once they are in the schema, and overset (F-312, F-313) listed as unavailable with its items. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-mesh-motion-and-coupling) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1112",
+    "title": "Registry group 4: the solid analyses (static, modal, buckling, prestressed modal, rotating with Coriolis and Campbell, cyclic, harmonic, transient, random vibration, fatigue, nonlinear, radiated sound, reduction and superelements)",
+    "phase": 9,
+    "deps": [
+      "F-1108",
+      "F-403",
+      "F-435"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. As group 1 for the tables of the solid case schema (crates/rcfd-api/src/solid_case.rs), with the one-analysis-per-case rule and the tables refused together (for example [loads] with [rotating]) as conflicts; every solid case file of the repository gives the same results. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-solid-analyses) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1113",
+    "title": "Registry group 5: the solid model data (material kinds, rigid sets, supports, linear constraints, properties, mesh_map, and shells and layups once F-1040 lands)",
+    "phase": 9,
+    "deps": [
+      "F-1108",
+      "F-403"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. As group 4 for the model-data tables of ADR 0866 and the material tables, with the set kind each attaches to; the shell sections of F-1040 enter the registry in that item's merge or after it, not here. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key registry-group-solid-model-data) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1114",
+    "title": "list_features built from the feature registry",
+    "phase": 8,
+    "deps": [
+      "F-1026",
+      "F-1108"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. list_features (F-1026) returns the registry's features, each with every field F-1026 states and the registry's switch, default and conflicts; each entry F-1026 returned before is returned with the same path, kinds and variants; a test fails when a feature of the registry is missing from the reply. The reply golden of list_features, if one exists gains only the new fields; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key list-features-reads-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1115",
+    "title": "set_feature: switch a feature on or off for a case and attach it to named regions through the MCP server",
+    "phase": 8,
+    "deps": [
+      "F-1114",
+      "F-1032",
+      "F-1034"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A project tool set_feature {case, feature, enabled, regions, params} writes the registry's switch and attachment keys through edit_case's rule (one journal line, one revision of F-1034) and returns the feature's resolved state and the validate_case diagnostics of its requirements and conflicts; off writes the registry's off value, and a case toggled on and then off without other edits is byte-equal to the case before; a region of the wrong kind or a missing one is refused with the valid names of that kind and the nearest three, nothing written; a toggled case runs with the bits of the same case edited by hand. The tools-list golden gains only this tool; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key feature-toggle-tool) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1116",
+    "title": "validate_case evaluates the registry's requirements and conflicts against the case and the mesh's region inventory",
+    "phase": 8,
+    "deps": [
+      "F-1108",
+      "F-1032",
+      "F-1023"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports, with stable codes, a switched-on feature whose requirement fails, two features that conflict, and an attachment to a region of the wrong kind or one the mesh lacks; on at least ten seeded broken cases each expected code appears at the expected path; no existing diagnostic changes its code, path or text; the shipped examples raise no new error. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key feature-rules-in-validate-case) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1117",
+    "title": "Region roles per physics derived from the features attached: fluid, solid, porous or excluded for the flow; deformable, rigid, excluded or load-only for the solid",
+    "phase": 7,
+    "deps": [
+      "F-1108",
+      "F-1023",
+      "F-216"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A function and the inspect_mesh and validate_case replies give each region of a case's mesh its role per physics, derived from the features that name it and never stored twice: flow cell regions fluid by default, solid where a solids entry names the zone, porous where a porous source does, excluded where the exclusion key of cfd-excluded-region does; solid sets deformable by default, rigid where a rigid set covers the region, excluded or load-only by the keys of their items; a region with two roles in one physics (solid and porous, rigid and excluded) is an error with both paths; on seeded cases every role equals the expected one; nothing is written and no run changes. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key region-roles-derived) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1118",
+    "title": "Checks of region participation: an excluded region on a coupling path, a rigid region with a solved motion and no inertia, boundaries on excluded patches",
+    "phase": 8,
+    "deps": [
+      "F-1117",
+      "F-1123",
+      "F-1068"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports with stable codes: a coupling pair, interface pair or periodic pair one of whose regions is excluded in the physics that uses it, or whose only connection to the solved domain passes through an excluded region; a rigid region that a solved motion drives with no inertia it can take (no density, or excluded elements); a rigid region with no deformable neighbour and no constraint; a boundaries entry or load on a patch or set of an excluded region; a load-only region with no deformable neighbour; on at least two seeded cases per code the code appears at the expected path and on a correct counterpart it does not; the diagnostics of ADR 0941 (MO, CP, MG, SD, TS) are not duplicated. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key participation-checks) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1119",
+    "title": "A flow cell region excluded from the flow: its cells removed before the run and the cut faces made a named patch",
+    "phase": 9,
+    "deps": [
+      "F-1117",
+      "F-010",
+      "F-231"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of the flow case lists cell zones excluded from the flow; the mesh is reduced to the other cells before the run, the faces between kept and removed cells becoming a patch named after the zone, which boundaries must condition (refused, located, when it does not); a box mesh with an inner block excluded gives the topology and geometry of the same box built without that block (after the registered renumbering) and its run within 1e-12 relative of the run on that mesh; a zone that empties the mesh or disconnects it is refused with its place. The schema golden gains only the new key; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key cfd-excluded-region) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1120",
+    "title": "A solid element set excluded from the structural model",
+    "phase": 9,
+    "deps": [
+      "F-1117",
+      "F-386"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of the solid case lists element sets excluded from the model; their elements and the nodes no other element uses are dropped and the sets restricted to what remains; a cantilever with an excluded end block gives the displacement, stress and frequency bits of the same model meshed without the block (expected identical after the registered renumbering; a difference is a known miss with a diagnosis); constraints or loads left with no nodes are refused with the key and line. The solid schema's reference gains only the new key; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key fea-excluded-region) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1121",
+    "title": "A solid region made rigid (infinite stiffness) through the rigid sets of F-403",
+    "phase": 9,
+    "deps": [
+      "F-1117",
+      "F-403"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of the solid case makes an element set rigid: its nodes become one rigid set of ADR 0866 with the reference at the set's centre of mass or a named point; the result equals, bit for bit, the same case with the [rigid_sets] table written by hand; as a verification of the infinite-stiffness limit, the same region with Young's modulus raised by factors of 1e3, 1e6 and 1e9 approaches the rigid result monotonically within limits registered before the run; modal and rotating analyses keep the region's mass. The solid schema's reference gains only the new key; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key fea-rigid-region) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1122",
+    "title": "A solid region that carries load but no stiffness: its mass lumped onto the nodes it shares with deformable regions",
+    "phase": 9,
+    "deps": [
+      "F-1117",
+      "F-386",
+      "F-403"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of the solid case makes an element set load-only (the semantics of open question 8 of ADR 0942): its elements give no stiffness, their mass is lumped onto the nodes they share with deformable elements so that gravity, centrifugal and inertia loads reach the structure, and its surfaces may still carry loads mapped conservatively to those nodes; a bar with a load-only tip block gives the static tip load and the first frequency of the closed form of a bar with the block's mass at its tip within limits registered before the run; a load-only region with no deformable neighbour is refused. The solid schema's reference gains only the new key; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key fea-load-only-region) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1123",
+    "title": "An analysis set-up file: one project's meshes, a flow case and a solid case, and the analysis mode cfd, fea or coupled as a toggle",
+    "phase": 7,
+    "deps": [
+      "F-386",
+      "F-1032",
+      "F-1087"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A file cases/<name>.setup.toml with its own schema names the mesh files of meshes/ it uses, a flow case and a solid case (either may be absent for the mode that does not need it), analysis.mode = cfd, fea or coupled, and the coupling pairs (flow patch, solid surface set, quantities) for coupled; both case schemas keep every key valid and unchanged; the checks refuse with located diagnostics a case that does not name a mesh of the set-up, a region name missing from that mesh, and a mode whose case is absent; the same region names serve the three modes; nothing runs here. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key analysis-setup-document) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1124",
+    "title": "Run a set-up in its mode: cfd runs the flow case, fea the solid case, coupled the coupled case, switched by one key",
+    "phase": 8,
+    "deps": [
+      "F-1123",
+      "F-271",
+      "F-1034"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd run, the session and project tools that start runs take a set-up file; mode cfd gives the run bytes of running the flow case directly, mode fea those of the solid case, and mode coupled hands the cases and pairs to the coupled entry; switching the mode is an edit of one key with one journal line; a set-up whose mode lacks its case is refused before the run. The tools-list golden and the CLI help gains only the set-up argument; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key analysis-mode-run) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1125",
+    "title": "F-404's coupled entry takes its cases and coupling pairs from a set-up",
+    "phase": 9,
+    "deps": [
+      "F-404",
+      "F-1124"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The library entry of F-404 accepts the flow case, the solid case and the pairs of a set-up in mode coupled; the piston of ADR 0304 written as a set-up gives the interface displacement history of F-404's [solid] form bit for bit (expected identical); a pair naming a region that is excluded in either physics is refused through participation-checks. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key coupled-entry-from-setup) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1126",
+    "title": "The LLM harness end to end: from an empty project to a validated run on built and imported meshes through the MCP tools only, measured",
+    "phase": 8,
+    "deps": [
+      "F-1107",
+      "F-1115",
+      "F-1116",
+      "F-1118",
+      "F-1124",
+      "F-1022",
+      "F-1027",
+      "F-1032",
+      "F-1034"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A scripted MCP client (no model) and a model client each run a registered task list (at least: the cavity from build_mesh, a rotor sector from the evaluation set of F-1022 with define_region and pairs, a solid blade with a rigid hub, and one task per analysis mode) from an empty project through the tools only, with no file written by hand; the scripted client completes every task and its runs equal the bits of the hand-made cases; the model client's tool calls, tool errors, tokens and outcome per task are recorded as a baseline with no pass limit, as F-1022 records its scores; docs/mcp-tools.md gains the workflow, citing only the guidance the research report cites. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key harness-end-to-end-eval) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
   }
 ]
