@@ -99,8 +99,9 @@ const REASON_TOOLS: [&str; 8] = [
     "cancel_run",
 ];
 
-/// ADR 0841 (F-1001): the tools added since 7c960bb that the golden holds after `export_view`, in live order.
-const ADDED: [&str; 19] = [
+/// ADR 0841 (F-1001): the tools added since 7c960bb that the golden holds after `export_view`, in live order; ADR 0938
+/// (F-1023) adds inspect_mesh, an additive edit on the maintainer's word of 2026-11-30.
+const ADDED: [&str; 20] = [
     "derive_picture",
     "read_feed",
     "hash_project_file",
@@ -109,6 +110,7 @@ const ADDED: [&str; 19] = [
     "preview_mesh",
     "import_mesh",
     "list_meshes",
+    "inspect_mesh",
     "runner_config",
     "set_runner_config",
     "case_facts",
@@ -371,6 +373,18 @@ fn a2_tools_list_with_project_is_the_golden_with_the_f271_changes() {
             assert_eq!(p["type"], ty, "{k}");
         }
         assert_eq!(sr["inputSchema"]["required"], json!([]));
+    }
+    // ADR 0938 (F-1023): inspect_mesh right after list_meshes, read class, taken out (its entry was compared with the golden's
+    // above)
+    {
+        let tools = live_value["tools"].as_array_mut().unwrap();
+        let at = tools
+            .iter()
+            .position(|t| t["name"] == "inspect_mesh")
+            .expect("inspect_mesh listed");
+        assert_eq!(tools[at - 1]["name"], "list_meshes");
+        assert_eq!(tools[at]["_meta"]["rcfd/access"], "read");
+        tools.remove(at);
     }
     // ADR 0733 P3: the two budgets tools right after list_meshes, taken out; the rest is the F-275 list
     {
