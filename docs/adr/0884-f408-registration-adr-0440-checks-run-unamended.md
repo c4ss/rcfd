@@ -260,3 +260,114 @@ If the maintainer answers open question 1 with (b), the verdict under that readi
 - What ADR 0440 lists under "Limits (not covered)", and everything its stubs left to their packages.
 - The ignored records of `sa_scaffold.rs` other than `d5_to_d8_contributions`, and those in the 84 files (rule 2).
 - R1 and N3 (open question 1).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 4efb1d6c (alone); the committed mutation MU4, e5b76a3f (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+e5b76a3f: T-S, T-R, T-B, T-Z (log `f408-advanced-scaffold-unamended-scratch/run1.log`); T-1, T-2, G1, L (log `run2.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| B1 to B8 | all equal | 57 of 57 digests equal to `MAIN` | yes |
+| D1 | bits equal | E (5 increments) and H (2 increments): `u`, reactions, increments bit-equal | yes |
+| D2 | bits equal, counts equal | bit-equal; `converged` 2 of 2, `failed` 1 of 1 | yes |
+| D3 | bits equal | load factors [0.5, 1.0] and [0.5, 1.0], bit-equal | yes |
+| D4 | as stated | both refused, key "step control" | yes |
+| D5 | bits equal | iterations [4] and [4], bit-equal | yes |
+| D6c | pair off the pattern; `<= 1e-10` | pair (6, 10) off the pattern; `1.3878e-16` | yes |
+| D7 | as stated | `Solver` naming 'always fails' | yes |
+| D8 | exact | exact | yes |
+| M1 | as stated | the six variants with `pending()` `None`; the isotropic one | yes |
+| M2 | each refused | 21 of 21 | yes |
+| M3 | as stated | 0, 0, 0, 24, 7, 13, 0 and 0; C 80 elements of 8 points, P-Tet10 48 of 4, 0 values | yes |
+| M4 | as stated | the six variants as their packages state | yes |
+| P1 | as stated | default all `None`; 64 strains bit-equal | yes |
+| P2 | each refused | 5 of 5 | yes |
+| K1 | as stated | data, placeholder refusal naming Shell3, mesh | yes |
+| R2c | as stated | 8 of 8 (E6 refused naming Shell3, block 0, `a follow-up of ADR 0454`) | yes |
+| R3c | as stated | 8 of 8 (E5 refused naming Layup, `a follow-up of ADR 0496`; E6 refused naming Shell4, as the twin) | yes |
+| R4c | as stated | both `Ok` and equal | yes |
+| H1 | equal, bits equal | equal; both facets bit-equal | yes |
+| H2 | `<= 1e-12` | `4.4409e-16`, `6.6613e-16` | yes |
+| H3 | `<= 1e-14` | `6.0263e-17` | yes |
+| X1 | 27 of 27 | 27 of 27 `None` | yes |
+| Z1 | each `<= 1e-15` | `3.3634e-16`, `5.9200e-17` | yes |
+| Z2 | 100 % | 598 of 598; NaN parses to a NaN | yes |
+| Z3 | as stated | `I I = -1`, `abs(exp_i(pi/2) - I) = 6.12e-17`, the helpers exact | yes |
+| S1 | 0 failed; no file edited | 84 suites: `rcfd-fem` 62 (363 passed, 87 ignored), `rcfd-io` 1 (4 passed), `rcfd-linalg` 5 (42 passed, 2 ignored), `rcfd-post` 16 (76 passed, 14 ignored); 0 failed; the `s[bi]_` diff against 0c7b2152 empty | yes |
+| S2 | no error | `cargo check --workspace --all-targets` exit 0 | yes |
+| G1 | passes | 3 passed, 1 ignored (its own); the file unchanged | yes |
+| L | passes | `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| B9 | as stated | `git diff 0c7b2152 --stat -- crates`: the patch file only (14 lines) | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| N1 | differs | `0xb63760e800d5386b` to `0xb63ca3c50967aefa` | yes |
+| N2 | differs | some entry differs | yes |
+| N4 | `> 1e-3` | `2.0` | yes |
+| T-R D6 rows | measure printed, set-up `MISSED` | pair (3, 35) on the pattern, measure 0, set-up `MISSED`; the record failed with exactly `missed: ["D6 the pair is off the pattern"]` | yes |
+
+T-S: 9 passed, 32 ignored; the unregistered `extra_contribution_called_once_per_iterate` passed.
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean (exit 0). All 132 committed `*.mutation.patch` files apply to the branch head
+(`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of e5b76a3f, `mutate.py` in the scratch folder, target `target/mutation` in the
+copy, one compile of the mutated crate in each log `mut_*.log`, no mutant failed to compile; each run once; the copy's
+`target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 pending refusal of materials skipped (record) | none (equivalent) | none: T-S, T-B passed; T-R as without a mutation | as declared |
+| MU2 layup test skipped (record) | none (equivalent) | none: the same | as declared |
+| MU3 `shell3::PENDING = None` | not constructible | not run: the text of main | as declared |
+| MU4 bending `t * (t * t / 12.0)` (committed) | B7 | B7: nine S digests differ (displacement, reactions, bending, shear, top, bottom, K S values, frequencies, modes); the patch's own command failed (exit 101); H1 not caught, as ADR 0440 found | yes |
+| MU5 contributions out of the reactions | D5 | D5 `MISSED`; also the unregistered `extra_contribution_called_once_per_iterate` failed | yes |
+| MU6 tangent triplets dropped | D5 | D5: the record stopped at line 390, the `unwrap` of D5's solve (the Newton solve failed) | yes |
+| MU7 hook value ignored | D3 | D3 `MISSED` (load factors [1.0] against [0.5, 1.0]) | yes |
+| MU8 `failed` never called | D2 | D2 callbacks `MISSED` (`failed` 0 of 1) | yes |
+| MU9 `Display` with `{:.15e}` | Z2 | Z2: 382 of 598 lossless | yes |
+| MU10 `conj` returns `self` | Z1 | Z1: `2.0` | yes |
+| MU11 `with_axes` unchecked | P2 | P2: the scaled and the negated axes accepted | yes |
+| MU12 `state_size` returns 6 | M3 | M3: viscoelastic 6 against 24; M4 viscoelastic too | yes |
+| MU13 halving by 0.25 | B5 | B5: the six H digests differ | yes |
+| MU14 coupling once | H2 | H2: `0.5`, `0.5` | yes |
+
+**Deviations.** Three, none in a registered check, limit or test:
+
+1. In launching T-S to T-Z, a second copy of `run1.sh` was started by mistake about a minute after the first, with its
+   output sent to `/dev/null`. I ended its two shells (processes I had started) once the first run had finished; no cargo
+   process was ended. Its only visible effect was a wait on cargo's package-cache lock during T-B. Whatever it ran was
+   never read and no result of it is used; every number above is from `run1.log`. It is disclosed as a second invocation
+   of T-S to T-Z.
+2. The first two starts of T-1 to L did not run: a form feed in the generated script's target path made every cargo command
+   stop at start-up (os error 123, `run2_failed_start.log`), and the corrected line left a fragment that the shell refused
+   (`run2_failed_start2.log`). No crate was compiled and no test was run in either. The corrected script ran once
+   (`run2.log`).
+3. MU4 was registered with B7 as its only catcher, as the brief fixes it; that it survives H1 (a check of the wiring) is
+   recorded, not counted.
+
+What was not run: R1 and N3 (registered as not run, open question 1); the ignored records other than
+`d5_to_d8_contributions` (rule 2). `cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py
+check` and `python scripts/process_report.py --check` are run after this addendum is committed, and their results are in
+the report to the lead.
+
+Size (actual): done; 0; 2; 2; 230000
+
+**Decision by the registered rule: done.** Every row of the check table holds in its single registered run with no
+amendment (D6c and R2c to R4c registered from the start); N1, N2, N4 and T-R's outcome as expected; the defaults
+bit-identical (B1 to B8, D1, P1, S1, S2, G1, L, B9); each of MU4 to MU14 caught by a row it had to be caught by, MU4 by B7.
+MU1 to MU3 are equivalent on main, as declared before the run, and outside the rule. The verdict rests on reading (a) of
+open question 1; under (b) it is partial. The duplicate start of deviation 1 is disclosed for the lead to weigh.
+
+### Open questions for the maintainer
+
+Questions 1 and 2 of the registration stand as written there, with their recommendations (both (a)). Nothing new came up in
+the runs.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0884, 2026-11-30, done: ADR 0440's checks run again on main as registered, with D6c and R2c to R4c from the start, no amendment and no change of library or test; the 57 bit digests of the earlier tiers equal those of d3d05478, the driver without extensions and the default point context are bit-identical, the off-pattern contribution is within 1.39e-16 (limit 1e-10), the complex identities within 3.4e-16 (limit 1e-15) and 598 of 598 print-parse pairs are lossless, the 84 sb_ and si_ files of d3d05478 pass and the baseline hashes pass; MU4 caught by B7, MU5 to MU14 by their checks, MU1 to MU3 equivalent on main because every package has landed (open question 1).
