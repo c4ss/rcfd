@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --test region_dof_f1064 p1_
+diff --git a/crates/rcfd-fv/src/region_dof.rs b/crates/rcfd-fv/src/region_dof.rs
+index 64b56ba8..50162e28 100644
+--- a/crates/rcfd-fv/src/region_dof.rs
++++ b/crates/rcfd-fv/src/region_dof.rs
+@@ -1190,7 +1190,7 @@ impl DofSystem {
+     fn unclamped(&self, k: usize, q: &[f64], v: &[f64], z: f64) -> f64 {
+         match self.xt().extras[k].kind {
+             ExtraKind::Controller(ControlLaw::Pi { setpoint, kp, ki, .. }) => {
+-                kp * (setpoint - self.measured(k, q, v)) + ki * z
++                kp * (setpoint - self.measured(k, q, v)) + 0.0 * ki * z
+             }
+             _ => 0.0,
+         }

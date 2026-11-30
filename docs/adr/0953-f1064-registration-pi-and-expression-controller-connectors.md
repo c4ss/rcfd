@@ -265,3 +265,64 @@ otherwise, with the missed rows held as `*_known_miss` records (rule 2).
 None. The two choices of this design (the controller as an extra connector of F-1063's entry point, D1; plain SI numbers
 in expressions, D3) are taken on the maintainer's standing instruction of 2026-11-11 and change no default, golden or
 scope.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 26595797 alone; the code and tests b1e5bb15 (`crates/rcfd-fv/src/region_dof.rs`: the module
+comment and imports, `ExtraKind::Controller`, `Measure`, `ControlLaw`, two `EventKind` variants, the fields `measured`,
+`compiled`, `mode` and `z`, the build of a controller in `with_connectors`, `controller_integral` and three private helpers,
+the controller arms of `xfree`, `crossed`, `first_event` and `apply`, and the argument `z` of `eval` with the integral state
+carried through `trial_rk4` and `trial_newmark`; F-1062's `impl` block is not edited; `crates/rcfd-fv/tests/region_dof_f1064.rs`
+new); this addendum with the mutation patch and the roadmap proposal. Every registered run was made once, in release, with
+`CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`; no limit was changed, no test ignored, and no
+amendment was needed.
+
+Registered run (code b1e5bb15), `region_dof_f1064`: 7 passed.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| P1 | RK4 8.314e-11; Newmark 8.412e-6 | `3e-10`; `3e-5` | met |
+| E1 | speed RK4 2.89e-14, Newmark 2.82e-14; position 1.83e-14, 1.65e-14; load 8.27e-15, 8.89e-15 | `1e-12` each | met |
+| W1 | (a) `Saturated` at 0, `Unsaturated` at 2.153914580462557 (RK4, 1.33e-13) and 2.153913863595327 (Newmark, 3.33e-7), no other; (b) `z` 0 bit for bit over the 215 steps before the release, each integrator; (c) largest load 0.59999999999999998; (d) RK4 2.261e-11, Newmark 9.891e-7 | (a) `1e-10`, `3e-6`; (b) bits; (c) `0.6 (1 + 1e-12)`; (d) `1e-10`, `3e-6` | met |
+| W2 | events `Saturated`, `Unsaturated`; release time, speed and load differences 0, each integrator | `1e-12` | met |
+| P2 | RK4 7.460e-9; Newmark 4.121e-5 | `3e-8`; `1.2e-4` | met |
+| N3 | 10 of 10 refused naming `'governor'` (1 to 3 also name `wheel.axle.speed`, `hub.spin.speed`, `wheel.spin.torque`); the controls build | 10 of 10 | met |
+| K0 | fingerprint 19f1f61871c9a17b, equal to the base commit's | equal | met |
+| R1 | the `git diff --stat` from f3c4a578 of F-1062's and F-1063's test files and patches is empty; `region_dof_f1062` 9 passed, `region_dof_f1063` 10 passed, 1 ignored (its existing known miss); both patches apply at the tip (`git apply --check`) | as registered | met |
+| B0 | `baseline_hashes`: 3 passed, 1 ignored (existing) | pass | met |
+| DE | `rcfd-fv --lib` 116 passed, 6 ignored (existing); `python scripts/fmt_check.py rcfd-fv` clean (the batch form of `cargo fmt -p rcfd-fv --check`); `cargo clippy -p rcfd-fv --all-targets -- -D warnings` clean; `docs_site` in the report | pass | met |
+
+Mutations, on a `git archive` copy of b1e5bb15 built with `--target-dir target/mutation`, each a one-line change
+(`git diff --stat`: 1 file changed, 1 insertion, 1 deletion), run once against the test file:
+
+| Id | Caught by |
+|---|---|
+| M1 | P1 (2.77e-1), P2, E1 (2.77e-1), W1 |
+| M2 | W1 (a) release 1.88 relative, (b) the integral not frozen, (d) 4.28e-1 |
+| M3 | W1 (c), (d) 3.83e-1; W2 |
+| M4 | E1 (2.36e-1) |
+| M5 | E1 RK4 (2.56e-3; Newmark has no stages and is unaffected) |
+| M6 | W1 (a), (d) 9.00e-1; W2 |
+| M7 | N3 (9 of 10) |
+
+7 of 7 caught. M1 is committed as `crates/rcfd-fv/tests/region_dof_f1064.mutation.patch`; F-1062's and F-1063's
+patches still apply. The mutation copy and the base copy of the K0 probe were deleted after the runs.
+
+Deviations: the fingerprint functions of the test file were laid out by rustfmt after the probe ran; their tokens are
+those of the probe (checked with whitespace and commas removed), and K0 gave the probe's value. Not run: nothing registered
+was left out.
+
+Size (actual): done; 0; 0; 0; 190000
+
+Decision by the registered rule: **done**. Every row P1, E1, W1, W2, P2, N3, K0, R1, B0 and DE held in its registered
+run with no amendment, the defaults are bit-identical (K0, R1, B0) and 7 of 7 mutations were caught by registered checks.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0953, 2026-11-30, done: rcfd_fv::region_dof gains, through DofSystem::with_connectors, controller connectors: a PI law on a measured position or speed with output limits and clamping anti-windup (mode changes located as events), and an expression of t and every DOF's position and speed (rcfd_core::expr); the speed PI on a damped inertia under a step load is within 8.3e-11 (RK4) and 8.4e-6 (Newmark) of its closed form, the expression form within 2.9e-14 of the PI history, the saturated integral stays 0 bit for bit and the release lands within 1.3e-13 of its closed-form time; models without a controller keep their bits; 7 of 7 mutations caught.
+
+> Follow-ups: none proposed.
+
+The same entries are in `docs/roadmap/proposals/0953-F-1064.json`.
