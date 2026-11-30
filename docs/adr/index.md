@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (301)
+## Structural solver (304)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -470,6 +470,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0884](0884-f408-registration-adr-0440-checks-run-unamended.md) | F-408 registration: ADR 0440's checks of the advanced-tier scaffold, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-408 | done |
 | [0885](0885-f512-registration-adr-0423-checks-run-unamended.md) | F-512 registration: ADR 0423's checks of the beam results in the solid output, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-512 | done |
 | [0886](0886-f548-registration-adr-0467-checks-run-unamended.md) | F-548 registration: ADR 0467's checks of the pseudo-mode flag of the damped modes, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-548 | done |
+| [0887](0887-f429-registration-adr-0547-checks-run-unamended.md) | F-429 registration: ADR 0547's checks of the fracture parameters by the domain integral, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-429 | partial |
+| [0888](0888-f514-registration-adr-0422-checks-run-unamended.md) | F-514 registration: ADR 0422's checks of line loads and gravity on beams, run as registered with no amendment and the gravity row of the retired refusal's copy in its corrected form from the start | REGISTERED | 2026-11-30 | 1 | F-514 | partial |
+| [0889](0889-f560-registration-adr-0515-checks-run-unamended.md) | F-560 registration: ADR 0515's checks of the Newton order reading for an active-set change, run again on main with the catcher of MR4 registered from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-560 | partial |
 
 ## Meshing and mesh formats (9)
 
@@ -560,7 +563,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0842](0842-f1002-registration-start-run-in-a-golden-of-its-own.md) | F-1002 registration: start_run's live project-mode entry in a golden of its own | REGISTERED | 2026-11-28 | 2 | F-1002 | done |
 | [0865](0865-f997-registration-windows-start-with-a-handle-list.md) | F-997 registration: the Windows start of a runner with a handle list, in one reviewed unsafe module | REGISTERED | 2026-11-29 | 1 | F-997 | done |
 
-## Studio desktop app (53)
+## Studio desktop app (54)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -617,6 +620,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0862](0862-f1007-registration-show-view-section-names-every-panel-form.md) | F-1007 registration: the show_view section of docs/mcp-tools.md names every panel kind and form the description names | REGISTERED | 2026-11-29 | 2 | F-1007 | done |
 | [0868](0868-f1003-registration-installers-carry-solid-run.md) | F-1003 registration: the Studio's packaging and installers carry rcfd-solid-run | REGISTERED | 2026-11-29 | 1 | F-1003 | done |
 | [0871](0871-f1004-registration-kk3-escape-with-the-focus-lost.md) | F-1004 registration, KK3 in whole npm test runs: a trace without the frame recorder, and the remedy RX for an Escape with the focus lost |  |  | 2 | F-1004 | partial |
+| [0881](0881-f1004-registration-adr-0871-rows-run-unamended-on-rx2.md) | F-1004 registration: ADR 0871's rows run again on its final remedy RX'', with no amendment |  |  | 1 | F-1004 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
