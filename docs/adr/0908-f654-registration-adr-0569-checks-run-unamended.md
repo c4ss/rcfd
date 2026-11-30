@@ -290,3 +290,9 @@ bit-identical (L, G1, S1); each of MU1 to MU6 is caught as required, MU2 by DI. 
 > ADR 0908, 2026-11-30, partial: ADR 0569's checks run again on main as registered, the backward whirl number on amendment 1's formula from the start, no amendment and no change of library or test; Shell4 and Shell3 free ring within 2.87e-3 coarse and 6.9e-4 fine of the closed form (limits 0.25 and 0.5 (k Delta)^2), observed order 2.04 to 2.06, splits and whirl numbers within 1.27e-3 (limit 1e-2), directions exact, baseline_hashes pass, six of six mutations caught (MU2 committed); the no-Coriolis control NC1 missed again with its limit unchanged (3.6e-9 against 1e-10, rounding).
 
 > Gap: NC1, the no-Coriolis negative control, missed again in its unamended run with its limit 1e-10 unchanged (8.8e-10 and 2.0e-10 Shell4, 3.6e-9 Shell3; the dense solver's rounding, ADR 0908); every other check of ADR 0569 holds with no amendment and all six mutations are caught. A control with a limit derived before its run would close it (ADR 0908 question 1). The rotary block of the shell Coriolis matrix has no independent reference yet (F-657).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (a). A follow-up registration under F-654 (rule 13) gives the no-Coriolis check a limit derived before its run: the split without Coriolis negligible beside the split with it.
+
+Merged at d8514ca4.
