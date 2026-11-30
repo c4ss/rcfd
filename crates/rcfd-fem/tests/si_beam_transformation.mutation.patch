@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_beam_transformation j1_to_j4_n1_beam_joined_to_a_block_by_a_rigid_set
+diff --git a/crates/rcfd-fem/src/mpc.rs b/crates/rcfd-fem/src/mpc.rs
+index 0b4bbcc4..9fe96645 100644
+--- a/crates/rcfd-fem/src/mpc.rs
++++ b/crates/rcfd-fem/src/mpc.rs
+@@ -671,7 +671,7 @@ fn transformation_body(
+                                     node,
+                                     component: 3 + comp,
+                                 },
+-                                terms: vec![(eq, 1.0), (w0 + comp, -1.0)],
++                                terms: vec![(eq, 1.0), (w0 + comp, 1.0)],
+                                 value: 0.0,
+                                 designated: eq,
+                             });
