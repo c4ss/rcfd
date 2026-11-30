@@ -365,3 +365,9 @@ above, not taken.
 > ADR 0966, 2026-11-30, partial: 9 requirements and conflicts of the 13 solid model-data features ([loads] with [rotating], harmonic load mode and base excitation, the bbar material with the incompatible formulation, the rate materials on [time_stepping], [cyclic] on [cyclic_modal], [mesh_map] on the hex8 box) from the checks parse_toml_in makes today, in a new conditions_f1113 list; 23 of 23 seeds agree, 38 solid files accepted with no violation, 489 of 489 round trips byte-equal, 13 of 13 attachments take the set kind build looks up, 6 of 6 mutations caught; partial only for an amendment of Z5's count before the code.
 
 > Gap of F-1113: every check of ADR 0966 met and 6 of 6 mutations caught, but Z5's limit was amended before the code (13 attachments, not 14), and the registered rule makes any amendment partial; a registration under F-1113 (rule 13) that runs ADR 0966's checks, Z5 at 13, unamended closes it. Left open: the split Campbell exception, the polar inner radius, the case's material requirement, the creep temperature, elastic_material read off without kind.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a); question 2, option (a); both left to F-1116. The partial status is answered with ADR 0967, ADR 0966's checks registered again with Z5 at 13 from the start (rule 13).
+
+Merged at e1b9829d.
