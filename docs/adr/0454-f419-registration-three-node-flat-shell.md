@@ -474,3 +474,42 @@ Follow-up items:
 - **Allman membrane for Shell3** (deps F-419): a drilling-unknown membrane; acceptance: in-plane bending of a cantilever strip within 2 % of beam theory on a 8 x 2 mesh, patch tests kept.
 - **Consistent pressure on curved facet meshes** (deps F-419): acceptance: the one-diagonal 32 x 16 cylinder (O1) within 1 % of `p R^2/(E t)` at every node.
 - **Shell3 on the remaining paths** (deps F-419 and the Shell4 follow-ups of ADR 0432): nonlinear, transient, buckling, cyclic, multigrid take Shell3 when they take Shell4; acceptance: the N2 refusals replaced by the Shell4 checks repeated on triangles.
+
+## Sources read (2026-11-30)
+
+Appended by F-1019 ([ADR 0921](0921-f1019-registration-shell3-sources-read.md), on ADR 0911's question 1, answer (b)).
+Nothing above this section is changed. "What was read" above names the papers of the tying and of the stabilisation as
+not read; this section records what was found, fetched and read of them, and whether main's element agrees.
+
+| source | address | what was read |
+|---|---|---|
+| S1: Y. Lee, P.-S. Lee, K.-J. Bathe, "The MITC3+ shell element and its performance", Comput. Struct. 138 (2014) 12-23 | https://web.mit.edu/kjb/www/Principal_Publications/The_MITC3+_shell_element_and_its_performance.pdf | section 2.1, Eqs. (1) to (5), Fig. 2 (page 13), Eqs. (9), (10) (page 14), reference [1] = Lee and Bathe 2004 |
+| S2: Y. Lee, H.-M. Jeon, P.-S. Lee, K.-J. Bathe, "The modal behavior of the MITC3+ triangular shell element", Comput. Struct. 153 (2015) 148-164 | https://web.mit.edu/kjb/www/Principal_Publications/The_modal_behavior_of_the_MITC3_plus_triangular_shell_element.pdf | section 2.2, Eq. (5), Fig. 2 (page 150) |
+| S3: M. Lyly, R. Stenberg, "Stabilized finite element methods for Reissner-Mindlin plates", Forschungsbericht 4-1999, Universitat Innsbruck (draft of 2000-09-26) | https://math.aalto.fi/~rstenber/Publications/report-4-99.ps | pages 1 to 9, 12 to 19, 24 to 27, 30 to 32: (2.1), (2.7) with `kappa = 1`, (2.21), Method 4.1, Element 4.1 (4.8) to (4.10), Remark 4.1 (4.12), section 5 (page 26), references [13], [30] |
+| S4: J. Schoberl, R. Stenberg, "Multigrid methods for a stabilized Reissner-Mindlin plate formulation", TKK Research Reports A512 (2006) | https://math.aalto.fi/reports/a512.pdf | sections 1, 2 and 4: `h_K` the diameter, Method 2.1, Remark 2.1 (2.27) |
+| S5: R. Stenberg, "A new finite element formulation for the plate bending problem" (1995) | https://math.aalto.fi/~rstenber/Publications/anewrm.ps | pages 1 and 2 (the model, `kappa = 1`) |
+
+Not obtained: Lee and Bathe, Comput. Struct. 82 (2004) 945-962 (the authors' copy 404; not open at the publisher; Lee's
+MIT thesis of 2004, http://hdl.handle.net/1721.1/28303, refused its PDF with 429 twice); Lyly, Stenberg and Vihinen,
+Comput. Methods Appl. Mech. Engrg. 110 (1993) 343-357 (no open copy); Bletzinger, Bischoff and Ramm, Comput. Struct. 75
+(2000) 321-334 (no open copy). The 2004 and 1993 papers stay as named above, not read; S1 and S2 restate the 2004 element
+(their reference [1]), and S3 names Brezzi, Fortin and Stenberg 1991 for the stabilised linear triangle and the 1993
+paper for the bilinear element.
+
+Main's element line by line (`crates/rcfd-fem/src/shell3.rs` at 024216e7; the test is
+`crates/rcfd-fem/tests/sa_shell3_sources.rs`, check SR1 of ADR 0921, measured `7.07e-16` against `1e-12`):
+
+| line | main | source | agrees |
+|---|---|---|---|
+| L1 | assumed shear `(a1 - b Y, a2 + b X)` (arithmetic 4) | S1, S2 Eq. (5): covariant `e_rt^(1) + c s`, `e_st^(2) - c r`; S3 Element 4.1: `[P_0]^2 + (eta, -xi) P_0` | yes (SR1) |
+| L2 | tangential shear tied at the three edge mid-points | S1 Fig. 2: `(1/2, 0)`, `(0, 1/2)`, `(1/2, 1/2)`; S3 (4.9): the edge mean | yes (SR1) |
+| L3 | tied value `(w_j - w_i) / l_e + (beta_i + beta_j) / 2 . t_e` | S1 Eqs. (2), (3) at the tying points | yes (SR1) |
+| L4 | three coefficients by a 3 x 3 solve | S1 Eq. (5): `c = (e_rt^(3) - e_rt^(1)) - (e_st^(3) - e_st^(2))` | yes (SR1) |
+| L5 | the energy by the mid-edge rule (exact) | S3 (4.12): the exact integral | yes (SR1) |
+| L6 | `H t^2 / (t^2 + alpha h^2)`, `H = kappa G t` | S3 (4.12), S4 (2.27): `(t^2 + alpha_K h_K^2)^-1` in the form scaled with `kappa = 1` | yes for `kappa = 1` (SR1); for `kappa = 5/6` the sources are silent on where `kappa` goes (ADR 0921 question 2) |
+| L7 | `h` the longest edge | S3 (2.21), S4: `h_K` the diameter | yes (SR1) |
+| L8 | `alpha = 0.1` for the triangle, "the value of those papers" (arithmetic 4, L1) | S3 page 26: `alpha_K = 0.2` for triangles, `0.1` for quadrilaterals (`k = 1`); S3 Remark 3.2, S4 Remark 2.1: every `alpha > 0` is stable for linear triangles | **no**: 0.1 is admissible but is the source's quadrilateral value; the follow-up proposed by ADR 0921 sets it against 0.2 |
+| L9 | shear force from `H_e` and the tied strain | S3 (4.7) with `k = 1` | yes for `kappa = 1`; not tested by ADR 0921 |
+
+The rows of `docs/reference-data.md` (lines 1680, 1681, 1975) that mark these sources NOT read are generated from
+`docs/reference-data.d/0000-base.part`; ADR 0921 leaves them to the lead.
