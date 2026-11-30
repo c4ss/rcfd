@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_ortho_rotating rq1_rp1_nr1_rotating_per_point
+diff --git a/crates/rcfd-fem/src/rotating.rs b/crates/rcfd-fem/src/rotating.rs
+index b36c3b19..737d2f7f 100644
+--- a/crates/rcfd-fem/src/rotating.rs
++++ b/crates/rcfd-fem/src/rotating.rs
+@@ -355,11 +355,7 @@ fn unit_centrifugal_model(model: &SolidModel, axis: Vec3, origin: Vec3) -> Resul
+     copy.set_layup_first_moment_force(model.layup_first_moment_force());
+     let points = crate::mat_ortho::uses_point_materials(model);
+     for (set, material) in model.materials() {
+-        if points {
+-            copy.add_material(set, crate::mat_ortho::without_expansion(material))?;
+-        } else {
+-            copy.add_material(set, material.clone())?;
+-        }
++        copy.add_material(set, material.clone())?;
+     }
+     for c in model.constraints() {
+         copy.add_constraint(c.clone())?;
