@@ -253,3 +253,72 @@ equal to what was stored, not used). The Studio, the MCP server and the CLI (no 
    above); (b) give the two keys defaults that build, which changes the schema golden and the default behaviour; (c) leave
    the three out. Taken (a) on the maintainer's standing instruction of 2026-11-11 (take the recommendation): it adds an
    input and changes no default, golden or scope.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 4b4e58b2; code, tests and the topic paragraph e180fa20; the committed mutation 0a344e0d. Each
+registered run was made once, in the worktree, with `CARGO_TARGET_DIR` the scratch folder's `target` and
+`CARGO_BUILD_JOBS=8`, on e180fa20 (the test file and the code are unchanged by 0a344e0d, which adds only the patch).
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-io rcfd-api` found formatting differences in the three new or
+changed files of this work only (`native_mesh.rs`, the module line of `crates/rcfd-io/src/lib.rs`, the test file); they
+were formatted with `rustfmt` before the code commit, and the check was run a second time only to list those files.
+`cargo clippy -p rcfd-io -p rcfd-api --all-targets -- -D warnings`: clean.
+
+| Id | Measured | Met |
+|---|---|---|
+| R1 | 16 generators in `case_schema()`; the three of question 1 refused at their schema defaults (`r_interface = 0 must lie strictly between r_in = 0.5 and r_out = 10`; `needs 0 < sector_angle < 180 degrees (got 0)`; `needs 0 < sector_angle < 360 degrees (got 0)`); all 16 meshes (352 to 138192 cells, the fan passage 27973283 bytes) read back with 0 differences, built through the flow case's `mesh.file` with 0 differences, bytes equal on rewrite | met, 16 of 16 |
+| R2 | hex8 (45 nodes, 16 elements), tet4 (45, 96), tet10 (225, 96), fan blade (1921, 1056): 0 differences, `==` true, 10 nodes per Tet10, bytes equal on rewrite | met, 4 of 4 |
+| R3 | model meshes of the generator and file cases: 0 differences; 6075 displacement values, bits equal | met |
+| R4 | the file with every part (694202 bytes) and the five files with one structure each: 0 differences, bytes equal on rewrite, no unknown sections | met, 6 of 6 |
+| F1 | (a) refused by the reader, the flow case (at `mesh.file`) and the solid case (at `mesh.file`), each "<path>: section 'meta': rcfd-mesh major version 2 is newer than this build reads (1)"; (b) "<path>: byte 8: container version 2 is not read by this build (it reads 1 to 1)"; (c) 3224 of 3224 proper prefixes refused with the path, `truncated` and `byte <k>`, none panicked; (d) "<path>: section 'solid': truncated: 8 bytes needed at byte 1016 of 1016" | met |
+| F2 | case container: "section 'meta': the container holds format 'rcfd-case', not 'rcfd-mesh'"; no `fv/mesh` in a flow case and no `solid` in a solid case refused at `mesh.file`; `meshes/x.vtk` kept "'meshes/x.vtk': only Gmsh .msh files are read"; at write, "block 0: a block property is not stored by format 1", "node set 'bad': member 882 is out of range", "neither a finite-volume mesh nor a solid mesh" | met, 7 of 7 |
+| H1 | 12 of 12 samples without the magic, `content_hash` equal to ADR 0936's table DH | met |
+| N1 | identical copies give no differences; 6 of 6 changes seen (coordinate: points, derived geometry and hash; patch kind; rotation angle; mid-edge nodes; surface face; solid node) | met |
+| DE | `rcfd-io` `--lib` 32 passed; `rcfd-api` `--lib` 160 passed (4 ignored before this work); `gmsh_samples` 1 passed; `sb_solid_case` 8 passed (4 ignored before this work); `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, its one test ignored before this work; 0 failed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+
+**Mutations**, on a `git archive` copy of e180fa20 made a git repository of its own, `--target-dir target/mutation`;
+`git diff --stat` showed one file and one line before each mutant; each compiled and was reverted to a clean tree:
+
+| Id | Caught by |
+|---|---|
+| M1 | R2 (all four meshes: "nodes: first difference at coordinate 0") and R3 (the case's node-set boxes select no node) |
+| M2 | F1 (the reader and the flow case accepted the file; the solid case did not refuse at `mesh.file`) |
+| M3 | R1 (b) (the flow case sent the file to the Gmsh reader: "gmsh: unexpected token 'RCFDCASE...'") |
+| M4 | R3 (the solid case refused the file as not `.msh`) |
+| M5 | R2 (all four: "surface sets differ") |
+| M6 | F1 (b) and (c) (the container's own messages, without the byte: 0 of 3224 prefixes) |
+| M7 | N1 (the rotation angle row: no difference) |
+
+Seven of seven caught. M2 is the committed patch `crates/rcfd-api/tests/native_mesh_f1087.mutation.patch`; `git apply
+--check` passes for it.
+
+**Deviations.** N1's row "two mid-edge nodes of one Tet10 swapped" was made as an exchange of the numbers of the two
+mid-edge nodes (local 4 and 5 of element 0: coordinates, connectivity and node sets exchanged, so the mesh is the same
+geometry under another numbering), not as a swap inside that element's connectivity alone. That second reading cannot be
+built: `SolidMesh::add_block` refuses it, since with the mid-edge nodes of edges (0, 1) and (1, 2) exchanged the Jacobian
+at local node 1 of an affine tetrahedron becomes `det[e1 - 2 e2, -3 e2, e3 - 2 e2] = -3 det[e1, e2, e3]` (`e_i` its edge
+vectors from node 0), worked out while writing the test and before its run. The limit and the expected result (a
+difference named "connectivity") are unchanged. No limit was changed, no registered run was repeated, and no test was
+ignored.
+
+**After this addendum was written**, each once: `cargo test -p rcfd-cli --release --test docs_site` 2 passed; `python scripts/roadmap_proposals.py check --start 1127 docs/roadmap/proposals/0944-F-1087.json` gave "F-1087: todo -> done; note + 632 characters"; `python scripts/process_report.py --check` gave one failure, the generated `docs/adr/index.md` not current (left to the lead, rule 9). This paragraph was added after those runs and holds no link.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** done; 0; 0; 1; 170000.
+
+**Decision by the registered rule: done.** Every clause held in its registered run with no amendment (R1 to R4, F1, F2,
+H1, N1, DE, B1 met), the defaults are bit-identical (H1, DE, B1, no golden or table touched) and each of the seven
+mutations was caught. The reading of N1's swap above is stated for the lead.
+
+### Open questions for the maintainer
+
+Question 1 above was taken at (a) on the standing instruction; none is left open.
+
+### For the lead: roadmap entries
+
+> Status of F-1087: done.
+
+> ADR 0944, 2026-11-30, done: a native mesh file .rcfdmesh in the F-015 container (format rcfd-mesh 1) holds the finite-volume mesh by mesh_to_bytes, its node sets, an rcfd_fem solid mesh with typed blocks and sets, the provided structures (lattice, layer stack, interface blocks, recipe counts) and the recipe; flow cases read it by its magic and solid cases by its extension; all 16 generators, the solid boxes and the fan blade round-trip with 0 differences in every bit, newer major versions and every truncated prefix are refused with the path and byte or section, the 12 Gmsh samples keep their hashes; 7 of 7 mutations caught.
