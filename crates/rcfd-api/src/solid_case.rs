@@ -51,7 +51,7 @@ use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
 use rcfd_fem::fatigue::{Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve};
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
-use rcfd_fem::gyro::{SplitCampbell, SplitModes};
+use rcfd_fem::gyro::{SectorSplitCampbell, SplitCampbell, SplitModes};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
@@ -63,7 +63,7 @@ use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
 use rcfd_fem::nonlinear::{self, solve_in_time, NewtonOptions, NonlinearResult, TimeHistory, TimeSteppingOptions};
 use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, RandomSolver, Spectrum};
 use rcfd_fem::recover::{nodal_average, von_mises, IntegrationPointField};
-use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart};
+use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart, RotatingSector};
 use rcfd_fem::solve::{
     solve_static, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, SolveReport, StaticOptions,
     StaticSolver,
@@ -727,6 +727,8 @@ impl SolidCase {
         let (without_nl, nl) = split_nonlinear(&raw);
         let base = without_nl.as_ref().unwrap_or(&raw);
         let (main, ext) = split_intermediate(base);
+        // F-1016 (ADR 0920 D1): `rotating.campbell` is read from the raw file by its own reader, outside the schema.
+        let ext = ext.map(without_campbell);
         let main = main.as_ref().unwrap_or(base);
         let mut errs = Vec::new();
         collect_errors(&schema(), main, "", &mut errs);
@@ -2182,6 +2184,14 @@ fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
         }
     }
     (Some(Value::Object(main)), Some(Value::Object(ext)))
+}
+
+/// The tables taken out without `rotating.campbell` (F-1016, ADR 0920 D1); a file without the key is returned as it is.
+fn without_campbell(mut ext: Value) -> Value {
+    if let Some(r) = ext.get_mut("rotating").and_then(Value::as_object_mut) {
+        r.remove("campbell");
+    }
+    ext
 }
 
 /// An analysis of ADR 0863 and its options.
@@ -3647,7 +3657,7 @@ impl SolidCase {
             if self.given("cyclic.axis") && !direction_ok(&floats(&x["cyclic"], "axis")) {
                 out.push(diag(t, "cyclic.axis", "the axis is 3 finite numbers, not zero"));
             }
-            if !self.given("cyclic_modal") {
+            if !self.given("cyclic_modal") && !self.split_campbell() {
                 out.push(diag(
                     t,
                     "cyclic",
@@ -4976,6 +4986,9 @@ pub enum Part2Analysis {
         options: RotatingOptions,
         /// `rotating.table` as given.
         table: String,
+        /// `campbell = "split"` on a cyclic case: `RotatingSector::split_campbell` over every index `0 ..= N/2` (F-1016,
+        /// ADR 0920 D4).
+        sector: bool,
     },
     /// `[random_vibration]`.
     Random {
@@ -5026,6 +5039,11 @@ pub enum Part2Outcome {
         /// The table.
         campbell: Option<SplitCampbell>,
     },
+    /// The split Campbell table of a cyclic sector over every index `0 ..= N/2` (F-1016, ADR 0920 D4).
+    SectorCoriolis {
+        /// The table.
+        campbell: SectorSplitCampbell,
+    },
     /// The basis frequencies (Hz) and the random response.
     Random {
         /// The frequencies of the basis, Hz.
@@ -5072,6 +5090,62 @@ impl SolidCase {
     /// Whether the case asks for the Coriolis option of `[rotating]` (ADR 0872 D4).
     fn coriolis(&self) -> bool {
         self.given("rotating") && self.ext()["rotating"]["coriolis"].as_bool().unwrap_or(false)
+    }
+
+    /// Whether `rotating.campbell` is the string `"split"` (F-1016, ADR 0920 D2).
+    fn split_campbell(&self) -> bool {
+        self.raw
+            .get("rotating")
+            .and_then(|r| r.get("campbell"))
+            .and_then(Value::as_str)
+            == Some("split")
+    }
+
+    /// ADR 0920 D2: the refusals of `rotating.campbell`.
+    fn campbell_errors(&self) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let mut out = Vec::new();
+        if !self.given("rotating.campbell") {
+            return out;
+        }
+        let key = "rotating.campbell";
+        if !self.split_campbell() {
+            let v = &self.raw["rotating"]["campbell"];
+            out.push(diag(
+                t,
+                key,
+                format!(
+                    "{v}: unknown value: the one value is \"split\" (the split Campbell table of a cyclic sector); without \
+                     the key the table is that of the analysis"
+                ),
+            ));
+            return out;
+        }
+        if !self.coriolis() {
+            out.push(diag(t, key, "\"split\" requires coriolis = true"));
+        }
+        if !self.given("cyclic") {
+            out.push(diag(t, key, "\"split\" requires the cyclic constraint: [cyclic]"));
+            return out;
+        }
+        let x = self.ext();
+        let (r, c) = (&x["rotating"], &x["cyclic"]);
+        let or_default = |v: Vec<f64>, d: [f64; 3]| if v.is_empty() { d.to_vec() } else { v };
+        if floats(r, "axis") != or_default(floats(c, "axis"), [0.0, 0.0, 1.0]) {
+            out.push(diag(
+                t,
+                "rotating.axis",
+                "with campbell = \"split\" the sector turns about its cyclic axis: the axis of [cyclic]",
+            ));
+        }
+        if or_default(floats(r, "origin"), [0.0; 3]) != or_default(floats(c, "origin"), [0.0; 3]) {
+            out.push(diag(
+                t,
+                "rotating.origin",
+                "with campbell = \"split\" the sector turns about its cyclic axis: the origin of [cyclic]",
+            ));
+        }
+        out
     }
 
     /// The analysis table of ADR 0872 of the case, if any.
@@ -5192,6 +5266,7 @@ impl SolidCase {
                 }
             }
         }
+        out.extend(self.campbell_errors());
         // D6: one analysis per case.
         let Some(table) = self.part2_table() else {
             return out;
@@ -5381,6 +5456,7 @@ impl SolidCase {
                     speeds,
                     options: options.coriolis(true),
                     table,
+                    sector: self.split_campbell(),
                 }),
                 _ => None,
             },
@@ -5620,11 +5696,25 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             }
         }
         Part2Analysis::Coriolis {
+            speeds,
+            options,
+            sector: true,
+            ..
+        } => {
+            // ADR 0920 D4: the sector turns about its cyclic axis, every index 0 ..= N/2.
+            let rs = RotatingSector::new(model, options).map_err(err)?;
+            let harmonics: Vec<usize> = (0..=rs.sectors() / 2).collect();
+            Part2Outcome::SectorCoriolis {
+                campbell: rs.split_campbell(&harmonics, speeds).map_err(err)?,
+            }
+        }
+        Part2Analysis::Coriolis {
             axis,
             origin,
             speeds,
             options,
             table: csv,
+            ..
         } => {
             let part = RotatingPart::new(model, *axis, *origin, options).map_err(err)?;
             let per = speeds
@@ -5745,6 +5835,35 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                 .collect();
             r.insert("speeds".into(), json!(per));
         }
+        Part2Outcome::SectorCoriolis { campbell } => {
+            r.insert("analysis".into(), json!("rotating_sector_split"));
+            if let Part2Analysis::Coriolis { axis, origin, .. } = analysis {
+                r.insert("axis".into(), json!(axis));
+                r.insert("origin".into(), json!(origin));
+            }
+            r.insert("sectors".into(), json!(campbell.sectors));
+            r.insert("harmonics".into(), json!(campbell.harmonics));
+            r.insert("multiplicities".into(), json!(campbell.multiplicities));
+            let families: Vec<Value> = campbell
+                .harmonics
+                .iter()
+                .zip(&campbell.multiplicities)
+                .zip(&campbell.families)
+                .map(|((k, m), f)| {
+                    let per: Vec<Value> = f
+                        .speeds
+                        .iter()
+                        .map(|s| {
+                            json!({"speed": s.speed, "basis": s.basis.map(|b| format!("{b:?}")),
+                                   "stability": s.stability.map(|b| format!("{b:?}")),
+                                   "loss": s.loss.as_ref().map(|b| format!("{b:?}"))})
+                        })
+                        .collect();
+                    json!({"harmonic": k, "multiplicity": m, "unstable": f.unstable(), "speeds": per})
+                })
+                .collect();
+            r.insert("families".into(), json!(families));
+        }
         Part2Outcome::Random { frequencies, response } => {
             r.insert("analysis".into(), json!("random_vibration"));
             r.insert("frequencies".into(), json!(frequencies));
@@ -5825,7 +5944,37 @@ fn write_part2(mut run: Part2Run, dir: &Path) -> Result<Part2Run, Vec<Diagnostic
         outputs.insert("table".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
+    if let (Part2Outcome::SectorCoriolis { campbell }, Some(Part2Analysis::Coriolis { table, .. })) =
+        (&run.outcome, &run.setup.time_random)
+    {
+        if !table.is_empty() {
+            let p = out_path(dir, table);
+            std::fs::write(&p, sector_split_csv(campbell))
+                .map_err(|e| vec![diag(&t, "rotating.table", format!("{}: {e}", p.display()))])?;
+            outputs.insert("table".into(), json!(p.to_string_lossy()));
+            run.written.push(p);
+        }
+    }
     let name = run.setup.report.clone();
     write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
     Ok(run)
+}
+
+/// ADR 0920 D5: the family tables of a sector one after another, each the lines of [`SplitCampbell::to_csv`] with a first
+/// column, `harmonic` on the family's header line and the index on its rows.
+fn sector_split_csv(t: &SectorSplitCampbell) -> String {
+    let mut s = String::new();
+    for (k, f) in t.harmonics.iter().zip(&t.families) {
+        for (j, line) in f.to_csv().lines().enumerate() {
+            if j == 0 {
+                s.push_str("harmonic,");
+            } else {
+                s.push_str(&k.to_string());
+                s.push(',');
+            }
+            s.push_str(line);
+            s.push('\n');
+        }
+    }
+    s
 }

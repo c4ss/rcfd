@@ -32,13 +32,13 @@ file together.
 | `[reduction]` | `interface` (a node set, required), `modes` (fixed-interface modes kept, default 0 = static condensation), `interface_enrichment` (Krylov blocks, default 0 = none), `cutoff` (a plain number in rad/s, default none), `residual_vectors` (default `false`), `load_patterns` (a list of names of loads, default empty), `file` (the part file written, default `part.cms`) |
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
-| `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `coriolis` (default `false`), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
+| `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `coriolis` (default `false`), `campbell` (`"split"`, on a cyclic case; [below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
 | `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
 | `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths) |
 | `[supports.<name>]` | `kind` = `spring` (default; `set` a node set, `component`, `stiffness` N/m per node) / `foundation` (`set` a surface set, `stiffness` Pa/m) |
-| `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]` |
+| `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]`, or with `[rotating]` `campbell = "split"` |
 | `[properties.<name>]` | `element_set` (required), `formulation` = `full` (default) / `bbar` / `incompatible` |
 | `[cyclic_modal]` | `harmonics` (required, increasing, each at most N/2), `modes` (default 2), `tolerance`, `residual_test` |
 | `[harmonic]` | `modes` (default 10), `tolerance`, `residual_test`, `damping_ratio` (default 0), `static_correction` (default `true`), `load` = `model` / `mode` with `mode`, `frequencies` (required), `relative_to_mode` (default 0) |
@@ -499,6 +499,16 @@ subspace, forward and backward whirl, and the split Campbell table written to `t
 `rotating_split` and per speed `basis`, `stability`, `loss` and per mode `frequency` (Hz), `omega`, `growth` and `whirl`.
 Without the key, `[rotating]` runs as before.
 
+**`campbell = "split"` in `[rotating]`** with `coriolis = true` on a case with `[cyclic]` (and without `[cyclic_modal]`)
+is the split Campbell table of the cyclic sector (F-555, [ADR 0481](adr/0481-f555-registration-split-campbell-of-a-cyclic-sector-on-the-modal-subspace.md);
+the key is F-1016, [ADR 0920](adr/0920-f1016-registration-case-file-key-split-campbell.md)):
+`RotatingSector::split_campbell` over every harmonic index `0` to `N/2` at the speeds. `axis` and `origin` must be those
+of `[cyclic]`. The report has `analysis` = `rotating_sector_split`, `sectors`, `harmonics`, `multiplicities` and per
+family `harmonic`, `multiplicity`, `unstable` and per speed `basis`, `stability` and `loss`; `table` is the family tables
+one after another, each the split Campbell table of the index with the first column `harmonic`. Refused at
+`rotating.campbell`: another value, `"split"` without `coriolis = true` and without `[cyclic]`. The key is read outside
+the schema of the file, so a schema listing does not show it yet.
+
 **`[random_vibration]`** is the random response by modal superposition of F-417
 ([ADR 0477](adr/0477-f417-registration-random-vibration-by-modal-superposition.md)): the lowest `modes` modes with the
 modal `damping_ratio`, under a one-sided spectrum (`spectrum_frequencies` in Hz, strictly increasing, and
@@ -522,4 +532,4 @@ components = ["x"]
 This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of the checks (`visco_relaxation_cube.toml`,
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
-shift of the Prony material, counted and spectral fatigue, the split modes of a cyclic sector, and cross-spectra.
+shift of the Prony material, counted and spectral fatigue, and cross-spectra.
