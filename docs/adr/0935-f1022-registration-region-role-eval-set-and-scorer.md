@@ -311,3 +311,66 @@ every `blade` face has a radius in `[0.10 (1 - 1e-12), 0.30 (1 + 1e-12)]` (toler
 routes", `<= 1e-12` where only rounding separates the two; the generator puts the blade's root and tip nodes on the radii
 0.10 and 0.30). It runs once, R1c: `cargo test -p rcfd-io --release --test f1022_region_role_eval eval_set_covers_the_four_required_meshes_corrected -- --exact --nocapture`.
 By the decision rule, an amendment makes the item partial whatever R1c gives.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: 1f47ae44 (this registration, alone), 39e22803 (amendment 1), f1fb9fc5 (amendment 2), cb08f916 (the code, the
+data and the tests), 1bac94c3 (the committed mutation MU1), b3c34436 (amendment 3, after R1), f5d1b404 and 61ee9e84 (the
+known-miss record and the corrected test; the second rewrites one condition as a range for clippy, before R1c). Each
+registered run was made once, with `CARGO_TARGET_DIR` in the scratch folder and `CARGO_BUILD_JOBS=8`; logs `r1.log`,
+`r1c.log`, `r1b.log`, `r2.log`, `mutants.out` and `mutants.log` in `f1022-region-role-eval-set-scratch`. The sector mesh
+is spec S1 of amendment 2 (369 cells); `rotor_stator_360` has 112 cells, `solid_blade` 12; the committed data is about
+110 kB.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 4 or more meshes, 0 differences | 4 truth files; 8, 8, 3 and 10 regions, none unnamed or absent, roles filled | yes |
+| C2a (R1) | as stated | pair and blade wall in the truth, seams 42 and 42, worst rotated distance `2.2247955386312803e-16` (limit `3e-9`); blade face centre radii in `[0.10, 0.30]`: false (2 of 27 centres below 0.10, smallest `9.73025930113765e-2`) | **no** (held as `eval_set_covers_the_four_required_meshes_known_miss`) |
+| C2a (R1c, amendment 3) | node radii in `[0.10, 0.30]` to `1e-12` | 108 blade face nodes in range; the rest as in R1 | yes |
+| C2b | as stated | one rotor zone, interface pair partnered, zones partition 112 cells, rotor inside and stator outside `r = 0.10`, 12 of 12 azimuth bins, both interface patches with faces (R1 and R1c) | yes |
+| C2c | as stated | solid zone, root and wetted node sets in the truth; zone holds 12 of 12 cells, 3 root faces at `z = 0`, root + wetted = 38 of 38 boundary faces (R1 and R1c) | yes |
+| C2d | as stated | no `$PhysicalNames`, 10 regions, all `entity_<dim>_<tag>` (R1 and R1c) | yes |
+| C3 | 0 differing tokens, 0 other files | 14 mesh files regenerated, 0 differing tokens; 18 files in the directory, none other, none lacking | yes |
+| C4a | exact counts | correct 2, wrong 2, missing 1, unknown `zz`, share 0.4; per-region outcomes and report lines as stated | yes |
+| C4b | as stated | R1b: 8 lines, `correct 8 wrong 0 missing 0 unknown 0 share 1` | yes |
+| C5a | as stated | 5 entries as stated (`hub` none) | yes |
+| C5b | none (recorded) | `rotor_sector` 2 of 8 (0.25), `rotor_stator_360` 2 of 8 (0.25), `solid_blade` 0 of 3, `cad_export` 0 of 10; 4 of 29 (0.1379) in all, as expected in D5; no wrong labels, every other region missing | recorded |
+| N1 | as stated | `zz` only as unknown | yes |
+| N2 | as stated | unchanged: none; without `rotor`: `rotor` unnamed; with `ghost`: `ghost` absent | yes |
+| N3 | each refused | malformed JSON, kind `blade`, feature `boundary`, `a` twice: each refused, naming it | yes |
+| B1 | as stated | `git diff e2943556 --stat`: 25 files, all of the list (this ADR, `lib.rs` +2 lines, `region_roles.rs`, the example, the test file, its support module, the patch, the data directory); the proposal file follows in the commit of this addendum | yes |
+| B2 | pass | `rcfd-io --lib` 24 passed; `gmsh_samples` 1 passed | yes |
+| B3 | pass | `baseline_hashes` 3 passed, 1 ignored (existing) | yes |
+
+Mutations, on one `git archive` copy of 61ee9e84 in `target/mutation`; MU0 passed (7 passed, the known-miss record
+ignored); every mutant compiled:
+
+| Id | Caught by | Result |
+|---|---|---|
+| MU1 | C4a | caught (correct 3, wrong 1, share 0.6); also by `git apply` of the committed patch and its `expect-fail` command (exit 101) |
+| MU2 | C4a | caught (wrong 3, missing 0) |
+| MU3 | C4a | caught (share 0.5) |
+| MU4 | C5a | caught (6 entries) |
+| MU5 | N2 | caught (N2 and C1 both missed: cell zones reported absent) |
+| MU6 | N3 | caught (kind `blade` accepted) |
+
+All 143 committed `crates/*/tests/*.mutation.patch` files apply to the branch head (`git apply --check`). fmt
+(`scripts/fmt_check.py rcfd-io`) and clippy (`-p rcfd-io --release --all-targets -D warnings`) clean before R1 and again
+before R1c.
+
+Deviations: three amendments. Amendments 1 and 2 corrected the sector spec of D2 before any check ran (the generator
+refused the registered spec and its fallback, then the first correction); amendment 3 corrected C2a's radius condition
+after R1 missed on face centres, a defect of the check (diagnosis above). Not run: a session of a real client (a6). Actual
+size: partial; 0 further registrations; 0 heavy runs; 2 questions; about 130000 bytes read.
+
+Decision by the registered rule: **partial**. Every check holds in its final run, the defaults are bit-identical and six
+of six mutations are caught, but the rule asks for every clause to hold with no amendment, and C2a held only after
+amendment 3 (and the set-up needed amendments 1 and 2).
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0935, 2026-11-30, partial: four meshes with ground-truth region roles (rotor sector from the fan generator, 360-degree rotor-stator pair from two annulus blocks, both by the OpenFOAM writer; a hand-written twisted solid blade and a CAD-style export with entity names only) and the scorer rcfd_io::region_roles; files regenerate from code with 0 differing tokens; the guess_kind baseline scores 4 of 29 (no limit); six of six mutations caught; C2a met only after amendment 3 (blade face centres lie inside the hub cylinder), and the sector spec needed amendments 1 and 2.
+
+> Gap: Every check holds, but C2a held only after amendment 3 (its first condition put on face centres, which lie inside the cylinder) and the sector spec only after amendments 1 and 2; by the registered rule the item is partial. The maintainer may accept the set as it stands (no further code is expected) or ask for a clean re-registration; no recorded session of a real client was made.
