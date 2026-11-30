@@ -209,3 +209,67 @@ source read above.)
 - Shifted materials (`temperature`), the stress of the response, modulus tables on the elastic set, the transformation
   path, base motion, and a model with more than one elastic material beside the viscoelastic one.
 - The multi-set closure without a viscoelastic material (ADR 0906's MU10 site).
+
+## Amendment 1 (2026-11-30, written and committed after the registered run and before any corrected code or run)
+
+**What the registered run gave** (log `f1018-elastic-beside-visco-harmonic-scratch/run1.log`, at 1ab5e4a4, once). R-1:
+the test stopped before any row printed, at the first `damped_modes` call (`unwrap` at line 142 of the test file):
+`Solver { solver: "lowest_eigenpairs", reason: "the iterated subspace lost rank at iteration 1 (reduced mass matrix not
+positive definite)" }`. So A0, A1-I, A1-B, A2, N1, N2, N3 and O-B were **not run**: the set-up is defective. Its cause
+is arithmetic 1 of this registration. A basis of 119 modes of 120 unknowns forces the subspace to the whole space
+(`q = n`). After one inverse iteration the columns of `K^-1 M X` are dominated by the lowest modes, the reduced mass of
+the iterated subspace is singular to working precision (its condition is about `(lambda_n / lambda_1)^2`, near `1e12`), and
+the subspace iteration refuses it. The library behaves as documented; the mistake is the registration's choice of basis.
+R-2, L and G1 passed (`si_hex8x_linear` 14 passed and 3 ignored, the two default-bits files 1 each, `--lib` 17 passed and
+1 ignored, `baseline_hashes` 3 passed and 1 ignored). `python scripts/fmt_check.py rcfd-fem` **missed**: the new test file
+was not formatted at one call (`ch.below(...)` of A0). Clippy passed. The mutation runs (`mutations.log`) did not decide:
+the unmutated copy stopped at the same `unwrap`, so the stops of M1 and M2 there are not catches.
+
+**Correction.** The modal route of A1 is taken on the complete basis of the dense eigensolution,
+`rcfd_fem::harmonic::ModalBasis::all_modes` (`harmonic.rs` lines 165 to 228: the reduced `K` and `M` by Cholesky of `M` and
+Jacobi, every mode, at most 600 unknowns, here 120). The damped modes are not used. The basis and the loss stiffness are
+built from two auxiliary elastic models with the mesh of the mixed model (the same blocks and formulations):
+
+- the storage model `S`: set `e` steel; set `v` the isotropic elastic material of the storage moduli `G' = Re G*(omega)`,
+  `K' = Re K*(omega)` of `complex_moduli` (`E' = 9 K' G' / (3 K' + G')`, `nu' = (3 K' - 2 G') / (2 (3 K' + G'))`), density
+  7850. Its stiffness is the `K'` of the direct route (the elastic block's stiffness, and the stiffness of `D'` on the
+  Full block, which is linear in `D`);
+- the loss model `L(eta_e)`: set `e` steel with `E` multiplied by `eta_e` (`nu = 0.3`); set `v` the elastic material of the
+  loss moduli `G'' = Im G*`, `K'' = Im K*` (by arithmetic 4, `G'' = 0.15 G_0`, `K'' = 0.05 K_0`, so `nu'' = 0.026`, a valid
+  material). The stiffness `H = stiffness(L(eta))` (`rcfd_fem::assemble::stiffness`, `assemble.rs` line 177) is the loss
+  stiffness of the direct route. For the `Incompatible` block it equals `eta K_e`, because the condensed stiffness is
+  homogeneous of degree one in a scalar multiple of `D`; the block is never split by modulus.
+
+With `Phi` the M-orthonormal modes of `S` and `Lambda` their eigenvalues, the modal route solves
+`(Lambda + i Phi^T H Phi - omega^2 I) y = Phi^T F` by dense complex Gaussian elimination with partial pivoting in the test,
+and `X_m = Phi y`. This is the same discrete problem as the direct route, with no truncation. `assemble::stiffness` takes
+the formulation through `assemble_stiffness` (`assemble.rs` lines 233 to 260), a path apart from `viscoelastic_parts`, so
+the mutations of the branch do not reach the reference.
+
+The rows, with their limits unchanged:
+
+- **A1-I, A1-B**: as registered, `X_m` of the corrected route; limit `<= 1e-3`, unchanged. The estimate becomes rounding
+  of a dense solve of 120 unknowns with a condition near `lambda_n / lambda_1`, about `1e6`: `1e-9` (margin `1e6`).
+- **A2** (set-up): the basis of `S` has 120 modes (every free unknown); exact.
+- **A0**: `omega / sqrt(lambda_1) < 0.6`, `lambda_1` the first eigenvalue of the basis of `S`; unchanged.
+- **N1**: `X_d` with block 0 `Incompatible` against `X_m` of the corrected route with block 0 `Full`; `> 1e-2`, unchanged.
+- **N2**: against `X_m` of the corrected route without the loss factor of set `e`, whose loss stiffness is
+  `2 H(eta) - H(2 eta)` (the stiffness is linear in the scale of `D`; a zero modulus is not a valid material); `> 5e-3`,
+  unchanged.
+- **N3, O-B, M, B1 to B3**: unchanged. B3 now lists the test file and the mutation patch as before.
+
+**Test.** The registered test `c1_c2_direct_harmonic_elastic_block_beside_viscoelastic_against_modal_route` stays in the
+file as an ignored record (rule 2), with only `#[ignore]` added and its reason naming this amendment. A new test
+`c1_c2_direct_harmonic_elastic_block_beside_viscoelastic_against_modal_route_amended` in the same file carries the
+corrected rows. The file is formatted. The committed patch keeps its diff (M1) and its first line names the new test:
+`# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_harmonic_elastic_beside_visco
+c1_c2_direct_harmonic_elastic_block_beside_viscoelastic_against_modal_route_amended`.
+
+**Corrected runs**, each once, by one script at the commit of the corrected test: R-1a, `cargo test -p rcfd-fem --release
+--test si_harmonic_elastic_beside_visco -- --nocapture` (the ignored record is not run); `python scripts/fmt_check.py
+rcfd-fem`; `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`. R-2, L and G1 are not run again: no file they
+build changed except this test file, which they do not build. The mutations M1 and M2 are run once each, as registered, on
+a new `git archive` copy of that commit (the unmutated copy first), with R-1a's command.
+
+**Decision.** By the registered rule the verdict cannot be done: the rows of c1 and c2 can at best be met only after this
+amendment. This amendment changes no limit and no registered result.
