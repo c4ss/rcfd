@@ -259,3 +259,59 @@ recipe is inspected through its case. The Studio. Selectors on cell or face zone
 2. **`inspect_mesh` on a recipe path.** (a) Leave it to F-1089 (`inspect-mesh-lists-recipe-and-structures`), which
    already extends `inspect_mesh` for recipes (recommended); (b) add it here. This changes the scope of the item, so it
    is listed and not taken (rule 6).
+
+## Addendum 1: results (2026-11-30)
+
+Run as registered, once each, with no amendment, at the code commit 482cb4bf (the committed mutation patch 5b774725 changes
+no code) and, for G1, at the golden-edit commit 453e50a8. Before the run: `python scripts/fmt_check.py rcfd-io rcfd-api
+rcfd-runner rcfd-workspace rcfd-mcp` passed; the first `cargo clippy` refused `Option::is_none_or` in `rcfd-io` (the
+crate's MSRV is 1.75, the method 1.82); it was replaced by `map_or(true, ...)` before the code commit and clippy then
+passed with `-D warnings` (no test had been run).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 7 of 7 sets, 2 of 2 export patches, remainders equal | `low` 56, `both` 112, `rotor_low` 24, `inner` 48 cells, each equal to the formula's set; `rotor_inlet` 24, `rotor_outlet` 24, `casing_x` 14 faces, equal to the formula's, remainders 32, 32, 18 equal; `rotor_inlet` = `entity_2_5`, `rotor_outlet` = `entity_2_7`; `hub`, `rotor_interface`, `stator_interface` unchanged | met |
+| C2 | equal hashes, 3 regions, points doubled | `content_hash` e133065749c6ee1b by the case and by `build_file`; 3 of 3 regions; every point doubled bit for bit | met |
+| C3 | 4 of 4 | the recipe case's `mesh_hash` fnv64:2cb9c23234b345f1 equals D6's hash; changed by a space in the recipe and by a comment in the source; a `.msh` case keeps `hash_path` | met |
+| C4 | 3 of 3 calls; stale refused | each call one step more, the step as given, one journal line (`define_region`, the path, the reply's hash), no other file changed, the region entry equal to the inventory's; the tool's recipe builds C2's hash; the stale base refused with 1200, nothing written | met |
+| C5 | 6 of 6, 0 bytes changed | (a), (b) at `/steps/3/select`; (c), (d), (e) at `/steps/3/name`; (f) at `mesh.file` naming `hand.recipe.json` and `/steps/1/select`; nothing written | met |
+| C6 | 3 of 3 sets, 0 keys differ | `rotor` 48 cells = the named mesh's and `entity_3_1`; `rotor_interface` 24 and `stator_interface` 32 faces, 0 keys differ | met |
+| C7 | 4 of 4 | `extrude`, `surface_to_volume`, `build` at `/steps/3/kind`; `selector` at `/steps/3/selector`; nothing written | met |
+| C8 | 2 of 2 hashes, 5 of 5 refused | `source_hash` equals `filehash` for the file and the folder; another hash at `/source/hash`; `..`, absolute and recipe sources at `/source/path`; the two tool refusals 1004, nothing written | met |
+| C9 | as stated | 62 tools, `define_region` once at 42 between `inspect_mesh` and `runner_config`, `write_files`, the hints false, required `recipe`, `step` | met |
+| G1 | 0 failed | `project_list_f270` 1, `tool_list_f275` 8, `project_w48f` 10, `project_runs_w48f` 3, `golden_every_tool_f1001` 1, `doc_counts_f1021` 4 passed | met |
+| DE | 0 failed | `--lib`: rcfd-api 160, rcfd-io 35, rcfd-mcp 18, rcfd-runner 37, rcfd-workspace 27 passed; `native_mesh_f1087` 8, `case_hashes_w48u` 1, `w48v_case_hashes` 0 (1 ignored, as on main), `inspect_mesh_f1023` 9 (4 ignored records), `mesh_setup_f272` 2, `default_f1` 2, `run_records_adr0734` 2 passed | met |
+| B1 | pass | `baseline_hashes` 3 passed (1 ignored, as on main) | met |
+
+Mutations, each run once on a `git archive` copy of 5b774725 with `--target-dir target/mutation`, `git diff --stat` one
+file each, every one compiled and reached (the catching test printed the changed set or refusal):
+
+| Id | Caught by |
+|---|---|
+| MU1 | C1 (`low`, `rotor_low` grew) and C6 (`rotor` 112 cells) |
+| MU2 | C1 (`rotor_inlet` 32 faces) and C6 (the interface split took no face) |
+| MU3 | C5 (a) to (f) (the empty zone was written; later calls conflicted) |
+| MU4 | C5 (c) and (e) |
+| MU5 | C4 (call 1 refused with 1200) |
+| MU6 | C2 and C5 (f) (the recipe sent to the Gmsh reader) |
+| MU7 | C3 (1) to (3) |
+| MU8 | C1 (`casing_x` 18 faces against 14) |
+
+The mutation copy was deleted. Deviations: none in the checks. The golden edit was made as registered, in the separate
+commit 453e50a8 after steps 1 to 3; it waits for the maintainer's word at the merge. Not run: nothing registered was left
+out. Size (actual): done; 0; 0; 1; about 210000.
+
+Decision by the registered rule: **done**. Every clause held in its registered run with no amendment, the defaults are
+bit-identical (DE, B1) and 8 of 8 mutations were caught. The merge of the golden edit waits for the maintainer's word,
+which does not change the verdict (the decision rule).
+
+## Open questions for the maintainer
+
+The two of the registration stand: question 1 was taken at (a); question 2 (`inspect_mesh` on a recipe path) is left
+open with the recommendation (a), leave it to F-1089.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0946, 2026-11-30, done: mesh recipes meshes/<name>.recipe.json name a source by path and hash and add cell zones (cylinder, radius band, box, union) and patch splits (radius band, plane side, adjacency) without editing the mesh; mesh.file may name one, the run record's mesh_hash covers recipe and source, and define_region appends a step through the write rule with one journal line; empty selections and names in use are refused at a JSON pointer with nothing written; on F-1022's unnamed export the rotor zone and interface patches equal the named mesh's cell for cell and face for face; 8 of 8 mutations caught; the additive tool-list golden edit waits for the maintainer.
