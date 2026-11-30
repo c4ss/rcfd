@@ -417,3 +417,9 @@ remedy B2-A1 passed, so under rule 13 the lead may record the item done on B2-A1
 > Follow-ups: none proposed; Q1 waits for the maintainer.
 
 The same entries are in `docs/roadmap/proposals/0950-F-1063.json`.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a). The partial status is answered with ADR 0952, ADR 0950's checks run again on main from the start with B2 in amendment 1's form (rule 13).
+
+Merged at be650ae6.

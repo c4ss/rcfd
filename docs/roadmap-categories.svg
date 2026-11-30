@@ -76,8 +76,8 @@
   <text x="24" y="196" class="row">Moving meshes, rotors and coupling</text>
   <g clip-path="url(#c5)">
     <rect x="262" y="185" width="127.7" height="14" fill="var(--done)"/>
-    <rect x="389.7" y="185" width="113.2" height="14" fill="url(#h)"/>
-    <rect x="503.0" y="185" width="119.0" height="14" fill="var(--todo)"/>
+    <rect x="389.7" y="185" width="116.1" height="14" fill="url(#h)"/>
+    <rect x="505.9" y="185" width="116.1" height="14" fill="var(--todo)"/>
   </g>
   <text x="636" y="196" class="num">44 of 124 done</text>
   <text x="24" y="226" class="row">Structural solver</text>
