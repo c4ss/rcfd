@@ -49,7 +49,7 @@ pub fn read_msh_with_notes(path: impl AsRef<std::path::Path>) -> rcfd_core::Resu
         }
         Ok((mesh, notes))
     } else {
-        gmsh::read_file(path).map(|m| (m, Vec::new()))
+        gmsh::read_file_with_report(path).map(|(m, r)| (m, r.notes))
     }
 }
 
