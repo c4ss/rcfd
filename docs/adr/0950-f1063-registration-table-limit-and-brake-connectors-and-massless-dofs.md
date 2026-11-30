@@ -311,3 +311,37 @@ needs a first-order state for the massless DOF (or its exclusion). This changes 
 - (b) A follow-up now: the massless DOF with dampers as a first-order DOF integrated with the others.
 - Recommendation: (a). No item of ADR 0941 asks for it, and every massless case of the motion line so far is a spring
   between inertias.
+
+## Amendment 1 (2026-11-30): the slip direction of a brake held over a step
+
+Written after the registered run of `region_dof_f1063` (code commit eb9c7554) and before any code or run it covers.
+
+**The miss.** B2 missed in the registered run: with RK4 only the engagement was recorded, no stick event, the largest
+error of `Omega` over 0.9 was 3.000e-3 and the largest `abs(Omega)` after `t_s` 2.700e-3 (limits `1e-12` and `1e-14`);
+with Newmark a step was refused ("the Newmark iteration for the table, limit and brake loads did not converge in 100
+passes"), so its rows were not measured. Every other row of the run held (Addendum 1 gives the numbers). The test is kept
+as `b2_brake_engaged_at_speed_slips_to_rest_and_sticks_known_miss`, ignored, with its limits intact (rule 2).
+
+**Diagnosis.** D2 gave a slipping brake the load `-T sign(d')` evaluated at each evaluation of a step. In the step where
+`d'` passes zero an RK4 stage, or a Newmark iterate, sees `d' < 0` and reverses the load, which pushes `d'` back above zero:
+the trial step's end does not cross zero, so D4 never finds the stick event, and the speed chatters about zero with an
+amplitude of the order of `dt (T + Q)/I` (`0.007 x 0.8 = 5.6e-3`, as seen). The Newmark fixed point alternates between
+`+T` and `-T` and does not converge. The set-up of the test is not at fault; the law of D2 is.
+
+**Correction (D2, slipping brake).** The slip direction `s` is fixed over each trial step at the start of the step (or
+sub-step after an event): `s = sign(d')` when `d' != 0` there, else the direction stored at engagement or release (D2, D3).
+A slipping brake's load is `-T s` at every evaluation of the step. The load is then constant within a step (as the
+continuous law is between events), the trial's end crosses zero, and D4 locates the stick event by bisection, as
+registered. Nothing else changes.
+
+**Checks of this amendment**, with the model, measurement and limits of B2 unchanged:
+
+| Id | Clause | Check (test) | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B2-A1 | k3, a3 | B2's model and rows (`b2a1_brake_engaged_at_speed_slips_to_rest_and_sticks`) | as B2 | as B2 | as B2 | as B2 | code verification |
+
+The amendment's run, once, after the code change: `cargo test -p rcfd-fv --release --test region_dof_f1063 --
+--test-threads=1 --nocapture` (B2-A1 and, again, every other non-ignored test of the file, since the code they run has
+changed; their limits are unchanged). The mutations M1 to M7 are run against the corrected code, and those registered to be
+caught by B2 count B2-A1. By the decision rule F-1063 is **partial** whatever this run gives (a registered row missed and
+an amendment was needed); a passing B2-A1 is the remedy of the miss under rule 13.
