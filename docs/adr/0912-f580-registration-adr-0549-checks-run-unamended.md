@@ -214,3 +214,87 @@ and sites about 40000.)
 - The pressure drift of the F-bar element (ADR 0549 F4, its open question 2): F-637, not this work's.
 - ADR 0549's open question 1 (the witness of the growth bound) is what F-636 answered and the lead's decision takes here.
 - The rest of `rcfd-fem`'s integration tests (rule 7; the lead's run).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 25aca677 (alone); the committed mutation MU4, 3107622f (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+3107622f (logs in `f580-creep-bbar-unamended-scratch`): R1 (`run_r1.log`) `si_fbar` 10 passed, 8 ignored (its own records),
+232.7 s; `si_fbar_bore` 1 passed, 47.6 s; R2 (`run_r2_bits.log`, `run_r2_lib.log`, `run_r2_bh.log`) passed. Every number
+below is the one those runs printed; each equals the earlier run's number (ADR 0549 Addendum 1, ADR 0563 Addendum 1) to its
+printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 (a1) | holds | 71 step ends, `t = 5` at step 40, `t = 20` at step 70, smallest equivalent creep strain at `20 t*` `2.3706e-3`; 0 halvings, largest creep increment `2.3826e-4` | yes |
+| C1 (a2) | `<= 1e-2` | `5.3732e-3` | yes |
+| C2 (a2) | `<= 2e-2` | `9.5396e-3` | yes |
+| C3 (a2) | `<= 2e-2` | `1.5563e-2` | yes |
+| F1 (a3) | `<= 2e-2` | `9.5493e-3` (worst at `r = 1.9621`) | yes |
+| F2 (a3) | `<= 2e-2` | `1.1055e-2` (worst at `r = 1.3501`) | yes |
+| F3 (a3) | `<= 2e-3` | `1.5058e-3` | yes |
+| R1 | `<= 1e-4` | `2.1962e-6` | yes |
+| R2 | `<= 1e-5`; `<= 1e-4` | `2.9202e-6`; `8.5380e-6` | yes |
+| R3 | `>= 4e-3`; `>= 3e-3` | `8.6188e-3`; `6.2977e-3` | yes |
+| CL | `>= 0.1` | `0.26045` (Full `e_F` `0.10339` at `5 t*`, `0.36384` at `20 t*`) | yes |
+| A0 (a1) | holds | 71 and 71 step ends (0 halvings each), 2304 points with `r < 1.1 a` | yes |
+| B1 | `<= 2e-2` | `5.9647e-3` (`r = 1.0928`) | yes |
+| B2 | `<= 2e-2` | `1.0300e-2` (`r = 1.0928`) | yes |
+| G | `<= 6e-3` | `4.3350e-3` | yes |
+| D | `<= 5e-2` | `7.8843e-4` (`delta_FE = -1.036483e-10`, `delta_ref = -1.037301e-10` per Pa) | yes |
+| R1B | `<= 1e-4` | `7.7037e-7` | yes |
+| R4 | `<= 1e-2` | `9.2528e-7` | yes |
+| R5 | `>= 1e-3` | `3.3432e-3` | yes |
+| B (a4) | pass | `si_fbar_default_bits`, `sa_creep_default_bits`, `si_hex8x_bits`, `si_hex8x_linear_bits` 1 passed each | yes |
+| BH (a4) | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| S0 (a4) | as stated | `git diff 8c1ff2d9 --stat -- crates`: the patch file only (14 lines) | yes |
+| S1 | 0 failed | R1 as above (every non-ignored test of both files passed); `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+
+Reported: `e_F` `9.7690e-3` at `10 t*` (`r = 1.9621`), `1.0109e-2` at `15 t*` (`r = 1.9164`); F4 `4.3960e-3` at
+`r = 1.0545`; the closed-form growth `abs(C3 - C2)` `6.0235e-3` (ADR 0506 C4's known miss; its ignored record was not run);
+`e_B` `6.8676e-3` at `10 t*`, `8.3135e-3` at `15 t*` (both `r = 1.0928`); `Du` of the FE against the reference
+`-1.097e-3` at `p`, `-1.096e-3` at `q`; the reference's largest equivalent creep strain `9.7150e-3` at `p`, `9.6994e-6` at
+`p/1000`, `9.6996e-5` at `p/100`.
+
+`python scripts/fmt_check.py rcfd-fem` (387 files in 10 batches): exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. `cargo test -p rcfd-cli --release --test docs_site`: 2 passed (run before the
+registration's commit, which this addendum does not change in its links). All 128 committed `*.mutation.patch` files
+under `crates/` apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 3107622f made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy, log `mutations.log` and `mut-<id>-<file>.log`; each entry shows the `git diff --stat` of its
+mutant (one file changed), the `Compiling rcfd-fem` of the copy, and an empty diff after the restore; every mutant compiled;
+each ran once; MU0 passed both tests with the numbers of R1):
+
+| Id | Run against | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- | --- |
+| MU1 `a2m1 = 0` | T-F580 | one of C2, F1, F3 | C1 `1.2606e-2`, C2 `0.10231`, C3 `0.36359`, F1 `0.10319`, F2 `0.36420`, F3 `0.26101` | yes |
+| MU2 `q^(n - 0.5)` | T-F580 | one of C2, F1, F2 | C2 `0.84231`, C3 `0.61554`, F1 `0.84427`, F2 `0.62278`, F3 `0.22150` (232 halvings, largest creep increment `1.14e-7`, 885 s); C1 met | yes |
+| MU3 linear strain in the BBar arm | T-F636 | D | D `0.19010`; B1 `5.74e-3`, B2 `8.01e-3`, G `2.27e-3` met | yes |
+| MU4 time factor `dt/2` (committed) | T-F636, by the patch's own command | D | D `0.72970` (exit 101); B1 `6.50e-3`, B2 `9.91e-3`, G `3.40e-3` met | yes |
+
+The copy's `target/mutation` was deleted afterwards.
+
+**Deviations.** None from the registered runs. The four changes from ADR 0549 (amendment 1's set-up from the start, D as
+the catcher of MU3 and MU4, S1 by rule 7, the mutation runs split by catcher) were registered before any run.
+
+What was not run: the ignored records of `si_fbar.rs` (ADR 0549's run 1, ADR 0506's C4 known miss and the diagnostics);
+the rest of `rcfd-fem`'s integration tests (rule 7, as registered); MU1 and MU2 against T-F636 and MU3 and MU4 against
+T-F580 (design item 4).
+
+Size (actual): done; 0; 1; 0; 150000
+
+**Decision by the registered rule: done.** Every row A1 to S1 holds in its single registered run, with no amendment of
+this registration; the defaults are bit-identical (B, BH, S0); each of MU1 to MU4 is caught by a check it must be caught by
+(MU3 and MU4 by D).
+
+### Open questions for the maintainer
+
+None. The scope questions of ADR 0549 are answered (question 1 by F-636) or belong to F-637 (question 2), as the brief
+says.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0912, 2026-11-30, done: ADR 0549's checks run again on main as registered, on amendment 1's set-up from the start, with the bore-zone witness D of ADR 0563 (F-636) registered from the start as the catcher of mutations MU3 and MU4, no amendment and no change of library or test; the B-bar Hex8 creep cylinder (b/a = 2, n = 4, p/E = 1e-4) point-wise against the stationary field 9.54e-3 at 5 t* and 1.56e-2 at 20 t* (limit 2e-2), against the finite-strain reference 9.55e-3 and 1.11e-2, growth 1.51e-3 within the bound 2e-3; reference converged (2.2e-6) and reproducing Lame and the stationary field at p/1000; Full integration growth 0.26 (locking control); the bore-zone checks of ADR 0563 met (growth 4.34e-3 within 6e-3, D 7.9e-4 within 5e-2); the bit files and baseline_hashes unchanged; four of four mutations caught (MU1 and MU2 by C2, F1 to F3; MU3 by D 0.190, MU4 by D 0.730, MU4 committed as a patch).
