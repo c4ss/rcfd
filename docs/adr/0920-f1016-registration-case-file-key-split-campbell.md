@@ -235,3 +235,69 @@ they would change a schema digest or the scope: the key in the schema, the choic
 2. **The indices.** Options: (a) every index `0 ..= N/2`, as registered; (b) a key `rotating.harmonics` (increasing, each
    at most `N/2`, default every index). Recommendation: (a), with (b) as a follow-up item if a case needs fewer indices.
    Left open (rule 6: a new key is scope).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: 2c6201a4 (this registration, alone), e2d99fb9 (T-B2 with the four digests of R0, before any library line),
+b1f814af (the code of D1 to D5 in `solid_case.rs`, the tests, the docs page), 41b8c313 (the committed mutation MU3).
+No amendment. Each registered run was made once, with `CARGO_TARGET_DIR` in the scratch folder and `CARGO_BUILD_JOBS=8`;
+logs `r0.log`, `r1.log`, `r2.log`, `mutants.log` in `f1016-split-campbell-key-scratch`.
+
+R0 (unchanged library, 1eb376be plus T-B2 with placeholders): the four digests `0x8ff46f22d229f826`,
+`0x9494f3c4034ca032`, `0x499147e03ce142ee`, `0x499147e03ce142ee` (the last two equal: both refusals are the one
+diagnostic at `cyclic`, line 22); the assertion failed on the placeholders as expected.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1a | each | sector selected, `Part2Outcome::SectorCoriolis`, report `rotating_sector_split`, `sectors = 6` | yes |
+| C1b | identical | the run's `SectorSplitCampbell` `==` and equal `{:?}` text to the library's; harmonics `[0, 1, 2, 3]`, multiplicities `[1, 2, 2, 1]`, `coriolis` true (`omega_ref = 1655.322603943686` rad/s) | yes |
+| C1c | identical | the CSV written, 4700 bytes, equal to the library's families | yes |
+| X1 | each refused at its key; parses | `"splt"`, `1`, `true` at `rotating.campbell` (with `cyclic`); without `coriolis`, without `[cyclic]` at `rotating.campbell`; another axis at `rotating.axis`; the C1 case parses | yes |
+| B1 | as stated | refused at `cyclic` with the message of 1eb376be | yes |
+| B2 | `==` | 4 of 4 digests equal | yes |
+| B3 | pass | `rcfd-api --lib` 160 passed (4 ignored, existing); `si_solid_case_dynamic_default_bits` 1, `solid_case_advanced_default_bits_f435` 1, `solid_case_nonlinear_default_bits_f973` 2 (B0 and S0), `solid_case_part2_default_bits_f435` 1, `solid_case_part2_f435` 6 passed (1 ignored, existing) | yes |
+| B4 | pass | `baseline_hashes` 3 passed, 1 ignored (existing) | yes |
+| B5 | as stated | `git diff 1eb376be --stat` before the last commit: `solid_case.rs`, `docs/solid-case-file.md`, the two test files, the patch, this ADR, the proposal file | yes |
+| N1 | differs | the table over `[0, 1, 2]` differs | yes |
+| N2 | differs | the table without the Coriolis matrix differs | yes |
+
+Mutations (one `git archive` copy of 41b8c313, `target/mutation`; MU0 passed; each mutant changed one line of
+`solid_case.rs` by `git diff --stat`, each compiled, each restored):
+
+| Id | Caught by |
+|---|---|
+| MU1 | C1a (the run refused: the part path refuses the cyclic constraint; the test panics at the run, line 176) |
+| MU2 | C1b (harmonics `[0, 1, 2]`), C1c (3830 bytes); N1 then not as expected |
+| MU3 (committed) | X1 (the three unknown values refused only at `cyclic`); the patch's own command failed as expected |
+| MU4 | C1c (4664 bytes) |
+| MU5 | B1 |
+| MU6 | C1b (`coriolis` false), C1c (2882 bytes); N2 then not as expected |
+| MU7 | X1 (`"split"` without `coriolis` parses) |
+
+All 133 committed `crates/*/tests/*.mutation.patch` apply to 41b8c313 (`git apply --check`). Rule 7: `python
+scripts/fmt_check.py rcfd-api` passed (312 files); `cargo clippy -p rcfd-api --release --all-targets -- -D warnings`
+passed.
+
+Deviations: none from the registered checks. During R2's compile of the `rcfd-api` unit tests the source of
+`solid_case.rs` was changed for a moment to make the patch of MU3 (by `sed`, then `git checkout`, within a second); the
+compiler had read the crate before, and every later build of R2 read the restored file (equal to b1f814af). Not run:
+the rest of `rcfd-api`'s integration tests, the CLI and the MCP tests (rule 7, the lead's run).
+
+Size (actual): done; 0; 0; 2; 165000.
+
+Decision by the registered rule: **done**. Every row from C1a to N2 held in its single run with no amendment, the
+defaults are bit-identical (B1 to B5), and each of MU1 to MU7 was caught by the check it must be caught by.
+
+### Open questions for the maintainer
+
+The two of the registration stand: 1, the key in the schema (recommendation (a) now, (b) at the next re-recording of
+the schema digests with the maintainer's word); 2, a key for the indices (recommendation (a), every index, with (b) as a
+follow-up item when a case needs it).
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 0920, 2026-11-30, done: the case-file key campbell = "split" of [rotating] (read outside the schema) on a case with [cyclic] and coriolis = true selects RotatingSector::split_campbell over every index 0 to N/2; on the disc sector of ADR 0411 the run's table equals the library call of ADR 0481 C1 on the same model by bits and its CSV byte for byte (4700 bytes); other values, split without coriolis or [cyclic] and another axis refused at their keys; four default digests recorded before the code, the default-bit files and baseline_hashes unchanged; seven of seven mutations caught (MU3 by X1, committed as a patch).
+
+> Follow-ups: none proposed (the two open questions are the maintainer's).

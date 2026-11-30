@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0920",
+  "item": "F-1016",
+  "base": "1eb376be117dd0e4b7beae2305b595e144196ade",
+  "status": "done",
+  "note": "ADR 0920, 2026-11-30, done: the case-file key campbell = \"split\" of [rotating] (read outside the schema) on a case with [cyclic] and coriolis = true selects RotatingSector::split_campbell over every index 0 to N/2; on the disc sector of ADR 0411 the run's table equals the library call of ADR 0481 C1 on the same model by bits and its CSV byte for byte (4700 bytes); other values, split without coriolis or [cyclic] and another axis refused at their keys; four default digests recorded before the code, the default-bit files and baseline_hashes unchanged; seven of seven mutations caught (MU3 by X1, committed as a patch).",
+  "follow_ups": []
+}
