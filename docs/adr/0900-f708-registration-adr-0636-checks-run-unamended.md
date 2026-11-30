@@ -293,3 +293,7 @@ recommendation (a), keep every rule opt-in.
 > Proposed status: done.
 
 > ADR 0900, 2026-11-30, done: ADR 0636's checks run again on main as registered, with FR2 of ADR 0649 registered from the start as the catcher of mutation MU24 and no amendment, no change of library or test; rule L within 0.121 (4^3) and 0.066 (8^3) of the F-bar punch reaction at nu = 0.49 and within 0.057 and 0.018 of the cantilever tip reaction, the Full Hex8 0.34 to 0.79 off; the ADR 0628 sweep keeps m_L >= 0.559 in all six cases; the ADR 0608 checks hold; bit records and baseline_hashes unchanged; four of four mutations caught (MU24 by FR2, committed as a patch).
+
+## Correction to Addendum 1 (2026-11-30)
+
+In the row B5 of Addendum 1, the patch file has 14 lines, not 12 (`git diff b89125d0 --stat -- crates`: `si_eas_hg5.mutation.patch | 14 ++++++++++++++`); the row is met as stated.
