@@ -254,3 +254,22 @@ the centroid) are outside the brief and are not reopened.
 - What ADR 0525 lists under "Limits (not covered)", L1 to L6, and ADR 0530's L1 to L3.
 - ES3b in its first form (the Full control on the graded bending box) is not run: it stays the ignored known miss of ADR
   0525, and its purpose is served by ADR 0530's rows on a field where the formulations' samples differ.
+
+## Amendment 1 (2026-11-30, written and committed after the registered mutation runs and before the one diagnostic run below)
+
+The registered mutation runs (log `f588-hex8-linear-paths-unamended-scratch/mutations.log`) caught every mutation but MU10,
+which no row caught (DH1 `2.99e-7` and `5.85e-7`, DH2 as unmutated). The cause is in this registration, not in the code:
+its restatement of MU10 and MU11 says that on main the multi-set and the viscoelastic-parts closures of
+`DirectHarmonic::new` are one closure (`harmonic_direct.rs` lines 575 to 579). That is wrong. Lines 575 to 579 are in
+`viscoelastic_parts`, which is called only when the model has a viscoelastic material; its `d = None` branch is a
+non-viscoelastic material beside a viscoelastic one, which no registered test builds. The multi-set closure of a model
+without a viscoelastic material is a separate closure, `harmonic_direct.rs` line 764, which F-630 (ADR 0798 D2) changed to
+`crate::assemble::element_stiffness_of(model, ctx)`, as it did with MU8's site in `damped.rs`. So the registered MU10 is a
+defective set-up. MU11 (the `Some` branch) is the viscoelastic-parts closure that ADR 0525 meant, and it was caught (DH3a to
+DH3c).
+
+The registered result stands: MU10 not caught, and by the decision rule the verdict is **partial**. That cannot change. For
+the record of the code only, one diagnostic run is registered here and made once: MU10a, the multi-set closure at
+`harmonic_direct.rs` line 764 calling `crate::element::element_for(ctx.kind).stiffness(ctx.coords,
+&ctx.material.linear_elasticity_matrix()?)` (the form of MU8), on the same copy and target, with the same two commands;
+expected to be caught by DH1 or DH2. No limit, test or other mutation is changed or run again.
