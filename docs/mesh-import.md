@@ -84,6 +84,22 @@ a physical group, both sides in one physical group, a section that cannot be par
 reader's notes, which `rcfd check-mesh` and the workspace's mesh import show. A file without the section reads as before.
 Using such a pair from a case is not yet a case key.
 
+## The native mesh file `.rcfdmesh` (F-1087)
+
+A `.rcfdmesh` file stores a mesh exactly as rcfd holds it in memory, so that a mesh built once can be read back bit for bit
+(ADR 0944). It is the native container of F-015 (the same magic and checksummed sections as a saved case) with a `meta`
+section of format `rcfd-mesh`, major version 1, and optional sections for the finite-volume mesh with its patches (kinds,
+periodic partners and rotations) and zones, node sets of that mesh, a finite-element solid mesh (node coordinates, element
+blocks including the mid-edge nodes of Tet10, node, element and surface sets), the structures some features need (an
+adaptation lattice, a layer stack, the two blocks of a rotor-stator interface, the counts of the recipe) and the build
+recipe as JSON. Coordinates are stored as raw IEEE-754 bits. A flow case reads it with `mesh.source = "file"` and
+`mesh.file` naming it: the file is recognised by its magic before the Fluent and Gmsh dispatch, and any other file is read
+as before. A solid case reads the solid mesh of a `mesh.file` with the extension `.rcfdmesh`; other extensions keep the
+rule that only Gmsh `.msh` files are read. A file of a newer major version, a truncated file and a container of another
+format are refused with a message that names the file and the byte or section. Block properties and shell orientation
+references of a solid mesh are not stored in version 1; they come from the case. No command writes the file yet: the
+mesh-build tool is F-1088.
+
 ## Where to go next
 
 - [Mesh quality](mesh-quality.md): the quality report that the mesh check prints for an imported mesh.
