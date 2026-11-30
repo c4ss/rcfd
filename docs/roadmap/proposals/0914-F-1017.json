@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0914",
+  "item": "F-1017",
+  "base": "8c1ff2d94eeff9f440a9ee179542afcd56d396c4",
+  "status": "done",
+  "note": "ADR 0914, 2026-11-30, done: two new checks of RotatingSector on the disc D, no library change; at Omega_P = 7518.34 rad/s (the min-max loss speed of the pair families) the pair family k = 1 loses stiffness with count 2 and the full rotor's count 3 equals the sum over the indices; on the free sector the rest modes at the automatic shift 8.64e5 have the bits of modal_analysis_harmonic at every index; ADR 0407's M3 and M4 are caught (M3 committed), baseline_hashes pass."
+}

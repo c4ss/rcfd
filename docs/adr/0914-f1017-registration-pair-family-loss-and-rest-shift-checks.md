@@ -198,3 +198,61 @@ and `eigen.rs`.)
 - An explicit non-zero shift at rest: by the reading above it reaches both routes unchanged and cannot tell them apart where
   the reduced matrices are equal; it is not a row.
 - The general path at a speed on a free sector (only rest is checked on F).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 2d960349 (alone); the test file 9350cd02; the committed mutation M3, ac9b57bf (the patch file
+only); this addendum with the proposal file. No library file changed, and nothing was amended. The registered runs R-1,
+R-2, L and G1, with fmt and clippy, were made once each at ac9b57bf by one script (`run1.sh`, log `run1.log` in the scratch
+folder). Before the run the test file was only compiled (`--no-run`) and formatted with `rustfmt`.
+
+Derived set-up values, printed by the run: `Omega_P = 7518.3405` rad/s, `k_P = 1`. At `Omega_P` index 0 loses stiffness
+with count 1, index 1 with count 2, indices 2 to 6 have modes. On the free sector F the automatic shift is `8.6365e5` at
+`k = 0` and at `k = 1` (`rigid_free` true; two and four eigenvalues of order `-1e-7`, the rigid motions), and 0 at
+`k = 2 .. 6`.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| Q0 | each | `k_P = 1`; `HarmonicLoss { harmonic: 1, multiplicity: 2, negative: Some(2) }` with the speed's bits | yes |
+| Q1 | even, `>= 2` | 2 | yes |
+| Q2 | equal | full rotor `Some(3)` = sum 3 (1 + 2) | yes |
+| Q3 | each even | index 1: 2; indices 2 to 5: modes (0) | yes |
+| Z0 | `!= 0` | `8.636525e5` | yes |
+| Z1 | identical | `k = 0 .. 6`, every field by `to_bits`, `rigid_free` and `==` | yes |
+| A3 | M3 by Q1, Q2 or Q3; M4 by Z1 | M3 by Q1, Q2, Q3; M4 by Z1 (below) | yes |
+| A4 | the test file and its patch only | `git diff 8c1ff2d9 --stat -- crates`: `si_rotating_cyclic_loss_rest_f1017.rs` and `si_rotating_cyclic_loss_rest_f1017.mutation.patch` | yes |
+| B1 | passes | `baseline_hashes` 3 passed, 1 ignored (its own); the file unchanged | yes |
+| B2 | passes | `si_rotating_cyclic` 7 passed, 1 ignored (ADR 0407's record); `rcfd-fem --lib` 17 passed, 1 ignored | yes |
+| NQ | differs | halved sum 2 against full count 3 | as expected |
+| NZ | differs | `Shift::Value(0)` at `k = 0` on F refused: `lowest_eigenpairs`, "K + sigma M is not positive definite for sigma = 0", pivot `1.68e-4` of row 59 against `8.85e-4` | as expected |
+
+`python scripts/fmt_check.py rcfd-fem`: 388 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. All 128 committed `*.mutation.patch` files apply to the branch head (`git apply
+--check`), the new one included.
+
+**Mutations** (one `git archive` copy of ac9b57bf with a git repository made in it, `run_mutations.py` in the scratch
+folder, target `target/mutation` in the copy; `git diff --stat` showed `rotating.rs | 2 +-` before each run; one compile of
+`rcfd-fem` in each mutant log; no mutant failed to compile; the unmutated copy passed first, 2 of 2; each run once; the copy
+restored afterwards, status clean, and its `target/mutation` deleted):
+
+| Id | Must be caught by | Caught by | As required |
+| --- | --- | --- | --- |
+| M3 loss count divided by the multiplicity (committed) | Q1, Q2 or Q3 | Q1 (count 1), Q2 (sum 2 against 3), Q3; the patch's own command failed (exit 101) | yes |
+| M4 zero-speed shortcut removed | Z1 | Z1 at `k = 0` and `k = 1`: the general path reports `LossOfStiffness { speed: 0, negative: None }` (a zero pivot of `count_below` on the singular `K_r`); `k = 2 .. 6` hold | yes |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+Size (actual): done; 0; 1; 0; 95000
+
+**Decision by the registered rule: done.** Every row holds in its single registered run with no amendment; the defaults
+are bit-identical (Z1, A4, B1, B2); M3 is caught by Q1, Q2 and Q3, and M4 by Z1.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0914, 2026-11-30, done: two new checks of RotatingSector on the disc D, no library change; at Omega_P = 7518.34 rad/s (the min-max loss speed of the pair families) the pair family k = 1 loses stiffness with count 2 and the full rotor's count 3 equals the sum over the indices; on the free sector the rest modes at the automatic shift 8.64e5 have the bits of modal_analysis_harmonic at every index; ADR 0407's M3 and M4 are caught (M3 committed), baseline_hashes pass.
