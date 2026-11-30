@@ -10596,9 +10596,9 @@
     "deps": [
       "F-566"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A published statement of Dirlik's formula (the coefficients D1, D2, D3, Q and R and the density of ranges) is read, recorded in docs/reference-data.d/ with its source, and each coefficient of the broadband rate of F-566 is checked against it to 1e-12 on at least three spectra; a mismatch is a defect, fixed in its own commit with a test that fails before it; every default unchanged.",
-    "note": "Lead (2026-11-30): entered on ADR 0882's open question, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0497 took the formula from a citation not read."
+    "note": "Lead (2026-11-30): entered on ADR 0882's open question, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0497 took the formula from a citation not read. ADR 0919, 2026-11-30, done: Dirlik's coefficients x_m, gamma, D1, D2, D3, Q, R of F-566 equal, in every bit on five block spectra, Eq. 8 of a published statement that was read (Sun et al., arXiv:2311.07114v1, pp. 5 to 7), and the density, E[Z^k] and rate agree with its Eqs. 7 and 9 and with the range density of arXiv:2311.15411 Eq. 10 to 5.1e-16 (abs(R)^k where R < 0, where the printed R^k is not the moment of the density); recorded in docs/reference-data.d/0919-F-1013.part; no defect, no library change; defaults bit-identical; five of five mutations caught (M1 committed). Lead (2026-11-30): ADR 0919 merged at 6fd50e5c; every check held in its run with no amendment and every mutation was caught. ADR 0919's question answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): (a), the secondary published statements that were read (arXiv:2311.07114, arXiv:2311.15411) suffice; Dirlik's 1985 thesis and the Metals 2021 review could not be read. A clippy type alias was added to the new test after the run without re-running it; it changes no value."
   },
   {
     "id": "F-1014",
@@ -10607,9 +10607,9 @@
     "deps": [
       "F-581"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A case file key creep = { base, a, n, m, activation } builds Material::creep_arrhenius (and Material::creep without activation), refuses a non-positive or non-finite activation with the key activation, and a one-element case run by the quasi-static time study reproduces the library run of ADR 0558 A1e bit for bit; files without the key keep their bits.",
-    "note": "Lead (2026-11-30): entered on ADR 0896's question, option (a), taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "note": "Lead (2026-11-30): entered on ADR 0896's question, option (a), taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0923, 2026-11-30, done: the solid case file's [creep_materials.<name>] takes activation (Q, J/mol), building Material::creep_arrhenius (Material::creep without it), and [time_stepping] takes temperature (K), both read from the raw file outside intermediate_schema() (ADR 0922's checks run again); a one-Hex8 file reproduces ADR 0558 A1e's library run bit for bit (11110 values, A1e's measure 4.5e-10), the file without activation equals the Material::creep run, the T2/T1 ratio holds to 1.3e-9, activation 0, -2e5, inf, nan and a missing or non-positive temperature are refused at their keys; both S0 schema digests, the default digests and baseline_hashes unchanged; six of six mutations caught. Lead (2026-11-30): ADR 0923 merged at 4cfc3b20; every check held in its run with no amendment and every mutation was caught. ADR 0922's question answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): (a), activation in the creep-material table and temperature on [time_stepping]; ADR 0922 changed F-973's S0 schema digest, so it was not merged alone, and ADR 0923 reads both keys outside the schema, both S0 digests equal, every row held unamended, 6 of 6 mutations caught."
   },
   {
     "id": "F-1015",
@@ -10629,9 +10629,9 @@
     "deps": [
       "F-555"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A cyclic case with [rotating] coriolis = true and campbell = \"split\" selects RotatingSector::split_campbell and writes the same table, bit for bit, as the library call of ADR 0481's S1 on the same model; an unknown campbell value is refused by its key; every default unchanged.",
-    "note": "Lead (2026-11-30): entered on ADR 0901's question, option (a), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "note": "Lead (2026-11-30): entered on ADR 0901's question, option (a), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0920, 2026-11-30, done: the case-file key campbell = \"split\" of [rotating] (read outside the schema) on a case with [cyclic] and coriolis = true selects RotatingSector::split_campbell over every index 0 to N/2; on the disc sector of ADR 0411 the run's table equals the library call of ADR 0481 C1 on the same model by bits and its CSV byte for byte (4700 bytes); other values, split without coriolis or [cyclic] and another axis refused at their keys; four default digests recorded before the code, the default-bit files and baseline_hashes unchanged; seven of seven mutations caught (MU3 by X1, committed as a patch). Lead (2026-11-30): ADR 0920 merged at 6a8f592d; every check held in its run with no amendment and every mutation was caught. ADR 0920's questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (a), the key is read outside the schema until F-973's S0 digest is next re-recorded with the maintainer's word; Q2 (a), every index from 0 to N/2."
   },
   {
     "id": "F-1017",
@@ -10662,8 +10662,20 @@
     "deps": [
       "F-419"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "The published papers behind the MITC3 tying points and the shear stabilisation factor (alpha = 0.1) of the three-node shell are found and read; a Sources read addendum to ADR 0454 cites each with what was read and states whether main's element agrees with it, line by line; any disagreement becomes its own registered item; no library change.",
-    "note": "Lead (2026-11-30): entered on ADR 0911's question, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "gap": "The 2004 MITC3 paper of Lee and Bathe (or Lee's MIT thesis of 2004, open but refused with 429), the 1993 paper of Lyly, Stenberg and Vihinen and the DSG3 paper of 2000 were not obtained and read (ADR 0921 C1b); the negative control N2 was met only as N2b after amendment 1.",
+    "note": "Lead (2026-11-30): entered on ADR 0911's question, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0921, 2026-11-30, partial: the MITC3 tying (Lee, Lee and Bathe 2014 and 2015, Eq. (5), Fig. 2) and the stabilisation (Lyly and Stenberg report 4-1999, (2.21), (4.12), page 26; Schoberl and Stenberg A512) read from open copies and set against main line by line in a Sources read addendum to ADR 0454; main's shear stiffness equals the sources' construction within 7.1e-16 (limit 1e-12) on 24 triangles, four mutations caught, no library change, defaults unchanged; one disagreement (alpha 0.1, the source's quadrilateral value; 0.2 for triangles) proposed as its own item; the 2004 and 1993 originals not obtained, and N2 met only as N2b after amendment 1. Lead (2026-11-30): ADR 0921 merged at ad1ca285; partial: the three original papers could not be read, and N2 was met only as N2b after amendment 1. ADR 0921's questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1, read Lee's 2004 thesis once MIT serves it and accept the Lyly and Stenberg report in place of the 1993 paper; Q2, kappa's place is folded into F-1020; Q3, alpha for triangles is an opt-in study under F-1020, the default unchanged."
+  },
+  {
+    "id": "F-1020",
+    "title": "Shell3 shear stabilisation factor against the triangle value of Lyly and Stenberg",
+    "phase": 9,
+    "deps": [
+      "F-1019"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in Shell3 option takes the stabilisation factor alpha = 0.2, the value Lyly and Stenberg (report 4-1999, section 5, page 26) use for linear triangles, and the factor kappa placed as a registered reading of their scaling with kappa = 1; ADR 0454's plate and shell checks SS1, SS2 and CY1 are run with 0.1 and 0.2 and the registration decides by a limit fixed in advance whether the default should change, as a question for the maintainer; models that do not ask for the option keep their bits.",
+    "note": "Lead (2026-11-30): entered from ADR 0921; it also takes kappa's place in the factor (ADR 0921 Q2), as an opt-in, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   }
 ]

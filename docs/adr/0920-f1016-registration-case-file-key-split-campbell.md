@@ -301,3 +301,9 @@ follow-up item when a case needs it).
 > ADR 0920, 2026-11-30, done: the case-file key campbell = "split" of [rotating] (read outside the schema) on a case with [cyclic] and coriolis = true selects RotatingSector::split_campbell over every index 0 to N/2; on the disc sector of ADR 0411 the run's table equals the library call of ADR 0481 C1 on the same model by bits and its CSV byte for byte (4700 bytes); other values, split without coriolis or [cyclic] and another axis refused at their keys; four default digests recorded before the code, the default-bit files and baseline_hashes unchanged; seven of seven mutations caught (MU3 by X1, committed as a patch).
 
 > Follow-ups: none proposed (the two open questions are the maintainer's).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (a), the key stays outside the schema; moving it in waits for the maintainer's word on re-recording F-973's S0 digest. Question 2: option (a), every index from 0 to N/2.
+
+Merged at 6a8f592d.

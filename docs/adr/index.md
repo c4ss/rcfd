@@ -503,11 +503,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0916](0916-f500-registration-adr-0905-checks-with-f1017-catchers.md) | F-500 registration: ADR 0905's checks of the rotating modes of a cyclic sector, with F-1017's checks as the catchers of M3 and M4 | REGISTERED | 2026-11-30 | 1 | F-500 | done |
 | [0917](0917-f1018-registration-elastic-beside-visco-harmonic.md) | F-1018 registration: the direct harmonic solve of an opted elastic Hex8 block beside a viscoelastic block, against the modal route | REGISTERED | 2026-11-30 | 1 | F-1018 | done |
 | [0918](0918-f1018-registration-adr-0917-checks-run-from-the-start.md) | F-1018 registration: ADR 0917's checks run again on main, on the amended test from the start, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1018 | done |
-| [0919](0919-f1013-registration-dirlik-formula-against-a-read-source.md) | F-1013 registration: Dirlik's broadband fatigue formula of F-566 checked against a published statement that was read | REGISTERED | 2026-11-30 | 1 | F-1013 | todo |
-| [0920](0920-f1016-registration-case-file-key-split-campbell.md) | F-1016 registration: the case-file key `campbell = "split"` of `[rotating]`, which on a cyclic case selects RotatingSector::split_campbell | REGISTERED | 2026-11-30 | 1 | F-1016 | todo |
-| [0921](0921-f1019-registration-shell3-sources-read.md) | F-1019 registration: the sources of the Shell3 MITC3 tying and of its shear stabilisation, read and set against main's element line by line | REGISTERED | 2026-11-30 | 1 | F-1019 | todo |
-| [0922](0922-f1014-registration-arrhenius-creep-case-key.md) | F-1014 registration: the case-file key of Arrhenius creep on `[creep_materials.<name>]` and `[time_stepping]` | REGISTERED | 2026-11-30 | 1 | F-1014 | todo |
-| [0923](0923-f1014-registration-adr-0922-checks-with-the-keys-outside-the-schema.md) | F-1014 registration: ADR 0922's checks run again with `activation` and `temperature` read from the raw file outside `intermediate_schema()` | REGISTERED | 2026-11-30 | 1 | F-1014 | todo |
+| [0919](0919-f1013-registration-dirlik-formula-against-a-read-source.md) | F-1013 registration: Dirlik's broadband fatigue formula of F-566 checked against a published statement that was read | REGISTERED | 2026-11-30 | 1 | F-1013 | done |
+| [0920](0920-f1016-registration-case-file-key-split-campbell.md) | F-1016 registration: the case-file key `campbell = "split"` of `[rotating]`, which on a cyclic case selects RotatingSector::split_campbell | REGISTERED | 2026-11-30 | 1 | F-1016 | done |
+| [0921](0921-f1019-registration-shell3-sources-read.md) | F-1019 registration: the sources of the Shell3 MITC3 tying and of its shear stabilisation, read and set against main's element line by line | REGISTERED | 2026-11-30 | 1 | F-1019 | partial |
+| [0922](0922-f1014-registration-arrhenius-creep-case-key.md) | F-1014 registration: the case-file key of Arrhenius creep on `[creep_materials.<name>]` and `[time_stepping]` | REGISTERED | 2026-11-30 | 1 | F-1014 | done |
+| [0923](0923-f1014-registration-adr-0922-checks-with-the-keys-outside-the-schema.md) | F-1014 registration: ADR 0922's checks run again with `activation` and `temperature` read from the raw file outside `intermediate_schema()` | REGISTERED | 2026-11-30 | 1 | F-1014 | done |
 
 ## Meshing and mesh formats (9)
 

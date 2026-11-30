@@ -308,3 +308,9 @@ follow-up for alpha on triangles). Not taken (rule 6).
 > Follow-up: Shell3 shear stabilisation factor against the triangle value of Lyly and Stenberg (deps F-1019). Acceptance: Every limit not stated here is registered in the ADR before the run. An opt-in Shell3 option takes the stabilisation factor alpha = 0.2, the value Lyly and Stenberg (report 4-1999, section 5, page 26) use for linear triangles, and the factor kappa placed as a registered reading of their scaling with kappa = 1; ADR 0454's plate and shell checks SS1, SS2 and CY1 are run with 0.1 and 0.2 and the registration decides by a limit fixed in advance whether the default should change, as a question for the maintainer; models that do not ask for the option keep their bits.
 
 The same entries are in `docs/roadmap/proposals/0921-F-1019.json`.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: read Lee's 2004 thesis once MIT serves it, and accept the Lyly and Stenberg report in place of the 1993 paper. Question 2: kappa's place is folded into F-1020. Question 3: an opt-in study under F-1020; the default stays alpha = 0.1.
+
+Merged at ad1ca285.

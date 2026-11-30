@@ -279,3 +279,9 @@ maintainer's confirmation; it changes no result.
 > Status: done.
 
 > ADR 0922, 2026-11-30, done: the solid case file's [creep_materials.<name>] takes activation (Q, J/mol) and builds Material::creep_arrhenius, Material::creep without it, and [time_stepping] takes temperature (K); a one-Hex8 file reproduces ADR 0558 A1e's library run bit for bit (11110 values, A1e's measure 4.5e-10), without activation it equals the Material::creep run, the T2/T1 ratio holds to 1.3e-9, activation 0, -2e5, inf, nan and a missing or non-positive temperature are refused at their keys; default digests and baseline_hashes unchanged, S0's intermediate_schema digest changed by added keys only; five of five mutations caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1: option (a). The S0 schema digest of F-973 is not re-recorded without the maintainer's word, so ADR 0923 (rule 13) reads both keys outside the schema.
+
+Merged at 4cfc3b20.
