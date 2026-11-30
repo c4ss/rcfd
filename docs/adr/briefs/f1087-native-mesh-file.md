@@ -51,8 +51,9 @@ bit-identical and each mutation is caught by a registered check; partial otherwi
 Open questions for the maintainer, with options and a recommendation: any question of scope.
 
 Files you own: the native mesh file code (a new module under `crates/rcfd-io/` or `crates/rcfd-mesh/` as the registration names it) and its tests, and a topic-page paragraph in `docs/mesh-import.md`, ADR 0944, `docs/roadmap/proposals/0944-F-1087.json`. No file another agent owns (other agents run
-F-1038's re-run, a dead-code pruning and a speed-up study at once: F-1023 owns the MCP server crate, its goldens and `docs/mcp-tools.md`;
-the two re-runs own only their ADRs and mutation patches; agents on the branches prune-dead-code and speedup-100x also run and stay off the MCP server crate). CARGO_BUILD_JOBS=8.
+F-1038's re-run, which owns only its ADR and mutation patches, and a dead-code pruning and a speed-up study on the branches
+prune-dead-code and speedup-100x, which stay off `crates/rcfd-io/`; drive E: has been nearly full today, so check free space
+before builds and mutation runs and delete your own copies when done). CARGO_BUILD_JOBS=8.
 
 ## Common to this work
 
