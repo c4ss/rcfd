@@ -256,3 +256,86 @@ library sites above, about 110000.)
    by ADR 0463's rule (ADR 0940)"; (b) keep the text and let the note say that ADR 0940 measures c3 against probed limits.
    Recommendation: (a), so that the acceptance and the check that decides it say the same thing. It changes the
    acceptance, so it is not taken here (rule 6).
+
+## Addendum 1 (2026-11-30): results
+
+No library line changed. Commits: 3ee3961a (this registration, alone), a99239f9 (the new test file
+`crates/rcfd-fem/tests/sa_layup_orientation_probed_f1038.rs`: PP1 and NP1 in `pp1_layup_plate_with_permuted_facets_probed_limit`
+line 247, assertion line 260; PP2 and NP2 in `pp2_angle_ply_plate_with_permuted_facets_probed_limit` line 264, assertion
+line 277; PP3 in `pp3_heated_strip_with_permuted_facets_probed_limit` line 298, assertion line 307; `Checks::finish` line
+43). Before the run: `python scripts/fmt_check.py rcfd-fem` clean, `cargo clippy -p rcfd-fem --release --all-targets -- -D
+warnings` clean. The registered run, in release, each step once (logs `run1.log` to `run3.log` in the scratch folder):
+step 1, 8 tests passed and ADR 0937's three records ignored (not run); step 2, 0 failed; step 3, 3 passed, 1 ignored. No
+amendment; no test, limit or golden changed.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| PP1 displacement, shifts 1, 2, 3, e mod 4 | `<= 3e-11` | `2.2457e-13`, `4.4837e-12`, `1.7716e-13`, `3.1688e-12` | yes |
+| PP1 ply stresses, same shifts | `<= 3e-11` | `3.3066e-13`, `4.4942e-12`, `3.0451e-13`, `3.2271e-12` | yes |
+| PP2 displacement, same shifts | `<= 2e-11` | `9.4164e-13`, `6.0434e-13`, `1.6422e-12`, `1.0799e-12` | yes |
+| PP2 ply stresses, same shifts | `<= 2e-11` | `1.2051e-12`, `7.2901e-13`, `1.8804e-12`, `1.2451e-12` | yes |
+| PP3 displacement, same shifts | `<= 4e-9` | `9.1117e-10`, `8.4082e-11`, `1.0619e-9`, `6.6014e-11` | yes |
+| PP3 ply stresses, same shifts | `<= 7e-10` | `3.9478e-12`, `4.9205e-11`, `1.7988e-10`, `9.2930e-11` | yes |
+| NP1 (ply stresses without the reference, shift 1) | `> 1e-2` | `0.534` | yes |
+| NP2 (displacement without the reference, shift 1) | `> 1e-4` | `5.68e-2` | yes |
+| BT | equal bits | equal, nine of nine | yes |
+| CO1 (15, 30, 45, 60 degrees; both `r`) | `<= 1e-10` | `2.74e-14`, `4.19e-14`, `3.67e-14`, `5.74e-14` | yes |
+| CO2 | `<= 1e-10` | `2.81e-14`, `5.27e-14`, `4.55e-14`, `7.46e-14` | yes |
+| CO3 | `<= 1e-10` | `0` at every angle | yes |
+| RF1 | refused, naming | elements 1 and 0 named | yes |
+| RF2 | refused at 5, accepted at 7 | nine of nine | yes |
+| OR | as stated | 22 of 22 rows | yes |
+| SB | equal bits | equal, four of four | yes |
+| DB1 | equal to the base digests | nine of nine | yes |
+| DB2 | 0 failed | 0 failed (`--lib` 17, `sa_laminate` 9, `sa_laminate_body` 6, the five others 1, 1, 1, 3, 4, `si_shell_thermal_gradient_layup_bits` 1; ignored records not run) | yes |
+| B1 | pass | 3 passed, 1 ignored | yes |
+
+The numbers of PP1 to PP3 equal ADR 0937's P1 to P3 to the digits printed (same library), as the registration expected;
+the largest ratio of a measured value to its probed limit is 0.27 (PP3 displacement, shift 3), and to the probe's largest
+value 1.17 (PP3 displacement, shift 3: `1.06e-9` against `9.11e-10`), within the factor 4 of ADR 0463's rule.
+
+### Mutations
+
+Run once each on one `git archive` copy of a99239f9 in the scratch folder (`MU1.log` to `MU7.log`; `git diff --stat`
+shows one file changed for each; every mutant compiled; the copy is deleted). Every committed `*.mutation.patch` under
+`crates/` (149) applies to the head (`git apply --check`).
+
+| Id | Caught by | Named but not catching |
+|---|---|---|
+| MU1 (committed patch) | CO1 and CO3 (`0.5` to `1.0` at every angle); the patch's command failed (exit 101) | PP2 (a sign error of `phi` is self-consistent under shifts of 90 degrees, as in ADR 0937) |
+| MU2 | CO1, CO2, CO3 (`0.086` to `2.3`), PP1 ply stresses (`0.534`), PP2 (`1.58`), PP3 (`3.29`) | none |
+| MU3 | CO1, CO2 (`0.14` to `1.56`), PP1 (`3.1e-4` to `0.32`), PP2 (`0.084` to `0.38`), PP3 (`1.1` to `3.6`) | none |
+| MU4 | RF2 (six refusal rows return `Ok`) | none |
+| MU5 | RF2 (the four Shell-block refusal rows) | none |
+| MU6 | BT (nine of nine), CO1 (also NP1, `7.9e-13`) | none |
+| MU7 | PP3 (displacement `0.18`, ply stresses `0.22`) | none |
+
+Every mutation was caught by a row it must be caught by.
+
+### Deviations and what was not run
+
+None of the registered steps deviated. Not run, as registered: ADR 0937's three known-miss records (they stay ignored
+with the limit `1e-12`). After the run: `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check --start 1127 docs/roadmap/proposals/0940-F-1038.json` and `python
+scripts/process_report.py --check`, whose results are in the report to the lead.
+
+### Actual size
+
+Size (actual): done; 0; 0; 1; 115000
+
+### Decision
+
+**done** by the registered rule: every row PP1, PP2, PP3, NP1, NP2, BT, CO1, CO2, CO3, RF1, RF2, OR, SB, DB1, DB2, B1
+held in its registered run with no amendment; the defaults are bit-identical (SB, DB1, DB2, B1); each of MU1 to MU7 was
+caught by a row it must be caught by; fmt and clippy clean. c3 holds against the limits probed on the element's own
+node-order spread; against the acceptance's literal `1e-12` it still misses, which is open question 1.
+
+### Open questions for the maintainer
+
+Question 1 of the registration stands as written there (the acceptance text of c3; recommendation (a)).
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0940, 2026-11-30, done: ADR 0937's checks run again on main with no amendment and no library change; the permuted-facet rows of the F-428 plate, the angle-ply plate and the heated strip meet limits probed on Shell4's own node-order spread without the orientation code (4 x largest, ADR 0463's rule: 3e-11, 2e-11, 4e-9 displacement; measured at most 4.48e-12, 1.64e-12, 1.06e-9); coupon, refusal, first-edge, setter and all default-bit rows met; seven of seven mutations caught.
