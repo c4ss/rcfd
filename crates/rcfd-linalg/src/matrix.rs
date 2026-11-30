@@ -239,40 +239,43 @@ impl CsrMatrix {
     pub fn matmul(&self, other: &CsrMatrix) -> CsrMatrix {
         assert_eq!(self.ncols, other.n, "dimension mismatch in matmul");
         const BLOCK: usize = 512;
-        let blocks: Vec<(Vec<usize>, Vec<usize>, Vec<f64>)> = (0..self.n.div_ceil(BLOCK))
-            .into_par_iter()
-            .map(|b| {
-                let (lo, hi) = (b * BLOCK, ((b + 1) * BLOCK).min(self.n));
-                let mut marker = vec![usize::MAX; other.ncols];
-                let mut acc = vec![0.0; other.ncols];
-                let mut counts = Vec::with_capacity(hi - lo);
-                let mut cols = Vec::new();
-                let mut vals = Vec::new();
-                let mut row_cols: Vec<usize> = Vec::new();
-                for i in lo..hi {
-                    row_cols.clear();
-                    for ka in self.row_ptr[i]..self.row_ptr[i + 1] {
-                        let (j, av) = (self.col[ka], self.val[ka]);
-                        for kb in other.row_ptr[j]..other.row_ptr[j + 1] {
-                            let c = other.col[kb];
-                            if marker[c] != i {
-                                marker[c] = i;
-                                acc[c] = 0.0;
-                                row_cols.push(c);
-                            }
-                            acc[c] += av * other.val[kb];
+        let block = |b: usize| {
+            let (lo, hi) = (b * BLOCK, ((b + 1) * BLOCK).min(self.n));
+            let mut marker = vec![usize::MAX; other.ncols];
+            let mut acc = vec![0.0; other.ncols];
+            let mut counts = Vec::with_capacity(hi - lo);
+            let mut cols = Vec::new();
+            let mut vals = Vec::new();
+            let mut row_cols: Vec<usize> = Vec::new();
+            for i in lo..hi {
+                row_cols.clear();
+                for ka in self.row_ptr[i]..self.row_ptr[i + 1] {
+                    let (j, av) = (self.col[ka], self.val[ka]);
+                    for kb in other.row_ptr[j]..other.row_ptr[j + 1] {
+                        let c = other.col[kb];
+                        if marker[c] != i {
+                            marker[c] = i;
+                            acc[c] = 0.0;
+                            row_cols.push(c);
                         }
-                    }
-                    row_cols.sort_unstable();
-                    counts.push(row_cols.len());
-                    for &c in &row_cols {
-                        cols.push(c);
-                        vals.push(acc[c]);
+                        acc[c] += av * other.val[kb];
                     }
                 }
-                (counts, cols, vals)
-            })
-            .collect();
+                row_cols.sort_unstable();
+                counts.push(row_cols.len());
+                for &c in &row_cols {
+                    cols.push(c);
+                    vals.push(acc[c]);
+                }
+            }
+            (counts, cols, vals)
+        };
+        // ADR 0943 D2a: few blocks run on the calling thread; each block is computed alone and the blocks are joined in order
+        let blocks: Vec<(Vec<usize>, Vec<usize>, Vec<f64>)> = if run_serial(self.n) {
+            (0..self.n.div_ceil(BLOCK)).map(block).collect()
+        } else {
+            (0..self.n.div_ceil(BLOCK)).into_par_iter().map(block).collect()
+        };
         let mut row_ptr = Vec::with_capacity(self.n + 1);
         row_ptr.push(0);
         let (mut col, mut val) = (Vec::new(), Vec::new());
