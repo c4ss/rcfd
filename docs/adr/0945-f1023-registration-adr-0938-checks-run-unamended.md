@@ -268,3 +268,9 @@ Open questions for the maintainer: none; no question of scope arose.
 > Proposed status: done.
 
 > ADR 0945, 2026-11-30, done: ADR 0938's checks of inspect_mesh run again on main with no amendment and no library change, C5 and C9 in amendment 1's form and C11 against the golden that holds inspect_mesh (a new test); counts, areas and volumes equal the mesh's sums (relative difference 0), the revolution measure equals the MRF check's within 1.1e-16, nothing is written, the tool list gains only inspect_mesh, suggestions score 25 of 29; defaults bit-identical and eight of eight mutations caught, MU8 by C11.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): no open questions; F-1023 recorded done.
+
+Merged at 1534e2d7.

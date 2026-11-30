@@ -327,3 +327,9 @@ every clause to hold in its registered run with no amendment.
 `python scripts/roadmap_proposals.py check --start 1127 docs/roadmap/proposals/0947-F-1108.json` gave "F-1108: todo ->
 partial; gap set; note + 559 characters"; `python scripts/process_report.py --check` gave one failure, the generated
 `docs/adr/index.md` not current (left to the lead, rule 9). This paragraph holds no link.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the scoping questions at the recommended options as taken; the status question: option (a), F-1108 stays partial, and the group items F-1109 to F-1113 run A3b again.
+
+Merged at 4a7c853f.
