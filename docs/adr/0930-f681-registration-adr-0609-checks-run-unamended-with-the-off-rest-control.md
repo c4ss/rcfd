@@ -215,3 +215,76 @@ question for the maintainer expected beyond the scope note on MU6. Bytes to read
 - ADR 0609's NZ record and ADR 0603's FT1/NC1 and RF1 records are not run (rule 2); the heavy record NT3 of
   `sa_nl_inertia_reference.rs` is not run (not F-681's).
 - ADR 0609's remaining questions 2 (a rounding bound on the step) and 3 (the default) are not this work's.
+
+## Addendum 1: results (2026-11-30)
+
+Runs, each once, release profile, `CARGO_TARGET_DIR` the scratch folder's `target`, `CARGO_BUILD_JOBS=8`: the
+registration committed alone (8e2d0718); the committed mutation patch (ec5403be, no other file); `python
+scripts/fmt_check.py rcfd-fem` (exit 0) and `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings` (exit 0,
+`clippy.log`) before the run; the registered run at ec5403be by one script `run.sh` (logs `run1.log`, `run2-v.log`,
+`run3-db3.log`, `run3-lib.log`, `run4-b1.log`, `run4-s3.log`); the mutations on a `git archive` copy of ec5403be with its
+own `target/mutation` (`mutate.py`, `MU1.log` to `MU6.log`, `patch-mu1.log`). No library or test line changed.
+
+Measured: `f_1 = 5.330987204 Hz`, `h_c = 7.1557e-8 s`, `omega_1 h_c = 2.3968e-6`.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| RT1 `InertiaTerms`; `Driver` | both `Ok` | both `Ok` | yes |
+| FZ halvings; final residual; first step against the linear midpoint step | 0; `<= 1e-10`; `<= 1e-8` | 0 (2 iterations); `2.251e-16`; `5.317e-9` | yes |
+| S 1000 steps; halvings; largest final residual | 1000 `Ok`; 0; `<= 1e-10` | 1000 `Ok`; 0 (6963 iterations); `9.990e-11` | yes |
+| S dP; dJ; dE | `<= 1e-10`; `<= 1e-6`; `<= 1e-6` | `1.827e-13`; `3.440e-13`; `5.589e-14` | yes |
+| NS `Driver` refused at step 1 | refused (`nl_transient`) | refused after 5 halvings, relative residual `1.287e-10`, energy ratio `1.35e-28` | yes |
+| V1 40 steps; halvings; energy | 40 `Ok`; 0; `<= 1e-6` | 40 `Ok`; 0; `1.456e-13` | yes |
+| V 4000 steps; halvings; largest final residual; energy | 4000 `Ok`; 0; `<= 1e-10`; `<= 1e-6` | 4000 `Ok`; 0 (18015 iterations); `9.9996e-11`; `1.127e-11` (221.4 s) | yes |
+| C1 converges; halvings; final residual | `Ok`; 0; `<= 1e-10` | `Ok`; 0 (2 iterations); `2.089e-17` | yes |
+| C1 `u_1 + u_0`; `v_1 - v_0`; energy | `<= 1e-8` each | `1.071e-14`; `2.174e-14`; `2.016e-16` | yes |
+| N1 `Driver` refused, "after 5 halvings" | refused | refused after 5 halvings | yes |
+| N1b last level relative residual; energy ratio | `> 1e-10`; `<= 1e-20` | `2.307e-5`; `1.309e-31` | yes |
+| DB1 default hashes | equal to the record | `0xfe094c8e3a145311`, `0xcd910d4f0b77ec56`, equal | yes |
+| DB2 explicit `Driver` | equal | equal, both | yes |
+| DB3 the nine test files; `rcfd-fem --lib` | 0 failed | `sa_dg` 8 passed 1 ignored, `sa_dg_default_bits` 1, `sa_dgm` 9 passed 1 ignored, `sa_dgm_default_bits` 1, `sa_emc` 10 passed 2 ignored, `sa_emc_default_bits` 1, `sa_nl_inertia_reference` 3 passed 3 ignored, `sa_nl_rounding_floor` 1 passed 1 ignored, `sa_nl_transient` 7 passed 6 ignored; `--lib` 17 passed 1 ignored; 0 failed | yes |
+| S3 `git diff f6abff3f --stat -- crates` | only the patch | only `sa_emc_inertia_reference_off_rest.mutation.patch` (14 lines) | yes |
+| B1 `baseline_hashes` | pass | 3 passed, 1 ignored | yes |
+| DZ (diagnostic) | recorded | refused after 5 halvings, last level `9.994e-5`, energy ratio `1.73e-33` (as ADR 0625) | recorded |
+
+Every number equals ADR 0609's and ADR 0625's to the digits they recorded (the library and tests are unchanged).
+
+**Mutations** (each mutant compiled; `git diff --stat` before each run showed the one mutated file, and empty after the
+restore):
+
+| Id | Caught by |
+|---|---|
+| MU1 `R1` not taken | S (step 1 refused, `1.287e-10`) and C1 (refused after 5 halvings, `2.307e-5`); the committed patch's own command fails as expected (`patch-mu1.log`, exit 101) |
+| MU2 the products without their factors | S (step 1 refused) and C1 (refused, last level `2.107e-7`) |
+| MU3 only the velocity product | S (3119 halvings); not C1, as registered |
+| MU4 `R1` also with `Driver` | NS (converges, `2.269e-11`), N1 and N1b (converge, `2.089e-17`), DB1 and DB2 (spinning bar hash `0xd5d7ab9162cc0137`) |
+| MU5 the refusal restored | RT1 (refused, key `nl_transient`), and FZ, S, V1, C1 (the integrator unwrapped) |
+| MU6 the damping products dropped | not caught, as declared before the run |
+
+MU1 to MU5 caught by rows they had to be caught by; MU6 not caught, as declared. All 172 committed `*.mutation.patch`
+files of the repository apply to ec5403be (`git apply --check`).
+
+**Deviations:** none from the registration. The first test file took 108 s and V 221 s (ADR 0609: 47 s) because the
+mutation builds ran on the machine at the same time; no limit is a time. **Not run:** the ignored records named under
+"What is not covered", as registered.
+
+**Actual size:** Size (actual): done; 0; 1; 1; 165000 (V ran above two minutes under load; one question, on MU6, below).
+
+**Decision by the registered rule: done.** Every row RT1, FZ, S, V1, V, C1, DB1, DB2, DB3, S3, B1 and every control NS,
+N1, N1b as expected, in the registered run with no amendment; the default bits unchanged; MU1 to MU5 caught; fmt and
+clippy clean.
+
+## Open questions for the maintainer
+
+1. **MU6, the damping products.** The products `C u_{n+1}/h` and `C u_n/h` of D1 are not reached by any check of the
+   acceptance (it has no damping), so dropping them is not caught; this registration declared that before the run, as
+   ADR 0609 did. Options: (a) leave it as a declared limit of F-681; (b) a follow-up item with a damped energy-momentum
+   check of the reference. Recommendation (a): damping is outside F-681's acceptance and the products are by the same
+   code path as the others; a damped check belongs with a damped use of the step when one is asked for. A scope
+   question, so not taken here (rule 6).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0930, 2026-11-30, done: ADR 0609's checks run again on main as registered, with ADR 0625's off-rest control in place of the control from rest, no amendment and no change of library or test; the energy-momentum step takes ResidualReference::InertiaTerms; at the default tolerance the cantilever runs 100 periods (4000 steps, 0 halvings, energy 1.13e-11, limit 1e-6) and the spinning bar ten turns (1000 steps, 0 halvings, energy 5.6e-14), where the driver reference is refused at the floor on the bar (1.29e-10) and on the centred step off rest (2.31e-5); default bits unchanged (DB1, DB2, baseline_hashes), five of five mutations caught (R1 not taken committed as a patch), the damping-product mutation not caught as declared.
