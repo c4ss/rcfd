@@ -4,7 +4,7 @@
 //!
 //! `cargo run -p rcfd-api --release --example speed_bench -- <id> [out_dir] [option...]`, `<id>` one of `c1` to `c11`,
 //! `s1` to `s6`, or `list`. `out_dir` is where a solid case writes its files (default: a folder of the system's temporary
-//! directory). The options after it are the opt-ins of ADR 0943 (`amg`: O1) and the input changes of its checks
+//! directory). The options after it are the opt-ins of ADR 0943 (`amg`: O1, `cuda`: O2 in a build with the feature `cuda`) and the input changes of its checks
 //! (`converge`: the run of A1, `tol_p_1e-5`: the negative control N1). `scripts/speed_bench.py` is the driver that runs
 //! the set and measures the process CPU time.
 
@@ -79,6 +79,10 @@ fn flow(rel: &str, steps: usize, options: &[String]) -> (usize, u64, f64, f64) {
         );
         text = text.replace("tolerance_p = 1e-6", "tolerance_p = 1e-5");
     }
+    if options.iter().any(|o| o == "cuda") {
+        // O2 of ADR 0943: the existing case key of ADR 0038 (a build with the feature `cuda`)
+        text.push_str("\n[linear_solver]\ndevice = \"cuda\"\n");
+    }
     let t0 = Instant::now();
     let base = path.parent().expect("file has a folder");
     let case = Case::parse_toml_in(&text, base).unwrap_or_else(|d| panic!("case does not parse: {d:?}"));
@@ -138,7 +142,7 @@ fn converge(text: &str) -> String {
 fn apply_opt_ins(sim: &mut Simulation, options: &[String]) {
     for o in options {
         match o.as_str() {
-            "converge" | "tol_p_1e-5" => {}
+            "converge" | "tol_p_1e-5" | "cuda" => {}
             "amg" => assert!(
                 sim.set_steady_amg_pressure(true),
                 "O1 applies to the steady engine only"
