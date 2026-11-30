@@ -11,6 +11,7 @@ use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use rayon::prelude::*;
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_linalg::vecops::{map_indexed, run_serial};
 
 /// Flux-limiter functions `psi(r)` for TVD schemes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -206,73 +207,75 @@ fn convection_impl(
     let n_int = geom.n_internal;
     let mut m = FvMatrix::zeros(geom);
     // explicit correction flux per internal face
-    let q: Vec<f64> = (0..n_int)
-        .into_par_iter()
-        .map(|f| {
-            if scheme == ConvScheme::Upwind || face_mask.is_some_and(|m| m[f]) {
-                return 0.0;
-            }
-            let forward = flux[f] >= 0.0;
-            let ud = face_value(geom, f, forward, ConvScheme::Upwind, cells, grad);
-            let ho = face_value(geom, f, forward, scheme, cells, grad);
-            flux[f] * (ho - ud)
-        })
-        .collect();
-    m.a.lower
-        .par_iter_mut()
-        .zip(m.a.upper.par_iter_mut())
-        .enumerate()
-        .for_each(|(f, (l, u))| {
+    let q: Vec<f64> = map_indexed(n_int, |f| {
+        if scheme == ConvScheme::Upwind || face_mask.is_some_and(|m| m[f]) {
+            return 0.0;
+        }
+        let forward = flux[f] >= 0.0;
+        let ud = face_value(geom, f, forward, ConvScheme::Upwind, cells, grad);
+        let ho = face_value(geom, f, forward, scheme, cells, grad);
+        flux[f] * (ho - ud)
+    });
+    if run_serial(n_int) {
+        // ADR 0943 D2a: the same per-face values on the calling thread
+        for (f, (l, u)) in m.a.lower.iter_mut().zip(m.a.upper.iter_mut()).enumerate() {
             *u = flux[f].min(0.0);
             *l = -flux[f].max(0.0);
-        });
+        }
+    } else {
+        m.a.lower
+            .par_iter_mut()
+            .zip(m.a.upper.par_iter_mut())
+            .enumerate()
+            .for_each(|(f, (l, u))| {
+                *u = flux[f].min(0.0);
+                *l = -flux[f].max(0.0);
+            });
+    }
     let own = mesh.owner();
-    let rows: Vec<(f64, f64)> = (0..mesh.n_cells())
-        .into_par_iter()
-        .map(|c| {
-            let (mut diag, mut rhs) = (0.0, 0.0);
-            for &f in mesh.cell_faces(c) {
-                if f < n_int {
-                    if own[f] == c {
-                        diag += flux[f].max(0.0);
-                        rhs -= q[f];
+    let rows: Vec<(f64, f64)> = map_indexed(mesh.n_cells(), |c| {
+        let (mut diag, mut rhs) = (0.0, 0.0);
+        for &f in mesh.cell_faces(c) {
+            if f < n_int {
+                if own[f] == c {
+                    diag += flux[f].max(0.0);
+                    rhs -= q[f];
+                } else {
+                    diag += (-flux[f]).max(0.0);
+                    rhs += q[f];
+                }
+            } else if !geom.empty[f] {
+                let co = &bc[f - n_int];
+                if geom.coupled_face[f - n_int] && co.a > 0.0 && co.a < 1.0 {
+                    // periodic face: upwind between own and (lagged) partner cell keeps the
+                    // matrix an M-matrix; other schemes add the central value by deferred correction
+                    let q = co.b / (1.0 - co.a);
+                    let fl = flux[f];
+                    let ud = if fl >= 0.0 {
+                        diag += fl;
+                        cells[c]
                     } else {
-                        diag += (-flux[f]).max(0.0);
-                        rhs += q[f];
-                    }
-                } else if !geom.empty[f] {
-                    let co = &bc[f - n_int];
-                    if geom.coupled_face[f - n_int] && co.a > 0.0 && co.a < 1.0 {
-                        // periodic face: upwind between own and (lagged) partner cell keeps the
-                        // matrix an M-matrix; other schemes add the central value by deferred correction
-                        let q = co.b / (1.0 - co.a);
-                        let fl = flux[f];
-                        let ud = if fl >= 0.0 {
-                            diag += fl;
-                            cells[c]
-                        } else {
-                            rhs -= fl * q;
-                            q
-                        };
-                        let k = if face_mask.is_some_and(|m| m[f]) {
-                            0.0
-                        } else {
-                            scheme.periodic_correction()
-                        };
-                        if k == 1.0 {
-                            rhs -= fl * (co.a * cells[c] + co.b - ud);
-                        } else if k != 0.0 {
-                            rhs -= k * fl * (co.a * cells[c] + co.b - ud);
-                        }
+                        rhs -= fl * q;
+                        q
+                    };
+                    let k = if face_mask.is_some_and(|m| m[f]) {
+                        0.0
                     } else {
-                        diag += flux[f] * co.a;
-                        rhs -= flux[f] * co.b;
+                        scheme.periodic_correction()
+                    };
+                    if k == 1.0 {
+                        rhs -= fl * (co.a * cells[c] + co.b - ud);
+                    } else if k != 0.0 {
+                        rhs -= k * fl * (co.a * cells[c] + co.b - ud);
                     }
+                } else {
+                    diag += flux[f] * co.a;
+                    rhs -= flux[f] * co.b;
                 }
             }
-            (diag, rhs)
-        })
-        .collect();
+        }
+        (diag, rhs)
+    });
     for (c, (d, r)) in rows.into_iter().enumerate() {
         m.a.diag[c] = d;
         m.b[c] = r;
@@ -310,21 +313,18 @@ pub fn lag_boundary_inflow(geom: &FvGeometry, flux: &[f64], cells: &[f64], bc: &
 pub fn face_flux(geom: &FvGeometry, u: &[Vec3], boundary_u: &[Vec3]) -> Vec<f64> {
     let mesh = &geom.mesh;
     let sf = mesh.face_area_vectors();
-    (0..mesh.n_faces())
-        .into_par_iter()
-        .map(|f| {
-            if f < geom.n_internal {
-                let w = geom.weights[f];
-                let (o, n) = (mesh.owner()[f], mesh.neighbour()[f]);
-                let uf = [0, 1, 2].map(|k| w * u[o][k] + (1.0 - w) * u[n][k]);
-                vec3::dot(uf, sf[f])
-            } else if geom.empty[f] {
-                0.0
-            } else {
-                vec3::dot(boundary_u[f - geom.n_internal], sf[f])
-            }
-        })
-        .collect()
+    map_indexed(mesh.n_faces(), |f| {
+        if f < geom.n_internal {
+            let w = geom.weights[f];
+            let (o, n) = (mesh.owner()[f], mesh.neighbour()[f]);
+            let uf = [0, 1, 2].map(|k| w * u[o][k] + (1.0 - w) * u[n][k]);
+            vec3::dot(uf, sf[f])
+        } else if geom.empty[f] {
+            0.0
+        } else {
+            vec3::dot(boundary_u[f - geom.n_internal], sf[f])
+        }
+    })
 }
 
 #[cfg(test)]

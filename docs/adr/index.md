@@ -762,7 +762,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0827](0827-f879-registration-check-h-class-torque-and-pressure-rise-in-time.md) | F-879 registration: check H's class from ADR 0824's records, torque and pressure rise in time, and what it means for F-870 | REGISTERED | 2026-11-27 | 1 | F-879 | done |
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
 
-## Records with no item in the file name (266)
+## Records with no item in the file name (267)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1032,3 +1032,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0933](0933-frequency-domain-flutter-milestone-plan.md) | Frequency-domain flutter of a rotating blade: aerodynamic damping of the rotating modes, the stability table and the stress of the critical mode (scoping plan) | PROPOSED | 2026-11-30 | 0 | F-421, F-1050, F-1051, F-1052, F-1053, F-1054, F-1055, F-1056, F-1057, F-1058, F-1059 |
 | [0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md) | Solved region motion, connectors and general set-up diagnostics from the MCP server (scoping record) | RECORDED | 2026-11-30 | 0 | F-1062, F-1063, F-1064, F-1065, F-1066, F-1067, F-1068, F-1069, F-1070, F-1071, F-1072, F-1073 and 13 more |
 | [0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) | Retiring the mesh generator enumeration: mesh-build tools, cases on mesh files, a feature registry with toggles, region roles per physics and analysis selection (plan) | PROPOSED | 2026-11-30 | 0 | F-1026, F-1087, F-1088, F-1089, F-1090, F-1091, F-1092, F-1093, F-1094, F-1095, F-1096, F-1097 and 29 more |
+| [0943](0943-speedup-registration-benchmark-set-bit-identity-checks-and-opt-in-limits.md) | speed-up registration: a benchmark set, the bit-identity checks of the default path, and the limits of the opt-ins | REGISTERED | 2026-11-30 | 1 |  |

@@ -5,9 +5,39 @@ use rayon::prelude::*;
 /// Fixed chunk length for reductions and parallel loops.
 pub const CHUNK: usize = 4096;
 
+/// Lengths up to this many entries (eight chunks) run on the calling thread (ADR 0943 D2a).
+///
+/// The serial path computes the same chunks in the same order as the parallel one, so the bits do not change; it saves
+/// the cost of handing a short loop to the thread pool, which is larger than the loop's arithmetic for small meshes.
+pub const SERIAL_LEN: usize = 8 * CHUNK;
+
+/// Whether a loop over `n` items runs on the calling thread: `n <= SERIAL_LEN`, or a pool of one thread (ADR 0943 D2a).
+/// Only for loops whose result does not depend on how the items are split over threads.
+#[inline]
+pub fn run_serial(n: usize) -> bool {
+    n <= SERIAL_LEN || rayon::current_num_threads() <= 1
+}
+
+/// `(0..n).map(f).collect()`, over the thread pool when [`run_serial`] is false (ADR 0943 D2a). Each item is computed
+/// by `f` alone, so the result does not depend on the path.
+pub fn map_indexed<T: Send, F: Fn(usize) -> T + Sync + Send>(n: usize, f: F) -> Vec<T> {
+    if run_serial(n) {
+        (0..n).map(f).collect()
+    } else {
+        (0..n).into_par_iter().map(f).collect()
+    }
+}
+
 /// Dot product with a thread-count independent summation order.
 pub fn dot(a: &[f64], b: &[f64]) -> f64 {
     debug_assert_eq!(a.len(), b.len());
+    if run_serial(a.len()) {
+        return a
+            .chunks(CHUNK)
+            .zip(b.chunks(CHUNK))
+            .map(|(x, y)| x.iter().zip(y).map(|(p, q)| p * q).sum::<f64>())
+            .sum();
+    }
     let partial: Vec<f64> = a
         .par_chunks(CHUNK)
         .zip(b.par_chunks(CHUNK))
@@ -23,6 +53,9 @@ pub fn norm2(a: &[f64]) -> f64 {
 
 /// Sum of absolute values.
 pub fn norm1(a: &[f64]) -> f64 {
+    if run_serial(a.len()) {
+        return a.chunks(CHUNK).map(|x| x.iter().map(|v| v.abs()).sum::<f64>()).sum();
+    }
     let partial: Vec<f64> = a
         .par_chunks(CHUNK)
         .map(|x| x.iter().map(|v| v.abs()).sum::<f64>())
@@ -32,12 +65,21 @@ pub fn norm1(a: &[f64]) -> f64 {
 
 /// Sum of all entries.
 pub fn sum(a: &[f64]) -> f64 {
+    if run_serial(a.len()) {
+        return a.chunks(CHUNK).map(|x| x.iter().sum::<f64>()).sum();
+    }
     let partial: Vec<f64> = a.par_chunks(CHUNK).map(|x| x.iter().sum::<f64>()).collect();
     partial.iter().sum()
 }
 
 /// `y += alpha * x`
 pub fn axpy(alpha: f64, x: &[f64], y: &mut [f64]) {
+    if run_serial(y.len()) {
+        for (yi, xi) in y.iter_mut().zip(x) {
+            *yi += alpha * xi;
+        }
+        return;
+    }
     y.par_chunks_mut(CHUNK).zip(x.par_chunks(CHUNK)).for_each(|(yc, xc)| {
         for (yi, xi) in yc.iter_mut().zip(xc) {
             *yi += alpha * xi;
@@ -47,6 +89,12 @@ pub fn axpy(alpha: f64, x: &[f64], y: &mut [f64]) {
 
 /// `y = x + beta * y`
 pub fn xpby(x: &[f64], beta: f64, y: &mut [f64]) {
+    if run_serial(y.len()) {
+        for (yi, xi) in y.iter_mut().zip(x) {
+            *yi = xi + beta * *yi;
+        }
+        return;
+    }
     y.par_chunks_mut(CHUNK).zip(x.par_chunks(CHUNK)).for_each(|(yc, xc)| {
         for (yi, xi) in yc.iter_mut().zip(xc) {
             *yi = xi + beta * *yi;
@@ -56,6 +104,10 @@ pub fn xpby(x: &[f64], beta: f64, y: &mut [f64]) {
 
 /// `y *= alpha`
 pub fn scale(alpha: f64, y: &mut [f64]) {
+    if run_serial(y.len()) {
+        y.iter_mut().for_each(|v| *v *= alpha);
+        return;
+    }
     y.par_chunks_mut(CHUNK)
         .for_each(|c| c.iter_mut().for_each(|v| *v *= alpha));
 }

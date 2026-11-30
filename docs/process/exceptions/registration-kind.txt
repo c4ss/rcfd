@@ -14,3 +14,5 @@
 0851-f1000-registration-kk3-whole-run-trace.md: R11
 # 2026-11-30: row NA of ADR 0909 holds the norm bars of ||A||_2 in a code span, which split the table's cells; addendum 2 of the ADR gives its kind (code verification).
 0909-f654-registration-no-coriolis-limit-derived.md: NA
+# 2026-11-30: row A1 of ADR 0943 holds the table's cell separator in its text, so its kind is misread; addendum 1 of the ADR records its results as meant, a numerical accuracy check of an opt-in.
+0943-speedup-registration-benchmark-set-bit-identity-checks-and-opt-in-limits.md: A1
