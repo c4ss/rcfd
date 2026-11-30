@@ -107,6 +107,21 @@ pub struct Tags {
     pub gmsh: bool,
 }
 
+/// The tags of an Exodus II file (F-1036, ADR 0951 D8): the IDs of its blocks (dimension 3), side sets (2) and node sets
+/// (0).
+pub fn exodus_tags(report: &rcfd_io::exodus::ExodusReport) -> Tags {
+    let mut t = Tags {
+        source: "exodus_id",
+        ..Tags::default()
+    };
+    for (dim, list) in [(3, &report.blocks), (2, &report.side_sets), (0, &report.node_sets)] {
+        for e in list {
+            t.by_name.insert((dim, e.name.clone()), e.id);
+        }
+    }
+    t
+}
+
 /// The tags of a mesh file's bytes: a Gmsh file's `$PhysicalNames`, a Fluent file's zone ids.
 pub fn file_tags(bytes: &[u8]) -> Tags {
     let first = bytes.iter().copied().find(|b| !b.is_ascii_whitespace());
@@ -458,15 +473,41 @@ pub fn inventory(mesh: &Mesh, fr: &Frame, tags: &Tags) -> (Value, Vec<Value>) {
         j["suggestions"] = json!([]);
     }
 
+    // node sets (F-1036, ADR 0951 D8): listed only for a mesh that has them
+    let mut njson = Vec::new();
+    for z in mesh.node_sets() {
+        let nodes: BTreeSet<usize> = z.ids.iter().copied().collect();
+        let (lo, hi, rmin, rmax, amin, amax) = node_extent(mesh, fr, &nodes);
+        let pts = mesh.points();
+        let sum = nodes.iter().fold([0.0; 3], |a, &n| add(a, pts[n]));
+        let centroid = if nodes.is_empty() {
+            [0.0; 3]
+        } else {
+            scale(sum, 1.0 / nodes.len() as f64)
+        };
+        let (tag, tag_source) = tag_of(tags, 0, &z.name);
+        njson.push(json!({
+            "entity": "node_set", "name": z.name, "kind": "nodes", "tag": tag, "tag_source": tag_source,
+            "dimension": 0, "counts": {"nodes": nodes.len()}, "centroid": centroid, "bbox": {"min": lo, "max": hi},
+            "normal": Value::Null, "radial": {"min": rmin, "max": rmax}, "axial": {"min": amin, "max": amax},
+            "suggestions": [],
+        }));
+    }
+
     let whole = json!({
         "cells": mesh.n_cells(), "faces": mesh.n_faces(), "internal_faces": ni,
         "boundary_faces": mesh.n_boundary_faces(), "points": mesh.n_points(), "volume": mesh.total_volume(),
         "interfaces_total": interfaces.len(), "interfaces": interfaces,
         "node_sets_note": "the mesh carries no node sets (rcfd_mesh::Mesh has patches, cell zones and face zones); a Gmsh boundary group used as a node set is listed as a patch",
     });
+    let mut whole = whole;
+    if !njson.is_empty() {
+        whole["node_sets_note"] = json!("node sets are listed as regions of entity node_set");
+    }
     let mut regions = zjson;
     regions.extend(pjson);
     regions.extend(fjson);
+    regions.extend(njson);
     (whole, regions)
 }
 
@@ -861,6 +902,12 @@ impl Workspace {
             return Ok((mesh, json!({"path": rel, "format": "openfoam"}), Tags::default()));
         }
         let bytes = atomic::read(&p).map_err(perr)?;
+        if rcfd_io::exodus::claims(&p, &bytes) {
+            // F-1036 (ADR 0951 D8): an Exodus II file, its IDs as tags
+            let (mesh, report) = rcfd_io::exodus::read_bytes_with_report(&bytes)
+                .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))?;
+            return Ok((mesh, json!({"path": rel, "format": "exodus"}), exodus_tags(&report)));
+        }
         let (mesh, _) = rcfd_io::read_msh_with_notes(&p)
             .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: no mesh reader reads it: {e}")))?;
         let tags = file_tags(&bytes);

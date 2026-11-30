@@ -159,6 +159,9 @@ pub struct Mesh {
     cell_volumes: Vec<f64>,
     cell_face_offsets: Vec<usize>,
     cell_faces: Vec<usize>,
+    /// Named node sets of an imported mesh (F-1036, ADR 0951 D6): empty unless a reader or caller adds them; not part of
+    /// the topology, so a mesh rebuilt through [`Mesh::from_topology`] has none.
+    node_sets: Vec<Zone>,
 }
 
 fn err<T>(msg: impl Into<String>) -> Result<T> {
@@ -277,6 +280,7 @@ impl Mesh {
             cell_volumes: vec![],
             cell_face_offsets: vec![],
             cell_faces: vec![],
+            node_sets: vec![],
         };
         m.build_cell_faces();
         m.compute_geometry();
@@ -752,6 +756,31 @@ impl Mesh {
     pub fn cell_zone(&self, name: &str) -> Option<&Zone> {
         self.topo.cell_zones.iter().find(|z| z.name == name)
     }
+    /// Named node sets (point indices, sorted), in the order they were added (F-1036, ADR 0951 D6).
+    pub fn node_sets(&self) -> &[Zone] {
+        &self.node_sets
+    }
+    /// Node set by name.
+    pub fn node_set(&self, name: &str) -> Option<&Zone> {
+        self.node_sets.iter().find(|z| z.name == name)
+    }
+    /// Add (or replace) a named node set of point indices (sorted and deduplicated here).
+    pub fn add_node_set(&mut self, name: &str, mut ids: Vec<usize>) -> Result<()> {
+        ids.sort_unstable();
+        ids.dedup();
+        if let Some(&p) = ids.last().filter(|&&p| p >= self.n_points()) {
+            return err(format!(
+                "node set '{name}' has out-of-range point {p} (the mesh has {} points)",
+                self.n_points()
+            ));
+        }
+        if let Some(z) = self.node_sets.iter_mut().find(|z| z.name == name) {
+            z.ids = ids;
+        } else {
+            self.node_sets.push(Zone { name: name.into(), ids });
+        }
+        Ok(())
+    }
 
     /// Order-sensitive content hash of topology and coordinates.
     pub fn content_hash(&self) -> u64 {
@@ -780,6 +809,17 @@ impl Mesh {
             h.write(z.name.as_bytes());
             for i in &z.ids {
                 h.write_u64(*i as u64);
+            }
+        }
+        // ADR 0951 D6: node sets only when there are any, so a mesh without them hashes as before.
+        if !self.node_sets.is_empty() {
+            h.write(b"node_sets");
+            for z in &self.node_sets {
+                h.write(z.name.as_bytes());
+                h.write_u64(z.ids.len() as u64);
+                for i in &z.ids {
+                    h.write_u64(*i as u64);
+                }
             }
         }
         h.finish()

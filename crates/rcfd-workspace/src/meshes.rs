@@ -178,6 +178,9 @@ fn get_str(case: &Case, path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The bytes, mesh and notes of an Exodus II file read by `import_mesh` (F-1036, ADR 0951 D8).
+type ExodusRead = (Vec<u8>, Mesh, Vec<String>);
+
 fn patch_json(mesh: &Mesh) -> Vec<Value> {
     mesh.patches()
         .iter()
@@ -404,6 +407,13 @@ impl Workspace {
                 }
             }
             (mesh, Vec::new(), "openfoam", files, true)
+        } else if let Some((bytes, mesh, notes)) = self.read_exodus(&src, &src_rel)? {
+            // F-1036 (ADR 0951 D8): an Exodus II file, before the Fluent and Gmsh family rule
+            let name = src
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (mesh, notes, "exodus", vec![(name, bytes)], false)
         } else {
             let bytes = atomic::read(&src).map_err(perr)?;
             let (mesh, notes) = rcfd_io::read_msh_with_notes(&src).map_err(|e| {
@@ -516,6 +526,18 @@ impl Workspace {
         cut_to(&mut v, "zones", TEXT_BUDGET);
         cut_to(&mut v, "patches", TEXT_BUDGET);
         Ok(v)
+    }
+
+    /// The bytes, mesh and notes of an Exodus II file (F-1036, ADR 0951 D8), or `None` for a file the Exodus reader does
+    /// not claim.
+    fn read_exodus(&self, src: &Path, src_rel: &str) -> Result<Option<ExodusRead>, RpcError> {
+        let bytes = atomic::read(src).map_err(perr)?;
+        if !rcfd_io::exodus::claims(src, &bytes) {
+            return Ok(None);
+        }
+        let (mesh, report) = rcfd_io::exodus::read_bytes_with_report(&bytes)
+            .map_err(|e| err(VALIDATION, format!("import_mesh: {src_rel}: {e}")))?;
+        Ok(Some((bytes, mesh, report.notes)))
     }
 
     pub(crate) fn list_meshes(&self, args: &Value) -> Result<Value, RpcError> {

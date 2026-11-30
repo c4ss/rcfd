@@ -9,6 +9,7 @@
 //!   (F-280, ADR 0184)
 //! * [`nastran`] - finite-element load deck (pressure and temperature loads), [`registry`] - format list with a conformance case per format (F-237, ADR 0051)
 //! * [`container`] - native case/data container (F-015)
+//! * [`exodus`] - Exodus II in netCDF classic and 64-bit-offset form: blocks, side sets, node sets (F-1036, ADR 0951)
 //! * [`native_mesh`] - native region-annotated mesh file `.rcfdmesh` in that container (F-1087, ADR 0944)
 //! * [`region_roles`] - ground-truth region roles of an evaluation set, a scorer and the name-guess baseline (F-1022, ADR 0935)
 //!
@@ -19,6 +20,7 @@ pub mod common;
 pub mod container;
 pub mod datapack;
 pub mod ensight;
+pub mod exodus;
 pub mod fluent;
 pub mod gltf;
 pub mod gmsh;
