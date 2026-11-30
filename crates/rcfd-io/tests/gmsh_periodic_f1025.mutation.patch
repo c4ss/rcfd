@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --test gmsh_periodic_f1025 -- f1_matched_face_centres_after_the_transform
+diff --git a/crates/rcfd-io/src/gmsh.rs b/crates/rcfd-io/src/gmsh.rs
+index 63ae2dc9..b9f6a267 100644
+--- a/crates/rcfd-io/src/gmsh.rs
++++ b/crates/rcfd-io/src/gmsh.rs
+@@ -725,7 +725,7 @@ pub(crate) fn recover_transform(a: &[f64], l_ref: f64) -> std::result::Result<Pe
+     // o = (t + cot(angle/2) (a x t)) / 2, the point of the axis nearest the coordinate origin
+     let tp = vec3::sub(t, vec3::scale(axis, along));
+     let cot = (angle / 2.0).cos() / (angle / 2.0).sin();
+-    let origin = vec3::scale(vec3::add(tp, vec3::scale(vec3::cross(axis, tp), cot)), 0.5);
++    let origin = vec3::scale(vec3::add(tp, vec3::scale(vec3::cross(axis, tp), -cot)), 0.5);
+     Ok(PeriodicTransform::Rotation(PeriodicRotation { origin, axis, angle }))
+ }
+ 
