@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test calculix_every_face_f1037 -- i6_tet_deck_uses_every_face_label
+diff --git a/crates/rcfd-io/src/calculix.rs b/crates/rcfd-io/src/calculix.rs
+index 7a33d1b..f35f96a 100644
+--- a/crates/rcfd-io/src/calculix.rs
++++ b/crates/rcfd-io/src/calculix.rs
+@@ -31,7 +31,7 @@ pub const HEX_FACES: [[usize; 4]; 6] = [
+     [4, 8, 5, 1],
+ ];
+ /// The ccx manual, section 7.128: the nodes (1-based) of each face of a tetrahedral element.
+-pub const TET_FACES: [[usize; 3]; 4] = [[1, 2, 3], [1, 4, 2], [2, 4, 3], [3, 4, 1]];
++pub const TET_FACES: [[usize; 3]; 4] = [[1, 2, 3], [1, 2, 3], [2, 4, 3], [3, 4, 1]];
+ 
+ /// A set or surface as read: its name and its number of members (elements, nodes or faces).
+ #[derive(Debug, Clone, PartialEq, Eq)]
