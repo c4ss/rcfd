@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (334)
+## Structural solver (335)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -503,6 +503,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0916](0916-f500-registration-adr-0905-checks-with-f1017-catchers.md) | F-500 registration: ADR 0905's checks of the rotating modes of a cyclic sector, with F-1017's checks as the catchers of M3 and M4 | REGISTERED | 2026-11-30 | 1 | F-500 | done |
 | [0917](0917-f1018-registration-elastic-beside-visco-harmonic.md) | F-1018 registration: the direct harmonic solve of an opted elastic Hex8 block beside a viscoelastic block, against the modal route | REGISTERED | 2026-11-30 | 1 | F-1018 | done |
 | [0918](0918-f1018-registration-adr-0917-checks-run-from-the-start.md) | F-1018 registration: ADR 0917's checks run again on main, on the amended test from the start, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1018 | done |
+| [0919](0919-f1013-registration-dirlik-formula-against-a-read-source.md) | F-1013 registration: Dirlik's broadband fatigue formula of F-566 checked against a published statement that was read | REGISTERED | 2026-11-30 | 1 | F-1013 | todo |
 
 ## Meshing and mesh formats (9)
 
