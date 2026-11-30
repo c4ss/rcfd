@@ -319,3 +319,71 @@ None of these is taken: each concerns the scope of the item (rule 6).
    (recommended: it is a relation between the mesh and `boundaries`, as the attachment is); (b) a registration that
    teaches `condition_paths` to leave `@` paths of a `$mesh.` count out of the schema check (an edit of existing code of
    `features.rs`) and adds the condition with a list of patches in the mesh context.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration db8bcf51; data file, `features.rs` and the new test file 5053b7b3; the committed mutation patch,
+this addendum and the proposal file in the commit after. Each registered run was made once, on 5053b7b3, in the worktree,
+with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`.
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` found formatting differences in the new test file and
+in the changed line of allowed keys (rustfmt splits the longer list over nine lines); the test file was formatted with
+`rustfmt`, and the list was moved into an added constant `TOP_LEVEL_KEYS` so that the changed line reads `TOP_LEVEL_KEYS,`
+(still one line changed, as D3 registers); the check then passed (exit 0). `cargo clippy -p rcfd-api --all-targets -- -D
+warnings`: clean (exit 0). Both before the code commit.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Z1 | 12 features, 58 conditions, 0 problems | 12, 58, 0 | met |
+| Z2 | 116 of 116 seeds agree | 116 of 116 over 58 conditions; `mr_revolution` with `mrf_non_axisymmetry` 1.0 on the cut box and 9.3e-16 on the whole annulus | met |
+| Z3a | at least 1 file for each of the 11 features other than boundary_conditions | 11 of 11 (25 flow case files; each at its default in 22 to 25); boundary_conditions at its default in 1 file (estimate 0) | met |
+| Z3b | pass | `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, its one test ignored before this work; 0 failed | met |
+| Z4 | 0 failures, at least 1 round trip per feature | 25 TOML flow case files, 300 round trips byte-equal (272 from off, 28 with the feature already on), 0 failures; 25 for each of the 12 features | met |
+| Z5 | 10 of 10 as stated | 10 of 10: the 8 kinds on `frontAndBack` give nothing there; `walls` without an entry refused ("no boundary condition for mesh patch 'walls'"); `frontAndBack` without an entry not refused | met |
+| N1z | 6 of 6 refused as stated | 6 of 6: (a) both `lo_electric` seeds differ; (b) "feature 'turbulence' is of group F-1109, not F-1110"; (c) "duplicate id tu_energy"; (d) "unknown key 'colour'"; (e) "not toggled"; (f) "not byte-equal" | met |
+| DE1 | 6 passed, 0 failed | 6 passed, 0 failed (A3 its ignored record); A3b among them | met |
+| DE4 | 5 passed, 0 failed | `feature_registry_f1109` 3 passed (2 known-miss records ignored before this work), `feature_registry_f1109_restore` 2 passed | met |
+| DE2 | 0 failed | 160 passed, 0 failed (4 ignored before this work) | met |
+| DE3 | pass | `case_schema_page` 2 passed | met |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+
+**Mutations**, on a `git archive` copy of 5053b7b3 made a git repository of its own, `--target-dir target/mutation`, run
+1 made for each; `git diff --stat` showed one file changed before each (M1, M4, M5 the data file; M2, M3, M6
+`features.rs`), each compiled, the copy was clean after each and was deleted after the runs.
+
+| Id | Caught by |
+|---|---|
+| M1 | Z2 (114 of 116: both `lo_electric` seeds differ) and N1z (5 of 6: control (a) no longer differs) |
+| M2 | Z1 (58 problems: no condition merged) and Z2 (0 of 116) |
+| M3 | Z2 (115 of 116: the violating `mr_revolution` seed) |
+| M4 | Z2 (115 of 116: the holding `zs_target` seed) |
+| M5 | Z2 (114 of 116: both `cs_turbulence` seeds) |
+| M6 | N1z (5 of 6: control (b) not refused) |
+
+Six of six caught, each by a test that runs in the tip; M1 by N1z besides the expected Z2. M1 is committed as
+`crates/rcfd-api/tests/feature_registry_f1110.mutation.patch` (its `# expect-fail:` line names
+`z2_registry_fires_exactly_where_the_check_refuses`, which runs). `git apply --check` passes for it and for the patches of
+`feature_registry_f1108`, `feature_registry_f1109` and `feature_registry_f1109_restore`.
+
+**Deviations.** The allowed top-level keys moved into an added constant (above), a form of D3's one changed line. No
+limit was changed, no registered run was repeated, and no test, ignored record, committed patch, golden or table was
+edited.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** done; 0; 0; 2; 430000.
+
+**Decision by the registered rule: done.** Every clause holds in its registered run with no amendment (Z1, Z2, Z3a, Z3b,
+Z4, Z5, N1z, DE1 to DE4, B1 all met), the defaults are bit-identical (Z3b, DE2, DE3, B1; no golden or table touched) and
+M1 to M6 were each caught by a registered check that runs.
+
+### Open questions for the maintainer
+
+Questions 1 (the per-patch refusals of the group 1 functions) and 2 (the patch-entry requirement) stand as registered
+above, not taken.
+
+### For the lead: roadmap entries
+
+> Status of F-1110: done.
+
+> ADR 0963, 2026-11-30, done: 58 requirements and conflicts of the 12 zone and patch features (sources, zone sources, regions, CHT solids and thermal interfaces, components, bc kinds) taken from the checks the code makes today, by file, function and line, in a new conditions_f1110 list of the feature registry, mrf's surface of revolution as the mesh property mrf_non_axisymmetry; 116 of 116 seeds agree with the checks, 300 of 300 on-and-off round trips byte-equal, the bc kinds and patch kinds recorded and checked 10 of 10, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught.
