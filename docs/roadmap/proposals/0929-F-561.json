@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0929",
+  "item": "F-561",
+  "base": "f6abff3f35919d11c15a10788198e46476683279",
+  "status": "done",
+  "note": "ADR 0929, 2026-11-30, done: ADR 0512's checks run again on main on ADR 0518's octant (4 x 4 cells per face, 16 radial Hex20 layers), as registered, with no amendment and no change of library or test; residual hoop stress at the bore after unloading from p(1.25 a) -0.626058 sigma_y against sigma_y - (12/7) p1 = -0.628903 (error 4.52e-3, limit 2e-2); elastic Lame hoop stress at every one of the 1296 points of the inner layer, largest error 9.30e-3 (limit 1e-2); S1 2.75e-4 and S2 1.15e-3 (limit 1e-2), C1 0 wrong of 20736 each; the 8-layer misses of ADR 0512 reproduced as a control (2.70e-2 and 1.16e-2) and stay its known-miss records; defaults bit-identical (baseline_hashes pass), seven of seven mutations caught (hoop stress read as sigma_rr committed as a patch); the acceptance's 8-layer wording is an open question of scope in the ADR."
+}

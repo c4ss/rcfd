@@ -193,3 +193,81 @@ same number is expected, and a miss would be recorded as a miss.
    only; (c) the acceptance of F-561 is reworded to 16 layers by the maintainer before it is closed. Recommendation: (a),
    the lead's decision as written in the brief; it is a question of scope, so rule 6 leaves it to the maintainer, and it
    is repeated in the addendum.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration fd878027 (alone); the committed mutation MT2, f88569b4 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. Before the run: `python scripts/fmt_check.py
+rcfd-fem` (392 target files in 10 batches, exit 0) and `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`
+(clean, log `clippy.log`). The registered run, made once, at f88569b4 (log
+`f561-sphere-16-layers-unamended-scratch/run1.log`): `f602_registered_run` with `--exact --ignored`, 1 passed, 291.4 s on
+the shared machine (ADR 0518: 155 s). Every number below is the one that run printed; each equals ADR 0518's Addendum 1
+to its printed digits.
+
+| Id | Check | Limit | Measured | Met |
+|---|---|---|---|---|
+| M1 | 768 elements, 3849 nodes; volume vs `7 pi/6` | exact; `5e-4` | exact; `9.922577e-5` | yes |
+| R1 | residual hoop stress at the bore vs `-0.628903 sigma_y` (1296 points, 16 increments) | `2e-2`; 1296 | `-0.626058 sigma_y`, `4.524070e-3`; 1296 | yes |
+| E1 | elastic hoop vs Lame, largest relative error over the 1296 points of the inner layer | `1e-2` | `9.295712e-3` | yes (7 percent margin) |
+| S1 | `c = 1.25 a` | `1e-2` | `2.751750e-4` | yes |
+| S2 | `c = 1.5 a` | `1e-2` | `1.148256e-3` | yes |
+| C1 | points wrong at S1, S2 | 0 | 0 of 20736 each | yes |
+| F1 | every aggregate finite, the solves `Ok` | all | all (no panic before the last line) | yes |
+| N1 | 8 layers: bore residual vs `-0.611919`; R1 error above `2e-2`; E1 above `1e-2` | `2e-5`; above; above | `3.685252e-7`; `2.700500e-2`; `1.162320e-2` | yes |
+| N2 | gap of the residual to `sigma_y - p1` | `>= 0.5` | `0.6758643` | yes |
+| N3 | elastic material through the ramp, largest hoop after unloading | `1e-6` | `2.366065e-182` | yes |
+| N4 | alpha after unloading vs after loading | `1e-12` | 0 | yes |
+| N5 | `n = 2`, 16 layers, E1 error above `1e-2` | above | `2.890956e-2` | yes |
+| S1x | `sa_j2_f602`, `sa_j2_f561`, `sa_j2` active tests; `rcfd-fem --lib` | 0 failed | 1 passed (1 ignored), 1 passed (4 ignored), 9 passed (5 ignored); lib 17 passed (1 ignored) | yes |
+| S3 | `git diff f6abff3f --stat -- crates` | the patch only | `crates/rcfd-fem/tests/sa_j2_f602.mutation.patch`, 14 insertions | yes |
+| B1 | `baseline_hashes` | pass | 3 passed, 1 ignored | yes |
+
+Recorded without a limit: 16 increments; loaded fit at the bore `0.055722 sigma_y` against `sigma_y - p1 = 0.049807`;
+elastic fit at the bore `0.717281 p1` against `5/7 = 0.714286`; E1 mean `2.4389e-3`; largest pointwise error of the
+unloaded hoop against the closed residual field `5.8584e-3 sigma_y`; largest alpha of the inner layer `1.284e-3`.
+
+All 172 committed `*.mutation.patch` files apply to f88569b4 (`git apply --check`).
+
+**Mutations** (one `git archive` copy of f88569b4 made a git repository, `mutate.py`, target `target/mutation` in the copy;
+`git diff --stat` recorded before each run, one file changed each; every mutant compiled; logs `mut_MT*.log` and
+`mutations.log` in the scratch folder; each run once; the copy clean after the last restore):
+
+| Id | Caught by (rows that printed MISSED) | Registered catcher hit |
+|---|---|---|
+| MT1 `10/7` | R1 (`7.516e-1`) | yes (R1) |
+| MT2 hoop = `sigma_rr` (committed) | R1 (`1.002`), N2 (`4.84e-2`), E1 (`2.392`), N1 (`6.17e-1`); the patch's command `f602_fast_rows` failed (exit 101, E1 `2.392`) | yes |
+| MT3 fit at `r = 1.03125` | R1 (`1.666e-1`), N1 (`8.85e-2`) | yes (R1) |
+| MT4 loading only | R1 (`1.089`), N2 (`5.9e-3`), N3 (`0.673`), N1 | yes |
+| MT5 alpha not updated | S1 (`4.055e-2`), S2 (`9.073e-2`), C1 (4320 and 9504 wrong) | yes |
+| MT6 committed states kept | R1 (`1.0`), N2, S1, S2, C1, N1 | yes |
+| MT7 yield `1.05 sigma_y` | R1 (`8.389e-2`), S1 (`2.127e-2`), S2 (`2.982e-2`), C1 (432 wrong at S2), N1 | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. The run took 291 s against ADR
+0518's 155 s (other agents' builds on the machine); it is the same ignored record, run once. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead.
+
+What was not run: the ignored records of the three files (ADR 0512's four, ADR 0475's five), as rule 2 holds them.
+
+Size (actual): done; 0; 8; 1; 125000
+
+**Decision by the registered rule: done.** Every row M1, R1, E1, S1, S2, C1, F1 holds in the one registered run with no
+amendment, the controls N1 to N5 came out as stated, the defaults are bit-identical (S1x, S3, B1), and each of MT1 to MT7
+was caught by a row it had to be caught by. The run is on 16 radial layers, as the lead decided; the 8-layer misses of ADR
+0512 are reproduced by N1 and stay its records. E1 passes with the 7 percent margin ADR 0518 reported.
+
+### Open questions for the maintainer
+
+1. **The layer count of the acceptance.** F-561's acceptance names 8 radial Hex20 layers; this run, on the lead's
+   decision, is on 16, where every clause holds. Options: (a) F-561 done by this registration's rule, its acceptance text
+   left as it is, the 8-layer misses kept as ADR 0512's records and as N1; (b) F-561 stays partial with its gap pointing to
+   F-602, this run a confirmation only; (c) the acceptance reworded to 16 layers before F-561 is closed. Recommendation:
+   (a), the lead's decision in the brief. A question of scope, so rule 6 leaves it open.
+
+## For the lead: roadmap entries
+
+Status proposed for F-561: done.
+
+> ADR 0929, 2026-11-30, done: ADR 0512's checks run again on main on ADR 0518's octant (4 x 4 cells per face, 16 radial Hex20 layers), as registered, with no amendment and no change of library or test; residual hoop stress at the bore after unloading from p(1.25 a) -0.626058 sigma_y against sigma_y - (12/7) p1 = -0.628903 (error 4.52e-3, limit 2e-2); elastic Lame hoop stress at every one of the 1296 points of the inner layer, largest error 9.30e-3 (limit 1e-2); S1 2.75e-4 and S2 1.15e-3 (limit 1e-2), C1 0 wrong of 20736 each; the 8-layer misses of ADR 0512 reproduced as a control (2.70e-2 and 1.16e-2) and stay its known-miss records; defaults bit-identical (baseline_hashes pass), seven of seven mutations caught (hoop stress read as sigma_rr committed as a patch); the acceptance's 8-layer wording is an open question of scope in the ADR.
+
+No follow-up proposed. The same entry is in `docs/roadmap/proposals/0929-F-561.json`.
