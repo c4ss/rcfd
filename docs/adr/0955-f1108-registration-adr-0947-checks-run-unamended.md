@@ -211,3 +211,8 @@ None. No question of scope came up in the run.
 > Status of F-1108: done.
 
 > ADR 0955, 2026-11-30, done: ADR 0947's checks run again on main with A3b registered from the start and no amendment: 0 schema problems over 69 features and 22 not-features, all 84 flow and 32 solid tables covered, 0 field or reference problems, cited rules agree on 6 of 6 seeds, no feature on at the defaults, 12 of 12 wrong registries refused, existing tests and baseline_hashes pass, 7 of 7 mutations caught.
+
+**After this addendum was written**, each once, on 817fe04f: `cargo test -p rcfd-cli --release --test docs_site` 2 passed;
+`python scripts/roadmap_proposals.py check --start 1128 docs/roadmap/proposals/0955-F-1108.json` gave "F-1108: partial ->
+done; gap removed; note + 412 characters"; `python scripts/process_report.py --check` gave one failure, the generated
+`docs/adr/index.md` not current (left to the lead, rule 9). This paragraph holds no link.
