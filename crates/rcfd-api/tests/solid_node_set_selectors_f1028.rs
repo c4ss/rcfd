@@ -215,8 +215,12 @@ fn report_text(text: &str, dir: &Path) -> (String, Vec<(String, Vec<usize>)>) {
     }
 }
 
+/// K2 as registered: missed in the registered run on 2e4bfc7d, 8 of 9 (limit 9 of 9). `cantilever_tet10_amg.toml` is
+/// refused at run time with a diagnostic at the line of `[solver]`, which the inserted lines move from 46 to 48 (ADR 0949
+/// amendment 2). Kept as the record; the corrected check is `k2_box_by_default_lines_kept`.
 #[test]
-fn k2_box_by_default() {
+#[ignore = "known miss of ADR 0949 K2: 8 of 9 (limit 9 of 9), a line number moved by the set-up; see amendment 2"]
+fn k2_box_by_default_known_miss() {
     let mut ck = Checks::new();
     let dir = here().join("tests/solid_cases");
     let files = k2_files();
@@ -617,6 +621,58 @@ fn a1_schema_gains_only_the_new_keys() {
         "A1 intermediate schema unchanged",
         d1 == S0[1],
         &format!("{d1:#018x} (want {:#018x})", S0[1]),
+    );
+    ck.done();
+}
+
+/// K2' (ADR 0949 amendment 2): `by = "box"` takes the place of the blank line above each `[node_sets.*]` header, so that
+/// no other line of the file moves.
+#[test]
+fn k2_box_by_default_lines_kept() {
+    let mut ck = Checks::new();
+    let dir = here().join("tests/solid_cases");
+    let files = k2_files();
+    let (mut equal, mut setup_ok) = (0, true);
+    for f in &files {
+        let text = std::fs::read_to_string(dir.join(f)).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        let mut out: Vec<String> = Vec::new();
+        for (i, l) in lines.iter().enumerate() {
+            if lines
+                .get(i + 1)
+                .is_some_and(|n| n.trim_start().starts_with("[node_sets."))
+                && l.trim().is_empty()
+            {
+                continue;
+            }
+            out.push(l.to_string());
+            if l.trim_start().starts_with("[node_sets.") {
+                setup_ok &= i > 0 && lines[i - 1].trim().is_empty();
+                out.push("by = \"box\"".to_string());
+            }
+        }
+        let with = out.join(
+            "
+",
+        );
+        setup_ok &= with.lines().count() == lines.len();
+        let (a, sa) = report_text(&text, &dir);
+        let (b, sb) = report_text(&with, &dir);
+        let same = a == b && sa == sb && !sa.is_empty();
+        println!(
+            "K2' {f}: report digest {:#018x} / {:#018x}, {} node sets: {}",
+            fnv(a.bytes()),
+            fnv(b.bytes()),
+            sa.len(),
+            if same { "equal" } else { "DIFFERENT" }
+        );
+        equal += usize::from(same);
+    }
+    ck.holds("K2' set-up keeps every line", setup_ok, &format!("{setup_ok}"));
+    ck.holds(
+        "K2' by = box gives the same report and sets",
+        equal == files.len() && files.len() == 9,
+        &format!("{equal} of {}", files.len()),
     );
     ck.done();
 }
