@@ -4793,7 +4793,14 @@ fn part2_fields(s: Schema) -> Schema {
             "stress_exponent",
             Schema::float(0.0).doc("n of the creep rate (required)"),
         )
-        .field("time_exponent", Schema::float(0.0).doc("m of the creep rate"));
+        .field("time_exponent", Schema::float(0.0).doc("m of the creep rate"))
+        .field(
+            "activation",
+            Schema::float(0.0).doc(
+                "Q of the Arrhenius factor exp(-Q/(R T)) on A, J/mol (ADR 0558 D1, ADR 0922 D1): with it the material \
+                 is Material::creep_arrhenius and [time_stepping] needs a temperature",
+            ),
+        );
     let time = Schema::object()
         .doc("The quasi-static time-stepping solve (ADR 0489 D5, ADR 0872 D2)")
         .field(
@@ -4825,6 +4832,13 @@ fn part2_fields(s: Schema) -> Schema {
         .field(
             "energy_tolerance",
             Schema::float(1e-10).doc("The relative energy tolerance of Newton's method"),
+        )
+        .field(
+            "temperature",
+            Schema::float(0.0).doc(
+                "A uniform temperature of every point, K, a plain number (ADR 0499 D2, ADR 0922 D1): required with a \
+                 creep activation",
+            ),
         )
         .optional();
     let names = |doc: &str| Schema::list(Schema::string("")).doc(doc);
@@ -5117,14 +5131,17 @@ impl SolidCase {
                     f64_at(v, "expansion"),
                 );
                 let mat = if table == "creep_materials" {
-                    base.and_then(|b| {
-                        Material::creep(
-                            b,
-                            f64_at(v, "coefficient"),
-                            f64_at(v, "stress_exponent"),
-                            f64_at(v, "time_exponent"),
-                        )
-                    })
+                    let (a, n, m) = (
+                        f64_at(v, "coefficient"),
+                        f64_at(v, "stress_exponent"),
+                        f64_at(v, "time_exponent"),
+                    );
+                    // ADR 0922 D2: with `activation`, the Arrhenius factor of ADR 0558 D1.
+                    if self.given(&format!("{path}.activation")) {
+                        base.and_then(|b| Material::creep_arrhenius(b, a, n, m, f64_at(v, "activation")))
+                    } else {
+                        base.and_then(|b| Material::creep(b, a, n, m))
+                    }
                 } else {
                     let (g, k, tau) = (
                         floats(v, "shear_weights"),
@@ -5138,8 +5155,13 @@ impl SolidCase {
                         (0..tau.len()).map(|i| PronyTerm::new(g[i], k[i], tau[i])).collect();
                     base.and_then(|b| terms.and_then(|terms| Material::viscoelastic(b, terms, None)))
                 };
-                if let Err(e) = mat.and_then(|m| model.add_material(set, m)) {
-                    out.push(diag(t, &path, e.to_string()));
+                match mat.and_then(|m| model.add_material(set, m)) {
+                    Ok(()) => {}
+                    // ADR 0922 D2: the activation's refusal at its key (as ADR 0864 D1).
+                    Err(e @ FemError::InvalidMaterial { key: "activation", .. }) => {
+                        out.push(diag(t, &format!("{path}.activation"), e.to_string()))
+                    }
+                    Err(e) => out.push(diag(t, &path, e.to_string())),
                 }
             }
         }
@@ -5189,6 +5211,13 @@ impl SolidCase {
                         &p,
                         "runs only on [time_stepping] (the linear analyses of the file refuse this material)",
                     ));
+                } else if self.given(&format!("{p}.activation")) && !self.given("time_stepping.temperature") {
+                    // ADR 0922 D3 (i).
+                    out.push(diag(
+                        t,
+                        "time_stepping.temperature",
+                        format!("required with {p}.activation: the Arrhenius factor needs the temperature in K"),
+                    ));
                 }
             }
         }
@@ -5226,6 +5255,8 @@ impl SolidCase {
                 for k in ["residual_tolerance", "energy_tolerance"] {
                     positive(&mut out, &format!("time_stepping.{k}"), f64_at(v, k));
                 }
+                // ADR 0922 D3 (ii).
+                positive(&mut out, "time_stepping.temperature", f64_at(v, "temperature"));
                 let m = f64_at(v, "max_creep_increment");
                 if !(m.is_finite() && m >= 0.0) {
                     out.push(diag(
@@ -5401,9 +5432,13 @@ impl SolidCase {
         let mut newton = NewtonOptions::new(1).max_iterations(v["max_iterations"].as_i64().unwrap_or(20) as usize);
         newton.residual_tolerance = f64_at(v, "residual_tolerance");
         newton.energy_tolerance = f64_at(v, "energy_tolerance");
-        let options = TimeSteppingOptions::new(limit)
+        let mut options = TimeSteppingOptions::new(limit)
             .newton(newton)
             .max_halvings(v["max_halvings"].as_i64().unwrap_or(5) as usize);
+        // ADR 0922 D4: the uniform temperature of every point.
+        if self.given("time_stepping.temperature") {
+            options = options.temperature(f64_at(v, "temperature"));
+        }
         Part2Analysis::TimeStepping {
             times: (1..=steps).map(|k| k as f64 * dt).collect(),
             options,
