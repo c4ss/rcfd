@@ -212,3 +212,83 @@ not reopened.
   checks, no nonlinear transient, no transformation path, the skyline factor only, no case-file key.
 - The ignored record `h3_hw_known_miss` (the default pivot): not run.
 - ADR 0574's whole-crate run (`cargo test -p rcfd-fem --release`): not run, as stated under "Checks".
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 9c1c818b (alone); the committed mutation Z5, 5489b3cf (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs T-1, L and G1, with fmt,
+clippy, S1 and the patch check, were made once each at 5489b3cf by one script (log
+`f635-warping-paths-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| H2 (acceptance) | `<= 1e-3` | `3.5623e-7` (`241.07708` against `241.07699` rad/s, 2 secant steps) | yes |
+| H3' | `<= 1e-8` | `9.6678e-13` (3 steps; torsional mode 2, `58118.1579`) | yes |
+| HW' | `<= 1e-8`; `> 1.2` | `8.5709e-14` (3 steps); `2.600757` | yes |
+| H1 | `<= 1e-5` | `1.3568e-6` | yes |
+| H4 | `<= 1e-10`; exact | `2.6696e-13`; every imaginary value 0 | yes |
+| H5 | `<= 2e-4` | `3.6193e-5` | yes |
+| H6 | `<= 1e-4` | `1.8227e-5` | yes |
+| H6b | `<= 1e-5` | `1.3612e-6` | yes |
+| H7' (control) | `> 0.1` | `0.19381` (5 steps) | yes |
+| H8 | `<= 1e-4` | `5.7893e-6` | yes |
+| HB | `<= 1e-10` | 0 | yes |
+| HE | exact zero | every value 0 | yes |
+| TR1 (acceptance) | `<= 1.5e-2` | `5.3685e-3` | yes |
+| TR2 | in `[1.9, 2.05]` | `1.977538` | yes |
+| TR3 | `<= 1e-5` | `3.2642e-7` (1592 steps) | yes |
+| TR3b | `<= 2e-5` | `2.0671e-6` | yes |
+| TR4 | `<= 1e-9` | `3.1486e-13` | yes |
+| TR5' (control) | `> 0.5` | `3.2735` | yes |
+| R | exact | nine refusals, each with its key | yes |
+| B0 | equal (bit) | the ten digests equal to `BASE` (the plain harmonic and transient paths still refuse Beam2 with `NotYetSupported`, `"a follow-up of ADR 0417"`) | yes |
+| B1 | pass | `sa_beam_warping_f598_bits` 1 passed; `sa_beam_warping_f626_bits` 1 passed | yes |
+| L | passes | `rcfd-fem --lib`: 17 passed, 1 ignored | yes |
+| G1 | passes | `baseline_hashes`: 3 passed, 1 ignored (its own), the file unchanged | yes |
+| S1 | the patch file only | `git diff 1837464f --stat -- crates`: `crates/rcfd-fem/tests/sa_beam_warping_f635.mutation.patch`, 14 lines | yes |
+
+T-1: `sa_beam_warping_f635` 4 passed, 1 ignored (`h3_hw_known_miss`, not run); the three bit records 1 passed each. Every
+measured value is within 1 percent of ADR 0574's. `python scripts/fmt_check.py rcfd-fem`: 386 target files in 10
+batches, exit 0. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit 0. All 123 committed
+`*.mutation.patch` files apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 5489b3cf with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed one changed line of `beam_warping.rs` before each run; one
+compile of `rcfd-fem` in each log `mut_*.log`, no mutant failed to compile; the unmutated copy passed first, 4 passed; the
+copy clean after each; each run once; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by (one of) | Caught by | As registered |
+| --- | --- | --- | --- |
+| Z1 harmonic mass without `M14 - M12` | H1, H2, H3', H8 | H1 (`2.1e-3`), H2 (`3.2e-3`), H3' (`6.4e-3`), HW', H5, H6, H6b, H8 (`1.3e-2`), R (the eigenvalue response accepted) | yes |
+| Z2 harmonic stiffness without `K14 - K12` | H1, H2, H3', H4 | H1 (`1.06`), H2 (`0.18`), H3' (`0.33`), HW', H4 (the `omega = 0` solve refused as a resonance at a warping unknown, line 311), R | yes |
+| Z3 `+ omega^2 M` | H1, H2 | H1 (`0.39`), H2 (NaN), H3', HW', H5, H6, H6b, H7', H8, R | yes |
+| Z4 loss factor on the mass term | H5, H6b | H6b (`2.0e-2`) only, as in ADR 0574 | yes |
+| Z5 Rayleigh `beta K` omitted (committed) | H6, H6b | H6 (`1.0`), H6b (`1.3e-2`); the patch's own command failed (exit 101) | yes |
+| Z6 restraint not eliminated (harmonic) | HW' | HW' (`0.62`) | yes |
+| Z7 restraint not eliminated (transient) | TR3b | TR3b (`1.08`) | yes |
+| Z8 transient on the six-unknown mass | TR1, or a refusal | TR1: `WarpingTransient::new` refused (`"mass matrix"`, pivot 0 at equation 111) at line 408 inside TR1's set-up | yes |
+| Z9 imaginary sign flipped | H5, H6 | H5 (`2.0`), H6 (`2.0`), H6b | yes |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. The ignored record `h3_hw_known_miss` was not run (as registered);
+ADR 0574's whole-crate run, as stated under "Checks". `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+Size (actual): done; 0; 2; 0; 160000
+
+**Decision by the registered rule: done.** Every clause a0 to a4 holds in its single registered run with no amendment:
+every row met, the resonance search against the modal eigenvalue on amendment 2's set-up registered from the start
+(`9.7e-13` and `8.6e-14` against `1e-8`); the controls as expected; the defaults bit-identical (B0, B1, L, G1, S1); each
+of Z1 to Z9 caught by a registered check of its list.
+
+### Open questions for the maintainer
+
+None. Nothing came up in the runs.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0907, 2026-11-30, done: ADR 0574's checks run again on main as registered, with the resonance search against the modal eigenvalue on amendment 2's set-up (resonance pivot off) from the start, limit 1e-8 unchanged, no amendment and no change of library or test; first torsional resonance 3.6e-7 from sqrt((G J k^2 + E C_w k^4)/(rho I_p)) at 16 elements (limit 1e-3), against the modal eigenvalue 9.7e-13 free and 8.6e-14 held, step-torque transient 5.4e-3 of the static twist (limit 1.5e-2), energy 3.1e-13; ten default digests and baseline hashes unchanged; 9 of 9 mutations caught.
