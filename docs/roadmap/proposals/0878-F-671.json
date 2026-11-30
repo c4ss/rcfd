@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0878",
+  "item": "F-671",
+  "base": "519cfb3c91502e829c42dd8593c866c272add341",
+  "status": "done",
+  "note": "ADR 0878, 2026-11-30, done: ADR 0596's checks run again on main as registered, with RNq2 registered from the start as the catcher of mutation MC, no amendment and no change of library or test; the ring's buckling factors about the pressurised state agree with the fourth-order central difference of the residual with the follower force within 2.04e-11 (limit 1e-6), the free-edged bar's within 2.64e-12, the harmonic responses within 1.67e-11 undamped and 8.14e-12 with Rayleigh damping, at zero load both paths equal follower::buckling_factors and DirectHarmonic::new in every bit, with no contribution both equal the ADR 0590 paths in every bit (hash 702f6a27cd075b15, baseline_hashes pass), six of six mutations caught (MC by RNq2, committed as a patch)."
+}
