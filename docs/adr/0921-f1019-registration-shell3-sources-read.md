@@ -230,3 +230,27 @@ The shear resultants (L9) and every other part of Shell3 (membrane, bending, dri
 ADR 0911 check. The MITC3+ element of S1 and S2. The 2004 paper's own text, the 1993 paper and the DSG3 paper (not
 obtained). No reference-data fragment is written: the brief does not list one among the owned files; the rows of
 `docs/reference-data.md` that mark these sources NOT read are named in Addendum 1 for the lead.
+
+## Amendment 1 (2026-11-30): N2's set-up, written after its registered run and before the corrected run
+
+The registered run R-1 (at 90cc74a5, log `run.log` in the scratch folder) **missed N2**: `2.3115e-4` over the 8 G1 cases
+whose first edge is not the longest, limit `>= 1e-3`. SR1 (`7.07e-16`, limit `1e-12`) and N1 (`1.541e-1`, limit
+`>= 1e-3`) were met. The miss is kept as it is: the test is renamed
+`n2_first_edge_in_place_of_the_diameter_is_seen_known_miss`, ignored, its limit `1e-3` and the measured `2.3115e-4` in its
+ignore reason and comment (rule 2).
+
+Diagnosis (arithmetic after the run, from the edge lengths of G1, `1.2258`, `1.0559`, `0.9287`): the compared quantity is
+`D = K(0.1) - K(0) = (s - 1) S_0`, `s = t^2 / (t^2 + alpha h^2)`. Changing `h` changes `D` by `abs(s - s') / (1 - s)`
+relative. At `t = 0.01`, `s = 6.6e-4`, so the `-1` dominates and the change is `2.311e-4` (first edge `1.0559`) and
+`4.93e-4` (`0.9287`): the smallest, `2.311e-4`, is the measured value. At `t = 0.1` it is `2.12e-2` and `4.43e-2`. The
+registration's estimate (`~ 1e-1`) ignored the `-1`: a defect of the set-up, not of main or of the construction. The
+control's purpose (that the construction's `h` is seen by the comparison) is unchanged.
+
+Corrected check, registered here before its run:
+
+| Id | Clause | Check (test, name) | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| N2b | c2 (control) | `sa_shell3_sources::n2b_first_edge_in_place_of_the_diameter_is_seen_at_t_0_1`: as N2 on the 4 G1 cases at `t = 0.1` whose first edge is not the longest, the smallest | `>= 1e-3` | as N2 (the tolerance table's note on negative controls) | `2.12e-2` | 21 | code verification |
+
+Run R-1b, once: `cargo test -p rcfd-fem --release --test sa_shell3_sources n2b_ -- --nocapture`. By the decision rule
+the item is partial on this amendment alone (and on C1b). Nothing else of the registration changes.
