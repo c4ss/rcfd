@@ -135,9 +135,11 @@ tetrahedra) and `C3D8` (linear hexahedra) the cells; every element set (`*ELSET`
 cell zone, every node set (`*NSET`, or `NSET=` on `*NODE`) a named node set of the mesh, and every element-face surface
 (`*SURFACE` with labels `S1` to `S6` or `S1` to `S4`) a patch, or a face zone where its faces are interior. `GENERATE`
 ranges, references to sets defined earlier, sets reopened under the same name and names in any letter case are read as the
-manual describes; a name keeps the spelling of its first definition. Comment lines (`**`) and blanks are ignored. Other
-element types (including `C3D8R`, `C3D10`, shells and the `CPS3` elements Gmsh writes for a physical surface) are refused
-with the type and the line named. Every other keyword (materials, sections, steps, loads, `*INCLUDE`), every parameter
+manual describes; a name keeps the spelling of its first definition. Comment lines (`**`) and blanks are ignored. The
+types the manual gives the same nodes and faces, `F3D4` and `DC3D4` (as `C3D4`) and `C3D8R`, `C3D8I`, `F3D8` and `DC3D8`
+(as `C3D8`), are read as those linear shapes, with a note per type that the element formulation is not carried (F-1135,
+ADR 0959). Other element types (including `C3D10`, shells and the `CPS3` elements Gmsh writes for a physical surface) are
+refused with the type and the line named. Every other keyword (materials, sections, steps, loads, `*INCLUDE`), every parameter
 the reader does not use and every surface of `TYPE=NODE` is named in the reader's notes as not read. A solid case reads a
 `mesh.file` with the extension `.inp`, and its node sets can be named by constraints and loads; `import_mesh` and
 `inspect_mesh` read the deck and list its sets and surfaces (without integer tags: `.inp` sets have names only). A flow

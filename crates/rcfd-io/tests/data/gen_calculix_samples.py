@@ -239,6 +239,46 @@ def every_face_tet4(out):
                   [("left", 4, rows[:n_left]), ("right", 4, rows[n_left:])], groups)
 
 
+# ADR 0959 (F-1135): the decks of ADR 0957 under the other names the ccx manual 2.22 gives the same shapes (section 7.49:
+# C3D8R, C3D8I, F3D8 and DC3D8 for C3D8; F3D4 and DC3D4 for C3D4), each differing from its twin only in the lines named.
+
+def same_shape(out):
+    hex8 = (out / "calculix_every_face_hex8.inp").read_bytes().decode("ascii").split("\n")
+    tet4 = (out / "calculix_every_face_tet4.inp").read_bytes().decode("ascii").split("\n")
+    assert hex8[191] == "*ELEMENT, TYPE=C3D8"
+    assert tet4[14] == "*ELEMENT, TYPE=C3D4, ELSET=left" and tet4[21] == "*ELEMENT, TYPE=C3D4, ELSET=right"
+
+    def put(name, twin, lines, changed):
+        assert len(lines) == len(twin) + (1 if name == "mixed_hex8" else 0)
+        if name != "mixed_hex8":
+            diff = [i for i in range(len(twin)) if lines[i] != twin[i]]
+            assert diff == changed, (name, diff)
+        (out / ("calculix_same_shape_%s.inp" % name)).write_bytes("\n".join(lines).encode("ascii"))
+
+    for ty in ("C3D8R", "C3D8I", "F3D8", "DC3D8"):
+        lines = list(hex8)
+        lines[0] = "** the cantilever deck of calculix_every_face_hex8.inp with TYPE=%s (F-1135, ADR 0959)" % ty
+        lines[191] = "*ELEMENT, TYPE=%s" % ty
+        put(ty.lower(), hex8, lines, [0, 191])
+    lines = list(hex8)
+    lines[0] = "** the cantilever deck of calculix_every_face_hex8.inp, elements 41 to 80 C3D8R (F-1135, ADR 0959)"
+    first = 192 + 40
+    assert lines[first].startswith("41, ") and lines[first - 1].startswith("40, ")
+    lines.insert(first, "*ELEMENT, TYPE=C3D8R")
+    assert lines[1:first] == hex8[1:first] and lines[first + 1:] == hex8[first:]
+    put("mixed_hex8", hex8, lines, None)
+    lines = list(tet4)
+    lines[0] = "** the tetrahedral deck of calculix_every_face_tet4.inp with TYPE=F3D4 (F-1135, ADR 0959)"
+    lines[14] = "*ELEMENT, TYPE=F3D4, ELSET=left"
+    lines[21] = "*ELEMENT, TYPE=F3D4, ELSET=right"
+    put("f3d4", tet4, lines, [0, 14, 21])
+    lines = list(tet4)
+    lines[0] = "** the tetrahedral deck of calculix_every_face_tet4.inp with TYPE=DC3D4 (F-1135, ADR 0959)"
+    lines[14] = "*ELEMENT, TYPE=DC3D4, ELSET=left"
+    lines[21] = "*element, type=dc3d4, elset=right"
+    put("dc3d4", tet4, lines, [0, 14, 21])
+
+
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE
     cantilever(out)
@@ -248,6 +288,7 @@ def main():
     gmsh_decks(out)
     every_face_hex8(out)
     every_face_tet4(out)
+    same_shape(out)
 
 
 if __name__ == "__main__":
