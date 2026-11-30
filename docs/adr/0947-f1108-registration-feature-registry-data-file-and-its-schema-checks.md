@@ -253,3 +253,72 @@ The corrected check, with the same limit, source, estimate, margin and kind as A
 Its run, once: `cargo test -p rcfd-api --release --test feature_registry_f1108 -- a3b_ --test-threads=1 --nocapture`. By
 the decision rule registered above ("with no amendment"), F-1108 can no longer be done through this registration: the
 outcome is partial whatever A3b gives, and A3b decides whether c2 holds.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 639a5f30; data file, loader, tests and the topic paragraph 322e47f0; amendment 1 c6a4f020; A3 kept
+as an ignored record and A3b added e53f8326; the committed mutation 40971982. Each registered run was made once, in the
+worktree, with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`: check 1 on 322e47f0, A3b and
+checks 2 to 4 on e53f8326 (which changes only the test file).
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` found formatting differences in the two new Rust files
+only; they were formatted with `rustfmt` before the code commit and the check then passed. `cargo clippy -p rcfd-api
+--all-targets -- -D warnings`: clean.
+
+| Id | Measured | Met |
+|---|---|---|
+| A1 | 69 features (41 flow, 28 solid), 22 not-features; 0 schema problems | met |
+| A2 | 84 flow and 32 solid tables; 0 uncovered | met |
+| A3 | panicked before its comparison (`expect("items")`: the roadmap file's root is a list); not deciding, kept as an ignored record by amendment 1 | not run as registered |
+| A3b | 69 features, 33 with attachments, 3 conditions, 69 references (66 functions and 3 rule ids) checked, every validation item and group a roadmap id; 0 problems | met (amended) |
+| A4 | 6 of 6 seeds agree: default none; SV001 by both; SV002 by both; both set none; SV010 by both; `pimple` none | met |
+| A5 | 0 features on at the flow and solid defaults; 0 violations | met |
+| N1 | 12 of 12 refused as stated, each naming the path, table, id, function, key or kind | met |
+| DE | `rcfd-api --lib` 160 passed (4 ignored before this work); `case_hashes_w48u` 1 passed; `case_schema_page` 2 passed; `w48v_case_hashes` 0 passed, its one test ignored before this work; 0 failed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+
+**Mutations**, on a `git archive` copy of e53f8326 made a git repository of its own, `--target-dir target/mutation`, the
+whole test file run for each; `git diff --stat` showed one file changed before each (M5 three lines added, the others one
+line), each compiled, and the copy was clean after each:
+
+| Id | Caught by |
+|---|---|
+| M1 | N1 (a) and (j) not refused |
+| M2 | N1 (d) not refused |
+| M3 | N1 (b) (reported as an off-value problem of the parent table, not as a path not in the schema) and (c) |
+| M4 | N1 (e) |
+| M5 | N1 (i) |
+| M6 | A1 (1 schema problem, `energy.enabled`) and A5 (`energy` on at the defaults) |
+| M7 | A4 (3 of 6 seeds differ: SV001 and SV002 exchanged, both reported when both hold) |
+
+Seven of seven caught. M6 is the committed patch `crates/rcfd-api/tests/feature_registry_f1108.mutation.patch`; `git apply
+--check` passes for it. The mutation copy was deleted after the runs.
+
+**Deviations.** The design's estimate of the table counts (81 flow, 34 solid) was a miscount of the dump it cites, which
+lists 84 and 32; the counts measured are 84 and 32. They were estimates printed beside A2, not limits. A3's set-up defect
+and its amendment are above; no limit was changed, no other registered run was repeated, and no test was removed or
+loosened.
+
+**Not run.** A3 as registered (not deciding). Nothing else registered was left out.
+
+**Size (actual):** partial; 0; 0; 0; 160000.
+
+**Decision by the registered rule: partial.** Every clause holds (c1 to c6 by A1, A2, A3b, A4, A5, N1, DE and B1), the
+defaults are bit-identical and the seven mutations were caught, but c2's check A3 needed amendment 1, and the rule asks for
+every clause to hold in its registered run with no amendment.
+
+### Open questions for the maintainer
+
+1. **What to do with the amended check.** (a) Leave F-1108 partial by the rule, with a gap naming the amendment only, and
+   let the group items F-1109 to F-1113 re-run A3b with their own registrations (recommended: the rule is applied as
+   registered, and the group items run the registry's tests anyway); (b) a new registration that re-runs A1 to A5 and N1
+   unamended under rule 13, for done; (c) the lead decides done on the evidence. Not taken: it concerns the status of the
+   item.
+
+### For the lead: roadmap entries
+
+> Status of F-1108: partial.
+
+> ADR 0947, 2026-11-30, partial: a feature registry crates/rcfd-api/rules/feature_registry.json (69 features, 41 flow and 28 solid, with switch, off value, attachments, settings, checks, F-240 requirements and conflicts and roadmap items; 22 not-features) and its loader rcfd_api::features; off values equal the schema defaults, every path is in the schemas, all 84 flow and 32 solid tables are covered, cited rules agree on 6 of 6 seeds, 12 of 12 wrong registries refused, 7 of 7 mutations caught; A3 needed amendment 1 (a test read the roadmap root wrongly).
+
+> Gap of F-1108: Every clause holds, but the check of the fields and references (A3) panicked on a test set-up defect and was replaced by A3b under amendment 1; by the registered rule the item is partial. Nothing of the registry is missing; a re-run unamended (rule 13) or the lead's decision closes it.
