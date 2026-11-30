@@ -203,3 +203,78 @@ test file (about 26000), the sites of the library, ADR 0874 and parts of ADR 059
   secant for contributions nonlinear in the load factor, shells and beams.
 - The state dependence of the follower tangent on a conservative 3-D set-up, checked blind by F-677 (ADR 0599); its file
   is run here only as part of B2 and, for MC, as a record.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 3033a6bc (alone); the committed mutation MC, 3913c766 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at 3913c766
+(log `f671-nonlinear-state-contributions-unamended-scratch/run1.log`): `sa_state_contributions_f671` 5 passed, 0 failed,
+0 ignored. Every number below is the one that run printed; each equals ADR 0596's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S0r | `Ok` | converged, 4 steps, max `u` `1.315874e-4` m (both tests) | yes |
+| BT0r | `Ok` | all four `Ok`, 2 positive factors, 7 iterations, worst residual `4.102e-11`, none exhausted; with the follower at the state `18.83242, 95.29145`; at zero load `19.83270, 96.29304`; without contributions `22.96669, 92.34965`; `follower::buckling_factors` `19.83270, 96.29304` | yes |
+| BFD | `<= 1e-6` | `2.04e-11` | yes |
+| B0c | `<= 1e-6` | 0 (equal in every bit) | yes |
+| P1c | `<= 1e-2` | `1.43e-5` | yes |
+| HT0r | `Ok` | all seven `Ok`; frequencies at the state `60.4387, 329.917` Hz, at rest `62.0226, 331.646` Hz | yes |
+| HFD | `<= 1e-6` | `1.67e-11` (`0.5 w_1`, undamped), `8.14e-12` (`1.5 w_1`, Rayleigh) | yes |
+| H0c | `<= 1e-7` | 0 at both frequencies | yes |
+| RNq2 | `<= 1e-6` | `2.64e-12` (S0b converged in 10 steps; factors `18.50633` twice, 11 iterations, worst residual `5.48e-11`) | yes |
+| E0 | 0 | Bar C NH factors, residuals, modes, iterations bit-equal; Bar S NH responses at both frequencies bit-equal | yes |
+| E1 | equal | `702f6a27cd075b15` | yes |
+| F1 | finite | finite in every row | yes |
+| NBc | `>= 1e-2` | `0.220` | yes |
+| NB2c | `>= 1e-2` | `0.209` | yes |
+| NHc | `>= 1e-2` | `1.16e-2` | yes |
+| NH2c | `>= 1e-2` | `1.28e-2` | yes |
+| B1 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 | pass | `sa_follower` 5, `sa_follower_default_bits` 1, `sa_harmonic_direct` 8 (3 ignored records not run), `sa_harmonic_direct_bm` 4, `sa_harmonic_direct_bm_default_bits` 1, `sa_harmonic_direct_tp` 9, `sa_harmonic_direct_tp_default_bits` 1, `sa_hyper_state_paths_f669` 4, `sa_state_contributions_f677` 3 passed; `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff 519cfb3c --stat -- crates`: the patch file only (18 lines) | yes |
+
+Records (not checks): BFVr `8.53e-7`; S0b 10 steps, max `u` `5.84e-3` m; RNq `2.64e-12`; RNv `0.920`; RNa `2.0`; RNh `1.007`.
+
+`python scripts/fmt_check.py rcfd-fem`: 385 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 96 committed `crates/*/tests/*.mutation.patch` files apply to 3913c766 (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of 3913c766, `mutate.py`, target `target/mutation` in the copy, one `Compiling
+rcfd-fem` per mutation in each log; `mut_M*.log` in the scratch folder; each run once with `--no-fail-fast`; the copy's
+source clean after the last):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`) | As registered |
+| --- | --- | --- | --- |
+| MA tangents at the state not added, buckling | BFD, P1c, BT0r, NBc, RNq2 | BFD `9.11e-3`, RNq2 `1.48e-3` | yes |
+| MB `K_c'` not added | BFD, B0c, P1c, BT0r, NBc, RNq2 | BFD `0.172`, B0c `0.208`, P1c `0.198`, NBc `9.1e-3`, RNq2 `6.20`; also NB2c `2.0e-11` | yes |
+| MC `K_c'` at `u = 0` | RNq2 | RNq2 `8.34e-5`, alone; also by the committed patch's own command in the copy (exit 101); record: `sa_state_contributions_f677` BFD `1.69e-4`, BFV `6.0e-4` | yes |
+| MD tangents not added, harmonic | HFD, NHc, HT0r | HFD `1.28e-2`, `7.70e-3`; NHc 0 | yes |
+| ME Rayleigh stiffness without the contribution | HFD at `1.5 w_1` | HFD at `1.5 w_1` `4.36e-5`, alone (`0.5 w_1` met) | yes |
+| MF `symmetric_negative` halved | S0r, BFD, HFD, B0c, H0c, P1c, BT0r, HT0r, RNq2 | BFD `9.04e-2`, HFD `6.46e-3`, `3.81e-3`, RNq2 `42.7`; also NHc `5.8e-3`; S0r still converged | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. The date of this addendum is
+the day after the registration (the run crossed midnight). `cargo test -p rcfd-cli --release --test docs_site`,
+`python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum
+is committed, and their results are in the report to the lead (an ADR is not edited after its commit).
+
+What was not run: the ignored records of the B2 files (rule 2, as registered).
+
+Size (actual): done; 0; 0; 0; 120000
+
+**Decision by the registered rule: done.** Every row S0r to B3 and every control NBc to NH2c holds in the one registered
+run, with no amendment of this registration; the defaults are bit-identical (E0, E1 `702f6a27cd075b15`, B1 to B3); each of
+MA to MF is caught by a row it had to be caught by, MC by RNq2, which this time was registered before the run. F-671's
+acceptance is met clause by clause: the buckling factors about the state agree with the central differences of the
+residual with the follower force within `2.04e-11` (limit `1e-6`; `2.64e-12` on the free-edged bar), the harmonic
+responses within `1.67e-11` (limit `1e-6`), and with no contribution both paths equal those of ADR 0590 in every bit.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: what ADR 0596 lists as not covered is not this work's (the brief), and the full
+unsymmetric path about a state is F-676 (ADR 0600).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0878, 2026-11-30, done: ADR 0596's checks run again on main as registered, with RNq2 registered from the start as the catcher of mutation MC, no amendment and no change of library or test; the ring's buckling factors about the pressurised state agree with the fourth-order central difference of the residual with the follower force within 2.04e-11 (limit 1e-6), the free-edged bar's within 2.64e-12, the harmonic responses within 1.67e-11 undamped and 8.14e-12 with Rayleigh damping, at zero load both paths equal follower::buckling_factors and DirectHarmonic::new in every bit, with no contribution both equal the ADR 0590 paths in every bit (hash 702f6a27cd075b15, baseline_hashes pass), six of six mutations caught (MC by RNq2, committed as a patch).
