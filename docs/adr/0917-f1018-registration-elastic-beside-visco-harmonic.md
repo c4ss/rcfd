@@ -273,3 +273,81 @@ a new `git archive` copy of that commit (the unmutated copy first), with R-1a's 
 
 **Decision.** By the registered rule the verdict cannot be done: the rows of c1 and c2 can at best be met only after this
 amendment. This amendment changes no limit and no registered result.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 7a13df82 (alone); the test 03612e88; the committed mutation M1, 1ab5e4a4; Amendment 1, 81f46a8a
+(alone, after the registered run, before any corrected code); the corrected test with the patch's first line naming it,
+be3405a2; this addendum with the proposal file. No library file changed.
+
+**The registered run** (`run1.log`, at 1ab5e4a4, once): R-1 stopped at set-up (Amendment 1), so A0, A1-I, A1-B, A2, N1,
+N2, N3 and O-B were not run. R-2, L and G1 passed. fmt missed (one call not formatted); clippy passed. Its mutation runs
+did not decide (the unmutated copy stopped the same way).
+
+**The corrected run** of Amendment 1 (`run2.log`, at be3405a2, once):
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A2 | 120 modes | `Incompatible` 120, `BBar` 120 | yes, after Amendment 1 |
+| A0 | `< 0.6` | `0.3823` (`Incompatible`), `0.2763` (`BBar`) | yes, after Amendment 1 |
+| A1-I | `<= 1e-3` | `8.04e-10` | yes, after Amendment 1 |
+| A1-B | `<= 1e-3` | `2.70e-10` | yes, after Amendment 1 |
+| N3 | `> 1e-2` | `1.688` | yes, after Amendment 1 |
+| N1 | `> 1e-2` | `1.688` | yes, after Amendment 1 |
+| N2 | `> 5e-3` | `5.53e-2` | yes, after Amendment 1 |
+| O-B | observation | `0.337` | observation |
+| B1 | passes | `baseline_hashes` 3 passed, 1 ignored (its own); the file unchanged | yes |
+| B2 | passes | `si_hex8x_linear` 14 passed, 3 ignored; `sa_harmonic_visco_default_bits` 1; `sa_harmonic_visco_stress_default_bits` 1; `--lib` 17 passed, 1 ignored | yes |
+| B3 | the test file and the patch only | `git diff 47f21af0 --stat -- crates`: the two files, 476 lines added | yes |
+
+The new test file: 1 passed (the amended test), 1 ignored (the registered test, the record of rule 2). `python
+scripts/fmt_check.py rcfd-fem`: exit 0. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit 0. All 130
+committed `*.mutation.patch` files apply to the branch head (`git apply --check`), the new one included.
+
+The estimates of arithmetic 6 were low: `Incompatible` and `Full` on block 0 differ by `1.69` of `max |X|`, not `0.2`, and
+`BBar` and `Full` by `0.34`, not "small". Both are above their limits, and neither is a limit.
+
+**Mutations** (a `git archive` copy of be3405a2 with a git repository made in it; `mutate.py` in the scratch folder; target
+`target/mutation` in the copy, deleted at the end; `git diff --stat` showed one changed file, `harmonic_direct.rs`, before
+each run; `rcfd-fem` compiled in each log `mut_*.log`; the unmutated copy passed first; each run once):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 (committed; ADR 0903's MU10) | A1-I | A1-I `0.628`, A1-B `0.252`; N3 `0` and N1 `1.2e-10` (the opted block is now assembled as Full); the patch's own command failed (exit 101) | yes, after Amendment 1 |
+| M2 | A1-I or A1-B | A1-I `5.53e-2`, A1-B `4.86e-2`; N2 `8.1e-10` | yes, after Amendment 1 |
+
+So the branch of `viscoelastic_parts` that ADR 0903's MU10 mutated is reached, and that mutation is caught.
+
+**Deviations.** Amendment 1, after the registered run. The first attempt to write the corrected test with a shell heredoc
+failed in the shell before any file changed; it was written again with the editor. No check was run more than once at
+one commit; no limit, existing test or golden was changed.
+
+What was not run: the ignored record (rule 2). R-2, L and G1 were not run again after Amendment 1: they do not build the
+changed test file. `cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check` and
+`python scripts/process_report.py --check` are run after this addendum is committed, and their results are in the report
+to the lead.
+
+Size (actual): partial; 1; 1; 1; 150000
+
+**Decision by the registered rule: partial.** The registered run of c1 and c2 did not decide: it stopped at a defective
+set-up of the modal route. After Amendment 1 every row is met (the direct and modal routes agree to `8.0e-10` and
+`2.7e-10` against `1e-3`), the defaults are bit-identical, and both mutations are caught, ADR 0903's MU10 included. But
+the rule names a row met only after an amendment, so the verdict is partial.
+
+### Open questions for the maintainer
+
+1. F-1018 is partial only because the registered modal route could not take 119 of 120 modes. Every row was met on the
+   corrected route. Options: (a) close F-1018 as done on this ADR's corrected run; (b) one short registration runs the
+   amended test from the start, with no new code (one build, two mutant builds); (c) keep it partial with no further work.
+   Recommendation: (b), as ADR 0903's question 1 was answered. It is a question of the item's status, so rule 6 leaves it
+   open.
+2. The registration's question 1 (the modal route with one mode left out) no longer applies: Amendment 1 uses every mode,
+   and the agreement is at the level of the two-route row of the tolerance table. Recommendation: close it with no action.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0917, 2026-11-30, partial: the direct harmonic solve of a strip with an Incompatible or BBar elastic block (loss factor 0.05) beside a viscoelastic Full block agrees with the modal route on every mode to 8.0e-10 and 2.7e-10 (limit 1e-3), defaults bit-identical, and ADR 0903's MU10 at the elastic-beside-viscoelastic branch of viscoelastic_parts is caught (0.63), as is a second mutation there; met only after Amendment 1, because the registered basis of 119 of 120 modes stopped the subspace iteration at set-up.
+
+> Gap: The checks of ADR 0917 were met only after its Amendment 1 (the modal route on the complete dense basis, not 119 of 120 modes, which stopped the subspace iteration at set-up); the amended test si_harmonic_elastic_beside_visco and its mutation patch are on main, and a run of them from the start, with no amendment, is what is missing.
