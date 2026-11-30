@@ -428,3 +428,9 @@ stays below 10x.
 > Follow-up: title "Modified Newton for nonlinear structural solves, opt-in"; deps []; acceptance "S4 of ADR 0943 at most 0.6 of the head's 1-thread CPU time, displacements within 1e-8 relative of the default".
 
 > Follow-up (key large-mesh-bench): title "Large-mesh benchmark set for parallel scaling"; deps []; acceptance "three cases of 100k to 1M cells, with digests and 1, 4 and 16-thread times recorded at 37bf9f69 and at the head of ADR 0943".
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, drop the build profile fast (c936e65f, before the merge); question 2, no case key for O1 for now; question 3, the 100x plan starts with the large-mesh benchmark set. The study is entered as F-1128 (partial) and its follow-ups as F-1129 to F-1134. Row A1's misread kind is listed in `docs/process/exceptions/registration-kind.txt`.
+
+Merged at 635a1bd1.

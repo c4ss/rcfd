@@ -74,7 +74,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 1 - Mesh data structures and IO
 
-24 items: 12 done, 3 partly done, 9 not started.
+31 items: 12 done, 4 partly done, 15 not started.
 
 - [x] **F-010** Unstructured polyhedral mesh data structure (cells, faces, owner/neighbour, boundary patches, zones)
   - depends on: F-001, F-003
@@ -176,6 +176,35 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1036
   - acceptance: Every limit not stated here is registered in the ADR before the run. The flow case's mesh.file, rcfd check-mesh and rcfd convert read an Exodus II file (netCDF classic or 64-bit offset) through rcfd_io::exodus, recognised by its CDF magic before the Fluent and Gmsh dispatch; the samples of ADR 0951 built through a flow case give the topology of their Gmsh twins bit for bit; every file another reader reads today keeps its path and its content_hash, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
   - note: Lead (2026-11-30): entered from ADR 0951 Q1 (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); priority line 1.
+- [~] **F-1128** Speed-up of the default path, bit-identical: short kernels serial in the same chunk order, and an opt-in AMG pressure for steady SIMPLE
+  - depends on: none
+  - acceptance: ADR 0943's registration: the 17 cases' digests at 1 and 16 threads equal to 37bf9f69, baseline_hashes unchanged, B5 holding; 1-thread CPU geometric mean of the CFD cases at most 0.5 of 37bf9f69 (P1), structural at most 0.5 (P2), and the 100x target (P3); the opt-ins within their accuracy and speed limits.
+  - gap: P1 measured 0.631 (limit 0.5), P2 0.989, P3 best 0.212 against 0.01; opt-in O1 speed A2 0.541 (limit 0.5), O2 (CUDA) A4 1.894; the route to 100x needs the follow-ups F-1129 to F-1134 and holds only for large steady cases.
+  - note: Lead (2026-11-30): ADR 0943 was a study started at the maintainer's request ("make all of our simulations 100x faster") without a roadmap item; entered on its merge at 635a1bd1. Partial by its registered rule: bit-identity held in full (34 of 34 digests, three suites passing), CFD 1.2x to 1.9x 1-thread CPU and 1.4x to 4.7x 16-thread wall, structural about 1.0x. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 drop the build profile fast (done before the merge, c936e65f); Q2 no case key for O1 for now (it stays a Simulation option); Q3 the 100x plan starts with the large-mesh benchmark set (F-1129).
+- [ ] **F-1129** Large-mesh benchmark set for parallel scaling
+  - depends on: F-1128
+  - acceptance: Every limit not stated here is registered in the ADR before the run. Three cases of 100k to 1M cells, with digests and 1, 4 and 16-thread times recorded at 37bf9f69 and at the head of ADR 0943; the set is the base for every speed-up claim above the 17 cases of ADR 0943.
+  - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement.
+- [ ] **F-1130** Coupled pressure-velocity steady solver with AMG, opt-in
+  - depends on: F-1128
+  - acceptance: Every limit not stated here is registered in the ADR before the run. C2 and C4 of ADR 0943 run to 1e-8 with a 1-thread CPU time at most 0.2 of the SIMPLE default's, fields within 1e-6 of the default's converged fields; the default stays bit-identical.
+  - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement.
+- [ ] **F-1131** Reuse of the AMG hierarchy across solves
+  - depends on: F-1128
+  - acceptance: Every limit not stated here is registered in the ADR before the run. C8 of ADR 0943 with its digest unchanged and its 1-thread CPU time at most 0.97 of the head of ADR 0943.
+  - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement.
+- [ ] **F-1132** 32-bit sparse indices and fused IC0 and LDU kernels, bit-preserving
+  - depends on: F-1128
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The 34 digests of ADR 0943 unchanged, C2's 1-thread CPU time at most 0.9 of the head of ADR 0943.
+  - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement.
+- [ ] **F-1133** GPU-resident pressure solve for large meshes, opt-in
+  - depends on: F-1129, F-1128
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A steady case of 1M cells at most 0.2 of the 16-thread CPU wall time, fields within 1e-8 of the CPU route; the default stays bit-identical.
+  - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement.
+- [ ] **F-1134** Modified Newton for nonlinear structural solves, opt-in
+  - depends on: F-1128
+  - acceptance: Every limit not stated here is registered in the ADR before the run. S4 of ADR 0943 at most 0.6 of the head's 1-thread CPU time, displacements within 1e-8 relative of the default; the default stays bit-identical.
+  - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement.
 
 ## Phase 2 - Finite-volume core and linear solvers
 
