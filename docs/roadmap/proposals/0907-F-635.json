@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0907",
+  "item": "F-635",
+  "base": "1837464f1863361d3fa82e74de26469da12e3b2c",
+  "status": "done",
+  "note": "ADR 0907, 2026-11-30, done: ADR 0574's checks run again on main as registered, with the resonance search against the modal eigenvalue on amendment 2's set-up (resonance pivot off) from the start, limit 1e-8 unchanged, no amendment and no change of library or test; first torsional resonance 3.6e-7 from sqrt((G J k^2 + E C_w k^4)/(rho I_p)) at 16 elements (limit 1e-3), against the modal eigenvalue 9.7e-13 free and 8.6e-14 held, step-torque transient 5.4e-3 of the static twist (limit 1.5e-2), energy 3.1e-13; ten default digests and baseline hashes unchanged; 9 of 9 mutations caught."
+}
