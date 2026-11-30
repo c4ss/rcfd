@@ -272,3 +272,7 @@ bit-identical (A5, G2, B1, G1) and each of the seven mutations was caught by a r
 > Status of F-1135: done.
 
 > ADR 0959, 2026-11-30, done: rcfd_io::calculix reads C3D8R, C3D8I, F3D8 and DC3D8 as linear hexahedra and F3D4 and DC3D4 as linear tetrahedra, one note per type that the element formulation is not carried; seven decks (each type, and C3D8 mixed with C3D8R) equal their C3D8 or C3D4 twins of ADR 0957 bit for bit, 64 of 64 other types and controls refused naming type and line, ADR 0954's and 0957's tests pass with R1's C3D8R entry changed to S8R (question 1 (a)); 7 of 7 mutations caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Question 1 answered by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): option (a), R1's C3D8R entry changed to S8R (b62c0420). Merged at d7734d95; F-1135 recorded done.
