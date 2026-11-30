@@ -273,3 +273,128 @@ the record of the code only, one diagnostic run is registered here and made once
 `harmonic_direct.rs` line 764 calling `crate::element::element_for(ctx.kind).stiffness(ctx.coords,
 &ctx.material.linear_elasticity_matrix()?)` (the form of MU8), on the same copy and target, with the same two commands;
 expected to be caught by DH1 or DH2. No limit, test or other mutation is changed or run again.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 1224e60c (alone); the committed mutation MU1, 99b6034f (the patch file only); Amendment 1,
+009da8a2 (written after the registered mutation runs, before the one diagnostic run); this addendum with the proposal file.
+No library or test file changed. The registered runs R-1, R-2, R-3, L and G1, with fmt and clippy, were made once each at
+99b6034f by one script (log `f588-hex8-linear-paths-unamended-scratch/run1.log`). Every row of the check table was met in
+that run, with no amendment of a check.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| N-TH | `<= 1e-13` | `1.72e-14`, `1.36e-14` | yes |
+| TH1 | `<= 1e-10` | BBar `1.26e-14`, `1.34e-14` (`nu = 0.3`), `2.34e-11`, `3.94e-11` (`0.4999`); Incompatible `2.20e-14`, `1.67e-14`, `7.35e-11`, `7.39e-12` | yes |
+| TH2 | `<= 1e-10` | `3.51e-15`, `7.28e-16` | yes |
+| TH3 | `<= 1e-10` | `7.32e-15`, `6.96e-15` | yes |
+| TH4a | `<= 1e-9` | `6.19e-16`, `6.33e-16` | yes |
+| TH4b | `<= 1e-9` | `3.27e-16` | yes |
+| PO1 | `<= 1e-10` | largest `1.84e-15` | yes |
+| PO2 | `<= 1e-10` | largest `1.69e-14` | yes |
+| PO3 | bit-equal; `<= 1e-13`; `<= 1e-11` | bit-equal; `1.39e-16`; `2.77e-16` | yes |
+| PP1a | `<= 1e-9`; bit-equal | `1.34e-14`, `1.42e-15`; bit-equal | yes |
+| PP1b | `<= 1e-9`; bit-equal | `4.15e-15`, `3.51e-15`; bit-equal | yes |
+| LIN1 | `<= 1e-13` | `1.64e-16` | yes |
+| N-LIN | `> 1e-3` | `7.58e-3` | yes |
+| GB1 | `<= 0.01` | `5.13e-4` | yes |
+| GB2 | `<= 0.02` | `3.06e-3` | yes |
+| N-GB | `> 1.3` | `1.4985`, `1.5420` | yes |
+| O-GB | observation | `1.0740`, `0.8262` | observation |
+| SA1 | `<= 1e-12` | `0`, `0` | yes |
+| ES1 | present; `<= 1e-10`; `<= 1e-9` | present; `1.02e-15`; `1.41e-15`, `1.48e-15` | yes |
+| ES2 | `<= 1e-8`; `<= 1e-8` | `1.76e-12`; `6.84e-12` | yes |
+| N-ES | observation | `6.45e-13`, `0.842` | observation |
+| ES3a | `<= 1e-8`; `<= 1e-8` | `8.24e-13`; `4.46e-12` | yes |
+| ES3b-E0 | `> 1e-3` | `1.4499e-2` | yes |
+| ES3b-E2 | `>= 1e-5`; `>= 1e-6` | `3.6720e-4`; `1.8330e-5` | yes |
+| ES3b-E1 | `<= 1e-10` | `4.53e-16` | yes |
+| ES3b-E3 | `>= 1e-5` | `3.6720e-4` | yes |
+| ES3b-E4 | `<= 1e-10`; `>= 1e-5` | `4.53e-16`; `3.6720e-4` | yes |
+| ES3b-E5 | `<= 1e-10` | `4.53e-16` | yes |
+| ES3b-E6 | `> 0`; `> 1e-6` | `4.3362e3`; `9.05e-4`, `4.65e-5` | yes |
+| DM1 | four; `<= 1e-6` | four; `1.19e-12`, `9.17e-12`, `1.68e-12`, `5.62e-12` | yes |
+| DM2a | `<= 1e-6` | `2.56e-12`, `3.48e-12` | yes |
+| DM2b | four; `<= 1e-6` | four; `1.02e-11` | yes |
+| DM2c | holds | holds | yes |
+| DH1 | `<= 1e-6` | `2.99e-7`, `5.85e-7` | yes |
+| DH2 | `<= 1e-6` | real `3.47e-7`, `6.69e-7`; imaginary `6.94e-9`, `1.34e-8` | yes |
+| DH3a | `<= 1e-5` | `2.50e-7` | yes |
+| DH3b | `<= 1e-5` | `4.29e-7` | yes |
+| DH3c | `<= 1e-5` | `7.35e-12` | yes |
+| RF1 | exact | six refused (`UnsupportedKind`, "a Hex8 formulation"), Full on Tet4 taken | yes |
+| RF2 | exact | Incompatible refused by both (`NotYetSupported`, "formulation", `FOLLOW_UP`); BBar taken by both | yes |
+| RF3 | exact | every lifted path `Ok` for both, `estimate::recover` on the box included; the two nonlinear rows `Ok` (ADR 0608) | yes |
+| B1 | bit-identical | the 18 digests equal | yes |
+| B2 | passes | `si_hex8x_bits` 1 passed; `si_hex8x_linear` 14 passed, 3 ignored (the records above); `si_hex8x_estimate` 1; `si_hex8x_linear_bits` 1; `si_fbar` 10 passed, 8 ignored (its records); the seven default-bits files 8 passed, 1 ignored (its known miss); `--lib` 17 passed, 1 ignored (its known miss) | yes |
+| B3 | passes | `baseline_hashes` 3 passed, 1 ignored (its own); the file unchanged | yes |
+| B4 | the patch file only | `git diff 874569a4 --stat -- crates`: `crates/rcfd-fem/tests/si_hex8x_linear.mutation.patch`, 14 lines | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. All 117 committed `*.mutation.patch` files apply to the branch head (`git apply
+--check`), the new one included.
+
+**Mutations** (one `git archive` copy of 99b6034f with a git repository made in it; `mutate.py` in the scratch folder;
+target `target/mutation` in the copy; `git diff --stat` showed the one changed file before each run; `rcfd-fem` compiled in
+each log `mut_*.log`, no mutant failed to compile; the unmutated copy passed both commands first; each run once; the copy
+restored after each and its `target/mutation` deleted at the end):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 (committed) | TH4a (or TH1 to TH3, PP1b) | TH4a Incompatible `9.81e-2`; the patch's own command failed (exit 101) | yes |
+| MU2 | TH4a, TH4b or PP1b | TH4a `1.05e-1`, TH4b `0.345` | yes |
+| MU3 | TH4a | TH4a BBar `0.256` | yes |
+| MU4 | PP1a or PP1b | PP1a `0.139`, `2.96e-2`; PP1b `5.27e-3`, `9.43e-3` | yes |
+| MU5 | PP1a, PP1b or TH4a | PP1a, PP1b field strains not bit-equal (Incompatible); TH4a `0.105`, TH4b `0.345` | yes |
+| MU6 | PP1b or TH4a | PP1b `3.68`, `0.494` | yes |
+| MU7 | GB1 or GB2 | T6 stopped inside `strip_buckling` (line 852, the factors of the opted strip) before GB1 printed | yes |
+| MU8 | DM1 | DM1 `0.659`, `1.68` | yes |
+| MU9 | DM2b (or DM2a) | DM2b `0.658` | yes |
+| MU10 | DH1 or DH2 | **not caught**: DH1 `2.99e-7`, `5.85e-7`, every row as unmutated (the site was restated wrongly, Amendment 1) | **no** |
+| MU11 | DH3a to DH3c | DH3a `0.266`, DH3b `0.294`, DH3c `0.334` | yes |
+| MU12 | ES3b-E1 or ES3b-E3 | E1 `3.672e-4`, E3 `4.53e-16` | yes |
+| MU13 | SA1 | SA1 `0.103`; also E1, E3, E6 | yes |
+| MU14 | RF2 | RF2: Incompatible taken by `damped_modes`, and `DirectHarmonic::new` fails on a zero pivot of the modes in place of the refusal | yes |
+| MU15 | B1 (or `si_hex8x_bits`) | B1 (line 312) and `si_hex8x_bits` (line 328); also N-GB (`1.074`, `0.826`) | yes |
+
+Diagnostic run of Amendment 1 (once, `mut_MU10a.log`): MU10a, the multi-set closure at `harmonic_direct.rs` line 764 with
+the compatible stiffness, is caught by DH1 (`0.266`, `0.626`) and the real part of DH2 (`0.306`, `0.623`). So the registered
+rows do see the code of the multi-set closure. The registered MU10 escaped only because this registration put it at a branch
+no registered test reaches (a non-viscoelastic material beside a viscoelastic one in `viscoelastic_parts`).
+
+**Deviations.** Amendment 1 was written after the registered mutation runs. It records MU10's wrong site and adds one
+diagnostic run; it changes no limit, test or registered result. The first attempt to start the diagnostic script failed on
+a Python syntax error in its own text before any file was changed or built; it was corrected and the run made once. No
+check was run more than once; no limit, test or golden was changed.
+
+What was not run: the ignored records named under "What main holds" (rule 2). `cargo test -p rcfd-cli --release --test
+docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this
+addendum is committed, and their results are in the report to the lead.
+
+Size (actual): partial; 0; 1; 0; 230000
+
+**Decision by the registered rule: partial.** Every row of the check table holds in its single registered run with no
+amendment of a check, and the defaults are bit-identical (B1 to B4). But one of the fifteen registered mutations, MU10, was
+not caught, because the registration restated its site wrongly. The other fourteen are caught as required, and the corrected
+site (MU10a, a diagnostic run after Amendment 1) is caught by DH1 and DH2. The rule names a mutation not caught, so the
+verdict is partial.
+
+### Open questions for the maintainer
+
+1. F-588 is partial again only because this registration got a mutation site wrong. Every check of the item was met
+   unamended on main, and the corrected site is caught. Options: (a) close F-588 as done on the evidence of this ADR's rows
+   plus the diagnostic run; (b) keep it partial and issue one more registration that runs MU10 at line 764 from the start
+   (one mutant build, no new test); (c) keep it partial with no further work. Recommendation: (b). The rules do not let a
+   diagnostic run after an amendment count toward done, and (b) is cheap. The question is about the item's status, so rule
+   6 leaves it open.
+2. No test reaches an opted, non-viscoelastic block beside a viscoelastic one in the direct harmonic solve (the branch of
+   the registered MU10). Options: (a) a follow-up test of that mixed model with BBar; (b) leave it. Recommendation: (a),
+   small, but outside this brief's scope; it is named here and not proposed as an item.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0903, 2026-11-30, partial: ADR 0525's checks run again on main with no change of library or test, ES3b in ADR 0530's form and RF3 on its amended set-up from the start; every row met unamended (free thermal expansion worst 7.35e-11 against 1e-10, orthotropic patch 1.7e-14, Euler strip 5.1e-4, damped and direct harmonic paths, Incompatible viscoelastic refused, patch recovery 1.8e-12), defaults bit-identical and baseline_hashes pass; 14 of 15 mutations caught, MU10 not, because the registration restated its site wrongly (the corrected site, run once after Amendment 1, is caught by DH1).
+
+> Gap: Every check of ADR 0525 was met unamended on main (ADR 0903), but its mutation MU10 (the multi-set closure of the direct harmonic solve with the compatible stiffness) was registered at the wrong site and not caught; the right site (harmonic_direct.rs, the element_stiffness_of call of the multi-set closure) is caught by DH1 in a diagnostic run only. Equal-weight viscoelastic Incompatible is left as optional.
