@@ -310,3 +310,12 @@ comes from ADR 0497's Addendum 1, its registered constants or the plain arithmet
 | citation | status | where | finding |
 | --- | --- | --- | --- |
 | T. Dirlik, PhD thesis, University of Warwick, 1985, as ADR 0497 names it (the coefficients `D1, D2, D3, R, Q` and the density `p(Z)`), quoted here only to say what ADR 0497 did | not a source | not opened in this work: this ADR takes no value from it, and the check of the form against a text that was read is open question Q1, option (b) | none: no value of this ADR rests on it; ADR 0497 has no "Sources read" addendum of its own |
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+
+1. The open question of scope: option (b). F-1013 reads a published statement of Dirlik's formula, records it in
+   `docs/reference-data.d/` and checks the coefficients against it.
+
+Merged at 383add34.
