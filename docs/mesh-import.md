@@ -142,8 +142,20 @@ ADR 0959). Other element types (including `C3D10`, shells and the `CPS3` element
 refused with the type and the line named. Every other keyword (materials, sections, steps, loads, `*INCLUDE`), every parameter
 the reader does not use and every surface of `TYPE=NODE` is named in the reader's notes as not read. A solid case reads a
 `mesh.file` with the extension `.inp`, and its node sets can be named by constraints and loads; `import_mesh` and
-`inspect_mesh` read the deck and list its sets and surfaces (without integer tags: `.inp` sets have names only). A flow
-case does not read `.inp` decks yet.
+`inspect_mesh` read the deck and list its sets and surfaces (without integer tags: `.inp` sets have names only). Flow
+cases and the command line read decks too (next section).
+
+## CalculiX decks in the flow case and the CLI (F-1137)
+
+A flow case's `mesh.file` is read by the CalculiX reader when the file has the extension `.inp` (any letter case) and its
+first character that is not blank is `*` (a keyword line or a `**` comment), checked after the Exodus magic and before the
+Fluent and Gmsh readers (ADR 0962). Both tests are needed: a Gmsh or Fluent file named `.inp` is still read by its own
+reader, an Exodus file named `.inp` is read as Exodus, and a deck named `.msh` is refused as before. No file another reader
+reads changes its reader, since the Fluent and Gmsh readers refuse every file whose first character is `*`. The mesh is
+the one the reader builds, so the decks of ADR 0954 give exactly the topology and coordinates of their Gmsh twins; it keeps
+the deck's node sets, which the flow solver does not use, and the reader's notes are not shown. `rcfd check-mesh` and
+`rcfd convert` read the same files through the same reader and print its notes as `note:` lines; an `.inp` file that is
+not a deck by that test keeps the message `cannot tell the mesh format`.
 
 ## Where to go next
 

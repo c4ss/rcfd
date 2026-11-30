@@ -824,6 +824,23 @@ fn is_exodus_input(p: &Path, path: &str) -> bool {
     std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut head)).is_ok() && &head == b"CDF"
 }
 
+/// F-1137 (ADR 0962 D1, D4): a CalculiX deck is a file with the extension `.inp` (any letter case) whose first byte that
+/// is not ASCII whitespace is `*`; an `.inp` file that is not one keeps the refusal below.
+fn is_calculix_deck(p: &Path) -> bool {
+    use std::io::Read;
+    if !rcfd_io::calculix::claims(p) {
+        return false;
+    }
+    let Ok(f) = std::fs::File::open(p) else {
+        return false;
+    };
+    let first = std::io::BufReader::new(f)
+        .bytes()
+        .map_while(Result::ok)
+        .find(|b| !b.is_ascii_whitespace());
+    first == Some(b'*')
+}
+
 fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
     let p = Path::new(path);
     if p.is_dir() {
@@ -835,6 +852,12 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
         rcfd_io::openfoam::read_dir(dir).map_err(|e| e.to_string())
     } else if is_exodus_input(p, path) {
         let (mesh, rep) = rcfd_io::exodus::read_file_with_report(p).map_err(|e| e.to_string())?;
+        for n in rep.notes {
+            eprintln!("note: {n}");
+        }
+        Ok(mesh)
+    } else if is_calculix_deck(p) {
+        let (mesh, rep) = rcfd_io::calculix::read_file_with_report(p).map_err(|e| e.to_string())?;
         for n in rep.notes {
             eprintln!("note: {n}");
         }
