@@ -32,6 +32,17 @@ pub const REGION_KINDS: &[&str] = &[
     "surface_set",
 ];
 
+/// The top-level keys of the registry file (`conditions_f1110`: group 2, ADR 0963 D3).
+const TOP_LEVEL_KEYS: &[&str] = &[
+    "format",
+    "version",
+    "comment",
+    "features",
+    "not_features",
+    "conditions",
+    "conditions_f1110",
+];
+
 /// The validation statuses (the roadmap's).
 pub const STATUSES: &[&str] = &["done", "partial", "todo"];
 
@@ -297,7 +308,7 @@ impl FeatureRegistry {
         let doc: Value = serde_json::from_str(text).map_err(|e| format!("registry file: {e}"))?;
         check_keys(
             &doc,
-            &["format", "version", "comment", "features", "not_features", "conditions"],
+            TOP_LEVEL_KEYS,
             &["format", "version", "features", "not_features"],
             "registry file",
         )?;
@@ -429,6 +440,7 @@ impl FeatureRegistry {
             not_features.push(nf);
         }
         merge_conditions(&doc, &mut features)?;
+        merge_group_conditions(&doc, "conditions_f1110", "F-1110", &mut features)?;
         Ok(FeatureRegistry { features, not_features })
     }
 
@@ -943,4 +955,99 @@ pub fn switch_restore(text: &str, original: &str, feature: &Feature) -> Option<S
         }
         Off::Absent => None,
     }
+}
+
+/// Append the entries of the optional top-level list `key` (ADR 0963 D3: `conditions_f1110`, group 2), each `{"id",
+/// "feature", "kind", "when", "enforced_by"}`, to the named feature's requirements or conflicts. As [`merge_conditions`],
+/// and besides: an id already used by a condition of the registry is a duplicate, and a feature whose `group` is not
+/// `group` is refused.
+fn merge_group_conditions(doc: &Value, key: &str, group: &str, features: &mut [Feature]) -> Result<(), String> {
+    let Some(v) = doc.get(key) else {
+        return Ok(());
+    };
+    let list = v.as_array().ok_or(format!("registry file: '{key}' must be a list"))?;
+    let mut seen: std::collections::BTreeSet<String> = features
+        .iter()
+        .flat_map(|f| f.requires.iter().chain(&f.conflicts))
+        .filter_map(|c| c.id.clone())
+        .collect();
+    for (i, c) in list.iter().enumerate() {
+        let mut at = format!("{key}[{i}]");
+        if let Some(id) = c.get("id").and_then(Value::as_str) {
+            at = format!("{key}[{i}] ({id})");
+        }
+        let keys = ["id", "feature", "kind", "when", "enforced_by"];
+        check_keys(c, &keys, &keys, &at)?;
+        let id = string(c, "id", &at)?;
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
+        {
+            return Err(format!("{at}: an id is [a-z0-9_]+"));
+        }
+        if !seen.insert(id.clone()) {
+            return Err(format!("{at}: duplicate id {id}"));
+        }
+        let name = string(c, "feature", &at)?;
+        let kind = string(c, "kind", &at)?;
+        let enforced_by = string(c, "enforced_by", &at)?;
+        if enforced_by.is_empty() {
+            return Err(format!("{at}: 'enforced_by' is empty"));
+        }
+        one_rule(&c["when"]).map_err(|e| format!("{at}.when: {e}"))?;
+        let f = features
+            .iter_mut()
+            .find(|f| f.name == name)
+            .ok_or(format!("{at}: no feature named '{name}'"))?;
+        if f.group.as_deref() != Some(group) {
+            return Err(format!(
+                "{at}: feature '{name}' is of group {}, not {group}",
+                f.group.as_deref().unwrap_or("none")
+            ));
+        }
+        let cond = Condition {
+            id: Some(id),
+            when: c["when"].clone(),
+            enforced_by,
+        };
+        match kind.as_str() {
+            "requires" => f.requires.push(cond),
+            "conflicts" => f.conflicts.push(cond),
+            _ => return Err(format!("{at}: unknown kind '{kind}' (requires or conflicts)")),
+        }
+    }
+    Ok(())
+}
+
+/// The mesh context of the registry's mesh conditions (ADR 0963 D4): `{"mrf_non_axisymmetry": w}`, `w` the largest
+/// [`rcfd_fv::sources::MrfZone::worst_non_axisymmetry`] over the `sources` entries of type `mrf`, each zone and MRF
+/// zone built as [`crate::sources::Sources::from_case`] builds them; an entry whose zone cannot be built is left out, and `w`
+/// is 0 without an MRF entry. Nothing in a case or a run calls it.
+pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> Value {
+    use crate::sources::{gf, gs, gv};
+    let mut worst = 0.0_f64;
+    for n in crate::sources::names(case) {
+        let prefix = format!("sources.{n}");
+        let p = |f: &str| format!("{prefix}.{f}");
+        if gs(case, &p("type")) != "mrf" {
+            continue;
+        }
+        let Ok(zone) = crate::sources::zone_cells(case, &prefix, geom, None) else {
+            continue;
+        };
+        let m = rcfd_fv::sources::MrfZone {
+            origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
+            axis: rcfd_core::vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
+            omega: gf(case, &p("angular_velocity")),
+            cyclic_seams: case
+                .tree
+                .get(&p("cyclic_seams"))
+                .ok()
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        };
+        worst = worst.max(m.worst_non_axisymmetry(geom, &zone).0);
+    }
+    json!({ "mrf_non_axisymmetry": worst })
 }
