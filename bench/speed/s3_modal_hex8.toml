@@ -38,6 +38,7 @@ components = ["x"]
 [analysis]
 type = "modal"
 modes = 10
+tolerance = 1e-8
 
 [output]
 vtu = "s3_modal_hex8.vtu"
