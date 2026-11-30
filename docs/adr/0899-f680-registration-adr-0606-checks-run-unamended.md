@@ -190,3 +190,76 @@ shells, since done by F-683) are outside the brief and are not reopened.
 - What ADR 0606 lists under "Limits (what is not covered)".
 - M9's catcher runs on solid and shell sectors (T6), not on the Beam2 ring of ADR 0602; no check of the ring's pre-stress
   without stress stiffening is added.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 72745d8c (alone); the committed mutation M5, dfa82259 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs R-1, R-2, L and G1, with
+fmt and clippy, were made once each at dfa82259 by one script (log
+`f680-cyclic-sector-prestress-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| FP1 | `<= 1e-10` | `1.26e-15` coarse, `8.98e-15` fine | yes |
+| FP2 | `<= 1e-8` | `1.46e-15`, `1.03e-14` | yes |
+| WH | `<= 1e-10`; equal | `0` on the coarse mesh and at `Omega_1`, `Omega_2` fine; `4.03e-12` (`k = 2`), `3.64e-13` (`k = 3`) at `Omega_3` fine; counts and directions equal | yes |
+| AG | `<= 1e-8` | `1.61e-12` | yes |
+| GN | node in `1 ..= n_c - 1`; `<= 1e-12` | node 1 (coarse), node 2 (fine); `0`, `0` | yes |
+| RX | `<= 1e-10` | `4.01e-15` coarse (gauge 1), `1.87e-14` fine (gauge 2) | yes |
+| OR | `<= 1e-13` | `1.06e-17` (`r_1`), `2.56e-17` (`r_2`) | yes |
+| RM (i) | `<= 1e-12` | largest `3.17e-17` | yes |
+| RM (ii) | `<= 1e-14`; `>= 0.1` | `0`, `8.33e-17`; `0.2157 .. 0.3242` | yes |
+| NI | `<= 1e-10` | `3.34e-15` | yes |
+| NC0b | `SingularStiffness` | `SingularStiffness` | yes |
+| NC2 | each refused, key `free_sector_prestress` | (a), (b), (c) refused with that key | yes |
+| NC3 | bit-identical | bit-identical | yes |
+| DF | `false` | `false` | yes |
+| NC0 | passes | passes (`SingularStiffness`) | yes |
+| NS1 | bit-identical | bit-identical on S20, S8, SH4, SH3 and the two clamped twins | yes |
+| NS3 (a) | both `Ok` | both `Ok` on the clamped twins and the sprung S20 (its `unit_prestress` bit-identical) | yes |
+| B1 | passes | `baseline_hashes` 3 passed, 1 ignored (its own); the file unchanged | yes |
+| B2 | passes | `sa_free_sector_prestress_f680` 5 passed; `sa_free_sector_prestress_solids_shells_f683` 3 passed, 2 ignored (ADR 0611's records); `sa_ring_whirl_beams_f679` 4 passed; `sa_rotating_cyclic_beams_f675` 4 passed, 1 ignored (its record); `rcfd-fem --lib` 17 passed, 1 ignored (its known miss) | yes |
+| B3 | the patch file only | `git diff a6577eba --stat -- crates`: `crates/rcfd-fem/tests/sa_free_sector_prestress_f680.mutation.patch`, 15 lines | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. All 111 committed `*.mutation.patch` files apply to the branch head (`git apply
+--check`), the new one included.
+
+**Mutations** (one `git archive` copy of dfa82259 with a git repository made in it, `mutate.py` and `run_mutations.sh` in
+the scratch folder, target `target/mutation` in the copy; `git diff --stat` showed the one changed file before each run;
+one compile of `rcfd-fem` in each log `mut_*.log`, no mutant failed to compile; the unmutated copy passed first, every
+test of the three files; each run once; the copy restored afterwards and its `target/mutation` deleted):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 axial gauge dropped | one of FP1, WH, RX | FP1 and RX: T1 (line 244) and T2 (line 360) stopped at the `unwrap` of the refused opt-in solve (`SingularStiffness`); also F-683's FS test | yes |
+| M2 tangential gauge dropped | as M1 | as M1 | yes |
+| M3 radial in place of tangential | as M1 | as M1 | yes |
+| M4 `t_g` from `a x x_g` | none (equivalent) | not caught, as registered: FP1 `2.72e-15`, WH `1.74e-12`, RX `9.30e-14`, every row met | yes |
+| M5 third, radial gauge (committed) | one of FP1, FP2, WH, RX | FP1 (`0.944`, `0.940`), FP2 (`0.941`, `0.940`), WH (`0.259`, counts and directions), AG (`0.259`), RX (`1.89`, `3.71`); F-683's FS, RX, WS; the patch's own command failed (exit 101) | yes |
+| M6 default `true` | DF and NC0 | DF (T5 and T6) and NC0 (`SingularStiffness false`); also F-683's NC0s | yes |
+| M7 refusals removed | NC2 | NC2 (a), (b), (c); also F-683's NS3 (d) | yes |
+| M8 branch never taken | FP1 | FP1: T1 stopped at line 244 (`SingularStiffness`); NC2 (the refusals are in the function the branch calls); F-683's FS and NS3 (d) | yes |
+| M9 branch without stress stiffening | NS1 or NS3 (a) of T6 | NS1 on S20, S8, SH4, SH3; NS3 (a) on the two clamped twins (refused `free_sector_prestress`) and the sprung S20; `sa_free_sector_prestress_f680` still 5 of 5 under M9 (NC3 does not see it, as ADR 0606 found; recorded, not counted) | yes |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+Size (actual): done; 0; 1; 0; 140000
+
+**Decision by the registered rule: done.** Every row of the check table holds in its single registered run with no
+amendment; the defaults are bit-identical (NC0, NC0b, NC3, DF, NS1, NS3 (a), B1 to B3); M1 to M3 and M5 to M9 are caught as
+the mutation table requires, M9 by F-683's NS1 and NS3 (a), registered from the start; M4 changes no row beyond its limit.
+
+### Open questions for the maintainer
+
+None. Nothing came up in the runs.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0899, 2026-11-30, done: ADR 0606's checks run again on main as registered, with no amendment and no change of library or test, and F-683's NS1 and NS3 (a) registered from the start as the catcher of the branch taken without stress stiffening; on the free Beam2 ring of ADR 0602 the opt-in pre-stress equals the constrained-copy route within 8.98e-15 (limit 1e-10), the whirl frequencies are unchanged within 4.03e-12 (limit 1e-10), the interior residual is 1.87e-14 of the load, the defaults are bit-identical and baseline_hashes pass; nine of nine mutations as registered (M4 equivalent, M9 caught by NS1), M5 committed as a patch.
