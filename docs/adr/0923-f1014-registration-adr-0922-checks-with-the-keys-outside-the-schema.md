@@ -101,3 +101,59 @@ Size (agent): done; 0; 1; 0; 30000
 
 As ADR 0922. The keys are not in `intermediate_schema()`, so a tool that lists the file's keys from that schema does not
 list them; the page lists them.
+
+## Addendum 1: results (2026-11-30)
+
+Commits after this registration (d209b194): 1830f915 (the code, D1'), 56a33c4a (MU1's patch made again).
+Each registered command was run once on 56a33c4a, release profile, `CARGO_TARGET_DIR` in the scratch folder,
+`CARGO_BUILD_JOBS=8`; no amendment. Before RUN1: `python scripts/fmt_check.py rcfd-api` clean and clippy
+(`-D warnings`) passed.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K0 | equal | coefficient bits equal to `1.25e-9 / f(T1)`; `Creep` with `activation = Some(200000)` | yes |
+| K1 | bits equal | 11110 and 11110 values, 0 differ, 101 step ends | yes |
+| K1m | `<= 1e-8` | `4.514996e-10` | yes |
+| K2 | equal; bits equal | `activation = None`; 0 of 11110 differ | yes |
+| N1 | relative `<= 1e-8` | `1.346438e-9` | yes |
+| R0 | none | none | yes |
+| R1 | 4 of 4 | 4 of 4 at `creep_materials.alloy.activation` (`inf`, `nan` now by the library, as NaN) | yes |
+| R2 | refused | refused at `time_stepping.temperature` | yes |
+| R3 | 4 of 4 | 4 of 4 at `time_stepping.temperature` | yes |
+| D1 | pass | pass | yes |
+| D2 | 30 of 30 | 30 of 30 | yes |
+| D3' | both equal | `S0 [0xa82e677d48228c0a, 0xa2522fa6b9efe42a]`, `s0_schemas_unchanged` ok | yes |
+| D4 | pass | 6 passed, 1 ignored (the existing record) | yes |
+| D5 | pass | `--lib` 160 passed, 4 ignored; `baseline_hashes` 3 passed, 1 ignored (the existing record) | yes |
+
+No golden is touched: `intermediate_schema()` is that of 024216e7 again, and ADR 0922's additive golden edit is withdrawn.
+
+Mutations, on a `git archive` copy of 56a33c4a, `target/mutation`; each mutant one line of `solid_case.rs` (`git diff
+--stat`: 1 file, 1 insertion, 1 deletion), each compiled; MU0 passed 3 of 3.
+
+| Id | Must be caught by | Caught by |
+|---|---|---|
+| MU1 (committed patch, its expect-fail command) | K0 or K1 | K1: the file's run fails (the local creep iteration does not converge without the factor) |
+| MU2 | K1 | K1: the run refused by the library (no temperature); also K2's N1 run |
+| MU3 | R1 | R1, 4 of 4 at `creep_materials.alloy` |
+| MU4 | R2 | R2 |
+| MU5 | R3 | R3, 4 of 4 |
+| MU6 | R0 or K1 | R0 ("unknown setting 'temperature'"), K1, R1 to R3 |
+
+All 132 committed `*.mutation.patch` files apply to 56a33c4a. Deviation: the first start of the mutation script stopped
+before any mutant, deleting ADR 0922's copy (a read-only git file); it was started once more on a new copy folder, and
+that run is the one above.
+
+Not run: the whole `rcfd-api` integration suite (rule 7), the Studio's tests.
+
+Size (actual): done; 0; 1; 0; 40000
+
+Decision by the registered rule: **done** for F-1014. Every row held in its single run with no amendment, both S0
+digests are equal, and MU1 to MU6 were each caught by a check they must be caught by. ADR 0922's own verdict stands as
+written there; this registration replaces its D1 and its proposal for the ledger.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 0923, 2026-11-30, done: the solid case file's [creep_materials.<name>] takes activation (Q, J/mol), building Material::creep_arrhenius (Material::creep without it), and [time_stepping] takes temperature (K), both read from the raw file outside intermediate_schema() (ADR 0922's checks run again); a one-Hex8 file reproduces ADR 0558 A1e's library run bit for bit (11110 values, A1e's measure 4.5e-10), the file without activation equals the Material::creep run, the T2/T1 ratio holds to 1.3e-9, activation 0, -2e5, inf, nan and a missing or non-positive temperature are refused at their keys; both S0 schema digests, the default digests and baseline_hashes unchanged; six of six mutations caught.
