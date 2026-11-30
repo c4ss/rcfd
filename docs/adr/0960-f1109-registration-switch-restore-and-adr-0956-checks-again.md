@@ -248,3 +248,7 @@ None.
 > Status of F-1109: done.
 
 > ADR 0960, 2026-11-30, done: switch_restore puts back the original line of a switch key (or clears a key the file did not hold), and ADR 0956's checks ran again with the round trip and its controls in that form: 400 of 400 on-and-off round trips byte-equal on 25 TOML flow case files (the compressible switch over piso among them), 6 of 6 negative controls, 236 of 236 seeds, hash tables and baseline_hashes unchanged, 7 of 7 mutations caught by tests that run.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+No open questions. The two choices recorded in D1 (switch_restore beside switch_clear; the library change the brief asked for in its decision despite its line "no library change", the lead's error) are accepted. Merged at 258a7295; F-1109 recorded done.

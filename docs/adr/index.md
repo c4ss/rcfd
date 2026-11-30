@@ -596,8 +596,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0947](0947-f1108-registration-feature-registry-data-file-and-its-schema-checks.md) | F-1108 registration: a feature registry, a data file of every flow and solid feature with its switch, attachment, requirements and conflicts, and its checks against the schemas | REGISTERED | 2026-11-30 | 1 | F-1108 | done |
 | [0955](0955-f1108-registration-adr-0947-checks-run-unamended.md) | F-1108 registration: ADR 0947's checks of the feature registry run again on main, with A3 in amendment 1's form from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-1108 | done |
-| [0956](0956-f1109-registration-flow-model-requirements-and-conflicts-from-the-checks.md) | F-1109 registration: the flow models' requirements and conflicts in the feature registry, taken from the checks the code makes today, with seeded agreement and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1109 | partial |
-| [0960](0960-f1109-registration-switch-restore-and-adr-0956-checks-again.md) | F-1109 registration: a cleared switch restores the file's own value, and ADR 0956's checks run again with the round trip and its controls in that form | REGISTERED | 2026-11-30 | 1 | F-1109 | partial |
+| [0956](0956-f1109-registration-flow-model-requirements-and-conflicts-from-the-checks.md) | F-1109 registration: the flow models' requirements and conflicts in the feature registry, taken from the checks the code makes today, with seeded agreement and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1109 | done |
+| [0960](0960-f1109-registration-switch-restore-and-adr-0956-checks-again.md) | F-1109 registration: a cleared switch restores the file's own value, and ADR 0956's checks run again with the round trip and its controls in that form | REGISTERED | 2026-11-30 | 1 | F-1109 | done |
 
 ## Claude and the MCP server (29)
 
