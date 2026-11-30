@@ -266,3 +266,54 @@ reader refuses as today. The OpenFOAM writer's storing of a rotation (F-107's ca
    from the mean face centres. (a) Keep it so, the report carries the offset (recommended); (b) add an offset to `Patch`,
    which touches `rcfd-mesh`'s serialised type. Taken (a), on the maintainer's standing instruction of 2026-11-11 (take the
    recommendation).
+
+## Amendment 1 (2026-11-30): a defective channel sample, and its corrected checks
+
+Written after the registered run of step 1 (`gmsh_periodic_f1025`, at a460c488) and before any code or run this amendment
+covers. Nothing above is changed.
+
+**What the run gave.** P2, H1 and DH met; F1's four sector rows met (largest `4.15e-16`); **P1 missed** (pair made 0 of
+4; its offset rows did not run) and **F1's four channel rows missed** (no pair to check). The reader's note on each channel
+file: "periodic link of 'right' to 'left' not paired: a partial patch: the node map carries 0 of the 4 faces of 'right'
+onto the 4 faces of 'left'".
+
+**Diagnosis.** The four hex channel samples carry a surface link with no node pairs: in `periodic_channel_v2.2_ascii.msh`
+the section is `1`, `2 2 1`, `Affine 1 0 0 2 0 1 0 0 0 0 1 0 0 0 0 1`, `0`. Gmsh 4.15.2 wrote no node correspondence for
+these transfinite surfaces, although `setPeriodic` was set before meshing (seen in the file; the cause inside Gmsh was not
+investigated). The reader did what D6 registers: the node map covers none of the patch, so the link is noted as partial and
+left unpaired. The fault is in the set-up of P1 and of F1's channel half (a sample without a node map), not in the reader.
+The scratch exploration's channel, meshed with unstructured tetrahedra (`explore/ch_*.msh`, before the registration),
+carried 44 node pairs per surface link.
+
+**Records (rule 2).** `p1_translational_channel_all_flavours` and `f1_matched_face_centres_after_the_transform` become the
+ignored records `p1_translational_channel_all_flavours_known_miss` and
+`f1_matched_face_centres_after_the_transform_known_miss`, bodies and limits unchanged, the ignore naming this amendment.
+The four hex channel samples stay as their inputs. They are not run again.
+
+**Correction.** A second channel sample, `periodic_channel_tet_v{2.2,4.1}_{ascii,bin}.msh`: the same box, the same physical
+groups (`left` master, `right` slave, `walls`, `fluid`) and the same `setPeriodic` translation `(2, 0, 0)`, meshed with
+unstructured tetrahedra at `Mesh.MeshSizeMax = 0.5`, written by a function added to `gen_gmsh_periodic_samples.py` (the hex
+and sector functions unchanged). New checks in `gmsh_periodic_f1025.rs`, run once:
+
+| Id | Clause | Check (test) | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| P1b | c1, c2 | P1's check on the tet channel, all four flavours (`p1b_translational_tet_channel_all_flavours`) | pair made 4 of 4; `<= 1e-12` | as P1 | 4 of 4; `1e-16` | 1; 1e4 | code verification |
+| F1b | c5 | F1's check on the tet channel, all four flavours (`f1b_matched_face_centres_tet_channel`) | `<= 1e-12`, 4 of 4 | the acceptance (c5) | `1e-16` | 1e4 | code verification |
+| H1b | c6, c8 | H1's check on the tet channel, all four flavours (`h1b_tet_channel_pairing_changes_no_content_hash`) | equal, 4 of 4 | as H1 | equal | 1 | unchanged default output |
+
+The registered run of this amendment: `cargo test -p rcfd-io --release --test gmsh_periodic_f1025 -- p1b_ f1b_ h1b_
+--test-threads=1 --nocapture`.
+
+**The committed mutation.** F1 is now an ignored record, so the patch's first line names P2, which carries the origin row
+M1 breaks: `# expect-fail: cargo test -p rcfd-io --release --test gmsh_periodic_f1025 -- p2_rotational_sector_all_flavours`.
+The patch body is unchanged. In the mutation table, M1 is expected caught by P2 and T1, and M6 by P2, P1b, F1b and FX; F1
+is no longer among the expected catchers.
+
+**Decision.** By the registered rule the item is partial: a clause (c2 on the translational sample, c5 on it) needed this
+amendment. This amendment does not change that rule.
+
+**Question 3 for the maintainer: a link with an empty node map.** (a) Keep the node map required, as the acceptance reads
+("whose node map covers two named patches"), and note the link (as now); (b) when a surface link's node map is empty, match
+the two patches geometrically through the file's matrix, as the solver's `periodic_map` does, and note that the match was
+geometric. (b) would pair Gmsh's transfinite periodic meshes, which are common for structured channels; it widens the
+acceptance, so it is listed and not taken. Recommended: (b), as a follow-up item.
