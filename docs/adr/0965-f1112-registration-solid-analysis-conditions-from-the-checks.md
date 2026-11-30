@@ -410,3 +410,7 @@ not taken.
 > Status of F-1112: done.
 
 > ADR 0965, 2026-11-30, done: 103 requirements and conflicts of the 15 solid analyses (the one-analysis-per-case rule, [analysis], [reduction] and superelements with each analysis table, [loads] with [rotating] and the other tables refused together) taken from the checks parse_toml_in makes today, by function and line of solid_case.rs, in a new conditions_f1112 list of the feature registry on the solid file as parsed; 312 of 312 seeds agree with the checks, the 38 solid case files of the repository accepted with no violation, 546 of 546 on-and-off round trips byte-equal, solid_case.rs, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a), the keys outside the schemas left to F-1116; question 2, option (a), the mesh-dependent refusals of build left to F-1116. Merged at 16921f4f; F-1112 recorded done.
