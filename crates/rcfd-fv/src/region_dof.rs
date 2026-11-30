@@ -13,9 +13,14 @@
 //!
 //! F-1063 (ADR 0950) adds, through [`DofSystem::with_connectors`] only, the table, limit and brake connectors and massless
 //! DOFs solved by static condensation. A system built without them takes the code path of F-1062 unchanged.
+//!
+//! F-1064 (ADR 0953) adds controller connectors as a further extra connector: a PI law on a measured position or speed
+//! with output limits and clamping anti-windup, or an expression of the measured quantities and `t`.
 
 use crate::sixdof::Integrator;
+use rcfd_core::expr::{Compiled, Context, Expr};
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_core::Dimension;
 
 /// The kind of a DOF.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -696,6 +701,44 @@ pub enum ExtraKind {
         /// When it engages.
         engage: Engage,
     },
+    /// A controller (F-1064, ADR 0953).
+    Controller(ControlLaw),
+}
+
+/// The measured quantity of a PI law.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Measure {
+    /// The position (angle or displacement) of the measured DOF.
+    Position,
+    /// The rate of the measured DOF.
+    Speed,
+}
+
+/// The law of a controller connector (ADR 0953 D2, D3).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ControlLaw {
+    /// `L = kp e + ki z`, `e = setpoint - m`, `z' = e`, clamped to `[min, max]` with the integral frozen while clamped.
+    Pi {
+        /// The measured DOF.
+        measured: DofRef,
+        /// Its position or its rate.
+        quantity: Measure,
+        /// The setpoint.
+        setpoint: f64,
+        /// Proportional gain.
+        kp: f64,
+        /// Integral gain.
+        ki: f64,
+        /// Lower output limit.
+        min: Option<f64>,
+        /// Upper output limit.
+        max: Option<f64>,
+    },
+    /// `L` = the value of an expression of `t` and `<motion>.<dof>.position`, `<motion>.<dof>.speed` (SI numbers).
+    Expression {
+        /// The source text.
+        source: String,
+    },
 }
 
 /// A named extra connector between `a` and `b` (`None`: ground).
@@ -724,6 +767,10 @@ pub enum EventKind {
     BrakeEngaged,
     /// A slipping brake came to rest and sticks.
     BrakeStick,
+    /// A PI controller's output reached a limit (the integral is frozen).
+    Saturated,
+    /// A PI controller's output left its limit.
+    Unsaturated,
 }
 
 /// An event of an extra connector.
@@ -747,6 +794,10 @@ struct Extra {
     kind: ExtraKind,
     a: usize,
     b: Option<usize>,
+    /// The measured DOF of a PI controller (0 otherwise).
+    measured: usize,
+    /// The compiled expression of an expression controller.
+    compiled: Option<Compiled>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -762,6 +813,8 @@ struct XState {
     engaged: bool,
     hold: Hold,
     slip: f64,
+    /// The mode of a PI controller: `Free`, `Max` or `Min` (ADR 0953 D2).
+    mode: Hold,
 }
 
 #[derive(Debug, Clone)]
@@ -773,6 +826,8 @@ struct Extended {
     events: Vec<DofEvent>,
     ended: Option<usize>,
     ext_last: Vec<f64>,
+    /// The integral state of each PI controller (zero for the other extra connectors).
+    z: Vec<f64>,
 }
 
 struct Trial {
@@ -780,12 +835,14 @@ struct Trial {
     v: Vec<f64>,
     work: Vec<f64>,
     xwork: Vec<f64>,
+    z: Vec<f64>,
 }
 
 enum Ev {
     Bound(usize, Hold),
     Engage(usize),
     Stick(usize),
+    Mode(usize),
 }
 
 type Matrices = (Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<f64>);
@@ -905,7 +962,9 @@ impl DofSystem {
                 engaged: false,
                 hold: Hold::Free,
                 slip: 0.0,
+                mode: Hold::Free,
             };
+            let (mut measured, mut compiled) = (0, None);
             match &c.kind {
                 ExtraKind::Table {
                     against,
@@ -976,12 +1035,59 @@ impl DofSystem {
                     }
                     st.engaged = start;
                 }
+                ExtraKind::Controller(ControlLaw::Pi {
+                    measured: m,
+                    setpoint,
+                    kp,
+                    ki,
+                    min,
+                    max,
+                    ..
+                }) => {
+                    measured = find(m)?;
+                    if !setpoint.is_finite() || !kp.is_finite() || !ki.is_finite() {
+                        return Err(format!("connector '{nm}': the setpoint and the gains must be finite"));
+                    }
+                    if min.iter().chain(max.iter()).any(|x| !x.is_finite()) {
+                        return Err(format!("connector '{nm}': an output limit is not finite"));
+                    }
+                    if let (Some(lo), Some(hi)) = (min, max) {
+                        if lo > hi {
+                            return Err(format!("connector '{nm}': the output limit min is above max"));
+                        }
+                    }
+                }
+                ExtraKind::Controller(ControlLaw::Expression { source }) => {
+                    let e = Expr::parse(source).map_err(|e| {
+                        format!("connector '{nm}': the expression: {}\n{}", e.message, e.render(source))
+                    })?;
+                    let mut ctx = Context::new();
+                    ctx.add_var("t", Dimension::NONE);
+                    for d in &s.dofs {
+                        let mn = &s.motions[d.motion].name;
+                        ctx.add_var(&format!("{mn}.{}.position", d.name), Dimension::NONE);
+                        ctx.add_var(&format!("{mn}.{}.speed", d.name), Dimension::NONE);
+                    }
+                    let cx = e.compile(&ctx).map_err(|e| {
+                        format!("connector '{nm}': the expression: {}\n{}", e.message, e.render(source))
+                    })?;
+                    if cx.dimension() != Dimension::NONE {
+                        return Err(format!(
+                            "connector '{nm}': the expression's value has the dimension {}; give a plain number in SI \
+                             units",
+                            cx.dimension()
+                        ));
+                    }
+                    compiled = Some(cx);
+                }
             }
             list.push(Extra {
                 name: nm.clone(),
                 kind: c.kind.clone(),
                 a,
                 b,
+                measured,
+                compiled,
             });
             states.push(st);
         }
@@ -1010,6 +1116,7 @@ impl DofSystem {
             events: Vec::new(),
             ended: None,
             ext_last: vec![0.0; n],
+            z: vec![0.0; nx],
         }));
         let zero = vec![0.0; n];
         let (mut q, mut v) = (s.q.clone(), s.v.clone());
@@ -1021,9 +1128,28 @@ impl DofSystem {
                 s.engage(k);
             }
         }
+        // The initial mode of each PI controller (ADR 0953 D2).
+        for k in 0..nx {
+            if let ExtraKind::Controller(ControlLaw::Pi { min, max, .. }) = s.xt().extras[k].kind {
+                let u = s.unclamped(k, &s.q, &s.v, 0.0);
+                let mode = if max.is_some_and(|hi| u > hi) {
+                    Hold::Max
+                } else if min.is_some_and(|lo| u < lo) {
+                    Hold::Min
+                } else {
+                    Hold::Free
+                };
+                if mode != Hold::Free {
+                    s.xt_mut().xs[k].mode = mode;
+                    let d = s.xrel(k, &s.v);
+                    s.record(k, EventKind::Saturated, d);
+                }
+            }
+        }
         s.revise(&zero)?;
         let (mut q, mut v) = (s.q.clone(), s.v.clone());
-        s.acc = s.eval(s.t, &mut q, &mut v, &zero, true)?.0;
+        let z = s.xt().z.clone();
+        s.acc = s.eval(s.t, &mut q, &mut v, &z, &zero, true)?.0;
         Ok(s)
     }
 
@@ -1039,6 +1165,57 @@ impl DofSystem {
         self.xt().xs[k]
     }
 
+    /// The integral state `z` of extra connector `c` if it is a PI controller (ADR 0953 D2).
+    pub fn controller_integral(&self, c: usize) -> Option<f64> {
+        let x = self.x.as_ref()?;
+        match x.extras.get(c)?.kind {
+            ExtraKind::Controller(ControlLaw::Pi { .. }) => Some(x.z[c]),
+            _ => None,
+        }
+    }
+
+    /// The measured value `m` of PI controller `k`.
+    fn measured(&self, k: usize, q: &[f64], v: &[f64]) -> f64 {
+        let c = &self.xt().extras[k];
+        match c.kind {
+            ExtraKind::Controller(ControlLaw::Pi {
+                quantity: Measure::Position,
+                ..
+            }) => q[c.measured],
+            _ => v[c.measured],
+        }
+    }
+
+    /// The unclamped output `u = kp e + ki z` of PI controller `k` (zero for another connector).
+    fn unclamped(&self, k: usize, q: &[f64], v: &[f64], z: f64) -> f64 {
+        match self.xt().extras[k].kind {
+            ExtraKind::Controller(ControlLaw::Pi { setpoint, kp, ki, .. }) => {
+                kp * (setpoint - self.measured(k, q, v)) + ki * z
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// The rates `z'` of the integral states: `e` for a free PI controller, zero otherwise (ADR 0953 D2).
+    fn zdot(&self, q: &[f64], v: &[f64]) -> Vec<f64> {
+        let x = self.xt();
+        (0..x.extras.len())
+            .map(|k| match x.extras[k].kind {
+                ExtraKind::Controller(ControlLaw::Pi { setpoint, .. }) if x.xs[k].mode == Hold::Free => {
+                    setpoint - self.measured(k, q, v)
+                }
+                _ => 0.0,
+            })
+            .collect()
+    }
+
+    fn has_pi(&self) -> bool {
+        self.xt()
+            .extras
+            .iter()
+            .any(|c| matches!(c.kind, ExtraKind::Controller(ControlLaw::Pi { .. })))
+    }
+
     /// Index of an extra connector by name.
     pub fn extra_index(&self, name: &str) -> Option<usize> {
         self.x.as_ref()?.extras.iter().position(|c| c.name == name)
@@ -1049,7 +1226,8 @@ impl DofSystem {
     pub fn extra_load(&self, c: usize) -> f64 {
         let (mut q, mut v) = (self.q.clone(), self.v.clone());
         let ext = self.xt().ext_last.clone();
-        self.eval(self.t, &mut q, &mut v, &ext, true)
+        let z = self.xt().z.clone();
+        self.eval(self.t, &mut q, &mut v, &z, &ext, true)
             .map(|r| r.1[c])
             .unwrap_or(f64::NAN)
     }
@@ -1138,7 +1316,7 @@ impl DofSystem {
     }
 
     /// The loads of the extra connectors without the constraints; a table out of range with `Refuse` is an error.
-    fn xfree(&self, t: f64, q: &[f64], v: &[f64]) -> Result<Vec<f64>, String> {
+    fn xfree(&self, t: f64, q: &[f64], v: &[f64], z: &[f64]) -> Result<Vec<f64>, String> {
         let x = self.xt();
         let mut out = Vec::with_capacity(x.extras.len());
         for (k, c) in x.extras.iter().enumerate() {
@@ -1172,6 +1350,27 @@ impl DofSystem {
                     } else {
                         0.0
                     }
+                }
+                ExtraKind::Controller(ControlLaw::Pi { min, max, .. }) => match x.xs[k].mode {
+                    Hold::Max => max.unwrap_or(0.0),
+                    Hold::Min => min.unwrap_or(0.0),
+                    _ => self.unclamped(k, q, v, z[k]),
+                },
+                ExtraKind::Controller(ControlLaw::Expression { .. }) => {
+                    let mut slots = Vec::with_capacity(1 + 2 * q.len());
+                    slots.push(t);
+                    for i in 0..q.len() {
+                        slots.push(q[i]);
+                        slots.push(v[i]);
+                    }
+                    let l = c.compiled.as_ref().map_or(f64::NAN, |e| e.eval(&slots));
+                    if !l.is_finite() {
+                        return Err(format!(
+                            "connector '{}': the expression's value {l} is not finite at t = {t}",
+                            c.name
+                        ));
+                    }
+                    l
                 }
             };
             out.push(l);
@@ -1231,12 +1430,13 @@ impl DofSystem {
         t: f64,
         q: &mut [f64],
         v: &mut [f64],
+        z: &[f64],
         ext: &[f64],
         held: bool,
     ) -> Result<(Vec<f64>, Vec<f64>), String> {
         self.condense(q, v, ext)?;
         let mut f = self.forces(q, v, ext);
-        let mut xl = self.xfree(t, q, v)?;
+        let mut xl = self.xfree(t, q, v, z)?;
         for (k, c) in self.xt().extras.iter().enumerate() {
             f[c.a] += xl[k];
             if let Some(b) = c.b {
@@ -1295,7 +1495,8 @@ impl DofSystem {
                 return Ok(());
             }
             let (mut q, mut v) = (self.q.clone(), self.v.clone());
-            let (a, _) = self.eval(self.t, &mut q, &mut v, ext, false)?;
+            let z = self.xt().z.clone();
+            let (a, _) = self.eval(self.t, &mut q, &mut v, &z, ext, false)?;
             let lam = self.lambdas(&a, &active)?;
             let mut worst: Option<(usize, f64, f64)> = None;
             for (j, &k) in active.iter().enumerate() {
@@ -1331,21 +1532,32 @@ impl DofSystem {
     }
 
     fn trial_rk4(&self, h: f64, ext: &[f64]) -> Result<Trial, String> {
-        type Stage = (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>);
+        type Stage = (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>);
         let t0 = self.t;
-        let (q0, v0) = (self.q.clone(), self.v.clone());
-        let stage = |q: &[f64], v: &[f64], t: f64| -> Result<Stage, String> {
+        let (q0, v0, z0) = (self.q.clone(), self.v.clone(), self.xt().z.clone());
+        let stage = |q: &[f64], v: &[f64], z: &[f64], t: f64| -> Result<Stage, String> {
             let (mut q, mut v) = (q.to_vec(), v.to_vec());
-            let (a, xl) = self.eval(t, &mut q, &mut v, ext, true)?;
+            let (a, xl) = self.eval(t, &mut q, &mut v, z, ext, true)?;
             let pw = self.powers(&q, &v);
             let xp: Vec<f64> = (0..xl.len()).map(|k| xl[k] * self.xrel(k, &v)).collect();
-            Ok((v, a, pw, xp))
+            let dz = self.zdot(&q, &v);
+            Ok((v, a, pw, xp, dz))
         };
         let off = |x: &[f64], d: &[f64], h: f64| -> Vec<f64> { x.iter().zip(d).map(|(x, d)| x + h * d).collect() };
-        let k1 = stage(&q0, &v0, t0)?;
-        let k2 = stage(&off(&q0, &k1.0, 0.5 * h), &off(&v0, &k1.1, 0.5 * h), t0 + 0.5 * h)?;
-        let k3 = stage(&off(&q0, &k2.0, 0.5 * h), &off(&v0, &k2.1, 0.5 * h), t0 + 0.5 * h)?;
-        let k4 = stage(&off(&q0, &k3.0, h), &off(&v0, &k3.1, h), t0 + h)?;
+        let k1 = stage(&q0, &v0, &z0, t0)?;
+        let k2 = stage(
+            &off(&q0, &k1.0, 0.5 * h),
+            &off(&v0, &k1.1, 0.5 * h),
+            &off(&z0, &k1.4, 0.5 * h),
+            t0 + 0.5 * h,
+        )?;
+        let k3 = stage(
+            &off(&q0, &k2.0, 0.5 * h),
+            &off(&v0, &k2.1, 0.5 * h),
+            &off(&z0, &k2.4, 0.5 * h),
+            t0 + 0.5 * h,
+        )?;
+        let k4 = stage(&off(&q0, &k3.0, h), &off(&v0, &k3.1, h), &off(&z0, &k3.4, h), t0 + h)?;
         let c = h / 6.0;
         let (mut q, mut v) = (q0.clone(), v0.clone());
         for i in 0..q0.len() {
@@ -1361,13 +1573,20 @@ impl DofSystem {
         for (j, w) in xwork.iter_mut().enumerate() {
             *w += c * (k1.3[j] + 2.0 * k2.3[j] + 2.0 * k3.3[j] + k4.3[j]);
         }
-        Ok(Trial { q, v, work, xwork })
+        let mut z = z0;
+        for (j, x) in z.iter_mut().enumerate() {
+            *x += c * (k1.4[j] + 2.0 * k2.4[j] + 2.0 * k3.4[j] + k4.4[j]);
+        }
+        Ok(Trial { q, v, work, xwork, z })
     }
 
     fn trial_newmark(&self, h: f64, ext: &[f64]) -> Result<Trial, String> {
         let n = self.dofs.len();
         let (mut q0, mut v0) = (self.q.clone(), self.v.clone());
-        let (a0, xl0) = self.eval(self.t, &mut q0, &mut v0, ext, true)?;
+        let z0 = self.xt().z.clone();
+        let (a0, xl0) = self.eval(self.t, &mut q0, &mut v0, &z0, ext, true)?;
+        let (pi, dz0) = (self.has_pi(), self.zdot(&q0, &v0));
+        let mut z1 = z0.clone();
         let (kmat, dmat, p) = self.assemble(ext);
         let mut a = vec![vec![0.0; n]; n];
         let qp: Vec<f64> = (0..n).map(|i| q0[i] + h * v0[i] + 0.25 * h * h * a0[i]).collect();
@@ -1400,7 +1619,13 @@ impl DofSystem {
                 .map(|i| q0[i] + h * v0[i] + 0.25 * h * h * (a0[i] + a1[i]))
                 .collect();
             let mut v: Vec<f64> = (0..n).map(|i| v0[i] + 0.5 * h * (a0[i] + a1[i])).collect();
-            let (_, xl1) = self.eval(self.t + h, &mut q, &mut v, ext, true)?;
+            if pi {
+                // The trapezoidal rule on the integral states (ADR 0953 D2).
+                self.condense(&mut q, &mut v, ext)?;
+                let dz1 = self.zdot(&q, &v);
+                z1 = (0..z0.len()).map(|k| z0[k] + 0.5 * h * (dz0[k] + dz1[k])).collect();
+            }
+            let (_, xl1) = self.eval(self.t + h, &mut q, &mut v, &z1, ext, true)?;
             let diff = xl1.iter().zip(&guess).map(|(x, g)| (x - g).abs()).fold(0.0, f64::max);
             let scale = 1.0 + xl1.iter().map(|x| x.abs()).fold(0.0, f64::max);
             guess = xl1;
@@ -1414,7 +1639,13 @@ impl DofSystem {
                 for (k, w) in xwork.iter_mut().enumerate() {
                     *w += 0.5 * (xl0[k] + guess[k]) * (self.xrel(k, &q) - xd0[k]);
                 }
-                return Ok(Trial { q, v, work, xwork });
+                return Ok(Trial {
+                    q,
+                    v,
+                    work,
+                    xwork,
+                    z: z1,
+                });
             }
         }
         Err(
@@ -1428,6 +1659,7 @@ impl DofSystem {
         self.v = tr.v;
         self.work = tr.work;
         self.xt_mut().xwork = tr.xwork;
+        self.xt_mut().z = tr.z;
         self.t += h;
     }
 
@@ -1460,6 +1692,18 @@ impl DofSystem {
                 let d0 = self.xrel(k, &self.v);
                 let s = if d0 != 0.0 { sign(d0) } else { self.xs(k).slip };
                 s * self.xrel(k, &tr.v) <= 0.0
+            }
+            Ev::Mode(k) => {
+                let (lo, hi) = match self.xt().extras[k].kind {
+                    ExtraKind::Controller(ControlLaw::Pi { min, max, .. }) => (min, max),
+                    _ => return false,
+                };
+                let u = self.unclamped(k, &tr.q, &tr.v, tr.z[k]);
+                match self.xs(k).mode {
+                    Hold::Max => u < hi.unwrap_or(f64::INFINITY),
+                    Hold::Min => u > lo.unwrap_or(f64::NEG_INFINITY),
+                    _ => u > hi.unwrap_or(f64::INFINITY) || u < lo.unwrap_or(f64::NEG_INFINITY),
+                }
             }
         }
     }
@@ -1495,6 +1739,12 @@ impl DofSystem {
                     }
                 }
                 ExtraKind::Table { .. } => {}
+                ExtraKind::Controller(ControlLaw::Pi { min, max, .. }) => {
+                    if min.is_some() || max.is_some() {
+                        cands.push(Ev::Mode(k));
+                    }
+                }
+                ExtraKind::Controller(ControlLaw::Expression { .. }) => {}
             }
         }
         for e in cands {
@@ -1593,7 +1843,8 @@ impl DofSystem {
                         self.q[a] = bound + b.map_or(0.0, |b| self.q[b]);
                         self.impulse(k, -restitution * before);
                         let (mut q, mut v) = (self.q.clone(), self.v.clone());
-                        let (af, _) = self.eval(self.t, &mut q, &mut v, ext, true)?;
+                        let z = self.xt().z.clone();
+                        let (af, _) = self.eval(self.t, &mut q, &mut v, &z, ext, true)?;
                         let r: f64 = self.ends(k).iter().map(|&(i, s)| s * af[i]).sum();
                         let into = if side == Hold::Max { r > 0.0 } else { r < 0.0 };
                         if into && self.xrel(k, &self.v).abs() <= r.abs() * dt {
@@ -1602,6 +1853,26 @@ impl DofSystem {
                         }
                         self.record(k, EventKind::Stop, before);
                     }
+                }
+            }
+            Ev::Mode(k) => {
+                let before = self.xrel(k, &self.v);
+                let hi = match self.xt().extras[k].kind {
+                    ExtraKind::Controller(ControlLaw::Pi { max, .. }) => max,
+                    _ => return Err("region_dof: a mode event of a connector that is not a PI controller".into()),
+                };
+                if self.xs(k).mode == Hold::Free {
+                    let u = self.unclamped(k, &self.q, &self.v, self.xt().z[k]);
+                    let mode = if hi.is_some_and(|hi| u > hi) {
+                        Hold::Max
+                    } else {
+                        Hold::Min
+                    };
+                    self.xt_mut().xs[k].mode = mode;
+                    self.record(k, EventKind::Saturated, before);
+                } else {
+                    self.xt_mut().xs[k].mode = Hold::Free;
+                    self.record(k, EventKind::Unsaturated, before);
                 }
             }
         }
@@ -1673,7 +1944,8 @@ impl DofSystem {
             }
         }
         let (mut q, mut v) = (self.q.clone(), self.v.clone());
-        self.acc = self.eval(self.t, &mut q, &mut v, loads, true)?.0;
+        let z = self.xt().z.clone();
+        self.acc = self.eval(self.t, &mut q, &mut v, &z, loads, true)?.0;
         Ok(())
     }
 }
