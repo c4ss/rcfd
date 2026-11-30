@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0887",
+  "item": "F-429",
+  "base": "4a77d6a9f4703102a9b9a731830730440d94c477",
+  "status": "done",
+  "note": "ADR 0887, 2026-11-30, done: ADR 0547's checks run again on main as registered, with EU2 of ADR 0605 registered from the start as the catcher of M12 (inner rings left out), no amendment and no change of library or test; centre crack W = 10 a: K from J of rings 2-4 within 2.12e-3 of the secant form (limit 2e-2), rings within 1.20e-3, J against the energy difference within 7.45e-5, K from the opening within 1.20e-2 (limit 5e-2), shear opening factor 1.25e-13 (limit 1e-8); penny heavy record (96 267 unknowns) K within 2.24e-3 (limit 3e-2), uniform within 2.7e-7; Paris within 6.7e-16; bent front and ring at the boundary refused; defaults bit-identical (baseline_hashes pass); twelve of twelve mutations caught (M12 by EU2 at 0.50 and 2.0, committed as a patch)."
+}
