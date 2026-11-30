@@ -259,3 +259,40 @@ questions for the maintainer, of scope. Bytes read: about 160000.)
 2. **Suggestion rules.** The rules of D5 were written knowing the eval set. Options: (a) keep them and score them on more
    meshes when ADR 0935's set grows (its question 2, answered (a)) (recommended); (b) withhold a score until a held-out set
    exists. This is scope, so it is listed and not taken.
+
+## Amendment 1 (2026-11-30): two defects of the set-up found by R1, C5 and C11
+
+Written and committed after the registered run R1 (logged in the scratch folder as `r1.log`) and before any corrected
+run. R1 gave: T1 to T4, T6, T7 and T9 passed (C1 to C4, C7, C8, C10 met; C8's score recorded); T5, T8 and T10 failed.
+Recorded here as they came out:
+
+- **T5 (C5, C6) not decided.** The test stopped before any comparison: `rcfd_fv::geometry::FvGeometry::new` on
+  `rotor_sector` as `rcfd_io::openfoam::read_dir` returns it refused the mesh with `Mesh("periodic patches
+  seam_lo/seam_hi are not matched by the periodic transform")`. The reader declares the two seams `Cyclic` without their
+  rotation, and the geometry checks a translational match. The reference of C5 could not be built on that mesh; the
+  inventory itself answered (T1 to T4 read the same mesh). The `rotor_stator_360` rows of C5 and every row of C6 were not
+  reached. A defect of the check's set-up (rule 2), not a result of the inventory.
+- **T8 (C9) not decided.** It calls T5's body and stopped at the same refusal before its second snapshot.
+- **T10 (C11) missed, by two defects of the comparison.** Measured: `inspect_mesh` is listed right after `list_meshes`,
+  class `read`, `readOnlyHint` true (met); the project list has 61 tools, of which 60 less `inspect_mesh`, against the
+  golden's 76; the list without a project differs from `tools_list_default.json`. Diagnosis from the existing tests read
+  after the run (`default_f1.rs` lines 30 to 60; `project_list_f270.rs`'s `HIDDEN`): the project golden also holds the 16
+  session tools that project mode hides (`SESSION_ONLY`, ADR 0195 P1), and the default golden holds 37 tools, the live list
+  without a project those and `create_project` (ADR 0731 P3). The registered comparison left both out.
+
+Corrections, each in a new test; the three tests above are kept as ignored records named `*_known_miss`, their limits
+intact (rule 2):
+
+- `c5_revolution_measure_is_the_mrf_check_measure_corrected`: C5 and C6 unchanged, except that the reference geometry of
+  each mesh is built from the mesh as read with every `Cyclic` patch turned `Generic`, `periodic_with` and `rotation` set
+  to none (through its public `MeshTopology` and `Mesh::from_topology`). With `cyclic_seams` false the MRF measure does not
+  use the pair, so its face set and values are those of the registered reference; the inventory is called as registered.
+- `c8_nothing_written_corrected`: C9 unchanged, calling the corrected body of C5.
+- `c10_tool_list_gains_only_inspect_mesh_corrected`: C11 with the live project list less `inspect_mesh` compared with the
+  project golden less the 16 names of `rcfd_mcp::SESSION_ONLY` (same names, each entry byte for byte), and the live list
+  without a project less `create_project` compared with the default golden byte for byte; the place and class of
+  `inspect_mesh` as registered.
+
+They run once, R1c: `cargo test -p rcfd-mcp --release --test inspect_mesh_f1023 corrected -- --test-threads=1
+--nocapture`. No limit, check, mutation or other row changes. By the decision rule an amendment makes the item partial,
+whatever R1c gives.
