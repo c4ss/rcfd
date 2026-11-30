@@ -263,3 +263,29 @@ unchanged (`n_span = 3` already holds `2 + 1`; `n_up`, `n_chord`, `n_down` hold 
 > n_bl = 1`). The fallback is dropped: if the corrected spec is refused, that is recorded as a defect of the set-up and
 corrected by a further amendment before any check runs. No limit, check, mutation or decision rule changes; the
 `rotor_sector` truth rows of D2 stand (the patch names are the generator's).
+
+## Amendment 2 (2026-11-30): the sector spec of D2 again, as an ordered list fixed before the next build
+
+Written and committed before any run of a registered check, after the second run of the example's `write`. The spec of
+Amendment 1 was refused: `FanError { path: "n_chord", message: "cannot fit 2 cells of geometric growth into the remaining
+length 7.560560355518048e-2 after the boundary layers" }`. Cause, read in `graded_cells` (`fan_mesh.rs` lines 216 to 225)
+after the refusal: between the layer cells, `n_mid >= 2` cells are fitted by a growth ratio searched only in
+`[0.02, 30]`, each cell at most its wall's start size `h1 g^n_bl` times a power of that ratio; with two cells of at most
+`2.4e-3` each the chord line cannot hold `0.0756`. One fitted cell (`n_mid = 1`) is uniform and always fits. The same
+bound applies to the pitchwise lines of `wall_line` (lines 267 to 294, one wall): with `n_side = 3` the two fitted cells hold
+at most `2.4e-3 * (1 + 30) = 0.074`, less than the half pitch at the shroud (`0.31 * 2 pi / 5 / 2 = 0.097`, less the half
+blade thickness), so `n_side = 3` would be refused next.
+
+Correction: the spec is the first of this ordered list that `build_sector_mesh` accepts; the order is fixed here, before
+the next build, and the choice depends only on the generator's acceptance, never on a check:
+
+- S1 (derived): the spec of Amendment 1 with `n_chord = 3` (`2 n_bl + 1`, one fitted cell) and `n_side = 4` (three fitted
+  cells: `2.4e-3 * (1 + 30 + 900)` far exceeds the half pitch);
+- S2: `n_up 4, n_chord 6, n_down 4, n_side 6, n_mid 2, n_span 5, n_gap 3, n_bl 1, growth 1.2, Height(2e-3)`, truncations
+  as registered;
+- S3: `spec_small(10, 12, 16)` of `crates/rcfd-mesh/tests/fan.rs` (line 80, with `n_bl 2`, `n_gap 7`, `Height(1e-3)`),
+  which that file builds (line 279).
+
+The test and the example use the same list, so the committed files and the regenerated ones are made by the same spec.
+If none is accepted, that is recorded and corrected by a further amendment before any check runs. No limit, check,
+mutation or decision rule changes.
