@@ -342,3 +342,71 @@ None of these is taken: each concerns the scope of the item (rule 6).
    registration under F-1112 (rule 13) that teaches `condition_paths` to accept such paths, an edit of existing code.
 2. **The refusals of `build`.** (a) Leave them to F-1116's region inventory, where the sets of the mesh are listed
    (recommended); (b) a mesh context for the solid case, as ADR 0963 D4 made one for MRF.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 6be80e3b; data file, `features.rs` and the new test file 01003ca8; the committed mutation patch,
+this addendum and the proposal file in the commit after. Each registered run was made once, on 01003ca8, in the worktree,
+with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`.
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` found formatting differences in the new test file; it
+was formatted with `rustfmt` and the check then passed (exit 0). `cargo clippy -p rcfd-api --all-targets -- -D warnings`:
+clean (exit 0). Both before the code commit.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Z1 | 15 features, 103 conditions, 0 problems | 15, 103, 0 | met |
+| Z2 | 312 of 312 seeds agree, at least 2 per condition | 312 of 312 over 103 conditions | met |
+| Z3a | at least 1 file for each of the 15 features | 15 of 15 (38 files; each at its default in 35 to 38; reduction and superelements on in none) | met |
+| Z3c | at least 38 files, all accepted, 0 violations | 38 files, 38 accepted, 0 violations | met |
+| Z3b | pass; empty diff | `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, its one test ignored before this work; 0 failed; the diff of `solid_case.rs` against 174e7342 has 0 lines | met |
+| Z4 | 0 failures, at least 1 round trip per feature | 546 round trips byte-equal (35 to 38 per feature), 24 pairs with the feature already on not tried, 0 failures | met |
+| N1s | 6 of 6 refused as stated | 6 of 6: (a) 0 of 2 `rt_loads` seeds agree; (b) "feature 'porous' is of group F-1110, not F-1112"; (c) "duplicate id po_alg"; (d) "unknown key 'colour'"; (e) "not toggled"; (f) "not byte-equal" | met |
+| DE1 | 6 passed, 0 failed | 6 passed, 0 failed (A3 its ignored record); A3b among them | met |
+| DE4 | 11 passed, 0 failed | `feature_registry_f1109` 3 passed (2 known-miss records ignored before this work), `feature_registry_f1109_restore` 2 passed, `feature_registry_f1110` 6 passed | met |
+| DE2 | 0 failed | 160 passed, 0 failed (4 ignored before this work) | met |
+| DE3 | pass | `case_schema_page` 2 passed | met |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+
+The estimate of Z4 was about 549 round trips; 546 were made, as 24 pairs (not 21) had the feature on already: modal is
+on in 3 files, which the estimate left out.
+
+**Mutations**, on a `git archive` copy of 01003ca8 made a git repository of its own, `--target-dir target/mutation`, run
+1 made for each; `git diff --stat` showed one file changed before each (M1, M4, M6 the data file; M2, M3, M5
+`features.rs`), each compiled, the copy was clean after the runs and was deleted.
+
+| Id | Caught by |
+|---|---|
+| M1 | Z2 (311 of 312: the violating `rt_loads` seed) and N1s (5 of 6: control (a) has 1 of 2 agreeing) |
+| M2 | Z1 (103 problems: no condition merged), Z2 (0 of 312) and N1s (3 of 6) |
+| M3 | Z4 (473 failures, not byte-equal) |
+| M4 | Z2 (311 of 312: the gate seed, load model with a load) and Z3c (1 violation: a solid file with load model and loads) |
+| M5 | Z4 (473 failures, not toggled) and N1s (5 of 6: control (f) stops at the toggle) |
+| M6 | Z2 (311 of 312: the violating `se_solver` seed) |
+
+Six of six caught, each by a test that runs in the tip. M6 was expected to be caught on both `se_solver` seeds; it was
+caught on the violating one only, since with `eq` the holding seed (no `solver.method`, so the default) does not fire
+either. M1 is committed as `crates/rcfd-api/tests/feature_registry_f1112.mutation.patch` (its `# expect-fail:` line names
+`z2_registry_fires_exactly_where_the_check_refuses`, which runs).
+
+**Deviations.** None in the code or the runs; the count of M6's seeds is recorded above. No limit was changed, no
+registered run was repeated, and no test, ignored record, committed patch, golden or table was edited.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** done; 0; 0; 2; 330000.
+
+**Decision by the registered rule: done.** Every clause holds in its registered run with no amendment (Z1, Z2, Z3a, Z3b,
+Z3c, Z4, N1s, DE1 to DE4, B1 all met), the defaults are bit-identical (Z3b, DE2, DE3, B1; no golden or table touched, no
+line of `solid_case.rs` changed) and M1 to M6 were each caught by a registered check that runs.
+
+### Open questions for the maintainer
+
+Questions 1 (keys read outside the schemas and lists of names) and 2 (the refusals of `build`) stand as registered above,
+not taken.
+
+### For the lead: roadmap entries
+
+> Status of F-1112: done.
+
+> ADR 0965, 2026-11-30, done: 103 requirements and conflicts of the 15 solid analyses (the one-analysis-per-case rule, [analysis], [reduction] and superelements with each analysis table, [loads] with [rotating] and the other tables refused together) taken from the checks parse_toml_in makes today, by function and line of solid_case.rs, in a new conditions_f1112 list of the feature registry on the solid file as parsed; 312 of 312 seeds agree with the checks, the 38 solid case files of the repository accepted with no violation, 546 of 546 on-and-off round trips byte-equal, solid_case.rs, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught.
