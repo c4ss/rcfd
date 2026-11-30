@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_rotor l1b_direction_is_the_sense_of_the_orbit_after_amendment_2
+diff --git a/crates/rcfd-fem/src/rotor.rs b/crates/rcfd-fem/src/rotor.rs
+index b5225802..402ba7ba 100644
+--- a/crates/rcfd-fem/src/rotor.rs
++++ b/crates/rcfd-fem/src/rotor.rs
+@@ -1430,7 +1430,7 @@ fn form(x: &[C64], a: &[f64], y: &[C64], n: usize) -> C64 {
+ fn whirl_number(x: &[C64], m: &[f64], s: &[f64], n: usize) -> f64 {
+     let den = form(x, m, x, n).re;
+     // x^H (-i S) x = 2 Re^T S Im for a real skew S.
+-    let num = (C64::new(0.0, -1.0) * form(x, s, x, n)).re;
++    let num = (C64::new(0.0, 1.0) * form(x, s, x, n)).re;
+     if den > 0.0 {
+         num / den
+     } else {
