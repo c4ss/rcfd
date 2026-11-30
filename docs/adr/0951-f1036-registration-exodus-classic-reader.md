@@ -337,3 +337,9 @@ Open question 1 above stays open for the maintainer.
 > ADR 0951, 2026-11-30, done: rcfd_io::exodus reads Exodus II in netCDF classic and 64-bit-offset form (tetrahedral and hexahedral blocks to cell zones, side sets to patches or face zones, node sets to the new node sets of rcfd_mesh::Mesh, outside content_hash when empty, passed on by from_mesh); other types, 2D, CDF5 and netCDF-4 refused (ADR 0048 D7); a solid case reads .exo and .e and the cantilever reproduces its Gmsh twin with difference 0; import_mesh and inspect_mesh list blocks, side sets and node sets with their IDs; 8 of 8 mutations caught.
 
 > Follow-up exodus-flow-case: "Exodus II meshes in the flow case, rcfd check-mesh and convert", deps F-1036; acceptance: Every limit not stated here is registered in the ADR before the run. The flow case's mesh.file, rcfd check-mesh and rcfd convert read an Exodus II file (netCDF classic or 64-bit offset) through rcfd_io::exodus, recognised by its CDF magic before the Fluent and Gmsh dispatch; the samples of ADR 0951 built through a flow case give the topology of their Gmsh twins bit for bit; every file another reader reads today keeps its path and its content_hash, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a), entered as F-1127. The type alias after W1's run is accepted (no behaviour change).
+
+Merged at cad7199b.

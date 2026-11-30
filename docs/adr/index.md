@@ -622,7 +622,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0938](0938-f1023-registration-inspect-mesh-region-inventory.md) | F-1023 registration: inspect_mesh, a read-only region inventory of a project mesh with suggested roles and their evidence | REGISTERED | 2026-11-30 | 1 | F-1023 | done |
 | [0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) | F-1022 registration: ADR 0935's checks of the region-role evaluation set run again in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
 | [0945](0945-f1023-registration-adr-0938-checks-run-unamended.md) | F-1023 registration: ADR 0938's checks of inspect_mesh run again on main in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1023 | done |
-| [0951](0951-f1036-registration-exodus-classic-reader.md) | F-1036 registration: an Exodus II reader (netCDF classic and 64-bit offset) with element blocks, side sets and node sets | REGISTERED | 2026-11-30 | 1 | F-1036 | todo |
+| [0951](0951-f1036-registration-exodus-classic-reader.md) | F-1036 registration: an Exodus II reader (netCDF classic and 64-bit offset) with element blocks, side sets and node sets | REGISTERED | 2026-11-30 | 1 | F-1036 | done |
 
 ## Studio desktop app (54)
 
@@ -812,7 +812,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0045](0045-wave25c-transient-momentum-sources.md) | Wave 25C, momentum sources and lumped pressure components in the transient PISO / PIMPLE algorithms | ACCEPTED |  | 2 | F-214, F-217, F-218 |
 | [0046](0046-wave26a-transient-defects.md) | Wave 26A, two pre-existing defects of the transient PISO / PIMPLE algorithms | ACCEPTED |  | 1 | F-214, F-743 |
 | [0047](0047-wave26b-hex-meshing.md) | Wave 26B, hexahedral meshing (F-235) and a Cartesian-core fill (F-234) | ACCEPTED |  | 1 | F-234, F-235 |
-| [0048](0048-wave26c-post-catalogue-export.md) | Wave 26C, report / surface / post-object catalogue and EnSight Gold export (F-238, F-103) | ACCEPTED |  | 1 | F-103, F-238 |
+| [0048](0048-wave26c-post-catalogue-export.md) | Wave 26C, report / surface / post-object catalogue and EnSight Gold export (F-238, F-103) | ACCEPTED |  | 1 | F-103, F-238, F-1036 |
 | [0049](0049-wave27a-vof-free-surface.md) | Wave 27A, volume-of-fluid free-surface multiphase with interface compression and surface tension (F-055) | ACCEPTED |  | 1 | F-055 |
 | [0050](0050-wave27b-robustness-adaptive-stepping.md) | Wave 27B, SIMPLEC non-orthogonal-corrector divergence and adaptive time stepping (F-209) | ACCEPTED |  | 1 | F-209, F-235, F-322 |
 | [0051](0051-wave27c-viscoelastic-structural-export.md) | Wave 27C, viscoelastic constitutive models with log-conformation, format registry and one-way structural load export (F-135, F-237) | ACCEPTED |  | 1 | F-135, F-237 |
