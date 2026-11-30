@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
 
-## Structural solver (308)
+## Structural solver (311)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -477,6 +477,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0891](0891-f594-registration-adr-0509-checks-run-unamended.md) | F-594 registration: ADR 0509's checks of the supernodal L D L^T in the modal, buckling and harmonic solves and on the transformation path, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-594 | done |
 | [0892](0892-f513-registration-adr-0426-checks-run-unamended.md) | F-513 registration: ADR 0426's checks of beams on the transformation path, run as registered with no amendment, its eighth mutation declared equivalent for its own tests and ADR 0429's check registered from the start as its catcher | REGISTERED | 2026-11-30 | 1 | F-513 | done |
 | [0893](0893-f384-registration-adr-0436-checks-run-unamended.md) | F-384 registration: ADR 0436's checks of the deck loads on the solid surface, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-384 | done |
+| [0894](0894-f461-registration-adr-0358-checks-run-unamended.md) | F-461 registration: ADR 0358's constant-strain patch test of Hex8 on a moved mesh, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-461 | partial |
+| [0895](0895-f505-registration-adr-0416-checks-run-unamended.md) | F-505 registration: ADR 0416's checks of the whirl modes above the loss of stiffness, run as registered with the odd-index check on amendment 1's set-up from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-505 | partial |
+| [0896](0896-f581-registration-adr-0558-checks-run-unamended.md) | F-581 registration: ADR 0558's checks of the Arrhenius creep factor on the time-stepping driver, run as registered with no amendment | REGISTERED | 2026-11-30 | 1 | F-581 | partial |
 
 ## Meshing and mesh formats (9)
 
