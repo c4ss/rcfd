@@ -1190,6 +1190,32 @@ impl SolidCase {
         if str_at(m, "source") == "file" {
             let file = str_at(m, "file");
             let path = self.base_dir.join(file);
+            let is_native = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case(rcfd_io::native_mesh::EXTENSION));
+            if is_native {
+                // F-1087 (ADR 0944 D6): the solid mesh of a native mesh file; `mesh.quadratic` as for a .msh file.
+                let mesh = rcfd_io::native_mesh::read_file(&path)
+                    .map_err(|e| diag(t, "mesh.file", e.to_string()))?
+                    .solid
+                    .ok_or_else(|| {
+                        diag(
+                            t,
+                            "mesh.file",
+                            format!(
+                                "{}: the native mesh file holds no solid mesh (section 'solid')",
+                                path.display()
+                            ),
+                        )
+                    })?;
+                if m["quadratic"].as_bool().unwrap_or(false) {
+                    return upgrade_to_tet10(&mesh)
+                        .map(|(m, _)| m)
+                        .map_err(|e| diag(t, "mesh.quadratic", e.to_string()));
+                }
+                return Ok(mesh);
+            }
             let is_msh = path
                 .extension()
                 .and_then(|e| e.to_str())

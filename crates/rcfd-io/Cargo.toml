@@ -13,5 +13,6 @@ workspace = true
 [dependencies]
 rcfd-core.workspace = true
 rcfd-mesh.workspace = true
+rcfd-fem.workspace = true
 serde.workspace = true
 serde_json.workspace = true

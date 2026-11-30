@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test native_mesh_f1087 -- f1_newer_major_and_truncated_files_are_refused_with_a_location
+diff --git a/crates/rcfd-io/src/native_mesh.rs b/crates/rcfd-io/src/native_mesh.rs
+index 19df886e..57bb7b89 100644
+--- a/crates/rcfd-io/src/native_mesh.rs
++++ b/crates/rcfd-io/src/native_mesh.rs
+@@ -633,7 +633,7 @@ pub fn from_bytes(b: &[u8], origin: &str) -> Result<NativeMesh> {
+         ));
+     }
+     let major = meta.get("major").and_then(|v| v.as_u64()).unwrap_or(0);
+-    if major > MAJOR as u64 {
++    if false && major > MAJOR as u64 {
+         return Err(at(
+             "meta",
+             format!("rcfd-mesh major version {major} is newer than this build reads ({MAJOR})"),

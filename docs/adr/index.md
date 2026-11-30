@@ -518,7 +518,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | partial |
 | [0940](0940-f1038-registration-adr-0937-checks-again-with-a-probed-limit.md) | F-1038 registration: ADR 0937's checks again, with the displacement and ply-stress limits of the permuted facets taken from a probe of the element's own node-order spread, unamended | REGISTERED | 2026-11-30 | 1 | F-1038 | partial |
 
-## Meshing and mesh formats (9)
+## Meshing and mesh formats (11)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -531,6 +531,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0267](0267-f348-registration-anisotropic-refinement-per-axis-levels.md) | F-348 registration: anisotropic (directional) refinement on a lattice with per-axis levels | REGISTERED | 2026-11-12 | 1 | F-348 | partial |
 | [0341](0341-f439-registration-box-merge-for-directional-coarsening.md) | F-439 registration: coarsening on the directional lattice by a box merge | REGISTERED | 2026-11-12 | 1 | F-439 | done |
 | [0343](0343-f441-registration-coarsening-in-the-directional-loop.md) | F-441 registration: box coarsening inside the directional adaptive loop | REGISTERED | 2026-11-12 | 1 | F-441 | done |
+| [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-015 | done |
+| [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-1087 | todo |
 
 ## Post-processing and output (1)
 
@@ -582,7 +584,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 
-## Claude and the MCP server (24)
+## Claude and the MCP server (25)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -609,6 +611,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0934](0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md) | F-1021 registration: the project tool counts of docs/mcp-tools.md kept equal to the golden by a test, and F-118's title without the HDF5 claim | REGISTERED | 2026-11-30 | 1 | F-1021 | done |
 | [0935](0935-f1022-registration-region-role-eval-set-and-scorer.md) | F-1022 registration: an evaluation set of four meshes with ground-truth region roles, and a scorer | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
 | [0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md) | F-1025 registration: Gmsh $Periodic sections read into translational and rotational periodic pairs | REGISTERED | 2026-11-30 | 1 | F-1025 | partial |
+| [0938](0938-f1023-registration-inspect-mesh-region-inventory.md) | F-1023 registration: inspect_mesh, a read-only region inventory of a project mesh with suggested roles and their evidence | REGISTERED | 2026-11-30 | 1 | F-1023 | todo |
 | [0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) | F-1022 registration: ADR 0935's checks of the region-role evaluation set run again in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
 
 ## Studio desktop app (54)

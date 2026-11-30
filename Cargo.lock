@@ -335,6 +335,7 @@ name = "rcfd-io"
 version = "0.1.0"
 dependencies = [
  "rcfd-core",
+ "rcfd-fem",
  "rcfd-mesh",
  "serde",
  "serde_json",
