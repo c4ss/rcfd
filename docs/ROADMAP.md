@@ -5,16 +5,17 @@ by phase, each with its prerequisites, acceptance criterion, status, gap (what a
 The list below the marker line is generated from `roadmap.json` by `python scripts/render_roadmap.py`; change an item
 there, on main, never here. The text above the marker is written by hand.
 
-Current priority (set by the maintainer, 2026-11-29):
-1. Structural solver: F-405 (the CLI subcommand and MCP tools) fully featured first, with F-403, F-621, F-973 and F-435 upstream of it; then close partial items (budget 100 registrations a week)
-2. Claude and the MCP server: the workspace layer F-270 to F-275 first (budget 15 registrations a week)
-3. Studio desktop app, as Claude's canvas: F-976 to F-981 first (budget 40 registrations a week)
-4. Moving meshes, rotors and coupling: the fan path and the FAN-01 diagnosis (budget 40 registrations a week)
-5. Quality, docs and validation: the gate, the process and validation cases (budget 25 registrations a week)
-6. Design studies and optimisation (budget 15 registrations a week)
-7. Numerics and solvers (budget 10 registrations a week)
-8. Compressible flow and acoustics (budget 0 registrations a week)
-9. Multiphase and particles (budget 0 registrations a week)
+Current priority (set by the maintainer, 2026-11-30):
+1. Flexible mesh import and the rotating turbine, CFD and FEA: F-1021 to F-1059 (ADRs 0931, 0932 and 0933) in dependency order, the region inventory of ADR 0932 (F-1021 to F-1026) first (budget 60 registrations a week; these items count here whatever their category)
+2. Structural solver: close partial items (budget 100 registrations a week)
+3. Claude and the MCP server: the workspace layer F-270 to F-275 first (budget 15 registrations a week)
+4. Studio desktop app, as Claude's canvas: F-976 to F-981 first (budget 40 registrations a week)
+5. Moving meshes, rotors and coupling: the fan path and the FAN-01 diagnosis (budget 40 registrations a week)
+6. Quality, docs and validation: the gate, the process and validation cases (budget 25 registrations a week)
+7. Design studies and optimisation (budget 15 registrations a week)
+8. Numerics and solvers (budget 10 registrations a week)
+9. Compressible flow and acoustics (budget 0 registrations a week)
+10. Multiphase and particles (budget 0 registrations a week)
 
 Each line is a category of `scripts/roadmap_progress.py`; a budget is counted in registrations created in a calendar week,
 and a line that is not named has none. This statement is the maintainer's go-ahead for these lines of work
@@ -23,7 +24,10 @@ of [ADR 0173](adr/0173-workspace-layer-between-the-project-folder-the-mcp-server
 diagnosis. Drafted by Claude from the registrations of the two weeks before and adopted as drafted by the maintainer. Restated
 2026-11-26: line 2 (line 3 since 2026-11-29) is the Studio as Claude's canvas, and the hand-navigated Studio ends ([ADR 0803](adr/0803-the-studio-as-claudes-canvas-record.md)). Restated 2026-11-29: the structural solver is line 1, with F-405 made fully featured first (the analyses of
 F-403, F-435 and F-973 upstream of it), the maintainer's instruction of that day; F-405's two golden edits (the CLI help and
-the MCP tool list, by exactly the added subcommand and tools) are approved by it; the budgets are unchanged.
+the MCP tool list, by exactly the added subcommand and tools) are approved by it; the budgets are unchanged. Restated 2026-11-30 by the maintainer's instruction of that day ("Set these as the priority for the lead"): the
+items scoped by ADRs 0931 to 0933 for flexible mesh import, region set-up from the MCP server and the rotating turbine
+(F-1021 to F-1059) are line 1, an item line across categories with its own budget of 60 (set by the lead, as the maintainer named
+none); the structural partials move to line 2 with their budget, F-405 being done; the other lines move down by one unchanged.
 
 Critical path to the in-app assistant: F-001 > F-003 > F-005 > F-010 > F-020 > F-028 > F-030 > F-074 > F-085 > F-090 >
 F-091 > F-146 > F-147 > F-148 > F-145 > F-094. The Claude Code mod panel (F-092/F-093) is an optional extra off this path.
