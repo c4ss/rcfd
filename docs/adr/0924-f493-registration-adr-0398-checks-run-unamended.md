@@ -214,3 +214,90 @@ maintainer expected. Bytes to read: the brief's 63651 plus ADR 0401, ADR 0874 an
   refusal of BM, which is C13m.
 - ADR 0398's record `a2_c1_c8_c10_c12_n2_n3_linear_knife_edges_defective_setup` (BR, a defective set-up) and ADR 0390's
   `c7_refusals` record are not run (rule 2); `si_buckling_mechanism.rs`'s own record is not run.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 0920e041 (alone); the committed mutation Mu6, e8f88219 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. Before the run: `python scripts/fmt_check.py
+rcfd-fem` (392 target files in 10 batches, exit 0) and `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`
+(clean). The registered run, made once, at e8f88219 (log
+`f493-prestress-transformation-unamended-scratch/run1.log`): `si_buckling_mechanism` 4 passed, 1 ignored (its record, not
+run); `si_geometric` 6 passed, 2 ignored (ADR 0390's records, not run); `si_knife_edge_closed_form` 2 passed;
+`si_prestress_mpc` 5 passed, 2 ignored; then T-KM alone with `--ignored --exact`: 1 passed. Every number below is the one
+that run printed; each equals ADR 0398's Addendum 1 (and, for C13m, ADR 0401's) to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | bit-equal, 6 of 6 | BL, BS(1e6), R: buckling and pre-stressed modes bit-equal to the reduction in the test, 6 of 6 | yes |
+| A2 | `<= 1e-10` | factors 0, eigenvalues tension 0, compression 0 (`lambda = 408.4004692019972, 1600.7096093652424`) | yes |
+| A3 | `<= 0.01`; BF refused | `1.1792e-4` (`lambda_1 = 199.97641505` against 200); BF `RigidBodyMotionFree` (count 1) | yes |
+| C1 | `<= 1e-9` | `1.1926e-11` | yes |
+| C2 | `<= 0.01`; `<= 1e-3` | `1.7697e-4`; `5.9054e-5` | yes |
+| C3 | holds | `199.976415051 <= 200`; `299.946908370 <= 300` | yes |
+| C4 | `<= 1e-3`; holds | `7.0559e-12`, `4.3656e-5`, `7.2684e-12`, `5.3375e-12`; every `lambda_n(BS) <= lambda_n(B) (1 + 1e-9)` | yes |
+| C5 | `<= 1e-12` | 0 | yes |
+| C6 | `<= 0.01` | factors `6.7492e-5`, `2.6619e-4`; shifts `3.4128e-4`, `1.1930e-3` | yes |
+| C7 | holds | R above B for both factors and for both `omega^2` at `s = 0` and `+1e8` | yes |
+| C8 | `>= 0.99` | every mode 1.000000 (BL 2, BS 2, R 4) | yes |
+| C9 | bit-equal | BS(1e6) and R bit-equal to `modal_analysis` | yes |
+| C10 | `<= 1e-12` | BL 0; BR2 `3.2609e-30` | yes |
+| C11 | bit-equal | BS(1e6) buckling and R modes, threads 1 and 8 | yes |
+| C12 | as stated | every buckling run 2 factors, counted = expected = 2; every modal run shift 0, `rigid_free` false | yes |
+| C13 | as stated | both non-zero-value refusals ("constraint 0 (Linear): value 1e-3; ... takes zero values only"); beyond the buckling stress `Solver` ("eigenvalue -2.8798e4 at shift 9.445e6 ...") | yes |
+| C13m | (i), (ii) pass | (i) T-KM passed: BM `Err(Solver { lowest_buckling_factors })`, "node 0 component 0: pivot ratio 2.4653e-11 ..."; (ii) T-0401 passed: BM refused, identity and meaning met (ratio `2.4653e-11`), A2 BZ `2.4653e-11`, BX `1.1296e-11`, BF `RigidBodyMotionFree`, C2 `5.2725e-11`, C4 count 1 | yes |
+| N1 | `> 0.01` | `1.9996` | as expected |
+| N2 | `> 1e-6` | `0.15455` | as expected |
+| N3 | `> 1e-10` | `1.0000e-8` | as expected |
+| S1 | 0 failed | the four files above, 17 passed, 0 failed (5 records not run); `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| S2 | builds | `cargo check -p rcfd-post --tests`: exit 0 | yes |
+| S3 | as stated | `git diff d34a29c9 --stat -- crates`: the patch file only (17 lines) | yes |
+| B1 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+
+All 169 committed `*.mutation.patch` files apply to e8f88219 (`git apply --check`).
+
+**Mutations** (one `git archive` copy of e8f88219 made a git repository, `mutate.py`, target `target/mutation` in the
+copy; `git diff --stat` shown before each run and after the restore, one `Compiling rcfd-fem` per mutant, every mutant
+compiled; logs `mut_Mu*.log` in the scratch folder; each run once):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, or the solve that panicked) | As registered |
+| --- | --- | --- | --- |
+| Mu1 supports not added in buckling | A3, A1 (BS) | A1 and A3: `buckle("BS(1e6)")` panics, refused as a mechanism by ADR 0401's guard (T-A1, T-SR fail); also ADR 0401's A3 and N2 | yes |
+| Mu2 modes as a selection | A1 (R), C10 (BR2) | A1 R (buckling and modes), C10 BR2 `4.1192e-10`, C9 R | yes |
+| Mu3 `K_ext - K_sigma` in the modes | A2, C6 | A1 (3 models), A2 `0.39328`, `0.64820`, C1, C6 `2.0`, C7, C13 beyond buckling (also in T-KM) | yes |
+| Mu4 negative-eigenvalue guard removed | C13 | C13 beyond buckling (`omega^2 = -2.8798e4` returned), in T-MR and T-KM | yes |
+| Mu5 zero-value check removed | C13 | C13 both non-zero-value refusals lost, in T-MR and T-KM | yes |
+| Mu6 `G_r` from `2 K_sigma` (committed) | A1, A2, A3 | A1, A2 `0.5`, A3 `0.50006`, C1, C2, C4, C5, C6, C7; ADR 0401's A3, C1, C5; the committed patch's own command in the copy: exit 101 | yes |
+| Mu7 `M_r` diagonal | A1, A2 | A1 (3 models), A2 `8.8024e-2`, C1, C6, C9 (BS, R) | yes |
+| Mu8 ADR 0401's guard removed | C13m | C13m (i) T-KM: BM `Ok([1.8176e-8])`, the factor of ADR 0398's miss; (ii) T-0401: A1, A2, C2 (no refusal), C3 | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are
+run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after its
+commit).
+
+What was not run: the five ignored records of the four files (ADR 0398's BR record, ADR 0390's two, ADR 0401's one; T-KM
+is run, as registered), as rule 2 holds them.
+
+Size (actual): done; 0; 0; 0; 185000
+
+**Decision by the registered rule: done.** Every row A1 to A3, C1 to C13, C13m, S1 to S3 and B1 holds in the one registered
+run, with no amendment of this registration, and the controls N1 to N3 came out as expected; the defaults are bit-identical
+(S1 to S3, B1); each of Mu1 to Mu8 is caught by a row it had to be caught by. F-493's acceptance is met clause by clause:
+`prestressed_modes` and `buckling::factors` equal the reduction by `T` bit for bit for linear rows, a spring and a rigid set;
+the knife-edge beam with its knife edges as `Linear` rows gives the factors and frequencies of the prescribed model bit for
+bit (limit `1e-10`); the roller replaced by a lateral spring gives `k L` within `1.18e-4` (limit `1e-2`); and the mechanism
+that ADR 0398 missed is now refused (C13m), its record passing.
+
+### Open questions for the maintainer
+
+1. **ADR 0398's record `c9_c13_zero_prestress_and_refusals_known_miss` now passes but stays ignored**, so the push script
+   does not run it; the BM refusal is still run on every merge through ADR 0401's `si_buckling_mechanism.rs`. Options: (a)
+   leave it so (rule 2 keeps records unedited; the refusal is covered); (b) a follow-up adding an active copy of the BM row
+   to `si_prestress_mpc.rs`. Recommendation (a): the copy would test the same line as ADR 0401's A1. This is a question of
+   scope only and changes no result.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0924, 2026-11-30, done: ADR 0398's checks run again on main as registered, with ADR 0401's refusal registered from the start for the mechanism case, no amendment and no change of library or test; prestressed_modes and buckling::factors equal the reduction by T bit for bit for linear rows, a spring and a rigid set; the knife-edge beam with Linear knife edges gives the prescribed model's factors and frequencies bit for bit (limit 1e-10), rotated by 30 degrees within 1.19e-11; the roller replaced by a lateral spring gives k L within 1.18e-4 (limit 1e-2); the mechanism without roller rows is refused (pivot ratio 2.47e-11) and ADR 0398's known-miss record passes; defaults bit-identical (baseline_hashes pass), eight of eight mutations caught (G_r doubled committed as a patch).
