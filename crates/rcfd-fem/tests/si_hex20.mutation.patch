@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_hex20 e7_e8_volume_and_mass
+diff --git a/crates/rcfd-fem/src/hex20.rs b/crates/rcfd-fem/src/hex20.rs
+index 105e7090..c6723a8e 100644
+--- a/crates/rcfd-fem/src/hex20.rs
++++ b/crates/rcfd-fem/src/hex20.rs
+@@ -157,7 +157,7 @@ pub fn fit_basis(xi: [f64; 3]) -> Vec<f64> {
+ /// The volume of an element, `sum_q w_q det J(xi_q)` over the 3 x 3 x 3 rule: exact for every Hex20 geometry (`det J` has
+ /// degree <= 5 per direction; ADR 0292 D3).
+ pub fn volume(jacobian_at: &dyn Fn([f64; 3]) -> f64) -> f64 {
+-    let rule = quadrature::gauss_3();
++    let rule = quadrature::gauss_2();
+     rule.points()
+         .iter()
+         .zip(rule.weights())
