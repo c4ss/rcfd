@@ -176,3 +176,53 @@ whatever the outcome.
 2. **CLI help.** (a) Add `.inp (CalculiX)` to the additive help edit of F-1138, after the maintainer's word; (b) leave the
    help as it is. Recommended (a), since the commands now read the files. Not taken: it changes CLI help text (rule 6), and
    the brief leaves the help to F-1138.
+
+## Addendum 1: results (2026-11-30)
+
+Every check below ran once, in the release profile, on the code of commit 6d76162b (the two dispatch branches, the tests
+and the section of the topic page), with no amendment and no limit changed. fmt (`scripts/fmt_check.py rcfd-api
+rcfd-cli`) and clippy (`--release -p rcfd-api -p rcfd-cli --all-targets -- -D warnings`) passed before the run. Lines
+added: `crates/rcfd-api/src/sim.rs` 703 to 720 (`is_calculix_deck`) and 751 to 754 (the branch); `crates/rcfd-cli/src/main.rs`
+827 to 843 and 859 to 864.
+
+| Id | Measured | Met |
+|---|---|---|
+| F1 | 4 of 4 bit for bit: the cantilever deck (80 cells, 189 points), the tetrahedral deck (12), the every-face hexahedral (80) and tetrahedral (12) decks built through a flow case: 0 topology differences from the twin's flow case and from `gmsh::read_file`; node sets equal to `calculix::read_file`'s (`Nall`, `root_n0`, `root_n1`; `corner`, `x2`; `Nall`; none); hash without node sets equal to the twin's (f38b4cff46016913, 30c6d1a841640c90, 3ece64d469b83428, 02c6f2091e65a490); `cell_estimate` None. The Gmsh-written box: 1139 cells, 351 points, faces, owner and neighbour, patches and face zones equal, zone `solid` equal, `Volume1` every cell, max abs coordinate difference over the diagonal (2.4495) 2.040e-14 (limit 1e-12), 0 differences from `calculix::read_file` | met |
+| F2 | 62 files: 17 decks (the 15 `.inp` files of the data folder, `deck_upper.INP`, `blank_led.inp`) with `calculix::read_file`'s outcome (15 read, `calculix_c3d10.inp` refused naming C3D10, `calculix_gmsh_surface_group.inp` refused naming CPS3 by both); 45 on today's path (29 `.msh`, 8 `.exo` and 1 `.e` by Exodus, 3 `.py`, `gmsh_twin.inp` read by Gmsh with hash f38b4cff46016913, `exodus_named.inp` read by Exodus, `fluent_named.inp` read by Fluent with 1 cell, `deck_named.msh` refused by Gmsh); 0 native; 0 differences | met |
+| C1 | 4 of 4: exit 0 and the same 775 (cantilever, its `deck_upper.INP` copy, the case file) and 758 (tetrahedra) bytes of `--json` stdout as the twin; the note `keywords not read: *HEADING (line 2), ...` on stderr of the cantilever deck and its copy | met |
+| C2 | 6 of 6 pairs: `.vtu`, OpenFOAM folder (6 and 7 files) and `.dat` byte for byte equal to the twin's, exit 0, stdout equal after the input name | met |
+| C3 | 5 of 5: `calculix_c3d10.inp` exit 1 naming C3D10; `gmsh_twin.inp` exit 1 with `cannot tell the mesh format of`; `exodus_named.inp` exit 0 with the 367 bytes of `exodus_cantilever_hex8.exo`; `x.vtk` exit 1 with `cannot tell the mesh format of`; the twin exit 0 with no note | met |
+| X1 | `exodus_flow_f1127`: `f1_flow_case_builds_the_gmsh_twins` passed (3 of 3); `f2_dispatch_by_magic_keeps_every_other_path` failed with 15 `MISSED` lines, exactly the 15 `.inp` files of the data folder (13 read through the flow case where `read_msh_file` refuses them, 2 refused with the CalculiX reader's message instead of Gmsh's), and no other file (its summary: 60 files, 15 differences) | met |
+| DE | `rcfd-api --lib` 160 passed (4 ignored before this work); `rcfd-cli --bins` 1; `native_mesh_f1087` 8 (with H1); `calculix_solid_f1037` 2; `exodus_solid_f1036` 2; `case_hashes_w48u` 1; `w48v_case_hashes` 0 (its one test ignored before this work); `case_facts_estimate_files_adr0844` 6 (26 ignored before this work); `gmsh_periodic_f1025` 6 (2 known misses ignored before this work, with `dh_existing_samples_keep_their_hashes`); `calculix_f1037` 6; `cli` 8, `formats` 2, `fluent` 2, `exodus_cli_f1127` 3; 0 failed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+| G1 | `git diff --stat 00660586`: modified `crates/rcfd-api/src/sim.rs` (22 lines added), `crates/rcfd-cli/src/main.rs` (23 added), `docs/mesh-import.md`; added this ADR, the two test files, the mutation patch and the proposal; no golden, hash table, existing test, CLI help text, `Cargo.toml`, `Cargo.lock`, reader, `docs/roadmap.json` or `docs/adr/index.md` | met |
+
+Mutations, each once on a `git archive` copy of commit 6d76162b with `--target-dir target/mutation`, `git diff --stat` one
+file each (M2 two lines added and one removed, the others one line), the mutated line reached as the failures show:
+
+| Id | Caught by |
+|---|---|
+| M1 | F1 (0 of 4 and the box: the decks go to the Gmsh reader and are refused); F2 too (17 differences) |
+| M2 | F2 (`gmsh_twin.inp` and `fluent_named.inp` refused by the CalculiX reader, `a data line before the first keyword`, where Gmsh and Fluent read them) |
+| M3 | F2 (`deck_named.msh` read where today's path refuses it) |
+| M4 | F2 (`deck_upper.INP` refused by Gmsh) |
+| M5 | C1 (1 of 4: only the case file, which goes through the flow case) and C2 (0 of 6) |
+
+5 of 5 caught. M1 is committed as `crates/rcfd-api/tests/calculix_flow_f1137.mutation.patch` (`git apply --check`
+passes on the branch). The mutation copy was deleted afterwards. Deviations: none. Not run: nothing registered was left
+out.
+
+Size (actual): done; 0; 0; 2; 130000.
+
+Decision by the registered rule: **done**. Every clause held in its registered run with no amendment, the defaults are
+bit-identical (DE, B1, G1, and X1 as registered) and each of the 5 mutations was caught by a registered check. The merge
+waits for the maintainer's word on the edit of ADR 0958's `f2_dispatch_by_magic_keeps_every_other_path` (open question
+1): until it is edited, that existing test fails on the 15 `.inp` files, as X1 recorded.
+
+The open questions 1 and 2 above stay open for the maintainer.
+
+### For the lead: roadmap entries
+
+> Status of F-1137: done.
+
+> ADR 0962, 2026-11-30, done: the flow case's mesh.file, rcfd check-mesh and rcfd convert read a file with the extension .inp whose first character that is not blank is * through rcfd_io::calculix, after the Exodus magic and before the Fluent and Gmsh dispatch; the decks of ADR 0954 and 0957 give their Gmsh twins' topology with 0 differences through a flow case (the Gmsh-written box within 2.0e-14) and the same check-mesh and convert bytes; 62 files keep or take their paths as registered; 5 of 5 mutations caught; ADR 0958's test F2 needs the maintainer's edit before the merge (Q1).

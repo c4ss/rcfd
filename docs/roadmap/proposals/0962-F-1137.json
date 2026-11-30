@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0962",
+  "item": "F-1137",
+  "base": "006605863c35d95409ac1762d55c67621cf33e00",
+  "status": "done",
+  "note": "ADR 0962, 2026-11-30, done: the flow case's mesh.file, rcfd check-mesh and rcfd convert read a file with the extension .inp whose first character that is not blank is * through rcfd_io::calculix, after the Exodus magic and before the Fluent and Gmsh dispatch; the decks of ADR 0954 and 0957 give their Gmsh twins' topology with 0 differences through a flow case (the Gmsh-written box within 2.0e-14) and the same check-mesh and convert bytes; 62 files keep or take their paths as registered; 5 of 5 mutations caught; ADR 0958's test F2 needs the maintainer's edit before the merge (Q1).",
+  "follow_ups": []
+}
