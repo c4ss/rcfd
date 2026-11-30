@@ -216,3 +216,9 @@ None. No question of scope came up in the run.
 `python scripts/roadmap_proposals.py check --start 1128 docs/roadmap/proposals/0955-F-1108.json` gave "F-1108: partial ->
 done; gap removed; note + 412 characters"; `python scripts/process_report.py --check` gave one failure, the generated
 `docs/adr/index.md` not current (left to the lead, rule 9). This paragraph holds no link.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+No open questions; F-1108 recorded done.
+
+Merged at 25229685.

@@ -326,3 +326,9 @@ run with no amendment, the defaults are bit-identical (K0, R1, B0) and 7 of 7 mu
 > Follow-ups: none proposed.
 
 The same entries are in `docs/roadmap/proposals/0953-F-1064.json`.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+No open questions of scope; the two design choices taken on the standing instruction are accepted. F-1064 recorded done.
+
+Merged at a799279b.

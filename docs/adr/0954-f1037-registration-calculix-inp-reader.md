@@ -369,3 +369,9 @@ Questions 1 to 3 above stay open.
 > Follow-up calculix-surface-elements: "CalculiX reader: 2D elements of an .inp (CPS3, CPS4, S3, S4) as surface groups", deps F-1037; acceptance: Every limit not stated here is registered in the ADR before the run. rcfd_io::calculix reads 2D elements whose nodes form faces of the deck's 3D elements as a surface group named by their element set, as the Gmsh reader reads boundary elements; a Gmsh-written deck with a physical surface gives the patches of the same model written as MSH 2.2, faces equal and coordinates within 1e-12 of the bounding-box diagonal; a 2D element that is no face of a 3D element is refused naming it; the samples of ADR 0954 keep their results.
 
 > Follow-up calculix-flow-case: "CalculiX .inp decks in the flow case, rcfd check-mesh and convert", deps F-1037, F-1127; acceptance: Every limit not stated here is registered in the ADR before the run. The flow case's mesh.file, rcfd check-mesh and rcfd convert read a file with the extension .inp through rcfd_io::calculix, in the dispatch F-1127 adds for Exodus; the decks of ADR 0954 built through a flow case give the topology of their Gmsh twins bit for bit; every file another reader reads today keeps its path and its content_hash, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): questions 1 to 3, option (a), entered as F-1135, F-1136, F-1137; question 4, option (b): F-1037 stays partial, and its gap is closed by ADR 0957, a registration under F-1037 with decks that use every face label.
+
+Merged at bf682e8f.
