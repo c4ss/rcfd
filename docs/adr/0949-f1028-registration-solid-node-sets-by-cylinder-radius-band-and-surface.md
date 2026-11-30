@@ -234,3 +234,19 @@ keys without change of their own).
    changes no default, golden or scope.
 2. **The schema golden.** The edit of D5 is additive (A1 checks it) and is made as its own commit; it waits for the
    maintainer's word at the merge, as the acceptance says. Not taken here.
+
+## Amendment 1 (2026-11-30): K1's "none is required by the schema"
+
+Written and committed after the registration and before any code commit or run of a check. While writing the schema lines
+(not yet committed) it was read that the JSON Schema of `rcfd_core::settings` lists every field of an object that is not
+itself an optional object in that object's `required` array, whether or not it has a default: `Schema::optional` applies
+to objects only (`crates/rcfd-core/src/settings.rs` lines 215 to 227, and 341 to 357 for `required`). `box_min` and
+`box_max` are in it today, and the eight new keys will be too. K1's phrase "none is required by the schema" would then
+fail on a property of the export, not of the case file. It is replaced, before any run, by:
+
+| Id | Clause | Check (test) | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| K1' | c1, c7 | the JSON Schema of `schema()`'s node set item: `by` has `enum` exactly `box`, `cylinder`, `radius_band`, `surface` and `default` `box`; `radius`, `r_min`, `r_max` are numbers with `default` 0 and `surface` a string with `default` empty; `origin`, `axis`, `axial` are arrays; the eight keys are in `properties`; a text of each selector reads and builds; and the nine files of K2, whose node sets give none of the eight keys, read (`k1_keys_and_defaults`) | as stated, 8 of 8 keys, 4 of 4 selectors build, 9 of 9 files read | the acceptance (c1, c7) | as stated | 1 | code verification |
+
+A1's removal takes the eight keys out of the item's `required` array as well as out of `properties` (as the F-593 and
+F-621 procedures do for their keys). Nothing else of the registration changes.
