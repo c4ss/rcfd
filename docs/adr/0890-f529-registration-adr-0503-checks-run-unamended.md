@@ -319,3 +319,9 @@ M1 to M7, M8', M9, M10 and M12 was caught by a row it had to be caught by. M11 s
 > Proposed status: done.
 
 > ADR 0890, 2026-11-30, done: ADR 0503's checks run again on main as registered, with M11 declared equivalent before the run and no amendment, no change of library or test; 7-point 30^3 nnz(L) 3 360 870 against minimum degree's 5 659 458 (0.594, limit 0.6), residual 1.2e-15 (limit 1e-12); a refusal names equation 137 at elimination position 270; the static report names the factor built; factor and solution bit-identical for 1 and 8 threads; 17 of 17 digests equal and baseline_hashes pass; the heavy cube of 304 842 unknowns held by ADR 0503's record (2.2e-12, 5.04 GB, 81 s); eleven of eleven mutations caught (M3 committed as a patch).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the question of scope: option (a). Clauses c6 to c8 rest on ADR 0503's H1 record; H1 is not run again.
+
+Merged at 13182d39.
