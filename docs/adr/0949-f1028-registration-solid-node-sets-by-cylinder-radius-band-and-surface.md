@@ -270,3 +270,90 @@ not the cause. Rule 2: K2 stays in the test file as the ignored record `k2_box_b
 
 The decision rule is not changed: with this amendment the item is partial whatever K2' gives, since a clause was not met in
 its registered run without amendment.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 4a464125; amendment 1 6e55ea47; code, tests and page 2e4bfc7d; amendment 2 6a131a2e; K2 as a
+record and K2' dc6bb84b; K2' as a record 9912ddd5; the committed mutation e6c840e5; the
+additive schema golden edit 67fd11b2. Runs in the worktree, `CARGO_TARGET_DIR` the scratch folder's `target`,
+`CARGO_BUILD_JOBS=8`, each once.
+
+Before the code: S0 of F-973 on the unchanged library gave `[0xa82e677d48228c0a, 0xa2522fa6b9efe42a]`, passed, so A1's
+reference holds. By rule 7, before the run: `python scripts/fmt_check.py rcfd-api` found differences in the new test file
+only (formatted with `rustfmt`, then clean); `cargo clippy -p rcfd-api --all-targets -- -D warnings` refused two
+`map_or(true, ...)` (it proposes `is_none_or`, newer than the workspace's 1.75) and one manual range test, rewritten as a
+`match` and `contains` before the code commit; then clean.
+
+| Id | Measured | Met |
+|---|---|---|
+| K1' | 8 of 8 keys; `by` enum `box`, `cylinder`, `radius_band`, `surface`, default `box`; numbers default 0, `surface` empty, three arrays; 4 of 4 selectors build; 9 of 9 files read | met |
+| K2 | 8 of 9 equal: `cantilever_tet10_amg.toml` differed only in the line of its run-time refusal (46 against 48), moved by K2's inserted lines (amendment 2); node sets equal in all 9 | **missed** (record `k2_box_by_default_known_miss`) |
+| K2' | reports and node sets 9 of 9 equal; the set-up condition false: `[node_sets.corner_hi]` of `box_exact_bounds.toml` (line 13) has no blank line above it, so its lines after it moved by one (that file runs, its report holds no line) | **missed** on its set-up condition (record `k2_box_by_default_lines_kept_known_miss`) |
+| B1 | 0 of 1921 nodes mismatched; guard `1.120e-3` m; 339 of 1921 nodes; the generator's `hub` (113 nodes) inside | met |
+| B2 | 0 of 1921 mismatched (339 members); guard `1.131e-3` m | met |
+| G1 | (a) 0 of 729 (193 members), (b) 0 of 729 (178 members); guards `h` `3.33e-3`, `r` `3.08e-4` | met |
+| S1 | hub 113, tip 113, pressure 425, suction 425 nodes, each equal; 6 nodes per face | met, 4 of 4 |
+| S2 | root 8 and wetted 40 nodes, coordinates equal to the file's groups bit for bit | met, 2 of 2 |
+| E1 | lines 11 (`radius`), 10 (`r_min`), 9 (`box_min`), 10 (`surface`, naming hub, pressure, suction, tip); one diagnostic each | met, 4 of 4 |
+| P1 | 10 of 10 refused at the stated key and line | met |
+| A1 | schema less the eight keys `0xa82e677d48228c0a`, intermediate `0xa2522fa6b9efe42a`, both equal; whole schema now `0x979a761322874b6d` | met |
+| DE | `--lib` 160 passed (4 ignored before); named files: `feature_registry_f1108` 6, `native_mesh_f1087` 8, `sb_solid_case` 8, `si_solid_case` 5, `si_solid_case_default_bits` 1 (9 of 9 files' report and `.vtu` bits), `solid_case_nonlinear_default_bits_f973` B0 30 of 30 digests; failed exactly the five digest tests of G2, each on the digest alone | met |
+| BH | `baseline_hashes` 3 passed, 1 ignored before | met |
+| G2 | after 67fd11b2: 5 of 5 pass | met |
+
+**Mutations**, on a `git archive` copy of 2e4bfc7d made a git repository of its own, `--target-dir target/mutation`,
+`git diff --stat` one file and one line before each, each compiled, the tree restored clean after each; the whole test
+file run (at 2e4bfc7d K2 was not yet a record, so it failed in every mutant as in the registered run):
+
+| Id | Caught by |
+|---|---|
+| M1 | G1 |
+| M2 | B1 (and G1 (b), K1') |
+| M3 | S1 (0 of 4) and S2 (1 of 2) |
+| M4 | E1 (2 of 4) |
+| M5 | G1 (a) (53 mismatched) |
+| M6 | G1 (a) and (b) |
+| M7 | B1 (657 mismatched), B2 (1466) |
+
+Seven of seven caught. M2 is the committed patch `crates/rcfd-api/tests/solid_node_set_selectors_f1028.mutation.patch`;
+`git apply --check` passes.
+
+**The additive golden edit (D5)**, commit 67fd11b2, for the maintainer's word at the merge: the eight keys `by`, `origin`,
+`axis`, `radius`, `axial`, `r_min`, `r_max`, `surface` added to the node set item of the solid schema, nothing removed or
+changed (A1). Digests re-recorded: F-616 `S1` `0x59a159cc8e64601f` to `0x6815dd29bda83d62`; F-889 `S1`
+`0x827229243bf4e705` to `0x3ec6a70829a1e5d2`; F-973 `S0[0]` `0xa82e677d48228c0a` to `0x979a761322874b6d`; F-593
+`S1_F616` `0x5cf897b9378cb73e` to `0xae3c092e547be3ed`, `S1_F889` `0x3438264b24364046` to `0x4211527325044547`; F-621
+`S1_F616` `0x15aa3ec002d766ce` to `0x72d0c562b8a484fd`, `S1_F889` `0x6bf0beceaa9e45f6` to `0x9dc410d8122f6237`,
+`S1_F616_OLD` `0xc611735ab88857f7` to `0xc01afe058f94d1ca`, `S1_F889_OLD` `0x36594e64f4f9fb2d` to `0x12e2175f7491b4aa`.
+
+**Deviations.** D5 named two constants of F-621; its G1 holds four (two of them digest the schema less F-593's keys as
+well, which still holds the new keys), so four were re-recorded there: nine constants in five files, in place of seven.
+Run 3 was given `--no-fail-fast`, so that every named file ran past the five expected failures. No limit was changed, no
+registered run repeated, no test ignored except the two records of rule 2.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** partial; 0; 0; 1; 230000.
+
+**Decision by the registered rule: partial.** K2 missed in its registered run (a set-up defect, diagnosed) and its
+correction K2' missed on its own set-up condition, so a clause (c1, c5) was not met in its registered run without
+amendment. Every other check was met, the defaults are bit-identical by DE (F-403's S1 9 of 9, F-973's B0 30 of 30), A1
+and BH, K2 and K2' found the node sets equal in 9 of 9 files and the reports equal in 9 of 9 in K2', and seven of seven
+mutations were caught.
+
+### Open questions for the maintainer
+
+1. **The additive schema golden edit** (67fd11b2, above). (a) Accept it (recommended: A1 shows it adds the eight keys
+   only); (b) refuse it, which leaves the new keys out. It waits for the maintainer's word.
+2. **A clean default-bits check of `by = "box"`.** (a) A follow-up registration under F-1028 (rule 13) whose K2'' inserts
+   `by = "box"` without moving any line that a report or diagnostic can hold, for example by comparing the diagnostics'
+   path and message without their line (recommended, so that F-1028 can be done); (b) take K2' (9 of 9 equal) with DE as
+   enough and mark the item done; (c) leave it partial.
+
+### For the lead: roadmap entries
+
+> Status of F-1028: partial.
+
+> ADR 0949, 2026-11-30, partial: node_sets.<name>.by = box (default), cylinder, radius_band or surface in the solid case file; on the fan blade a root band and a cylinder select exactly the nodes in range (0 of 1921 mismatched), oblique axes 0 of 729, surface sets equal the nodes of their faces (blade 4 of 4, Gmsh 2 of 2), empty selections and bad parameters located; defaults bit-identical and the schema gains only the eight keys (additive edit waiting for the maintainer); 7 of 7 mutations caught; the box-by-default check K2 and its correction missed on line numbers of their own set-up.
+
+> Gap of F-1028: the check that by = "box" equals no by (K2) missed on its set-up: inserted lines moved a refusal's line number (8 of 9); its correction K2' gave 9 of 9 equal reports but moved lines in one file. A clean re-check under F-1028 is needed; the additive schema golden edit waits for the maintainer's word.
