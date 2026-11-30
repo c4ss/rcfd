@@ -176,3 +176,64 @@ recommendation.
   one; the multi-set closure without a viscoelastic material.
 - The ignored record of ADR 0917's registered run (rule 2), not run.
 - The rest of `rcfd-fem`'s integration tests (rule 7; the lead's run).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration a815ba71 (alone); this addendum with the proposal file. No library or test file changed, no
+patch was committed (M1's is on main), and nothing was amended. The registered runs, made once each by one script at
+a815ba71 (log `f1018-amended-from-start-scratch/run1.log`). Every number below is the one that run printed; each equals
+ADR 0917's corrected run (Addendum 1, `run2.log`) to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A2 | 120 modes | `Incompatible` 120, `BBar` 120 | yes |
+| A0 | `< 0.6` | `0.38231` (`Incompatible`), `0.27626` (`BBar`) | yes |
+| A1-I | `<= 1e-3` | `8.0407e-10` | yes |
+| A1-B | `<= 1e-3` | `2.6987e-10` | yes |
+| N3 | `> 1e-2` | `1.688481` | yes |
+| N1 | `> 1e-2` | `1.688481` | yes |
+| N2 | `> 5e-3` | `5.525321e-2` | yes |
+| O-B | observation | `0.33701` | observation |
+| T | passes | R-1: 1 passed, 1 ignored (the record of ADR 0917, not run) | yes |
+| M | caught | see the mutation table | yes |
+| B1 | passes | `baseline_hashes` 3 passed, 1 ignored (its own); the file unchanged | yes |
+| B2 | passes | `si_hex8x_linear` 14 passed, 3 ignored (its own records); `sa_harmonic_visco_default_bits` 1; `sa_harmonic_visco_stress_default_bits` 1; `--lib` 17 passed, 1 ignored | yes |
+| B3 | empty | `git diff 1eb376be --stat -- crates`: empty | yes |
+| F | exit 0 | `fmt_check.py rcfd-fem` (390 files in 10 batches): exit 0 | yes |
+| C | exit 0 | clippy of `rcfd-fem`, all targets, `-D warnings`: exit 0 | yes |
+
+All 131 committed `crates/*/tests/*.mutation.patch` files apply to the branch head (`git apply --check`).
+
+**Mutations** (one `git archive` copy of a815ba71 made a git repository, `mutate.py` in the scratch folder with ADR 0917's
+texts, target `target/mutation` in the copy, logs `mut_BASE.log`, `mut_M1.log`, `mut_M2.log` and `mutations.log`; each
+mutant's `git diff --stat` showed `harmonic_direct.rs` changed (M1 4 insertions, M2 4 insertions and 1 deletion), each log
+shows `Compiling rcfd-fem`, every mutant compiled, the diff was empty after each restore; each ran once; BASE passed with
+the numbers of R-1; the copy's `target/mutation` was deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 (committed; ADR 0903's MU10) | A1-I | A1-I `0.62804`, A1-B `0.25206`; N3 `0` and N1 `1.18e-10` (the opted block assembled as Full); N2 `0.6295` met; the patch's own command exit 101 | yes |
+| M2 (no damping on the elastic part) | A1-I or A1-B | A1-I `5.5323e-2`, A1-B `4.8572e-2`; N2 `8.05e-10`; N3 `1.691` and N1 `1.695` met | yes |
+
+**Deviations.** None from the registered runs.
+
+What was not run: the ignored record of ADR 0917's registered run (rule 2); the rest of `rcfd-fem`'s integration tests
+(rule 7, as registered). `cargo test -p rcfd-cli --release --test docs_site` is run on this addendum before its commit;
+`python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` after it, and their results are
+in the report to the lead.
+
+Size (actual): done; 0; 1; 0; 125000
+
+**Decision by the registered rule: done.** Every row A2 to C holds in its single registered run, with no amendment of
+this registration; the defaults are bit-identical (B1 to B3); M1 and M2 are each caught by a row they must be caught by
+(M1 by A1-I, M2 by A1-I and A1-B).
+
+### Open questions for the maintainer
+
+None. ADR 0917's questions are answered, and the run raised no question of scope.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0918, 2026-11-30, done: ADR 0917's checks run again on main on the amended test from the start (the modal route on every mode of the storage model, with the loss stiffness of the auxiliary elastic model), no amendment and no change of library or test; the direct harmonic solve of the strip with an Incompatible or BBar elastic block (loss factor 0.05) beside a viscoelastic Full block agrees with the modal route to 8.0e-10 and 2.7e-10 (limit 1e-3); controls N1 to N3 met (1.69, 1.69, 5.5e-2); baseline_hashes and the bit files unchanged; ADR 0903's MU10 at the elastic-beside-viscoelastic branch of viscoelastic_parts caught by A1-I (0.63, the committed patch), and the dropped damping of the elastic part caught by A1-I and A1-B (5.5e-2, 4.9e-2).
