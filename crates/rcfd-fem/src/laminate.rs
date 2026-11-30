@@ -15,6 +15,10 @@
 //! the nodal body force over the total thickness), the pre-stress and geometric stiffness of its membrane resultants
 //! (buckling, pre-stressed modes) and the spin-softening mass of its mass moments (the rotating part); one isotropic ply
 //! takes the calls of its `Shell` twin on each. The corotated Newton path still refuses a layup naming [`FOLLOW_UP`].
+//!
+//! ADR 0937 (F-1038): a block with an orientation reference ([`crate::SolidMesh::set_shell_orientation`]) measures the ply
+//! angles from the projection of the reference onto each facet; the element takes its plies with every angle increased by
+//! the angle `phi` of that projection from `e_1` ([`crate::shell::reference_angle`]). Without a reference nothing changes.
 
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, Ply};
@@ -400,6 +404,9 @@ pub fn layup_response(model: &SolidModel, displacement: &[f64]) -> Result<Vec<La
         let Some(BlockProperty::Layup { plies }) = mesh.blocks()[mesh.block_of(e)].property() else {
             continue;
         };
+        // ADR 0937 D2: the plies turned by the angle of the block's orientation reference, if any.
+        let plies = crate::shell::oriented_plies(mesh, e, plies)?;
+        let plies = &plies[..];
         // ADR 0626 D1: with a gradient load the ply stresses take its free strain.
         let plies_out = match gc {
             Some(g) => ply_stresses_with_gradient(plies, eps, kappa, dt, g),

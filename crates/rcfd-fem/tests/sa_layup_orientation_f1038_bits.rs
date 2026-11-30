@@ -216,7 +216,11 @@ fn pl1() -> (SolidModel, Vec<Prescribed>, Vec<NodalForceAt>) {
         .enumerate()
         .map(|(k, &f)| NodalForceAt::new(k, [0.0, 0.0, f]))
         .collect();
-    let m = shell_model(nodes, &el, BlockProperty::layup(plies(&[0.0, 90.0, 90.0, 0.0], 0.01)).unwrap());
+    let m = shell_model(
+        nodes,
+        &el,
+        BlockProperty::layup(plies(&[0.0, 90.0, 90.0, 0.0], 0.01)).unwrap(),
+    );
     (m, pres, forces)
 }
 
@@ -254,8 +258,14 @@ fn db1_layup_defaults_keep_their_bits() {
     let mut v = s.displacement_values().to_vec();
     v.extend_from_slice(s.reactions().unwrap());
     got.push(("layup plate static", digest(&v)));
-    got.push(("layup plate stresses", digest(&stress_values(&p, s.displacement_values()))));
-    got.push(("layup plate response", digest(&response_values(&p, s.displacement_values()))));
+    got.push((
+        "layup plate stresses",
+        digest(&stress_values(&p, s.displacement_values())),
+    ));
+    got.push((
+        "layup plate response",
+        digest(&response_values(&p, s.displacement_values())),
+    ));
     let free = warped_layup_plate(false);
     let r = modal_analysis(&free, &ModalOptions::new(4)).unwrap();
     got.push(("layup plate frequencies", digest(&r.frequencies)));
@@ -268,10 +278,16 @@ fn db1_layup_defaults_keep_their_bits() {
     let (m, pres, forces) = pl1();
     let s = solve_static_with(&m, &pres, &forces, &StaticOptions::default()).unwrap();
     got.push(("PL1 plate static", digest(s.displacement_values())));
-    got.push(("PL1 plate response", digest(&response_values(&m, s.displacement_values()))));
+    got.push((
+        "PL1 plate response",
+        digest(&response_values(&m, s.displacement_values())),
+    ));
     let (m, pres, forces) = coupon(30.0);
     let s = solve_static_with(&m, &pres, &forces, &StaticOptions::default()).unwrap();
-    got.push(("coupon 30 response", digest(&response_values(&m, s.displacement_values()))));
+    got.push((
+        "coupon 30 response",
+        digest(&response_values(&m, s.displacement_values())),
+    ));
     got.push(("count", got.len() as u64));
     for (name, d) in &got {
         println!(

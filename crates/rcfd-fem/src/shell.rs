@@ -54,6 +54,75 @@ pub const DRILLING_FACTOR: f64 = 1e-3;
 /// The transverse shear factor of a homogeneous shell (ADR 0432 arithmetic 3).
 pub const SHEAR_FACTOR: f64 = 5.0 / 6.0;
 
+/// A facet whose normal lies within this angle (degrees, either sense) of its block's orientation reference is refused
+/// (ADR 0937 D3, arithmetic 6: the material axis turns by up to `cot(beta)` times a tilt of the normal; `cot 6 deg < 10`).
+pub const MIN_REFERENCE_ANGLE_DEGREES: f64 = 6.0;
+
+/// The angle `phi` about `e_3` from the facet's `e_1` to the projection of the reference `r` onto its plane, `atan2(r . e_2,
+/// r . e_1)` (ADR 0937 arithmetic 1), for the axes `[e_1, e_2, e_3]` of a facet. Refuses (key `"orientation"`) an `r` within
+/// [`MIN_REFERENCE_ANGLE_DEGREES`] of the normal line (D3).
+pub fn reference_angle(axes: &[Vec3; 3], reference: Vec3) -> Result<f64> {
+    let [e1, e2, e3] = *axes;
+    let s = norm(cross(reference, e3));
+    let r = norm(reference);
+    if s.is_nan() || s < MIN_REFERENCE_ANGLE_DEGREES.to_radians().sin() * r {
+        let beta = (s / r).min(1.0).asin().to_degrees();
+        return Err(FemError::InvalidValue {
+            key: "orientation",
+            reason: format!(
+                "the reference {reference:?} is {beta:.4} degrees from the facet normal {e3:?}, within the limit of                  {MIN_REFERENCE_ANGLE_DEGREES} degrees: its projection does not fix the material axis 1 (ADR 0937 D3)"
+            ),
+        });
+    }
+    Ok(dot(reference, e2).atan2(dot(reference, e1)))
+}
+
+/// The refusal of ADR 0937 D3 for element `e` of a block with a reference, at the facet axes `axes`, naming the element.
+fn check_reference(mesh: &SolidMesh, e: usize, axes: &[Vec3; 3]) -> Result<()> {
+    if let Some(r) = mesh.blocks()[mesh.block_of(e)].shell_orientation() {
+        reference_angle(axes, r).map_err(|source| FemError::Element {
+            element: e,
+            source: Box::new(source),
+        })?;
+    }
+    Ok(())
+}
+
+/// The plies of Shell4 element `element` of a layup block (ADR 0937 D2): the block's plies as given when the block has no
+/// orientation reference or the reference's angle `phi` is zero, otherwise a copy with every angle increased by `phi`
+/// ([`reference_angle`] on the element's facet; its refusal names the element).
+pub(crate) fn oriented_plies<'a>(
+    mesh: &SolidMesh,
+    element: usize,
+    plies: &'a [crate::mesh::Ply],
+) -> Result<std::borrow::Cow<'a, [crate::mesh::Ply]>> {
+    use std::borrow::Cow;
+    let Some(r) = mesh.blocks()[mesh.block_of(element)].shell_orientation() else {
+        return Ok(Cow::Borrowed(plies));
+    };
+    if mesh.element_kind(element) != ElementKind::Shell4 {
+        return Ok(Cow::Borrowed(plies));
+    }
+    let f = model_facet(mesh, element)?;
+    let phi = reference_angle(&f.axes, r).map_err(|source| FemError::Element {
+        element,
+        source: Box::new(source),
+    })?;
+    if phi == 0.0 {
+        return Ok(Cow::Borrowed(plies));
+    }
+    Ok(Cow::Owned(
+        plies
+            .iter()
+            .map(|p| {
+                let mut q = p.clone();
+                q.angle += phi;
+                q
+            })
+            .collect(),
+    ))
+}
+
 static ELEMENT: Pending = Pending::new(ElementKind::Shell4, SOLID_ROUTINES);
 
 /// The element of the kind for the solid-element routines: a placeholder that refuses (ADR 0432 D7).
@@ -1092,7 +1161,11 @@ pub fn element_stiffness_section(
 pub(crate) fn model_section(mesh: &SolidMesh, element: usize, material: &Material) -> Result<SectionStiffness> {
     let property = mesh.blocks()[mesh.block_of(element)].property();
     match property {
-        Some(p @ (BlockProperty::Shell { .. } | BlockProperty::Layup { .. })) => section_of(p, material),
+        // ADR 0937 D2: the plies turned by the angle of the block's orientation reference, if any.
+        Some(BlockProperty::Layup { plies }) => {
+            crate::laminate::section_stiffness(&oriented_plies(mesh, element, plies)?)
+        }
+        Some(p @ BlockProperty::Shell { .. }) => section_of(p, material),
         _ => thickness_or_error(mesh, element).map(|t| homogeneous_section(material, t)),
     }
 }
@@ -1482,7 +1555,7 @@ pub(crate) fn model_thermal_gradient_load_vector(
         if let Some((ply_material, t)) = crate::laminate::single_isotropic(plies) {
             return thermal_gradient_load_vector(coords, t, ply_material, gradient_nodal);
         }
-        let l = crate::laminate::laminate(plies)?;
+        let l = crate::laminate::laminate(&oriented_plies(mesh, element, plies)?)?;
         return layup_thermal_gradient_load_vector(coords, &l, gradient_nodal);
     }
     let t = thickness_or_error(mesh, element)?;
@@ -1548,7 +1621,7 @@ pub(crate) fn model_thermal_load_vector(
             return thermal_load_vector_with(coords, t, ply_material, delta_t_nodal, Shell4Membrane::Bilinear)
                 .map(|v| v.to_vec());
         }
-        let l = crate::laminate::laminate(plies)?;
+        let l = crate::laminate::laminate(&oriented_plies(mesh, element, plies)?)?;
         return layup_thermal_load_vector(coords, &l, delta_t_nodal).map(|v| v.to_vec());
     }
     let t = thickness_or_error(mesh, element)?;
@@ -1694,10 +1767,13 @@ pub fn check_shell_model(model: &SolidModel) -> Result<()> {
                 });
             }
         }
+        // ADR 0937 D3: a facet whose normal is within the limit of its block's orientation reference is refused.
         if kind == ElementKind::Shell3 {
-            crate::shell3::model_facet(mesh, e)?;
+            let f = crate::shell3::model_facet(mesh, e)?;
+            check_reference(mesh, e, &f.axes)?;
         } else {
-            model_facet(mesh, e)?;
+            let f = model_facet(mesh, e)?;
+            check_reference(mesh, e, &f.axes)?;
         }
     }
     // ADR 0466 D3: no edge between shell elements of different membrane classes.
@@ -1809,7 +1885,11 @@ pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, 
             Some(BlockProperty::Layup { plies }) => match crate::laminate::single_isotropic(plies) {
                 Some((m, t)) => (t, Some(m)),
                 None => {
-                    out.push((e, layup_stresses(model, displacement, e, plies, temperature, gradient)?));
+                    let plies = oriented_plies(mesh, e, plies)?;
+                    out.push((
+                        e,
+                        layup_stresses(model, displacement, e, &plies, temperature, gradient)?,
+                    ));
                     continue;
                 }
             },
