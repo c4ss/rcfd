@@ -232,3 +232,91 @@ The record of MU7 against S2 does not enter the rule.
   node shared directly with a solid (refused); foundations on beams; the preconditioned CG on the transformation.
 - ADR 0429's variants MU7a to MU7c (F-518's, done).
 - The rows of the whole `rcfd-fem` integration suite beyond the named files (rule 7; the lead's gate).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration b5d4ebce (alone); the committed mutation MU2, 03f06dff (the patch file only); this addendum
+with the proposal file. No library file and no existing test changed, and nothing was amended. The registered run, made
+once, at 03f06dff (log `f513-beams-transformation-unamended-scratch/run1.log`, exit 0, no row printed `MISSED`):
+`si_beam` 9 passed, 4 ignored (the records, not run); `si_beam_entry_refusal` 1 passed; `si_beam_transformation` 5
+passed; `si_scaffold_bits` 2 passed. Every number below is the one that run printed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| J1 | `<= 1e-8` | translation `3.5969e-14`, rotation `3.9017e-14` | yes |
+| J2 | `<= 1e-8` | block nodes `4.2573e-14`, reference translation `4.1513e-14`, reference rotation `4.2046e-14` | yes |
+| J3 | `<= 1e-8` | translation `3.6934e-14`, rotation `3.5820e-14` | yes |
+| J4 | `<= 1e-10` | forces `2.6358e-14`, moments `4.5186e-14` | yes |
+| N1 | `> 0.1` | `0.37628` | yes |
+| K1 | `<= 1e-10` | `k_theta theta = M` `1.8948e-15`; spring force `1.8948e-15` | yes |
+| K2 | `<= 1e-10` | `k_theta theta_root = M` `2.0843e-15`; tip rotation `1.3281e-15`; tip deflection `1.6444e-15` | yes |
+| L1 | `<= 1e-12` | translations `0`, rotations `0` (bit-equal) | yes |
+| L2 | `<= 1e-10` | deflection `6.7276e-16`; constraint moment `3.6380e-16` | yes |
+| L3 | `<= 1e-10` | deflection `2.1684e-16`; constraint moment `1.7324e-15` | yes |
+| M1 | `<= 1e-8` | `0` for each of the six (bit-equal: 8.1532, 16.302, 51.071, 101.97, 142.89, 279.72 Hz) | yes |
+| M2 | `<= 5e-3` | `7.9688e-5`, `3.1878e-4`, `5.5260e-4`, `2.2108e-3`, `1.2974e-3` | yes |
+| M3 | exact | `rigid_free` false; count 0 | yes |
+| Z1 to Z5 | 6, 2, 1, 6, 0 | 6, 2, 1, 6, 0 | yes |
+| Z6 | `<= 1e-12` | `3.6957e-19` | yes |
+| S2 | exact | `BeamSolidNode { node: 2, beam: 2, solid: 1 }` on all four entry points | yes |
+| N3 | exact | `NotYetSupported { variant: "Cyclic", location: "constraint 0, a model with Beam2", package: beam::FOLLOW_UP }` on both | yes |
+| N4 | exact | `NotYetSupported` Beam2 naming `beam::FOLLOW_UP`; `InvalidValue { key: "solver" }` | yes |
+| R1 | `<= 1e-10` | `6.4681e-14` | yes |
+| E1, E2, E3, E7 | exact | `BeamSolidNode { node: 2, beam: 2, solid: 1 }` each | yes |
+| E4, E5, E6 | exact | "contradicts", "takes zero values only", "cancel to zero" | yes |
+| E8 | exact | (2, 2, 1) both | yes |
+| B1 | pass | 2 passed (26 digests equal) | yes |
+| B2 | pass | `si_beam` 9 passed (ADR 0422's gravity row `1.9950e-13` and ADR 0473's D1 row `1.4199e-14` in T6, limit `1e-12`, met); `si_beam_entry_refusal` 1 passed; `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| B3 | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| B4 | as stated | `git diff 6c5afecb --stat -- crates`: the patch file only (14 lines) | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 107 committed `crates/*/tests/*.mutation.patch` files apply to 03f06dff (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of 03f06dff, `mutate.py`, target `target/mutation` in the copy; before each build
+`git diff --stat` showed the one changed file, and one `Compiling rcfd-fem` appears in each log, so every mutant
+compiled; the copy's source clean after each restore; `mut_MU*.log` in the scratch folder; each run once with
+`--no-fail-fast`):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 | J1, M1 | J1 (the joined solve fails at its `unwrap`: `SingularStiffness` at a root rotation, node 68 component 3), M1 (`1.0`, `1.0`, `1.0`, `0.649`, `0.500`, `0.586`), M2, M3 (`rigid_free` true) | yes |
+| MU2 | J1, J2 | J1 `0.140` / `0.0509`, J2 (`1.81`, `1.62`, `1.82`), J4 `2.02`; the committed patch's own command in the copy exits 101 | yes |
+| MU3 | J1 | J1 `0.113` / `0.0774`, J2, J4 | yes |
+| MU4 | Z2, Z3, Z6 | Z2 (3), Z3 (3), Z4 (3), Z6 `1.61e-2` | yes |
+| MU5 | Z4 | Z4 (3), alone | yes |
+| MU6 | Z6 | Z4 (3), Z6 `1.21e-2` | yes |
+| MU7 | E1, E2, E3, E7, E8 | E1 (the contradiction), E2 (the zero-values refusal), E3 and E7 (cancel to zero), E8 (no fields); S2's four rows met (the record, as declared, outside the rule) | yes |
+| MU8 | N3 | N3 (both: a cyclic boundary error in place of the refusal) | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`
+are run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after
+its commit).
+
+What was not run: the ignored records of `si_beam.rs` (rule 2, as registered); the rest of the `rcfd-fem` integration
+suite (rule 7, as registered); ADR 0429's MU7a to MU7c (F-518's, as registered).
+
+Size (actual): done; 0; 0; 0; 95000
+
+**Decision by the registered rule: done.** Every row J1 to B4, E1 to E8 included, holds in the one registered run with no
+amendment of this registration; the defaults are bit-identical (B1, B3, B4); each of MU1 to MU8 is caught by a registered
+check it had to be caught by, MU7 by ADR 0429's E1, E2, E3, E7 and E8, registered from the start as its catcher, while its
+record against S2 stayed met as declared. F-513's acceptance is met clause by clause: the joined tip within `3.9e-14` of
+the cantilever plus the block's compliance from an independent solid-only solve (limit `1e-8`, the block's share 38
+percent); `k_theta theta = M` within `1.9e-15` (limit `1e-10`); the held beam's six frequencies bit for bit those of the
+clamped beam (limit `1e-8`); counts 6, 2, 1, 6, 0 with rotational unknowns.
+
+### Open questions for the maintainer
+
+- Q1 (scope). ADR 0426's remaining questions 2 and 3 (a pinned beam-solid joint as a rigid-set option; beams on the
+  transient, harmonic, buckling, geometric and rotating transformation users) are outside F-513's acceptance. Options:
+  (a) leave them out of F-513, as ADR 0426 recommended (linear rows for a pin; each path with the item that needs it);
+  (b) follow-up items now. Recommended (a). Not taken here (rule 6: it changes scope).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0892, 2026-11-30, done: ADR 0426's checks run again on main as registered, no amendment and no library change, with its eighth mutation (the beam check left out of the transformation entry) declared equivalent for its own tests before the run and ADR 0429's check registered from the start as its catcher; joined tip within 3.9e-14 of the cantilever plus the block's compliance (limit 1e-8); k_theta theta = M within 1.9e-15; the held beam's six frequencies bit for bit the clamped beam's, Euler-Bernoulli within 2.2e-3; counts 6, 2, 1, 6, 0 with rotations; defaults bit-identical; eight of eight mutations caught (MU2 committed as a patch, MU7 by ADR 0429's E1 to E8).
