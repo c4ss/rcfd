@@ -296,3 +296,72 @@ intact (rule 2):
 They run once, R1c: `cargo test -p rcfd-mcp --release --test inspect_mesh_f1023 corrected -- --test-threads=1
 --nocapture`. No limit, check, mutation or other row changes. By the decision rule an amendment makes the item partial,
 whatever R1c gives.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: 499b639a (this registration, alone), b5eee1c0 (the code, the tests and the `docs/mcp-tools.md` row), 92cbde99
+(the committed mutation MU1), 9db8e1c9 (amendment 1, after R1), 13a5a404 and 5ef5b453 (the known-miss records and the
+corrected tests; the second keeps the corrected C11 test, missed in R1c, as a record). Runs with `CARGO_TARGET_DIR` in
+the scratch folder and `CARGO_BUILD_JOBS=8`; logs `r1.log`, `r1c.log`, `r2r3.log`, `r2b.log`, `mutants.log`,
+`mutants.out` and `mutants2.out` in `f1023-inspect-mesh-tool-scratch`. fmt (`scripts/fmt_check.py rcfd-workspace
+rcfd-mcp`) and clippy (`-p rcfd-workspace -p rcfd-mcp --release --all-targets -D warnings`) clean before R1 and before R1c.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 0 differences; 36 000 bytes | five inputs (four eval meshes, the cavity case), all pages at `limit` 3: names equal, 0 node sets with the note, largest page 3 144 bytes, `next_offset` null on the last page only | yes |
+| C2 | as stated | every field on every region; `cad_export` 10 elementary tags; `solid_blade` 1, 2, 3 physical; OpenFOAM and generator tags null | yes |
+| C3 | exact; `1e-12` relative | counts 0 differing; area and volume relative difference 0 on all five; centroid at most `1.3e-16 L`; boxes 0 differing; patch faces equal boundary faces (342, 224, 38, 224, 336) | yes |
+| C4 | `1e-12` | inlet `[0, 0, -1]`, outlet `[0, 0, 1]`; radii 0.05, 0.15, 0.10, 0.10 to at most `3e-16` relative; blade normal null | yes |
+| C5 (R1) | `1e-12` | not decided: the reference `FvGeometry` refused `rotor_sector` (cyclic seams without rotation), before any comparison | **no** (record `..._known_miss`) |
+| C5 (R1c, amendment 1) | `1e-12` | five zone comparisons, largest difference `1.1e-16` (`rotor_sector` rotor 0.99990; `rotor_stator_360` off axis 0.2068 and 0.1014) | yes |
+| C6 (R1c) | `1e-12`; `> 1e-3` | the eight surfaces at most `6.9e-16`; hub about `+x` 0.605, blade 0.967 | yes |
+| C7 | exact; `1e-12` | `rotor_interface` bounds rotor, `stator_interface` stator, inlet both, 0 interfaces; two_zones one interface `left`-`right` of 12 faces, area equal | yes |
+| C8 | none (recorded) | every suggestion with evidence, `applied` false, in the vocabulary; score 25 of 29 (0.862): `rotor_sector` 7 of 8 (`rotor` missing: the reader declares the seams cyclic without a rotation, so Z2 did not fire), `rotor_stator_360` 8 of 8, `solid_blade` 0 of 3 (`root` suggested inlet, `wetted` wall, `blade` none), `cad_export` 10 of 10; D5 read 26 | recorded |
+| C9 (R1) | equal | not decided (stopped in C5's body) | **no** (record) |
+| C9 (R1c) | equal | 31 paths before and after, none changed, journal unchanged, after C1 to C8 and C1 on a read-only server | yes |
+| C10 | as stated | the seven refusals with -32602, -32602, 1004, 1202, -32602, -32602, -32602 | yes |
+| C11 (R1) | as stated | place and class met (after `list_meshes`, read); list comparison missed (the golden holds the 16 session tools; the default golden lacks `create_project`) | **no** (record) |
+| C11 (R1c) | as stated | default list less `create_project` equal byte for byte; place and class met; project list missed: 9 entries of the golden's 7c960bb part (`design_run_operating_map`, `design_run_study`, `design_evaluate`, `edit_case`, `write_note`, `start_run`, `pause_run`, `resume_run`, `cancel_run`) differ from the live ones by the changes `project_list_f270.rs` takes off | **no** (record `..._corrected_known_miss`) |
+| C12 | as stated | U1: 6 pages, 200 regions joined in order, `limit` 7 honoured | yes |
+| B1 | as stated | `git diff 8c3cb972 --stat`: this ADR, the proposal file, `docs/mcp-tools.md` (one row), `inventory.rs`, `rcfd-workspace/src/lib.rs` (module line and doc mention), `project.rs` (descriptor and dispatch), `rcfd-mcp/Cargo.toml` (dev-dependencies), `Cargo.lock` (two lines), the test file and its patch | yes |
+| B2 | pass | `baseline_hashes` 3 passed, 1 ignored (existing) | yes |
+| B3 | pass | `rcfd-workspace --lib` 27 passed; `rcfd-mcp --lib` 18 passed, 1 ignored; `default_f1` 2 and `doc_counts_f1021` 4 passed; `mesh_setup_f272`: 1 passed, `c8c` not decided (`rcfd.exe` is not built in this target folder; the test needs it next to `rcfd-mcp`) | yes, one test not decided |
+| B4 | as stated | `tool_list_adr0730` passed; `golden_every_tool_f1001`: "inspect_mesh is not in the golden"; `project_list_f270` line 382: `inspect_mesh` where `list_meshes` was expected; `project_w48f` lines 120 (the name set gains `inspect_mesh`) and 137 (61 against 60); `tool_list_f275` line 134 (61 against 60); `project_runs_w48f` line 354 (61 against 60), and its `f3_f11` not decided (`rcfd.exe` missing) | yes, one test not decided |
+
+Mutations, on one `git archive` copy of 5ef5b453 in `target/mutation`; MU0 passed (9 passed, 4 records ignored):
+
+| Id | Caught by | Result |
+|---|---|---|
+| MU1 | C3 | caught; also by `git apply` of the committed patch and its `expect-fail` command (exit 101) |
+| MU2 | C5 | caught (corrected test) |
+| MU3 | C5 | caught (corrected test) |
+| MU4 | C7 | caught |
+| MU5 | C1 or C12 | caught by both |
+| MU6 | C8 | caught; its first form did not compile (not a run) and was written again as an empty `evidence` object |
+| MU7 | C4 | caught |
+| MU8 | C11 | **not caught by C11**, whose tests are known-miss records; caught by C9 (the read-only server refuses the call). Its first text matched four places and was not applied; corrected before its run |
+
+Deviations: amendment 1 (the C5 and C11 set-up defects found by R1); the corrected C11 missed again in R1c; in R2, U1 ran
+twice (a filtered run before the whole `--lib` run); the first attempt of `baseline_hashes` and R3 did not compile because
+the disk E: was full (other builds on the machine; no test ran), and both were made once when space came back. Not run:
+`mesh_setup_f272`'s `c8c` and `project_runs_w48f`'s `f3_f11` (they need `rcfd.exe`, not built here). Actual size:
+partial; 0 further registrations; 0 heavy runs; 2 questions; about 200000 bytes read.
+
+The additive golden edit for the lead (D8), with the maintainer's word: insert the live `inspect_mesh` entry (printed by
+T10 in `r1.log`) into `tools_list_project_f270.json` after the golden's `list_meshes`; add `inspect_mesh` to `ADDED` of
+`project_list_f270.rs` after `list_meshes`; raise the project counts 60 to 61 in `project_w48f.rs` (line 137, and the
+name set at line 120), `tool_list_f275.rs` (line 134, 38 to 39 project tools) and `project_runs_w48f.rs` (line 354); the
+counts of `docs/mcp-tools.md` from 39 and 60 to 40 and 61; the Studio inventory `apps/studio-web/capabilities/inventory.json`
+if it lists MCP tools. The default list and its golden do not change.
+
+Decision by the registered rule: **partial**. The inventory's checks hold (C1 to C10, C12), the defaults are
+bit-identical and seven of eight mutations are caught by their check, but C5 and C9 held only after amendment 1, C11
+missed twice by defects of its comparison, and MU8 was not caught by C11.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0938, 2026-11-30, partial: inspect_mesh, a read-only project tool, lists every cell zone, patch and face zone of a case's mesh or a meshes/ mesh with kind, tag, counts, volume or area, centroid, box, planar normal, radial extent, the MRF check's revolution measure (equal to it within 1.1e-16) and adjacency, paged under 36 000 bytes, with suggested roles and evidence scoring 25 of 29 on the F-1022 set; sums equal the mesh's exactly and nothing is written; C5 needed amendment 1 and the tool-list comparison C11 missed twice by defects of the comparison.
+
+> Gap: The inventory's checks hold, but C5 held only after amendment 1 and C11 (the tool list less inspect_mesh against the golden) missed by defects of its comparison, so MU8 was caught only by the nothing-written check; the additive golden edit (the inspect_mesh entry, ADDED and the count literals, docs counts 40 and 61) waits for the maintainer; node sets are listed as none because Mesh carries none.
