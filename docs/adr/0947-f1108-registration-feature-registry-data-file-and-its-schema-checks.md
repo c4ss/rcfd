@@ -234,3 +234,22 @@ a golden, a hash table or the scope.
    Taken (a).
 3. **The solid schema.** (a) The union of `schema()`, `intermediate_schema()` and `nonlinear_schema()`, as
    `parse_toml_in` checks a file (recommended); (b) `schema()` alone. Taken (a).
+
+## Amendment 1 (2026-11-30): A3's reading of the roadmap file
+
+Written and committed after the registered run of check 1 (on 322e47f0) and before any corrected run. In that run A1, A2,
+A4, A5 and N1 were met and A3 panicked before its comparison: the test read the ids as `doc["items"]`, but the root of
+`docs/roadmap.json` is a list of items (962 at 5b96221e), not an object, so `expect("items")` failed. This is a defect of the
+test's set-up, not a result of the registry: no reference, id or field was compared. By rule 2 the test
+`a3_every_feature_has_its_fields_and_existing_references` stays in the file as an ignored record, unchanged but for its
+`#[ignore]` line with this reason, and its run counts as not deciding.
+
+The corrected check, with the same limit, source, estimate, margin and kind as A3:
+
+| Id | Clause | Check (test) | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| A3b | c2 | A3 with the ids read from the root list of `docs/roadmap.json` (each element's `id`); everything else as A3 (`a3b_every_feature_has_its_fields_and_existing_references`) | 0 problems | the acceptance (c2) | 0 | 1 | code verification |
+
+Its run, once: `cargo test -p rcfd-api --release --test feature_registry_f1108 -- a3b_ --test-threads=1 --nocapture`. By
+the decision rule registered above ("with no amendment"), F-1108 can no longer be done through this registration: the
+outcome is partial whatever A3b gives, and A3b decides whether c2 holds.
