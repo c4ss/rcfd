@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test sa_supernodal t2_t3_supernodal_30_cubed_residual_counts_against_up_looking_and_n2
+diff --git a/crates/rcfd-linalg/src/sparse_chol.rs b/crates/rcfd-linalg/src/sparse_chol.rs
+index affbeac5..fef44251 100644
+--- a/crates/rcfd-linalg/src/sparse_chol.rs
++++ b/crates/rcfd-linalg/src/sparse_chol.rs
+@@ -1126,7 +1126,7 @@ fn partial_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
+                 let wj = &wp[(j - p1) * nb..(j - p1 + 1) * nb];
+                 for (t, x) in col.iter_mut().enumerate() {
+                     let i = j + t;
+-                    *x -= dot4(&lp[(i - p1) * nb..(i - p1 + 1) * nb], wj);
++                    *x += dot4(&lp[(i - p1) * nb..(i - p1 + 1) * nb], wj);
+                 }
+             };
+             if tail * (tail + 1) / 2 * nb >= SPLIT_WORK {
