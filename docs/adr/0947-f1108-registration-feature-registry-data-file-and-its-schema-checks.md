@@ -322,3 +322,8 @@ every clause to hold in its registered run with no amendment.
 > ADR 0947, 2026-11-30, partial: a feature registry crates/rcfd-api/rules/feature_registry.json (69 features, 41 flow and 28 solid, with switch, off value, attachments, settings, checks, F-240 requirements and conflicts and roadmap items; 22 not-features) and its loader rcfd_api::features; off values equal the schema defaults, every path is in the schemas, all 84 flow and 32 solid tables are covered, cited rules agree on 6 of 6 seeds, 12 of 12 wrong registries refused, 7 of 7 mutations caught; A3 needed amendment 1 (a test read the roadmap root wrongly).
 
 > Gap of F-1108: Every clause holds, but the check of the fields and references (A3) panicked on a test set-up defect and was replaced by A3b under amendment 1; by the registered rule the item is partial. Nothing of the registry is missing; a re-run unamended (rule 13) or the lead's decision closes it.
+
+**After this addendum was written**, each once, on 6f8b4fb7: `cargo test -p rcfd-cli --release --test docs_site` 2 passed;
+`python scripts/roadmap_proposals.py check --start 1127 docs/roadmap/proposals/0947-F-1108.json` gave "F-1108: todo ->
+partial; gap set; note + 559 characters"; `python scripts/process_report.py --check` gave one failure, the generated
+`docs/adr/index.md` not current (left to the lead, rule 9). This paragraph holds no link.
