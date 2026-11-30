@@ -320,3 +320,9 @@ clamped beam (limit `1e-8`); counts 6, 2, 1, 6, 0 with rotational unknowns.
 > Proposed status: done.
 
 > ADR 0892, 2026-11-30, done: ADR 0426's checks run again on main as registered, no amendment and no library change, with its eighth mutation (the beam check left out of the transformation entry) declared equivalent for its own tests before the run and ADR 0429's check registered from the start as its catcher; joined tip within 3.9e-14 of the cantilever plus the block's compliance (limit 1e-8); k_theta theta = M within 1.9e-15; the held beam's six frequencies bit for bit the clamped beam's, Euler-Bernoulli within 2.2e-3; counts 6, 2, 1, 6, 0 with rotations; defaults bit-identical; eight of eight mutations caught (MU2 committed as a patch, MU7 by ADR 0429's E1 to E8).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the question of scope: option (a). A pinned beam-to-solid joint and beams on the other transformation users stay outside F-513.
+
+Merged at 61cab891.
