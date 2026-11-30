@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test f1022_region_role_eval scorer_counts_correct_wrong_missing_and_share
+diff --git a/crates/rcfd-io/src/region_roles.rs b/crates/rcfd-io/src/region_roles.rs
+index 23e36e17..a8d81012 100644
+--- a/crates/rcfd-io/src/region_roles.rs
++++ b/crates/rcfd-io/src/region_roles.rs
+@@ -218,10 +218,10 @@ pub fn score(truth: &Truth, assignment: &Assignment) -> Score {
+                 if a.kind != t.role.kind {
+                     diff.push(format!("kind {} (truth {})", a.kind, t.role.kind));
+                 }
+-                if a.feature != t.role.feature {
++                if false && a.feature != t.role.feature {
+                     diff.push(format!("feature {} (truth {})", a.feature, t.role.feature));
+                 }
+-                if a.partner != t.role.partner {
++                if false && a.partner != t.role.partner {
+                     diff.push(format!(
+                         "partner {} (truth {})",
+                         show(&a.partner),

@@ -1,0 +1,58 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       polyBoundaryMesh;
+    location    "constant/polyMesh";
+    object      boundary;
+}
+
+7
+(
+    inlet
+    {
+        type patch;
+        inGroups List<word> 1(inlet);
+        nFaces 54;
+        startFace 936;
+    }
+    outlet
+    {
+        type patch;
+        inGroups List<word> 1(outlet);
+        nFaces 54;
+        startFace 990;
+    }
+    seam_lo
+    {
+        type cyclic;
+        neighbourPatch seam_hi;
+        nFaces 42;
+        startFace 1044;
+    }
+    seam_hi
+    {
+        type cyclic;
+        neighbourPatch seam_lo;
+        nFaces 42;
+        startFace 1086;
+    }
+    hub
+    {
+        type wall;
+        nFaces 60;
+        startFace 1128;
+    }
+    shroud
+    {
+        type wall;
+        nFaces 63;
+        startFace 1188;
+    }
+    blade
+    {
+        type wall;
+        nFaces 27;
+        startFace 1251;
+    }
+)

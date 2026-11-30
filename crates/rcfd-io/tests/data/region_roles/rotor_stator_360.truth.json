@@ -1,0 +1,65 @@
+{
+  "form": 1,
+  "mesh": "rotor_stator_360",
+  "file": "rotor_stator_360",
+  "reader": "openfoam",
+  "made_by": "two rcfd_mesh::gen::annulus_3d blocks (12 x 2 x 2 rotor, 16 x 2 x 2 stator turned by pi/16), renamed and joined by rcfd_mesh::edit::merge_meshes, written by rcfd_io::openfoam::write_dir (ADR 0935 D2)",
+  "regions": [
+    {
+      "name": "hub",
+      "entity": "patch",
+      "kind": "wall",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "rotor_interface",
+      "entity": "patch",
+      "kind": "interface",
+      "feature": "mesh.interfaces",
+      "partner": "stator_interface"
+    },
+    {
+      "name": "stator_interface",
+      "entity": "patch",
+      "kind": "interface",
+      "feature": "mesh.interfaces",
+      "partner": "rotor_interface"
+    },
+    {
+      "name": "casing",
+      "entity": "patch",
+      "kind": "wall",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "inlet",
+      "entity": "patch",
+      "kind": "inlet",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "outlet",
+      "entity": "patch",
+      "kind": "outlet",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "rotor",
+      "entity": "cell_zone",
+      "kind": "rotor_zone",
+      "feature": "mesh.interfaces",
+      "partner": null
+    },
+    {
+      "name": "stator",
+      "entity": "cell_zone",
+      "kind": "stator_zone",
+      "feature": "none",
+      "partner": null
+    }
+  ]
+}

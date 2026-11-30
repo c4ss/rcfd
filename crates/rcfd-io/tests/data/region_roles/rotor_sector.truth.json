@@ -1,0 +1,65 @@
+{
+  "form": 1,
+  "mesh": "rotor_sector",
+  "file": "rotor_sector",
+  "reader": "openfoam",
+  "made_by": "rcfd_mesh::fan_mesh::build_sector_mesh on blade B of ADR 0065 with spec S1 of ADR 0935 amendment 2, written by rcfd_io::openfoam::write_dir",
+  "regions": [
+    {
+      "name": "inlet",
+      "entity": "patch",
+      "kind": "inlet",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "outlet",
+      "entity": "patch",
+      "kind": "outlet",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "seam_lo",
+      "entity": "patch",
+      "kind": "periodic",
+      "feature": "mesh.periodic_pairs",
+      "partner": "seam_hi"
+    },
+    {
+      "name": "seam_hi",
+      "entity": "patch",
+      "kind": "periodic",
+      "feature": "mesh.periodic_pairs",
+      "partner": "seam_lo"
+    },
+    {
+      "name": "hub",
+      "entity": "patch",
+      "kind": "wall",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "shroud",
+      "entity": "patch",
+      "kind": "wall",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "blade",
+      "entity": "patch",
+      "kind": "wall",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "rotor",
+      "entity": "cell_zone",
+      "kind": "rotor_zone",
+      "feature": "sources",
+      "partner": null
+    }
+  ]
+}
