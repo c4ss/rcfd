@@ -70,7 +70,7 @@ pub fn reference_angle(axes: &[Vec3; 3], reference: Vec3) -> Result<f64> {
         return Err(FemError::InvalidValue {
             key: "orientation",
             reason: format!(
-                "the reference {reference:?} is {beta:.4} degrees from the facet normal {e3:?}, within the limit of                  {MIN_REFERENCE_ANGLE_DEGREES} degrees: its projection does not fix the material axis 1 (ADR 0937 D3)"
+                "the reference {reference:?} is {beta:.4} degrees from the facet normal {e3:?}, within the limit of {MIN_REFERENCE_ANGLE_DEGREES} degrees: its projection does not fix the material axis 1 (ADR 0937 D3)"
             ),
         });
     }
