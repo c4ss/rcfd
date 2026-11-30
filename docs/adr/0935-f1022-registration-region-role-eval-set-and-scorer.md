@@ -245,3 +245,21 @@ further registration and no heavy run. Two questions for the maintainer, of scop
    the recommendation): (a).
 2. **More meshes.** Options: (a) the four of the acceptance now, more when F-1023's suggestions are scored (recommended);
    (b) add now a Fluent-read mesh and a mesh with face zones. This is scope, so it is listed and not taken.
+
+## Amendment 1 (2026-11-30): the sector spec of D2, refused by the generator
+
+Written and committed before any run of a registered check, after the first run of the example's `write` (which makes the
+data, and is not a check). That run stopped at D2's `rotor_sector`: `build_sector_mesh` refused the registered spec and
+then the registered fallback. The fallback's refusal, as printed: `FanError { path: "n_span", message: "3 cells cannot hold
+2+2 boundary-layer cells" }`. The cause of both is in `graded_cells` (`crates/rcfd-mesh/src/fan_mesh.rs` lines 162 to
+177, read after the refusal): a radial line walled at both ends needs `n >= 2 n_bl` cells, and with `n = 2 n_bl` its
+boundary-layer cells must fill the length exactly. The registered spec has `n_gap = 1` with `n_bl = 1` (needs 2), and the
+fallback, which this registration took for `spec_small(4, 4, 3)`, has `n_span = 3` with `n_bl = 2` (needs 4). This is a
+defect of the set-up (rule 2), not a result.
+
+Correction, derived from that condition: `n_gap = 3` (`2 n_bl + 1`, so one cell is fitted between the two layer cells:
+the tip gap `0.01` less the layer cells `2 * 2e-3` leaves `0.006 > 0`); every other field of the registered spec
+unchanged (`n_span = 3` already holds `2 + 1`; `n_up`, `n_chord`, `n_down` hold their one or two layer cells; `n_side = 3
+> n_bl = 1`). The fallback is dropped: if the corrected spec is refused, that is recorded as a defect of the set-up and
+corrected by a further amendment before any check runs. No limit, check, mutation or decision rule changes; the
+`rotor_sector` truth rows of D2 stand (the patch names are the generator's).
