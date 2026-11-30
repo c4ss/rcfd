@@ -207,3 +207,80 @@ test files and sites about 60000.)
 - ADR 0481's remaining questions 2 (static correction vectors, now F-569) and 3 (the case-file key) are not this work's.
   Its question 1 (MU6) is what the lead decided and this registration answers.
 - The rest of `rcfd-fem`'s integration tests (rule 7; the lead's run).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 4127bf37 (alone); the committed mutation MU5, b3b39336 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs, made once each, at
+b3b39336 (logs in `f555-split-campbell-unamended-scratch`): R1 (`run_r1.log`) `sa_gyro_sector` 6 passed,
+`sa_gyro_sector_default_bits` 1 passed, 1 ignored (its own printer); R2 (`run_r2.log`) passed. No row printed a negation.
+`omega_ref = 1655.322604` rad/s, `omega_ref,o = 1361.292030` rad/s, as in ADR 0481.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S1 (a1, a2) | MAC `>= 0.99`, distinct; `<= 1e-6` | B41: 232 of 246 inside at 0.4, 223 of 246 at 0.8 `omega_ref`, matched, worst 8.28e-8 and 7.54e-8; B4 and B12: no mode inside (24 and 72 reference modes per speed), the row holds vacuously as in ADR 0481 | yes |
+| S2 (a2, a3) | as S1 | DSO B41: 233 and 219 of 246 inside, matched, worst 9.88e-8 and 9.54e-8 | yes |
+| V1 (a2) | `>= 1` each | 16 of 16 index and speed pairs; smallest 35 (DSO, `k = 3`, 0.8) | yes |
+| K1 | each | 32 of 32 runs: basis `Speed`, no loss, stable, `m_b x multiplicity` modes, no real roots | yes |
+| G3 | `<= 1e-11` | 1.466e-15 (largest of 32) | yes |
+| C1 | each | families 4, multiplicities `1 2 2 1`, tracks `4 8 8 4`; frequencies by bits, distinct, stable; smallest stored MAC 0.673921 (record) | yes |
+| L1 | each | all four indices lose stiffness at 16553.226 rad/s (3, 6, 6, 3 negative), basis `Rest`, roots finite | yes |
+| B1 (a4) | identical | `split_modes` off equal by bits for `k = 0 .. 3`; `split_campbell` off equal by bits to `campbell` | yes |
+| B2 (a4) | `==`; pass | 13 of 13 digests equal to `BASE` of 4c422025; `sa_gyro_default_bits` 1 passed, 1 ignored; `rcfd-fem --lib` 17 passed, 1 ignored | yes |
+| N4 (a4) | pass | `baseline_hashes` 3 passed, 1 ignored | yes |
+| A1 (a3) | each | DSF, DSL refused (`NotYetSupported`, `material`); `RotatingPart::split_modes` of DS refused with `"cyclic"` | yes |
+| X1 | each | `harmonic`, `speed` twice, `harmonics`, `speeds` | yes |
+| N1 | `> 1e-3` | 0.2111 | as expected |
+| N2 | `>= 1`; `> 1e-6` | 24; 3.544e-3 | as expected |
+| B0 | as stated | `git diff b89125d0 --stat -- crates`: the patch file only (14 lines) | yes |
+
+Records: `err/eta` over every reference mode with `1e-10 <= eta <= 1e-3` in `[0.968, 1.013]` (all bases, both materials);
+excluded modes on B41 reach 1.99e-6 (DS) and 1.42e-4 (DSO); inside modes' whirl numbers within 2.15e-5 of the reference's,
+wave senses within 1.33e-15; `K_r`, `M_r` asymmetry `<= 1.46e-14`; zero speed with the option against F-396 at rest (B4)
+1.39e-13. Every number equals ADR 0481's Addendum 1 to its printed digits.
+
+`python scripts/fmt_check.py rcfd-fem` (386 files in 10 batches): exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. `cargo test -p rcfd-cli --release --test docs_site`: 2 passed (run before the
+registration's commit; this addendum adds no link). All 114 committed `*.mutation.patch` files under `crates/` apply to the
+branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of b3b39336 made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy, log `mutations.log`; each entry shows the `git diff --stat` of its mutant, the `Compiling`
+of `rcfd-fem`, and an empty diff after the restore; every mutant compiled; each ran once; MU0 passed 6 of 6; the copy's
+`target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 `blockdiag(C, 0)` for a pair | S1 or S2 | S1 and S2 at `k = 1, 2` (MAC fails; errors up to 9.7e-2 and 3.1e-2) | yes |
+| MU2 speed halved | S1 or S2 | S1 and S2 at every index (up to 1.02e-1 and 3.1e-2) | yes |
+| MU3 sine parts zeroed | one of S1, S2, K1, B1 | B1 at `k = 1, 2`; S1 and S2 stop (`split_modes` refused: mass not positive definite, key `"mass"`); C1 passed | yes |
+| MU4 option off through the solve with `G = 0` | B1 | B1 at every index | yes |
+| MU5 no rest basis (committed) | L1 | L1 (`"no rest basis of harmonic 0"`); the patch's own command failed in the copy (exit 101) | yes |
+| MU7 `K_eff` from `operator(0)` | S1 or S2 | S1 and S2 at every index (up to 2.7e-1 and 1.9e-1) | yes |
+| MU6 axes check of `RotatingSector::new` removed (record) | expected not caught | not caught (6 of 6 passed, exit 0): refused by `check_model` with the same error | as expected |
+| MU6c the three axes checks removed (record) | expected A1 | A1 (DSF and DSL both build) | as expected |
+
+**Deviations.** None from the registered runs. The three changes from ADR 0481 (MU6 declared equivalent, MU3's catchers,
+B2's whole-crate run narrowed by rule 7) were registered before any run. One difference from ADR 0481's MU3 record: C1 did
+not stop under MU3 here; it is not one of MU3's registered catchers.
+
+What was not run: the rest of `rcfd-fem`'s integration tests (rule 7, as registered).
+
+Size (actual): done; 0; 0; 1; 115000
+
+**Decision by the registered rule: done.** Every row S1 to B0 holds in its single registered run, with no amendment of this
+registration; the defaults are bit-identical (B1, B2, N4, B0); each of MU1 to MU5 and MU7 is caught by a check it must be
+caught by (MU5 by L1). MU6 is equivalent as declared (not caught), and MU6c shows that A1 sees the path.
+
+### Open questions for the maintainer
+
+1. **The case-file key** for the sector split Campbell table (ADR 0481 remaining question 3), outside this work as the
+   brief says. Options: (a) a new item that selects `RotatingSector::split_campbell` from the existing `[rotating]
+   coriolis = true` with `campbell = "split"` on a cyclic model; (b) leave it to the library API. Recommendation: (a), as
+   ADR 0481 recommended; it is the lead's to issue, not a condition of F-555.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0901, 2026-11-30, done: ADR 0481's checks run again on main as registered, with MU6 (the axes check of RotatingSector::new removed) declared equivalent before the run and no amendment, no change of library or test; on the disc sector of ADR 0411 with 41 modes per index 223 to 233 of 246 modes inside the basis equal RotatingSector::whirl_modes within 8.3e-8 (isotropic) and 9.9e-8 (orthotropic) at 0.4 and 0.8 omega_ref (limit 1e-6); other axes refused; option off and 13 default digests bit-identical, baseline_hashes unchanged; six of six mutations in the rule caught (MU5 by L1, committed as a patch), MU6 not caught as declared and MU6c caught by A1.
