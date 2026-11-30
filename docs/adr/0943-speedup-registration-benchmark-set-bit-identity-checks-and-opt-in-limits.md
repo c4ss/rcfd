@@ -258,3 +258,173 @@ lowest_eigenpairs: subspace iteration did not converge in 200 iterations (tolera
 pairs being between 7e-13 and 1.02e-9. This is a defect of the set-up (rule 2), not a result. Correction, fixed from
 that refusal alone: `[analysis] tolerance = 1e-8` in `bench/speed/s3_modal_hex8.toml` (the largest printed residual,
 1.02e-9, is below it by a factor of about 10). Nothing else of B changes. Every other benchmark built and ran.
+
+## Addendum 1: results (2026-11-30)
+
+Model: Claude Opus 5.5 (`claude-opus-5-5`). Rules: `docs/process/agent-rules.md`, version 6.
+
+### Where the time went (D1)
+
+Sampled CPU profiles (the Visual Studio diagnostics collector, CPU usage, read with xperf; shares of the samples):
+
+- C4 at R0, 16 threads: 89.9 % in the thread pool, the kernel and waits. The useful work (`Ic0` 3.5 %, LDU matvec
+  1.7 %, `eval_coeffs` 1.2 %) was a small part. The meshes of B (1 000 to 25 600 cells) are far below the size at which
+  a rayon job per kernel call pays for itself: each call of `dot`, `axpy` or the assembly loops handed a few
+  microseconds of work to the pool.
+- C2 after D2a, 1 thread: `Ic0` apply 26.6 %, LDU matvec 15.1 %, pool and kernel 14.2 %, `eval_coeffs` 9.8 %, vector
+  kernels 8.1 %, `Ilu0` 4.1 %, gradients about 4 %. The steady SIMPLE pressure solve (CG with DIC) dominates.
+- C8 after D2, 1 thread: pool and kernel 32.4 %, preconditioners 13.6 %, CSR matvec 9.8 %, allocation and copies 9.5 %,
+  AMG set-up and cycles 7.1 % (set-up `Amg::new` about 4.8 % of the samples; it is rebuilt for each solve).
+- S4, 1 thread: the supernodal Cholesky 48.0 %, the FEM element loops and scatter 25.9 %, pool and kernel 12.8 %,
+  allocation and copies 9.9 %. The structural cases spend their time in the direct factorisation, which D2 does not
+  touch.
+
+### Commits and their effect
+
+| Commit | Change | Effect |
+|---|---|---|
+| d8c59397 | D2a: the `vecops` kernels, CSR `matvec` and `residual`, and the convection and Laplacian assembly run on the calling thread when `n <= 8 x 4096` or the pool has one thread, over the same chunks in the same order. D2b: `to_csr` sorts rows in one buffer and skips sorted rows; `Ic0` stores its two sweep factors (`a*b` precomputed, `(a*b)*c` unchanged). Test B5 | 34 of 34 digests equal at 1 and 16 threads; most of the measured gain |
+| 0d94ea70 | D2a: `CsrMatrix::matmul` (the AMG set-up) is serial for few row blocks. D2b: `eval_coeffs` skips `Empty` patches, whose coefficients equal the buffer's initial value | 17 of 17 digests equal (1 thread); C8 and C10 a few per cent faster |
+| b40aa5fc | D2d: `[profile.fast]` (fat LTO, one codegen unit), an opt-in at build time | digests equal (B4); no measurable gain (1-thread CPU, geometric mean fast/release 0.99) |
+| 5bf0ba25 | O1: `SimpleSolver::amg_pressure`, off by default | results change (opt-in); see A1 and A2 |
+| 007abb47 | O2: the example's option `cuda` (the existing key of ADR 0038) | results change (opt-in); see A3 and A4 |
+
+### Measured times
+
+R0 is at 37bf9f69 plus the example; the head is 007abb47. Each cell is the median of 5 [min, max], in seconds. The O1
+and O2 columns are the opt-in path at the head. O1 is timed only on the steady SIMPLE cases it changes; O2 on C1 to C5,
+C7 and C8.
+
+| Id | 1 thread CPU s, R0 | 1 thread CPU s, head | ratio | 16 threads wall s, R0 | 16 threads wall s, head | ratio | O1 1 thread CPU s | O1 16 threads wall s | O2 16 threads wall s |
+|---|---|---|---|---|---|---|---|---|---|
+| C1 | 0.422 [0.328, 0.484] | 0.266 [0.266, 0.281] | 0.63 | 0.487 [0.455, 0.500] | 0.229 [0.198, 0.273] | 0.47 | 0.234 [0.219, 0.281] | 0.253 [0.211, 0.299] | 2.365 [2.249, 2.478] |
+| C2 | 10.156 [9.703, 10.438] | 6.438 [6.375, 6.562] | 0.63 | 11.101 [10.912, 12.582] | 5.438 [5.289, 6.519] | 0.49 | 3.484 [3.359, 3.875] | 3.540 [3.236, 3.936] | 10.301 [9.341, 11.226] |
+| C3 | 0.922 [0.828, 0.984] | 0.609 [0.547, 0.688] | 0.66 | 1.177 [1.133, 1.237] | 0.495 [0.458, 0.611] | 0.42 | 0.516 [0.469, 0.578] | 0.565 [0.544, 0.672] | 4.219 [3.670, 4.858] |
+| C4 | 8.828 [8.344, 9.766] | 4.719 [4.688, 4.828] | 0.53 | 9.792 [9.321, 10.714] | 4.119 [3.887, 4.510] | 0.42 | 2.781 [2.656, 2.859] | 2.936 [2.775, 3.357] | 19.394 [18.591, 20.866] |
+| C5 | 3.500 [3.312, 3.594] | 1.812 [1.766, 1.828] | 0.52 | 3.292 [3.243, 3.496] | 1.518 [1.348, 1.613] | 0.46 | 2.188 [2.141, 2.266] | 2.336 [2.203, 2.655] | 12.134 [11.999, 12.995] |
+| C6 | 0.391 [0.344, 0.609] | 0.219 [0.188, 0.234] | 0.56 | 0.676 [0.673, 0.712] | 0.150 [0.123, 0.185] | 0.22 | - | - | - |
+| C7 | 2.078 [1.984, 2.281] | 1.156 [1.078, 1.188] | 0.56 | 1.974 [1.905, 2.074] | 0.960 [0.862, 1.060] | 0.49 | 0.953 [0.938, 0.984] | 1.021 [0.972, 1.102] | 2.102 [2.092, 2.223] |
+| C8 | 0.750 [0.594, 0.781] | 0.547 [0.516, 0.562] | 0.73 | 0.795 [0.752, 0.810] | 0.429 [0.397, 0.477] | 0.54 | - | - | 2.968 [2.792, 3.034] |
+| C9 | 0.203 [0.141, 0.297] | 0.109 [0.094, 0.109] | 0.54 | 0.317 [0.307, 0.353] | 0.067 [0.061, 0.087] | 0.21 | - | - | - |
+| C10 | 0.562 [0.484, 0.562] | 0.484 [0.469, 0.484] | 0.86 | 0.310 [0.295, 0.313] | 0.219 [0.204, 0.236] | 0.71 | - | - | - |
+| C11 | 0.531 [0.438, 0.547] | 0.438 [0.406, 0.469] | 0.82 | 0.531 [0.501, 0.537] | 0.340 [0.288, 0.388] | 0.64 | - | - | - |
+| S1 | 0.969 [0.875, 1.312] | 0.891 [0.844, 1.000] | 0.92 | 0.973 [0.894, 0.982] | 0.685 [0.683, 0.805] | 0.70 | - | - | - |
+| S2 | 1.578 [1.438, 1.750] | 1.469 [1.375, 1.609] | 0.93 | 1.198 [1.173, 1.225] | 0.864 [0.826, 0.987] | 0.72 | - | - | - |
+| S3 | 0.188 [0.172, 0.188] | 0.188 [0.156, 0.250] | 1.00 | 0.167 [0.164, 0.194] | 0.120 [0.108, 0.153] | 0.72 | - | - | - |
+| S4 | 54.125 [50.781, 55.516] | 52.797 [52.641, 55.438] | 0.98 | 25.948 [25.297, 27.001] | 20.620 [18.690, 22.195] | 0.79 | - | - | - |
+| S5 | 0.047 [0.047, 0.078] | 0.047 [0.031, 0.078] | 1.00 | 0.045 [0.043, 0.057] | 0.041 [0.034, 0.042] | 0.90 | - | - | - |
+| S6 | 0.656 [0.406, 0.938] | 0.734 [0.375, 0.859] | 1.12 | 0.317 [0.306, 0.335] | 0.302 [0.260, 0.325] | 0.95 | - | - | - |
+
+C6 and C9 already use the AMG pressure route of the periodic set-up, so O1 leaves their digests unchanged; they were
+not timed with it.
+
+### Checks
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| B1 | `baseline_hashes` passes at 007abb47 in R2 (3 passed; 1 ignored, the same pre-existing ignore as at 37bf9f69); `git diff 37bf9f69 -- crates/rcfd-api/tests/baseline_hashes.rs` is empty | pass | yes |
+| B2 | 0 differing digests of 34 at the head (R1, 1 and 16 threads); 0 of 34 after d8c59397; 0 of 17 after 0d94ea70 (1 thread only; the 16-thread pass is the head's) | 0 | yes |
+| B3 | R2 on a `git archive` copy of 007abb47: rcfd-linalg 140 passed, 0 failed, 8 ignored; rcfd-fv 1172 passed, 0 failed, 568 ignored; rcfd-api 1791 passed, 0 failed, 528 ignored. The `#[ignore` attributes in the sources number 8, 567 and 507 at both 37bf9f69 and the head (a count from the source, since 37bf9f69 was not run). Changed files under `crates/*/tests`: only two added (B5 and its mutation patch). Changed golden files: 0 | pass; equal counts; 0 changed | yes |
+| B4 | 0 differing of 34 in the `fast` profile; `baseline_hashes` passes in it (3 passed, 1 ignored, as in release). Deviation: the first R4 pass used another output folder, and S1 to S5 differed, because their digest covers the report files and those contain the output path. The release build in that folder gives the same digest (S1 `d6aa630d5e3e31b5` from both builds). S1 to S5 were rerun in the registered folder and are equal | 0 | yes, after a rerun |
+| B5 | 0 differing kernel results (MU0 run) | 0 | yes |
+| P1 | 0.631 (geometric mean over C1 to C11, 1-thread CPU) | <= 0.5 | no |
+| P2 | 0.989 (S1 to S6) | <= 0.5 | no |
+| P3 | best ratio 0.212 (C9), worst 0.951 (S6); C2 0.319 and C4 0.300, both with O1 | <= 0.01 | no |
+| A1 | C1 1.83e-11, C4 5.04e-10 (the largest of ux, uy and p - mean). Every run stopped at the 20000-iteration cap without reaching 1e-12, so the two routes are compared at the same cap | <= 1e-8 | yes |
+| A2 | 0.541 (3.484 [3.359, 3.875] over 6.438 [6.375, 6.562]) | <= 0.5 | no |
+| A3 | 8.65e-12 (C1) | <= 1e-8 | yes |
+| A4 | 1.894 (10.301 over 5.438). The CUDA Jacobi-CG route is slower on every timed case, from 1.9x (C2) to 10.3x (C1) | <= 0.5 | no |
+| N1 | C1 with `tolerance_p = 1e-5`: 4929d0d5a28bcae7; C1: 6a25e155711fa481 | differs | yes |
+| MU0 | the unmutated copy passes B5 | pass | yes |
+| MU1 | caught (20 differing results). Deviation: the script that applied it removed the header line badly and the patch did not apply; it was then applied with `git apply` on the committed file, and caught | caught | yes |
+| MU2 | caught (10 differing) | caught | yes |
+| MU3 | caught (44 differing) | caught | yes |
+| R2 | docs_site passes; fmt passes (`scripts/fmt_check.py`, because `cargo fmt` with several `-p` fails on Windows with os error 206); clippy `-D warnings` passes; `process_report.py --check` fails with 2 failures, after two fixes to the brief (the size of its reading list) (row A1 and `docs/adr/index.md`; see Deviations) | pass | all but `process_report.py --check` |
+
+Other measured facts, which are not registered checks:
+
+- The 16-thread wall ratios of the structural cases (0.70 to 0.95) include variation in machine load, since D2 barely
+  touches their hot paths.
+- R4's times and the B4 rerun ran beside R2's test builds, so they are not used as times.
+- One exploratory 1-thread pass of a `-C target-cpu=native` build gave 34 of 34 equal digests at one thread, and S4
+  1.23x.
+
+### Deviations
+
+- R1 after 0d94ea70 was a single 1-thread pass, not 1 and 16 threads; the head's full R1 covers both.
+- The B4 rerun and the MU1 application, both above.
+- `process_report.py --check` reads row A1 of the registered table with a wrong kind: the check text contains `|`
+  characters (`max |q_O1 - q_def| / max |q_def|`) that split its cells. The registration cannot be edited, and the
+  kind of A1 is "code verification", as written. The lead may list `0943-speedup-registration-benchmark-set-bit-identity-checks-and-opt-in-limits.md: A1`
+  in `exceptions/registration-kind.txt`. The check also reports `docs/adr/index.md` as not current, a generated file that
+  the lead writes.
+- No proposal file. The work has no roadmap item (`Items: none` in the brief), and `roadmap_proposals.py` requires an
+  existing item id (`unknown-item`). The follow-ups stand below as quoted paragraphs only.
+
+### Size
+
+Size (actual): partial; 1; 9; 3; 450000
+
+(Nine heavy runs: R0 and R1, each at two thread counts; the O1 and O2 timing passes; R3; R4; R2.)
+
+### Decision
+
+**partial.** B1 to B5 are met, so the default path is bit-identical. The measured speed-up:
+
+- CFD set: 1.6x in 1-thread CPU time (geometric mean), and 1.4x to 4.7x in 16-thread wall time.
+- Structural set: about 1.0x in CPU time.
+
+P1, P2, P3, A2 and A4 are missed. The cause, from the profiles: D2's gain comes from removing thread-pool overhead on
+small meshes. What is left is the work of the algorithms themselves (IC-preconditioned CG in SIMPLE's pressure solve,
+the supernodal Cholesky), and a bit-preserving change cannot reduce that. 100x is not reachable while the default bits
+stay unchanged.
+
+### Open questions for the maintainer
+
+1. `[profile.fast]` gave no measurable gain (0.99). Recommendation: drop it, or keep it only as the place for a later
+   `target-cpu` decision.
+2. O1 as a case key (`[solver] pressure_amg = true`, which changes the schema golden): C2 1.85x, C4 1.70x, C5 0.83x
+   (slower), accuracy 5e-10. Recommendation: add the key, off by default, and choose it automatically by mesh size only
+   after F1.
+3. The 100x plan, made of the follow-ups below. Recommendation: F6 first, so that each later step is measured on large
+   meshes; then F1, then F3, before F4.
+
+### Follow-ups toward 100x
+
+The factors below are estimates, made as stated, not measurements.
+
+- F1: a coupled pressure-velocity solve with algebraic multigrid for steady cases. Expected 5x to 10x on steady CFD.
+  Estimate: A1's runs hit the 20000-iteration cap on a 32 x 32 cavity, so the cost lies in the segregated outer loop,
+  not in the kernels. Published coupled solvers report an order of magnitude fewer outer iterations, at about twice the
+  cost per iteration.
+- F2: reuse the AMG hierarchy across solves and time steps. Expected 1.05x on C8. Estimate: `Amg::new` is 4.8 % of C8's
+  samples.
+- F3: 32-bit indices and fused sweeps for the IC0, LDU and CSR kernels (bit-preserving). Expected 1.1x to 1.2x.
+  Estimate: IC0 plus matvec are 42 % of C2 and memory-bound; the index bytes fall from 8 to 4, out of 16 to 24 bytes per
+  entry.
+- F4: a GPU-resident solver (the matrix assembled and kept on the device, AMG or IC on the device), opt-in. Expected 5x
+  to 12x on meshes above about 1 million cells, and nothing on B's meshes. Estimate: the device has about 12 times the
+  host's memory bandwidth. O2 measured 1.9x to 10x slower on B, the cost being transfers and Jacobi CG.
+- F5: modified Newton (the factorisation reused across iterations) for nonlinear structural cases, opt-in. Expected up
+  to 1.8x on S4. Estimate: the Cholesky is 48 % of S4.
+- F6: a benchmark set of larger meshes (100k to 1M cells) to measure parallel scaling. It is needed before any 100x
+  claim, since at B's sizes 16 threads give 1.2x over one.
+
+Together, F1, F3 and F4 multiply to about 30x to 140x, and only on large steady cases. On B's small cases the estimate
+stays below 10x.
+
+### For the lead: roadmap entries
+
+> No item. ADR 0943, 2026-11-30, partial: default path bit-identical (34 of 34 digests, baseline_hashes, B5); CFD 1.6x 1-thread CPU and 1.4x to 4.7x 16-thread wall, structural about 1.0x; 100x missed; opt-in AMG pressure (O1) 1.85x on C2 at 5e-10, CUDA (O2) slower.
+
+> Follow-up: title "Coupled pressure-velocity steady solver with AMG, opt-in"; deps []; acceptance "C2 and C4 of ADR 0943 run to 1e-8 with a 1-thread CPU time at most 0.2 of the SIMPLE default's, fields within 1e-6 of the default's converged fields; further limits handed to its registration".
+
+> Follow-up: title "Reuse of the AMG hierarchy across solves"; deps []; acceptance "C8 of ADR 0943 with its digest unchanged and its 1-thread CPU time at most 0.97 of the head of ADR 0943".
+
+> Follow-up: title "32-bit sparse indices and fused IC0 and LDU kernels, bit-preserving"; deps []; acceptance "the 34 digests of ADR 0943 unchanged, C2's 1-thread CPU time at most 0.9 of the head of ADR 0943".
+
+> Follow-up: title "GPU-resident pressure solve for large meshes, opt-in"; deps ["new:large-mesh-bench"]; acceptance "a steady case of 1M cells at most 0.2 of the 16-thread CPU wall time, fields within 1e-8 of the CPU route; further limits handed to its registration".
+
+> Follow-up: title "Modified Newton for nonlinear structural solves, opt-in"; deps []; acceptance "S4 of ADR 0943 at most 0.6 of the head's 1-thread CPU time, displacements within 1e-8 relative of the default".
+
+> Follow-up (key large-mesh-bench): title "Large-mesh benchmark set for parallel scaling"; deps []; acceptance "three cases of 100k to 1M cells, with digests and 1, 4 and 16-thread times recorded at 37bf9f69 and at the head of ADR 0943".
