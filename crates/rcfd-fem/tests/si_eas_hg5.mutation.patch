@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_eas_hg5 fr_fbar_reference_controls
+diff --git a/crates/rcfd-fem/src/nonlinear.rs b/crates/rcfd-fem/src/nonlinear.rs
+index 902cf09a..76938f33 100644
+--- a/crates/rcfd-fem/src/nonlinear.rs
++++ b/crates/rcfd-fem/src/nonlinear.rs
+@@ -470,7 +470,7 @@ fn fbar_kinematics(coords: &[Vec3], displacement: &[f64]) -> Result<FbarElement>
+     let points = raw
+         .into_iter()
+         .map(|(weight, grad, h, f, jm1, d)| {
+-            let a2m1 = (2.0 * (ln_jbar - jm1.ln_1p()) / 3.0).exp_m1();
++            let a2m1 = 0.0 * (2.0 * (ln_jbar - jm1.ln_1p()) / 3.0).exp_m1();
+             let e = green_lagrange(&h);
+             let ebar = std::array::from_fn(|i| e[i] + a2m1 * (e[i] + if i < 3 { 0.5 } else { 0.0 }));
+             FbarPoint {
