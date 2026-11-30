@@ -158,6 +158,87 @@ def gmsh_decks(out):
     gmsh.finalize()
 
 
+# ADR 0957 (F-1037): decks whose surfaces use every face label, S1 to S6 and S1 to S4, with their MSH 2.2 twins.
+
+def boundary_labels(points, rows, table):
+    """(element, label, face nodes) of every face of `rows` that belongs to one element only, in element order."""
+    count = {}
+    for r in rows:
+        for f in table:
+            k = tuple(sorted(r[n - 1] for n in f))
+            count[k] = count.get(k, 0) + 1
+    out = []
+    for e, r in enumerate(rows, 1):
+        for k, f in enumerate(table, 1):
+            nodes = tuple(r[n - 1] for n in f)
+            if count[tuple(sorted(nodes))] == 1:
+                out.append((e, k, nodes))
+    return out
+
+
+def label_surfaces(found, labels):
+    lines, groups = [], []
+    for k in range(1, labels + 1):
+        faces = [(e, nodes) for e, kk, nodes in found if kk == k]
+        assert faces, "label S%d holds no face" % k
+        lines += ["*SURFACE, NAME=S%d" % k] + ["%d, S%d" % (e, k) for e, _ in faces]
+        groups.append(("S%d" % k, [nodes for _, nodes in faces]))
+    return lines, groups
+
+
+def every_face_hex8(out):
+    """The cantilever of calculix_cantilever_hex8.inp with one surface per face label, S1 to S6 (ADR 0957 E1)."""
+    points, blocks, _, _ = exo.cantilever()
+    rows = blocks[0][3]
+    lines = ["** cantilever Hex8 20 x 2 x 2, one surface per face label (F-1037, ADR 0957 E1), from the ccx manual 2.22",
+             "*NODE, NSET=Nall"]
+    lines += ["%d, %r, %r, %r" % (i, p[0], p[1], p[2]) for i, p in enumerate(points, 1)]
+    lines.append("*ELEMENT, TYPE=C3D8")
+    lines += element_lines(rows)
+    lines += ["*ELSET, ELSET=solid, GENERATE", "1, %d, 1" % len(rows)]
+    found = boundary_labels(points, rows, FACES["C3D8"])
+    lo = [min(p[a] for p in points) for a in range(3)]
+    hi = [max(p[a] for p in points) for a in range(3)]
+    # Figure 57 on an axis-aligned box: faces 1 to 6 are z low, z high, y low, x high, y high, x low
+    side = {1: (2, lo), 2: (2, hi), 3: (1, lo), 4: (0, hi), 5: (1, hi), 6: (0, lo)}
+    for e, k, nodes in found:
+        a, ext = side[k]
+        assert all(points[n - 1][a] == ext[a] for n in nodes), (e, k)
+    assert len(found) == 168
+    surf_lines, groups = label_surfaces(found, 6)
+    write(out / "calculix_every_face_hex8.inp", lines + surf_lines)
+    exo.write_msh(out / "calculix_every_face_hex8.msh", points, [("solid", 5, rows)], groups)
+
+
+def every_face_tet4(out):
+    """The twelve tetrahedra of calculix_tet_two_blocks.inp, node orders permuted so that the boundary faces carry every
+    label S1 to S4, one surface per label (ADR 0957 E2)."""
+    points, blocks, _, _, all_rows = exo.tet_two_blocks()
+    klein = [(0, 1, 2, 3), (1, 0, 3, 2), (2, 3, 0, 1), (3, 2, 1, 0)]
+    rows = [tuple(r[i] for i in klein[e % 4]) for e, r in enumerate(all_rows)]
+
+    def vol(t):
+        p = [points[n - 1] for n in t]
+        u = [[p[i][k] - p[0][k] for k in range(3)] for i in (1, 2, 3)]
+        return (u[0][0] * (u[1][1] * u[2][2] - u[1][2] * u[2][1]) - u[0][1] * (u[1][0] * u[2][2] - u[1][2] * u[2][0])
+                + u[0][2] * (u[1][0] * u[2][1] - u[1][1] * u[2][0]))
+
+    assert all(vol(r) > 0 for r in rows)
+    n_left = len(blocks[0][3])
+    lines = ["** two cubes of six tetrahedra, one surface per face label (F-1037, ADR 0957 E2)", "*NODE"]
+    lines += ["%d, %r, %r, %r" % (i, p[0], p[1], p[2]) for i, p in enumerate(points, 1)]
+    lines.append("*ELEMENT, TYPE=C3D4, ELSET=left")
+    lines += element_lines(rows[:n_left])
+    lines.append("*ELEMENT, TYPE=C3D4, ELSET=right")
+    lines += element_lines(rows[n_left:], n_left + 1)
+    found = boundary_labels(points, rows, FACES["C3D4"])
+    assert len(found) == 20
+    surf_lines, groups = label_surfaces(found, 4)
+    write(out / "calculix_every_face_tet4.inp", lines + surf_lines)
+    exo.write_msh(out / "calculix_every_face_tet4.msh", points,
+                  [("left", 4, rows[:n_left]), ("right", 4, rows[n_left:])], groups)
+
+
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE
     cantilever(out)
@@ -165,6 +246,8 @@ def main():
     sets_deck(out)
     c3d10(out)
     gmsh_decks(out)
+    every_face_hex8(out)
+    every_face_tet4(out)
 
 
 if __name__ == "__main__":
