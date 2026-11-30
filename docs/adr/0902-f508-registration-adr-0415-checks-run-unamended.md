@@ -257,3 +257,9 @@ by (M4 by E7).
 > Proposed status: done.
 
 > ADR 0902, 2026-11-30, done: ADR 0415's checks run again on main as registered, with si_hex20 E7 registered from the start as the catcher of the 2 x 2 x 2 volume rule and no amendment, no change of library or test; projected wall nodes on their radius within 4.4e-16 (limit 1e-14), volume orders 3.995, 3.999, 4.000 and inner and outer area orders 3.990, 3.998, 3.999 (limit 3), volume and areas within 3.8e-15 of the closed forms, unprojected orders 1.99 to 2.00; rcfd-fem --lib and baseline_hashes unchanged; six of six mutations caught (the 2 x 2 x 2 rule by E7, 1.3e-4 against 1e-13, committed as a patch). The mapped route stays outside (open question 1).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question: option (a). The mapped route stays with meshes built in a parameter space; it leaves F-508's gap.
+
+Merged at 2105aadb.

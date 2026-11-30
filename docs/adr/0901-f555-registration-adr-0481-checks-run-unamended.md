@@ -284,3 +284,9 @@ caught by (MU5 by L1). MU6 is equivalent as declared (not caught), and MU6c show
 > Proposed status: done.
 
 > ADR 0901, 2026-11-30, done: ADR 0481's checks run again on main as registered, with MU6 (the axes check of RotatingSector::new removed) declared equivalent before the run and no amendment, no change of library or test; on the disc sector of ADR 0411 with 41 modes per index 223 to 233 of 246 modes inside the basis equal RotatingSector::whirl_modes within 8.3e-8 (isotropic) and 9.9e-8 (orthotropic) at 0.4 and 0.8 omega_ref (limit 1e-6); other axes refused; option off and 13 default digests bit-identical, baseline_hashes unchanged; six of six mutations in the rule caught (MU5 by L1, committed as a patch), MU6 not caught as declared and MU6c caught by A1.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question: option (a). F-1016 is the case-file key for the sector split Campbell table.
+
+Merged at 75e8011e.

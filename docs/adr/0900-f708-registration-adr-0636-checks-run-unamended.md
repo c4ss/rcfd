@@ -297,3 +297,9 @@ recommendation (a), keep every rule opt-in.
 ## Correction to Addendum 1 (2026-11-30)
 
 In the row B5 of Addendum 1, the patch file has 14 lines, not 12 (`git diff b89125d0 --stat -- crates`: `si_eas_hg5.mutation.patch | 14 ++++++++++++++`); the row is met as stated.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the open question: option (a). The stabilisation rules of the incompatible Hex8 stay opt-in; defaults unchanged.
+
+Merged at 415a1d3e.
