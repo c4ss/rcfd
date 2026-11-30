@@ -198,3 +198,74 @@ one question of scope expected, whether a secondary published statement suffices
   secondary statement; whether that meets "a published statement of Dirlik's formula" is put to the maintainer.
 - The accuracy of Dirlik's model against counted damage (F-566's C4, ADR 0882) and the Benasciutti-Tovo rate (F-590).
 - The library's `gamma` beyond the four closed forms used.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 71a942d8 (alone); the test file 842707ae (written after the registration, compiled with
+`--no-run` and not run before the registered run); the fragment `docs/reference-data.d/0919-F-1013.part` 2a46fd6f; the
+committed mutation M1 0146db6c (the patch file only); after the run, 1bf3ad57, a type alias in the test file for
+clippy (below); this addendum with the proposal file. No library file and no existing test changed; nothing was amended.
+
+The registered run, made once at 0146db6c (log `run1.log` in the scratch folder): `sa_dirlik_source_f1013` 2 passed;
+`sa_broadband` 5 passed, 1 ignored (the record of ADR 0497 amendment 1, not run); `sa_broadband_gamma_refusal_f566` 1
+passed; `sa_broadband_default_bits` 1 passed, 1 ignored (`print_base_digests`, not run). 162 rows printed `met`, none
+`MISSED`. No library defect was found, so the defect path of the design was not taken.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | `rel <= 1e-12` (35 rows) | 0 in all 35: the library's `x_m`, `gamma`, `D1`, `D2`, `D3`, `Q`, `R` equal source 1 Eq. 8 in every bit on P1 to P5 (e.g. P5 `R = -2.31934169668740947e-1`, `Q = 1.94954262627016817e-1`) | yes |
+| C2 | `rel <= 1e-12` (30 rows) | max `1.964e-16` | yes |
+| C3 | `rel <= 1e-12` (30 rows) | max `1.964e-16` | yes |
+| C4 | `rel <= 1e-12` (16 rows) | max `3.078e-16` (e.g. P2 rate `k = 3`: `1.73652142120357516e-7` against `1.73652142120357543e-7`) | yes |
+| C5 | `rel <= 1e-12` (4 rows) | max `5.025e-16` (P5, `abs(R)^k`) | yes |
+| N1 | `rel >= 1e-10` (5 rows) | `1.000e-9` in all five | yes |
+| X1 | `rel >= 1e-6` | `1.109e-3` (source 1's literal `R^3` on P5) | yes |
+| B1 | pass | `b1_default_paths_unchanged` passed; `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| B2 | pass | `sa_broadband` 5, `sa_broadband_gamma_refusal_f566` 1 (as above); `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff 1eb376be --stat -- crates`: the new test file (204 lines at the run) and its patch (14 lines) only | yes |
+| a1 (fragment) | exists, sources named | `docs/reference-data.d/0919-F-1013.part`: both sources with address, equation and page, the coefficients as read, source 2's misprinted `R` and source 1's `R^k` recorded | yes |
+
+Rule 7 checks: `python scripts/fmt_check.py rcfd-fem` exit 0 (391 files). `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: **failed** at the first run with one lint, `clippy::type_complexity` on the type of
+`SPECTRA` in the new test file (line 42). Corrected in 1bf3ad57 by `type Block = (f64, f64, f64)` (no other change);
+clippy run again on 1bf3ad57: clean; fmt again: exit 0. The tests were not run again after 1bf3ad57: the alias does not
+change any value. `cargo test -p rcfd-cli --release --test docs_site` (made at 0146db6c, before this addendum, which adds no
+link): 2 passed. All 132 committed `crates/*/tests/*.mutation.patch` files apply to 0146db6c (`git apply --check`).
+
+**Mutations** (one `git archive` copy of 0146db6c, `scripts/mutate.py`, target `target/mutation` in the copy; `git diff
+--stat` showed `fatigue.rs | 2 +-` before each build and one `Compiling rcfd-fem` in each log, so every mutant compiled;
+the copy clean after the last; logs `mut_M*.log`):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 | C1 | C1 `Q` on P1 to P5, rel `4.000e-2` each; also C2 to C5 (79 rows `MISSED`) | yes |
+| M2 | C1 | C1 `D2`, `D3`, `Q`, `R` (P1 `Q` rel `44.65`); both tests fail (40 rows `MISSED`, then a refused coefficient) | yes |
+| M3 | C5 | C5 on P5, rel `1.107e-3` (`k = 3`) and `5.971e-5` (`k = 5`); X1 also `MISSED` (`1.6e-16`), as it should | yes |
+| M4 | C2, C3 | C2 and C3, 30 rows each (P1 `z = 1` rel `0.356`) | yes |
+| M5 | C1 | `s1` fails at the `unwrap` of `dirlik_coefficients` (line 134): `D1 = -0.875` refused on P1; `s2` likewise (line 154) | yes |
+
+The committed patch applied by `git apply` in the copy, its `# expect-fail:` command run there: `s1` failed (5 rows
+`MISSED`, exit 101), as required.
+
+Deviations: the clippy fix after the run (above), a commit that changes no value and no limit. Not run: nothing
+registered was left out. Size (agent), actual: done; 0; 0; 1; 70000.
+
+**Decision by the registered rule: done.** Every row of C1 to C5, N1, X1 and B1 to B3 held in its one registered run,
+with no amendment; the library is unchanged, so the defaults are bit-identical; M1 to M5 were each caught by a row they
+must be caught by. The clippy correction is recorded above for the lead's judgement; it does not touch a registered row.
+
+### Open questions for the maintainer
+
+1. **Is a secondary published statement enough for "a published statement of Dirlik's formula"?** Dirlik's thesis has
+   no open copy and the publisher refused the fetch of the review of 2021; the check is against Sun et al. (arXiv, 2023),
+   corroborated by a second paper. Options: (a) accept it and close F-1013 as done; (b) hold F-1013 partial until the
+   review of 2021 (open access) is read by someone who can fetch it, and run the same test against it; (c) ask for the
+   thesis through a library. Recommendation: (a); the review can be added later as a further fragment without code, since
+   the coefficients agree to every bit with a statement that was read. Not taken under rule 6, because it is a question
+   of scope.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0919, 2026-11-30, done: Dirlik's coefficients x_m, gamma, D1, D2, D3, Q, R of F-566 equal, in every bit on five block spectra, Eq. 8 of a published statement that was read (Sun et al., arXiv:2311.07114v1, pp. 5 to 7), and the density, E[Z^k] and rate agree with its Eqs. 7 and 9 and with the range density of arXiv:2311.15411 Eq. 10 to 5.1e-16 (abs(R)^k where R < 0, where the printed R^k is not the moment of the density); recorded in docs/reference-data.d/0919-F-1013.part; no defect, no library change; defaults bit-identical; five of five mutations caught (M1 committed).
