@@ -275,3 +275,93 @@ None of these is taken: each concerns the scope of the item (rule 6).
    (recommended: the relations `validate_case` and `set_feature` need; per-patch relations come with the boundary kinds of
    F-1110 and mesh relations with the region inventory of F-1116); (b) every refusal of the checking function, own-key
    ranges included, as conditions.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration da69d58b; data file, loader, text edits and tests 2cd640b1; the two misses held as known-miss records
+and the committed mutation 4edd663c. Each registered run was made once, in the worktree, with `CARGO_TARGET_DIR` the
+scratch folder's `target` and `CARGO_BUILD_JOBS=8`: checks 1 to 5 on 2cd640b1 (4edd663c changes only the new test file's
+attributes and adds the patch).
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` found formatting differences in the two edited Rust files
+only; they were formatted with `rustfmt` before the code commit and the check then passed. `cargo clippy -p rcfd-api
+--all-targets -- -D warnings`: clean.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| G1 | 16 features, 118 conditions, 0 problems | 16 group features, 118 conditions, 0 problems | met |
+| G2 | 236 of 236 seeds agree | 236 of 236 over 118 conditions | met |
+| G3a | at least 1 file for each of 16 features | 16 of 16 (25 inventory files parse as flow cases; each feature at its default in 18 to 25 of them) | met |
+| G3b | pass | `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, its one test ignored before this work; 0 failed | met |
+| G4 | 0 failures, at least 1 round trip per feature | 25 TOML flow case files, 398 round trips byte-equal, 2 failures | missed |
+| N1 | 6 of 6 refused as stated | 5 of 6 | missed |
+| DE1 | 6 passed, 0 failed | 6 passed, 0 failed (A3 its ignored record) | met |
+| DE2 | 0 failed | 160 passed, 0 failed (4 ignored before this work) | met |
+| DE3 | pass | `case_schema_page` 2 passed | met |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+
+**G4, diagnosed.** Both failures are `compressible_density_based` in `example-projects/wind-tunnel/cases/cylinder-re100.toml`
+and `cylinder-re200.toml`, which hold `algorithm = "piso"`. The switch `solver.algorithm` is off at `simplec` with the on
+value `compressible`: an enumeration whose other values are other settings, not one off value. The feature is off in the
+file, so the round trip set `compressible` and then wrote the registry's off value `simplec`, not the file's `piso`. D4's
+rule "off writes the off value where the original held the key" is right for a switch whose every off state is the one off
+value, and wrong for a switch with an `on` value, where it must restore the original value. The other 398 round trips (the
+15 other features in every file, and the compressible switch in the 23 other files) came back byte for byte.
+
+**N1, diagnosed.** Control (e), an on edit that changes nothing, was refused, but by the clear edit ("clear not placed":
+the energy key was never added, so there was nothing to clear), before the comparison whose message the control names
+("not toggled"). A set-up defect of the control, not of the code under test: `round_trip` makes the off edit before the
+toggle comparison. The other five controls were refused as stated.
+
+By rule 2 the two tests are kept as ignored records with their limits intact and the measured numbers in their reasons:
+`g4_on_and_off_returns_the_case_text_known_miss` and `n1_wrong_inputs_are_refused_known_miss` (4edd663c). They were not run
+again.
+
+**Mutations**, on a `git archive` copy of 2cd640b1 made a git repository of its own, `--target-dir target/mutation`, the
+whole new test file run for each; `git diff --stat` showed one file changed before each (M1 and M5 the data file, M2 to M4
+`features.rs`), each compiled, the copy was clean after each and was deleted after the runs. Each mutated line is on the
+path of the check that caught it: the seeds of `ra_energy` and `pc_solids` evaluate the mutated conditions, G1 and G2 read
+the merged conditions, and G4 calls both text edits on every file.
+
+| Id | Caught by |
+|---|---|
+| M1 | G2 (234 of 236: both `ra_energy` seeds differ) |
+| M2 | G1 (0 conditions, 119 problems) and G2 (0 of 236) |
+| M3 | G4 (369 failures against the 2 of the unmutated run) |
+| M4 | G4 (350 failures) and N1 |
+| M5 | G2 (235 of 236: the holding seed of `pc_solids`) |
+
+Five of five caught. M3 and M4 were caught by G4, which is now a known-miss record, so in the tip G1 and G2 keep catching
+mutations of the data file and the merge, and nothing running catches a mutation of the text edits. M1 is the committed
+patch `crates/rcfd-api/tests/feature_registry_f1109.mutation.patch`; `git apply --check` passes for it and for F-1108's
+patch.
+
+**Deviations.** D3 said the `conditions` list is appended after the existing lists; it was inserted before `features`,
+because appending would have changed the line that closes `not_features` (a comma), and the registration's stronger
+promise is that every existing line stays as it is (the data file's diff: 120 lines added, none removed). No limit was
+changed, no registered run was repeated, and no test was removed or loosened.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** partial; 1; 0; 3; 330000.
+
+**Decision by the registered rule: partial.** c1, c2, c3 and c5 hold in their registered runs (G1, G2, G3a, G3b, DE1 to
+DE3, B1), the defaults are bit-identical and the five mutations were caught, but c4's check G4 missed (2 round trips of the
+compressible switch) and the negative controls N1 missed one control's stated reason.
+
+### Open questions for the maintainer
+
+Questions 1 (per-region turbulence) and 2 (what counts as a requirement or conflict) stand as registered above, not taken.
+
+3. **The follow-up of the misses.** (a) A registration under F-1109 (rule 13) that makes the off edit of a switch with an
+   `on` value restore the original value, puts the toggle comparison of `round_trip` before the off edit, and runs G4 and
+   N1 again (recommended: the cause is one rule, and the item closes on its own acceptance); (b) leave c4 to `set_feature`
+   (F-1115), which writes the switch through revisions. Not taken: it concerns the status of the item.
+
+### For the lead: roadmap entries
+
+> Status of F-1109: partial.
+
+> ADR 0956, 2026-11-30, partial: 118 requirements and conflicts of the 16 flow-model features taken from the checks the code makes today (by file, function and line) in a new conditions list of the feature registry, with switch text edits; the registry fires exactly where the check refuses on 236 of 236 seeds, every feature is at its default in the inventory with the hash tables and baseline_hashes unchanged, 5 of 5 mutations caught; the on-and-off round trip missed 2 of 400 (the compressible switch over solver.algorithm = piso) and one negative control missed its stated reason.
+
+> Gap of F-1109: The on-and-off round trip (c4) returns 398 of 400 case texts byte for byte; the compressible switch, which shares solver.algorithm with other algorithms, is turned off to simplec instead of the file's own piso (2 files). One negative control of the round trip stops before the comparison it names. A registration under F-1109 that restores the original value for a switch with an on value and runs G4 and N1 again closes it.
