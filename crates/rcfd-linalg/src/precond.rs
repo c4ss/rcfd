@@ -46,7 +46,11 @@ pub struct Ic0 {
     r_d: Vec<f64>,
     lower: Vec<usize>,
     upper_idx: Vec<usize>,
-    coeff: Vec<f64>,
+    /// `r_d[upper[f]] * a_f`, the factor of the forward sweep (ADR 0943 D2b: the product the sweep formed first, so the
+    /// bits are those of before).
+    fwd: Vec<f64>,
+    /// `r_d[lower[f]] * a_f`, the factor of the backward sweep.
+    bwd: Vec<f64>,
 }
 
 impl Ic0 {
@@ -60,11 +64,14 @@ impl Ic0 {
         for d in r_d.iter_mut() {
             *d = 1.0 / *d;
         }
+        let fwd = (0..m.upper.len()).map(|f| r_d[m.addr.upper[f]] * m.upper[f]).collect();
+        let bwd = (0..m.upper.len()).map(|f| r_d[m.addr.lower[f]] * m.upper[f]).collect();
         Ic0 {
             r_d,
             lower: m.addr.lower.clone(),
             upper_idx: m.addr.upper.clone(),
-            coeff: m.upper.clone(),
+            fwd,
+            bwd,
         }
     }
 }
@@ -74,13 +81,13 @@ impl Preconditioner for Ic0 {
         for i in 0..z.len() {
             z[i] = self.r_d[i] * r[i];
         }
-        for f in 0..self.coeff.len() {
+        for f in 0..self.fwd.len() {
             let (l, u) = (self.lower[f], self.upper_idx[f]);
-            z[u] -= self.r_d[u] * self.coeff[f] * z[l];
+            z[u] -= self.fwd[f] * z[l];
         }
-        for f in (0..self.coeff.len()).rev() {
+        for f in (0..self.bwd.len()).rev() {
             let (l, u) = (self.lower[f], self.upper_idx[f]);
-            z[l] -= self.r_d[l] * self.coeff[f] * z[u];
+            z[l] -= self.bwd[f] * z[u];
         }
     }
 }
