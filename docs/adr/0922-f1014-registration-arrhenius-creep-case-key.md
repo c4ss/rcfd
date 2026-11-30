@@ -217,3 +217,65 @@ Bytes to read: the reading list 15400 and the code and tests above, about 105000
    maintainer's standing instruction of 2026-11-11 (take the recommendation)); (b) a separate inline key `creep = { base =
    ..., a, n, m, activation }` beside the table, two spellings of one material; (c) rename the table's keys to `a`, `n`,
    `m`, which changes files that exist. Recommendation: (a), one key per material and no existing file changed.
+
+## Addendum 1: results (2026-11-30)
+
+Commits after the registration (c9718f0b): 8d29c994 (the code, the test, the case file, the page section) and 44c883e5
+(the committed mutation MU1). Each registered command was run once, in the release profile, with
+`CARGO_TARGET_DIR` in the scratch folder and `CARGO_BUILD_JOBS=8`; no amendment was written. Clippy
+(`cargo clippy -p rcfd-api --release --all-targets -- -D warnings`) passed before RUN1.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K0 | equal | coefficient `1049062.7738599875`, bits equal to `1.25e-9 / f(T1)`; the material `Creep` with that `a`, `n = 3`, `m = 0`, `activation = Some(200000)` | yes |
+| K1 | bits equal | 11110 and 11110 values, 0 differ, 101 step ends each | yes |
+| K1m | `<= 1e-8` | `4.514996e-10` | yes |
+| K2 | equal; bits equal | `a = 1.25e-9`, `activation = None`; 11110 values, 0 differ | yes |
+| N1 | relative `<= 1e-8` | ratio `9.8838488885` against `9.8838489018`, `1.346438e-9` | yes |
+| R0 | none | no diagnostic | yes |
+| R1 | 4 of 4 | 4 of 4 at `creep_materials.alloy.activation` (0 and `-2e5` by the library's refusal, `inf` and `nan` by the schema, "expected number, got null") | yes |
+| R2 | refused | refused at `time_stepping.temperature` | yes |
+| R3 | 4 of 4 | 4 of 4 at `time_stepping.temperature` | yes |
+| D1 | pass | `d1_part1_files_give_the_same_report_and_vtu` ok | yes |
+| D2 | 30 of 30 | 30 of 30 | yes |
+| D3 | first equal; second additive | `S0 [0xa82e677d48228c0a, 0x861f8e0e86cdcf66]` against the recorded `[0xa82e677d48228c0a, 0xa2522fa6b9efe42a]`: the first equal, the second changed by the two fields of D1 only (the test fails there, as registered) | yes |
+| D4 | pass | 6 passed, 1 ignored (the existing record `r1_to_r6_refusals_known_miss`) | yes |
+| D5 | pass | `--lib` 160 passed, 4 ignored; `baseline_hashes` 3 passed, 1 ignored (the existing record) | yes |
+
+Additive golden edit (rule 3), for the lead to re-record: in
+`crates/rcfd-api/tests/solid_case_nonlinear_default_bits_f973.rs`, `S0`'s second digest `0xa2522fa6b9efe42a` becomes
+`0x861f8e0e86cdcf66`. The schema diff is the two added fields of D1 (`creep_materials.<name>.activation`,
+`time_stepping.temperature`, each a float with default 0 and a document string), no field removed or changed. The first
+digest (`schema()`) is unchanged.
+
+Mutations, on one `git archive` copy of 44c883e5 in the scratch folder, `target/mutation`; each mutant changed one line of
+`solid_case.rs` (`git diff --stat`: 1 file, 1 insertion, 1 deletion) and compiled. MU0 passed (3 of 3).
+
+| Id | Must be caught by | Caught by |
+|---|---|---|
+| MU1 activation not read (committed patch, run by its expect-fail command) | K0 or K1 | K1: the file's run fails (the local creep iteration does not converge with `A = 1.05e6` and no factor) and the test fails at the run |
+| MU2 temperature not passed | K1 | K1: the run is refused by the library ("a creep material with an Arrhenius factor needs a temperature"); also N1 |
+| MU3 routing to `.activation` removed | R1 | R1 (0 and `-2e5` refused at `creep_materials.alloy`) |
+| MU4 D3 (i) removed | R2 | R2 (no diagnostic at build) |
+| MU5 D3 (ii) removed | R3 | R3 (0 and -1 not refused at build) |
+
+All 132 committed `crates/*/tests/*.mutation.patch` files apply to 44c883e5 (`git apply --check`).
+
+Deviation: `python scripts/fmt_check.py rcfd-api` was first run after the code was written and before its commit; it
+showed rustfmt's layout of two expressions in the new test file. `rustfmt` was applied to that file and the check run
+again, clean, before the code commit and before any registered run. No limit or test text changed.
+
+Not run: the whole `rcfd-api` integration suite (rule 7); the Studio's tests (no Studio file touched).
+
+Size (actual): done; 0; 1; 1; 135000
+
+Decision by the registered rule: **done** for F-1014. Every row K0 to D5 held in its single run with no amendment, the
+defaults are bit-identical (D1, D2, D3's first digest, D4, D5), the second S0 digest changed by added keys only, and MU1
+to MU5 were each caught by a check they must be caught by. Open question 1 (the reading of the key) stays for the
+maintainer's confirmation; it changes no result.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 0922, 2026-11-30, done: the solid case file's [creep_materials.<name>] takes activation (Q, J/mol) and builds Material::creep_arrhenius, Material::creep without it, and [time_stepping] takes temperature (K); a one-Hex8 file reproduces ADR 0558 A1e's library run bit for bit (11110 values, A1e's measure 4.5e-10), without activation it equals the Material::creep run, the T2/T1 ratio holds to 1.3e-9, activation 0, -2e5, inf, nan and a missing or non-positive temperature are refused at their keys; default digests and baseline_hashes unchanged, S0's intermediate_schema digest changed by added keys only; five of five mutations caught.
