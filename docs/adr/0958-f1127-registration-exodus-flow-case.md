@@ -159,3 +159,48 @@ G1) and each mutation is caught by a registered check; partial otherwise.
 2. **netCDF-4 `.exo` in the flow case.** (a) Keep today's path (the Fluent HDF5 refusal); (b) send an HDF5 file with the
    extension `.exo` or `.e` to the Exodus reader for its ADR 0048 D7 message. Recommended: (b) in a small follow-up: the
    message would then name the missing HDF5 reader. Not taken: it goes beyond the acceptance's "by its CDF magic" (scope).
+
+## Addendum 1: results (2026-11-30)
+
+Every check below ran once, in the release profile, on the code of commit fef52299 (the two dispatch branches, the tests
+and the paragraph of the topic page), with no amendment and no limit changed. fmt (`scripts/fmt_check.py rcfd-api
+rcfd-cli`) and clippy (`-p rcfd-api -p rcfd-cli --all-targets -- -D warnings`) passed before the run.
+
+| Id | Measured | Met |
+|---|---|---|
+| F1 | 3 of 3: the classic and 64-bit-offset cantilever (80 cells, 189 points) and the tetrahedral sample (12 cells) built through a flow case: 0 topology differences from the twin's flow case and from `gmsh::read_file`; node sets equal to the reader's (`root_n0`, `root_n1`; `nodeset_10`, `nodeset_20`); hash without node sets f38b4cff46016913 and 30c6d1a841640c90, equal to the twins'; `cell_estimate` None | met |
+| F2 | 49 files: 39 without the magic (27 Gmsh `.msh` of the data folder, 6 `.inp`, 3 `.py`, the netCDF-4 signature sample, the twin named `twin.exo` and `twin.e`) with the old path's outcome (read with equal topology and content hash, as ADR 0936's table, or the same refusal; the twin copies read by Gmsh, hash f38b4cff46016913; the netCDF-4 sample keeps the Fluent HDF5 refusal); 10 with the magic with `exodus::read_file`'s outcome, the copies named `.msh` read as Exodus, `WEDGE6` and `CDF5` named; 0 native; 0 differences | met |
+| C1 | 5 of 5: exit 0 and the same 775 (cantilever, both forms, the `.msh`-named copy, the case file) and 758 (tetrahedra) bytes of `--json` stdout as the twin; the reader's note on stderr | met |
+| C2 | 9 of 9 pairs: `.vtu`, OpenFOAM folder (6 and 7 files) and `.dat` byte for byte equal to the twin's, exit 0, stdout equal after the input name | met |
+| C3 | 6 of 6: netCDF-4 exit 1 naming ADR 0048 D7; `WEDGE6`; `CDF5`; `twin.exo` exit 1 with `no 'CDF' magic`; `x.vtk` exit 1 with `cannot tell the mesh format of`; the twin exit 0 with no note | met |
+| DE | `rcfd-api --lib` 160 passed (4 ignored before this work); `rcfd-cli --bins` 1; `native_mesh_f1087` 8 (with H1); `exodus_solid_f1036` 2; `case_hashes_w48u` 1; `w48v_case_hashes` 0 (its one test ignored before this work); `case_facts_estimate_files_adr0844` 6 (26 ignored before this work); `exodus_f1036` 5; `gmsh_periodic_f1025` 6 (2 known misses ignored before this work, with `dh_existing_samples_keep_their_hashes`); `cli` 8, `formats` 2, `fluent` 2; 0 failed | met |
+| B1 | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met |
+| G1 | `git diff --stat 136935a8`: modified `crates/rcfd-api/src/sim.rs` (14 lines added), `crates/rcfd-cli/src/main.rs` (25 added), `docs/mesh-import.md`; added this ADR, the two test files, the mutation patch and the proposal; no golden, hash table, existing test, `Cargo.toml`, `Cargo.lock`, reader, `docs/roadmap.json` or `docs/adr/index.md` | met |
+
+`cargo test -p rcfd-cli --release --test docs_site`: 2 passed, run before this addendum, which adds no link.
+
+Mutations, each once on a `git archive` copy of commit fef52299 with `--target-dir target/mutation`, `git diff --stat` one
+file and one line each, the mutated line reached as the failures show:
+
+| Id | Caught by |
+|---|---|
+| M1 | F1 (0 of 3: the Exodus files go to the Gmsh reader and are refused) |
+| M2 | F2 (`twin.exo` and `twin.e` refused by the Exodus reader where Gmsh reads them; the netCDF-4 sample's message changes) |
+| M3 | F1 (the 64-bit-offset file refused by Gmsh) and F2 (3 differences) |
+| M4 | C1 (1 of 5: only the case file, which goes through the flow case) and C2 (0 of 9) |
+
+4 of 4 caught. M1 is committed as `crates/rcfd-api/tests/exodus_flow_f1127.mutation.patch` (commit ed668330). Deviations:
+none. Not run: nothing registered was left out.
+
+Size (actual): done; 0; 0; 2; 150000.
+
+Decision by the registered rule: **done**. Every clause held in its registered run with no amendment, the defaults are
+bit-identical (DE, B1, G1) and each of the 4 mutations was caught by a registered check.
+
+The open questions 1 and 2 above stay open for the maintainer.
+
+### For the lead: roadmap entries
+
+> Status of F-1127: done.
+
+> ADR 0958, 2026-11-30, done: the flow case reads a mesh.file that starts with the netCDF magic CDF through rcfd_io::exodus before the Fluent and Gmsh dispatch, and rcfd check-mesh and convert read .exo, .e and other CDF files the same way; ADR 0951's three samples give their Gmsh twins' topology with 0 differences through a flow case and the same check-mesh and convert bytes; 49 data files keep their paths and content hashes; 4 of 4 mutations caught.
