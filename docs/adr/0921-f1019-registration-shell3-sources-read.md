@@ -254,3 +254,57 @@ Corrected check, registered here before its run:
 
 Run R-1b, once: `cargo test -p rcfd-fem --release --test sa_shell3_sources n2b_ -- --nocapture`. By the decision rule
 the item is partial on this amendment alone (and on C1b). Nothing else of the registration changes.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: 6a52afa0 (this registration, alone), 90cc74a5 (the test), 1728272f (Amendment 1, alone), 38f37d9b (N2 kept as
+a known-miss record, N2b), then the commit of this addendum, the ADR 0454 addendum, the mutation patch and the proposal.
+Logs in the scratch folder: `run.log` (R-1, R-2, L, G1 at 90cc74a5), `run1b.log` (R-1b at 38f37d9b), `mut.log`,
+`clippy.log`.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1a | located, each | tying: S1 Eq. (5), Fig. 2; S2 Eq. (5), Fig. 2. Stabilisation: S3 (2.21), (4.12), page 26; S4 (2.27) | yes |
+| C1b | all three read | 0 of 3: Lee and Bathe 2004 (thesis PDF refused with 429 a third time, after the registration), Lyly, Stenberg and Vihinen 1993, Bletzinger, Bischoff and Ramm 2000 not obtained | **no** |
+| C2 | present, complete | the Sources read section appended to ADR 0454 (39 added lines, nothing else changed in that file), five sources with addresses, L1 to L9 | yes |
+| SR1 | `<= 1e-12` | `7.07e-16` (largest of the 24 cases, G1 order `[1, 2, 0]` at `t = 0.01`) | yes |
+| N1 | `>= 1e-3` | `1.541e-1` | yes |
+| N2 | `>= 1e-3` | `2.3115e-4` (set-up defect, Amendment 1); kept as `..._known_miss`, ignored | **no** |
+| N2b | `>= 1e-3` (Amendment 1) | `2.1687e-2` over 4 cases | yes, after amendment |
+| D1 | one per disagreement; exit 0 | one follow-up (L8) in `0921-F-1019.json`, read by the check as F-1020 (new, deps F-1019); `roadmap_proposals.py check --start 1020` exit 0 | yes |
+| B1 | passes | 3 passed, 1 ignored (the existing ignored record); the file unchanged | yes |
+| B2 | passes | R-2: 1 passed; L: 17 passed, 1 ignored | yes |
+| B3 | empty | `git diff --stat 024216e7 -- crates/*/src` empty | yes |
+| M | caught | MU1 to MU4 each caught by SR1 (MU1 `1.93e-2`, MU3 `3.54e-1`, MU4 `2.78e-2`; MU2 failed SR1, its number not captured by the log filter, and also N2b at `2.1e-16`) | yes |
+| F | exit 0 | exit 0 (the first call showed a rustfmt diff in the new test, formatted before any run) | yes |
+| C | exit 0 | exit 0 (before R-1, and again after the test change of 38f37d9b) | yes |
+
+Mutations: on a `git archive` copy of 90cc74a5 with the test of 38f37d9b, `--target-dir target/mutation`, `git diff
+--stat` shown before and after each; every mutant is on the path of `local_stiffness_section` that SR1 calls. MU1 is
+committed as `crates/rcfd-fem/tests/sa_shell3_sources.mutation.patch`; every committed `*.mutation.patch` of
+`crates/*/tests` still applies (`git apply --check`).
+
+Deviations: N2 missed on its set-up and was replaced by N2b through Amendment 1. Not run: `npm test` (no Studio file);
+the whole suite (the lead's). Actual size: partial; 0 further registrations; 0 heavy runs; 3 questions; about 280000
+bytes read (the five publications as page images and text).
+
+**Decision: partial**, by the registered rule: C1b is not met (the three original papers were not obtained), and N2 was
+met only as N2b after an amendment. Every other row holds, the defaults are bit-identical and every mutation is caught.
+
+### Open questions for the maintainer
+
+The three questions of the registration stand as written, with their recommendations: 1 (C1b: read Lee's 2004 thesis
+when MIT serves it, and accept S3 in place of the 1993 bilinear paper), 2 (`kappa` folded into the follow-up), 3 (the
+follow-up for alpha on triangles). Not taken (rule 6).
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0921, 2026-11-30, partial: the MITC3 tying (Lee, Lee and Bathe 2014 and 2015, Eq. (5), Fig. 2) and the stabilisation (Lyly and Stenberg report 4-1999, (2.21), (4.12), page 26; Schoberl and Stenberg A512) read from open copies and set against main line by line in a Sources read addendum to ADR 0454; main's shear stiffness equals the sources' construction within 7.1e-16 (limit 1e-12) on 24 triangles, four mutations caught, no library change, defaults unchanged; one disagreement (alpha 0.1, the source's quadrilateral value; 0.2 for triangles) proposed as its own item; the 2004 and 1993 originals not obtained, and N2 met only as N2b after amendment 1.
+
+> Gap: The 2004 MITC3 paper of Lee and Bathe (or Lee's MIT thesis of 2004, open but refused with 429), the 1993 paper of Lyly, Stenberg and Vihinen and the DSG3 paper of 2000 were not obtained and read (ADR 0921 C1b); the negative control N2 was met only as N2b after amendment 1.
+
+> Follow-up: Shell3 shear stabilisation factor against the triangle value of Lyly and Stenberg (deps F-1019). Acceptance: Every limit not stated here is registered in the ADR before the run. An opt-in Shell3 option takes the stabilisation factor alpha = 0.2, the value Lyly and Stenberg (report 4-1999, section 5, page 26) use for linear triangles, and the factor kappa placed as a registered reading of their scaling with kappa = 1; ADR 0454's plate and shell checks SS1, SS2 and CY1 are run with 0.1 and 0.2 and the registration decides by a limit fixed in advance whether the default should change, as a question for the maintainer; models that do not ask for the option keep their bits.
+
+The same entries are in `docs/roadmap/proposals/0921-F-1019.json`.

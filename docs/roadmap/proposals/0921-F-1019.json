@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "0921",
+  "item": "F-1019",
+  "base": "024216e7887cf06f2a62f60f0333864acda5af1f",
+  "status": "partial",
+  "note": "ADR 0921, 2026-11-30, partial: the MITC3 tying (Lee, Lee and Bathe 2014 and 2015, Eq. (5), Fig. 2) and the stabilisation (Lyly and Stenberg report 4-1999, (2.21), (4.12), page 26; Schoberl and Stenberg A512) read from open copies and set against main line by line in a Sources read addendum to ADR 0454; main's shear stiffness equals the sources' construction within 7.1e-16 (limit 1e-12) on 24 triangles, four mutations caught, no library change, defaults unchanged; one disagreement (alpha 0.1, the source's quadrilateral value; 0.2 for triangles) proposed as its own item; the 2004 and 1993 originals not obtained, and N2 met only as N2b after amendment 1.",
+  "gap": "The 2004 MITC3 paper of Lee and Bathe (or Lee's MIT thesis of 2004, open but refused with 429), the 1993 paper of Lyly, Stenberg and Vihinen and the DSG3 paper of 2000 were not obtained and read (ADR 0921 C1b); the negative control N2 was met only as N2b after amendment 1.",
+  "follow_ups": [
+    {
+      "title": "Shell3 shear stabilisation factor against the triangle value of Lyly and Stenberg",
+      "deps": [
+        "F-1019"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in Shell3 option takes the stabilisation factor alpha = 0.2, the value Lyly and Stenberg (report 4-1999, section 5, page 26) use for linear triangles, and the factor kappa placed as a registered reading of their scaling with kappa = 1; ADR 0454's plate and shell checks SS1, SS2 and CY1 are run with 0.1 and 0.2 and the registration decides by a limit fixed in advance whether the default should change, as a question for the maintainer; models that do not ask for the option keep their bits.",
+      "key": "shell3-alpha-triangle"
+    }
+  ]
+}
