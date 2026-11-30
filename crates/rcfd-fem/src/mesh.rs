@@ -476,6 +476,8 @@ pub struct ElementBlock {
     kind: ElementKind,
     connectivity: Vec<usize>,
     property: Option<BlockProperty>,
+    /// The material orientation reference of a shell block (ADR 0937, F-1038); `None` by default.
+    shell_orientation: Option<Vec3>,
 }
 
 impl ElementBlock {
@@ -498,6 +500,12 @@ impl ElementBlock {
     /// The property set by [`SolidMesh::set_block_property`] (`None`: the default of the kind, `Full` for a solid).
     pub fn property(&self) -> Option<&BlockProperty> {
         self.property.as_ref()
+    }
+    /// The material orientation reference `r` of a Shell4 or Shell3 block, set by [`SolidMesh::set_shell_orientation`]
+    /// (ADR 0937, F-1038): on each facet the material axis 1 is the projection of `r` onto the facet plane and a ply's angle
+    /// is measured from it about the normal. `None` (the default): the ply angles are measured from the element's `e_1`.
+    pub fn shell_orientation(&self) -> Option<Vec3> {
+        self.shell_orientation
     }
     /// The solid formulation of the block (`Full` unless a solid property says otherwise).
     pub fn formulation(&self) -> SolidFormulation {
@@ -615,6 +623,7 @@ impl SolidMesh {
             kind,
             connectivity,
             property: None,
+            shell_orientation: None,
         });
         self.n_elements += n;
         Ok(block)
@@ -668,6 +677,36 @@ impl SolidMesh {
             });
         }
         b.property = Some(property);
+        Ok(())
+    }
+
+    /// Sets the material orientation reference `r` of a Shell4 or Shell3 block (ADR 0937 D1, F-1038): on each facet the
+    /// material axis 1 is the projection of `r` onto the facet plane, and the ply angles of a layup are measured from it
+    /// about the normal. Refuses a block that does not exist (key `"block"`), a block of another kind
+    /// ([`FemError::UnsupportedKind`]) and an `r` that is not finite or is zero (key `"orientation"`). A facet whose normal
+    /// is within [`crate::shell::MIN_REFERENCE_ANGLE_DEGREES`] of `r` is refused by the model checks, naming the element.
+    pub fn set_shell_orientation(&mut self, block: usize, reference: Vec3) -> Result<()> {
+        let n_blocks = self.blocks.len();
+        let Some(b) = self.blocks.get_mut(block) else {
+            return Err(FemError::InvalidValue {
+                key: "block",
+                reason: format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
+            });
+        };
+        if !matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3) {
+            return Err(FemError::UnsupportedKind {
+                block,
+                kind: b.kind.name(),
+                operation: "a shell orientation reference",
+            });
+        }
+        if !reference.iter().all(|c| c.is_finite()) || reference.iter().all(|&c| c == 0.0) {
+            return Err(FemError::InvalidValue {
+                key: "orientation",
+                reason: format!("the reference {reference:?} must be finite and non-zero (ADR 0937 D1)"),
+            });
+        }
+        b.shell_orientation = Some(reference);
         Ok(())
     }
 

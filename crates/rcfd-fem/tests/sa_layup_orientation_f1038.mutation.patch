@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_layup_orientation_f1038 co_off_axis_coupon_with_the_reference_turned
+diff --git a/crates/rcfd-fem/src/shell.rs b/crates/rcfd-fem/src/shell.rs
+index 1ba987b6..38f659c1 100644
+--- a/crates/rcfd-fem/src/shell.rs
++++ b/crates/rcfd-fem/src/shell.rs
+@@ -74,7 +74,7 @@ pub fn reference_angle(axes: &[Vec3; 3], reference: Vec3) -> Result<f64> {
+             ),
+         });
+     }
+-    Ok(dot(reference, e2).atan2(dot(reference, e1)))
++    Ok((-dot(reference, e2)).atan2(dot(reference, e1)))
+ }
+ 
+ /// The refusal of ADR 0937 D3 for element `e` of a block with a reference, at the facet axes `axes`, naming the element.
