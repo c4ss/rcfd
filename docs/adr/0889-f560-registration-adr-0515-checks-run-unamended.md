@@ -187,3 +187,77 @@ N4 is a report and does not decide.
   reversal is not run).
 - The order reading `>= 1.8` (the item's first alternative) is not attempted: ADR 0515 N4 shows it does not exist for 4 to 5
   increments of each P1 solve, and the brief keeps ADR 0515's scope.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration f2ddc3c9 (alone); the committed mutation MR4, 880a4487 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at 880a4487
+(log `f560-newton-order-active-set-unamended-scratch/run1.log`): `sa_j2_order` 2 passed, 0 failed, 1 ignored (T-N1, as
+registered); `sa_j2_order_default_bits` 1 passed; `sa_j2_unload` 2 passed. Every number below is the one that run printed;
+each equals the Addendum 1 of ADR 0515 or ADR 0521 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| B0 | equal to the 5 digests in the file | equal (S1 `0xfa47eed38c0fdef8`, S2 `0x342556fa7f12f899`, S3 `0x54fdcd5cd089c65b`, P1 1.25 `0x1c361cb47319fc47`, P1 5 `0x88556e1fcea7bf0f`) | yes |
+| B1 | digests of B0; empty off, filled on | all ten equal; empty / filled | yes |
+| D1 | all | all nine; last `yielded` 648 of 648 (S1), 1296 of 1296 (S2) | yes |
+| Q1 | 0 violating pairs, finite | 0 of 19, 23, 49 (S1, S2, S3), 0 of 11, 14, 20, 31, 43, 55 (P1), 265 read pairs in all; finite | yes |
+| Q1, least C (report) | none | S1 0.969, S2 1.181, S3 1.958, P1 0.220, 1.083, 1.473, 1.701, 1.561, 3.321 | n/a |
+| Q2 | 0 uninformative; `> 0` with a change | 0 uninformative in all nine; with a change 3 of 8, 5 of 10, 12 of 20, 1 of 5, 2 of 6, 4 of 8, 8 of 12, 12 of 16, 16 of 20 | yes |
+| Q3 | finite, `<= 10` | 3.3206 | yes |
+| N2 | `> 0` | 3 | yes |
+| N3 | `> 0` each | S2 1, S3 11 | yes |
+| N4 (report) | none | least 1.279, 1.279, 1.274 (S1, S2, S3), 1.435, 1.415, 1.354, 1.332, 1.354, 1.361 (P1); undefined in 0, 1, 0, 4, 4, 4, 5, 5, 5 increments | n/a |
+| N1 (MU1 copy) | 9 of 9 fail | 9 of 9: S1 128 of 147 pairs violate (least C `2.418e9`), S2 554 of 596 (`3.274e9`), P1 39 of 50, 132 of 151, 371 of 405, 885 of 948, 1390 of 1513, 1875 of 2069 (`2.209e9 .. 4.705e9`); S3 does not converge (load step 19 of 20, 5 halvings, relative residual `2.69e-9`) | yes |
+| U-F1 | all finite | all, 16 and 2 steps | yes |
+| U-A0 | as stated | 71 calls for 70 iterations, 15 for 14, no halving | yes |
+| U-A1 | 0 mismatches | 0 of 70, 0 of 14; vectors as long as the residuals | yes |
+| U-A2 | 0 mismatches | 0 of 70, 0 of 14 | yes |
+| U-A3..A5 | as stated | 0, 0; equal, equal; last yielded 0 with 648 plastic points, both | yes |
+| U-D1, U-D2 | as stated | 16 steps increment 9 `[189, 0, 0, 0, 0]` (1, 4, 1); 2 steps increment 2 `[195, 88, 4, 3, 0, 0, 0, 0]` | yes |
+| U-B1 | equal; empty / filled | `0xa257e66efa0a5269` both; iterates equal; empty / filled | yes |
+| B1h | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 | pass | `rcfd-fem --lib`: 17 passed, 1 ignored (its own) | yes |
+| B3 | the patch file only | `git diff 4a77d6a9 --stat -- crates`: `sa_j2_unload.mutation.patch`, 28 insertions | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean (exit 0). All 101 committed `crates/*/tests/*.mutation.patch` files apply to 880a4487
+(`git apply --check`).
+
+**Mutations** (one `git archive` copy of 880a4487, `mutate.py`, target `target/mutation` in the copy; before each run `git
+diff --stat` showed one file changed; one `Compiling rcfd-fem` per mutation and test file in each log, `mut_*.log` in the
+scratch folder; every mutant compiled; each run once with `--no-fail-fast`):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, tests that panicked) | As registered |
+| --- | --- | --- | --- |
+| MU1 continuum tangent | Q1, B1 | Q1 S1 (128 of 147), Q1 S2 (554 of 596), T-Q panics at S3 (no convergence); B1 S1, S2 digests, T-B1 panics at S3; in `sa_j2_unload` A0, A1 (194 of 230), A2, A4 and a panic (2 steps do not converge); N1 passes, as the control | yes |
+| MR1 flag always false | D1, Q2, U-A2 | D1 (all nine), Q2 (no set change, all nine), Q1 S3 (3 of 61), Q3 (34.29); U-A2 (6 of 70, 7 of 14), U-D2 | yes |
+| MR2 flag true for `k >= 1` | Q2, U-A2 | Q2 (every increment uninformative, all nine), N3 (0, 0); U-A2 (48 of 70, 5 of 14) | yes |
+| MR3 record although off | B1 | B1 vectors not empty (five solves); U-B1 | yes |
+| MR4 trial against the previous trial | U-A1 | U-A1 (1 of 70, 4 of 14), U-A2 (2 of 70, 1 of 14); also the committed patch's own command (exit 101); `sa_j2_order` passes all its rows, as ADR 0515 found | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again; the patch compiled as written.
+`cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python
+scripts/process_report.py --check` are run after this addendum is committed, and their results are in the report to the
+lead (an ADR is not edited after its commit).
+
+What was not run: T-N1 on the unmutated tree (ignored on main by ADR 0515; run in the MU1 copy, as registered).
+
+Size (actual): done; 0; 0; 0; 95000
+
+**Decision by the registered rule: done.** Every row of c0 to c3 and the bits holds in the one registered run, with no
+amendment of this registration: the bound `Q(10, 1e-13)` holds on every increment of S1, S2, S3 and the six P1 beams (0
+violations in 265 read pairs, largest ratio 3.32 against 10), with an informative pair in every increment; the continuum
+tangent fails it on all nine solves; the defaults are bit-identical (B0, B1, U-B1, B1h, B2, B3); each of MU1, MR1 to MR4 is
+caught by a row it had to be caught by, MR4 by U-A1, registered this time before the run.
+
+### Open questions for the maintainer
+
+None. No question of scope came up: the order reading `>= 1.8` and contact (F-600) stay outside ADR 0515's scope, as the
+brief keeps it.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0889, 2026-11-30, done: ADR 0515's checks run again on main as registered, with A1 of F-606 (ADR 0521) registered from the start as the catcher of MR4, no amendment and no change of library or test; the bound Q(10, 1e-13) holds on every increment of S1, S2, S3 and the six P1 beams (0 violations in 265 read pairs, largest r_{k+1}/r_k^2 3.32), the continuum tangent MU1 fails it on all nine solves (S3 does not converge), the defaults bit-identical (B0 5 digests, record on and off, baseline_hashes pass), five of five mutations caught (MR4 by A1, 1 of 70 and 4 of 14 mismatches, committed as a patch).
