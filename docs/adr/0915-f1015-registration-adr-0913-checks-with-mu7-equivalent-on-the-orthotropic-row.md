@@ -184,3 +184,68 @@ None at registration. Scope questions that come up are added in the addendum wit
 - The shell and support refusals of ADR 0913's question 2 (answered (a), left out).
 - Any check of the damped modes' numbers (ADR 0495's and ADR 0898's).
 - The whole crate's integration tests (rule 7; the lead's push script and the full run do them).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration a088daa2 (alone); this addendum with the proposal file. No library or test file changed, and
+nothing was amended. The registered runs T-1, T-2, L and G1, with fmt and clippy, were made once each at a088daa2 by one
+script (log `f1015-orthotropic-equivalent-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| RB | refused, key (`element kind`, `Beam2`, `block 1`, ADR 0417's package) | `element kind Beam2 (block 1) is not supported yet: it is added by a follow-up of ADR 0417` | yes |
+| RO | refused, key (`material`, `Orthotropic`, `material 1, element set 'right'`, ADR 0452's package) | `material Orthotropic (material 1, element set 'right') ... a follow-up of ADR 0452` | yes |
+| RT | as RO with `Tabulated` | `material Tabulated (material 1, element set 'right') ... a follow-up of ADR 0452` | yes |
+| MK | RB and RT each fail under MU7 | RB `accepted, 3 roots` (MISSED); RT refused by another key (`key 'temperature': material 1, element set 'right': a Tabulated material needs the model's temperature field`, MISSED); exit 101 | yes |
+| MK-O | declared equivalent, expected `met` with RO's key (outside the rule) | `refused: material Orthotropic (material 1, element set 'right') ... ADR 0452 met`: as declared | as declared |
+| S1 | `git diff 47f21af0 --stat -- crates` empty | empty | yes |
+| G1 | passes | 3 passed, 1 ignored (its own); the file unchanged | yes |
+| L | passes | `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| T-2 | passes | `sa_damped_visco` 1 passed | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| NC1 | accepted, roots finite | accepted, 2 roots, finite | yes |
+| NC2 | accepted, roots finite | accepted, 2 roots, finite | yes |
+| NC3 | comparison false | false | yes |
+| NC4 | comparison false | false | yes |
+
+T-1: 1 passed. `python scripts/fmt_check.py rcfd-fem`: 389 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem
+--release --all-targets -- -D warnings`: exit 0. All 129 committed `*.mutation.patch` files apply to the branch head
+(`git apply --check`).
+
+**Mutations** (one `git archive` copy of a088daa2 with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed one changed line of the named file before each run and an
+empty diff after each restore; every mutant compiled; the unmutated copy passed first; each run once; logs `mut_*.log`;
+the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU7 (committed; the patch's own command, exit 101) | RB and RT; RO declared equivalent | RB (`accepted, 3 roots`) and RT (key `temperature`); RO met with its key, as declared | yes |
+| MB Beam2 refusal under the shell package | RB | RB (`... a follow-up of ADR 0432`) | yes |
+| MO Orthotropic dropped from `is_point_material` | RO | RO (`accepted, 2 roots`) | yes |
+| MT Tabulated dropped from `is_point_material` | RT | RT (refused by another key: `element 2: material Tabulated (the element-constant elasticity matrix) ...`) | yes |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed. The mutation copy was built
+while the registered script ran in the worktree's own target (two builds at once on the shared machine); neither run
+was disturbed.
+
+What was not run: nothing registered was left out. `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+written; their results are in the report to the lead.
+
+Size (actual): done; 0; 2; 0; 75000
+
+**Decision by the registered rule: done.** Every clause c1 to c6 holds in its single registered run with no amendment
+(RB, RO, RT, MK, S1, G1, L, T-2 met; c4 for the orthotropic row by the declaration made before the run, which the run of
+MU7 bore out); NC1 to NC4 as expected; the defaults bit-identical; MU7 caught by RB and RT, MB by RB, MO by RO, MT by RT.
+
+### Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0915, 2026-11-30, done: ADR 0913's rows run again on main with no amendment, MU7 declared equivalent on the orthotropic row before the run (stiffness_with repeats its refusal with the same key, damped.rs line 687 to model.rs line 1518); RB, RO, RT and the controls met, MU7 caught by RB (3 roots) and RT (another key), MB, MO, MT caught, the defaults unchanged.
