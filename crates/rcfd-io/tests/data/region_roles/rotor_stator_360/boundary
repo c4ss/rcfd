@@ -1,0 +1,50 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       polyBoundaryMesh;
+    location    "constant/polyMesh";
+    object      boundary;
+}
+
+6
+(
+    hub
+    {
+        type wall;
+        nFaces 24;
+        startFace 224;
+    }
+    rotor_interface
+    {
+        type patch;
+        nFaces 24;
+        startFace 248;
+    }
+    inlet
+    {
+        type patch;
+        inGroups List<word> 1(inlet);
+        nFaces 56;
+        startFace 272;
+    }
+    outlet
+    {
+        type patch;
+        inGroups List<word> 1(outlet);
+        nFaces 56;
+        startFace 328;
+    }
+    stator_interface
+    {
+        type patch;
+        nFaces 32;
+        startFace 384;
+    }
+    casing
+    {
+        type wall;
+        nFaces 32;
+        startFace 416;
+    }
+)

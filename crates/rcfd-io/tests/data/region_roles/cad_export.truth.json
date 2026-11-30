@@ -1,0 +1,79 @@
+{
+  "form": 1,
+  "mesh": "cad_export",
+  "file": "cad_export.msh",
+  "reader": "gmsh",
+  "made_by": "the mesh of rotor_stator_360 written as hand-written MSH 2.2 ASCII with elementary tags only (ADR 0935 D3)",
+  "regions": [
+    {
+      "name": "entity_3_1",
+      "entity": "cell_zone",
+      "kind": "rotor_zone",
+      "feature": "mesh.interfaces",
+      "partner": null
+    },
+    {
+      "name": "entity_3_2",
+      "entity": "cell_zone",
+      "kind": "stator_zone",
+      "feature": "none",
+      "partner": null
+    },
+    {
+      "name": "entity_2_1",
+      "entity": "patch",
+      "kind": "wall",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "entity_2_2",
+      "entity": "patch",
+      "kind": "interface",
+      "feature": "mesh.interfaces",
+      "partner": "entity_2_3"
+    },
+    {
+      "name": "entity_2_3",
+      "entity": "patch",
+      "kind": "interface",
+      "feature": "mesh.interfaces",
+      "partner": "entity_2_2"
+    },
+    {
+      "name": "entity_2_4",
+      "entity": "patch",
+      "kind": "wall",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "entity_2_5",
+      "entity": "patch",
+      "kind": "inlet",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "entity_2_6",
+      "entity": "patch",
+      "kind": "inlet",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "entity_2_7",
+      "entity": "patch",
+      "kind": "outlet",
+      "feature": "boundaries",
+      "partner": null
+    },
+    {
+      "name": "entity_2_8",
+      "entity": "patch",
+      "kind": "outlet",
+      "feature": "boundaries",
+      "partner": null
+    }
+  ]
+}

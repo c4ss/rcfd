@@ -1,0 +1,30 @@
+{
+  "form": 1,
+  "mesh": "solid_blade",
+  "file": "solid_blade.msh",
+  "reader": "gmsh",
+  "made_by": "hand-written MSH 2.2 ASCII, a twisted plate of 3 x 1 x 4 hexahedra (ADR 0935 D3)",
+  "regions": [
+    {
+      "name": "blade",
+      "entity": "cell_zone",
+      "kind": "solid_zone",
+      "feature": "solid.materials",
+      "partner": null
+    },
+    {
+      "name": "root",
+      "entity": "node_set",
+      "kind": "fixed_support",
+      "feature": "solid.node_sets",
+      "partner": null
+    },
+    {
+      "name": "wetted",
+      "entity": "node_set",
+      "kind": "load_surface",
+      "feature": "solid.node_sets",
+      "partner": null
+    }
+  ]
+}
