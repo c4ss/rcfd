@@ -47,8 +47,8 @@ file together.
 | `[direct_harmonic]` | `frequencies` (rad/s, required, increasing), `loss_factor` (default 0), `rayleigh_alpha`, `rayleigh_beta`, `threads` |
 | `[radiated_sound]` | `set` (surface set), `density`, `sound_speed` (all required); only with `[direct_harmonic]` |
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
-| `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`; only with `[time_stepping]` |
-| `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10) |
+| `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
+| `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
 | `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life` |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
 
@@ -472,13 +472,19 @@ analysis table, `[analysis]`, `[reduction]` or `[superelements.<name>]` they are
 `bulk_weights` and `relaxation_times` (seconds), the shear modulus relaxing as `G(t) = G_0 (1 - sum g_i + sum g_i
 exp(-t/tau_i))` and the bulk modulus likewise. **`[creep_materials.<name>]`** is power-law creep with time hardening, the rate
 `A sigma^n t^m` (F-411, [ADR 0489](adr/0489-f411-registration-power-law-creep-time-hardening.md)), with `coefficient` (A),
-`stress_exponent` (n) and `time_exponent` (m). Both are added after the orthotropic materials and run only on
+`stress_exponent` (n) and `time_exponent` (m). With `activation` (Q, J/mol) the coefficient carries the Arrhenius factor,
+the rate `A exp(-Q/(R T)) sigma^n t^m` (`Material::creep_arrhenius`, F-581,
+[ADR 0558](adr/0558-f581-registration-arrhenius-temperature-factor-for-creep-on-the-time-stepping-driver.md); the key is
+F-1014, [ADR 0922](adr/0922-f1014-registration-arrhenius-creep-case-key.md)), at the temperature `T` of
+`time_stepping.temperature`, which it requires; an activation that is not positive and finite is refused at its key.
+Without `activation` the material is `Material::creep`, as before. Both are added after the orthotropic materials and run only on
 `[time_stepping]`; they are refused, each with its key and line, without a required key, with lists of unequal length, with
 an element set that does not exist, and where the library refuses a constant.
 
 **`[time_stepping]`** runs the quasi-static time-stepping driver `rcfd_fem::nonlinear::solve_in_time`: the instantaneous
 response at `t = 0`, then `steps` steps of `time_step`; the case's loads are dead loads and its constraint values prescribed
-displacements, constant in time. A sub-step whose equivalent creep-strain increment exceeds `max_creep_increment` (0: no
+displacements, constant in time. `temperature` (K, positive and finite) is the uniform temperature of every point
+(`TimeSteppingOptions::temperature`); without it no temperature is set. A sub-step whose equivalent creep-strain increment exceeds `max_creep_increment` (0: no
 limit) is halved, at most `max_halvings` times. The report has `analysis` = `time_stepping` and per step end `time`,
 `halvings`, `substeps`, `iterations`, `max_creep_increment` and the largest displacement; the `.vtu` has the `displacement`
 of the last step end. At constant strain an increment starts at a residual of rounding size, so a relaxation test sets

@@ -1,0 +1,40 @@
+# F-1014 (ADR 0922): one Hex8 creeping under a dead traction at 700 K, the Arrhenius factor on A; the library run of ADR 0558
+# A1e. coefficient = 1.25e-9 / exp(-Q/(R T1)) with Q = 2.0e5 J/mol, R = 8.314462618, T1 = 700 K (ADR 0922 arithmetic 1).
+title = "Arrhenius creep cube"
+
+[mesh]
+element = "hex8"
+lengths = [1.0, 1.0, 1.0]
+divisions = [1, 1, 1]
+
+[creep_materials.alloy]
+youngs_modulus = 2.0e9
+poisson_ratio = 0.3
+density = 1200.0
+coefficient = 1049062.7738599875
+stress_exponent = 3.0
+time_exponent = 0.0
+activation = 2.0e5
+
+[constraints.a_xmin]
+set = "xmin"
+components = ["x"]
+
+[constraints.b_ymin]
+set = "ymin"
+components = ["y"]
+
+[constraints.c_zmin]
+set = "zmin"
+components = ["z"]
+
+[loads.pull]
+kind = "traction"
+set = "xmax"
+traction = [0.2, 0.0, 0.0]
+
+[time_stepping]
+time_step = 0.1
+steps = 100
+residual_tolerance = 1.0e-12
+temperature = 700.0

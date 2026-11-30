@@ -731,6 +731,8 @@ impl SolidCase {
         let ext = ext.map(without_campbell);
         let main = main.as_ref().unwrap_or(base);
         let mut errs = Vec::new();
+        // F-1014 (ADR 0923 D1'): `activation` and `time_stepping.temperature` are read from the raw file.
+        let ext = ext.map(without_creep_temperature);
         collect_errors(&schema(), main, "", &mut errs);
         if let Some(ext) = &ext {
             collect_errors(&intermediate_schema(), ext, "", &mut errs);
@@ -5066,6 +5068,22 @@ pub struct Part2Run {
     pub written: Vec<PathBuf>,
 }
 
+/// The tables taken out without `activation` of every `[creep_materials.<name>]` and without
+/// `time_stepping.temperature` (F-1014, ADR 0923 D1'); a file without them is returned as it is.
+fn without_creep_temperature(mut ext: Value) -> Value {
+    if let Some(m) = ext.get_mut("creep_materials").and_then(Value::as_object_mut) {
+        for v in m.values_mut() {
+            if let Some(o) = v.as_object_mut() {
+                o.remove("activation");
+            }
+        }
+    }
+    if let Some(o) = ext.get_mut("time_stepping").and_then(Value::as_object_mut) {
+        o.remove("temperature");
+    }
+    ext
+}
+
 /// The keys a material table of ADR 0872 D1 requires, with what they are.
 fn rate_required(table: &str) -> &'static [(&'static str, &'static str)] {
     if table == "creep_materials" {
@@ -5156,6 +5174,15 @@ impl SolidCase {
             .or_else(|| self.coriolis().then_some("rotating"))
     }
 
+    /// The number at a dotted path of the raw file; `None` where it is absent or not a number (ADR 0923 D1').
+    fn raw_number(&self, path: &str) -> Option<f64> {
+        let mut v = &self.raw;
+        for s in path.split('.') {
+            v = v.get(s)?;
+        }
+        v.as_f64()
+    }
+
     /// ADR 0872 D1: the viscoelastic, then the creep materials, each in name order.
     fn rate_materials(&self, model: &mut SolidModel) -> Vec<Diagnostic> {
         let t = &self.text;
@@ -5191,14 +5218,18 @@ impl SolidCase {
                     f64_at(v, "expansion"),
                 );
                 let mat = if table == "creep_materials" {
-                    base.and_then(|b| {
-                        Material::creep(
-                            b,
-                            f64_at(v, "coefficient"),
-                            f64_at(v, "stress_exponent"),
-                            f64_at(v, "time_exponent"),
-                        )
-                    })
+                    let (a, n, m) = (
+                        f64_at(v, "coefficient"),
+                        f64_at(v, "stress_exponent"),
+                        f64_at(v, "time_exponent"),
+                    );
+                    // ADR 0922 D2: with `activation`, the Arrhenius factor of ADR 0558 D1.
+                    if self.given(&format!("{path}.activation")) {
+                        let q = self.raw_number(&format!("{path}.activation")).unwrap_or(f64::NAN);
+                        base.and_then(|b| Material::creep_arrhenius(b, a, n, m, q))
+                    } else {
+                        base.and_then(|b| Material::creep(b, a, n, m))
+                    }
                 } else {
                     let (g, k, tau) = (
                         floats(v, "shear_weights"),
@@ -5212,8 +5243,13 @@ impl SolidCase {
                         (0..tau.len()).map(|i| PronyTerm::new(g[i], k[i], tau[i])).collect();
                     base.and_then(|b| terms.and_then(|terms| Material::viscoelastic(b, terms, None)))
                 };
-                if let Err(e) = mat.and_then(|m| model.add_material(set, m)) {
-                    out.push(diag(t, &path, e.to_string()));
+                match mat.and_then(|m| model.add_material(set, m)) {
+                    Ok(()) => {}
+                    // ADR 0922 D2: the activation's refusal at its key (as ADR 0864 D1).
+                    Err(e @ FemError::InvalidMaterial { key: "activation", .. }) => {
+                        out.push(diag(t, &format!("{path}.activation"), e.to_string()))
+                    }
+                    Err(e) => out.push(diag(t, &path, e.to_string())),
                 }
             }
         }
@@ -5263,6 +5299,13 @@ impl SolidCase {
                         &p,
                         "runs only on [time_stepping] (the linear analyses of the file refuse this material)",
                     ));
+                } else if self.given(&format!("{p}.activation")) && !self.given("time_stepping.temperature") {
+                    // ADR 0922 D3 (i).
+                    out.push(diag(
+                        t,
+                        "time_stepping.temperature",
+                        format!("required with {p}.activation: the Arrhenius factor needs the temperature in K"),
+                    ));
                 }
             }
         }
@@ -5301,6 +5344,9 @@ impl SolidCase {
                 for k in ["residual_tolerance", "energy_tolerance"] {
                     positive(&mut out, &format!("time_stepping.{k}"), f64_at(v, k));
                 }
+                // ADR 0922 D3 (ii), ADR 0923 D1'.
+                let temperature = self.raw_number("time_stepping.temperature").unwrap_or(f64::NAN);
+                positive(&mut out, "time_stepping.temperature", temperature);
                 let m = f64_at(v, "max_creep_increment");
                 if !(m.is_finite() && m >= 0.0) {
                     out.push(diag(
@@ -5477,9 +5523,13 @@ impl SolidCase {
         let mut newton = NewtonOptions::new(1).max_iterations(v["max_iterations"].as_i64().unwrap_or(20) as usize);
         newton.residual_tolerance = f64_at(v, "residual_tolerance");
         newton.energy_tolerance = f64_at(v, "energy_tolerance");
-        let options = TimeSteppingOptions::new(limit)
+        let mut options = TimeSteppingOptions::new(limit)
             .newton(newton)
             .max_halvings(v["max_halvings"].as_i64().unwrap_or(5) as usize);
+        // ADR 0922 D4: the uniform temperature of every point.
+        if self.given("time_stepping.temperature") {
+            options = options.temperature(self.raw_number("time_stepping.temperature").unwrap_or(f64::NAN));
+        }
         Part2Analysis::TimeStepping {
             times: (1..=steps).map(|k| k as f64 * dt).collect(),
             options,
