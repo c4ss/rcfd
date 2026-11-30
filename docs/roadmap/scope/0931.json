@@ -1,0 +1,159 @@
+[
+  {
+    "key": "layup-orientation-reference",
+    "title": "A material orientation reference for shell and layup blocks",
+    "deps": [
+      "F-428",
+      "F-591"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A Shell or Layup block takes an optional reference vector r; on each facet the material axis 1 is the projection of r onto the facet plane and the ply angle is measured from it about the normal; a facet whose normal is within a registered angle of r is refused naming the element. Checks: the layup plate of F-428 meshed again with each facet's node order permuted (every start node, both directions that keep the normal) gives the displacement within 1e-12 relative and the ply stresses within 1e-10 of the unpermuted mesh when the reference is given; on facets whose first edge lies along r the results equal those without the reference bit for bit; the off-axis coupon of F-428 with the reference turned by theta gives the ply stresses and the Tsai-Hill failure stress of the coupon at angle theta within 1e-10; without the reference every result keeps its bits.",
+    "phase": 9,
+    "line": 1
+  },
+  {
+    "key": "gmsh-shell-and-solid-import",
+    "title": "Mixed surface and volume Gmsh import into a solid mesh, shells by named group, mid-edge nodes kept",
+    "deps": [
+      "F-013",
+      "F-386",
+      "F-389",
+      "F-392",
+      "F-419"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A Gmsh 2.x or 4.1 file whose physical groups mix volumes and surfaces is read into a SolidMesh: the volume elements become solid blocks (Tet4, Tet10, Hex8, Hex20; for Tet10 and Hex20 the file's mid-edge nodes kept, each matched to its edge by geometry), and the linear triangles and quadrilaterals of the surface groups the caller names become Shell3 and Shell4 blocks with an element set of the group's name; every other surface group gives surface and node sets as today. Checks: a Tet10 mesh and a Hex20 mesh written by a registered script with displaced (curved) mid-edge nodes read back with every node at the file's coordinates bit for bit; a straight-sided Tet10 file gives the bits of the Tet4 file read with quadratic = true; a plate of Shell4 and of Shell3 read from a file gives the displacement of the same plate built in the library within 1e-12; shells and solids that share a point share one node; a quadratic surface element on a shell group, an element outside every physical group of a named set and a name used in two dimensions are refused naming the group and the count; every file read today gives the same SolidMesh bit for bit, and the flow reader's Mesh is unchanged (baseline hashes unchanged).",
+    "phase": 9,
+    "line": 1
+  },
+  {
+    "key": "solid-case-shell-sections",
+    "title": "Region-restricted shell sections in the solid case file: thickness or layup, orientation reference, per element set",
+    "deps": [
+      "new:layup-orientation-reference",
+      "new:gmsh-shell-and-solid-import",
+      "F-403",
+      "F-435",
+      "F-541",
+      "F-647"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Optional tables [shell_sections.<name>] of the solid case file name an element set of a mesh file read by the importer of gmsh-shell-and-solid-import, with either a thickness and a material or a layup (an ordered ply list of material, thickness and angle in degrees), and the optional orientation reference of layup-orientation-reference. The static, modal, buckling, prestressed modal and rotating analyses and the gravity and centrifugal loads run on them; the linear dynamic, harmonic and random analyses refuse a shell naming F-982 and F-983. Checks: for each of these analyses a case file gives the bits of the library set-up of the same model (limit 1e-12 relative, expected identical); the rotating layup strip of F-591 written as a case file gives its flap frequency within F-591's limit; a shell element set without a section, a section on a solid set or an unknown set, a non-positive thickness, an unknown ply material, and shells that share nodes with solid elements without a joint are each refused with the key and the line; a case without the tables gives the bytes it gave before; the solid-case tests pass unedited, and the schema golden changes only by added entries (additive golden edit).",
+    "phase": 9,
+    "line": 1
+  },
+  {
+    "key": "solid-case-ply-results",
+    "title": "Ply stresses, failure indices and the layup's centrifugal options in the solid case output",
+    "deps": [
+      "new:solid-case-shell-sections",
+      "F-428",
+      "F-591",
+      "F-709"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A layup section writes, per element and ply, the stresses in the ply's material axes at the bottom and top of the ply, and, where the ply material gives strengths, the maximum-stress, Tsai-Hill and Tsai-Wu indices with their reserve factors, in the JSON report (the extremes with element, ply and set) and as cell data of the .vtu; the torque-free centrifugal term of F-709 is an opt-in key of the centrifugal load. Checks: the off-axis coupon of F-428 at 15, 30, 45 and 60 degrees written as a case file reports the ply stresses and the Tsai-Hill failure stress of F-428 within 1e-10; the rotating [0/90]s strip reports the radial membrane force of F-591 within 1e-8; with the F-709 key the load's torque about the axis is within F-709's limit; strengths that the named criterion cannot use are refused with the key; a case without these keys gives the bytes it gave before.",
+    "phase": 9,
+    "line": 1
+  },
+  {
+    "key": "fem-wedge-elements",
+    "title": "Six- and fifteen-node wedge elements, so that prism meshes are read; pyramids refused with a located diagnostic",
+    "deps": [
+      "F-389",
+      "F-386",
+      "new:gmsh-shell-and-solid-import"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Wedge6 and Wedge15 elements in rcfd-fem with the checks F-389 made for Hex20, on the reference element and on distorted ones with a registered seed: shape functions sum to 1 and their derivatives to 0 within 1e-14; analytic derivatives against central differences within 1e-7; the stiffness symmetric within 1e-13 with rank 12 (Wedge6) and 39 (Wedge15) and no force for the six rigid motions within 1e-11; the patch test with all six strains within 1e-10; a cantilever of wedges swept through the thickness gives the tip deflection of beam theory within a registered limit. from_mesh and the importer of gmsh-shell-and-solid-import read prisms into them; a pyramid stays refused with the element ids and the count; meshes without prisms keep their bits.",
+    "phase": 9,
+    "line": 1
+  },
+  {
+    "key": "sliding-rotor-with-deforming-walls",
+    "title": "Sliding rotor zone whose wall surfaces deform: the composed motion and its GCL in the library",
+    "deps": [
+      "F-250",
+      "F-304",
+      "F-063",
+      "F-290",
+      "F-710"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A step of rcfd-fv in which the rotor zone of a sliding interface turns rigidly while points of its wall patches move by a prescribed displacement in the rotor frame (ADR 0931 D5): the rotor interior follows by the smoothing of F-063 and F-290 with the interface faces held in the rotor frame, and the swept volumes are those of the composed positions. Checks: the swept volumes sum to every cell's volume change within 1e-12 of its volume; a uniform flow stays uniform within 1e-10 under the composed motion on the full annulus pair; interface mass conservation within F-250's limit; with zero displacement the step equals step_sliding bit for bit, and with zero angular velocity it equals the deforming-mesh step within 1e-12; the breathing inner cylinder of ADR 0931 D7 (rotor walls at rest) gives u_r = a a'/r within a registered limit with and without rotation, the two runs within a registered limit of each other. The sector pair either passes the same checks or is refused naming the smoothing's cyclic limit (smoothing.rs:12), as the registration fixes before the run. Defaults bit-identical.",
+    "phase": 9,
+    "line": 4
+  },
+  {
+    "key": "sliding-deforming-rotor-case-key",
+    "title": "Rotation and wall deformation in one flow case on an imported mesh with a declared rotor zone and interface pair",
+    "deps": [
+      "new:sliding-rotor-with-deforming-walls",
+      "F-303",
+      "F-711",
+      "adr0932:declared-rotor-zone-and-interface-pair",
+      "adr0932:sliding-on-declared-regions"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A flow case runs [mesh.sliding] with a dynamic-mesh deformation of the rotor wall patches (a prescribed displacement as an expression of the rotor-frame position and of t), on an imported mesh whose rotor cell zone, axis and interface pair are declared by the region-setup items of ADR 0932 and on the full annulus generator; the refusal of sliding.rs:119-121 is lifted for this combination only. Checks: a tree run equals the library run of sliding-rotor-with-deforming-walls within 1e-12; the generator case and the same mesh written as a Gmsh file and imported with declared regions give the same result within 1e-12; a prescribed patch outside the rotor zone, a displacement on interface faces and any combination the library item refused are each refused with the key; a case without the combination gives the bytes it gave before; the schema golden changes only by added entries.",
+    "phase": 9,
+    "line": 4
+  },
+  {
+    "key": "coupled-wall-on-rotating-rotor",
+    "title": "A structural participant moves the walls of a turning rotor zone: coupled step, frames and the added mass",
+    "deps": [
+      "new:sliding-rotor-with-deforming-walls",
+      "F-400",
+      "F-401",
+      "F-362"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The fluid side of coupled_step (F-400, F-401) runs on the step of sliding-rotor-with-deforming-walls, with the frames of ADR 0931 D6. Checks: the breathing cylinder of ADR 0931 D7 on a mock spring k and mass m oscillates at sqrt(k/(m + m_a)), m_a = 2 pi rho L a^2 ln(b/a), within a registered limit with the rotor zone at rest and turning, the two within a registered limit of each other; the work of the fluid on the wall equals the change of the structure's energy within F-401's limit; the force and moment resultant of the mapped traction equals the fluid's within 1e-12; a mesh that the deformation folds stops the coupled step naming the cell, with both participants restored; the existing co-simulation tests pass unedited.",
+    "phase": 9,
+    "line": 4
+  },
+  {
+    "key": "sst-on-sliding-mesh",
+    "title": "k-omega SST with its wall treatments on the sliding rotor-stator path",
+    "deps": [
+      "F-286",
+      "F-303",
+      "F-711",
+      "F-203",
+      "F-043"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. turbulence.model = k_omega_sst runs with [mesh.sliding] on the full annulus and the sector pair with piso or pimple, lifting the refusal of sliding.rs:241 for this model only: k and omega are convected by the flux relative to the mesh with their interface fluxes on the faces rebuilt every step, the wall distance follows a rule the registration fixes, and the low-Re and wall-function treatments of F-203 act on rotor walls with the velocity relative to the wall. Checks: the decaying free stream of ADR 0931 D7 stays uniform within 1e-10 on the turning mesh and equals the run on the mesh at rest within 1e-12; the k flux summed over the interface faces is conservative within F-250's limit; at zero angular velocity the run equals the frozen join with SST within 1e-12; an axisymmetric rotor on the sliding mesh gives the torque of the same case on a conforming mesh at rest with a moving-wall condition within a registered multiple of the difference between the two finest conforming meshes, with the low-Re treatment and with wall functions; other turbulence models stay refused with the key; laminar sliding runs keep their bits.",
+    "phase": 9,
+    "line": 4
+  },
+  {
+    "key": "bdf2-on-sliding-mesh",
+    "title": "BDF2 on the sliding step and in the case tree",
+    "deps": [
+      "F-345",
+      "F-757",
+      "F-303"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. solver.time_scheme = bdf2 runs with [mesh.sliding], lifting sliding.rs:115-118 and moving.rs:135 for BDF2: the three-level time derivative on the rotor's rigid motion with the old fluxes of two steps projected onto the rebuilt interface faces. This takes over the part \"BDF2 for step_sliding\" of F-345's gap. Checks: a uniform flow stays uniform within 1e-10 on the turning annulus and sector; on a registered laminar rotor case the time error against a reference the registration names falls by a ratio of at least 3.5 when the step halves (the Euler run is recorded beside it); with sst-on-sliding-mesh the same case runs and its ratio is reported; Euler sliding runs keep their bits.",
+    "phase": 9,
+    "line": 4
+  },
+  {
+    "key": "sst-on-deforming-mesh",
+    "title": "k-omega SST on the deforming-mesh path and on the turning and deforming rotor",
+    "deps": [
+      "F-286",
+      "F-290",
+      "new:sliding-rotor-with-deforming-walls"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. turbulence.model = k_omega_sst runs with a dynamic mesh (prescribed motion, rigid or smoothing deformation, piso or pimple), lifting the refusal of dynmesh.rs:537-540 for this model, and on the composed step of sliding-rotor-with-deforming-walls: the k and omega equations take the cell volumes of both time levels and the flux relative to the mesh. Checks: the decaying free stream of ADR 0931 D7 stays uniform within 1e-10 and equals the run on the mesh at rest within 1e-12 under the deformations of ADR 0033 G2 and under the composed motion; a channel whose interior points move by a displacement that vanishes on every boundary (the geometry the flow sees does not change) gives the wall shear of the mesh at rest within a registered limit; the k-omega SST run on the composed motion of the breathing cylinder keeps the GCL row of the library item; a case without the model keeps its bits.",
+    "phase": 9,
+    "line": 4
+  },
+  {
+    "key": "turbulent-rotor-stator-cavity-validation",
+    "title": "Validation: an enclosed rotating disc on a sliding mesh with SST against a published moment coefficient",
+    "deps": [
+      "new:sst-on-sliding-mesh",
+      "new:bdf2-on-sliding-mesh",
+      "adr0932:declared-rotor-zone-and-interface-pair",
+      "adr0932:sliding-on-declared-regions"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An enclosed rotating disc in a stationary housing from a published experiment (ADR 0931 Q3), meshed outside rcfd, imported from a Gmsh file with its rotor zone and interface pair declared by the region-setup items of ADR 0932, runs with SST on the sliding path with BDF2: the disc's moment coefficient agrees with the measured value within the scatter the source reports, read and located in the registration (a row of kind validation); three meshes give the GCI of the moment coefficient; y+ on the disc is reported; the same case with the rotor zone at rest and a moving-wall condition is the control, and the two moment coefficients differ by less than a registered multiple of the GCI.",
+    "phase": 9,
+    "line": 4
+  }
+]
