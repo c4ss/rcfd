@@ -242,11 +242,6 @@ pub fn run_plate(cfg: &PlateCfg) -> Plate {
     }
 }
 
-/// White's formula (TMR theory 3, "6-134").
-pub fn white(re_x: f64) -> f64 {
-    0.455 / (0.06 * re_x).ln().powi(2)
-}
-
 /// Power law 0.0576 Re_x^-0.2.
 pub fn power(re_x: f64) -> f64 {
     0.0576 * re_x.powf(-0.2)
