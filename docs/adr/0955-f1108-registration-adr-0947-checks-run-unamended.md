@@ -149,3 +149,65 @@ outside its schemas, and keeping the validation status current. The test A3 (ign
 ## Open questions for the maintainer
 
 None of scope at registration. Any that the run raises go in the addendum.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: registration 477a7489 (alone, the first commit of this work); this addendum and the proposal file after it.
+No library, data, test, golden or mutation patch was changed. Each registered run was made once, in the worktree at
+477a7489, with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`.
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` exited 0 (316 files in 8 batches, no difference);
+`cargo clippy -p rcfd-api --all-targets -- -D warnings` exited 0 with no warning.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | 0 problems; at least one flow and one solid feature | 69 features (41 flow, 28 solid), 22 not-features; 0 schema problems | met |
+| A2 | 0 uncovered tables | 84 flow and 32 solid tables; 0 uncovered | met |
+| A3b | 0 problems | 69 features, 33 with attachments, 3 conditions, 69 references checked; 0 problems | met |
+| A4 | 6 of 6 seeds agree | 6 of 6: default none; SV001 by both; SV002 by both; both set none; SV010 by both; `pimple` none | met |
+| A5 | 0 features on, 0 violations | 0 features on at the flow and solid defaults; 0 violations | met |
+| N1 | 12 of 12 refused as stated | 12 of 12, each naming the path, table, id, function, key or kind | met |
+| DE | 0 failed | `rcfd-api --lib` 160 passed, 0 failed, 4 ignored (all ignored before this work); `case_hashes_w48u` 1 passed; `case_schema_page` 2 passed; `w48v_case_hashes` 0 passed, its one tool test ignored before this work | met |
+| B1 | pass, 0 failed | `baseline_hashes` 3 passed, 0 failed, 1 ignored before this work | met |
+
+Run 1 gave `6 passed; 0 failed; 1 ignored`, the ignored test being ADR 0947's record A3, as registered.
+
+**Mutations**, on a `git archive` copy of 477a7489 made a git repository of its own, `--target-dir target/mutation`, the
+whole test file run for each. `git diff --stat` showed one file changed before each (M5 three lines added, the others one
+line changed; M6 applied from the committed patch, `git apply` exit 0), every mutation compiled, and the copy was clean
+after each. Each was reached: a test calling the mutated function failed.
+
+| Id | Caught by |
+|---|---|
+| M1 | N1 (a) and (j) not refused (10 of 12) |
+| M2 | N1 (d) not refused (11 of 12) |
+| M3 | N1 (b) (reported as an off-value problem of the parent table, not as a path not in the schema, as in ADR 0947) and (c) (10 of 12) |
+| M4 | N1 (e) not refused (11 of 12) |
+| M5 | N1 (i) not refused (11 of 12) |
+| M6 | A1 (1 schema problem) and A5 (`energy` on at the defaults) |
+| M7 | A4 (3 of 6 seeds differ: SV001 and SV002 exchanged, both reported when both hold) |
+
+Seven of seven caught. The committed patch stays ADR 0947's
+`crates/rcfd-api/tests/feature_registry_f1108.mutation.patch`. The mutation copy was deleted after the runs.
+
+**Deviations.** None. The tables are the 84 flow and 32 solid that ADR 0947 measured: main's changes since its base
+(F-1036's Exodus branch, F-1062 and F-1063 in `rcfd-fv`) added no schema table.
+
+**Not run.** A3 (ADR 0947's ignored record, not a check of this registration, as registered). Nothing registered was left
+out.
+
+**Size (actual):** done; 0; 0; 0; 105000.
+
+**Decision by the registered rule: done.** Every clause holds in its registered run with no amendment (c1 to c6 by A1,
+A2, A3b, A4, A5, N1, DE and B1), the defaults are bit-identical (A5, DE, B1; nothing touched) and M1 to M7 are each caught
+by a registered check.
+
+### Open questions for the maintainer
+
+None. No question of scope came up in the run.
+
+### For the lead: roadmap entries
+
+> Status of F-1108: done.
+
+> ADR 0955, 2026-11-30, done: ADR 0947's checks run again on main with A3b registered from the start and no amendment: 0 schema problems over 69 features and 22 not-features, all 84 flow and 32 solid tables covered, 0 field or reference problems, cited rules agree on 6 of 6 seeds, no feature on at the defaults, 12 of 12 wrong registries refused, existing tests and baseline_hashes pass, 7 of 7 mutations caught.
