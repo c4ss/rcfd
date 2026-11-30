@@ -245,3 +245,82 @@ None at registration.
   not run.
 - A bound of `omega_max` for Shell3 term by term (D2): replaced by the row NW.
 - ADR 0569's B1 (the whole crate): not run, as stated under "Checks".
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 7d0b6e5c (alone); the new test `sa_ring_whirl_shells_no_coriolis.rs`, ca5872a9; the committed
+mutation MU7, 86220519 (the patch file only); this addendum with the proposal file. No library file and no existing test
+changed, and nothing was amended. The registered runs T-1, T-2, L and G1, with fmt, clippy, S1 and the patch check, were
+made once each at 86220519 by one script (log `f654-no-coriolis-limit-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| RF1 | each `<= 1e-12` | worst `2.2204e-16` | yes |
+| RF2 | each `<= 1e-8` | worst `9.6034e-14` | yes |
+| WF4 coarse | `2.41e-3` / `5.42e-3` (`k = 2` / `3`) | worst `2.0714e-3` / `2.8656e-3` | yes |
+| WF4 fine | `6.02e-4` / `1.36e-3` | worst `5.0181e-4` / `6.9130e-4` | yes |
+| WF3 coarse | `4.82e-3` / `1.08e-2` | worst `1.6943e-3` / `2.3485e-3` | yes |
+| WF3 fine | `1.20e-3` / `2.71e-3` | worst `4.0857e-4` / `5.6431e-4` | yes |
+| OD4 / OD3 | each `abs(p - 2) <= 0.5` | `p = 2.0439 .. 2.0515` / `2.0479 .. 2.0572` | yes |
+| SP4 / SP3 | each `<= 1e-2` | worst `1.2703e-3` / `1.2678e-3` (coarse `k = 3`); fine `<= 3.08e-4` | yes |
+| KA4 / KA3 | each `<= 1e-2` | worst `1.2703e-3` / `1.2679e-3`, both members | yes |
+| DI4 / DI3 | as stated | every case `Forward` `tau = 1.000000`, `Backward` `tau = -1.000000`; `omega_3 / omega_b >= 2.036` / `1.9904` | yes |
+| NQ4 / NQ3 | `== 96` | `96` in all four results | yes |
+| NW4 | `<= 2.4e7` rad/s | `2.2804e7` (`k = 2`), `2.2803e7` (`k = 3`) | yes |
+| NW3 | `<= 2.4e7` rad/s | `7.8890e6`, `7.9099e6` | yes |
+| NA4 | `<= 1.2e-8` / `3.7e-9` | `8.8198e-10` / `1.9712e-10` | yes |
+| NA3 | `<= 1.2e-8` / `3.7e-9` | `3.6067e-9` / `9.7049e-11` | yes |
+| NR4 | `<= 1.44e-4` / `2.4e-5` | `8.8198e-10` / `1.9712e-10` | yes |
+| NR3 | `<= 1.44e-4` / `2.4e-5` | `3.6067e-9` / `9.7049e-11` | yes |
+| L | passes | `rcfd-fem --lib`: 17 passed, 1 ignored | yes |
+| G1 | passes | `baseline_hashes`: 3 passed, 1 ignored (its own), the file unchanged | yes |
+| S1 | the new test and patch only | `git diff 06fe2c50 --stat -- crates`: the two files, 194 insertions | yes |
+
+T-1: 3 passed, 3 ignored (the records, not run); no row printed `MISSED`. T-2: 1 passed, 0.22 s. The Shell4 largest
+frequency `2.280e7` is below the element bound `2.3896e7` of D2, as the bound requires (the thickness-shear term
+`omega_ts = 2.257e7` alone is within 1 % of it). Shell3's largest frequency is about a third of Shell4's, as the
+stabilisation factor of D2 suggested. The measured splits are below the bound of D4 by `3.3` (Shell3 `k = 2`) to `38`
+(Shell3 `k = 3`); they are the same numbers as ADR 0908's run of the old record, on the same code, as expected. The
+estimate of D4 (`8.7e-10`, `2.7e-10`) was low by a factor `4.1` for Shell3 `k = 2` and high elsewhere: the random-walk
+size of D3 is not a bound; the registered limit is the bound. `python scripts/fmt_check.py rcfd-fem`: 387 target files
+in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit 0. All 125 committed
+`*.mutation.patch` files apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 86220519 with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed the one changed file before each run; every mutant
+compiled; the unmutated copy passed first, 2 passed; each run once; logs `mut_*.log`; the copy's `target` deleted
+afterwards). Counts are the rows that printed `MISSED`:
+
+| Id | Must be caught by (one of) | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 translation block zero | SP, KA, DI | WF, SP (`1.0`), KA (`1.0`), DI, OD, both kinds, every case | yes |
+| MU2 translation block negated (committed, ADR 0908) | DI | DI4 and DI3, 24 cases each; nothing else moved; the patch's own command failed (exit 101) | yes |
+| MU3 `G = Omega C` | SP, WF | WF (`0.244`), SP (`0.49996`), OD, both kinds; KA not (as ADR 0569 found) | yes |
+| MU4 Shell4 spin softening zero | WF4 | WF4 (44 rows, `0.223`), OD4; Shell3 passed | yes |
+| MU5 Shell4 geometric stiffness without the normal | WF4 (set F) | WF4 (24 rows, `0.277`), OD4; Shell3 passed | yes |
+| MU6 Shell3 Coriolis halved | SP3, KA3 | WF3 (`0.244`), SP3 (`0.49996`), KA3 (`0.49996`), OD3; Shell4 passed | yes |
+| MU7 Coriolis matrix kept with the option off (committed) | NA, NR | NA and NR, both kinds, both harmonics (`1.44` at `k = 2`, `0.240` at `k = 3`, the Coriolis split); NQ and NW unchanged; the patch's own command failed (exit 101) | yes |
+
+**Deviations.** None in the runs. No check was run more than once; no limit, test or golden was changed. The unmutated
+copy was run with ADR 0908's filter only, as registered; MU7's unmutated counterpart is T-2. G2 (`docs_site`) is run once
+after this addendum is committed, so that it checks this file's final links; its result, with `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`, is in the report to the lead.
+
+What was not run: the ignored records of the old file (as registered); ADR 0569's B1, as stated under "Checks".
+
+Size (actual): done; 0; 1; 0; 125000
+
+**Decision by the registered rule: done.** Every row of T-1 (RF1 to DI3) and of T-2 (NQ, NW, NA, NR) holds in its single
+registered run with no amendment; the defaults are bit-identical (L, G1, S1; G2 in the report); each of MU1 to MU7 is
+caught as required. The old record `nc1_no_split_without_coriolis_known_miss` stays ignored with its limit `1e-10`
+intact, as rule 2 holds a record.
+
+### Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0909, 2026-11-30, done: ADR 0908's checks run again on main with no amendment, and the no-Coriolis control on limits derived before its run from the element matrices and the dense solver's rounding (largest frequency at most 2.4e7 rad/s, split at most 2 x 192 x eps x 2.4e7 / omega, 1.2e-8 and 3.7e-9, and 1e-4 of the Coriolis split); measured 3.6e-9 worst (Shell3 k = 2), largest frequency 2.28e7; every other row as in ADR 0908; baseline_hashes pass; seven of seven mutations caught (MU7 committed).
