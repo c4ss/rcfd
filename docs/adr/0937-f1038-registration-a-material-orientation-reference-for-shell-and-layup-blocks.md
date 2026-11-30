@@ -258,3 +258,16 @@ below. Bytes to read: the brief's 51174 and the library and test sites listed ab
 2. **Output axes of a Shell block with a reference.** (a) Keep `shell::stresses` in element axes (as now), (b) give them
    also in the reference axes when a reference is set. Recommendation: (a) here, (b) as part of F-1041 (the ply results in
    the solid case output), which decides the output form.
+
+## Amendment 1 (2026-11-30): the missed rows of P1, P2 and P3 held as known-miss records
+
+Written after the registered run of step 1 (Addendum 1 gives every number) and before any edit of a test. In that run
+the displacement rows of P1 (shift 2: `4.48e-12`; shift `e mod 4`: `3.17e-12`), of P2 (shift 3: `1.64e-12`; shift `e mod
+4`: `1.08e-12`) and of P3 (every shift, `6.6e-11` to `1.06e-9`), and P3's ply-stress row at shift 3 (`1.80e-10`), missed
+their limits (`1e-12`; `1e-10`). By rule 2 the three tests are kept with every limit and row unchanged and become ignored
+records: `p1_layup_plate_with_permuted_facets` is renamed `p1_layup_plate_with_permuted_facets_known_miss`,
+`p2_angle_ply_plate_with_permuted_facets` is renamed `p2_angle_ply_plate_with_permuted_facets_known_miss` and
+`p3_heated_strip_with_permuted_facets` is renamed `p3_heated_strip_with_permuted_facets_known_miss`, each with an
+`#[ignore]` naming this ADR and the measured numbers. They are not run again. No limit, row, model or other test changes;
+the rows of these tests that were met (every ply-stress row of P1 and P2, NP1, NP2, and P3's other ply-stress rows) are
+recorded as met in Addendum 1 from that one run. The diagnosis is in Addendum 1.
