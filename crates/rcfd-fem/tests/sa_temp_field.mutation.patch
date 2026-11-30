@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_temp_field fe1_fe2_hb1_free_expansion_and_the_held_cube
+diff --git a/crates/rcfd-fem/src/nonlinear.rs b/crates/rcfd-fem/src/nonlinear.rs
+index 902cf09a..1ae8422e 100644
+--- a/crates/rcfd-fem/src/nonlinear.rs
++++ b/crates/rcfd-fem/src/nonlinear.rs
+@@ -357,7 +357,7 @@ fn thermal_point_update(
+     let t2 = theta * theta;
+     let elastic: [f64; 6] = std::array::from_fn(|i| (strain[i] - if i < 3 { e_th } else { 0.0 }) / t2);
+     let (s_e, d_e) = point_update(material, &elastic, committed, &at, new_state)?;
+-    let s = s_e.map(|v| theta * v);
++    let s = s_e;
+     let d = d_e.map(|row| row.map(|v| v / theta));
+     Ok((s, d))
+ }
