@@ -183,3 +183,90 @@ question for the maintainer expected beyond scope. Bytes to read: the reading li
 - The shell and support refusals of question 1.
 - Any check of the damped modes' numbers: those are ADR 0495's and ADR 0898's.
 - The whole crate's integration tests (rule 7; the lead's push script and the full run do them).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration f907d701 (alone); the test file and the committed mutation MU7, af5d0e97; this addendum with
+the proposal file. No library file changed, and nothing was amended. Before the test commit the new file was compiled
+once (`cargo test ... --no-run`, no test run) and formatted with `rustfmt`. The registered runs T-1, T-2, L and G1, with
+fmt and clippy, were made once each at af5d0e97 by one script (log `f1015-visco-clone-refusals-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| RB | refused, key (`element kind`, `Beam2`, `block 1`, ADR 0417's package) | `element kind Beam2 (block 1) is not supported yet: it is added by a follow-up of ADR 0417` | yes |
+| RO | refused, key (`material`, `Orthotropic`, `material 1, element set 'right'`, ADR 0452's package) | `material Orthotropic (material 1, element set 'right') ... a follow-up of ADR 0452` | yes |
+| RT | as RO with `Tabulated` | `material Tabulated (material 1, element set 'right') ... a follow-up of ADR 0452` | yes |
+| MK | RB, RO and RT each fail under MU7 | RB failed (accepted, 3 roots); RT failed (refused by another key, `temperature`); **RO did not fail** (refused with the same key) | **no** (RO) |
+| S1 | only the test file and the patch | `git diff 8c1ff2d9 --stat -- crates`: `sa_damped_visco_clone_refusals.rs` (238 lines) and `sa_damped_visco_clone_refusals.mutation.patch` (14 lines) | yes |
+| G1 | passes | 3 passed, 1 ignored (its own); the file unchanged | yes |
+| L | passes | `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| T-2 | passes | `sa_damped_visco` 1 passed (`f582_checks`) | yes |
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| NC1 | accepted, roots finite | accepted, 2 roots, finite | yes |
+| NC2 | accepted, roots finite | accepted, 2 roots, finite | yes |
+| NC3 | comparison false | false | yes |
+| NC4 | comparison false | false | yes |
+
+T-1: 1 passed. `python scripts/fmt_check.py rcfd-fem`: 388 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem
+--release --all-targets -- -D warnings`: exit 0. All 128 committed `*.mutation.patch` files apply to the branch head
+(`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of af5d0e97 with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed one changed line of the named file before each run and an
+empty diff after each restore; every mutant compiled; the unmutated copy passed first; each run once; logs `mut_*.log`;
+the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU7 (committed; the patch's own command, exit 101) | each of RB, RO, RT | RB (`accepted, 3 roots`) and RT (`key 'temperature': material 1, element set 'right': a Tabulated material needs the model's temperature field`); **not RO** (met: the same key) | **no** (RO) |
+| MB Beam2 refusal under the shell package | RB | RB (`... a follow-up of ADR 0432`) | yes |
+| MO Orthotropic dropped from `is_point_material` | RO | RO (`accepted, 2 roots`) | yes |
+| MT Tabulated dropped from `is_point_material` | RT | RT (refused by another key: `element 2: material Tabulated (the element-constant elasticity matrix) ...`) | yes |
+
+**The miss of MK for RO, diagnosed.** Under MU7 the orthotropic model passes `modal_analysis` (its
+`check_supported_with_materials` takes the per-point materials) and is then refused by `stiffness_with` at `damped.rs`
+line 687, whose entry check `check_elements_supported_with_structures` (`assemble.rs` line 188) is `check_elements(true,
+true, false, false)`: the per-point materials are refused there with the same item, variant, location and package as by
+the clone check. For this model MU7 is therefore equivalent, as ADR 0898 found it for J2 (refused again by
+`modal_analysis`): no model with an orthotropic material on another set reaches the solve under MU7, so no row of any
+test can fail. The reading before the run named `modal_analysis` as the next check and missed this later one. The row's
+limit on main is met; the miss is in the mutation table only, so there is no `*_known_miss` test to add (rule 2 holds the
+limit, which is not changed). The Beam2 model, by contrast, reaches the solve under MU7 and returns 3 roots: the clone
+check is its only guard, and RB now catches its removal.
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+written, and their results are in the report to the lead.
+
+Size (actual): partial; 0; 2; 2; 135000
+
+(Two heavy runs: the fresh release build of the worktree and that of the mutation copy.)
+
+**Decision by the registered rule: partial.** Every row on main holds in its single registered run with no amendment;
+NC1 to NC4 as expected; the defaults bit-identical (G1, L, T-2, S1); MB, MO and MT caught as required; but MU7 is not
+caught by RO, so clause c4 is not met for the orthotropic row.
+
+### Open questions for the maintainer
+
+1. **Clause c4 for the orthotropic row.** The acceptance asks each row to fail under MU7; for the orthotropic model no
+   row can, because `stiffness_with` repeats the refusal with the same key. Options: (a) amend the acceptance of F-1015
+   so that a row whose refusal a later check repeats with the same key, named in the ADR, counts MU7 as equivalent for
+   it (as ADR 0898 did for J2), and set F-1015 done on this run, with no new registration; (b) keep F-1015 partial with
+   this gap, nothing more to do; (c) a library change that makes the clone check the only refusal of the per-point
+   materials on this path, against the clause "no library change". Recommended: (a); the run already shows what it
+   would record (RB and RT fail under MU7, RO refused with the same key at line 687). It changes the item's acceptance,
+   so it is not taken here (rule 6).
+2. **Shell blocks without the shells option, and supports**: as registered (question 1 above), taken as option (a);
+   not reopened.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0913, 2026-11-30, partial: new rows refuse by their key a viscoelastic material beside a Beam2 block, an orthotropic and a tabulated material on another set, all met on main with no library change and the defaults unchanged; under ADR 0898's MU7 the Beam2 row fails (the model solves, 3 roots) and the tabulated row fails (another key), but the orthotropic row cannot fail, as stiffness_with repeats its refusal with the same key; MB, MO, MT caught.
+
+> Gap: Under ADR 0898's MU7 the orthotropic row of ADR 0913 does not fail: stiffness_with (damped.rs line 687) repeats the per-point material refusal with the same key, so MU7 is equivalent for that model, as for J2. The acceptance's clause that each row fails under MU7 is not met for it; ADR 0913 question 1 asks whether to amend it.
