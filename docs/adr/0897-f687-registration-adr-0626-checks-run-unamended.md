@@ -211,3 +211,92 @@ settled by the brief and are not reopened.
   the nonlinear paths refused, no per-ply temperatures, the gradient along each element's `e_3`, no case-file key.
 - The ignored records `l1_shell3_load_on_a_triangle` and `l2_layup_load_on_a_rectangle` (ADR 0626's defective set-up), and
   every other ignored test of the files of T-2: not run.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration cafc1696 (alone); the committed mutation MU8, 8b5903f3 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs T-1, T-2, L and G1, with
+fmt, clippy, S1 and the patch check, were made once each at 8b5903f3 by one script (log
+`f687-shell-thermal-gradient-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| L1 | `<= 1e-12`; exact | `1.8421e-16`; forces and `theta_z` exactly zero | yes |
+| L2 UNS, SYM, ANG | each `<= 1e-12` | `3.6432e-16`, `2.4147e-15`, `8.6098e-16` | yes |
+| L2 zeros, SYM force | exact; `<= 1e-12` | exactly zero for each layup; `5.6171e-17` | yes |
+| L3 | bitwise | load, displacement, stresses bitwise | yes |
+| C1 P | each `<= 1e-12` | `2.5466e-16`, `2.1731e-16`, 0 | yes |
+| C1 Q | each `<= 1e-12` | `2.5466e-16`, `2.1731e-16`, `1.0786e-18` | yes |
+| C2 SYM | each `<= 1e-12` | `2.1732e-16`; `3.8212e-17`; `3.1000e-16`; `4.1171e-16` | yes |
+| C2 UNS | each `<= 1e-12` | `6.8093e-16`; `9.6873e-17`; `8.5249e-16`; `8.5249e-16` | yes |
+| C3 BIM | each `<= 1e-12` | `2.9944e-16`; `2.9944e-17`; `2.1731e-16`; `4.3462e-16` | yes |
+| F1 P, Q | each `<= 1e-11` | P `4.0015e-13`, 0; Q `6.1497e-13`, `1.0305e-14` | yes |
+| F2 P | each `<= 1e-11` | `6.7482e-13`; `1.1071e-12`; `3.9197e-13`; `1.0532e-14` | yes |
+| F2 Q | each `<= 1e-11` | `2.7103e-12`; `4.0165e-12`; `1.0898e-12`; `2.9825e-14` | yes |
+| F3 | each `<= 1e-10` | `1.1227e-12`; `3.8653e-12`; `3.1316e-12`; `2.4204e-13` | yes |
+| X1 | each `<= 1e-13` | TH3 P `4.1700e-16`, 0; TH3 Q `9.7300e-16`, `8.4998e-15`; BIM `4.0425e-15`, `5.8591e-15`; UNS `2.8769e-14`, `1.3029e-14` | yes |
+| B1 | exact | the seven digests equal (`si_shell_thermal_gradient_bits`, 1 passed) | yes |
+| B1b | exact | the eight digests equal (`si_shell_thermal_gradient_layup_bits`, 1 passed) | yes |
+| B2 | pass | T-2: the thirteen files, 77 passed, 0 failed, 15 ignored (records, not run); G1 `baseline_hashes` 3 passed, 1 ignored (its own), the file unchanged | yes |
+| L | passes | `rcfd-fem --lib` 17 passed, 1 ignored | yes |
+| S1 | the patch file only | `git diff a6577eba --stat -- crates`: `crates/rcfd-fem/tests/si_shell_thermal_gradient_shell3_layup.mutation.patch`, 14 lines | yes |
+
+Closed forms printed: BIM free `eps0 = 2.5730e-5 (1, 1, 0)`, `kappa = 3.3476e-3 (1, 1, 0)` 1/m; UNS free `eps0 =
+4.3340e-5 (1, -1, 0)`, `kappa = 1.4918e-3 (1, 1, 0)` 1/m, as ADR 0626 printed.
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| N1' | as ADR 0612 | N3 `InvalidValue { key: "gradient" }`; N4 `FieldLength { expected: 20, found: 19 }` and a NaN refused; N5 zero load and displacement; N6 Hex8 bits equal and `NotYetSupported { variant: "Hex8" }`; N8 `InvalidValue { key: "nonlinear" }` naming the gradient; N7 in T-2 (`si_shell_thermal_gradient` passed) | yes |
+| N9 | refused `Beam2`, load and stresses | `NotYetSupported { variant: "Beam2" }` both, with `GRADIENT_FOLLOW_UP` | yes |
+| N10 | bitwise | bitwise | yes |
+| N11 | `> 0.1` | `0.23325` | yes |
+| N12 | refused; TH3 naming the gradient | BIM `NotYetSupported { variant: "Layup" }` (corotated path); TH3 `InvalidValue { key: "nonlinear" }` naming the gradient | yes |
+
+T-1: 11 passed, 2 ignored (the records of ADR 0626's defective set-up, not run). `python scripts/fmt_check.py rcfd-fem`:
+386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit 0. All 111
+committed `*.mutation.patch` files apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 8b5903f3 with a git repository made in it, `mutate.py` and `mut.sh` in the
+scratch folder, target `target/mutation` in the copy; `git diff --stat` showed the one changed file before each run; one
+compile of `rcfd-fem` in each log `mut_*.log`, no mutant failed to compile; the unmutated copy passed first, 11 passed; each
+run once; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by (one of) | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 `m_th` for `p_th` | L2, F2, F3 | L2 UNS `1.04`, SYM `1.0`, ANG `1.04`; F2 P, Q (curvature `6.7`); F3 (strain `13`) | yes |
+| MU2 membrane part zero | L2 UNS or ANG, F2, F3 | L2 UNS, ANG `1.0`; F2 (strain `0.61`); F3 (strain `0.51`) | yes |
+| MU3 recovery without `- m_th g` | C2 UNS, C3 | C2 UNS `0.233`, C3 `0.088`, N11 (`7.0e-17`), F2, F3, X1 | yes |
+| MU4 recovery without `- p_th g` | C2, C3 | C2 SYM, UNS, C3 `1.0`; F2, F3, X1 | yes |
+| MU5 faces without `z g` | C2 faces, C3 faces | C2 SYM, UNS, C3 faces `1.0` | yes |
+| MU6 `layup_response` without the gradient | C2, C3 ply stresses | C2 SYM, UNS, C3 ply stresses `1.0` | yes |
+| MU7 `p_th` without `t^3/12` | L2, C2, C3 | L2 (`7.3e-3` to `6.2e-2`), C2 SYM `7.2e-2`, UNS `0.25`, C3 `0.25`; F2, F3, X1 | yes |
+| MU8 Shell3 load sign flipped (committed) | L1, F1 | L1 `2.0`, F1 P, Q `2.0`; the patch's own command failed (exit 101) | yes |
+| MU9 Shell3 load without `1 + nu` | L1, F1 | L1 `0.231`, F1 P, Q `0.231` | yes |
+| MU10 first node's gradient | L1 | L1 `0.259` | yes |
+| MU11 Shell3 recovery without the thermal curvature | C1, X1 | C1 P, Q `1.0` (moments, faces); F1 `1.0`; X1 TH3 P, Q `1.0` | yes |
+| MU13 `takes_gradient` true for every element | N9, N10 | N9 load refused for the wrong reason (`InvalidValue { key: "property" }`), N9 stresses not refused, N10 refused; N1' also stopped at N6 (the `unwrap` of the Hex8 zero-gradient load) | yes |
+| MU12 one-ply route removed (outside the rule) | declared equivalent | not caught: 11 passed, L3 bitwise, as declared | outside the rule |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. The ignored records of T-1 and T-2 were not run (as registered).
+`cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python
+scripts/process_report.py --check` are run after this addendum is committed, and their results are in the report to the
+lead.
+
+Size (actual): done; 0; 1; 0; 160000
+
+**Decision by the registered rule: done.** Every row of the check table holds in its single registered run with no
+amendment (L1 and L2 on the corrected set-up registered from the start); N1', N9, N10, N11 and N12 as expected; the
+defaults bit-identical (B1, B1b, B2, L, S1); each of MU1 to MU11 and MU13 caught as required; MU12 not caught, as declared
+equivalent before the run, outside the rule.
+
+### Open questions for the maintainer
+
+None. Nothing came up in the runs.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0897, 2026-11-30, done: ADR 0626's checks run again on main as registered, with L1 and L2 on the corrected set-up of its amendment 2 registered from the start and the one-ply-route mutation declared equivalent before the run, no amendment and no change of library or test; Shell3 and layup gradient loads against closed forms within 2.4e-15, clamped plates give the closed-form moment within 6.8e-16 (limit 1e-12) and the unsymmetric thermal force within 9.7e-17, free plates within 4.0e-12, refusals kept, ADR 0612 and ADR 0626 digests and baseline hashes unchanged; 12 of 12 counted mutations caught.
