@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test exodus_f1036 -- e1_cantilever_classic_and_64bit_offset
+diff --git a/crates/rcfd-io/src/exodus.rs b/crates/rcfd-io/src/exodus.rs
+index 11f1fa1b..5562d289 100644
+--- a/crates/rcfd-io/src/exodus.rs
++++ b/crates/rcfd-io/src/exodus.rs
+@@ -32,7 +32,7 @@ pub const HEX_SIDES: [[usize; 4]; 6] = [
+     [1, 2, 6, 5],
+     [2, 3, 7, 6],
+     [3, 4, 8, 7],
+-    [1, 5, 8, 4],
++    [1, 2, 3, 4],
+     [1, 4, 3, 2],
+     [5, 6, 7, 8],
+ ];
