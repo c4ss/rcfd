@@ -181,3 +181,9 @@ failure in each of 10, and MX1'', MX2'' and MX3'' were each caught by their name
 > Status: done.
 
 > Note: ADR 0881, 2026-11-30, done: ADR 0871's rows run again on RX'' as it is on main, with no amendment: KK3 passed 10 of 10 alone and in 5 of 5 whole npm test runs, KK8 10 of 10 and its control (RX'' removed) failing 10 of 10 with "residual of u" open, KK2, KK4, KK5d and the other provenance specs passing, all 128 committed patches applying, and the three mutations each caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the question of scope: option (a). The trace clause stands on ADR 0871's T (T-1) and this ADR's R2; T is not run again.
+
+Merged at c622e3fd.

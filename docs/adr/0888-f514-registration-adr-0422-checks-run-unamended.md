@@ -272,3 +272,9 @@ midspan and every node within `1.13e-12` of the Timoshenko solution for `n = 1` 
 > Proposed status: done.
 
 > ADR 0888, 2026-11-30, done: ADR 0422's checks run again on main as registered, with the gravity row of the si_beam copy in its corrected form (the base model's tip force in the reference) from the start, no amendment and no library change; one-element cantilever tip deflection within 6.95e-14 of q L^4/(8 E I) + q L^2/(2 kappa G A) in both planes; gravity reactions within 3.43e-13 of rho A L g (space frame, pinned beam, solid block with a separate beam), the copy row 2.0e-13; pinned-pinned midspan and every node within 1.13e-12 for n = 1 to 64; section forces within 1.8e-12; defaults bit-identical (baseline_hashes, si_scaffold_bits, the box entries bit for bit); seven of seven mutations caught (MU1 committed as a patch).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): the question of scope: option (a). Thermal and nodal body force loads on beams, and varying or local-axis line loads, stay outside F-514.
+
+Merged at 803173d4.
