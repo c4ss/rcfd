@@ -204,3 +204,89 @@ and the heads of the whirl tests.)
   than 0, mistuning, rigid sets at `k > 0` with speed, other geometries, case files and the CLI.
 - A loss of stiffness under both effects (ADR 0407's remaining question 2): D never loses stiffness with stress
   stiffening on, so L1, L2 and P1's loss run with the registered fallback, as in ADR 0407.
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration ff5ca49d (alone); the committed mutation M6, 04f8725a (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs R-1, R-2, L and G1, with
+fmt and clippy, were made once each at 04f8725a by one script (log
+`f500-rotating-cyclic-sector-unamended-scratch/run1.log`). Derived set-up values, printed by the run, equal ADR 0407's:
+`omega_ref = 1599.7736` rad/s; no rest mode has `d_ki > 0` with both effects on, so the loss checks took the registered
+fallback (stress stiffening off), `Omega_L = 3395.5329` rad/s `= 2.1225 omega_ref`, `k* = 0`.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | count equal; `<= 1e-8` | counts 25 = 25, 25 = 25, 23 = 23 at 0, 0.5, 0.9 `omega_ref`; `8.79e-14`, `5.26e-14`, `1.37e-14` | yes |
+| C1b | `<= 1e-8` | `9.73e-14`, `1.06e-13`, `3.86e-14` | yes |
+| C2 | `<= 1e-8` | `2.02e-13`, `9.26e-14`, `4.83e-14` (every index printed) | yes |
+| C3 | identical | `k = 0 .. 6`, every field by `to_bits` and `==` | yes |
+| C3b | identical | the speed-0 column of every family | yes |
+| C3c | `<= 1e-8` | `1.55e-12` | yes |
+| C3d | identical | the four eigenvalues have the bits of `RotatingPart::modes` | yes |
+| L1 | each | `HarmonicLoss { harmonic: 0, multiplicity: 1, negative: Some(1) }` with the speed's bits | yes |
+| L2 | exact | full rotor `Some(1)` = sum 1; pair counts even (indices 1 to 6 have modes) | yes |
+| L3 | each | no loss at `0.9 omega_ref`, sector and full rotor | yes |
+| P1 | each | 7 families, multiplicities 1, 2, 2, 2, 2, 2, 1, 4 tracks each, the loss of `k = 0` at `Omega_L` with `None`, all finite | yes |
+| P2 | `>= 0.9` | `0.9999999` (`P2b`) | yes |
+| P2' | each; `>= 0.9` | shape holds; `0.999979` (per family `0.999979` to `0.999995`) | yes |
+| P3 | `>= 1` per family; `<= 1e-2` | 463 crossings, per family 80, 78, 74, 65, 59, 55, 52; `6.73e-8` | yes |
+| P3' | `>= 1` per family; `<= 1e-2` | every family; `2.28e-5` | yes |
+| P4 | all equal | all equal | yes |
+| P5 | each | CSV and JSON hold | yes |
+| R1 | each | the nine refusals with their keys | yes |
+| N1 | `> 1e-3` | `0.330` | as expected |
+| N2 | `> 1e-3` | `0.324` | as expected |
+| N3 | reported | `5.68e-9` | reported |
+| B1 | passes | `baseline_hashes` 3 passed, 1 ignored (its own); the file unchanged | yes |
+| B2 | passes | `si_rotating_cyclic` 7 passed, 1 ignored (ADR 0407's record, not run); `si_rotating` 9 passed, 1 ignored; `si_cyclic` 11 passed, 1 ignored; `si_cyclic_harmonic` 9 passed, 1 ignored; `rcfd-fem --lib` 17 passed, 1 ignored | yes |
+| B3 | the patch file only | `git diff 874569a4 --stat -- crates`: `crates/rcfd-fem/tests/si_rotating_cyclic.mutation.patch` | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: exit 0. All 117 committed `*.mutation.patch` files apply to the branch head (`git apply
+--check`), the new one included.
+
+**Mutations** (one `git archive` copy of 04f8725a with a git repository made in it, `run_mutations.py` in the scratch
+folder with the texts of ADR 0407's `mutate.py`, target `target/mutation` in the copy; `git diff --stat` showed the one
+changed file before each run; one compile of `rcfd-fem` in each log `mut_*.log`, no mutant failed to compile; the
+unmutated copy passed first, 7 of 7; each run once; the copy restored afterwards and its `target/mutation` deleted):
+
+| Id | Must be caught by | Caught by | As required |
+| --- | --- | --- | --- |
+| M1 sine block without `M_perp` | one of C1, C1b, C2 | C1 (counts 27 against 25 and 25 against 24; `9.17e-3`, `2.91e-2`), C1b (`1.42e-2`, `4.41e-2`), C2 (`1.81e-2`, `5.56e-2`) | yes |
+| M2 `K_sigma,1` left out at `k > 0` | C1 or C2 | C1 (counts; `0.147`, `0.308`), C2 (`0.375`, `1.23`) | yes |
+| M3 loss count divided by the multiplicity | L1 or L2 | **not caught**: 7 of 7 passed (on D only the single family `k = 0` loses stiffness at `Omega_L`) | **no** |
+| M4 zero-speed shortcut removed | C3 or C3b | **not caught**: 7 of 7 passed (the general path at rest gives the bits of `modal_analysis_harmonic` on D) | **no** |
+| M5 vector MAC in the tracker | P2 or P2' | P2 (`5.68e-9`), P2' (`1.28e-8`) | yes |
+| M6 `order mod N == k` only (committed) | P4 | P4; the patch's own command failed (exit 101) | yes |
+| M7 transformation of index `k + 1` | C1 or C2 | C1 (counts; `0.692`, `0.632`), C2 (`12.7`, `7.98`); also C3c (`2.31`), P2 (`2.8e-23`), P2' (`2.9e-23`), P3 (`0.171`), P3' (`0.170`) | yes |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed. M3 and M4 survived as the
+registration expected from ADR 0407's runs.
+
+What was not run: nothing registered was left out. `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+Size (actual): partial; 1; 1; 1; 140000
+
+**Decision by the registered rule: partial.** Every row of the check table holds in its single registered run with no
+amendment, the tracking check included in amendment 1's form (`0.9999999` and `0.999979` against `0.9`), and the defaults
+are bit-identical (C3, C3b, B1 to B3); but two of seven mutations, M3 and M4, are not caught by the rows the mutation table
+names for them, and the brief's rule requires each to be caught.
+
+### Open questions for the maintainer
+
+1. **The two mutations the disc D cannot see (M3, M4).** Options: (a) a follow-up registered under F-500 (rule 13) that
+   adds checks on main for both: a sector in which a pair family loses stiffness at the loss speed (L1's evenness and L2
+   then see M3; ADR 0407's remaining question 2), and C3 with modal options whose shift at rest is not 0 on the sector (M4);
+   (b) record M4 as equivalent on D and accept the item with M3 open; (c) leave F-500 partial with this gap.
+   Recommendation (a): two small test additions on the existing code, which close the only reason the item stays partial.
+   It changes the scope of the item's checks, so it is left open (rule 6), not taken.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0905, 2026-11-30, partial: ADR 0407's checks run again on main as registered, the tracking check in amendment 1's cluster form from the start, no amendment and no change of library or test; sector frequencies equal the full rotor's within 8.79e-14 (limit 1e-8), the expanded modes' Rayleigh quotients within 2.02e-13, the rest bits of modal_analysis_harmonic, the inertia identity exact, track assurance 0.9999999 and 0.999979 (limit 0.9), 463 crossings within 6.73e-8 of direct solves, baseline_hashes pass; five of seven mutations caught (M6 committed), M3 and M4 not.
+
+> Gap: Every registered check is met with no amendment (ADR 0905). Two mutations of ADR 0407 are not caught on the disc D: the loss count divided by the multiplicity (only the single family k = 0 loses stiffness there) and the zero-speed shortcut removed (the general path at rest gives the same bits on D). A check with a pair family in loss and a rest check with a non-zero shift would see them. Coriolis is neglected (F-499).
