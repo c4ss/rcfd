@@ -215,3 +215,86 @@ truncated-basis error) are settled by the brief and F-586 and are not reopened.
 - What ADR 0495 lists under "Limits (not covered)", and F-586's scope.
 - ADR 0495's N3 in its whole-crate form (rule 7); its parts are L and T-3.
 - The other rows of ADR 0798's X3 (T-X is run only as the second catcher of MU7).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration 06600446 (alone); the committed mutation MU1, 23206ed5 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. The registered runs T-1, T-2, T-3, T-X, L
+and G1, with fmt and clippy, were made once each at 23206ed5 by one script (log
+`f582-viscoelastic-damped-modes-unamended-scratch/run1.log`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| SU | `<= 1e-9` | `4.2470e-14` | yes |
+| DA | `<= 1e-8` | `2.5392e-14` | yes |
+| DAm (2; 39) | each `<= 1e-8` | `2.5964e-14`; `2.2434e-14` | yes |
+| LA | `<= 1e-2` | `6.2422e-4` | yes |
+| LAx | `<= 1e-8` | `7.8320e-14` | yes |
+| DB, LB, LBx | `1e-8`, `1e-2`, `1e-8` | `1.3649e-14`, `5.3021e-4`, `9.4170e-14` | yes |
+| DC, LC, LCx | `1e-8`, `1e-2`, `1e-8` | `1.2097e-14`, `1.6382e-3`, `6.8748e-14` | yes |
+| DE | six; `<= 1e-9` | 6 and 6; `1.0465e-13` | yes |
+| DF | `<= 1e-12` | `1.1940e-16` | yes |
+| C0 | `<= 1e-12` | 0 | yes |
+| P1 | bits equal | equal | yes |
+| RV1 | runs, finite | `Ok(5)`, finite | yes |
+| RF (i) to (vii) | as stated | each refused as stated (nine rows met; (vii): `material J2 (material 0, element set 'left') ...`, package of ADR 0475) | yes |
+| N1 | five digests equal | equal (`0xd071d11aef346d4c`, `0x4424e4cefce5dd90`, `0x97eb302c1fe43396`, `0xa487b7bb9d5cb769`, `0x075f6394d355e482`) | yes |
+| G1 | passes | 3 passed, 1 ignored (its own); the file unchanged | yes |
+| L | passes | `rcfd-fem --lib` 17 passed, 1 ignored (its own known miss of ADR 0806) | yes |
+| T-3 | passes | `sa_damped` 7 passed, `sa_harmonic_visco` 4 passed | yes |
+| S1 | the patch file only | `git diff a6577eba --stat -- crates`: `crates/rcfd-fem/tests/sa_damped_visco.mutation.patch`, 14 lines | yes |
+
+Rods: `eta` 0.05 (A), 0.046077 (B), 0.081081 (C); loss factors 0.049969, 0.046053, 0.080948; first roots
+`-49.463 + 1979.763 i` (A), `-52.988 + 2301.192 i` (B), `-48.999 + 1210.633 i` (C), as ADR 0495's run.
+
+| Control | Expected | Measured | As expected |
+| --- | --- | --- | --- |
+| NC1 | `>= 5e-3` | `1.5914e-2` | yes |
+| NC2 | `>= 0.5` | 1.0 | yes |
+| NC3 | `>= 5e-3` | `1.8269e-2` | yes |
+
+T-1: 1 passed. T-X (unmutated): 1 passed, both rows `X3 <kind> viscoelastic: damped at a reference` met (`element kind
+Shell4 (block 0)`, `Shell3 (block 0)`). `python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0.
+`cargo clippy -p rcfd-fem --release --all-targets -- -D warnings`: exit 0. All 112 committed `*.mutation.patch` files
+apply to the branch head (`git apply --check`), the new one included.
+
+**Mutations** (one `git archive` copy of 23206ed5 with a git repository made in it, `mutate.py` in the scratch folder,
+target `target/mutation` in the copy; `git diff --stat` showed one changed line of `damped.rs` before each run and an
+empty diff after each restore; every mutant compiled; the unmutated copy passed T-1 and T-X first; each run once; logs
+`mut_*.log`; the copy's `target/mutation` deleted afterwards):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 `H_v` dropped (committed) | one of LA, LB, LC, LAx, DA | DA (2.50e-2), DAm, LA, LAx (1.0), DB, LB, LBx, DC, LC, LCx, DE (5.53e-2); the patch's own command failed (exit 101) | yes |
+| MU2 basis from the instantaneous base | one of DA, DB, DC, DE | DA (2.47e-2), DAm, DB, DC, DE, every L row | yes |
+| MU3 `omega/(2 pi)` | one of DA, DB, DC, DE | DA (2.97e-2), DAm, DB, DC, DE, every L row | yes |
+| MU4 shear and bulk loss moduli swapped | one of DB, DC | DB (1.04e-3), DC (1.12e-2), also DA (1.39e-3), DE and every L row, as ADR 0495 found for DA | yes |
+| MU5 temperature dropped | DF or RF (iv) | DF: the test stopped at the `unwrap` of DF's first call (key `temperature`), after DE printed met | yes |
+| MU6 `D''` from the storage moduli | one of LA, LB, LC | LA (15.6), LB, LC, every D row, DE, C0 | yes |
+| MU7 `check_supported` skipped on the clone | declared equivalent; RF (vii) or the X3 row | **not caught**: T-1 passed (RF (vii) met: `modal_analysis` makes the same J2 refusal); T-X passed: both X3 rows met, the shell model now refused by the element routines (`element 0: element kind Shell4 (element routines) ...`) instead of the entry check, which the row's test (item `element kind`) does not tell apart | outside the rule |
+
+**Deviations.** None. No check was run more than once; no limit, test or golden was changed.
+
+What was not run: nothing registered was left out. ADR 0495's N3 in its whole-crate form (rule 7; registered as L and
+T-3). `cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python
+scripts/process_report.py --check` are run after this addendum is committed, and their results are in the report to the
+lead.
+
+Size (actual): done; 0; 1; 0; 140000
+
+**Decision by the registered rule: done.** Every row of the check table holds in its single registered run with no
+amendment; NC1 to NC3 as expected; the defaults bit-identical (N1, G1, L, T-3, S1); each of MU1 to MU6 caught as
+required. MU7 was not caught by RF (vii) nor by the X3 row; it stays outside the rule as declared before the run.
+
+### Open questions for the maintainer
+
+1. As registered (question 1 above), now with the run's finding: under MU7 a shell model is still refused, later and by
+   another message, and the Beam2 block or orthotropic second set beside a viscoelastic material is not tried by any
+   check. Options (a), (b), (c) as above. Recommended: (b), a follow-up under F-582 by rule 13 that registers refusal rows
+   for those models by their entry message; it adds no acceptance clause, so it does not hold F-582's status.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0898, 2026-11-30, done: ADR 0495's checks run again on main as registered, no amendment and no change of library or test, MU7 declared equivalent before the run; rod A's first root equals the discrete chain's with E*(omega_ref) within 2.5e-14 (limit 1e-8, bases 2, 6 and 39), its loss factor E''/E' within 6.2e-4 (limit 1e-2); rods B and C, the 3-D cantilever (1.0e-13), the shift and every refusal as registered; B0 digests and baseline hashes unchanged; MU1 to MU6 caught, MU7 not caught (the J2 refusal repeated in modal_analysis), outside the rule.
