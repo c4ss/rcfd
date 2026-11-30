@@ -322,3 +322,9 @@ for the maintainer; it does not bear on the acceptance of F-1062.
 > Follow-ups: none proposed; a massless DOF waits for the answer to Q1.
 
 The same entries are in `docs/roadmap/proposals/0948-F-1062.json`.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a); massless DOFs move to F-1063, whose acceptance now names them.
+
+Merged at 4c3d8622.

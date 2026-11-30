@@ -164,7 +164,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0687](0687-f757-registration-rhie-chow-ddt-correction-on-coupled-faces-in-the-fractional-step-and-with-bdf2.md) | F-757 registration: Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2 | REGISTERED | 2026-11-17 | 1 | F-757 | done |
 | [0691](0691-f771-registration-body-force-in-the-fractional-step.md) | F-771 registration: body force in the fractional step | REGISTERED | 2026-11-17 | 1 | F-771 | partial |
 | [0861](0861-f757-registration-adr-0687-checks-run-unamended.md) | F-757 registration: ADR 0687's checks of the Rhie-Chow ddt correction on coupled faces in the fractional step and with BDF2, run as registered with no amendment | REGISTERED | 2026-11-29 | 1 | F-757 | done |
-| [0948](0948-f1062-registration-region-dofs-and-named-linear-connectors.md) | F-1062 registration: solved rigid DOFs of a motion with named linear connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1062 | todo |
+| [0948](0948-f1062-registration-region-dofs-and-named-linear-connectors.md) | F-1062 registration: solved rigid DOFs of a motion with named linear connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1062 | done |
 
 ## Structural solver (348)
 
