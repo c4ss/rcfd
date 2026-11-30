@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_harmonic_elastic_beside_visco c1_c2_direct_harmonic_elastic_block_beside_viscoelastic_against_modal_route
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_harmonic_elastic_beside_visco c1_c2_direct_harmonic_elastic_block_beside_viscoelastic_against_modal_route_amended
 diff --git a/crates/rcfd-fem/src/harmonic_direct.rs b/crates/rcfd-fem/src/harmonic_direct.rs
 index 96a6058..5b0e891 100644
 --- a/crates/rcfd-fem/src/harmonic_direct.rs
