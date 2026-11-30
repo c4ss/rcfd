@@ -6,17 +6,18 @@ ADR: 0943
 Rules version: 6
 Model: Claude Opus 5.5
 Issued: 2026-11-30
-Size (lead): partial; 1; 6; 3; 400000
+Size (lead): partial; 1; 6; 3; 18607
 
 This file was written by the agent, not the lead: the lead issued the work as a prompt with no brief file on main, and the
 registration (ADR 0943) cites a brief by path. The task below is the prompt's text, shortened only where it repeats the
-rules. The Size (lead) line copies the agent's own size of ADR 0943, as the lead gave none.
+rules. The Size (lead) line copies the agent's own size of ADR 0943, as the lead gave none, except its last value, which is
+the sum of the reading list.
 
 ## Reading list
 
 - AGENTS.md 1698
 - docs/process/agent-rules.md 12991
-- docs/ROADMAP.md 2163551 (only the priority statement at its head was read)
+- docs/ROADMAP.md 3918 (lines 1 to 41 only: the priority statement at its head)
 
 ## Task
 
