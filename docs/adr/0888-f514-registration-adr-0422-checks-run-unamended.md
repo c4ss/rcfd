@@ -187,3 +187,88 @@ included. No further registration. No heavy run: the files ran in under a second
   varying, partial, local-axis line loads and distributed moments; the paths that refuse beams; no case-file key. The
   centrifugal load on beams is ADR 0473's (F-420), not this work's.
 - The rows of the whole `rcfd-fem` integration suite beyond the named files (rule 7; the lead's gate).
+
+## Addendum 1: results (2026-11-30)
+
+Commits: the registration dd488b42 (alone); the committed mutation MU1, c1403083 (the patch file only); this addendum
+with the proposal file. No library file and no existing test changed, and nothing was amended. The registered run, made
+once, at c1403083 (log `f514-beam-loads-unamended-scratch/run1.log`, exit 0, no row printed `MISSED`): `sb_loads` 7
+passed; `si_beam` 9 passed, 4 ignored (the records, not run); `si_beam_loads` 4 passed, 1 ignored (the record, not run);
+`si_scaffold_bits` 2 passed. Every number below is the one that run printed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| L1 | `<= 1e-10` | `6.9451e-14` | yes |
+| L2 | `<= 1e-10` | `6.3329e-14` | yes |
+| L3 | `<= 1e-10` | `theta_z` `7.7543e-14`, `theta_y` `7.1312e-14`, `u` `7.0873e-14`, twist `2.2740e-16` | yes |
+| L4 | `<= 1e-10` | root `2.4158e-14`, tip `2.4158e-14` | yes |
+| L5 | `<= 1e-10` | force `1.7481e-14`, moment `2.4082e-14` | yes |
+| L6 | `<= 1e-13` | seeded (`Phi = 0.0239, 0.0162`) `3.8757e-16`; stubby (`Phi = 6.1176, 4.1600`) `2.5838e-16` | yes |
+| N1 | `> 0.1` | `0.33070` | yes |
+| N4a | `> 1e-3` | `7.9657e-3`, `5.4167e-3` | yes |
+| G1 | `<= 1e-12` | (i) `3.4255e-13`, (ii) `1.8572e-13`, (iii) `7.9170e-16` | yes |
+| G2 | `<= 1e-12` | (i) `3.2893e-13`; (ii) `8.8203e-14`, `1.0118e-13` | yes |
+| G3 | `<= 1e-15` | `0` | yes |
+| B4 | exact | 12 of 12 box nodes bit for bit | yes |
+| P1 | `<= 1e-10` | worst of the two planes, `n = 2, 4, 10, 20, 64`: `7.6613e-16`, `2.5538e-15`, `6.3971e-14`, `1.1145e-12`, `1.1240e-12` | yes |
+| P2 | `<= 1e-10` | worst per `n = 1, 2, 3, 4, 7, 10, 20, 64`: `0`, `9.6148e-16`, `1.5864e-15`, `2.8844e-15`, `9.6629e-15`, `6.3971e-14`, `1.1200e-12`, `1.1258e-12` | yes |
+| P3 | `<= 1e-10` | worst over `n`: forces `1.7644e-12`, moments `1.1427e-12` (`n = 64`) | yes |
+| P4 | `<= 1e-10` | worst over `n`: `9.0611e-13` (`n = 64`) | yes |
+| N4b | `> 1e-3` | `1.1981e-2`, `3.9936e-3` | yes |
+| N2 | exact | nodal body force and temperature refused, `NotYetSupported` naming the solid-element routines | yes |
+| N3 | exact | `UnknownSet`, `force per length`, `line load` naming element 0 | yes |
+| C1 | `<= 1e-12` | `1.9950e-13` | yes |
+| B1 | pass | 2 passed | yes |
+| B2 | pass | `si_beam` 9 passed (every F-391 test; ADR 0473's D1 rows `1.4199e-14` in T5 and `7.4693e-15` in T4, limit `1e-12`, met); `sb_loads` 7 passed; `rcfd-fem --lib` 17 passed, 1 ignored (its own) | yes |
+| B3 | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| B5 | as stated | `git diff 4a77d6a9 --stat -- crates`: the patch file only (17 lines) | yes |
+
+`python scripts/fmt_check.py rcfd-fem`: 386 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All 101 committed `crates/*/tests/*.mutation.patch` files apply to c1403083 (`git
+apply --check`).
+
+**Mutations** (one `git archive` copy of c1403083, `mutate.py`, target `target/mutation` in the copy; before each build
+`git diff --stat` showed the one changed file, and one `Compiling rcfd-fem` appears in each log, so every mutant
+compiled; the copy's source clean after each restore; `mut_MU*.log` in the scratch folder; each run once with
+`--no-fail-fast`):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MU1 | L1, L2, L6, P2 | L1 `0.331`, L2 `0.332`, L3, L6 `0.133`, P1, P2 (`n = 1` rotations `1.0`); the committed patch's own command in the copy exits 101 | yes |
+| MU2 | L1, L6, P2 | L1 `0.661`, L2, L3, L4, L5, L6 `0.267`, G2, P1 to P4 | yes |
+| MU3 | L1, L6, P2 | L1 `0.165`, L2, L3, L6 `0.0667`, P1, P2 | yes |
+| MU4 | L1, L2, L6 | L1 `0.661`, L2 `0.663`, L3, L6 `0.267`, P1, P2 | yes |
+| MU5 | G1, G3 | G1 (i) `82.3`, (ii) `360`, (iii) `0.491`, G2, G3 `82.3`, C1 `82.3` | yes |
+| MU6 | L4, P3 | L4 `0.5`, P3 `1.0` | yes |
+| MU7 | N3 | N3 (the Hex8 set accepted, `Ok(())`), alone | yes |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`
+are run after this addendum is committed, and their results are in the report to the lead (an ADR is not edited after
+its commit).
+
+What was not run: the ignored records of the files above (rule 2, as registered); the rest of the `rcfd-fem` integration
+suite (rule 7, as registered).
+
+Size (actual): done; 0; 0; 0; 75000
+
+**Decision by the registered rule: done.** Every row L1 to B5 holds in the one registered run, with no amendment of this
+registration; the gravity row of the copy (C1) ran with its corrected reference from the start and met `1e-12` at
+`1.995e-13`; the defaults are bit-identical (B1, B3, B4, B5); each of MU1 to MU7 is caught by a registered check it had
+to be caught by. F-514's acceptance is met clause by clause: one-element cantilever tip deflection within `6.95e-14` of
+`q L^4/(8 E I) + q L^2/(2 kappa G A)` in both planes; gravity reactions within `3.43e-13` of `rho A L g`; pinned-pinned
+midspan and every node within `1.13e-12` of the Timoshenko solution for `n = 1` to `64`.
+
+### Open questions for the maintainer
+
+- Q1 (scope). Centrifugal loads on beams were taken by F-420 (ADR 0473) after ADR 0422; nodal body force and thermal
+  loads on beams are still refused, and varying or local-axis line loads are not there (ADR 0422 limits L1, L2). Options:
+  (a) leave them out of F-514, as its acceptance does not ask for them; (b) a follow-up item for the thermal load on
+  beams and linear line loads when a case needs them; (c) reopen F-514. Recommended (a), with (b) only when a case needs
+  it. Not taken here (rule 6: it changes scope).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0888, 2026-11-30, done: ADR 0422's checks run again on main as registered, with the gravity row of the si_beam copy in its corrected form (the base model's tip force in the reference) from the start, no amendment and no library change; one-element cantilever tip deflection within 6.95e-14 of q L^4/(8 E I) + q L^2/(2 kappa G A) in both planes; gravity reactions within 3.43e-13 of rho A L g (space frame, pinned beam, solid block with a separate beam), the copy row 2.0e-13; pinned-pinned midspan and every node within 1.13e-12 for n = 1 to 64; section forces within 1.8e-12; defaults bit-identical (baseline_hashes, si_scaffold_bits, the box entries bit for bit); seven of seven mutations caught (MU1 committed as a patch).
