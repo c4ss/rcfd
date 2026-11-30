@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "0892",
+  "item": "F-513",
+  "base": "6c5afecb90de7756f6ec357e0f72739beff82ee5",
+  "status": "done",
+  "note": "ADR 0892, 2026-11-30, done: ADR 0426's checks run again on main as registered, no amendment and no library change, with its eighth mutation (the beam check left out of the transformation entry) declared equivalent for its own tests before the run and ADR 0429's check registered from the start as its catcher; joined tip within 3.9e-14 of the cantilever plus the block's compliance (limit 1e-8); k_theta theta = M within 1.9e-15; the held beam's six frequencies bit for bit the clamped beam's, Euler-Bernoulli within 2.2e-3; counts 6, 2, 1, 6, 0 with rotations; defaults bit-identical; eight of eight mutations caught (MU2 committed as a patch, MU7 by ADR 0429's E1 to E8)."
+}
