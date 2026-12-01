@@ -178,3 +178,82 @@ gap reduced to A4 if Q, T1, V16 and D hold here; the lead decides.
 ## Open questions for the maintainer
 
 None expected. No question of scope.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: the registration 109f1c8d (alone); the committed mutation MU1, da5c2e73 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. Logs and scripts are in
+`E:/projects/cfd/w49i-work/f655-quiet-heavy-record-scratch`.
+
+Before the commit of the registration, `cargo test -p rcfd-cli --release --test docs_site` was run once as the brief's link
+check (`docs-site-pre.log`: 2 passed). The test binary was built at da5c2e73 (`build.log`, 30.6 s, executable
+`target/release/deps/sa_newton_reuse_f624-1b3a93bbe9819787.exe`) with the sampler running (NQ). After the build ended,
+`tasklist` showed no `cargo` or `rustc` process and `quiet_run.ps1` (with `sampler.ps1`, the two scripts as described under
+"How the run is made"; their text is in the scratch folder) made the registered run, once: the first wait sample was quiet
+(start after 0.02 min, 17.35 GB free), the binary ran from 04:25:29.25 to 04:28:32.63 UTC (183.4 s, exit 0; `run-heavy.log`).
+`git diff f1d500b8 HEAD` over the test file and `f624_common` was empty before the run.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1 | `< 1/3` | `min(t_s)/min(t_p)` = 5.97 s / 27.58 s = `0.2163` | yes |
+| Q | 0 at every sample | 39 samples (`samples.log`): before the start, 37 at the 5 s marks 0 s to 180 s, after the exit (3.1 s after the 180 s mark): `cargo 0, rustc 0` at each | yes |
+| V16 | `0xfc936c7553ff35d5` each; `0xa5faff8918362a96` each | all five supernodal `fc936c7553ff35d5`; all five present `a5faff8918362a96` | yes |
+| D | `0xfc936c7553ff35d5` | `0xfc936c7553ff35d5` (one thread, 14.27 s) | yes |
+| U | as stated | diff empty; `test f624_tl_hub_n16_reuse_against_present_heavy ... ok`, 1 passed, 2 filtered out | yes |
+| R | recorded | pairs (t_p, t_s, ratio): 27.96, 5.99, 0.2143; 27.87, 6.02, 0.2161; 27.66, 6.08, 0.2199; 27.73, 6.06, 0.2186; 27.58, 5.97, 0.2163; medians 27.73 s, 6.02 s, ratio 0.2172; rayon threads 16; start delay 0.02 min; 17.35 GB free | recorded |
+| F1 | `0xecd8f40c5721a14f` both | V0 Contact and V0 Newton: holds (`fast.log`) | yes |
+| F2 | as ADR 0566 | A1 one analysis, a factorisation per correction, A1b two analyses, N3, A2 four calls bit for bit, N1: each holds (`fast.log`) | yes |
+| B1 | pass | `sa_newton_reuse_f624` 2 passed, 1 ignored (the heavy record); `sa_newton_f624_bits` 1 passed; `rcfd-fem --lib` 17 passed, 1 ignored | yes |
+| B2 | pass | `baseline_hashes` 3 passed, 1 ignored (`bh.log`); `docs_site` run once after this addendum, its result in the report | yes (baseline_hashes); docs_site in the report |
+| B3 | as stated | `git diff f1d500b8 --stat -- crates`: the patch file only | yes |
+
+Controls: NQ holds (`samples-build.log`: 7 of 7 samples during the build show `cargo 1` and `rustc` 1 to 2). NV holds (the
+present digest `a5faff8918362a96` differs from the supernodal `fc936c7553ff35d5`).
+
+Beside the checks: `python scripts/fmt_check.py rcfd-fem` exit 0 (397 files in 10 batches); `cargo clippy -p rcfd-fem
+--release --all-targets -- -D warnings` exit 0, no warning; `python scripts/roadmap_proposals.py check
+docs/roadmap/proposals/0979-F-655.json --start 1143` exit 0 (`F-655: todo -> done`).
+
+**Mutations** (a `git archive` copy of da5c2e73 made a git repository of one commit, `--target-dir target/mutation` in the
+copy, each run once after the registered run; `git diff --stat` showed one changed file before each, and each log has a
+`Compiling rcfd-fem` line; the copy was then deleted):
+
+| Id | Caught by |
+| --- | --- |
+| MU1 (committed) | `git apply` of the committed patch and its first line's command (with ` -- --nocapture` appended), exit 101: F2 (A1 one analysis, A1b two analyses, N3 missed; `mut_MU1.log`) |
+| MU2 | the heavy record fails (its first supernodal solve refused, after the first present solve: "singular tangent: pivot -1.2576e10 at node 7783"; the test fails before V16), F1 fails the same way (`singular tangent` at `n = 4`), F2 fails (`singular tangent`); 3 failed in 29.8 s (`mut_MU2.log`) |
+
+Two of two caught, each by a test its row names. MU2's heavy run stopped at its first supernodal solve, so it took about 30 s,
+not five minutes.
+
+**Deviations.** (1) The committed patch's command was run with ` -- --nocapture` appended so that the log shows the checks;
+the flag changes only what is printed. (2) `docs_site` was run twice: once before the registration's commit as the brief's
+link check, and once on the final tree (B2). No other deviation: no amendment, no limit changed, no test edited, ignored or
+run again; the registered heavy run was made once.
+
+What was not run: the whole `rcfd-fem` integration suite (rule 7, as registered).
+
+Size (actual): done; 0; 2; 0; 140000
+
+**Decision by the registered rule: done.** T1, Q, V16, D and U hold in the one registered run, R is recorded, F1, F2, B1,
+B2 (baseline_hashes) and B3 hold, NQ and NV hold, and MU1 and MU2 are each caught by a check their row names, with no
+amendment. The decision assumes docs_site passes on the handed-back tree, as the report states. On a quiet machine the
+reuse of ADR 0566 takes ADR 0517's hub at 16 cells from 27.58 s to 5.97 s (0.216 against 1/3), ADR 0542's bits kept.
+
+**F-624**, by the rule registered above: clause a4 of F-624 (no other build on the machine) is now met with a3 and a5, by
+this run; ADR 0566's A4 stays met only after its amendment 1, so by ADR 0566's decision rule F-624 stays partial, its gap
+reduced to A4.
+
+### Open questions for the maintainer
+
+None of scope.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-655: done.
+
+> ADR 0979, 2026-12-01, done: ADR 0566's heavy record f624_tl_hub_n16_reuse_against_present_heavy run once, unchanged, on main, with no cargo or rustc process at any of its 39 tasklist samples (5 s marks, before the start and after the exit): min(t_s)/min(t_p) = 5.97 s / 27.58 s = 0.216 against 1/3 (every pair 0.214 to 0.220, ratio of medians 0.217), ADR 0542's digests kept by the five supernodal and five present solves and by the one-thread solve (14.27 s); two of two mutations caught (MU1 committed as a patch).
+
+> Proposed status of F-624: partial (ADR 0566's decision rule: A4 met only after its amendment 1).
+
+> F-624 gap: The time clause is met on a quiet machine (ADR 0979: 0.216 against 1/3, no cargo or rustc process at any of 39 samples, ADR 0542's digests kept). What remains is ADR 0566's A4 (refusals equal), met only after an amendment of its set-up (NaN compared by ==); an unamended run of A4 is needed.
