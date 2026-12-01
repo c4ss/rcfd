@@ -232,3 +232,7 @@ F-1116).
 docs/roadmap/proposals/0967-F-1113.json` gave "F-1113: partial -> done; gap removed; note + 429 characters";
 `python scripts/process_report.py --check` gave one failure, the generated `docs/adr/index.md` not current (left to the
 lead, rule 9). This paragraph holds no link.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+No open questions. Merged at df4c6d87; F-1113 recorded done.
