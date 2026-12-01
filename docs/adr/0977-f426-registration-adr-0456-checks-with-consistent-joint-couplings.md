@@ -261,3 +261,29 @@ the work stops after this registration (the finding above), no run is made and F
 ADR 0456's limits stay: curved interfaces, dense mortar rows over large interfaces, one tie per slave node, the cyclic
 extensions outside the static and modal paths and outside `full_rotor`, the joints at `nu > 0` (ADR 0460's limit), the shell
 drilling rotation at the joint. No library code, no existing test and no golden is changed by this work.
+
+## Addendum 1: stopped after the registration (2026-12-01)
+
+No registered run was made. By the finding of section "The acceptance's words against the corrected form" and the brief, the
+work stopped after the registration (commit 03701541). No check, negative control or mutation was run, and no measured number
+is reported. No library line, test, ignored record, golden or hash table changed. The Mu6 patch was not committed. The
+commands run were these: `cargo test -p rcfd-cli --release --test docs_site` on the registration before its commit (2 passed),
+`python scripts/process_report.py --check` (one failure, the generated `docs/adr/index.md` not current, left to the lead by
+rule 9), and `python scripts/roadmap_proposals.py check --start 1143` on the proposal file.
+
+Size (actual): partial; 1; 0; 1; 170000
+
+Decision by the registered rule: **partial**. The work stopped after the registration, so F-426 stays partial. Question 1
+above is still open and unchanged.
+
+## For the lead: roadmap entries
+
+Proposed status of F-426: **partial** (unchanged).
+
+> ADR 0977, 2026-12-01, partial: a registration that runs ADR 0456's checks again on main with F-543's consistent joint couplings for the joints and the mortar tie for the interface stress, stopped before any run because the acceptance's words pair the one-sided node-to-surface tie with the 3 percent interface stress and an error falling with order >= 1, which the corrected form changes and no check on main can show (that tie's stress error 0.149 does not fall; the mortar tie's error is rounding).
+
+Gap (replaces the previous gap):
+
+> The joints are met only by F-543's couplings outside a registered run of F-426 (unit weights miss 2.25 and 2.36 percent). The acceptance pairs the node-to-surface tie with a 3 percent interface stress falling with order >= 1; that tie's stress error is 0.149 and does not fall, the mortar tie's is rounding. ADR 0977 registers the re-run and waits on the maintainer's reading of that clause (its question 1).
+
+No follow-up items. The same entries are in `docs/roadmap/proposals/0977-F-426.json`.

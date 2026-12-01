@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0977",
+  "item": "F-426",
+  "base": "1377d2c6a66abb1eefe149cb2f670f4498104942",
+  "status": "partial",
+  "note": "ADR 0977, 2026-12-01, partial: a registration that runs ADR 0456's checks again on main with F-543's consistent joint couplings for the joints and the mortar tie for the interface stress, stopped before any run because the acceptance's words pair the one-sided node-to-surface tie with the 3 percent interface stress and an error falling with order >= 1, which the corrected form changes and no check on main can show (that tie's stress error 0.149 does not fall; the mortar tie's error is rounding).",
+  "gap": "The joints are met only by F-543's couplings outside a registered run of F-426 (unit weights miss 2.25 and 2.36 percent). The acceptance pairs the node-to-surface tie with a 3 percent interface stress falling with order >= 1; that tie's stress error is 0.149 and does not fall, the mortar tie's is rounding. ADR 0977 registers the re-run and waits on the maintainer's reading of that clause (its question 1).",
+  "follow_ups": []
+}
