@@ -330,3 +330,7 @@ converges to a distant root; (b) leave it to F-783; (c) a declared limit of F-77
 > ADR 0981, 2026-12-01, partial: ADR 0697's checks run again on main with PV and MS in amendment 1's set-ups from the start, no amendment and no change of library or test; every row met: the inertia of rule L's 16^3 punch path changes 0 to 1 in [0.964899444580, 0.964900207520] (width 7.63e-7, 12 bisections), read as a bifurcation (cos 1.5e-12, DS 1 - 1.3e-12, the mode antisymmetric under x <-> y), F-bar stable at the four loads (nu 0), PV 4.1e-11, MS residuals 6.6e-9; default bits unchanged (baseline_hashes); five of six mutations caught (MU3 committed as a patch), MU4 not caught as registered.
 
 > Gap: MU4 (the bracket's continuity test dropped) is caught by no registered check: no case of si_eas_hg15 has a solve that converges off the branch, so the test never decides; a control whose solve past a fold converges to a distant root is needed (ADR 0981 question 1).
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+Question 1 (how MU4 gets a catcher): option (a), a short registration under F-779, ADR 0983, with a fast control whose solve past a fold converges to a distant root and MU4 run against it, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Merged at 9701d8eb; F-779 recorded partial.
