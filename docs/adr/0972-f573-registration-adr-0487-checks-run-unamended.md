@@ -198,3 +198,98 @@ the cylinder clause in ADR 0490 with a margin of 18.
    (b) name ADR 0490's `cy4_cy3_cylinder_under_follower_internal_pressure` as F-573's check; (c) run ADR 0487's ignored
    record with `--include-ignored`. Taken (a), as the brief says: (b) is another item's test, which another agent re-runs,
    and (c) runs a known-miss record whose ignore attribute rule 2 keeps.
+
+## Addendum 1 (2026-12-01): results
+
+Runs, each once, `CARGO_TARGET_DIR` in the scratch folder: the registered command at 26495a40 (`run.log`; the three files:
+4 passed with the 4 ignored records not run, 1 passed, 1 passed; the new test 5.8 s); `cargo test -p rcfd-fem --release
+--lib` (`lib.log`: 17 passed, 1 ignored, its own); `cargo test -p rcfd-api --release --test baseline_hashes`
+(`baseline.log`: 3 passed, 1 ignored, its own). No limit was changed, no test ignored, skipped or run again, and there was
+no amendment.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1s Shell4 element, Shell3 element, Shell4 patch, Shell3 patch | `<= 1e-6` each | `2.4960e-10`, `1.7868e-10`, `1.8813e-10`, `1.9944e-10` | yes |
+| S3s the two elements | `>= 1e-3` each | `1.9399`, `2.0000` | yes |
+| K1 force, both elements | equal bits | equal | yes |
+| K1' tangent, both elements | equal bits | equal | yes |
+| S4s flat Shell4, flat Shell3 | `<= 1e-10` each | `1.8974e-16`, `5.0310e-16` | yes |
+| W1 warped Shell4 resultant | `<= 1e-10` | `2.3764e-16` | yes |
+| W1n nodal | recorded | `2.300032e-2` | recorded |
+| C2a Shell4, Shell3 | `<= 1e-11` each | `2.2204e-15`, `2.2204e-15` | yes |
+| C2b Shell4 | `<= 1e-11` | `1.1135e-15` | yes |
+| C2b' Shell3 interior rings; the tangential sum | `<= 1e-11` each | `1.0516e-15`; `4.2374e-15` | yes |
+| C2b3 Shell3 all nodes | recorded | `8.187808e-3` | recorded |
+| C2c Shell4, Shell3 | `<= 1e-11` each | `2.8866e-15`, `3.5527e-15` | yes |
+| C2d Shell4, Shell3 | `>= 0.49` each | `0.5000`, `0.5000` | yes |
+| C1 Shell4, 20 steps by the Newton driver | `<= 1e-2` each; last `>= 1.5` | `5.3570e-4` at every step; last `lambda = 1.50977` | yes |
+| C1-3 Shell3, 20 steps | `<= 1e-2` each; last `>= 1.5` | `5.3557e-4` to `5.3953e-4` (largest at step 1); last `1.50977` | yes |
+| S2s | `<= 1e-11` | `4.2633e-16` | yes |
+| B1s | `<= 2e-2` | `3.3108e-3` (`p_cr = 3.009932 E I/R^3`) | yes |
+| B2s | `<= 3e-2` | `3.6777e-3` (`4.014711 E I/R^3`) | yes |
+| B3s with, without | `>= 0.99` each | `1.0000`, `1.0000` | yes |
+| B4s Shell3 with; without | recorded | `+2.764683e-3`; `+3.131390e-3` (correlations `1.000000`) | recorded |
+| N1 | 0 digests differ | the 10 digests equal (`n1_default_bits` passed) | yes |
+| N2 `baseline_hashes` | pass | 3 passed, 1 ignored | yes |
+| N3 | pass; as stated | `--lib` 17 passed; `git diff b7185266 --stat -- crates`: the new test file and its mutation patch only | yes |
+
+Every measured number equals ADR 0487's and ADR 0490's to the digits they printed (C1 equals ADR 0490 CY4 and X1; C1-3
+equals CY3), so the changes of main listed above changed none of these results.
+
+### Mutations
+
+One `git archive` copy of d6778853 in the scratch folder (`mutate.py`; deleted after the runs), one at a time, the
+registered command with `--target-dir target/mutation --no-fail-fast`; each log (`mut-MU*.log`) shows the `git diff --stat`
+of one changed `follower.rs` and one `Compiling rcfd-fem`; every run exited 101.
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED` or failed) | As registered |
+|---|---|---|---|
+| MU1 shell faces with the solid sign | S4s, C2a, B1s, C1 | S4s (`2.0`), W1, C2a (`2.0`), C2c, C2d, B1s (`1.009`), C1 and C1-3 (the driver stops in step 1 after 5 halvings on a negative pivot); not S1s (force and stiffness flip together) | yes |
+| MU2 stiffness keeps the solid sign | S1s, B1s | S1s (`2.0`, all four), B1s (`1.009`), C1 and C1-3 (negative pivot in step 1) | yes |
+| MU3 the equations of the rotations | S4s, C2a, C1 | S4s (`1.0`), W1, C2a (`1.0`) to C2d, S2s (NaN), B1s (`0.338`), C1 and C1-3 (no convergence in step 1) | yes |
+| MU4 force on the reference positions | S1s, C2a, C1 | S1s (`1.0`, all four), C2a (`0.333`), C2c, C2d, C1 and C1-3 (`3.11e-2` at step 1 to `0.387` at step 20, last `lambda = 1.3866`) | yes |
+| MU5 Shell3 elements skipped | S1s Shell3, S4s, C2a Shell3, C1-3 | S1s and S3s Shell3 (NaN), S4s Shell3 (`1.0`), C2a to C2d Shell3, C1-3 (no convergence in step 1); C1 Shell4 met, as expected | yes |
+| MU6 `buckling_factors` ignores its pressures | B1s | B1s (`0.338`), and N1 (the digest of the Hex8 column's follower buckling) | yes |
+
+Six of six caught, each by a check it was registered for. The committed patch (MU1) applied to the copy failed its own
+command, `cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_shell_follower_newton_f573`, exit 101
+(`mu1-own.log`); `git apply --check` of it passes on the branch.
+
+### Other checks of rule 7
+
+`python scripts/fmt_check.py rcfd-fem`: 396 files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release --all-targets
+-- -D warnings`: the first call failed on one lint in the new test file (`neg_cmp_op_on_partial_ord`, line 208, in the
+printed largest deviation, which no check reads); the line was rewritten as `dev.is_nan() || dev > worst` (the same truth
+value) in 8a3d6546, after the registered run, and clippy then passed. `docs_site`, `roadmap_proposals.py check` and
+`process_report.py --check` are reported by the agent beside this addendum.
+
+### Deviations
+
+- The clippy fix above changes a line of the new test after its registered run; no checked value, limit or row depends on
+  it, and the test was not run again.
+- None other. No amendment.
+
+### Not run
+
+- The ignored records of `sa_shell_follower.rs` (ADR 0487's three `*_known_miss` and the superseded C1r), as registered.
+- The whole workspace suite (the lead's gate).
+
+Size (actual): done; 0; 0; 0; 135000
+
+### Decision
+
+**done** by the registered rule: every clause holds in its registered run with no amendment (a1 by S1s, a2 by C1 and C1-3,
+a3 by N1, N2, N3), every other row is met, the defaults are bit-identical, and each of MU1 to MU6 is caught by a registered
+check.
+
+## Open questions for the maintainer
+
+1. **The stale documentation of `FollowerPressure::on_shells`** (`crates/rcfd-fem/src/follower.rs`, lines 137 to 139: the
+   Newton driver "does not take shell models"). Options: (a) a text-only correction in a later library change of the
+   module; (b) leave it. Recommendation (a), in the next item that touches `follower.rs`; it changes no output.
+
+## For the lead: roadmap entries
+
+Proposed status of F-573: **done**. Note:
+
+> ADR 0972, 2026-12-01, done: ADR 0487's checks run again on main in their corrected form with no amendment and no library change, the cylinder clause by the shell-capable Newton driver of F-578 in a new test: the quarter cylinder under the follower internal pressure follows p = E t (lambda^2 - 1)/(2 R) within 5.36e-4 (Shell4) and 5.40e-4 (Shell3) at every step to the stretch 1.5098 (limit 1 percent); load stiffness against central differences within 2.5e-10 (limit 1e-6); dead ShellPressure 10 digests and baseline hashes unchanged; six of six mutations caught (MU1 committed as a patch).
