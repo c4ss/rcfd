@@ -314,3 +314,7 @@ item and the lead's decision"; this ADR takes no value from memory.
 | citation | status | where | finding |
 | --- | --- | --- | --- |
 | The acceptance of F-653 (quoted): the flutter coefficient 20.05 E I/L^2 of Beck's column, marked there as recalled without a source | not a source | the quoted acceptance names no paper; the value checked by F1 is the derived 20.0509536 of ADR 0580 arithmetic 1 and 2, held in docs/reference-data.md (section F-653, marked derived) | agrees: 20.05 is 20.0509536 to the digits printed |
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+No open questions. Merged at 10b1cba0; F-653 recorded done.
