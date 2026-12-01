@@ -593,7 +593,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 
-## Command line, Python and API (5)
+## Command line, Python and API (6)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -602,6 +602,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0956](0956-f1109-registration-flow-model-requirements-and-conflicts-from-the-checks.md) | F-1109 registration: the flow models' requirements and conflicts in the feature registry, taken from the checks the code makes today, with seeded agreement and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1109 | done |
 | [0960](0960-f1109-registration-switch-restore-and-adr-0956-checks-again.md) | F-1109 registration: a cleared switch restores the file's own value, and ADR 0956's checks run again with the round trip and its controls in that form | REGISTERED | 2026-11-30 | 1 | F-1109 | done |
 | [0963](0963-f1110-registration-zone-and-patch-feature-conditions-from-the-checks.md) | F-1110 registration: the requirements and conflicts of the features attached to zones and patches in the feature registry, taken from the checks the code makes today, with seeded agreement, the MRF surface of revolution as a mesh property and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1110 | done |
+| [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | todo |
 
 ## Claude and the MCP server (29)
 
