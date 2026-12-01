@@ -226,3 +226,91 @@ code, the two open papers, about 250000.)
    sources; (c) leave F-1141 partial with the secondary comparison. Recommendation (a), with (c) until then; (b) not, since
    their deposits are not by the authors or publishers. Not taken here (rule 6: it needs papers that cannot be obtained by
    the agent).
+
+## Addendum 1: results (2026-12-01)
+
+Runs, each made once: the registered run (commands 1 to 4, after the patch commit cf17950e, logs `logs/cmd1_lib.log` to
+`logs/cmd4_baseline.log` in the scratch folder), preceded by `python scripts/fmt_check.py rcfd-fem` (exit 0) and `cargo
+clippy -p rcfd-fem --release --all-targets -- -D warnings` (exit 0); then G1, G2 and the mutations on one `git archive`
+copy of cf17950e (`copy/`, `logs/G1_*.log`, `logs/MU4_*.log`, `logs/MU1_*.log`), `git diff --stat` empty after each
+restore. No amendment was written.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | first, alone | 75e2396b adds this ADR alone, the first commit after `origin/main` 273d4ea3, before any build or run | yes |
+| R2 | 5 of 5 | 0 of 5: no full text of the five cited sources could be read (the table under "What was read") | no (miss, as expected) |
+| R3 | 9 of 9 rows | 9 of 9 (Sources read addendum below) | yes |
+| R4 | 5 of 5 listed | 5 of 5, each with its reason | yes |
+| R5 | ADR, proposal, patch only | `git diff 273d4ea3 --stat` at the last commit: the three files only | yes |
+| G1a | `<= 1e-12` each | P1 `1.045e-16`; Q1 `1.417e-14` | yes |
+| G1b | exact; `<= 5` | P3a, P3b, Q2 bit for bit; P3c `1.325`; Q3 NH `1.545`, MR `1.864` | yes |
+| G1c | K1 `<= 1e-7`; K2 `<= 1e-10`, `<= 1e-8` | NH: K0n 500 of 500, K1n `2.737e-9`, K2n `1.65e-13`, `2.64e-13`; MR: K0r 500 of 500, K1r `2.736e-9`, K2r `2.70e-13`, `4.39e-13` | yes |
+| G2 | `<= 10` | `0.3126` | yes |
+| S1 | 0 failed | `rcfd-fem --lib`: 17 passed, 0 failed, 1 ignored (P1 `7.86e-17`, P2 `4.85e-16`, P3c `1.19`, P4 `1.70e-8`, P5 `1.20e-5`, P6 `1.38e-9`, Q1 `1.42e-14`, Q3 `1.29`, `1.45`) | yes |
+| S2 | 0 failed | `sa_dgm`: 9 passed, 0 failed, 1 ignored (K1n `2.832e-9`, K1r `2.832e-9`) | yes |
+| B2 | pass | `baseline_hashes`: 3 passed, 1 ignored | yes |
+
+Q1 in G1 printed the same digits as on main (`1.4166642618079052e-14`): its largest term is at a pair where the
+identity's rounding, not the correction, dominates; P1 changed (`7.86e-17` to `1.04e-16`), so the variant was in effect. A
+reading, not a measured decomposition.
+
+**Mutations** (copy of cf17950e, one at a time):
+
+| Id | Must be caught by | Caught by | As registered |
+|---|---|---|---|
+| MU4 (committed) | K1r or K1n, Q1, P1 | K1n `3.007e-4`, K1r `3.008e-4` (limit `1e-7`), P1 `1.88e-3`, Q1 `2.98e-3` (limit `1e-12`); the patch's own command exited 101 with K1r missed | yes |
+| MU1 | K1n or K1r, P1, Q1 | K1n `2.392e-3`, K1r `2.390e-3`, P1 `1.13e-2`, Q1 `7.34e-3` | yes |
+
+Both committed patches beside `sa_dg.rs` and `sa_dgm.rs` apply to the branch head (`git apply --check`).
+
+### Sources read addendum
+
+Date read for every source in this table: 2026-12-01. [HB07] and [SG18] as recorded under "What was read"; the five cited
+sources were not read (R2), so no row compares against them.
+
+| Formula of the step (code) | Source read, place | Result |
+|---|---|---|
+| F1 kinematics `Delta u/h = v_m` (`emc.rs` line 4) | [HB07] eqs. (46), (47), pp. 9 to 10 | matches: the mid-point gradient of the quadratic kinetic energy |
+| F2 balance with averaged loads and damping `C v_m` (ADR 0514 D1) | [HB07] eq. (46), p. 9 (no loads, no damping) | the inertia term matches; loads and damping not compared, no source read states them |
+| F3 internal force `sum_q w B_NL(F_m)^T S_alg` (`emc.rs` lines 6, 178) | [HB07] eqs. (43), (61), pp. 9, 12 | matches: the derivative of the components of `C` at the mid-point configuration |
+| F4 algorithmic stress, tensor metric `n2 = dE : dE` (`dg.rs` lines 253 to 271) | [HB07] eq. (44), p. 9, with (59), p. 12 | the structure matches; differs in the metric: [HB07] takes the Euclidean norm of the independent components of `C` (shear once), the code the Frobenius norm (shear twice); with [HB07]'s metric `n2' = de_1^2 + de_2^2 + de_3^2 + (de_4^2 + de_5^2 + de_6^2)/4` and the shear of the direction quartered. G1 ran the step with [HB07]'s metric: every registered property kept (identity `1.0e-16`, branch bit for bit, second order `1.86` against 5, cube energies `2.74e-9` against `1e-7`); G2: the two stresses differ by at most `0.31 abs(dE)^2/abs(E_m)` relative. No change made |
+| F5 branch (`delta = 1e-12`, rounding test `64 eps`) (`dg.rs` lines 260 to 262) | [HB07], silent on a vanishing increment | not compared: ADR 0523 D3's own |
+| F6 St. Venant-Kirchhoff reduction `S_alg = D E_m = (S_n + S_{n+1})/2` | [HB07] eq. (47), p. 10 | matches (S1: P2 `4.85e-16`) |
+| F7 approximate symmetric tangent (ADR 0523 D3) | [SG18] section 4.1, page 6 (tangents of Gonzalez-type schemes not symmetric) | consistent with ADR 0523 calling its symmetric tangent approximate; not compared further |
+| F8 neo-Hookean energy `(mu/2)(J^{-2/3} I_1 - 3) + (kappa/2)(J - 1)^2` (`dg.rs` lines 161 to 190; `mat_hyper.rs` lines 160 to 183) | none: Simo and Taylor 1991, Holzapfel 2000 not read | not compared; derived in ADR 0523 D2 and checked against its own energy (P4 to P6) |
+| F9 Mooney-Rivlin energy (`mat_hyper.rs`, ADR 0541) | none: ADR 0523 cites no source for it, none read | not compared |
+
+The second-order claim of ADR 0523 D3 matches [SG18] section 4.1.2, page 6 (numerator of third order, correction of
+second order).
+
+**Deviations.** None from the registered commands. R5, registered as a row of the run, is evaluated once at the last
+commit, since the proposal file is written after the run.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** partial; 0; 0; 2; 260000.
+
+**Decision: partial** by the registered rule: R2 missed (0 of 5 cited sources read); every other row met in its one run
+with no amendment, the defaults bit-identical (R5, S1, S2, B2), MU4 and MU1 caught. The one difference against the source
+that was read (F4, the metric) is a choice within the discrete-gradient family that G1 shows keeps every registered
+property; no code, test or limit was changed.
+
+### Open questions for the maintainer (Addendum 1)
+
+1. **The cited texts** (as registered): (a) a person opens Gonzalez 2000 and Simo and Taylor 1991 at the publisher (free to
+   read there) and Gonzalez 1996 and Simo and Tarnow 1992 through a library, and a further registration under F-1141 records
+   them formula by formula; (b) accept the third-party HAL deposits as sources; (c) leave F-1141 partial. Recommendation
+   (a), (c) until then.
+2. **The metric of F4.** Options: (a) keep the tensor metric (the Frobenius norm of `dE`, the form ADR 0523 recalled for
+   Gonzalez 2000); (b) switch to [HB07]'s component metric. Recommendation (a): G1 shows the two equivalent in every
+   registered property, and (b) would change the bits of `DiscreteGradient` and `MaterialDiscreteGradient` runs for no
+   measured gain; revisit only if Gonzalez 2000, once read, prescribes the other. Not taken (rule 6: it would change
+   results of existing records).
+
+## For the lead: roadmap entries
+
+> Status of F-1141: partial.
+
+> ADR 0982, 2026-12-01, partial: none of the five sources ADR 0523 and ADR 0514 cite (Gonzalez 1996 and 2000, Simo and Tarnow 1992, Simo and Taylor 1991, Holzapfel 2000) could be read by the agent (closed, or free at the publisher but behind a captcha; third-party HAL deposits not used), each listed with its reason; the step's formulas were compared with Hesch and Betsch 2007 (open, eqs. 43 to 47, 59, 61): kinematics, mid-point internal force and St. Venant-Kirchhoff reduction match, the discrete gradient differs only in its metric (tensor against component norm), which a registered check showed keeps every property (identity 1.0e-16, cube energy 2.7e-9 against 1e-7); no code change, baseline_hashes unchanged, 2 of 2 mutations caught.
+
+> Gap: The five published sources ADR 0523 and ADR 0514 cite are not read (ADR 0982: closed access, or free at the publisher behind a captcha the agent may not pass); the formulas were compared only with an open paper by other authors (Hesch and Betsch 2007). A person reading Gonzalez 2000, Simo and Taylor 1991, Gonzalez 1996 and Simo and Tarnow 1992, and a registration recording them formula by formula, is missing.
