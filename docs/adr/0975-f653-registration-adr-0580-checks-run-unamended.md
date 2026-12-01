@@ -216,3 +216,91 @@ follower functions, and the backward errors of F3 and F8 were measured by ADR 05
 1. **The Beck bisection of the new test.** Options: (a) use ADR 0587's module `tests/f664_beck/mod.rs` (a copy of ADR 0580 D5
    made for F-664), unedited; (b) copy the set-up a third time into the new file. Taken (a): one copy fewer, and F3n checks
    that its evaluations are those of F1 (32 of them).
+
+## Addendum 1 (2026-12-01): results
+
+Runs, each once, `CARGO_TARGET_DIR` in the scratch folder, at 24c43702 (the registration 3b322d7b, then the new test and
+the patch): before them `python scripts/fmt_check.py rcfd-fem` (397 files in 10 batches, exit 0) and `cargo clippy -p
+rcfd-fem --release --all-targets -- -D warnings` (exit 0). Command 1 (`run.log`): `sa_f572_default_bits` 1 passed,
+`sa_f653` 6 passed with the 2 known-miss records ignored and not run, `sa_f653_backward_f975` 1 passed,
+`sa_f653_default_bits` 1 passed, `sa_follower_default_bits` 1 passed, `sa_shell_follower_default_bits` 1 passed; command 2
+(`run-pencil.log`): 3 passed; `cargo test -p rcfd-fem --release --lib` (`lib.log`): 17 passed, 1 ignored (its own);
+`cargo test -p rcfd-api --release --test baseline_hashes` (`baseline.log`): 3 passed, 1 ignored (its own). No limit was
+changed, no test ignored, skipped or run again, and there was no amendment.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| F1 abs(p_meas/20.0509536 - 1) | `<= 1e-2` | `1.872612e-3` (`p_meas = 20.0134059377`) | yes |
+| F1e bracket | holds | p = 16 six real omega^2 (`49.53, 65.85, 244.5, 1700.9, 3042.9, 12834.7` in E I/(m L^4)); p = 24 a complex pair | yes |
+| F2 abs(Omega^2/121.34251 - 1) | `<= 2e-2` | `3.224268e-3` (`Omega^2 = 120.95127`) | yes |
+| F3n evaluations; lengths | holds | 32 evaluations; lengths equal | yes |
+| F3 largest backward error, every pair of every evaluation | `<= 1e-8` | `3.836188e-14` (the relative residual of the same pairs, recorded: `1.958737e-8`; the bracket's midpoint `20.01340594`, equal to F1's) | yes |
+| F4 max abs(Im)/abs(lambda); lowest Re lambda | `<= 1e-8`; below 0 | `0`; `-54.6406` | yes |
+| F5 relative; abs(Im)/abs(lambda); four returned | `<= 1e-8`; `<= 1e-8`; holds | `1.278946e-9`; `0`; 4 | yes |
+| F6 relative; abs(Im)/abs(mu); two returned | `<= 1e-8`; `<= 1e-8`; holds | `2.554715e-10`; `0`; 2 | yes |
+| F6r 20 mu_1/(pi^2/4) - 1 | recorded | `-2.391916e-4` | recorded |
+| F7 no real factor in (0, 2.005] | holds | none of 4 (20 mu = `-534.01 +/- 81.58 i`, `-493.60 +/- 244.83 i`) | yes |
+| F7c symmetric path factor in (0, 2.005] | holds | `0.49300851` | yes |
+| F8 largest backward error of the F6 and F7 pairs; lengths | `<= 1e-8`; holds | `4.078582e-13` (F6 `1.35e-17`, `2.05e-13`; the relative residuals, recorded: up to `7.316e-6`); 2 and 4 | yes |
+| F9 refusals | hold | rigid-free and `Shift::Auto` refused (key "shift"); the transformation path refused (key "load stiffness") | yes |
+| K1 eigenvalue error; residuals | `<= 1e-10`; `<= 1e-10` | `3.028e-12`; `9.313e-11` (36 steps) | yes |
+| K2 relative error; abs(Im)/abs(lambda) | `<= 1e-10`; `<= 1e-12` | `5.038e-14`; `0` (18 steps) | yes |
+| K3 refusals | hold | count 0 and n, sizes, NaN, singular A - sigma B (a `Factor` pivot error) | yes |
+| N1 the 3 digests | exact | equal (`n1_default_bits` passed) | yes |
+| N2 existing default-bit records | pass | the three pass | yes |
+| N3 `baseline_hashes`; `--lib`; the diff | pass; pass; as stated | 3 passed, 1 ignored; 17 passed; `git diff 07831470 --stat -- crates`: the new test file and its mutation patch only | yes |
+
+Every number of F1 to F9 and K1 to K3 equals ADR 0580's to the digits it printed, and F3 and F8 equal ADR 0587's B1 and B2
+(`3.84e-14`, `4.08e-13`), so the changes of main listed above changed none of these results. The diagnostic test
+`diag_f3_f8_backward_error` of `sa_f653.rs` ran and printed its 1-norm measures, as in ADR 0580 amendment 2 (recorded, not
+judged).
+
+### Mutations
+
+One `git archive` copy of 24c43702 in the scratch folder, made a git repository of its own (`mutate.py`; deleted after the
+runs), one mutation at a time, the file restored after each, with `--target-dir target/mutation --no-fail-fast`. Each log
+(`mut-MU*.log`) shows `git diff --stat` with one changed file, the hunk in the registered function, and the mutated crate
+compiled.
+
+| Id | Expected catcher | Caught by (rows that printed `MISSED` or failed) | As registered |
+|---|---|---|---|
+| MU1 `add` for `add_full` | F1e; F3n | F1e; F3n (2 evaluations) | yes |
+| MU2 `sigma + theta` | K1, K2, F5, F6 | K1, K2, F2 (`1.0`), F5 (`1.0`), F6 (`15.4`), F3 (`9.8e-7`), F8 (`2.3e-7`) | yes |
+| MU3 imaginary part dropped | F1e; F3n | F1e; F3n (2 evaluations), F3 (`1.01e-8`), F8 (`1.07e-7`); not K1, as ADR 0580 found | yes |
+| MU4 convergence accepted at once | K1, K2, F5, F6 | K1, K2, F5 (`1.18e-2`), F6 (`1.76e-2`), F3 (`1.16e-4`), F8 (`1.79e-5`) | yes |
+| MU5 symmetric K_p in the full buckling path | F7 | F7 (2 real positive factors below 2.005); F8 met | yes |
+| MU6 B = +(K_sigma - sum K_p) | F6 | F6 (`2.0`); F8 met | yes |
+
+Six of six caught, each by the check it was registered for; with the pair residual measured as the backward error every
+catch of ADR 0580 stands, and F3 or F8 also catch MU2, MU3 and MU4. The committed patch (MU1) applied in the copy failed its
+own command, `cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_f653_backward_f975`, exit 101 on F3n
+(`mu1-own.log`); `git apply --check` of it passes on the branch.
+
+### Deviations
+
+- None; no amendment. The search text of MU6 occurs twice on main; the script replaced the occurrence inside
+  `buckling_factors_full` (line 973), as registered.
+
+### Not run
+
+- The ignored records of `sa_f653.rs` (ADR 0580's two `*_known_miss`), as registered; the whole workspace suite (the lead's
+  gate); `--lib` of rcfd-linalg (no file of that crate changed).
+
+Size (actual): done; 0; 0; 0; 175000
+
+### Decision
+
+**done** by the registered rule: every clause holds in its registered run with no amendment (a1 by F3, F4, F5; a2 by F6, F7,
+F8; a3 by F1, F1e, F2; a4 by N1, N2, N3), every other row is met, the defaults are bit-identical, and each of MU1 to MU6 is
+caught by a registered check.
+
+## Open questions for the maintainer
+
+None. ADR 0580's known-miss records `f1_f2_f3_beck_flutter_known_miss` and `f6_f7_f8_buckling_known_miss` stay ignored with
+their relative measure and limit; this registration does not change them (rule 2).
+
+## For the lead: roadmap entries
+
+> Proposed status of F-653: done.
+
+> ADR 0975, 2026-12-01, done: ADR 0580's checks run again on main with no amendment and no library change, the pair residual registered from the start as the normwise backward error of F-664 with ADR 0580's limit 1e-8: largest 3.8e-14 over the 32 flutter evaluations and 4.1e-13 over the buckling pairs; Beck's flutter load within 1.87e-3 of 20.0509536 (limit 1 percent), coalescence within 3.2e-3; the symmetric part gives a real spectrum; the full solvers agree with the symmetric ones within 1.3e-9 and 2.6e-10; N1 digests, default-bit records and baseline hashes unchanged; six of six mutations caught (MU1 committed as a patch).
