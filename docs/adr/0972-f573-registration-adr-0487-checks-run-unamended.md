@@ -293,3 +293,7 @@ check.
 Proposed status of F-573: **done**. Note:
 
 > ADR 0972, 2026-12-01, done: ADR 0487's checks run again on main in their corrected form with no amendment and no library change, the cylinder clause by the shell-capable Newton driver of F-578 in a new test: the quarter cylinder under the follower internal pressure follows p = E t (lambda^2 - 1)/(2 R) within 5.36e-4 (Shell4) and 5.40e-4 (Shell3) at every step to the stretch 1.5098 (limit 1 percent); load stiffness against central differences within 2.5e-10 (limit 1e-6); dead ShellPressure 10 digests and baseline hashes unchanged; six of six mutations caught (MU1 committed as a patch).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Question 1 (the on_shells documentation of follower.rs, lines 137 to 139, still says the driver refuses shells): option (a), a text-only correction in the next item that touches follower.rs, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Merged at e082cd76; F-573 recorded done. The clippy rewrite of 8a3d6546 after the registered run is in a line no check reads; push_main's gate ran the new test on the merged code.
