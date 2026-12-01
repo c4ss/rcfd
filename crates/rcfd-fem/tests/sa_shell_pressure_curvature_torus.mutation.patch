@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_shell_pressure_curvature_torus torus_segment_against_the_membrane_solution
+diff --git a/crates/rcfd-fem/src/shell3_curvature.rs b/crates/rcfd-fem/src/shell3_curvature.rs
+index e5f8bc6..b858bc2 100644
+--- a/crates/rcfd-fem/src/shell3_curvature.rs
++++ b/crates/rcfd-fem/src/shell3_curvature.rs
+@@ -550,7 +550,7 @@ fn jet_estimate(nodes: &[Vec3], topo: &Topology, i: usize, rings: usize) -> Resu
+         });
+     }
+     let [t1, t2, nz] = frame;
+-    let normal = add(add(scale(t1, -wu / gs), scale(t2, -wv / gs)), scale(nz, 1.0 / gs));
++    let normal = nz;
+     Ok(NodalCurvature {
+         kappa,
+         normal,
