@@ -337,3 +337,7 @@ work does not change it.
 > Proposed status: done.
 
 > ADR 0974, 2026-12-01, done: ADR 0579's checks run again on main with no amendment and no change of library or test, B4 in its corrected form (the eight removed lines of ADR 0579's code commit 9814173d, the two loads.rs lines included, checked by a script on the range e348eb34..782f4d2c); the torus segment against the membrane solution with the boundary jet 2.36e-3, 1.83e-3 (n = 16) and 4.08e-4, 5.26e-4 (n = 32), orders 2.53 and 1.80, the boundary-node curvature error of the ADR 0567 torus patch at 32 x 32 9.26e-3 (limit 2 %), the defaults bit-identical (four digests, K4, K5, baseline_hashes), six of six mutations caught (MU5 committed as a patch); CurvatureBoundary::Jet stays opt-in.
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+No open questions. Merged at 81bbda7b; F-656 recorded done.
