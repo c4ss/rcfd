@@ -286,3 +286,110 @@ ADR 0970 (31000).)
    ADR 0292 is the acceptance's, so the item stays partial whatever this run gives. Taken (a) on the maintainer's
    standing instruction of 2026-11-11 (take the recommendation), restated on 2026-11-26, as the brief's decision of
    2026-11-30 directs; it changes no default, golden or scope.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: the registration b65ee60c (alone); this addendum with the proposal file. No library or test file changed, no
+patch was committed (the committed MU6 patch was reused), and nothing was amended. Before the run, once each: `python
+scripts/fmt_check.py rcfd-fem` (397 target files in 10 batches, exit 0) and `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings` (clean). The registered run, made once, at b65ee60c (log
+`f389-hex20-unamended-scratch/run1.log`): `si_hex20` 10 passed, 0 failed, 4 ignored (ADR 0292's four records, not run);
+`si_hex20_support_bore` 5 passed, 0 failed. Then once each `rcfd-fem --lib` (`lib.log`) and `baseline_hashes`
+(`g1.log`). Every number below is the one those runs printed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| E0 | holds | `PENDING` none; node order of VTK type 25; faces as ADR 0292 D1; face mid-edge nodes between consecutive corners | yes |
+| E1 | `<= 1e-14` | `4.44e-16`; `8.88e-16` | yes |
+| E1b | `<= 1e-14` | `4.44e-16`; `1.22e-15` | yes |
+| E1c | `<= 1e-15` | `0` | yes |
+| E2 | `<= 1e-7` | `2.62e-11` | yes |
+| E2b | `<= 1e-7` | `4.28e-11` | yes |
+| E3 | `<= 1e-13` | `1.78e-15` | yes |
+| E4, 21 elements | `<= 1e-13` each | `7.0e-17` to `1.59e-16` (reference `8.16e-17`) | yes |
+| E5, 21 elements | `= 54` each | 54 on all 21 (null eigenvalues `<= 1.02e-16`; smallest non-zero `8.9e-3` to `1.19e-2` of lambda_max) | yes |
+| E6, 21 elements | `<= 1e-11` each | `4.99e-16` to `1.23e-15` (reference `5.41e-16`) | yes |
+| E7 | `<= 1e-13` | reference `0`; distorted `6.66e-16` | yes |
+| E8 | `<= 1e-13` | `7.27e-16` | yes |
+| P1 | `<= 1e-10` | `4.37e-15` (208 nodes, 44 interior, 132 unknowns) | yes |
+| P2 | `<= 1e-10` | strain `9.63e-14`; nodal stress `3.52e-14` | yes |
+| L1 | `<= 1e-13`; outward | box `1.11e-16`, affine `1.55e-16`; outward on all 12 faces | yes |
+| L2 | `<= 1e-10` | elongation `5.01e-14`; lateral y `9.02e-13`; lateral z `1.63e-12` | yes |
+| C2 | `<= 1e-2` | `3.92e-4` (ratio 0.999608; `delta = 1.602491e-3` m, `delta_T = 1.603120e-3` m) | yes |
+| K1 | holds | 8 root nodes; neutral nodes `(0, 0, 0.05)`, `(0, 0.1, 0.05)` | yes |
+| K2 | holds | accepted | yes |
+| K3 | `<= 1e-8` each | `1.81e-10`, `2.92e-10`, `6.92e-11`, `1.34e-11`, `1.98e-11`, moment `1.28e-10` | yes |
+| S2 | `<= 0.1` each | top and bottom `2.65e-6` | yes |
+| R2 | `<= 1e-3` | `1.44e-15` | yes |
+| R1 | `<= 1e-6`; `> 1e-2` | `2.79e-7`; `1.805e-2` (the full clamp, ratio 0.981949) | yes |
+| T2a | `<= 2e-3` | `6.07e-6` (8 x 8) | yes |
+| T2b | `<= 1e-2` | `3.7485e-3` (8 x 8) | yes |
+| T1a | `<= 2e-3` | `7.31e-5` (4 x 8) | yes |
+| T1c | `<= 1e-15` | `1.11e-16` | yes |
+| M1 | `>= 2.7` | case D 3.0492; case T 3.0527 | yes |
+| M2 | `>= 1.8`; monotone | case D 2.0237; case T 2.0124; both monotone | yes |
+| B1 | `<= 1e-12` | mass `2.89e-15`; centre `2.15e-15`; inertia `1.04e-15` | yes |
+| B2 | `<= 1e-3`; mode 0 axial; `>= -1e-12` | `1.03e-6` (1261.887 Hz); mode 0 axial; positive | yes |
+| U1 | holds | 111 = 36 + 75, 75 mids, midpoints bit for bit, node sets 21, 21, 29, 29, 29, 29, other sets equal, Tet4 refused naming block 0 | yes |
+| S1 | pass; empty | `rcfd-fem --lib` 17 passed, 1 ignored (its own); `git diff 1377d2c6 --stat -- crates` empty | yes |
+| G1 | pass | `baseline_hashes` 3 passed, 1 ignored (its own, unchanged) | yes |
+
+Printed, not asserted (as registered): T1b on 4 x 8 `1.1681e-2`, ADR 0292's known miss, unchanged.
+
+Negative controls: N1 `0.2226` (above `1e-6`); N2 Hex8 ratio `0.369197` (below 0.9); N3 orders `0.0010` and `-0.0032`
+(below 0.5); N4 rank 48 (below 54); SN1 refused with `RigidBodyMotionFree` (one free rotation about the x axis); SN2
+width changes exactly `0`, `0`; SN3 `1.1681e-2` (above `1e-2`). All hold.
+
+Against the earlier runs: every number equals ADR 0292's Addendum 1 or ADR 0385's Addendum 1 to its printed digits. The
+later changes of the shared files recorded before the run changed no registered number.
+
+**Mutations** (one `git archive` copy of b65ee60c, `mutate_adr0292.py` with ADR 0292's strings unchanged, `target/mutation`
+in the copy; each log shows the one-file diff and a `Compiling rcfd-fem` line; `mut_MU*.log`; each run once with
+`--no-fail-fast`; `hex20.rs` restored byte for byte at the end):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, or a failed test) | As registered |
+| --- | --- | --- | --- |
+| MU1 | E1 | E1 (`0.1`), E1b, E1c, E2, E2b; also B1, B2, M1, M2 | yes |
+| MU2 | E2 | E2 (`4.77e-2`), E2b; also E7, L2, B1, B2, M1, M2, C2 (`0.249`), S2, R1, T1a, T2a, T2b (`0.248`) | yes |
+| MU3 | E5 | E5 (rank 48 on all 21 elements); also P1, P2, K2 (singular stiffness), and the tests of R1, T2 and SN3 | yes |
+| MU4 | E0, L1 | E0 (faces table, face mid-edge nodes), L1 (`0.311`); also M1 and M2 case T | yes |
+| MU5 | U1 | U1 (the upgrade refused by `add_block` with `InvertedElement` before the position check, as in ADR 0292), and every test that upgrades a mesh in both files | yes |
+| MU6 (committed) | E7 | E7 (`1.34e-4`) only; also by the committed patch's own command (below) | yes |
+| MU7 | E8 | E8 (`0.1667`) only, as in ADR 0292 | yes |
+| MU8 | U1 | U1 (node sets 9, 9, 12, 12, 12, 12; other sets); also P1, P2, M1, M2, B2, R1, T1a, T2a, T2b, and the tests of C2 and SN1 | yes |
+| MU9 | L1 | L1 (`0.1667`); also L2, M1, M2 case T, C2 (`0.556`), K3, S2, R1, T1a, T2a, T2b (`0.481`) | yes |
+
+Nine of nine caught, each by the row it had to be caught by. The corrected rows C2 and T2b are reached by every mutation
+of the element functions or the face loads (MU2, MU3, MU5, MU8, MU9).
+
+The committed patch `crates/rcfd-fem/tests/si_hex20.mutation.patch`, applied with `git apply` to the restored copy (diff:
+`hex20.rs`, one line), and its first line's command run once there: `Compiling rcfd-fem`, E7 distorted `1.3446e-4`
+MISSED, 1 failed, exit 101, as the patch expects (`patch.log`). The mutation copy was deleted after the runs.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. The form of a10 and a11
+(C2, T2) was registered before the run (open question 1). `cargo test -p rcfd-cli --release --test docs_site` was run
+once on the registration before its commit (2 passed); it, `python scripts/roadmap_proposals.py check` and `python
+scripts/process_report.py --check` are run after this addendum is committed, and their results are in the report to the
+lead (an ADR is not edited after its commit).
+
+What was not run: ADR 0292's four ignored records (rule 2, as registered); ADR 0385's own mutations; the whole
+`rcfd-fem`, `rcfd-post` and `rcfd-io` suites (the lead's full run).
+
+Size (actual): done; 0; 0; 0; 220000
+
+**Decision by the registered rule: done.** Every row E0 to G1 and every negative control holds in the one registered run
+with no amendment of this registration; the defaults are bit-identical (S1, G1); each of MU1 to MU9 is caught by a row it
+had to be caught by. F-389's acceptance is met clause by clause on main, the cantilever (one Hex20 through the thickness,
+ten along, `nu = 0.3`) with the support of beam theory at `3.9e-4` against 1 percent and the thick cylinder on the curved
+8 x 8 mesh at `6.1e-6` (displacement) and `3.75e-3` (hoop stress) against 0.2 and 1 percent; that reading of a10 and a11
+is open question 1, taken by the standing instruction.
+
+### Open questions for the maintainer
+
+Question 1 (C2 and T2 as the form of a10 and a11) was taken as recorded above; no other question of scope came up.
+
+### For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0976, 2026-12-01, done: ADR 0292's checks run again on main with the cantilever and the bore in the set-ups of ADR 0385 from the start (one Hex20 through the thickness and ten along, nu = 0.3, with the support of beam theory; the curved 8 x 8 bore), no amendment and no change of library or test; every clause met: cantilever 3.9e-4 (limit 1 percent), bore displacement 6.1e-6 and hoop stress 3.75e-3 (limits 0.2 and 1 percent), the element, patch, face-load, uniaxial, manufactured-solution, mass, bar and upgrade rows at ADR 0292's numbers; default bits unchanged (baseline_hashes); nine of nine mutations caught (MU6 by its committed patch).
