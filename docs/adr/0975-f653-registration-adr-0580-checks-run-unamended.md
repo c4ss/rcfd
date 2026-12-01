@@ -304,3 +304,13 @@ their relative measure and limit; this registration does not change them (rule 2
 > Proposed status of F-653: done.
 
 > ADR 0975, 2026-12-01, done: ADR 0580's checks run again on main with no amendment and no library change, the pair residual registered from the start as the normwise backward error of F-664 with ADR 0580's limit 1e-8: largest 3.8e-14 over the 32 flutter evaluations and 4.1e-13 over the buckling pairs; Beck's flutter load within 1.87e-3 of 20.0509536 (limit 1 percent), coalescence within 3.2e-3; the symmetric part gives a real spectrum; the full solvers agree with the symmetric ones within 1.3e-9 and 2.6e-10; N1 digests, default-bit records and baseline hashes unchanged; six of six mutations caught (MU1 committed as a patch).
+
+## Sources read (2026-12-01)
+
+Written by the agent of this registration after the process report counted this ADR among those that cite from memory;
+nothing above this heading was changed. The only such text is the roadmap acceptance of F-653, quoted word for word in "The
+item and the lead's decision"; this ADR takes no value from memory.
+
+| citation | status | where | finding |
+| --- | --- | --- | --- |
+| The acceptance of F-653 (quoted): the flutter coefficient 20.05 E I/L^2 of Beck's column, marked there as recalled without a source | not a source | the quoted acceptance names no paper; the value checked by F1 is the derived 20.0509536 of ADR 0580 arithmetic 1 and 2, held in docs/reference-data.md (section F-653, marked derived) | agrees: 20.05 is 20.0509536 to the digits printed |
