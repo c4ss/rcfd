@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_dgm k0r_k1r_k2r_mooney_rivlin_cube
+diff --git a/crates/rcfd-fem/src/nl_transient/dg.rs b/crates/rcfd-fem/src/nl_transient/dg.rs
+--- a/crates/rcfd-fem/src/nl_transient/dg.rs
++++ b/crates/rcfd-fem/src/nl_transient/dg.rs
+@@ -266,7 +266,7 @@ where
+             s[i] += c * de[i];
+         }
+         for i in 3..6 {
+-            s[i] += c * 0.5 * de[i];
++            s[i] += c * de[i];
+         }
+     }
+     Ok((s, em, corrected))
