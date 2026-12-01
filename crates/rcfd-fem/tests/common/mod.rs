@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::harmonic::{HarmonicLoad, HarmonicResponse};
+use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::material::{PronyTerm, TimeTemperatureShift};
 use rcfd_fem::{Constraint, Material, SolidModel};
 use rcfd_linalg::complex::C64;
@@ -251,23 +251,6 @@ pub fn tip_load(model: &SolidModel, component: usize) -> HarmonicLoad {
         f[dofs.equation(a, component).unwrap()] = F / 4.0;
     }
     HarmonicLoad::real(f).unwrap()
-}
-
-/// The nodal displacement along the rod (component `comp`) at the nodes of the line `y = z = 0`, by position.
-pub fn nodal(model: &SolidModel, r: &HarmonicResponse, comp: usize, n: usize) -> Vec<C64> {
-    let h = L / n as f64;
-    let mut u = vec![C64::ZERO; n + 1];
-    let mut seen = vec![false; n + 1];
-    for (i, p) in model.mesh().nodes().iter().enumerate() {
-        if p[1] == 0.0 && p[2] == 0.0 {
-            let j = (p[0] / h).round() as usize;
-            let eq = model.dof_map().equation(i, comp).unwrap();
-            u[j] = C64::new(r.re[eq], r.im[eq]);
-            seen[j] = true;
-        }
-    }
-    assert!(seen.iter().all(|&s| s), "every node of the line found");
-    u
 }
 
 /// The nodal displacements of the 1-D chain of linear elements with consistent mass, the modulus of each element given,

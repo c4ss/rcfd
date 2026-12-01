@@ -18,13 +18,6 @@ pub fn has_array(text: &str, name: &str) -> bool {
     text.contains(&format!("Name=\"{name}\""))
 }
 
-/// `NumberOfCells` of the first piece.
-pub fn vtu_cells(text: &str) -> usize {
-    let i = text.find("NumberOfCells=\"").unwrap() + "NumberOfCells=\"".len();
-    let j = text[i..].find('"').unwrap();
-    text[i..i + j].parse().unwrap()
-}
-
 pub fn tmpdir(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("rcfd_w16w_{}_{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);

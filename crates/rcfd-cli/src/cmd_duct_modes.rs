@@ -3,16 +3,12 @@
 //! `rcfd_post::duct_modes` (F-451, ADR 0783). One section gives the export of kind `section`, two or more the axial
 //! split into the waves towards `+x` and `-x` (kind `axial`). The chain is the library's (ADR 0351 DR7, DR8).
 
+use super::{FAIL, INVALID, OK, USAGE_ERR};
 use rcfd_post::duct_modes::{
     axial_wavenumber, decompose_section, split_axial, DuctShape, HarmonicDft, ModalExport, ModeBasis, C64,
 };
 use rcfd_post::surface_series::{Motion, SeriesSpec};
 use std::f64::consts::PI;
-
-const OK: u8 = 0;
-const FAIL: u8 = 1;
-const USAGE_ERR: u8 = 2;
-const INVALID: u8 = 3;
 
 const VALUE_OPTS: [&str; 6] = ["--duct", "--frequency", "--k-max", "--x-ref", "--origin", "--out"];
 

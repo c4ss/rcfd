@@ -1,6 +1,6 @@
 // How the project home writes times, sizes, names and run states. Display only: no unit conversion beyond bytes to
 // kilobytes for a file size, and every number keeps the engine's value.
-import { markWord, type MarkState } from '../ui/index.js';
+import type { MarkState } from '../ui/index.js';
 
 const two = (n: number): string => String(n).padStart(2, '0');
 
@@ -44,13 +44,6 @@ const PICTOGRAM: Readonly<Record<string, MarkState>> = {
 };
 
 export const runPictogram = (state: string): MarkState | null => PICTOGRAM[state] ?? null;
-
-/** The word of a run state: DESIGN.md's word where there is one, else the engine's word with a capital. */
-export function runWord(state: string): string {
-  const p = runPictogram(state);
-  if (p) return markWord(p);
-  return state.length > 0 ? state[0]!.toUpperCase() + state.slice(1) : 'Unknown';
-}
 
 /** Where a change came from, in the home's words (the engine's `source`). */
 export function sourceWord(source: string): string {
