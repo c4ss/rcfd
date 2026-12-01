@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (355)
+## Structural solver (356)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -527,6 +527,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0970](0970-f578-registration-adr-0490-checks-run-unamended.md) | F-578 registration: ADR 0490's checks of the corotated shells in the Newton driver, run again on main with no amendment | REGISTERED | 2026-12-01 | 1 | F-578 | done |
 | [0971](0971-f607-registration-adr-0523-checks-run-unamended.md) | F-607 registration: ADR 0523's checks of the energy-momentum step for hyperelastic materials, run again on main as registered with no amendment | REGISTERED | 2026-12-01 | 1 | F-607 | done |
 | [0972](0972-f573-registration-adr-0487-checks-run-unamended.md) | F-573 registration: ADR 0487's checks of the follower shell pressure run again on main, with the cylinder clause by the Newton driver of F-578 | REGISTERED | 2026-12-01 | 1 | F-573 | done |
+| [0973](0973-f570-registration-adr-0514-checks-run-unamended.md) | F-570 registration: ADR 0514's checks of the energy-momentum conserving step, run again on main as registered with no amendment | REGISTERED | 2026-12-01 | 1 | F-570 | partial |
 | [0974](0974-f656-registration-adr-0579-checks-run-unamended.md) | F-656 registration: ADR 0579's checks of the boundary curvature estimator run again on main, B4 in its corrected form, with no amendment | REGISTERED | 2026-12-01 | 1 | F-656 | done |
 
 ## Meshing and mesh formats (13)
