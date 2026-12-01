@@ -226,3 +226,97 @@ about 180000.)
 - The ignored records of `sa_emc.rs` (TP, `f1e_refusals`) and of the B1n files are not run (rule 2).
 - The sources ADR 0514 names for the scheme (Simo and Tarnow 1992, Gonzalez 1996) are not read here; ADR 0514 says they
   were not read and derives the conservation from first principles, which S1e to S3e check directly.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: the registration 3c1524b3 (alone); the committed mutation MU4, 716c3faf (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. Before the run: `python
+scripts/fmt_check.py rcfd-fem` (396 target files in 10 batches, exit 0) and `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings` (exit 0). The registered run, made once, at 716c3faf (logs `run1.log`, `run2_lib.log`,
+`run3_bh.log`, `run3_diff.log` in the scratch folder): `sa_emc` 10 passed, 2 ignored (TP and `f1e_refusals`, not run);
+`sa_emc_default_bits` 1 passed; `sa_dg_default_bits` 1 passed; `sa_nl_transient` 7 passed, 6 ignored;
+`sa_nl_transient_default_bits` 1 passed; `rcfd-fem --lib` 17 passed, 1 ignored; `baseline_hashes` 3 passed, 1 ignored;
+every command exit 0. Every number equals ADR 0514's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S0e | `Ok` | steady solve converged; 1000 of 1000 steps, no halving, largest final residual `9.980e-8` | yes |
+| S1e | `<= 1e-10` | `1.812442e-13` | yes |
+| S2e | `<= 1e-6` | `6.622693e-13` | yes |
+| S3e | `<= 1e-6` | `1.584210e-13` | yes |
+| N1e | `>= 1e-6` | `8.800399e-6` | as expected |
+| N2e | `>= 1e-6` | `3.896782e-6` | as expected |
+| L1e | `<= 1e-9` each | undamped `7.635164e-14`, damped `6.304033e-14` | yes |
+| L2e | `<= 1e-9` | `2.402887e-14` | yes |
+| P1e | `>= 2`; `<= 1e-2` | 2 crossings, `T_FE = 1.933740159 s`; `2.096400e-4` | yes |
+| P2e | `<= 1e-6` | `1.230482e-14` (largest final residual `9.881e-8`) | yes |
+| D1e | `<= 1e-6` | `1.695426e-14` | yes |
+| D2e | `>= 1e-2` | `0.5855337` | yes |
+| R1e | exact | equal state bytes | yes |
+| R2e | exact; all | round trip, magic `RCFDNLE1`, kind read back, both cross-kind restores refused (`"state"`, ADR 0514 D5) | yes |
+| T1e | exact | equal state bytes | yes |
+| H1e | holds | `solver nl_transient`, "after 5 halvings", state unchanged | yes |
+| F1ec | all | J2, viscoelastic, BBar and the contribution refused with `"nl_transient"` and `ADR 0514`; NeoHookean refused with `"nl_transient"` and `ADR 0514` (by `emc::check_model`, as point 4 above expected); orthotropic refused (`NotYetSupported`, a follow-up of ADR 0452); state unchanged | yes |
+| B1 | exact | the four digests of d41012db (`sa_emc_default_bits` passed) | yes |
+| B1n | pass | `sa_nl_transient_default_bits`, `sa_nl_transient` passed, 0 failed | yes |
+| B2 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own) | yes |
+| B3 | exact | the three digests of 615ad811 (`0x754aa415a2c1ce63`, `0x3afb1c5837e33b4f`, `0xa37f3edee46d8847`) | yes |
+| S1 | 0 failed | `rcfd-fem --lib`: 17 passed, 0 failed | yes |
+| S3 | as stated | `git diff 07831470 --stat -- crates`: the patch file only (14 lines) | yes |
+
+All 168 committed `*.mutation.patch` files under `crates/*/tests` apply to 716c3faf (`git apply --check`).
+
+**Mutations** (one `git archive` copy of 716c3faf made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy; `git diff --stat` showed one changed line before each run and nothing after each restore;
+every mutant compiled; logs `mut_MU*.log` and `mutations.out`; each run once; the copy deleted afterwards):
+
+| Id | Must be caught by | Caught by (the row that missed, with its number) | As registered |
+| --- | --- | --- | --- |
+| MU1 `S_alg = S(E_{n+1})` | S3e, P2e | the test of S0e to S3e (step 1 does not converge: 0 steps); the test of P1e, P2e; also L1e `0.194`, L2e `3.42e-2`, D1e, R1e, T1e, B3 | yes |
+| MU2 `B_NL` at `F_{n+1}` | S2e, S3e | S2e `0.363`, S3e `0.637`, S0e (stops at step 593); P1e `1.47e-2`, P2e `0.128`, D1e `7.31e-2`; B3 | yes |
+| MU3 `v_{n+1} = du/h` | S1e, S3e, L1e | L1e `0.892`, `0.799`; S3e `0.689`, S2e `0.408`, S0e (stops at step 789); L2e `0.170`; P1e, P2e, D1e; B3 | yes (L1e, S3e) |
+| MU4 load not averaged (committed) | L2e | L2e `1.247e-2`; the patch's own command exit 101 | yes |
+| MU5 damping left out of the residual | L1e (damped), D1e | L1e damped `0.114`, D1e `0.884`; B3 (damped pendulum) | yes |
+| MU6 `restore` without the kind test | R2e | R2e both cross-kind restores accepted | yes |
+| MU7 material refusal removed | F1ec | F1ec J2, viscoelastic and NeoHookean accepted | yes |
+| MU8 geometric part of the tangent left out | B3 | B3 spinning-bar digest `0xe4fd9b1824ccc174` against `0x754aa415a2c1ce63`; every row of `sa_emc` met, as ADR 0514 found | yes |
+
+MU1: the bar's first step does not converge, so the test of S0e to S3e stops at S0e with 0 steps (S0e printed with the
+error) and fails; the pendulum test of P1e and P2e fails at its first step's `unwrap`. Both are the tests of the rows
+the registration named, failing so that the row fails, which the registration counts as caught.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. The deviations from ADR
+0514's table (F1ec for F1e, L2e registered, B1n, B3, S1, S3) were registered before the run. `cargo test -p rcfd-cli
+--release --test docs_site` was run once before the registration's commit (exit 0, 2 passed) to check its links; it,
+`python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+What was not run: the ignored records of the named files, as rule 2 holds them (TP and `f1e_refusals` of `sa_emc.rs`
+among them).
+
+Size (actual): done; 0; 0; 1; 190000
+
+**Decision by the registered rule: done.** Every row S0e to S3e, L1e, L2e, P1e, P2e, D1e, D2e, R1e, R2e, T1e, H1e,
+F1ec, B1, B1n, B2, B3, S1 and S3 holds in the one registered run with no amendment, N1e and N2e came out as
+registered, the defaults are bit-identical (B1, B1n, B2, S1, S3), and each of MU1 to MU8 is caught by a registered check
+it had to be caught by (MU4 by L2e and MU8 by B3, both registered before any run).
+
+### Open questions for the maintainer
+
+1. **MU8 is caught by B3, a bit record of ADR 0523 (F-607), not by a check of ADR 0514.** Options: (a) count it (B3 is
+   a registered row of this registration, named as MU8's catcher with its reason before any run, and it records the
+   bits of exactly the F-570 step); (b) hold F-570 partial until a conservation or iteration-count check of its own
+   catches MU8. Recommendation (a), taken on the maintainer's standing instruction of 2026-11-11 (take the
+   recommendation) in the registration; a question of scope that changes no result.
+2. **ADR 0514's sources** (Simo and Tarnow 1992, Gonzalez 1996) are still unread; ADR 0514 derives the conservation
+   itself and S1e to S3e check it. Options: (a) leave it; (b) a short follow-up that reads them and adds a "Sources
+   read" addendum to ADR 0514, as F-1141 does for ADR 0523. Recommendation (b), folded into F-1141 where the sources
+   overlap; it does not bear on this verdict.
+3. **The case-file key** `step = "energy_momentum"` stays out of scope (the brief). Options: (a) the follow-up ADR 0514
+   proposed, under a nonlinear transient study; (b) leave it unscheduled. Recommendation (a), when the lead schedules it.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0973, 2026-12-01, done: ADR 0514's checks run again on main as registered, with no amendment and no change of library or test, F1e in its corrected form F1ec and L2e registered from the start; spinning bar over ten turns: linear momentum 1.8e-13 (1e-10), angular momentum 6.6e-13 (1e-6), energy 1.6e-13 (1e-6); trapezoidal control drifts 8.8e-6 in energy; linear limit 7.6e-14 and ramp load 2.4e-14 (1e-9); pendulum energy 1.2e-14, damped balance 1.7e-14 (1e-6); default bits (B1, baseline_hashes) and the step's own bits (B3) unchanged; MU1 to MU8 caught by registered checks (MU4 by L2e, committed as a patch; MU8 by the bit record B3).
