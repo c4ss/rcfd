@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_corot_shell t1_t1r_s1_tangent_against_central_differences
+diff --git a/crates/rcfd-fem/src/shell_corot.rs b/crates/rcfd-fem/src/shell_corot.rs
+index 2e115c57..1e6460c8 100644
+--- a/crates/rcfd-fem/src/shell_corot.rs
++++ b/crates/rcfd-fem/src/shell_corot.rs
+@@ -572,7 +572,10 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
+         .collect();
+     let mut acc = Hd::constant(nd, 0.0);
+     for (si, di) in s.iter().zip(&d) {
+-        acc.axpy(*si, di);
++        acc.v += si * di.v;
++        for (x, y) in acc.g.iter_mut().zip(&di.g) {
++            *x += si * y;
++        }
+     }
+     // ADR 0522 D4: `Pi = (1/2) s . d + Pi_m`, the membrane part summed separately.
+     let bending = acc.v;
