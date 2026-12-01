@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (353)
+## Structural solver (354)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -525,6 +525,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0966](0966-f1113-registration-solid-model-data-conditions-and-set-kinds-from-the-checks.md) | F-1113 registration: the requirements and conflicts of the solid model data in the feature registry, taken from the checks the solid case makes today, with the set kind each attaches to, the solid case files of the repository and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 2 | F-1113 | done |
 | [0967](0967-f1113-registration-adr-0966-checks-run-unamended.md) | F-1113 registration: ADR 0966's checks of the solid model data in the feature registry run again on main, with Z5 at 13 attachments from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-1113 | done |
 | [0970](0970-f578-registration-adr-0490-checks-run-unamended.md) | F-578 registration: ADR 0490's checks of the corotated shells in the Newton driver, run again on main with no amendment | REGISTERED | 2026-12-01 | 1 | F-578 | done |
+| [0971](0971-f607-registration-adr-0523-checks-run-unamended.md) | F-607 registration: ADR 0523's checks of the energy-momentum step for hyperelastic materials, run again on main as registered with no amendment | REGISTERED | 2026-12-01 | 1 | F-607 | partial |
 | [0972](0972-f573-registration-adr-0487-checks-run-unamended.md) | F-573 registration: ADR 0487's checks of the follower shell pressure run again on main, with the cylinder clause by the Newton driver of F-578 | REGISTERED | 2026-12-01 | 1 | F-573 | done |
 
 ## Meshing and mesh formats (13)

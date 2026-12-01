@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_dg k0_k1_k2_neo_hookean_cube
+diff --git a/crates/rcfd-fem/src/nl_transient/dg.rs b/crates/rcfd-fem/src/nl_transient/dg.rs
+index 49ff18ca..4fb02991 100644
+--- a/crates/rcfd-fem/src/nl_transient/dg.rs
++++ b/crates/rcfd-fem/src/nl_transient/dg.rs
+@@ -259,7 +259,7 @@ where
+     let nu = p1.w - p0.w - work;
+     let beta = BETA_FACTOR * f64::EPSILON * (p0.m + p1.m + work_abs);
+     let mut s = pm.s;
+-    let corrected = n2.sqrt() > DELTA && nu.abs() > beta;
++    let corrected = false;
+     if corrected {
+         let c = nu / n2;
+         for i in 0..3 {
