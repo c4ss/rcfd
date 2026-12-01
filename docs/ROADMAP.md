@@ -74,7 +74,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 1 - Mesh data structures and IO
 
-37 items: 15 done, 4 partly done, 18 not started.
+37 items: 15 done, 5 partly done, 17 not started.
 
 - [x] **F-010** Unstructured polyhedral mesh data structure (cells, faces, owner/neighbour, boundary patches, zones)
   - depends on: F-001, F-003
@@ -223,10 +223,11 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1127
   - acceptance: Every limit not stated here is registered in the ADR before the run. A file named .exo or .e whose bytes start with the HDF5 signature is sent to the Exodus reader in the flow case and the command line, which refuses it naming ADR 0048 D7 (netCDF-4 not read) instead of the Fluent HDF5 refusal; a Fluent .cas.h5 and every other file keep their path and message. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
   - note: Lead (2026-11-30): ADR 0958 question 2 answered (b) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
-- [ ] **F-1140** Feature registry: the per-patch refusals of the group 1 checking functions
+- [~] **F-1140** Feature registry: the per-patch refusals of the group 1 checking functions
   - depends on: F-1110, F-1109
   - acceptance: Every limit not stated here is registered in the ADR before the run. The per-patch refusals of the group 1 checking functions that ADR 0956 left uncovered and ADR 0963 question 1 handed on are in the registry, each taken from the check the code makes today and cited by file and function; on at least two seeded cases per condition the registry's rule fires exactly where the existing check refuses; refusals the condition grammar cannot express are listed as not covered. Every existing test, ignored record and committed patch stays unedited. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
-  - note: Lead (2026-11-30): ADR 0963 question 1 answered (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+  - gap: The seeded agreement of the per-patch conditions passed only after an amendment (ADR 0968: Y2 missed on a seed of bp_co_mach that the schema refuses; Y2a 74 of 74 on the other 37 conditions). A registered run of that check with no amendment is missing.
+  - note: Lead (2026-11-30): ADR 0963 question 1 answered (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0968, 2026-12-01, partial: 38 per-patch refusals of the group 1 checks (turbulence roles and inlet specifications, compressible characteristic states, variable-density stagnation inlets, multiphase kinds and patches, electric potential patches, radiation emissivities) in a new conditions_f1140 list of boundary_conditions, cited by file, function and line; the registered Y2 missed on a mach_value seed the schema refuses (bp_co_mach moved to not covered by amendment), the amended Y2a agreed 74 of 74 on the other 37, the role predicates 900 of 900, existing tests, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught. Lead (2026-11-30): ADR 0968 merged at f4f2175b. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (a), a case with no boundary entries is refused by sim.rs::from_geometry; Q2 (a), the partial status (Y2's bp_co_mach seed held a value the schema refuses; amendment 1 moved it to not covered and added Y2a) is answered with ADR 0969, ADR 0968's checks registered again with Y2a from the start (rule 13).
 
 ## Phase 2 - Finite-volume core and linear solvers
 

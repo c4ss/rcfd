@@ -400,3 +400,9 @@ check from the start and runs it unamended, with `bp_co_mach` removed from or ke
 > ADR 0968, 2026-12-01, partial: 38 per-patch refusals of the group 1 checks (turbulence roles and inlet specifications, compressible characteristic states, variable-density stagnation inlets, multiphase kinds and patches, electric potential patches, radiation emissivities) in a new conditions_f1140 list of boundary_conditions, cited by file, function and line; the registered Y2 missed on a mach_value seed the schema refuses (bp_co_mach moved to not covered by amendment), the amended Y2a agreed 74 of 74 on the other 37, the role predicates 900 of 900, existing tests, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught.
 
 > Gap of F-1140: The seeded agreement of the per-patch conditions passed only after an amendment (ADR 0968: Y2 missed on a seed of bp_co_mach that the schema refuses; Y2a 74 of 74 on the other 37 conditions). A registered run of that check with no amendment is missing.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): question 1, option (a); question 2, option (a), ADR 0969, ADR 0968's checks registered again with Y2a in amendment 1's form from the start (rule 13).
+
+Merged at f4f2175b.
