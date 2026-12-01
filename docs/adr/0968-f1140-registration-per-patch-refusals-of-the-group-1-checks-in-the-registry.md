@@ -302,3 +302,28 @@ None of these is taken: it concerns the scope of the item (rule 6).
    (recommended: such a case is refused anyway by `sim.rs::from_geometry`, and the alternative breaks G1 of
    `feature_registry_f1109.rs`); (b) a registration that adds copies to the model features, which needs an amendment of
    ADR 0956's count of 118 by a new test file of its own.
+
+## Amendment 1 (2026-12-01): Y2's seed of bp_co_mach is not a case the schema holds
+
+Written after run 1 and before any corrected run. Run 1 (on 04fb01a3) gave Y1, Y3 and N1p met and stopped Y2 with a panic:
+the violating seed of `bp_co_mach` (`mach_value` -1) is refused by the schema ("invalid value at
+'boundaries.b.mach_value': -1 outside [Some(0.0), None]"; `schema.rs` line 734, `.at_least(0.0)`). Before it, 20 of the 38
+conditions were compared and their 40 seeds agreed. **Y2 is a miss** (limit 76 of 76; measured: not decided, 40 of 40
+compared before the panic); the limit is not changed. The cause is a defect of the set-up: `bp_co_mach` is a refusal whose
+violating value the schema cannot hold, which D1 and ADR 0956 D1 put under "Not covered"; it should not have been a row
+of D2.
+
+Corrections, by rule 2:
+
+- `y2_registry_fires_exactly_where_the_check_refuses` stays in the file as the ignored record
+  `y2_registry_fires_exactly_where_the_check_refuses_known_miss`, its body and limit unchanged, with the measured result in
+  its ignore reason.
+- **Y2a** (`y2a_registry_fires_on_the_seeds_the_schema_holds`, new): Y2's comparison on the seeds of the 37 conditions
+  other than `bp_co_mach`, the seeds as in Y2. Limit 74 of 74, 2 per condition, 37 conditions. Source: the acceptance (c2).
+  Kind code verification. Run once: `cargo test -p rcfd-api --release --test feature_registry_f1140 -- y2a --nocapture`.
+- `bp_co_mach` moves to "Not covered" (the schema's lower bound 0 of `mach_value`). Its entry stays in
+  `conditions_f1140` unchanged (Y1 counts 38 and was met as registered); it states the code's check and can only hold.
+- The mutations M1, M3, M4 and M5 are caught, if at all, by Y2a in place of Y2; M2 by Y1 and Y2a; M6 by Y3. The committed
+  patch is M1 with the `# expect-fail:` line naming `y2a_registry_fires_on_the_seeds_the_schema_holds`.
+
+By the decision rule (no amendment), F-1140 is partial whatever Y2a gives.
