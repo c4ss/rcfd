@@ -328,3 +328,7 @@ Question 1 (the form of R1) was taken as recorded above; no other question of sc
 > Proposed status: done.
 
 > ADR 0970, 2026-12-01, done: ADR 0490's checks run again on main with the roll-ups in their corrected form from the start, no amendment and no change of library or test; tangent against central differences within 2.0e-10 (limit 1e-6), the strip rolls up to the full circle within 1.19e-3 L of the closed form (limit 1 percent) on Shell4, Shell3 and ANDES Shell4, the quarter cylinder follows p = E t (lambda^2 - 1)/(2 R) within 5.4e-4 to the stretch 1.51, default bits unchanged (9 digests, baseline_hashes), nine of nine mutations caught (MU1 committed as a patch).
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+Question 1 (the form of R1, whose three refusals F-585 removed): option (a), R1 in its form on main after F-585 (r1_refusals_kept_after_f585), registered before the run, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Merged at 5fccf193; F-578 recorded done.
