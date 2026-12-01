@@ -323,3 +323,7 @@ and S3 holds in the one registered run with no amendment, N1h came out as regist
 > Proposed status: done.
 
 > ADR 0971, 2026-12-01, done: ADR 0523's checks run again on main as registered, with no amendment and no change of library or test, F1h as its continuation after F-620; NeoHookean bar over ten turns: linear momentum 4.1e-13 (1e-10), angular momentum 7.5e-13 (1e-6), energy 2.1e-13 (1e-6); the discrete gradient of the isotropic model equals the F-570 step within 9.4e-13 on the bar and 9.7e-14 on the cube (1e-12); NH cube energy 2.8e-9 (1e-7) against 4.7e-3 with the average; point checks P1 to P6 met; F-570 bits (B0), sa_emc, sa_nl_transient and baseline_hashes unchanged; MU1 to MU10 caught, MU1 committed as a patch.
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+Question 1: option (a), F1h' counts as F1h, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Question 2: option (b), the follow-up F-1141 reads the cited sources, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Merged at a881fc9d; F-607 recorded done.
