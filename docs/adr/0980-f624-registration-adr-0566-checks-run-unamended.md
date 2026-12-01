@@ -202,3 +202,87 @@ plus ADR 0979, the test files and the sites.)
   stay ignored records.
 - The whole `rcfd-linalg` and `rcfd-fem` integration suites, which ADR 0566's B ran: left to the lead's push and full run
   (rule 7); the named files above are run.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: the registration d1316759 (alone); this addendum with the proposal file. No library or test file changed, no
+patch added (the committed patch of ADR 0979 is M3's), and nothing was amended. Logs and the mutation script are in
+`E:/projects/cfd/w49i-work/f624-a4-unamended-scratch`.
+
+Before the registration's commit, `cargo test -p rcfd-cli --release --test docs_site` was run once as the brief's link
+check (2 passed). Before the registered run: `python scripts/fmt_check.py rcfd-linalg rcfd-fem` exit 0 (27 and 397 target
+files; `fmt.log`); `cargo clippy -p rcfd-linalg -p rcfd-fem --release --all-targets -- -D warnings` exit 0, no warning
+(`clippy.log`). The registered run, each command once, at d1316759: step 1 (`run-linalg.log`, exit 0): `rcfd-linalg --lib`
+20 passed, 1 ignored (its own); `sa_supernodal` 10 passed; `sa_supernodal_analysis_f624` 4 passed, 1 ignored (ADR 0566's
+first A4 record, not run); `sa_supernodal_complex` 5 passed; `sa_supernodal_f624_bits` 1 passed. Step 2 (`run-fem.log`,
+exit 0): `rcfd-fem --lib` 17 passed, 1 ignored (its own); `sa_contact_default_bits` 1; `sa_contact_f615_default_bits` 1;
+`sa_contact_project_f604_default_bits` 2; `sa_f594_bits` 1; `sa_newton_f618_default_bits` 1; `sa_newton_f624_bits` 1;
+`sa_newton_reuse_f624` 2 passed, 1 ignored (the heavy record); `sa_newton_supernodal_f618` 4 passed, 1 ignored (ADR 0542's
+heavy record). Step 3 (`bh.log`, exit 0): `baseline_hashes` 3 passed, 1 ignored (its own).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1 | `< 1/3` | cited: `0.2163` (ADR 0979) | yes, by ADR 0979 |
+| Q | 0 at every sample | cited: 0 at 39 of 39 (ADR 0979) | yes, by ADR 0979 |
+| V16 | the two digests, five each | cited: all ten kept (ADR 0979) | yes, by ADR 0979 |
+| D | `0xfc936c7553ff35d5` | cited: kept (ADR 0979) | yes, by ADR 0979 |
+| A1 | `1`; equal | analyses 1; factorisations 13, corrections 13 | yes |
+| A1b | `2` | 2 (13 factorisations, 13 corrections) | yes |
+| A2 | bit for bit | four of four calls bit for bit | yes |
+| A3 | bit for bit and equal | `lap7(10)` and `lap7(24)`, the same and the rescaled matrix: order, pivots, every column, solve and counts equal (nnz(L) 28694 and 1304021; 687 and 9566 supernodes; 0 and 23 split fronts) | yes |
+| A4 | equal, all three | `Pivot { row: 206, position: 0, pivot: -1.0, threshold: 2.220446049250313e-16 }`, `NonFinite { row: 3, col: 13, value: NaN }`, `Unsymmetric { row: 30, col: 40, a_rc: -1.0, a_cr: -0.999 }` from both factors, kinds as stated | yes |
+| A5 | equal; holds; holds | as stated | yes |
+| V0 | `0xecd8f40c5721a14f` both | both routes `0xecd8f40c5721a14f` | yes |
+| G1G2 | the four recorded digests | `0xa9e499ca732e8861`, `0xfb760756993e305d`, `0x380cd6dfde2f3fe6`; `0x6874dfe0129f6fbf` | yes |
+| G3G8 | the six recorded digests | `0x43fad375e5cc2654`, `0xec34844502a5f123`, `0x714129013681f33a`, `0x88d9dee6a05f54e5`, `0xf5ed93c61c21db4e`, `0xcbf5ab0d7beff7aa` | yes |
+| BX | pass | every named file passes (counts above) | yes |
+| BL | pass | `rcfd-linalg --lib` 20 passed; `rcfd-fem --lib` 17 passed | yes |
+| BH | pass | 3 passed, 1 ignored | yes |
+| BC | empty | `git diff 273d4ea3 --stat -- crates` empty | yes |
+
+Controls: N1 holds (envelope: analyses 0, factorisations 0); N2 holds (`should_panic` with the expected text passed); N3
+holds (2 against 1).
+
+**Mutations** (one `git archive` copy of d1316759 made a git repository of one commit, `mutate.py`, `--target-dir
+target/mutation` in the copy; before each run `git diff --stat` showed `1 file changed`, and each log has the `Compiling`
+line of the mutated crate; the copy was reset after each and deleted at the end; logs `mut_M1.log` to `mut_M7.log`):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 `matches` always true | A1b (and N2) | A1b (A1 held, then the second call with the off-pattern entries failed: "singular tangent"), N2 (the test's `!matches` assertion, line 250), and V0, G3G8 | yes |
+| M2 `matches` on `n` and the entry count | N2 | N2 alone | yes |
+| M3 (committed) an analysis at every factorisation | A1 | A1, A1b and N3 printed `MISSED` (`git apply` of the committed patch; its first line's test is this run's `f624_a_counts_and_bits_cantilever`, which failed) | yes |
+| M4 no `validate` | A4 | A4: the NaN case gave `Pivot { row: 3, position: 395, pivot: NaN, threshold: NaN }` against `NonFinite`, and the unsymmetric case no refusal against `Unsymmetric`; the indefinite case equal | yes |
+| M5 extend-add in decreasing child order | G1G2 | G1G2 (G1 first digest `0x617e6b6792087592`), G3G8, V0 | yes |
+| M6 diagonal values placed as 0 | A3 | A3 (`factor_analysed` refused the positive definite matrix), A4 (indefinite case), A1, V0, G3G8 | yes |
+| M7 the envelope arm counts factorisations | N1 | N1 (analyses 0, factorisations 13) alone | yes |
+
+Seven of seven caught, each by a check its row names. One difference from ADR 0566's Addendum 1: there M4 was recorded as
+caught by A4's indefinite case; here the indefinite case was equal under M4 (the numeric phase's own pivot test gives the
+same refusal) and the NaN and unsymmetric cases were the ones that differed, as finding 3 of ADR 0566 says they should.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again; each registered command made
+once. On the tree of this addendum, before its commit: `cargo test -p rcfd-cli --release --test docs_site` 2 passed;
+`python scripts/roadmap_proposals.py check docs/roadmap/proposals/0980-F-624.json --start 1143` exit 0 (`F-624: partial ->
+done; gap removed`); `python scripts/process_report.py --check` one failure, `docs/adr/index.md` not current (the lead's
+generated file, rule 9).
+
+What was not run: ADR 0566's heavy record (ADR 0979's run cited, as registered), the ignored records, and the whole
+`rcfd-linalg` and `rcfd-fem` integration suites (rule 7).
+
+Size (actual): done; 0; 0; 0; 165000
+
+**Decision by the registered rule: done.** Every clause holds in its registered run with no amendment of this
+registration: A1, A1b, A2, A3, A4 (in amendment 1's form, registered from the start), A5, V0, G1G2, G3G8, BX, BL, BH and
+BC met, and T1 (0.216 against 1/3), Q, V16 and D by ADR 0979's quiet-machine record on main; the defaults are
+bit-identical; N1, N2 and N3 hold; and M1 to M7 are each caught by a check their row names.
+
+### Open questions for the maintainer
+
+None. No question of scope came up.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-624: done.
+
+> ADR 0980, 2026-12-01, done: ADR 0566's checks run again on main with no amendment and no change of library or test, A4 registered from the start in amendment 1's form (refusals compared by Debug text and kind): the Pivot, NonFinite (NaN) and Unsymmetric refusals of factor_analysed equal those of factor; one analysis for 13 factorisations on the cantilever, two when the pattern changes, bit for bit without the reuse; A3's analysed factors bit for bit on lap7(10) and lap7(24); ADR 0566's ten recorded digests and ADR 0542's n = 4 digest kept; the time clause by ADR 0979's quiet-machine record (0.216 against 1/3); seven of seven mutations caught.
