@@ -232,3 +232,94 @@ read: the brief's 57119 plus ADR 0555's lines, the test files, the library and i
   own row in F1h' is run as part of that test, not as a check of F-607.
 - The sources ADR 0523 cites for the discrete gradient and the neo-Hookean energy (its open question 4) are not read here;
   the design's identity is derived in ADR 0523 and checked directly by P1.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: the registration c7f152be (alone); the committed mutation MU1, 32067449 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. Before the run: `python
+scripts/fmt_check.py rcfd-fem` (395 target files in 10 batches, exit 0) and `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings` (exit 0). The registered run, made once, at 32067449 (logs `run1.log`, `run2_f1h.log`,
+`run3_lib.log`, `run4_bh.log`, `run4_diff.log` in the scratch folder): `sa_dg` 8 passed, 1 ignored (the F1h record, not
+run); `sa_dg_default_bits` 1 passed; `sa_emc` 10 passed, 2 ignored; `sa_emc_default_bits` 1 passed; `sa_nl_transient` 7
+passed, 6 ignored; `sa_nl_transient_default_bits` 1 passed; `f1h_refusals_after_f620` passed; `rcfd-fem --lib` 17 passed,
+1 ignored; `baseline_hashes` 3 passed, 1 ignored; every command exit 0. Every number equals ADR 0523's Addendum 1 to its
+printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A0 | `Ok` | steady solve converged; NH integrator built; 1000 of 1000 steps, no halving, largest final residual `9.704e-8` | yes |
+| A1 | `<= 1e-10` | `4.145087e-13` | yes |
+| A2 | `<= 1e-6` | `7.521380e-13` | yes |
+| A3 | `<= 1e-6` | `2.111758e-13` | yes |
+| I1 | `<= 1e-12` | `9.392113e-13`, 1000 of 1000 steps of both | yes |
+| I1r (record) | record | `2.288e-13` | record |
+| I2 | `<= 1e-12` | `9.699311e-14`, 500 of 500 steps | yes |
+| K0 | `Ok` | 500 of 500 steps, no halving, largest final residual `9.852e-11` | yes |
+| K1 | `<= 1e-7` | `2.831967e-9` | yes |
+| K2 | `<= 1e-10`; `<= 1e-8` | `2.138512e-13`; `3.998265e-13` | yes |
+| N1h | `>= 15` steps; `>= 1e-4` | 500 steps; `4.748469e-3` | as expected |
+| P1 | `<= 1e-12` | `7.855e-17` (correction branch at 800 of 800 pairs) | yes |
+| P2 | `<= 1e-12` | `4.848e-16` | yes |
+| P3 | exact; `<= 5` | P3a, P3b bit for bit; P3c `1.190` | yes |
+| P4 | `<= 1e-6` | `1.701e-8` | yes |
+| P5 | `<= 1e-4` | `1.201e-5` | yes |
+| P6 | `<= 1e-6` | `1.377e-9` | yes |
+| R1h | exact | equal state bytes | yes |
+| T1h | exact | equal state bytes | yes |
+| F1h' | all | Mooney-Rivlin refused (`nl_transient`, "takes the neo-Hookean energy only (ADR 0523)"); NH with `Auto` refused (`nl_transient`, ADR 0514); NH with `DiscreteGradient` accepted; NH in a BBar block refused (`nl_transient`, ADR 0514); NH with the Method step accepted (F-620's row) | yes |
+| B0 | exact | the three digests of 615ad811 (`sa_dg_default_bits` passed) | yes |
+| B1 | pass | `sa_emc_default_bits`, `sa_nl_transient_default_bits`, `sa_emc`, `sa_nl_transient` passed, 0 failed | yes |
+| B2 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own) | yes |
+| S1 | 0 failed | `rcfd-fem --lib`: 17 passed, 0 failed | yes |
+| S3 | as stated | `git diff b7185266 --stat -- crates`: the patch file only (14 lines) | yes |
+
+All 198 committed `*.mutation.patch` files apply to 32067449 (`git apply --check`).
+
+**Mutations** (one `git archive` copy of 32067449 made a git repository, `mutate.py` and `run_mutants.sh`, target
+`target/mutation` in the copy; `git diff --stat` shown before each run and after each restore, every mutant compiled;
+logs `mut_MU*.log` in the scratch folder; each run once; the copy deleted afterwards):
+
+| Id | Must be caught by | Caught by (the row that missed, with its number) | As registered |
+| --- | --- | --- | --- |
+| MU1 correction dropped (committed) | K1, P1 | K1 `2.392e-3`; P1 `1.13e-2` (0 of 800 corrected); the patch's own command exit 101 | yes |
+| MU2 `S(E_{n+1})` for `S(E_m)` | P3c, P2, I2 | P2 `0.967`; P3a, P3b false; P3c `3.1e6`; I2 `0.355`; A0 and I1 (step 1 does not converge) | yes |
+| MU3 `B_NL` at `F_{n+1}` | A2 or K2, K1 | A2 `0.364`, A3 `0.637`, A0 (stops at step 594); K1 `4.16e-2`, K2 J `7.40e-2`; I1 `1.82e-3`, I2 `3.28e-2` | yes |
+| MU4 engineering-shear direction | K1, P1 | K1 `3.007e-4`; P1 `1.88e-3` | yes |
+| MU5 `DELTA = 1e-1` | K1, P3c | K1 `2.392e-3`; P1 `7.0e-3`; P3c gave 0 (no correction, not a miss) | yes (by K1) |
+| MU6 strain energy as `S . E/2` | A3 or K1 | K1 `3.41e-2` (A3 met) | yes |
+| MU7 volumetric stress without `J` | P6 | P6 `0.470`; P3b false, P3c `6.8e8`; `sa_dg` passed, as ADR 0523 predicted | yes |
+| MU8 tangent without `II_{C^{-1}}` | P4 | P4 `18.4`; A0 (tangent not positive definite at step 1) | yes |
+| MU9 Mooney-Rivlin refusal removed | F1h' | F1h' (Mooney-Rivlin accepted) | yes |
+| MU10 `BETA_FACTOR = 0` (recorded, not required) | I2 or P3b | P3b false; I1 `1.789e-12`; I2 met | recorded, caught |
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. The deviations from ADR
+0523's table (F1h' for F1h, S1, S3) were registered before the run. `cargo test -p rcfd-cli --release --test docs_site`
+was run once before the registration's commit (exit 0, 2 passed) to check its links; it, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed, and their results are in the report to the lead.
+
+What was not run: the ignored records of the named files, as rule 2 holds them (ADR 0523's `f1h_refusals` among them).
+
+Size (actual): done; 0; 0; 1; 210000
+
+**Decision by the registered rule: done.** Every row A0 to A3, I1, I2, K0 to K2, P1 to P6, R1h, T1h, F1h', B0 to B2, S1
+and S3 holds in the one registered run with no amendment, N1h came out as registered, the defaults are bit-identical
+(B0 to B2, S1, S3), and each of MU1 to MU9 is caught by a registered check (MU10 caught as well).
+
+### Open questions for the maintainer
+
+1. **F1h is run as its continuation F1h'**, with ADR 0523's Method-step row in F-620's form (accepted). Options: (a)
+   count F1h' as F1h (the four rows of ADR 0523 that main still holds are its rows word for word, and F-620 retired the
+   fifth by its own registration); (b) hold F-607 partial until a test of F1h's exact form exists, which main cannot pass
+   by F-620's design. Recommendation (a), taken on the maintainer's standing instruction of 2026-11-11 (take the
+   recommendation) in the registration; a question of scope that changes no result.
+2. **ADR 0523's sources** (the two Gonzalez papers, Simo and Taylor 1991, Holzapfel 2000; its open question 4) are still
+   unread. Options: (a) leave it with ADR 0523's open question (nothing measured depends on them: the identity is derived
+   and checked by P1); (b) a short follow-up that reads them and adds a "Sources read" addendum. Recommendation (b), as
+   its own small item; it does not bear on this verdict.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0971, 2026-12-01, done: ADR 0523's checks run again on main as registered, with no amendment and no change of library or test, F1h as its continuation after F-620; NeoHookean bar over ten turns: linear momentum 4.1e-13 (1e-10), angular momentum 7.5e-13 (1e-6), energy 2.1e-13 (1e-6); the discrete gradient of the isotropic model equals the F-570 step within 9.4e-13 on the bar and 9.7e-14 on the cube (1e-12); NH cube energy 2.8e-9 (1e-7) against 4.7e-3 with the average; point checks P1 to P6 met; F-570 bits (B0), sa_emc, sa_nl_transient and baseline_hashes unchanged; MU1 to MU10 caught, MU1 committed as a patch.
