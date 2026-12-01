@@ -530,7 +530,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0973](0973-f570-registration-adr-0514-checks-run-unamended.md) | F-570 registration: ADR 0514's checks of the energy-momentum conserving step, run again on main as registered with no amendment | REGISTERED | 2026-12-01 | 1 | F-570 | done |
 | [0974](0974-f656-registration-adr-0579-checks-run-unamended.md) | F-656 registration: ADR 0579's checks of the boundary curvature estimator run again on main, B4 in its corrected form, with no amendment | REGISTERED | 2026-12-01 | 1 | F-656 | done |
 | [0975](0975-f653-registration-adr-0580-checks-run-unamended.md) | F-653 registration: ADR 0580's checks run again on main, with the pair residual as the normwise backward error of F-664 | REGISTERED | 2026-12-01 | 1 | F-653 | done |
-| [0976](0976-f389-registration-adr-0292-checks-run-unamended.md) | F-389 registration: ADR 0292's checks of the Hex20 element run again on main, the cantilever and the bore in the set-ups of ADR 0385, with no amendment | REGISTERED | 2026-12-01 | 1 | F-389 | partial |
+| [0976](0976-f389-registration-adr-0292-checks-run-unamended.md) | F-389 registration: ADR 0292's checks of the Hex20 element run again on main, the cantilever and the bore in the set-ups of ADR 0385, with no amendment | REGISTERED | 2026-12-01 | 1 | F-389 | done |
 
 ## Meshing and mesh formats (13)
 

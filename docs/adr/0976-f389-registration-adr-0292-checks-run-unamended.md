@@ -393,3 +393,7 @@ Question 1 (C2 and T2 as the form of a10 and a11) was taken as recorded above; n
 > Proposed status: done.
 
 > ADR 0976, 2026-12-01, done: ADR 0292's checks run again on main with the cantilever and the bore in the set-ups of ADR 0385 from the start (one Hex20 through the thickness and ten along, nu = 0.3, with the support of beam theory; the curved 8 x 8 bore), no amendment and no change of library or test; every clause met: cantilever 3.9e-4 (limit 1 percent), bore displacement 6.1e-6 and hoop stress 3.75e-3 (limits 0.2 and 1 percent), the element, patch, face-load, uniaxial, manufactured-solution, mass, bar and upgrade rows at ADR 0292's numbers; default bits unchanged (baseline_hashes); nine of nine mutations caught (MU6 by its committed patch).
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+Question 1 (do C2, the beam-theory support, and T2, the 8 x 8 bore mesh, satisfy the acceptance's cantilever and thick-cylinder clauses): option (a), yes, both keep every quantity the acceptance names and it names no root condition or element count, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); the full clamp (0.981949) is recorded beside C2, and the maintainer was told this reading can be reversed. Merged at 1ad5a368; F-389 recorded done.
