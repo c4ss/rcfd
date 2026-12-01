@@ -534,7 +534,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0979](0979-f655-registration-adr-0566-heavy-record-on-a-quiet-machine.md) | F-655 registration: the heavy record of ADR 0566 run once, unchanged, on a quiet machine | REGISTERED | 2026-12-01 | 1 | F-655 | done |
 | [0980](0980-f624-registration-adr-0566-checks-run-unamended.md) | F-624 registration: ADR 0566's checks of the cached dissection order and symbolic analysis, run again on main with A4 in its amended form and no amendment | REGISTERED | 2026-12-01 | 1 | F-624 | done |
 | [0981](0981-f779-registration-adr-0697-checks-run-unamended.md) | F-779 registration: ADR 0697's checks of the 16^3 punch path's loss of stability run again on main, PV and MS in amendment 1's set-ups, with no amendment | REGISTERED | 2026-12-01 | 1 | F-779 | partial |
-| [0982](0982-f1141-registration-discrete-gradient-sources-read-and-recorded.md) | F-1141 registration: the sources of the discrete-gradient and energy-momentum steps, read and recorded against ADR 0523 | REGISTERED | 2026-12-01 | 1 | F-1141 | todo |
+| [0982](0982-f1141-registration-discrete-gradient-sources-read-and-recorded.md) | F-1141 registration: the sources of the discrete-gradient and energy-momentum steps, read and recorded against ADR 0523 | REGISTERED | 2026-12-01 | 1 | F-1141 | partial |
 
 ## Meshing and mesh formats (13)
 
