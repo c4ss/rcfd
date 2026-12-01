@@ -255,3 +255,85 @@ expected. Bytes to read: the brief's 47542 plus the test file, the source parts,
 
 None expected. No question of scope: what ADR 0579 lists as not covered stays as it is, and the default estimator is the
 maintainer's (ADR 0579 open question 4), not this work's.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: the registration 882366e8 (alone); the committed mutation MU5, 9a7f2ba2 (the patch file only); this addendum with
+the proposal file. No library or test file changed, and nothing was amended. Before the run: `python scripts/fmt_check.py
+rcfd-fem` exit 0, no diff (396 files in 10 batches; `fmt.log`); `cargo clippy -p rcfd-fem --release --all-targets -- -D
+warnings` exit 0, no warning (`clippy.log`). The registered run, made once, at 9a7f2ba2: `cargo test -p rcfd-fem --release
+--test sa_shell_pressure_curvature_torus -- --test-threads=1 --nocapture` (log
+`f656-curvature-pressure-unamended-scratch/run1.log`): 5 passed, 0 failed, 0 ignored, 3.16 s. Every number below is the one
+that run printed; each equals ADR 0579's Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| M1 | `<= 1e-7` | `1.2989e-11` | yes |
+| D1 | `<= 5e-3`; `<= 4e-3` | segment n = 16, `Jet`: `e_w = 2.3635e-3`, `e_v = 1.8323e-3` | yes |
+| D2 | `<= 1e-3`; `<= 1.2e-3` | n = 32: `e_w = 4.0844e-4`, `e_v = 5.2585e-4` | yes |
+| D3 | `>= 1.5` each | orders `2.5327` (`w`), `1.8010` (`v`) | yes |
+| Q1 | `<= 4e-2`; `<= 3e-2` | n = 16, `Quadric`: `1.6874e-2`, `1.1440e-2` | yes |
+| Q2 | `<= 8e-3`; `<= 5e-3` | n = 32: `3.7167e-3`, `2.1281e-3` | yes |
+| Q3 | `>= 1.5` each | `2.1827`, `2.4264` | yes |
+| D4 | strict, each | ratios 7.14, 6.24 (n = 16), 9.10, 4.05 (n = 32) | yes |
+| NC1 | `> 2e-2` | default `Load::shell_pressure` n = 32: `e_w = 7.4029e-2` (`e_v = 1.9168e-2`) | yes |
+| K1 | `<= 2e-2` | torus patch structured N = 32, all nodes: `9.2628e-3` (ADR 0567: `1.3573e-1`) | yes |
+| K2 | `<= 2e-2` | jittered N = 32: `1.0810e-2` (ADR 0567: `1.3742e-1`) | yes |
+| K3 | `<= 3e-3`; `>= 2.0` | N = 64 jet nodes `1.1360e-3`; order `3.0275` | yes |
+| K4 | exact | structured and jittered: 248 nodes of distance `<= 1`, flags exact, every other node bit-identical | yes |
+| K5 | exact | octant n = 16, 32, cylinder O1: 0 jet nodes, load bits equal | yes |
+| S1 | exact | `true` (867 non-zero entries of 1734) | yes |
+| RF1 | as stated | `Jet` refused, key `"curvature"` (node 0: its 4-ring has 11 points, fewer than 14); `Quadric` accepted | yes |
+| B1 | exact | `c79b1b660e85edc7`, `7f104d16c739c930`, `30fe5e5c181287d3`, `323bfcb68bd39ddf` reproduced | yes |
+| B2 | pass | `rcfd-fem --lib` 17 passed, 1 ignored (its own); `sa_shell_pressure_curvature` 4 passed, 1 ignored (ADR 0567's record); `sa_shell_pressure_bits` 1 and `sa_shell3_bits` 1 passed | yes |
+| B3 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged); `docs_site`: run once after this addendum, its result in the report | yes (baseline_hashes); docs_site in the report |
+| B4 | as stated | `b4_check.py` (`b4.log`): 19 `crates/*/src` directories; touched files exactly the three; the removed lines exactly the eight of the listing (`loads.rs` 148, 153, 443; `model.rs` 1445; `shell3_curvature.rs` 314, 349, 350, 354; text equal) | yes |
+| B4m | as stated | `shell3_curvature.rs` and the test file: diff empty; `loads.rs` 12 hunks, `model.rs` 14 hunks, none in the named ranges | yes |
+| B4w | as stated | `git diff 07831470 --stat -- crates`: the patch file only (14 lines) | yes |
+
+All 168 committed `crates/*/tests/*.mutation.patch` files apply to 9a7f2ba2 (`git apply --check`).
+
+**Mutations** (a `git archive` copy of 9a7f2ba2 made a git repository of one commit, `--target-dir target/mutation` in the
+copy; `run_mutations.py`, `mut_MU*.log`, `mut_summary.log`, `mut_patch.log` in the scratch folder; before each run `git diff
+--stat` showed one changed file, and each log has a `Compiling rcfd-fem` line; each run once with `--no-fail-fast`; the copy
+was then deleted):
+
+| Id | Caught by |
+| --- | --- |
+| MU1 cubic jet | K1 `3.91e-2`, K2 `5.83e-2`, K3 `9.31e-3`; D1 (`e_w = 1.79e-2`), D2 (`e_w = 2.06e-3`), D4 (n = 16 `e_w`, ratio 0.94) |
+| MU2 jet never taken | K1 `1.3573e-1`, K2 `1.3742e-1`, K3 (order NaN), K4 (flags false); D1, D2, D4 (ratio 1.00); RF1 (not refused) |
+| MU3 jet always taken | K5 (92, 200 and 184 jet nodes; bits differ) |
+| MU4 jet at distance 0 only | K1 `5.98e-2`, K2 `7.10e-2`, K4; D1 (`6.36e-3`, `7.12e-3`), D2 (`1.13e-3`, `1.22e-3`) |
+| MU5 jet normal discarded (committed) | by the committed patch's own command (`git apply` in the copy, exit 101) and by the file: D1 (`e_w = 3.24`), D2 (`1.67`), D3 (orders 0.95, 0.98), D4 (ratios 0.01, 0.00) |
+| MU6 option ignored by `loads.rs` | D1, D2 (the `Quadric` numbers), D4 (ratio 1.00), RF1 (not refused) |
+
+Six of six caught, each by the checks its row of the plan names and by others besides.
+
+**Deviations.** (1) The committed patch's command was run with ` -- --nocapture` appended so that the log shows the
+numbers; the flag changes only what is printed, and the command failed (exit 101) as the patch's first line expects. (2)
+`cargo fmt -p rcfd-fem --check` is replaced by `scripts/fmt_check.py`, as registered. No other deviation: no amendment, no
+limit changed, no test edited, ignored or run again.
+
+What was not run: the whole `rcfd-fem` integration suite (rule 7, as registered under B2).
+
+Size (actual): done; 0; 0; 0; 130000
+
+**Decision by the registered rule: done.** Every row M1 to B4w holds in the one registered run, with no amendment of this
+registration; the defaults are bit-identical (K4, K5, B1, B2, B3, B4, B4m, B4w); each of MU1 to MU6 is caught by a
+registered check. The decision assumes docs_site passes on the handed-back tree, as the report states. F-656's acceptance
+is met clause by clause: the pressurised torus segment under the curvature load against the membrane solution at n = 16
+and 32, with the boundary jet `4.08e-4` and `5.26e-4` at n = 32 (orders 2.53 and 1.80) and with the ADR 0567 quadric
+`3.72e-3` and `2.13e-3` (orders 2.18 and 2.43); the boundary-node curvature error of the ADR 0567 torus patch at 32 x 32
+from `1.36e-1` to `9.26e-3` (limit 2 %); the defaults bit-identical. B4, in the corrected form taken from the commit,
+holds. `CurvatureBoundary::Jet` stays opt-in.
+
+### Open questions for the maintainer
+
+None of scope. Whether `CurvatureBoundary::Jet` becomes the default stays the maintainer's (ADR 0579 open question 4); this
+work does not change it.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0974, 2026-12-01, done: ADR 0579's checks run again on main with no amendment and no change of library or test, B4 in its corrected form (the eight removed lines of ADR 0579's code commit 9814173d, the two loads.rs lines included, checked by a script on the range e348eb34..782f4d2c); the torus segment against the membrane solution with the boundary jet 2.36e-3, 1.83e-3 (n = 16) and 4.08e-4, 5.26e-4 (n = 32), orders 2.53 and 1.80, the boundary-node curvature error of the ADR 0567 torus patch at 32 x 32 9.26e-3 (limit 2 %), the defaults bit-identical (four digests, K4, K5, baseline_hashes), six of six mutations caught (MU5 committed as a patch); CurvatureBoundary::Jet stays opt-in.
