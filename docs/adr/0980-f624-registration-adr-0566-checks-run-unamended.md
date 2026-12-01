@@ -286,3 +286,7 @@ None. No question of scope came up.
 > Proposed status of F-624: done.
 
 > ADR 0980, 2026-12-01, done: ADR 0566's checks run again on main with no amendment and no change of library or test, A4 registered from the start in amendment 1's form (refusals compared by Debug text and kind): the Pivot, NonFinite (NaN) and Unsymmetric refusals of factor_analysed equal those of factor; one analysis for 13 factorisations on the cantilever, two when the pattern changes, bit for bit without the reuse; A3's analysed factors bit for bit on lap7(10) and lap7(24); ADR 0566's ten recorded digests and ADR 0542's n = 4 digest kept; the time clause by ADR 0979's quiet-machine record (0.216 against 1/3); seven of seven mutations caught.
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+No open questions. Merged at 5719399e; F-624 recorded done.
