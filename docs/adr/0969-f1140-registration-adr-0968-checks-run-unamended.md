@@ -234,3 +234,7 @@ None.
 > Status of F-1140: done.
 
 > ADR 0969, 2026-12-01, done: ADR 0968's checks run again on main with Y2a over 37 conditions from the start and no amendment: 38 conditions listed and merged with 0 problems, 74 of 74 seeds agree, the role predicates 900 of 900, 4 of 4 negative controls, existing registry tests, hash tables and baseline_hashes pass, 6 of 6 mutations caught.
+
+## Answers of the maintainer (2026-11-30), written by the lead
+
+No open questions. Merged at f3f61885; F-1140 recorded done.
