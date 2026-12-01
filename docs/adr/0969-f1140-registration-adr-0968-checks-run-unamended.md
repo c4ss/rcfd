@@ -167,3 +167,70 @@ with option (a)). Y2, ADR 0968's ignored record, is not run.
 ## Open questions for the maintainer
 
 None of scope at registration. Any that the run raises go in the addendum.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: registration 0fb32e0b (alone, the first commit of this work); this addendum and the proposal file in the commit
+after it. No library, data, test, golden or mutation patch was changed. Each registered run was made once, in the
+worktree at 0fb32e0b, with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`.
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` exited 0 (325 files in 9 batches, no difference);
+`cargo clippy -p rcfd-api --all-targets -- -D warnings` exited 0.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Y1 | 38 ids, 38 merged, 0 problems | 38, 38, 0 | met |
+| Y2a | 74 of 74 over 37 conditions | 74 of 74 over 37 conditions | met |
+| Y3 | 900 of 900 | 900 of 900 | met |
+| NC | every site a row of D2 checked by Y2a or an item of "Not covered" | as ADR 0968 lists them with its amendment 1; the code it lists unchanged since 648874c9 | met |
+| N1p | 4 of 4 | 4 of 4: (a) both `bp_vd_heat_flux` seeds differ; (b) "feature 'turbulence' is of group F-1109, not F-1110"; (c) "duplicate id tu_energy"; (d) "unknown key 'colour'" | met |
+| DE1 | 6 passed, 0 failed, 1 ignored | 6 passed, 0 failed, 1 ignored | met |
+| DE2 | 5 passed, 0 failed, 2 ignored | `feature_registry_f1109` 3 passed, 2 ignored; `feature_registry_f1109_restore` 2 passed | met |
+| DE3 | 19 passed, 0 failed | `feature_registry_f1110` 6, `feature_registry_f1112` 6, `feature_registry_f1113` 7 passed, 0 failed | met |
+| DE4 | 0 failed | 160 passed, 0 failed, 4 ignored before this work | met |
+| H1 | 0 failed | `case_hashes_w48u` 1 passed, `case_schema_page` 2 passed, `w48v_case_hashes` 0 passed (its one test ignored before this work), 0 failed | met |
+| B1 | 0 failed | `baseline_hashes` 3 passed, 0 failed, 1 ignored before this work | met |
+| P1 | 7 of 7 apply; 2 files, both F-1140's | 7 of 7 apply; the test file and its patch | met |
+
+Run 1 gave 4 passed, 0 failed, 1 ignored (Y2's record, not run).
+
+**Mutations**, on a `git archive` copy of 0fb32e0b made a git repository of its own, `--target-dir target/mutation`, the
+whole of `feature_registry_f1140` run for each; `git diff --stat` showed one file changed before each; each compiled; the
+copy was clean after the runs and was deleted.
+
+| Id | Caught by |
+|---|---|
+| M1 | Y2a (72 of 74: both `bp_vd_heat_flux` seeds) and N1p (3 of 4); applied from the committed patch |
+| M2 | Y1 (0 merged), Y2a (0 of 74), Y3 (no condition to read, a panic) and N1p (1 of 4) |
+| M3 | Y2a (73 of 74: the holding `bp_tu_moving_wall` seed, k_omega_sst) |
+| M4 | Y2a (73 of 74: the violating `bp_mp_pressure` seed) |
+| M5 | Y2a (73 of 74: the holding `bp_el_off` seed with the lorentz source) |
+| M6 | Y3 (891 of 900) |
+
+Six of six caught, each by a registered test that runs. The committed patch is ADR 0968's, unchanged.
+
+After the run: `python scripts/roadmap_proposals.py check --start
+1141 docs/roadmap/proposals/0969-F-1140.json` (F-1140 partial to done, gap removed, exit 0) and
+`cargo test -p rcfd-cli --release --test docs_site` (2 passed, 0 failed). `python scripts/process_report.py --check`:
+one failure, `docs/adr/index.md` not current, a generated file left to the lead (rule 9).
+
+**Deviations.** None. No amendment, no limit changed, no registered run repeated, and no existing test, ignored record,
+committed patch, golden or table edited.
+
+**Not run.** Y2, ADR 0968's ignored record, as registered. Nothing registered was left out.
+
+**Size (actual):** done; 0; 0; 0; 75000.
+
+**Decision by the registered rule: done.** Every check (Y1, Y2a, Y3, NC, N1p, DE1 to DE4, H1, B1, P1) met in its
+registered run with no amendment, the defaults are bit-identical (DE4, H1, B1, nothing touched) and M1 to M6 were each
+caught by a registered check.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status of F-1140: done.
+
+> ADR 0969, 2026-12-01, done: ADR 0968's checks run again on main with Y2a over 37 conditions from the start and no amendment: 38 conditions listed and merged with 0 problems, 74 of 74 seeds agree, the role predicates 900 of 900, 4 of 4 negative controls, existing registry tests, hash tables and baseline_hashes pass, 6 of 6 mutations caught.
