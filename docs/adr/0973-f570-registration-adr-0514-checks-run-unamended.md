@@ -320,3 +320,7 @@ it had to be caught by (MU4 by L2e and MU8 by B3, both registered before any run
 > Proposed status: done.
 
 > ADR 0973, 2026-12-01, done: ADR 0514's checks run again on main as registered, with no amendment and no change of library or test, F1e in its corrected form F1ec and L2e registered from the start; spinning bar over ten turns: linear momentum 1.8e-13 (1e-10), angular momentum 6.6e-13 (1e-6), energy 1.6e-13 (1e-6); trapezoidal control drifts 8.8e-6 in energy; linear limit 7.6e-14 and ramp load 2.4e-14 (1e-9); pendulum energy 1.2e-14, damped balance 1.7e-14 (1e-6); default bits (B1, baseline_hashes) and the step's own bits (B3) unchanged; MU1 to MU8 caught by registered checks (MU4 by L2e, committed as a patch; MU8 by the bit record B3).
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+Question 1: option (a), MU8 counts as caught by B3, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Question 2: ADR 0514's sources are read under F-1141, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Question 3: the case-file key is the follow-up F-1142, as ADR 0514 proposed, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its schema golden needs the maintainer's word at merge. Merged at 0291d6e9; F-607 recorded done.
