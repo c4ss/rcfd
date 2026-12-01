@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0976",
+  "item": "F-389",
+  "base": "b65ee60cae8e34e368a6a8195a873f30366bd246",
+  "status": "done",
+  "note": "ADR 0976, 2026-12-01, done: ADR 0292's checks run again on main with the cantilever and the bore in the set-ups of ADR 0385 from the start (one Hex20 through the thickness and ten along, nu = 0.3, with the support of beam theory; the curved 8 x 8 bore), no amendment and no change of library or test; every clause met: cantilever 3.9e-4 (limit 1 percent), bore displacement 6.1e-6 and hoop stress 3.75e-3 (limits 0.2 and 1 percent), the element, patch, face-load, uniaxial, manufactured-solution, mass, bar and upgrade rows at ADR 0292's numbers; default bits unchanged (baseline_hashes); nine of nine mutations caught (MU6 by its committed patch).",
+  "follow_ups": []
+}
