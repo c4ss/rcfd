@@ -205,7 +205,7 @@ fn cylinder_by_the_newton_driver(ck: &mut Checks, tri: bool) {
                     dev,
                     1e-2,
                 );
-                if !(dev <= worst) {
+                if dev.is_nan() || dev > worst {
                     worst = dev;
                 }
                 last = lam;
