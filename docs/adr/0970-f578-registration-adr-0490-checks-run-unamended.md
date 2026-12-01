@@ -235,3 +235,96 @@ Bytes to read: the brief's 64797 plus the test file (30500), ADR 0874 (27000), t
    ADR 0522's ignored record; (b) run the ignored `r1_refusals_kept` and record its predicted miss; (c) drop R1. Taken (a)
    on the maintainer's standing instruction of 2026-11-11 (take the recommendation), restated on 2026-11-26: the three refusals were a statement
    of scope of ADR 0490, not an acceptance clause, and (b) would run an ignored record against rule 2.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: the registration 21b0b91d (alone); the committed mutation MU1, 8220eab3 (the patch file only); this addendum
+with the proposal file. No library or test file changed, and nothing was amended. The registered run, made once, at
+8220eab3 (log `f578-corotated-shells-unamended-scratch/run1.log`): `sa_corot_shell` 9 passed, 0 failed, 5 ignored (ADR
+0490's four run-1 records and ADR 0522's `r1_refusals_kept`, not run); `sa_corot_shell_default_bits` 1 passed;
+`sa_shell_follower` 4 passed, 4 ignored (ADR 0487's records and X2's `c1r_the_newton_driver_refuses_shells`, not run).
+Then once each: X1 (`x1.log`), `rcfd-fem --lib` (`lib.log`), `baseline_hashes` (`n2.log`). Every number below is the one
+those runs printed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1, 6 configurations x 2 states | `<= 1e-6` each | largest `2.0039e-10` (Shell3 ANDES, state b); smallest `3.73e-12` | yes |
+| T1r | recorded | `1.75e-11` to `2.86e-10` | recorded |
+| S1, 12 states | holds | holds at all 12 | yes |
+| L1, six elements | `<= 1e-10` each | `1.91e-16` to `5.84e-16` | yes |
+| L1f, six elements | `<= 1e-11` each | `0` to `6.26e-17` | yes |
+| L2, six elements x two rotations | `<= 1e-11` each | `9.48e-17` to `3.97e-16` | yes |
+| RU4 | `<= 1e-2`; `= 1` | `e` `1.1868e-3`; last load factor 1 (40 increments, 240 iterations) | yes |
+| RU4b | `<= 1e-6` | `4.66e-15` | yes |
+| RU3 | `<= 1e-2`; `= 1`; `<= 1e-6` | `1.1868e-3`; 1; `6.55e-15` (40 increments) | yes |
+| RU4a | `<= 1e-2`; `= 1`; `<= 1e-6` | `1.1868e-3`; 1; `5.22e-15` (40 increments, 200 iterations) | yes |
+| RU4f | `<= 1e-2`; `= 1`; `<= 1e-6` | `1.1868e-3`; 1; out-of-plane `4.18e-15` (37 increments; tip rotation `8.63e-14`, recorded) | yes |
+| RS, four roll-ups | holds | holds in each | yes |
+| CY4 | `<= 1e-2`; `>= 1.5` | `5.3570e-4`; `1.5098` | yes |
+| CY3 | `<= 1e-2`; `>= 1.5` | `5.3953e-4`; `1.5098` | yes |
+| CY4a | recorded | the step sequence failed at load step 12 of 20 (load factor `0.597`) after 5 halvings, a negative pivot `-4.15e5` against the diagonal `6.25e8`, as in ADR 0490 | recorded |
+| X1 | recorded | passes: `5.3570e-4` at every step, last stretch `1.5098` | recorded |
+| X2 | as stated | `c1r_the_newton_driver_refuses_shells` ignored with ADR 0490's reason; the other 4 tests of `sa_shell_follower.rs` pass | yes |
+| R1 | holds each | `trace`, `Integrator::new`, `solve_from` take the strip (`Ok`); `solve` refuses the J2 Shell4 block, key `"nonlinear"` | yes |
+| F1 | finite | every aggregated error finite | yes |
+| P2 | recorded | RU4 `0.34` s, RU3 `0.41` s, RU4a `0.26` s, RU4f `0.38` s, CY4 `0.29` s, CY3 `0.23` s | recorded |
+| N1 | 0 digests differ | 0 of 9 differ | yes |
+| N2 | pass | `baseline_hashes`: 3 passed, 1 ignored (its own, unchanged) | yes |
+| B2 | pass | `rcfd-fem --lib`: 17 passed, 1 ignored (its own) | yes |
+| B3 | as stated | `git diff b7185266 --stat -- crates`: the patch file only (17 lines) | yes |
+
+Against run 2: every roll-up and cylinder number equals ADR 0490's Addendum 1 to its printed digits; T1 (`2.00e-10`), L1,
+L1f and L2 are within the ranges of ADR 0490's regression run; the wall times are about half of ADR 0490's. The later
+changes of `shell.rs`, `shell3.rs`, `nonlinear.rs` and `shell_corot.rs` recorded before the run changed no registered
+number beyond rounding.
+
+`python scripts/fmt_check.py rcfd-fem`: 395 target files in 10 batches, exit 0. `cargo clippy -p rcfd-fem --release
+--all-targets -- -D warnings`: clean. All committed `crates/rcfd-fem/tests/*.mutation.patch` files apply to 8220eab3
+(`git apply --check`).
+
+**Mutations** (one `git archive` copy of 8220eab3, ADR 0490's `mutate.py` unchanged, `target/mutation` in the copy; each
+log shows the one-file diff and one `Compiling rcfd-fem`; `mut-MU*.log`; each run once with `--no-fail-fast`):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`, or a failed solve) | As registered |
+| --- | --- | --- | --- |
+| MU1 (committed) | T1 | T1 at all 12 states (`3.29e-6` to `6.03e-2`); RU4f (Newton fails at step 15); also by the committed patch's own command in a second copy (exit 101, T1 alone) | yes |
+| MU2 | CY4, CY3 | CY4 (`0.809`), CY3 (`0.881`); RU4f (step 1) | yes |
+| MU3 | RU4b, RU3 | RU4, RU4b, RU3, RU3b, RU4a, RU4ab (`e` `2.71e-2`, rotation `2.77e-2`); RU4f (step 33) | yes |
+| MU4 | L1, L2, RU4 | L1, L1f, L2 at all six elements (`1.7e-5` to `3.3e-2`); RU3 (`0.277`); CY4, CY3 (step 1); not RU4 | yes |
+| MU5 | L2, RU4 | RU4, RU3, RU4a (Newton fails at step 10), RU4f (step 9); not L2, as in ADR 0490 | yes |
+| MU6 | L1, L2 | L1, L1f, L2 on the warped Shell4 and its ANDES twin (`8.8e-3` to `3.6e-2`) | yes |
+| MU7 | L2, RU4b | L2 large rotation on all six elements (`1.16e-11` to `2.04e-8`); RU4, RU3, RU4a, RU4f (Newton fails at step 31) | yes |
+| MU8 | T1, S1 | T1 and S1 at all 12 states; L1; every roll-up and cylinder (step 1) | yes |
+| MU9 | RU4, CY4 | RU4, RU3, RU4a, RU4f (`e` up to `3.30`), CY4, CY3 (`0.809`), L2 | yes |
+
+Nine of nine caught, each by a row it had to be caught by. Two planned catchers did not catch: L2 did not catch MU5, as in
+ADR 0490, and RU4 did not catch MU4 (the planar Shell4 strip lies in the global axes, so its reference axes `Lambda_0` are
+the identity); each was caught by another of its planned rows. The mutation copies were deleted after the run.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. R1 was registered in its form
+on main before the run (open question 1). `cargo test -p rcfd-cli --release --test docs_site`, `python
+scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check` are run after this addendum is
+committed; their results are in the report to the lead (an ADR is not edited after its commit).
+
+What was not run: ADR 0490's four run-1 roll-up records and ADR 0522's `r1_refusals_kept` (rule 2, as registered); the
+whole `rcfd-fem` suite (the lead's full run).
+
+Size (actual): done; 0; 0; 0; 160000
+
+**Decision by the registered rule: done.** Every row T1 to B3 holds in the one registered run with no amendment of this
+registration; the defaults are bit-identical (N1 9 of 9 digests, N2, B2, B3); each of MU1 to MU9 is caught by a row it had
+to be caught by. F-578's acceptance is met clause by clause on main: the corotated Shell4 and Shell3 with the additive
+rotation vector are taken by `nonlinear::solve` and `solve_with` (RU, RS, CY) with every default bit-identical; the tangent
+agrees with central differences within `2.0e-10` (limit `1e-6`); the strip rolls up to the full circle within `1.19e-3` of
+the closed-form tip position (limit 1 percent) on Shell4, Shell3 and the ANDES Shell4; the quarter cylinder follows the
+thin law within `5.4e-4` to the stretch `1.51` (limit 1 percent, 1.5).
+
+### Open questions for the maintainer
+
+Question 1 (the form of R1) was taken as recorded above; no other question of scope came up.
+
+### For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0970, 2026-12-01, done: ADR 0490's checks run again on main with the roll-ups in their corrected form from the start, no amendment and no change of library or test; tangent against central differences within 2.0e-10 (limit 1e-6), the strip rolls up to the full circle within 1.19e-3 L of the closed form (limit 1 percent) on Shell4, Shell3 and ANDES Shell4, the quarter cylinder follows p = E t (lambda^2 - 1)/(2 R) within 5.4e-4 to the stretch 1.51, default bits unchanged (9 digests, baseline_hashes), nine of nine mutations caught (MU1 committed as a patch).
