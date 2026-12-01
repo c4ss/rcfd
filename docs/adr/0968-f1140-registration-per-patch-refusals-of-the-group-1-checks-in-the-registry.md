@@ -327,3 +327,76 @@ Corrections, by rule 2:
   patch is M1 with the `# expect-fail:` line naming `y2a_registry_fires_on_the_seeds_the_schema_holds`.
 
 By the decision rule (no amendment), F-1140 is partial whatever Y2a gives.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: registration a8b1ea52; data file, `features.rs` and the new test file 04fb01a3; amendment 1 69254cad; the
+known-miss record and Y2a 433ac4dd; the committed mutation patch 9ce19e4b; this addendum and the proposal file in the
+commit after. Runs 2 to 7 were made once on 04fb01a3 and run 1 once on 04fb01a3; Y2a once on 433ac4dd, as amendment 1
+registers. All in the worktree with `CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`.
+
+Before the run, by rule 7: `python scripts/fmt_check.py rcfd-api` found two lines of the new test file to wrap; it was
+formatted with `rustfmt` and the check passed (exit 0). `cargo clippy -p rcfd-api --all-targets -- -D warnings`: clean
+(exit 0). Both before the code commit; both again clean before 433ac4dd.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Y1 | 38 ids, 38 merged, 0 problems | 38, 38, 0 | met |
+| Y2 | 76 of 76 | not decided: the violating seed of `bp_co_mach` refused by the schema; 40 of 40 seeds (20 conditions) agreed before the panic | missed (amendment 1; kept as `y2_registry_fires_exactly_where_the_check_refuses_known_miss`) |
+| Y2a | 74 of 74 over 37 conditions | 74 of 74 over 37 conditions | met (after an amendment) |
+| Y3 | 900 of 900 | 900 of 900 | met |
+| NC | every site of the listing a row of D2 or an item of "Not covered" | as written, with `bp_co_mach` moved to "Not covered" by amendment 1 | met (after an amendment) |
+| N1p | 4 of 4 | 4 of 4: (a) both `bp_vd_heat_flux` seeds differ; (b) "feature 'turbulence' is of group F-1109, not F-1110"; (c) "duplicate id tu_energy"; (d) "unknown key 'colour'" | met |
+| DE1 | 6 passed, 0 failed, 1 ignored | 6 passed, 0 failed, 1 ignored | met |
+| DE2 | 5 passed, 0 failed, 2 ignored | `feature_registry_f1109` 3 passed, 2 ignored; `feature_registry_f1109_restore` 2 passed | met |
+| DE3 | 19 passed, 0 failed | `feature_registry_f1110` 6, `feature_registry_f1112` 6, `feature_registry_f1113` 7 passed, 0 failed | met |
+| DE4 | 0 failed | 160 passed, 0 failed, 4 ignored before this work | met |
+| H1 | 0 failed | `case_hashes_w48u` 1 passed, `case_schema_page` 2 passed, `w48v_case_hashes` 0 passed (its one test ignored before this work), 0 failed | met |
+| B1 | 0 failed | `baseline_hashes` 3 passed, 0 failed, 1 ignored before this work | met |
+| P1 | 7 of 7 apply; 2 files, both new | 7 of 7 registry patches apply (and every other committed patch of the crate's tests); `git diff --stat 648874c9 -- crates/rcfd-api/tests`: the two new files | met |
+
+**Mutations**, on a `git archive` copy of 433ac4dd made a git repository of its own, `--target-dir target/mutation`, the
+whole new test file run for each; `git diff --stat` showed one file changed before each; each compiled; the copy was clean
+after the runs and was deleted.
+
+| Id | Caught by |
+|---|---|
+| M1 | Y2a (72 of 74: both `bp_vd_heat_flux` seeds) and N1p (3 of 4: control (a) no longer differs) |
+| M2 | Y1, Y2a (0 of 74), Y3 (no condition to read) and N1p (1 of 4) |
+| M3 | Y2a (73 of 74: the holding `bp_tu_moving_wall` seed, k_omega_sst) |
+| M4 | Y2a (73 of 74: the violating `bp_mp_pressure` seed) |
+| M5 | Y2a (73 of 74: the holding `bp_el_off` seed with the lorentz source) |
+| M6 | Y3 (891 of 900) |
+
+Six of six caught, each by a test that runs in the tip. M1 is committed as
+`crates/rcfd-api/tests/feature_registry_f1140.mutation.patch`, its `# expect-fail:` line naming
+`y2a_registry_fires_on_the_seeds_the_schema_holds`, which runs.
+
+After the run: `cargo test -p rcfd-cli --release --test docs_site` 2 passed, 0 failed.
+
+**Deviations.** Amendment 1 (Y2 missed on a seed the schema refuses; Y2a; `bp_co_mach` moved to "Not covered", its entry
+left in the data file). No limit was changed, no registered run was repeated, and no existing test, ignored record,
+committed patch, golden or table was edited.
+
+**Not run.** Nothing registered was left out.
+
+**Size (actual):** partial; 0; 0; 1; 400000.
+
+**Decision by the registered rule: partial.** Y2 missed in its registered run and the item needed an amendment; every
+other check met, Y2a met 74 of 74 after the amendment, the defaults are bit-identical (DE4, H1, B1) and M1 to M6 were each
+caught. What is missing for done is a registered run of the seeded agreement with no amendment.
+
+### Open questions for the maintainer
+
+Question 1 (the count requirements on a case without boundary entries) stands as registered, not taken. Question 2 (new):
+**the clean re-run.** (a) A follow-up under F-1140 (rule 13) that registers Y2a's comparison of the 37 conditions as its
+check from the start and runs it unamended, with `bp_co_mach` removed from or kept in the data file as it decides
+(recommended: as ADRs 0960 and 0967 did); (b) accept Y2a as it stands.
+
+### For the lead: roadmap entries
+
+> Status of F-1140: partial.
+
+> ADR 0968, 2026-12-01, partial: 38 per-patch refusals of the group 1 checks (turbulence roles and inlet specifications, compressible characteristic states, variable-density stagnation inlets, multiphase kinds and patches, electric potential patches, radiation emissivities) in a new conditions_f1140 list of boundary_conditions, cited by file, function and line; the registered Y2 missed on a mach_value seed the schema refuses (bp_co_mach moved to not covered by amendment), the amended Y2a agreed 74 of 74 on the other 37, the role predicates 900 of 900, existing tests, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught.
+
+> Gap of F-1140: The seeded agreement of the per-patch conditions passed only after an amendment (ADR 0968: Y2 missed on a seed of bp_co_mach that the schema refuses; Y2a 74 of 74 on the other 37 conditions). A registered run of that check with no amendment is missing.
