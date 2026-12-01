@@ -244,3 +244,89 @@ Bytes to read: the brief, AGENTS.md and the rules (about 21000), ADR 0697 (36799
    acceptance already names it, and F-779 stays partial until then; (c) record MU4 as a declared limit of F-779 (as ADR
    0930 did for its MU6) and let the lead close F-779 on the other rows. Recommendation: (a), small and in F-779's own
    scope. Not taken (rule 6: it changes the scope of the item); open.
+
+## Addendum 1: results (2026-12-01)
+
+Commits: the registration 5b0f903e (alone); the committed mutation ca179fa9
+(`crates/rcfd-fem/tests/si_eas_hg15.mutation.patch`, MU3); this addendum with the proposal file. No library or test file
+changed and nothing was amended. Before the run, once each: `python scripts/fmt_check.py rcfd-fem` (397 target files in
+10 batches, exit 0) and `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings` (clean). The registered runs,
+each made once at ca179fa9 (logs in the scratch folder): T-F `run1-fast.log` (2.7 s, 1 passed) and T-H
+`run2-heavy.log` (159 s, 1 passed); then `s7-lib.log`, `s7-tests.log`, `g1.log`, `b-src-diff.log`. Every number below is
+the one those runs printed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| LPT | holds; `<= 9.6e-8`; lost; `<= 1e-10`; "limit point" | 2/3 in [0.666666603088, 0.666666698456]; `9.5367e-8`; lost (the ten solves past 2/3 not converged in 20 iterations); `0`; "limit point" | yes |
+| BFT | holds; `<= 2.9e-7`; `= 1`; `<= 1e-12` each; `>= 1 - 1e-12`; "bifurcation" | holds; `2.8610e-7`; 1; `0`, `0`; `1.0`; "bifurcation" | yes |
+| DSF | `< 0`; `<= 1e-15` | `-0.99998`; `2.2204e-16` | yes |
+| PB | holds; `<= 1.6e-7`; `= 0`, `>= 1`; `< 1e-3` each; `>= 0.99`; "bifurcation" | p_c 0.0492533 in the bracket; `1.5259e-7`; 0, 1; `1.4271e-10`, `7.4850e-10`; `1 - 1.5e-12`; "bifurcation" | yes |
+| PV | `<= 1e-6` | `4.0824e-11` (at the exact field) | yes |
+| MS-PB | holds; `<= 1e-8` | `+0.86235`, `-4.5343`; `6.4135e-9` | yes |
+| NC8 | "no change"; `<= 1e-6` each; finite | "no change"; `2.2920e-9`, `6.3594e-8`; `4.31e-13`, `1.165071` | yes |
+| OB | equal | equal | yes |
+| H0 | `= 0`; accepted, `= 1`, `<= 1e-7` each | 0; accepted, 1; `2.8380e-10`, `2.0974e-8` | yes |
+| BR | holds; `<= 7.6294e-7 (1 + 1e-9)`; `= 12` | [0.964899444580, 0.964900207520]; `7.6294e-7`; 12; every midpoint accepted, `norm(v_t) / c` up to `1.000203` | yes |
+| MS | holds; `<= 1e-8` | `+2.5540`, `-0.81311`; `6.6274e-9` | yes |
+| LB | "limit point" or "bifurcation" | **bifurcation**: cos `1.457e-12`, `1.733e-12`; DS `1 - 1.3e-12`; b_bif `1.76e-6`, `5.60e-7`; sigma(phi) `-1.000000000000` at both ends; asymmetries of f `4.0e-12`, `4.8e-12`, of u `1.0e-11`, `1.2e-11` | yes |
+| FB0 | `<= 1e-6` each | `1.3002e-8`, `2.8632e-8` | yes |
+| FBP | passes; each converges; `<= 1e-8`; reported | passes; converges at the four loads; `8.5050e-9`; nu_Fb 0 at all four, mu_1 at b `2262.52` (`0.0362 mu h`): reading FS "F-bar stable at the bracket" | yes |
+| GP | `<= 0.15` each; `<= 0.01` each | `3.9333e-2`, `2.9218e-2` at a and b; changes `1.025e-4`, `7.33e-5` | yes |
+| B | empty | `git diff --stat 273d4ea3 -- crates/*/src` empty | yes |
+| G1 | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| S7 | pass | `--lib` 17 passed, 1 ignored; `si_eas_hg14` 1 passed, 3 ignored; `si_eas_hg13` 1 passed, 3 ignored; `si_eas_hg12` 1 passed, 4 ignored | yes |
+| S6 | clean | fmt exit 0; clippy clean | yes |
+| S8 | pass | `docs_site` 2 passed (on the registration, before its commit) | yes |
+
+The controls LPT, BFT, PB, NC8 and DSF hold as above. Against ADR 0697: every number equals its Addendum 1 (the
+corrected runs for PV and MS) to the printed digits; the later library changes recorded before the run changed no
+registered number. T-H took 159 s against ADR 0697's 71 s (the machine was shared with two other agents' builds and
+this work's mutation runs).
+
+**Mutations** (one `git archive` copy of ca179fa9, `mutate_adr0697.py` with ADR 0697's strings unchanged,
+`target/mutation` in the copy; each log shows `git diff --no-index --stat` of one file with 2 to 4 lines changed, a
+`Compiling rcfd-fem` line and the printed rows of T-F; each run once; the test file restored byte for byte at the end):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`) | As registered |
+| --- | --- | --- | --- |
+| MU1 | LPT, BFT, PB | LPT (bracket, upper end, reading), BFT (bracket), PB (p_c, nu_b, MS-PB) | yes |
+| MU2 | PB, NC8 | PB (p_c, nu_b, cos `1.6e-2` and NaN, DS, reading), PV (`1.0`), MS-PB, NC8 ("undecided") | yes |
+| MU3 (committed) | DSF | DSF (`+0.99998`) | yes |
+| MU4 | none (registered as expected not caught) | none: T-F passed | not caught, as registered |
+| MU5 | LPT, BFT, PB | the three readings ("undecided") | yes |
+| MU6 | LPT, BFT, PB | the three widths (`3.9e-4`, `1.17e-3`, `3.9e-5`) | yes |
+
+Under MU4 the ten LPT solves past 2/3 again did not converge in 20 iterations, so the continuity test never decided, as
+the registration said. The committed patch, applied with `git apply` to the restored copy (one line), and its first
+line's command run once there: `Compiling rcfd-fem`, DSF `9.9998e-1` MISSED, 1 failed, exit 101, as the patch expects
+(`patch.log`). The mutation copy was deleted after the runs.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. The diff of each mutation
+was shown with `--ignore-cr-at-eol`, since ADR 0697's script writes the file with the platform's line ends; the change
+is the registered one in each case. `python scripts/roadmap_proposals.py check --start 1143` and `python
+scripts/process_report.py --check` are run after this addendum is committed; their results are in the report to the
+lead.
+
+What was not run: ADR 0697's two ignored records (rule 2); the whole `rcfd-fem` suite (the lead's full run).
+
+Size (actual): partial; 0; 1; 1; 175000
+
+**Decision by the registered rule: partial.** Every row LPT to S8 and every control holds in its single registered run
+with no amendment; LB reads a bifurcation; the defaults are bit-identical (B, G1); MU1, MU2, MU3, MU5 and MU6 are caught
+by rows they had to be caught by; MU4 is not caught, as registered before the run, and the rule asks every mutation to
+be caught. F-779's acceptance is met clause by clause on main without amendment: the inertia changes 0 to 1 in
+[0.964899444580, 0.964900207520] (width 7.63e-7), a symmetry-breaking bifurcation (cos 1.5e-12, DS 1, phi antisymmetric
+under x <-> y), F-bar stable at the same loads.
+
+### Open questions for the maintainer
+
+Question 1 above (a catcher of MU4: (a) a small registration under F-779 with a control whose solve past a fold
+converges to a distant root; (b) leave it to F-783; (c) a declared limit of F-779) stays open; recommendation (a).
+
+### For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 0981, 2026-12-01, partial: ADR 0697's checks run again on main with PV and MS in amendment 1's set-ups from the start, no amendment and no change of library or test; every row met: the inertia of rule L's 16^3 punch path changes 0 to 1 in [0.964899444580, 0.964900207520] (width 7.63e-7, 12 bisections), read as a bifurcation (cos 1.5e-12, DS 1 - 1.3e-12, the mode antisymmetric under x <-> y), F-bar stable at the four loads (nu 0), PV 4.1e-11, MS residuals 6.6e-9; default bits unchanged (baseline_hashes); five of six mutations caught (MU3 committed as a patch), MU4 not caught as registered.
+
+> Gap: MU4 (the bracket's continuity test dropped) is caught by no registered check: no case of si_eas_hg15 has a solve that converges off the branch, so the test never decides; a control whose solve past a fold converges to a distant root is needed (ADR 0981 question 1).
