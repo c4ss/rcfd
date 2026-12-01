@@ -257,3 +257,7 @@ None of scope.
 > Proposed status of F-624: partial (ADR 0566's decision rule: A4 met only after its amendment 1).
 
 > F-624 gap: The time clause is met on a quiet machine (ADR 0979: 0.216 against 1/3, no cargo or rustc process at any of 39 samples, ADR 0542's digests kept). What remains is ADR 0566's A4 (refusals equal), met only after an amendment of its set-up (NaN compared by ==); an unamended run of A4 is needed.
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+No open questions. Merged at 077eabac; F-655 recorded done.
