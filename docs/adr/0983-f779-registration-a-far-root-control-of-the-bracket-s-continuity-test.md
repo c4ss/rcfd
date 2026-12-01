@@ -213,3 +213,29 @@ scripts (about 10000).)
    the copies being identical; (c) record MU4 as a declared limit of F-779 (ADR 0981's option (c)). Recommendation: (a): it
    changes no existing test, line or limit, and the control's data reaches line 573 itself. Not taken: it is an edit of
    an existing test file, which rule 2 and the brief leave to the maintainer; open.
+
+## Amendment 1 (2026-12-01): the kinds of the two cited rows
+
+Written after the registration's commit 44b901d4 and before any run of its checks (none has been run). `python
+scripts/process_report.py --check` names two rows of the table of checks whose kind, "code and solution verification",
+is not one of the four of rule 14: the cited group rows "LPT, BFT, DSF, PB, PV, MS-PB, NC8" and "FB0, FBP, GP". Each
+group stands for ADR 0981's rows of the same names, cited and not run; their kinds are ADR 0981's, row by row:
+
+| Id | Kind |
+|---|---|
+| LPT | code verification |
+| BFT | code verification |
+| DSF | code verification |
+| PB | code verification |
+| PV | code verification |
+| MS-PB | solution verification |
+| NC8 | code verification |
+| FB0 | code verification |
+| FBP | solution verification |
+| GP | solution verification |
+
+No check, limit, estimate, control, mutation or decision rule changes. The table of checks above has a column "kind", so
+the process report does not read this table in its place; the two group rows stay named by it until the lead lists them
+in the exceptions of registration kinds (they are citations, not checks of this work).
+
+This work stops here, as registered (question 1): nothing of the control is written and nothing is run.
