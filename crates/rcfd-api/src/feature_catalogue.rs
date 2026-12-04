@@ -1,0 +1,269 @@
+//! The catalogue of the features that attach to named regions, read by the MCP tool `list_features` (F-1026, ADR 0989).
+//!
+//! Built from the feature registry of F-1108 ([`crate::features`], read, never changed), the flow schema
+//! ([`crate::schema::case_schema`]) and the solid schemas ([`crate::solid_case::schema`], `intermediate_schema`,
+//! `nonlinear_schema`), and one table, [`MESH_NEEDS`]: the mesh needs that the registry does not hold yet (ADR 0989 D3,
+//! question 2). An entry gives the feature's case path, switch, attachments with their region kinds, mesh needs, valid
+//! variants (the enumerations of its switch and settings tables, ADR 0989 D5) and validation status with its roadmap items.
+//! Nothing is read from or written to a project or a case.
+
+use crate::features::{FeatureRegistry, Off, BUILTIN_REGISTRY};
+use rcfd_core::settings::{Kind, Schema};
+use serde_json::{json, Value};
+
+/// One mesh need of a feature that the registry does not hold (ADR 0989 D3).
+#[derive(Debug, Clone, Copy)]
+pub struct MeshNeed {
+    /// The registry feature.
+    pub feature: &'static str,
+    /// What the mesh must provide.
+    pub need: &'static str,
+    /// The mesh property the check measures, if it is one.
+    pub property: Option<&'static str>,
+    /// Its limit, if it has one.
+    pub limit: Option<f64>,
+    /// The function that checks it today (`<file under crates/rcfd-api/src>::<fn>`).
+    pub checked_by: &'static str,
+}
+
+/// The one table of mesh needs (ADR 0989 D3).
+pub const MESH_NEEDS: &[MeshNeed] = &[
+    MeshNeed {
+        feature: "mrf",
+        need: "a cell zone whose boundary is a surface of revolution about the rotation axis",
+        property: Some("mrf_non_axisymmetry"),
+        limit: Some(1e-6),
+        checked_by: "sources.rs::from_case",
+    },
+    MeshNeed {
+        feature: "sliding",
+        need: "an interface pair: the rotor and stator blocks of the generator annulus_3d_cylindrical_interface or \
+               annulus_3d_sector_cylindrical_interface (a mesh file is refused today)",
+        property: None,
+        limit: None,
+        checked_by: "sim/sliding.rs::check",
+    },
+    MeshNeed {
+        feature: "periodic_x",
+        need: "a box_2d mesh: its patches xmin and xmax become a cyclic pair",
+        property: None,
+        limit: None,
+        checked_by: "sim.rs::check_mesh_options",
+    },
+    MeshNeed {
+        feature: "periodic_y",
+        need: "a box_2d mesh: its patches ymin and ymax become a cyclic pair",
+        property: None,
+        limit: None,
+        checked_by: "sim.rs::check_mesh_options",
+    },
+    MeshNeed {
+        feature: "periodic_z",
+        need: "a pipe_sweep mesh: its patches zmin and zmax become a cyclic pair",
+        property: None,
+        limit: None,
+        checked_by: "sim.rs::check_mesh_options",
+    },
+    MeshNeed {
+        feature: "boundary_conditions",
+        need: "an entry boundaries.<patch> for every mesh patch of kind generic, wall, inlet, outlet or symmetry; \
+               patches of kind empty and cyclic take none",
+        property: None,
+        limit: None,
+        checked_by: "sim.rs::from_geometry",
+    },
+];
+
+/// The patch kinds that need an entry `boundaries.<patch>` (`sim.rs::from_geometry`).
+pub const PATCH_KINDS_NEED_ENTRY: &[&str] = &["generic", "wall", "inlet", "outlet", "symmetry"];
+
+/// The patch kinds that take no entry (`sim.rs::from_geometry`).
+pub const PATCH_KINDS_NO_ENTRY: &[&str] = &["empty", "cyclic"];
+
+/// The most entries of one page.
+pub const MAX_LIMIT: usize = 100;
+
+/// A page's text stays under this many bytes (the budget of every project tool, `rcfd_workspace::TEXT_BUDGET`).
+pub const PAGE_BUDGET: usize = 36_000;
+
+/// The schemas of a case kind.
+fn roots(case: &str) -> Vec<Schema> {
+    match case {
+        "flow" => vec![crate::schema::case_schema()],
+        "solid" => vec![
+            crate::solid_case::schema(),
+            crate::solid_case::intermediate_schema(),
+            crate::solid_case::nonlinear_schema(),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+fn field<'a>(s: &'a Schema, name: &str) -> Option<&'a Schema> {
+    match &s.kind {
+        Kind::Object(fields) => fields.iter().find(|f| f.name == name).map(|f| &f.schema),
+        _ => None,
+    }
+}
+
+/// The schema node at a dotted path; `{name}` (or any segment) steps into a named collection.
+fn node<'a>(roots: &'a [Schema], path: &str) -> Option<&'a Schema> {
+    let segs: Vec<&str> = path.split('.').collect();
+    let root = roots.iter().find(|r| field(r, segs[0]).is_some())?;
+    let mut s = root;
+    for seg in segs {
+        s = match &s.kind {
+            Kind::Named(item) => item,
+            Kind::Object(_) => field(s, seg)?,
+            _ => return None,
+        };
+    }
+    Some(s)
+}
+
+fn allowed(s: &Schema) -> Option<&Vec<String>> {
+    match &s.kind {
+        Kind::Enum { allowed, .. } => Some(allowed),
+        _ => None,
+    }
+}
+
+/// The variants of a feature (ADR 0989 D5).
+fn variants(roots: &[Schema], f: &crate::features::Feature) -> Vec<Value> {
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut push = |p: String, v: &Vec<String>| {
+        if !out.iter().any(|(q, _)| *q == p) {
+            out.push((p, v.clone()));
+        }
+    };
+    let sw = &f.switch;
+    if matches!(sw.off, Off::Value(_)) {
+        if let Some(v) = node(roots, &sw.path).and_then(allowed) {
+            push(sw.path.clone(), v);
+        }
+    }
+    if let Some((key, _)) = &sw.variant {
+        let p = format!("{}.{{name}}.{key}", sw.path);
+        if let Some(v) = node(roots, &p).and_then(allowed) {
+            push(p, v);
+        }
+    }
+    for t in &f.settings {
+        let Some(n) = node(roots, t) else { continue };
+        let (base, item) = match &n.kind {
+            Kind::Named(item) => (format!("{t}.{{name}}"), &**item),
+            Kind::Object(_) => (t.clone(), n),
+            _ => continue,
+        };
+        if let Kind::Object(fields) = &item.kind {
+            for fl in fields {
+                if let Some(v) = allowed(&fl.schema) {
+                    push(format!("{base}.{}", fl.name), v);
+                }
+            }
+        }
+    }
+    out.into_iter()
+        .map(|(path, values)| json!({"path": path, "values": values}))
+        .collect()
+}
+
+fn off_value(off: &Off) -> Value {
+    match off {
+        Off::Absent => json!("absent"),
+        Off::Empty => json!("empty"),
+        Off::Value(v) => v.clone(),
+    }
+}
+
+/// Every entry of the catalogue, in registry order (ADR 0989 D2, D4).
+pub fn catalogue() -> Vec<Value> {
+    let reg = FeatureRegistry::builtin();
+    let flow = roots("flow");
+    let solid = roots("solid");
+    let mut out = Vec::new();
+    for f in &reg.features {
+        let roots = match f.case.as_str() {
+            "flow" => &flow,
+            "solid" => &solid,
+            _ => continue,
+        };
+        let needs: Vec<&MeshNeed> = MESH_NEEDS.iter().filter(|m| m.feature == f.name).collect();
+        if f.attachments.is_empty() && needs.is_empty() {
+            continue;
+        }
+        let sw = &f.switch;
+        let case_path = if sw.off == Off::Empty {
+            format!("{}.{{name}}", sw.path)
+        } else {
+            sw.path.clone()
+        };
+        let mut e = json!({
+            "name": f.name,
+            "case": f.case,
+            "case_path": case_path,
+            "switch": {
+                "path": sw.path,
+                "off": off_value(&sw.off),
+                "on": sw.on.clone().unwrap_or(Value::Null),
+                "variant": sw.variant.as_ref().map_or(Value::Null, |(k, v)| json!({"key": k, "value": v})),
+            },
+            "attachments": f.attachments.iter()
+                .map(|a| json!({"path": a.path, "region_kinds": a.kinds}))
+                .collect::<Vec<_>>(),
+            "mesh_needs": needs.iter()
+                .map(|m| json!({"need": m.need, "property": m.property, "limit": m.limit, "checked_by": m.checked_by}))
+                .collect::<Vec<_>>(),
+            "variants": variants(roots, f),
+            "validation": {"status": f.status, "items": f.items},
+        });
+        if f.name == "boundary_conditions" {
+            e["patch_kinds"] = json!({"needs_entry": PATCH_KINDS_NEED_ENTRY, "no_entry": PATCH_KINDS_NO_ENTRY});
+        }
+        out.push(e);
+    }
+    out
+}
+
+/// One page of the catalogue (ADR 0989 D6): `args` {`case`: `flow` or `solid`, `offset`, `limit` (1 to 100, default 100)}.
+/// A page also stops before an entry that would take its text over [`PAGE_BUDGET`] bytes, with at least one entry.
+pub fn list(args: &Value) -> Result<Value, String> {
+    let case = match args.get("case") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if s == "flow" || s == "solid" => Some(s.as_str()),
+        Some(v) => return Err(format!("list_features: case must be \"flow\" or \"solid\", not {v}")),
+    };
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .map_or(MAX_LIMIT, |l| (l as usize).clamp(1, MAX_LIMIT));
+    let all: Vec<Value> = catalogue()
+        .into_iter()
+        .filter(|e| case.is_none_or(|c| e["case"] == c))
+        .collect();
+    let doc: Value = serde_json::from_str(BUILTIN_REGISTRY).map_err(|e| e.to_string())?;
+    let mut page = json!({
+        "registry": {"format": doc["format"], "version": doc["version"]},
+        "features_total": all.len(),
+        "offset": offset,
+        "next_offset": Value::Null,
+        "features": [],
+    });
+    let mut size = page.to_string().len() + 40;
+    let mut taken = Vec::new();
+    for e in all.iter().skip(offset).take(limit) {
+        let n = e.to_string().len() + 1;
+        if !taken.is_empty() && size + n >= PAGE_BUDGET {
+            break;
+        }
+        size += n;
+        taken.push(e.clone());
+    }
+    let next = offset + taken.len();
+    if next < all.len() {
+        page["next_offset"] = json!(next);
+    }
+    page["features"] = Value::Array(taken);
+    Ok(page)
+}
