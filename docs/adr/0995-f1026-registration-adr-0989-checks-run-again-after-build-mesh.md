@@ -186,3 +186,26 @@ not repeated here.
 
 None at registration. The reading of "ADR 0988's" as ADR 0989's is recorded above, taken on the maintainer's standing
 instruction of 2026-11-26.
+
+## Amendment 1 (2026-12-04): the golden's last byte, written after G1's registered run and before its corrected run
+
+G1's registered command (step 6) was made once at 5bcb9ecb and missed: `golden_every_tool_f1001` (line 44) and
+`project_list_f270` `a2_tools_list_with_project_is_the_golden_with_the_f271_changes` (line 166) failed on their first
+assertion, that the golden's text equals the serialisation of its value. The other five files passed (`doc_counts_f1021`
+4, `inspect_mesh_list_f1023` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8). Cause, found by reading
+the bytes: the merge de91e72a wrote `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` with a newline after the
+JSON (the script that resolved the conflict joined the lines with the empty last line that git's conflict markers left),
+where main's golden and this branch's earlier golden end at `}` with no newline. The value of the golden is the intended
+one (main's 79 entries with `list_features`'s inserted after `build_mesh`'s: its serialisation equals the file less that
+newline). This is a defect of the merge's resolution, not of the code or the tests. The registered result stands as a
+miss of G1.
+
+**The correction**, in its own commit after this amendment: the golden's trailing newline removed, nothing else changed
+(its bytes then equal the compact serialisation of its value, as on main). **G1a**, the corrected run of the same check,
+registered here before it is made: at the correction commit, with the same `CARGO_TARGET_DIR` and the binaries already
+built, once `cargo test -p rcfd-mcp --release --no-fail-fast --test project_list_f270 --test tool_list_f275 --test
+project_w48f --test project_runs_w48f --test golden_every_tool_f1001 --test inspect_mesh_list_f1023 --test
+doc_counts_f1021`. Limit 0 failed, source and kind as G1's. No test is edited, ignored or skipped. No other check is run
+again: L1b, L2 to L6, N1, DE, B1 and P1 do not read the golden's bytes (`build_mesh_f1088` C10b and
+`inspect_mesh_list_f1023` parse it, and passed). By the decision rule an amendment makes the item partial whatever G1a
+gives.
