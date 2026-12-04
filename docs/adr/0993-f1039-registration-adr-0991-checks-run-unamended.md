@@ -142,3 +142,76 @@ nodes (F-1040, the maintainer's answer to ADR 0991 question 1); sections, thickn
 refusal of a shell sharing a node with a solid; prisms, pyramids, 27-node hexahedra, quadratic prisms and pyramids, mixed
 tetrahedra and hexahedra (refused); quadratic shells; binary files beyond the shared parse; beams and groups of points
 and curves.
+
+## Addendum 1: results (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above is changed. Commits: the registration cad95c30 (alone);
+this addendum with the proposal file `docs/roadmap/proposals/0993-F-1039.json`. No library, test, data or patch file was
+changed or added, and nothing was amended. Each registered run was made once, at cad95c30, with the scratch folder's
+`target`; no limit was changed, no test ignored, skipped or run again. Logs in the scratch folder: `run1.log`,
+`run_a1.log`, `run_b1.log`, `g2_gen.log`, `clippy.log`, `mutations.log`, `mut_M1.log` to `mut_M8.log`,
+`patch_expect_fail.log`.
+
+`python scripts/fmt_check.py rcfd-io`: 26 target files in 1 batch, exit 0. `cargo clippy -p rcfd-io --release
+--all-targets -- -D warnings`: clean.
+
+Run 1, `gmsh_shell_solid_f1039`: 8 passed, 0 failed, 0 ignored; no row printed `MISSED`. Every number equals ADR 0991's
+Addendum 1 to its printed digits.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 4 of 4 files with 0 differing nodes | Tet10 2.2 and 4.1: 96 Tet10, 225 nodes (file 225), 180 mid-edge nodes (file 180), 0 differing; Hex20 2.2 and 4.1: 16 Hex20, 141 nodes (file 141), 96 mid-edge nodes (file 96), 0 differing | met |
+| C2 | 2 of 2 equal | Tet10 straight against Tet4 with `quadratic = true`: equal (225 nodes, 96 elements); Hex20 straight against `upgrade_to_hex20` of Hex8: equal (141 nodes, 16 elements) | met |
+| C3 | `<= 1e-12` for 2 of 2 | Shell4: 16 elements, 150 unknowns, max abs u 1.443659e-4, difference 0.000e0; Shell3: 32 elements, 150 unknowns, max abs u 1.458102e-4, difference 0.000e0 | met |
+| C4 | 3 of 3 files, 0 positions with two nodes, 0 shell nodes apart | hand-written 2.2 and 4.1: Hex8 16, Shell4 8, Shell3 8, 51 nodes, 0 and 0, `shared_by_position` 3, sets `skin` 8 and `fin` 8, `xmin` as the old path; Gmsh-written: Tet4 755, Shell3 44, 275 nodes, 0 and 0, `shared_by_position` 0, `fin` 44, `xmin` 44 faces with its nodes | met |
+| C5 | 11 of 11 refused with their words; 2 of 2 controls read | 11 of 11; 2 of 2 | met |
+| C6 | every such file equal or refused alike | 32 files: 28 equal, 4 refused alike | met |
+| D1 | 32 of 32 equal, both digests | 32 of 32 | met |
+| R1 | 3 of 3; `<= 1e-12` | Gmsh Tet10 2.2 and 4.1: 1139 Tet10, 2128 nodes (file 2128), 3.626e-16; Gmsh Hex20 4.1: 16 Hex20, 141 nodes (file 141), 0.000e0 | met |
+| A1 | 0 failed; applies | `rcfd-io --lib` 38 passed; `calculix_surface_elements_f1136` 3; `exodus_f1036` 5; `gmsh_periodic_f1025` 6 (2 ignored records, not run); `gmsh_samples` 1; 0 failed; `gmsh_periodic_f1025.mutation.patch` applies | met |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored, its own) | met |
+| G1 | as stated | run after this addendum's commit; its result is in the report to the lead (an ADR is not edited after its commit) | see the report |
+| G2 | 18 of 18 equal | 18 of 18: 14 hand-written files byte for byte, 4 Gmsh-written ones with CR removed (Gmsh 4.15.2, Python 3.9.13) | met |
+
+**Mutations** (ADR 0991's `mutate.py`, copied unchanged, on one `git archive` copy of cad95c30, `--target-dir
+target/mutation`; each diff one file, one line changed, M8 three lines for one; the test file run once per mutation; the
+source restored and compared after the last):
+
+| Id | Must be caught by | Caught by (failing tests; rows that printed `MISSED`) | As registered |
+|---|---|---|---|
+| M1 | C1, C2, R1 | C1 (4 files refused: `the edge of nodes 1 and 22 has the mid-edge node 54 here and 49 in an earlier element`), C2 (2 differ), R1 (3 refused), C5 (10 of 11) | yes |
+| M2 | C1 | C1 (180 and 96 differing nodes) | yes |
+| M3 | C4 | C4 (hand-written files: 54 nodes, 3 positions with two nodes, 6 shell nodes apart, `shared_by_position` 0) | yes |
+| M4 | C5 | C5 (9 of 11) | yes |
+| M5 | C5 | C5 (10 of 11) | yes |
+| M6 | C5 | C5 (9 of 11) | yes |
+| M7 | C4 | C4 (3 files: `surface group 'fin' has a face that belongs to no cell`), C5 (a control) | yes |
+| M8 | C3, C4 | C3 (`element set 'plate' is empty`), C4 (3 files), C5 (a control) | yes |
+
+8 of 8 caught by a check they had to be caught by. The committed patch `gmsh_shell_solid_f1039.mutation.patch` (M1)
+applied in the copy with `git apply` and its `# expect-fail:` command run there once: exit 101,
+`c1_curved_mid_edge_nodes_read_back_bit_for_bit` FAILED; the source restored after. All 185 committed
+`crates/*/tests/*.mutation.patch` files apply to cad95c30 (`git apply --check`).
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check --start 1143`, `python scripts/process_report.py
+--check` and G1 are run after this addendum is committed; their results are in the report to the lead.
+
+What was not run: the ignored records of `gmsh_periodic_f1025` (2) and `baseline_hashes` (1), as rule 2 holds them.
+
+Size (actual): done; 0; 0; 0; 125000
+
+**Decision by the registered rule: done.** Every row C1 to C6, D1, R1, A1, B1, G2 and C5's controls holds in its one
+registered run with no amendment of this registration (G1 is checked after this commit, see the report); the defaults are
+bit-identical (C6 32 files, D1 32 of 32 digests, A1, B1); each of M1 to M8 is caught by a check it had to be caught by.
+C4 ran in the corrected form of ADR 0991's Amendment 1 (Hex8 16), registered here from the start.
+
+### Open questions for the maintainer
+
+None. No question of scope came up; the solid-case key stays with F-1040 (the answer to ADR 0991 question 1).
+
+### For the lead: roadmap entries
+
+> Status of F-1039: done.
+
+> ADR 0993, 2026-12-04, done: ADR 0991's checks run again on main as registered, C4 in its corrected form (Hex8 16) from the start, no amendment and no change of library or test; curved Tet10 and Hex20 mid-edge nodes read back bit for bit (4 of 4 files), straight quadratic files give the quadratic = true bits (2 of 2), shell plates from a file equal the library's within 0e0 (limit 1e-12), shells and solids share one node (3 of 3 files), 11 of 11 refusals, 32 of 32 old-path digests, baseline hashes pass, 8 of 8 mutations caught (M1 committed as a patch).
