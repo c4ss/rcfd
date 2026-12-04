@@ -366,3 +366,7 @@ proposal file `docs/roadmap/proposals/0961-F-1136.json`. These come after the ma
 Decision by the registered rule: none yet. F-1136 stays todo until the maintainer answers question 1. Under answer (a),
 c68f73f5 and 456afec7 can stand as made, and the rest of the registration (M1's patch, G1, the proposal) follows. Under
 another answer, those two commits are reverted and the runs that depend on them are made again by an amendment.
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1: option (a), the edits C1 (R1's file entry becomes the Gmsh-written surface-only deck) and C2 (N3 without S3, S4, CPS3 and CPS4) of the existing tests are approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). The work goes on from where it stopped.
