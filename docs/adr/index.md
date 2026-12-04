@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (369)
+## Structural solver (370)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -533,6 +533,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0975](0975-f653-registration-adr-0580-checks-run-unamended.md) | F-653 registration: ADR 0580's checks run again on main, with the pair residual as the normwise backward error of F-664 | REGISTERED | 2026-12-01 | 1 | F-653 | done |
 | [0976](0976-f389-registration-adr-0292-checks-run-unamended.md) | F-389 registration: ADR 0292's checks of the Hex20 element run again on main, the cantilever and the bore in the set-ups of ADR 0385, with no amendment | REGISTERED | 2026-12-01 | 1 | F-389 | done |
 | [0977](0977-f426-registration-adr-0456-checks-with-consistent-joint-couplings.md) | F-426 registration: ADR 0456's checks again on main, with the consistent joint couplings of F-543 and the mortar tie | REGISTERED | 2026-12-01 | 2 | F-426 | done |
+| [0978](0978-f427-registration-adr-0507-checks-run-unamended.md) | F-427 registration: ADR 0507's checks run again on main, the interference fit in ADR 0513's form and the punch order in ADR 0519's reading; stopped after this registration | REGISTERED | 2026-12-01 | 1 | F-427 | partial |
 | [0979](0979-f655-registration-adr-0566-heavy-record-on-a-quiet-machine.md) | F-655 registration: the heavy record of ADR 0566 run once, unchanged, on a quiet machine | REGISTERED | 2026-12-01 | 1 | F-655 | done |
 | [0980](0980-f624-registration-adr-0566-checks-run-unamended.md) | F-624 registration: ADR 0566's checks of the cached dissection order and symbolic analysis, run again on main with A4 in its amended form and no amendment | REGISTERED | 2026-12-01 | 1 | F-624 | done |
 | [0981](0981-f779-registration-adr-0697-checks-run-unamended.md) | F-779 registration: ADR 0697's checks of the 16^3 punch path's loss of stability run again on main, PV and MS in amendment 1's set-ups, with no amendment | REGISTERED | 2026-12-01 | 1 | F-779 | done |
