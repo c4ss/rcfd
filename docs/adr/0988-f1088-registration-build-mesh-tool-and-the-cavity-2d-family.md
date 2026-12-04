@@ -395,3 +395,38 @@ not run).
 > Note: ADR 0988, 2026-12-04, partial: build_mesh {family, params, name} builds the cavity_2d family through the generator unchanged into meshes/<name>.rcfdmesh and a build recipe with materialised, tagged defaults, never replaces a file, refuses unknown families and parameters at a JSON pointer with the generator's own text and verifies by rebuilding bytes (C1 to C6 and E2 met on 18 cavity cases); E1, E3 and the tool-list check need amendment 1's corrected runs, and the existing define_region_f1027 C9 fails on the new neighbour and waits for the maintainer's word.
 
 > Gap: amendment 1's corrected runs of C7 (E1), C9 (E3) and C10, the mutations, the golden edit and G1 wait for the maintainer's word on the edit of define_region_f1027.rs C9 (question 3).
+
+## Amendment 2: the place of build_mesh in the tool list (2026-12-04)
+
+The lead's answer to question 3, on the maintainer's standing instruction of 2026-11-26: option (b), the place is a
+design choice and no further existing test is edited; `define_region_f1027.rs` is not edited. Written before any code of
+this amendment and before the corrected runs of amendment 1.
+
+**Which tests hold a neighbour, read before choosing.** Every test file of `crates/rcfd-mcp/tests`,
+`crates/rcfd-workspace/tests` and `crates/rcfd-cli/tests` was searched for index neighbours (`[at - 1]`, `[at + 1]`,
+`[i - 1]`, `[i + 1]`, `[k - 1]`, `[k + 1]`), `last()` on a tool list and contiguous runs; the test files that request
+`tools/list` or call `tool_list()` were searched for counts. The pairs of the live project list that a test holds:
+`list_meshes` then `inspect_mesh` (`inspect_mesh_f1023.rs` lines 808 and 864, `inspect_mesh_list_f1023.rs` line 44);
+`inspect_mesh` then `define_region` then `runner_config`, and in the list less `define_region` `list_meshes`,
+`inspect_mesh`, `runner_config` (`define_region_f1027.rs` lines 761 and 773); `refine_case_mesh`, `list_sites`,
+`start_run`; `set_runner_config`, `case_facts`, `refine_case_mesh`; `render_field`, `derive_picture`;
+`read_project_file`, `hash_project_file`; `write_note`, `new_case` and the four mesh tools contiguous after it
+(`check_case_mesh`, `preview_mesh`, `import_mesh`, `list_meshes`), and `list_meshes`, `runner_config`,
+`set_runner_config` (`project_list_f270.rs`, each after its own blocks have taken the later tools out of the list); and
+`show_view`, `read_view`, `export_view` last. The count tests are the ones the approved edits cover; `default_f1.rs`
+holds the default list, which project tools do not enter.
+
+**The place chosen: right after `import_mesh`**, before `list_meshes`. No test holds the neighbour after `import_mesh`:
+the only run that holds it, the four mesh tools of `project_list_f270.rs`, is checked after that file's block has taken
+`build_mesh` out, and that block is the approved edit of this tool's entry. The tool that writes a built mesh then stands
+beside the tool that writes an imported one.
+
+What moves, each by this tool's entry only: the descriptor in `crates/rcfd-mcp/src/project.rs` (after `import_mesh`'s);
+in `tool_list_f275.rs` the entry `build_mesh` of `PROJECT_TOOLS` (after `import_mesh`; length 42 and the count 63
+unchanged); in `project_list_f270.rs` the entry of `ADDED` (after `import_mesh`; length 22 unchanged) and the block's
+neighbour assertion (`import_mesh` in place of `define_region`); the row of `docs/mcp-tools.md` (after `import_mesh`'s);
+and the golden entry of the golden-edit commit (after `import_mesh`'s, so that `golden_every_tool_f1001.rs` finds the
+entries after `export_view` in the live order). The approved counts are unchanged.
+
+C10's place item becomes "right after `import_mesh`" (in `c10b`, amendment 1); D9 is read with this place. Everything
+else of the registration and of amendment 1 stands.
