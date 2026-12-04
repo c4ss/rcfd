@@ -104,6 +104,19 @@ fn starts_with_cdf(path: &Path) -> bool {
     std::fs::read(path).map(|b| b.starts_with(b"CDF")).unwrap_or(false)
 }
 
+/// ADR 0964 D1: the extension `exo` or `e` in any letter case and the 8 bytes of the HDF5 signature at byte 0 (the edit of
+/// this test approved by the maintainer on 2026-12-04, ADR 0964 question 1, option (a)).
+fn is_hdf5_exodus(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    (ext == "exo" || ext == "e")
+        && std::fs::read(path)
+            .map(|b| b.starts_with(&exodus::HDF5_SIGNATURE))
+            .unwrap_or(false)
+}
+
 /// The outcome of the old path: the native reader for a file with its magic, else `read_msh_file`, as the flow case's
 /// diagnostic would give it.
 fn old_path(path: &Path) -> Result<Mesh, String> {
@@ -225,7 +238,7 @@ fn f2_dispatch_by_magic_keeps_every_other_path() {
             continue;
         }
         let got = flow_mesh(p, &dir);
-        let (want, sets) = if starts_with_cdf(p) {
+        let (want, sets) = if starts_with_cdf(p) || is_hdf5_exodus(p) {
             magic += 1;
             (
                 exodus::read_file(p).map_err(|e| format!("mesh.file: {}: {e}", shown(p))),

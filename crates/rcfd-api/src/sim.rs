@@ -718,6 +718,23 @@ fn is_calculix_deck(path: &Path) -> bool {
     first == Some(b'*')
 }
 
+/// F-1139 (ADR 0964 D1): a netCDF-4 Exodus file, named `.exo` or `.e` (any letter case) with the 8 bytes of the HDF5
+/// signature at byte 0; the Exodus reader refuses it naming ADR 0048 D7. Every such file is refused by the Fluent reader
+/// today, so no file read today changes reader.
+fn is_hdf5_exodus(path: &Path) -> bool {
+    use std::io::Read;
+    let named = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| rcfd_io::exodus::EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)));
+    let mut head = [0u8; 8];
+    named
+        && std::fs::File::open(path)
+            .and_then(|mut f| f.read_exact(&mut head))
+            .is_ok()
+        && head == rcfd_io::exodus::HDF5_SIGNATURE
+}
+
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
@@ -756,6 +773,9 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             // F-1137 (ADR 0962 D3): a CalculiX deck, in the dispatch F-1127 adds for Exodus; any other file takes the
             // reader below unchanged.
             rcfd_io::calculix::read_file(&path)
+        } else if is_hdf5_exodus(&path) {
+            // F-1139 (ADR 0964 D3): a netCDF-4 Exodus file goes to the Exodus reader, whose refusal names ADR 0048 D7.
+            rcfd_io::exodus::read_file(&path)
         } else {
             rcfd_io::read_msh_file(&path)
         }

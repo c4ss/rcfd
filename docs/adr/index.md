@@ -543,7 +543,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-844 | done |
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-846 | done |
 
-## Meshing and mesh formats (15)
+## Meshing and mesh formats (17)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -562,6 +562,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0959](0959-f1135-registration-calculix-same-shape-names.md) | F-1135 registration: the CalculiX reader reads C3D8R, C3D8I, F3D8, DC3D8, F3D4 and DC3D4 as linear hexahedra and tetrahedra | REGISTERED | 2026-11-30 | 1 | F-1135 | done |
 | [0961](0961-f1136-registration-calculix-surface-elements.md) | F-1136 registration: the CalculiX reader reads the 2D elements of an .inp deck (CPS3, CPS4, S3, S4) as surface groups | REGISTERED | 2026-11-30 | 2 | F-1136 | done |
 | [0962](0962-f1137-registration-calculix-flow-case.md) | F-1137 registration: CalculiX .inp decks in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 2 | F-1137 | done |
+| [0964](0964-f1139-registration-exodus-hdf5-refusal.md) | F-1139 registration: netCDF-4 (HDF5) Exodus files in the flow case sent to the Exodus reader's refusal | REGISTERED | 2026-11-30 | 3 | F-1139 | todo |
+| [0987](0987-f1139-registration-adr-0964-checks-run-again-unamended.md) | F-1139 registration: ADR 0964's checks run again on main with K3 and G1 in their corrected form and no amendment | REGISTERED | 2026-12-04 | 1 | F-1139 | todo |
 
 ## Post-processing and output (1)
 
