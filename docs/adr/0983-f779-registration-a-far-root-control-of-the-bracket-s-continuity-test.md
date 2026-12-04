@@ -254,3 +254,66 @@ Nothing else changes: MC's start, rows, limits and expected outcomes, the mutati
 `crates/rcfd-fem/tests/si_eas_hg15_mu4.mutation.patch` and the decision rule stay as registered. The run is now made as
 registered: S6, then MC once (`cargo test -p rcfd-fem --release --test si_eas_hg15 f779_mu4_far_root_control -- --exact
 --nocapture`), the default tests of the file (S7, which are MC and T-F), `--lib`, G1, B and the mutations.
+
+## Addendum 1: results (2026-12-04)
+
+Commits after the rebase on origin/main (094bc854): the registration 371c10a9 (alone); amendment 1 43ea54c0; amendment
+2 0a255a25; MC appended to `si_eas_hg15.rs` de312407; the committed mutation c07c52cf
+(`crates/rcfd-fem/tests/si_eas_hg15_mu4.mutation.patch`, MU4); this addendum with the proposal file. The diff of
+`si_eas_hg15.rs` is one hunk at line 1465 with 3 context lines and only added lines (44 after formatting), none removed.
+Logs are in the scratch folder.
+
+S6, before the run: `cargo clippy -p rcfd-fem --release --all-targets -- -D warnings` clean (`s6-clippy.log`). The first
+`python scripts/fmt_check.py rcfd-fem` (`s6-fmt.log`) failed on one line of MC itself (a call `rustfmt` breaks over four
+lines); the line was reformatted, no other change, and the check made again was clean (`s6-fmt2.log`, exit 0), still
+before any run. Clippy was not made again: the change is whitespace.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| MC1 | some; `u_0 < -2` | the solve at 0.7 converged; `u_0 = -2.0110` | yes |
+| MC2 | false | "discontinuous" (on the branch false) | yes |
+| MC3 | lost | lost; bracket [0.600000000000, 0.600000095367], 20 bisections, every trial "discontinuous" with nu 1 | yes |
+| MC4 | `= 0.6` | `0.6`; the lower end nu 0, `norm(v_t) = 2.145748` | yes |
+| B | empty | `git diff --stat 8af01e2c HEAD -- 'crates/*/src'` empty | yes |
+| G1 | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| S6 | clean | clippy clean; fmt clean after the one reformatted line (above) | yes |
+| S7 | pass | `--lib` 17 passed, 1 ignored; T-F `f779_fast_amended` 1 passed (57.5 s on the shared machine) | yes |
+| S8 | pass | `docs_site` 2 passed on the registration before its commit, and on this addendum before its commit | yes |
+
+MC was run once, at de312407 (`run1-mc.log`). S7 ran T-F by itself with `--exact` rather than the file's
+default tests, so that MC was not run a second time. ADR 0981's rows stand cited: B shows the library unchanged and the
+file's existing lines are unchanged.
+
+**Mutations** (one `git archive` copy of c07c52cf, `mutate_adr0697.py` with ADR 0697's strings unchanged, `target/mutation`
+in the copy; each log shows `git diff --no-index --stat` with the change, a `Compiling rcfd-fem` line and the printed
+rows; each run once against T-F and once against MC; the file restored byte for byte at the end; the copy deleted):
+
+| Id | T-F (rows `MISSED`) | MC | As registered |
+| --- | --- | --- | --- |
+| MU1 | fails: LPT (bracket, upper end, reading), BFT (bracket), PB (p_c, nu_b, MS-PB) | passes | yes |
+| MU2 | fails: PB (p_c, nu_b, cos, DS, reading), PV `1.0`, MS-PB, NC8 ("undecided") | passes | yes |
+| MU3 (committed, ADR 0981) | fails: DSF `+0.99998` | passes | yes |
+| MU4 (committed here) | passes | **fails: MC2 and MC3 `MISSED`** | yes |
+| MU5 | fails: the three readings ("undecided") | passes | yes |
+| MU6 | fails: the widths `3.9e-4`, `1.17e-3`, `3.9e-5` | passes | yes |
+
+The committed patch, applied with `git apply` to the restored copy, and its first line's command run once there:
+`Compiling rcfd-fem`, MC2 and MC3 `MISSED`, 1 failed, exit 101, as the patch expects (`patch.log`).
+
+**Deviations.** The fmt check made twice before the run (above). Amendment 1 (the kinds of two cited rows) and amendment 2
+(the maintainer's placement) change no check, limit, control, mutation or decision rule.
+
+What was not run: T-H and ADR 0697's ignored records (cited, rule 2); the whole `rcfd-fem` suite (the lead's full run).
+
+Size (actual): done; 0; 0; 1; 90000
+
+**Decision by the registered rule: done.** MC1 to MC4 hold on main in their single run; MU4 makes MC fail with MC2 and
+MC3 `MISSED`; MU1 to MU3, MU5 and MU6 are caught by T-F as ADR 0981 registered and do not change MC; B, G1, S6 to S8
+pass; the only change to an existing test file is the placement the maintainer approved; ADR 0981's rows stand cited.
+With ADR 0981's measured rows, every clause of F-779's acceptance is met and all six mutations are caught.
+
+### For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 0983, 2026-12-04, done: a far-root control of the bracket's continuity test, f779_mu4_far_root_control appended to si_eas_hg15.rs on the maintainer's word: the fold toy started at u_0 = -3 converges past the fold to u_0 = -2.0110 and every trial is rejected (upper end lost); MU4 (the continuity test dropped) now fails it and is committed as si_eas_hg15_mu4.mutation.patch; MU1 to MU3, MU5, MU6 still caught by f779_fast_amended; library unchanged, baseline_hashes pass; ADR 0981's rows cited.
