@@ -100,6 +100,51 @@ format are refused with a message that names the file and the byte or section. B
 references of a solid mesh are not stored in version 1; they come from the case. No command writes the file yet: the
 mesh-build tool is F-1088.
 
+## Exodus II (F-1036)
+
+rcfd reads Exodus II meshes stored in netCDF classic or 64-bit-offset form (files that start with `CDF` and the version
+byte 1 or 2), written from the netCDF classic format specification and the Exodus II descriptions listed in ADR 0951. Each
+element block of linear tetrahedra (`TETRA`, `TET4`) or hexahedra (`HEX`, `HEX8`) becomes a cell zone, each side set a patch
+(or a face zone where its faces are interior), and each node set a named node set of the mesh. Names come from `eb_names`,
+`ss_names` and `ns_names`; an object without a name is called `block_<id>`, `sideset_<id>` or `nodeset_<id>` by its ID.
+A solid case reads a `mesh.file` with the extension `.exo` or `.e`; its node sets can be named by constraints and loads like
+the case's own. The project tools `import_mesh` and `inspect_mesh` read the file and list its blocks, side sets and node sets
+with their IDs as tags. Other element types (wedges, pyramids, shells, quadratic elements) and 2D models are refused with
+the block and the type named. A netCDF-4 file, which is an HDF5 file, is refused because rcfd has no HDF5 reader (ADR 0048
+D7), and so is the CDF5 form; write the file in classic or 64-bit-offset form instead. Distribution factors, number maps,
+element attributes and results variables are not read; the reader's notes name them. Flow cases and the command line read
+Exodus files too (next section).
+
+## Exodus II in the flow case and the CLI (F-1127)
+
+A flow case's `mesh.file` is read by the Exodus reader when the file starts with the netCDF magic `CDF`, checked after an
+OpenFOAM folder and the native mesh magic and before the Fluent and Gmsh readers (ADR 0958). The test is by the magic, not
+the name: a Gmsh file named `.e` or `.exo` is still read by Gmsh, and an Exodus file named `.msh` is read as Exodus. No file
+another reader reads changes its reader, since the Fluent and Gmsh readers refuse every file that starts with `CDF`. The mesh
+is the one the reader builds, so ADR 0951's samples give exactly the topology and coordinates of their Gmsh twins; it keeps
+its node sets, which the flow solver does not use. `rcfd check-mesh` and `rcfd convert` read a file with the extension
+`.exo` or `.e` (any letter case), or any other file with the netCDF magic that is not a Plot3D grid or a case file, through
+the same reader, and print its notes as `note:` lines; a netCDF-4 file so named is refused naming ADR 0048 D7. In a flow
+case a netCDF-4 file keeps the Fluent reader's HDF5 refusal.
+
+## CalculiX input decks (F-1037)
+
+rcfd reads the mesh part of a CalculiX input deck (`.inp`), following the CalculiX ccx user manual 2.22 (sections 7.49,
+7.53, 7.95, 7.100 and 7.128; ADR 0954 lists the places). `*NODE` gives the nodes; `*ELEMENT` of type `C3D4` (linear
+tetrahedra) and `C3D8` (linear hexahedra) the cells; every element set (`*ELSET`, or `ELSET=` on `*ELEMENT`) becomes a
+cell zone, every node set (`*NSET`, or `NSET=` on `*NODE`) a named node set of the mesh, and every element-face surface
+(`*SURFACE` with labels `S1` to `S6` or `S1` to `S4`) a patch, or a face zone where its faces are interior. `GENERATE`
+ranges, references to sets defined earlier, sets reopened under the same name and names in any letter case are read as the
+manual describes; a name keeps the spelling of its first definition. Comment lines (`**`) and blanks are ignored. The
+types the manual gives the same nodes and faces, `F3D4` and `DC3D4` (as `C3D4`) and `C3D8R`, `C3D8I`, `F3D8` and `DC3D8`
+(as `C3D8`), are read as those linear shapes, with a note per type that the element formulation is not carried (F-1135,
+ADR 0959). Other element types (including `C3D10`, shells and the `CPS3` elements Gmsh writes for a physical surface) are
+refused with the type and the line named. Every other keyword (materials, sections, steps, loads, `*INCLUDE`), every parameter
+the reader does not use and every surface of `TYPE=NODE` is named in the reader's notes as not read. A solid case reads a
+`mesh.file` with the extension `.inp`, and its node sets can be named by constraints and loads; `import_mesh` and
+`inspect_mesh` read the deck and list its sets and surfaces (without integer tags: `.inp` sets have names only). A flow
+case does not read `.inp` decks yet.
+
 ## Where to go next
 
 - [Mesh quality](mesh-quality.md): the quality report that the mesh check prints for an imported mesh.

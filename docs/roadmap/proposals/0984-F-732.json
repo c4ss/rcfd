@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0984",
+  "item": "F-732",
+  "base": "094bc854e8a822ee60033267d4bf5521ecd44caa",
+  "status": "partial",
+  "note": "ADR 0984, 2026-12-04, partial: ADR 0655's checks run again on main with no amendment and no library change, with new catchers K1 (the line search with the backtracking on the 8^3 block at 0.25 h, rule L: e_R 0.0750, e_w 0.0287, positive definite) and K2 (the backtracking alone on the plain element on 4^3: e_R 0.0687, e_w 0.0376, positive definite); five of five mutations of the backtracking caught (ADR 0655: one); CA (H1), NC1 to NC3 and the bit records met; P, T-FD and BA missed again as registered, the backtracking alone failing at 0.89 of the load (element 475).",
+  "gap": "The line search alone and the backtracking alone each fail on the 8^3 block at 0.25 h (0.675; 0.89, element 475), so ADR 0655's row P and its rows T-FD and BA stay missed (ADR 0984). Whether c5 is a condition that leaves nothing to check when neither passes is open for the maintainer (ADR 0984 question 1). Not covered: a sufficient-decrease test, other meshes and seeds, other materials (F-739, F-740).",
+  "follow_ups": []
+}

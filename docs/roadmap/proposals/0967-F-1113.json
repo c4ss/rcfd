@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0967",
+  "item": "F-1113",
+  "base": "a374ea6cdace9e75417a6e8c2cca3051c0244a79",
+  "status": "done",
+  "note": "ADR 0967, 2026-11-30, done: ADR 0966's checks run again on main with Z5 at 13 attachments from the start and no amendment: 13 features and 9 conditions with 0 problems, 23 of 23 seeds agree, 38 solid files accepted with no violation, 489 round trips byte-equal, 32 of 32 builds and 13 of 13 attachments take the set kind build looks up, 8 of 8 negative controls, existing tests and baseline_hashes pass, 6 of 6 mutations caught.",
+  "follow_ups": []
+}

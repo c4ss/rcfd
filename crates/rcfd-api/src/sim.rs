@@ -690,6 +690,16 @@ pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     crate::mesh_transform::apply(case, mesh)
 }
 
+/// True for a file whose first bytes are the netCDF magic `CDF` (F-1127, ADR 0958 D1); false where it cannot be read.
+fn starts_with_netcdf_magic(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 3];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head == b"CDF"
+}
+
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
@@ -716,6 +726,10 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
                     })
                 })
                 .map_err(|e| diag("mesh.file", e.to_string()))?)
+        } else if starts_with_netcdf_magic(&path) {
+            // F-1127 (ADR 0958 D3): an Exodus II file, recognised by the netCDF magic `CDF` before the Fluent and Gmsh
+            // dispatch, which refuse every such file; any other file takes the reader below unchanged.
+            rcfd_io::exodus::read_file(&path)
         } else {
             rcfd_io::read_msh_file(&path)
         }
@@ -3250,6 +3264,19 @@ impl Simulation {
             "estimates": r.estimates.len(), "cap_bound": r.cap_bound, "triggered": r.triggered,
             "dt_triggered": r.dt_triggered, "log": log,
         }))
+    }
+
+    /// ADR 0943 O1 (opt-in, library only): the pressure CG of the steady SIMPLE/SIMPLEC engine preconditioned by the
+    /// aggregation AMG instead of DIC. It changes the iterates (not the converged solution beyond the solver tolerances), so
+    /// a case never sets it. `false` (and nothing changed) for another engine.
+    pub fn set_steady_amg_pressure(&mut self, on: bool) -> bool {
+        match &mut self.engine {
+            Engine::Steady(s) => {
+                s.amg_pressure = on;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Test switch of ADR 0162 (its control B): set the dt trigger's factor of the adaptive corrector count (0 turns the trigger

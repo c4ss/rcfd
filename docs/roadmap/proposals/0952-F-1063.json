@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0952",
+  "item": "F-1063",
+  "base": "0a3a3f4e898a7e65cb431efe4fbe72992b115740",
+  "status": "done",
+  "note": "ADR 0952, 2026-11-30, done: ADR 0950's checks run again on main with B2 in amendment 1's form and no amendment all held (table spin-up within 4.5e-14 RK4 and 1.2e-7 Newmark of a/b, stops, limits, brake stick and slip and events within 2e-14, series-spring period within 3.3e-9 and 5.3e-5, 16 of 16 refusals, F-1062's results bit for bit) and 7 of 7 mutations were caught.",
+  "follow_ups": []
+}

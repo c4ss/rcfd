@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test feature_registry_f1109 -- g2_registry_fires_exactly_where_the_check_refuses
+diff --git a/crates/rcfd-api/rules/feature_registry.json b/crates/rcfd-api/rules/feature_registry.json
+index c50abc40..2cdfd157 100644
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -80,7 +80,7 @@
+     {"id": "pa_shear_rotating", "feature": "particles", "kind": "conflicts", "when": {"all": [{"path": "particles.film.enabled", "op": "eq", "value": true}, {"path": "particles.film.gas_shear", "op": "eq", "value": true}, {"count": "sources", "op": "gt", "value": 0, "where": {"path": "@.type", "op": "in", "value": ["rotating_frame", "mrf"]}}]}, "enforced_by": "particles.rs::check_film_gas"},
+     {"id": "pa_dispersion", "feature": "particles", "kind": "requires", "when": {"any": [{"path": "particles.dispersion_from_model.enabled", "op": "eq", "value": false}, {"path": "turbulence.model", "op": "in", "value": ["k_epsilon", "k_omega_sst"]}]}, "enforced_by": "particles.rs::check_dispersion_from_model"},
+     {"id": "ra_alg", "feature": "radiation", "kind": "requires", "when": {"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec"]}, "enforced_by": "radiation.rs::check"},
+-    {"id": "ra_energy", "feature": "radiation", "kind": "requires", "when": {"path": "energy.enabled", "op": "eq", "value": true}, "enforced_by": "radiation.rs::check"},
++    {"id": "ra_energy", "feature": "radiation", "kind": "requires", "when": {"path": "energy.enabled", "op": "eq", "value": false}, "enforced_by": "radiation.rs::check"},
+     {"id": "co_turb", "feature": "compressible_density_based", "kind": "conflicts", "when": {"path": "turbulence.model", "op": "ne", "value": "laminar"}, "enforced_by": "comp.rs::check"},
+     {"id": "co_energy", "feature": "compressible_density_based", "kind": "conflicts", "when": {"path": "energy.enabled", "op": "eq", "value": true}, "enforced_by": "comp.rs::check"},
+     {"id": "co_pseudo", "feature": "compressible_density_based", "kind": "conflicts", "when": {"path": "solver.pseudo_mode", "op": "ne", "value": "off"}, "enforced_by": "comp.rs::check"},

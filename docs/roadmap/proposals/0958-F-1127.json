@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0958",
+  "item": "F-1127",
+  "base": "136935a80c01087db8af46baa3a7bb8a26104b2d",
+  "status": "done",
+  "note": "ADR 0958, 2026-11-30, done: the flow case reads a mesh.file that starts with the netCDF magic CDF through rcfd_io::exodus before the Fluent and Gmsh dispatch, and rcfd check-mesh and convert read .exo, .e and other CDF files the same way; ADR 0951's three samples give their Gmsh twins' topology with 0 differences through a flow case and the same check-mesh and convert bytes; 49 data files keep their paths and content hashes; 4 of 4 mutations caught.",
+  "follow_ups": []
+}

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test feature_registry_f1110 -- z2_registry_fires_exactly_where_the_check_refuses
+diff --git a/crates/rcfd-api/rules/feature_registry.json b/crates/rcfd-api/rules/feature_registry.json
+index df0ad85b..dc81febc 100644
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -23,7 +23,7 @@
+     {"id": "lo_register", "feature": "lorentz", "kind": "conflicts", "when": {"count": "sources", "op": "gt", "value": 0, "where": {"all": [{"path": "@.type", "op": "eq", "value": "lorentz"}, {"path": "@.zone", "op": "eq", "value": "register"}, {"not": {"path": "@.register", "op": "name_in", "value": "registers"}}]}}, "enforced_by": "sources.rs::check_zone"},
+     {"id": "mr_steady", "feature": "mrf", "kind": "requires", "when": {"path": "solver.algorithm", "op": "not_in", "value": ["piso", "pimple"]}, "enforced_by": "sources.rs::check"},
+     {"id": "rf_piso", "feature": "rotating_frame", "kind": "conflicts", "when": {"path": "solver.algorithm", "op": "eq", "value": "piso"}, "enforced_by": "sources.rs::check"},
+-    {"id": "lo_electric", "feature": "lorentz", "kind": "conflicts", "when": {"path": "electric.enabled", "op": "eq", "value": true}, "enforced_by": "sources.rs::check"},
++    {"id": "lo_electric", "feature": "lorentz", "kind": "conflicts", "when": {"path": "electric.enabled", "op": "eq", "value": false}, "enforced_by": "sources.rs::check"},
+     {"id": "mr_revolution", "feature": "mrf", "kind": "requires", "when": {"path": "$mesh.mrf_non_axisymmetry", "op": "le", "value": 1e-06}, "enforced_by": "sources.rs::from_case"},
+     {"id": "zs_alg", "feature": "zone_sources", "kind": "conflicts", "when": {"any": [{"path": "solver.algorithm", "op": "in", "value": ["compressible", "coupled"]}, {"path": "fluid.density", "op": "in", "value": ["ideal_gas", "real_gas"]}]}, "enforced_by": "zone_sources.rs::check"},
+     {"id": "zs_energy", "feature": "zone_sources", "kind": "conflicts", "when": {"all": [{"not": {"any": [{"path": "solver.algorithm", "op": "in", "value": ["compressible", "coupled"]}, {"path": "fluid.density", "op": "in", "value": ["ideal_gas", "real_gas"]}]}}, {"count": "zone_sources", "op": "gt", "value": 0, "where": {"path": "@.target", "op": "eq", "value": "temperature"}}, {"path": "energy.enabled", "op": "eq", "value": false}]}, "enforced_by": "zone_sources.rs::check"},

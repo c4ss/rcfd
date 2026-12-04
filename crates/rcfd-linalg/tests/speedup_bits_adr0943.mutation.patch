@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test speedup_bits_adr0943
+diff --git a/crates/rcfd-linalg/src/vecops.rs b/crates/rcfd-linalg/src/vecops.rs
+index 6d674b1d..93d9ea32 100644
+--- a/crates/rcfd-linalg/src/vecops.rs
++++ b/crates/rcfd-linalg/src/vecops.rs
+@@ -32,11 +32,7 @@ pub fn map_indexed<T: Send, F: Fn(usize) -> T + Sync + Send>(n: usize, f: F) ->
+ pub fn dot(a: &[f64], b: &[f64]) -> f64 {
+     debug_assert_eq!(a.len(), b.len());
+     if run_serial(a.len()) {
+-        return a
+-            .chunks(CHUNK)
+-            .zip(b.chunks(CHUNK))
+-            .map(|(x, y)| x.iter().zip(y).map(|(p, q)| p * q).sum::<f64>())
+-            .sum();
++        return a.iter().zip(b).map(|(p, q)| p * q).sum::<f64>();
+     }
+     let partial: Vec<f64> = a
+         .par_chunks(CHUNK)

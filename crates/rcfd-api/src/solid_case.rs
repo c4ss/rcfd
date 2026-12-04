@@ -1271,11 +1271,24 @@ impl SolidCase {
                 .extension()
                 .and_then(|e| e.to_str())
                 .is_some_and(|e| e.eq_ignore_ascii_case("msh"));
-            if !is_msh {
+            // F-1036 (ADR 0951 D8): an Exodus II file by its extension `.exo` or `.e`, converted as a .msh is.
+            let is_exodus = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| rcfd_io::exodus::EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)));
+            // F-1037 (ADR 0954 D7): a CalculiX input deck by its extension `.inp`, converted as a .msh is.
+            let is_inp = rcfd_io::calculix::claims(&path);
+            if !is_msh && !is_exodus && !is_inp {
                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
             }
-            let fv = rcfd_io::gmsh::read_file(&path)
-                .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
+            let fv = if is_inp {
+                rcfd_io::calculix::read_file(&path)
+            } else if is_exodus {
+                rcfd_io::exodus::read_file(&path)
+            } else {
+                rcfd_io::gmsh::read_file(&path)
+            }
+            .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
             let mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
             if m["quadratic"].as_bool().unwrap_or(false) {
                 return upgrade_to_tet10(&mesh)

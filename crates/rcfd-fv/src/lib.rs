@@ -41,6 +41,7 @@ pub mod pressure;
 pub mod pressure_interp;
 pub mod radiation;
 pub mod realgas;
+pub mod region_dof;
 pub mod riemann;
 pub mod rotor_interface;
 pub mod scalar;

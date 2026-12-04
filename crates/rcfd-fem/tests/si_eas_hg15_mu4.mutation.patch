@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_eas_hg15 f779_mu4_far_root_control
+diff --git a/crates/rcfd-fem/tests/si_eas_hg15.rs b/crates/rcfd-fem/tests/si_eas_hg15.rs
+index 7058dcad..391e2b5c 100644
+--- a/crates/rcfd-fem/tests/si_eas_hg15.rs
++++ b/crates/rcfd-fem/tests/si_eas_hg15.rs
+@@ -570,7 +570,8 @@ fn continuous(from: &St, free: &[usize], vt: &[f64], s: &St) -> bool {
+     let d = s.p - from.p;
+     let pred = max_abs(vt.iter().map(|v| d * v));
+     let corr = max_abs(free.iter().zip(vt).map(|(&q, v)| s.u[q] - from.u[q] - d * v));
+-    corr.is_finite() && pred.is_finite() && corr <= pred
++    let _ = (corr, pred);
++    true
+ }
+ 
+ fn attempt(case: &dyn Case, from: &St, ifrom: &Info, p: f64) -> (Option<(St, Info)>, bool, String) {

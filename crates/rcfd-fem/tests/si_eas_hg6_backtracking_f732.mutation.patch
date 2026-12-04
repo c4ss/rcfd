@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_eas_hg6_backtracking_f732 k2_backtracking_alone_plain_element_4_cubed
+diff --git a/crates/rcfd-fem/src/nl_incompatible.rs b/crates/rcfd-fem/src/nl_incompatible.rs
+index b50cdeb5..8da2ce7f 100644
+--- a/crates/rcfd-fem/src/nl_incompatible.rs
++++ b/crates/rcfd-fem/src/nl_incompatible.rs
+@@ -967,7 +967,7 @@ fn backtracked(
+                 match step {
+                     Some((base, delta, _)) if inverted && m < MODE_HALVINGS => {
+                         m += 1;
+-                        let t = 0.5f64.powi(m as i32);
++                        let t = 1.0f64 + 0.0 * m as f64;
+                         *alpha = std::array::from_fn(|k| base[k] - t * delta[k]);
+                         v[NODES..].copy_from_slice(alpha);
+                     }

@@ -14,6 +14,7 @@ use crate::geometry::FvGeometry;
 use crate::gradient::{limiter, Limiter};
 use rayon::prelude::*;
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_linalg::vecops::{map_indexed, run_serial};
 
 /// Assemble the matrix of `-div(gamma grad phi)` (positive diagonal).
 ///
@@ -188,85 +189,87 @@ fn laplacian_impl(
     let (own, _nei) = (mesh.owner(), mesh.neighbour());
     let mut m = FvMatrix::zeros(geom);
 
-    let face: Vec<(f64, f64)> = (0..n_int)
-        .into_par_iter()
-        .map(|f| {
-            let g = gamma[f] * geom.lap_coeff[f];
-            let corr = match grad {
-                Some(_) if face_mask.is_some_and(|m| m[f]) => 0.0,
-                Some(gr) => {
-                    let d = geom.delta[f];
-                    let delta = vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d));
-                    let k = vec3::sub(sf[f], delta);
-                    let w = geom.weights[f];
-                    let (o, n) = (own[f], mesh.neighbour()[f]);
-                    let mut gf = [0, 1, 2].map(|i| w * gr[o][i] + (1.0 - w) * gr[n][i]);
-                    if let Some((cells, _, opts)) = ext {
-                        if opts.face_correction {
-                            let len = vec3::norm(d);
-                            let e = vec3::scale(d, 1.0 / len);
-                            let c = (cells[n] - cells[o]) / len - vec3::dot(gf, e);
-                            vec3::axpy(&mut gf, c, e);
-                        }
+    let face: Vec<(f64, f64)> = map_indexed(n_int, |f| {
+        let g = gamma[f] * geom.lap_coeff[f];
+        let corr = match grad {
+            Some(_) if face_mask.is_some_and(|m| m[f]) => 0.0,
+            Some(gr) => {
+                let d = geom.delta[f];
+                let delta = vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d));
+                let k = vec3::sub(sf[f], delta);
+                let w = geom.weights[f];
+                let (o, n) = (own[f], mesh.neighbour()[f]);
+                let mut gf = [0, 1, 2].map(|i| w * gr[o][i] + (1.0 - w) * gr[n][i]);
+                if let Some((cells, _, opts)) = ext {
+                    if opts.face_correction {
+                        let len = vec3::norm(d);
+                        let e = vec3::scale(d, 1.0 / len);
+                        let c = (cells[n] - cells[o]) / len - vec3::dot(gf, e);
+                        vec3::axpy(&mut gf, c, e);
                     }
-                    gamma[f] * vec3::dot(k, gf)
                 }
-                None => 0.0,
-            };
-            (g, corr)
-        })
-        .collect();
-    m.a.lower
-        .par_iter_mut()
-        .zip(m.a.upper.par_iter_mut())
-        .zip(face.par_iter())
-        .for_each(|((l, u), (g, _))| {
+                gamma[f] * vec3::dot(k, gf)
+            }
+            None => 0.0,
+        };
+        (g, corr)
+    });
+    if run_serial(n_int) {
+        // ADR 0943 D2a: the same per-face values on the calling thread
+        for ((l, u), (g, _)) in m.a.lower.iter_mut().zip(m.a.upper.iter_mut()).zip(face.iter()) {
             *l = -g;
             *u = -g;
-        });
+        }
+    } else {
+        m.a.lower
+            .par_iter_mut()
+            .zip(m.a.upper.par_iter_mut())
+            .zip(face.par_iter())
+            .for_each(|((l, u), (g, _))| {
+                *l = -g;
+                *u = -g;
+            });
+    }
 
-    let rows: Vec<(f64, f64)> = (0..mesh.n_cells())
-        .into_par_iter()
-        .map(|c| {
-            let (mut diag, mut rhs) = (0.0, 0.0);
-            for &f in mesh.cell_faces(c) {
-                if f < n_int {
-                    diag += face[f].0;
-                    if own[f] == c {
-                        rhs += face[f].1;
-                    } else {
-                        rhs -= face[f].1;
-                    }
-                } else if !geom.empty[f] {
-                    let a = vec3::norm(sf[f]);
-                    let co = &bc[f - n_int];
-                    diag += -gamma[f] * a * co.c;
-                    rhs += gamma[f] * a * co.d;
-                    // Dirichlet faces: the cell-to-face vector is not normal to the face on
-                    // skewed boundary cells, so add the non-orthogonal part of the flux.
-                    let masked = face_mask.is_some_and(|m| m[f]);
-                    if let (Some(gr), true, false) = (grad, co.a == 0.0, masked) {
-                        let d = geom.delta[f];
-                        let k = vec3::sub(sf[f], vec3::scale(d, a * a / vec3::dot(sf[f], d)));
-                        match ext.map(|(_, _, o)| o.boundary).unwrap_or_default() {
-                            BoundaryGradient::Owner => rhs += gamma[f] * vec3::dot(k, gr[c]),
-                            BoundaryGradient::Dropped => {}
-                            BoundaryGradient::Corrected => {
-                                let (cells, bvals, _) = ext.expect("corrected boundary needs values");
-                                let len = vec3::norm(d);
-                                let e = vec3::scale(d, 1.0 / len);
-                                let mut gb = gr[c];
-                                let corr = (bvals[f - n_int] - cells[c]) / len - vec3::dot(gb, e);
-                                vec3::axpy(&mut gb, corr, e);
-                                rhs += gamma[f] * vec3::dot(k, gb);
-                            }
+    let rows: Vec<(f64, f64)> = map_indexed(mesh.n_cells(), |c| {
+        let (mut diag, mut rhs) = (0.0, 0.0);
+        for &f in mesh.cell_faces(c) {
+            if f < n_int {
+                diag += face[f].0;
+                if own[f] == c {
+                    rhs += face[f].1;
+                } else {
+                    rhs -= face[f].1;
+                }
+            } else if !geom.empty[f] {
+                let a = vec3::norm(sf[f]);
+                let co = &bc[f - n_int];
+                diag += -gamma[f] * a * co.c;
+                rhs += gamma[f] * a * co.d;
+                // Dirichlet faces: the cell-to-face vector is not normal to the face on
+                // skewed boundary cells, so add the non-orthogonal part of the flux.
+                let masked = face_mask.is_some_and(|m| m[f]);
+                if let (Some(gr), true, false) = (grad, co.a == 0.0, masked) {
+                    let d = geom.delta[f];
+                    let k = vec3::sub(sf[f], vec3::scale(d, a * a / vec3::dot(sf[f], d)));
+                    match ext.map(|(_, _, o)| o.boundary).unwrap_or_default() {
+                        BoundaryGradient::Owner => rhs += gamma[f] * vec3::dot(k, gr[c]),
+                        BoundaryGradient::Dropped => {}
+                        BoundaryGradient::Corrected => {
+                            let (cells, bvals, _) = ext.expect("corrected boundary needs values");
+                            let len = vec3::norm(d);
+                            let e = vec3::scale(d, 1.0 / len);
+                            let mut gb = gr[c];
+                            let corr = (bvals[f - n_int] - cells[c]) / len - vec3::dot(gb, e);
+                            vec3::axpy(&mut gb, corr, e);
+                            rhs += gamma[f] * vec3::dot(k, gb);
                         }
                     }
                 }
             }
-            (diag, rhs)
-        })
-        .collect();
+        }
+        (diag, rhs)
+    });
     for (c, (d, r)) in rows.into_iter().enumerate() {
         m.a.diag[c] = d;
         m.b[c] = r;

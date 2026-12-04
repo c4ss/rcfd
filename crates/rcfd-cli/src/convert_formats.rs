@@ -1,6 +1,7 @@
 //! `rcfd convert` for the interchange formats of F-119 (ADR 0011): STL, Tecplot ASCII, XDMF and Plot3D input.
 //! Parser errors are printed with the file name and a located message.
 
+use super::opt;
 use rcfd_io::{plot3d, stl, tecplot, xdmf};
 use rcfd_mesh::Mesh;
 use std::path::Path;
@@ -10,13 +11,6 @@ fn ext(p: &str) -> String {
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default()
-}
-
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1))
-        .map(String::as_str)
 }
 
 /// Extensions read as Plot3D grids.
