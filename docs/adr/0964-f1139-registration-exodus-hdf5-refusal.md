@@ -200,3 +200,29 @@ By the registered rule: **todo**. No clause was run; open question 1 decides how
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 Question 1: option (a), one edit of f2_dispatch_by_magic_keeps_every_other_path in crates/rcfd-api/tests/exodus_flow_f1127.rs is approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day); it is made on top of F-1137's edit of the same test, after F-1137 is merged. The work goes on from the registration.
+
+## Addendum 2: amendment before code (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, after the maintainer's answer above and
+before any code of F-1139. Nothing above this addendum is changed. `origin/main` (8aa82b72) was merged into the branch
+(33c2e820, no conflict), then the final tip of `f1137-calculix-flow-case` (3482dc0c, ADR 0962 with its Addendum 2), as the
+answer says (7c4af5f0, no conflict). The flow case now sends a CalculiX deck (ADR 0962 D1) to `rcfd_io::calculix` after
+the `CDF` branch, and ADR 0958's F2 compares such a deck with `calculix::read_file`.
+
+**A1, the approved edit of ADR 0958's F2 (question 1, option (a)).** In `crates/rcfd-api/tests/exodus_flow_f1127.rs`,
+`f2_dispatch_by_magic_keeps_every_other_path`, on F-1137's form of the test: a file of D1 (extension `exo` or `e` in any
+letter case, the 8 bytes of the HDF5 signature at byte 0, written in the test as a function `is_hdf5_exodus`) takes the
+Exodus outcome (`exodus::read_file`, node sets compared), as a `CDF` file does, in the same branch as the `CDF` test. Nothing
+else of the test changes. This is the one edit of an existing test.
+
+**A2, K3 with F-1137's decks.** K3 was registered when the flow case had no deck branch, so its "every other file has the
+old path's outcome" would fail on the 15 decks of the data folder for a reason that is not this item's. K3 is corrected,
+before it is written or run: a file that is a deck by ADR 0962 D1 has `calculix::read_file`'s outcome (node sets compared),
+as in ADR 0962's F2; every other file keeps the registered expectation. The limit is unchanged: 0 differences, at least one
+file in each of the three groups, exactly one file of D1.
+
+**A3, where the branch goes, and G1.** D3's branch is placed after F-1137's deck branch and before `read_msh_file` (still
+after the `CDF` branch and before `read_msh_file`, as D3 says), so the context lines of both committed patches of `sim.rs`
+stay. G1 is taken against `origin/main` (main was merged), names F-1137's merged files and the edit A1 as allowed, and adds
+`git apply --check` of `crates/rcfd-api/tests/calculix_flow_f1137.mutation.patch`. Every other check, limit, mutation and
+the decision rule stand as registered.
