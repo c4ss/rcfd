@@ -280,3 +280,37 @@ with the same `CARGO_TARGET_DIR`, first `cargo build --release -p rcfd-cli -p rc
 --test project_runs_w48f --test golden_every_tool_f1001 --test inspect_mesh_list_f1023 --test doc_counts_f1021`. Limit 0
 failed, source and kind as G1's. No test is edited, ignored or skipped. By the decision rule, an amendment makes the item
 partial whatever G1a gives.
+
+## Amendment 2 (2026-12-04): the place of list_features in the tool list, after the registered run of L1 to L6 and before its corrected run
+
+D6 put `list_features` right after `define_region`. The existing test `crates/rcfd-mcp/tests/define_region_f1027.rs`
+`c9_the_tool_list_gains_define_region` requires `runner_config` right after `define_region`, so that place fails it (found
+by the lead from F-1088's run; that test was not among this registration's named tests, which is a gap of DE). It is not
+edited. The new place, taken on the maintainer's standing instruction of 2026-11-26 as a design choice and on the lead's
+note of that day: **right after `import_mesh` and before `list_meshes`**. No existing test fixes those two neighbours: the
+tests that hold places in the project list (read at the merge dd884a1a: `define_region_f1027.rs` C9, `inspect_mesh_f1023.rs`
+and `inspect_mesh_list_f1023.rs` (`inspect_mesh` after `list_meshes`), `canvas_view_f976.rs` and `project_list_f270.rs`
+(the last tools: `wait_run`, the six trash tools, `show_view`, `read_view`, `export_view`), and the blocks of
+`project_list_f270.rs` that run before the block taking `list_features` off (`list_sites` between `refine_case_mesh` and
+`start_run`, `case_facts` after `set_runner_config`, `derive_picture` after `render_field`, `hash_project_file` after
+`read_project_file`)) name neither `import_mesh`'s successor nor `list_meshes`'s predecessor; the blocks that check the
+F-272 order of `import_mesh` and `list_meshes` run after `list_features` is taken off.
+
+What changes, and nothing else:
+
+- D6: the descriptor moves to right after `import_mesh`; the golden entry moves with it (after `import_mesh`'s entry), and
+  the row of `docs/mcp-tools.md` after `import_mesh`'s.
+- The approved edits of the existing tests follow the entry, the counts unchanged: in `tool_list_f275.rs` `list_features`
+  moves in `PROJECT_TOOLS` to after `import_mesh`; in `project_list_f270.rs` it moves in `ADDED` to after `import_mesh`,
+  and the block that takes it off asserts `import_mesh` before it (in place of `define_region`).
+- **L1a** replaces L1 (L1 stays in the file as an ignored record, `#[ignore]` with the reason, rule 2): as L1 with "right
+  after `import_mesh`, and `list_meshes` right after it" for "right after `define_region`". Limit, source and kind as L1's.
+- **DE2**, a named existing test DE should have held: `cargo test -p rcfd-mcp --release --test define_region_f1027 --test
+  inspect_mesh_f1023 --test canvas_view_f976`, 0 failed, kind unchanged default output, source rule 3.
+- **G1b**: G1a's command again on the moved golden, 0 failed.
+
+L2 to L6, N1, DE and B1 are not affected by the place (they do not read it) and are not run again. The corrected run, each
+once: `cargo test -p rcfd-mcp --release --test list_features_f1026 l1a -- --nocapture` (L1a), then DE2, then G1b. The
+mutation MU4 (the access class) is read by L1 and L1a alike. By the decision rule the item stays partial; an unamended run
+needs a new registration under F-1026 (rule 13) with the place after `import_mesh`, the binaries built and
+`define_region_f1027` named from the start.
