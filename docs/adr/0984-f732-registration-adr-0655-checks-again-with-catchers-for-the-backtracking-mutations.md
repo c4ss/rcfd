@@ -394,3 +394,7 @@ that passes and the backtracking alone on the plain element are now guarded by K
 > ADR 0984, 2026-12-04, partial: ADR 0655's checks run again on main with no amendment and no library change, with new catchers K1 (the line search with the backtracking on the 8^3 block at 0.25 h, rule L: e_R 0.0750, e_w 0.0287, positive definite) and K2 (the backtracking alone on the plain element on 4^3: e_R 0.0687, e_w 0.0376, positive definite); five of five mutations of the backtracking caught (ADR 0655: one); CA (H1), NC1 to NC3 and the bit records met; P, T-FD and BA missed again as registered, the backtracking alone failing at 0.89 of the load (element 475).
 
 > Gap: The line search alone and the backtracking alone each fail on the 8^3 block at 0.25 h (0.675; 0.89, element 475), so ADR 0655's row P and its rows T-FD and BA stay missed (ADR 0984). Whether c5 is a condition that leaves nothing to check when neither passes is open for the maintainer (ADR 0984 question 1). Not covered: a sufficient-decrease test, other meshes and seeds, other materials (F-739, F-740).
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1 (how to read clause c5): left to the maintainer, since option (b) would make the item done by a reading of its acceptance, as with F-426 and F-427; until then F-732 is recorded partial. Merged at 34939f95e.
