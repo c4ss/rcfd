@@ -282,3 +282,16 @@ B1, G1) and each mutation is caught by a registered check; partial otherwise.
    cannot be solved until F-1040, as an additive schema-golden edit. Recommended (a): a shell group without a section has
    no thickness, F-1040's acceptance already owns the refusal of such a set, and (a) changes no golden. Not taken: it is a
    question of scope (rule 6).
+
+## Amendment 1 (2026-12-04), before any code is committed and before any run
+
+Written before the commit of the code and before any run of a registered check; the only run made so far is D1's
+recording of the old path's digests on a copy of d2bcbae8 (32 files), as registered.
+
+C4's text says "blocks Hex8 32, Shell4 8, Shell3 8 for the hand-written files". D7 fixes the solid part of those files as
+the box in 4 x 2 x 2 Hex8, the solid part of `gmsh_f1039_hex8_v4.1.msh`, which is 16 elements; 32 is an error of this
+registration's text. The test checks a Hex8 block of 16 elements. Nothing else of C4 changes: its limit (3 of 3 files, 0
+positions with two nodes, 0 shell nodes apart from the solid node at their position), its source and its kind stay as
+registered. The registration's text above is not changed (rule 18). By the registered decision rule this amendment makes
+the verdict partial whatever the runs give, unless the lead rules that a correction of a count that contradicts the
+registration's own D7, made before any code, is not an amendment in the rule's sense; the report says so.
