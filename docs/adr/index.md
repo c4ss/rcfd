@@ -628,7 +628,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 
-## Claude and the MCP server (30)
+## Claude and the MCP server (31)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -662,6 +662,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0951](0951-f1036-registration-exodus-classic-reader.md) | F-1036 registration: an Exodus II reader (netCDF classic and 64-bit offset) with element blocks, side sets and node sets | REGISTERED | 2026-11-30 | 1 | F-1036 | done |
 | [0954](0954-f1037-registration-calculix-inp-reader.md) | F-1037 registration: a CalculiX input deck (.inp) reader with nodes, C3D4 and C3D8 elements, node and element sets and element-face surfaces | REGISTERED | 2026-11-30 | 1 | F-1037 | done |
 | [0957](0957-f1037-registration-calculix-decks-with-every-face-label.md) | F-1037 registration: ADR 0954's checks of the CalculiX reader run again, with decks that use every face label | REGISTERED | 2026-11-30 | 1 | F-1037 | done |
+| [0990](0990-f1024-registration-import-mesh-length-unit-sidecar-and-warnings.md) | F-1024 registration: import_mesh takes an optional length_unit and writes a region-inventory sidecar with warnings | REGISTERED | 2026-12-04 | 1 | F-1024 | todo |
 
 ## Studio desktop app (54)
 

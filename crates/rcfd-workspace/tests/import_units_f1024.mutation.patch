@@ -1,0 +1,23 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-workspace --test import_units_f1024 c3_each_warning_on_a_sample_that_raises_it
+diff --git a/crates/rcfd-workspace/src/import_report.rs b/crates/rcfd-workspace/src/import_report.rs
+index b02a26c8d..dd4970e55 100644
+--- a/crates/rcfd-workspace/src/import_report.rs
++++ b/crates/rcfd-workspace/src/import_report.rs
+@@ -296,7 +296,7 @@ fn elements_v2(r: &mut Scan, c: &mut Census) -> Result<(), String> {
+                 for _ in 0..nn {
+                     r.int()?;
+                 }
+-                add(c, etype, first);
++                add(c, etype, if ntags == 0 { 0 } else { 1 });
+             }
+             done += num;
+         }
+@@ -316,7 +316,7 @@ fn elements_v2(r: &mut Scan, c: &mut Census) -> Result<(), String> {
+             for _ in 0..nn {
+                 r.int()?;
+             }
+-            add(c, etype, first);
++            add(c, etype, if ntags == 0 { 0 } else { 1 });
+         }
+     }
+     Ok(())

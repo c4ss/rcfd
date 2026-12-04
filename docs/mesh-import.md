@@ -160,6 +160,25 @@ the deck's node sets, which the flow solver does not use, and the reader's notes
 `rcfd convert` read the same files through the same reader and print its notes as `note:` lines; an `.inp` file that is
 not a deck by that test keeps the message `cannot tell the mesh format`.
 
+## Import sidecar, length unit and warnings (F-1024)
+
+The project tool `import_mesh` takes an optional `length_unit` (`m`, `cm`, `mm`, `in` or `unknown`, default `unknown`) and,
+when it copies a mesh into `meshes/`, writes beside it `meshes/<name>.import.json`: the unit, the source's path and hash,
+the format, the files, the region inventory that `inspect_mesh` lists for the mesh (about the axis `[0, 0, 1]` through the
+origin), the reader's notes and the import warnings. The warnings are also in the tool's result:
+
+- `no_physical_groups`: a Gmsh file of which no element is in a physical group;
+- `msh2_untagged_elements`: a MSH 2 file with elements that carry no physical tag (counted, with the file's total);
+- `dropped_elements`: elements of a Gmsh file the reader does not read (lines and points), counted by type;
+- `name_in_two_dimensions`: a region name used in two dimensions (cell zone, patch or face zone, node set, or a Gmsh
+  physical name of any dimension);
+- `fallback_name`: each region of a Gmsh file named `entity_<dim>_<tag>` because its entity has no physical name.
+
+The unit is recorded only: `mesh.scale` keeps its meaning, nothing writes it from the unit, and no case, check or run
+reads the sidecar, so a mesh without one behaves as before. A sidecar is written only with the mesh, never replaced, and
+not listed by `list_meshes`. The decisions and checks are in
+[ADR 0990](adr/0990-f1024-registration-import-mesh-length-unit-sidecar-and-warnings.md).
+
 ## Where to go next
 
 - [Mesh quality](mesh-quality.md): the quality report that the mesh check prints for an imported mesh.
