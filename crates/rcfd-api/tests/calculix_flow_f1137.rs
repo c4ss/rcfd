@@ -108,7 +108,8 @@ fn starts_with_cdf(path: &Path) -> bool {
 /// `read_msh_file`, as the flow case's diagnostic would give it.
 fn todays_path(path: &Path) -> Result<Mesh, String> {
     assert!(!native_mesh::has_magic(path), "{} has the native magic", path.display());
-    let r = if starts_with_cdf(path) {
+    // The netCDF-4 sample's row (F-1139, ADR 0987 E2, approved by the maintainer on 2026-12-04): the Exodus outcome.
+    let r = if starts_with_cdf(path) || path.ends_with("exodus_netcdf4_signature.exo") {
         exodus::read_file(path)
     } else {
         rcfd_io::read_msh_file(path)
