@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (370)
+## Structural solver (371)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -543,6 +543,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0985](0985-f846-registration-adr-0727-census-run-again-with-the-heavy-records.md) | F-846 registration: ADR 0727's census of the warm start as a default run again on main, the state-length row in amendment 1's form, CF1's second clause on recorded inputs, and the ignored records of the 34 binaries under the switch and at the defaults | REGISTERED | 2026-12-01 | 1 | F-846 | done |
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-844 | done |
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-846 | done |
+| [0991](0991-f1039-registration-gmsh-shell-and-solid-import.md) | F-1039 registration: a Gmsh file of volumes and surfaces read into a SolidMesh, shells by named group, mid-edge nodes kept | REGISTERED | 2026-12-04 | 1 | F-1039 | todo |
 
 ## Meshing and mesh formats (17)
 
