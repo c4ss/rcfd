@@ -370,3 +370,65 @@ another answer, those two commits are reverted and the runs that depend on them 
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 Question 1: option (a), the edits C1 (R1's file entry becomes the Gmsh-written surface-only deck) and C2 (N3 without S3, S4, CPS3 and CPS4) of the existing tests are approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). The work goes on from where it stopped.
+
+## Addendum 2: results (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, after the maintainer's answer above.
+Nothing above this addendum is changed, and nothing registered is amended. Under answer (a), c68f73f5 (C1) and 456afec7
+(C2) stand as made. `origin/main` (8aa82b72) was merged into the branch (258e0087, no conflict). Then, as Addendum 1 left
+it: M1 was committed as `crates/rcfd-io/tests/calculix_surface_elements_f1136.mutation.patch` (5f5d966a, made with `git
+diff`, its first line the `# expect-fail:` line registered above), G1 was run, and the proposal file was written.
+
+**Checks.** The registered runs are those of Addendum 1, on e4727db2. As the lead asked, each check ran once more on
+5f5d966a (that code with main merged), in the release profile. fmt (`scripts/fmt_check.py rcfd-io`) and clippy (`-p
+rcfd-io --release --all-targets -- -D warnings`) passed before them. The first attempt of this second run used a target
+folder in which the F-1137 worktree had just built the same crates. Cargo took that worktree's artifacts as current for
+this one, because this worktree's sources were older than them. So the attempt ran the reader and the tests of main
+without F-1136 (R1 still on `calculix_gmsh_surface_group.inp`; E1, E2 and E3 refused at `TYPE=S4` and `TYPE=CPS3`). It
+did not run this branch's code, so it is no result. Its logs are kept in the scratch folder. The run below used a target
+folder of its own.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| E1 | 2 of 2 decks with 0 differences and every note named | hex deck 80 cells, tet deck 12 cells, 0 differences from their twins, node sets equal, `xmin` and `xmax` 4 and 4, `xmin` 2 and face zone `mid` 2, every note named (4 of 4, 2 of 2) | met | code verification |
+| E2 | equal; `<= 1e-12`; both named | 1139 cells, 351 points; patches `xmin` (1990, 66) and `defaultFaces` (2056, 510) equal to the MSH 2.2 twin's, faces, owner, neighbour and face zones equal, zone `solid` equal; 2.04e-14 of the diagonal (2.449); both notes named | met | code verification |
+| E3 | 16 of 16 named; n of n prefixes without a panic | 16 of 16 (the Gmsh-written surface-only deck refused at line 50, element 1224, `TYPE=CPS3`, no face); 685 of 685 prefixes of the tet deck (129 read, 556 refused), 0 panics | met | code verification |
+| U2 | 32 of 32 | 32 of 32 | met | code verification |
+| A4 | 0 failed; 3 of 3 apply | `rcfd-io --lib` 35 passed; `calculix_f1037` 6 (R1 12 of 12, with C1); `calculix_every_face_f1037` 2; `calculix_same_shape_f1135` 3 (N3 60 of 60, with C2); `gmsh_samples` 1; `gmsh_periodic_f1025` 6 (2 ignored before this work); `rcfd-api` `calculix_solid_f1037` 2; `rcfd-workspace` `calculix_import_f1037` 1; 0 failed; the 3 patches of ADRs 0954, 0957 and 0959 apply, and this ADR's patch too | met | unchanged default output |
+| G2 | 22 of 22 equal | 22 of 22: 17 byte for byte, the 5 Gmsh-written ones equal with CR removed | met | unchanged default output |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met | unchanged default output |
+| G1 | as stated | `git diff --name-status origin/main HEAD` (main merged, so the base 00660586 of the registration is replaced by main): `calculix.rs`, `gen_calculix_samples.py`, the four new data files, the new test file and its mutation patch, `calculix_f1037.rs` (C1), `calculix_same_shape_f1135.rs` (C2), `docs/mesh-import.md`, this ADR and the proposal file; no golden, hash table, schema text, `Cargo.toml`, `Cargo.lock`, `docs/roadmap.json` or `docs/adr/index.md` | met | unchanged default output |
+
+`cargo test -q -p rcfd-cli --release --test docs_site`: 2 passed. `python scripts/roadmap_proposals.py check --start 1143
+docs/roadmap/proposals/0961-F-1136.json`: "F-1136: todo -> done". `python scripts/process_report.py --check`: one failure,
+`docs/adr/index.md` not current (a generated file, the lead's, rule 9).
+
+Mutations M1 to M7, each once more on a `git archive` copy of 5f5d966a with `--target-dir target/mutation`, each diff one
+file (`git diff --stat`: M1 one line removed, the others one line changed), the test file run once per mutation:
+
+| Id | Caught by |
+|---|---|
+| M1 | E2 (patch `Surface1`, not `xmin`) and E1 |
+| M2 | E1 and E2 (`cell zone 'Volume1' has out-of-range cell`) |
+| M3 | E3 (10 of 16) |
+| M4 | E1 (the tet deck refused at `TYPE=S3`) and E3 |
+| M5 | E1 and E2 (refused as no face) |
+| M6 | E1 and E2 (the notes) |
+| M7 | E1 and E2 (the notes) |
+
+7 of 7 caught, as in Addendum 1. The committed patch applied to the copy made its `# expect-fail:` command fail (E2
+missed, exit 101). The mutation copy is deleted afterwards. Deviations: G1 is taken against `origin/main` instead of
+00660586, because main was merged first. Not run: nothing registered was left out.
+
+Size (actual): done; 0; 0; 1; 200000.
+
+Decision by the registered rule: **done**. Every clause held in its registered run (Addendum 1) with no amendment, and
+again on the merged code. The defaults are bit-identical (A4, G2, B1, G1), and each of the 7 mutations was caught by a
+registered check. C1 and C2 were made on the maintainer's word (question 1, option (a)). Question 2 stands as answered
+(b) by the lead, as Addendum 1 records.
+
+### For the lead: roadmap entries
+
+> Status of F-1136: done.
+
+> ADR 0961, 2026-12-04, done: rcfd_io::calculix reads S3, S4, CPS3 and CPS4 elements whose nodes form faces of the deck's 3D elements as surface groups named by their element sets (an *ELSET keyword's sets before those named on *ELEMENT lines); the Gmsh-written deck with the physical surface xmin gives the MSH 2.2 twin's patches with faces equal and coordinates within 2.0e-14 of the diagonal; a 2D element that is no face is refused naming it (16 of 16); the samples of ADR 0954 keep their results, with ADR 0954's R1 and ADR 0959's N3 edited by the maintainer's answer (a) of 2026-12-04; 7 of 7 mutations caught.
