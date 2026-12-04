@@ -252,3 +252,24 @@ coordinates by the unit. Unnamed physical groups (`physical_<dim>_<tag>` names) 
    this item, or replace one with another unit. (b) changes what an existing call writes, so it is listed and not taken.
 
 The additive golden edit of D8 needs the maintainer's word at the merge (the brief); it is not a question of this ADR.
+
+## Amendment 1 (2026-12-04): C2 and C7 corrected for a defective set-up
+
+Written after the registered run of step 1 at 7ab3bd66 (the code commit; baecc5e4 adds only the mutation patch) and
+before any corrected run. In that run C1, C3, C4, C5, C6, C8 and C9 were met. C2 and C7 did not reach their limits: both
+panicked at the test helper `call` (`crates/rcfd-workspace/tests/import_units_f1024.rs`, `.expect("a workspace command")`)
+when they asked for `inspect_mesh`. The cause is in the tests, not in the code under test: `Workspace::call` answers the
+names of `rcfd_workspace::COMMANDS`, and `inspect_mesh` is not one of them; the MCP server answers it through the public
+method `Workspace::inspect_mesh` (`crates/rcfd-mcp/src/project.rs` line 667, read before this item). Neither run decided
+its check; both are recorded as missed (rule 2), and the item cannot be done by the registered rule ("with no
+amendment").
+
+Correction, with every limit, input and comparison of C2 and C7 unchanged: two new tests in the same file,
+`amend1_c2_sidecar_holds_unit_hash_inventory_and_warnings` and
+`amend1_c7_scale_untouched_and_meshes_without_sidecar_as_before`, the same bodies as C2 and C7 except that
+`inspect_mesh` is asked through `Workspace::inspect_mesh(&args)`. The tests of the registered run stay in the file as
+ignored records (`#[ignore]`, with this amendment named). The corrected run, made once:
+`cargo test -p rcfd-workspace --release --test import_units_f1024 amend1_ -- --test-threads=1 --nocapture`.
+
+The planned mutations are run on a copy of the commit that adds the corrected tests; MU10, expected to be caught by C2,
+is counted as caught when the corrected C2 catches it.
