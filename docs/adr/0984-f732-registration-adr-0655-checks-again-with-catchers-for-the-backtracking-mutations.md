@@ -278,3 +278,119 @@ read: the brief's 57109 plus `si_eas_hg6.rs` and the library sites.)
    Recommendation: (b), since the acceptance asks for each remedy to be measured and states its limits only for one that
    passes, and the combination that passes is now guarded by K1 with c5's limits. It changes the status of an item, so it
    is not taken here (rule 6).
+
+## Addendum 1: results (2026-12-04)
+
+Commits: the registration ec48ca36 (alone); 37424da5 the catchers `crates/rcfd-fem/tests/si_eas_hg6_backtracking_f732.rs`
+(D1) and the committed mutation `crates/rcfd-fem/tests/si_eas_hg6_backtracking_f732.mutation.patch` (MB2, D2); this
+addendum with the proposal file. No library file and no existing test changed; nothing was amended. Logs and the mutation
+script are in `E:/projects/cfd/w49i-work/f732-backtracking-catchers-scratch` (`fmt.log`, `clippy.log`, `run1.log`,
+`run2.log`, `run3.log`, `mutations.log`, `mut-MB1.log` to `mut-MB5.log`). The work was interrupted once by a usage limit
+after step 3 of the registered run; it resumed with the mutations, and no step was run twice.
+
+Before the registration's commit `cargo test -p rcfd-cli --release --test docs_site` was run once as the brief's link check
+(2 passed). Before the registered run, at 37424da5: `python scripts/fmt_check.py rcfd-fem` exit 0 (398 target files);
+`cargo clippy -p rcfd-fem --release --all-targets -- -D warnings` exit 0, no warning. The registered run, each command once,
+at 37424da5:
+
+- step 1 (`run1.log`, exit 0): `rcfd-fem --lib` 17 passed, 1 ignored (its own); `si_eas` 8 passed, 1 ignored;
+  `si_eas_default_bits` 1; `si_eas_hg` 8 passed, 1 ignored; `si_eas_hg2` 3 passed, 5 ignored; `si_eas_hg3` 4 passed, 6
+  ignored; `si_eas_hg3_bits` 1; `si_eas_hg5` 3 passed, 3 ignored; `si_eas_hg6` 4 passed, 2 ignored (the known-miss record
+  and the diagnosis); `si_eas_hg6_backtracking_f732` 2 passed; `si_eas_hg_default_bits` 1; `si_fbar_default_bits` 1;
+  `si_hex8x` 8 passed, 1 ignored;
+- step 2 (`run2.log`, exit 101, as registered): `db4_line_search_and_backtracking_known_miss` failed with P, T-FD and BA
+  missed;
+- step 3 (`run3.log`, exit 0): `baseline_hashes` 3 passed, 1 ignored (its own).
+
+The lines of D1's rows in `si_eas_hg6_backtracking_f732.rs`: K1f 285, 286; K1n 288, 289; K2f 314, 315; K2n 317, 318; the
+remedy rows by `remedy_rows` (lines 258 to 263, called at 298 for K1 and 327 for K2); `Checks::finish` line 53.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| CA | exactly one of H1, H2, H3 | H1 only (element 476: `dc` 0.907, 0.892, 0.886, 0.883; `de` 0.984, 0.981, 0.980, 0.980 along the path) | yes |
+| LS | measured | fails: element 476 inverted (`det F = -8.05e-2`), load factor `0.675` | measured |
+| BT | measured | fails: element 475, load factor `0.890625` to `0.89375`, the modes not converged in 25 local iterations (relative residual `1.066e-1`) | measured |
+| DB4b | `<= 0.10` each | NaN (no BT state) | **no** |
+| SLb | `0`; `> 0` | NaN (no BT state); the row is not printed by the test when BT fails | **no** |
+| P | holds | neither LS nor BT passes | **no** |
+| T-FD | `<= 1e-6` | NaN (no BT state) | **no** |
+| BA | holds | no BT state (0) | **no** |
+| NC1 | fails, element 476, `[0.67, 0.68]` | fails, element 476, `0.675` | yes |
+| NC2 | 0, 0 | 0, 0 | yes |
+| NC3 | `<= 1e-6` each | `8.9075e-9`, `7.3134e-8` | yes |
+| C6 | reported | passes; the default and the line search fail at element 53, `0.675`; the backtracking alone `e_R 6.8664e-2`, `e_w 3.7561e-2`, 0 negative, `7.3539e-3`; cause H1 | yes |
+| K1f | `<= 1e-6` each | `8.9075e-9`, `7.3134e-8` | yes |
+| K1n | both hold | fails, element 476 | yes |
+| K1c | holds | converges, 11 increments | yes |
+| K1r | `<= 0.10` | `7.5010e-2` | yes |
+| K1w | `<= 0.10` | `2.8707e-2` | yes |
+| K1s | `0` | 0 | yes |
+| K1l | `> 0` | `1.8133e-3` | yes |
+| K2f | `<= 1e-6` each | `5.6544e-9`, `6.3953e-8` | yes |
+| K2n | both hold | fails, element 53 | yes |
+| K2c | holds | converges, 11 increments | yes |
+| K2r | `<= 0.10` | `6.8664e-2` | yes |
+| K2w | `<= 0.10` | `3.7561e-2` | yes |
+| K2s | `0` | 0 | yes |
+| K2l | `> 0` | `7.3539e-3` | yes |
+| B6 | pass | the four bit records pass | yes |
+| S5 | pass | 3 passed, 1 ignored | yes |
+| S6 | clean | fmt and clippy clean | yes |
+| S7 | pass | as listed in step 1 | yes |
+| BC | empty | `git diff 094bc854 --stat -- crates/rcfd-fem/src crates/rcfd-api` empty | yes |
+
+Controls: NC1, NC2, NC3, K1f, K2f, K1n and K2n hold. The misses of P, DB4b, SLb, T-FD and BA are those registered as
+expected, with ADR 0655's cause (the backtracking alone does not converge the modes of element 475 within 25 local
+iterations at `0.89` of the load); they are already held by the ignored record `db4_line_search_and_backtracking_known_miss`
+with their limits intact, which was not edited.
+
+**Mutations** (one `git archive` copy of 37424da5 made a git repository of one commit, `mutate.py`, `--target-dir
+target/mutation` in the copy; `git diff --stat` showed the change before each run and each log has the `Compiling rcfd-fem`
+line; the copy was reset after each and deleted at the end):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| MB1 the driver ignores the opt-in | K1c, K2c | K1c, K1r, K1w, K1s, K1l (K1 fails at element 476, `0.675`, as the default); K2c and its rows (element 53, `0.675`) | yes |
+| MB2 (committed) the step not halved | K1c, K2c | the same rows, the same failures as MB1 (`git apply` of the committed patch; its command's test `k2_backtracking_alone_plain_element_4_cubed` failed) | yes |
+| MB3 the backtracking always on | NC1, K1n, K2n; not NC2 | NC1 (the default fails at element 475, load factor `0.8906`), K1n (the line search alone now passes), K2n (the default now passes); NC2 held | yes |
+| MB4 the previous iterate returned as converged | K1c, K2c | K1c and its rows (singular tangent, pivot `-3.11e5`, at `0.675`), K2c and its rows (singular tangent, pivot `-2.28e5`) | yes |
+| MB5 the halving from the inverted iterate | K1c, K2c | K1c and its rows (element 476, `det F = -3.53`), K2c and its rows (element 53, `det F = -3.18`) | yes |
+
+Five of five caught, each by a check its row names. ADR 0655's `si_eas_hg6.rs` default tests passed under MB1, MB2, MB4
+and MB5, as in ADR 0655.
+
+**Deviations.** None from the registration: no amendment, no limit changed, no test edited, ignored or run again; each
+registered command made once. The SLb row (ADR 0655's) prints nothing when BT fails, since `remedy_rows` is called only for a
+converged run; it is counted missed through P, as ADR 0655 counted it. On the tree of this addendum, before its commit:
+`cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check
+docs/roadmap/proposals/0984-F-732.json --start 1143` and `python scripts/process_report.py --check`, whose outputs are in
+the report.
+
+What was not run: the diagnosis `a1_diagnosis_bt_element_475` (no limit, as registered), the other ignored records of the
+named files, and the whole `rcfd-fem` integration suite (rule 7).
+
+Size (actual): partial; 0; 0; 1; 160000
+
+**Decision by the registered rule: partial.** Every row met in its single registered run with no amendment except P, DB4b,
+SLb, T-FD and BA, which missed as expected (the backtracking alone fails at `0.89` of the load on c1, element 475, the
+modes not converged in 25 local iterations); the defaults are bit-identical (NC2, B6, S5, S7, BC); the controls hold; and
+each of MB1 to MB5 is caught by a check its row names. The gap of ADR 0655 about the mutations is closed: the combination
+that passes and the backtracking alone on the plain element are now guarded by K1 and K2 with c5's limits.
+
+### Open questions for the maintainer
+
+1. **The reading of c5** (registered before the run). With P kept as ADR 0655 registered it, F-732 stays partial on the
+   backtracking alone, which is not this item's to change (no library change). Options: (a) keep P: F-732 stays partial
+   until the line search alone or the backtracking alone passes c1, the subject of F-739 (ADR 0658) and F-740 (ADR 0660);
+   (b) read c5 as the acceptance words it, a condition: c3 and c4 are measured, neither passes, so c5 has nothing to check,
+   and F-732 is done on this run (every other row met, five of five mutations caught); (c) close F-732 as partial and move
+   the remaining clause to F-739. Recommendation: (b), since the acceptance asks that each remedy be measured and gives
+   limits only for one that passes, and the combination that passes is now guarded by K1 with those limits.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-732: partial.
+
+> ADR 0984, 2026-12-04, partial: ADR 0655's checks run again on main with no amendment and no library change, with new catchers K1 (the line search with the backtracking on the 8^3 block at 0.25 h, rule L: e_R 0.0750, e_w 0.0287, positive definite) and K2 (the backtracking alone on the plain element on 4^3: e_R 0.0687, e_w 0.0376, positive definite); five of five mutations of the backtracking caught (ADR 0655: one); CA (H1), NC1 to NC3 and the bit records met; P, T-FD and BA missed again as registered, the backtracking alone failing at 0.89 of the load (element 475).
+
+> Gap: The line search alone and the backtracking alone each fail on the 8^3 block at 0.25 h (0.675; 0.89, element 475), so ADR 0655's row P and its rows T-FD and BA stay missed (ADR 0984). Whether c5 is a condition that leaves nothing to check when neither passes is open for the maintainer (ADR 0984 question 1). Not covered: a sufficient-decrease test, other meshes and seeds, other materials (F-739, F-740).
