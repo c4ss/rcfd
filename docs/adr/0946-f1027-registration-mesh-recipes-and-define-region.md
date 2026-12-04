@@ -319,3 +319,30 @@ open with the recommendation (a), leave it to F-1089.
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 The additive tool-list golden edit for define_region and the two counts of inspect_mesh_list_f1023.rs (raised to 62 and 21) are approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). The branch is merged after it is brought up to main.
+
+## Addendum 2: brought up to main (2026-12-04)
+
+The branch was brought up to `origin/main` 8aa82b72 (270 commits) by the merge a4e26c3a, with no conflict. Main added no
+MCP tool and changed nothing under `crates/rcfd-mcp/src` since 5b96221e, so the approved values stand unchanged: the
+project tool list has 62 tools and `ADDED` of `project_list_f270.rs` 21 entries, and no count was re-derived. The "two
+counts of inspect_mesh_list_f1023.rs" of the answers are the numbers its C11c prints (62 live tools, 21 golden entries
+after `export_view`); that file, which main added after this branch began, compares against the golden and holds no literal
+count, so it was not edited and passes with the golden edit of 453e50a8. No committed mutation's code was touched by the
+merge, so no mutation was run again.
+
+Checks, each once, on the merge, `CARGO_TARGET_DIR` the scratch target, `CARGO_BUILD_JOBS=8`:
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| `python scripts/fmt_check.py rcfd-io rcfd-api rcfd-runner rcfd-workspace rcfd-mcp` | clean | clean | met |
+| `cargo clippy` of the five crates, `--all-targets -D warnings` | 0 warnings | 0 | met |
+| `define_region_f1027` | 0 failed | 9 passed | met |
+| `project_list_f270`, `tool_list_f275`, `project_w48f`, `project_runs_w48f`, `golden_every_tool_f1001`, `doc_counts_f1021` | 0 failed | 1, 8, 10, 3, 1, 4 passed | met |
+| `inspect_mesh_list_f1023`, `inspect_mesh_f1023` | 0 failed | 1 (C11c: 62 live, 21 after `export_view`, 0 differing); 9 passed, 4 ignored records | met |
+| `baseline_hashes` | pass, unchanged | 3 passed, 1 ignored as on main | met |
+| `cargo test -p rcfd-cli --release --test docs_site` | pass | 2 passed | met |
+| `python scripts/roadmap_proposals.py check --start 1143 docs/roadmap/proposals/0946-F-1027.json` | pass | F-1027 todo to done, passed | met |
+| `python scripts/process_report.py --check` | only `docs/adr/index.md` | 1 failure: `docs/adr/index.md` not current (the lead's, rule 9) | met |
+
+`project_runs_w48f` first failed on its set-up alone: the `rcfd` and `rcfd-runner` binaries were not yet built in the
+fresh target folder (its helper asks for `cargo build -p rcfd-cli -p rcfd-runner`); after that build the file passed.
