@@ -2,7 +2,8 @@
 //! with the unit, the source hash, the region inventory of `inspect_mesh` and the import warnings. C1 the unit, C2 the
 //! sidecar, C3 each warning on a sample that raises it, C4 the named samples raise none, C5 the census against the
 //! reader, C6 the old result fields, C7 `mesh.scale` and a mesh without a sidecar, C8 the write rule, the journal line
-//! and `list_meshes`. Each test prints its rows with `met` or `MISSED` before its one assertion.
+//! and `list_meshes`; amendment 1 of ADR 0990 corrects C2 and C7 (`amend1_*`), whose first form stays as ignored
+//! records. Each test prints its rows with `met` or `MISSED` before its one assertion.
 
 use rcfd_api::case::Case;
 use rcfd_mesh::Mesh;
@@ -97,6 +98,11 @@ fn copy_dir(from: &Path, root: &Path, rel: &str) {
             );
         }
     }
+}
+
+/// `inspect_mesh`, which the MCP server answers through `Workspace::inspect_mesh` (ADR 0990 amendment 1).
+fn inspect(ws: &Workspace, args: Value) -> Result<Value, RpcError> {
+    ws.inspect_mesh(&args)
 }
 
 fn call(ws: &Workspace, name: &str, args: Value) -> Result<Value, RpcError> {
@@ -305,6 +311,7 @@ fn c1_length_unit_values_and_default() {
 /// C2: five sidecars hold the unit, the source hash, the result's files, notes and warnings, and the inventory of
 /// `inspect_mesh`.
 #[test]
+#[ignore = "ADR 0990 amendment 1: record of the registered run, a defective set-up (inspect_mesh is not a Workspace::call command)"]
 fn c2_sidecar_holds_unit_hash_inventory_and_warnings() {
     let (root, ws) = project("c2");
     write(
@@ -643,6 +650,7 @@ fn build(root: &Path, rel: &str) -> Mesh {
 
 /// C7: `mesh.scale` keeps its meaning, nothing writes it, and a mesh without a sidecar builds and reads as before.
 #[test]
+#[ignore = "ADR 0990 amendment 1: record of the registered run, a defective set-up (inspect_mesh is not a Workspace::call command)"]
 fn c7_scale_untouched_and_meshes_without_sidecar_as_before() {
     let (p, wp) = project("c7p");
     let (q, wq) = project("c7q");
@@ -784,4 +792,165 @@ fn c8_write_rule_journal_and_list() {
     );
     let _ = std::fs::remove_dir_all(&root);
     assert!(ok, "C8 missed");
+}
+
+/// ADR 0990 amendment 1: C2 with `inspect_mesh` asked through `Workspace::inspect_mesh`; limits unchanged.
+#[test]
+fn amend1_c2_sidecar_holds_unit_hash_inventory_and_warnings() {
+    let (root, ws) = project("c2");
+    write(
+        &root,
+        "incoming/cad_export.msh",
+        std::fs::read(sample("region_roles/cad_export.msh")).unwrap(),
+    );
+    copy_dir(
+        &sample("region_roles/rotor_stator_360"),
+        &root,
+        "incoming/rotor_stator_360",
+    );
+    for f in [
+        "hex_v2.2_bin.msh",
+        "exodus_cantilever_hex8.exo",
+        "calculix_cantilever_hex8.inp",
+    ] {
+        write(&root, &format!("incoming/{f}"), std::fs::read(sample(f)).unwrap());
+    }
+    let calls = [
+        ("incoming/cad_export.msh", Some("mm")),
+        ("incoming/rotor_stator_360", None),
+        ("incoming/hex_v2.2_bin.msh", Some("m")),
+        ("incoming/exodus_cantilever_hex8.exo", Some("cm")),
+        ("incoming/calculix_cantilever_hex8.inp", Some("cm")),
+    ];
+    let mut good = 0;
+    for (path, unit) in calls {
+        let mut args = json!({"path": path});
+        if let Some(u) = unit {
+            args["length_unit"] = json!(u);
+        }
+        let r = call(&ws, "import_mesh", args).unwrap();
+        let want_rel = format!("{}.import.json", r["path"].as_str().unwrap());
+        let s = sidecar(&root, &r);
+        let head = r["sidecar"] == want_rel.as_str()
+            && s["form"] == 1
+            && s["mesh"] == r["path"]
+            && s["source"] == r["source"]
+            && s["format"] == r["format"]
+            && s["length_unit"] == unit.unwrap_or("unknown");
+        let hash = filehash::hash_path(&root.join(path)).unwrap().hash;
+        let hash_ok = s["source_hash"] == hash.as_str();
+        let want_files: Vec<Value> = r["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                let mut f = f.clone();
+                f.as_object_mut().unwrap().remove("written");
+                f
+            })
+            .collect();
+        let files_ok = s["files"] == json!(want_files);
+        let lists_ok = s["notes"] == r["notes"] && s["warnings"] == r["warnings"];
+        // inspect_mesh of the mesh's path, every page
+        let mut joined = Vec::new();
+        let mut first: Option<Value> = None;
+        let mut offset = 0;
+        loop {
+            let p = inspect(&ws, json!({"path": r["path"], "offset": offset})).unwrap();
+            joined.extend(p["regions"].as_array().unwrap().iter().cloned());
+            let next = p["next_offset"].as_u64();
+            if first.is_none() {
+                first = Some(p);
+            }
+            match next {
+                Some(n) => offset = n,
+                None => break,
+            }
+        }
+        let mut whole = first.unwrap();
+        for k in ["source", "offset", "regions", "next_offset"] {
+            whole.as_object_mut().unwrap().remove(k);
+        }
+        let mut inv = s["inventory"].clone();
+        let inv_regions = inv
+            .as_object_mut()
+            .and_then(|o| o.remove("regions"))
+            .unwrap_or(Value::Null);
+        let inv_ok = inv == whole && inv_regions == json!(joined) && inv["regions_total"] == joined.len();
+        let ok = head && hash_ok && files_ok && lists_ok && inv_ok;
+        good += usize::from(ok);
+        println!(
+            "C2 {path}: sidecar {}, head {head}, source_hash {} ({hash_ok}), files {files_ok}, notes and warnings {lists_ok}, inventory {} regions equal {inv_ok}: {}",
+            r["sidecar"],
+            s["source_hash"],
+            joined.len(),
+            met(ok)
+        );
+    }
+    let ok = good == 5;
+    println!("C2: {good} of 5 sidecars as stated: {}", met(ok));
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(ok, "C2 missed");
+}
+
+/// ADR 0990 amendment 1: C7 with `inspect_mesh` asked through `Workspace::inspect_mesh`; limits unchanged.
+#[test]
+fn amend1_c7_scale_untouched_and_meshes_without_sidecar_as_before() {
+    let (p, wp) = project("c7p");
+    let (q, wq) = project("c7q");
+    let bytes = std::fs::read(sample("region_roles/cad_export.msh")).unwrap();
+    let case_c = "title = \"f1024 c\"\n[mesh]\nsource = \"file\"\nfile = \"../meshes/cad_export.msh\"\n";
+    let case_s = format!("{case_c}scale = 0.001\n");
+    for root in [&p, &q] {
+        write(root, "cases/c.toml", case_c);
+        write(root, "cases/s.toml", &case_s);
+    }
+    write(&p, "incoming/cad_export.msh", &bytes);
+    write(&q, "meshes/cad_export.msh", &bytes);
+    let outside = |m: &BTreeMap<String, Vec<u8>>| -> BTreeMap<String, Vec<u8>> {
+        m.iter()
+            .filter(|(k, _)| !k.starts_with("meshes/") && !k.starts_with(".rcfd/"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
+    };
+    let before = outside(&files(&p));
+    let r = call(
+        &wp,
+        "import_mesh",
+        json!({"path": "incoming/cad_export.msh", "length_unit": "mm"}),
+    )
+    .unwrap();
+    let untouched = outside(&files(&p)) == before && r["sidecar"].is_string();
+    let mut hashes = Vec::new();
+    for c in ["cases/c.toml", "cases/s.toml"] {
+        hashes.push((build(&p, c).content_hash(), build(&q, c).content_hash()));
+    }
+    let hash_ok = hashes.iter().all(|(a, b)| a == b);
+    let reader = rcfd_io::read_msh_file(p.join("meshes/cad_export.msh")).unwrap();
+    let built = build(&p, "cases/c.toml");
+    let bits = |m: &Mesh| -> Vec<u64> { m.points().iter().flat_map(|x| x.iter().map(|v| v.to_bits())).collect() };
+    let points_ok = bits(&built) == bits(&reader);
+    let mut reads_ok = true;
+    for c in ["cases/c.toml", "cases/s.toml"] {
+        let a = call(&wp, "check_case_mesh", json!({"case": c})).unwrap();
+        let b = call(&wq, "check_case_mesh", json!({"case": c})).unwrap();
+        let i = inspect(&wp, json!({"case": c})).unwrap();
+        let j = inspect(&wq, json!({"case": c})).unwrap();
+        reads_ok &= a == b && i == j;
+    }
+    std::fs::remove_file(p.join("meshes/cad_export.msh.import.json")).unwrap();
+    let after: Vec<u64> = ["cases/c.toml", "cases/s.toml"]
+        .iter()
+        .map(|c| build(&p, c).content_hash())
+        .collect();
+    let deleted_ok = after == hashes.iter().map(|h| h.0).collect::<Vec<_>>();
+    let ok = untouched && hash_ok && points_ok && reads_ok && deleted_ok;
+    println!(
+        "C7: files outside meshes/ and .rcfd/ unchanged {untouched}; content_hash P = Q {hash_ok} ({:x?}); c's points = the reader's {points_ok}; check_case_mesh and inspect_mesh P = Q {reads_ok}; hashes after deleting the sidecar {deleted_ok}: {}",
+        hashes,
+        met(ok)
+    );
+    let _ = std::fs::remove_dir_all(&p);
+    let _ = std::fs::remove_dir_all(&q);
+    assert!(ok, "C7 missed");
 }
