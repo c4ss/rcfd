@@ -165,3 +165,63 @@ test, the work stops there and reports.
 
 As ADR 0990: counted dropped-element warnings for the other readers; a sidecar for a mesh imported before F-1024; reading
 the sidecar anywhere (F-1033); conversion of coordinates by the unit; unnamed physical groups; the Studio.
+
+## Addendum 1: results (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. Nothing above this addendum is
+changed, and this ADR was not amended. Every check ran once, in the release profile, on the registration's commit
+5c89c735 (no other commit before the run), with the registered environment. Step 0: `cargo fmt -p rcfd-workspace -p
+rcfd-mcp --check` clean; `cargo clippy -p rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings` clean; the release
+build of `rcfd-mcp`, `rcfd-cli` and `rcfd-runner` finished.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| C1 | 5 of 5; default `unknown`; 4 of 4 refused, 0 files changed | 5 of 5 recorded in result and sidecar; no argument gives `unknown` in both; `km`, `M`, empty and 1 refused with -32602, files unchanged | met | code verification |
+| C2 | 5 of 5 sidecars | 5 of 5: `cad_export.msh`, `rotor_stator_360`, `hex_v2.2_bin.msh`, the Exodus and the CalculiX sample, inventories of 10, 8, 4, 6 and 7 regions equal to `inspect_mesh`'s, `source_hash` equal to `filehash` | met | code verification |
+| C3 | 3 of 3 exactly | `cad_export.msh` w1 336, w2 336 of 336, 10 fallback names; S-v4 w1 7, 6 fallback names; S-dims w2 4 of 12, w3 5 (type 1 two, type 15 three), w4 `fluid` in 2 and 3, w5 `entity_2_9` | met | code verification |
+| C4 | 13 of 13 | 13 of 13 with `warnings` [] | met | code verification |
+| C5 | 15 of 15; 6 of 6 twins | 15 of 15 (cells and header totals), 6 of 6 twins | met | code verification |
+| C6 | 15 of 15 each | keys 15, reader's values 15, the `mm` call's old keys equal 15 | met | unchanged default output |
+| C7 | all equal | files outside unchanged; `content_hash` 3b88f3ad949507b5 and 366d9bff03828925 equal in P and Q; points bit for bit; `check_case_mesh` and `inspect_mesh` equal; hashes unchanged after the sidecar is deleted | met | unchanged default output |
+| C8 | 3 of 3 | one `mesh_imported` line with `length_unit` and `sidecar`; the repeat wrote nothing; the stale sidecar refused with 1004, files unchanged; `list_meshes` lists 1 mesh | met | code verification |
+| C9 | as stated | `length_unit` string with the five values; the rest equal to the golden's; `required` [`path`]; `mm` writes the sidecar; `km` refused with -32602, nothing written | met | code verification |
+| U1 | as stated | old 29 920 bytes, whole 35 987, 129 of 2 000 warnings kept, old keys unchanged | met | code verification |
+| G1 | 0 failed | `doc_counts_f1021` 4, `golden_every_tool_f1001` 1, `inspect_mesh_f1023` 9 (4 ignored), `inspect_mesh_list_f1023` 1, `project_list_f270` 1, `solid_tools_f405` 5 (2 ignored), `tool_list_f275` 8 passed, 0 failed | met | unchanged default output |
+| DE | 0 failed | `--lib`: `rcfd-mcp` 18 (1 ignored), `rcfd-workspace` 28; `mesh_f272` 7, `journal_f273` 9, `feed_replay_f275` 1, `exodus_import_f1036` 1, `calculix_import_f1037` 1, `mesh_setup_f272` 2, `define_region_f1027` 9 passed, 0 failed | met | unchanged default output |
+| B1 | pass | 3 passed, 1 ignored, 0 failed; the file unedited | met | unchanged default output |
+
+N1 and the rule-7 checks after the proposal commit are in Addendum 2.
+
+Mutations, each once on the `git archive` copy of 5c89c735 (made a git repository) with `--target-dir
+target/mutation`; each compiled, `git diff --stat` before each showed one file, 1 insertion and 1 deletion (MU2: 2 and
+2), and the copy was reset after each:
+
+| Id | Caught by |
+|---|---|
+| MU1 | C3 (`cad_export.msh`, S-v4; 1 of 3) |
+| MU2 | the committed patch's `# expect-fail:` command failed: C3 (`cad_export.msh`, S-dims; 1 of 3) |
+| MU3 | C3 (S-dims; 2 of 3) |
+| MU4 | C3 (S-dims; 2 of 3) |
+| MU5 | C3 (`cad_export.msh`; 2 of 3) |
+| MU6 | C1 (no argument gave `m`) |
+| MU7 | C8 (b) (files changed) and (c) (`meshes/x.msh` listed) |
+| MU8 | C8 (c) (two sidecars listed, total 3) |
+| MU9 | C5 (the three binary 2.2 samples, census error; 12 of 15, 3 of 6 twins) |
+| MU10 | C2 (0 of 5 inventories equal) |
+| MU11 | C6 (`cad_export.msh`, S-dims; values 13 of 15) |
+
+11 of 11 caught. Deviations: none. Not run: nothing registered was left out.
+
+Size (agent), actual: done; 0; 0; 0; 120000
+
+### Decision
+
+By the registered rule: **done**, subject to N1 in Addendum 2. Every row of C1 to C9, U1, G1, DE and B1 held in its one
+run with no amendment of this ADR, the defaults are bit-identical (DE, B1) and 11 of 11 mutations were caught by a
+registered check.
+
+### For the lead: roadmap entries
+
+> Status of F-1024: done.
+
+> ADR 0992, 2026-12-04, done: ADR 0990's checks run again unamended on main, C2 and C7 in their corrected form and G1 on the corrected golden registered from the start; import_mesh records length_unit (5 of 5, default unknown, 4 of 4 refused) in the result and in meshes/<name>.import.json with the source hash and inspect_mesh's inventory (5 of 5); the five warnings on their samples (3 of 3) and none on 13 named meshes; old fields unchanged (15 of 15); mesh.scale and case hashes untouched; golden tests 0 failed; defaults bit-identical; 11 of 11 mutations caught.
