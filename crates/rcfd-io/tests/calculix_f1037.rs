@@ -351,7 +351,7 @@ fn r1_other_types_and_bad_decks_are_refused() {
     }
     for (file, words) in [
         ("calculix_c3d10.inp", vec!["C3D10"]),
-        ("calculix_gmsh_surface_group.inp", vec!["CPS3"]),
+        ("calculix_gmsh_surface_only.inp", vec!["CPS3", "no face"]),
     ] {
         let msg = match calculix::read_file(data(file)) {
             Ok(_) => "read, not refused".to_string(),

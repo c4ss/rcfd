@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (368)
+## Structural solver (369)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -532,6 +532,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0974](0974-f656-registration-adr-0579-checks-run-unamended.md) | F-656 registration: ADR 0579's checks of the boundary curvature estimator run again on main, B4 in its corrected form, with no amendment | REGISTERED | 2026-12-01 | 1 | F-656 | done |
 | [0975](0975-f653-registration-adr-0580-checks-run-unamended.md) | F-653 registration: ADR 0580's checks run again on main, with the pair residual as the normwise backward error of F-664 | REGISTERED | 2026-12-01 | 1 | F-653 | done |
 | [0976](0976-f389-registration-adr-0292-checks-run-unamended.md) | F-389 registration: ADR 0292's checks of the Hex20 element run again on main, the cantilever and the bore in the set-ups of ADR 0385, with no amendment | REGISTERED | 2026-12-01 | 1 | F-389 | done |
+| [0977](0977-f426-registration-adr-0456-checks-with-consistent-joint-couplings.md) | F-426 registration: ADR 0456's checks again on main, with the consistent joint couplings of F-543 and the mortar tie | REGISTERED | 2026-12-01 | 2 | F-426 | partial |
 | [0979](0979-f655-registration-adr-0566-heavy-record-on-a-quiet-machine.md) | F-655 registration: the heavy record of ADR 0566 run once, unchanged, on a quiet machine | REGISTERED | 2026-12-01 | 1 | F-655 | done |
 | [0980](0980-f624-registration-adr-0566-checks-run-unamended.md) | F-624 registration: ADR 0566's checks of the cached dissection order and symbolic analysis, run again on main with A4 in its amended form and no amendment | REGISTERED | 2026-12-01 | 1 | F-624 | done |
 | [0981](0981-f779-registration-adr-0697-checks-run-unamended.md) | F-779 registration: ADR 0697's checks of the 16^3 punch path's loss of stability run again on main, PV and MS in amendment 1's set-ups, with no amendment | REGISTERED | 2026-12-01 | 1 | F-779 | done |
@@ -542,7 +543,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-844 | done |
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-846 | done |
 
-## Meshing and mesh formats (13)
+## Meshing and mesh formats (15)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -559,6 +560,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) | F-1087 registration: a native region-annotated mesh file (.rcfdmesh) in the F-015 container | REGISTERED | 2026-11-30 | 1 | F-1087 | done |
 | [0958](0958-f1127-registration-exodus-flow-case.md) | F-1127 registration: Exodus II meshes in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 1 | F-1127 | done |
 | [0959](0959-f1135-registration-calculix-same-shape-names.md) | F-1135 registration: the CalculiX reader reads C3D8R, C3D8I, F3D8, DC3D8, F3D4 and DC3D4 as linear hexahedra and tetrahedra | REGISTERED | 2026-11-30 | 1 | F-1135 | done |
+| [0961](0961-f1136-registration-calculix-surface-elements.md) | F-1136 registration: the CalculiX reader reads the 2D elements of an .inp deck (CPS3, CPS4, S3, S4) as surface groups | REGISTERED | 2026-11-30 | 2 | F-1136 | todo |
+| [0962](0962-f1137-registration-calculix-flow-case.md) | F-1137 registration: CalculiX .inp decks in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 2 | F-1137 | todo |
 
 ## Post-processing and output (1)
 
