@@ -315,3 +315,7 @@ open with the recommendation (a), leave it to F-1089.
 > Status: done.
 
 > Note: ADR 0946, 2026-11-30, done: mesh recipes meshes/<name>.recipe.json name a source by path and hash and add cell zones (cylinder, radius band, box, union) and patch splits (radius band, plane side, adjacency) without editing the mesh; mesh.file may name one, the run record's mesh_hash covers recipe and source, and define_region appends a step through the write rule with one journal line; empty selections and names in use are refused at a JSON pointer with nothing written; on F-1022's unnamed export the rotor zone and interface patches equal the named mesh's cell for cell and face for face; 8 of 8 mutations caught; the additive tool-list golden edit waits for the maintainer.
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+The additive tool-list golden edit for define_region and the two counts of inspect_mesh_list_f1023.rs (raised to 62 and 21) are approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). The branch is merged after it is brought up to main.
