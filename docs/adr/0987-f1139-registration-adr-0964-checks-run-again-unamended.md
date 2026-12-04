@@ -102,3 +102,54 @@ before it is made and is reported.
 
 As ADR 0964: an HDF5 file with another name or with the signature after byte 0 only keeps today's path; the preview's
 cell estimate; the help of `check-mesh` and `convert`; an HDF5 reader (ADR 0048 D7 stands).
+
+## Addendum 1: results (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. Nothing above this addendum is
+changed, and this ADR was not amended. Commits after the registration (8ddcdb0c): a2774d06 (E2 alone: in
+`crates/rcfd-api/tests/calculix_flow_f1137.rs` line 111 changed and one comment line added above it, now lines 111 and
+112). No code under `crates/*/src` changed. Every check ran once, in the release profile, on a2774d06, with the
+registered environment (a fresh `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=8`). fmt (`python scripts/fmt_check.py rcfd-api
+rcfd-cli`) and clippy (`cargo clippy --release -p rcfd-api -p rcfd-cli --all-targets -- -D warnings`) passed before them.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| H1 | 5 of 5 | 5 of 5: the sample, `n4.e`, `N4.EXO`, `n4.E`, `big.exo` each refused with one diagnostic equal to the Exodus outcome, naming ADR 0048 D7, without `HDF5 (.cas.h5)` | met | code verification |
+| H2 | 6 of 6 | 6 of 6: `check-mesh` and `convert` of the sample, of `n4.e` and of `case.toml` exit 1 naming ADR 0048 D7, no `out.vtu` | met | code verification |
+| K1 | 7 of 7 | 7 of 7: `x.cas.h5`, `x.h5`, `x.cas`, `x.msh`, `x`, `x.exo.bak`, `x.ex` refused by both paths with the same Fluent HDF5 message | met | unchanged default output |
+| K2 | 5 of 5 | 5 of 5: `x.cas` and `x.msh` with the Fluent HDF5 message, `x.cas.h5` and `x.h5` with `cannot tell the mesh format of`, the case file naming `x.cas.h5` with `HDF5 (.cas.h5)` | met | unchanged default output |
+| K3 | 0 differences, each group present, exactly one file of D1 | 64 files: 35 on the old path, 10 with the `CDF` magic, 1 of D1 (the sample), 18 decks, 0 native; 0 differences | met | unchanged default output |
+| K4 | 2 of 2 | 2 of 2: `p4.exo` and `ub.exo` keep the old path | met | unchanged default output |
+| DE | 0 failed | `rcfd-api --lib` 160 passed (4 ignored); `exodus_flow_f1127` 2 (F2 with E1: 64 files, 35 without the magic, 11 with it or of D1, 0 differences); `calculix_flow_f1137` 2 (F2 with E2: 66 files, 20 decks, 46 on today's path, 0 differences); `native_mesh_f1087` 8; `exodus_solid_f1036` 2; `case_hashes_w48u` 1; `w48v_case_hashes` 0 (1 ignored); `case_facts_estimate_files_adr0844` 6 (26 ignored); `case_facts_estimate_adr0812` 6 (1 ignored); `rcfd-io` `exodus_f1036` 5; `rcfd-cli --bins` 1, `exodus_cli_f1127` 3, `calculix_cli_f1137` 3, `cli` 8, `formats` 2, `fluent` 2; 0 failed | met | unchanged default output |
+| B1 | pass, the file unedited | `baseline_hashes` 3 passed, 0 failed (1 ignored); the file not in the diff | met | unchanged default output |
+| G1 | none else; 3 apply | `git diff --stat origin/main` (70c3b9a4) at a2774d06: `sim.rs` (20 lines added), `calculix_flow_f1137.rs` (E2, 2 lines added, 1 removed), `exodus_flow_f1127.rs` (E1), the two new test files, the patch, ADRs 0964 and 0987, the proposal of ADR 0964; nothing else; the patches of `exodus_flow_f1127`, `calculix_flow_f1137` and `exodus_hdf5_f1139` pass `git apply --check` | met | unchanged default output |
+
+The decks of K3 and the files of both F2 tests are more than ADR 0964 counted because main gained F-1136's samples; the
+limits do not count files. `cargo test -q -p rcfd-cli --release --test docs_site`: 2 passed. `python
+scripts/roadmap_proposals.py check --start 1143 docs/roadmap/proposals/0987-F-1139.json`: "F-1139: todo -> done; note +
+560 characters" (on main F-1139 is `todo`, as ADR 0964 is not merged).
+
+Mutations, each once on a `git archive` copy of a2774d06 (made a git repository) with `--target-dir target/mutation`;
+`git diff --stat` before each run showed `crates/rcfd-api/src/sim.rs`, 1 insertion and 1 deletion:
+
+| Id | Caught by |
+|---|---|
+| M1 | the committed patch's `# expect-fail:` command fails (H1 0 of 5); K3 (1 difference, the sample); H2 (4 of 6, the two runs on the case file) |
+| M2 | K1 (0 of 7) |
+| M3 | K4 (1 of 2, `p4.exo`) |
+| M4 | H1 (3 of 5, `N4.EXO` and `n4.E`) |
+
+4 of 4 caught. The mutation copy was deleted afterwards. Deviations: none. Not run: nothing registered was left out.
+
+Size (agent), actual: done; 0; 0; 0; 90000
+
+### Decision
+
+By the registered rule: **done**. Every row held in its one run with no amendment of this ADR, and each of M1 to M4 was
+caught by a registered check.
+
+### For the lead: roadmap entries
+
+> Status of F-1139: done.
+
+> ADR 0987, 2026-12-04, done: ADR 0964's checks run again unamended, K3 with F-1137's decks and G1 against main registered from the start and two approved edits of existing tests (ADR 0958's F2, ADR 0962's F2 row of exodus_netcdf4_signature.exo); a file named .exo or .e whose first 8 bytes are the HDF5 signature goes to the Exodus reader's refusal naming ADR 0048 D7 in the flow case (5 of 5) and the command line (6 of 6); other HDF5 names keep their refusals (7 of 7, 5 of 5); 64 data files keep their paths; defaults bit-identical; 4 of 4 mutations caught.
