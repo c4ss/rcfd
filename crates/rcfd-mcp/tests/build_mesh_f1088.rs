@@ -609,6 +609,27 @@ fn built_inventory(tag: &str) -> Vec<(String, Case, Mesh, PathBuf)> {
     out
 }
 
+/// K_file as a result (amendment 1): `Err` with the diagnostics when the case reader refuses it.
+fn try_k_file(k: &Case, file: &Path) -> Result<Case, Vec<rcfd_api::case::Diagnostic>> {
+    let mut v = k.tree.to_json();
+    if let Some(m) = v.get_mut("mesh").and_then(Value::as_object_mut) {
+        for key in ["generator", "nx", "ny", "lx", "ly"] {
+            m.remove(key);
+        }
+        m.insert("source".into(), json!("file"));
+        m.insert("file".into(), json!(file.to_string_lossy()));
+    }
+    Case::from_json_in(&v, &k.base_dir)
+}
+
+/// The out-of-scope refusals of C9 (F-1095, F-1099): adaptation or the coarse pre-solve on a mesh file.
+fn out_of_scope(d: &[rcfd_api::case::Diagnostic]) -> bool {
+    d.iter().any(|x| {
+        (x.path == "mesh.source" && x.message.starts_with("a mesh file is not available with [mesh.adapt]"))
+            || (x.path == "initial.method" && x.message.contains("an imported mesh (mesh.source = \"file\") has none"))
+    })
+}
+
 /// K with `mesh.file` naming the built file and the family's keys removed.
 fn k_file(k: &Case, file: &Path) -> Case {
     with_mesh(k, |m| {
@@ -634,6 +655,7 @@ const NAMED: [&str; 9] = [
 
 /// C7 (E1): the built file read back equals the generator's mesh.
 #[test]
+#[ignore = "ADR 0988 amendment 1: defective set-up, kept as the record of the registered run"]
 fn c7_e1_built_file_equals_the_generator_mesh() {
     let t = std::time::Instant::now();
     let inv = built_inventory("c7");
@@ -738,6 +760,7 @@ fn run(sim: &mut Simulation) -> (usize, u64) {
 
 /// C9 (E3): runs on the built file give the generator path's bits.
 #[test]
+#[ignore = "ADR 0988 amendment 1: defective set-up, kept as the record of the registered run"]
 fn c9_e3_runs_on_the_built_file_give_the_generator_bits() {
     let t = std::time::Instant::now();
     let inv = built_inventory("c9");
@@ -813,6 +836,7 @@ const GOLDEN: &str = include_str!("golden/tools_list_project_f270.json");
 
 /// C10: the tool list gains build_mesh right after define_region.
 #[test]
+#[ignore = "ADR 0988 amendment 1: defective set-up, kept as the record of the registered run"]
 fn c10_the_tool_list_gains_build_mesh() {
     let root = setup("c10");
     let s = server(&root, Policy::default());
@@ -872,6 +896,187 @@ fn c10_the_tool_list_gains_build_mesh() {
         t["inputSchema"]["additionalProperties"],
         met(ok_class),
         gnames.len(),
+        met(ok_rest)
+    );
+    assert!(ok_once && ok_place && ok_class && ok_rest);
+}
+
+/// C7b (E1, amendment 1): the built file read back equals the generator's mesh; the K_file hash for the cases in scope.
+#[test]
+fn c7b_e1_built_file_equals_the_generator_mesh() {
+    let t = std::time::Instant::now();
+    let inv = built_inventory("c7b");
+    let (mut bad, mut scope) = (0, Vec::new());
+    for (src, k, g, file) in &inv {
+        let m = rcfd_io::native_mesh::read_file(file)
+            .expect("built file reads")
+            .mesh
+            .expect("a mesh");
+        let d = rcfd_io::native_mesh::mesh_differences(&m, g);
+        let (good_case, via) = match try_k_file(k, file) {
+            Ok(kf) => {
+                let h = rcfd_api::sim::build_mesh(&kf).map(|x| x.content_hash());
+                (
+                    h.as_ref().ok() == Some(&g.content_hash()),
+                    format!("{:?}", h.map(|h| format!("{h:016x}"))),
+                )
+            }
+            Err(e) if out_of_scope(&e) => {
+                scope.push(src.clone());
+                (true, "K_file out of scope (refused at its read)".to_string())
+            }
+            Err(e) => (false, format!("K_file refused: {e:?}")),
+        };
+        let good = d.is_empty() && good_case;
+        bad += usize::from(!good);
+        println!(
+            "C7b {src}: {} cells, differences {d:?}, the K_file case's hash {via} against {:016x}: {}",
+            g.n_cells(),
+            g.content_hash(),
+            met(good)
+        );
+    }
+    let missing: Vec<&str> = NAMED
+        .iter()
+        .copied()
+        .filter(|n| !inv.iter().any(|x| x.0 == *n))
+        .collect();
+    println!(
+        "C7b: {} cases, {bad} with a difference; out of scope for the K_file part {scope:?}; named cases missing {missing:?}: {} ({:.1} s)",
+        inv.len(),
+        met(bad == 0 && missing.is_empty()),
+        t.elapsed().as_secs_f64()
+    );
+    assert!(bad == 0 && missing.is_empty());
+}
+
+/// C9b (E3, amendment 1): runs on the built file give the generator path's bits.
+#[test]
+fn c9b_e3_runs_on_the_built_file_give_the_generator_bits() {
+    let t = std::time::Instant::now();
+    let inv = built_inventory("c9b");
+    let (mut n, mut bad, mut reg_ok, mut reg_n) = (0, 0, 0, 0);
+    let mut scope = Vec::new();
+    for (src, k, g, file) in &inv {
+        if g.n_cells() > 4096 {
+            continue;
+        }
+        let Ok(mut sim_g) = Simulation::new(k) else {
+            println!("C9b {src}: the generator case does not start; not in the E3 set");
+            continue;
+        };
+        let started = try_k_file(k, file).and_then(|kf| Simulation::new(&kf));
+        let mut sim_f = match started {
+            Ok(s) => s,
+            Err(d) if out_of_scope(&d) => {
+                scope.push(src.clone());
+                println!("C9b {src}: out of scope (F-1095, F-1099)");
+                continue;
+            }
+            Err(d) => {
+                n += 1;
+                bad += 1;
+                println!("C9b {src}: the K_file case refused: {d:?}: MISSED");
+                continue;
+            }
+        };
+        n += 1;
+        let a = run(&mut sim_g);
+        let b = run(&mut sim_f);
+        let good = a == b;
+        bad += usize::from(!good);
+        let mut reg = String::new();
+        if let Some(alg) = src.strip_prefix("baseline_hashes inline ") {
+            if let Some(want) = registered(alg) {
+                reg_n += 1;
+                reg_ok += usize::from(b == want);
+                reg = format!("; registered ({}, {:016x}): {}", want.0, want.1, met(b == want));
+            } else {
+                reg = "; no registered value on this platform".into();
+            }
+        }
+        println!(
+            "C9b {src}: generator ({}, {:016x}), built file ({}, {:016x}): {}{reg}",
+            a.0,
+            a.1,
+            b.0,
+            b.1,
+            met(good)
+        );
+    }
+    let want_reg = if cfg!(windows) { 5 } else { 4 };
+    let ok_adapt = scope.iter().any(|s| s == "cases/cavity/adapt_re100.toml");
+    println!(
+        "C9b: {n} runs compared, {bad} differ or refused: {}; registered values {reg_ok} of {reg_n} (want {want_reg}): {}; out of scope {scope:?} (adapt_re100.toml among them: {ok_adapt}) ({:.1} s)",
+        met(bad == 0),
+        met(reg_ok == want_reg && reg_n == want_reg),
+        t.elapsed().as_secs_f64()
+    );
+    assert!(bad == 0 && reg_ok == want_reg && reg_n == want_reg);
+}
+
+/// C10b (amendments 1 and 2): build_mesh right after import_mesh; the rest is the golden less SESSION_ONLY.
+#[test]
+fn c10b_the_tool_list_gains_build_mesh() {
+    let root = setup("c10b");
+    let s = server(&root, Policy::default());
+    let list = s.tool_list();
+    let tools = list["tools"].as_array().unwrap();
+    let at: Vec<usize> = tools
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t["name"] == "build_mesh")
+        .map(|(i, _)| i)
+        .collect();
+    let ok_once = at.len() == 1;
+    let i = at.first().copied().unwrap_or(0);
+    let t = &tools[i];
+    let ok_place = i > 0 && tools[i - 1]["name"] == "import_mesh";
+    let ok_class = t["_meta"]["rcfd/access"] == "write_files"
+        && t["annotations"]["readOnlyHint"] == false
+        && t["annotations"]["destructiveHint"] == false
+        && t["inputSchema"]["required"] == json!(["name"])
+        && t["inputSchema"]["additionalProperties"] == false;
+    let rest: Vec<&str> = tools
+        .iter()
+        .filter(|t| t["name"] != "build_mesh")
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    let gold: Value = serde_json::from_str(GOLDEN).unwrap();
+    let gnames: Vec<&str> = gold["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .filter(|n| *n != "build_mesh" && !rcfd_mcp::SESSION_ONLY.contains(n))
+        .collect();
+    let split = gnames
+        .iter()
+        .position(|n| *n == "export_view")
+        .map_or(gnames.len(), |p| p + 1);
+    let subseq = |part: &[&str]| {
+        let mut it = rest.iter();
+        part.iter().all(|n| it.any(|r| r == n))
+    };
+    let mut a: Vec<&str> = rest.clone();
+    let mut b: Vec<&str> = gnames.clone();
+    a.sort_unstable();
+    b.sort_unstable();
+    let ok_rest = a == b && subseq(&gnames[..split]) && subseq(&gnames[split..]);
+    println!(
+        "C10b: {} tools; build_mesh listed {} time(s) at {i}, after {}: {}; class {}, readOnlyHint {}, destructiveHint {}, required {}, additionalProperties {}: {}; the others are the golden's {} names less SESSION_ONLY in its order ({} live less build_mesh): {}",
+        tools.len(),
+        at.len(),
+        tools[i.saturating_sub(1)]["name"],
+        met(ok_once && ok_place),
+        t["_meta"]["rcfd/access"],
+        t["annotations"]["readOnlyHint"],
+        t["annotations"]["destructiveHint"],
+        t["inputSchema"]["required"],
+        t["inputSchema"]["additionalProperties"],
+        met(ok_class),
+        gnames.len(),
+        rest.len(),
         met(ok_rest)
     );
     assert!(ok_once && ok_place && ok_class && ok_rest);

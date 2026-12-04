@@ -70,13 +70,13 @@ const PROJECT_TOOLS: [&str; 42] = [
     "check_case_mesh",
     "preview_mesh",
     "import_mesh",
+    // ADR 0988 (F-1088), additive, on the maintainer's word of 2026-12-04 (placed by its amendment 2)
+    "build_mesh",
     "list_meshes",
     // ADR 0938 (F-1023), additive, on the maintainer's word of 2026-11-30
     "inspect_mesh",
     // ADR 0946 (F-1027), additive, waiting for the maintainer's word at its merge
     "define_region",
-    // ADR 0988 (F-1088), additive, on the maintainer's word of 2026-12-04
-    "build_mesh",
     "runner_config",
     "set_runner_config",
     "case_facts",
