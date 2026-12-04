@@ -55,3 +55,28 @@ bit-identical, 8 of 8 mutations caught); partial otherwise.
 ## Not covered
 
 As ADR 0994.
+
+## Addendum 1: results (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed, and this ADR was not amended. The
+registration is 6456ea801, alone; N1f ran once after it.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| N1f | (i) 3 files; (ii) this file; (iii) applies | (i) `crates/rcfd-mcp/tests/build_mesh_same_transform_f1088.rs`, `docs/adr/0994-f1088-registration-adr-0988-checks-run-again-unamended.md`, `docs/roadmap/proposals/0994-F-1088.json`, 634 insertions, nothing else; (ii) `docs/adr/0996-f1088-registration-n1-against-fixed-commits.md`, 57 insertions, nothing else; (iii) the patch applies | met | unchanged default output |
+| C1 to B1 | each met as measured in ADR 0994 | ADR 0994 Addendum 1: C1 to C6, C7c, C8, C9b, C10b, G1, DE and B1 met in their one run with no amendment; defaults bit-identical; 8 of 8 mutations caught | met (cited, not run again) | unchanged default output |
+
+Deviations: none. Not run: nothing registered was left out. The checks after this commit (`docs_site`, the proposal
+check, `process_report.py --check`) are in the report to the lead.
+
+Size (agent), actual: done; 0; 0; 0; 5000
+
+### Decision
+
+By the registered rule: **done**. N1f was met in its one run and ADR 0994's other rows stand as measured there.
+
+### For the lead: roadmap entries
+
+> Status of F-1088: done.
+
+> ADR 0996, 2026-12-04, done: N1 of ADR 0994 registered again against fixed commits and run once: e965821f..46e3299b names only ADR 0994, its C7c test file and its proposal, and ADR 0996's commit only itself; with ADR 0994's rows as measured (every acceptance check met in one unamended run, the built file equal to the generator mesh on 18 cavity cases, defaults bit-identical, 8 of 8 mutations caught) F-1088 is done.
