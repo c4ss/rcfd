@@ -318,3 +318,7 @@ None. Whether the warm start becomes the default stays the maintainer's (ADR 098
 > Proposed status: done.
 
 > F-846 (ADR 0986, 2026-12-04): the three si_eas_local_update_f844 trace tests of ADR 0985's census run again with no amendment (log names checked before the run, none refused): at the defaults all three pass; under the warm start all three fail as ADR 0985 measured (ADR 0678's error text in the pivot's last digits, ADR 0711's rung-5 numbers by up to 3.3e-6, one refusal of a warm state); 21 of 21 switched results change bits by at most 2.9e-14. Defaults bit-identical (baseline_hashes, DF 9 of 9); 5 of 5 mutations caught. With ADR 0985's other rows, every check of F-846 is met unamended.
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+No open questions. Merged at 06f63fad9; F-846 recorded done.
