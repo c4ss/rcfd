@@ -209,3 +209,50 @@ doc_counts_f1021`. Limit 0 failed, source and kind as G1's. No test is edited, i
 again: L1b, L2 to L6, N1, DE, B1 and P1 do not read the golden's bytes (`build_mesh_f1088` C10b and
 `inspect_mesh_list_f1023` parse it, and passed). By the decision rule an amendment makes the item partial whatever G1a
 gives.
+
+## Addendum 1: results (2026-12-04)
+
+Commits, in order: de91e72a the merge of `origin/main` (e965821f); 4e687f7e this registration, alone; 5bcb9ecb L1b and
+L1a as an ignored record; 047fd092 amendment 1; c826c443 its correction of the golden. Every step of the registered run
+was made once at 5bcb9ecb, logs in `E:/projects/cfd/w49i-work/f1026-rerun-scratch`; G1a once at c826c443. Before the run
+`python scripts/fmt_check.py rcfd-api rcfd-mcp` (328 and 62 files, clean) and `cargo clippy -p rcfd-api -p rcfd-mcp
+--all-targets -- -D warnings` (0 warnings). `cargo build --release -p rcfd-cli -p rcfd-runner` before the tests.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| L1b | 8 of 8 as stated | 8 of 8: once, after `build_mesh` with `list_meshes` after it, read, the hints, the three properties, additionalProperties false, answered read-only | met |
+| L2 | equal sets and order; 9 of 9; 3 of 3; 2 of 2 filters | 36 entries equal to the 36 expected, in order; 9 of 9; 3 of 3; 2 of 2 | met |
+| L3 | every entry as stated | 36 entries, 0 not as stated | met |
+| L4 | 0 problems; equal sets | 36 entries, 87 variants, 0 schema problems, 0 entries whose variant set differs | met |
+| N1 | 4 of 4 named | 4 of 4, baseline 0 problems | met |
+| L5 | 5 of 5 calls, 0 bytes changed | 5 of 5 (`fluid` refused with -32602), 0 files changed | met |
+| L6 | under 36 000 bytes; equal | one page of 19 383 bytes; limit 1: 36 pages, largest 2 267; equal byte for byte | met |
+| G1 | 0 failed | 2 failed: `golden_every_tool_f1001` (1 of 1) and `project_list_f270` (1 of 1), on the golden's trailing newline (amendment 1); `doc_counts_f1021` 4, `inspect_mesh_list_f1023` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8 passed | missed |
+| G1a | 0 failed | 7 files, 28 tests passed | met |
+| DE | 0 failed | `--lib` rcfd-api 160 (4 ignored), rcfd-mcp 18 (1 ignored); `feature_registry_f1108` 6 (1 ignored); `build_mesh_f1088` 9 (4 ignored records), `canvas_view_f976` 4, `default_f1` 2, `define_region_f1027` 9, `inspect_mesh_f1023` 9 (4 ignored records) passed | met |
+| B1 | pass | 3 passed (1 ignored) | met |
+| P1 | 3 of 3 apply | 3 of 3 | met |
+
+Mutations, each once on a `git archive` copy of 5bcb9ecb with `--target-dir target/mutation` (log `mutations.log` in
+the scratch folder; the copy deleted after), each compiled and each changed line reached: MU1 caught by L4 (87 schema
+problems) and N1 (its baseline not clean); MU2 by L2; MU3 by L3 (7 entries); MU4 by L1b (5 of 8); MU5 by L3 (1 entry);
+MU6 by L4 (23 entries differ); MU7 by L2 (0 of 2 filters). 7 of 7 caught.
+
+Deviations: amendment 1 and its correction of the golden (the merge's defect); the fmt command, as registered. Not run:
+the whole crates' integration tests (rule 7), `npm test` (no Studio file touched). Defaults: no schema, case hash table,
+registry or solver file changed; `baseline_hashes` and `default_f1` pass; the golden equals main's value with only
+`list_features`'s entry added (checked by a script against `origin/main` at e965821f).
+
+Size (actual): partial; 1 (amendment 1); 0; 0; 150000.
+
+Decision by the registered rule: **partial**. Every clause held, the defaults are bit-identical and 7 of 7 mutations
+were caught, but G1 missed in its registered run (the golden's trailing newline left by the merge's resolution) and was
+met only in G1a after amendment 1.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0995, 2026-12-04, partial: ADR 0989's checks run again on main with build_mesh, list_features placed after build_mesh; L1b to L6, N1, DE, B1 and P1 met, 36 entries, 87 enumerations equal the schemas, 7 of 7 mutations caught; G1 missed in its registered run on a trailing newline the merge left in the golden, met in G1a after amendment 1.
+
+> Gap: Every clause of F-1026 held (ADR 0995) and 7 of 7 mutations were caught, but G1 missed in its registered run because the merge left a trailing newline in the project golden; amendment 1 removed it and G1a passed. A run of ADR 0995's checks with no amendment on the corrected branch closes it; no code change.
