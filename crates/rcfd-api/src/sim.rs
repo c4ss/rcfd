@@ -712,6 +712,10 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         };
         let mesh = if path.is_dir() {
             rcfd_io::openfoam::read_dir(&path)
+        } else if rcfd_io::recipe::is_recipe(&path) {
+            // F-1027 (ADR 0946 D5): a mesh recipe, recognised by its name `*.recipe.json`; its source is read and its
+            // steps applied. Any other file takes the readers below unchanged. The message names the recipe and the place.
+            Ok(rcfd_io::recipe::build_file(&path).map_err(|e| diag("mesh.file", e.to_string()))?)
         } else if rcfd_io::native_mesh::has_magic(&path) {
             // F-1087 (ADR 0944 D6): a native mesh file, recognised by the container magic before the Fluent and Gmsh
             // dispatch; any other file takes the reader below unchanged.
