@@ -430,3 +430,71 @@ entries after `export_view` in the live order). The approved counts are unchange
 
 C10's place item becomes "right after `import_mesh`" (in `c10b`, amendment 1); D9 is read with this place. Everything
 else of the registration and of amendment 1 stands.
+
+## Addendum 3: results after amendment 2 (2026-12-04)
+
+Everything not run before was run once each, after amendment 2 (054b77a99) and its code (6325df0d1). The steps of
+addendum 2 (C1 to C6, C8 and B1 at 1ab0ceda2) were not made again: amendment 2 moves the tool's place in the list
+and changes no line of `build.rs`. `python scripts/fmt_check.py rcfd-workspace rcfd-mcp` clean and `cargo clippy -p
+rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings` with 0 warnings at 6325df0d1 and again at the head.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C7b (E1) | 0 differences in every K; the 9 named cases among the K | 18 cases, the 9 named among them; the file comparison 0 differences in all 18; the K_file hash equal in 16 of the 17 in scope and different in one, the `docs/case-schema.md` block 46e761937bab06b8 (9fc84ec17fad179d against f706d550c5b4ea25); `adapt_re100.toml` out of scope at the K_file read | missed |
+| C9b (E3) | every pair equal, 0 other refusals; the registered values | 11 runs compared, 0 differ, 0 other refusals; 5 of 5 registered values of `baseline_hashes.rs` reproduced on the built file (Windows); out of scope `adapt_re100.toml`; 6 docs blocks not in the E3 set (the generator case does not start) | met |
+| C10b | as stated | 63 tools, `build_mesh` once at 40 after `import_mesh`, `write_files`, the hints false, required `["name"]`, `additionalProperties` false; the 62 others are the golden's names less `SESSION_ONLY`, in its order | met |
+| G1 | 0 failed | after the golden-edit commit 59f10badc: `doc_counts_f1021` 4, `golden_every_tool_f1001` 1, `inspect_mesh_list_f1023` 1, `project_list_f270` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8 passed | met |
+| DE | 0 failed | at 6325df0d1, with `--no-fail-fast`: `--lib` rcfd-mcp 18 (1 ignored), rcfd-workspace 28; `default_f1` 2, `define_region_f1027` 9, `inspect_mesh_f1023` 9 (4 ignored records), `mesh_setup_f272` 2, `case_hashes_w48u` 1, `native_mesh_f1087` 8 passed, `w48v_case_hashes` 1 ignored as on main | met |
+
+**The miss of C7b, diagnosed.** The block 46e761937bab06b8 of `docs/case-schema.md` is a fragment with `[mesh.transform]`
+(`rotate_z_deg = -4.0` about `[0.25, 0, 0]`) and the mesh keys at their defaults (the 20 x 20 cavity). C7's definition
+builds G with the table removed while K_file keeps it, so the K_file mesh is the rotated mesh and its hash differs; the
+built file itself equals G with 0 differences, and C8 found 0 differing derived values on the same case. This is a defect
+of the check's definition, not of `build_mesh`. The test is kept as `c7b_e1_built_file_equals_the_generator_mesh_known_miss`
+(ignored, the limit intact, a343f8f6f).
+
+**Mutations**, each run once on a `git archive` copy of 59f10badc in the scratch folder with `--target-dir
+target/mutation`, the whole test file run for each (MU3 by its committed patch's command, the C6 test only); each
+compiled, each changed line was reached by the tests named, and the copy was deleted:
+
+| Id | Caught by |
+|---|---|
+| MU1 | C2 (`ly` tagged `default` false) |
+| MU2 | C3 ((a) and (d): files written or removed) |
+| MU3 | C6 ((c) written, (d) and (e) at `/params`), by `cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_mesh_f1088 c6_refusals_are_located_and_write_nothing` |
+| MU4 | C6 ((d) and (e) without today's message) |
+| MU5 | C5 ((b) and (c) equal true) |
+| MU6 | C2, C4 (lid 5 faces), C5, C6 ((f) and (g) at `/params/ny`) |
+| MU7 | C1 (no journal line) |
+| MU8 | C2 (no recipe in the file); C5 (a) did not catch it, as verify writes the same recipe-less bytes |
+
+8 of 8 caught by a registered check.
+
+**Other checks** after this addendum: `cargo test -p rcfd-cli --release --test docs_site`,
+`python scripts/roadmap_proposals.py check --start 1143 docs/roadmap/proposals/0988-F-1088.json` and
+`python scripts/process_report.py --check`; their results are in the report to the lead. `git apply --check` of
+`doc_counts_f1021.mutation.patch` and of `build_mesh_f1088.mutation.patch` at the head: both apply.
+
+**Not run**: `npm test` of `apps/studio-web` (not touched; not allowed). Noted for the lead: `apps/studio-web/capabilities/inventory.json`
+lists the MCP tools of `tools/list` and holds neither `define_region` nor `build_mesh`; its spec compares the committed
+inventory with what the engine reports, so it may need the lead's update.
+
+**For a re-run (rule 13).** Run C1 to C6, C7b, C8, C9b, C10b, G1, DE and B1 unamended from the start, with C7b's
+definition corrected before the run so that G and K_file agree on `[mesh.transform]` (G built with the case's table, or
+K_file without it); the place right after `import_mesh`; the inventory walk as in `build_mesh_f1088.rs` (18 cases at
+59f10badc: 5 inline, 3 case files, 10 docs blocks, of which `adapt_re100.toml` is out of scope for the K_file parts and 6
+docs blocks do not start on the generator path); the mutation table above with MU8's catcher C2.
+
+Size (actual): partial; 2 (amendments 1 and 2); 0; 3; about 330000.
+
+Decision by the registered rule: **partial**. Two amendments; C7, C9 and C10 missed in the registered run by their
+set-ups and C7b missed after amendment 1 by its definition; DE missed in the registered run (the neighbour of
+`define_region`), met after amendment 2; every mutation caught.
+
+## For the lead: roadmap entries (after addendum 3)
+
+> Status: partial.
+
+> Note: ADR 0988, 2026-12-04, partial: build_mesh {family, params, name} builds the cavity_2d family through today's generator into meshes/<name>.rcfdmesh with a build recipe of materialised, tagged defaults, never replaces a file, refuses at a JSON pointer with the valid names and the generator's own text, and verifies by rebuilding bytes; the built file equals the generator's mesh with 0 differences on 18 cavity cases and runs on it give the generator's bits on 11, the five registered baseline hashes included; two amendments (set-ups, the list place after import_mesh), C7b missed on one docs block with a mesh transform; 8 of 8 mutations caught; the additive golden edit waits for the maintainer.
+
+> Gap: a re-run of ADR 0988's checks unamended (rule 13), with C7b's comparison taking the case's mesh transform on both sides; the Studio capabilities inventory lacks define_region and build_mesh.
