@@ -230,3 +230,59 @@ The open questions 1 and 2 above stay open for the maintainer.
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 Question 1: option (a), the edit of ADR 0958's test f2_dispatch_by_magic_keeps_every_other_path for decks is approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). It is merged before F-1139's edit of the same test.
+
+## Addendum 2: the approved edit of ADR 0958's F2 and the checks after the merge of main (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, after the maintainer's answer above.
+Nothing above this addendum is changed.
+
+**What was done.** `origin/main` (8aa82b72) was merged into the branch (merge commit 445ef609, no conflict). Then the edit
+of question 1, option (a), was made alone in commit 59ac90bd: `crates/rcfd-api/tests/exodus_flow_f1127.rs` gains `is_deck`
+(D1, written as in `calculix_flow_f1137.rs`) and, in `f2_dispatch_by_magic_keeps_every_other_path`, a branch after the
+`CDF` branch that compares a file that is a deck by D1 with `calculix::read_file`'s outcome (node sets compared, as for a
+`CDF` file); the import line names `calculix`. 20 lines added, 1 changed; nothing else of the test changes. No other
+existing test, golden, hash table, ignored record or committed patch was edited. No limit was changed.
+
+**Checks.** Each registered check ran once more, in the release profile, on 59ac90bd (the code of 6d76162b with main merged
+and the approved edit). fmt (`scripts/fmt_check.py rcfd-api rcfd-cli`) and clippy (`--release -p rcfd-api -p rcfd-cli
+--all-targets -- -D warnings`) passed before them.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| F1 | 0 differences in 4 of 4; the box within 1e-12 | 4 of 4 with 0 differences (80, 12, 80 and 12 cells; hashes without node sets f38b4cff46016913, 30c6d1a841640c90, 3ece64d469b83428, 02c6f2091e65a490 equal to the twins'); the box 1139 cells, 2.040e-14 of the diagonal | met | code verification |
+| F2 | all files as stated, 0 differences | 62 files: 17 decks, 45 on today's path, 0 native; 0 differences | met | unchanged default output |
+| C1 | equal in 4 of 4 | 4 of 4 | met | code verification |
+| C2 | 6 of 6 pairs equal | 6 of 6 | met | code verification |
+| C3 | 5 of 5 as stated | 5 of 5 | met | code verification |
+| X1 (after the approved edit) | both tests of `exodus_flow_f1127` pass | `f1_flow_case_builds_the_gmsh_twins` 3 of 3; `f2_dispatch_by_magic_keeps_every_other_path` 60 files (35 on the old path, 10 with the magic, 15 decks compared with `calculix::read_file`, 0 native), 0 differences; 2 passed | met | unchanged default output |
+| DE | 0 failed | `rcfd-api --lib` 160 passed (4 ignored before this work); `rcfd-cli --bins` 1; `native_mesh_f1087` 8; `calculix_solid_f1037` 2; `exodus_solid_f1036` 2; `case_hashes_w48u` 1; `w48v_case_hashes` 0 (1 ignored before); `case_facts_estimate_files_adr0844` 6 (26 ignored before); `gmsh_periodic_f1025` 6 (2 ignored before); `calculix_f1037` 6; `cli` 8, `formats` 2, `fluent` 2, `exodus_cli_f1127` 3; 0 failed | met | unchanged default output |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met | unchanged default output |
+| G1 | none | `git diff --stat origin/main HEAD` (main merged, so the base 00660586 of the registration is replaced by main): `sim.rs` 22 lines added, `main.rs` 23 added, `docs/mesh-import.md`, this ADR, the two new test files, the mutation patch, the proposal, and `exodus_flow_f1127.rs` (the approved edit, 20 added and 1 changed); no golden, hash table, CLI help, `Cargo.toml`, `Cargo.lock`, reader, `docs/roadmap.json` or `docs/adr/index.md`; `calculix_flow_f1137.mutation.patch` and `exodus_flow_f1127.mutation.patch` pass `git apply --check` | met | unchanged default output |
+
+`cargo test -q -p rcfd-cli --release --test docs_site`: 2 passed. `python scripts/roadmap_proposals.py check --start 1143
+docs/roadmap/proposals/0962-F-1137.json`: "F-1137: todo -> done". `python scripts/process_report.py --check`: one failure,
+`docs/adr/index.md` not current (a generated file, the lead's, rule 9).
+
+Mutations M1 to M5, each once on a `git archive` copy of 59ac90bd with `--target-dir target/mutation`, `git diff --stat`
+one file each (M2 two lines added and one removed, the others one line):
+
+| Id | Caught by |
+|---|---|
+| M1 | F1 (0 of 4 and the box) and F2 (17 differences) |
+| M2 | F2 (`gmsh_twin.inp` and `fluent_named.inp` refused by the CalculiX reader) |
+| M3 | F2 (`deck_named.msh` read where today's path refuses it) |
+| M4 | F2 (`deck_upper.INP` refused by Gmsh) |
+| M5 | C1 (1 of 4) and C2 (0 of 6) |
+
+5 of 5 caught, as in Addendum 1. The mutation copy is deleted afterwards. Deviations: G1 is taken against `origin/main`
+instead of 00660586, because main was merged first. Not run: nothing registered was left out.
+
+Decision by the registered rule: **done**, unchanged from Addendum 1. The edit of ADR 0958's F2 that the merge waited for
+is made, by the maintainer's answer, and that test passes. Question 2 (CLI help) has no answer in this ADR and stays with
+F-1138.
+
+### For the lead: roadmap entries
+
+> Status of F-1137: done.
+
+> ADR 0962, 2026-12-04, done: the flow case's mesh.file, rcfd check-mesh and rcfd convert read a file with the extension .inp whose first character that is not blank is * through rcfd_io::calculix, after the Exodus magic and before the Fluent and Gmsh dispatch; the decks of ADR 0954 and 0957 give their Gmsh twins' topology with 0 differences through a flow case (the Gmsh-written box within 2.0e-14) and the same check-mesh and convert bytes; 62 files keep or take their paths as registered; 5 of 5 mutations caught; ADR 0958's test F2 edited by the maintainer's answer (a) of 2026-12-04 and passing on 60 files.
