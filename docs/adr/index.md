@@ -562,8 +562,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0959](0959-f1135-registration-calculix-same-shape-names.md) | F-1135 registration: the CalculiX reader reads C3D8R, C3D8I, F3D8, DC3D8, F3D4 and DC3D4 as linear hexahedra and tetrahedra | REGISTERED | 2026-11-30 | 1 | F-1135 | done |
 | [0961](0961-f1136-registration-calculix-surface-elements.md) | F-1136 registration: the CalculiX reader reads the 2D elements of an .inp deck (CPS3, CPS4, S3, S4) as surface groups | REGISTERED | 2026-11-30 | 2 | F-1136 | done |
 | [0962](0962-f1137-registration-calculix-flow-case.md) | F-1137 registration: CalculiX .inp decks in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 2 | F-1137 | done |
-| [0964](0964-f1139-registration-exodus-hdf5-refusal.md) | F-1139 registration: netCDF-4 (HDF5) Exodus files in the flow case sent to the Exodus reader's refusal | REGISTERED | 2026-11-30 | 3 | F-1139 | todo |
-| [0987](0987-f1139-registration-adr-0964-checks-run-again-unamended.md) | F-1139 registration: ADR 0964's checks run again on main with K3 and G1 in their corrected form and no amendment | REGISTERED | 2026-12-04 | 1 | F-1139 | todo |
+| [0964](0964-f1139-registration-exodus-hdf5-refusal.md) | F-1139 registration: netCDF-4 (HDF5) Exodus files in the flow case sent to the Exodus reader's refusal | REGISTERED | 2026-11-30 | 3 | F-1139 | done |
+| [0987](0987-f1139-registration-adr-0964-checks-run-again-unamended.md) | F-1139 registration: ADR 0964's checks run again on main with K3 and G1 in their corrected form and no amendment | REGISTERED | 2026-12-04 | 1 | F-1139 | done |
 
 ## Post-processing and output (1)
 
@@ -850,7 +850,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0045](0045-wave25c-transient-momentum-sources.md) | Wave 25C, momentum sources and lumped pressure components in the transient PISO / PIMPLE algorithms | ACCEPTED |  | 2 | F-214, F-217, F-218 |
 | [0046](0046-wave26a-transient-defects.md) | Wave 26A, two pre-existing defects of the transient PISO / PIMPLE algorithms | ACCEPTED |  | 1 | F-214, F-743 |
 | [0047](0047-wave26b-hex-meshing.md) | Wave 26B, hexahedral meshing (F-235) and a Cartesian-core fill (F-234) | ACCEPTED |  | 1 | F-234, F-235 |
-| [0048](0048-wave26c-post-catalogue-export.md) | Wave 26C, report / surface / post-object catalogue and EnSight Gold export (F-238, F-103) | ACCEPTED |  | 1 | F-103, F-238, F-1036 |
+| [0048](0048-wave26c-post-catalogue-export.md) | Wave 26C, report / surface / post-object catalogue and EnSight Gold export (F-238, F-103) | ACCEPTED |  | 1 | F-103, F-238, F-1036, F-1139 |
 | [0049](0049-wave27a-vof-free-surface.md) | Wave 27A, volume-of-fluid free-surface multiphase with interface compression and surface tension (F-055) | ACCEPTED |  | 1 | F-055 |
 | [0050](0050-wave27b-robustness-adaptive-stepping.md) | Wave 27B, SIMPLEC non-orthogonal-corrector divergence and adaptive time stepping (F-209) | ACCEPTED |  | 1 | F-209, F-235, F-322 |
 | [0051](0051-wave27c-viscoelastic-structural-export.md) | Wave 27C, viscoelastic constitutive models with log-conformation, format registry and one-way structural load export (F-135, F-237) | ACCEPTED |  | 1 | F-135, F-237 |

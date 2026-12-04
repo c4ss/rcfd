@@ -74,7 +74,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 1 - Mesh data structures and IO
 
-37 items: 18 done, 4 partly done, 15 not started.
+37 items: 19 done, 4 partly done, 14 not started.
 
 - [x] **F-010** Unstructured polyhedral mesh data structure (cells, faces, owner/neighbour, boundary patches, zones)
   - depends on: F-001, F-003
@@ -221,10 +221,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1127
   - acceptance: Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .exo and .e beside the other suffixes; the CLI help golden gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
   - note: Lead (2026-11-30): ADR 0958 question 1 answered (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); the help-text edit waits for the maintainer's word at its merge.
-- [ ] **F-1139** netCDF-4 (HDF5) Exodus files in the flow case sent to the Exodus reader's refusal
+- [x] **F-1139** netCDF-4 (HDF5) Exodus files in the flow case sent to the Exodus reader's refusal
   - depends on: F-1127
   - acceptance: Every limit not stated here is registered in the ADR before the run. A file named .exo or .e whose bytes start with the HDF5 signature is sent to the Exodus reader in the flow case and the command line, which refuses it naming ADR 0048 D7 (netCDF-4 not read) instead of the Fluent HDF5 refusal; a Fluent .cas.h5 and every other file keep their path and message. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
-  - note: Lead (2026-11-30): ADR 0958 question 2 answered (b) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+  - note: Lead (2026-11-30): ADR 0958 question 2 answered (b) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0987, 2026-12-04, done: ADR 0964's checks run again unamended, K3 with F-1137's decks and G1 against main registered from the start and two approved edits of existing tests (ADR 0958's F2, ADR 0962's F2 row of exodus_netcdf4_signature.exo); a file named .exo or .e whose first 8 bytes are the HDF5 signature goes to the Exodus reader's refusal naming ADR 0048 D7 in the flow case (5 of 5) and the command line (6 of 6); other HDF5 names keep their refusals (7 of 7, 5 of 5); 64 data files keep their paths; defaults bit-identical; 4 of 4 mutations caught. Lead (2026-12-04): ADR 0987 merged at 99f3ceb07; done; ADR 0964's checks run again unamended with K3 and G1 corrected from the start, the two edits of existing F2 tests approved by the maintainer on 2026-12-04, 4 of 4 mutations caught; ADR 0964's own proposal (partial, K3 amended before the code) is not applied.
 - [x] **F-1140** Feature registry: the per-patch refusals of the group 1 checking functions
   - depends on: F-1110, F-1109
   - acceptance: Every limit not stated here is registered in the ADR before the run. The per-patch refusals of the group 1 checking functions that ADR 0956 left uncovered and ADR 0963 question 1 handed on are in the registry, each taken from the check the code makes today and cited by file and function; on at least two seeded cases per condition the registry's rule fires exactly where the existing check refuses; refusals the condition grammar cannot express are listed as not covered. Every existing test, ignored record and committed patch stays unedited. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
