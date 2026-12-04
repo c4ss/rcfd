@@ -201,9 +201,9 @@ Every file the case names goes through the sandbox before anything is read or wr
 
 ## Project tools (`--project`)
 
-`rcfd-mcp --project <dir>` adds 41 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
+`rcfd-mcp --project <dir>` adds 42 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
 folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leaves out 16 session tools (below) and
-`create_project`, so it lists 62. These numbers are those of the project golden
+`create_project`, so it lists 63. These numbers are those of the project golden
 `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` and of `SESSION_ONLY` in `crates/rcfd-mcp/src/lib.rs`; the test
 `crates/rcfd-mcp/tests/doc_counts_f1021.rs` fails when they differ
 ([ADR 0934](adr/0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md)).
