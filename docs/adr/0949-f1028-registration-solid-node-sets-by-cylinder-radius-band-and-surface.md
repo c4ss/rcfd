@@ -357,3 +357,7 @@ mutations were caught.
 > ADR 0949, 2026-11-30, partial: node_sets.<name>.by = box (default), cylinder, radius_band or surface in the solid case file; on the fan blade a root band and a cylinder select exactly the nodes in range (0 of 1921 mismatched), oblique axes 0 of 729, surface sets equal the nodes of their faces (blade 4 of 4, Gmsh 2 of 2), empty selections and bad parameters located; defaults bit-identical and the schema gains only the eight keys (additive edit waiting for the maintainer); 7 of 7 mutations caught; the box-by-default check K2 and its correction missed on line numbers of their own set-up.
 
 > Gap of F-1028: the check that by = "box" equals no by (K2) missed on its set-up: inserted lines moved a refusal's line number (8 of 9); its correction K2' gave 9 of 9 equal reports but moved lines in one file. A clean re-check under F-1028 is needed; the additive schema golden edit waits for the maintainer's word.
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+The additive schema golden edit (the solid schema digests, the F-973 S0 digest among them) is approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). F-1028 is merged partial on its addendum (K2 and K2' missed on their set-up) after the branch is brought up to main.
