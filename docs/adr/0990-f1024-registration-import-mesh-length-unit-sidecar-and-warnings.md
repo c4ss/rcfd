@@ -287,3 +287,72 @@ set-up), not of the code: the live descriptor is unchanged and C9 had compared i
 Correction: the same `length_unit` object moved before `name` in the golden's `import_mesh` entry, nothing else changed
 (the file's value is unchanged, only its text). The corrected run, made once:
 `cargo test -p rcfd-mcp --release --no-fail-fast --test project_list_f270 --test tool_list_f275 --test golden_every_tool_f1001 --test inspect_mesh_f1023 --test inspect_mesh_list_f1023 --test doc_counts_f1021 --test solid_tools_f405`.
+
+## Addendum 1: results (2026-12-04)
+
+Run at the code commit 7ab3bd66 (baecc5e4 adds the mutation patch only), the corrected tests of amendment 1 at b4505d3e
+and the golden edit at 477b802d, corrected by amendment 2 at e7d88ec3. `CARGO_TARGET_DIR` the scratch target,
+`CARGO_BUILD_JOBS=8`. Before the run: `cargo fmt -p rcfd-workspace -p rcfd-mcp --check` clean; a first `cargo clippy`
+refused `cmp_owned` in the new MCP test (fixed before the code commit, no test had run); then `cargo clippy -p
+rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings` clean.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 5 of 5, default `unknown`, 4 of 4 refused | 5 of 5 recorded in result and sidecar; default `unknown` in both; `km`, `M`, empty, 1 refused with -32602, no file changed | met |
+| C2 | 5 of 5 sidecars | registered run: panicked before any limit (defective set-up, amendment 1), missed; corrected run: 5 of 5 (inventories of 10, 8, 4, 6 and 7 regions equal to `inspect_mesh`'s pages; `source_hash` equal to `filehash`) | missed, met after amendment 1 |
+| C3 | 3 of 3 exactly | `cad_export.msh` w1 336, w2 336 of 336, 10 fallback names; S-v4 w1 7, 6 fallback names; S-dims w2 4 of 12, w3 5 (type 1 two, type 15 three), w4 `fluid` in 2 and 3, w5 `entity_2_9` | met |
+| C4 | 13 of 13 | 13 of 13 with no warning | met |
+| C5 | 15 of 15, 6 of 6 twins | 15 of 15 (cells and header totals equal), 6 of 6 twins | met |
+| C6 | 15 of 15 each | keys 15, reader's values 15, same with `mm` 15 | met |
+| C7 | all equal | registered run: panicked before any limit (amendment 1), missed; corrected run: files outside unchanged, `content_hash` 3b88f3ad949507b5 and 366d9bff03828925 equal in P and Q, points bit for bit, reads equal, hashes unchanged after deleting the sidecar | missed, met after amendment 1 |
+| C8 | 3 of 3 | one `mesh_imported` line with `length_unit` and `sidecar`; the repeat wrote nothing; a stale sidecar refused with 1004, nothing written; `list_meshes` lists 1 mesh | met |
+| C9 | as stated | `length_unit` string with the five values; the rest of the descriptor equal to the golden's; `required` [`path`]; `mm` call writes the sidecar; `km` refused with -32602, nothing written | met |
+| U1 | as stated | old 29 920 bytes, whole 35 987, 129 of 2 000 warnings kept, old keys unchanged | met |
+| G1 | 0 failed | registered run: `golden_every_tool_f1001` failed (key order of the golden edit, amendment 2), five files not run, missed; corrected run: `doc_counts_f1021` 4, `golden_every_tool_f1001` 1, `inspect_mesh_f1023` 9 (4 ignored), `inspect_mesh_list_f1023` 1, `project_list_f270` 1, `solid_tools_f405` 5 (2 ignored), `tool_list_f275` 8 passed | missed, met after amendment 2 |
+| DE | 0 failed | `--lib`: rcfd-mcp 18 (1 ignored), rcfd-workspace 28; `mesh_f272` 7, `journal_f273` 9, `feed_replay_f275` 1, `exodus_import_f1036` 1, `calculix_import_f1037` 1, `mesh_setup_f272` 2, `define_region_f1027` 9 passed | met |
+| B1 | pass | 3 passed, 1 ignored as on main | met |
+
+Mutations, each run once on a `git archive` copy of b4505d3e with `--target-dir target/mutation`; each compiled, and a
+diff against the unmutated file showed only the mutated lines (the `--stat` the script printed compared a copy written
+with other line ends and is not a count of the change):
+
+| Id | Caught by |
+|---|---|
+| MU1 | C3 (`cad_export.msh`, S-v4) |
+| MU2 | C3 (`cad_export.msh`, S-dims) |
+| MU3 | C3 (S-dims) |
+| MU4 | C3 (S-dims) |
+| MU5 | C3 (`cad_export.msh`) |
+| MU6 | C1 (default `m`) |
+| MU7 | C8 (b) and (c) |
+| MU8 | C8 (c) |
+| MU9 | C5 (the three binary 2.2 samples and their twins) |
+| MU10 | C2 as corrected (5 of 5 inventories differ) |
+| MU11 | C6 (`cad_export.msh`, S-dims) |
+
+Deviations: the two amendments; the workspace `--lib` tests were run a second time only to show the U1 line and the
+summary that a filter of the first run's output had cut (both passed); a `source_hash` that `filehash` cannot make (over
+its caps) is written as null so that such an import goes on as before, a case no check reaches. Not run: nothing
+registered was left out. Size (actual): partial; 0; 0; 2; about 300000.
+
+Decision by the registered rule: **partial**. Every clause holds in a run, the defaults are bit-identical (DE, B1) and 11
+of 11 mutations were caught, but C2, C7 and G1 were met only after amendments 1 and 2, and the rule asks for no
+amendment. The additive golden edit waits for the maintainer's word at the merge.
+
+## Open questions for the maintainer
+
+The two of the registration stand, each left open with its recommendation: question 1 (a), counted dropped-element
+warnings for Gmsh files only; question 2 (a), a re-import that finds the mesh already there writes nothing.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0990, 2026-12-04, partial: import_mesh takes an optional length_unit (m, cm, mm, in, unknown; default unknown) and writes with the mesh meshes/<name>.import.json holding the unit, the source hash, inspect_mesh's inventory and the warnings (no physical groups, untagged MSH2 elements, dropped elements counted, a name in two dimensions, entity fallback names), each raised on a sample and absent on 13 named meshes; old result fields unchanged, mesh.scale untouched; C2, C7 and G1 met only after amendments for defects of their set-up.
+
+> Gap: ADR 0990's C2 and C7 (sidecar contents; mesh.scale and meshes without a sidecar) and G1 (the golden tests after the additive golden edit) were met only in corrected runs after amendments 1 and 2, for defects of the tests and of the golden edit's key order; an unamended run of ADR 0990's checks as corrected, on main once the golden edit is approved, completes the item (rule 13). The additive golden edit of import_mesh's input schema waits for the maintainer.
+
+The same entries are in `docs/roadmap/proposals/0990-F-1024.json`. Additive golden edit (rule 3): in
+`crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`, `import_mesh`'s `inputSchema.properties` gains, before
+`name`, `"length_unit":{"description":"length unit of the mesh file's coordinates, recorded with the import warnings and the region inventory in meshes/<name>.import.json (default unknown); mesh.scale is not set from it","enum":["m","cm","mm","in","unknown"],"type":"string"}`;
+nothing else changes.
