@@ -225,3 +225,12 @@ registered check.
 > Status of F-1024: done.
 
 > ADR 0992, 2026-12-04, done: ADR 0990's checks run again unamended on main, C2 and C7 in their corrected form and G1 on the corrected golden registered from the start; import_mesh records length_unit (5 of 5, default unknown, 4 of 4 refused) in the result and in meshes/<name>.import.json with the source hash and inspect_mesh's inventory (5 of 5); the five warnings on their samples (3 of 3) and none on 13 named meshes; old fields unchanged (15 of 15); mesh.scale and case hashes untouched; golden tests 0 failed; defaults bit-identical; 11 of 11 mutations caught.
+
+## Addendum 2: N1 and the checks after the proposal commit (2026-12-04)
+
+Run once each at 23a1838c (Addendum 1 and the proposal file). N1: `git diff --stat origin/main` (f9e8f3ce) names this ADR
+and `docs/roadmap/proposals/0992-F-1024.json`, nothing else; the committed patch without its first line passes `git apply
+--check`: **met**. `cargo test -p rcfd-cli --release --test docs_site`: 2 passed. `python scripts/roadmap_proposals.py
+check --start 1143 docs/roadmap/proposals/0992-F-1024.json`: "F-1024: partial -> done; gap removed; note + 566
+characters". `python scripts/process_report.py --check`: one failure, `docs/adr/index.md` not current, a generated file
+left to the lead (rule 9). Decision by the registered rule, with N1 met: **done**.
