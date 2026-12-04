@@ -336,6 +336,22 @@ pub(crate) fn tools() -> Vec<Tool> {
                 )
             },
         },
+        // ADR 0989 (F-1026) D6: the catalogue of the features that attach to named regions, right after build_mesh (ADR 0995)
+        Tool {
+            name: "list_features",
+            description: "Read-only catalogue of the flow and solid case features that attach to named regions, built from the feature registry (F-1108), the case schemas and a table of mesh needs: for each feature its name, case (flow or solid), case_path, switch {path, off, on, variant}, attachments [{path, region_kinds}] (cell_zone, patch, face_zone, node_set, element_set, surface_set), mesh_needs [{need, property, limit, checked_by}] (mrf: a cell zone whose boundary is a surface of revolution; sliding: an interface pair; the periodic pairs; boundaries: which patch kinds need an entry, also as patch_kinds), variants [{path, values}] (the schema's enumerations of its switch and settings) and validation {status, items} (the roadmap status and the items that state it). Filter by case; paged (offset, limit; next_offset when more). Nothing is read from or written to the project.",
+            access: Access::Read,
+            schema: || {
+                obj(
+                    json!({
+                        "case": {"type": "string", "enum": ["flow", "solid"], "description": "only the features of this case kind"},
+                        "offset": {"type": "integer", "minimum": 0},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": rcfd_api::feature_catalogue::MAX_LIMIT, "description": "features per page (default 100); a page also stops under the size budget"}
+                    }),
+                    &[],
+                )
+            },
+        },
         Tool {
             name: "list_meshes",
             description: "Meshes under meshes/ (files, and OpenFOAM folders as one entry) with their size and the project cases whose mesh.file names each one; also case mesh files that are not in meshes/ and cases that could not be read. Paged (offset, limit; next_offset when more).",
@@ -690,6 +706,18 @@ impl ProjectTools {
         // ADR 0946 (F-1027) D7: answered by the workspace's recipe method, not one of its COMMANDS
         if name == "define_region" {
             return Some(self.ws.define_region(args).map(ok_result));
+        }
+        // ADR 0989 (F-1026) D6: read-only, answered by the feature catalogue of rcfd-api
+        if name == "list_features" {
+            return Some(
+                rcfd_api::feature_catalogue::list(args)
+                    .map(ok_result)
+                    .map_err(|e| RpcError {
+                        code: -32602,
+                        message: e,
+                        data: None,
+                    }),
+            );
         }
         // ADR 0988 (F-1088) D9: answered by the workspace's build method, not one of its COMMANDS
         if name == "build_mesh" {

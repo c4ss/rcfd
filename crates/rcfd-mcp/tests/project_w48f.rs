@@ -116,6 +116,8 @@ fn f2_tool_names_are_valid_plugin_tool_names() {
         "read_view",
         // ADR 0938 (F-1023), additive, on the maintainer's word of 2026-11-30
         "inspect_mesh",
+        // ADR 0989 (F-1026), additive, on the maintainer's word of 2026-12-04
+        "list_features",
     ]
     .into_iter()
     .collect();
@@ -136,8 +138,9 @@ fn f3_access_classes_read_only_and_schema() {
     let list = s.tool_list();
     // ADR 0733: and the two budgets tools; ADR 0734: and hash_project_file; ADR 0736: and the six trash tools; ADR 0737:
     // and case_facts, refine_case_mesh; ADR 0738: and derive_picture; ADR 0739: and list_sites
-    // ADR 0938 (F-1023): and inspect_mesh; ADR 0946 (F-1027): and define_region; ADR 0988 (F-1088): and build_mesh
-    assert_eq!(names(&list).len(), 21 + 42);
+    // ADR 0938 (F-1023): and inspect_mesh; ADR 0946 (F-1027): and define_region; ADR 0988 (F-1088): and build_mesh;
+    // ADR 0989 (F-1026): and list_features
+    assert_eq!(names(&list).len(), 21 + 43);
     for (name, access) in PROJECT_TOOLS {
         let t = list["tools"]
             .as_array()

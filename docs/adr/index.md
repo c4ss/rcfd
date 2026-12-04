@@ -630,7 +630,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 
-## Claude and the MCP server (33)
+## Claude and the MCP server (37)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -665,8 +665,12 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0954](0954-f1037-registration-calculix-inp-reader.md) | F-1037 registration: a CalculiX input deck (.inp) reader with nodes, C3D4 and C3D8 elements, node and element sets and element-face surfaces | REGISTERED | 2026-11-30 | 1 | F-1037 | done |
 | [0957](0957-f1037-registration-calculix-decks-with-every-face-label.md) | F-1037 registration: ADR 0954's checks of the CalculiX reader run again, with decks that use every face label | REGISTERED | 2026-11-30 | 1 | F-1037 | done |
 | [0988](0988-f1088-registration-build-mesh-tool-and-the-cavity-2d-family.md) | F-1088 registration: build_mesh, a project tool that runs a named mesh-build family, and its first family cavity_2d | REGISTERED | 2026-12-04 | 3 | F-1088 | partial |
+| [0989](0989-f1026-registration-list-features-catalogue-of-region-features.md) | F-1026 registration: list_features, the catalogue of the features that attach to named regions | REGISTERED | 2026-12-04 | 1 | F-1026 | todo |
 | [0990](0990-f1024-registration-import-mesh-length-unit-sidecar-and-warnings.md) | F-1024 registration: import_mesh takes an optional length_unit and writes a region-inventory sidecar with warnings | REGISTERED | 2026-12-04 | 1 | F-1024 | done |
 | [0992](0992-f1024-registration-adr-0990-checks-run-again-unamended.md) | F-1024 registration: ADR 0990's checks run again on main in their corrected form, with no amendment | REGISTERED | 2026-12-04 | 2 | F-1024 | done |
+| [0994](0994-f1088-registration-adr-0988-checks-run-again-unamended.md) | F-1088 registration: ADR 0988's checks run again on main in their corrected form, with no amendment | REGISTERED | 2026-12-04 | 2 | F-1088 | partial |
+| [0995](0995-f1026-registration-adr-0989-checks-run-again-after-build-mesh.md) | F-1026 registration: ADR 0989's checks of list_features run again unamended, on main with build_mesh, the tool placed after build_mesh | REGISTERED | 2026-12-04 | 1 | F-1026 | todo |
+| [0996](0996-f1088-registration-n1-against-fixed-commits.md) | F-1088 registration: ADR 0994's N1 run against fixed commits | REGISTERED | 2026-12-04 | 1 | F-1088 | partial |
 
 ## Studio desktop app (54)
 

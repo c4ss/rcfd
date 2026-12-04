@@ -104,7 +104,8 @@ fn f3_f11_project_tools_on_runner_made_runs() {
     // ADR 0938 (F-1023): inspect_mesh, additive (the maintainer's word, 2026-11-30)
     // ADR 0946 (F-1027): define_region, additive (waiting for the maintainer's word at its merge)
     // ADR 0988 (F-1088): build_mesh, additive (the maintainer's word, 2026-12-04)
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 63);
+    // ADR 0989 (F-1026): list_features, additive (the maintainer's word, 2026-12-04)
+    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 64);
 
     // F11 part 1: start_run then wait_run reaches finished on a 30-step cavity
     let r = m.call("start_run", json!({"case": "cases/cavity.toml"}));
@@ -354,12 +355,12 @@ fn f13_server_start() {
     assert_eq!(r["result"]["serverInfo"]["name"], "rcfd");
     // 40, ADR 0733's two budgets tools, ADR 0734's hash_project_file, ADR 0736's six trash tools, ADR 0737's two and
     // ADR 0738's derive_picture, ADR 0739's list_sites, ADR 0805's show_view and read_view; ADR 0946's define_region
-    // ADR 0988's build_mesh
+    // ADR 0988's build_mesh; ADR 0989's list_features
     assert_eq!(
         m.request("tools/list", json!({}))["result"]["tools"]
             .as_array()
             .unwrap()
             .len(),
-        63
+        64
     );
 }
