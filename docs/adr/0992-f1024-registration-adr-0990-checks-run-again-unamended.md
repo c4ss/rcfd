@@ -234,3 +234,7 @@ and `docs/roadmap/proposals/0992-F-1024.json`, nothing else; the committed patch
 check --start 1143 docs/roadmap/proposals/0992-F-1024.json`: "F-1024: partial -> done; gap removed; note + 566
 characters". `python scripts/process_report.py --check`: one failure, `docs/adr/index.md` not current, a generated file
 left to the lead (rule 9). Decision by the registered rule, with N1 met: **done**.
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+No open questions. Merged at 75952edfd; F-1024 recorded done.
