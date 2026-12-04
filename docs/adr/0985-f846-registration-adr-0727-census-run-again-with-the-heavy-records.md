@@ -348,3 +348,176 @@ heavy` has not been run).
 
 By the registered decision rule a row met only after an amendment makes the outcome **partial**, whatever the other rows
 give.
+
+## Addendum 1: results (2026-12-04)
+
+Commits: the registration 2158eaeb (alone); the committed mutation 13c8b34d
+(`crates/rcfd-fem/tests/si_eas_warm_default_f846.mutation.patch`, MU3); amendment 1 d887e6c4 (before the run of the
+three tests it covers and before the heavy comparison); this addendum with the proposal file. No library or test file
+changed. The census copies are `git archive` of 094bc854 with the instrument; `diff -r -q` named only `model.rs`, whose
+diff is the one line of the flip. Each registered run was made once; the three tests of amendment 1 were run once each
+after it. No limit was changed. Logs in the scratch folder: `logs-default-base/`, `logs-default-flip/`,
+`logs-heavy-base/`, `logs-heavy-flip/` (one libtest log per test, `_summary.log`, `_list.txt`), `census-compare-default.log`,
+`census-compare-heavy.log`, `run1-b.log`, `bh-worktree.log`, `bh-flip.log`, `s6-fmt.log`, `s6-clippy.log`, `s7-*.log`,
+`b-src-diff.log`, `mutations.log`, `mut-*.log`; the scripts in `scripts/`.
+
+### The default census
+
+Base: all 34 binaries passed (C0). Records: 321 in each copy, all paired (ADR 0727: 305 in flip, 16 unpaired, because
+the four patch tests stopped at `modes_and_strains`; since ADR 0729 they run to their own PT4 line). Paired `ok/ok`: 156
+switched (ADR 0727: 140), 119 explicit, 0 in neither class (SL'); the explicit records: 0 values and 0 counts differ
+(CX). CF1a: 13 one-increment `solve_with` records, 0 values differ. CF1b: 5 qualifying records (`si_eas_hg14`
+`f774_fast_amended` `solve_from` 1 to 3, `si_eas_hg15` `f779_fast_amended` `solve_increment` 0 and 1), 0 values differ.
+
+N4: 112 of the 156 switched results change bits; 102714 of 267623 values (ADR 0727: 112 of 140, the same 102714). N5,
+against `T = 1e-6`: `u` 7.77e-11 (`si_eas_hg15` `f779_fast_amended`, `solve_increment` 15), internal force 1.59e-11 (the
+same), reactions 6.60e-14, states (material part) 8.46e-15, `v` 7.9e-18, `a` 4.8e-17, load factors 0: none above `T`, the
+same numbers as ADR 0727. N6: the same 16 solves, every one toward convergence (13 `err` to `ok`, 3 fewer halvings), 1
+iteration change, none `ok` to `err`. NT: 8 tests pass in base and fail in flip, none the reverse: class (i)
+`si_eas_hg_default_bits` B1 and `si_eas_hg3_bits` B3 (digest changed); class (iii) `si_eas_hg6` `db4_met_rows` and
+`si_eas_hg7` `r_and_s_on_the_four_blocks` (NC1, NCB: the default no longer fails); class (iv) the four patch tests
+(`si_eas`, `si_eas_hg`, `si_eas_hg3_rd`, `si_eas_hg3_rl`), now "index out of bounds: the len is 9 but the index is 12"
+at their own PT4 set-up line, as the roadmap's note of F-846 foresaw.
+
+### The heavy census
+
+H0: `--list --ignored` gave 90. Every one of the 90 ran once in each copy (87 in the registered run, the three
+`si_eas_local_update_f844` `trace::` tests after amendment 1). Time: libtest's run times sum to 8875 s in base and 8800 s
+in flip; the longest 411.7 s (base, `si_eas_hg20`) and 467.4 s (flip, `si_eas_hg18`); three lanes per copy, both copies
+at once, about 50 minutes of wall time for the 87 and 4 minutes for the three. Outcomes (HC0): base 32 passed, 58 failed;
+flip 25 passed, 65 failed (the failures in base are the records of known misses, defective set-ups and retired
+refusals).
+
+Records: base 396, flip 398, 396 paired, 2 in flip only (`si_eas_hg16` `f783_nh16_branch_heavy_known_miss` `solve_from`
+12, 13: the flip trace goes further). HSL': 190 switched, 122 explicit, 0 in neither. HCX: 0 differences on the 122.
+HCF1a: 2 records, 0. HCF1b: 5 records (the same `solve_from` and `solve_increment` calls in the known-miss twins of the
+fast tests), 0. HN4: 173 of 190 switched results change bits; 3563156 of 4405136 values.
+
+HN5 against `T = 1e-6`: reactions 8.2e-15, states 0, `v`, `a`, load factors 0; **`u` 9.69e-5 and the internal force
+5.03e-5 are above `T`**, both in `si_eas_hg16` `f783_nh16_branch_heavy_known_miss`, `solve_from` 7 to 10 (8 values
+above `T`, from 4.6e-5 to 9.7e-5): the corrector solves of a trace along the bifurcated branch past ADR 0711's fold,
+where the flip's Newton took 13 iterations where base took 6 (the one iteration change); a finding (named), not a miss.
+
+HN6: 40 records change outcome. 16 `err` to `ok` (the distorted-block and seed solves of `si_eas_hg5`, `si_eas_hg6`,
+`si_eas_hg7` in their diagnosis and known-miss records, and one `si_eas_hg16` corrector); 1 `ok` to `err`
+(`si_eas_hg16` `f783_nh16_branch_heavy_known_miss` `solve_from` 6: the modes of element 3720 not converged in 25 local
+iterations; the trace then converges at 11 where base failed); 5 `ok/ok` with fewer halvings in flip; 18 `err` in both
+with a different text. Of those 18, 12 are the observed default `16^3` punch solve of ADR 0678 (load step 10, singular
+tangent at node 4768): its pivot is `-4.651826504388123e6` in base and `-4.651826511252696e6` in flip, the same failure
+with different last digits; 2 are the creep `solve_in_time` of the retired RF1 records (a different relative residual
+of the same non-convergence); 4 are `si_eas_hg16` correctors with different residuals.
+
+HNT: 9 tests pass in base and fail in flip, 2 fail in base and pass in flip, 7 fail in both with a different first
+failing text.
+
+| Test | Base, flip | Class | The failing rows in flip |
+|---|---|---|---|
+| `si_eas_hg15` `f779_nh16_bracket_heavy_amended` | ok, failed | (iii) | OB: the error text of ADR 0678 (the pivot's last digits) |
+| `si_eas_hg17` `f789_nh16_subcritical_heavy` | ok, failed | (iii) | OB |
+| `si_eas_hg19` `f780_nh16_retry_heavy` | ok, failed | (iii) | OB16 |
+| `si_eas_hg20` `f841_nh16_warm_trace_heavy` | ok, failed | (iii), (iv) | OB; S5 (ADR 0711 rung 5 rebuilt: lambda 1.09e-12 against 1e-12, a 9.3e-9 against 1e-9, sigma 3.3e-6 against 1e-6, mu_1 3.2e-6 against 1e-9) |
+| `si_eas_hg21` `f843_nh16_fold_heavy` | ok, failed | (iii), (iv) | OB; S5 as above |
+| `si_eas_hg18` `f796_nh16_end_of_branch_heavy` | ok, failed | (iii), (iv) | OB; S5 as above; X1, X2 (ADR 0711's attempt texts); FT0 3.2e-6 against 1e-6 |
+| `si_eas_local_update_f844` `trace::f844_trace_trust_region_heavy` | ok, failed | (iii), (iv) | OB; S5 as above |
+| `si_eas_local_update_f844` `trace::f844_trace_backtracking_heavy` | ok, failed | (iii), (iv) | OB; S5; PLN (the plain trace starts); B0 (lengths differ) |
+| `si_eas_local_update_f844` `trace::f844_trace_warm_heavy` | ok, failed | (iv) | a refusal: `FieldLength { key: "state", expected: 0, found: 9 }` at element 0, a warm state handed to a model of the test that is not warm |
+| `si_eas_hg5` `db_punch_block_distorted_against_fbar_known_miss` | failed, ok | | the known miss passes under the switch |
+| `si_eas_hg7` `r_and_s_on_three_further_seeds_known_miss` | failed, ok | | the known miss passes under the switch |
+
+The class (iv) rows S5, X1, X2 and FT0 are reproductions of ADR 0711's recorded rung-5 numbers to `1e-12` and `1e-9`
+of a default-path trace, not accuracy limits of a physics measure; they are listed as class (iv) because ADR 0727's
+class (i) is a bit record and they are not one. Failing in both with a different text: `si_eas` and `si_fbar` RF1 (the
+residual digits), `si_eas_hg6` `db4_line_search_and_backtracking_known_miss` (now NC1: the default no longer fails),
+`si_eas_hg15` `f779_fast_known_miss` (PV 6.0e-6 in base, 1.4e-4 in flip, against 1e-6), `si_eas_hg15`
+`f779_nh16_bracket_heavy_known_miss`, `si_eas_hg16` `f783_nh16_branch_heavy_known_miss` and
+`f783_nh16_branch_heavy_amended_known_miss` (each adds OB).
+
+### The in-process file, the defaults and the static rows
+
+B's single run (`run1-b.log`, 3 passed, 0.78 s): every row met with ADR 0727's numbers: DF 9 of 9; Z1 0; Z2 0 on 3;
+NCW 293; WB the same increments, halvings and iterations, largest `u` 1.83e-15; WL; R1; R2 0 (2320 bytes); R3 0; NCR1
+refused ("the material state of element 0 has 9 values where the model's layout has 0", ADR 0729 D3's text); NCR2
+accepted, 58; RM accepted, 1.09e-16; S1 0; S2; NCS1 refused (key `'state'`); NCS2 53; SM accepted, 9.25e-17.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C0 | every base test passes | 34 binaries passed | yes |
+| C1 | passes in flip | passed | yes |
+| C2 | fails in flip | failed (B1 digest changed) | yes |
+| CF1a | `0` | 13 records, `0` | yes |
+| CF1b | `0`; no record: not run | 5 records, `0` | yes |
+| SL' | no record in neither class | `0` | yes |
+| CX | `0`, equal counts | `0` of 119 | yes |
+| N0, N4, N5, N6, NT | reported | above | reported |
+| BH-F | passes | 3 passed, 1 ignored | yes |
+| H0 | 90 | 90 | yes |
+| HC0 | every one of the 90 in both copies | 87 in the registered run; 3 only after amendment 1 | after the amendment |
+| HCF1a | `0` | 2 records, `0` | yes |
+| HCF1b | `0`; no record: not run | 5 records, `0` | yes |
+| HSL' | no record in neither class | `0` | yes |
+| HCX | `0`, equal counts | `0` of 122 | yes |
+| HN0, HN4, HN5, HN6, HNT | reported | above; HN5 `u` 9.69e-5 above `T` (a finding) | reported |
+| DF to SM | as registered | as above, every row | yes |
+| B | empty | empty (`b-src-diff.log`, 0 bytes) | yes |
+| BH | passes | 3 passed, 1 ignored | yes |
+| S6 | clean | `fmt_check.py rcfd-fem` 397 files, exit 0; clippy clean | yes |
+| S7 | pass | `--lib` 17 passed; `si_eas_hg6` 4, `si_eas_hg7` 4, `si_eas_hg8` 5, `si_eas_local_update_f844` 4 passed | yes |
+| S8 | pass | `cargo test -p rcfd-cli --release --test docs_site`: 2 passed | yes |
+
+### Mutations (each on a `git archive` copy of 13c8b34d, `--target-dir target/mutation`, run once)
+
+| Id | Caught | By |
+|---|---|---|
+| MU1 | yes | NCW (0), WL (4 cases), S2; also NCS1, NCS2, NCR1, NCR2 |
+| MU2 | yes | R3 (133 values differ); also NCR2 |
+| MU3 (committed) | yes | DF (digest `0x208b96098c8727b8`); the patch's own command failed with the same row |
+| MU4 | yes | NCW, NCS2, NCR2 (0) |
+| MU5 | yes | S1 (lengths differ), S2; also NCS1, NCS2 |
+| MU6 | realised | the base copy: `si_eas_hg_default_bits` passed there, failed in flip |
+
+Each mutated file showed a change in `git diff --no-index --stat` before its run; the test file was restored byte for
+byte after each.
+
+### Deviations
+
+- Amendment 1: the heavy runner could not open a log whose name held `::`; three tests ran only after the amendment,
+  and the times of 35 tests are libtest's.
+- Estimate HN5 (below `1e-9`) was wrong: the bifurcated-branch correctors of `si_eas_hg16` move by up to 9.7e-5.
+  Estimate HNT was incomplete: besides the default-outcome rows (OB), the rung-5 reproductions S5 and one refusal miss.
+- Two tests that are known misses at the defaults pass under the switch.
+
+### Not run
+
+The four test files outside the 34 binaries (open question 1). The whole `rcfd-fem` suite (rule 7).
+
+### Size
+
+Size (actual): partial; 0; 2; 1; 170000
+
+### Decision
+
+**partial**, by the registered rule: HC0 was met only after amendment 1 (three of the 90 ignored tests were not run by
+the registered runner). Every other limit row was met in its single run, the defaults are bit-identical (B, BH, C1, DF),
+and MU1 to MU5 were caught (MU6 realised). The measurement asked for is complete: c4 112 of 156 and 173 of 190 switched
+results change bits; c5 within `T` on the default tests (7.8e-11) and above it on one heavy trace (9.7e-5, the
+bifurcated branch of `si_eas_hg16`); c6 16 and 40 outcome changes, the heavy ones including one solve that converges in
+base and fails in flip; c7 the modes survive the bytes and both restarts bit for bit; c8 no library line changed.
+
+### Open questions for the maintainer
+
+1. As registered (the four test files outside the 34 binaries). Recommendation (a), open.
+2. **Whether F-846 needs a further run for the three tests of amendment 1.** Their numbers are in hand (all three pass
+   in base and fail in flip, by OB, S5 and a refusal). Options: (a) the lead closes F-846 on this record, the amendment
+   being a runner defect, not a set-up of a check; (b) a further registration that runs the three again unamended.
+   Recommendation: (a): the run of the three is the same command as the other 87, and a repeat would measure nothing
+   new. Not taken (rule 6: the item's status is the lead's); open.
+3. The switch itself stays ADR 0727's remaining question 1, now with the heavy findings: nine heavy records would fail
+   (OB, S5, one refusal), so the switch item would also re-record ADR 0678's error text and ADR 0711's rung-5 numbers.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> F-846 (ADR 0985, 2026-12-04): ADR 0727's census of the warm start as a default run again on main, with SL' and CX from the start, CF1's second clause on recorded inputs (5 records, 0 values differ) and all 90 ignored tests of the 34 binaries in both copies. Default tests: the same 112 results change bits by at most 7.8e-11, the same 16 solves change outcome toward convergence, 8 tests fail under the switch (the four patch tests now at their own PT4 line). Ignored tests: 173 of 190 switched results change bits; one bifurcated-branch trace of si_eas_hg16 moves by 9.7e-5 (above 1e-6); 16 solves converge that failed, one fails that converged; 9 heavy records fail under the switch (ADR 0678's error text differs in its last digits, ADR 0711's rung-5 numbers move by up to 3e-6, one refusal of a warm state) and 2 known misses pass. Defaults bit-identical; 5 of 5 mutations caught. Partial: three ignored tests ran only after an amendment (the runner could not name their logs).
+
+> Gap: Three ignored tests of si_eas_local_update_f844 (trace::f844_trace_*_heavy) were run only after amendment 1 of ADR 0985, because the census runner could not name their logs; every other row was met unamended. Four test files added after ADR 0727 that name the element are outside the census.
