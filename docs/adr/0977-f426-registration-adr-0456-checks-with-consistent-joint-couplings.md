@@ -409,3 +409,8 @@ Proposed status of F-426: **done**, with clauses a3 and a4 restated in the accep
 > ADR 0977, 2026-12-04, done: ADR 0456's checks run again on main with F-543's consistent joint couplings, every clause met with no amendment (beam joint 5.4e-6, shell joint 5.6e-4, mortar interface stress 5.1e-10, node-to-surface far-end order 1.014 and 1.012), defaults bit-identical and all eleven mutations caught.
 
 No gap (the item is proposed done). No follow-up items. The same entries are in `docs/roadmap/proposals/0977-F-426.json`.
+
+Results of the other commands of addendum 2 (2026-12-04): `cargo test -p rcfd-cli --release --test docs_site` 2 passed;
+`python scripts/roadmap_proposals.py check --start 1143` on the proposal gave "F-426: partial -> done; gap removed; note +
+317 characters"; `python scripts/process_report.py --check` gave one failure, the generated `docs/adr/index.md` not current,
+left to the lead (rule 9).
