@@ -84,6 +84,30 @@ a physical group, both sides in one physical group, a section that cannot be par
 reader's notes, which `rcfd check-mesh` and the workspace's mesh import show. A file without the section reads as before.
 Using such a pair from a case is not yet a case key.
 
+## Gmsh files of solids and shells (F-1039)
+
+`rcfd_io::gmsh_solid::read_file` reads a Gmsh file (format 2.x or 4.1) straight into a finite-element solid mesh, for
+library callers (ADR 0991). The volume elements become one solid block. Linear tetrahedra and hexahedra become Tet4 and
+Hex8, as the solid case reads them. 10-node tetrahedra and 20-node hexahedra become Tet10 and Hex20 with the file's own
+mid-edge nodes, so a curved quadratic mesh keeps its curved edges. Each mid-edge node goes to the edge whose midpoint is
+nearest, so the reader does not depend on the order in which a mesher lists them. A straight-sided Tet10 file gives exactly
+the mesh that `mesh.quadratic = true` makes from the same Tet4 file.
+
+The caller names the physical surface groups that are shells. Their linear triangles and quadrilaterals become Shell3 and
+Shell4 blocks with an element set and a node set of the group's name. Every other surface group gives the surface and node
+sets the solid case gives it. A shell node is the solid's node where the file uses the same tag or the same position, so
+shells and solids that touch share their nodes. Block properties (thickness, layup) are not set: they will come from the
+shell sections of F-1040. With shell groups named, these are refused, each with the group and the count:
+
+- a quadratic surface element in a shell group;
+- an element in no physical group;
+- a physical name used for both a surface group and a volume group;
+- a surface element in two shell groups.
+
+Mixed linear and quadratic volume elements, 27-node hexahedra, prisms and pyramids are refused too. Nothing else in rcfd
+calls this reader yet. The solid case, the flow case and the command line read Gmsh files as before, and no solid-case key
+names shell groups yet.
+
 ## The native mesh file `.rcfdmesh` (F-1087)
 
 A `.rcfdmesh` file stores a mesh exactly as rcfd holds it in memory, so that a mesh built once can be read back bit for bit
@@ -159,6 +183,25 @@ the one the reader builds, so the decks of ADR 0954 give exactly the topology an
 the deck's node sets, which the flow solver does not use, and the reader's notes are not shown. `rcfd check-mesh` and
 `rcfd convert` read the same files through the same reader and print its notes as `note:` lines; an `.inp` file that is
 not a deck by that test keeps the message `cannot tell the mesh format`.
+
+## Import sidecar, length unit and warnings (F-1024)
+
+The project tool `import_mesh` takes an optional `length_unit` (`m`, `cm`, `mm`, `in` or `unknown`, default `unknown`) and,
+when it copies a mesh into `meshes/`, writes beside it `meshes/<name>.import.json`: the unit, the source's path and hash,
+the format, the files, the region inventory that `inspect_mesh` lists for the mesh (about the axis `[0, 0, 1]` through the
+origin), the reader's notes and the import warnings. The warnings are also in the tool's result:
+
+- `no_physical_groups`: a Gmsh file of which no element is in a physical group;
+- `msh2_untagged_elements`: a MSH 2 file with elements that carry no physical tag (counted, with the file's total);
+- `dropped_elements`: elements of a Gmsh file the reader does not read (lines and points), counted by type;
+- `name_in_two_dimensions`: a region name used in two dimensions (cell zone, patch or face zone, node set, or a Gmsh
+  physical name of any dimension);
+- `fallback_name`: each region of a Gmsh file named `entity_<dim>_<tag>` because its entity has no physical name.
+
+The unit is recorded only: `mesh.scale` keeps its meaning, nothing writes it from the unit, and no case, check or run
+reads the sidecar, so a mesh without one behaves as before. A sidecar is written only with the mesh, never replaced, and
+not listed by `list_meshes`. The decisions and checks are in
+[ADR 0990](adr/0990-f1024-registration-import-mesh-length-unit-sidecar-and-warnings.md).
 
 ## Where to go next
 

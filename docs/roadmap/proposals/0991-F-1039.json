@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0991",
+  "item": "F-1039",
+  "base": "d2bcbae8dcd6f978fd338063b48a29c4cc2310f6",
+  "status": "partial",
+  "note": "ADR 0991, 2026-12-04, partial: rcfd_io::gmsh_solid reads a Gmsh 2.2 or 4.1 file into a SolidMesh (Tet4, Tet10, Hex8, Hex20 with the file's mid-edge nodes matched by geometry, named surface groups as Shell3 and Shell4 with element and node sets), every registered check met (curved Tet10 and Hex20 nodes bit for bit, the quadratic = true bits, shell plates within 0e0 of the library's, shared nodes, 11 of 11 refusals, 32 of 32 old-path digests, baseline hashes) and 8 of 8 mutations caught; partial only because Amendment 1 corrected a count of C4's text before any code.",
+  "gap": "Every clause of F-1039 held in its registered run (ADR 0991) and every mutation was caught, but Amendment 1, made before any code, corrected C4's Hex8 count (32 to the 16 of the registration's own D7), and the registered rule gives partial with any amendment. Nothing of the acceptance is missing; the lead may rule the correction no amendment in the rule's sense and close the item.",
+  "follow_ups": []
+}

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0990",
+  "item": "F-1024",
+  "base": "d2bcbae8dcd6f978fd338063b48a29c4cc2310f6",
+  "status": "partial",
+  "note": "ADR 0990, 2026-12-04, partial: import_mesh takes an optional length_unit (m, cm, mm, in, unknown; default unknown) and writes with the mesh meshes/<name>.import.json holding the unit, the source hash, inspect_mesh's inventory and the warnings (no physical groups, untagged MSH2 elements, dropped elements counted, a name in two dimensions, entity fallback names), each raised on a sample and absent on 13 named meshes; old result fields unchanged, mesh.scale untouched; C2, C7 and G1 met only after amendments for defects of their set-up.",
+  "gap": "ADR 0990's C2 and C7 (sidecar contents; mesh.scale and meshes without a sidecar) and G1 (the golden tests after the additive golden edit) were met only in corrected runs after amendments 1 and 2, for defects of the tests and of the golden edit's key order; an unamended run of ADR 0990's checks as corrected, on main once the golden edit is approved, completes the item (rule 13). The additive golden edit of import_mesh's input schema waits for the maintainer.",
+  "follow_ups": []
+}

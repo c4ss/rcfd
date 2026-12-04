@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test gmsh_shell_solid_f1039 -- c1_curved_mid_edge_nodes_read_back_bit_for_bit
+diff --git a/crates/rcfd-io/src/gmsh_solid.rs b/crates/rcfd-io/src/gmsh_solid.rs
+index 4b131c2ef..3a5157d6f 100644
+--- a/crates/rcfd-io/src/gmsh_solid.rs
++++ b/crates/rcfd-io/src/gmsh_solid.rs
+@@ -314,7 +314,7 @@ fn quadratic(
+         for (k, [la, lb]) in kind.edges().iter().enumerate() {
+             let (pa, pb) = (up.nodes()[conn[*la]], up.nodes()[conn[*lb]]);
+             let m = [0.5 * (pa[0] + pb[0]), 0.5 * (pa[1] + pb[1]), 0.5 * (pa[2] + pb[2])];
+-            let j = (0..xs.len())
++            let j = (k..k + 1)
+                 .min_by(|&i, &j| d2(xs[i], m).total_cmp(&d2(xs[j], m)))
+                 .expect("a quadratic element has mid-edge nodes");
+             if taken[j] {

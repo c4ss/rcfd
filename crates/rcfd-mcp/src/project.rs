@@ -310,6 +310,8 @@ pub(crate) fn tools() -> Vec<Tool> {
                     json!({
                         "path": {"type": "string", "description": "project-relative mesh file or OpenFOAM folder"},
                         "name": {"type": "string", "description": "name in meshes/ (default the source's name; a file keeps its extension)"},
+                        // ADR 0990 D8 (F-1024): recorded in the sidecar meshes/<name>.import.json; mesh.scale is not set from it
+                        "length_unit": {"type": "string", "enum": ["m", "cm", "mm", "in", "unknown"], "description": "length unit of the mesh file's coordinates, recorded with the import warnings and the region inventory in meshes/<name>.import.json (default unknown); mesh.scale is not set from it"},
                         "reason": reason_schema()
                     }),
                     &["path"],

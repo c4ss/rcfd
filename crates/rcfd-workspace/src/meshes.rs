@@ -10,8 +10,15 @@
 //!
 //! An import that wrote a file leaves one `mesh_imported` line in the project journal, with the caller's `reason`, the
 //! files' hashes and the cell, face and patch counts (ADR 0188 J5).
+//!
+//! F-1024 (ADR 0990): `import_mesh` takes an optional `length_unit` and writes, with the mesh, the sidecar
+//! `meshes/<name>.import.json` holding the unit, the source's hash, the region inventory of `inspect_mesh` and the import
+//! warnings ([`crate::import_report`]); the result gains five keys after the old ones, and `list_meshes` does not list
+//! sidecars. Nothing reads the sidecar and nothing writes `mesh.scale` from the unit.
 
 use crate::create::invalid;
+use crate::import_report::{self, DEFAULT_LENGTH_UNIT, LENGTH_UNITS, SIDECAR_SUFFIX};
+use crate::inventory::{exodus_tags, file_tags, inventory, Frame, Tags};
 use crate::journal::{append, reason_arg};
 use crate::{
     err, project_error as perr, str_arg, text_len, u64_arg, Answer, RpcError, Workspace, INTERNAL, NOT_FOUND, PARAMS,
@@ -178,8 +185,9 @@ fn get_str(case: &Case, path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The bytes, mesh and notes of an Exodus II file read by `import_mesh` (F-1036, ADR 0951 D8).
-type ExodusRead = (Vec<u8>, Mesh, Vec<String>);
+/// The bytes, mesh, notes and tags of an Exodus II file read by `import_mesh` (F-1036, ADR 0951 D8; the tags for the
+/// sidecar's inventory, ADR 0990 D2).
+type ExodusRead = (Vec<u8>, Mesh, Vec<String>, Tags);
 
 fn patch_json(mesh: &Mesh) -> Vec<Value> {
     mesh.patches()
@@ -372,6 +380,14 @@ impl Workspace {
 
     pub(crate) fn import_mesh(&self, args: &Value) -> Result<Value, RpcError> {
         let reason = reason_arg(args)?;
+        // ADR 0990 D1: checked before anything is read or written
+        let length_unit = match args.get("length_unit") {
+            None | Some(Value::Null) => DEFAULT_LENGTH_UNIT,
+            Some(v) => match v.as_str().and_then(|u| LENGTH_UNITS.iter().find(|x| **x == u)) {
+                Some(u) => u,
+                None => return Err(err(PARAMS, format!("length_unit: one of {LENGTH_UNITS:?}, not {v}"))),
+            },
+        };
         let given = str_arg(args, "path");
         let src = self.project.resolve(given).map_err(perr)?;
         let src_rel = self.rel(&src);
@@ -386,7 +402,7 @@ impl Workspace {
             Err(e) => return Err(err(INTERNAL, format!("import_mesh: {src_rel}: {e}"))),
         };
         // read first: nothing is written for a source no reader reads
-        let (mesh, notes, format, files, folder) = if meta.is_dir() {
+        let (mesh, notes, format, files, folder, tags) = if meta.is_dir() {
             let sub = format!("{src_rel}/polyMesh");
             let dir = match self.project.resolve(&sub) {
                 Ok(p) if p.is_dir() => p,
@@ -406,14 +422,14 @@ impl Workspace {
                     files.push((name.to_string(), atomic::read(&p).map_err(perr)?));
                 }
             }
-            (mesh, Vec::new(), "openfoam", files, true)
-        } else if let Some((bytes, mesh, notes)) = self.read_exodus(&src, &src_rel)? {
+            (mesh, Vec::new(), "openfoam", files, true, Tags::default())
+        } else if let Some((bytes, mesh, notes, tags)) = self.read_exodus(&src, &src_rel)? {
             // F-1036 (ADR 0951 D8): an Exodus II file, before the Fluent and Gmsh family rule
             let name = src
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            (mesh, notes, "exodus", vec![(name, bytes)], false)
+            (mesh, notes, "exodus", vec![(name, bytes)], false, tags)
         } else if rcfd_io::calculix::claims(&src) {
             // F-1037 (ADR 0954 D8): a CalculiX input deck by its extension `.inp`
             let bytes = atomic::read(&src).map_err(perr)?;
@@ -432,7 +448,14 @@ impl Workspace {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            (mesh, report.notes, "calculix", vec![(name, bytes)], false)
+            (
+                mesh,
+                report.notes,
+                "calculix",
+                vec![(name, bytes)],
+                false,
+                Tags::default(),
+            )
         } else {
             let bytes = atomic::read(&src).map_err(perr)?;
             let (mesh, notes) = rcfd_io::read_msh_with_notes(&src).map_err(|e| {
@@ -448,12 +471,14 @@ impl Workspace {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            let tags = file_tags(&bytes);
             (
                 mesh,
                 notes,
                 if fluent { "fluent" } else { "gmsh" },
                 vec![(name, bytes)],
                 false,
+                tags,
             )
         };
         let name = match args.get("name").and_then(Value::as_str) {
@@ -492,6 +517,52 @@ impl Workspace {
         }
         let target_rel = format!("meshes/{name}");
         let target = self.project.resolve(&target_rel).map_err(perr)?;
+        // ADR 0990 D2 to D5: the warnings and the sidecar, made before anything is written
+        let census = (format == "gmsh").then(|| import_report::census(&files[0].1));
+        let warnings = import_report::warnings(census.as_ref(), &mesh, format == "gmsh");
+        let sidecar_rel = format!("{target_rel}{SIDECAR_SUFFIX}");
+        let sidecar_path = self.project.resolve(&sidecar_rel).map_err(perr)?;
+        // a hash that cannot be made (over the caps of `filehash`) is recorded as null; the import goes on as before
+        let source_hash = crate::filehash::hash_path(&src).map_or(Value::Null, |h| json!(h.hash));
+        let sidecar_bytes = {
+            let fr = Frame::new([0.0, 0.0, 1.0], [0.0; 3]).expect("a unit axis");
+            let (mut inv, regions) = inventory(&mesh, &fr, &tags);
+            inv["axis"] = json!(fr.axis);
+            inv["origin"] = json!(fr.origin);
+            inv["regions_total"] = json!(regions.len());
+            inv["regions"] = json!(regions);
+            let file_list: Vec<Value> = files
+                .iter()
+                .map(|(f, b)| {
+                    let path = if folder {
+                        format!("{target_rel}/{f}")
+                    } else {
+                        target_rel.clone()
+                    };
+                    json!({"path": path, "bytes": b.len(), "hash": hash_bytes(b)})
+                })
+                .collect();
+            let doc = json!({"form": 1, "mesh": target_rel, "length_unit": length_unit, "source": src_rel,
+                "source_hash": source_hash, "format": format, "files": file_list, "inventory": inv,
+                "warnings": warnings, "notes": notes});
+            let mut t = serde_json::to_string_pretty(&doc).map_err(|e| err(INTERNAL, e.to_string()))?;
+            t.push('\n');
+            t.into_bytes()
+        };
+        if !target.exists() {
+            if sidecar_path.is_dir() {
+                return Err(err(
+                    REFUSED,
+                    format!("import_mesh: {sidecar_rel} exists and is a folder"),
+                ));
+            }
+            if std::fs::read(&sidecar_path).is_ok_and(|old| old != sidecar_bytes) {
+                return Err(err(
+                    REFUSED,
+                    format!("import_mesh: {sidecar_rel} exists with other content; import the mesh under another name"),
+                ));
+            }
+        }
         let written = if folder {
             write_folder(&target, &target_rel, &files)?
         } else {
@@ -519,6 +590,11 @@ impl Workspace {
             )
             .collect();
         let patches = patch_json(&mesh);
+        let sidecar_written = if written {
+            write_file(&sidecar_path, &sidecar_rel, &sidecar_bytes)?
+        } else {
+            false
+        };
         if written {
             let mut line = Map::new();
             line.insert("path".into(), json!(target_rel));
@@ -532,6 +608,11 @@ impl Workspace {
             line.insert("cells".into(), json!(mesh.n_cells()));
             line.insert("faces".into(), json!(mesh.n_faces()));
             line.insert("patches".into(), json!(patches.len()));
+            line.insert("length_unit".into(), json!(length_unit));
+            line.insert(
+                "sidecar".into(),
+                json!({"path": sidecar_rel, "hash": hash_bytes(&sidecar_bytes)}),
+            );
             append(root, "mesh_imported", &self.origin("import_mesh", reason), line);
         }
         let mut v = json!({
@@ -544,6 +625,8 @@ impl Workspace {
         });
         cut_to(&mut v, "zones", TEXT_BUDGET);
         cut_to(&mut v, "patches", TEXT_BUDGET);
+        let sidecar = sidecar_path.is_file().then_some(sidecar_rel.as_str());
+        import_report::add_new_fields(&mut v, length_unit, sidecar, sidecar_written, &warnings, TEXT_BUDGET);
         Ok(v)
     }
 
@@ -556,7 +639,8 @@ impl Workspace {
         }
         let (mesh, report) = rcfd_io::exodus::read_bytes_with_report(&bytes)
             .map_err(|e| err(VALIDATION, format!("import_mesh: {src_rel}: {e}")))?;
-        Ok(Some((bytes, mesh, report.notes)))
+        let tags = exodus_tags(&report);
+        Ok(Some((bytes, mesh, report.notes, tags)))
     }
 
     pub(crate) fn list_meshes(&self, args: &Value) -> Result<Value, RpcError> {
@@ -806,6 +890,8 @@ fn mesh_entries(root: &Path) -> Vec<Entry> {
                     });
                 }
                 Ok(t) if t.is_dir() => stack.push(p),
+                // ADR 0990 D7: an import sidecar is not a mesh
+                Ok(t) if t.is_file() && name.ends_with(SIDECAR_SUFFIX) => {}
                 Ok(t) if t.is_file() => out.push(Entry {
                     path: rel,
                     kind: "file",

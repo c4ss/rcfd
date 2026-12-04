@@ -1,6 +1,7 @@
 //! Mesh readers/writers and the native versioned rcfd case container.
 //!
-//! * [`gmsh`] - Gmsh `.msh` v2.x and v4.1, ASCII and binary (F-013)
+//! * [`gmsh`] - Gmsh `.msh` v2.x and v4.1, ASCII and binary (F-013); [`gmsh_solid`] reads one into a solid mesh with
+//!   shells by named group and mid-edge nodes kept (F-1039, ADR 0991)
 //! * [`openfoam`] - OpenFOAM `polyMesh` reader and writer (F-014)
 //! * [`fluent`] - Fluent `.msh` / `.cas` reader, ASCII and binary sections, 2D and 3D (F-014, F-118)
 //! * [`stl`], [`tecplot`], [`plot3d`], [`xdmf`] - interchange formats (F-119, ADR 0011)
@@ -28,6 +29,7 @@ pub mod exodus;
 pub mod fluent;
 pub mod gltf;
 pub mod gmsh;
+pub mod gmsh_solid;
 pub mod guard;
 pub mod nastran;
 pub mod native_mesh;
