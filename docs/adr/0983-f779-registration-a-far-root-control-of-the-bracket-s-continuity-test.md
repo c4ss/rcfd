@@ -317,3 +317,7 @@ With ADR 0981's measured rows, every clause of F-779's acceptance is met and all
 > Proposed status: done.
 
 > ADR 0983, 2026-12-04, done: a far-root control of the bracket's continuity test, f779_mu4_far_root_control appended to si_eas_hg15.rs on the maintainer's word: the fold toy started at u_0 = -3 converges past the fold to u_0 = -2.0110 and every trial is rejected (upper end lost); MU4 (the continuity test dropped) now fails it and is committed as si_eas_hg15_mu4.mutation.patch; MU1 to MU3, MU5, MU6 still caught by f779_fast_amended; library unchanged, baseline_hashes pass; ADR 0981's rows cited.
+
+## Answers of the maintainer (2026-12-01), written by the lead
+
+Question 1 (where the control goes): option (a), MC appended as a new test function at the end of crates/rcfd-fem/tests/si_eas_hg15.rs with no existing line changed, approved by the maintainer on 2026-12-04 in their own words (approve the F-779 test append); recorded by amendment 2 before any run. Merged at c527822ac; F-779 recorded done.
