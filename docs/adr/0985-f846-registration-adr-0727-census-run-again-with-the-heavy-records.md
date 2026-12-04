@@ -326,3 +326,25 @@ A measure above `T`, a test of class (iv) and an outcome change are findings of 
    leave them out. Recommendation: (a). Not taken (rule 6: it changes the scope of the item); open.
 2. **Whether the warm start becomes the default** stays open as ADR 0727's remaining question 1; this registration only
    measures.
+
+## Amendment 1 (2026-12-04, before the run of three ignored tests and before the heavy census was compared)
+
+Written after the heavy census runs of both copies ended and before any of their records were compared (`compare.py
+heavy` has not been run).
+
+1. **The runner of the heavy census was defective for three tests.** `run_census.py` names each test's log
+   `<binary>__<test name>.log`. The three ignored tests of `si_eas_local_update_f844` sit in a module, so their names are
+   `trace::f844_trace_backtracking_heavy`, `trace::f844_trace_trust_region_heavy` and `trace::f844_trace_warm_heavy`, and
+   `::` is not allowed in a Windows file name: opening the log raised `OSError` before the test was started, in both
+   copies. These three tests **were not run** in the registered run. The other 87 of the 90 were run once in each copy
+   (their logs are complete). The exception also stopped the runner's summary after 52 tests: the other 35 ran (the pool
+   waits for its submitted tasks), but their seconds were not written to `_summary.log`.
+2. **The corrected set-up.** The three tests are run once each in each copy, alone, as registered (`--ignored --exact`,
+   the same executables, current directory and `F846_DUMP` folders), by the same runner with the log name's `::` replaced
+   by `__` and limited to these three tests. Nothing else changes; no limit changes. Their outcome counts in HC0 and in the
+   heavy comparison, recorded as met only after this amendment.
+3. **The times of the 35 tests without a summary line** are read from libtest's own `finished in` line of each log
+   (the test binary's run time, without the start of the process); they are reported as such.
+
+By the registered decision rule a row met only after an amendment makes the outcome **partial**, whatever the other rows
+give.
