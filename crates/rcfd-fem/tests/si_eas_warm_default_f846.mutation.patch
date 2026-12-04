@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_eas_warm_default_f846 f846_default_records_with_the_warm_start
+diff --git a/crates/rcfd-fem/tests/si_eas_warm_default_f846.rs b/crates/rcfd-fem/tests/si_eas_warm_default_f846.rs
+index 17d7f934..1d27154b 100644
+--- a/crates/rcfd-fem/tests/si_eas_warm_default_f846.rs
++++ b/crates/rcfd-fem/tests/si_eas_warm_default_f846.rs
+@@ -441,7 +441,7 @@ fn f846_default_records_with_the_warm_start() {
+     // The solves.
+     let mut ncw = f64::NAN;
+     for (name, steps, opted, expected) in [
+-        ("ADR 0608 Q1 block Incompatible solve", 4, None, 0x13e4_b296_f155_b725),
++        ("ADR 0608 Q1 block Incompatible solve", 5, None, 0x13e4_b296_f155_b725),
+         (
+             "ADR 0608 CB2 cantilever 25 x 1 x 1 alpha 1 solve",
+             5,

@@ -335,10 +335,6 @@ export function getRunAction(id: string): RegisteredRunAction | undefined {
   return BY_ID.get(id);
 }
 
-export function isRunActionId(id: string): id is RunActionId {
-  return BY_ID.has(id);
-}
-
 /** Null when `params` fits the action's schema. */
 export function runParamsProblem(a: RegisteredRunAction, params: unknown): string | null {
   return paramsProblem(a.params, params);

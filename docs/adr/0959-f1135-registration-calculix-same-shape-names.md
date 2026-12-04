@@ -276,3 +276,7 @@ bit-identical (A5, G2, B1, G1) and each of the seven mutations was caught by a r
 ## Answers of the maintainer (2026-11-30), written by the lead
 
 Question 1 answered by the lead on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): option (a), R1's C3D8R entry changed to S8R (b62c0420). Merged at d7734d95; F-1135 recorded done.
+
+## Answer of the maintainer (2026-12-04)
+
+The edit of the existing test R1 of `crates/rcfd-io/tests/calculix_f1037.rs` (C3D8R to S8R, commit b62c0420, merged with F-1135) is approved by the maintainer after the fact. The lead had answered it on the standing instruction of 2026-11-26, which does not cover an edit of an existing test (agent rule 2); the maintainer's word now covers it.

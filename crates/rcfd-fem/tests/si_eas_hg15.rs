@@ -1465,3 +1465,47 @@ fn heavy(amended: bool) {
     println!("f779_nh16_bracket_heavy: {:.1} s", t_all.elapsed().as_secs_f64());
     ch.finish();
 }
+
+// ============================================================================ ADR 0983: the far-root control MC
+
+/// ADR 0983 (F-779): the fold toy with Newton started at `u_0 = -3`, so that every solve converges to the root below `-1`
+/// (below `-2` past the fold), off the branch; the continuity test must reject it.
+struct FarToy;
+
+impl Case for FarToy {
+    fn solve(&self, from: &St, to: f64) -> Result<St, String> {
+        let mut start = from.clone();
+        start.u[0] = -3.0;
+        Toy { fold: true }.solve(&start, to)
+    }
+    fn system(&self, s: &St) -> Sys {
+        Toy { fold: true }.system(s)
+    }
+    fn lowest_pair(&self, s: &Sys, nu: usize) -> Option<Pair> {
+        Toy { fold: true }.lowest_pair(s, nu)
+    }
+}
+
+/// ADR 0983 MC1 to MC4: the bracket from LPT's lower end to 0.7 on the far-root case.
+#[test]
+fn f779_mu4_far_root_control() {
+    let mut ch = Checks::new();
+    let lp = Toy { fold: true };
+    let lo = St {
+        p: 0.6,
+        u: vec![0.0; TOY_N],
+        states: Vec::new(),
+    };
+    let lo = lp.solve(&lo, 0.6).unwrap();
+    let br = bracket(&FarToy, "MC", lo, 0.7, 20);
+    let u0 = br.hi0.as_ref().map(|(s, _)| s.u[0]).unwrap_or(f64::NAN);
+    ch.holds("MC1: the solve at 0.7 converged", br.hi0.is_some());
+    ch.below("MC1: its u_0", u0, -2.0);
+    ch.holds(
+        "MC2: the solve at 0.7 rejected by the continuity test",
+        !br.hi0_accepted,
+    );
+    ch.holds("MC3: the upper end lost", br.b.is_none());
+    ch.holds("MC4: the lower end unmoved at 0.6", br.a.p == 0.6);
+    ch.finish();
+}

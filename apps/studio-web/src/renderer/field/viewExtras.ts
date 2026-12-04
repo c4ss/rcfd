@@ -13,7 +13,6 @@
 import type { Layers } from './derived.js';
 
 export type RangeMode = 'snapshot' | 'run' | 'fixed';
-export const RANGE_MODES: readonly RangeMode[] = ['snapshot', 'run', 'fixed'];
 
 /**
  * The engine's documented unit of a stored mesh's coordinates (`rcfd_tsstore::LENGTH_UNIT`: the solver's mesh after

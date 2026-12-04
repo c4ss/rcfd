@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_emc l2e_ramp_load_against_f398
+diff --git a/crates/rcfd-fem/src/nl_transient/emc.rs b/crates/rcfd-fem/src/nl_transient/emc.rs
+index 79c399e5..88d891bb 100644
+--- a/crates/rcfd-fem/src/nl_transient/emc.rs
++++ b/crates/rcfd-fem/src/nl_transient/emc.rs
+@@ -314,7 +314,7 @@ pub(super) fn substep(
+     let options = &it.newton;
+     let f0 = it.load(t_a);
+     let f1 = it.load(t_b);
+-    let fm: Vec<f64> = (0..n).map(|i| 0.5 * (f0[i] + f1[i])).collect();
++    let fm: Vec<f64> = (0..n).map(|i| f1[i] + 0.0 * f0[i]).collect();
+     let mut context = PointContext::new().with_time(t_b, h)?;
+     // ADR 0526 D3, D4: the temperature and the damping at the sub-step's end.
+     if let Some(t) = it.temperature_at(t_b) {

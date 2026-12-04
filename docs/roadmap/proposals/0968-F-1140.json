@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0968",
+  "item": "F-1140",
+  "base": "648874c94a5ca1eb52582ce379ba39ade24f7285",
+  "status": "partial",
+  "note": "ADR 0968, 2026-12-01, partial: 38 per-patch refusals of the group 1 checks (turbulence roles and inlet specifications, compressible characteristic states, variable-density stagnation inlets, multiphase kinds and patches, electric potential patches, radiation emissivities) in a new conditions_f1140 list of boundary_conditions, cited by file, function and line; the registered Y2 missed on a mach_value seed the schema refuses (bp_co_mach moved to not covered by amendment), the amended Y2a agreed 74 of 74 on the other 37, the role predicates 900 of 900, existing tests, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught.",
+  "gap": "The seeded agreement of the per-patch conditions passed only after an amendment (ADR 0968: Y2 missed on a seed of bp_co_mach that the schema refuses; Y2a 74 of 74 on the other 37 conditions). A registered run of that check with no amendment is missing.",
+  "follow_ups": []
+}

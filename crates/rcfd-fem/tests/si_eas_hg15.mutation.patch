@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_eas_hg15 f779_fast_amended
+diff --git a/crates/rcfd-fem/tests/si_eas_hg15.rs b/crates/rcfd-fem/tests/si_eas_hg15.rs
+index fa71bc3e..d9c66bad 100644
+--- a/crates/rcfd-fem/tests/si_eas_hg15.rs
++++ b/crates/rcfd-fem/tests/si_eas_hg15.rs
+@@ -674,7 +674,7 @@ fn bracket(case: &dyn Case, tag: &str, lo: St, hi_p: f64, cap: usize) -> Bracket
+ fn ds(va: &[f64], vb: &[f64], c: f64) -> f64 {
+     let na = (dot(va, va) + c * c).sqrt();
+     let nb = (dot(vb, vb) + c * c).sqrt();
+-    (dot(va, vb) + c * c) / (na * nb)
++    ((dot(va, vb) + c * c) / (na * nb)).abs()
+ }
+ 
+ /// D2 (a): `|phi . f| / (|phi| |f|)`.

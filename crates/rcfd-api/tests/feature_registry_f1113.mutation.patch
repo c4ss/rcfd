@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test feature_registry_f1113 -- z2_registry_fires_exactly_where_the_check_refuses
+diff --git a/crates/rcfd-api/rules/feature_registry.json b/crates/rcfd-api/rules/feature_registry.json
+index 8eba252..86c18f2 100644
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -168,7 +168,7 @@
+     {"id": "nl_bbar", "feature": "nonlinear", "kind": "conflicts", "when": {"all": [{"path": "nonlinear.formulation", "op": "eq", "value": "incompatible"}, {"count": "materials", "op": "ge", "value": 1, "where": {"path": "@.formulation", "op": "eq", "value": "bbar"}}]}, "enforced_by": "solid_case.rs::nonlinear_errors"}
+   ],
+   "conditions_f1113": [
+-    {"id": "ld_rotating", "feature": "loads", "kind": "conflicts", "when": {"all": [{"path": "rotating", "op": "ne", "value": null}, {"not": {"path": "buckling", "op": "ne", "value": null}}, {"not": {"path": "prestressed_modal", "op": "ne", "value": null}}]}, "enforced_by": "solid_case.rs::intermediate_errors"},
++    {"id": "ld_rotating", "feature": "loads", "kind": "conflicts", "when": {"all": [{"path": "rotating", "op": "ne", "value": null}, {"not": {"path": "prestressed_modal", "op": "ne", "value": null}}]}, "enforced_by": "solid_case.rs::intermediate_errors"},
+     {"id": "ld_harmonic_mode", "feature": "loads", "kind": "conflicts", "when": {"path": "harmonic.load", "op": "eq", "value": "mode"}, "enforced_by": "solid_case.rs::dynamic_errors"},
+     {"id": "ld_random_base", "feature": "loads", "kind": "conflicts", "when": {"all": [{"path": "random_vibration.excitation", "op": "eq", "value": "base"}, {"not": {"path": "time_stepping", "op": "ne", "value": null}}, {"not": {"path": "fatigue", "op": "ne", "value": null}}]}, "enforced_by": "solid_case.rs::part2_errors"},
+     {"id": "hy_bbar", "feature": "hyperelastic_material", "kind": "conflicts", "when": {"all": [{"path": "nonlinear.formulation", "op": "eq", "value": "incompatible"}, {"count": "materials", "op": "ge", "value": 1, "where": {"path": "@.formulation", "op": "eq", "value": "bbar"}}]}, "enforced_by": "solid_case.rs::nonlinear_errors"},

@@ -3,7 +3,7 @@
 //! `crates/rcfd-studio/tests/common/mod.rs` and `dv/mod.rs`, without the Studio. Test files declare `mod f834;`.
 #![allow(dead_code)]
 
-use rcfd_project::{Project, RunState, RunStatus};
+use rcfd_project::{Project, RunStatus};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -273,9 +273,4 @@ pub fn call(ws: &rcfd_workspace::Workspace, name: &str, args: serde_json::Value)
         Some(Ok(rcfd_workspace::Answer::Value(v))) => v,
         other => panic!("{name}: {other:?}"),
     }
-}
-
-/// The `RunState` of a status, for messages.
-pub fn state_of(st: &Option<RunStatus>) -> Option<RunState> {
-    st.as_ref().map(|s| s.state)
 }
