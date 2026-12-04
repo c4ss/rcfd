@@ -286,3 +286,22 @@ legacy translator (F-1102). The Studio.
    reader of `rcfd_io::recipe` is extended for `build` steps by a later item that needs it (recommended: no shared file
    is edited here); (b) extend `rcfd_io::recipe` here so `mesh.file` may name a build recipe, rebuilt at each run. (b)
    changes the scope of the item, so it is listed and not taken (rule 6).
+
+## Addendum 1: stopped after the registration (2026-12-04)
+
+The work stops here, as the lead's note to the brief says for any work that needs a change to an existing test (rule 2
+has no exception). Listing `build_mesh` in the project tool list needs the edits of six existing test files and one
+committed mutation patch named under "The golden-edit commit" (open question 1). No code, no test and no mutation patch of
+F-1088 was written; nothing registered was run. Checks made: `cargo test -p rcfd-cli --release --test docs_site` on the
+registration before its commit (2 passed). The registration stands unamended; on the maintainer's answer (a) to question
+1 the work resumes under it.
+
+Size (actual, to this point): stopped; 0; 0; 2; about 150000.
+
+Decision by the registered rule: none yet; nothing was run, so F-1088 stays todo.
+
+## For the lead: roadmap entries
+
+> Status: todo.
+
+> Note: ADR 0988, 2026-12-04, registered and stopped before the code: build_mesh {family, params, name} with the cavity_2d family, its recipe with a build step, verify, located refusals and E1 to E3 on the cavity cases are registered with 10 checks and 8 mutations; listing the tool needs edits of six existing tests that hold the project tool list by count or name, which wait for the maintainer's word (question 1).

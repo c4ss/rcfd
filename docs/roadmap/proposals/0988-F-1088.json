@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0988",
+  "item": "F-1088",
+  "base": "d2bcbae8dcd6f978fd338063b48a29c4cc2310f6",
+  "status": "todo",
+  "note": "ADR 0988, 2026-12-04, registered and stopped before the code: build_mesh {family, params, name} with the cavity_2d family, its recipe with a build step, verify, located refusals and E1 to E3 on the cavity cases are registered with 10 checks and 8 mutations; listing the tool needs edits of six existing tests that hold the project tool list by count or name, which wait for the maintainer's word (question 1).",
+  "follow_ups": []
+}
