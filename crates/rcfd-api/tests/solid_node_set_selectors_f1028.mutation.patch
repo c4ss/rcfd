@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_node_set_selectors_f1028 b1_blade_root_band_node_by_node
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index 8f0e9693..8dda5c46 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -1786,7 +1786,7 @@ impl SolidCase {
+                             None => true,
+                         }
+                 } else {
+-                    r_min <= r && r <= r_max
++                    r_min <= r * r && r * r <= r_max
+                 }
+             })
+             .map(|(i, _)| i)

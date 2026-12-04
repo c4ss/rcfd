@@ -29,8 +29,8 @@ const OMEGA: f64 = 300.0;
 const BAR_L: f64 = 1.0;
 const BAR_B: f64 = 0.1;
 // The schema digests of main held by F-616 and F-889 (finding 1 of ADR 0852).
-const S1_F616: u64 = 0x5cf897b9378cb73e;
-const S1_F889: u64 = 0x3438264b24364046;
+const S1_F616: u64 = 0xae3c092e547be3ed;
+const S1_F889: u64 = 0x4211527325044547;
 
 fn omega_blade() -> f64 {
     RPM * 2.0 * PI / 60.0

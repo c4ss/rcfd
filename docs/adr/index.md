@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (367)
+## Structural solver (368)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -521,6 +521,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0930](0930-f681-registration-adr-0609-checks-run-unamended-with-the-off-rest-control.md) | F-681 registration: ADR 0609's checks of the inertia-term reference on the energy-momentum step, run as registered with no amendment and with ADR 0625's off-rest control in place of the control from rest | REGISTERED | 2026-11-30 | 1 | F-681 | done |
 | [0937](0937-f1038-registration-a-material-orientation-reference-for-shell-and-layup-blocks.md) | F-1038 registration: a material orientation reference for shell and layup blocks | REGISTERED | 2026-11-30 | 1 | F-1038 | done |
 | [0940](0940-f1038-registration-adr-0937-checks-again-with-a-probed-limit.md) | F-1038 registration: ADR 0937's checks again, with the displacement and ply-stress limits of the permuted facets taken from a probe of the element's own node-order spread, unamended | REGISTERED | 2026-11-30 | 1 | F-1038 | done |
+| [0949](0949-f1028-registration-solid-node-sets-by-cylinder-radius-band-and-surface.md) | F-1028 registration: solid case node sets selected by cylinder, radius band or named surface | REGISTERED | 2026-11-30 | 2 | F-1028 | todo |
 | [0965](0965-f1112-registration-solid-analysis-conditions-from-the-checks.md) | F-1112 registration: the requirements and conflicts of the solid analyses in the feature registry, taken from the checks the solid case makes today, with the one-analysis-per-case rule, seeded agreement, the solid case files of the repository and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1112 | done |
 | [0966](0966-f1113-registration-solid-model-data-conditions-and-set-kinds-from-the-checks.md) | F-1113 registration: the requirements and conflicts of the solid model data in the feature registry, taken from the checks the solid case makes today, with the set kind each attaches to, the solid case files of the repository and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 2 | F-1113 | done |
 | [0967](0967-f1113-registration-adr-0966-checks-run-unamended.md) | F-1113 registration: ADR 0966's checks of the solid model data in the feature registry run again on main, with Z5 at 13 attachments from the start and no amendment | REGISTERED | 2026-11-30 | 1 | F-1113 | done |
@@ -621,7 +622,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 
-## Claude and the MCP server (29)
+## Claude and the MCP server (30)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -651,6 +652,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0938](0938-f1023-registration-inspect-mesh-region-inventory.md) | F-1023 registration: inspect_mesh, a read-only region inventory of a project mesh with suggested roles and their evidence | REGISTERED | 2026-11-30 | 1 | F-1023 | done |
 | [0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) | F-1022 registration: ADR 0935's checks of the region-role evaluation set run again in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
 | [0945](0945-f1023-registration-adr-0938-checks-run-unamended.md) | F-1023 registration: ADR 0938's checks of inspect_mesh run again on main in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1023 | done |
+| [0946](0946-f1027-registration-mesh-recipes-and-define-region.md) | F-1027 registration: mesh recipes under meshes/ with region selectors, and the define_region tool | REGISTERED | 2026-11-30 | 2 | F-1027 | todo |
 | [0951](0951-f1036-registration-exodus-classic-reader.md) | F-1036 registration: an Exodus II reader (netCDF classic and 64-bit offset) with element blocks, side sets and node sets | REGISTERED | 2026-11-30 | 1 | F-1036 | done |
 | [0954](0954-f1037-registration-calculix-inp-reader.md) | F-1037 registration: a CalculiX input deck (.inp) reader with nodes, C3D4 and C3D8 elements, node and element sets and element-face surfaces | REGISTERED | 2026-11-30 | 1 | F-1037 | done |
 | [0957](0957-f1037-registration-calculix-decks-with-every-face-label.md) | F-1037 registration: ADR 0954's checks of the CalculiX reader run again, with decks that use every face label | REGISTERED | 2026-11-30 | 1 | F-1037 | done |

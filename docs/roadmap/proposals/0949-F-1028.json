@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0949",
+  "item": "F-1028",
+  "base": "cfd91ab464c76caf2bec840214a096a4792b3d73",
+  "status": "partial",
+  "note": "ADR 0949, 2026-11-30, partial: node_sets.<name>.by = box (default), cylinder, radius_band or surface in the solid case file; on the fan blade a root band and a cylinder select exactly the nodes in range (0 of 1921 mismatched), oblique axes 0 of 729, surface sets equal the nodes of their faces (blade 4 of 4, Gmsh 2 of 2), empty selections and bad parameters located; defaults bit-identical and the schema gains only the eight keys (additive edit waiting for the maintainer); 7 of 7 mutations caught; the box-by-default check K2 and its correction missed on line numbers of their own set-up.",
+  "gap": "the check that by = \"box\" equals no by (K2) missed on its set-up: inserted lines moved a refusal's line number (8 of 9); its correction K2' gave 9 of 9 equal reports but moved lines in one file. A clean re-check under F-1028 is needed; the additive schema golden edit waits for the maintainer's word.",
+  "follow_ups": []
+}
