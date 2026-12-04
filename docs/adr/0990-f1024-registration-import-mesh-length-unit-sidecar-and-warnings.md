@@ -356,3 +356,7 @@ The same entries are in `docs/roadmap/proposals/0990-F-1024.json`. Additive gold
 `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`, `import_mesh`'s `inputSchema.properties` gains, before
 `name`, `"length_unit":{"description":"length unit of the mesh file's coordinates, recorded with the import warnings and the region inventory in meshes/<name>.import.json (default unknown); mesh.scale is not set from it","enum":["m","cm","mm","in","unknown"],"type":"string"}`;
 nothing else changes.
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1: option (a), counted dropped-element warnings for Gmsh files only, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Question 2: option (a), a re-import that finds the mesh already there writes nothing, the sidecar included, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). The additive golden edit is pre-approved by rule 3. Merged at 85714ca5e; F-1024 recorded partial; the unamended run of the corrected checks is ADR 0992 (rule 13).
