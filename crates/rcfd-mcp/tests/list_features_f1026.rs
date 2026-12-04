@@ -214,6 +214,7 @@ fn l1_list_features_is_a_read_tool() {
 
 /// L1a (ADR 0989 amendment 2): L1 with list_features right after import_mesh.
 #[test]
+#[ignore = "ADR 0995: record of L1a (met in ADR 0989's corrected run); build_mesh now stands between import_mesh and list_features, checked by L1b"]
 fn l1a_list_features_is_a_read_tool_after_import_mesh() {
     let dir = project("l1a-list-features");
     let s = server(&dir, Policy::default());
@@ -260,6 +261,57 @@ fn l1a_list_features_is_a_read_tool_after_import_mesh() {
     }
     let okk = n == rows.len();
     println!("L1a: {n} of {} as stated (limit all): {}", rows.len(), verdict(okk));
+    assert!(okk);
+}
+
+/// L1b (ADR 0995): L1a with list_features right after build_mesh.
+#[test]
+fn l1b_list_features_is_a_read_tool_after_build_mesh() {
+    let dir = project("l1b-list-features");
+    let s = server(&dir, Policy::default());
+    let list = s.tool_list();
+    let tools = list["tools"].as_array().unwrap();
+    let at: Vec<usize> = (0..tools.len())
+        .filter(|&i| tools[i]["name"] == "list_features")
+        .collect();
+    let mut rows = Vec::new();
+    rows.push(("listed once", at.len() == 1));
+    let t = at.first().map(|&i| &tools[i]).cloned().unwrap_or(Value::Null);
+    rows.push((
+        "right after build_mesh, and list_meshes right after it",
+        at.first().is_some_and(|&i| {
+            i > 0
+                && tools[i - 1]["name"] == "build_mesh"
+                && tools.get(i + 1).is_some_and(|n| n["name"] == "list_meshes")
+        }),
+    ));
+    rows.push(("access read", t["_meta"]["rcfd/access"] == "read"));
+    rows.push(("readOnlyHint true", t["annotations"]["readOnlyHint"] == true));
+    rows.push(("destructiveHint false", t["annotations"]["destructiveHint"] == false));
+    let props: BTreeSet<String> = t["inputSchema"]["properties"]
+        .as_object()
+        .map(|o| o.keys().cloned().collect())
+        .unwrap_or_default();
+    rows.push((
+        "properties case, offset, limit",
+        props == ["case", "offset", "limit"].iter().map(|s| s.to_string()).collect(),
+    ));
+    rows.push((
+        "additionalProperties false",
+        t["inputSchema"]["additionalProperties"] == false,
+    ));
+    let ro = server(&dir, Policy::read_only());
+    let r = rpc_call(&ro, "list_features", json!({"limit": 1}));
+    rows.push((
+        "answered under the read-only policy",
+        r.get("error").is_none() && r["result"]["isError"] == false,
+    ));
+    let n = rows.iter().filter(|r| r.1).count();
+    for (what, okk) in &rows {
+        println!("L1b {what}: {}", if *okk { "as stated" } else { "NOT AS STATED" });
+    }
+    let okk = n == rows.len();
+    println!("L1b: {n} of {} as stated (limit all): {}", rows.len(), verdict(okk));
     assert!(okk);
 }
 
