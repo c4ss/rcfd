@@ -370,3 +370,7 @@ On 042ebaac: G1, `git diff --name-status d2bcbae8 HEAD`, named only the files G1
 `docs/mesh-import.md`, this ADR and the proposal file): met. `cargo test -q -p rcfd-cli --release --test docs_site`: 2
 passed. `python scripts/process_report.py --check`: one failure, `docs/adr/index.md` not current (a generated file, the
 lead's, rule 9).
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1 (a solid-case key naming shell groups): option (a), it comes with F-1040 beside [shell_sections], on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Merged at d54b5bc98; F-1039 recorded partial; the unamended run of the corrected checks is ADR 0993 (rule 13).
