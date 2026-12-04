@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0970",
+  "item": "F-578",
+  "base": "8220eab32573fb50e74710ec2c0305e8b23a553b",
+  "status": "done",
+  "note": "ADR 0970, 2026-12-01, done: ADR 0490's checks run again on main with the roll-ups in their corrected form from the start, no amendment and no change of library or test; tangent against central differences within 2.0e-10 (limit 1e-6), the strip rolls up to the full circle within 1.19e-3 L of the closed form (limit 1 percent) on Shell4, Shell3 and ANDES Shell4, the quarter cylinder follows p = E t (lambda^2 - 1)/(2 R) within 5.4e-4 to the stretch 1.51, default bits unchanged (9 digests, baseline_hashes), nine of nine mutations caught (MU1 committed as a patch).",
+  "follow_ups": []
+}

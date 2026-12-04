@@ -26,9 +26,6 @@
 // maintainer on 2026-11-17 (ADR 0801 Addendum 11) and enforced: tests/e2e/word-budget.spec.ts counts every surface from
 // the DOM and fails past its budget. Raising a budget needs the maintainer's word (G22).
 
-/** The attribute that marks visible words that are not chrome (see above). */
-export const WORDS_ATTR = 'data-words';
-
 export type WordKind = 'data' | 'exception' | 'disclaimer' | 'help' | 'chrome';
 
 /** Props for an element whose visible words are of one kind: `<span {...words('data')}>`. */
