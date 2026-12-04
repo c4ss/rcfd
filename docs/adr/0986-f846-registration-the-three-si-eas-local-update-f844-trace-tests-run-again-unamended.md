@@ -219,3 +219,102 @@ differs from ADR 0985's, are findings of the measurement, not misses.
 ## Open questions for the maintainer
 
 None at registration. Whether the warm start becomes the default stays the maintainer's (ADR 0985's question 3).
+
+## Addendum 1: results (2026-12-04)
+
+Commits: the registration 21f1ad1f8 (alone); this addendum with the proposal file `docs/roadmap/proposals/0986-F-846.json`.
+No library or test file changed; no patch committed (ADR 0985's MU3 patch is the committed mutation). There is no
+amendment. Each registered run was made once; no limit was changed. Logs in the scratch folder: `copies-diff.log`,
+`ln-dry.log`, `adr0985-f844-compare.log`, `logs-heavy-base/`, `logs-heavy-flip/` (one libtest log per test,
+`_summary.log`, `_list.txt`), `compare-heavy.log`, `c1-flip.log`, `c2-flip.log`, `b-src-diff.log`, `run1-b.log`,
+`bh-worktree.log`, `s6-fmt.log`, `s6-clippy.log`, `s7-lib.log`, `s7-si_eas_local_update_f844.log`, `mutations.log`,
+`mut-*.log`, `s8-docs.log`; the scripts in `scripts/`.
+
+**LN.** The runner wrote, in each copy before starting any test: "LN log names checked: 3
+[`si_eas_local_update_f844__trace__f844_trace_backtracking_heavy.log`, `..._trust_region_heavy.log`,
+`..._warm_heavy.log`]; holding a refused character: 0". Met; the run was made.
+
+**The three tests.** Both copies at once, three lanes each. Base: all three passed (status 0; runner seconds 174.0,
+256.8, 151.7 for backtracking, trust region, warm; libtest 173.96 s, 256.74 s, 151.66 s). Flip: all three failed
+(status 101; 108.9 s, 109.2 s, 110.0 s), with exactly ADR 0985's first failing texts: backtracking at OB, S5 (`lambda_5`
+1.094e-12 against 1e-12, `a_5` 9.34e-9 against 1e-9, `sigma_5` 3.29e-6 against 1e-6), PLN (the plain trace starts) and
+B0 BT (lengths differ); trust region at OB and the same three S5 rows; warm at the refusal `FieldLength { key: "state",
+expected: 0, found: 9 }` at element 0.
+
+**The comparison** (`compare-heavy.log`): records 24, 24, 24 paired, 0 unpaired; 21 switched, 0 explicit, 0 in neither
+class; no qualifying CF1a or CF1b record; 21 of 21 switched results change bits, 492453 of 619038 values; largest
+relative change `u` 1.290e-14, internal force 2.886e-14, every other group 0, none above `T`; 3 outcome changes, the
+observed punch solve of ADR 0678 `err` in both with the pivot `-4.651826504388123e6` in base and `-4.651826511252696e6`
+in flip; 0 iteration changes. Apart from the seconds, the output equals line for line the same script's output on ADR
+0985's records (`adr0985-f844-compare.log`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| LN | no log name holds a refused character | 0 of 3, in each copy | yes |
+| H0' | the three named tests | the three, in base and flip | yes |
+| HC0' | 3 of 3 run and finished in each copy, no amendment | 3 of 3 in each copy, once | yes |
+| HB | each passes in base | 3 passed | yes |
+| HF | reported | the three fail as ADR 0985 measured | reported |
+| HN0' | reported | 24, 24, 24; 0 unpaired | reported |
+| HSL' | no record in neither class | 0 (21 switched) | yes |
+| HCX | `0`, equal counts | no explicit record | yes |
+| HCF1 | `0`; none: reported | no qualifying record (reported; ADR 0985 HCF1a, HCF1b cited) | reported as registered |
+| HN4' | reported | 21 of 21; 492453 of 619038 | reported |
+| HN5' | reported against `T = 1e-6` | `u` 1.29e-14, internal force 2.89e-14 | reported, within `T` |
+| HN6' | reported | 3 (`err` in both), 0 iteration changes | reported |
+| HNT' | reported | the three pass in base, fail in flip | reported |
+| C1 | passes in flip | 1 passed | yes |
+| C2 | fails in flip | failed (B1, line 329) | yes |
+| B | empty | empty (`b-src-diff.log`, 0 bytes) | yes |
+| BH | passes | 3 passed, 1 ignored | yes |
+| DF | equal | 9 of 9 equal | yes |
+| BR | every row met | 35 rows `met`, 0 `MISSED`, 3 passed (NCW 293, NCS2 53, largest WB `u` 1.83e-15) | yes |
+| S6 | clean | `fmt_check.py rcfd-fem` 398 files, exit 0; clippy exit 0 | yes |
+| S7 | pass | `--lib` 17 passed, 1 ignored; `si_eas_local_update_f844` 4 passed, 3 ignored | yes |
+| S8 | pass | `cargo test -p rcfd-cli --release --test docs_site`: 2 passed (run on this addendum's text before this cell was filled) | yes |
+
+### Mutations (each on a `git archive` copy of 21f1ad1f8, `--target-dir target/mutation`, run once)
+
+| Id | Caught | By |
+|---|---|---|
+| MU1 | yes | NCW (0), WL (4 cases), S2; also NCS1, NCS2, NCR1, NCR2 |
+| MU2 | yes | R3 (133 values differ); also NCR2 |
+| MU3 (committed) | yes | DF (digest `0x208b96098c8727b8`); the patch's own command exited 101 with the same row |
+| MU4 | yes | NCW, NCS2, NCR2 (0) |
+| MU5 | yes | S1 (lengths differ), S2; also NCS1, NCS2 |
+| MU6 | realised | base: the three tests passed there and failed in flip; C2's binary failed in flip |
+
+Each mutated file showed a change in `git diff --no-index --stat` before its run; the test file was restored byte for
+byte after each (`restored byte for byte: True`, twice).
+
+### Deviations
+
+None. Times differ from ADR 0985's by a few seconds; no time is a limit.
+
+### Not run
+
+What the registration cites from ADR 0985 (the default census, BH-F, the other 87 ignored tests). The whole `rcfd-fem`
+suite (rule 7).
+
+### Size
+
+Size (actual): done; 0; 2; 0; 115000
+
+### Decision
+
+**done**, by the registered rule: LN met and the runs made; H0', HC0', HB,
+HSL', HCX met; HCF1 reported as registered (no qualifying record); C1, C2, B, BH, DF, BR, S6, S7 met; MU1 to MU5 caught,
+the committed patch's command failed, MU6 realised; no amendment. With ADR 0985's rows met unamended, every row of F-846's
+census now holds in a registered run with no amendment. The measurement for the three tests: 21 of 21 switched results
+change bits, by at most 2.9e-14; one solve changes its error text (the pivot's last digits); all three heavy records
+fail under the switch (OB and ADR 0711's rung-5 numbers, and one refusal of a warm state), as ADR 0985 found.
+
+### Open questions for the maintainer
+
+None. Whether the warm start becomes the default stays the maintainer's (ADR 0985's question 3).
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> F-846 (ADR 0986, 2026-12-04): the three si_eas_local_update_f844 trace tests of ADR 0985's census run again with no amendment (log names checked before the run, none refused): at the defaults all three pass; under the warm start all three fail as ADR 0985 measured (ADR 0678's error text in the pivot's last digits, ADR 0711's rung-5 numbers by up to 3.3e-6, one refusal of a warm state); 21 of 21 switched results change bits by at most 2.9e-14. Defaults bit-identical (baseline_hashes, DF 9 of 9); 5 of 5 mutations caught. With ADR 0985's other rows, every check of F-846 is met unamended.
