@@ -196,3 +196,7 @@ By the registered rule: **todo**. No clause was run; open question 1 decides how
 > Status of F-1139: todo (unchanged).
 
 > ADR 0964, 2026-11-30, todo: registered and stopped before code, because ADR 0958's existing test F2 lists every file of the rcfd-io data folder and requires the netCDF-4 sample exodus_netcdf4_signature.exo, an HDF5 file named .exo, to keep the Fluent HDF5 refusal in the flow case, which the acceptance changes; the command line already refuses such files naming ADR 0048 D7 except through a case file; the design (one branch in build_untransformed_mesh), 9 checks and 4 mutations are registered for the next issue; open question 1 asks for one edit of F2 (recommended).
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1: option (a), one edit of f2_dispatch_by_magic_keeps_every_other_path in crates/rcfd-api/tests/exodus_flow_f1127.rs is approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day); it is made on top of F-1137's edit of the same test, after F-1137 is merged. The work goes on from the registration.
