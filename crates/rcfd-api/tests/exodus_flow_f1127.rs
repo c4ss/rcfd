@@ -7,7 +7,7 @@
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::mesh_preview::cell_estimate;
 use rcfd_api::sim::build_mesh;
-use rcfd_io::{exodus, gmsh, native_mesh};
+use rcfd_io::{calculix, exodus, gmsh, native_mesh};
 use rcfd_mesh::Mesh;
 use std::path::{Path, PathBuf};
 
@@ -84,6 +84,20 @@ fn topology_differences(a: &Mesh, b: &Mesh) -> Vec<String> {
 
 fn node_sets(m: &Mesh) -> Vec<(String, Vec<usize>)> {
     m.node_sets().iter().map(|z| (z.name.clone(), z.ids.clone())).collect()
+}
+
+/// ADR 0962 D1: the extension `.inp` in any letter case and `*` as the first byte that is not ASCII whitespace (the
+/// edit of this test approved by the maintainer on 2026-12-04, ADR 0962 question 1, option (a)).
+fn is_deck(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    ext == "inp"
+        && std::fs::read(path)
+            .ok()
+            .and_then(|b| b.into_iter().find(|c| !c.is_ascii_whitespace()))
+            == Some(b'*')
 }
 
 fn starts_with_cdf(path: &Path) -> bool {
@@ -215,6 +229,11 @@ fn f2_dispatch_by_magic_keeps_every_other_path() {
             magic += 1;
             (
                 exodus::read_file(p).map_err(|e| format!("mesh.file: {}: {e}", shown(p))),
+                true,
+            )
+        } else if is_deck(p) {
+            (
+                calculix::read_file(p).map_err(|e| format!("mesh.file: {}: {e}", shown(p))),
                 true,
             )
         } else {
