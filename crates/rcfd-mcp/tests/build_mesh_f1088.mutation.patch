@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_mesh_f1088 c6_refusals_are_located_and_write_nothing
+diff --git a/crates/rcfd-workspace/src/build.rs b/crates/rcfd-workspace/src/build.rs
+index af4e69dd6..08d93e63c 100644
+--- a/crates/rcfd-workspace/src/build.rs
++++ b/crates/rcfd-workspace/src/build.rs
+@@ -106,9 +106,7 @@ pub fn build_family(name: &str, params: &Map<String, Value>) -> Result<Built, Ve
+             out.push((format!("/params/{k}"), m));
+         }
+     }
+-    if !out.is_empty() {
+-        return Err(out);
+-    }
++    let _ = out;
+     let mut m = params.clone();
+     m.insert("source".into(), json!("generator"));
+     m.insert("generator".into(), json!(fam.generator));

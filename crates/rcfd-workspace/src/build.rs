@@ -1,0 +1,449 @@
+//! `build_mesh` (F-1088, ADR 0988): run the build code of a named mesh-build family and write the region-annotated mesh
+//! `meshes/<name>.rcfdmesh` (the native file of ADR 0944) with its recipe `meshes/<name>.recipe.json` (the format of
+//! ADR 0946 with a first step of kind `build`).
+//!
+//! The family's build code is today's generator code, reached unchanged through `rcfd_api::sim::build_mesh` of a case
+//! that names the generator (D2). Both files are written new (`rcfd_project::atomic::write_new`), never replacing one,
+//! with one journal line of kind `mesh_built` (D6). A refusal is error 1003 with the place in the call's arguments as a
+//! JSON pointer in `data.diagnostics`, and nothing is written (D5). `verify = true` rebuilds the file from its recipe and
+//! compares the bytes, writing nothing (D8).
+
+use crate::journal::{append, reason_arg};
+use crate::meshes::check_mesh_name;
+use crate::{
+    err, project_error as perr, str_arg, text_len, RpcError, Workspace, INTERNAL, REFUSED, TEXT_BUDGET, VALIDATION,
+};
+use rcfd_api::case::Case;
+use rcfd_io::native_mesh::{self, NativeMesh, Provided};
+use rcfd_mesh::Mesh;
+use rcfd_project::atomic;
+use rcfd_project::records::hash_bytes;
+use serde_json::{json, Map, Value};
+
+/// A mesh-build family: its name, its parameter names (sorted) and the generator it drives (ADR 0988 D1).
+pub struct Family {
+    /// The family's name.
+    pub name: &'static str,
+    /// Its parameters: the case keys under `mesh` the generator reads.
+    pub params: &'static [&'static str],
+    /// The value of `mesh.generator` that builds it.
+    pub generator: &'static str,
+}
+
+/// The families of `build_mesh`. F-1088 has one; the other generators are their own items (F-1090 to F-1098).
+pub const FAMILIES: [Family; 1] = [Family {
+    name: "cavity_2d",
+    params: &["lx", "ly", "nx", "ny"],
+    generator: "cavity_2d",
+}];
+
+/// The recipe's version field: the workspace package version.
+pub const RCFD_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// A located refusal: (JSON pointer into the call's arguments, message).
+pub type Refusal = (String, String);
+
+/// A family's build: the mesh, its materialised parameters and the native file's bytes.
+pub struct Built {
+    /// The mesh as the generator builds it.
+    pub mesh: Mesh,
+    /// `{p: {"value", "default"}}` for every parameter of the family.
+    pub params: Map<String, Value>,
+    /// The recipe (D3).
+    pub recipe: Value,
+    /// The native file's bytes (D4).
+    pub bytes: Vec<u8>,
+}
+
+fn family(name: &str) -> Option<&'static Family> {
+    FAMILIES.iter().find(|f| f.name == name)
+}
+
+fn family_names() -> String {
+    FAMILIES.iter().map(|f| f.name).collect::<Vec<_>>().join(", ")
+}
+
+/// The generator's diagnostics of the legacy case `{"mesh": {"generator": g, key: value}}` at `mesh.<key>`: the case
+/// reader's first, then the generator's (`rcfd_api::sim::build_mesh`).
+fn today_says(generator: &str, key: &str, value: &Value) -> Vec<String> {
+    let mut m = Map::new();
+    m.insert("source".into(), json!("generator"));
+    m.insert("generator".into(), json!(generator));
+    m.insert(key.into(), value.clone());
+    let at = format!("mesh.{key}");
+    let pick = |d: Vec<rcfd_api::case::Diagnostic>| -> Vec<String> {
+        d.into_iter().filter(|d| d.path == at).map(|d| d.message).collect()
+    };
+    match Case::from_json(&json!({ "mesh": Value::Object(m) })) {
+        Err(d) => pick(d),
+        Ok(case) => match rcfd_api::sim::build_mesh(&case) {
+            Err(d) => pick(d),
+            Ok(_) => Vec::new(),
+        },
+    }
+}
+
+/// D2 to D4: check the family and the parameters, build the mesh by the generator, materialise the parameters, make
+/// the recipe and the native file's bytes.
+pub fn build_family(name: &str, params: &Map<String, Value>) -> Result<Built, Vec<Refusal>> {
+    let Some(fam) = family(name) else {
+        let mut m = format!("unknown family '{name}'; valid: {}", family_names());
+        if Case::from_json(&json!({"mesh": {"source": "generator", "generator": name}})).is_ok() {
+            m.push_str(&format!(
+                " ('{name}' is a generator of mesh.generator but not yet a build family)"
+            ));
+        }
+        return Err(vec![("/family".into(), m)]);
+    };
+    let valid = fam.params.join(", ");
+    let mut out = Vec::new();
+    for (k, v) in params {
+        if !fam.params.contains(&k.as_str()) {
+            let mut m = format!("unknown parameter '{k}' of family {}; valid: {valid}", fam.name);
+            for said in today_says(fam.generator, k, v) {
+                m.push_str(&format!("; today's generator says: {said}"));
+            }
+            out.push((format!("/params/{k}"), m));
+        }
+    }
+    if !out.is_empty() {
+        return Err(out);
+    }
+    let mut m = params.clone();
+    m.insert("source".into(), json!("generator"));
+    m.insert("generator".into(), json!(fam.generator));
+    let located = |d: Vec<rcfd_api::case::Diagnostic>| -> Vec<Refusal> {
+        d.into_iter()
+            .map(|d| {
+                let at = match d.path.strip_prefix("mesh.") {
+                    Some(p) if fam.params.contains(&p) => format!("/params/{p}"),
+                    _ => "/params".to_string(),
+                };
+                (at, d.message)
+            })
+            .collect()
+    };
+    let case = Case::from_json(&json!({ "mesh": Value::Object(m) })).map_err(located)?;
+    let mesh = rcfd_api::sim::build_mesh(&case).map_err(located)?;
+    let mut materialised = Map::new();
+    let mut counts = std::collections::BTreeMap::new();
+    for p in fam.params {
+        let v = case.get(&format!("mesh.{p}")).unwrap_or(Value::Null);
+        if matches!(*p, "nx" | "ny") {
+            if let Some(n) = v.as_u64() {
+                counts.insert(p.to_string(), n);
+            }
+        }
+        materialised.insert(p.to_string(), json!({"value": v, "default": !params.contains_key(*p)}));
+    }
+    let recipe = json!({
+        "form": 1,
+        "steps": [{
+            "kind": "build",
+            "family": fam.name,
+            "params": Value::Object(materialised.clone()),
+            "rcfd_version": RCFD_VERSION,
+        }],
+    });
+    let bytes = native_bytes(&mesh, counts, &recipe)?;
+    Ok(Built {
+        mesh,
+        params: materialised,
+        recipe,
+        bytes,
+    })
+}
+
+/// D4: the native file of a build.
+fn native_bytes(
+    mesh: &Mesh,
+    recipe_counts: std::collections::BTreeMap<String, u64>,
+    recipe: &Value,
+) -> Result<Vec<u8>, Vec<Refusal>> {
+    let nm = NativeMesh {
+        mesh: Some(mesh.clone()),
+        provided: Provided {
+            recipe_counts,
+            ..Provided::default()
+        },
+        recipe: Some(recipe.clone()),
+        ..NativeMesh::default()
+    };
+    native_mesh::to_bytes(&nm).map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
+}
+
+/// The parameters a build recipe records: (family, `{p: value}`), or the place and message of what is wrong.
+fn recorded(recipe: &Value) -> Result<(String, Map<String, Value>), Refusal> {
+    let step = recipe
+        .pointer("/steps/0")
+        .filter(|_| recipe["form"] == 1)
+        .ok_or_else(|| ("/steps/0".to_string(), "not a build recipe of form 1".to_string()))?;
+    if step["kind"] != "build" {
+        return Err(("/steps/0/kind".into(), "the first step is not of kind build".into()));
+    }
+    let fam = step["family"]
+        .as_str()
+        .ok_or_else(|| ("/steps/0/family".to_string(), "no family".to_string()))?;
+    let params = step["params"]
+        .as_object()
+        .ok_or_else(|| ("/steps/0/params".to_string(), "no params".to_string()))?;
+    let mut out = Map::new();
+    for (k, v) in params {
+        let value = v
+            .get("value")
+            .ok_or_else(|| (format!("/steps/0/params/{k}"), "no value".to_string()))?;
+        out.insert(k.clone(), value.clone());
+    }
+    Ok((fam.to_string(), out))
+}
+
+/// A failed new-file write: an existing file 1004, anything else -32000.
+fn write_error(rel: &str, e: rcfd_project::ProjectError) -> RpcError {
+    match e {
+        rcfd_project::ProjectError::Exists { .. } => err(REFUSED, format!("build_mesh: {rel} exists")),
+        e => err(INTERNAL, format!("build_mesh: {rel}: {e}")),
+    }
+}
+
+fn refused(what: &str, list: Vec<Refusal>) -> RpcError {
+    let first = list.first().map(|r| format!("{}: {}", r.0, r.1)).unwrap_or_default();
+    let diagnostics: Vec<Value> = list.iter().map(|(p, m)| json!({"path": p, "message": m})).collect();
+    RpcError {
+        code: VALIDATION,
+        message: format!("build_mesh: {what}: {first}; nothing was written"),
+        data: Some(json!({ "diagnostics": diagnostics })),
+    }
+}
+
+/// The patches as `import_mesh` lists them.
+fn patch_json(mesh: &Mesh) -> Vec<Value> {
+    mesh.patches()
+        .iter()
+        .map(|p| json!({"name": p.name, "faces": p.size, "kind": format!("{:?}", p.kind)}))
+        .collect()
+}
+
+/// The cell and face zones as `import_mesh` lists them.
+fn zone_json(mesh: &Mesh) -> Vec<Value> {
+    mesh.cell_zones()
+        .iter()
+        .map(|z| json!({"name": z.name, "kind": "cell", "size": z.ids.len()}))
+        .chain(
+            mesh.face_zones()
+                .iter()
+                .map(|z| json!({"name": z.name, "kind": "face", "size": z.ids.len()})),
+        )
+        .collect()
+}
+
+/// The node sets, in the shape of the zones.
+fn set_json(mesh: &Mesh) -> Vec<Value> {
+    mesh.node_sets()
+        .iter()
+        .map(|z| json!({"name": z.name, "kind": "node", "size": z.ids.len()}))
+        .collect()
+}
+
+fn bounds(mesh: &Mesh) -> Value {
+    let pts = mesh.points();
+    if pts.is_empty() {
+        return Value::Null;
+    }
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for p in pts {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    json!({"min": lo, "max": hi})
+}
+
+/// Drop entries from the end of `v[key]` until `v`'s text is at most the budget.
+fn cut_to(v: &mut Value, key: &str) {
+    while text_len(v) > TEXT_BUDGET {
+        match v[key].as_array_mut() {
+            Some(a) if !a.is_empty() => {
+                a.pop();
+            }
+            _ => break,
+        }
+    }
+}
+
+impl Workspace {
+    /// `build_mesh` (ADR 0988 D2 to D8).
+    pub fn build_mesh(&self, args: &Value) -> Result<Value, RpcError> {
+        let reason = reason_arg(args)?;
+        let name = str_arg(args, "name");
+        let verify = args.get("verify").and_then(Value::as_bool).unwrap_or(false);
+        let mut bad_name = check_mesh_name(name, None).err();
+        if bad_name.is_none() && (name.ends_with(".rcfdmesh") || name.ends_with(".recipe.json")) {
+            bad_name = Some("give the name without .rcfdmesh or .recipe.json".into());
+        }
+        if let Some(m) = bad_name {
+            return Err(refused("name", vec![("/name".into(), format!("name '{name}': {m}"))]));
+        }
+        let mesh_rel = format!("meshes/{name}.rcfdmesh");
+        let recipe_rel = format!("meshes/{name}.recipe.json");
+        let mesh_path = self.project.resolve(&mesh_rel).map_err(perr)?;
+        let recipe_path = self.project.resolve(&recipe_rel).map_err(perr)?;
+        if verify {
+            for k in ["family", "params"] {
+                if args.get(k).is_some() {
+                    return Err(refused(
+                        "verify",
+                        vec![(
+                            format!("/{k}"),
+                            format!("verify reads {k} from the recipe; leave it out"),
+                        )],
+                    ));
+                }
+            }
+            return self.verify_built(&mesh_rel, &recipe_rel, &mesh_path, &recipe_path);
+        }
+        let fam = str_arg(args, "family");
+        let empty = Map::new();
+        let params = match args.get("params") {
+            None => &empty,
+            Some(Value::Object(m)) => m,
+            Some(_) => {
+                return Err(refused(
+                    "params",
+                    vec![("/params".into(), "params is an object".into())],
+                ))
+            }
+        };
+        let built = build_family(fam, params).map_err(|l| refused("refused", l))?;
+        let recipe_text = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&built.recipe).map_err(|e| err(INTERNAL, e.to_string()))?
+        );
+        // D6: never replace; a name differing only in letter case is the same file on Windows
+        let root = self.project.root();
+        for (rel, path) in [(&mesh_rel, &mesh_path), (&recipe_rel, &recipe_path)] {
+            if path.exists() {
+                return Err(err(
+                    REFUSED,
+                    format!("build_mesh: {rel} exists; build the mesh under another name"),
+                ));
+            }
+            let file = rel.trim_start_matches("meshes/");
+            if let Ok(rd) = std::fs::read_dir(root.join("meshes")) {
+                for e in rd.flatten() {
+                    let other = e.file_name().to_string_lossy().into_owned();
+                    if other != file && other.eq_ignore_ascii_case(file) {
+                        return Err(err(
+                            REFUSED,
+                            format!("build_mesh: meshes/{other} exists; {rel} would be the same file on Windows"),
+                        ));
+                    }
+                }
+            }
+        }
+        if let Some(dir) = mesh_path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| err(INTERNAL, format!("build_mesh: {}: {e}", dir.display())))?;
+        }
+        atomic::write_new(&mesh_path, &built.bytes).map_err(|e| write_error(&mesh_rel, e))?;
+        if let Err(e) = atomic::write_new(&recipe_path, recipe_text.as_bytes()) {
+            let _ = std::fs::remove_file(&mesh_path);
+            return Err(write_error(&recipe_rel, e));
+        }
+        let files = vec![
+            json!({"path": mesh_rel, "bytes": built.bytes.len(), "hash": hash_bytes(&built.bytes)}),
+            json!({"path": recipe_rel, "bytes": recipe_text.len(), "hash": hash_bytes(recipe_text.as_bytes())}),
+        ];
+        let mesh = &built.mesh;
+        let patches = patch_json(mesh);
+        let mut line = Map::new();
+        line.insert("path".into(), json!(mesh_rel));
+        line.insert("recipe".into(), json!(recipe_rel));
+        line.insert("family".into(), json!(fam));
+        line.insert("files".into(), json!(files));
+        line.insert("cells".into(), json!(mesh.n_cells()));
+        line.insert("faces".into(), json!(mesh.n_faces()));
+        line.insert("patches".into(), json!(patches.len()));
+        append(root, "mesh_built", &self.origin("build_mesh", reason), line);
+        let zones = zone_json(mesh);
+        let sets = set_json(mesh);
+        let counts = built.recipe["steps"][0]["params"]
+            .as_object()
+            .map(|p| {
+                ["nx", "ny"]
+                    .iter()
+                    .filter_map(|k| p.get(*k).map(|v| (k.to_string(), v["value"].clone())))
+                    .collect::<Map<String, Value>>()
+            })
+            .unwrap_or_default();
+        let files_reply: Vec<Value> = files
+            .into_iter()
+            .map(|mut f| {
+                f["written"] = json!(true);
+                f
+            })
+            .collect();
+        let mut v = json!({
+            "path": mesh_rel, "recipe": recipe_rel, "family": fam, "params": Value::Object(built.params.clone()),
+            "files": files_reply,
+            "cells": mesh.n_cells(), "faces": mesh.n_faces(), "internal_faces": mesh.n_internal_faces(),
+            "points": mesh.n_points(), "patches_total": patches.len(), "patches": patches,
+            "zones_total": zones.len(), "zones": zones, "sets_total": sets.len(), "sets": sets,
+            "bounds": bounds(mesh), "content_hash": format!("{:016x}", mesh.content_hash()),
+            "provided": {"recipe_counts": counts, "lattice": null, "layer_stack": null, "interface_blocks": null},
+            "mesh_file": format!("../{mesh_rel}"),
+        });
+        for k in ["sets", "zones", "patches"] {
+            cut_to(&mut v, k);
+        }
+        Ok(v)
+    }
+
+    /// D8: rebuild `meshes/<name>.rcfdmesh` from its recipe and compare the bytes; writes nothing.
+    fn verify_built(
+        &self,
+        mesh_rel: &str,
+        recipe_rel: &str,
+        mesh_path: &std::path::Path,
+        recipe_path: &std::path::Path,
+    ) -> Result<Value, RpcError> {
+        let read = |rel: &str, p: &std::path::Path| {
+            std::fs::read(p).map_err(|e| err(REFUSED, format!("build_mesh: verify: {rel}: {e}")))
+        };
+        let file = read(mesh_rel, mesh_path)?;
+        let text = read(recipe_rel, recipe_path)?;
+        let recipe: Value = serde_json::from_slice(&text)
+            .map_err(|e| refused("verify", vec![("".into(), format!("{recipe_rel} is not JSON: {e}"))]))?;
+        let (fam, values) =
+            recorded(&recipe).map_err(|r| refused("verify", vec![(format!("{recipe_rel}#{}", r.0), r.1)]))?;
+        let fam_def = family(&fam).ok_or_else(|| {
+            refused(
+                "verify",
+                vec![(
+                    format!("{recipe_rel}#/steps/0/family"),
+                    format!("unknown family '{fam}'; valid: {}", family_names()),
+                )],
+            )
+        })?;
+        let built = build_family(fam_def.name, &values).map_err(|l| refused("verify", l))?;
+        let counts = built
+            .params
+            .iter()
+            .filter(|(k, _)| matches!(k.as_str(), "nx" | "ny"))
+            .filter_map(|(k, v)| v["value"].as_u64().map(|n| (k.clone(), n)))
+            .collect();
+        let rebuilt = native_bytes(&built.mesh, counts, &recipe).map_err(|l| refused("verify", l))?;
+        let first = file
+            .iter()
+            .zip(&rebuilt)
+            .position(|(a, b)| a != b)
+            .or_else(|| (file.len() != rebuilt.len()).then(|| file.len().min(rebuilt.len())));
+        Ok(json!({
+            "path": mesh_rel, "recipe": recipe_rel, "equal": first.is_none(),
+            "bytes_file": file.len(), "bytes_rebuilt": rebuilt.len(),
+            "hash_file": hash_bytes(&file), "hash_rebuilt": hash_bytes(&rebuilt),
+            "first_difference": first,
+            "rcfd_version_recorded": recipe.pointer("/steps/0/rcfd_version").cloned().unwrap_or(Value::Null),
+            "rcfd_version_now": RCFD_VERSION,
+        }))
+    }
+}

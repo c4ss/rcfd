@@ -50,7 +50,7 @@ const EXECUTE: [&str; 3] = ["design_run_study", "design_evaluate", "design_run_o
 /// `refine_case_mesh` right after `set_runner_config` (restated again for F-837), and ADR 0738 P4's `derive_picture`
 /// right after `render_field` (C5-L restated for F-809), and ADR 0739's `list_sites` right after `refine_case_mesh`
 /// (C5-L restated for F-848).
-const PROJECT_TOOLS: [&str; 41] = [
+const PROJECT_TOOLS: [&str; 42] = [
     "project_info",
     "list_runs",
     "run_status",
@@ -70,6 +70,8 @@ const PROJECT_TOOLS: [&str; 41] = [
     "check_case_mesh",
     "preview_mesh",
     "import_mesh",
+    // ADR 0988 (F-1088), additive, on the maintainer's word of 2026-12-04 (placed by its amendment 2)
+    "build_mesh",
     "list_meshes",
     // ADR 0938 (F-1023), additive, on the maintainer's word of 2026-11-30
     "inspect_mesh",
@@ -137,8 +139,8 @@ fn c5l_project_list_has_no_session_only_tool() {
     assert_eq!(kept.len(), 21);
     assert_eq!(
         live.len(),
-        62,
-        "17 session tools and 39 project tools (ADR 0946: define_region; ADR 0938: inspect_mesh; ADR 0805: show_view, read_view; ADR 0733: two budgets tools; ADR 0734: hash_project_file; ADR 0736: six trash tools; ADR 0737: case_facts, refine_case_mesh; ADR 0738: derive_picture; ADR 0739: list_sites)"
+        63,
+        "17 session tools and 39 project tools (ADR 0988: build_mesh; ADR 0946: define_region; ADR 0938: inspect_mesh; ADR 0805: show_view, read_view; ADR 0733: two budgets tools; ADR 0734: hash_project_file; ADR 0736: six trash tools; ADR 0737: case_facts, refine_case_mesh; ADR 0738: derive_picture; ADR 0739: list_sites)"
     );
     let mut execute = 0;
     for (l, k) in live.iter().zip(&kept) {
