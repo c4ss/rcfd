@@ -37,6 +37,7 @@ pub mod design;
 pub mod examples;
 mod facts;
 pub mod feed;
+pub mod import_report;
 mod init;
 pub mod inventory;
 pub mod journal;
