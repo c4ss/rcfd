@@ -309,3 +309,89 @@ Decision by the registered rule: none yet; nothing was run, so F-1088 stays todo
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 Question 1: option (a), approved, the maintainer's answer of 2026-12-04 ("1 yes, 2 yes"): the edits of the existing tests that hold the project tool list (`tool_list_f275.rs`, `project_list_f270.rs`, `project_w48f.rs`, `project_runs_w48f.rs`) and the context lines of `doc_counts_f1021.mutation.patch`, by exactly this tool's entry and the counts it moves, made against main as it stands; F-1088 and F-1026 each add their own entry, and the lead combines the counts at the merge. Also approved: a follow-up item that makes those tests read the list and its counts from the golden, so a new tool needs only the golden entry. The work resumes under this registration with no amendment. Other questions: as the agent took them or recommended, on the maintainer's standing instruction of 2026-11-26.
+
+## Amendment 1: corrected set-ups of C7, C9 and C10 (2026-12-04)
+
+Written after step 1 of the registered run (C1 to C10 once, at the code commit 1ab0ceda2) and before any corrected run.
+Step 1 gave C1 to C6 and C8 met, and C7, C9 and C10 failed. The three failures are defects of the tests' set-up, not
+measurements of the item; each is diagnosed here from the step's output, and no limit is changed (rule 2).
+
+1. **C7 and C9: K_file is refused when it is read.** The registration placed the refusal of a mesh file by `[mesh.adapt]`
+   at `Simulation::new` (C9's out-of-scope rule). It is made earlier: `Case::from_json_in` of K_file already refuses it
+   ("a mesh file is not available with [mesh.adapt] ...", at `mesh.source`), and the test's helper `with_mesh` panicked on
+   it. `cases/cavity/adapt_re100.toml` is the first case of the inventory, so neither test measured any case: C7 printed
+   no row and C9 none. C8, which builds the same inventory and does not read K_file, measured all 18 cases with 0
+   differing values. Correction: K_file is a result; a K_file refused at its read or at `Simulation::new` with one of the
+   two out-of-scope messages of C9 is listed as out of scope, in C7 for the part "`build_mesh(&K_file)` has G's content
+   hash" and in C9 for the run; any other refusal is a miss. The E1 file comparison of C7 (`mesh_differences(M, G)`)
+   applies to every case, out of scope or not. The limits stand: 0 differences in every K and the 9 named cases among
+   the K (C7); every pair equal, 0 other refusals and the registered values (C9).
+2. **C10: the comparison with the golden.** The registered text compares the list less `build_mesh` with "the names of
+   the golden that the live list held before". The test compared with every name of the golden, 78, but the project
+   golden also holds the 16 session tools that project mode leaves out (`rcfd_mcp::SESSION_ONLY`; `doc_counts_f1021.rs`
+   C2 states that rule), so the sets could not be equal. Correction: the golden's names less `SESSION_ONLY` and less
+   `build_mesh`, as a set equal to the live names less `build_mesh`, with the golden's entries before and after
+   `export_view`, restricted to those names, each in the live order. The other items of C10 measured met in step 1
+   (listed once, at 43, after `define_region`, the class and the schema) and are kept unchanged.
+
+The tests `c7_e1_built_file_equals_the_generator_mesh`, `c9_e3_runs_on_the_built_file_give_the_generator_bits` and
+`c10_the_tool_list_gains_build_mesh` stay in the file as ignored records. The corrected tests, in the same file, are
+`c7b_e1_built_file_equals_the_generator_mesh`, `c9b_e3_runs_on_the_built_file_give_the_generator_bits` and
+`c10b_the_tool_list_gains_build_mesh`, each run once, after the commit of this amendment, by
+`cargo test -p rcfd-mcp --release --test build_mesh_f1088 <name> -- --exact --test-threads=1 --nocapture`. Mutations
+that C7 or C10 was registered to catch are caught, if at all, by the corrected tests. With an amendment the decision
+rule gives partial.
+
+## Addendum 2: results to the second stop (2026-12-04)
+
+The maintainer's answer to question 1 was taken: the approved edits of the tests that hold the project tool list were
+committed alone (7bd1d74df) after the merge of `origin/main` (4ac22637b), then the code (1ab0ceda2) and the committed
+mutation MU3 (569f7ae95). Before the run: `python scripts/fmt_check.py rcfd-workspace rcfd-mcp` clean and
+`cargo clippy -p rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings` with no warning. Steps 1 to 3 of the registered
+run were made once each, at 1ab0ceda2.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 3 files, 1 line, fields as stated | `edits.jsonl`, `p.rcfdmesh`, `p.recipe.json` changed; one line `mesh_built`, `build_mesh`, both paths, 12250 and 461 bytes with their hashes | met |
+| C2 | every item as stated | form 1, one `build` step of `cavity_2d`; `nx` {8, false}, `ny` {5, false}, `lx` {2.0, false}, `ly` {1.0, true}; `rcfd_version` 0.1.0; the native recipe equal, `recipe_counts` {nx 8, ny 5}, no other structure | met |
+| C3 | 4 of 4 refused, 0 bytes changed | (a) to (d) 1004, no file changed | met |
+| C4 | every item equal | 3 patches (lid 8, walls 18, frontAndBack 80), no zone or set, 40 cells, 173 faces, 67 internal, 108 points, content hash ca8aae63ade09e09 equal; provided and `mesh_file` as stated | met |
+| C5 | 4 of 4 | (a) equal, no file changed; (b) equal false; (c) equal false at byte 12249, the changed byte; (d) 1004 | met |
+| C6 | 9 of 9, 0 bytes changed | (a) to (i) 1003 at the stated pointers with the valid names and today's texts (grading, boundary-layer inflation, the range of `nx`, the type of `nx`), no file changed | met |
+| C7 | 0 differences, 9 named cases | not measured: the set-up panicked at the first case (amendment 1) | missed (set-up) |
+| C8 | 0 differing values | 18 cases, 0 differing values | met |
+| C9 | every pair equal | not measured: the same set-up defect (amendment 1) | missed (set-up) |
+| C10 | as stated | listed once at 43 after `define_region`, class and schema as stated; the comparison with the golden failed by its set-up (amendment 1) | missed (set-up) |
+| DE | 0 failed | `--lib` rcfd-workspace 28, rcfd-mcp 18 (1 ignored) passed; `default_f1` 2 passed; `define_region_f1027` 8 passed, 1 failed (`c9_the_tool_list_gains_define_region`); `inspect_mesh_f1023` and `mesh_setup_f272` not run (cargo stopped at the failed test file); `native_mesh_f1087` 8, `case_hashes_w48u` 1 passed, `w48v_case_hashes` 0 (1 ignored, as on main) | missed |
+| B1 | pass, file unedited | 3 passed, 1 ignored as on main | met |
+
+**The second stop.** `define_region_f1027.rs`, an existing test, holds the neighbours of `define_region` in the live list:
+its C9 requires `runner_config` right after `define_region`, and its rest check requires `inspect_mesh` between
+`list_meshes` and `runner_config` in the list less `define_region`. D9 places `build_mesh` right after `define_region`,
+so both items of that C9 fail ("before build_mesh: MISSED"). The test was not among the edits the maintainer approved,
+and the lead's instruction is to stop when any other existing test needs a change. Amendment 1 is committed; its
+corrected runs, the mutations MU1, MU2 and MU4 to MU8, the golden edit and G1 were not made.
+
+Size (actual, to this point): partial; 1 (amendment 1); 0; 3; about 260000.
+
+Decision by the registered rule: **partial** (C7, C9, C10 and DE missed in the registered run; an amendment; mutations
+not run).
+
+## Open questions for the maintainer
+
+3. **`define_region_f1027.rs` C9 and the place of `build_mesh`.** (a) Approve the edit of that test's C9 by this tool's
+   entry: `runner_config` or `build_mesh` after `define_region`, and the rest less `build_mesh` too (recommended: the
+   place after `define_region` keeps the mesh tools together, and the edit only names the new neighbour); (b) amend D9 to
+   place `build_mesh` elsewhere (after `runner_config` or last), which avoids this test but needs an amendment and
+   changes the approved edits of `tool_list_f275.rs` and `project_list_f270.rs`; (c) wait for the follow-up the
+   maintainer approved on 2026-12-04 that makes the list tests read the golden, and run this item after it. Whether
+   `inspect_mesh_f1023.rs` or `mesh_setup_f272.rs` also hold the list was not measured (not run); under (a) they are
+   run first.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0988, 2026-12-04, partial: build_mesh {family, params, name} builds the cavity_2d family through the generator unchanged into meshes/<name>.rcfdmesh and a build recipe with materialised, tagged defaults, never replaces a file, refuses unknown families and parameters at a JSON pointer with the generator's own text and verifies by rebuilding bytes (C1 to C6 and E2 met on 18 cavity cases); E1, E3 and the tool-list check need amendment 1's corrected runs, and the existing define_region_f1027 C9 fails on the new neighbour and waits for the maintainer's word.
+
+> Gap: amendment 1's corrected runs of C7 (E1), C9 (E3) and C10, the mutations, the golden edit and G1 wait for the maintainer's word on the edit of define_region_f1027.rs C9 (question 3).

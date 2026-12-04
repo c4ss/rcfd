@@ -3,7 +3,8 @@
   "adr": "0988",
   "item": "F-1088",
   "base": "d2bcbae8dcd6f978fd338063b48a29c4cc2310f6",
-  "status": "todo",
-  "note": "ADR 0988, 2026-12-04, registered and stopped before the code: build_mesh {family, params, name} with the cavity_2d family, its recipe with a build step, verify, located refusals and E1 to E3 on the cavity cases are registered with 10 checks and 8 mutations; listing the tool needs edits of six existing tests that hold the project tool list by count or name, which wait for the maintainer's word (question 1).",
-  "follow_ups": []
+  "status": "partial",
+  "note": "ADR 0988, 2026-12-04, partial: build_mesh {family, params, name} builds the cavity_2d family through the generator unchanged into meshes/<name>.rcfdmesh and a build recipe with materialised, tagged defaults, never replaces a file, refuses unknown families and parameters at a JSON pointer with the generator's own text and verifies by rebuilding bytes (C1 to C6 and E2 met on 18 cavity cases); E1, E3 and the tool-list check need amendment 1's corrected runs, and the existing define_region_f1027 C9 fails on the new neighbour and waits for the maintainer's word.",
+  "follow_ups": [],
+  "gap": "amendment 1's corrected runs of C7 (E1), C9 (E3) and C10, the mutations, the golden edit and G1 wait for the maintainer's word on the edit of define_region_f1027.rs C9 (question 3)."
 }
