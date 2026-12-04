@@ -226,3 +226,65 @@ after the `CDF` branch and before `read_msh_file`, as D3 says), so the context l
 stay. G1 is taken against `origin/main` (main was merged), names F-1137's merged files and the edit A1 as allowed, and adds
 `git apply --check` of `crates/rcfd-api/tests/calculix_flow_f1137.mutation.patch`. Every other check, limit, mutation and
 the decision rule stand as registered.
+
+## Addendum 3: results (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. Nothing above this addendum is
+changed. Commits after Addendum 2 (95b9c7a3): 53066707 (the edit A1 of ADR 0958's F2, alone), c8ec494a (`is_hdf5_exodus`
+and its branch in `crates/rcfd-api/src/sim.rs`, lines 721 to 736 and 772 to 774, and the two new test files) and ec64ebff
+(M1 committed as `crates/rcfd-api/tests/exodus_hdf5_f1139.mutation.patch`). `crates/rcfd-cli/src/main.rs` and every
+reader are not edited (D4, D5). Every check ran once, in the release profile, on ec64ebff. fmt (`scripts/fmt_check.py
+rcfd-api rcfd-cli`) and clippy (`--release -p rcfd-api -p rcfd-cli --all-targets -- -D warnings`) passed before them.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| H1 | 5 of 5 | 5 of 5: the sample, `n4.e`, `N4.EXO`, `n4.E` and `big.exo` each refused with one diagnostic, equal to the Exodus outcome, naming ADR 0048 D7, without `HDF5 (.cas.h5)` | met | code verification |
+| H2 | 6 of 6 | 6 of 6: `check-mesh` and `convert` of the sample, of `n4.e` and of `case.toml` exit 1 naming ADR 0048 D7, no `out.vtu` | met | code verification |
+| K1 | 7 of 7 | 7 of 7: `x.cas.h5`, `x.h5`, `x.cas`, `x.msh`, `x`, `x.exo.bak`, `x.ex` keep the old path's Fluent refusal | met | unchanged default output |
+| K2 | 5 of 5 | 5 of 5: `x.cas` and `x.msh` with the Fluent HDF5 message, `x.cas.h5` and `x.h5` with `cannot tell the mesh format of`, the case file naming `x.cas.h5` with `HDF5 (.cas.h5)` | met | unchanged default output |
+| K3 (as amended, A2) | 0 differences, each group present, exactly one file of D1 | 60 files: 34 on the old path, 10 with the `CDF` magic, 1 of D1 (the sample), 15 decks, 0 native; 0 differences | met | unchanged default output |
+| K4 | 2 of 2 | 2 of 2: `p4.exo` and `ub.exo` keep the old path | met | unchanged default output |
+| DE | 0 failed | `rcfd-api --lib` 160 passed (4 ignored before this work); `exodus_flow_f1127` 2 (F1 3 of 3; F2 with A1: 60 files, 34 without the magic, 11 with it or of D1, the 15 decks of F-1137, 0 differences); `native_mesh_f1087` 8; `exodus_solid_f1036` 2; `case_hashes_w48u` 1; `w48v_case_hashes` 0 (1 ignored before); `case_facts_estimate_files_adr0844` 6 (26 ignored before); `rcfd-io` `exodus_f1036` 5; `rcfd-cli --bins` 1, `exodus_cli_f1127` 3, `cli` 8, `formats` 2, `fluent` 2; 0 failed | met | unchanged default output |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met | unchanged default output |
+| G1 (as amended, A3) | none; applies | against F-1137's tip, the merged base: `sim.rs` (20 lines added), `exodus_flow_f1127.rs` (A1), this ADR, the two new test files, the mutation patch and the proposal; against `origin/main` also F-1137's merged files; no golden, hash table, other existing test or patch, `Cargo.toml`, `Cargo.lock`, reader, `crates/rcfd-cli/src/main.rs` edit of this item, `docs/roadmap.json` or `docs/adr/index.md`; the patches of `exodus_flow_f1127`, `calculix_flow_f1137` and `exodus_hdf5_f1139` pass `git apply --check` | met | unchanged default output |
+
+`cargo test -q -p rcfd-cli --release --test docs_site`: 2 passed. `python scripts/roadmap_proposals.py check --start 1143
+docs/roadmap/proposals/0964-F-1139.json`: "F-1139: todo -> partial; gap set". `python scripts/process_report.py --check`:
+one failure, `docs/adr/index.md` not current (a generated file, the lead's, rule 9).
+
+Mutations M1 to M4, each once on a `git archive` copy of ec64ebff with `--target-dir target/mutation`, `git diff --stat`
+one file each (M3 two lines changed, the others one):
+
+| Id | Caught by |
+|---|---|
+| M1 | H1 (0 of 5), K3 (the sample) and H2 (4 of 6: the two runs on the case file) |
+| M2 | K1 (0 of 7) |
+| M3 | K4 (`p4.exo` sent to the Exodus reader) |
+| M4 | H1 (3 of 5: `N4.EXO` and `n4.E`) |
+
+4 of 4 caught. M1 is the committed patch, so its `# expect-fail:` command fails as it must. The mutation copy is deleted
+afterwards. Deviations: the amendment of Addendum 2 (K3 and G1). Not run: nothing registered was left out.
+
+Size (actual): partial; 1; 0; 2; 110000.
+
+### Decision
+
+By the registered rule: **partial**. Every clause held in its run, the defaults are bit-identical (DE, B1, G1) and each
+of the 4 mutations was caught by a registered check, but the rule asks for no amendment and Addendum 2 amended K3 and G1
+before any code. The amendment came only from the merge of F-1137 that the maintainer's answer ordered; it changed no
+limit.
+
+## Open questions for the maintainer
+
+2. **The amendment of Addendum 2.** (a) Read F-1139 as done: the amendment followed only the merge of F-1137 that answer
+   1 (a) ordered, was written before any code and changed no limit; (b) keep F-1139 partial, as the rule's words give.
+   Recommended (a): nothing of the acceptance is missing, and K3 as first written could not hold for any code once F-1137
+   was merged.
+
+### For the lead: roadmap entries
+
+> Status of F-1139: partial.
+
+> ADR 0964, 2026-12-04, partial: the flow case sends a file named .exo or .e whose first 8 bytes are the HDF5 signature to the Exodus reader, which refuses it naming ADR 0048 D7 instead of the Fluent HDF5 refusal (5 of 5, and through a case file on the command line, 6 of 6); every other HDF5 name keeps the Fluent refusal or the CLI's message (7 of 7, 5 of 5); 60 files of the data folder keep their paths; defaults bit-identical; 4 of 4 mutations caught; partial only because the registration was amended before code (Addendum 2).
+
+> Gap of F-1139: Every check met and every mutation caught; nothing of the acceptance is missing. The registered rule asks for no amendment, and ADR 0964 Addendum 2 amended the registration before any code: K3 takes the CalculiX decks of F-1137, merged after the registration by the maintainer's answer, and G1 is taken against main. Done needs the lead's or the maintainer's reading that this amendment does not count (ADR 0964, question 2).
