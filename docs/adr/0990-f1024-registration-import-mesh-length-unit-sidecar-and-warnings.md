@@ -273,3 +273,17 @@ ignored records (`#[ignore]`, with this amendment named). The corrected run, mad
 
 The planned mutations are run on a copy of the commit that adds the corrected tests; MU10, expected to be caught by C2,
 is counted as caught when the corrected C2 catches it.
+
+## Amendment 2 (2026-12-04): the golden edit placed in the golden's key order, G1 run again
+
+Written after the registered run of step 4 at 477b802d and before any corrected run. In that run `doc_counts_f1021` passed
+(4) and `golden_every_tool_f1001` failed at its line 44, `assert_eq!(serde_json::to_string(&gold).unwrap(), GOLDEN)`:
+the golden's text must be the serialisation of its own value, whose object keys are sorted, and the edit of 477b802d put
+`length_unit` after `name` in `import_mesh`'s properties, where the sorted order puts it before `name`. Cargo stopped
+at that failure, so `inspect_mesh_f1023`, `inspect_mesh_list_f1023`, `project_list_f270`, `solid_tools_f405` and
+`tool_list_f275` were not run. G1 is recorded as missed in its registered run (rule 2), a defect of the golden edit (the
+set-up), not of the code: the live descriptor is unchanged and C9 had compared it with the golden by value.
+
+Correction: the same `length_unit` object moved before `name` in the golden's `import_mesh` entry, nothing else changed
+(the file's value is unchanged, only its text). The corrected run, made once:
+`cargo test -p rcfd-mcp --release --no-fail-fast --test project_list_f270 --test tool_list_f275 --test golden_every_tool_f1001 --test inspect_mesh_f1023 --test inspect_mesh_list_f1023 --test doc_counts_f1021 --test solid_tools_f405`.
