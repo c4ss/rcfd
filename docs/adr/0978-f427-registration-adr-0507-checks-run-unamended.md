@@ -251,3 +251,115 @@ partial).
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 Question 1: option (a), the maintainer's answer of 2026-12-04 ("F-1139 yes, F-427 a"). Clause a6 is restated as ADR 0519's reading ("every Newton solve of a step with a settled active set satisfies r_{k+1} <= max(10 r_k^2, 1e-12), with an informative pair in every step"); the lead writes the restatement into the roadmap at the merge, and this registration runs as it stands, A6 counting for a6. The lead's first brief of that day recommended (c) on a wrong account of the measured order; the maintainer chose (a) after the correction. Question 2: the [[contact]] case-file table stays its own item, as ADR 0507 recommended.
+
+## Addendum 1 (2026-12-04): results
+
+**Main before the run.** `git fetch` gave origin/main at 70c3b9a4, 110 commits past the brief's 1377d2c6. None of them
+changes a file at the checks' paths: `git diff --name-only 1377d2c6...origin/main` lists nothing under
+`crates/rcfd-fem/src`, `crates/rcfd-linalg`, `crates/rcfd-mesh`, `crates/rcfd-core`, the `sa_contact*` tests,
+`sa_scaffold.rs`, `baseline_hashes.rs`, `Cargo.toml` or `Cargo.lock` (in `crates/rcfd-fem/tests` only other items' test
+files and mutation patches, none for a `sa_contact*` test). So **main was not merged**: the run is at the registered base,
+and B1h's diff against 1377d2c6 stays the one the registration states.
+
+**The run.** On the maintainer's answer of 2026-12-04 (option (a)) the registration ran as it stands, each check once, with
+`CARGO_TARGET_DIR` in the scratch folder, no amendment, no library change, no limit changed and no test ignored, skipped
+or run again. Commits: the registered new test 85d82ae7 (`sa_contact_unamended_f427.rs`), then the MU7 patch 8c7989ef.
+Before the run: `python scripts/fmt_check.py rcfd-fem` (398 files in 10 batches, clean) and `cargo clippy -p rcfd-fem
+--release --all-targets -- -D warnings` (exit 0). Command 1 at 85d82ae7: `sa_contact` 9 passed, 10 ignored (ADR 0507's
+records, not run); `sa_contact_default_bits` 1 passed; `sa_contact_fit_f599` 7 passed; `sa_contact_order` 1 passed, 1
+ignored (ADR 0519's N1 and N2); `sa_contact_unamended_f427` 1 passed; `r1c_r2_refusals_f601` 1 passed. Command 2 (the
+heavy Hertz record): 1 passed in 247.6 s. Command 3 (X1): 1 passed. `cargo test -p rcfd-fem --release --lib`: 17 passed,
+1 ignored (its own). `cargo test -p rcfd-api --release --test baseline_hashes`: 3 passed, 1 ignored (its own).
+
+Clause a6 is judged by the maintainer's restated words (every Newton solve of a step with a settled active set satisfies
+r_{k+1} <= max(10 r_k^2, 1e-12), with an informative pair in every step), which A6 checks; every other clause by the
+acceptance as written.
+
+| Id | Clause | Limit | Measured | Met | Kind |
+|---|---|---|---|---|---|
+| P1 end displacement; stop force; support reaction; contact from step 4 | a1 | `<= 1e-8` each; holds | `1.105071e-11`; `5.536899e-12`; `5.524606e-12`; from step 4 | yes | code verification |
+| P2 penetration after augmentation over L | a1 | `< 1e-8` | `1.104984e-13` | yes | code verification |
+| NP pure penalty penetration over L (control) | a1 | `>= 1e-8` | `7.142857e-6` | yes | code verification |
+| B1 stress; node pressure; reaction (over p); 9 nodes | a2 | `<= 1e-8` each | `2.086163e-15`; `2.428889e-14`; `4.470348e-16` | yes | code verification |
+| S1 multipliers; pressed stress, node pressure; touching pressure; apart multipliers, gap, stress | a2 | `0`; `<= 1e-8` x 3; `0`; `<= 1e-8` x 2 | `0`; `1.160252e-10`, `1.163483e-10`; `4.857207e-12`; `0`, `1.734723e-15`, `2.154133e-15` | yes | code verification |
+| H0 Navier residual; traction-free surface; resultant | a3 | `<= 1e-5`, `<= 1e-5`, `<= 1e-4` | `2.911514e-7`; `2.466958e-9`; `4.251159e-9` | yes | code verification |
+| H1 contact radius | a3 | `<= 5e-2` | `3.026443e-4` | yes | solution verification |
+| H2 peak pressure | a3 | `<= 5e-2` | `7.565648e-4` | yes | solution verification |
+| H3 approach | a3 | `<= 3e-2` | `6.130291e-4` | yes | solution verification |
+| H4 nodes on y = 0 in contact | a3 | `>= 10` | 13 | yes | solution verification |
+| H5 penetration | a3 | `<= 1e-8` | `2.437936e-11` | yes | code verification |
+| NH approach with E (control) | a3 | `>= 3e-2` | `6.036234e-2` | yes | solution verification |
+| HF radius; peak; approach (coarse) | a3 | `<= 0.15`, `<= 0.20`, `<= 0.10` | `5.592161e-3`; `4.875197e-4`; `1.185400e-3` | yes | solution verification |
+| I1 every node pressure; mean (plane stress, 128 nodes) | a4 | `<= 2e-2` each | `7.962145e-3`; `3.421635e-3` | yes | solution verification |
+| I2 ring hoop stress against Lame | a4 | `<= 2e-2` | `3.618322e-3` | yes | solution verification |
+| I4 penetration | a4 | `<= 1e-9` | `2.329353e-10` | yes | code verification |
+| NI rigid-shaft form (control) | a4 | `>= 0.2` | `0.2599765` | yes | solution verification |
+| I3pe shaft; node pressures; I1pe; I2pe; I4pe; NI3 | a4 | `<= 1e-6`, `<= 1e-6`; ADR 0513's | `1.049196e-12`; `6.335599e-12`; `3.581179e-3`; `3.729198e-3`; `2.669661e-10`; `2.203339e-3` | yes | code verification |
+| I3ps DG1 bottom and top; I3ps; I3ps-r bottom and top; NPS | a4 | ADR 0513's (I3ps `<= 1e-2`) | `0.995572`, `1.004428`; `5.413168e-3`; `1.471269e-4`, `1.400301e-4`; `5.413168e-3` | yes | solution verification |
+| T1 warped pair, active set fixed | a5 | `<= 1e-6` | `2.301608e-10` | yes | code verification |
+| T1r rigid plane | a5 | `<= 1e-6` | `5.210610e-11` | yes | code verification |
+| NT without the curvature part (control) | a5 | `>= 1e-2` | `0.7365924` | yes | code verification |
+| A6 D1; Q1 violations M0 to M3; Q2 per step; Q3 largest ratio; N3; N4 | a6 (restated) | 0 violations; `<= 10`; ADR 0519's | D1 holds; 0, 0, 0, 0; [3, 3], [3, 3, 2, 2], [4, 4], [4, 3]; `4.378045`; 3 violations; 4 violations | yes | code verification |
+| C1 the error names Newton iteration 5 and nodes 4, 9, 14, 19 (Linear and total Lagrangian) | a7 | holds | holds | yes | code verification |
+| NC amplitude 0 converges (control) | a7 | holds | holds | yes | code verification |
+| C2 augmentation error names the four end nodes | D2 | holds | holds | yes | code verification |
+| R1c refusals; Tet4 face accepted; R2 | D1, D3 | hold | hold (Tet4 face: 4 contactor nodes) | yes | code verification |
+| X1 `contact::PENDING` is `None` | D10 | holds | holds | yes | code verification |
+| B0 the five digests | defaults | exact | equal | yes | unchanged default output |
+| B1h `baseline_hashes`; `--lib`; the diff | defaults | pass; pass; as stated | 3 passed; 17 passed; `git diff 1377d2c6 --stat -- crates`: the new test file and `sa_contact.mutation.patch` only | yes | unchanged default output |
+
+Every number equals ADR 0507's, 0513's or 0519's measured value to the digits they printed. ADR 0519's N5 report on M0
+printed orders `0.984` to `1.157` again (reported, not judged).
+
+### Mutations
+
+Each of ADR 0507's nine on one `git archive` copy of 8c7989ef's parent 85d82ae7 (a git repository made of the archive),
+`--target-dir target/mutation`, `--no-fail-fast`, command 1, one at a time, the file restored after each. Before every run
+`git diff --stat` showed one file, `crates/rcfd-fem/src/contact.rs` (2 lines, 3 for MU2), and the log shows `rcfd-fem`
+compiled. Script and logs: `mut/` in the scratch folder.
+
+| Mutation | Site (line on main) | Tests failed | Registered catcher hit |
+|---|---|---|---|
+| MU1 curvature part dropped | 1987 | T1 (`0.737`), A6 (Q1 18, 32, 21, 19 violations; Q3 `8.8e8`) | T1; A6 |
+| MU2 no Uzawa update | 2031 | P1/P2, B1, C2, S1, HF, I1 test, A6, all seven of `sa_contact_fit_f599` | P1, B1, C2, S1 |
+| MU3 no max(0, .) | 1847 | S1 (multiplier inf), P1 (`0.714`), NP, C1, HF, A6 | S1 |
+| MU4 `>` for `>=` | 1847 | B1, A6 | B1 |
+| MU5 0.25 for N_a in `project` | 1189 | B1, S1, T1, A6, DG1/I3ps, DG3, DG6 | B1 (I1 and I3pe passed) |
+| MU6 node area 0.5 j | 1365 | B1 (`0.5`), S1, HF, I1 test, I3pe, DG1/I3ps, DG2, A6 | B1; I1 |
+| MU7 cycle detection off (committed) | 2008 | C1 (not converged in 30 iterations in place of the located error) | C1 |
+| MU8 `g P^T A^-1 P` dropped | 1223 | T1 (`6.65e-2`) | T1 |
+| MU9 deformable normal reversed in `project` | 1177 | B1, S1, I1 test, I3pe, A6, all DG rows | B1; I1 |
+
+Nine of nine caught by a registered check. MU7 is committed as `crates/rcfd-fem/tests/sa_contact.mutation.patch`
+(8c7989ef, made with `git diff`, `git apply --check` clean), first line `# expect-fail: cargo test --release -p rcfd-fem
+--target-dir target/mutation --test sa_contact`.
+
+### Deviations
+
+1. The heavy Hertz record (command 2) was registered "alone on the machine"; two cargo processes of other agents were
+   running. Its numbers are deterministic and equal ADR 0507's; only its time (247.6 s) may be affected.
+2. The new test differs from the registered copy in two places that change no number: `Checks::less` is left out (unused,
+   it would fail clippy), and one `println!` of the ring and shaft element counts reads `Fit::shaft`, which the I3 row
+   used and which would otherwise be an unread field.
+
+### Not run
+
+ADR 0507's ignored records and ADR 0519's N1 and N2 (by the registration). No `npm test` (no Studio file touched).
+
+### Size
+
+Size (actual): done; 1; 1 (the heavy Hertz record); 1 (answered 2026-12-04); about 150000
+
+### Decision
+
+**Done** by the registered rule, with a6 as the maintainer restated it: a1 by P1, P2; a2 by B1, S1; a3 by H1 to H4; a4 by
+I1, I2 in plane stress; a5 by T1, T1r; a6 by A6; a7 by C1; every other row met; the defaults bit-identical (B0, B1h); each
+of MU1 to MU9 caught by a registered check.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-427: done.
+
+> ADR 0978, 2026-12-04, done: ADR 0507's checks run again on main with no amendment and no library change, the interference fit's shaft in ADR 0513's form and clause a6 in the maintainer's restatement of 2026-12-04 (ADR 0519's bound): bar 1.1e-11, blocks 2.4e-14, Hertz radius, peak and approach 3.0e-4, 7.6e-4, 6.1e-4 with 13 nodes, plane-stress fit pressure 8.0e-3 and hoop 3.6e-3 (2 percent), tangent 2.3e-10, 0 violations of r_{k+1} <= max(10 r_k^2, 1e-12) with largest ratio 4.38, cycling located; defaults bit-identical; nine of nine mutations caught (MU7 committed).
+
+The acceptance's sentence for a6 is the lead's to restate at the merge, as the maintainer's answer says. No follow-up.
