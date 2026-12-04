@@ -700,6 +700,24 @@ fn starts_with_netcdf_magic(path: &Path) -> bool {
         && &head == b"CDF"
 }
 
+/// F-1137 (ADR 0962 D1): a CalculiX deck is a file with the extension `.inp` (any letter case) whose first byte that is
+/// not ASCII whitespace is `*` (a keyword line or a `**` comment). Every such file is refused by the Fluent and Gmsh
+/// readers, so no file they read changes reader.
+fn is_calculix_deck(path: &Path) -> bool {
+    use std::io::Read;
+    if !rcfd_io::calculix::claims(path) {
+        return false;
+    }
+    let Ok(f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let first = std::io::BufReader::new(f)
+        .bytes()
+        .map_while(std::result::Result::ok)
+        .find(|b| !b.is_ascii_whitespace());
+    first == Some(b'*')
+}
+
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
@@ -734,6 +752,10 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             // F-1127 (ADR 0958 D3): an Exodus II file, recognised by the netCDF magic `CDF` before the Fluent and Gmsh
             // dispatch, which refuse every such file; any other file takes the reader below unchanged.
             rcfd_io::exodus::read_file(&path)
+        } else if is_calculix_deck(&path) {
+            // F-1137 (ADR 0962 D3): a CalculiX deck, in the dispatch F-1127 adds for Exodus; any other file takes the
+            // reader below unchanged.
+            rcfd_io::calculix::read_file(&path)
         } else {
             rcfd_io::read_msh_file(&path)
         }
