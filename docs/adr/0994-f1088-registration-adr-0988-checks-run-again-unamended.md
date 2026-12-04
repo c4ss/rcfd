@@ -217,3 +217,76 @@ legacy translator (F-1102); the Studio, including `apps/studio-web/capabilities/
    the Studio, and the brief forbids Studio files here); (b) keep F-1088 partial until the inventory is updated. Taken
    for this registration: (a), on the maintainer's standing instruction of 2026-11-11 (take the recommendation); it does
    not change the decision rule above.
+
+## Addendum 1: results (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. Nothing above this addendum is
+changed, and this ADR was not amended. The registration is 24aa99355, alone; the new test file (C7c) is 2547472c9, alone;
+every check ran once, in the release profile, on 2547472c9, with the registered environment. Step 0: `cargo fmt -p
+rcfd-workspace -p rcfd-mcp --check` clean; `cargo clippy -p rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings` with
+0 warnings; the release build of `rcfd-cli`, `rcfd-runner` and `rcfd-mcp` finished. Before the commit of the registration,
+`cargo test -p rcfd-cli --release --test docs_site` gave 2 passed (the brief's link check).
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| C1 | 3 files, 1 line, fields as stated | a result; `edits.jsonl`, `p.rcfdmesh`, `p.recipe.json` changed; one line `mesh_built` by `build_mesh`, both paths, 12250 and 461 bytes with their hashes | met | code verification |
+| C2 | every item as stated | form 1, one `build` step of `cavity_2d`; `nx` {8, false}, `ny` {5, false}, `lx` {2.0, false}, `ly` {1.0, true}; `rcfd_version` 0.1.0; the native recipe equal, `recipe_counts` {nx 8, ny 5}, no other structure | met | code verification |
+| C3 | 4 of 4 refused, 0 bytes changed | (a) to (d) 1004, no file changed | met | code verification |
+| C4 | every item equal | patches lid 8, walls 18, frontAndBack 80; no zone or set; 40 cells, 173 faces, 67 internal, 108 points; content hash ca8aae63ade09e09 equal; provided and `mesh_file` as stated | met | code verification |
+| C5 | 4 of 4 as stated | (a) equal, no file changed; (b) equal false; (c) equal false at byte 12249, the changed byte; (d) 1004 | met | code verification |
+| C6 | 9 of 9 refused as stated, 0 bytes changed | (a) to (i) 1003 at the stated pointers with the valid names and today's texts, no file changed | met | code verification |
+| C7c | 0 differences in every K, 0 other refusals; the 9 named cases among the K | 18 cases, the 9 named among them; the file against G0 0 differences in all 18; the K_file hash equal to the generator case's in all 17 in scope, the `docs/case-schema.md` block 46e761937bab06b8 included (9fc84ec17fad179d on both sides); `adapt_re100.toml` out of scope at the K_file read; 0 other refusals | met | unchanged default output |
+| C8 | 0 differing values in every K | 18 cases, 0 differing values | met | unchanged default output |
+| C9b | every pair equal, 0 other refusals; 5 of 5 registered values on Windows | 11 runs compared, 0 differ, 0 other refusals; 5 of 5 values of `baseline_hashes.rs` on the built file; out of scope `adapt_re100.toml` | met | unchanged default output |
+| C10b | as stated | 63 tools; `build_mesh` once, at 40, after `import_mesh`; `write_files`, both hints false, required `["name"]`, `additionalProperties` false; the 62 others are the golden's names less `SESSION_ONLY`, in its order | met | code verification |
+| G1 | 0 failed | `doc_counts_f1021` 4, `golden_every_tool_f1001` 1, `inspect_mesh_list_f1023` 1, `project_list_f270` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8 passed | met | unchanged default output |
+| DE | 0 failed | `--lib` `rcfd-mcp` 18 (1 ignored), `rcfd-workspace` 28; `default_f1` 2, `define_region_f1027` 9, `inspect_mesh_f1023` 9 (4 ignored records), `mesh_setup_f272` 2, `case_hashes_w48u` 1, `native_mesh_f1087` 8 passed, `w48v_case_hashes` 1 ignored as on main | met | unchanged default output |
+| B1 | pass | 3 passed, 1 ignored as on main; the file unedited | met | unchanged default output |
+
+N1 and the rule-7 checks after the proposal commit are in Addendum 2.
+
+**Mutations**, each once on the `git archive` copy of 2547472c9 (made a git repository) with `--target-dir
+target/mutation`, applied by a script that replaces each registered text exactly once; each compiled, `git diff --stat`
+before each showed one file with 1 insertion and 1 deletion (MU2: 2 and 2; MU3, the committed patch: 1 and 3), and the
+copy was reset after each and deleted at the end. C7c, run on every mutant but MU3, passed on each (no mutation changes
+the mesh of a square inventory case).
+
+| Id | Caught by |
+|---|---|
+| MU1 | C2 (`ly` tagged `default` false) |
+| MU2 | C3 ((a) `p.rcfdmesh` removed by the failed recipe write; (d) files written over the placed mesh) |
+| MU3 | the committed patch's `# expect-fail:` command failed: C6 (6 of 9) |
+| MU4 | C6 (7 of 9: (d) and (e) without today's message) |
+| MU5 | C5 ((b) and (c) equal true) |
+| MU6 | C2 (`nx` 5, `ny` 8), C4 (lid 5 faces), C5 (a) and (c), C6 (7 of 9) |
+| MU7 | C1 (no journal line) |
+| MU8 | C2 (no recipe in the native file) |
+
+8 of 8 caught, each by the check registered for it.
+
+**Deviation.** C7c's row prints `transform true` for every case: the test reads `mesh.transform` through `Case::get`,
+which gives the schema's materialised default table where a case has none. The print is not part of the check; the
+assertion compares the two content hashes, which agree in every case in scope, and the one case with a rotation shows its
+rotated hash (9fc84ec17fad179d) on both sides against G0's f706d550c5b4ea25. Not run: nothing registered was left out;
+`npm test` (not touched, not allowed).
+
+Size (agent), actual: done; 0; 0; 0; 200000
+
+### Decision
+
+By the registered rule: **done**, subject to N1 in Addendum 2. Every row of C1 to C6, C7c, C8, C9b, C10b, G1, DE and B1
+held in its one run with no amendment of this ADR, the defaults are bit-identical (C7c, C8, C9b, DE, B1) and 8 of 8
+mutations were caught by a registered check.
+
+### Open questions for the maintainer
+
+1. The Studio capabilities inventory (registered above): taken (a), on the maintainer's standing instruction of
+   2026-11-11 (take the recommendation); proposed below as a follow-up item.
+
+### For the lead: roadmap entries
+
+> Status of F-1088: done.
+
+> ADR 0994, 2026-12-04, done: ADR 0988's checks run again unamended on main, with C7b corrected before the run so that the case on the built file and the case on the generator carry the same mesh transform (C7c); the built file equals the generator mesh with 0 differences on 18 cavity cases, the case hashes agree on all 17 in scope and runs on the file give the generator's bits on 11, the 5 baseline hashes included; tool list, recipe, refusals and verify as registered; defaults bit-identical; 8 of 8 mutations caught.
+
+> Follow-up: Studio capabilities inventory lists define_region and build_mesh; deps F-1088, F-1027; acceptance: Every limit not stated here is registered in the ADR before the run. apps/studio-web/capabilities/inventory.json lists the MCP tools define_region and build_mesh as the engine's tools/list reports them, its spec that compares the committed inventory with what the engine reports passes, and no other entry of the inventory changes.
