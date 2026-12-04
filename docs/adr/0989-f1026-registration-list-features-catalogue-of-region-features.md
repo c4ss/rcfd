@@ -262,3 +262,21 @@ of `mrf` (F-1114 returns them). The Studio.
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 Question 1: option (a), approved, the maintainer's answer of 2026-12-04 ("1 yes, 2 yes"): the edits of the existing tests that hold the project tool list (`tool_list_f275.rs`, `project_list_f270.rs`, `project_w48f.rs`, `project_runs_w48f.rs`) and the context lines of `doc_counts_f1021.mutation.patch`, by exactly this tool's entry and the counts it moves, made against main as it stands; F-1088 and F-1026 each add their own entry, and the lead combines the counts at the merge. Also approved: a follow-up item that makes those tests read the list and its counts from the golden, so a new tool needs only the golden entry. The work resumes under this registration with no amendment. Other questions: as the agent took them or recommended, on the maintainer's standing instruction of 2026-11-26.
+
+## Amendment 1 (2026-12-04): G1's set-up, written after G1's registered run and before its corrected run
+
+G1's registered command (step 4 of the registered run) was made once, on the golden-edit commit e1338e09, and missed:
+`project_runs_w48f`'s `f3_f11_project_tools_on_runner_made_runs` panicked in `crates/rcfd-mcp/tests/common/mod.rs`
+line 147 because `rcfd.exe` and `rcfd-runner.exe` were not next to `rcfd-mcp.exe` in the target folder ("the project run
+tools need it next to rcfd-mcp (cargo build -p rcfd-cli -p rcfd-runner)"); cargo then stopped, so `project_w48f` and
+`tool_list_f275` did not run. `doc_counts_f1021` (4), `golden_every_tool_f1001` (1), `inspect_mesh_list_f1023` (1),
+`project_list_f270` (1) passed, and `project_runs_w48f` 2 of 3. The cause is the set-up of the run, not the tests or the
+code: this registration left out the step `cargo build --release -p rcfd-cli -p rcfd-runner` that ADR 0946's run had
+before its tests. The registered result stands as a miss of G1.
+
+**G1a**, a corrected run of the same check, registered here before it is made: in the worktree at the golden-edit commit,
+with the same `CARGO_TARGET_DIR`, first `cargo build --release -p rcfd-cli -p rcfd-runner`, then once
+`cargo test -p rcfd-mcp --release --no-fail-fast --test project_list_f270 --test tool_list_f275 --test project_w48f
+--test project_runs_w48f --test golden_every_tool_f1001 --test inspect_mesh_list_f1023 --test doc_counts_f1021`. Limit 0
+failed, source and kind as G1's. No test is edited, ignored or skipped. By the decision rule, an amendment makes the item
+partial whatever G1a gives.
