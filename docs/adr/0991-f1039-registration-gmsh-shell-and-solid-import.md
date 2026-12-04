@@ -295,3 +295,70 @@ positions with two nodes, 0 shell nodes apart from the solid node at their posit
 registered. The registration's text above is not changed (rule 18). By the registered decision rule this amendment makes
 the verdict partial whatever the runs give, unless the lead rules that a correction of a count that contradicts the
 registration's own D7, made before any code, is not an amendment in the rule's sense; the report says so.
+
+## Addendum 1: results (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above is changed. Commits: the registration e2b2e617; Amendment 1
+18f47878 (C4's Hex8 count); the code, the files, the digest table, the test and the topic page 0b50f123; the committed
+mutation patch, the proposal file and this addendum after it. D1's digests were written on a `git archive` copy of
+d2bcbae8 with the function body registered, after the registration's commit and before the code's (32 files).
+
+Before the runs, on 0b50f123: `python scripts/fmt_check.py rcfd-io` passed (26 target files) and `cargo clippy -p rcfd-io
+--release --all-targets -- -D warnings` passed. Each check below ran once, in the release profile, on 0b50f123, with the
+scratch folder's `target`; no limit was changed and no run was repeated.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| C1 | 4 of 4 files with 0 differing nodes | Tet10 2.2 and 4.1: 96 Tet10, 225 nodes (file 225), 180 mid-edge nodes (file 180), 0 differing; Hex20 2.2 and 4.1: 16 Hex20, 141 nodes (file 141), 96 mid-edge nodes (file 96), 0 differing | met | code verification |
+| C2 | 2 of 2 equal | Tet10 straight against the Tet4 file with `quadratic = true`: equal (225 nodes, 96 elements); Hex20 straight against `upgrade_to_hex20` of the Hex8 file: equal (141 nodes, 16 elements) | met | code verification |
+| C3 | `<= 1e-12` for 2 of 2 | Shell4: 16 elements, 150 unknowns, max abs u 1.443659e-4, difference 0.000e0; Shell3: 32 elements, 150 unknowns, max abs u 1.458102e-4, difference 0.000e0 | met | code verification |
+| C4 | 3 of 3 files, 0 positions with two nodes, 0 shell nodes apart from the solid node at their position | hand-written 2.2 and 4.1: Hex8 16, Shell4 8, Shell3 8, 51 nodes, 0 and 0, `shared_by_position` 3, sets `skin` 8 and `fin` 8, `xmin` as the Hex8 file's; Gmsh-written: Tet4 755, Shell3 44, 275 nodes, 0 and 0, `shared_by_position` 0, `fin` 44, `xmin` 44 faces with its nodes | met | code verification |
+| C5 | 11 of 11 refused with their words; 2 of 2 controls read | 11 of 11, for example `shell group 'skin': 3 quadratic surface elements (Gmsh types 9, 10 or 16)`, `2 surface elements of entity_2_5 are in no physical group`, `physical name 'part' is used in two dimensions: 2 surface elements and 1 volume elements`; 2 of 2 controls read | met | code verification |
+| C6 | every such file equal or refused alike | 32 files, all with linear volume elements: 28 equal, 4 (the prism files) refused alike by `from_mesh` | met | unchanged default output |
+| D1 | 32 of 32 equal, both digests | 32 of 32 | met | unchanged default output |
+| R1 | 3 of 3; `<= 1e-12` | Gmsh tet10 2.2 and 4.1: 1139 Tet10, 2128 nodes (file 2128), 3.626e-16; Gmsh hex20 4.1: 16 Hex20, 141 nodes (file 141), 0.000e0 | met | code verification |
+| A1 | 0 failed; applies | `rcfd-io --lib` 38 passed; `calculix_surface_elements_f1136` 3; `exodus_f1036` 5; `gmsh_periodic_f1025` 6 (2 ignored before this work); `gmsh_samples` 1; 0 failed; `gmsh_periodic_f1025.mutation.patch` applies | met | unchanged default output |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before this work) | met | unchanged default output |
+| G1 | as stated | see below | see below | unchanged default output |
+| G2 | all equal | 18 of 18: 14 hand-written files byte for byte, 4 Gmsh-written ones with CR removed | met | unchanged default output |
+
+Mutations M1 to M8, each once on a `git archive` copy of 0b50f123 with `--target-dir target/mutation`, each diff one file
+(`git diff --no-index --stat`: one line changed, M8 three lines for one), the test file run once per mutation:
+
+| Id | Caught by |
+|---|---|
+| M1 | C1 (refused: `volume element 1: the edge of nodes 1 and 22 has the mid-edge node 54 here and 49 in an earlier element`), C2, C5, R1 |
+| M2 | C1 (180 and 96 differing nodes) |
+| M3 | C4 (54 nodes, 3 positions with two nodes, 6 shell nodes apart) |
+| M4 | C5 (9 of 11) |
+| M5 | C5 (10 of 11) |
+| M6 | C5 (9 of 11) |
+| M7 | C4 (`surface group 'fin' has a face that belongs to no cell`), C5 (a control) |
+| M8 | C3 (`element set 'plate' is empty`), C4, C5 |
+
+8 of 8 caught. M1 is committed as `crates/rcfd-io/tests/gmsh_shell_solid_f1039.mutation.patch` (the same one-line change,
+made with `git diff`; `git apply --check` passes); its `# expect-fail:` test, `c1_curved_mid_edge_nodes_read_back_bit_for_bit`,
+failed in the M1 run above. The mutation copy stays in the scratch folder.
+
+Deviations: M4 removes the refusal only; with it removed, the quadratic surface elements of a shell group are left out of
+the shell blocks (no shell takes their corners), which C5 catches all the same. The first start of the mutation script
+stopped on a Python 3.9 call before any mutation was applied or built; it was corrected and started once. Not run: nothing
+registered was left out.
+
+Size (actual): partial; 0; 0; 1; 230000.
+
+Decision by the registered rule: **partial**. Every clause held in its registered run and the defaults are bit-identical
+(C6, D1, A1, B1, G1), and each of the 8 mutations was caught by a registered check. The rule asks for no amendment, and
+Amendment 1 corrected C4's text before any code (the Hex8 count 32 to the 16 elements of D7's own box); nothing else was
+amended. If the lead rules that correction no amendment in the rule's sense, the item is done.
+
+### For the lead: roadmap entries
+
+> Status of F-1039: partial.
+
+> ADR 0991, 2026-12-04, partial: rcfd_io::gmsh_solid reads a Gmsh 2.2 or 4.1 file into a SolidMesh (Tet4, Tet10, Hex8, Hex20 with the file's mid-edge nodes matched by geometry, named surface groups as Shell3 and Shell4 with element and node sets), every registered check met (curved Tet10 and Hex20 nodes bit for bit, the quadratic = true bits, shell plates within 0e0 of the library's, shared nodes, 11 of 11 refusals, 32 of 32 old-path digests, baseline hashes) and 8 of 8 mutations caught; partial only because Amendment 1 corrected a count of C4's text before any code.
+
+> Gap of F-1039: Every clause of F-1039 held in its registered run (ADR 0991) and every mutation was caught, but Amendment 1, made before any code, corrected C4's Hex8 count (32 to the 16 of the registration's own D7), and the registered rule gives partial with any amendment. Nothing of the acceptance is missing; the lead may rule the correction no amendment in the rule's sense and close the item.
+
+The same entries are in `docs/roadmap/proposals/0991-F-1039.json`; `python scripts/roadmap_proposals.py check --start 1143`
+on it gave `F-1039: todo -> partial; gap set; note + 572 characters`.
