@@ -144,13 +144,13 @@ fn nodes_per_type(t: i64) -> Option<usize> {
 }
 
 /// Classify an element type: (dimension, corner-node shape or surface corner count).
-enum Class {
+pub(crate) enum Class {
     Cell(Shape, usize),
     Surface(usize),
     Ignore,
 }
 
-fn classify(t: i64) -> Class {
+pub(crate) fn classify(t: i64) -> Class {
     match t {
         4 | 11 => Class::Cell(Shape::Tet, 4),
         5 | 12 | 17 => Class::Cell(Shape::Hex, 8),
@@ -162,16 +162,18 @@ fn classify(t: i64) -> Class {
     }
 }
 
-struct Elem {
-    etype: i64,
-    nodes: Vec<usize>,
-    phys: Vec<i64>,
-    entity: i64,
+#[derive(Clone)]
+pub(crate) struct Elem {
+    pub(crate) etype: i64,
+    pub(crate) nodes: Vec<usize>,
+    pub(crate) phys: Vec<i64>,
+    pub(crate) entity: i64,
 }
 
 /// One link of a `$Periodic` section: the mesh of entity (`dim`, `tag`) is the periodic copy of entity (`dim`, `master`)
 /// by the affine map `affine` (16 values, a 4x4 matrix by row, master point to slave point); `nodes` holds (slave node
 /// tag, master node tag) pairs.
+#[derive(Clone)]
 struct Link {
     dim: i64,
     tag: i64,
@@ -180,11 +182,11 @@ struct Link {
     nodes: Vec<(usize, usize)>,
 }
 
-#[derive(Default)]
-struct Raw {
-    names: HashMap<(i64, i64), String>,
-    nodes: Vec<(usize, Vec3)>,
-    elems: Vec<Elem>,
+#[derive(Default, Clone)]
+pub(crate) struct Raw {
+    pub(crate) names: HashMap<(i64, i64), String>,
+    pub(crate) nodes: Vec<(usize, Vec3)>,
+    pub(crate) elems: Vec<Elem>,
     /// (dim, entity tag) -> physical tags (v4)
     entity_phys: HashMap<(i64, i64), Vec<i64>>,
     /// The links of a `$Periodic` section, when the file has one that was read.
@@ -243,6 +245,11 @@ pub fn read_file_with_report(path: impl AsRef<Path>) -> Result<(Mesh, GmshReport
 
 /// Parse a `.msh` file held in memory, with the reader's report.
 pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, GmshReport)> {
+    assemble(parse(data)?)
+}
+
+/// The parsed sections of a `.msh` file, before the mesh is assembled (ADR 0991 D2: shared with [`crate::gmsh_solid`]).
+pub(crate) fn parse(data: &[u8]) -> Result<Raw> {
     let mut r = Reader {
         data,
         pos: 0,
@@ -329,7 +336,7 @@ pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, GmshReport)> {
     if version == 0.0 {
         return bad("missing $MeshFormat");
     }
-    assemble(raw)
+    Ok(raw)
 }
 
 fn read_entities(r: &mut Reader, raw: &mut Raw) -> Result<()> {
@@ -565,7 +572,7 @@ fn read_elements_v4(r: &mut Reader, raw: &mut Raw) -> Result<()> {
     Ok(())
 }
 
-fn group_names(raw: &Raw, e: &Elem, dim: i64) -> Vec<String> {
+pub(crate) fn group_names(raw: &Raw, e: &Elem, dim: i64) -> Vec<String> {
     let named: Vec<String> = e
         .phys
         .iter()
@@ -585,6 +592,11 @@ fn group_names(raw: &Raw, e: &Elem, dim: i64) -> Vec<String> {
 }
 
 fn assemble(raw: Raw) -> Result<(Mesh, GmshReport)> {
+    assemble_tagged(raw).map(|(m, r, _)| (m, r))
+}
+
+/// [`assemble`], also giving the node tag of each point of the mesh (ADR 0991 D2).
+pub(crate) fn assemble_tagged(raw: Raw) -> Result<(Mesh, GmshReport, Vec<usize>)> {
     let index: HashMap<usize, usize> = raw.nodes.iter().enumerate().map(|(i, (t, _))| (*t, i)).collect();
     if index.len() != raw.nodes.len() {
         return bad("duplicate node tags");
@@ -660,7 +672,7 @@ fn assemble(raw: Raw) -> Result<(Mesh, GmshReport)> {
     if let Some(links) = &raw.periodic {
         make_pairs(&mut mesh, &raw, links, &index, &point_tag, &mut report);
     }
-    Ok((mesh, report))
+    Ok((mesh, report, point_tag))
 }
 
 /// Tolerance of the transform tests and of the node-map check, relative (ADR 0936 D4: the tolerance table's row "Same

@@ -84,6 +84,30 @@ a physical group, both sides in one physical group, a section that cannot be par
 reader's notes, which `rcfd check-mesh` and the workspace's mesh import show. A file without the section reads as before.
 Using such a pair from a case is not yet a case key.
 
+## Gmsh files of solids and shells (F-1039)
+
+`rcfd_io::gmsh_solid::read_file` reads a Gmsh file (format 2.x or 4.1) straight into a finite-element solid mesh, for
+library callers (ADR 0991). The volume elements become one solid block. Linear tetrahedra and hexahedra become Tet4 and
+Hex8, as the solid case reads them. 10-node tetrahedra and 20-node hexahedra become Tet10 and Hex20 with the file's own
+mid-edge nodes, so a curved quadratic mesh keeps its curved edges. Each mid-edge node goes to the edge whose midpoint is
+nearest, so the reader does not depend on the order in which a mesher lists them. A straight-sided Tet10 file gives exactly
+the mesh that `mesh.quadratic = true` makes from the same Tet4 file.
+
+The caller names the physical surface groups that are shells. Their linear triangles and quadrilaterals become Shell3 and
+Shell4 blocks with an element set and a node set of the group's name. Every other surface group gives the surface and node
+sets the solid case gives it. A shell node is the solid's node where the file uses the same tag or the same position, so
+shells and solids that touch share their nodes. Block properties (thickness, layup) are not set: they will come from the
+shell sections of F-1040. With shell groups named, these are refused, each with the group and the count:
+
+- a quadratic surface element in a shell group;
+- an element in no physical group;
+- a physical name used for both a surface group and a volume group;
+- a surface element in two shell groups.
+
+Mixed linear and quadratic volume elements, 27-node hexahedra, prisms and pyramids are refused too. Nothing else in rcfd
+calls this reader yet. The solid case, the flow case and the command line read Gmsh files as before, and no solid-case key
+names shell groups yet.
+
 ## The native mesh file `.rcfdmesh` (F-1087)
 
 A `.rcfdmesh` file stores a mesh exactly as rcfd holds it in memory, so that a mesh built once can be read back bit for bit
