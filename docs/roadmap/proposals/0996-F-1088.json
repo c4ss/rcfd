@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0996",
+  "item": "F-1088",
+  "base": "e965821fc3042c246b44b6654d9fc58c2bbe387a",
+  "status": "done",
+  "note": "ADR 0996, 2026-12-04, done: N1 of ADR 0994 registered again against fixed commits and run once: e965821f..46e3299b names only ADR 0994, its C7c test file and its proposal, and ADR 0996's commit only itself; with ADR 0994's rows as measured (every acceptance check met in one unamended run, the built file equal to the generator mesh on 18 cavity cases, defaults bit-identical, 8 of 8 mutations caught) F-1088 is done.",
+  "follow_ups": []
+}

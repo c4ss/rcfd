@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "0994",
+  "item": "F-1088",
+  "base": "e965821fc3042c246b44b6654d9fc58c2bbe387a",
+  "status": "partial",
+  "note": "ADR 0994, 2026-12-04, partial: ADR 0988's checks run again unamended on main, C7b corrected before the run so that both sides carry the case's mesh transform (C7c); the built file equals the generator mesh with 0 differences on 18 cavity cases, case hashes agree on all 17 in scope, runs on the file give the generator's bits on 11 (5 baseline hashes included); every acceptance check met, defaults bit-identical, 8 of 8 mutations caught; N1 missed only because origin/main moved during the work.",
+  "follow_ups": [],
+  "gap": "every acceptance check of F-1088 met in ADR 0994; only N1, the branch-diff check, missed, run against origin/main after the lead's commit cd60ab93b moved it; against the registration's base e965821f the branch changes only its own three files. Question 2 of ADR 0994 asks whether that reading closes the item."
+}
