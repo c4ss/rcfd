@@ -239,3 +239,18 @@ the process report does not read this table in its place; the two group rows sta
 in the exceptions of registration kinds (they are citations, not checks of this work).
 
 This work stops here, as registered (question 1): nothing of the control is written and nothing is run.
+
+## Amendment 2 (2026-12-04): the maintainer's answer to question 1, the placement of MC
+
+Written before any code of MC and before any run of this registration's checks. The maintainer approved option (a) of
+question 1 on 2026-12-04, in their own words, relayed by the lead: "approve ... the F-779 test append". So MC,
+`f779_mu4_far_root_control` with its `FarToy` case, is appended to `crates/rcfd-fem/tests/si_eas_hg15.rs` after its last
+line, line 1467, the closing brace of `heavy`. No existing line of the file is changed, deleted or moved: before the run,
+`git diff` of the file is checked to show one hunk at the end whose lines are all additions. The branch was rebased on
+origin/main (094bc854) first; `git diff --stat 8af01e2c HEAD` of `crates/*/src` and of the test file is empty, so the
+library and the test's existing lines are those ADR 0981 measured.
+
+Nothing else changes: MC's start, rows, limits and expected outcomes, the mutations, the committed patch
+`crates/rcfd-fem/tests/si_eas_hg15_mu4.mutation.patch` and the decision rule stay as registered. The run is now made as
+registered: S6, then MC once (`cargo test -p rcfd-fem --release --test si_eas_hg15 f779_mu4_far_root_control -- --exact
+--nocapture`), the default tests of the file (S7, which are MC and T-F), `--lib`, G1, B and the mutations.
