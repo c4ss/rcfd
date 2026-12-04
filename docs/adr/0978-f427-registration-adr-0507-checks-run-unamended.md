@@ -247,3 +247,7 @@ partial).
    without its curvature part (ratios `7.6e7` to `8.8e8`).
 2. **A `[[contact]]` case-file table.** Out of scope by the lead's decision; ADR 0507 open question 4 stays the proposal.
    Recommendation: its own item, as ADR 0507 recommended.
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1: option (a), the maintainer's answer of 2026-12-04 ("F-1139 yes, F-427 a"). Clause a6 is restated as ADR 0519's reading ("every Newton solve of a step with a settled active set satisfies r_{k+1} <= max(10 r_k^2, 1e-12), with an informative pair in every step"); the lead writes the restatement into the roadmap at the merge, and this registration runs as it stands, A6 counting for a6. The lead's first brief of that day recommended (c) on a wrong account of the measured order; the maintainer chose (a) after the correction. Question 2: the [[contact]] case-file table stays its own item, as ADR 0507 recommended.
