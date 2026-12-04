@@ -226,3 +226,7 @@ The open questions 1 and 2 above stay open for the maintainer.
 > Status of F-1137: done.
 
 > ADR 0962, 2026-11-30, done: the flow case's mesh.file, rcfd check-mesh and rcfd convert read a file with the extension .inp whose first character that is not blank is * through rcfd_io::calculix, after the Exodus magic and before the Fluent and Gmsh dispatch; the decks of ADR 0954 and 0957 give their Gmsh twins' topology with 0 differences through a flow case (the Gmsh-written box within 2.0e-14) and the same check-mesh and convert bytes; 62 files keep or take their paths as registered; 5 of 5 mutations caught; ADR 0958's test F2 needs the maintainer's edit before the merge (Q1).
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1: option (a), the edit of ADR 0958's test f2_dispatch_by_magic_keeps_every_other_path for decks is approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). It is merged before F-1139's edit of the same test.
