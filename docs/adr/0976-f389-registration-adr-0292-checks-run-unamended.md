@@ -397,3 +397,7 @@ Question 1 (C2 and T2 as the form of a10 and a11) was taken as recorded above; n
 ## Answers of the maintainer (2026-12-01), written by the lead
 
 Question 1 (do C2, the beam-theory support, and T2, the 8 x 8 bore mesh, satisfy the acceptance's cantilever and thick-cylinder clauses): option (a), yes, both keep every quantity the acceptance names and it names no root condition or element count, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); the full clamp (0.981949) is recorded beside C2, and the maintainer was told this reading can be reversed. Merged at 1ad5a368; F-389 recorded done.
+
+## Answer of the maintainer (2026-12-04)
+
+The lead's answer to question 1 (C2 and T2 satisfy the cantilever and thick-cylinder clauses) stands, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day).

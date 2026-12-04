@@ -318,3 +318,7 @@ property; no code, test or limit was changed.
 ## Answers of the maintainer (2026-12-01), written by the lead
 
 Question 1 (how to get the cited texts): option (a), a person opens Gonzalez 2000 and Simo and Taylor 1991 at the publisher and the other two through a library, and a further F-1141 registration records them; that is the maintainer's to do, so F-1141 stays partial until then. Question 2 (the metric of F4): option (a), the tensor metric is kept, G1 showing every registered property holds with either, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Merged at 86519762; F-1141 recorded partial.
+
+## Answer of the maintainer (2026-12-04)
+
+Question 1 (the cited texts): option (c), F-1141 stays partial; option (a) stays open for later, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). Question 2 stands as the lead took it (the tensor metric kept).

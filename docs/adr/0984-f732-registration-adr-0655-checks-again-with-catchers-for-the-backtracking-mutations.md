@@ -398,3 +398,7 @@ that passes and the backtracking alone on the plain element are now guarded by K
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 Question 1 (how to read clause c5): left to the maintainer, since option (b) would make the item done by a reading of its acceptance, as with F-426 and F-427; until then F-732 is recorded partial. Merged at 34939f95e.
+
+## Answer of the maintainer (2026-12-04)
+
+Question 1 (how to read clause c5): option (b), c5 read as the acceptance words it, a condition; F-732 is done on this record, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day).
