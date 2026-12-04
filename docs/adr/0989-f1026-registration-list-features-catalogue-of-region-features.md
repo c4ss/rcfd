@@ -258,3 +258,7 @@ of `mrf` (F-1114 returns them). The Studio.
 4. **Project mode only.** (a) `list_features` is a project tool, as in ADR 0932's tool surface (recommended: one golden
    changes); (b) also in the list without a project. Taken (a) on the maintainer's standing instruction of 2026-11-11
    (take the recommendation).
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1: option (a), approved, the maintainer's answer of 2026-12-04 ("1 yes, 2 yes"): the edits of the existing tests that hold the project tool list (`tool_list_f275.rs`, `project_list_f270.rs`, `project_w48f.rs`, `project_runs_w48f.rs`) and the context lines of `doc_counts_f1021.mutation.patch`, by exactly this tool's entry and the counts it moves, made against main as it stands; F-1088 and F-1026 each add their own entry, and the lead combines the counts at the merge. Also approved: a follow-up item that makes those tests read the list and its counts from the golden, so a new tool needs only the golden entry. The work resumes under this registration with no amendment. Other questions: as the agent took them or recommended, on the maintainer's standing instruction of 2026-11-26.
