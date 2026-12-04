@@ -17,12 +17,12 @@
   },
   "counts": {
     "service_method": 69,
-    "mcp_tool": 80,
+    "mcp_tool": 81,
     "cli_command": 55,
     "cli_option": 224,
     "case_key": 951,
     "monitor_format_key": 6,
-    "total": 1385
+    "total": 1386
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -136,6 +136,7 @@
     {"id":"mcp:inspect_mesh","kind":"mcp_tool","source":"tools/list","access":{"project":"read"}},
     {"id":"mcp:list_cases","kind":"mcp_tool","source":"tools/list","access":{"default":"read","project":"read"}},
     {"id":"mcp:list_changes","kind":"mcp_tool","source":"tools/list","access":{"project":"read"}},
+    {"id":"mcp:list_features","kind":"mcp_tool","source":"tools/list","access":{"project":"read"}},
     {"id":"mcp:list_meshes","kind":"mcp_tool","source":"tools/list","access":{"project":"read"}},
     {"id":"mcp:list_runs","kind":"mcp_tool","source":"tools/list","access":{"project":"read"}},
     {"id":"mcp:list_sites","kind":"mcp_tool","source":"tools/list","access":{"project":"read"}},
