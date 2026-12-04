@@ -1,0 +1,288 @@
+# ADR 0988: F-1088 registration: build_mesh, a project tool that runs a named mesh-build family, and its first family cavity_2d
+
+Status: **REGISTERED 2026-12-04, written before any code of F-1088 and before any run of its checks.** Before this text
+nothing of F-1088 was written in the repository and nothing was compiled or run: the files under "What was read" were
+read. Results go in the addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1088-build-mesh-tool.md` ([the brief](briefs/f1088-build-mesh-tool.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1088-build-mesh-tool`, at the
+brief's commit d2bcbae8. Scratch folder `E:/projects/cfd/w49i-work/f1088-build-mesh-tool-scratch`. Roadmap item F-1088
+(deps F-272, F-273, F-275, F-1027, F-1087), scoped by
+[ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) (key
+`mesh-build-tools`, its A2 and A3, the equivalence checks E1 to E3). It extends the recipe format of
+[ADR 0946](0946-f1027-registration-mesh-recipes-and-define-region.md) (F-1027) and writes the native mesh file of
+[ADR 0944](0944-f1087-registration-native-mesh-file-in-the-f015-container.md) (F-1087).
+
+Size (agent): done; 0; 0; 2; 220000
+
+## The item
+
+The acceptance of F-1088, read from `docs/roadmap.json` by a script (equal to the brief's text):
+
+> Every limit not stated here is registered in the ADR before the run. A project tool build_mesh {family, params, name} runs the build code of a named recipe family (the generator code of crates/rcfd-api/src/sim.rs and solid_case.rs called unchanged as a library function) and writes meshes/<name>.rcfdmesh and meshes/<name>.recipe.json (the recipe format of F-1027 with a first step of kind build: family, params with every default materialised and tagged default, the rcfd version) through the workspace write rule with one journal line; it never replaces a file; it returns the patches, zones and sets as import_mesh returns them and the provided structures; a call with verify = true rebuilds a file from its recorded recipe and reports whether the bytes are equal; an unknown family, an unknown parameter or an option the family refuses today is refused with a located diagnostic that lists the valid names and the message text the generator gives today, and nothing is written. The first family is cavity_2d, with E1 to E3 of ADR 0942 on the cavity cases of the inventory (the other families are their own items). The tools-list golden tools_list_project_f270.json gains only this tool; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
+
+Clauses: **a1** a project tool `build_mesh` {`family`, `params`, `name`} runs the build code of a named family, the
+generator code called unchanged as a library function; **a2** it writes `meshes/<name>.rcfdmesh` and
+`meshes/<name>.recipe.json`, the recipe in F-1027's format with a first step of kind `build` (family, params with every
+default materialised and tagged `default`, the rcfd version); **a3** through the workspace write rule with one journal line;
+**a4** it never replaces a file; **a5** it returns the patches, zones and sets as `import_mesh` returns them, and the
+provided structures; **a6** `verify = true` rebuilds a file from its recorded recipe and reports whether the bytes are
+equal; **a7** an unknown family, an unknown parameter or an option the family refuses today is refused with a located
+diagnostic that lists the valid names and the message text the generator gives today, and nothing is written; **a8** the
+first family is `cavity_2d`, with E1 to E3 of ADR 0942 on the cavity cases of the inventory; **a9** the tools-list golden
+`tools_list_project_f270.json` gains only this tool (additive, waiting for the maintainer's word at the merge); **a10**
+defaults keep their bits: `baseline_hashes.rs` and the case and mesh hash tables pass unedited.
+
+## What was read
+
+AGENTS.md, the rules (version 6) and the brief, in full, before any other work; the roadmap entries of F-1088, F-1087,
+F-1027, F-1023 and F-1024 (by a script); ADR 0942 in full; ADR 0946 in full (the registration form, its design D1 to D8,
+its checks and its golden-edit commit, its addenda and the maintainer's answer of 2026-12-04); the head of ADR 0944. Code,
+at d2bcbae8:
+
+- `crates/rcfd-api/src/sim.rs` lines 420 to 500 (`check_mesh_options`: for `cavity_2d` it refuses `wall_layers > 0`,
+  `grading != 1`, `periodic_x`, `periodic_y`, `periodic_z`, `core_fraction != 0.5`, `r_interface != 0`,
+  `isotropic_interface` and `sector_angle != 0`, each with the text `mesh.generator = "cavity_2d" does not use <what>;
+  remove it`), lines 680 to 830 and 990 to 1015 (`build_mesh`, `build_untransformed_mesh`: the file branch with its
+  recipe and native-magic dispatch; the generator branch, where `cavity_2d` is `gen::cavity_2d_rect(nx, ny, lx, ly)`).
+- `crates/rcfd-api/src/schema.rs` lines 55 to 150 (`mesh.source` default `generator`, `mesh.generator` default
+  `cavity_2d`, `nx` and `ny` int 20 in 1 to 100000, `lx` and `ly` float 1.0 at least 1e-12);
+  `crates/rcfd-api/src/case.rs` (the constructors `from_json`, `from_json_in`, `parse_toml`, `load`, by their lines 208
+  to 310); `crates/rcfd-api/src/sim/adapt.rs` lines 100 to 125 and `crates/rcfd-api/src/init.rs` lines 39 and 65 to 95
+  (the refusals of a mesh file by `[mesh.adapt]` and by the coarse pre-solve).
+- `crates/rcfd-api/tests/baseline_hashes.rs` lines 1 to 175 (the five inline cavity cases, the hash: FNV-1a over the
+  little-endian bytes of `f64::to_bits` of `ux`, `uy`, `p`, `T` and the face fluxes after `Simulation::run(60)`);
+  `crates/rcfd-api/tests/case_hashes_w48u.rs` lines 1 to 262 (the inventory walk `case_files` and `doc_blocks`, the record
+  line) and its record `tests/fixtures/case_hashes_6867e40.txt` (43 lines).
+- `crates/rcfd-io/src/native_mesh.rs` (the public items by their lines: `Provided` with `recipe_counts`, `NativeMesh`,
+  `to_bytes`, `from_bytes`, `write_file`, `read_file`, `has_magic`, and `mesh_differences` in full, lines 756 to 830:
+  content hash, coordinate bits, topology, patch name, start, size, kind, partner and rotation, zones, face centres, face
+  area vectors, cell centres, cell volumes, cell face lists); `crates/rcfd-mesh/src/mesh.rs` (the accessors at lines 620
+  to 760).
+- `crates/rcfd-workspace/Cargo.toml` (it has `rcfd-api`, `rcfd-io`, `rcfd-mesh`, `rcfd-project`; version from the
+  workspace, 0.1.0 in the root `Cargo.toml`); `crates/rcfd-workspace/src/recipes.rs` lines 1 to 60 and 130 to 175
+  (`define_region`); `crates/rcfd-workspace/src/meshes.rs` lines 184 to 200 (`patch_json`), 373 to 560 (`import_mesh`:
+  its reply and its one journal line of kind `mesh_imported` by `journal::append`), 651 to 720 (`check_mesh_name`,
+  `write_file` by `atomic::write_new`); `crates/rcfd-workspace/src/journal.rs` lines 1 to 30 and 185 to 205 (`append`);
+  `crates/rcfd-workspace/src/lib.rs` (its module list).
+- `crates/rcfd-mcp/src/project.rs` (the `inspect_mesh` and `define_region` descriptors at lines 334 to 356 and their
+  answers at lines 667 to 673); the tests that hold the project tool list: `tool_list_f275.rs` lines 53 to 145
+  (`PROJECT_TOOLS: [&str; 41]`, the count 62), `project_w48f.rs` lines 130 to 145 (`21 + 41`), `project_runs_w48f.rs`
+  (the count 62 at lines 106 and 361), `project_list_f270.rs` (`ADDED: [&str; 21]`, the live-list block of
+  `define_region` at lines 379 to 390), `golden_every_tool_f1001.rs` lines 1 to 30, `doc_counts_f1021.rs` (its assertions),
+  and the head of `define_region_f1027.rs`; `docs/mcp-tools.md` (the counts 41 and 62 at lines 204 to 206 and the row of
+  `define_region`).
+- `docs/process/tolerances.md` (the rows), `scripts/process_report.py` (the registration checks of section r).
+
+No published source is needed: the item moves an existing generator's output into a file and back and compares bits; no
+algorithm is new. No vendor document is used.
+
+Arithmetic beforehand. The cavity cases of the inventory, read in the files (not run): the five inline cases of
+`baseline_hashes.rs` (20 x 20, `lx = ly = 1`); `crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/cavity.toml`
+(12 x 12); `example-projects/quick-start/cases/cavity-re100.toml` and `cavity-re400.toml` (32 x 32);
+`cases/cavity/adapt_re100.toml` (24 x 24, with `[mesh.adapt]`); the TOML blocks of `docs/tutorials/cavity.md` and
+`docs/tutorials/desktop-assistant.md` (32 x 32) and `docs/tutorials/quick-start-cli.md` (16 x 16 and 8 x 8); 7
+occurrences of `generator = "cavity_2d"` in 5 files of `docs/`, plus blocks that leave `mesh.generator` at its default
+`cavity_2d` (the record has two such 400-cell blocks, of `docs/case-schema.md` and `docs/studies.md`, with one mesh hash).
+Every one of them is square (`nx = ny`, `lx = ly`), so a swap of the two directions would not show in E1 on the inventory;
+C2 and C4 therefore use the non-square call `nx = 8`, `ny = 5`, `lx = 2.0` (40 cells; `ly` left at its default 1.0).
+
+## Design
+
+Nothing that does not name `build_mesh` takes a new line of code. No file of `rcfd-api`, `rcfd-io`, `rcfd-mesh` or
+`rcfd-runner` is edited; the generator is reached through the public `rcfd_api::sim::build_mesh`.
+
+- **D1, the family table** (new module `crates/rcfd-workspace/src/build.rs`, one `pub mod build;` line in
+  `crates/rcfd-workspace/src/lib.rs`). A family is a name, its parameter names and the generator it drives. F-1088 has one:
+  `cavity_2d`, parameters `nx`, `ny`, `lx`, `ly` (the four keys `gen::cavity_2d_rect` reads in `build_untransformed_mesh`),
+  generator `cavity_2d`. The other generators are their own items (F-1090 to F-1098) and are not families here.
+- **D2, the build** (a1). `build::build_family(family, params)` checks the family and the parameter names (D5), then makes
+  the case value `{"mesh": {"source": "generator", "generator": <generator>, <params as given>}}`, reads it with
+  `rcfd_api::case::Case::from_json` (the schema's own type and range checks, with their messages) and builds it with
+  `rcfd_api::sim::build_mesh` (the case has no `[mesh.transform]`, so the mesh is the generator's, unchanged). The
+  materialised parameters are read back from the case (`get` of `mesh.<p>`): each is `{"value": v, "default": b}` with
+  `b` true exactly when the key was not in `params`. The provided structures (ADR 0944's `Provided`) are
+  `recipe_counts` {`nx`, `ny`} and nothing else (no lattice, layer stack or interface blocks for this family).
+- **D3, the recipe** (a2). `meshes/<name>.recipe.json`, `serde_json::to_string_pretty` with a final newline:
+  `{"form": 1, "steps": [{"kind": "build", "family": "cavity_2d", "params": {<p>: {"value", "default"}}, "rcfd_version":
+  <the workspace package version, env CARGO_PKG_VERSION of rcfd-workspace>}]}`. The step `build` is the first and, for
+  F-1088, the only step; the recipe has no `source` (the mesh is built, not read). `rcfd_io::recipe` is not edited, so a
+  case whose `mesh.file` names a build recipe is refused there with its located message; a case names the
+  `.rcfdmesh` file (ADR 0942's answer Q2 (a): the file is materialised). The same JSON value is stored as the `recipe` of
+  the native file.
+- **D4, the mesh file** (a2). `meshes/<name>.rcfdmesh` is `rcfd_io::native_mesh::to_bytes` of a `NativeMesh` with the
+  mesh, no node sets, no solid mesh, D2's `Provided` and D3's recipe.
+- **D5, refusals** (a7). Error 1003 (validation) with `data.diagnostics` [{`path`, `message`}], `path` a JSON pointer into
+  the call's arguments, nothing written and no journal line:
+  - `/family`: a family not in D1's table; the message lists the valid families (`cavity_2d`) and, where the name is one
+    of `case_schema()`'s generators, says it is not yet a build family;
+  - `/params/<key>`: a key not among the family's parameters; the message lists the valid names (`lx`, `ly`, `nx`, `ny`)
+    and, where today's generator path refuses that key with that value (the diagnostics at `mesh.<key>` of
+    `rcfd_api::sim::build_mesh` of the legacy case `{"mesh": {"generator": <generator>, <key>: <value>}}`, read as D2
+    reads its case), appends each such message verbatim after `today's generator says: `, so `grading = 2` gives
+    `mesh.generator = "cavity_2d" does not use grading; remove it`;
+  - `/params/<p>`: a parameter of the family whose value the case reader or the generator refuses (the diagnostic at
+    `mesh.<p>`, its message verbatim; for example `nx = 0` out of the schema's range);
+  - `/name`: a name refused by `meshes::check_mesh_name` (called with no extension), or one that ends in `.rcfdmesh` or
+    `.recipe.json`.
+  Arguments other than `family`, `params`, `name`, `verify` and `reason` are refused by the descriptor's
+  `additionalProperties: false` (-32602), as for every tool.
+- **D6, the write** (a3, a4). Both targets are checked first: if `meshes/<name>.rcfdmesh` or `meshes/<name>.recipe.json`
+  exists, or `meshes/` holds a name differing only in letter case from either, the call is refused with 1004 and nothing is
+  written. The mesh file is written with `rcfd_project::atomic::write_new` (which fails on an existing file), then the
+  recipe likewise; if the second write fails the first file is removed again. Then one journal line by
+  `crate::journal::append` of kind `mesh_built` with `who` `build_mesh`, the origin's actor and reason, and the fields
+  `path`, `recipe`, `family`, `files` [{`path`, `bytes`, `hash`}] (hashes by `rcfd_project::records::hash_bytes`),
+  `cells`, `faces`, `patches`: the same rule as `import_mesh`'s new file and its one line.
+- **D7, the reply** (a5): `path`, `recipe`, `family`, `params` (D2's materialised form), `files` [{`path`, `bytes`,
+  `hash`, `written`: true}], `cells`, `faces`, `internal_faces`, `points`, `patches_total`, `patches` [{`name`, `faces`,
+  `kind`}] (the shape of `import_mesh`'s `patch_json`, written again in `build.rs` because that function is private),
+  `zones_total`, `zones` [{`name`, `kind` `cell` or `face`, `size`}], `sets_total`, `sets` [{`name`, `kind` `node`,
+  `size`}] (the mesh's node sets; none for `cavity_2d`), `bounds` {`min`, `max`}, `content_hash` (16 hex digits),
+  `provided` {`recipe_counts`, `lattice`, `layer_stack`, `interface_blocks`} (the last three `null` here), and `mesh_file`
+  `../meshes/<name>.rcfdmesh` (the value a case under `cases/` names). Lists are cut to the 36 000-byte budget as
+  `import_mesh` cuts them.
+- **D8, verify** (a6). `{name, verify: true}` (with `family` and `params` absent; given, they are refused with 1003 at
+  `/family` or `/params`, saying that verify reads them from the recipe) reads
+  `meshes/<name>.recipe.json`, checks it is a build recipe of D3's form (else 1003 at the recipe's pointer), runs D2 with
+  the recorded values (every parameter, as recorded), makes D4's bytes with the recorded recipe value, and compares them
+  with the bytes of `meshes/<name>.rcfdmesh`. Reply: `equal` (bool), `bytes_file`, `bytes_rebuilt`, `hash_file`,
+  `hash_rebuilt`, `first_difference` (the byte offset or `null`), `rcfd_version_recorded`, `rcfd_version_now`. A missing
+  file is 1004. It writes nothing and appends no journal line.
+- **D9, the descriptor** (a9; `crates/rcfd-mcp/src/project.rs`): `build_mesh`, access `write_files`, right after
+  `define_region`; required `["name"]`; properties `family` (string), `params` (object), `name` (string), `verify`
+  (boolean), `reason` (string); `additionalProperties` false; answered in `ProjectTools::call` by
+  `self.ws.build_mesh(args)` as `define_region` is (not one of the workspace's `COMMANDS`). `docs/mcp-tools.md` gains a
+  row for `build_mesh` after `define_region`'s and its counts 41 and 62 become 42 and 63.
+
+## Checks
+
+The test file `crates/rcfd-mcp/tests/build_mesh_f1088.rs` (header `ADR 0988`, `F-1088`) makes fresh project folders with
+`rcfd_project::Project::create` and calls the tool through `rcfd_mcp::McpServer` in project mode, as
+`define_region_f1027.rs` does. Each test prints its numbers and `met` or `MISSED` per row before its one assertion. "The
+project's bytes" is the map of every file of the project folder to its bytes, journal included. "The legacy mesh" of a
+setting is `rcfd_api::sim::build_mesh` of the case text with `[mesh] generator = "cavity_2d"` and those keys, built in the
+test, independently of `build.rs`. The call P is `{"family": "cavity_2d", "params": {"nx": 8, "ny": 5, "lx": 2.0},
+"name": "p"}`.
+
+**The inventory of E1 to E3** (a8). The test walks the same files as `case_hashes_w48u.rs` (its rule written again: the
+`.toml` and `.json` files of `cases/`, of `example-projects/quick-start` and `example-projects/wind-tunnel` under `cases/`
+and `meshes/`, of every `crates/*/tests/fixtures/`, skipping folders `runs`, `target` and `reference`, and every fenced
+`toml` block of `docs/**/*.md`), adds the five inline cavity texts of `baseline_hashes.rs` (written again in the test from
+lines 16 to 20 of that file, which is read and not edited), and keeps each that parses with `mesh.source` `generator`,
+`mesh.generator` `cavity_2d` and `nx * ny` at most 400 000 (the cap of `case_hashes_w48u.rs`). For each kept case K: B is
+`build_mesh` called with `params` {`nx`, `ny`, `lx`, `ly`} = K's resolved values, in one project, names `k0`, `k1`, ...;
+G is the legacy mesh of K (`rcfd_api::sim::build_mesh(&K)` less any `[mesh.transform]`: K is built with the table removed).
+K_file is K with `mesh.source = "file"`, `mesh.file` = the absolute path of B's `.rcfdmesh`, and `generator`, `nx`, `ny`,
+`lx`, `ly` removed from `[mesh]`; every other key kept. The E3 set is the kept cases with `nx * ny <= 4096` for which
+`Simulation::new(&K)` succeeds; a K_file refused by `Simulation::new` with a diagnostic at `mesh.source` whose message
+starts `a mesh file is not available with [mesh.adapt]`, or at `initial.method` naming `an imported mesh (mesh.source =
+"file") has none`, is listed as out of scope (F-1095, F-1099: features that need a provided lattice or recipe counts) and
+is not a miss; any other refusal is a miss.
+
+| Id | Clause | Check (test) | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C1 | a1, a3 | call P: the reply is a result (no error); after it the project's bytes differ from before in exactly three files, `meshes/p.rcfdmesh` and `meshes/p.recipe.json` (new) and `.rcfd/edits.jsonl` (one line more); that line has `kind` `mesh_built`, `who` `build_mesh`, `path` and `recipe` the two paths and `files` with each file's byte count and `hash_bytes` (`c1_one_call_writes_two_files_and_one_journal_line`) | 3 files, 1 line, fields as stated | the acceptance (a1, a3); the write rule (ADR 0173 D6) | as stated | 1 | code verification |
+| C2 | a2 | the recipe of P parsed: `form` 1; one step; `kind` `build`; `family` `cavity_2d`; `params` has exactly the keys `lx`, `ly`, `nx`, `ny` with `nx` {8, false}, `ny` {5, false}, `lx` {2.0, false}, `ly` {1.0, true}; `rcfd_version` equals `CARGO_PKG_VERSION`; `native_mesh::read_file` of `p.rcfdmesh` has `recipe` equal to the file's JSON value, `provided.recipe_counts` {`nx`: 8, `ny`: 5} and no other provided structure (`c2_the_recipe_materialises_and_tags_defaults`) | every item as stated | the acceptance (a2) | as stated | 1 | code verification |
+| C3 | a4 | after P, each refused with 1004 and the project's bytes unchanged: (a) P again; (b) P with name `P` (letter case); (c) a call named `q` after a file `meshes/q.recipe.json` was placed by hand; (d) one named `r` after `meshes/r.rcfdmesh` was placed by hand (`c3_never_replaces_a_file`) | 4 of 4 refused, 0 bytes changed | the acceptance (a4) | 4 of 4 | 1 | code verification |
+| C4 | a5, a1 | the reply of P against the legacy mesh of `nx = 8`, `ny = 5`, `lx = 2.0`: `patches` equals [{`name`, `faces`, `kind` as `{:?}`}] of its patches in order, `zones` and `sets` equal its cell and face zones and node sets in that shape (both empty lists for this mesh), `cells`, `faces`, `internal_faces`, `points` and `content_hash` equal its own; `provided.recipe_counts` {8, 5}, the other three `null`; `mesh_file` `../meshes/p.rcfdmesh` (`c4_the_reply_lists_regions_as_import_mesh_does`) | every item equal | the acceptance (a5); the tolerance table, row "Bit-identity of default output" (exact) | equal | 1 | code verification |
+| C5 | a6 | (a) `{name: "p", verify: true}`: `equal` true, `hash_file` = `hash_rebuilt`, the project's bytes unchanged (no journal line); (b) in a second project after P, the recipe's `nx.value` changed to 9 by hand: `equal` false; (c) in a third, the last byte of `p.rcfdmesh` changed by hand (XOR 1): `equal` false with `first_difference` the offset of that byte; (d) verify on a name with no files: 1004, nothing written (`c5_verify_rebuilds_and_compares_bytes`) | 4 of 4 as stated | the acceptance (a6) | 4 of 4 | 1 | code verification |
+| C6 | a7 | each refused with 1003, `data.diagnostics[0].path` as stated, the message as stated and the project's bytes unchanged: (a) family `box_2d` at `/family`, naming `cavity_2d`; (b) family `nope` at `/family`, naming `cavity_2d`; (c) param `nz` = 3 at `/params/nz`, naming `lx`, `ly`, `nx`, `ny`; (d) `grading` = 2.0 at `/params/grading`, containing the message the legacy case with `grading = 2.0` gets at `mesh.grading` (taken in the test from `rcfd_api::sim::build_mesh`) and the four names; (e) `wall_layers` = 3 likewise at `/params/wall_layers`; (f) `nx` = 0 at `/params/nx`, containing the message the legacy case with `nx = 0` gets at `mesh.nx` from `Case::parse_toml`; (g) `nx` = "a" likewise; (h) name `a/b` at `/name`; (i) with `verify` true and `family` given, at `/family` (`c6_refusals_are_located_and_write_nothing`) | 9 of 9 refused as stated, 0 bytes changed | the acceptance (a7) | 9 of 9 | 1 | code verification |
+| C7 | a8 (E1) | for every case K of the inventory: `native_mesh::read_file` of B's file gives a mesh M with `mesh_differences(M, G)` empty (content hash, coordinate bits, topology, each patch's kind, start, size, partner and rotation, zones, cell face lists); and `rcfd_api::sim::build_mesh(&K_file)` has G's content hash (`c7_e1_built_file_equals_the_generator_mesh`) | 0 differences in every K; at least the 9 cases named under "Arithmetic beforehand" (5 inline, `cavity.toml`, `cavity-re100.toml`, `cavity-re400.toml`, `adapt_re100.toml`) among the K | the acceptance (a8, E1 of ADR 0942: bits); the tolerance table, row "Bit-identity of default output" | 0 | 1 | unchanged default output |
+| C8 | a8 (E2) | for every K: face centres, face area vectors, cell centres and cell volumes of M and G, compared value by value as `f64` bits by the test's own loop (not by `mesh_differences`) (`c8_e2_derived_geometry_bit_for_bit`) | 0 differing values in every K | the acceptance (a8, E2 of ADR 0942); the tolerance table, row "Bit-identity of default output" | 0 | 1 | unchanged default output |
+| C9 | a8 (E3) | for every K of the E3 set: `Simulation::run(60)` of K and of K_file give equal (steps, hash), the hash of `baseline_hashes.rs` written again; for the five inline cases the K_file pair also equals the value registered in `baseline_hashes.rs` (simple `(60, 07e7461c36893384)`, simplec `(60, 58d5c4fd29432b05)`, piso and pimple `(30, 2a042a42594c418b)`, coupled `(59, 123b5330dae3f36a)` on Windows only, printed elsewhere); the out-of-scope list printed and expected to hold `adapt_re100.toml` (`c9_e3_runs_on_the_built_file_give_the_generator_bits`) | every pair equal, 0 other refusals; 4 of 4 registered values (5 of 5 on Windows) | the acceptance (a8, E3 of ADR 0942); `baseline_hashes.rs` lines 104 to 117 | equal | 1 | unchanged default output |
+| C10 | a9 | the project tool list: `build_mesh` listed once, right after `define_region`, `_meta.rcfd/access` `write_files`, `readOnlyHint` false, `destructiveHint` false, required `["name"]`, `additionalProperties` false; the list less `build_mesh` has the names of the golden `tools_list_project_f270.json` of d2bcbae8 that the live list held before, in their order (`c10_the_tool_list_gains_build_mesh`) | as stated | the acceptance (a9) | as stated | 1 | code verification |
+| G1 | a9 | after the golden-edit commit (below): `project_list_f270`, `tool_list_f275`, `project_w48f`, `project_runs_w48f`, `golden_every_tool_f1001`, `doc_counts_f1021`, `inspect_mesh_list_f1023` | 0 failed | rule 3 (the class of additive golden edits); the acceptance (a9) | 0 failed | 1 | unchanged default output |
+| DE | a10 | unedited and passing on the code commit: `rcfd-workspace` and `rcfd-mcp` `--lib`; `rcfd-mcp` `define_region_f1027`, `inspect_mesh_f1023`, `mesh_setup_f272`, `default_f1`; `rcfd-api` `native_mesh_f1087`, `case_hashes_w48u`, `w48v_case_hashes` | 0 failed | rule 3; the acceptance (a10) | 0 failed | 1 | unchanged default output |
+| B1 | a10 | `cargo test -p rcfd-api --release --test baseline_hashes` | pass, file unedited | rule 3; the acceptance (a10) | pass | 1 | unchanged default output |
+
+No row is of kind validation: the item claims no agreement with a measured case. Every limit is exact, so every margin
+is 1. C7 to C9 are timed by the test's print; the estimate for the whole file is under one minute in release (the largest
+E3 meshes are 32 x 32, 60 iterations each).
+
+**The registered run**, each command once, in the worktree with `CARGO_TARGET_DIR` the scratch folder's `target` and
+`CARGO_BUILD_JOBS=8`, after `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`:
+
+1. on the code commit: `cargo test -p rcfd-mcp --release --test build_mesh_f1088 -- --test-threads=1 --nocapture`
+   (C1 to C10);
+2. on the code commit: `cargo test --release --lib -p rcfd-workspace -p rcfd-mcp`;
+   `cargo test -p rcfd-mcp --release --test define_region_f1027 --test inspect_mesh_f1023 --test mesh_setup_f272 --test
+   default_f1`; `cargo test -p rcfd-api --release --test native_mesh_f1087 --test case_hashes_w48u --test
+   w48v_case_hashes` (DE);
+3. `cargo test -p rcfd-api --release --test baseline_hashes` (B1);
+4. on the golden-edit commit: `cargo test -p rcfd-mcp --release --test project_list_f270 --test tool_list_f275 --test
+   project_w48f --test project_runs_w48f --test golden_every_tool_f1001 --test doc_counts_f1021 --test
+   inspect_mesh_list_f1023` (G1).
+
+Beside these, by rule 7: before the registered run `python scripts/fmt_check.py rcfd-workspace rcfd-mcp` and
+`cargo clippy -p rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings`; after it `cargo test -p rcfd-cli --release
+--test docs_site`, `python scripts/roadmap_proposals.py check --start 1143 docs/roadmap/proposals/0988-F-1088.json` and
+`python scripts/process_report.py --check`. Each is made once.
+
+**Defaults (rule 3).** No schema, CLI help, case hash table, golden or `baseline_hashes.rs` is touched by the code commit,
+and no shared solver file is edited. The only existing source files edited are `crates/rcfd-workspace/src/lib.rs` (one
+module line) and `crates/rcfd-mcp/src/project.rs` (one descriptor and one answer), and `docs/mcp-tools.md`.
+
+**The golden-edit commit (a9), and the edits of existing tests it needs.** Adding a tool to the project list breaks the
+tests that hold the list by number or by name. The edit, made only after the maintainer's word: the golden
+`crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` gains the `build_mesh` entry after `define_region`'s; in
+`project_list_f270.rs`, `ADDED` gains `build_mesh` after `define_region` (21 to 22 entries) and a block takes `build_mesh`
+off the live list as the block of `define_region` does; in `tool_list_f275.rs`, `PROJECT_TOOLS` gains `build_mesh` (41 to
+42) and the count 62 becomes 63 with its message; in `project_w48f.rs`, `21 + 41` becomes `21 + 42`; in
+`project_runs_w48f.rs`, the count 62 becomes 63 in its two places; `doc_counts_f1021.mutation.patch` gets the new counts
+of `docs/mcp-tools.md` in its context lines (the same mutation). The golden edit is of the additive class of rule 3; the
+other six are edits of existing tests, which rule 2 does not allow an agent to make and which the lead cannot approve. See
+open question 1: the work stops after this registration until the maintainer's word.
+
+## Negative controls and mutations (rule 16)
+
+C3, C5 (b) to (d) and C6 are the negative controls. Planned mutations, each run once on a `git archive` copy of the code
+commit in the scratch folder with `--target-dir target/mutation`, `git diff --stat` checked before each. Each changes a
+line of `build.rs` that the named test reaches: every call of C1 to C6 goes through `Workspace::build_mesh`, which calls
+the changed function on that path (named in the third column).
+
+| Id | Mutation | Reached by | Expected to be caught by |
+|---|---|---|---|
+| MU1 | every materialised parameter tagged `default: false` | C2's call P, through D2's materialisation | C2 |
+| MU2 | the mesh file written by `std::fs::write` (replacing) and the existence check of D6 removed | C3 (a), the second call P | C3 |
+| MU3 | the refusal of a key not among the family's parameters removed (the key passed into the case and ignored by the generator) | C6 (c), the call with `nz` | C6 |
+| MU4 | today's generator message not appended to the unknown-parameter refusal | C6 (d), (e) | C6 |
+| MU5 | verify reports `equal` true without comparing | C5 (b), (c) | C5 |
+| MU6 | D2 passes `ny` as `nx` and `nx` as `ny` into the case | C4's call P (8 by 5) | C4, C2 (`recipe_counts`) |
+| MU7 | the journal line of D6 not appended | C1 | C1 |
+| MU8 | the native file written without the recipe (`recipe: None`) | C2's read-back of P | C2, C5 (a) |
+
+MU3 is committed as `crates/rcfd-mcp/tests/build_mesh_f1088.mutation.patch`, first line
+`# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_mesh_f1088 c6_refusals_are_located_and_write_nothing`.
+
+## Decision rule
+
+Done for F-1088 if every clause holds in its registered run with no amendment (C1 to C10, G1, DE and B1 all met), the
+defaults are bit-identical (DE, B1, C7 to C9) and each mutation MU1 to MU8 is caught by a registered check; partial
+otherwise. A mutation that does not compile, or a run not made, is not a run and makes the item partial. The merge of the
+golden edit waits for the maintainer's word; that wait does not change the verdict, but G1 cannot run before the edits of
+existing tests that open question 1 asks for, so without them the item is partial.
+
+## Not covered
+
+The other generators and the solid box and fan blade (F-1090 to F-1098). A case whose `mesh.file` names a build recipe
+(D3: refused by today's reader; open question 2). `define_region` steps after a `build` step. `inspect_mesh` listing the
+recipe and the provided structures (F-1089). Adaptation and the coarse pre-solve on a built file (F-1095, F-1099). The
+legacy translator (F-1102). The Studio.
+
+## Open questions for the maintainer
+
+1. **The edits of existing tests that a new project tool needs.** Listing `build_mesh` breaks `tool_list_f275.rs` (count
+   62 and `PROJECT_TOOLS`), `project_w48f.rs` (`21 + 41`), `project_runs_w48f.rs` (count 62, twice),
+   `project_list_f270.rs` (`ADDED` and the live-list block) and `doc_counts_f1021.mutation.patch` (its context lines).
+   (a) The maintainer approves these edits as listed under "The golden-edit commit", as the answer of 2026-12-04 approved
+   the same edits for `define_region` (ADR 0946); the work then resumes under this registration with no amendment
+   (recommended: the edits only add one name and raise counts by one); (b) a separate item first replaces the literal
+   counts and lists of these tests by values read from the golden, so later tools need only the additive golden edit;
+   F-1088 waits for it; (c) F-1088 waits for F-1026 and F-1024, which edit the same tests, and the lead merges the three
+   edits at once. Not taken: rule 2 has no exception and the lead's brief note says to stop and report.
+2. **A case naming a build recipe.** (a) Leave it: a case names the materialised `.rcfdmesh` (ADR 0942 Q2 (a)), and the
+   reader of `rcfd_io::recipe` is extended for `build` steps by a later item that needs it (recommended: no shared file
+   is edited here); (b) extend `rcfd_io::recipe` here so `mesh.file` may name a build recipe, rebuilt at each run. (b)
+   changes the scope of the item, so it is listed and not taken (rule 6).
