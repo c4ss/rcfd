@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0972",
+  "item": "F-573",
+  "base": "b7185266a1c95e4492801c5585757fdeb0980c50",
+  "status": "done",
+  "note": "ADR 0972, 2026-12-01, done: ADR 0487's checks run again on main in their corrected form with no amendment and no library change, the cylinder clause by the shell-capable Newton driver of F-578 in a new test: the quarter cylinder under the follower internal pressure follows p = E t (lambda^2 - 1)/(2 R) within 5.36e-4 (Shell4) and 5.40e-4 (Shell3) at every step to the stretch 1.5098 (limit 1 percent); load stiffness against central differences within 2.5e-10 (limit 1e-6); dead ShellPressure 10 digests and baseline hashes unchanged; six of six mutations caught (MU1 committed as a patch).",
+  "follow_ups": []
+}

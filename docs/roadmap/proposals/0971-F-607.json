@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0971",
+  "item": "F-607",
+  "base": "b7185266a1c95e4492801c5585757fdeb0980c50",
+  "status": "done",
+  "note": "ADR 0971, 2026-12-01, done: ADR 0523's checks run again on main as registered, with no amendment and no change of library or test, F1h as its continuation after F-620; NeoHookean bar over ten turns: linear momentum 4.1e-13 (1e-10), angular momentum 7.5e-13 (1e-6), energy 2.1e-13 (1e-6); the discrete gradient of the isotropic model equals the F-570 step within 9.4e-13 on the bar and 9.7e-14 on the cube (1e-12); NH cube energy 2.8e-9 (1e-7) against 4.7e-3 with the average; point checks P1 to P6 met; F-570 bits (B0), sa_emc, sa_nl_transient and baseline_hashes unchanged; MU1 to MU10 caught, MU1 committed as a patch.",
+  "follow_ups": []
+}

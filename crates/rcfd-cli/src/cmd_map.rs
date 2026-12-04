@@ -1,6 +1,7 @@
 //! `rcfd map` (ADR 0067): operating-map automation. Chained operating-point runs over boundary-condition (or any settings)
 //! values, each restarting from the previous converged solution, with a metrics table.
 
+use super::cmd_w19c::opt_all;
 use super::{cmd_w19c, flag, load_case, opt, parse_opt, positionals, usage_error, FAIL, INVALID, OK};
 use rcfd_api::design::case_eval::{CaseMapEvaluator, ExtendedMapEvaluator, RunLimits};
 use rcfd_api::design::opmap::{self, MapOptions, OnFailure, PointStatus};
@@ -10,21 +11,6 @@ const VALUE_OPTS: &[&str] = &["--axis", "--out", "--max-steps", "--set", "--warm
 
 /// Exit code when some point did not converge.
 const NOT_CONVERGED: u8 = 5;
-
-fn opt_all<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == name {
-            if let Some(v) = args.get(i + 1) {
-                out.push(v.as_str());
-            }
-            i += 1;
-        }
-        i += 1;
-    }
-    out
-}
 
 /// `rcfd map <case> --axis path=v1,v2,... [--axis path=start:stop:count]... [--out dir] [--cold] [--stop-on-failure]
 /// [--no-retry] [--serpentine] [--max-steps n] [--warm-start flow|extended] [--json] [--quiet] [--set path=json]...`
