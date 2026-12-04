@@ -361,3 +361,27 @@ mutations were caught.
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 The additive schema golden edit (the solid schema digests, the F-973 S0 digest among them) is approved, the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day). F-1028 is merged partial on its addendum (K2 and K2' missed on their set-up) after the branch is brought up to main.
+
+## Addendum 2: brought up to main (2026-12-04)
+
+The branch was brought up to `origin/main` 8aa82b72 (253 commits) by the merge 9d51fa85, with no conflict. Since cfd91ab4
+main changed `crates/rcfd-api/src/solid_case.rs` only in the reading of a mesh file (the Exodus and CalculiX branches of
+F-1036 and F-1037), not in `schema()`, and touched none of the five digest files, so the nine approved digests of
+67fd11b2 stand unchanged and none was re-derived; A1 still finds the schema less the eight keys equal to F-973's
+`0xa82e677d48228c0a`. No committed mutation's code was touched by the merge, so no mutation was run again. F-1028 stays
+partial (K2 and K2' missed on their set-up, addendum 1).
+
+Checks, each once, on the merge, `CARGO_TARGET_DIR` the scratch target, `CARGO_BUILD_JOBS=8`:
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| `python scripts/fmt_check.py rcfd-api` | clean | clean | met |
+| `cargo clippy -p rcfd-api --all-targets -- -D warnings` | 0 warnings | 0 | met |
+| `solid_node_set_selectors_f1028` | 0 failed | 9 passed, 2 ignored (the records of K2 and K2') | met |
+| the five digest files of G2: `f616_superelement_case_default_bits`, `solid_case_reduction_keys_f889`, `solid_case_nonlinear_default_bits_f973`, `solid_case_fan_blade_f593`, `solid_case_hyperelastic_f621` | 0 failed | 2, 12, 2, 4 (1 ignored), 4 (1 ignored) passed | met |
+| the named files of DE: `sb_solid_case`, `si_solid_case`, `si_solid_case_default_bits`, `native_mesh_f1087`, `feature_registry_f1108` | 0 failed | 8 (4 ignored), 5, 1, 8, 6 (1 ignored) passed | met |
+| main's tests on the same schema and solid case: `feature_registry_f1109`, `_f1110`, `_f1112`, `_f1113`, `_f1140`, `exodus_solid_f1036`, `calculix_solid_f1037` | 0 failed | 3 (2 ignored), 6, 6, 7, 4 (1 ignored), 2, 2 passed | met |
+| `baseline_hashes` | pass, unchanged | 3 passed, 1 ignored as on main | met |
+| `cargo test -p rcfd-cli --release --test docs_site` | pass | 2 passed | met |
+| `python scripts/roadmap_proposals.py check --start 1143 docs/roadmap/proposals/0949-F-1028.json` | pass | F-1028 todo to partial, gap set, passed | met |
+| `python scripts/process_report.py --check` | only `docs/adr/index.md` | 1 failure: `docs/adr/index.md` not current (the lead's, rule 9) | met |
