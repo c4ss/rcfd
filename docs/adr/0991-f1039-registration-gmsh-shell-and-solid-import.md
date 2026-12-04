@@ -362,3 +362,11 @@ amended. If the lead rules that correction no amendment in the rule's sense, the
 
 The same entries are in `docs/roadmap/proposals/0991-F-1039.json`; `python scripts/roadmap_proposals.py check --start 1143`
 on it gave `F-1039: todo -> partial; gap set; note + 572 characters`.
+
+### Runs after Addendum 1 (2026-12-04)
+
+On 042ebaac: G1, `git diff --name-status d2bcbae8 HEAD`, named only the files G1 lists (`gmsh.rs`, `gmsh_solid.rs` and
+`lib.rs` of `rcfd-io`, the script and its 18 files, the digest table, the test file and its mutation patch,
+`docs/mesh-import.md`, this ADR and the proposal file): met. `cargo test -q -p rcfd-cli --release --test docs_site`: 2
+passed. `python scripts/process_report.py --check`: one failure, `docs/adr/index.md` not current (a generated file, the
+lead's, rule 9).
