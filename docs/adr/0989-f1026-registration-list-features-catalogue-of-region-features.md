@@ -314,3 +314,63 @@ once: `cargo test -p rcfd-mcp --release --test list_features_f1026 l1a -- --noca
 mutation MU4 (the access class) is read by L1 and L1a alike. By the decision rule the item stays partial; an unamended run
 needs a new registration under F-1026 (rule 13) with the place after `import_mesh`, the binaries built and
 `define_region_f1027` named from the start.
+
+## Addendum 1: results (2026-12-04)
+
+Work resumed on the maintainer's answer to question 1, after the merge of `origin/main` (dd884a1a, main at 5c2760c7).
+Commits, in order: 2489fc80 the approved edits of the four existing tests and of F-1021's patch (made first, alone, on
+the lead's instruction of that day, not in the golden-edit commit as the section "Existing tests this work would change"
+said; the edits are those it lists, with `PROJECT_TOOLS` of `tool_list_f275.rs` a list of names, not of pairs);
+c5a792ef the code, the tests and the row of `docs/mcp-tools.md`; 838fe62f the committed mutation; e1338e09 the golden
+edit and the counts 42 and 63 of `docs/mcp-tools.md`; 41991bd9 amendment 1; b0e8566d amendment 2; f5e4f9da amendment 2's
+code. Before the run `python scripts/fmt_check.py rcfd-api rcfd-mcp` (in place of `cargo fmt -p ... --check`, which
+stops on Windows with os error 206 for these crates) and `cargo clippy -p rcfd-api -p rcfd-mcp --all-targets -- -D
+warnings`: both clean, and again after amendment 2's code: clean.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| L1 | as stated | 8 of 8 as stated (at c5a792ef); now an ignored record, amendment 2 | met |
+| L1a | as stated | 8 of 8: listed once, after `import_mesh` with `list_meshes` after it, read, readOnlyHint true, destructiveHint false, properties `case`, `offset`, `limit`, additionalProperties false, answered read-only | met |
+| L2 | equal sets and order; 9 of 9; 3 of 3; both filters | 36 entries equal to the 36 expected, in order; 9 of 9 named; 3 of 3 region kinds; flow 20, solid 16 | met |
+| L3 | every entry as stated | 36 entries, 0 not as stated | met |
+| L4 | 0 problems; equal sets | 87 variants, 0 schema problems, 0 entries whose variant set differs | met |
+| N1 | 4 of 4 named | 4 of 4 (value removed, value added, attachment path, case path), baseline 0 | met |
+| L5 | 5 of 5 calls, 0 bytes changed | 5 of 5 (`fluid` refused with -32602), 0 files changed | met |
+| L6 | under 36 000 bytes; equal | one page of 19 383 bytes; limit 1: 36 pages, largest 2 267; equal byte for byte | met |
+| G1 | 0 failed | `project_runs_w48f` 1 failed (the binaries missing, amendment 1), cargo stopped before `project_w48f` and `tool_list_f275`; 4 files passed | missed |
+| G1a | 0 failed | 7 files, 29 tests passed | met |
+| DE | 0 failed | `rcfd-api` lib 160, `rcfd-mcp` lib 18, `feature_registry_f1108` 6, `default_f1` 2 passed | met |
+| DE2 | 0 failed | `define_region_f1027` 9, `inspect_mesh_f1023` 9, `canvas_view_f976` 4 passed | met |
+| G1b | 0 failed | 7 files, 29 tests passed, on the moved golden | met |
+| B1 | pass | 3 passed | met |
+
+Mutations, each once on a `git archive` copy of 838fe62f with `--target-dir target/mutation` (log
+`E:/projects/cfd/w49i-work/f1026-list-features-scratch/mutations.log`), each compiled: MU1 caught by L4 (and N1, whose
+baseline then has problems); MU2 by L2; MU3 by L3; MU4 by L1; MU5 by L3; MU6 by L4; MU7 by L2. 7 of 7 caught. MU4 ran
+before amendment 2, so it was caught by L1; L1a reads the access class in the same way and was not run against MU4.
+
+Deviations: the order of the commits of the test edits (above); the fmt command (above); the two amendments. Not run: the
+whole crates' integration tests (rule 7). Defaults: no schema, case hash table, registry or solver file changed;
+`baseline_hashes` and `default_f1` pass.
+
+Size (actual): partial; 1; 0; 1; 330000.
+
+Decision by the registered rule: **partial**. Every clause holds in a run, the defaults are bit-identical and 7 of 7
+mutations were caught, but G1 missed in its registered run (amendment 1, the set-up) and the place of the tool was
+amended (amendment 2, an existing test the registration did not name). An unamended run is a new registration under
+F-1026 (rule 13): this ADR's checks with the place after `import_mesh`, `cargo build --release -p rcfd-cli -p
+rcfd-runner` before the tool-list tests, and `define_region_f1027`, `inspect_mesh_f1023` and `canvas_view_f976` named
+from the start; it needs no code change.
+
+`python scripts/process_report.py --check` gave one failure, `docs/adr/index.md` not current, the generated file left to
+the lead.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 0989, 2026-12-04, partial: list_features, a read project tool after import_mesh, returns 36 flow and solid features that attach to named regions from the feature registry, the schemas and one table of mesh needs, each with case path, switch, region kinds, mesh needs, variants and validation; paths and 87 enumerations equal the schemas, a wrong catalogue is named 4 of 4, nothing is written, 7 of 7 mutations caught; partial for two amendments (G1's binaries, the tool's place).
+
+> Gap: Every clause of F-1026 held in a run (ADR 0989) and every mutation was caught, but two amendments were made: G1's run lacked the rcfd and rcfd-runner binaries, and the tool moved from after define_region to after import_mesh because define_region_f1027 C9 holds define_region's successor. An unamended re-run under F-1026 (rule 13) with the place after import_mesh, the binaries built and define_region_f1027 named closes it; no code change.
+
+> Follow-up (tool-list-tests-from-golden): The project tool-list tests read the list and its counts from the golden; deps F-1026; acceptance as in the proposal file.
