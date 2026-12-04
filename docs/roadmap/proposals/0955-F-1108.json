@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0955",
+  "item": "F-1108",
+  "base": "f3c4a578e5c780d881d6a952ec717fcc224579f1",
+  "status": "done",
+  "note": "ADR 0955, 2026-11-30, done: ADR 0947's checks run again on main with A3b registered from the start and no amendment: 0 schema problems over 69 features and 22 not-features, all 84 flow and 32 solid tables covered, 0 field or reference problems, cited rules agree on 6 of 6 seeds, no feature on at the defaults, 12 of 12 wrong registries refused, existing tests and baseline_hashes pass, 7 of 7 mutations caught.",
+  "follow_ups": []
+}

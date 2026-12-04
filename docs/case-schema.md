@@ -2383,6 +2383,18 @@ ADR 0172 (job 49J) changes three things here:
    divergence at about +3 % in `cd_eff`. The default is unchanged. The steady divergence guard's message names the
    limiter instead of "lower the relaxation factors" when the failing cell is such a wall cell.
 
+### Feature registry (F-1108)
+
+`crates/rcfd-api/rules/feature_registry.json` (format `rcfd-feature-registry` version 1, read by `rcfd_api::features`)
+lists the features of the flow case and of the solid case file. For each feature it gives the existing key that turns it on,
+with the value or absence that means off (always the schema default), the keys that name the regions it attaches to (cell
+zone, patch, face zone, node, element or surface set), requirements and conflicts written as setup-rule conditions with the
+rule or function that enforces each, and its roadmap items. It also lists the tables that are not features, such as
+`solver`, `output` and `study`. The registry is data only. No case key, rule or run reads it, and it refuses nothing: the
+checks of each section stay the authority. Tests fail when an off value differs from the schema default, when a path is
+not in the schema, or when a table of either schema is neither a feature nor listed as not a feature (ADR 0947). The
+requirements and conflicts of most features are added by the group items F-1109 to F-1113.
+
 ## Wave 20C: `study` (F-095, ADR 0034)
 
 The `study` section holds a parametric study as part of the settings tree; `rcfd study <case>` runs it (see

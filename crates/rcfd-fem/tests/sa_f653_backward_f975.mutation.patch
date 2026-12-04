@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_f653_backward_f975
+diff --git a/crates/rcfd-fem/src/follower.rs b/crates/rcfd-fem/src/follower.rs
+index e1e73cef..9af27608 100644
+--- a/crates/rcfd-fem/src/follower.rs
++++ b/crates/rcfd-fem/src/follower.rs
+@@ -851,7 +851,7 @@ pub fn tangent_modes_full(
+         let mut triplets = Vec::new();
+         let mut scratch = vec![0.0; u.len()];
+         for c in contributions {
+-            c.add_full(u, load_factor, &mut scratch, &mut triplets)
++            c.add(u, load_factor, &mut scratch, &mut triplets)
+                 .map_err(|e| FemError::InvalidValue {
+                     key: "contribution",
+                     reason: format!("contribution '{}': {e}", c.name()),

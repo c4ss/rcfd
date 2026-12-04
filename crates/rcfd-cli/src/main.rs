@@ -805,6 +805,25 @@ fn cmd_run(args: &[String]) -> u8 {
     outcome.exit_code
 }
 
+/// An Exodus II input of `check-mesh` and `convert` (F-1127, ADR 0958 D4): the extension `exo` or `e` (any case), or the
+/// netCDF magic `CDF` on a file that no later branch of [`read_mesh`] takes by its name (Plot3D, `toml`, `json`). Every
+/// such file was refused by `read_mesh` before.
+fn is_exodus_input(p: &Path, path: &str) -> bool {
+    use std::io::Read;
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if ext.eq_ignore_ascii_case("exo") || ext.eq_ignore_ascii_case("e") {
+        return true;
+    }
+    if convert_formats::is_plot3d(path) || ext == "toml" || ext == "json" {
+        return false;
+    }
+    let mut head = [0u8; 3];
+    std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut head)).is_ok() && &head == b"CDF"
+}
+
 fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
     let p = Path::new(path);
     if p.is_dir() {
@@ -814,6 +833,12 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
             p.to_path_buf()
         };
         rcfd_io::openfoam::read_dir(dir).map_err(|e| e.to_string())
+    } else if is_exodus_input(p, path) {
+        let (mesh, rep) = rcfd_io::exodus::read_file_with_report(p).map_err(|e| e.to_string())?;
+        for n in rep.notes {
+            eprintln!("note: {n}");
+        }
+        Ok(mesh)
     } else if p.extension().is_some_and(|e| e == "msh" || e == "cas") {
         let (mesh, notes) = rcfd_io::read_msh_with_notes(p).map_err(|e| e.to_string())?;
         for n in notes {

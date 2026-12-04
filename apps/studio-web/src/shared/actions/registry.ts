@@ -25,9 +25,6 @@ import {
 } from '../service.js';
 import { paramsProblem, sessionParams, toJsonSchema, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
 
-/** The run states of a session (`run.status`'s `state`). */
-export type RunStateName = 'defined' | 'ready' | 'running' | 'paused' | 'finished' | 'stopped' | 'failed';
-
 /** What the caller knows when it asks whether an action is available. Anything left out counts as unknown. */
 export interface ActionContext {
   /** The service connection (window.studioService.state()); unknown when left out. */
@@ -503,10 +500,6 @@ const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 
 export function getAction(id: string): RegisteredAction | undefined {
   return BY_ID.get(id);
-}
-
-export function isActionId(id: string): id is ActionId {
-  return BY_ID.has(id);
 }
 
 // ---- what follows from a spec

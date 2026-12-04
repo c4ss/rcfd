@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test calculix_same_shape_f1135 -- n1_hexahedral_names_read_as_c3d8
+diff --git a/crates/rcfd-io/src/calculix.rs b/crates/rcfd-io/src/calculix.rs
+index 7be6fef7..d9a3bbca 100644
+--- a/crates/rcfd-io/src/calculix.rs
++++ b/crates/rcfd-io/src/calculix.rs
+@@ -222,7 +222,7 @@ fn element_type(ty: &str) -> Option<(Shape, usize, Option<&'static str>)> {
+         "C3D4" => Some((Shape::Tet, 4, None)),
+         "C3D8" => Some((Shape::Hex, 8, None)),
+         "F3D4" | "DC3D4" => Some((Shape::Tet, 4, Some("C3D4"))),
+-        "C3D8R" | "C3D8I" | "F3D8" | "DC3D8" => Some((Shape::Hex, 8, Some("C3D8"))),
++        "C3D8I" | "F3D8" | "DC3D8" => Some((Shape::Hex, 8, Some("C3D8"))),
+         _ => None,
+     }
+ }

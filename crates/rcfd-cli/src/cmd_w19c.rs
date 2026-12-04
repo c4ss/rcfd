@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 pub const EXTRA_VALUE_OPTS: &[&str] = &["--set", "--restart-from", "--source-case", "--method", "--mesh"];
 
 /// All values of a repeatable option, in order.
-fn opt_all<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
+pub(super) fn opt_all<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < args.len() {

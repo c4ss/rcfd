@@ -1,6 +1,6 @@
 //! Face-addressed LDU and CSR sparse matrices.
 
-use crate::vecops::CHUNK;
+use crate::vecops::{run_serial, CHUNK};
 use rayon::prelude::*;
 use std::sync::Arc;
 
@@ -123,15 +123,21 @@ impl LduMatrix {
             val[fill[u]] = self.lower[f];
             fill[u] += 1;
         }
-        // sort each row by column
+        // sort each row by column (ADR 0943 D2b: a stable sort in one reused buffer, the order of before; a row already
+        // sorted is left as it is, which the stable sort would also do)
+        let mut row: Vec<(usize, f64)> = Vec::new();
         for i in 0..n {
             let (s, e) = (row_ptr[i], row_ptr[i + 1]);
-            let mut idx: Vec<usize> = (s..e).collect();
-            idx.sort_by_key(|&k| col[k]);
-            let cs: Vec<usize> = idx.iter().map(|&k| col[k]).collect();
-            let vs: Vec<f64> = idx.iter().map(|&k| val[k]).collect();
-            col[s..e].copy_from_slice(&cs);
-            val[s..e].copy_from_slice(&vs);
+            if col[s..e].windows(2).all(|w| w[0] < w[1]) {
+                continue;
+            }
+            row.clear();
+            row.extend(col[s..e].iter().copied().zip(val[s..e].iter().copied()));
+            row.sort_by_key(|&(c, _)| c);
+            for (k, &(c, v)) in row.iter().enumerate() {
+                col[s + k] = c;
+                val[s + k] = v;
+            }
         }
         CsrMatrix {
             n,
@@ -233,40 +239,43 @@ impl CsrMatrix {
     pub fn matmul(&self, other: &CsrMatrix) -> CsrMatrix {
         assert_eq!(self.ncols, other.n, "dimension mismatch in matmul");
         const BLOCK: usize = 512;
-        let blocks: Vec<(Vec<usize>, Vec<usize>, Vec<f64>)> = (0..self.n.div_ceil(BLOCK))
-            .into_par_iter()
-            .map(|b| {
-                let (lo, hi) = (b * BLOCK, ((b + 1) * BLOCK).min(self.n));
-                let mut marker = vec![usize::MAX; other.ncols];
-                let mut acc = vec![0.0; other.ncols];
-                let mut counts = Vec::with_capacity(hi - lo);
-                let mut cols = Vec::new();
-                let mut vals = Vec::new();
-                let mut row_cols: Vec<usize> = Vec::new();
-                for i in lo..hi {
-                    row_cols.clear();
-                    for ka in self.row_ptr[i]..self.row_ptr[i + 1] {
-                        let (j, av) = (self.col[ka], self.val[ka]);
-                        for kb in other.row_ptr[j]..other.row_ptr[j + 1] {
-                            let c = other.col[kb];
-                            if marker[c] != i {
-                                marker[c] = i;
-                                acc[c] = 0.0;
-                                row_cols.push(c);
-                            }
-                            acc[c] += av * other.val[kb];
+        let block = |b: usize| {
+            let (lo, hi) = (b * BLOCK, ((b + 1) * BLOCK).min(self.n));
+            let mut marker = vec![usize::MAX; other.ncols];
+            let mut acc = vec![0.0; other.ncols];
+            let mut counts = Vec::with_capacity(hi - lo);
+            let mut cols = Vec::new();
+            let mut vals = Vec::new();
+            let mut row_cols: Vec<usize> = Vec::new();
+            for i in lo..hi {
+                row_cols.clear();
+                for ka in self.row_ptr[i]..self.row_ptr[i + 1] {
+                    let (j, av) = (self.col[ka], self.val[ka]);
+                    for kb in other.row_ptr[j]..other.row_ptr[j + 1] {
+                        let c = other.col[kb];
+                        if marker[c] != i {
+                            marker[c] = i;
+                            acc[c] = 0.0;
+                            row_cols.push(c);
                         }
-                    }
-                    row_cols.sort_unstable();
-                    counts.push(row_cols.len());
-                    for &c in &row_cols {
-                        cols.push(c);
-                        vals.push(acc[c]);
+                        acc[c] += av * other.val[kb];
                     }
                 }
-                (counts, cols, vals)
-            })
-            .collect();
+                row_cols.sort_unstable();
+                counts.push(row_cols.len());
+                for &c in &row_cols {
+                    cols.push(c);
+                    vals.push(acc[c]);
+                }
+            }
+            (counts, cols, vals)
+        };
+        // ADR 0943 D2a: few blocks run on the calling thread; each block is computed alone and the blocks are joined in order
+        let blocks: Vec<(Vec<usize>, Vec<usize>, Vec<f64>)> = if run_serial(self.n) {
+            (0..self.n.div_ceil(BLOCK)).map(block).collect()
+        } else {
+            (0..self.n.div_ceil(BLOCK)).into_par_iter().map(block).collect()
+        };
         let mut row_ptr = Vec::with_capacity(self.n + 1);
         row_ptr.push(0);
         let (mut col, mut val) = (Vec::new(), Vec::new());
@@ -293,6 +302,17 @@ impl CsrMatrix {
 
     /// `y = A x`, parallel over fixed row chunks (each row is summed sequentially).
     pub fn matvec(&self, x: &[f64], y: &mut [f64]) {
+        if run_serial(y.len()) {
+            // ADR 0943 D2a: the same row sums on the calling thread
+            for (i, yi) in y.iter_mut().enumerate() {
+                let mut s = 0.0;
+                for j in self.row_ptr[i]..self.row_ptr[i + 1] {
+                    s += self.val[j] * x[self.col[j]];
+                }
+                *yi = s;
+            }
+            return;
+        }
         y.par_chunks_mut(CHUNK).enumerate().for_each(|(ci, yc)| {
             for (k, yi) in yc.iter_mut().enumerate() {
                 let i = ci * CHUNK + k;
@@ -319,6 +339,12 @@ impl CsrMatrix {
     /// `r = b - A x`
     pub fn residual(&self, b: &[f64], x: &[f64], r: &mut [f64]) {
         self.matvec(x, r);
+        if run_serial(r.len()) {
+            for (ri, bi) in r.iter_mut().zip(b) {
+                *ri = bi - *ri;
+            }
+            return;
+        }
         r.par_chunks_mut(CHUNK).zip(b.par_chunks(CHUNK)).for_each(|(rc, bc)| {
             for (ri, bi) in rc.iter_mut().zip(bc) {
                 *ri = bi - *ri;

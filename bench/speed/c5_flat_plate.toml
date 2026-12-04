@@ -1,0 +1,31 @@
+# Bench C5 of ADR 0943: the FLAT_PLATE set-up of crates/rcfd-api/tests/registry_setups_w39a.rs (lines 91 to 122), copied.
+title = "registry flat plate, Re_L 1e5"
+[mesh]
+generator = "box_2d"
+nx = 100
+ny = 60
+lx = 2.0
+ly = 0.5
+wall_layers = 20
+layer_walls = "lower"
+first_layer_height = 1e-4
+layer_growth = 1.15
+[physics]
+nu = 2e-5
+[initial]
+velocity = [1.0, 0.0, 0.0]
+[boundaries.xmin]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+[boundaries.xmax]
+velocity = "zero_gradient"
+pressure = "fixed"
+[boundaries.ymin]
+velocity = "fixed"
+[boundaries.ymax]
+velocity = "zero_gradient"
+pressure = "fixed"
+[solver]
+algorithm = "simplec"
+convection = "linear_upwind"
+max_iterations = 3000

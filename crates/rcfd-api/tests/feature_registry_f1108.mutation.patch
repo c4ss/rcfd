@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test feature_registry_f1108 -- a1_switches_and_attachments_match_the_schemas
+diff --git a/crates/rcfd-api/rules/feature_registry.json b/crates/rcfd-api/rules/feature_registry.json
+index 1864457d..0d79bf45 100644
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -9,7 +9,7 @@
+      "requires": [], "conflicts": [],
+      "validation": {"status": "partial", "items": ["F-041", "F-042", "F-043", "F-045"]}},
+     {"name": "energy", "case": "flow", "group": "F-1109",
+-     "switch": {"path": "energy.enabled", "off": false},
++     "switch": {"path": "energy.enabled", "off": true},
+      "attachments": [], "settings": ["energy", "limits.temperature"], "checked_by": [],
+      "requires": [], "conflicts": [],
+      "validation": {"status": "done", "items": ["F-050"]}},

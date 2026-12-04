@@ -1,44 +1,12 @@
 //! `rcfd fwh`: FW-H far field (formulation 1A) of an impermeable moving surface from a surface-data time series
 //! (`rcfd-surface-series`), with optional uniform mean flow and spectra (ADR 0066).
 
+use super::cmd_gapc::{first_positional, opts};
+use super::{opt, FAIL, INVALID, OK, USAGE_ERR};
 use rcfd_post::acoustics::{spectrum_report, Window};
 use rcfd_post::fwh::{medium_frame_observer, Signal};
 use rcfd_post::surface_series::{pressure_csv_path, SeriesSpec};
 use std::path::Path;
-
-const OK: u8 = 0;
-const FAIL: u8 = 1;
-const USAGE_ERR: u8 = 2;
-const INVALID: u8 = 3;
-
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1))
-        .map(String::as_str)
-}
-
-fn opts<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
-    args.iter()
-        .enumerate()
-        .filter(|(_, a)| *a == name)
-        .filter_map(|(i, _)| args.get(i + 1).map(String::as_str))
-        .collect()
-}
-
-fn first_positional<'a>(args: &'a [String], value_opts: &[&str]) -> Option<&'a str> {
-    let mut skip = false;
-    for a in args {
-        if skip {
-            skip = false;
-        } else if value_opts.contains(&a.as_str()) {
-            skip = true;
-        } else if !a.starts_with("--") {
-            return Some(a.as_str());
-        }
-    }
-    None
-}
 
 fn parse_v3(flag: &str, s: &str) -> Result<[f64; 3], String> {
     let v: Vec<&str> = s.split(',').collect();

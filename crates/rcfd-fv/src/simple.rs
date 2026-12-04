@@ -484,6 +484,10 @@ pub struct SimpleSolver {
     pub residual_norm: ResidualNorm,
     /// Record the residual parts of every momentum component in every iteration (diagnostic, off by default).
     pub record_parts: bool,
+    /// ADR 0943 O1 (opt-in): precondition the pressure CG with the aggregation AMG of `rcfd_linalg::amg` instead of DIC.
+    /// It changes the iterates (a different linear solve to the same tolerance), so it is off by default; `false` leaves
+    /// every result unchanged. Not set by the case file.
+    pub amg_pressure: bool,
     /// Residual parts per iteration and active component (filled when `record_parts` is on).
     pub parts_history: Vec<Vec<ResidualParts>>,
     /// Parts of the initial pressure-equation residual per iteration (filled when `record_parts` is on).
@@ -756,6 +760,7 @@ impl SimpleSolver {
             pseudo_scale_history: Vec::new(),
             residual_norm: ResidualNorm::Reference,
             record_parts: false,
+            amg_pressure: false,
             parts_history: Vec::new(),
             pressure_parts_history: Vec::new(),
             driver: None,
@@ -1247,7 +1252,7 @@ impl SimpleSolver {
             p_ref: s.p_ref,
             non_orth_correctors: s.non_orth_correctors,
             solver: s.pressure_solver,
-            amg: false,
+            amg: self.amg_pressure,
             linear: s.linear,
         };
         let want_parts = self.record_parts || self.residual_norm == ResidualNorm::Scaled;

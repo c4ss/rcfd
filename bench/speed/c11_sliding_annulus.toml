@@ -1,0 +1,49 @@
+# Bench C11 of ADR 0943: the base text of crates/rcfd-api/tests/sliding_case_f303.rs (TP of ADR 0637) with
+# [mesh.sliding] angular_velocity = 1.0, nu = 0.01, the strain initial field and fixed walls, copied.
+title = "sliding rotor-stator annulus (bench C11 of ADR 0943)"
+[mesh]
+generator = "annulus_3d_cylindrical_interface"
+nx = 144
+ny = 8
+nz = 1
+nx_right = 120
+ny_right = 8
+nz_right = 1
+r_in = 1.0
+r_interface = 1.5
+r_out = 2.0
+lz = 0.1
+
+[mesh.sliding]
+angular_velocity = 1.0
+
+[physics]
+nu = 0.01
+
+[initial]
+velocity_expression_x = "0.5 [1/s] * x"
+velocity_expression_y = "-0.5 [1/s] * y"
+
+[boundaries.inner]
+velocity = "fixed"
+
+[boundaries.outer]
+velocity = "fixed"
+
+[boundaries.zmin]
+velocity = "symmetry"
+
+[boundaries.zmax]
+velocity = "symmetry"
+
+[solver]
+algorithm = "piso"
+convection = "central"
+non_orthogonal_correctors = 6
+momentum_rel_tol = 1e-13
+pressure_rel_tol = 1e-13
+pressure_abs_tol = 1e-16
+momentum_max_iter = 5000
+pressure_max_iter = 5000
+dt = 0.00545415391248228
+end_time = 1.0

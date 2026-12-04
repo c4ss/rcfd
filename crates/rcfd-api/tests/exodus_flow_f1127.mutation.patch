@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test exodus_flow_f1127 -- f1_flow_case_builds_the_gmsh_twins
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index 4ca2d84..0d1eddb 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -726,7 +726,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
+                     })
+                 })
+                 .map_err(|e| diag("mesh.file", e.to_string()))?)
+-        } else if starts_with_netcdf_magic(&path) {
++        } else if false && starts_with_netcdf_magic(&path) {
+             // F-1127 (ADR 0958 D3): an Exodus II file, recognised by the netCDF magic `CDF` before the Fluent and Gmsh
+             // dispatch, which refuse every such file; any other file takes the reader below unchanged.
+             rcfd_io::exodus::read_file(&path)
