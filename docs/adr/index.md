@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (365)
+## Structural solver (367)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -538,6 +538,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0983](0983-f779-registration-a-far-root-control-of-the-bracket-s-continuity-test.md) | F-779 registration: a far-root control of the bracket's continuity test, to catch MU4 | REGISTERED | 2026-12-01 | 1 | F-779 | done |
 | [0984](0984-f732-registration-adr-0655-checks-again-with-catchers-for-the-backtracking-mutations.md) | F-732 registration: ADR 0655's checks run again on main in their amended form, with a catcher for each mutation of the backtracking of the incompatible-mode update | REGISTERED | 2026-12-01 | 1 | F-732 | partial |
 | [0985](0985-f846-registration-adr-0727-census-run-again-with-the-heavy-records.md) | F-846 registration: ADR 0727's census of the warm start as a default run again on main, the state-length row in amendment 1's form, CF1's second clause on recorded inputs, and the ignored records of the 34 binaries under the switch and at the defaults | REGISTERED | 2026-12-01 | 1 | F-846 | partial |
+| [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-844 | done |
+| [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-846 | partial |
 
 ## Meshing and mesh formats (13)
 
