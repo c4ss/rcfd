@@ -134,14 +134,14 @@ const NODES8: &str = "*NODE\n1,0,0,0\n2,1,0,0\n3,1,1,0\n4,0,1,0\n5,0,0,1\n6,1,0,
 
 #[test]
 fn n3_every_other_type_keeps_its_refusal() {
-    // the ccx manual 2.22, section 7.49, every type but C3D4, C3D8, C3D8I, C3D8R, F3D4, F3D8, DC3D4 and DC3D8 (58),
-    // then four names that are not in it (4)
+    // the ccx manual 2.22, section 7.49, every type but C3D4, C3D8, C3D8I, C3D8R, F3D4, F3D8, DC3D4 and DC3D8, and the 2D
+    // types S3, S4, CPS3 and CPS4 read as faces, F-1136 (54), then four names that are not in it (4)
     let names = [
-        "C3D6", "C3D10", "C3D10T", "C3D15", "C3D20", "C3D20R", "F3D6", "DC3D6", "DC3D10", "DC3D15", "DC3D20", "S3",
-        "S4", "S4R", "S6", "S8", "S8R", "M3D3", "M3D4", "M3D4R", "M3D6", "M3D8", "M3D8R", "CPS3", "CPS4", "CPS4R",
-        "CPS6", "CPS8", "CPS8R", "CPE3", "CPE4", "CPE4R", "CPE6", "CPE8", "CPE8R", "CAX3", "CAX4", "CAX4R", "CAX6",
-        "CAX8", "CAX8R", "B21", "B31", "B31R", "B32", "B32R", "T2D2", "T3D2", "T3D3", "D", "GAPUNI", "DASHPOTA",
-        "SPRING1", "SPRING2", "SPRINGA", "DCOUP3D", "MASS", "U1", "C3D8RH", "C3D4R", "F3D8R", "DC3D8R",
+        "C3D6", "C3D10", "C3D10T", "C3D15", "C3D20", "C3D20R", "F3D6", "DC3D6", "DC3D10", "DC3D15", "DC3D20", "S4R",
+        "S6", "S8", "S8R", "M3D3", "M3D4", "M3D4R", "M3D6", "M3D8", "M3D8R", "CPS4R", "CPS6", "CPS8", "CPS8R", "CPE3",
+        "CPE4", "CPE4R", "CPE6", "CPE8", "CPE8R", "CAX3", "CAX4", "CAX4R", "CAX6", "CAX8", "CAX8R", "B21", "B31",
+        "B31R", "B32", "B32R", "T2D2", "T3D2", "T3D3", "D", "GAPUNI", "DASHPOTA", "SPRING1", "SPRING2", "SPRINGA",
+        "DCOUP3D", "MASS", "U1", "C3D8RH", "C3D4R", "F3D8R", "DC3D8R",
     ];
     let mut decks: Vec<(String, String, Vec<String>)> = names
         .iter()
@@ -176,7 +176,7 @@ fn n3_every_other_type_keeps_its_refusal() {
     println!(
         "N3: {named} of {} refused with the stated words: {}",
         decks.len(),
-        row(named == 64)
+        row(named == 60)
     );
-    assert!(decks.len() == 64 && named == 64, "N3 missed");
+    assert!(decks.len() == 60 && named == 60, "N3 missed");
 }

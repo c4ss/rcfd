@@ -100,8 +100,9 @@ const REASON_TOOLS: [&str; 8] = [
 ];
 
 /// ADR 0841 (F-1001): the tools added since 7c960bb that the golden holds after `export_view`, in live order; ADR 0938
-/// (F-1023) adds inspect_mesh, an additive edit on the maintainer's word of 2026-11-30.
-const ADDED: [&str; 20] = [
+/// (F-1023) adds inspect_mesh, an additive edit on the maintainer's word of 2026-11-30; ADR 0946 (F-1027) adds
+/// define_region after it, additive, waiting for the maintainer's word at its merge.
+const ADDED: [&str; 21] = [
     "derive_picture",
     "read_feed",
     "hash_project_file",
@@ -111,6 +112,7 @@ const ADDED: [&str; 20] = [
     "import_mesh",
     "list_meshes",
     "inspect_mesh",
+    "define_region",
     "runner_config",
     "set_runner_config",
     "case_facts",
@@ -373,6 +375,18 @@ fn a2_tools_list_with_project_is_the_golden_with_the_f271_changes() {
             assert_eq!(p["type"], ty, "{k}");
         }
         assert_eq!(sr["inputSchema"]["required"], json!([]));
+    }
+    // ADR 0946 (F-1027): define_region right after inspect_mesh, write_files class, taken out (its entry was compared
+    // with the golden's above)
+    {
+        let tools = live_value["tools"].as_array_mut().unwrap();
+        let at = tools
+            .iter()
+            .position(|t| t["name"] == "define_region")
+            .expect("define_region listed");
+        assert_eq!(tools[at - 1]["name"], "inspect_mesh");
+        assert_eq!(tools[at]["_meta"]["rcfd/access"], "write_files");
+        tools.remove(at);
     }
     // ADR 0938 (F-1023): inspect_mesh right after list_meshes, read class, taken out (its entry was compared with the golden's
     // above)

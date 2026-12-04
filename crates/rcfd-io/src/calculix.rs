@@ -11,12 +11,16 @@
 //! zones where the faces are interior). F3D4 and DC3D4 are read as C3D4, and C3D8R, C3D8I, F3D8 and DC3D8 as C3D8, each
 //! type with a note that the element formulation is not carried (F-1135, ADR 0959). Every other element type is refused
 //! naming its type and line; every keyword, parameter or nodal surface that is not read is named in the notes.
+//!
+//! The 2D elements S3, CPS3, S4 and CPS4 (the ccx manual, section 7.49 and Figures 66 and 68: three or four corner nodes
+//! in order around the element) are read as faces, not cells: each must be a face of a 3D element of the deck, and each
+//! element set that holds them gives a surface group of its name (F-1136, ADR 0961).
 
 use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 /// File extensions read with this reader (any letter case).
@@ -96,8 +100,11 @@ enum Block {
         nset: Option<String>,
     },
     Element {
-        shape: Shape,
+        /// `None` for a 2D element read as a face (ADR 0961).
+        shape: Option<Shape>,
         n: usize,
+        /// The line of the `*ELEMENT` keyword.
+        key_line: usize,
         /// The type as read, upper case.
         ty: String,
         elset: Option<String>,
@@ -166,7 +173,10 @@ struct Surface {
 
 struct Element {
     number: i64,
-    shape: Shape,
+    /// `None` for a 2D element read as a face (ADR 0961).
+    shape: Option<Shape>,
+    /// The line of its `*ELEMENT` keyword.
+    key_line: usize,
     /// The type as read, upper case.
     ty: String,
     nodes: Vec<i64>,
@@ -227,6 +237,16 @@ fn element_type(ty: &str) -> Option<(Shape, usize, Option<&'static str>)> {
     }
 }
 
+/// The 2D element types read as faces (ADR 0961 D1): their node count. The ccx manual, section 7.49 (S3, S4, CPS3,
+/// CPS4) and Figures 66 and 68 (the corner nodes in order around the element).
+fn face_type(ty: &str) -> Option<usize> {
+    match ty {
+        "S3" | "CPS3" => Some(3),
+        "S4" | "CPS4" => Some(4),
+        _ => None,
+    }
+}
+
 fn int(e: &str, line: usize, what: &str) -> Result<i64> {
     e.parse::<i64>()
         .or_else(|_| bad(line, format!("{what} '{e}' is not an integer")))
@@ -247,6 +267,10 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
     let mut nodal_surfaces: Vec<String> = Vec::new();
     // types read as the linear shapes (ADR 0959 F2): type, linear name, *ELEMENT lines, in order of first appearance
     let mut same_shape: Vec<(String, &'static str, Vec<usize>)> = Vec::new();
+    // types read as faces (ADR 0961 D6): type, *ELEMENT lines, in order of first appearance
+    let mut face_types: Vec<(String, Vec<usize>)> = Vec::new();
+    // element sets named by an *ELSET keyword line (upper case), ADR 0961 D4
+    let mut elset_keyword: HashSet<String> = HashSet::new();
     let mut block: Option<Block> = None;
 
     for (i, raw) in text.lines().enumerate() {
@@ -279,25 +303,38 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                         return bad(line, "*ELEMENT without the parameter TYPE");
                     };
                     let upper = ty.to_ascii_uppercase();
-                    let Some((shape, n, linear)) = element_type(&upper) else {
-                        return bad(
-                            line,
-                            format!(
-                                "*ELEMENT TYPE={ty} is not read (C3D4 and C3D8 only, and F3D4, DC3D4, C3D8R, C3D8I, F3D8 \
-                                 and DC3D8 read as them)"
-                            ),
-                        );
-                    };
-                    if let Some(lin) = linear {
-                        match same_shape.iter_mut().find(|(t, _, _)| *t == upper) {
-                            Some((_, _, lines)) => lines.push(line),
-                            None => same_shape.push((upper.clone(), lin, vec![line])),
+                    let (shape, n) = match element_type(&upper) {
+                        Some((shape, n, linear)) => {
+                            if let Some(lin) = linear {
+                                match same_shape.iter_mut().find(|(t, _, _)| *t == upper) {
+                                    Some((_, _, lines)) => lines.push(line),
+                                    None => same_shape.push((upper.clone(), lin, vec![line])),
+                                }
+                            }
+                            (Some(shape), n)
                         }
-                    }
+                        None => {
+                            let Some(n) = face_type(&upper) else {
+                                return bad(
+                                    line,
+                                    format!(
+                                        "*ELEMENT TYPE={ty} is not read (C3D4 and C3D8 only, and F3D4, DC3D4, C3D8R, \
+                                         C3D8I, F3D8 and DC3D8 read as them)"
+                                    ),
+                                );
+                            };
+                            match face_types.iter_mut().find(|(t, _)| *t == upper) {
+                                Some((_, lines)) => lines.push(line),
+                                None => face_types.push((upper.clone(), vec![line])),
+                            }
+                            (None, n)
+                        }
+                    };
                     let elset = value("ELSET").map(|n| elsets.open(&n, line));
                     Block::Element {
                         shape,
                         n,
+                        key_line: line,
                         ty: upper,
                         elset,
                         partial: Vec::new(),
@@ -314,7 +351,9 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                     let key = if node {
                         nsets.open(&name, line)
                     } else {
-                        elsets.open(&name, line)
+                        let key = elsets.open(&name, line);
+                        elset_keyword.insert(key.clone());
+                        key
                     };
                     Block::Set {
                         node,
@@ -407,6 +446,7 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             Block::Element {
                 shape,
                 n,
+                key_line,
                 ty,
                 elset,
                 partial,
@@ -437,6 +477,7 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                     elements.push(Element {
                         number,
                         shape: *shape,
+                        key_line: *key_line,
                         ty: ty.clone(),
                         nodes,
                         line: *start,
@@ -533,8 +574,15 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
     let mut remap: HashMap<i64, usize> = HashMap::new();
     let mut points: Vec<Vec3> = Vec::new();
     let mut local: Vec<Vec<usize>> = Vec::with_capacity(elements.len());
-    let mut cells = Vec::with_capacity(elements.len());
+    let mut cells: Vec<Vec<Vec<usize>>> = Vec::with_capacity(elements.len());
+    // the cell number of each element; `None` for a 2D element (ADR 0961 D5)
+    let mut cell_of: Vec<Option<usize>> = Vec::with_capacity(elements.len());
     for el in &elements {
+        let Some(shape) = el.shape else {
+            cell_of.push(None);
+            continue;
+        };
+        cell_of.push(Some(cells.len()));
         let mut nodes = Vec::with_capacity(el.nodes.len());
         for &n in &el.nodes {
             let p = match remap.get(&n) {
@@ -553,9 +601,44 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             };
             nodes.push(p);
         }
-        let tpl = cell_face_template(nodes.len(), el.shape).expect("C3D4 or C3D8");
+        let tpl = cell_face_template(nodes.len(), shape).expect("C3D4 or C3D8");
         cells.push(tpl.iter().map(|f| f.iter().map(|&i| nodes[i]).collect()).collect());
         local.push(nodes);
+    }
+    // the 2D elements: each a face of a 3D element (ADR 0961 D3), its face the loop of its points
+    let sorted = |f: &[usize]| -> Vec<usize> {
+        let mut k = f.to_vec();
+        k.sort_unstable();
+        k
+    };
+    let cell_faces: HashSet<Vec<usize>> = cells.iter().flatten().map(|f| sorted(f)).collect();
+    let mut face_of: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (idx, el) in elements.iter().enumerate() {
+        if el.shape.is_some() {
+            continue;
+        }
+        let mut lp = Vec::with_capacity(el.nodes.len());
+        for &n in &el.nodes {
+            if !coords.contains_key(&n) {
+                return bad(
+                    el.line,
+                    format!("element {} names node {n}, which is not defined", el.number),
+                );
+            }
+            if let Some(&p) = remap.get(&n) {
+                lp.push(p);
+            }
+        }
+        if lp.len() != el.nodes.len() || !cell_faces.contains(&sorted(&lp)) {
+            return bad(
+                el.line,
+                format!(
+                    "element {} (*ELEMENT TYPE={}, line {}) is no face of a 3D element of the deck",
+                    el.number, el.ty, el.key_line
+                ),
+            );
+        }
+        face_of.insert(idx, lp);
     }
     // the types read as the linear shapes, each with its note (ADR 0959 F2), before the other notes
     for (ty, lin, lines) in &same_shape {
@@ -570,6 +653,19 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
         report.notes.push(format!(
             "elements of TYPE={ty} read as linear {word} ({lin}); the element formulation is not carried ({count} \
              elements, {at})"
+        ));
+    }
+    // the types read as faces, each with its note (ADR 0961 D6)
+    for (ty, lines) in &face_types {
+        let count = elements.iter().filter(|el| el.ty == *ty).count();
+        let l: Vec<String> = lines.iter().map(|x| x.to_string()).collect();
+        let at = if lines.len() == 1 {
+            format!("line {}", l[0])
+        } else {
+            format!("lines {}", l.join(", "))
+        };
+        report.notes.push(format!(
+            "elements of TYPE={ty} read as faces of the 3D elements, not as cells ({count} elements, {at})"
         ));
     }
     let unused = coords.len() - points.len();
@@ -590,8 +686,8 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             };
             let el = &elements[idx];
             let face: &[usize] = match (el.shape, k) {
-                (Shape::Tet, 1..=4) => &TET_FACES[k - 1],
-                (Shape::Hex, 1..=6) => &HEX_FACES[k - 1],
+                (Some(Shape::Tet), 1..=4) => &TET_FACES[k - 1],
+                (Some(Shape::Hex), 1..=6) => &HEX_FACES[k - 1],
                 _ => {
                     return bad(
                         line,
@@ -602,7 +698,8 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                     );
                 }
             };
-            faces.push(face.iter().map(|&l| local[idx][l - 1]).collect::<Vec<usize>>());
+            let c = cell_of[idx].expect("a 3D element");
+            faces.push(face.iter().map(|&l| local[c][l - 1]).collect::<Vec<usize>>());
         }
         report.surfaces.push(Entity {
             name: s.name.clone(),
@@ -621,11 +718,15 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
         });
     }
 
-    // element sets: cell zones in name order (ADR 0954 D5)
+    // element sets: cell zones in name order (ADR 0954 D5); the 2D members of a set its surface group (ADR 0961 D4)
     let mut zones: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    // (named by an *ELSET keyword, name, line, 2D element indices)
+    let mut sets2d: Vec<(bool, String, usize, Vec<usize>)> = Vec::new();
+    let mut in_a_set: HashSet<usize> = HashSet::new();
     for key in &elsets.order {
         let s = &elsets.map[key];
         let mut cells_of = Vec::with_capacity(s.members.len());
+        let mut faces_of = Vec::new();
         for &e in &s.members {
             let Some(&idx) = element_index.get(&e) else {
                 return bad(
@@ -633,7 +734,11 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                     format!("element set '{}' names element {e}, which is not defined", s.name),
                 );
             };
-            cells_of.push(idx);
+            in_a_set.insert(idx);
+            match cell_of[idx] {
+                Some(c) => cells_of.push(c),
+                None => faces_of.push(idx),
+            }
         }
         cells_of.sort_unstable();
         cells_of.dedup();
@@ -641,6 +746,27 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             name: s.name.clone(),
             count: s.members.len(),
         });
+        if !faces_of.is_empty() {
+            if let Some(su) = surfaces.iter().find(|su| su.name.eq_ignore_ascii_case(&s.name)) {
+                return bad(
+                    s.line,
+                    format!(
+                        "element set '{}' of 2D elements has the name of *SURFACE '{}'",
+                        s.name, su.name
+                    ),
+                );
+            }
+            if !cells_of.is_empty() {
+                report.notes.push(format!(
+                    "element set '{}' holds 3D and 2D elements: a cell zone and a surface group",
+                    s.name
+                ));
+            }
+            sets2d.push((elset_keyword.contains(key), s.name.clone(), s.line, faces_of));
+            if cells_of.is_empty() {
+                continue;
+            }
+        }
         if cells_of.is_empty() {
             report.notes.push(format!(
                 "element set '{}' (line {}) has no elements; skipped",
@@ -649,6 +775,37 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             continue;
         }
         zones.insert(s.name.clone(), cells_of);
+    }
+
+    // surface groups of the 2D elements: the sets of an *ELSET line first, then the others, each in order of first
+    // definition; a face in an earlier set is left out of a later one (ADR 0961 D4)
+    sets2d.sort_by_key(|g| !g.0);
+    let mut claimed: HashSet<Vec<usize>> = HashSet::new();
+    for (_, name, line, members) in &sets2d {
+        let mut faces = Vec::new();
+        for idx in members {
+            let lp = &face_of[idx];
+            if claimed.insert(sorted(lp)) {
+                faces.push(lp.clone());
+            }
+        }
+        if faces.is_empty() {
+            report.notes.push(format!(
+                "element set '{name}' (line {line}): its faces are in element sets read before it; no surface group"
+            ));
+            continue;
+        }
+        groups.push(SurfaceGroup {
+            name: name.clone(),
+            faces,
+            kind: None,
+        });
+    }
+    let unnamed = face_of.keys().filter(|i| !in_a_set.contains(i)).count();
+    if unnamed > 0 {
+        report.notes.push(format!(
+            "{unnamed} 2D elements in no element set; their faces are not named"
+        ));
     }
 
     // node sets, in order of first definition
@@ -755,5 +912,20 @@ mod tests {
         }
         println!("U1: {matched} of 10 faces of the ccx table are faces of cell_face_template, one to one");
         assert_eq!(matched, 10);
+    }
+
+    /// ADR 0961 U2: `face_type` reads S3, CPS3, S4 and CPS4 and no other 2D type of the ccx manual's section 7.49.
+    #[test]
+    fn face_types_are_the_four() {
+        let read = [("S3", 3), ("CPS3", 3), ("S4", 4), ("CPS4", 4)];
+        let refused = [
+            "S4R", "S6", "S8", "S8R", "M3D3", "M3D4", "M3D4R", "M3D6", "M3D8", "M3D8R", "CPS4R", "CPS6", "CPS8",
+            "CPS8R", "CPE3", "CPE4", "CPE4R", "CPE6", "CPE8", "CPE8R", "CAX3", "CAX4", "CAX4R", "CAX6", "CAX8",
+            "CAX8R", "C3D4", "C3D8",
+        ];
+        let good = read.iter().filter(|(t, n)| face_type(t) == Some(*n)).count()
+            + refused.iter().filter(|t| face_type(t).is_none()).count();
+        println!("U2: {good} of 32 as registered");
+        assert_eq!(good, 32);
     }
 }

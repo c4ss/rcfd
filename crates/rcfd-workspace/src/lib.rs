@@ -18,7 +18,7 @@
 //! without ever replacing one ([`cases`]), from the shipped [`examples`], the built-in [`templates`], text, settings or a
 //! copy (`new_case`, ADR 0186). A case's mesh is checked, drawn, imported into `meshes/` and listed by [`meshes`]
 //! (ADR 0187), with its mesh file confined to the project; [`inventory`] lists its regions read-only (`inspect_mesh`,
-//! ADR 0938). Runs go through one handle on the project's run service
+//! ADR 0938); [`recipes`] appends region steps to a mesh recipe (`define_region`, ADR 0946). Runs go through one handle on the project's run service
 //! ([`runs::RunService`]), with the start plan of [`plan`] (ADR 0173 D7) when asked.
 //!
 //! Every accepted write, case creation, mesh import, run submission and run control request leaves one line in the
@@ -43,6 +43,7 @@ pub mod journal;
 pub mod meshes;
 pub mod plan;
 mod queries;
+pub mod recipes;
 pub mod runner_config;
 pub mod runs;
 pub mod save;

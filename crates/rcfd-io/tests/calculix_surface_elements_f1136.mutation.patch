@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test calculix_surface_elements_f1136 -- e2_gmsh_written_deck_gives_the_msh_patches
+diff --git a/crates/rcfd-io/src/calculix.rs b/crates/rcfd-io/src/calculix.rs
+index 8012959dd..c7bb97117 100644
+--- a/crates/rcfd-io/src/calculix.rs
++++ b/crates/rcfd-io/src/calculix.rs
+@@ -779,7 +779,6 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
+ 
+     // surface groups of the 2D elements: the sets of an *ELSET line first, then the others, each in order of first
+     // definition; a face in an earlier set is left out of a later one (ADR 0961 D4)
+-    sets2d.sort_by_key(|g| !g.0);
+     let mut claimed: HashSet<Vec<usize>> = HashSet::new();
+     for (_, name, line, members) in &sets2d {
+         let mut faces = Vec::new();

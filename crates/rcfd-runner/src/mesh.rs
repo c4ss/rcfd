@@ -50,6 +50,29 @@ pub fn case_mesh(text: &[u8], name: &Path, case_dir: &Path, set: &[String]) -> O
     })
 }
 
+/// The `mesh_hash` of a run record (ADR 0734 P4) for the mesh path `path`. A mesh recipe (F-1027, ADR 0946 D6: a file
+/// whose name ends in `.recipe.json`, ASCII case ignored) has `fnv64:` of `recipe\0<recipe hash>\nsource\0<source
+/// hash>\n`, the source being the recipe's `source.path` joined to the recipe's folder; `None` when the recipe does not
+/// parse or either cannot be hashed. Any other path has the hash of [`rcfd_project::filehash::hash_path`], as before.
+pub fn mesh_hash(path: &Path) -> Option<String> {
+    use rcfd_project::filehash::hash_path;
+    let recipe = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.len() > ".recipe.json".len() && n.to_ascii_lowercase().ends_with(".recipe.json"));
+    if !recipe {
+        return hash_path(path).ok().map(|h| h.hash);
+    }
+    let r = hash_path(path).ok()?.hash;
+    let text = std::fs::read(path).ok()?;
+    let v: Value = serde_json::from_slice(&text).ok()?;
+    let source = v["source"]["path"].as_str()?;
+    let s = hash_path(&path.parent()?.join(source)).ok()?.hash;
+    Some(rcfd_project::records::hash_bytes(
+        format!("recipe\0{r}\nsource\0{s}\n").as_bytes(),
+    ))
+}
+
 /// ADR 0840 D1: whether case text `text` (file name `name`, for its format) is a solid case file: read as
 /// [`case_value`] reads it, it has a top-level key `materials`, which the solid schema has and the flow schema has not
 /// (so `rcfd run` refuses every such text as an unknown setting).

@@ -39,6 +39,10 @@
 //! F-435 part 2 (ADR 0872): `[viscoelastic_materials.<name>]` and `[creep_materials.<name>]` on `[time_stepping]` (the
 //! quasi-static time-stepping driver, ADR 0489), `[fatigue]` (a mean and an alternating case, ADR 0449), the option
 //! `coriolis` of `[rotating]` (the split modes, ADR 0472) and `[random_vibration]` (ADR 0477).
+//!
+//! F-1028 (ADR 0949): `node_sets.<name>.by` selects a node set by `box` (the default, `box_min` and `box_max`),
+//! `cylinder` (`origin`, `axis`, `radius`, `axial`), `radius_band` (`origin`, `axis`, `r_min`, `r_max`) or `surface` (the
+//! nodes of the faces of a surface set of the mesh). A set without `by` takes the box code as before.
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -227,7 +231,49 @@ pub fn schema() -> Schema {
     let node_set = Schema::object()
         .doc("A node set: the nodes p with box_min <= p <= box_max componentwise (inclusive)")
         .field("box_min", len3().doc("Lower corner of the selection box (3 lengths)"))
-        .field("box_max", len3().doc("Upper corner of the selection box (3 lengths)"));
+        .field("box_max", len3().doc("Upper corner of the selection box (3 lengths)"))
+        // F-1028 (ADR 0949 D1): the selectors beside the box; every key optional, `by` absent is today's box.
+        .field(
+            "by",
+            Schema::enumeration("box", &["box", "cylinder", "radius_band", "surface"])
+                .doc("The selector: box (box_min, box_max), cylinder, radius_band or surface (ADR 0949)"),
+        )
+        .field(
+            "origin",
+            len3().doc("cylinder, radius_band: a point on the axis (3 lengths); empty = the origin"),
+        )
+        .field(
+            "axis",
+            Schema::list(Schema::float(0.0))
+                .doc("cylinder, radius_band: the axis direction (3 numbers, not zero); empty = [0, 0, 1]"),
+        )
+        .field(
+            "radius",
+            Schema::float(0.0)
+                .dim(Dimension::LENGTH)
+                .doc("cylinder: the nodes at distance <= radius from the axis (required, above 0)"),
+        )
+        .field(
+            "axial",
+            Schema::list(Schema::float(0.0).dim(Dimension::LENGTH))
+                .doc("cylinder: [h0, h1], the nodes with h0 <= (p - origin) . axis <= h1; empty = unbounded"),
+        )
+        .field(
+            "r_min",
+            Schema::float(0.0)
+                .dim(Dimension::LENGTH)
+                .doc("radius_band: the nodes at distance >= r_min from the axis (required, >= 0)"),
+        )
+        .field(
+            "r_max",
+            Schema::float(0.0)
+                .dim(Dimension::LENGTH)
+                .doc("radius_band: the nodes at distance <= r_max from the axis (required, above r_min)"),
+        )
+        .field(
+            "surface",
+            Schema::string("").doc("surface: a surface set of the mesh; the nodes of its faces"),
+        );
     let material = Schema::object()
         .doc("An isotropic linear elastic material on an element set")
         .field("element_set", Schema::string("all").doc("The element set"))
@@ -888,11 +934,16 @@ impl SolidCase {
         }
         for name in sorted_names(&d["node_sets"]) {
             let v = &d["node_sets"][&name];
-            for k in ["box_min", "box_max"] {
-                let p = format!("node_sets.{name}.{k}");
-                need(&mut out, &p, "a corner of the selection box");
-                len3(&mut out, &p, v, k, false);
+            let by = str_at(v, "by");
+            if by == "box" {
+                for k in ["box_min", "box_max"] {
+                    let p = format!("node_sets.{name}.{k}");
+                    need(&mut out, &p, "a corner of the selection box");
+                    len3(&mut out, &p, v, k, false);
+                }
             }
+            // F-1028 (ADR 0949 D3): the keys of the other selectors.
+            out.extend(self.selector_errors(&name, v));
         }
         if sorted_names(&d["materials"]).is_empty()
             && !["orthotropic_materials", "viscoelastic_materials", "creep_materials"]
@@ -1293,6 +1344,18 @@ impl SolidCase {
         let mut errs = Vec::new();
         for name in sorted_names(&d["node_sets"]) {
             let v = &d["node_sets"][&name];
+            if str_at(v, "by") != "box" {
+                // F-1028 (ADR 0949 D2): a cylinder, a radius band or a surface; the box below is unchanged.
+                match self.select_nodes(&mesh, &name, v) {
+                    Ok(nodes) => {
+                        if let Err(e) = mesh.add_node_set(&name, nodes) {
+                            errs.push(diag(t, &format!("node_sets.{name}"), e.to_string()));
+                        }
+                    }
+                    Err(e) => errs.push(e),
+                }
+                continue;
+            }
             let (lo, hi) = (floats(v, "box_min"), floats(v, "box_max"));
             let nodes: Vec<usize> = mesh
                 .nodes()
@@ -1599,6 +1662,164 @@ impl SolidCase {
 
 /// The tolerance of the attachment of a part: `MATCH_TOLERANCE` of the largest extent of the host mesh (1 for a mesh
 /// without extent), as `SuperelementModel::new` takes it (ADR 0536).
+/// The keys of the node set selectors and the selectors each belongs to (F-1028, ADR 0949 D1).
+const SELECTOR_KEYS: [(&str, &str); 9] = [
+    ("box_min", "box"),
+    ("box_max", "box"),
+    ("origin", "cylinder or radius_band"),
+    ("axis", "cylinder or radius_band"),
+    ("radius", "cylinder"),
+    ("axial", "cylinder"),
+    ("r_min", "radius_band"),
+    ("r_max", "radius_band"),
+    ("surface", "surface"),
+];
+
+/// `(h, r)` of the point `p` about the unit axis `a` through `o`: `d = p - o`, `h = d . a`, `r = |d - h a|` (ADR 0949 D2,
+/// the definition of F-1027's selectors).
+fn axial_radial(p: Vec3, o: Vec3, a: Vec3) -> (f64, f64) {
+    let d = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+    let h = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+    let q = [d[0] - h * a[0], d[1] - h * a[1], d[2] - h * a[2]];
+    (h, (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt())
+}
+
+/// `origin` (empty: the origin) and the unit `axis` (empty: `[0, 0, 1]`) of a cylinder or radius band node set.
+fn origin_and_axis(v: &Value) -> (Vec3, Vec3) {
+    let o = floats(v, "origin");
+    let o = if o.len() == 3 { vec3_of(&o) } else { [0.0; 3] };
+    let a = floats(v, "axis");
+    let a = if a.len() == 3 { vec3_of(&a) } else { [0.0, 0.0, 1.0] };
+    let n = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+    (o, [a[0] / n, a[1] / n, a[2] / n])
+}
+
+impl SolidCase {
+    /// The keys of a node set's selector (ADR 0949 D3): keys of another selector, missing and invalid parameters.
+    fn selector_errors(&self, name: &str, v: &Value) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let by = str_at(v, "by");
+        let p = |k: &str| format!("node_sets.{name}.{k}");
+        let mut out = Vec::new();
+        for (k, owners) in SELECTOR_KEYS {
+            if self.given(&p(k)) && !owners.split(" or ").any(|o| o == by) {
+                out.push(diag(t, &p(k), format!("applies to by = {owners}")));
+            }
+        }
+        let need = |out: &mut Vec<Diagnostic>, k: &str, what: &str| {
+            if !self.given(&p(k)) {
+                out.push(diag(t, &p(k), format!("required: {what}")));
+            }
+        };
+        let finite = |x: &[f64]| x.iter().all(|c| c.is_finite());
+        if by == "cylinder" || by == "radius_band" {
+            let o = floats(v, "origin");
+            if !(o.is_empty() || o.len() == 3) {
+                out.push(diag(t, &p("origin"), format!("expected 3 values, got {}", o.len())));
+            } else if !finite(&o) {
+                out.push(diag(t, &p("origin"), "not finite"));
+            }
+            let a = floats(v, "axis");
+            if !(a.is_empty() || a.len() == 3) {
+                out.push(diag(t, &p("axis"), format!("expected 3 values, got {}", a.len())));
+            } else if !finite(&a) {
+                out.push(diag(t, &p("axis"), "not finite"));
+            } else if a.len() == 3 && a.iter().all(|&c| c == 0.0) {
+                out.push(diag(t, &p("axis"), "the axis is the zero vector"));
+            }
+        }
+        if by == "cylinder" {
+            need(&mut out, "radius", "the radius of the cylinder");
+            let r = f64_at(v, "radius");
+            if self.given(&p("radius")) && !(r.is_finite() && r > 0.0) {
+                out.push(diag(t, &p("radius"), "a finite radius above 0"));
+            }
+            if self.given(&p("axial")) {
+                let h = floats(v, "axial");
+                if !(h.len() == 2 && finite(&h) && h[0] < h[1]) {
+                    out.push(diag(t, &p("axial"), "two finite lengths [h0, h1] with h0 < h1"));
+                }
+            }
+        }
+        if by == "radius_band" {
+            need(&mut out, "r_min", "the inner radius of the band");
+            need(&mut out, "r_max", "the outer radius of the band");
+            let (lo, hi) = (f64_at(v, "r_min"), f64_at(v, "r_max"));
+            if self.given(&p("r_min")) && !(lo.is_finite() && lo >= 0.0) {
+                out.push(diag(t, &p("r_min"), "a finite radius of 0 or more"));
+            } else if self.given(&p("r_max")) && !(hi.is_finite() && hi > lo) {
+                out.push(diag(t, &p("r_max"), "a finite radius above r_min"));
+            }
+        }
+        if by == "surface" {
+            need(&mut out, "surface", "the name of a surface set of the mesh");
+            if self.given(&p("surface")) && str_at(v, "surface").is_empty() {
+                out.push(diag(t, &p("surface"), "the name of a surface set, not empty"));
+            }
+        }
+        out
+    }
+
+    /// The nodes of a cylinder, radius band or surface node set (ADR 0949 D2), ascending; an empty selection or a surface
+    /// set the mesh does not hold is a diagnostic at its key.
+    fn select_nodes(&self, mesh: &SolidMesh, name: &str, v: &Value) -> Result<Vec<usize>, Diagnostic> {
+        let t = &self.text;
+        let p = |k: &str| format!("node_sets.{name}.{k}");
+        let by = str_at(v, "by");
+        if by == "surface" {
+            let s = str_at(v, "surface");
+            return mesh.surface_set_nodes(s).map_err(|_| {
+                let known: Vec<&str> = mesh.surface_set_names().collect();
+                diag(
+                    t,
+                    &p("surface"),
+                    format!(
+                        "node set '{name}': the mesh has no surface set '{s}' (it has: {})",
+                        known.join(", ")
+                    ),
+                )
+            });
+        }
+        let (o, a) = origin_and_axis(v);
+        let cylinder = by == "cylinder";
+        let radius = f64_at(v, "radius");
+        let axial = floats(v, "axial");
+        let axial = (axial.len() == 2).then(|| (axial[0], axial[1]));
+        let (r_min, r_max) = (f64_at(v, "r_min"), f64_at(v, "r_max"));
+        let nodes: Vec<usize> = mesh
+            .nodes()
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| {
+                let (h, r) = axial_radial(**x, o, a);
+                if cylinder {
+                    r <= radius
+                        && match axial {
+                            Some((h0, h1)) => h0 <= h && h <= h1,
+                            None => true,
+                        }
+                } else {
+                    r_min <= r && r <= r_max
+                }
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if nodes.is_empty() {
+            let (what, key) = if cylinder {
+                ("cylinder", "radius")
+            } else {
+                ("radius band", "r_min")
+            };
+            return Err(diag(
+                t,
+                &p(key),
+                format!("the {what} of node set '{name}' selects no node"),
+            ));
+        }
+        Ok(nodes)
+    }
+}
+
 fn match_tolerance(mesh: &SolidMesh) -> f64 {
     let nodes = mesh.nodes();
     let mut extent = 0.0f64;

@@ -154,6 +154,10 @@ def gmsh_decks(out):
     assert len(xmin) == 1
     gmsh.model.addPhysicalGroup(2, xmin, name="xmin")
     gmsh.write("calculix_gmsh_surface_group.inp")
+    # ADR 0961 D9: the same model as MSH 2.2 (the twin of the deck above), then with the physical surface only
+    gmsh.write("calculix_gmsh_surface_group.msh")
+    gmsh.model.removePhysicalGroups([(3, 1)])
+    gmsh.write("calculix_gmsh_surface_only.inp")
     print("written with Gmsh", gmsh.__version__)
     gmsh.finalize()
 
@@ -279,6 +283,60 @@ def same_shape(out):
     put("dc3d4", tet4, lines, [0, 14, 21])
 
 
+# ADR 0961 (F-1136): decks whose surfaces are 2D elements (S3, CPS3, S4, CPS4), each the deck of ADR 0954 with its
+# *SURFACE blocks written as 2D elements whose nodes are the faces those blocks name (the ccx manual 2.22, section 7.49,
+# Figures 66 and 68: the corner nodes in order around the element).
+
+def surface_elements_hex8(out):
+    """calculix_cantilever_hex8.inp with xmin and xmax as S4 and CPS4 elements, the 2D block first (ADR 0961 D9)."""
+    points, blocks, _, _ = exo.cantilever()
+    rows = blocks[0][3]
+    twin = (out / "calculix_cantilever_hex8.inp").read_bytes().decode("ascii").split("\n")
+    k3 = twin.index("*ELEMENT, TYPE=C3D8")
+    ks = twin.index("*SURFACE, NAME=xmin")
+    kx = twin.index("*SURFACE, NAME=xmax")
+    km = twin.index("*MATERIAL, NAME=steel")
+    xmin = [int(x.split(",")[0]) for x in twin[ks + 1:kx]]
+    xmax = [int(x.split(",")[0]) for x in twin[kx + 1:km]]
+    assert len(xmin) == 4 and len(xmax) == 4 and all(x.endswith("S6") for x in twin[ks + 1:kx])
+    s4 = [tuple(rows[e - 1][n - 1] for n in FACES["C3D8"][5]) for e in xmin]
+    cps4 = [tuple(reversed([rows[e - 1][n - 1] for n in FACES["C3D8"][3]])) for e in xmax]
+    assert all(points[n - 1][0] == 0.0 for f in s4 for n in f) and all(points[n - 1][0] == 2.0 for f in cps4 for n in f)
+    head = ["** the cantilever of calculix_cantilever_hex8.inp, xmin and xmax as S4 and CPS4 elements (F-1136, ADR 0961)"]
+    block2d = ["*ELEMENT, TYPE=S4, ELSET=Face1"] + element_lines(s4, 81)
+    block2d += ["*ELEMENT, TYPE=CPS4, ELSET=Face2"] + element_lines(cps4, 85)
+    sets = ["*ELSET, ELSET=xmin", "81, 82, 83, 84", "*ELSET, ELSET=xmax, GENERATE", "85, 88"]
+    lines = head + twin[:k3] + block2d + twin[k3:ks] + sets + twin[km:]
+    assert lines[1:1 + k3] == twin[:k3] and lines[-len(twin[km:]):] == twin[km:]
+    (out / "calculix_surface_elements_hex8.inp").write_bytes("\n".join(lines).encode("ascii"))
+
+
+def surface_elements_tet4(out):
+    """calculix_tet_two_blocks.inp with xmin and mid as S3 and CPS3 elements after the 3D blocks (ADR 0961 D9)."""
+    points, blocks, _, _, _ = exo.tet_two_blocks()
+    rows = blocks[0][3]
+    twin = (out / "calculix_tet_two_blocks.inp").read_bytes().decode("ascii").split("\n")
+    ks = twin.index("*SURFACE, NAME=xmin")
+    km = twin.index("*SURFACE, NAME=mid")
+    kn = twin.index("*NSET, NSET=corner")
+
+    def faces(part):
+        out_f = []
+        for x in part:
+            e, label = [v.strip() for v in x.split(",")]
+            out_f.append(tuple(rows[int(e) - 1][n - 1] for n in FACES["C3D4"][int(label[1:]) - 1]))
+        return out_f
+
+    xmin, mid = faces(twin[ks + 1:km]), faces(twin[km + 1:kn])
+    assert len(xmin) == 2 and len(mid) == 2
+    assert all(points[n - 1][0] == 0.0 for f in xmin for n in f) and all(points[n - 1][0] == 1.0 for f in mid for n in f)
+    head = ["** two cubes of six tetrahedra, xmin and mid as S3 and CPS3 elements (F-1136, ADR 0961)"]
+    block2d = ["*ELEMENT, TYPE=S3, ELSET=xmin"] + element_lines(xmin, 13)
+    block2d += ["*element, type=cps3, elset=mid"] + element_lines(mid, 15)
+    lines = head + twin[1:ks] + block2d + twin[kn:]
+    (out / "calculix_surface_elements_tet4.inp").write_bytes("\n".join(lines).encode("ascii"))
+
+
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE
     cantilever(out)
@@ -289,6 +347,8 @@ def main():
     every_face_hex8(out)
     every_face_tet4(out)
     same_shape(out)
+    surface_elements_hex8(out)
+    surface_elements_tet4(out)
 
 
 if __name__ == "__main__":

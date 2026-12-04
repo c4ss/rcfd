@@ -1,0 +1,23 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test define_region_f1027 c5_refusals_are_located_and_write_nothing
+diff --git a/crates/rcfd-io/src/recipe.rs b/crates/rcfd-io/src/recipe.rs
+index 0bae9ca2..2c5e16a2 100644
+--- a/crates/rcfd-io/src/recipe.rs
++++ b/crates/rcfd-io/src/recipe.rs
+@@ -599,7 +599,7 @@ pub fn apply_step(mesh: Mesh, k: usize, step: &Value) -> Result<Mesh, (String, S
+                     .filter(|&c| takes(&sel, mesh.cell_centres()[c]))
+                     .collect(),
+             };
+-            if ids.is_empty() {
++            if ids.is_empty() && false {
+                 return loc(
+                     sat,
+                     format!("the selector takes no cell of the mesh's {} cells", mesh.n_cells()),
+@@ -632,7 +632,7 @@ pub fn apply_step(mesh: Mesh, k: usize, step: &Value) -> Result<Mesh, (String, S
+                 }
+                 _ => p.faces().filter(|&f| takes(&sel, mesh.face_centres()[f])).collect(),
+             };
+-            if taken.is_empty() {
++            if taken.is_empty() && false {
+                 return loc(
+                     sat,
+                     format!("the selector takes no face of the patch '{patch}' ({} faces)", p.size),

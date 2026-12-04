@@ -138,8 +138,11 @@ ranges, references to sets defined earlier, sets reopened under the same name an
 manual describes; a name keeps the spelling of its first definition. Comment lines (`**`) and blanks are ignored. The
 types the manual gives the same nodes and faces, `F3D4` and `DC3D4` (as `C3D4`) and `C3D8R`, `C3D8I`, `F3D8` and `DC3D8`
 (as `C3D8`), are read as those linear shapes, with a note per type that the element formulation is not carried (F-1135,
-ADR 0959). Other element types (including `C3D10`, shells and the `CPS3` elements Gmsh writes for a physical surface) are
-refused with the type and the line named. Every other keyword (materials, sections, steps, loads, `*INCLUDE`), every parameter
+ADR 0959). The 2D elements `S3`, `CPS3`, `S4` and `CPS4` (the `CPS3` elements Gmsh writes for a physical surface) are read
+as faces when their nodes form faces of the 3D elements: each element set that holds them becomes a surface group of its
+name, the sets given by `*ELSET` taking a face before those named only on `*ELEMENT` lines (so Gmsh's physical name wins
+over its `Surface1`), and a 2D element that is no face of a 3D element is refused naming it (F-1136, ADR 0961). Other
+element types (including `C3D10`, `S4R`, `S8` and `CPS6`) are refused with the type and the line named. Every other keyword (materials, sections, steps, loads, `*INCLUDE`), every parameter
 the reader does not use and every surface of `TYPE=NODE` is named in the reader's notes as not read. A solid case reads a
 `mesh.file` with the extension `.inp`, and its node sets can be named by constraints and loads; `import_mesh` and
 `inspect_mesh` read the deck and list its sets and surfaces (without integer tags: `.inp` sets have names only). Flow

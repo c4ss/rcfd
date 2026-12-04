@@ -195,7 +195,8 @@ impl FsStore {
         match crate::mesh::case_mesh(from.text, from.name, from.mesh_dir, set) {
             Some(m) => (
                 Some(case_in_project(&self.root, &m)),
-                rcfd_project::filehash::hash_path(&m).ok().map(|h| h.hash),
+                // F-1027 (ADR 0946 D6): a recipe's hash covers recipe and source; any other mesh as before
+                crate::mesh::mesh_hash(&m),
             ),
             None => (None, None),
         }
