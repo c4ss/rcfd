@@ -287,3 +287,7 @@ Gap (replaces the previous gap):
 > The joints are met only by F-543's couplings outside a registered run of F-426 (unit weights miss 2.25 and 2.36 percent). The acceptance pairs the node-to-surface tie with a 3 percent interface stress falling with order >= 1; that tie's stress error is 0.149 and does not fall, the mortar tie's is rounding. ADR 0977 registers the re-run and waits on the maintainer's reading of that clause (its question 1).
 
 No follow-up items. The same entries are in `docs/roadmap/proposals/0977-F-426.json`.
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+Question 1: option (b), clauses a3 and a4 are restated in the roadmap as ADR 0456 corrected them (interface stress within 3 percent with a mortar tie; the node-to-surface far-end displacement error falling with order >= 1, its local stress error not falling), the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day); the lead writes the restatement into the roadmap at the merge, and the run of this registration is issued unchanged.
