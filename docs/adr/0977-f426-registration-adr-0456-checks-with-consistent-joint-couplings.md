@@ -291,3 +291,121 @@ No follow-up items. The same entries are in `docs/roadmap/proposals/0977-F-426.j
 ## Answers of the maintainer (2026-12-04), written by the lead
 
 Question 1: option (b), clauses a3 and a4 are restated in the roadmap as ADR 0456 corrected them (interface stress within 3 percent with a mortar tie; the node-to-surface far-end displacement error falling with order >= 1, its local stress error not falling), the maintainer's answer of 2026-12-04 ("approve all recommendations", to the lead's decision brief of that day); the lead writes the restatement into the roadmap at the merge, and the run of this registration is issued unchanged.
+
+## Addendum 2: results of the registered run (2026-12-04)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, after the maintainer's answer above. The
+run of this registration was issued unchanged: no check, limit, set-up or mutation above was changed, and no amendment was
+written.
+
+**Main.** `git fetch` gave origin/main 8aa82b72, 60 commits past this branch's base 1377d2c6. Between the two, `git diff
+--stat` over `crates/` shows eight files, all new tests or mutation patches of other items (`si_eas_hg15.rs`,
+`si_eas_hg6_backtracking_f732.rs` and six `*.mutation.patch` files); nothing in `crates/rcfd-fem/src`,
+`crates/rcfd-linalg`, the test files of the run or `baseline_hashes.rs` changed. Main changed nothing at the checks' paths,
+so main was **not merged**; the run is on this branch at 781f020f (the code of 1377d2c6).
+
+**How a3 and a4 are judged.** By the maintainer's restatement of 2026-12-04, not by a reading of this work: a3 is "interface
+stress within 3 percent with a mortar tie" (rows T2b); a4 is "the node-to-surface far-end displacement error falling with
+order >= 1, its local stress error not falling" (rows T4c and T4d). Every other clause is judged by the acceptance as
+written.
+
+**Commands**, each run once, with `CARGO_TARGET_DIR` in the scratch folder and `CARGO_BUILD_JOBS=8`: run 1 (the four test
+files): 4 + 1 + 9 + 1 passed, 6 ignored records not run, exit 0. Run 2 (`known_miss -- --ignored`): the two records failed as
+recorded (J1 `2.2527e-2`, J2 `2.3645e-2`, the known misses of ADR 0456), N4 and N5 met inside them, exit 101 as expected.
+Run 3 (`si_cyclic`, `si_mpc`, `si_cyclic_harmonic`, `si_rotating_cyclic`, `si_modal_mpc`, `sa_scaffold`): 11, 18, 9, 7, 10
+and 9 passed, their ignored records not run, exit 0. `cargo test -p rcfd-fem --release --lib`: ok, exit 0.
+`cargo test -p rcfd-api --release --test baseline_hashes`: 3 passed, 1 ignored, exit 0 (the file unchanged).
+
+### Checks
+
+| Id | Clause | Limit | Measured | Met | Kind |
+|---|---|---|---|---|---|
+| T1 | a1 | `<= 1e-10` | `4.05e-14` (worst of Hex8 and Hex20, NTS and mortar) | met | code verification |
+| T2a | a2 | `<= 1e-3`; `<= 1e-9` | `2.82e-12` (6:10; 2:3, 4:6, 3:5 at most `1.8e-14`) | met | code verification |
+| T2b | a3 (restated: mortar) | `<= 0.03`; `<= 1e-9` | `5.13e-10` (6:10; the others at most `3.2e-14`) | met | code verification |
+| T2c | a2, a3 | `<= 1e-9` | `5.81e-10` (6:10) | met | code verification |
+| T4a | a2 (NTS) | `<= 1e-6` | `2.67e-11` | met | code verification |
+| T4b | a3 (NTS) | `<= 1e-6` | `3.94e-11` point, `3.44e-12` element mean | met | code verification |
+| T4c | a4 (restated: NTS far-end order) | `>= 1` | `1.014182`; `1.012429` | met | solution verification |
+| T4d | a4 (restated: NTS local stress not falling) | `>= 0.98` | `1.002522`; `0.999955` | met | solution verification |
+| T3 | a5 | `<= 0.01` | `5.77e-5` (mortar) | met | solution verification |
+| T3b | a5 | `<= 0.01` | `8.36e-5` (NTS) | met | solution verification |
+| T5 | a6 | `<= 1e-10` | `3.29e-13` (worst of resultant and moment, both ties) | met | code verification |
+| G1 | a7 | node id; `<= 1e-12` | node 62 refused (moved 62), both ties; distance `8.9e-16`, tolerance `0`, accepted `8.9e-16` | met | code verification |
+| J1 | a8 | `<= 1e-2` | `5.44e-6` (consistent coupling) | met | solution verification |
+| J2 | a9 | `<= 2e-2` | `5.56e-4` (consistent coupling) | met | solution verification |
+| J1R | a8 (same test) | `<= 1e-3` | `9.09e-6` | met | solution verification |
+| J2R | a9 (same test) | `<= 2e-3` | `5.56e-4` | met | solution verification |
+| W1-W4 | a8, a9 (same binary) | `<= 1e-12`; 13 of 13 | `2.57e-15` (W4); 13 of 13 | met | code verification |
+| R1 | a8, a9 (same binary) | `<= 1e-12` | `1.57e-13` (J2 consistent) | met | code verification |
+| C1 | a10 | `<= 0.005` | `3.8768e-3` (mortar interpolation) | met | solution verification |
+| C1b | a10 | `<= 0.005` | `3.8763e-3` (NTS interpolation) | met | solution verification |
+| C2 | a11 | `<= 0.01` | `1.0028e-3` | met | solution verification |
+| C2b | a11 | holds | 3 axis nodes held | met | code verification |
+| C3 | a12 | `<= 0.01` | `4.2354e-3` (31.0379 Hz against 30.9070 Hz) | met | solution verification |
+| C4 | a13 | holds | k = 2: 61 axis nodes held; k = 1: axial held, two of four in-plane free | met | code verification |
+| S0 | set-up | runs | disc 330 nodes, rod 1159 nodes, 61 axis nodes | met | code verification |
+| B1 | rule 3 | equal | `b1_default_bits` (13 words) and `b1_default_joint_bits` (6 words) equal to `BASE`; `baseline_hashes` passed | met | unchanged default output |
+| B1e | rule 3 | pass | the six files of run 3 passed | met | unchanged default output |
+| X1 | ADR 0456 D8 | passes | `x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428_f427_f425_f429` ok | met | code verification |
+
+Negative controls, as registered: N1 (`cyclic` refused, low node 22 with no image), N2 (`cyclic`, node 0 on both
+boundaries), N3 (node 1 "0.125 from the axis"), N6 (full rotor refused, key `cyclic`) in run 1; N4 (J1 without the joint rows:
+`SingularStiffness` at node 321) and N5 (`shell_to_solid` refused naming shell node 106) in run 2. All six as expected.
+
+### Mutations
+
+On a `git archive` copy of 781f020f in the scratch folder (made a git repository), `--target-dir target/mutation`, one at
+a time, run 1's first command each; ADR 0456's search texts except Mu6 and Mu7, applied in `joint_rows` as registered.
+Before each run `git diff --stat` showed one file changed: `tie.rs` (Mu1 3 in, 1 out; Mu2, Mu4, Mu5, Mu6, Mu7 1 and 1; Mu3 2
+and 2), `mpc.rs` (Mu8, Mu9 1 and 1), `cyclic.rs` (Mu10 2 in, 1 out; Mu11 1 and 1). Mu6 is at `tie.rs` line 1276 (the
+registration's 1275 is the line of its `for`), Mu7 at 1296. Because run 1's command stops at the first failing test binary,
+`sa_tie_default_bits` ran only where `sa_tie` passed (Mu11).
+
+| Id | Expected | Caught by | Result |
+|---|---|---|---|
+| Mu1 | T4a | T4a (`3.52` to `12.5` against `1e-6`), T4b, T3b `0.659`, T5 NTS moment `4.8e-2`, C1b `0.437` | caught |
+| Mu2 | T2a, T2b | T2a rounding (`3.0e-4`), T2b `4.47e-2` against `0.03`, T2c, T1 mortar `0.323` | caught |
+| Mu3 | T2b or T1 | T2b `0.108` against `0.03`, T2a rounding, T2c | caught |
+| Mu4 | T2 or T3 | T1 mortar `0.131`, T2a rounding, T2b `9.0e-2`, T2c | caught |
+| Mu5 | G1 | G1, both ties: refused `None` | caught |
+| Mu6 | J1 (and J2) | J1's test `j1_j2_tip_deflections` fails: the static solve is refused (`SingularStiffness`, node 336, component 3) before the row is recorded; W2 and W4 `1.0` against `1e-12`; R1 test passes with 3 rows | caught |
+| Mu7 | J1, J2 | J1 `0.281`, J2 `0.193`; R1 `2.0` | caught |
+| Mu8 | C1 | C1 and C1b `0.237` against `0.005` | caught |
+| Mu9 | C2b, C4 | C2b, C4, C4b; C2 `0.693` | caught |
+| Mu10 | C1 | C1's test: the tied sector refused at set-up (`TieGap`, node 55, distance 0.975); S0 panics too | caught |
+| Mu11 | B1 | `b1_default_bits`: "a default path changed its bits"; `sa_tie` passed | caught |
+
+The copy was restored after Mu11 (`git status` shows only the script's `.orig` copies).
+
+**Committed mutation.** Mu6 is committed as `crates/rcfd-fem/tests/sa_joint.mutation.patch`, made with `git diff` of the
+one-line change in the worktree and reverted, first line `# expect-fail: cargo test -p rcfd-fem --release --test sa_joint
+j1_j2_tip_deflections`; `git apply --check` passes on this branch, and the same change made that test fail on the copy
+(Mu6 above).
+
+### Other commands
+
+fmt and clippy: not run, no crate's source was touched (the only file under `crates/` is the patch). `cargo test -p rcfd-cli
+--release --test docs_site`, `python scripts/roadmap_proposals.py check --start 1143` and `python scripts/process_report.py
+--check`: results in the report to the lead; a failure only on the generated `docs/adr/index.md` is left to the lead (rule 9).
+
+### Deviations
+
+None from the registration. Noted: Mu6's line number (1276, not 1275); Mu6 and Mu10 are caught by their expected tests
+through a refused solve or a refused set-up rather than through the row's limit; run 1's command stops at the first failing
+binary, so B1 ran under Mu11 only (as the registration's command does).
+
+Size (actual): done; 0; 0; 0; 110000
+
+Decision by the registered rule: **done**. Every clause a1 to a13 held in the registered run with no amendment (a3 and a4 by
+the maintainer's restatement of 2026-12-04), the defaults are bit-identical (B1, B1e, `baseline_hashes`), the six negative
+controls are as expected and each of the eleven mutations is caught by a registered check.
+
+## For the lead: roadmap entries (addendum 2)
+
+Proposed status of F-426: **done**, with clauses a3 and a4 restated in the acceptance as the maintainer answered on
+2026-12-04 (the lead writes that restatement at the merge).
+
+> ADR 0977, 2026-12-04, done: ADR 0456's checks run again on main with F-543's consistent joint couplings, every clause met with no amendment (beam joint 5.4e-6, shell joint 5.6e-4, mortar interface stress 5.1e-10, node-to-surface far-end order 1.014 and 1.012), defaults bit-identical and all eleven mutations caught.
+
+No gap (the item is proposed done). No follow-up items. The same entries are in `docs/roadmap/proposals/0977-F-426.json`.
