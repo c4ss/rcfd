@@ -543,8 +543,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0985](0985-f846-registration-adr-0727-census-run-again-with-the-heavy-records.md) | F-846 registration: ADR 0727's census of the warm start as a default run again on main, the state-length row in amendment 1's form, CF1's second clause on recorded inputs, and the ignored records of the 34 binaries under the switch and at the defaults | REGISTERED | 2026-12-01 | 1 | F-846 | done |
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-844 | done |
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-846 | done |
-| [0991](0991-f1039-registration-gmsh-shell-and-solid-import.md) | F-1039 registration: a Gmsh file of volumes and surfaces read into a SolidMesh, shells by named group, mid-edge nodes kept | REGISTERED | 2026-12-04 | 1 | F-1039 | partial |
-| [0993](0993-f1039-registration-adr-0991-checks-run-unamended.md) | F-1039 registration: ADR 0991's checks of the mixed surface and volume Gmsh reader, in their corrected form, run as registered with no amendment | REGISTERED | 2026-12-04 | 1 | F-1039 | partial |
+| [0991](0991-f1039-registration-gmsh-shell-and-solid-import.md) | F-1039 registration: a Gmsh file of volumes and surfaces read into a SolidMesh, shells by named group, mid-edge nodes kept | REGISTERED | 2026-12-04 | 1 | F-1039 | done |
+| [0993](0993-f1039-registration-adr-0991-checks-run-unamended.md) | F-1039 registration: ADR 0991's checks of the mixed surface and volume Gmsh reader, in their corrected form, run as registered with no amendment | REGISTERED | 2026-12-04 | 1 | F-1039 | done |
 
 ## Meshing and mesh formats (17)
 

@@ -215,3 +215,7 @@ None. No question of scope came up; the solid-case key stays with F-1040 (the an
 > Status of F-1039: done.
 
 > ADR 0993, 2026-12-04, done: ADR 0991's checks run again on main as registered, C4 in its corrected form (Hex8 16) from the start, no amendment and no change of library or test; curved Tet10 and Hex20 mid-edge nodes read back bit for bit (4 of 4 files), straight quadratic files give the quadratic = true bits (2 of 2), shell plates from a file equal the library's within 0e0 (limit 1e-12), shells and solids share one node (3 of 3 files), 11 of 11 refusals, 32 of 32 old-path digests, baseline hashes pass, 8 of 8 mutations caught (M1 committed as a patch).
+
+## Answers of the maintainer (2026-12-04), written by the lead
+
+No open questions. Merged at 3a9e5287f; F-1039 recorded done.
