@@ -290,3 +290,47 @@ mutations were caught by a registered check.
 > ADR 0994, 2026-12-04, done: ADR 0988's checks run again unamended on main, with C7b corrected before the run so that the case on the built file and the case on the generator carry the same mesh transform (C7c); the built file equals the generator mesh with 0 differences on 18 cavity cases, the case hashes agree on all 17 in scope and runs on the file give the generator's bits on 11, the 5 baseline hashes included; tool list, recipe, refusals and verify as registered; defaults bit-identical; 8 of 8 mutations caught.
 
 > Follow-up: Studio capabilities inventory lists define_region and build_mesh; deps F-1088, F-1027; acceptance: Every limit not stated here is registered in the ADR before the run. apps/studio-web/capabilities/inventory.json lists the MCP tools define_region and build_mesh as the engine's tools/list reports them, its spec that compares the committed inventory with what the engine reports passes, and no other entry of the inventory changes.
+
+## Addendum 2: N1, the checks after the proposal commit, and the decision (2026-12-04)
+
+Run once each at b9c585199 (Addendum 1 and the proposal file). `git fetch` showed `origin/main` at cd60ab93b, one
+commit after e965821f made by the lead during this work: "Studio capability inventory: add mcp:define_region and
+mcp:build_mesh", which changes `apps/studio-web/capabilities/inventory.json` and `docs/studio-coverage.md`.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| N1 | none else; applies | `git diff --stat origin/main` (cd60ab93b) named this ADR, the new test file, the proposal file and the two files of cd60ab93b, which this branch does not have (`git diff --stat e965821f HEAD`, the `origin/main` the status line of this registration names, names only the three); the committed patch without its first line passes `git apply --check` | missed (set-up: `origin/main` moved during the work) | unchanged default output |
+
+The miss is recorded as a miss: the command as registered names two files that are not this work's. Its cause is that
+the registration names `origin/main`, a reference that moved, not the fixed base e965821f; this branch changes no file
+beyond its three. N1 is not run again.
+
+`python scripts/roadmap_proposals.py check --start 1144 docs/roadmap/proposals/0994-F-1088.json` on the proposal of
+b9c585199 gave "F-1088: partial -> done; gap removed; note + 521 characters" and "F-1144: new, todo, phase 8, deps
+F-1088, F-1027: Studio capabilities inventory lists define_region and build_mesh". That follow-up is withdrawn: cd60ab93b
+already adds both tools to the Studio inventory, which answers question 1. The proposal file is corrected in this commit
+(status by the rule below, no follow-up) and checked once more after it; `cargo test -p rcfd-cli --release --test
+docs_site` and `python scripts/process_report.py --check` run on that commit. Their results are in the report to the
+lead.
+
+### Decision
+
+By the registered rule: **partial**. Every check of the item's acceptance (C1 to C6, C7c, C8, C9b, C10b, G1, DE, B1) held
+in its one run with no amendment, the defaults are bit-identical and 8 of 8 mutations were caught; N1 missed on its
+set-up, and the rule asks every row of the table to hold.
+
+### Open questions for the maintainer
+
+2. **N1 against a moved `origin/main`.** (a) The lead reads N1 against e965821f, the `origin/main` the registration's
+   status line names, where it holds, and records F-1088 done (recommended: N1 checks that this branch touches only its
+   own files, which `git diff --stat e965821f HEAD` shows, and no clause of the acceptance missed); (b) F-1088 stays
+   partial until a further registration runs N1 against a fixed commit. Not taken: it decides the item's status, which
+   is the lead's.
+
+### For the lead: roadmap entries (replacing those of Addendum 1)
+
+> Status of F-1088: partial.
+
+> ADR 0994, 2026-12-04, partial: ADR 0988's checks run again unamended on main, C7b corrected before the run so that both sides carry the case's mesh transform (C7c); the built file equals the generator mesh with 0 differences on 18 cavity cases, case hashes agree on all 17 in scope, runs on the file give the generator's bits on 11 (5 baseline hashes included); every acceptance check met, defaults bit-identical, 8 of 8 mutations caught; N1 missed only because origin/main moved during the work.
+
+> Gap: every acceptance check of F-1088 met in ADR 0994; only N1, the branch-diff check, missed, run against origin/main after the lead's commit cd60ab93b moved it; against the registration's base e965821f the branch changes only its own three files. Question 2 of ADR 0994 asks whether that reading closes the item.
