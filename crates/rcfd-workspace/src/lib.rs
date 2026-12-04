@@ -30,6 +30,7 @@
 
 /// Moved to `rcfd-api` (ADR 0737 P4: `case.save` of the service writes the same lines); re-exported here unchanged.
 pub use rcfd_api::case_text;
+pub mod build;
 pub mod cases;
 mod create;
 pub mod derive;

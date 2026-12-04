@@ -101,9 +101,10 @@ const REASON_TOOLS: [&str; 8] = [
 
 /// ADR 0841 (F-1001): the tools added since 7c960bb that the golden holds after `export_view`, in live order; ADR 0938
 /// (F-1023) adds inspect_mesh, an additive edit on the maintainer's word of 2026-11-30; ADR 0946 (F-1027) adds
-/// define_region after it, additive, waiting for the maintainer's word at its merge; ADR 0989 (F-1026) adds
-/// list_features after import_mesh (its amendment 2), additive, on the maintainer's word of 2026-12-04.
-const ADDED: [&str; 22] = [
+/// define_region after it, additive, waiting for the maintainer's word at its merge; ADR 0988 (F-1088) adds build_mesh
+/// after import_mesh, additive, on the maintainer's word of 2026-12-04; ADR 0989
+/// (F-1026) adds list_features after build_mesh, additive, on the maintainer's word of 2026-12-04.
+const ADDED: [&str; 23] = [
     "derive_picture",
     "read_feed",
     "hash_project_file",
@@ -111,6 +112,7 @@ const ADDED: [&str; 22] = [
     "check_case_mesh",
     "preview_mesh",
     "import_mesh",
+    "build_mesh",
     "list_features",
     "list_meshes",
     "inspect_mesh",
@@ -378,16 +380,28 @@ fn a2_tools_list_with_project_is_the_golden_with_the_f271_changes() {
         }
         assert_eq!(sr["inputSchema"]["required"], json!([]));
     }
-    // ADR 0989 (F-1026), amendment 2: list_features right after import_mesh, read class, taken out (its entry was compared with the
-    // golden's above)
+    // ADR 0989 (F-1026): list_features right after build_mesh (ADR 0995), read class, taken out (its entry was compared
+    // with the golden's above)
     {
         let tools = live_value["tools"].as_array_mut().unwrap();
         let at = tools
             .iter()
             .position(|t| t["name"] == "list_features")
             .expect("list_features listed");
-        assert_eq!(tools[at - 1]["name"], "import_mesh");
+        assert_eq!(tools[at - 1]["name"], "build_mesh");
         assert_eq!(tools[at]["_meta"]["rcfd/access"], "read");
+        tools.remove(at);
+    }
+    // ADR 0988 (F-1088): build_mesh right after import_mesh, write_files class, taken out (its entry was compared with
+    // the golden's above)
+    {
+        let tools = live_value["tools"].as_array_mut().unwrap();
+        let at = tools
+            .iter()
+            .position(|t| t["name"] == "build_mesh")
+            .expect("build_mesh listed");
+        assert_eq!(tools[at - 1]["name"], "import_mesh");
+        assert_eq!(tools[at]["_meta"]["rcfd/access"], "write_files");
         tools.remove(at);
     }
     // ADR 0946 (F-1027): define_region right after inspect_mesh, write_files class, taken out (its entry was compared

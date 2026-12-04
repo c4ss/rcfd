@@ -318,7 +318,25 @@ pub(crate) fn tools() -> Vec<Tool> {
                 )
             },
         },
-        // ADR 0989 (F-1026) D6: the catalogue of the features that attach to named regions, right after import_mesh (ADR 0989 amendment 2)
+        // ADR 0988 (F-1088) D9: a mesh built by a named family into meshes/, right after import_mesh (amendment 2)
+        Tool {
+            name: "build_mesh",
+            description: "Build a mesh into meshes/ by a named build family: runs the family's build code (today's generator, unchanged) with params and writes meshes/<name>.rcfdmesh (the native mesh file: the mesh, its regions, the provided structures and the recipe) and meshes/<name>.recipe.json ({form: 1, steps: [{kind: \"build\", family, params: {p: {value, default}} with every default filled in, rcfd_version}]}); one journal line. Families: cavity_2d (params nx, ny, lx, ly). Never replaces a file: an existing name is refused (1004). An unknown family, an unknown parameter or a value the generator refuses is refused (error 1003, data.diagnostics with the place in the arguments as a JSON pointer, the valid names and the generator's own message) and nothing is written. Returns the patches, zones and sets as import_mesh lists them, the provided structures and mesh_file, the value a case under cases/ names as mesh.file (with mesh.source = \"file\"). With verify = true (name only): rebuilds the file from its recipe and reports whether the bytes are equal; writes nothing.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "family": {"type": "string", "description": "the build family: cavity_2d"},
+                        "params": {"type": "object", "description": "the family's parameters (cavity_2d: nx, ny, lx, ly); any left out takes its default"},
+                        "name": {"type": "string", "description": "the mesh's name in meshes/, without extension"},
+                        "verify": {"type": "boolean", "description": "rebuild meshes/<name>.rcfdmesh from its recipe and compare the bytes (give name only)"},
+                        "reason": reason_schema()
+                    }),
+                    &["name"],
+                )
+            },
+        },
+        // ADR 0989 (F-1026) D6: the catalogue of the features that attach to named regions, right after build_mesh (ADR 0995)
         Tool {
             name: "list_features",
             description: "Read-only catalogue of the flow and solid case features that attach to named regions, built from the feature registry (F-1108), the case schemas and a table of mesh needs: for each feature its name, case (flow or solid), case_path, switch {path, off, on, variant}, attachments [{path, region_kinds}] (cell_zone, patch, face_zone, node_set, element_set, surface_set), mesh_needs [{need, property, limit, checked_by}] (mrf: a cell zone whose boundary is a surface of revolution; sliding: an interface pair; the periodic pairs; boundaries: which patch kinds need an entry, also as patch_kinds), variants [{path, values}] (the schema's enumerations of its switch and settings) and validation {status, items} (the roadmap status and the items that state it). Filter by case; paged (offset, limit; next_offset when more). Nothing is read from or written to the project.",
@@ -700,6 +718,10 @@ impl ProjectTools {
                         data: None,
                     }),
             );
+        }
+        // ADR 0988 (F-1088) D9: answered by the workspace's build method, not one of its COMMANDS
+        if name == "build_mesh" {
+            return Some(self.ws.build_mesh(args).map(ok_result));
         }
         Some(self.ws.call(name, args)?.map(|a| match a {
             Answer::Value(v) => ok_result(v),
