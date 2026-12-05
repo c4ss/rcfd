@@ -86,3 +86,10 @@ Size (actual): done; 0; 0; 1; about 20000.
 
 The same entries are in `docs/roadmap/proposals/1019-F-1097.json`. No gap and no follow-up. The golden question stays
 open for the maintainer.
+
+D2, measured at 666381b49: `git diff --name-only 45aa0f76b 666381b49` lists only this ADR and
+`docs/roadmap/proposals/1019-F-1097.json`, and `git diff 45aa0f76b 666381b49 -- crates` is empty. Met; R is therefore met.
+
+At the same head, `docs_site` gave 2 passed, and the proposal check gave "F-1097: todo -> done".
+`python scripts/process_report.py --check` gave one failure, `docs/adr/index.md` not current; that file is generated and
+is the lead's (rule 9).
