@@ -54,3 +54,35 @@ Done for F-1097 if D1 is met in its one run and ADR 1017's other rows stand (D2 
 ## Not covered
 
 As ADR 1012. ADR 1012's open question 1 (the build_mesh description and the golden) waits for the maintainer.
+
+## Addendum 1: results (2026-12-05)
+
+Registration at 931bcf744. D1 was run once on that head, with `TMP` and `TEMP` set to the new folder `tmp1019` of the
+scratch folder, each command with `--no-fail-fast`.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| D1 | 0 failed | `rcfd-workspace` `--lib` 28 passed, with `view::tests::v3_f979_the_live_forms_are_valid` among them; `build_mesh_f1088` 9 (4 ignored), `build_mesh_same_transform_f1088` 1, `project_list_f270` 1, `tool_list_f275` 8, `golden_every_tool_f1001` 1, `list_features_f1026` 7 (2 ignored), `doc_counts_f1021` 4; `native_mesh_f1087` 8, `case_hashes_w48u` 1, `w48v_case_hashes` 0 (1 ignored, as on main), `solid_case_fan_blade_f593` 4 (1 ignored); 0 failed | met |
+| D2 | as stated | given in the next note, at the head of this addendum's commit | see below |
+| R | as in ADR 1017 | ADR 1017's other rows stand: S1, S2, S3, S3f, S4, S4g, S5, D2 and B1 met, 6 of 6 mutations caught, no code change since 0c86d46ff | met (given D2) |
+
+Deviations: none. Not run: nothing registered was left out.
+
+Decision by the registered rule: **done**. D1 is met in its one run, and ADR 1017's other rows stand with the code
+unchanged.
+
+Size (actual): done; 0; 0; 1; about 20000.
+
+## Open questions for the maintainer
+
+1. **ADR 1012's question 1, the build_mesh description and the golden.** It still waits for the maintainer. Recommended:
+   (a), one later commit for every family item of ADR 0942.
+
+## For the lead: roadmap entries
+
+> Status of F-1097: done.
+
+> Note: ADR 1019, 2026-12-05, done: D1 of ADR 1017 run once more (rule 13) after its miss on OS error 32 (a file copy refused while in use by another process), with TMP in the agent's scratch folder; 0 failed, with view::tests::v3_f979_the_live_forms_are_valid passing; ADR 1017's other rows stand with the code unchanged since 0c86d46ff (E1 0 differences on 40 cases, E3 bits equal on 39 runs, refusals with the generator's messages, 6 of 6 mutations caught).
+
+The same entries are in `docs/roadmap/proposals/1019-F-1097.json`. No gap and no follow-up. The golden question stays
+open for the maintainer.
