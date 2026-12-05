@@ -1,0 +1,955 @@
+//! `validate_case` (F-1032, ADR 1007): a case's resolved spec with the source of every value (`file`, `default` or
+//! `derived`) and every diagnostic of the existing checks with a stable code, severity, path, region, message and
+//! suggestion, and the region checks of the case against its mesh: references to regions the mesh does not have (with the
+//! valid names and the nearest three by edit distance), references to a region of another kind, regions no feature
+//! names, and cyclic (periodic or interface) pairs that do not overlap.
+//!
+//! Codes: VC100 the case read (schema), VC101 the semantic checks, VC110 the mesh build, VC120 the simulation set-up,
+//! the F-240 rule ids (`SVnnn`, `MT101`), VC200 an unknown region, VC210 a region no feature names, VC220 a region of
+//! another kind, VC230 a pair that does not overlap; VS100 the solid case read, VS110 the solid case build. Nothing is
+//! written; the only files read are the case's own mesh and data files, each through the caller's `confine`.
+
+use crate::case::{locate_line, Case, Diagnostic};
+use crate::features::FeatureRegistry;
+use crate::rules;
+use crate::solid_case::SolidCase;
+use rcfd_mesh::mesh::{Mesh, PatchKind};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::Path;
+
+/// The largest page of spec entries.
+pub const MAX_LIMIT: u64 = 500;
+/// The page of spec entries when none is given.
+pub const DEFAULT_LIMIT: u64 = 200;
+/// The most valid names a diagnostic lists (`valid_total` gives the count).
+const MAX_VALID: usize = 50;
+/// The relative tolerance of the pair-overlap test (ADR 1007 D4): areas, and the growth of the bounding box.
+const PAIR_TOL: f64 = 1e-6;
+
+/// What [`validate`] reads.
+pub struct Input<'a> {
+    /// The case file's text.
+    pub text: &'a str,
+    /// The file is JSON (else TOML).
+    pub is_json: bool,
+    /// A solid case file (one with `materials`).
+    pub solid: bool,
+    /// The case file's folder.
+    pub base_dir: &'a Path,
+    /// The project root, the sandbox of the case's data files.
+    pub root: &'a Path,
+    /// Refuses a file the case names (`key`, the file as written) that lies outside the project.
+    pub confine: &'a dyn Fn(&str, &str) -> Result<(), String>,
+}
+
+/// The result of [`validate`].
+#[derive(Debug, Clone)]
+pub struct Report {
+    /// `flow` or `solid`.
+    pub kind: &'static str,
+    /// The diagnostics, in the order of the checks.
+    pub diagnostics: Vec<Value>,
+    /// The resolved spec: `{path, value, source}` sorted by path.
+    pub spec: Vec<Value>,
+}
+
+/// Validate a case (ADR 1007 D2).
+pub fn validate(input: &Input) -> Report {
+    if input.solid {
+        solid(input)
+    } else {
+        flow(input)
+    }
+}
+
+/// A diagnostic object (ADR 1007 D9).
+fn diag(
+    code: &str,
+    severity: &str,
+    check: &str,
+    path: &str,
+    region: Option<String>,
+    message: String,
+    suggestion: String,
+) -> Value {
+    json!({"code": code, "severity": severity, "check": check, "path": path, "region": region,
+           "message": message, "suggestion": suggestion})
+}
+
+fn suggestion_of(code: &str) -> &'static str {
+    match code {
+        "VC100" => "correct the setting against the case schema (rcfd schema; list_features gives the features and their variants)",
+        "VC101" => "correct the value so that the case's own cross-field check holds",
+        "VC110" => "point mesh at a mesh that builds: check mesh.file (inside the project, a readable format) or the generator settings",
+        "VC120" => "correct the setting the simulation set-up names; rcfd validate gives the same message",
+        "VS100" => "correct the setting against the solid case schema (docs/solid-case-file.md)",
+        _ => "correct the setting the solid case build names; solid_check gives the same message",
+    }
+}
+
+fn text_of(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// Walk a dotted path through JSON objects.
+fn walk<'v>(v: &'v Value, path: &str) -> Option<&'v Value> {
+    let mut cur = v;
+    for seg in path.split('.').filter(|s| !s.is_empty()) {
+        cur = cur.as_object()?.get(seg)?;
+    }
+    Some(cur)
+}
+
+/// Values equal, numbers compared as `f64`.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| same(p, q)))
+        }
+        _ => a == b,
+    }
+}
+
+/// The leaves of a JSON document: values that are not objects, and empty objects, with their dotted paths.
+fn leaves(v: &Value, prefix: &str, out: &mut Vec<(String, Value)>) {
+    match v {
+        Value::Object(o) if !o.is_empty() => {
+            for (k, x) in o {
+                let p = if prefix.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{prefix}.{k}")
+                };
+                leaves(x, &p, out);
+            }
+        }
+        other => out.push((prefix.to_string(), other.clone())),
+    }
+}
+
+/// The resolved spec (ADR 1007 D8).
+fn spec_of(settings: &Value, raw: Option<&Value>, default_of: &dyn Fn(&str) -> Option<Value>) -> Vec<Value> {
+    let mut tree = Vec::new();
+    leaves(settings, "", &mut tree);
+    let paths: BTreeSet<String> = tree.iter().map(|(p, _)| p.clone()).collect();
+    let mut out: Vec<(String, Value, &str)> = tree
+        .into_iter()
+        .map(|(p, v)| {
+            let source = match raw.and_then(|r| walk(r, &p)) {
+                Some(r) if same(r, &v) => "file",
+                Some(_) => "derived",
+                None if default_of(&p).is_some_and(|d| same(&d, &v)) => "default",
+                None => "derived",
+            };
+            (p, v, source)
+        })
+        .collect();
+    if let Some(r) = raw {
+        let mut rl = Vec::new();
+        leaves(r, "", &mut rl);
+        for (p, v) in rl {
+            if !paths.contains(&p) && !paths.iter().any(|t| p.starts_with(&format!("{t}."))) {
+                out.push((p, v, "file"));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.into_iter()
+        .map(|(p, v, s)| json!({"path": p, "value": v, "source": s}))
+        .collect()
+}
+
+/// The raw document of the file (TOML or JSON) as JSON.
+fn raw_of(text: &str, is_json: bool) -> Option<Value> {
+    if is_json {
+        serde_json::from_str(text).ok()
+    } else {
+        toml::from_str::<Value>(text).ok()
+    }
+}
+
+/// The Levenshtein distance over bytes (ADR 1007 D5).
+pub fn edit_distance(a: &str, b: &str) -> usize {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0; b.len() + 1];
+    for i in 1..=a.len() {
+        cur[0] = i;
+        for j in 1..=b.len() {
+            let sub = prev[j - 1] + usize::from(a[i - 1] != b[j - 1]);
+            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(sub);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
+}
+
+/// The nearest three of `names` to `name`, by (distance, name) (ADR 1007 D5).
+pub fn nearest(name: &str, names: &[String]) -> Vec<String> {
+    let mut d: Vec<(usize, &String)> = names.iter().map(|n| (edit_distance(name, n), n)).collect();
+    d.sort();
+    d.into_iter().take(3).map(|(_, n)| n.clone()).collect()
+}
+
+/// The registry's attachment paths of a case kind, each once with the union of its kinds, and whether a feature that
+/// carries it is on (ADR 1007 D3).
+fn attachments(kind: &str, settings: &Value) -> Vec<(String, Vec<String>, bool)> {
+    let reg = FeatureRegistry::builtin();
+    let mut out: Vec<(String, Vec<String>, bool)> = Vec::new();
+    for f in reg.features.iter().filter(|f| f.case == kind) {
+        let on = FeatureRegistry::is_on(f, settings);
+        for a in &f.attachments {
+            match out.iter_mut().find(|(p, _, _)| *p == a.path) {
+                Some((_, kinds, o)) => {
+                    for k in &a.kinds {
+                        if !kinds.contains(k) {
+                            kinds.push(k.clone());
+                        }
+                    }
+                    *o |= on;
+                }
+                None => out.push((a.path.clone(), a.kinds.clone(), on)),
+            }
+        }
+    }
+    out
+}
+
+/// One reference of the case to a region: its path, the attachment pattern, the name and the kinds it may name.
+struct Ref {
+    path: String,
+    pattern: String,
+    name: String,
+    kinds: Vec<String>,
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    match v {
+        Value::String(s) if !s.is_empty() => vec![s.clone()],
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|x| x.as_str())
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The references of the case (ADR 1007 D3).
+fn references(atts: &[(String, Vec<String>, bool)], settings: &Value) -> Vec<Ref> {
+    let mut out = Vec::new();
+    for (pattern, kinds, on) in atts {
+        if !on {
+            continue;
+        }
+        match pattern.split_once("{name}") {
+            Some((prefix, suffix)) => {
+                let Some(coll) = walk(settings, prefix.trim_end_matches('.')).and_then(Value::as_object) else {
+                    continue;
+                };
+                for (n, item) in coll {
+                    if suffix.is_empty() {
+                        out.push(Ref {
+                            path: format!("{prefix}{n}"),
+                            pattern: pattern.clone(),
+                            name: n.clone(),
+                            kinds: kinds.clone(),
+                        });
+                        continue;
+                    }
+                    if item
+                        .get("zone")
+                        .and_then(Value::as_str)
+                        .is_some_and(|z| z != "cell_zone")
+                    {
+                        continue;
+                    }
+                    let Some(v) = walk(item, suffix.trim_start_matches('.')) else {
+                        continue;
+                    };
+                    for name in strings(v) {
+                        out.push(Ref {
+                            path: format!("{prefix}{n}{suffix}"),
+                            pattern: pattern.clone(),
+                            name,
+                            kinds: kinds.clone(),
+                        });
+                    }
+                }
+            }
+            None => {
+                if let Some(v) = walk(settings, pattern) {
+                    for name in strings(v) {
+                        out.push(Ref {
+                            path: pattern.clone(),
+                            pattern: pattern.clone(),
+                            name,
+                            kinds: kinds.clone(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The region a path is about, by the attachment patterns (ADR 1007 D9).
+fn region_of(path: &str, atts: &[(String, Vec<String>, bool)], settings: &Value) -> Option<String> {
+    for (pattern, _, _) in atts {
+        match pattern.split_once("{name}") {
+            Some((prefix, suffix)) => {
+                let Some(rest) = path.strip_prefix(prefix) else {
+                    continue;
+                };
+                let n = rest.split('.').next().unwrap_or_default();
+                if n.is_empty() {
+                    continue;
+                }
+                if suffix.is_empty() {
+                    return Some(n.to_string());
+                }
+                let item = walk(settings, &format!("{prefix}{n}"))?;
+                if item
+                    .get("zone")
+                    .and_then(Value::as_str)
+                    .is_some_and(|z| z != "cell_zone")
+                {
+                    return None;
+                }
+                return walk(item, suffix.trim_start_matches('.'))
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(String::from);
+            }
+            None => {
+                if path == pattern || path.starts_with(&format!("{pattern}.")) {
+                    return walk(settings, pattern)
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// The mesh's regions by kind, in mesh order.
+type Regions = Vec<(&'static str, Vec<String>)>;
+
+fn names_of(regions: &Regions, kind: &str) -> Vec<String> {
+    regions
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default()
+}
+
+fn plural(kind: &str) -> String {
+    format!("{}s", kind.replace('_', " "))
+}
+
+/// VC200 and VC220 of every reference; returns the (kind, name) pairs that are named (ADR 1007 D3).
+fn check_refs(refs: &[Ref], regions: &Regions, out: &mut Vec<Value>) -> BTreeSet<(String, String)> {
+    let mut named = BTreeSet::new();
+    for r in refs {
+        let mut valid: Vec<String> = Vec::new();
+        for k in &r.kinds {
+            for n in names_of(regions, k) {
+                if !valid.contains(&n) {
+                    valid.push(n);
+                }
+            }
+        }
+        if valid.contains(&r.name) {
+            for k in &r.kinds {
+                if names_of(regions, k).contains(&r.name) {
+                    named.insert((k.clone(), r.name.clone()));
+                }
+            }
+            continue;
+        }
+        let severity = if r.pattern == "boundaries.{name}" {
+            "warning"
+        } else {
+            "error"
+        };
+        let kinds_text = r
+            .kinds
+            .iter()
+            .map(|k| k.replace('_', " "))
+            .collect::<Vec<_>>()
+            .join(" or ");
+        let near = nearest(&r.name, &valid);
+        let listed: Vec<String> = valid.iter().take(MAX_VALID).cloned().collect();
+        let list_text = if valid.is_empty() {
+            "none".to_string()
+        } else {
+            listed.join(", ")
+        };
+        let other = regions
+            .iter()
+            .find(|(k, v)| !r.kinds.iter().any(|x| x == k) && v.contains(&r.name))
+            .map(|(k, _)| *k);
+        let near_text = near.join(", ");
+        let mut d = match other {
+            Some(k) => diag(
+                "VC220",
+                severity,
+                "regions",
+                &r.path,
+                Some(r.name.clone()),
+                format!(
+                    "'{}' is a {} of the mesh, not a {kinds_text} ({}: {list_text}; nearest: {near_text})",
+                    r.name,
+                    k.replace('_', " "),
+                    plural(&r.kinds[0])
+                ),
+                match near.first() {
+                    Some(n) => format!("name a {kinds_text} here; did you mean '{n}'?"),
+                    None => format!("the mesh has no {kinds_text}; give it one or remove {}", r.path),
+                },
+            ),
+            None => diag(
+                "VC200",
+                severity,
+                "regions",
+                &r.path,
+                Some(r.name.clone()),
+                format!(
+                    "the mesh has no {kinds_text} '{}' ({}: {list_text}; nearest: {near_text})",
+                    r.name,
+                    plural(&r.kinds[0])
+                ),
+                match near.first() {
+                    Some(n) => format!("did you mean '{n}'? name one of the valid {}", plural(&r.kinds[0])),
+                    None => format!("the mesh has no {kinds_text}; give it one or remove {}", r.path),
+                },
+            ),
+        };
+        d["valid"] = json!(listed);
+        d["valid_total"] = json!(valid.len());
+        d["nearest"] = json!(near);
+        out.push(d);
+    }
+    named
+}
+
+/// VC210 of every region no reference names (ADR 1007 D4).
+fn unassigned(regions: &Regions, named: &BTreeSet<(String, String)>, skip: &BTreeSet<String>, out: &mut Vec<Value>) {
+    for (kind, names) in regions {
+        for n in names {
+            if named.contains(&(kind.to_string(), n.clone())) || (*kind == "patch" && skip.contains(n)) {
+                continue;
+            }
+            let path = if *kind == "patch" {
+                format!("boundaries.{n}")
+            } else {
+                "mesh".to_string()
+            };
+            out.push(diag(
+                "VC210",
+                "info",
+                "regions",
+                &path,
+                Some(n.clone()),
+                format!(
+                    "the {} '{n}' is named by no feature of the case",
+                    kind.replace('_', " ")
+                ),
+                format!(
+                    "name it where it is meant to act (list_features gives the paths that name a {})",
+                    kind.replace('_', " ")
+                ),
+            ));
+        }
+    }
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+fn norm(a: [f64; 3]) -> f64 {
+    (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+/// Rodrigues' rotation of `v` about the unit axis `k` by `angle`.
+fn rotate(v: [f64; 3], k: [f64; 3], angle: f64) -> [f64; 3] {
+    let (c, s) = (angle.cos(), angle.sin());
+    let kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+    let x = [
+        k[1] * v[2] - k[2] * v[1],
+        k[2] * v[0] - k[0] * v[2],
+        k[0] * v[1] - k[1] * v[0],
+    ];
+    [0, 1, 2].map(|i| v[i] * c + x[i] * s + k[i] * kv * (1.0 - c))
+}
+
+/// Area, area-weighted centroid, face centres and vertex bounding box of a patch.
+struct PatchGeom {
+    area: f64,
+    centroid: [f64; 3],
+    centres: Vec<[f64; 3]>,
+    lo: [f64; 3],
+    hi: [f64; 3],
+}
+
+fn patch_geom(mesh: &Mesh, start: usize, size: usize) -> PatchGeom {
+    let (fc, fa, pts) = (mesh.face_centres(), mesh.face_area_vectors(), mesh.points());
+    let mut g = PatchGeom {
+        area: 0.0,
+        centroid: [0.0; 3],
+        centres: Vec::with_capacity(size),
+        lo: [f64::INFINITY; 3],
+        hi: [f64::NEG_INFINITY; 3],
+    };
+    for f in start..start + size {
+        let a = norm(fa[f]);
+        g.area += a;
+        for i in 0..3 {
+            g.centroid[i] += a * fc[f][i];
+        }
+        g.centres.push(fc[f]);
+        for &p in mesh.face_points(f) {
+            for i in 0..3 {
+                g.lo[i] = g.lo[i].min(pts[p][i]);
+                g.hi[i] = g.hi[i].max(pts[p][i]);
+            }
+        }
+    }
+    if g.area > 0.0 {
+        g.centroid = g.centroid.map(|x| x / g.area);
+    }
+    g
+}
+
+/// VC230 of every cyclic pair that does not overlap (ADR 1007 D4).
+fn pairs(mesh: &Mesh, out: &mut Vec<Value>) {
+    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    for a in mesh.patches() {
+        let (PatchKind::Cyclic, Some(bn)) = (&a.kind, a.periodic_with.as_ref()) else {
+            continue;
+        };
+        let Some(b) = mesh.patch(bn) else { continue };
+        let key = if a.name <= b.name {
+            (a.name.clone(), b.name.clone())
+        } else {
+            (b.name.clone(), a.name.clone())
+        };
+        if !seen.insert(key) || a.size == 0 || b.size == 0 {
+            continue;
+        }
+        // map `from` onto `to`: by a rotation when either patch has one, else by the centroids' difference
+        let (from, to, rot) = match (&a.rotation, &b.rotation) {
+            (Some(r), _) => (a, b, Some(r)),
+            (None, Some(r)) => (b, a, Some(r)),
+            (None, None) => (a, b, None),
+        };
+        let gf = patch_geom(mesh, from.start, from.size);
+        let gt = patch_geom(mesh, to.start, to.size);
+        let shift = sub(gt.centroid, gf.centroid);
+        let diag_len = norm(sub(gt.hi, gt.lo));
+        let grow = PAIR_TOL * diag_len + f64::MIN_POSITIVE;
+        let outside = gf
+            .centres
+            .iter()
+            .map(|&c| match rot {
+                Some(r) => add(rotate(sub(c, r.origin), r.axis, r.angle), r.origin),
+                None => add(c, shift),
+            })
+            .filter(|m| (0..3).any(|i| m[i] < gt.lo[i] - grow || m[i] > gt.hi[i] + grow))
+            .count();
+        let area_ok = (gf.area - gt.area).abs() <= PAIR_TOL * gf.area.max(gt.area);
+        if area_ok && outside == 0 {
+            continue;
+        }
+        let how = if rot.is_some() {
+            "rotated by its periodic rotation"
+        } else {
+            "translated by the difference of the centroids"
+        };
+        out.push(diag(
+            "VC230",
+            "warning",
+            "pairs",
+            "mesh",
+            Some(from.name.clone()),
+            format!(
+                "the cyclic pair '{}' and '{}' does not overlap: areas {:.6e} and {:.6e}; {outside} of {} face centres of '{}', {how}, lie outside the bounding box of '{}'",
+                from.name, to.name, gf.area, gt.area, from.size, from.name, to.name
+            ),
+            "pair patches that map onto each other (same area and place after the transform), or give them other kinds".into(),
+        ));
+    }
+}
+
+/// A diagnostic of an existing check as an object, located in the TOML text.
+fn coded(
+    code: &str,
+    check: &str,
+    d: Diagnostic,
+    input: &Input,
+    atts: &[(String, Vec<String>, bool)],
+    settings: &Value,
+) -> Value {
+    let mut v = diag(
+        code,
+        "error",
+        check,
+        &d.path,
+        region_of(&d.path, atts, settings),
+        d.message,
+        suggestion_of(code).to_string(),
+    );
+    let line = d
+        .line
+        .or_else(|| (!input.is_json).then(|| locate_line(input.text, &d.path)).flatten());
+    if let Some(l) = line {
+        v["line"] = json!(l);
+    }
+    v
+}
+
+fn panic_text(e: &(dyn std::any::Any + Send)) -> String {
+    e.downcast_ref::<String>()
+        .cloned()
+        .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_else(|| "a panic without a message".into())
+}
+
+fn flow(input: &Input) -> Report {
+    let mut out = Vec::new();
+    let raw = raw_of(input.text, input.is_json);
+    let parsed = if input.is_json {
+        Case::parse_json_with(input.text, input.base_dir, Some(input.root))
+    } else {
+        Case::parse_toml_with(input.text, input.base_dir, Some(input.root))
+    };
+    let case = match parsed {
+        Ok(c) => c,
+        Err(ds) => {
+            let empty = Value::Object(Map::new());
+            for d in ds {
+                out.push(coded("VC100", "schema", d, input, &[], &empty));
+            }
+            return Report {
+                kind: "flow",
+                diagnostics: out,
+                spec: Vec::new(),
+            };
+        }
+    };
+    let settings = case.tree.to_json();
+    let atts = attachments("flow", &settings);
+    let spec = spec_of(&settings, raw.as_ref(), &|p| {
+        case.tree.schema_at(p).ok().map(|s| s.default_value())
+    });
+    let sem = case.semantic_errors();
+    let sem_empty = sem.is_empty();
+    for d in sem {
+        out.push(coded("VC101", "semantic", d, input, &atts, &settings));
+    }
+    // the mesh, its quality and the simulation set-up (ADR 1007 D2), a panic reported as VC120 at `mesh`
+    let get = |p: &str| walk(&settings, p).map(text_of).unwrap_or_default();
+    let mut mesh: Option<Mesh> = None;
+    let refused = if get("mesh.source") == "file" {
+        (input.confine)("mesh.file", &get("mesh.file")).err()
+    } else {
+        None
+    };
+    if let Some(m) = refused {
+        out.push(coded(
+            "VC110",
+            "mesh",
+            Diagnostic {
+                path: "mesh.file".into(),
+                line: None,
+                message: m,
+            },
+            input,
+            &atts,
+            &settings,
+        ));
+    } else {
+        match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh(&case))) {
+            Ok(Ok(m)) => mesh = Some(m),
+            Ok(Err(ds)) => {
+                for d in ds {
+                    out.push(coded("VC110", "mesh", d, input, &atts, &settings));
+                }
+            }
+            Err(e) => out.push(coded(
+                "VC110",
+                "mesh",
+                Diagnostic {
+                    path: "mesh".into(),
+                    line: None,
+                    message: format!("the mesh build panicked: {}", panic_text(e.as_ref())),
+                },
+                input,
+                &atts,
+                &settings,
+            )),
+        }
+    }
+    let mut ctx = None;
+    if let Some(m) = &mesh {
+        match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
+            Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
+            Err(e) => out.push(coded(
+                "VC120",
+                "simulation",
+                Diagnostic {
+                    path: "mesh".into(),
+                    line: None,
+                    message: format!("the mesh check panicked: {}", panic_text(e.as_ref())),
+                },
+                input,
+                &atts,
+                &settings,
+            )),
+        }
+        if sem_empty {
+            match catch_unwind(AssertUnwindSafe(|| crate::sim::Simulation::new(&case).map(|_| ()))) {
+                Ok(Ok(())) => {}
+                Ok(Err(ds)) => {
+                    for d in ds {
+                        out.push(coded("VC120", "simulation", d, input, &atts, &settings));
+                    }
+                }
+                Err(e) => out.push(coded(
+                    "VC120",
+                    "simulation",
+                    Diagnostic {
+                        path: "mesh".into(),
+                        line: None,
+                        message: format!("the simulation set-up panicked: {}", panic_text(e.as_ref())),
+                    },
+                    input,
+                    &atts,
+                    &settings,
+                )),
+            }
+        }
+    }
+    for r in rules::check_case(&case, ctx.as_ref()) {
+        let mut v = diag(
+            &r.id,
+            r.severity.name(),
+            "rules",
+            &r.path,
+            region_of(&r.path, &atts, &settings),
+            r.message.clone(),
+            match &r.fix {
+                Some(f) => format!("set {} to {}", text_of(&f["path"]), f["value"]),
+                None => "change the setting the rule names (the F-240 rule set, rules/setup_rules.json)".into(),
+            },
+        );
+        if let Some(f) = &r.fix {
+            v["fix"] = f.clone();
+        }
+        if !input.is_json {
+            if let Some(l) = locate_line(input.text, &r.path) {
+                v["line"] = json!(l);
+            }
+        }
+        out.push(v);
+    }
+    if let Some(m) = &mesh {
+        let regions: Regions = vec![
+            ("patch", m.patches().iter().map(|p| p.name.clone()).collect()),
+            ("cell_zone", m.cell_zones().iter().map(|z| z.name.clone()).collect()),
+            ("face_zone", m.face_zones().iter().map(|z| z.name.clone()).collect()),
+        ];
+        let refs = references(&atts, &settings);
+        let named = check_refs(&refs, &regions, &mut out);
+        let skip: BTreeSet<String> = m
+            .patches()
+            .iter()
+            .filter(|p| matches!(p.kind, PatchKind::Empty | PatchKind::Cyclic))
+            .map(|p| p.name.clone())
+            .collect();
+        unassigned(&regions, &named, &skip, &mut out);
+        pairs(m, &mut out);
+    }
+    Report {
+        kind: "flow",
+        diagnostics: out,
+        spec,
+    }
+}
+
+fn solid(input: &Input) -> Report {
+    let mut out = Vec::new();
+    let raw = raw_of(input.text, false);
+    let case = match SolidCase::parse_toml_in(input.text, input.base_dir) {
+        Ok(c) => c,
+        Err(ds) => {
+            let empty = Value::Object(Map::new());
+            for d in ds {
+                out.push(coded("VS100", "solid_read", d, input, &[], &empty));
+            }
+            return Report {
+                kind: "solid",
+                diagnostics: out,
+                spec: Vec::new(),
+            };
+        }
+    };
+    let settings = case.tree.to_json();
+    let atts = attachments("solid", &settings);
+    let spec = spec_of(&settings, raw.as_ref(), &|p| {
+        case.tree.schema_at(p).ok().map(|s| s.default_value())
+    });
+    // the files the case reads, before the build reads them (as solid_check)
+    let mut refused = Vec::new();
+    if walk(&settings, "mesh.source").and_then(Value::as_str) == Some("file") {
+        let file = walk(&settings, "mesh.file").map(text_of).unwrap_or_default();
+        if let Err(m) = (input.confine)("mesh.file", &file) {
+            refused.push(("mesh.file".to_string(), m));
+        }
+    }
+    if let Some(parts) = raw
+        .as_ref()
+        .and_then(|r| r.get("superelements"))
+        .and_then(Value::as_object)
+    {
+        for (name, e) in parts {
+            let key = format!("superelements.{name}.file");
+            if let Err(m) = (input.confine)(&key, e["file"].as_str().unwrap_or_default()) {
+                refused.push((key, m));
+            }
+        }
+    }
+    if !refused.is_empty() {
+        for (path, message) in refused {
+            out.push(coded(
+                "VS110",
+                "solid_build",
+                Diagnostic {
+                    path,
+                    line: None,
+                    message,
+                },
+                input,
+                &atts,
+                &settings,
+            ));
+        }
+        return Report {
+            kind: "solid",
+            diagnostics: out,
+            spec,
+        };
+    }
+    match catch_unwind(AssertUnwindSafe(|| case.build().map(|_| ()))) {
+        Ok(Ok(())) => {}
+        Ok(Err(ds)) => {
+            for d in ds {
+                out.push(coded("VS110", "solid_build", d, input, &atts, &settings));
+            }
+        }
+        Err(e) => out.push(coded(
+            "VS110",
+            "solid_build",
+            Diagnostic {
+                path: "mesh".into(),
+                line: None,
+                message: format!("the solid build panicked: {}", panic_text(e.as_ref())),
+            },
+            input,
+            &atts,
+            &settings,
+        )),
+    }
+    if let Ok(Ok([nodes, elements, surfaces])) = catch_unwind(AssertUnwindSafe(|| case.set_names())) {
+        let regions: Regions = vec![
+            ("node_set", nodes),
+            ("element_set", elements),
+            ("surface_set", surfaces),
+        ];
+        let refs = references(&atts, &settings);
+        let named = check_refs(&refs, &regions, &mut out);
+        unassigned(&regions, &named, &BTreeSet::new(), &mut out);
+    }
+    Report {
+        kind: "solid",
+        diagnostics: out,
+        spec,
+    }
+}
+
+/// One page of a report as the tool's reply (ADR 1007 D10): the diagnostics on every page (cut from the end over half of
+/// `budget`), the spec from `offset`, at most `limit` entries and at least one, under `budget` bytes of text.
+pub fn page(r: &Report, case: &str, offset: usize, limit: usize, budget: usize) -> Value {
+    let count = |s: &str| r.diagnostics.iter().filter(|d| d["severity"] == s).count();
+    let mut v = json!({
+        "case": case, "kind": r.kind, "ok": count("error") == 0,
+        "counts": {"error": count("error"), "warning": count("warning"), "info": count("info")},
+        "diagnostics_total": r.diagnostics.len(), "diagnostics": r.diagnostics,
+        "spec_total": r.spec.len(), "offset": offset, "next_offset": null, "spec": []
+    });
+    let len = |v: &Value| v.to_string().len();
+    if len(&v) > budget / 2 {
+        let mut kept = r.diagnostics.clone();
+        while !kept.is_empty() && len(&v) > budget / 2 {
+            kept.pop();
+            v["diagnostics"] = json!(kept);
+        }
+        v["diagnostics_omitted"] = json!(r.diagnostics.len() - kept.len());
+    }
+    let mut used = len(&v) + 32;
+    let mut spec = Vec::new();
+    let mut i = offset;
+    while i < r.spec.len() && spec.len() < limit {
+        let n = r.spec[i].to_string().len() + 1;
+        if !spec.is_empty() && used + n > budget {
+            break;
+        }
+        used += n;
+        spec.push(r.spec[i].clone());
+        i += 1;
+    }
+    v["spec"] = Value::Array(spec);
+    if i < r.spec.len() {
+        v["next_offset"] = json!(i);
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edit_distance_of_known_pairs() {
+        assert_eq!(edit_distance("kitten", "sitting"), 3);
+        assert_eq!(edit_distance("", "abc"), 3);
+        assert_eq!(edit_distance("hub", "hub"), 0);
+        assert_eq!(
+            nearest(
+                "hubb",
+                &[
+                    "hub".into(),
+                    "rotor_interface".into(),
+                    "inlet".into(),
+                    "outlet".into(),
+                    "casing".into()
+                ]
+            ),
+            vec!["hub", "inlet", "casing"]
+        );
+    }
+}

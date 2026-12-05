@@ -799,6 +799,21 @@ pub fn mesh_context(q: &rcfd_mesh::quality::QualityReport) -> Value {
     serde_json::to_value(q).unwrap_or(Value::Null)
 }
 
+/// F-1032 (ADR 1007 D6): [`mesh_context`] with one added key `regions` = `{patches, cell_zones, face_zones}`, the mesh's
+/// region names in mesh order, for `validate_case`. [`mesh_context`] and its callers are unchanged.
+pub fn mesh_context_regions(q: &rcfd_mesh::quality::QualityReport, mesh: &rcfd_mesh::mesh::Mesh) -> Value {
+    let mut v = mesh_context(q);
+    let names = |z: &[rcfd_mesh::mesh::Zone]| z.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+    let patches: Vec<String> = mesh.patches().iter().map(|p| p.name.clone()).collect();
+    if let Some(o) = v.as_object_mut() {
+        o.insert(
+            "regions".into(),
+            json!({"patches": patches, "cell_zones": names(mesh.cell_zones()), "face_zones": names(mesh.face_zones())}),
+        );
+    }
+    v
+}
+
 /// Rule diagnostics as a JSON array.
 pub fn to_json(diags: &[RuleDiagnostic]) -> Value {
     Value::Array(diags.iter().map(RuleDiagnostic::to_json).collect())

@@ -1,0 +1,30 @@
+# F-1032 (ADR 1007): seeded case b12 of validate_case_f1032.rs. On the rotor sector, a region on a misspelt zone: VC200 at regions.r1.cell_zone.
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_sector"
+
+[physics]
+nu = 0.01
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.shroud]
+velocity = "fixed"
+
+[boundaries.blade]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[regions.r1]
+zone = "cell_zone"
+cell_zone = "rotr"
+turbulence = "laminar"
