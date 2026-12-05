@@ -123,3 +123,11 @@ no amendment of this ADR; U1 and L1 met; L2, L3 and P below.
 
 The same entries are `docs/roadmap/proposals/1080-F-1156.json`. ADR 1072's follow-up (errors_catalogue_adr0730, F-1159
 in its proposal) stays proposed, held for the maintainer (ADR 1072 Q4).
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (72b23e1a); nothing above is changed. L2: `git diff --name-only 4f0cb16e4 72b23e1a` lists this
+ADR and `docs/roadmap/proposals/1080-F-1156.json` and nothing else: met. L3: `cargo test -p rcfd-cli --release --test
+docs_site` 2 passed (at 72b23e1a; this addendum adds no link): met. P: `python scripts/process_report.py --check`, one
+failure, "generated file is not current: docs/adr/index.md", left to the lead (rules 7 and 9): met. Decision by the
+registered rule: **done**.
