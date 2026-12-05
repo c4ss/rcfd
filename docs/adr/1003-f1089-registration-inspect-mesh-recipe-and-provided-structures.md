@@ -278,3 +278,54 @@ not a run). **MU2b**, the same mutation in a form that compiles: in `provided_js
 = p.recipe_counts.clone(); rc.pop_last();`, and `"recipe_counts": rc`. It replaces the committed patch (same file name,
 same first line, same expected catcher C1), committed after this amendment, and is run once on a scratch copy of that
 commit with `--target-dir` the scratch folder's `target-mutation`.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits: registration b9a1873f4
+(alone), amendment 1 d1608102b (alone, before the code), code fdf779527, committed mutation e3bedbed1 (the code commit of
+the run), amendment 2 f2b8b4ddf (alone), corrected mutation cd8abf4d8. Each check ran once; the base record ran once on a
+`git archive` of 965ae3b7 with the test file of e3bedbed1 (15 replies recorded).
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| C1 | 4 of 4 meshes, 0 differing items | B0 to B3: 0 differing; e.g. B1 recipe equal to the recipe file's, `mesh_origin` built, recipe_counts nx 8 ny 5 = file, cells 40 faces 173 internal 67 boundary 106 points 108 = file; B0 400 cells, B2 1, B3 120 | met | code verification |
+| C2 | equal | `mesh_origin`, `recipe` and `provided` of the case form equal the path form's | met | code verification |
+| C3 | 0 differing items | S1 recipe origin, lattice cells [7, 3, 1], planar stack 5 layers 30 cells, blocks 1152 and 960 cells, one pair theta_min and theta_max with rotation, counts 8 6 8; S2 imported, extruded stack 4 layers, 9 points, 4 section cells, 16 cells | met | code verification |
+| C4 | 8 of 8 origins; 0 other rows with another key | 17 rows, 8 of 8 origins, 0 other rows changed, b1 used_by cases/b1.toml | met | code verification |
+| C5 | at most 36 000 bytes | largest 5699 (S1) | met | code verification |
+| C6 | refused as stated | 1003, message names meshes/t.rcfdmesh, truncated at byte 64 in section fv/mesh | met | code verification |
+| C7 | 0 files changed | 33 files, 0 changed | met | code verification |
+| D0 | 0 keys | 11 calls and the list rows, 0 new keys | met | unchanged default output |
+| D1 | every reply equal | 13 of 13 replies byte for byte, 2 of 2 native replies equal with the new keys taken out | met | unchanged default output |
+| G0 | 0 files | grep lists no file; diff of the golden folder and project.rs empty | met | unchanged default output |
+| N1 | these 6 files | 965ae3b7..e3bedbed1: exactly the 6 files | met | unchanged default output |
+| DE | 0 failed | lib 18 and 28 passed; the 6 rcfd-mcp files, 2 rcfd-workspace files and 2 rcfd-api files passed, 0 failed (ignored tests are the files' own records) | met | unchanged default output |
+| B1 | pass | 3 passed, 1 ignored (the file's own), unedited | met | unchanged default output |
+
+Mutations (each once): MU1 caught by C1, C3 and C4; MU2 as first committed did not compile, not a run (amendment 2);
+MU2b caught by C1 (4 of 4 meshes differ); MU3 caught by C4 and D0; MU4 by C3; MU5 by C3; MU6 by C2; MU7 by C3. Seven of
+seven run mutations caught; one mutation form was not a run.
+
+Deviations: amendment 1 (the key `mesh_origin`, before any run) and amendment 2 (MU2's form, after the mutation run).
+N1 was measured at e3bedbed1; the later commits change only this ADR and the patch file (owned). fmt and clippy of
+`rcfd-workspace` and `rcfd-mcp` passed before the run. Not run: nothing registered was left out.
+
+Size (agent), actual: partial; 1; 2; 1; 270000
+
+### Decision
+
+By the registered rule: **partial**. Every row was met in its one run and every mutation that ran was caught, but the
+rule asks for no amendment, and this work has two, and MU2's first form was not a run. An unamended run of these checks
+as amended, on main, completes the item (rule 13).
+
+### Open questions for the maintainer
+
+Question 1 above (the origin on every row of `list_meshes`) stays open, recommendation (a).
+
+### For the lead: roadmap entries
+
+> Status of F-1089: partial.
+
+> ADR 1003, 2026-12-05, partial: inspect_mesh adds for a native .rcfdmesh file its mesh_origin (built, recipe, imported), its recipe as stored and its provided structures as counts (recipe_counts, lattice, layer stack, interface blocks, periodic pairs), equal to the file's own and the recipe file's on 4 cavity_2d builds, and list_meshes gives origin on .rcfdmesh rows; every other reply equal byte for byte to 965ae3b7's on 13 calls; 7 of 7 run mutations caught; two amendments (the key mesh_origin, the committed mutation's form).
+
+> Gap of F-1089: ADR 1003's checks met in one run but after two amendments (inspect_mesh already had a key origin, so the file's origin is mesh_origin; the committed mutation did not compile in its first form); an unamended run of ADR 1003's checks as amended, on main, completes the item (rule 13). Whether list_meshes gives origin on every row is ADR 1003 question 1.
