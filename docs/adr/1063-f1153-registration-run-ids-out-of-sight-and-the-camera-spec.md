@@ -114,3 +114,42 @@ E2 is not part of this rule (ADR 1058 Q1 (a)).
 - The whole-page E2 (after F-1152).
 - Run ids in texts other than the canvas title and the process steps' texts (panel titles, change lines in the audit
   layer, the exported page).
+
+## Addendum 1 (2026-12-05): results
+
+Registration 2ef3ed33; code b2a2d4bf (R1, R2 and the specs); mutation patch bcd80bfd (M6; the head of the registered
+runs). Logs and readings in the scratch folder's `r2/`. No amendment of this ADR.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| D0 | the registered rule | 0 of 3 runs failed on base 53edc37e and 0 of 3 on e2ec9595 (each `held [true, true]`, 1 passed, each copy's `npm ci`, build and package exit 0): not reproduced | met (outcome: not reproduced) |
+| U5 | as stated; 0 | as stated; 0 | met |
+| U6 | as stated; pass | as stated; ADR 1058's U3 pass | met |
+| E2o_r2 | 0 findings; guard | 0 findings over the eight views; mask set in every view, every masked reading differs from the whole one; `v4-changed`'s setting panel held `edit_case`'s change line | met |
+| E7 | all equal | 14 of 14 equal (5 steps' pick texts, 5 steps' `data-text`, 4 layout titles' `data-title`) | met |
+| B3 | pass, exit 0 | typecheck, build, package exit 0; unit 120 passed, 1 skipped (ADR 1056's U4_known_miss); e2e 21 files, 47 passed, 12 skipped (the ignored records of `canvas-f1146`, `canvas-f979`, `canvas-f986`, `canvas-f986-a1`, `reason-f273`, skipped in ADR 1058's B2 run too), 0 failed; `canvas-f1150` passed (`held [true, true]`) | met |
+| B4 | as stated | `git diff --stat e2ec9595 <head>`: `canvas/Canvas.tsx`, `canvas/model.ts`, the two new specs, the patch, this ADR (and this proposal); nothing in `crates/`, no existing spec | met |
+| L4 | pass | `docs_site` 2 passed; `roadmap_proposals.py check --start 1154`: F-1153 todo to done; `process_report.py --check`: only `docs/adr/index.md` not current | met |
+
+Mutations, each type-checked and run on a `git archive` copy of b2a2d4bf with a fresh `npm ci` (M4 and M7 with a fresh
+build and package, one copy): **M6** caught by U5 (applied from the committed patch); **M4** caught by E2o_r2
+(`v4-changed`: a visible `<p class="cv-change" data-who="edit_case"`, and its `pid`); **M7** caught by E2o_r2
+(`v2-live-forms`: the 5 step texts as long numbers). ADR 1058's M4, not caught there, is caught here.
+
+Deviation: the code was written while D0 ran (its six runs used `git archive` copies of the two fixed commits, so the
+code could not reach them); nothing of it was committed, built or run before D0 had finished.
+
+The whole-page E2 of ADR 1058 is still to be run after F-1152 is merged (ADR 1058 Q1 (a)); it is not part of this rule.
+
+Size (actual): done; 0; 9 (D0's six runs, the e2e run, M4 and M7's, B3's e2e); 0; 70000.
+
+**Decision by the registered rule: done.** Every check met with no amendment, D0 "not reproduced", and M6, M4 and M7
+each caught by its named catcher.
+
+## For the lead: roadmap entries
+
+> Status of F-1153: done.
+
+> ADR 1063, 2026-12-05, done: run ids in the canvas title and process steps are said to readers only with the exact text in the provenance; what canvas/ and field/ draw holds the widened quiet invariant with 0 findings over the seven views and a view holding a journaled change; M4, M6 and M7 caught; canvas-f1150's S1 miss of ADR 1058 not reproduced (0 of 3 failures at base and head); the whole-page E2 follows F-1152.
+
+> Follow-ups: none.

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1063",
+  "item": "F-1153",
+  "base": "e2ec9595c5670e1ea72ddc659e005aaf0eabecc7",
+  "status": "done",
+  "note": "ADR 1063, 2026-12-05, done: run ids in the canvas title and process steps are said to readers only with the exact text in the provenance; what canvas/ and field/ draw holds the widened quiet invariant with 0 findings over the seven views and a view holding a journaled change; M4, M6 and M7 caught; canvas-f1150's S1 miss of ADR 1058 not reproduced (0 of 3 failures at base and head); the whole-page E2 follows F-1152.",
+  "follow_ups": []
+}
