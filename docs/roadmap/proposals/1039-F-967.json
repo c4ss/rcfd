@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1039",
+  "item": "F-967",
+  "base": "e24e19c296c7cad6cfd11161584b844b92f18527",
+  "status": "partial",
+  "note": "ADR 1039, 2026-12-05, partial by its registered rule: ADR 1027's checks run a third time unamended on 7d27439c, every check met with the same numbers and the known misses P-S2, Z13 and Z16 as registered, mutations M2 to M4 caught on fresh builds; the committed mutation M1 again did not run, because the run script gave git apply a wrong path and the copy stayed unmutated.",
+  "gap": "the committed mutation M1 of ADR 1027 has not been run on a fresh build with the patch applied (ADR 1034: stale binary; ADR 1039: wrong patch path in the run script); every other check met."
+}
