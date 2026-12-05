@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1009",
+  "item": "F-1060",
+  "base": "562bc154ef3dd2a69203090bc1105df321545515",
+  "status": "todo",
+  "note": "ADR 1009, 2026-12-05, todo: geometric pairing of Gmsh periodic links with an empty node map registered (opt-in reader option, checks G1 to K1, five mutations) and stopped before code, because pairing on the default path would fail the existing test d1_old_path_digests (ADR 0991) on the four hex channel samples; awaits the maintainer's answer to question 1 (recommended: opt-in)."
+}
