@@ -13,6 +13,7 @@ use crate::case::{locate_line, Case, Diagnostic};
 use crate::features::FeatureRegistry;
 use crate::rules;
 use crate::solid_case::SolidCase;
+use rcfd_core::settings::SettingsTree;
 use rcfd_mesh::mesh::{Mesh, PatchKind};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -629,14 +630,58 @@ fn panic_text(e: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "a panic without a message".into())
 }
 
+/// The flow case read of `validate_case` (ADR 1018 R1): the text parsed and checked against the schema
+/// (`Case::check_json`) and the tree built as `Case::from_json_with` builds it, without its semantic gate, so that
+/// `semantic_errors` is reported on its own (VC101, ADR 1007 D2). A TOML parse error carries its line as
+/// `Case::parse_toml_with` gives it.
+pub fn read_flow(
+    text: &str,
+    is_json: bool,
+    base_dir: &Path,
+    sandbox: Option<&Path>,
+) -> std::result::Result<Case, Vec<Diagnostic>> {
+    let v: Value = if is_json {
+        serde_json::from_str(text).map_err(|e| {
+            vec![Diagnostic {
+                path: String::new(),
+                line: Some(e.line()),
+                message: e.to_string(),
+            }]
+        })?
+    } else {
+        toml::from_str(text).map_err(|e| {
+            let line = e
+                .span()
+                .map(|s| text[..s.start.min(text.len())].matches('\n').count() + 1);
+            vec![Diagnostic {
+                path: String::new(),
+                line,
+                message: e.message().to_string(),
+            }]
+        })?
+    };
+    let errs = Case::check_json(&v);
+    if !errs.is_empty() {
+        return Err(errs);
+    }
+    let tree = SettingsTree::from_json(crate::schema::case_schema(), &v).map_err(|e| {
+        vec![Diagnostic {
+            path: String::new(),
+            line: None,
+            message: e.to_string(),
+        }]
+    })?;
+    Ok(Case {
+        tree,
+        base_dir: base_dir.to_path_buf(),
+        sandbox: sandbox.map(Path::to_path_buf),
+    })
+}
+
 fn flow(input: &Input) -> Report {
     let mut out = Vec::new();
     let raw = raw_of(input.text, input.is_json);
-    let parsed = if input.is_json {
-        Case::parse_json_with(input.text, input.base_dir, Some(input.root))
-    } else {
-        Case::parse_toml_with(input.text, input.base_dir, Some(input.root))
-    };
+    let parsed = read_flow(input.text, input.is_json, input.base_dir, Some(input.root));
     let case = match parsed {
         Ok(c) => c,
         Err(ds) => {

@@ -1,0 +1,35 @@
+# F-1032 (ADR 1018): seeded case b11 of validate_case_corrected_f1032.rs. On the CAD export: VC200 at boundaries.entity_2_9.
+
+[mesh]
+source = "file"
+file = "../meshes/cad_export.msh"
+
+[physics]
+nu = 0.01
+
+[boundaries.entity_2_1]
+velocity = "fixed"
+
+[boundaries.entity_2_2]
+velocity = "fixed"
+
+[boundaries.entity_2_3]
+velocity = "fixed"
+
+[boundaries.entity_2_4]
+velocity = "fixed"
+
+[boundaries.entity_2_5]
+velocity = "fixed"
+
+[boundaries.entity_2_6]
+velocity = "fixed"
+
+[boundaries.entity_2_7]
+velocity = "fixed"
+
+[boundaries.entity_2_8]
+velocity = "fixed"
+
+[boundaries.entity_2_9]
+velocity = "fixed"
