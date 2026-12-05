@@ -15,6 +15,10 @@
 //! every mode of every harmonic into the wave entering the domain and the one returning from it (`split_axial` with the
 //! closed-form `kz`) and plays back the entering wave only; [`SurfaceDrive::entering_residual`] measures, against a second
 //! sampled section, how far a single-section drive's entering-wave assumption is from the sampled field.
+//!
+//! One section with its velocity (F-480, ADR 1033): [`SurfaceDrive::from_section_with_velocity`] takes the normal
+//! velocity series of the section's faces beside the pressure (the key `un` of the format) and splits every mode of every
+//! harmonic at the section's plane, `P = (a + Z b) / 2`, `M = (a - Z b) / 2` with `Z = rho0 omega / kz`.
 
 use crate::duct_modes::{axial_wavenumber, decompose_section, split_axial, DuctShape, HarmonicDft, ModeBasis, C64};
 use crate::surface_series::{Motion, SeriesSpec};
@@ -535,5 +539,106 @@ impl SurfaceDrive {
                 }
             })
             .collect())
+    }
+}
+
+/// The smallest `|kz| / k` of a mode accepted by [`SurfaceDrive::from_section_with_velocity`] (ADR 1033 D3): at a
+/// mode's cut-on the entering and returning waves have no axial variation and cannot be split.
+pub const MIN_AXIAL_RATIO: f64 = 1e-6;
+
+impl SurfaceDrive {
+    /// Build the drive of the entering wave from one sampled section that carries the normal velocity `un[face][sample]`
+    /// beside the pressure (F-480, ADR 1033 D1, D3). The pressure is read by [`SurfaceDrive::from_series`]; the axial
+    /// velocity (`un` times the sign of `n . axis`) by the same code on the same clock; per harmonic and mode the entering
+    /// and returning amplitudes at the section's plane are `P = (a + Z b) / 2` and `M = (a - Z b) / 2`, `Z = rho0 omega /
+    /// kz`. Refused at a mode's cut-on (`|kz| < MIN_AXIAL_RATIO k`). The report has one section, separation 1 and split
+    /// residual 0.
+    pub fn from_section_with_velocity(
+        spec: &SeriesSpec,
+        un: &[Vec<f64>],
+        medium: Medium,
+        frame: DuctFrame,
+        basis: ModeBasis,
+        opts: DriveOptions,
+    ) -> Result<SplitDrive> {
+        let pd = Self::from_series(spec, medium, frame, basis.clone(), opts)?;
+        if un.len() != spec.faces.len() {
+            return invalid(
+                "$.faces",
+                format!("{} velocity series for {} faces", un.len(), spec.faces.len()),
+            );
+        }
+        let ns = spec.samples();
+        for (k, u) in un.iter().enumerate() {
+            if u.len() != ns {
+                return invalid(
+                    &format!("$.faces[{k}].un"),
+                    format!("expected {ns} samples, got {}", u.len()),
+                );
+            }
+            if let Some(i) = u.iter().position(|v| !v.is_finite()) {
+                return invalid(&format!("$.faces[{k}].un[{i}]"), "not finite");
+            }
+        }
+        let mut vspec = spec.clone();
+        for (f, u) in vspec.faces.iter_mut().zip(un) {
+            let s = if dot(f.n, frame.axis) > 0.0 { 1.0 } else { -1.0 };
+            f.p = u.iter().map(|v| s * v).collect();
+        }
+        let vd = Self::from_series(&vspec, medium, frame, basis.clone(), opts).map_err(|e| locate("velocity", e))?;
+        let nm = basis.len();
+        let mut drive = pd;
+        let mut returning = Vec::new();
+        let mut reflection = Vec::new();
+        for (hm, hv) in drive.harmonics.iter_mut().zip(&vd.harmonics) {
+            let k = hm.omega / medium.c;
+            let mut plus = Vec::with_capacity(nm);
+            let mut minus = Vec::with_capacity(nm);
+            for q in 0..nm {
+                let kz = hm.kz[q];
+                let md = basis.modes[q];
+                if kz.abs() < MIN_AXIAL_RATIO * k {
+                    return invalid(
+                        "sections",
+                        format!(
+                            "harmonic {} mode ({}, {}): kz / k = {:.3e} is below {MIN_AXIAL_RATIO}: at the cut-on the                              entering and returning waves cannot be split",
+                            hm.harmonic,
+                            md.m,
+                            md.n,
+                            kz.abs() / k
+                        ),
+                    );
+                }
+                let z = C64::new(medium.rho0 * hm.omega, 0.0) / kz;
+                let (a, zb) = (hm.amplitudes[q], z * hv.amplitudes[q]);
+                let (p, m) = ((a + zb).scale(0.5), (a - zb).scale(0.5));
+                if ![p.re, p.im, m.re, m.im].iter().all(|v| v.is_finite()) {
+                    return invalid(
+                        "sections",
+                        format!(
+                            "harmonic {} mode ({}, {}): the split is not finite",
+                            hm.harmonic, md.m, md.n
+                        ),
+                    );
+                }
+                plus.push(p);
+                minus.push(m);
+            }
+            let ep: f64 = plus.iter().map(|a| a.norm_sqr()).sum();
+            let em: f64 = minus.iter().map(|a| a.norm_sqr()).sum();
+            reflection.push(if ep > 0.0 { (em / ep).sqrt() } else { 0.0 });
+            hm.amplitudes = plus;
+            returning.push(minus);
+        }
+        let nh = drive.harmonics.len();
+        Ok(SplitDrive {
+            sections_xi: vec![drive.section_xi],
+            drive,
+            returning,
+            separation: vec![vec![1.0; nm]; nh],
+            min_separation: 1.0,
+            reflection,
+            split_residual: vec![0.0; nh],
+        })
     }
 }
