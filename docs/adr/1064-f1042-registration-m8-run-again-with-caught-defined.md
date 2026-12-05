@@ -66,3 +66,36 @@ type-13 refusal text (a follow-up of the lead).
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1 (2026-12-05): results
+
+Run once, as registered, at `4dc67c3c0425c63a6a47c73a36fb0fb8d582fd78` (the commit of this record). The logs are in the
+scratch folder (`run1064/`, `mut1064/M8.log`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C0 | empty | empty | met |
+| B1 | 0 failed | `sb_convert` 8 passed, `gmsh_shell_solid_f1039` 8, `calculix_f1037` 6, `calculix_same_shape_f1135` 3, `gmsh_samples` 1, `rcfd-fem --lib` 17 (1 ignored, as before), `rcfd-io --lib` 38; 0 failed | met |
+| M8 | caught as defined | the copy had no `target` before the run; the guard found the mutated text once; `git diff --no-index --stat` showed 1 file changed, 1 insertion, 1 deletion; the compile exited 0; `c7_prism_pyramid_polyhedron_and_mixed_refused ... FAILED`, exit 101; the output holds `prism: SolidMesh {` (the panic of `expect_err("prism")` in `sb_convert.rs`, reported at line 242, on a mesh of one Wedge6) | caught |
+
+Deviations: none. Not run: nothing registered.
+
+Size (actual): done; 0; 0; 0; 30000.
+
+**Decision by the registered rule.** M8 was caught as defined, and C0 and B1 were met, with no amendment of this record:
+**done**. With ADR 1060 Addendum 1 (every check met, M1 to M7 caught by their named catchers), every check and mutation of
+F-1042 now has its verdict in its registered wording.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Status of F-1042: done.
+
+> Note: ADR 1064, 2026-12-05, done: mutation M8 ran again with caught defined for its catcher, and sb_convert c7 failed at expect_err("prism") receiving a Wedge6 mesh; with ADR 1060 (every check of ADR 1000 met unamended on 8d03c7a9, M1 to M7 caught), Wedge6 and Wedge15 and the opt-in prism reading hold every registered check and mutation.
+
+> Follow-up: "Opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15"; deps F-1042; acceptance: An opt-in entry of the CalculiX reader reads C3D6 and C3D15 decks into Wedge6 and Wedge15 (mid-edge nodes matched by geometry); the default reader keeps refusing them, so calculix_f1037 r1 and calculix_same_shape_f1135 n3 pass unedited; a deck of prisms gives the mesh of the Gmsh file of the same prisms bit for bit; limits not stated here are registered in the ADR before the run.
+
+> Follow-up: "Solid case key that reads prism meshes through the opt-in wedge entries"; deps F-1042; acceptance: A solid case key, off by default, makes the solid case read its Gmsh mesh with gmsh_solid::read_file_with_prisms; a case without the key keeps its bits (baseline_hashes); a case of prisms with the key solves the cantilever of ADR 1000 W6 within that row's limits; limits not stated here are registered in the ADR before the run.
