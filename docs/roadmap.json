@@ -10394,8 +10394,32 @@
       "F-976",
       "F-980"
     ],
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Every live Studio surface, Canvas panel kind and exported HTML view separates the visible glance layer from the audit/test layer (Layer 1), routes figure and panel chrome through typed visual-slot components and one shared 3 to 4 significant-digit number formatter with no free-form prose caption parameter (Layer 3), passes one universal DOM and HTML quiet-invariant test covering every rendered view without per-surface registration or a data-words=data escape hatch for machine strings (Layer 2: zero visible <p> paragraphs outside <details>/exceptions/disclaimers, zero raw hashes, run paths, JSON, PIDs, ISO timestamps or 6+-decimal floats, zero sentence punctuation in visible labels, and a registered data-ink text-area ceiling on data panels, with negative controls), and passes an image-only visual-critic review on rendered 1440x900 PNGs of every Canvas layout and Studio view (Layer 4); once green across all surfaces, retire the superseded per-surface word-budget allow-list in apps/studio-web/tests/e2e/word-budget.spec.ts.",
+    "gap": "Missing: the Studio's views and Canvas panels routed through the typed slots and fmtGlance (U4: 15 files, 25 calls format numbers themselves), so the universal invariant holds live (ADR 1056: 21 findings over 14 Studio views, 33 over 7 Canvas views, mostly visible <p> captions and long floats); a passing image-only review; the ink negative control set up to pass the ceiling; then the retirement of word-budget.spec.ts, which needs the maintainer's word on existing-test edits.",
+    "note": "ADR 1056, 2026-12-05, partial: one universal quiet invariant (DOM reader, no surface registered, data-words exempts nothing), typed visual slots and one glance formatter were added and measured; the exported pages held it (0 findings, ink at most 0.019), the Studio views (21 findings) and live Canvas views (33) did not, 15 files still format numbers themselves, and word-budget.spec.ts was not retired (rule 2). Lead (2026-12-05): ADR 1056 merged at ea8a732fe; partial; its question 1 (b) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): follow-ups F-1152 (Studio views) and F-1153 (Canvas panels), each with question 3's wider long-float rule (more than four significant digits), also taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); question 2 (retire word-budget.spec.ts) is an edit of an existing test and waits for the maintainer."
+  },
+  {
+    "id": "F-1152",
+    "title": "Studio views through the quiet slots and the one number formatter (ADR 1056 surface group 1)",
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. Every live Studio surface, Canvas panel kind and exported HTML view separates the visible glance layer from the audit/test layer (Layer 1), routes figure and panel chrome through typed visual-slot components and one shared 3 to 4 significant-digit number formatter with no free-form prose caption parameter (Layer 3), passes one universal DOM and HTML quiet-invariant test covering every rendered view without per-surface registration or a data-words=data escape hatch for machine strings (Layer 2: zero visible <p> paragraphs outside <details>/exceptions/disclaimers, zero raw hashes, run paths, JSON, PIDs, ISO timestamps or 6+-decimal floats, zero sentence punctuation in visible labels, and a registered data-ink text-area ceiling on data panels, with negative controls), and passes an image-only visual-critic review on rendered 1440x900 PNGs of every Canvas layout and Studio view (Layer 4); once green across all surfaces, retire the superseded per-surface word-budget allow-list in apps/studio-web/tests/e2e/word-budget.spec.ts."
+    "deps": [
+      "F-995"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The Studio's views (ADR 1056's E1 set of 14) pass ADR 1056's universal quiet invariant with 0 findings and its long-float rule widened to any number of more than four significant digits, with ADR 1056's negative controls; every number they show goes through glance.ts and their chrome through the typed slots; each existing spec this changes is listed with its edit in the registration, and the edits wait for the maintainer's word (rule 2). Defaults and engine outputs keep their bits.",
+    "note": "Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 8
+  },
+  {
+    "id": "F-1153",
+    "title": "Canvas panel kinds through the quiet slots and the one number formatter (ADR 1056 surface group 2)",
+    "status": "todo",
+    "deps": [
+      "F-995"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The Canvas's panel kinds and layouts (ADR 1056's E2 set) pass ADR 1056's universal quiet invariant with 0 findings and its long-float rule widened to any number of more than four significant digits, with ADR 1056's negative controls; every number they show goes through glance.ts and their chrome through the typed slots; each existing spec this changes is listed with its edit in the registration, and the edits wait for the maintainer's word (rule 2). Defaults and engine outputs keep their bits. The data-ink ceiling of ADR 1056 holds on every data panel.",
+    "note": "Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 8
   },
   {
     "id": "F-996",
@@ -11912,7 +11936,7 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. list_features (F-1026) returns the registry's features, each with every field F-1026 states and the registry's switch, default and conflicts; each entry F-1026 returned before is returned with the same path, kinds and variants; a test fails when a feature of the registry is missing from the reply. The reply golden of list_features, if one exists gains only the new fields; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key list-features-reads-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key list-features-reads-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. Lead (2026-12-05): ADR 1055 registered and merged at ced9eb453; stopped under rule 2 (list_features_f1026 L2 and L3 would fail); stays todo until the maintainer answers ADR 1055's question 1 (recommended (a)) and question 2 (recommended (b))."
   },
   {
     "id": "F-1115",

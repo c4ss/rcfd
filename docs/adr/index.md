@@ -764,7 +764,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1052](1052-f1150-registration-following-views-share-one-camera.md) | F-1150 registration: the two field views of a following panel share one camera and its controls | REGISTERED | 2026-12-05 | 2 | F-1150 | done |
 | [1053](1053-f1151-registration-following-views-share-choices.md) | F-1151 registration: the two field views of a following panel share the derived picture, range and mesh-grid choices | REGISTERED | 2026-12-05 | 2 | F-1151 | done |
 | [1054](1054-f1151-registration-m3-run-again-with-its-catcher-named.md) | F-1151 registration: mutation M3 of ADR 1053 run again with its catcher named | REGISTERED | 2026-12-05 | 2 | F-1151 | done |
-| [1056](1056-f995-registration-one-universal-quiet-invariant.md) | F-995 registration: one universal quiet invariant over every rendered view, typed visual slots with one glance formatter, and an image-only review | REGISTERED | 2026-12-05 | 2 | F-995 | todo |
+| [1056](1056-f995-registration-one-universal-quiet-invariant.md) | F-995 registration: one universal quiet invariant over every rendered view, typed visual slots with one glance formatter, and an image-only review | REGISTERED | 2026-12-05 | 2 | F-995 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
