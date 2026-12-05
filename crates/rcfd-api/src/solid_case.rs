@@ -94,6 +94,8 @@ use std::path::{Path, PathBuf};
 
 mod nl_transient;
 pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
+mod mass_props;
+pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -553,6 +555,8 @@ pub struct SolidCase {
     intermediate: Option<SettingsTree>,
     /// The table `[nonlinear]` of ADR 0867 checked against [`nonlinear_schema`]; `None` without it.
     nonlinear: Option<SettingsTree>,
+    /// F-1068 (ADR 1028 D2): `[mass_properties]` with its defaults; `None` without it.
+    mass_properties: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -782,8 +786,10 @@ impl SolidCase {
         // ADR 0863 D1: the tables of the intermediate analyses are taken out and checked against their own schema; a file
         // without them takes the path it took before.
         // ADR 0867 D1: the table `[nonlinear]` likewise, against its own schema.
-        let (without_nl, nl) = split_nonlinear(&raw);
-        let base = without_nl.as_ref().unwrap_or(&raw);
+        // F-1068 (ADR 1028 D2): `[mass_properties]` likewise, before the others.
+        let (without_mp, mp) = mass_props::split(&raw);
+        let (without_nl, nl) = split_nonlinear(without_mp.as_ref().unwrap_or(&raw));
+        let base = without_nl.as_ref().unwrap_or(without_mp.as_ref().unwrap_or(&raw));
         let (main, ext) = split_intermediate(base);
         // F-1016 (ADR 0920 D1): `rotating.campbell` is read from the raw file by its own reader, outside the schema.
         let ext = ext.map(without_campbell);
@@ -798,6 +804,7 @@ impl SolidCase {
         if let Some(nl) = &nl {
             collect_errors(&nonlinear_schema(), nl, "", &mut errs);
         }
+        let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
             for e in &mut errs {
                 e.line = line_of(text, &e.path);
@@ -824,6 +831,7 @@ impl SolidCase {
             raw,
             intermediate,
             nonlinear,
+            mass_properties,
         };
         let mut errs = case.semantic_errors();
         if case.intermediate.is_some() {
@@ -2293,6 +2301,7 @@ pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Res
     let setup = case.build()?;
     let dir = out_dir.map(Path::to_path_buf).unwrap_or_else(|| case.base_dir.clone());
     let t = case.text.as_str();
+    mass_props::write(&case, &setup, &dir)?;
     if let Some(reduction) = setup.reduction.clone() {
         let part =
             reduce(&setup.model, &reduction.interface, &reduction.options).map_err(|e| vec![reduction_diag(t, &e)])?;
