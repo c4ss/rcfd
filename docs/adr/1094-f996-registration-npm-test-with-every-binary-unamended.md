@@ -73,3 +73,54 @@ messages. A failure is recorded as it comes out and is not run again.
 
 ADR 0848's other checks, met there (addenda 1 and 2); the F-996 code under test is the merged code (C1 to C3). Linux and
 macOS.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: 8c02b9d7 (this
+registration, alone), then this addendum and the proposal. Logs in `E:/projects/cfd/w49i-work/f996-rerun-scratch`:
+`build-1094.log`, `npm-ci-1094.log`, `npm-test-1094.log`. Each check was run once, with no amendment.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | first and alone | 8c02b9d7 adds this file only, after ADR 1090's addenda (5bdbc44a) | met |
+| C0 | only the three docs files | ADR 1090, `docs/roadmap/proposals/1090-F-996.json`, this file | met |
+| C1 | exit 0 | exit 0 | met |
+| C2 | empty | empty | met |
+| C3 | 0; 1 | 0; 1 | met |
+| C4 | all five present; empty | both builds exit 0 (`Finished` in 26.3 s, `rcfd-workspace`, `rcfd-mcp` and `rcfd-cli` compiled again; then 0.4 s); the five binaries present; status empty | met |
+| L2' | pass, but the 21 registered skips; E1 to E4 passed | `npm ci` exit 0; `npm test` exit 1: **977 passed, 1 failed, 21 skipped, 0 did not run**, 17.4 min (16:39 to 16:57; free RAM 12 985 MB and CPU 74 % at the start, CPU 32 % after it); the 21 skipped are exactly ADR 1090's finding 2; E1 to E4 of `export-view-f996.spec.ts` passed | **missed** |
+| L4 | pass; pass; only a generated file not current | see below | see below |
+
+The failure, as it came out and not run again: `tests/e2e/runs.spec.ts:231` "G7: a run goes on when the Studio is closed
+and when it is killed; on each restart its true state is shown, live", at line 274: `expect(received).toBe(expected)`,
+expected true, received false, "Timeout 10000ms exceeded while waiting on the predicate". The predicate is the step the
+restarted Studio shows for the running run, against the runner's `status.json` read just before and after (shown above
+the step at close, at least the step before less 120, at most the step after); the run state before it had matched. The
+spec is F-806's run list (no F-996 file); F-996 changes neither the run list, the runner nor the Studio's renderer.
+Not diagnosed here: whether the shown step lagged the runner's under the machine's load, or something else.
+
+After the run no Studio, Electron, `rcfd`, `rcfd-mcp` or `rcfd-runner` process was running.
+
+Actual size: partial; 0 further registrations; 1 heavy run; 0 questions; about 5 000 bytes read.
+
+Decision by the registered rule: **partial**. C0 to C4 met; L2' missed on one test outside F-996's files
+(`runs.spec.ts:231`, G7).
+
+L4, run once after the above: see the report and addendum 2.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1094, 2026-12-05, partial: ADR 0848's L2' run once more on main 75f4174e with all five binaries and no amendment; npm test 977 passed, 21 registered skips, E1 to E4 of export-view-f996 passed, but 1 failed: runs.spec.ts:231 (G7, F-806's run list), the step shown after a restart not within the runner's step window in 10 s; not an F-996 file, not diagnosed.
+
+> Gap: Missing: a passing npm test under an unamended registration. ADR 1094's one run (all five binaries, base 75f4174e) passed 977 with the 21 registered skips and E1 to E4, but failed runs.spec.ts:231 (G7: the restarted Studio's shown step not within the runner's window in 10 s, line 274), a spec of F-806 that F-996 does not touch; cause not diagnosed.
+
+The same entries are `docs/roadmap/proposals/1094-F-996.json`.
+
+## Addendum 2: L4 (2026-12-05)
+
+Run once after addendum 1: `docs_site` 2 passed; `python scripts/roadmap_proposals.py check --start 1164
+docs/roadmap/proposals/1094-F-996.json` passed (F-996: partial to partial, gap set, note + 362 characters);
+`python scripts/process_report.py --check` named one failure, `docs/adr/index.md` not current (generated, the lead's). L4
+met. The decision stays **partial** (L2').
