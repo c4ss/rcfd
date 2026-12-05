@@ -276,3 +276,29 @@ otherwise.
 
 None is taken on the standing instruction: question 1 changes the wording of a clause and is the stop the brief names,
 question 2 the scope, question 3 a limit's source.
+
+## Addendum 1 (2026-12-05): the maintainer's answer to question 1, the new base, the set-up
+
+Written before any code of F-1042 and before any run of its checks.
+
+**Question 1.** The maintainer's answer of 2026-12-05, recommended option taken: (a), wedge reading is opt-in. A mesh with
+wedges is read only when the case or call asks for it (`convert::from_mesh_with(.., ConvertOptions { prisms: true })`,
+`gmsh_solid::read_bytes_with_prisms` and `read_file_with_prisms`, D6); every existing import and the existing tests that
+refuse prisms by default stay as they are. Option (a) names no edit of an existing test, so none is approved and none is
+made. Clause a6 is read in the words of option (a), as the decision rule says.
+
+Questions 2 and 3 have no answer yet. The registration already does what their recommendations say (the CalculiX reader is
+left unchanged; the W6 limits stay as registered, a miss recorded as a known miss), so the work goes on as registered and
+both stay open for the maintainer.
+
+**New base.** The branch was brought up to date with `git merge origin/main` (not a rebase): the merge commit
+`41fab0a0f6defa428ff4238e451b0bce39dfc936` is the base of the code. Between the registration's commit and that base, main
+changed none of the files the design reads or the checks name, except `crates/rcfd-fem/src/mass.rs` (F-1068, additive) and
+the generated list of `docs/structural-solver.md`; every path, function, test and line range named above exists as written.
+Checks of the files changed are taken against fixed commits, this base and the head: G1 reads
+`git diff --name-status 41fab0a0f6defa428ff4238e451b0bce39dfc936 <head>` (in place of `aa4afb99`, which main's 259 commits
+would now fill). The proposal check runs as `python scripts/roadmap_proposals.py check --start 1154` with the full base sha,
+as the lead now asks (in place of `--start 1144`).
+
+**Set-up, registered.** Before the checks: `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp` with the scratch
+folder's `target`. It is a set-up, not a check: a failure of it is recorded and stops the run.
