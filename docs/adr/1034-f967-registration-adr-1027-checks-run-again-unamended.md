@@ -120,3 +120,13 @@ Status proposed: partial.
 > ADR 1034, 2026-12-05, partial by its registered rule: ADR 1027's checks run again unamended on 7d27439c, every check met with the same numbers (fmt and clippy clean, the plate's rows and the diagnosis rows as ADR 1027, the known misses P-S2, Z13 and Z16 as registered), mutations M2 to M4 caught; the committed mutation M1 was not caught because its run used a stale test binary (no rebuild), so the mutation itself did not run.
 
 > Gap: the committed mutation M1 of ADR 1027 was not run on a fresh build in ADR 1034 (stale binary); every other check met.
+
+## Amendment 1 (2026-12-05, after the run): the kind of the row "ADR 1027 rows"
+
+`python scripts/process_report.py --check` fails on this registration: the row "ADR 1027 rows" of its table of checks has
+the kind "as there", which is not one of the four. The row is not a check of its own; it stands for ADR 1027's rows, each
+with the kind ADR 1027 gives it (unchanged default output, code verification, solution verification or validation). The
+table cannot be edited (rule 18), and the process report takes a later table of kinds only where the table has no column
+"kind". For the lead: the line `1034-f967-registration-adr-1027-checks-run-again-unamended.md: ADR 1027 rows` in
+`exceptions/registration-kind.txt` would pass it over, as that file is meant for a row that is not a check. Nothing was
+run again and no result changes.
