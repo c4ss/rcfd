@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test export_fonts_f994 --target-dir target/mutation
+diff --git a/crates/rcfd-workspace/src/view.rs b/crates/rcfd-workspace/src/view.rs
+index c0dd88683..e9b28ae65 100644
+--- a/crates/rcfd-workspace/src/view.rs
++++ b/crates/rcfd-workspace/src/view.rs
+@@ -1420,7 +1420,7 @@ pub const EXPORT_FONTS: [(&str, &[u8]); 9] = [
+     ),
+     (
+         "archivo-latin-700-normal.woff2",
+-        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-latin-700-normal.woff2"),
++        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-latin-400-normal.woff2"),
+     ),
+ ];
+ /// ADR 1037 D3: the fonts' licence (SIL Open Font License 1.1, the package's `LICENSE`), which every page carries.

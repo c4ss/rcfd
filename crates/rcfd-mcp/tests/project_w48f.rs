@@ -1,8 +1,12 @@
 //! ADR 0135 (wave 48F, server part): checks of the project tools that need no run service — F2 tool names, F3
 //! protocol (access classes, read-only, schema), F4 path safety, F5 edit validation, F8 output size, F9 render,
 //! F10 field summary, F12 plugin files. F3 result shapes, F11 and F13 are in `project_runs_w48f.rs`.
+//!
+//! ADR 0998 (F-1143): F2's read-class project tools and F3's count are read from the golden
+//! `golden/tools_list_project_f270.json` (`project_golden`).
 
 mod common;
+mod project_golden;
 
 use common::*;
 use rcfd_mcp::policy::Policy;
@@ -89,38 +93,9 @@ fn f2_tool_names_are_valid_plugin_tool_names() {
         .filter(|t| t["_meta"]["rcfd/access"] == "read" && !plain.iter().any(|p| t["name"] == p.as_str()))
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    let want: BTreeSet<&str> = [
-        "project_info",
-        "list_runs",
-        "run_status",
-        "read_metrics",
-        "read_residuals",
-        "field_summary",
-        "render_field",
-        "compare_runs",
-        "list_changes",
-        "read_project_file",
-        "wait_run",
-        "read_feed",
-        "check_case_mesh",
-        "preview_mesh",
-        "list_meshes",
-        "runner_config",
-        "hash_project_file",
-        // ADR 0737, ADR 0736, ADR 0738, ADR 0739
-        "case_facts",
-        "list_trash",
-        "derive_picture",
-        "list_sites",
-        // ADR 0805 (F-976), additive, re-recorded by the lead 2026-11-26
-        "read_view",
-        // ADR 0938 (F-1023), additive, on the maintainer's word of 2026-11-30
-        "inspect_mesh",
-        // ADR 0989 (F-1026), additive, on the maintainer's word of 2026-12-04
-        "list_features",
-    ]
-    .into_iter()
-    .collect();
+    // ADR 0998 (F-1143): the golden's project tools of the class read
+    let golden_read = project_golden::read_names();
+    let want: BTreeSet<&str> = golden_read.iter().map(String::as_str).collect();
     assert_eq!(read, want);
     eprintln!(
         "F2: {} tools valid in the plugin form, longest {longest} characters; plugin '{plugin_name}', server '{server_name}'; {} read-class project tools",
@@ -136,11 +111,8 @@ fn f3_access_classes_read_only_and_schema() {
     let dir = project("f3p");
     let s = server(&dir, Policy::default());
     let list = s.tool_list();
-    // ADR 0733: and the two budgets tools; ADR 0734: and hash_project_file; ADR 0736: and the six trash tools; ADR 0737:
-    // and case_facts, refine_case_mesh; ADR 0738: and derive_picture; ADR 0739: and list_sites
-    // ADR 0938 (F-1023): and inspect_mesh; ADR 0946 (F-1027): and define_region; ADR 0988 (F-1088): and build_mesh;
-    // ADR 0989 (F-1026): and list_features
-    assert_eq!(names(&list).len(), 21 + 43);
+    // ADR 0998 (F-1143): the kept session tools and the golden's project tools
+    assert_eq!(names(&list).len(), project_golden::listed_count());
     for (name, access) in PROJECT_TOOLS {
         let t = list["tools"]
             .as_array()

@@ -581,6 +581,73 @@ pub fn periodic_rotor_wall_conditions(
     Ok(dpdn)
 }
 
+/// The wall velocity of the listed patches of a planar pair for the step `step` to the joined mesh `new` (F-729, ADR 1035
+/// P2p): a slider face (`new.is_rotor_face`) gets the velocity of a wall translating at `speed_w` along the period vector,
+/// `(speed_w e)_t + n_f m_f / |S_f|` (the same vector in every image of the slider, a translation turning no vector), a
+/// stator face that of a wall at rest (`0`); the result is the fixed-flux gradient `dp/dn = -n . (u_b,new - u_b,old) / dt`
+/// of every boundary face of the listed patches (NaN elsewhere). The old values need no turning on a re-imaging step (ADR
+/// 0634 R2: the linear part of a translation is the identity). `old_geom` is the geometry the solver holds (that of the old
+/// mesh), on which `u`'s current boundary values are the old ones. A sector pair is refused
+/// ([`periodic_rotor_wall_conditions`] gives its walls).
+pub fn planar_slider_wall_conditions(
+    u: &mut VectorField,
+    step: &PeriodicSlidingStep,
+    old_geom: &FvGeometry,
+    new: &PeriodicSlidingMesh,
+    patches: &[String],
+    speed_w: f64,
+    dt: f64,
+) -> Result<Vec<f64>, String> {
+    let e = match new.periodicity() {
+        Periodicity::Translation { period } => vec3::unit(period),
+        Periodicity::Rotation { .. } => {
+            return Err(
+                "planar_slider_wall_conditions: a sector pair has no slider walls here (planar pairs only)".into(),
+            )
+        }
+    };
+    let g = &step.geom;
+    let (ni, nb) = (g.n_internal, g.mesh.n_boundary_faces());
+    if new.mesh.n_faces() != g.mesh.n_faces() || new.mesh.n_cells() != g.mesh.n_cells() {
+        return Err("planar_slider_wall_conditions: the sliding mesh is not the one of the step".into());
+    }
+    if old_geom.mesh.n_boundary_faces() < new.n_fixed_boundary_faces()
+        || old_geom.n_cells() != g.n_cells()
+        || step.mesh_flux.len() != g.mesh.n_faces()
+    {
+        return Err("planar_slider_wall_conditions: the old geometry or the step data do not fit the new mesh".into());
+    }
+    let before = u.boundary_values(old_geom);
+    let mut dpdn = vec![f64::NAN; nb];
+    let sf = g.mesh.face_area_vectors();
+    for name in patches {
+        let patch = g
+            .mesh
+            .patch(name)
+            .ok_or_else(|| format!("planar_slider_wall_conditions: no patch '{name}'"))?;
+        if patch.start + patch.size > ni + new.n_fixed_boundary_faces() {
+            return Err(format!(
+                "planar_slider_wall_conditions: patch '{name}' is not an original boundary patch"
+            ));
+        }
+        let mut v = Vec::with_capacity(patch.size);
+        for f in patch.faces() {
+            let w = if new.is_rotor_face(f) { speed_w } else { 0.0 };
+            let area = vec3::norm(sf[f]).max(1e-300);
+            let nrm = vec3::scale(sf[f], 1.0 / area);
+            let rigid = vec3::scale(e, w);
+            let tangential = vec3::sub(rigid, vec3::scale(nrm, vec3::dot(rigid, nrm)));
+            let ub = vec3::add(tangential, vec3::scale(nrm, step.mesh_flux[f] / area));
+            let acc = vec3::scale(vec3::sub(ub, before[f - ni]), 1.0 / dt);
+            dpdn[f - ni] = -vec3::dot(nrm, acc);
+            v.push(ub);
+        }
+        u.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v))))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(dpdn)
+}
+
 #[cfg(test)]
 mod tests {
     //! T1 of ADR 0641 (registered before this code ran).

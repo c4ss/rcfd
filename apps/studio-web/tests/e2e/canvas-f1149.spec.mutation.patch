@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/canvas-f1149.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/canvas/Canvas.tsx b/apps/studio-web/src/renderer/canvas/Canvas.tsx
+index 5374ebb9a..0510b9ce0 100644
+--- a/apps/studio-web/src/renderer/canvas/Canvas.tsx
++++ b/apps/studio-web/src/renderer/canvas/Canvas.tsx
+@@ -337,7 +337,7 @@ function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel
+   const n = info?.snapshots.length ?? 0;
+   return (
+     <div className="cv-follow" data-follow-run={run ?? undefined} data-state={row?.state} data-snapshots={info ? n : undefined}>
+-      {store && run !== null && n > 0 && <RunFieldPanel key={run} view={view} run={run} field={panel.field ?? ''} followed={{ row, store, info }} />}
++      {store && run !== null && n > 0 && <FieldViewport key={run} store={store} snapshot={n - 1} field={panel.field ?? ''} reopen={n} />}
+     </div>
+   );
+ }

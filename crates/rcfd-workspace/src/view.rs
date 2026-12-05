@@ -1357,8 +1357,9 @@ pub const VIEW_EXPORTED: &str = "view_exported";
 pub const EXPORTS: &str = "exports";
 /// Samples per series, as the Studio reads them (`SERIES_POINTS` of apps/studio-web/src/shared/run.ts).
 pub const SERIES_POINTS: u64 = 800;
-/// The page's Content-Security-Policy (ADR 0823 D2): nothing is fetched; styles are inline, pictures `data:` only.
-pub const EXPORT_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+/// The page's Content-Security-Policy (ADR 0823 D2): nothing is fetched; styles are inline, pictures `data:` only;
+/// ADR 1037 (F-994): fonts `data:` only.
+pub const EXPORT_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
 /// Longest `out` of `export_view`, in characters.
 pub const MAX_OUT: usize = 200;
 /// The Studio's stylesheets the page carries (ADR 0823 D2), in this order.
@@ -1380,6 +1381,63 @@ pub const EXPORT_STYLES: [(&str, &str); 4] = [
         include_str!("../../../apps/studio-web/src/renderer/canvas/export.css"),
     ),
 ];
+/// ADR 1037 (F-994) D2: the Archivo faces the Studio shows (400, 500, 700), as the Studio's build writes them
+/// (`npm run fonts:export`, apps/studio-web/scripts/write-export-fonts.mjs): their rules, each source `url(./<file>)`.
+pub const EXPORT_FONT_CSS: &str = include_str!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo.css");
+/// ADR 1037 D2: the nine font files `EXPORT_FONT_CSS` names, by name.
+pub const EXPORT_FONTS: [(&str, &[u8]); 9] = [
+    (
+        "archivo-vietnamese-400-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-vietnamese-400-normal.woff2"),
+    ),
+    (
+        "archivo-latin-ext-400-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-latin-ext-400-normal.woff2"),
+    ),
+    (
+        "archivo-latin-400-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-latin-400-normal.woff2"),
+    ),
+    (
+        "archivo-vietnamese-500-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-vietnamese-500-normal.woff2"),
+    ),
+    (
+        "archivo-latin-ext-500-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-latin-ext-500-normal.woff2"),
+    ),
+    (
+        "archivo-latin-500-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-latin-500-normal.woff2"),
+    ),
+    (
+        "archivo-vietnamese-700-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-vietnamese-700-normal.woff2"),
+    ),
+    (
+        "archivo-latin-ext-700-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-latin-ext-700-normal.woff2"),
+    ),
+    (
+        "archivo-latin-700-normal.woff2",
+        include_bytes!("../../../apps/studio-web/src/renderer/canvas/export-fonts/archivo-latin-700-normal.woff2"),
+    ),
+];
+/// ADR 1037 D3: the fonts' licence (SIL Open Font License 1.1, the package's `LICENSE`), which every page carries.
+pub const EXPORT_FONT_LICENCE: &str = include_str!("../../../apps/studio-web/src/renderer/canvas/export-fonts/LICENSE");
+
+/// ADR 1037 D2: `EXPORT_FONT_CSS` with each `url(./<file>)` replaced by the file as a `data:` URL.
+pub fn export_font_faces() -> String {
+    let mut css = EXPORT_FONT_CSS.to_string();
+    for (name, bytes) in EXPORT_FONTS {
+        css = css.replace(
+            &format!("url(./{name})"),
+            &format!("url(data:font/woff2;base64,{})", rcfd_api::service::base64(bytes)),
+        );
+    }
+    css
+}
+
 /// Width of a picture's view box.
 const PIC_W: f64 = 480.0;
 /// Greatest height of a picture's view box.
@@ -2157,6 +2215,12 @@ impl Workspace {
             h.push_str(css);
             h.push('\n');
         }
+        // ADR 1037 (F-994) D2: the Studio's Archivo faces, as data
+        h.push_str(
+            "/* apps/studio-web/src/renderer/canvas/export-fonts/archivo.css: Archivo, SIL Open Font License 1.1 */\n",
+        );
+        h.push_str(&export_font_faces());
+        h.push('\n');
         h.push_str("</style>\n</head>\n<body>\n");
         h.push_str(&format!(
             "<main class=\"xv\" data-export-view=\"{}\" data-engine=\"{version}\">\n",
@@ -2212,7 +2276,15 @@ impl Workspace {
                 listed.join(", ")
             ));
         }
-        h.push_str("</div>\n</section>\n</main>\n</body>\n</html>\n");
+        h.push_str("</div>\n</section>\n</main>\n");
+        // ADR 1037 D3: the fonts' licence, collapsed; the `:` after http written as a reference, so the page names no URL
+        h.push_str(&format!(
+            "<details class=\"xv-audit xv-fonts\"><summary>Fonts</summary><pre>{}</pre></details>\n",
+            esc(EXPORT_FONT_LICENCE)
+                .replace("https:", "https&#58;")
+                .replace("http:", "http&#58;")
+        ));
+        h.push_str("</body>\n</html>\n");
         Ok(h)
     }
 

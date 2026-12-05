@@ -20,6 +20,8 @@ use rcfd_project::atomic;
 use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 
+mod solid;
+
 /// A mesh-build family: its name, its parameter names (sorted) and the generator it drives (ADR 0988 D1).
 pub struct Family {
     /// The family's name.
@@ -28,14 +30,69 @@ pub struct Family {
     pub params: &'static [&'static str],
     /// The value of `mesh.generator` that builds it.
     pub generator: &'static str,
+    /// Its cell counts, recorded as the native file's `recipe_counts` (`rcfd_api::refine::count_keys`; ADR 1008 D1).
+    pub counts: &'static [&'static str],
 }
 
-/// The families of `build_mesh`. F-1088 has one; the other generators are their own items (F-1090 to F-1098).
-pub const FAMILIES: [Family; 1] = [Family {
-    name: "cavity_2d",
-    params: &["lx", "ly", "nx", "ny"],
-    generator: "cavity_2d",
-}];
+/// The families of `build_mesh`: `cavity_2d` (F-1088) and the annulus and pipe family (F-1091, ADR 1008 D1); the other
+/// generators are their own items (F-1090 to F-1098).
+pub const FAMILIES: [Family; 7] = [
+    Family {
+        name: "cavity_2d",
+        params: &["lx", "ly", "nx", "ny"],
+        generator: "cavity_2d",
+        counts: &["nx", "ny"],
+    },
+    Family {
+        name: "cylinder_ogrid",
+        params: &["depth", "grading", "nx", "ny", "r_in", "r_out"],
+        generator: "cylinder_ogrid",
+        counts: &["nx", "ny"],
+    },
+    Family {
+        name: "annulus_3d",
+        params: &["grading", "lz", "nx", "ny", "nz", "r_in", "r_out"],
+        generator: "annulus_3d",
+        counts: &["nx", "ny", "nz"],
+    },
+    Family {
+        name: "annulus_3d_interface",
+        params: &[
+            "grading", "lz", "nx", "ny", "ny_right", "nz", "nz_right", "r_in", "r_out",
+        ],
+        generator: "annulus_3d_interface",
+        counts: &["nx", "ny", "nz", "ny_right", "nz_right"],
+    },
+    Family {
+        name: "annulus_3d_stage",
+        params: &[
+            "grading", "lz", "nx", "nx_right", "ny", "ny_right", "nz", "nz_right", "r_in", "r_out",
+        ],
+        generator: "annulus_3d_stage",
+        counts: &["nx", "ny", "nz", "nx_right", "ny_right", "nz_right"],
+    },
+    Family {
+        name: "annulus_3d_sector",
+        params: &["grading", "lz", "nx", "ny", "nz", "r_in", "r_out", "sector_angle"],
+        generator: "annulus_3d_sector",
+        counts: &["nx", "ny", "nz"],
+    },
+    Family {
+        name: "pipe_sweep",
+        params: &[
+            "core_fraction",
+            "grading",
+            "lz",
+            "nx",
+            "ny",
+            "nz",
+            "periodic_z",
+            "r_out",
+        ],
+        generator: "pipe_sweep",
+        counts: &["nx", "ny", "nz"],
+    },
+];
 
 /// The recipe's version field: the workspace package version.
 pub const RCFD_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -60,7 +117,12 @@ fn family(name: &str) -> Option<&'static Family> {
 }
 
 fn family_names() -> String {
-    FAMILIES.iter().map(|f| f.name).collect::<Vec<_>>().join(", ")
+    FAMILIES
+        .iter()
+        .map(|f| f.name)
+        .chain(solid::names())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The generator's diagnostics of the legacy case `{"mesh": {"generator": g, key: value}}` at `mesh.<key>`: the case
@@ -129,7 +191,7 @@ pub fn build_family(name: &str, params: &Map<String, Value>) -> Result<Built, Ve
     let mut counts = std::collections::BTreeMap::new();
     for p in fam.params {
         let v = case.get(&format!("mesh.{p}")).unwrap_or(Value::Null);
-        if matches!(*p, "nx" | "ny") {
+        if fam.counts.contains(p) {
             if let Some(n) = v.as_u64() {
                 counts.insert(p.to_string(), n);
             }
@@ -314,6 +376,9 @@ impl Workspace {
                 ))
             }
         };
+        if let Some(f) = solid::family(fam) {
+            return self.build_solid(f, params, reason, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path));
+        }
         let built = build_family(fam, params).map_err(|l| refused("refused", l))?;
         let recipe_text = format!(
             "{}\n",
@@ -366,10 +431,11 @@ impl Workspace {
         append(root, "mesh_built", &self.origin("build_mesh", reason), line);
         let zones = zone_json(mesh);
         let sets = set_json(mesh);
+        let fam_counts = family(fam).map(|f| f.counts).unwrap_or_default();
         let counts = built.recipe["steps"][0]["params"]
             .as_object()
             .map(|p| {
-                ["nx", "ny"]
+                fam_counts
                     .iter()
                     .filter_map(|k| p.get(*k).map(|v| (k.to_string(), v["value"].clone())))
                     .collect::<Map<String, Value>>()
@@ -415,6 +481,9 @@ impl Workspace {
             .map_err(|e| refused("verify", vec![("".into(), format!("{recipe_rel} is not JSON: {e}"))]))?;
         let (fam, values) =
             recorded(&recipe).map_err(|r| refused("verify", vec![(format!("{recipe_rel}#{}", r.0), r.1)]))?;
+        if let Some(rebuilt) = solid::rebuilt(&fam, &values, &recipe)? {
+            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        }
         let fam_def = family(&fam).ok_or_else(|| {
             refused(
                 "verify",
@@ -428,7 +497,7 @@ impl Workspace {
         let counts = built
             .params
             .iter()
-            .filter(|(k, _)| matches!(k.as_str(), "nx" | "ny"))
+            .filter(|(k, _)| fam_def.counts.contains(&k.as_str()))
             .filter_map(|(k, v)| v["value"].as_u64().map(|n| (k.clone(), n)))
             .collect();
         let rebuilt = native_bytes(&built.mesh, counts, &recipe).map_err(|l| refused("verify", l))?;

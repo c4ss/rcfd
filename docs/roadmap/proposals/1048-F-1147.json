@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1048",
+  "item": "F-1147",
+  "base": "57cceefdb872f9f9cf1bafc674b495b5e6f685c4",
+  "status": "partial",
+  "note": "ADR 1048, 2026-12-05, partial: on a case with the planar sliding pair ([mesh.sliding] on box_2d) the mesh preview's and the case facts' cell count, refine x2 (stator_nx doubled with nx and ny) and the case facts (cells, bounds, thicknesses) are the run's mesh's (288, 34, 48, 48 cells, refinements 4x exactly), and list_features' need of sliding names box_2d as the run accepts it; cases without the pair give the same bytes (181 lines at base and head, the catalogue's need the one change; baseline_hashes unchanged); met after amendment 1 (a set-up defect), and one named existing test missed for a binary not built; MU1 to MU8 caught.",
+  "gap": "CA1, NG1 and S1 of ADR 1048 were met only after amendment 1 (Case::parse_toml refuses [mesh.sliding] with the default simplec), and in its registered run rcfd-mcp's case_facts_adr0737 c2 failed in its set-up because rcfd-runner was not built beside rcfd-mcp in the agent's target folder; an unamended run of the corrected checks with the binaries built would close the item."
+}

@@ -49,6 +49,11 @@
 //! ADR 0841 restates it for F-1001: the golden holds the 19 tools added since 7c960bb (`ADDED`) after `export_view`, in
 //! live order, as the live list gives them; each is compared with the live entry of its name byte for byte and taken off
 //! the golden, and the blocks below take each off the live list as before.
+//!
+//! ADR 0998 (F-1143): the tools after `export_view` are read from the golden (`ADDED_0989` keeps today's 23 as a frozen
+//! record, in order); the live names are the golden's less the 16 hidden ones, in number and as a set; a golden entry
+//! after `export_view` outside `ADDED_0989` (a new tool) is compared like the others and then taken off the live list, so
+//! the blocks below see the list they were written for.
 
 use serde_json::{json, Value};
 use std::io::Write;
@@ -104,7 +109,10 @@ const REASON_TOOLS: [&str; 8] = [
 /// define_region after it, additive, waiting for the maintainer's word at its merge; ADR 0988 (F-1088) adds build_mesh
 /// after import_mesh, additive, on the maintainer's word of 2026-12-04; ADR 0989
 /// (F-1026) adds list_features after build_mesh, additive, on the maintainer's word of 2026-12-04.
-const ADDED: [&str; 23] = [
+///
+/// ADR 0998 (F-1143): a frozen record of the 23 at aa4afb998, never edited for a new tool; the golden's entries after
+/// `export_view` are the list.
+const ADDED_0989: [&str; 23] = [
     "derive_picture",
     "read_feed",
     "hash_project_file",
@@ -165,13 +173,44 @@ fn a2_tools_list_with_project_is_the_golden_with_the_f271_changes() {
     // live text
     assert_eq!(serde_json::to_string(&gold).unwrap(), GOLDEN);
     assert_eq!(serde_json::to_string(&live_value).unwrap(), got);
+    // ADR 0998 (F-1143): every tool of the golden but the 16 hidden ones listed, once, and no other
+    {
+        let live_names: Vec<&str> = live_value["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        let want: std::collections::BTreeSet<&str> = gold["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .filter(|n| !HIDDEN.contains(n))
+            .collect();
+        let set: std::collections::BTreeSet<&str> = live_names.iter().copied().collect();
+        assert_eq!(
+            live_names.len(),
+            want.len(),
+            "the golden's tools less the 16 hidden ones"
+        );
+        assert_eq!(set, want, "the live names and the golden's less the 16 hidden ones");
+    }
     // ADR 0841 (F-1001): the entries after export_view, each compared with the live entry of its name, then taken off
     // the golden; the blocks below take each off the live list
     {
         let golds = gold["tools"].as_array_mut().unwrap();
         assert_eq!(golds[56]["name"], "export_view");
         let names: Vec<&str> = golds[57..].iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ADDED);
+        // ADR 0998 (F-1143): read from the golden; today's 23 in it, in their order
+        let old: Vec<&str> = names.iter().copied().filter(|n| ADDED_0989.contains(n)).collect();
+        assert_eq!(old, ADDED_0989);
+        // the golden's added tools that the blocks below do not take off
+        let new_tools: Vec<String> = names
+            .iter()
+            .filter(|n| !ADDED_0989.contains(n))
+            .map(|n| n.to_string())
+            .collect();
         let tools = live_value["tools"].as_array().unwrap();
         let mut last = None;
         for g in &golds[57..] {
@@ -189,6 +228,9 @@ fn a2_tools_list_with_project_is_the_golden_with_the_f271_changes() {
             );
         }
         golds.truncate(57);
+        // ADR 0998 (F-1143): a new tool, compared above, taken off the live list
+        let tools = live_value["tools"].as_array_mut().unwrap();
+        tools.retain(|t| !new_tools.iter().any(|n| t["name"] == n.as_str()));
     }
     // ADR 0823 (F-980): export_view last, taken out; additive, re-recorded with the lead's approval of 2026-11-27
     {

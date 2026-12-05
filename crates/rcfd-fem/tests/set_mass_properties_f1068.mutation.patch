@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test set_mass_properties_f1068 p1_parallel_axis
+diff --git a/crates/rcfd-fem/src/mass.rs b/crates/rcfd-fem/src/mass.rs
+index f6eb1bc92..eb990e5b7 100644
+--- a/crates/rcfd-fem/src/mass.rs
++++ b/crates/rcfd-fem/src/mass.rs
+@@ -290,6 +290,6 @@ impl MassProperties {
+         ];
+         let dn = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+         let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+-        Ok(about_centre + self.mass * (dd - dn * dn))
++        Ok(about_centre + 0.0 * self.mass * (dd - dn * dn))
+     }
+ }

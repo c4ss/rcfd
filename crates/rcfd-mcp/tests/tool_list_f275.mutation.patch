@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test tool_list_f275 c5l_project_list_has_no_session_only_tool
+diff --git a/crates/rcfd-mcp/src/lib.rs b/crates/rcfd-mcp/src/lib.rs
+index b761e190b..8fef48990 100644
+--- a/crates/rcfd-mcp/src/lib.rs
++++ b/crates/rcfd-mcp/src/lib.rs
+@@ -711,7 +711,7 @@ impl McpServer {
+             for x in t.iter_mut().filter(|x| PROJECT_EXECUTE.contains(&x.name)) {
+                 x.access = Access::Execute;
+             }
+-            t.extend(project::tools());
++            t.extend(project::tools().into_iter().filter(|x| x.name != "list_features"));
+         } else {
+             // ADR 0731 P3: a server without a project can make one; it is the last tool of that list
+             t.push(create_project_tool());

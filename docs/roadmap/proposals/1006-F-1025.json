@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1006",
+  "item": "F-1025",
+  "base": "4633a0350bc6007bd2fcdf298758baa50856407f",
+  "status": "done",
+  "note": "ADR 1006, 2026-12-05, done: ADR 0936's checks run again on main as registered, with the tet channel and a sector-only face-centre check (F1s, new test file) from the start, no amendment and no library or existing-test change; sector angle 2.2e-16, matched face centres 4.2e-16 of L_ref (sector) and 4.5e-17 (tet channel), limit 1e-12; six negative controls noted; defaults bit-identical (12 of 12 hashes, baseline_hashes pass); 7 of 7 mutations caught.",
+  "follow_ups": []
+}

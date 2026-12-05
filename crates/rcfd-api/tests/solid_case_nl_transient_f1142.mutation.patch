@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_nl_transient_f1142 k1_case_reproduces_the_api_run
+diff --git a/crates/rcfd-api/src/solid_case/nl_transient.rs b/crates/rcfd-api/src/solid_case/nl_transient.rs
+index 0eb04f697..c1df3c1fc 100644
+--- a/crates/rcfd-api/src/solid_case/nl_transient.rs
++++ b/crates/rcfd-api/src/solid_case/nl_transient.rs
+@@ -197,7 +197,7 @@ impl SolidCase {
+         newton.max_halvings = int("max_halvings", 5);
+         let step = str_at(&n, "step").to_string();
+         let kind = if step == "energy_momentum" {
+-            StepKind::EnergyMomentum
++            StepKind::Method
+         } else {
+             StepKind::Method
+         };

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1052",
+  "item": "F-1150",
+  "base": "d348386aee22693e39ca63a741e30242007ee7c5",
+  "status": "done",
+  "note": "ADR 1052, 2026-12-05, done: the two field views of a following field or picture panel share one camera (a SharedCamera given to both, each view publishing the user's moves and resets and adopting the others'); on a live 800-snapshot run, a zoom and pan by pointer of panel 0 and by keys of panel 1 were kept in 244 and 243 of 244 and 243 samples over 60 swaps each and at the last snapshot; finished-run and snapshot panels never moved; unit U1 shares an orbit's orientation; 58 existing e2e and 47 unit specs and baseline_hashes pass; M1 to M4 caught.",
+  "follow_ups": []
+}

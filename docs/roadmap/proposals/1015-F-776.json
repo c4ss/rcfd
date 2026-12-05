@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1015",
+  "item": "F-776",
+  "base": "fbf865b41773725be4c319b4527f8da1951afbec",
+  "status": "done",
+  "note": "ADR 1015, 2026-12-05, done: ADR 0695's checks run again on main unamended with A0b registered from the start; A0 600 of 600 and A0b 200 of 200 equal (40 of 40 in order), A1 40 of 40 caught and dropped, A2 to A6 met, every ADR 0624, 0662 and 0693 check kept its numbers, defaults bit-identical, and 8 of 8 mutations caught by registered checks, M40 (the row order) by A0b.",
+  "follow_ups": []
+}

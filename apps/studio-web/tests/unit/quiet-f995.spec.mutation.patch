@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/quiet-f995.spec.ts --project=unit --grep U1
+diff --git a/apps/studio-web/src/shared/glance.ts b/apps/studio-web/src/shared/glance.ts
+index f4588a94c..d6bffd8e3 100644
+--- a/apps/studio-web/src/shared/glance.ts
++++ b/apps/studio-web/src/shared/glance.ts
+@@ -6,7 +6,7 @@
+ 
+ /** Decimals shown for a magnitude `a` in [1e-3, 1e4): 3 or 4 significant digits by decade. */
+ function decimals(a: number): number {
+-  if (a >= 1000) return 0;
++  if (a >= 1000) return 1;
+   if (a >= 100) return 1;
+   if (a >= 10) return 2;
+   if (a >= 0.1) return 3;

@@ -1,8 +1,12 @@
 //! ADR 0135 (wave 48F, server part) checks that use the run service through the `rcfd-mcp` binary: F3 result shapes
 //! on a project whose runs the tools started through 48A's runner, F11 run tools, F13 server start. They need `rcfd`
 //! and `rcfd-runner` next to `rcfd-mcp` (one cargo build profile; amendment 1 item 3).
+//!
+//! ADR 0998 (F-1143): the number of tools under `--project` is read from the golden `golden/tools_list_project_f270.json`
+//! (`project_golden`).
 
 mod common;
+mod project_golden;
 
 use common::*;
 use serde_json::{json, Value};
@@ -97,15 +101,11 @@ fn f3_f11_project_tools_on_runner_made_runs() {
         .unwrap()
         .contains("project folder"));
     let list = m.request("tools/list", json!({}));
-    // 40, ADR 0733's two budgets tools, ADR 0734's hash_project_file, ADR 0736's six trash tools, ADR 0737's
-    // case_facts and refine_case_mesh and ADR 0738's derive_picture
-    // and ADR 0739's list_sites
-    // ADR 0805 (F-976): show_view and read_view, additive (the lead, 2026-11-26)
-    // ADR 0938 (F-1023): inspect_mesh, additive (the maintainer's word, 2026-11-30)
-    // ADR 0946 (F-1027): define_region, additive (waiting for the maintainer's word at its merge)
-    // ADR 0988 (F-1088): build_mesh, additive (the maintainer's word, 2026-12-04)
-    // ADR 0989 (F-1026): list_features, additive (the maintainer's word, 2026-12-04)
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 64);
+    // ADR 0998 (F-1143): the kept session tools and the golden's project tools
+    assert_eq!(
+        list["result"]["tools"].as_array().unwrap().len(),
+        project_golden::listed_count()
+    );
 
     // F11 part 1: start_run then wait_run reaches finished on a 30-step cavity
     let r = m.call("start_run", json!({"case": "cases/cavity.toml"}));
@@ -353,14 +353,12 @@ fn f13_server_start() {
     let mut m = Mcp::start(&["--project", &d]);
     let r = m.request("initialize", json!({}));
     assert_eq!(r["result"]["serverInfo"]["name"], "rcfd");
-    // 40, ADR 0733's two budgets tools, ADR 0734's hash_project_file, ADR 0736's six trash tools, ADR 0737's two and
-    // ADR 0738's derive_picture, ADR 0739's list_sites, ADR 0805's show_view and read_view; ADR 0946's define_region
-    // ADR 0988's build_mesh; ADR 0989's list_features
+    // ADR 0998 (F-1143): the kept session tools and the golden's project tools
     assert_eq!(
         m.request("tools/list", json!({}))["result"]["tools"]
             .as_array()
             .unwrap()
             .len(),
-        64
+        project_golden::listed_count()
     );
 }
