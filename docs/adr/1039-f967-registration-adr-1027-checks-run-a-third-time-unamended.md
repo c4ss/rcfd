@@ -69,3 +69,52 @@ processes at a time, cargo builds counted. The known misses held as `*_known_mis
 
 **done** for F-967 if every check above is met in this run with no amendment (the known misses counting as ADR 1027
 registered them) and MU1 to MU4 are each caught on a fresh build; **partial** otherwise, with the row that missed.
+
+## Addendum 1: results (2026-12-05)
+
+Registration 1606b2c1, alone; this addendum and `docs/roadmap/proposals/1039-F-967.json` in the next commit. Test binary of
+1606b2c1 (no code differs from 7d27439c), release, one thread a heavy run, at most four processes at a time (cargo builds
+counted). Each check ran once.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| step 0 | clean; clean | `fmt_check` clean; clippy exit 0 | **yes** |
+| N1 | only this ADR since d0cffc06 | `git diff --stat d0cffc06 1606b2c1`: this ADR only | **yes** |
+| E | as ADR 1027 | no file under `crates/*/src/`, no existing test, golden, hash table or example case | **yes** |
+| BH | passes | 3 passed, 1 ignored | **yes** |
+| DOC | as ADR 1027 | passed | **yes** |
+| DX | pass | 2, 1, 22 passed (3 ignored) | **yes** |
+| P-S1, P-S3 to P-S6 | as ADR 1027 | the same numbers as ADR 1027 (+2.97 %; White -4.09 to -3.05 %; theory within 3.4 %; +5.81 % at y+ 31.66; 2181 and 361 iterations) | **yes** |
+| P-S2 (known miss) | 5 % | +5.29 % at x = 1.0; the record fails as registered | held as registered |
+| D13, D16, DT13, DT16 | equal bits | 8000, 8000, 777, 2008 iterations; equal bits | **yes** |
+| M | <= 1e-12 | 0 | **yes** |
+| Q, L, Y | as ADR 1027 | res_nut never met (13: 3.96e-2 to 4.12e-2; 16: 0.156 to 0.185), res_u and res_p always; cells 271 and 310, share 1.0; period-2, not decaying | **yes** |
+| X13, X16 | met within 3000; <= 0.018 | 38 iterations, +4.9e-7; 138, +4.0e-6 | **yes** |
+| Z13, Z16 (known misses) | not met in 3000 | met again after 472 and 1 iterations; the records fail as registered | held as registered |
+| FT1, NC1, FT2, NC2 | as ADR 1027 | passed (5 with DOC) | **yes** |
+| F | pass | `--lib` 160 passed, 4 ignored; `docs_site` in the report | **yes** |
+| MU1 | FT1 fails; `Compiling rcfd-api` in the log | **the mutation was not applied**: the run script gave `git apply` a wrong path (`...f967.rs.mutation.patch` for `...f967.mutation.patch`), `git apply` stopped with "can't open patch", the copy kept `RELAX_NUT: f64 = 1.0`, and the build (`Compiling rcfd-api` shown) and FT1 (passed) ran on unmutated code | **missed** |
+| MU2 | FT2 fails | fresh build (`Compiling rcfd-api`), FT2 failed (relative difference 0.87) | **yes** |
+| MU3 | NC1 fails | fresh build, NC1 failed | **yes** |
+| MU4 | DOC fails | fresh build, DOC failed | **yes** |
+
+### Diagnosis of MU1
+
+The fault is in my run script, not in the patch or the test: the patch path was built from the test file's name with
+`.rs` kept. The script printed the line of the constant before the build (`32:const RELAX_NUT: f64 = 1.0;`), which shows
+the copy was not mutated; I did not stop on it. The committed patch applies (`git apply --check` on the tip, ADR 1027).
+No corrected run was made: rule 2 needs an amendment first, and the decision rule of this registration is then not met
+either way.
+
+### Decision by the registered rule
+
+Every check is met and the known misses hold as ADR 1027 registered them; MU2 to MU4 are caught on fresh builds; MU1 did
+not run (the patch was not applied). By the rule: **partial**.
+
+### For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1039, 2026-12-05, partial by its registered rule: ADR 1027's checks run a third time unamended on 7d27439c, every check met with the same numbers and the known misses P-S2, Z13 and Z16 as registered, mutations M2 to M4 caught on fresh builds; the committed mutation M1 again did not run, because the run script gave git apply a wrong path and the copy stayed unmutated.
+
+> Gap: the committed mutation M1 of ADR 1027 has not been run on a fresh build with the patch applied (ADR 1034: stale binary; ADR 1039: wrong patch path in the run script); every other check met.
