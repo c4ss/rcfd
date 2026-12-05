@@ -397,6 +397,7 @@ fn has_key(v: &Value, word: &str) -> bool {
 
 /// A3: the rotational and the translational pair are carried in the file and need no case key.
 #[test]
+#[ignore = "ADR 1008 amendment 1: defective set-up (the case data holds every schema default), kept as the record of the registered run"]
 fn a3_pairs_are_carried_in_the_file() {
     let root = setup("a3");
     let s = server(&root, Policy::default());
@@ -447,6 +448,81 @@ fn a3_pairs_are_carried_in_the_file() {
         good_all &= ok_pair && no_key && starts;
     }
     println!("A3: {}", met(good_all));
+    assert!(good_all);
+}
+
+/// `v` without every key whose name contains `word`, at any depth.
+fn strip_keys(v: &Value, word: &str) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .filter(|(k, _)| !k.contains(word))
+                .map(|(k, x)| (k.clone(), strip_keys(x, word)))
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(|x| strip_keys(x, word)).collect()),
+        x => x.clone(),
+    }
+}
+
+/// ADR 1008 amendment 1: the case's data equals that of the same case with every `periodic` key deleted and read again.
+fn sets_no_periodic(k: &Case) -> bool {
+    let v = k.tree.to_json();
+    Case::from_json_in(&strip_keys(&v, "periodic"), &k.base_dir).is_ok_and(|c| c.tree.to_json() == v)
+}
+
+/// A3b (ADR 1008 amendment 1): A3 with the key part corrected.
+#[test]
+fn a3b_pairs_are_carried_in_the_file_no_periodic_setting() {
+    let root = setup("a3");
+    let s = server(&root, Policy::default());
+    let mut good_all = true;
+    for (i, a, b, rotated) in [(6, "theta_min", "theta_max", true), (7, "zmin", "zmax", false)] {
+        let file = build_reg(&s, &root, i);
+        let m = read_back(&file);
+        let (f, given, _) = reg(i);
+        let g = legacy(f, &given);
+        let find = |mesh: &Mesh, n: &str| mesh.patches().iter().find(|p| p.name == n).cloned();
+        let mut ok_pair = true;
+        for (me, other) in [(a, b), (b, a)] {
+            let (p, q) = (find(&m, me), find(&g, me));
+            let good = match (&p, &q) {
+                (Some(p), Some(q)) => {
+                    let rot_ok = match (p.rotation, q.rotation) {
+                        (None, None) => !rotated,
+                        (Some(x), Some(y)) => {
+                            rotated
+                                && x.angle.to_bits() == y.angle.to_bits()
+                                && x.axis[0] == 0.0
+                                && x.axis[1] == 0.0
+                                && x.axis[2].abs() == 1.0
+                                && x.axis.iter().zip(y.axis).all(|(u, w)| u.to_bits() == w.to_bits())
+                                && x.origin.iter().zip(y.origin).all(|(u, w)| u.to_bits() == w.to_bits())
+                        }
+                        _ => false,
+                    };
+                    p.kind == PatchKind::Cyclic && p.periodic_with.as_deref() == Some(other) && rot_ok
+                }
+                _ => false,
+            };
+            println!(
+                "A3b R{i} {me}: file {:?}: {}",
+                p.map(|p| (p.kind, p.periodic_with, p.rotation)),
+                met(good)
+            );
+            ok_pair &= good;
+        }
+        let kf = k_file(&reg_case(i), &file);
+        let no_key = sets_no_periodic(&kf);
+        let starts = Simulation::new(&kf).is_ok();
+        println!(
+            "A3b R{i}: the K_file case sets no periodic key but to its default: {}; Simulation::new is a result: {}",
+            met(no_key),
+            met(starts)
+        );
+        good_all &= ok_pair && no_key && starts;
+    }
+    println!("A3b: {}", met(good_all));
     assert!(good_all);
 }
 
