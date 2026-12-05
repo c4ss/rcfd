@@ -243,3 +243,27 @@ Studio.
    it changes the bytes of every existing `list_meshes` reply, which a4 and a7 forbid without the maintainer's word; (c)
    (a), and the tool's description gains a sentence about the key, which changes the tool-list golden (an additive edit
    the lead re-records at the merge). Not taken here (rule 6: scope and default output).
+
+## Amendment 1: the key of the origin in `inspect_mesh` (2026-12-05)
+
+Written before any run of a registered check (only a type-check of the code has been made), and committed alone before the
+code commit. Nothing above is changed.
+
+**The defect.** `inspect_mesh` already has a top-level key `origin`: the point of the axis (`whole["origin"] =
+json!(fr.origin)`, `crates/rcfd-workspace/src/inventory.rs`, `inspect_mesh`, read again after the registration). D2's key
+`origin` would be overwritten by it, and taking it would change the meaning of an existing key. The registration missed it
+when it read the function.
+
+**The correction.** In `inspect_mesh` the file's origin (D3's value) is the key `mesh_origin`; `list_meshes` keeps
+`origin` on the `.rcfdmesh` rows (D4, no clash there). So D2's added keys are `mesh_origin`, `recipe` and `provided`. The
+checks read as follows; their limits, sources and kinds are unchanged:
+
+- C1 (ii): `mesh_origin` `built`. C3: S1 `mesh_origin` `recipe`, S2 `mesh_origin` `imported`.
+- C2: `mesh_origin`, `recipe` and `provided` of the case form equal those of the path form.
+- D0: for `inspect_mesh` calls, none of the keys `mesh_origin`, `recipe`, `provided`; `origin` (the axis point, in every
+  reply) is not one of the new keys. The `list_meshes` part is unchanged.
+- D1: the new keys taken out of the two native replies are `mesh_origin`, `recipe` and `provided` at the top and `origin`
+  of the `.rcfdmesh` rows of `list_meshes`.
+- MU1 is read on `mesh_origin` in C1 and C3 and on `origin` in C4.
+
+The test file is written in this form from the start; no test of the first form exists, so none is kept as a record.
