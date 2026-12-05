@@ -207,3 +207,88 @@ its run, records it and reports (rule 2); no existing test is edited on the bran
   tests has an element set smaller than a block).
 - The reduction, the host case and the dynamic paths with a B-bar elastic block: the same assembly, not run here.
 - The nonlinear driver with an elastic material (F-973's scope). No CLI subcommand, MCP tool or Studio control.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: the registration 58c9ddfd (this file alone), the code head 43c06f6f (`solid_case.rs`, the new test file and its
+patch, `docs/solid-case-file.md`), then this addendum with the proposal file. R0 at a270ea54 (the tree of 58c9ddfd holds no
+code change from it): all three default-bits files passed, S0 `[0x979a761322874b6d, 0xa2522fa6b9efe42a]`, S1 of F-616
+`0x6815dd29bda83d62`, B0 digests 27 of 27 and 30 of 30 equal. The registered run was made once, at 43c06f6f; all four
+tests passed.
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| FB1 | `<= 1e-12`; bits recorded | 0.000; 0 of 567 components differ | met |
+| FB2 | `<= 1e-12`; bits recorded | eigenvalues 0.000, modes 0.000; 0 of 4 and 0 of 2268 differ; frequencies 23.300, 23.300, 145.03, 145.03 Hz | met |
+| FB3 | 0 components with different bits, each | EF0 0 of 567; EF1 0 of 567 | met |
+| FB4 | `<= 1e-12`; bits recorded | 0.000; 0 of 567 differ | met |
+| C1 | `<= 1e-10` | 4.384e-15 | met |
+| C2 | `<= 1e-10` | 2.084e-14 | met |
+| RF | 6 of 6 | 6 of 6 (each at its path and line, with its fragment) | met |
+| NC1 | 6 of 6 | 6 of 6 | met |
+| NC2 | `> 1e-6` | 6.378e-1 (555 of 567 components differ) | met |
+| NC3 | `> 1e-2` | 1.500e-1 | met |
+| G1 | equal to R0's S0 | `0x979a761322874b6d`, equal | met |
+| DOC1 | named; docs_site passes | `ADR 1066` named, `formulation` in the materials row before `kind`; docs_site 2 of 2 passed at 43c06f6f | met |
+| B0 | same results and digests as R0 | all passed; every printed S0, S1 and B0 line identical to R0 (a `diff` of the sorted lines is empty) | met |
+| B1 | all pass but `rf_refusals` on RF 17 alone | `--lib` 160 passed (4 ignored); `baseline_hashes` 3 passed; `sb_solid_case` 8; `si_solid_case_dynamic` 9; `solid_case_nonlinear_f973` 4; `solid_case_fan_blade_f593` 4; `solid_case_reduction_keys_f889` 12; `feature_registry_f1112` 6; `feature_registry_f1113` 7; `solid_case_hyperelastic_f621` 3 passed, `rf_refusals` failed with RF 17 its only missed row (25 of 26; its NC1 6 of 6) | met |
+| B2 | passes, 25 of 25 | passed, 25 of 25 (NC1 6 of 6) on the copy of 43c06f6f with lines 464 to 469 removed (6 deletions, nothing else) | met |
+| D1 | exactly the four files | the four files and `docs/adr/1066-f1010-registration-elastic-bbar-key-without-rf-17.md` | missed as worded |
+| D2 | at most 4 lines outside comments, in the two places | 2 (the key list and the condition of `formulations`) | met |
+| D3 | only the two new test files | the two new test files (added); see the deviation | met |
+| P1 | all | 60 patches apply at a270ea54, the same 60 and the new one (61) at 43c06f6f | met |
+| P2 | passes | `roadmap_proposals.py check --start 1154` on the proposal: "F-1010: todo -> partial; gap set; note + 403 characters", exit 0 | met |
+| PR | only a generated file not current | one failure: `docs/adr/index.md` not current (the lead's file, rule 9); docs_site 2 of 2 passed with this addendum | met |
+| FM1 | clean | `fmt_check.py rcfd-api` clean and clippy `-D warnings` clean before each commit (step 0, the registration, the code head, this addendum) | met |
+
+**D1, the one miss.** The registered base a270ea54 lies before the registration commit, so `git diff --name-only a270ea54
+43c06f6f` also lists ADR 1066 itself; the limit, as written, names only the four files of the code. No other file is in the
+diff (no code, test, golden or roadmap file beyond the four). It is recorded as missed as worded, by rule 2, with this
+cause: a defect of the check's wording, not of the work. It is not re-run or re-worded here.
+
+Mutations (each on its own `git archive` copy of 43c06f6f, the guard met, compiled first, its named catcher run once from
+its own fresh target folder, which was deleted after the run):
+
+| Id | Named catcher | Result | Rows it missed |
+|---|---|---|---|
+| MU1 (committed) | `fb_file_against_library`, FB1 | caught | FB1 3.895e-1, NC2, FB2 (eigenvalues 9.611e-2, modes 1.413) |
+| MU2 | `rf_refusals`, NC1 | caught | NC1 1 of 6; RF 1, 2, 4 (3 of 6) |
+| MU3 | `fb_file_against_library`, FB1 | caught | FB1 3.895e-1, NC2, FB2 |
+| MU4 | `rf_refusals`, RF 1 | caught | RF 1, RF 2 (4 of 6) |
+| MU5 | `fb_file_against_library`, FB3 | caught | FB3 EF0 and EF1 (555 of 567 differ) |
+| MU6 | `fb_file_against_library`, FB4 | caught | FB4 3.189e-1 |
+
+Deviations: clippy was run as `cargo clippy --release -p rcfd-api --all-targets -- -D warnings` (the release profile, to
+share the target folder). D3's command as written, with the pathspec `crates/*/tests`, printed nothing (git matches such a
+pathspec against whole paths, not as a folder prefix); it was then run with `':(glob)crates/*/tests/**'`, which lists the
+two added files and nothing else. B1's only failure is the registered one, so no test was run at a270ea54 for it. The
+module comment line and the doc comment of `formulations` were rewritten by one clause each, as the design says.
+
+Not run: the reduction, host-case and dynamic paths with a B-bar elastic block, and the partial-block refusal (as
+registered, "What is not covered"). No golden changed: the schema digest is the merge commit's (G1), so there is no
+additive golden edit to bring.
+
+Size (actual): partial; 0; 7 (six mutation builds and B2, each from an empty target folder); 0; about 200000.
+
+**Decision by the registered rule: partial.** Every check but D1 is met and every mutation is caught by its named
+catcher, with no amendment; D1 missed as worded (its extra file is this registration). The rule says done only if every
+check is met, so the proposal is partial. Whether D1 is met in substance is the lead's or the maintainer's call; the code
+needs no change for it.
+
+### Open questions for the maintainer
+
+1. **D1's wording.** Options: (a) rule D1 met in substance (the extra file is the registration ADR, which the design lists
+   among its files) and record F-1010 done at the merge, with the RF 17 row removed as answered on 2026-12-05; (b) keep
+   F-1010 partial and register a follow-up under F-1010 (rule 13) whose only check is D1 with the base at 58c9ddfd;
+   (c) keep partial with no follow-up. Recommendation: (a): the check's purpose (no file outside the owned list) holds,
+   and (b) would re-run a file list that cannot change.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1066, 2026-12-05, partial: the elastic material takes formulation = "bbar" (file against library bit-identical, static and modal; defaults bit-identical; 6 refusals with key and line; 6 of 6 mutations caught), with every check met but D1, missed only as worded (its file list left out the registration ADR itself); RF 17 of the F-621 test fails as registered until the lead removes it at the merge.
+
+> Gap: Missing: a ruling that check D1 of ADR 1066 is met in substance (git diff a270ea54..43c06f6f lists the four owned files and ADR 1066 itself, which the limit did not name), or a registration of D1 with the base after the registration commit; and the removal of row RF 17 of rf_refusals in solid_case_hyperelastic_f621.rs at the merge, as the maintainer answered on 2026-12-05.
+
+No follow-up items are proposed.
