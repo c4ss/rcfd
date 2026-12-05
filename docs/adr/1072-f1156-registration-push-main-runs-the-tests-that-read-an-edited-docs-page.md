@@ -225,3 +225,33 @@ otherwise, naming the check that missed or did not decide. A missed limit is rec
 - **Q3. The lead's pages.** `docs/process/lead-process.md` ("Merging and pushing") and `docs/test-process.md` 7.4 list
   what push_main runs. (a) the lead adds "every test that reads a changed docs page (ADR 1072)" to both; (b) leave them.
   Recommendation: (a).
+
+## Amendment 1: N1's set-up, and N1b (2026-12-05)
+
+Written after the registered run of N1 and before any further run; nothing above is changed. N1 was run once as
+registered, in `E:/projects/cfd/w49i-work/f1156-push-main-docs-tests-scratch/nc1/repo`, at the commit bcc7801c
+(`bcc7801c65caa0344e727b4409b95000694b1333`), merge 4105d4b6 (`4105d4b6a1b7172d05ab164f3f708a34b4c03674`). Its dry run
+listed `cargo test -p rcfd-mcp --release --test show_view_section_f1007`, and `--run` exited 1 with nothing written to
+the ledger and HEAD still the merge, but the command that refused it was the fourth reader,
+`cargo test -p rcfd-api --release --test errors_catalogue_adr0730`
+(`every_rpc_code_of_any_crate_is_in_the_catalogue`, "the scan found the codes", in each of 3 runs), before the
+show_view reader was reached. N1 is therefore **not met** as registered.
+
+Diagnosis: the test's `sources` (lines 19 to 33) leaves out every file whose full path contains `tests` ("test code
+asserts codes, it does not give them"), and the full path of the copy,
+`...\f1156-push-main-docs-tests-scratch\nc1\repo\crates\...`, contains `tests` in the scratch folder's name, so every
+source file was left out and the scan found no code. The defect is in the set-up (the place of the copy), not in the
+change: the same test passes in a checkout whose path holds no `tests` (it passed in the lead's push runs of the
+ledger), and it fails in any copy under this brief's scratch folder or worktree, whose names hold `tests`.
+
+N1b, the corrected set-up, run once after this amendment is committed: the same copy and merge as N1 (no new clone, no
+change of the copy's files except the regenerated pages that a stopped run leaves, which push_main allows), reached
+through a drive letter made with `subst` for the folder `...\nc1\repo` (the first free letter from `R:` down, named in
+the addendum, removed after the run), so that the paths the tests see hold no `tests`; then, in that drive's root,
+`python scripts/push_main.py` (dry run) and `python scripts/push_main.py --run` with the shells of the registration
+(`CARGO_TARGET_DIR` the scratch target, whose path the tests do not scan), the output in `nc1/dry_b.log` and
+`nc1/run_b.log`. Limit, unchanged from N1: the dry run lists the show_view reader; `--run` exits 1 with `push_main:
+FAILED` naming `cargo test -p rcfd-mcp --release --test show_view_section_f1007` and `u1_section_otherwise_as_before`;
+no ledger line; HEAD still the merge. If `subst` is refused, N1b is not run and is reported as not run. By the
+registered decision rule the item is partial whatever N1b gives (N1 missed, and a check met only after an amendment does
+not count towards done); N1b says whether the change refuses the negative control.
