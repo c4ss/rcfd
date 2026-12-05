@@ -252,3 +252,64 @@ held as a `*_known_miss` record (rule 2).
   controls, so a user's orbit of a live panel is lost at the next swap; (b) a follow-up item in which the two views
   share the camera and the derived controls (a change of `FieldViewport` or `FieldCanvas` beyond this brief's files).
   Recommendation: (b), as an item of its own if panels of live runs are to be orbited while they move.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: a29fdb55 (this registration, alone), 4ef09be0 (the Studio
+change and the spec), d20efdc3 (the committed mutation M1), then this addendum with the proposal. Each check was run
+once, with no amendment, in the registered order, every shell with the scratch `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=8`
+and the scratch `TMP` and `TEMP`; S1 of the set-up was the base's build (no crate changed). S2 `npm run build` exit 0;
+S3 `npm run package:dir` exit 0; the spec once, 1 passed (12.2 s).
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | at least 2 snapshots written per picture drawn | L `r-20261205T063043-f0d1`: 360 snapshots written and 31 distinct pictures drawn by panel 0 from its first picture to the end, 11.61 per picture | yes |
+| E1 | G shown within 1.6 s | 665 ms; first complete picture of panel 0 (snapshot 25) 1294 ms, of panel 1 (snapshot 39) 1354 ms after the result (recorded) | yes |
+| E2 | 0 samples without a complete picture after the first, panels 0 and 1 | panel 0: 0 of 142; panel 1: 0 of 141; samples with two field views: 114 and 113 | yes |
+| E3 | each distinct picture equal to the engine's; at least 2 middle snapshots drawn while L ran, each panel | panel 0: 32 distinct pictures (25 to 399), 30 between; panel 1: 31 distinct (39 to 399), 29 between; 0 not equal to `derive_picture` or `field_summary` | yes |
+| E4 | panels 0 and 1 at L's last snapshot within 1.6 s of the client reading the end, as the engine gives it | 169 ms; `finished`, 400 snapshots, snapshot 399 (step 2000, 256 triangles; range -1.3376917839050293 2.0902552604675293), both panels | yes |
+| E5 | panel 2 at snapshot 0 with its picture; at least 1 sample while panel 0 was past 0 | 141 drawn samples, 0 not at snapshot 0 (step 5, engine index 0, 256 triangles); 141 while panel 0 was past 0 | yes |
+| E6 | panels 3 and 4 at FIXED's last snapshot; panels 2 to 4 one field view each; none wrapped | panel 3: 141 drawn, 141 with the picture, 0 not at snapshot 24 (step 121, 128 triangles); panel 4: 141 drawn, 0 not at it (range -0.6143839359283447 1.179577350616455); 0 samples with panel 2, 3 or 4 not holding one view; 0 wrapped; 152 samples | yes |
+| L1 | the unedited specs pass | e2e: 30 passed, 1 skipped (the iso record of `canvas-f1146`, its own `test.skip`), 0 failed, 1.5 min; unit: 4 passed | yes |
+| L2 | `baseline_hashes` passes | 3 passed, 0 failed, 1 ignored (the file's own record) | yes |
+| L3 | only the owned files changed from the base | `git diff --name-only` of the base and d20efdc3: `Canvas.tsx`, `canvas.css`, `FieldViewport.tsx`, `canvas-f1148.spec.ts`, its mutation patch, this ADR; the proposal is added with this addendum (addendum 2) | yes, with addendum 2 |
+| L4 | S2, S3, `docs_site`, proposal check, patch check, each exit 0 | S2 exit 0; S3 exit 0; `docs_site` 2 passed (before this addendum, which adds no link); `git apply --check` exit 0 (at its commit); the proposal check in addendum 2 | see addendum 2 |
+
+### Mutations
+
+Each run once on a scratch copy of d20efdc3 (`git archive`, its own `npm ci`, then for each mutation the scratch script
+`mutate.py`, a fresh `npm run build` and `npm run package:dir` of the mutated copy, each exit 0, and the spec alone),
+the files restored after each:
+
+| Id | Caught by |
+|---|---|
+| M1 (committed as `canvas-f1148.spec.mutation.patch`) | E2: panel 0 52 of 165 samples and panel 1 16 of 166 without a complete picture (spec line 357); S1 held (9.58 snapshots per picture), so the run decided |
+| M2 | E2: panel 0 36 of 163 samples without a complete picture, panel 1 0 of 163 (spec line 357) |
+| M3 | E6: 141 samples with panel 2, 3 or 4 not holding one field view (spec line 378) |
+| M4 | E5: 145 of 145 drawn samples of panel 2 not at snapshot 0 (spec line 369) |
+
+No Studio, `rcfd-mcp`, runner or Electron process of these runs was left (a search of the process list after them).
+
+Deviations: none from the registration (the committed patch's command has no `--target-dir`, as registered). Not run:
+the field view's own e2e specs, the whole `npm test`, Linux and macOS (as registered). No crate touched: no `cargo
+fmt`, `clippy` or `--lib` run of a touched crate (L3); the step-0 `fmt_check.py rcfd-mcp` exit 0 and clippy of
+`rcfd-mcp` exit 0 were at the base. No golden changed.
+
+Actual size: done; 0; 7; 2; 250000.
+
+Decision by the registered rule: **done**, if addendum 2 finds L4's proposal check met: S1 and E1 to E6 met in the
+registered run with no amendment, L1 to L3 met, M1 to M4 each caught by its registered check.
+
+Open questions for the maintainer: Q1 and Q2 above, unchanged.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1049, 2026-12-05, done: a field or picture panel naming a run and no snapshot holds a second field view while the run is live, which makes the newest snapshot's picture out of sight and replaces the shown one only once that picture is finished; with a run writing 11.6 snapshots per picture drawn, panels 0 and 1 had a complete picture in 142 and 141 of 142 and 141 samples, each picture equal to derive_picture or field_summary, the last snapshot shown 169 ms after the end (limit 1.6 s); panels naming a snapshot and of a finished run unchanged; 30 existing canvas specs and baseline_hashes pass; M1 to M4 caught.
+
+> Follow-ups: none proposed here; questions 1 (field {case} panels) and 2 (a camera shared by the two views) may each become an item at the maintainer's word.
+
+The same entries are `docs/roadmap/proposals/1049-F-1148.json`.
