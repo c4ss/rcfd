@@ -336,3 +336,18 @@ wall layers; the Studio.
    edit of an existing test, which rule 2 does not allow an agent to make and which the lead cannot approve; not taken.
    On (a) or (b) the work resumes under this registration with no amendment, the edit in its own commit before C; on (c)
    or another answer, an amendment comes first.
+
+## Addendum 1: stopped after the registration (2026-12-05)
+
+The work stops here, as the lead's note to the brief says for any work that needs a change to an existing test (rule 2
+has no exception): question 1. No code, no test and no mutation patch of F-1090 was written; nothing registered was run.
+Checks made: `cargo test -p rcfd-cli --release --test docs_site` on the registration before its commit (2 passed). The registration is 8f7198540, alone. The registration stands
+unamended; on the maintainer's answer (a) or (b) to question 1 the work resumes under it.
+
+Size (agent), actual to this point: stopped; 0; 0; 1; about 330000.
+
+### For the lead: roadmap entries
+
+> Status of F-1090: todo.
+
+> ADR 0999, 2026-12-05, todo: registered the five 2-D block families of build_mesh (their parameters, nu for the target y+, today's refusal texts) with E1 to E3 on 17 inventory cases and 12 registered ones; stopped before any code because the family box_2d makes F-1088's existing test C6 (a) fail, an edit rule 2 leaves to the maintainer (question 1).
