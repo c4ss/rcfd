@@ -10407,7 +10407,7 @@
       "F-995"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The Studio's views (ADR 1056's E1 set of 14) pass ADR 1056's universal quiet invariant with 0 findings and its long-float rule widened to any number of more than four significant digits, with ADR 1056's negative controls; every number they show goes through glance.ts and their chrome through the typed slots; each existing spec this changes is listed with its edit in the registration, and the edits wait for the maintainer's word (rule 2). Defaults and engine outputs keep their bits.",
-    "note": "Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "note": "Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-12-05): ADR 1057 registered and merged at 5214991c2; stopped under rule 2 (eleven existing-spec edits X1 to X11 wait for the maintainer, question 1, recommended (a)); its questions 2 (a) and 3 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): its run is made on a base holding F-1153's merged change, and it owns the slots additions, MeshPreview and plots/.",
     "phase": 8
   },
   {
@@ -10418,7 +10418,7 @@
       "F-995"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The Canvas's panel kinds and layouts (ADR 1056's E2 set) pass ADR 1056's universal quiet invariant with 0 findings and its long-float rule widened to any number of more than four significant digits, with ADR 1056's negative controls; every number they show goes through glance.ts and their chrome through the typed slots; each existing spec this changes is listed with its edit in the registration, and the edits wait for the maintainer's word (rule 2). Defaults and engine outputs keep their bits. The data-ink ceiling of ADR 1056 holds on every data panel.",
-    "note": "Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "note": "Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-12-05): ADR 1058 registered and merged at 6c7d89325; stopped under rule 2 (seven existing-spec edits X1 to X7 wait for the maintainer, question 1, recommended (a)); its questions 2 to 4 taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): held to E2o with the whole-page E2 after F-1152, the hover readout shows 3 to 4 digits with the stored f32 in data-value and the provenance popover, and whichever of F-1152 and F-1153 is ready first merges first.",
     "phase": 8
   },
   {
