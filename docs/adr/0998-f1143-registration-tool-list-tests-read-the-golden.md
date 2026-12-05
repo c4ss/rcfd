@@ -183,3 +183,14 @@ project tool list. The other tests that read the project golden or hold a tool's
 `canvas_view_f976.rs`, `list_features_f1026.rs` and others) are not edited and are not run on the control copy; the
 acceptance names the four. The page's counts in `docs/mcp-tools.md` still move with a new tool (that is
 `doc_counts_f1021.rs`'s purpose); D5 only makes the patch independent of them.
+
+## Amendment 1 (2026-12-05): S1's second command, written after its registered run and before its corrected run
+
+S1 ran once at the code commit 8a976cf1d. Its first command (`git grep -n -F` with the four strings over the four files)
+found no line. Its second command, `git grep -n -x -F` with the line of eight spaces and `64`, did not run: `git grep` has
+no switch `-x` ("error: unknown switch `x'", exit 129). The defect is in the command as registered, not in the files.
+
+**S1a**, the corrected second part, registered here before it is made: `git grep -n -E "^        64$" 8a976cf1d --` the
+four files (the same line, anchored, eight spaces then `64`), once. Limit: no line, source and kind as S1's. S1 stands as
+not run in its second part. By the decision rule, an amendment makes the item partial whatever S1a gives; every other row
+is run as registered.
