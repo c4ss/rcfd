@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test f776_lessons_drawn -- a0b_two_hypotheses_order
+diff --git a/crates/rcfd-api/src/design/hypothesis.rs b/crates/rcfd-api/src/design/hypothesis.rs
+index 60e4496..fcfa3fe 100644
+--- a/crates/rcfd-api/src/design/hypothesis.rs
++++ b/crates/rcfd-api/src/design/hypothesis.rs
+@@ -3673,7 +3673,7 @@ pub fn drawn_newer_evidence(entries: &[Entry], index: usize) -> Option<usize> {
+ /// cannot be redone for lack of a model among `rerun`, are ignored and counted. Without drawn records the result is that of
+ /// [`lessons`].
+ pub fn lessons_drawn(entries: &[Entry], q: &LessonQuery, rerun: &[&dyn Model]) -> DrawnLessons {
+-    let base = lessons(entries, q, rerun);
++    let mut base = lessons(entries, q, rerun); if !entries.iter().any(|e| e.kind == KIND_DRAWN) { base.rows.reverse(); }
+     let mut out = DrawnLessons {
+         flagged: base.flagged,
+         ..Default::default()

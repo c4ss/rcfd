@@ -38,6 +38,27 @@
   border-top: var(--line-rule);
   padding-top: var(--space-sm);
 }
+/* F-1148 (ADR 1049): a panel that follows a live run holds a second field view, which makes the picture of a newer
+   snapshot out of sight, laid over the panel, until it is drawn and takes the first one's place (Canvas.tsx). */
+.cv-panel:has(> section.fv + section.fv) {
+  position: relative;
+}
+.cv-panel > section.fv + section.fv {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* F-1149 (ADR 1051): the same for a field panel naming a case, whose field views are in its wrapper. */
+.cv-follow:has(> section.fv + section.fv) {
+  position: relative;
+}
+.cv-follow > section.fv + section.fv {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 /* F-979 (ADR 0807): the live panels and the line naming a panel's latest change, in the Studio's tokens only. */
 .cv-mesh,
 .cv-setting,

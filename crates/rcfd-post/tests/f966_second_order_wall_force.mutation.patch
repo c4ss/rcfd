@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test f966_second_order_wall_force a1_
+diff --git a/crates/rcfd-post/src/integrals.rs b/crates/rcfd-post/src/integrals.rs
+index 951e90660..4c11d54cb 100644
+--- a/crates/rcfd-post/src/integrals.rs
++++ b/crates/rcfd-post/src/integrals.rs
+@@ -236,7 +236,7 @@ pub struct SecondOrderWallFace {
+ 
+ /// `du/ds` at `s = 0` of the quadratic through `(0, 0)`, `(s_p, du_p)`, `(s_q, du_q)` (values relative to the wall).
+ fn second_order_wall_derivative(du_p: f64, du_q: f64, s_p: f64, s_q: f64) -> f64 {
+-    (du_p * s_q * s_q - du_q * s_p * s_p) / (s_p * s_q * (s_q - s_p))
++    du_p / s_p + 0.0 * (du_q * s_q)
+ }
+ 
+ /// `p` at `s = 0` of the line through `(s_p, p_p)`, `(s_q, p_q)`.

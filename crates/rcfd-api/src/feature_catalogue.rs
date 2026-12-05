@@ -38,7 +38,8 @@ pub const MESH_NEEDS: &[MeshNeed] = &[
     MeshNeed {
         feature: "sliding",
         need: "an interface pair: the rotor and stator blocks of the generator annulus_3d_cylindrical_interface or \
-               annulus_3d_sector_cylindrical_interface (a mesh file is refused today)",
+               annulus_3d_sector_cylindrical_interface, or the slider and stator halves of the generator box_2d with \
+               periodic_x = true (the planar pair, [mesh.sliding.planar]) (a mesh file is refused today)",
         property: None,
         limit: None,
         checked_by: "sim/sliding.rs::check",

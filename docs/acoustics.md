@@ -551,6 +551,24 @@ equals the closed form (`0.526`, `0.888`) to `1.4e-15`, against `5e-14` for an e
 Limits: the split uses the hard-walled, medium-at-rest axial wavenumbers; one duct and two (three) sections were run; the
 single-section residual needs a second section.
 
+### One section with its velocity (F-480, ADR 1033; library only)
+
+A section that carries the normal velocity of its faces beside the pressure (the key `un` of the surface-series format,
+below) is split on its own: the axial velocity of a mode is `kz / (rho0 omega)` times the entering wave minus the returning
+one, so with `a` and `b` the modal amplitudes of the pressure and of the axial velocity at the section's plane, the entering
+and returning amplitudes are `P = (a + Z b) / 2` and `M = (a - Z b) / 2`, `Z = rho0 omega / kz`.
+`SurfaceDrive::from_section_with_velocity(&spec, &un, medium, frame, basis, options)` reads the pressure with `from_series`
+(all its refusals), takes the axial velocity as `un` times the sign of `n . axis` through the same DFT and section fit, and
+returns the `SplitDrive` of the previous section with one plane, separation 1 and split residual 0. A mode at its cut-on
+(`|kz| < 1e-6 k`, `MIN_AXIAL_RATIO`) is refused, naming the harmonic and the mode: there both waves have no axial
+variation. Files without `un` read and drive as before.
+
+Checked (the field of the previous section with its axial velocity, sampled on the 24-face section at `x = -0.02 m`
+through JSON text): the measured numbers are in ADR 1033, addendum 1.
+
+Limits: as the previous section (hard-walled duct, medium at rest); the velocity is inline only (no CSV table); not
+reachable from a case file or the CLI.
+
 ## Radiated sound of a vibrating structure (F-418, ADR 0468; library only)
 
 `rcfd_post::solid_acoustic` turns the harmonic velocity of a structural surface into radiated sound, with no acoustic field
@@ -608,7 +626,7 @@ the inscribed polygon of the disk mesh). The piston impedance `rho c S (1 - J1(2
 | Sponge layer of the compressible solver | `crates/rcfd-fv/src/sponge.rs` (`Sponge`, `SpongeForm`, `SpongeLayer`, `rate_max_for_reflection`), `CompressibleSolver::set_sponge`, `set_sponge_memory`, `sponge_memories`, `set_sponge_memories`; the shifted form: `MatchedOptions`, `Sponge::planar_shifted`, `Sponge::corner` |
 | Acoustic wave solver (linear, medium at rest) | `crates/rcfd-fv/src/acoustic_wave.rs` (`AcousticWaveSolver`, `Medium`, `WaveBc`, `WaveSponge`, `WaveSpongeForm`) |
 | Duct modes, modal decomposition, axial split, `rcfd-duct-modes` export | `crates/rcfd-post/src/duct_modes.rs` (`ModeBasis`, `axial_wavenumber`, `HarmonicDft`, `decompose_section`, `split_axial`, `fit_axial`, `ModalExport`) |
-| Wave solver driven by a sampled surface series | `crates/rcfd-post/src/wave_drive.rs` (`SurfaceDrive`, `DuctFrame`, `DriveOptions`, `HarmonicModes`; returning waves: `SurfaceDrive::from_sections`, `SplitDrive`, `SurfaceDrive::entering_residual`) |
+| Wave solver driven by a sampled surface series | `crates/rcfd-post/src/wave_drive.rs` (`SurfaceDrive`, `DuctFrame`, `DriveOptions`, `HarmonicModes`; returning waves: `SurfaceDrive::from_sections`, `SplitDrive`, `SurfaceDrive::entering_residual`; one section with its velocity: `SurfaceDrive::from_section_with_velocity`) |
 | Radiated sound of a vibrating structure (ERP, Rayleigh integral of a baffled plane, power bands) | `crates/rcfd-post/src/solid_acoustic.rs` (`VibratingSurface`, `equivalent_radiated_power`, `BaffledPlane`, `RayleighOptions`, `PowerSpectrum`, `erp_spectrum`, `power_level_db`; ADR 0488: `polygon_inverse_distance`, `BaffledPlane::surface_pressure`, `radiation_impedance`, `RadiationImpedance`; ADR 0538: `radiation_impedance_matrix`, `RadiationImpedanceMatrix`, `BaffledPlane::with_velocity`, `light_fluid_first_frequency`, `LightFluidOptions`, `LightFluidFrequency`) |
 
 ### Surface-series input (`rcfd-surface-series` v1)
@@ -628,6 +646,10 @@ face, `"pressure_csv": "p.csv"` (path relative to the JSON) refers to a table `t
 (non-uniform steps are rejected with `pressure_csv row N`). The adapter `faces_from_post_surface` turns a
 `rcfd-post` triangulated surface (area, centroid, normal, optional flip) into faces so that a pressure sampled on it
 can be written to this format. Errors carry JSON paths (`faces[2].p`, `$.format`) or CSV row/column.
+
+A face may also carry `"un"`, the series of the velocity component along its normal `n` (m/s) on the pressure clock
+(F-480, ADR 1033): every face or none, the same number of samples as `p`, inline only. `SeriesSpec::to_json_with_velocity`
+writes it and `normal_velocity_from_json` reads it; `SeriesSpec::from_json` and the commands ignore it.
 
 ### CLI
 
