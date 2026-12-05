@@ -5155,9 +5155,9 @@
     "deps": [
       "F-478"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "An rcfd-surface-series file carrying the axial velocity with the pressure lets a drive built from one section split the entering and returning waves of a duct field within 1 percent of the closed form; files without velocity read and drive bit-identically as before.",
-    "note": "From ADR 0378 question 1. NEEDS THE USER: it changes the rcfd-surface-series format. Size M. Maintainer (2026-11-18): the golden, schema or hash-table edit this item needs is approved under the class rule of agent rules version 2, rule 3: a change that only adds entries is re-recorded by the lead, with the diff in the ledger. The item may be issued."
+    "note": "From ADR 0378 question 1. NEEDS THE USER: it changes the rcfd-surface-series format. Size M. Maintainer (2026-11-18): the golden, schema or hash-table edit this item needs is approved under the class rule of agent rules version 2, rule 3: a change that only adds entries is re-recorded by the lead, with the diff in the ledger. The item may be issued. ADR 1033, 2026-12-05, done: an rcfd-surface-series face may carry \"un\", the normal velocity on the pressure clock (SeriesSpec::to_json_with_velocity, normal_velocity_from_json; from_json ignores it), and SurfaceDrive::from_section_with_velocity splits one section into entering and returning waves per harmonic and mode, P = (a + Z b)/2, M = (a - Z b)/2, Z = rho0 omega / kz, refused at a mode's cut-on; on the ADR 0378 two-way channel field sampled on one 24-face section the split agrees with the closed form within 9.4e-15 (limit 1e-2) and with the two-section split within 9.9e-15, its run equals the closed-form-driven run within 1.7e-15; files without velocity read and drive bit-identically (only lines added, existing tests pass, baseline_hashes unchanged); MU1 to MU6 caught (MU1 committed). Lead (2026-12-05): ADR 1033 merged at 30c900c41; done; its questions 1 (a) and 2 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always) (velocity inline only; the split stays a library function)."
   },
   {
     "id": "F-481",
@@ -8070,9 +8070,20 @@
     "deps": [
       "F-711"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "a case file runs a planar slider against a stator of the same period beyond one period (PeriodicSlidingInterface::mesh_turned on a planar pair) through [mesh.sliding] with a periodic channel rotor-stator generator; the wall conditions of the slider's walls in its image; a uniform flow kept to 1e-10 on every step including the re-imaging steps and a through-flow checked against a registered reference; defaults bit-identical. Every limit not stated here is registered in the ADR before the run.",
-    "note": "Follow-up of F-711 (ADR 0646, 2026-11-16)."
+    "note": "Follow-up of F-711 (ADR 0646, 2026-11-16). ADR 1035, 2026-12-05, done: [mesh.sliding] on box_2d with periodic_x = true and the optional [mesh.sliding.planar] (slide_velocity, stator_nx) runs a planar slider against a stator of the same period beyond one period through PeriodicSlidingInterface::mesh_turned, with the slider's walls in its image (planar_slider_wall_conditions); a uniform flow held to 1.2e-14, plane Couette to 9.8e-15 and the porous-plate through-flow to 1.35e-4 of its closed form over 2.07 periods, the tree equal to the library loop, rcfd run equal to the in-process run; baseline_hashes and the named suites unchanged, the Studio inventory gains two rows; MU1 to MU7 caught (MU1 committed). Lead (2026-12-05): ADR 1035 merged at 6ca3fe3d9; done; its additive inventory rows (2) brought at the merge under rule 3; its questions 2 (b) and 3 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): follow-up F-1147; node-coincidence coupling on the planar pair stays refused."
+  },
+  {
+    "id": "F-1147",
+    "title": "The mesh preview, refine, case facts and feature catalogue know the planar sliding pair",
+    "status": "todo",
+    "deps": [
+      "F-729"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The mesh preview, refine x2, the case facts' cell estimate and the feature catalogue (list_features) read a case with [mesh.sliding.planar] as the run does (the slider and stator blocks, their counts and the pair), each against the run's own mesh within a registered limit; every case without the planar pair gives the bytes it gave before; any golden edit only adds entries.",
+    "note": "Lead (2026-12-05): entered on ADR 1035 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 9
   },
   {
     "id": "F-730",
@@ -10068,9 +10079,10 @@
     "deps": [
       "F-876"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A mutation that drops one item of RunKey::matches (ADR 0773 M1) makes adopt_f288 A-N fail at an assertion instead of waiting without end, shown by a committed mutation patch, and A-N passes a registered number of runs.",
-    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0773 (question 1, option (a)), with the title, dependencies and acceptance of its follow-up as written."
+    "gap": "A-N still waits without end when a key mutation lets it adopt a paused decoy; the registered remedy (a watcher in A-N, ADR 1038 question 1 (a)) edits an existing test and waits for the maintainer's word, and no clause of the acceptance has been run.",
+    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0773 (question 1, option (a)), with the title, dependencies and acceptance of its follow-up as written. ADR 1038, 2026-12-05, partial: stopped after the registration; A-N can end on an adopted paused decoy only by an edit of the existing test adopt_f288.rs (rule 2) or by replacing ADR 0201's decided wait without limit on a paused adopted run (rule 6), so a watcher in A-N (cancel the paused decoys when no new run appears within 120 s, then fail at an assertion), its 20 runs and three key mutations are registered and wait for the maintainer's word. Lead (2026-12-05): ADR 1038 merged at 7a19755af; registered and stopped; question 2 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always) (a second patch file); question 1 (the watcher in adopt_f288.rs, an existing-test edit) waits for the maintainer."
   },
   {
     "id": "F-969",
@@ -10369,8 +10381,9 @@
     "deps": [
       "F-980"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The page of export_view carries the Archivo fonts the Studio shows (400, 500, 700) as data: fonts written by the Studio's build, with no network fetch, and the page's computed font in the e2e of ADR 0823 is Archivo with no font installed."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The page of export_view carries the Archivo fonts the Studio shows (400, 500, 700) as data: fonts written by the Studio's build, with no network fetch, and the page's computed font in the e2e of ADR 0823 is Archivo with no font installed.",
+    "note": "ADR 1037, 2026-12-05, partial: the Studio's build writes the Archivo faces it shows (400, 500, 700; nine woff2 files, their rules and the OFL licence) into apps/studio-web/src/renderer/canvas/export-fonts, and export_view's page carries them as data (CSP font-src data:, 137 kB of rules, the licence collapsed); in the Studio's Electron the offline page is drawn in the Studio's Archivo faces at each weight with no request beyond its file, and in Arial without them; every check held, two of them after an amendment of the test's own set-up. ADR 1042, 2026-12-05, done: ADR 1037's checks run again unamended at 426bad23 all met: the Studio's build writes the Archivo faces it shows (400, 500, 700) and export_view's page carries the nine woff2 files as data with their OFL licence (K1 to K3, S1); opened offline in the Studio's Electron the page is drawn in the Studio's own Archivo faces at each weight with no request beyond its file (F1, F2), its payloads are the build's files at the build's weights and code points (F3a), and without them it is drawn in Arial (F4); M1 to M4 each caught from a fresh target. Lead (2026-12-05): ADRs 1037 and 1042 merged at 47a904b77; done; 1037's proposal applied first, 1042's by the lead (same item)."
   },
   {
     "id": "F-995",
@@ -10501,7 +10514,7 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. export_view writes the panel kinds picture and mesh_picture, and a field panel that names a case (drawn for its newest run), into its self-contained page instead of refusing them: the page's pictures against the open Studio's on a registered set of cases within registered limits, the page making no request beyond its own file, every other panel's output and every default unchanged.",
-    "note": "Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-11-29): widened to a field panel of a case on ADR 0859 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "note": "Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-11-29): widened to a field panel of a case on ADR 0859 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-12-05): ADR 1040 merged at ca5283c24; registered and stopped (the B7 and B10 refusal assertions of canvas_picture_f984 and canvas_follow_f986); question 1 waits for the maintainer; question 2 (b) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always) if (a) is approved later."
   },
   {
     "id": "F-1007",
@@ -12274,12 +12287,23 @@
   {
     "id": "F-1146",
     "title": "Claude's canvas: a picture panel of a run with no snapshot follows that run's new snapshots",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-1008"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A picture panel naming a run and no snapshot shows the picture derived from that run's latest snapshot while it is live, the engine deriving the picture again for each new snapshot, within ADR 0188's poll limit, shown by an e2e test that drives the open Studio from the rcfd-mcp binary; a picture panel naming a snapshot keeps it; every default unchanged.",
-    "note": "Lead (2026-12-05): entered on ADR 1031 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 9,
+    "note": "Lead (2026-12-05): entered on ADR 1031 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1043, 2026-12-05, partial: a picture panel naming a run and no snapshot follows that run's latest snapshot while it is live (RunFieldPanel with its picture; the field view asks the engine for each shown snapshot's picture); in the e2e from the rcfd-mcp binary every new snapshot's slice was drawn within 335 ms (limit 1.6 s) as derive_picture gives it, the end within 143 ms, a panel naming snapshot 0 kept it in 149 of 149 samples, the fixed run's panel unchanged; 29 existing canvas specs and baseline_hashes pass; M1 to M4 caught; partial only because the run held after two set-up amendments. ADR 1046, 2026-12-05, done: ADR 1043's checks run again with no amendment on the code of def97d21: a picture panel naming a run and no snapshot follows the live run, every new snapshot's slice drawn within 400 ms (limit 1.6 s) as derive_picture gives it, the end within 80 ms; a panel naming snapshot 0 kept it in 156 of 156 samples; the fixed run's panel unchanged; 29 existing canvas specs, baseline_hashes and the docs tests pass; M1 to M4 caught, M1 committed. Lead (2026-12-05): ADRs 1043 and 1046 merged at dc166a7b8; done; 1043's proposal applied first, 1046's by the lead (same item); its question 2 taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): follow-up F-1148."
+  },
+  {
+    "id": "F-1148",
+    "title": "Claude's canvas: a following field or picture panel finishes the picture it is drawing before it moves to a newer snapshot",
+    "status": "todo",
+    "deps": [
+      "F-1146"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. While a run writes snapshots faster than a picture can be made, a following field or picture panel shows a complete picture of some snapshot at every registered sample (no sample with no picture after the first), and its last picture is the run's last snapshot within ADR 0188's poll limit of the end; panels of finished runs and panels naming a snapshot unchanged.",
+    "note": "Lead (2026-12-05): entered on ADR 1043 question 2, the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
     "phase": 9
   }
 ]

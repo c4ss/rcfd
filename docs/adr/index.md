@@ -68,7 +68,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0372](0372-f452-registration-wave-solver-driven-by-a-sampled-cfd-surface.md) | F-452 registration: the acoustic wave solver driven by a sampled CFD surface (an rcfd-surface-series file) | REGISTERED | 2026-11-12 | 1 | F-452 | done |
 | [0378](0378-f478-registration-wave-drive-with-returning-waves-at-the-sampled-section.md) | F-478 registration: the wave-solver drive with returning waves at the sampled section (two or more sampled sections, the two-wave split before the drive) | REGISTERED | 2026-11-12 | 1 | F-478 | done |
 | [0783](0783-f451-registration-the-rcfd-duct-modes-command.md) | F-451 registration: the `rcfd duct-modes` command (its arguments and output, the bit-for-bit check against the library on the X1 field of ADR 0351, the two located errors with their texts, the mutations) | REGISTERED | 2026-11-23 | 1 | F-451 | done |
-| [1033](1033-f480-registration-axial-velocity-in-the-surface-series-format.md) | F-480 registration: the axial velocity in the surface-series format, and the one-section split of the wave drive | REGISTERED | 2026-12-05 | 1 | F-480 | todo |
+| [1033](1033-f480-registration-axial-velocity-in-the-surface-series-format.md) | F-480 registration: the axial velocity in the surface-series format, and the one-section split of the wave drive | REGISTERED | 2026-12-05 | 1 | F-480 | done |
 
 ## Multiphase and particles (8)
 
@@ -171,7 +171,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 | [1013](1013-f771-registration-adr-0691-checks-run-again-unamended.md) | F-771 registration: ADR 0691's checks of the body force in the fractional step run again on main, S2a in amendment 1's set-up, with no amendment | REGISTERED | 2026-12-05 | 1 | F-771 | done |
 | [1030](1030-f517-registration-immersed-start-projection-key.md) | F-517 registration: a case-file key for the immersed start projection (what the acceptance presupposes, what the flow case file has today, the key and its restart registered for the next issue, and one question of scope that is not taken) | REGISTERED | 2026-12-05 | 1 | F-517 | todo |
-| [1035](1035-f729-registration-planar-periodic-sliding-in-the-case-tree.md) | F-729 registration: planar periodic sliding in the case tree | REGISTERED | 2026-12-05 | 1 | F-729 | todo |
+| [1035](1035-f729-registration-planar-periodic-sliding-in-the-case-tree.md) | F-729 registration: planar periodic sliding in the case tree | REGISTERED | 2026-12-05 | 1 | F-729 | done |
 
 ## Structural solver (380)
 
@@ -751,11 +751,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0871](0871-f1004-registration-kk3-escape-with-the-focus-lost.md) | F-1004 registration, KK3 in whole npm test runs: a trace without the frame recorder, and the remedy RX for an Escape with the focus lost |  |  | 2 | F-1004 | done |
 | [0881](0881-f1004-registration-adr-0871-rows-run-unamended-on-rx2.md) | F-1004 registration: ADR 0871's rows run again on its final remedy RX'', with no amendment |  |  | 1 | F-1004 | done |
 | [1031](1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md) | F-1008 registration: a field panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1008 | done |
-| [1037](1037-f994-registration-archivo-fonts-embedded-in-an-exported-page.md) | F-994 registration: the Studio's Archivo fonts embedded in an exported page | REGISTERED | 2026-12-05 | 1 | F-994 | todo |
+| [1037](1037-f994-registration-archivo-fonts-embedded-in-an-exported-page.md) | F-994 registration: the Studio's Archivo fonts embedded in an exported page | REGISTERED | 2026-12-05 | 1 | F-994 | done |
 | [1040](1040-f1006-registration-pictures-mesh-pictures-and-case-field-panels-in-an-exported-page.md) | F-1006 registration: picture, mesh_picture and a case's field panel in an exported page | REGISTERED | 2026-12-05 | 0 | F-1006 | todo |
-| [1042](1042-f994-registration-adr-1037-checks-run-again-unamended.md) | F-994 registration: the checks of ADR 1037 run again unamended, with the tests as amended | REGISTERED | 2026-12-05 | 1 | F-994 | todo |
-| [1043](1043-f1146-registration-a-picture-panel-of-a-run-follows-its-new-snapshots.md) | F-1146 registration: a picture panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1146 | todo |
-| [1046](1046-f1146-registration-adr-1043-checks-run-again-unamended.md) | F-1146 registration: ADR 1043's checks run again, unamended | REGISTERED | 2026-12-05 | 2 | F-1146 | todo |
+| [1042](1042-f994-registration-adr-1037-checks-run-again-unamended.md) | F-994 registration: the checks of ADR 1037 run again unamended, with the tests as amended | REGISTERED | 2026-12-05 | 1 | F-994 | done |
+| [1043](1043-f1146-registration-a-picture-panel-of-a-run-follows-its-new-snapshots.md) | F-1146 registration: a picture panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1146 | done |
+| [1046](1046-f1146-registration-adr-1043-checks-run-again-unamended.md) | F-1146 registration: ADR 1043's checks run again, unamended | REGISTERED | 2026-12-05 | 2 | F-1146 | done |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -836,7 +836,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
 | [1023](1023-f970-registration-blasius-plate-checks-in-the-gate.md) | F-970 registration: the laminar flat plate against Blasius, ADR 0060's checks B1 to B4 as registered successors in a test the gate runs | REGISTERED | 2026-12-05 | 1 | F-970 | partial |
 | [1024](1024-f966-registration-second-order-wall-force-integral.md) | F-966 registration: a second-order wall force integral as an option of rcfd-post | REGISTERED | 2026-12-05 | 1 | F-966 | done |
-| [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-968 | todo |
+| [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-968 | partial |
 
 ## Records with no item in the file name (267)
 
