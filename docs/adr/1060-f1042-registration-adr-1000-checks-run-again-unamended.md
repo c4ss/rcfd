@@ -106,3 +106,76 @@ refusal text (a follow-up of the lead).
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1 (2026-12-05): results
+
+Every check ran once, as registered, in the worktree at `c119bf2e386e85dd4a8c37bd497c9150bd94f690` (the commit of this
+record), with the scratch folder's `target`; the logs are in the scratch folder (`run1060/`, `mut1060/`). The set-up
+`cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp` finished with exit 0 first.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C0 | empty | empty | met |
+| Q0 | `<= 1e-14` | 4.996e-16 (`wedge_2`), 5.204e-16 (`wedge_3`) | met |
+| W1 | `<= 1e-14` | sum N 2.22e-16 and 2.22e-16; sum of gradients 2.84e-16 and 1.78e-15 | met |
+| W2 | `<= 1e-14` | 0 and 0 | met |
+| W3 | `<= 1e-7` | 9.36e-12 (Wedge6), 1.41e-11 (Wedge15) | met |
+| W4 | `<= 1e-13`; 12 and 39; `<= 1e-11` | symmetry at most 1.96e-16; rank 12 on 6 of 6 and 39 on 6 of 6; rigid motions at most 6.32e-16 | met |
+| W5 | `<= 1e-10` | 9.91e-16 (Wedge6), 6.32e-15 (Wedge15) | met |
+| W6 | `<= 2e-2`, `<= 5e-2` | Wedge15 6.35e-5 (4.023744 against 4.024), Wedge6 7.25e-3 (3.994820) | met |
+| R1 | 4 of 4; `<= 1e-12` | 4 of 4; volume at most 3.33e-16, areas at most 1.11e-16 | met |
+| R2 | 3 of 3, 0 differing | 3 of 3, 0 differing nodes | met |
+| R3 | 4 of 4 | 4 of 4 | met |
+| B1 | 0 failed | `sb_convert` 8, `gmsh_shell_solid_f1039` 8, `calculix_f1037` 6, `calculix_same_shape_f1135` 3, `gmsh_samples` 1, `rcfd-fem --lib` 17 (1 ignored, as before), `rcfd-io --lib` 38; 0 failed | met |
+| B2 | pass | 3 passed (1 ignored, as before) | met |
+| G1 | as stated | the 20 files of ADR 1000 D5 to D8, its tests, data, patch and ADR 1000 | met |
+
+Also: fmt and clippy `-D warnings` of `rcfd-fem` and `rcfd-io` clean; `docs_site`, the proposal check and the process
+report are given in the report of this work.
+
+**Mutations**, each on its own fresh `git archive` copy of `8d03c7a9` (`mut1060/<id>/`, no `target` before the run), the
+mutated text present (the guard printed `True` for all 8), one changed file each by `git diff --no-index --stat`, compiled
+with exit 0, then the named catcher run once by its exact name:
+
+| Id | Named catcher | The catcher failed | It printed `MISSED` | Caught by the registered wording |
+|---|---|---|---|---|
+| M1 | W1 | yes | yes, W1 Wedge15 2.0 | caught |
+| M2 | W3 | yes | yes, W3 Wedge6 0.5 | caught |
+| M3 | Q0 | yes | yes, 3.0 and 5.0 | caught |
+| M4 | R1 | yes | yes, 4 of 4 refused as polyhedra | caught |
+| M5 | R1 | yes | yes, 4 of 4 refused as prisms | caught |
+| M6 | R3 | yes | yes, `1 pyramid cells` | caught |
+| M7 | R2 | yes | yes, both Wedge15 files refused | caught |
+| M8 | B1, `sb_convert` `c7` | yes, at its prism line (`expect_err("prism")`, `sb_convert.rs` line 242, on a SolidMesh of one Wedge6) | no: `c7` is an existing test (ADR 0413) that prints no `met` or `MISSED` | not caught by the wording |
+
+M8 reached its catcher and made it fail at the prism refusal it was named for. But this record defined "caught" as "that
+test fails and prints `MISSED` for its row", and `c7` never prints that word. The wording cannot be met by the catcher it
+names. This is a defect of this registration, recorded and not amended.
+
+**Deviations:** none in the run. The tests were not rebuilt (their binaries from ADR 1000's run were current, C0 empty).
+
+Size (actual): partial; 0; 0; 0; 60000.
+
+**Decision by the registered rule.** Every check was met and M1 to M7 were caught by their named catchers. M8 made its
+catcher fail, but not in the registered wording (no `MISSED`). With no amendment of this record, the rule gives
+**partial**. Nothing of F-1042's acceptance is missing. What is missing is a mutation verdict that matches the wording, and
+only for M8.
+
+## Open questions for the maintainer
+
+1. **M8's verdict.** (a) The lead rules that the failure of `c7` at its prism line is a catch: no test of `c7`'s form
+   prints `MISSED`, and the line that failed is the one M8 targets. F-1042 is then done. (b) A further rule-13 record runs M8
+   again with `c7` as its catcher and "caught" defined as "the catcher fails at the assertion the mutation targets".
+   Recommendation: (a). The run already showed the mutation breaking the registered default, which is what the row checks.
+
+## For the lead: roadmap entries
+
+> Status of F-1042: partial.
+
+> Note: ADR 1060, 2026-12-05, partial: ADR 1000's checks ran again unamended on the code of 8d03c7a9 and all were met (shape sums 2e-16, rank 12 and 39, patch test 6e-15, cantilever 6e-5 and 7e-3, prisms read only through the opt-in entries, defaults unchanged); M1 to M7 were caught by their named catchers, M8 made sb_convert c7 fail at its prism line but c7 prints no MISSED, which the registered wording of "caught" required.
+
+> Gap of F-1042: Nothing of the acceptance is missing (ADR 1060: every check met). Missing is the verdict of mutation M8 in the registered wording: its named catcher sb_convert c7 failed at the prism refusal M8 breaks, but c7 is an existing test that prints no MISSED, which ADR 1060 required of a catch; the lead may rule that failure a catch and close the item.
+
+> Follow-up: "Opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15"; deps F-1042; acceptance: An opt-in entry of the CalculiX reader reads C3D6 and C3D15 decks into Wedge6 and Wedge15 (mid-edge nodes matched by geometry); the default reader keeps refusing them, so calculix_f1037 r1 and calculix_same_shape_f1135 n3 pass unedited; a deck of prisms gives the mesh of the Gmsh file of the same prisms bit for bit; limits not stated here are registered in the ADR before the run.
+
+> Follow-up: "Solid case key that reads prism meshes through the opt-in wedge entries"; deps F-1042; acceptance: A solid case key, off by default, makes the solid case read its Gmsh mesh with gmsh_solid::read_file_with_prisms; a case without the key keeps its bits (baseline_hashes); a case of prisms with the key solves the cantilever of ADR 1000 W6 within that row's limits; limits not stated here are registered in the ADR before the run.
