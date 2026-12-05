@@ -694,7 +694,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1006](1006-f1025-registration-adr-0936-checks-run-unamended.md) | F-1025 registration: ADR 0936's checks of the Gmsh $Periodic reader, run as registered with no amendment | REGISTERED | 2026-12-05 | 1 | F-1025 | done |
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-288 | done |
 
-## Studio desktop app (62)
+## Studio desktop app (63)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -760,6 +760,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1046](1046-f1146-registration-adr-1043-checks-run-again-unamended.md) | F-1146 registration: ADR 1043's checks run again, unamended | REGISTERED | 2026-12-05 | 2 | F-1146 | done |
 | [1049](1049-f1148-registration-a-following-panel-finishes-its-picture-before-it-moves.md) | F-1148 registration: a following field or picture panel finishes the picture it is drawing before it moves | REGISTERED | 2026-12-05 | 2 | F-1148 | done |
 | [1051](1051-f1149-registration-a-field-panel-naming-a-case-finishes-its-picture-before-it-moves.md) | F-1149 registration: a field panel naming a case follows its newest run, finishing each picture before it moves | REGISTERED | 2026-12-05 | 2 | F-1149 | done |
+| [1052](1052-f1150-registration-following-views-share-one-camera.md) | F-1150 registration: the two field views of a following panel share one camera and its controls | REGISTERED | 2026-12-05 | 2 | F-1150 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 

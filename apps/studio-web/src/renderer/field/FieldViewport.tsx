@@ -30,6 +30,7 @@ import { rangeOf, shownRange } from './surface.js';
 import { AXIS, cellsOutside, cellsOutsideOf, domainExtents, domainText, fixedRange, lengthText, lengthUnitOf, pngName, scaleBar, type RangeMode } from './viewExtras.js';
 import { colourRange, f32Text, lutBytes, type ColourRange } from './colormap.js';
 import { FieldCanvas, type Backend, type FieldCanvasApi, type Pick } from './FieldCanvas.js';
+import type { SharedCamera } from './sharedCamera.js';
 import { CutPanel, DerivedControls, IsoPanel, StreamPanel, pictureKey, useDerived } from './DerivedControls.js';
 import { availability, middleCut, rakeEnds, startRake, type Axis, type Cut, type Rake } from './derived.js';
 import { cutOf, isoOf, linesOf } from './glb.js';
@@ -103,6 +104,11 @@ export interface FieldViewportProps {
    * attribute), or the engine refused that picture or the field could not be shown.
    */
   readonly onSettled?: (snapshot: number) => void;
+  /**
+   * F-1150 (ADR 1052): a camera shared with other field views (./sharedCamera.ts): a move or reset of this view's camera
+   * by the user is taken by the others and theirs by this one; absent, the view keeps its own camera, as before.
+   */
+  readonly camera?: SharedCamera | undefined;
 }
 
 /** F-815: values for the viewport instead of a stored field (the difference of two runs, as f32 to draw). */
@@ -159,6 +165,7 @@ export function FieldViewport({
   learner,
   picture,
   onSettled,
+  camera,
 }: FieldViewportProps) {
   const tagBase = useMemo(() => `field-view-${++views}`, []);
   const lut = useMemo(lutBytes, []);
@@ -857,6 +864,7 @@ export function FieldViewport({
           prepared={opened?.prepared ?? null}
           scalars={shown?.scalars ?? null}
           thin={twoD && layers ? layers.thin : null}
+          shared={camera}
         />
         {(cut || isoOn || rake) && layers && shown && (
           <div className="fv-panels">
