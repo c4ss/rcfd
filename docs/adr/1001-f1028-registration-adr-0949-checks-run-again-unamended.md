@@ -228,3 +228,17 @@ line number, and eight of eight mutations were caught.
 > ADR 1001, 2026-12-05, partial: ADR 0949's checks run again on main unamended, K1', B1, B2, G1, S1, S2, E1, P1, A1, G2, DE and BH met and 8 of 8 mutations caught; K2'' (by = box against no by, diagnostics compared by path, message and shifted line, no source line number) found 9 of 9 files equal but missed on its own set-up count (16 insertions against a registered 14, an arithmetic error of the registration).
 
 > Gap of F-1028: K2'', the check that by = "box" equals no by without line numbers, gave 9 of 9 files equal but missed on its registered set-up count (16 header insertions, registered as 14). A further run of K2'' with the count fixed from the files, or the maintainer's word that its comparison suffices, would close the item.
+
+## Addendum 2: N1 and the checks after the proposal commit (2026-12-05)
+
+Each once, on 83cd7b52d (the commit of addendum 1 and the proposal file).
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| N1 | only this ADR, the new test file and the proposal file; the patch applies | `git diff --stat 8424be61 HEAD`: those three files, 403 insertions; `git apply --check` of the patch without its first line: "Hunk #1 succeeded at 1799 (offset 13 lines)" | met |
+| `cargo test -p rcfd-cli --release --test docs_site` | pass | 2 passed | met |
+| `python scripts/roadmap_proposals.py check --start 1144 docs/roadmap/proposals/1001-F-1028.json` | pass | "F-1028: partial -> partial; gap set; note + 413 characters" | met |
+| `python scripts/process_report.py --check` | only a generated file not current | 1 failure: `docs/adr/index.md` not current (the lead's, rule 9) | met |
+
+The proposal check was run once on the file as written, just before its commit, which did not change it. This addendum
+changes nothing above it; F-1028 stays partial by addendum 1.
