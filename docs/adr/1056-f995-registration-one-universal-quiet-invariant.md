@@ -343,3 +343,10 @@ Q1 and Q2 above stand, with their recommendations. One more:
 > Follow-ups: none new; the adoption is a further registration under F-995 (Q1), with the maintainer's word on the existing-test edits it lists.
 
 The same entries are `docs/roadmap/proposals/1056-F-995.json`.
+
+## Addendum 2 (2026-12-05): L3
+
+Written after that run, on da43a69b; nothing above is changed. `cargo test -p rcfd-cli --release --test docs_site`: 2
+passed. `python scripts/roadmap_proposals.py check --start 1152 docs/roadmap/proposals/1056-F-995.json`: passed (todo to
+partial, gap set). `python scripts/process_report.py --check`: 1 failure, `docs/adr/index.md` not current, a generated
+file left to the lead (rule 9). **Met** as registered.
