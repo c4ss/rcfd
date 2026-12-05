@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1083",
+  "item": "F-1033",
+  "base": "3565f134a5c7819f4262bec9c067f5997500e58c",
+  "status": "partial",
+  "note": "ADR 1083, 2026-12-05, partial: five rotor plausibility rules RP101 to RP105 in the F-240 format (rules/rotor_rules.json) reported by validate_case (length_unit unknown or extent outside 1e-3 to 1e3 m without mesh.scale is an error; axis or sign not written, rpm read as rad/s by the tip band 5 to 102 m/s, a sector with gravity or inflow off its axis, a sliding step over 5 degrees from arXiv:2305.03840 are warnings); every clause met on 17 seeds and the 13 examples, no key added, defaults unchanged; 7 of 8 mutations caught, MU4 not, because seed T2 cannot separate it.",
+  "gap": "Every clause of the acceptance is met in its registered run. Missing: mutation MU4 (a rate written with its unit treated as a plain number) was not caught: seed T2 (\"3000 rpm\", 314.16 rad/s) gives 31.4 and 3.29 m/s, outside the firing range whatever the unit test does. A corrected seed whose unit-bearing rate falls in the firing range (for example \"3000 rad/s\") needs a registration under rule 13 and an unamended run.",
+  "follow_ups": []
+}

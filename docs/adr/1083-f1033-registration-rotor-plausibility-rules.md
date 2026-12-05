@@ -289,3 +289,71 @@ Each of the 17 seeds (L1 to L5, A0 to A3, T1 to T3, S0 to S2, D0, D1) gave exit 
    and the acceptance name it, a warning only (recommended: the rule informs and refuses nothing, and the paper's own runs
    at 1.5 and 2.5 degrees support a limit of that order); (b) take the limit from a derivation such as a Courant number of
    the interface faces' motion, a follow-up item. Taken: (a), on the maintainer's standing instruction of 2026-11-26.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: 6c3a65584 this
+registration, alone; a256ead4d the code (`rotor_rules.rs`, `rules/rotor_rules.json`, one line each in `lib.rs` and
+`validate_case.rs`), the test file and its seed folder; 98bf6a57c the committed mutation (MU7); then the results commit
+(this addendum and the proposal file). Before the code commit: `python scripts/fmt_check.py rcfd-api rcfd-mcp` clean
+(after `rustfmt` of the two new Rust files) and `cargo clippy -p rcfd-api -p rcfd-mcp --all-targets -- -D warnings` clean
+(after one `clone` on a `Copy` type was replaced). The steps ran on a256ead4d, each command once (logs `step1-test.log`,
+`step1.out`, `de.log`, `e1.log`, `e2.log`, `e3.log`, `b1.log`, `mutations1083.log` in the scratch folder).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | 2 of 2 fire; 0 of 3 controls | 2 of 2 (L1 unknown; L2 mm, extent 2.94e-4 m) as error at `mesh.file`; L3, L4 no RP101; L5 no RP code | met |
+| R2 | 3 of 3 fire; 0 of 2 controls | 3 of 3 at `sources.spin.rotation_axis`, `sources.spin.angular_velocity`, `mesh.sliding.angular_velocity`; A0, D0 none | met |
+| R3 | 1 of 1 fires; 0 of 3 controls | T1 fires (R 0.1000 m: 300.0 m/s as rad/s, 31.42 m/s as rpm); T2, T3, A0 none | met |
+| R4 | 2 of 2 at their path only; 0 of 1 control | S1 at `physics.gravity` (normal part 1.0000), S2 at `boundaries.zmin.velocity_value` (0.7071), axis +z of `theta_min`; S0 none | met |
+| R5 | 1 of 1 fires; 0 of 1 control | D1 at `solver.dt`, 5.7296 degrees per step; D0 none | met |
+| R6 | 0 | 13 example cases, no RP diagnostic of any severity | met |
+| U1 | equal | ids RP101 to RP105; RP101 error, the others warnings; RP101 fires for 2e3 and 5e-4, not for 0.5 | met |
+| K1 | equal bytes | `rcfd schema` 378 968 bytes at the base and at a256ead4d, `cmp` equal | met |
+| E1 | 0 failed | 11 passed, 0 failed, 0 ignored | met |
+| E2 | 0 failed; 4 ignored | 6 passed, 0 failed, 4 ignored | met |
+| E3 | 0 failed | 1 passed, 0 failed | met |
+| DE | 0 failed | `rcfd-api` lib 161 passed, 5 ignored; `rcfd-mcp` lib 18 passed, 1 ignored; 0 failed | met |
+| B1 | 0 failed | 3 passed, 0 failed, 1 ignored | met |
+
+N1, `docs_site`, the proposal check, `process_report --check` and the patch check run on the results commit, as step 4
+registers; their output is in the report to the lead (the head is fixed only by this commit).
+
+Mutations, each once on its own `git archive` copy of a256ead4d (`copy1083/MUn`) with `--target-dir target/mutation`,
+the mutated text guarded present, each compiled first (`--no-run`, exit 0 for all eight), then its named catcher alone:
+MU1 caught by R1 (0 of 2 fire); MU2 by R1 (L4 fires); MU3 by R2 (A1 does not fire); **MU4 not caught** by R3 (R3 met:
+1 of 1 fires, 0 of 3 controls); MU5 by R3 (T1 does not fire); MU6 by R4 (S0 fires, S1 and S2 fire at both paths); MU7 by
+R5 (D1 does not fire); MU8 by R1 (nothing fires). 7 of 8 caught.
+
+Diagnosis of MU4: the registration expected T2 to fire under the mutation, but T2's rate `"3000 rpm"` resolves to
+314.16 rad/s, which gives 31.4 m/s read as rad/s and 3.29 m/s read as rpm: neither reading lies in the firing range
+(`tip_rpm` in (10.68, 102] m/s, D4), so RP103 is silent whether or not the unit is checked. The seed, not the library,
+fails to separate the mutation. A seed that does is a rate written with a unit whose resolved value lies in the firing
+range, for example `"3000 rad/s"` (300 m/s and 31.4 m/s); it is not added here, since a corrected check needs its own
+registration (rule 2).
+
+Deviations: none from the registered run. fmt and clippy were not run at the base before the work (the brief's step 0);
+they were run before the code commit and are clean there. The messages give the RP101 extent to four decimals
+(`0.0003 m` for 2.94e-4 m); a cosmetic matter, not a check.
+
+Not run: nothing registered was left out.
+
+Size (actual): partial; 1; 0; 1; 280000.
+
+Decision by the registered rule: **partial**. Every check (R1 to R6, U1, K1, E1 to E3, DE, B1) was met in its registered
+run with no amendment and the defaults are bit-identical, but MU4 was not caught by its named check.
+
+### Open questions for the maintainer
+
+1. **The source of the 5 degrees (rule 4)**, as registered above: taken (a), the paper as the source of a warning
+   limit, on the standing instruction of 2026-11-26. Options (a) keep, recommended; (b) a derived limit in a follow-up.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1083, 2026-12-05, partial: five rotor plausibility rules RP101 to RP105 in the F-240 format (rules/rotor_rules.json) reported by validate_case (length_unit unknown or extent outside 1e-3 to 1e3 m without mesh.scale is an error; axis or sign not written, rpm read as rad/s by the tip band 5 to 102 m/s, a sector with gravity or inflow off its axis, a sliding step over 5 degrees from arXiv:2305.03840 are warnings); every clause met on 17 seeds and the 13 examples, no key added, defaults unchanged; 7 of 8 mutations caught, MU4 not, because seed T2 cannot separate it.
+
+> Gap: Every clause of the acceptance is met in its registered run. Missing: mutation MU4 (a rate written with its unit treated as a plain number) was not caught: seed T2 ("3000 rpm", 314.16 rad/s) gives 31.4 and 3.29 m/s, outside the firing range whatever the unit test does. A corrected seed whose unit-bearing rate falls in the firing range (for example "3000 rad/s") needs a registration under rule 13 and an unamended run.
+
+> Follow-ups: none as new items; the corrected seed is a follow-up under rule 13, registered under F-1033.
