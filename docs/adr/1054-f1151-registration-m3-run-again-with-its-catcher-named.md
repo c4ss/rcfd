@@ -68,3 +68,33 @@ U1, L1 to L4 and its catches of M1, M2 and M4 standing); **partial** otherwise, 
 
 - E3 against M3: unreachable by the test as written (above); a test that measured E3 under M3 would be a test change.
 - The whole `npm test`; Linux and macOS.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: 1bea8d3a (this registration, alone), then this addendum with
+the proposal. Each check was run once, with no amendment, in the registered order.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | the e2e test fails at S1 (spec line 266 or S1's expect) under M3 | scratch copy of e6c4311f, `npm ci` exit 0; `mutate.py` applied M3 with its guard, the mutated text present once; `npm run build` exit 0, `npm run package:dir` exit 0; the spec: 1 failed, `TimeoutError: page.waitForFunction: Timeout 60000ms exceeded` at spec line 266 (S1's reading just after the choices); M3 restored after | yes |
+| L1 | the unedited specs pass | on a fresh `npm run build` (exit 0) and `npm run package:dir` (exit 0) at 1bea8d3a: e2e 60 passed, 1 skipped (the record of `canvas-f1146`, its own `test.skip`), 0 failed, 3.5 min; unit 194 passed | yes |
+| L3 | only this ADR and the proposal changed from e6c4311f | addendum 2 | see addendum 2 |
+| L4 | docs_site and the proposal check exit 0 | the proposal check exit 0 ("F-1151: todo -> done"); docs_site in addendum 2 | see addendum 2 |
+
+No Studio, `rcfd-mcp`, runner or Electron process of these runs was left (a search of the process list after them).
+Deviations: none. Not run: the whole `npm test`, Linux and macOS.
+
+Actual size: done; 0; 3; 0; 60000.
+
+Decision by the registered rule: **done**, if addendum 2 finds L3 and L4 met: M3 caught by S1, its named catcher; L1
+met; with ADR 1053's S1, E1 to E3, U1, L1 to L4 and its catches of M1, M2 and M4.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1054, 2026-12-05, done: mutation M3 of ADR 1053 (one set of choices for every following panel), run again on the code of e6c4311f with its catcher named S1, failed the e2e test at S1's reading just after the choices (spec line 266), as E3 cannot be reached under it; ADR 1053's existing specs (60 e2e, 194 unit) pass again; with ADR 1053's checks, M1 to M4 are each caught by their named check.
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/1054-F-1151.json`.
