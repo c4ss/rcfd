@@ -71,3 +71,42 @@ check is run once; a miss is recorded as a miss with its number, and no limit is
 
 As ADR 1044. The maintainer's question of ADR 1044 is answered (b) by the lead on the maintainer's standing instruction
 of 2026-11-26: the one whole-force component stays; no follow-up.
+
+## Addendum 1: results (2026-12-05)
+
+All runs in the release profile under the scratch folder, on the code of 2a56f85d (the worktree's code is that commit's:
+the commits after it add only this ADR and its proposal). Each registered run was made once; no amendment was written,
+no limit and no test was changed. Logs in `logs1047/`: `fmt_step0.log`, `clippy_step0.log`, `docs_site_reg.log` (the link
+check of this file before its commit), `gate_run.log`, `checks_run.log`, `m1_build.log` to `m5_build.log`,
+`m1_run.log` to `m5_run.log`, `d4_build.log`, `d4_write.log`, `d4_inventory.diff`, `d4_coverage.diff`,
+`docs_site_final.log`.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | at most 1e-12, 160 values | 0 | yes |
+| C2 | at most 1e-12, 20 values | 0 | yes |
+| N1 | at least 1e-8 | 9.931e-3 (`cd2` 1.5160315369, `cd` 1.5011244042) | yes |
+| E1 | (i), (ii) errors from `report_values`, (ii)'s `cd` a value; (iii) the assertion holds and the error is `simulation refused` at `reports.fn.patch` | (i) "is for force and force_coefficient reports only"; (ii) "needs laminar flow with constant viscosity on a static mesh", `cd` 13.5438582; (iii) `simulation refused: [Diagnostic { path: "reports.fn.patch", ..., message: "mesh has no patch 'nope'" }]`, assertion held | yes |
+| D1 | only this ADR and the proposal after 2a56f85d; ADR 1044's D1 before it | `git diff --numstat 2a56f85d 914d628a`: this ADR +73 -0 and `docs/roadmap/proposals/1047-F-1145.json` +8 -0 (this addendum adds lines to the same ADR only); `e3270639 2a56f85d`: `schema.rs` +2 -1, `sim.rs` +36 -0, `docs/case-schema.md` +6 -0, the test, its data, its patch, ADR 1044 and its proposal | yes |
+| D2 | passes | `baseline_hashes` 3 passed, 1 ignored | yes |
+| D3 | every test passes | `--lib` 160 passed, 4 ignored; `case_schema_page` 2, `case_hashes_w48u` 1, `rules_w19c` 8 (1 ignored), `ui_metadata_adr0730` 7, `schema_defaults_f834` 1, `defaults_w49c` 5, `moments_w49g` 3, `force_effective_w49a` 4, `w26c_reports` 2, `force_reports_moving_wall_f440` 6, all passed | yes |
+| D4 | exactly the one row; coverage page unchanged | one line of `inventory.json` (line 1110, `enum` gains `"total_second_order"` at its end), as ADR 1044 addendum 1 shows it; `docs/studio-coverage.md` identical | yes |
+| M | each caught by the named test | M1 by `c1_` (2.63e-2; also `c2_`), M2 by `c1_` (0.52; also `c2_`), M3 by `e1_` ((ii) gave 17.96), M4 by `e1_` ((i) gave a value), M5 by `c2_` (0.167); each compiled in its own fresh target folder | yes |
+| F | clean; clean; passes | fmt_check exit 0 and clippy exit 0 at step 0; `docs_site` 2 passed | yes |
+| P | no failure of this work | `roadmap_proposals.py check`: "F-1145: todo -> done"; `process_report.py --check`: only `docs/adr/index.md` not current (generated, left to the lead) | yes |
+
+Deviations: none. Not run: `npm test` (the brief), the whole workspace suite, the lead's application of the committed
+patch.
+
+Size (agent, actual): done; 0; 0; 0; 30000
+
+**Decision by the registered rule: done.** Every check is met in its registered run with no amendment.
+
+## For the lead: roadmap entries
+
+Status proposed: done.
+
+> ADR 1047, 2026-12-05, done: ADR 1044's checks run again on its code with E1 (iii) registered as the refusal at load by Simulation::new: total_second_order equals wall_force_and_moment_second_order on the cylinder of ADR 0763 bit for bit (relative difference 0, limit 1e-12; 9.9e-3 from the default total), the three refusals hold, every default bit-identical (baseline_hashes, --lib and 10 named tests pass), one additive inventory row for the lead; 5 of 5 mutations caught.
+
+The same entry is in `docs/roadmap/proposals/1047-F-1145.json`; no follow-up. The additive golden edit is ADR 1044's
+(addendum 1).
