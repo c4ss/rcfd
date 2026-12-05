@@ -12298,12 +12298,34 @@
   {
     "id": "F-1148",
     "title": "Claude's canvas: a following field or picture panel finishes the picture it is drawing before it moves to a newer snapshot",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-1146"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. While a run writes snapshots faster than a picture can be made, a following field or picture panel shows a complete picture of some snapshot at every registered sample (no sample with no picture after the first), and its last picture is the run's last snapshot within ADR 0188's poll limit of the end; panels of finished runs and panels naming a snapshot unchanged.",
-    "note": "Lead (2026-12-05): entered on ADR 1043 question 2, the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 9,
+    "note": "Lead (2026-12-05): entered on ADR 1043 question 2, the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1049, 2026-12-05, done: a field or picture panel naming a run and no snapshot holds a second field view while the run is live, which makes the newest snapshot's picture out of sight and replaces the shown one only once that picture is finished; with a run writing 11.6 snapshots per picture drawn, panels 0 and 1 had a complete picture in 142 and 141 of 142 and 141 samples, each picture equal to derive_picture or field_summary, the last snapshot shown 169 ms after the end (limit 1.6 s); panels naming a snapshot and of a finished run unchanged; 30 existing canvas specs and baseline_hashes pass; M1 to M4 caught. Lead (2026-12-05): ADR 1049 merged at 18980f80b; done; its questions 1 (c) and 2 (b) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): follow-ups F-1149 and F-1150; FieldViewport.tsx and canvas.css outside the brief's list taken on the standing instruction as recorded in the ADR."
+  },
+  {
+    "id": "F-1149",
+    "title": "Claude's canvas: a field panel naming a case follows its newest run's snapshots, finishing each picture before it moves",
+    "status": "todo",
+    "deps": [
+      "F-1148"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A field panel naming a case (F-986) shows its newest run's latest snapshot and, while that run is live, follows its new snapshots with the second view of ADR 1049 (a complete picture at every registered sample), within ADR 0188's poll limit; panels naming a run or a snapshot and every default unchanged.",
+    "note": "Lead (2026-12-05): entered on ADR 1049 question 1, option (c), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 9
+  },
+  {
+    "id": "F-1150",
+    "title": "Claude's canvas: the two field views of a following panel share one camera and its controls",
+    "status": "todo",
+    "deps": [
+      "F-1148"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A following panel's shown and hidden field views (ADR 1049) share one camera: a user's orbit, pan or zoom of a live panel is kept across every swap to a newer snapshot, shown by an e2e test that moves the camera during a live run and reads it after a registered number of swaps; panels of finished runs and every default unchanged.",
+    "note": "Lead (2026-12-05): entered on ADR 1049 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
     "phase": 9
   }
 ]
