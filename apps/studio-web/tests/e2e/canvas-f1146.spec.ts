@@ -3,8 +3,9 @@
 // packaged Studio has a copy of the quick-start project open (its reading server is the project's canvas); the test is
 // the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>`, starts a run L of
 // cases/cavity-re100.toml that writes a snapshot every 200 steps, and once the test sees L's first snapshot in the store
-// it shows a view of three picture panels, each the iso-surface p = 0: 0 L with no snapshot, 1 L at snapshot 0, 2 the
-// fixed example run with no snapshot.
+// it shows a view of three picture panels, each the slice of p at y = 0.5 m (ADR 1043 amendment 2; the registered
+// iso-surface p = 0 is refused on the 2D cavity and its test is kept, skipped, as the record): 0 L with no snapshot,
+// 1 L at snapshot 0, 2 the fixed example run with no snapshot.
 //
 // - E1: the view is shown within 1.6 s of show_view's result (the time of panel 0's first picture recorded).
 // - E2: every snapshot of L the test first sees in the store after panel 0's first picture has its picture drawn in
@@ -44,8 +45,13 @@ const FIXED = 'r-20261028T152641-f8c2';
 /** The live run L of the registration: 4096 cells, a snapshot every 200 steps, 2400 steps, not cut short by convergence. */
 const LIVE_SET = ['mesh.nx=64', 'mesh.ny=64', 'output.store_interval=200', 'solver.tolerance_u=1e-12', 'solver.tolerance_p=1e-12'];
 const LIVE_STEPS = 2400;
-/** The picture of every panel: the iso-surface p = 0. */
-const ISO = { field: 'p', picture: 'iso', level: 0 } as const;
+/** The picture of every panel: its keys in the view, the arguments of derive_picture and the frame's attribute. */
+type Pic = { readonly panel: Record<string, unknown>; readonly derive: Record<string, unknown>; readonly attr: 'data-iso' | 'data-slice' };
+/** The registered picture: the iso-surface p = 0, which the engine refuses on the 2D cavity (ADR 1043 amendment 2). */
+const ISO: Pic = { panel: { field: 'p', picture: 'iso', level: 0 }, derive: { kind: 'iso', field: 'p', level: 0 }, attr: 'data-iso' };
+/** ADR 1043 amendment 2: the slice of p at y = 0.5 m, inside the cavity of both runs. */
+const SLICE: Pic = { panel: { field: 'p', picture: 'slice', axis: 'y', at: 0.5 }, derive: { kind: 'slice', field: 'p', axis: 'y', at: 0.5 }, attr: 'data-slice' };
+let pic: Pic = SLICE;
 
 let dir = '';
 let quick = '';
@@ -97,9 +103,9 @@ class McpClient {
   }
 }
 
-/** The engine's iso-surface p = 0 of a run's snapshot (default the last): its snapshot index, step and triangles. */
+/** The engine's picture of a run's snapshot (default the last): its snapshot index, step and triangles. */
 async function derived(run: string, snapshot?: number): Promise<{ index: number; step: number; triangles: number }> {
-  const args: Record<string, unknown> = { run, kind: 'iso', field: 'p', level: 0 };
+  const args: Record<string, unknown> = { run, ...pic.derive };
   if (snapshot !== undefined) args['snapshot'] = snapshot;
   const r = await client!.ok('derive_picture', args);
   const s = r['snapshot'] as { index: number; step: number };
@@ -121,24 +127,25 @@ function storeCount(run: string): number {
 type Shown = { ready: boolean; snapshot: string | null; step: string | null; iso: string | null; bare: boolean };
 
 /**
- * What picture panel i shows now (run in the page): the field view's snapshot and step, and its `data-iso` (set only
- * while the engine's iso-surface of the shown snapshot is drawn); `bare`: the panel holds the field view alone.
+ * What picture panel i shows now (run in the page): the field view's snapshot and step, and the picture's attribute
+ * (`data-iso` or `data-slice`, set only while the engine's picture of the shown snapshot is drawn), kept as `iso`;
+ * `bare`: the panel holds the field view alone.
  */
-function pictureOf(i: number): Shown {
+function pictureOf({ i, attr }: { i: number; attr: string }): Shown {
   const p = document.querySelector(`[data-canvas-panel="${i}"]`);
   const f = p?.querySelector('.fv-frame');
   return {
     ready: !!f?.hasAttribute('data-ready'),
     snapshot: f?.getAttribute('data-snapshot') ?? null,
     step: f?.getAttribute('data-step') ?? null,
-    iso: f?.getAttribute('data-iso') ?? null,
+    iso: f?.getAttribute(attr) ?? null,
     bare: !!p && !p.querySelector('.cv-follow') && !!p.querySelector(':scope > section.fv'),
   };
 }
 
-const picture = (i: number) => page.evaluate(pictureOf, i);
+const picture = (i: number) => page.evaluate(pictureOf, { i, attr: pic.attr });
 const all = () => Promise.all([picture(0), picture(1), picture(2)]);
-/** A sample's panel shows a picture: the field drawn and the engine's iso-surface of its snapshot drawn. */
+/** A sample's panel shows a picture: the field drawn and the engine's picture of its snapshot drawn. */
 const drawn = (x: Shown) => x.ready && x.snapshot !== null && x.iso !== null;
 
 test.beforeAll(async () => {
@@ -165,8 +172,20 @@ test.afterAll(async () => {
   }
 });
 
-test('E1 to E6: a picture panel of a live run with no snapshot follows its snapshots within 1.6 s; one with a snapshot keeps it', async () => {
+// ADR 1043 amendment 2: the registered test, its iso-surface refused by show_view on the 2D cavity (1003 at
+// panels[i].picture) before any check; kept as a skipped record of the defective set-up
+test.skip('E1 to E6: a picture panel of a live run with no snapshot follows its snapshots within 1.6 s; one with a snapshot keeps it', async () => {
   test.setTimeout(300_000);
+  await follows(ISO);
+});
+
+test('E1 to E6 (amendment 2, the slice): a picture panel of a live run with no snapshot follows its snapshots within 1.6 s; one with a snapshot keeps it', async () => {
+  test.setTimeout(300_000);
+  await follows(SLICE);
+});
+
+async function follows(p: Pic): Promise<void> {
+  pic = p;
   const fixed = await derived(FIXED);
   const fixedN = storeCount(FIXED);
   const started = await client!.ok('start_run', { case: RE100, max_steps: LIVE_STEPS, set: LIVE_SET, reason: 'F-1146 e2e: a live run of the cavity' });
@@ -202,9 +221,9 @@ test('E1 to E6: a picture panel of a live run with no snapshot follows its snaps
       title: 'Following a run’s picture',
       layout: { columns: 3 },
       panels: [
-        { kind: 'picture', run: live, ...ISO },
-        { kind: 'picture', run: live, snapshot: 0, ...ISO },
-        { kind: 'picture', run: FIXED, ...ISO },
+        { kind: 'picture', run: live, ...pic.panel },
+        { kind: 'picture', run: live, snapshot: 0, ...pic.panel },
+        { kind: 'picture', run: FIXED, ...pic.panel },
       ],
     };
     const r = await client!.ok('show_view', { view, reason: 'F-1146 e2e' });
@@ -230,11 +249,11 @@ test('E1 to E6: a picture panel of a live run with no snapshot follows its snaps
     n = storeCount(live);
     // E4: the end, from the client's reading of it: panel 0 at L's last snapshot with its picture drawn
     await page.waitForFunction(
-      (k) => {
+      ({ k, attr }) => {
         const f = document.querySelector('[data-canvas-panel="0"] .fv-frame');
-        return !!f?.hasAttribute('data-ready') && f.getAttribute('data-snapshot') === String(k) && f.hasAttribute('data-iso');
+        return !!f?.hasAttribute('data-ready') && f.getAttribute('data-snapshot') === String(k) && f.hasAttribute(attr);
       },
-      n - 1,
+      { k: n - 1, attr: pic.attr },
       { polling: 10, timeout: 30_000 },
     );
     endMs = Date.now() - tEnd;
@@ -313,4 +332,4 @@ test('E1 to E6: a picture panel of a live run with no snapshot follows its snaps
   expect(drawn2).toBeGreaterThanOrEqual(1);
   expect(moved2).toBe(0);
   expect(wrapped).toBe(0);
-});
+}
