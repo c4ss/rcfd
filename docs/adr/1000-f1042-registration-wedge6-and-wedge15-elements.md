@@ -302,3 +302,86 @@ as the lead now asks (in place of `--start 1144`).
 
 **Set-up, registered.** Before the checks: `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp` with the scratch
 folder's `target`. It is a set-up, not a check: a failure of it is recorded and stops the run.
+
+## Addendum 2 (2026-12-05): results
+
+The code is commit `715478f209b29af09ab8d96b1071f669fa5a98a9`, the committed mutation `8d03c7a9114d7e2d45bf68ea0d6b8c68150d90c3`;
+every check below ran once on `8d03c7a9`, in the release profile, with the scratch folder's `target`. The registered
+set-up of Addendum 1 (`cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`) finished with exit 0 before the
+checks. Logs are in the scratch folder (`run/`, `mut/`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Q0 | relative error `<= 1e-14` | `wedge_2` 4.996e-16 (24 monomials); `wedge_3` 5.204e-16 (90 monomials) | met |
+| W1 | `<= 1e-14` | sum N: 2.22e-16 (Wedge6), 2.22e-16 (Wedge15); sum of gradients: 2.84e-16, 1.78e-15 | met |
+| W2 | `<= 1e-14` | 0 (Wedge6), 0 (Wedge15) | met |
+| W3 | `<= 1e-7` | 9.36e-12 (Wedge6), 1.41e-11 (Wedge15) | met |
+| W4 | `<= 1e-13`; rank 12 and 39; `<= 1e-11` | symmetry at most 1.96e-16; rank 12 on 6 of 6 Wedge6 and 39 on 6 of 6 Wedge15; rigid motions at most 6.32e-16 | met |
+| W5 | `<= 1e-10` | 9.91e-16 (Wedge6), 6.32e-15 (Wedge15) | met |
+| W6 | `<= 2e-2` (Wedge15), `<= 5e-2` (Wedge6) | beam 4.024000; Wedge15 4.023744, 6.35e-5; Wedge6 3.994820, 7.25e-3 | met |
+| R1 | 4 of 4; `<= 1e-12` | 4 of 4: 336 Wedge6 each, nodes bit for bit, volume error at most 3.33e-16, area error at most 1.11e-16 | met |
+| R2 | 3 of 3, 0 differing nodes | Wedge6 file equal; straight Wedge15 equal (165 nodes); curved Wedge15 0 differing nodes, 120 mid-edge nodes | met |
+| R3 | 4 of 4 with their words | `2 pyramid cells (cells 1, 2)`; `6 pyramid cells (cells 0, 1, 2, 3, 4, 5)`; `type 13`; `UnsupportedCell` naming the prism | met |
+| B1 | 0 failed | `sb_convert` 8 passed; `gmsh_shell_solid_f1039` 8; `calculix_f1037` 6; `calculix_same_shape_f1135` 3; `gmsh_samples` 1; `rcfd-fem --lib` 17 (1 ignored, as before); `rcfd-io --lib` 38 | met |
+| B2 | pass | `baseline_hashes` 3 passed (1 ignored, as before) | met |
+| G1 | as stated | 19 files against `41fab0a0`: the files of D5 to D8, the two test files, the patch and this ADR (the proposal follows in the next commit) | met |
+
+Distorted elements: 5 per kind kept, 0 draws discarded. W5 moved 1 interior node (the 2 x 2 x 2 grid has one); its
+material is E = 1, nu = 0.3 and its constant `c = (1e-3, -2e-3, 3e-3)`, which the registration left open, fixed in the
+test before the run; the solve is `solve_static_with` with the boundary values as prescribed values (the static solve the
+row names, with its per-node values). Also run: fmt (`scripts/fmt_check.py`) and clippy `-D warnings` of `rcfd-fem` and
+`rcfd-io` (clean), `docs_site` 2 passed, `solid_case_fan_blade_f593` 4 passed (it reads `docs/structural-solver.md`).
+
+**Mutations**, each on a fresh `git archive` copy of `8d03c7a9` with `--target-dir target/mutation`, the mutated text
+checked present, compiled, then the named test file run once:
+
+| Id | Caught by | As expected |
+|---|---|---|
+| M1 | W1 (2.0), W2 (1.0), W3 (2.0) | W1 and W2 as registered; W4 and W5 did not see it (they use the derivatives, which M1 leaves) |
+| M2 | W3 (0.5), W6 Wedge6 (0.504) | W3 as registered; W4 and W5 passed, W6 caught it instead |
+| M3 | Q0 (3.0 and 5.0), W5 Wedge15 (0.72), W6 (0.35 and 0.50) | yes |
+| M4 | R1 (4 of 4 refused as polyhedra), R2, R3 | yes |
+| M5 | R1, R2, R3 | yes |
+| M6 | R3 (`1 pyramid cells (cells 1)`) | yes |
+| M7 | R2 (the straight and the curved file refused) | yes |
+| M8 | B1: `sb_convert` `c7`, `gmsh_shell_solid_f1039` `d1` (28 of 32) and also `c6` | yes; the registration said `c6` would pass, it fails because `gmsh_solid::read_file` keeps refusing prisms |
+
+The committed patch `crates/rcfd-fem/tests/sb_wedge_f1042.mutation.patch` is M1; its named test `w2_kronecker_at_the_nodes`
+failed in that run.
+
+**Deviations.** (1) The consistent tip loads of W6 come from the existing `Load::traction` path (`loads.rs` face functions of
+3, 4, 6 and 8 nodes), not from new functions in `wedge.rs` as D5 said; nothing else needed them. (2) The wedges have no
+nodal stress extrapolation (`recover::extrapolation_matrix` returns none for them) and no error estimate; strains and
+stresses are recovered at the quadrature points as D5 says. (3) `ElementKind::face_corners` gives 4 for a wedge; a new
+`ElementKind::corners_of_face` gives 3 or 4 per face and `face_incidence` uses it (the same value as before for every other
+kind). (4) A defect found in the run's output, not fixed after it: the type-13 refusal of `gmsh_solid.rs` (line 297) holds a
+run of spaces in the middle of its text (a line continuation lost in the edit); R3 checks only `type 13` and is not
+affected. (5) Addendum 1 replaced G1's fixed commit and the proposal check's `--start` on the lead's instruction; no limit,
+test or set-up of a check was changed.
+
+**Not run:** nothing registered was left out.
+
+Size (actual): done; 0; 0; 3; 260000.
+
+**Decision by the registered rule.** Every clause held in its registered run, the defaults are bit-identical (B1, B2, G1) and
+each mutation was caught by a registered check: **done**, with clause a6 read in the words of option (a), as the
+maintainer's answer of 2026-12-05 takes. Addendum 1 changed no check; if the lead counts it as an amendment, the rule
+gives partial.
+
+## Open questions for the maintainer
+
+1. **CalculiX C3D6 and C3D15** (question 2 of the registration, unanswered). (a) Leave the CalculiX reader refusing wedges
+   and scope an opt-in CalculiX wedge entry as a follow-up; (b) read them by default, with the maintainer's word to edit
+   `calculix_f1037.rs` `r1` and `calculix_same_shape_f1135.rs` `n3`. Recommendation: (a), proposed below as a follow-up.
+2. **The W6 limits** (question 3, unanswered) have this registration's estimate as their only source (rule 15). (a) Accept
+   them (both were met with margins 315 and 6.9); (b) name a published solution of the clamped 3D beam. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status of F-1042: done.
+
+> Note: ADR 1000, 2026-12-05, done: Wedge6 and Wedge15 in rcfd-fem met every registered check (shape sums 2e-16, rank 12 and 39, patch test 6e-15, cantilever 6e-5 and 7e-3 of Timoshenko) and prisms are read through the opt-in from_mesh_with and gmsh_solid::read_file_with_prisms (the maintainer's answer (a)), pyramids refused with ids and count, defaults unchanged and 8 of 8 mutations caught.
+
+> Follow-up: "Opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15"; deps F-1042; acceptance: An opt-in entry of the CalculiX reader reads C3D6 and C3D15 decks into Wedge6 and Wedge15 (mid-edge nodes matched by geometry); the default reader keeps refusing them, so calculix_f1037 r1 and calculix_same_shape_f1135 n3 pass unedited; a deck of prisms gives the mesh of the Gmsh file of the same prisms bit for bit; limits not stated here are registered in the ADR before the run.
+
+> Follow-up: "Solid case key that reads prism meshes through the opt-in wedge entries"; deps F-1042; acceptance: A solid case key, off by default, makes the solid case read its Gmsh mesh with gmsh_solid::read_file_with_prisms; a case without the key keeps its bits (baseline_hashes); a case of prisms with the key solves the cantilever of ADR 1000 W6 within that row's limits; limits not stated here are registered in the ADR before the run.
