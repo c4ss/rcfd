@@ -89,3 +89,53 @@ is recorded with its number and held as a `*_known_miss` record (rule 2).
 
 - What ADR 1055 does not cover: the registry's `requires` and `checked_by` in the reply; a `setup` feature (none exists).
 - The whole crates' integration suites (rule 7).
+
+## Addendum 1 (2026-12-05): results
+
+The registered run, each check once, after the registration's commit 96d65752 (alone). The working tree's code was that
+of 7a103d79 (`git diff --stat 7a103d79 HEAD -- crates` empty). Set-up `cargo build --release -p rcfd-cli -p rcfd-runner
+-p rcfd-mcp` in the scratch target folder: exit 0.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | equal in order, 3 of 3 calls | 3 of 3 (69, 41, 28) | met |
+| N2 | the removed feature named, 69 of 69 | 69 of 69, baseline 0 problems | met |
+| R2 | 0 entries not as stated | 0 of 69 | met |
+| R3 | 0 not as stated; at least 1 with conflicts | 0 of 69 (24 value switches); 41 with conflicts | met |
+| S1 | 36 of 36 BASE lines at CODE | 36 of 36 (69 lines at CODE); the BASE side on a new `git archive` copy of 53edc37e with its own new target folder | met |
+| G1 | exactly the 9 listed files | the 9 listed files, no other | met |
+| B1 | pass | 3 passed, 1 ignored (an existing record) | met |
+| E1 | pass, L2 and L3 ignored records | list_features_f1026 5 passed, 4 ignored (L1, L1a, L2, L3); tool_list_f275 8; project_list_f270 1; planar_pair_tools_f1147 cab_ 1 passed | met |
+| L6 | largest page under 36 000 bytes | 35 619 bytes | met |
+| E2 | pass | build_mesh_f1088 9, doc_counts_f1021 4, golden_every_tool_f1001 1, import_mesh_units_f1024 1, inspect_mesh_f1023 9, inspect_mesh_list_f1023 1, project_runs_w48f 3, project_w48f 10, show_view_description_f1005 4, show_view_section_f1007 7, solid_tools_f405 5 passed (existing ignored records only); errors_catalogue_adr0730 5 passed | met |
+| P1 | exit 0 each | rcfd-api --lib 160 passed, rcfd-mcp --lib 18 passed; fmt, clippy, docs_site and the proposal check with this addendum, all exit 0 | met |
+
+Mutations, each on its own new `git archive` copy of 7a103d79 with its own new target folder (the script asserts the
+folder does not exist before the build), guarded, built (exit 0 each), the named test alone, once:
+
+| Id | Caught by | What it printed |
+|---|---|---|
+| M1 | R1 | 0 of 3 calls equal; solid misses fatigue, nonlinear, mesh_map and others |
+| M2 | R1 | 1 of 3 calls equal; `missing mesh_map` |
+| M3 | R3 | 24 of 69 not as stated |
+| M4 | R3 | 41 of 69 not as stated, 0 with conflicts |
+
+4 of 4 caught by their named catchers. The committed patch of ADR 1055 (M1): `git apply --check` on 7a103d79 applies.
+
+**Deviations.** None. No amendment of this ADR; no limit changed; no check run twice.
+
+**Not run.** The whole crates' integration suites (rule 7).
+
+**Decision by the registered rule: done.** Every check met, M1 to M4 each caught by its named catcher, no amendment.
+
+Size (actual): done; 0; 2; 0; 20000.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1059, 2026-12-05, done: ADR 1055's checks run again unamended on the code of 7a103d79: list_features returns all 69 registry features (41 flow, 28 solid, in registry order) with the fields of F-1026, the schema's default of the switch and the registry's conflicts (41 with conflicts); the 36 earlier entries keep their bytes, a missing feature is named (69 of 69), baseline_hashes and every reader of the tool list and docs pass, 4 of 4 mutations caught each from its own fresh build.
