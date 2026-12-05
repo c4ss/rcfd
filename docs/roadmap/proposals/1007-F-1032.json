@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1007",
+  "item": "F-1032",
+  "base": "562bc154ef3dd2a69203090bc1105df321545515",
+  "status": "partial",
+  "note": "ADR 1007, 2026-12-05, partial: validate_case, a read project tool after case_facts, returns the resolved spec tagged file, default or derived and coded, located diagnostics (VC100 to VC230, the F-240 ids, VS100, VS110) with valid names and the nearest three; 13 examples raise no error rcfd validate does not, the mesh context gains region names with no rule changed, nothing is written; four seeded cases are refused by the case read first, so V2, V3, V4 and V6 missed.",
+  "gap": "F-1032's code works (ADR 1007: V1, V5, V7 to V10, G1, B1 met, 7 of 7 mutations caught), but four seeded cases (b02, b08, b09, b12) carry faults the case read itself refuses, so they gave VC100 instead of VC101, SV008, SV013 and VC200, and V2, V3, V4, V6 missed; a unit test's hand-counted nearest names was wrong. A re-run under F-1032 (rule 13) with seeds that pass the case read closes it; no library change.",
+  "follow_ups": []
+}

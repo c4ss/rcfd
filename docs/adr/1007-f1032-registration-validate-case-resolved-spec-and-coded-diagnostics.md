@@ -293,3 +293,66 @@ are tagged `file` from the raw (D8) and have no `default` entries. The Studio.
    not refused by this tool); (b) error. Taken (a) on the same instruction.
 3. **The tool's place.** (a) Right after `case_facts` (recommended: no existing test outside the four that read the
    golden holds that place); (b) after `check_case_mesh`. Taken (a) on the same instruction.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: ccd9d004f this
+registration; aeafc24b2 the code, the test, the seeded cases and the row of `docs/mcp-tools.md`; 38d340198 the committed
+mutation (MU4); 91ad3b61f a type alias in the test for clippy's `type_complexity`, found by the first clippy run before any
+registered run (clippy then clean, `python scripts/fmt_check.py rcfd-api rcfd-mcp` clean); 2c541f4a2 V2, V3, V4 and V6
+kept as ignored `*_known_miss` tests with their limits; 114250ef9 the additive golden edit and the counts 44 and 65; then
+the results commit (this addendum, the proposal file, and the unit test of DE kept as an ignored known miss). Step 1 ran
+on 91ad3b61f, after `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V1 | as stated | listed once at 48, after `case_facts`, before `refine_case_mesh`; read, readOnlyHint true, destructiveHint false; properties `case`, `limit`, `offset`; required `case`; answered read-only | met |
+| V2 | 0 entries not as stated | 29 cases, 19 323 entries; 4 not as stated: b02, b08, b09, b12 not loadable by the test (the case read refuses them); c01 and s00 by hand as stated | missed |
+| V3 | 7 of 7; 0 malformed; 0 rule differences | 4 of 7 (b02, b08, b09 gave VC100 at the expected path); 0 malformed; 0 rule differences over 20 cases | missed |
+| V4 | 5 of 5 | 4 of 5 (b12 refused by the case read, no region check) | missed |
+| V5 | as stated | b10 VC230 for hub, none for inlet and outlet; c01 VC210 rotor and stator, no VC200, VC220, VC230; VC220 3 of 3 | met |
+| V6 | 18 of 18, 15 cases | 14 of 18 (b02, b08, b09, b12 as V3, V4) | missed |
+| V7 | 0 | 13 examples, all exit 0 under `rcfd validate`, 0 tool errors | met |
+| V8 | 0 differences | 20 cases with a mesh, 0 | met |
+| V9 | 0 bytes changed | 78 calls, 0 changed, added or removed; `../x.toml` refused | met |
+| V10 | under 36 000; equal | largest page 18 501 bytes; c01 1 030 entries, 6 pages and 21 pages of 50, equal | met |
+| G1 | 0 failed | 13 files, 68 passed, 0 failed, ignored as before | met |
+| DE | 0 failed | `rcfd-api` and `rcfd-mcp` lib: 160 passed, 1 failed (this work's own `edit_distance_of_known_pairs`); `rules_w19c` 8, `feature_registry_f1108` 6, `solid_node_set_selectors_f1028` 9 passed | missed |
+| B1 | pass | 3 passed | met |
+
+Diagnosis of the misses. b02 (`initial.velocity` of two components), b08 (`decomposition.parts` without a method) and
+b09 (a patch turbulence role on a laminar case) are refused by `Case::parse_toml_with` itself, which runs those
+cross-field checks; the tool reports them as VC100 at exactly the registered paths (shown in the run's log), not as
+VC101, SV008 and SV013. b12's `regions.r1.turbulence = "laminar"` on a laminar case is refused by the read the same way, so
+the region check never ran. The cause is the choice of seeds (a set-up defect), not the library. DE's miss: the unit
+test's hand-counted nearest names of `hubb` (hub, inlet, casing) were wrong; the tool and V4's independent distance both
+give hub, inlet, outlet; the registration's MU1 reach note repeats that slip. No limit was changed and no check re-run.
+
+Mutations, each once on a `git archive` copy of 91ad3b61f with `--target-dir target/mutation` (log
+`E:/projects/cfd/w49i-work/f1032-validate-case-scratch/mutations.log`), each compiled: MU1 caught by V4 (b04, b11, s02
+newly missed); MU2 by V2 (s00's derived set empty); MU3 by V8 (20 of 20 contexts); MU4 by V5; MU5 by V1; MU6 by V3 (b04's
+VC120 newly missed); MU7 by V4 (s02's valid names) and V5 (s03 VC220 2 of 3). 7 of 7 caught; MU1, MU2 and MU6 were caught
+by catchers that already miss on the unmutated code, each by an item that passes there.
+
+Deviations: the clippy fix commit; four tests and one unit test held as known misses. Not run: the corrected run of the
+seeds (it needs an amendment; left to a re-run under F-1032, rule 13); `npm run capabilities` (the lead's).
+
+Size (actual): partial; 1; 0; 0; 320000.
+
+Decision by the registered rule: **partial**. V2, V3, V4, V6 and DE missed in their registered runs (seeds refused by the
+case read; a hand count). Every other clause held, the defaults are bit-identical (B1, G1, V7, V8) and 7 of 7 mutations
+were caught. The golden edit is additive (one entry after `case_facts`) and waits for the maintainer's word.
+
+### Open questions for the maintainer
+
+1. **The re-run.** (a) A re-run registration under F-1032 with seeds that pass the case read (b02, b08, b09, b12 replaced
+   by faults only the later checks see) and the unit test's expectation corrected (recommended); (b) accept VC100 at the
+   expected paths as meeting a6. Not taken: it decides the item's status.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1007, 2026-12-05, partial: validate_case, a read project tool after case_facts, returns the resolved spec tagged file, default or derived and coded, located diagnostics (VC100 to VC230, the F-240 ids, VS100, VS110) with valid names and the nearest three; 13 examples raise no error rcfd validate does not, the mesh context gains region names with no rule changed, nothing is written; four seeded cases are refused by the case read first, so V2, V3, V4 and V6 missed.
+
+> Gap: F-1032's code works (ADR 1007: V1, V5, V7 to V10, G1, B1 met, 7 of 7 mutations caught), but four seeded cases (b02, b08, b09, b12) carry faults the case read itself refuses, so they gave VC100 instead of VC101, SV008, SV013 and VC200, and V2, V3, V4, V6 missed; a unit test's hand-counted nearest names was wrong. A re-run under F-1032 (rule 13) with seeds that pass the case read closes it; no library change.
