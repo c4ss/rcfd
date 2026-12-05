@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1016",
+  "item": "F-1144",
+  "base": "935e3fe3571510118aecf114b04691ddc026c95c",
+  "status": "done",
+  "note": "ADR 1016, 2026-12-05, done: rcfd solid and the MCP tool solid_run return the report and the paths written of a nonlinear transient case (the arm CaseRun::NlTransient of report_of in cmd_solid.rs and solid.rs) and name it nonlinear_transient (analysis_name, also for --check and solid_check); on the spinning bar case of ADR 1002 the --json report, the tool's report, the two paths and the two files equal the library run's; 34 other solid case files keep their CLI and tool output bytes (68 of 68 digests equal the base 935e3fe3); F-405's tests unedited pass; baseline_hashes unchanged; MU1 to MU6 caught (MU1 committed)."
+}
