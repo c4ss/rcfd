@@ -10079,10 +10079,9 @@
     "deps": [
       "F-876"
     ],
-    "status": "partial",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A mutation that drops one item of RunKey::matches (ADR 0773 M1) makes adopt_f288 A-N fail at an assertion instead of waiting without end, shown by a committed mutation patch, and A-N passes a registered number of runs.",
-    "gap": "A-N still waits without end when a key mutation lets it adopt a paused decoy; the registered remedy (a watcher in A-N, ADR 1038 question 1 (a)) edits an existing test and waits for the maintainer's word, and no clause of the acceptance has been run.",
-    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0773 (question 1, option (a)), with the title, dependencies and acceptance of its follow-up as written. ADR 1038, 2026-12-05, partial: stopped after the registration; A-N can end on an adopted paused decoy only by an edit of the existing test adopt_f288.rs (rule 2) or by replacing ADR 0201's decided wait without limit on a paused adopted run (rule 6), so a watcher in A-N (cancel the paused decoys when no new run appears within 120 s, then fail at an assertion), its 20 runs and three key mutations are registered and wait for the maintainer's word. Lead (2026-12-05): ADR 1038 merged at 7a19755af; registered and stopped; question 2 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always) (a second patch file); question 1 (the watcher in adopt_f288.rs, an existing-test edit) waits for the maintainer."
+    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0773 (question 1, option (a)), with the title, dependencies and acceptance of its follow-up as written. ADR 1038, 2026-12-05, partial: stopped after the registration; A-N can end on an adopted paused decoy only by an edit of the existing test adopt_f288.rs (rule 2) or by replacing ADR 0201's decided wait without limit on a paused adopted run (rule 6), so a watcher in A-N (cancel the paused decoys when no new run appears within 120 s, then fail at an assertion), its 20 runs and three key mutations are registered and wait for the maintainer's word. Lead (2026-12-05): ADR 1038 merged at 7a19755af; registered and stopped; question 2 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always) (a second patch file); question 1 (the watcher in adopt_f288.rs, an existing-test edit) waits for the maintainer. ADR 1069, 2026-12-05, done: ADR 1038's watcher in adopt_f288 A-N (on the maintainer's answer (a)), which cancels the paused decoys when no new run appears within 120 s, makes A-N fail at an assertion after about 122 s under each of three key mutations of RunKey::matches (solver_version, the committed patch adopt_f288_f968.mutation.patch; variant; case_snapshot_hash), and A-N passed 20 of 20 runs with the new run seen within 1.8 s; no product file changed. Lead (2026-12-05): merged at dffc9b826; done; closed by ADR 1069 (the watcher, the maintainer's answer of 2026-12-05 to ADR 1038 Q1 (a))."
   },
   {
     "id": "F-969",
@@ -10414,13 +10413,13 @@
   {
     "id": "F-1153",
     "title": "Canvas panel kinds through the quiet slots and the one number formatter (ADR 1056 surface group 2)",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-995"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The Canvas's panel kinds and layouts (ADR 1056's E2 set) pass ADR 1056's universal quiet invariant with 0 findings and its long-float rule widened to any number of more than four significant digits, with ADR 1056's negative controls; every number they show goes through glance.ts and their chrome through the typed slots; each existing spec this changes is listed with its edit in the registration, and the edits wait for the maintainer's word (rule 2). Defaults and engine outputs keep their bits. The data-ink ceiling of ADR 1056 holds on every data panel.",
-    "note": "Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-12-05): ADR 1058 registered and merged at 6c7d89325; stopped under rule 2 (seven existing-spec edits X1 to X7 wait for the maintainer, question 1, recommended (a)); its questions 2 to 4 taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): held to E2o with the whole-page E2 after F-1152, the hover readout shows 3 to 4 digits with the stored f32 in data-value and the provenance popover, and whichever of F-1152 and F-1153 is ready first merges first.",
-    "phase": 8
+    "phase": 8,
+    "note": "Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-12-05): ADR 1058 registered and merged at 6c7d89325; stopped under rule 2 (seven existing-spec edits X1 to X7 wait for the maintainer, question 1, recommended (a)); its questions 2 to 4 taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): held to E2o with the whole-page E2 after F-1152, the hover readout shows 3 to 4 digits with the stored f32 in data-value and the provenance popover, and whichever of F-1152 and F-1153 is ready first merges first. ADR 1063, 2026-12-05, done: run ids in the canvas title and process steps are said to readers only with the exact text in the provenance; what canvas/ and field/ draw holds the widened quiet invariant with 0 findings over the seven views and a view holding a journaled change; M4, M6 and M7 caught; canvas-f1150's S1 miss of ADR 1058 not reproduced (0 of 3 failures at base and head); the whole-page E2 follows F-1152. Lead (2026-12-05): merged at b30c407c5; done; closed by ADR 1063; its whole-page check went to F-1152."
   },
   {
     "id": "F-1156",
@@ -10546,9 +10545,9 @@
     "deps": [
       "F-984"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. export_view writes the panel kinds picture and mesh_picture, and a field panel that names a case (drawn for its newest run), into its self-contained page instead of refusing them: the page's pictures against the open Studio's on a registered set of cases within registered limits, the page making no request beyond its own file, every other panel's output and every default unchanged.",
-    "note": "Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-11-29): widened to a field panel of a case on ADR 0859 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-12-05): ADR 1040 merged at ca5283c24; registered and stopped (the B7 and B10 refusal assertions of canvas_picture_f984 and canvas_follow_f986); question 1 waits for the maintainer; question 2 (b) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always) if (a) is approved later."
+    "note": "Lead (2026-11-29): entered on ADR 0854 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-11-29): widened to a field panel of a case on ADR 0859 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-12-05): ADR 1040 merged at ca5283c24; registered and stopped (the B7 and B10 refusal assertions of canvas_picture_f984 and canvas_follow_f986); question 1 waits for the maintainer; question 2 (b) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always) if (a) is approved later. ADR 1076, 2026-12-05, done: ADR 1075's corrected S and U3 run again with no amendment and no code change (C0 empty against 9f7e055d): with a second, later run of cavity-re100 in the test set-up, each case field panel of the exported page is the field panel of the case's newest run byte for byte (f106 over f8c2), a case with no run draws nothing, M3 (the oldest run) is caught by U3, and the rcfd-mcp tests of ADR 1070's L1 pass; with ADR 1070's checks and mutations, every check of F-1006 is met. Lead (2026-12-05): merged at d3461983c; done; closed by ADR 1076 (rule-13 re-runs ADR 1075, 1076 of ADR 1070)."
   },
   {
     "id": "F-1007",
@@ -10592,9 +10591,9 @@
       "F-621",
       "F-973"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. [materials.<name>] with kind elastic takes formulation = \"bbar\" (default full), refused with key and line where the block cannot take it; a file-versus-library bit test (limit 1e-12, expected identical); a case without the key bit-identical; the schema's diff additive only, re-recorded by the lead; every default unchanged.",
-    "note": "Lead (2026-11-29): entered on ADR 0864 question 2, the recommendation (a small follow-up after F-973), taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "note": "Lead (2026-11-29): entered on ADR 0864 question 2, the recommendation (a small follow-up after F-973), taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1071, 2026-12-05, done: the rule-13 follow-up of ADR 1066 removed row RF 17 of rf_refusals (25 of 25) as the maintainer answered, and its D1' from the registration commit listed exactly the expected files, with every existing test of ADR 1066's B1 passing and baseline_hashes unchanged, so the elastic material's formulation = \"bbar\" meets every registered check. Lead (2026-12-05): merged at caece8909; done; closed by ADR 1071; ADR 1066's RF 17 row removed, approved by the maintainer's answer of 2026-12-05."
   },
   {
     "id": "F-1011",
@@ -10983,9 +10982,9 @@
       "F-386",
       "F-1039"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Wedge6 and Wedge15 elements in rcfd-fem with the checks F-389 made for Hex20, on the reference element and on distorted ones with a registered seed: shape functions sum to 1 and their derivatives to 0 within 1e-14; analytic derivatives against central differences within 1e-7; the stiffness symmetric within 1e-13 with rank 12 (Wedge6) and 39 (Wedge15) and no force for the six rigid motions within 1e-11; the patch test with all six strains within 1e-10; a cantilever of wedges swept through the thickness gives the tip deflection of beam theory within a registered limit. from_mesh and the importer of gmsh-shell-and-solid-import read prisms into them; a pyramid stays refused with the element ids and the count; meshes without prisms keep their bits.",
-    "note": "Lead (2026-11-30): scoped by ADR 0931 (key fem-wedge-elements) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0931 (key fem-wedge-elements) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 1. ADR 1064, 2026-12-05, done: mutation M8 ran again with caught defined for its catcher, and sb_convert c7 failed at expect_err(\"prism\") receiving a Wedge6 mesh; with ADR 1060 (every check of ADR 1000 met unamended on 8d03c7a9, M1 to M7 caught), Wedge6 and Wedge15 and the opt-in prism reading hold every registered check and mutation. Lead (2026-12-05): merged at 441e3377d; done; closed by ADR 1064 (rule-13 re-runs ADR 1060, 1064 of ADR 1000)."
   },
   {
     "id": "F-1157",
@@ -11257,9 +11256,9 @@
     "deps": [
       "F-1025"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A Gmsh surface link whose node map is empty is paired by matching the two patches' faces through the link's affine matrix and is noted as matched geometrically; on the transfinite hex channel samples of ADR 0936 the pair is made in all four flavours and the matched face centres agree after the transform to 1e-12 relative; a link whose faces do not match is noted and left unpaired; files that read a pair through their node map keep their result.",
-    "note": "Lead (2026-11-30): entered from ADR 0936 Q3 (b) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); priority line 1."
+    "note": "Lead (2026-11-30): entered from ADR 0936 Q3 (b) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); priority line 1. ADR 1061, 2026-12-05, done: ADR 1009's checks run again on the code of 9edcc5d06 with no amendment (rule 13, after ADR 1009's addendum changed a registered line); hex channel paired in 4 of 4 flavours with errors 0, stripped sector 4.2e-16 of L_ref (limit 1e-12), non-matching links noted and unpaired, 42 of 42 files with node maps unchanged, defaults bit-identical; 5 of 5 mutations caught by their named checks. Lead (2026-12-05): merged at 38c407e2a; done; closed by ADR 1061 (rule-13 re-run of ADR 1009)."
   },
   {
     "id": "F-1061",
@@ -11637,9 +11636,9 @@
       "F-1023",
       "F-1088"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. For a .rcfdmesh file inspect_mesh adds to its inventory the recipe (family, parameters, each tagged file or default) and the provided structures (lattice, layer stack, interface blocks, periodic pairs, counts), and list_meshes gives each mesh's origin (built, imported, recipe) beside used_by; for every other mesh both replies keep their bytes; on the built meshes of the build-recipe items the reported counts equal the file's own to the integer and the recipe equals the recipe file's. A golden that holds these replies gains only the new fields; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key inspect-mesh-lists-recipe-and-structures) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key inspect-mesh-lists-recipe-and-structures) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1065, 2026-12-05, done: ADR 1003's checks as amended run again with no amendment on the code merged with main (1fb2d63c5): inspect_mesh gives a native .rcfdmesh file's mesh_origin, its recipe as stored and its provided structures, equal to the file's own and the recipe file's on 4 cavity_2d builds, list_meshes gives origin on .rcfdmesh rows only (ADR 1003 question 1, option (a)); 13 other replies equal byte for byte to 965ae3b7's; baseline_hashes and 10 existing test files pass; 7 of 7 mutations caught by their named catchers. Lead (2026-12-05): merged at 0d1fc52fe; done; closed by ADR 1065."
   },
   {
     "id": "F-1158",
@@ -12395,5 +12394,35 @@
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A user's choice of derived picture, colour range and mesh grid on a following panel (ADR 1049's two views) is kept across every swap to a newer snapshot, shown by an e2e test that changes each choice during a live run and reads it after a registered number of swaps; panels of finished runs and every default unchanged.",
     "phase": 9,
     "note": "Lead (2026-12-05): entered on ADR 1052 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1053, 2026-12-05, done: the two field views of a following field or picture panel share the user's mesh-grid, derived-picture and colour-range choices (a SharedChoices given to both; a view with shared choices is shown only once every engine picture it draws is drawn for its snapshot); on a live 800-snapshot run, the mesh grid, a fixed range and the arrows (panel 0) or streamlines (panel 1) chosen in the shown view were shown in 232 and 221 of 232 and 221 samples over 57 and 54 swaps and at the last snapshot; finished-run and snapshot panels took none; 60 existing e2e and 194 unit tests and baseline_hashes pass; M1 to M4 caught. ADR 1054, 2026-12-05, done: mutation M3 of ADR 1053 (one set of choices for every following panel), run again on the code of e6c4311f with its catcher named S1, failed the e2e test at S1's reading just after the choices (spec line 266), as E3 cannot be reached under it; ADR 1053's existing specs (60 e2e, 194 unit) pass again; with ADR 1053's checks, M1 to M4 are each caught by their named check. Lead (2026-12-05): ADRs 1053 and 1054 merged at e6c236e87; done; ADR 1053 was partial because M3 was caught by S1, not by its named check E3, which the registration's wording requires (the lead did not take the brief's looser wording); ADR 1054 named S1 and ran M3 again, caught; its question 1 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+  },
+  {
+    "id": "F-1159",
+    "title": "Opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15",
+    "phase": 9,
+    "deps": [
+      "F-1042"
+    ],
+    "status": "todo",
+    "acceptance": "An opt-in entry of the CalculiX reader reads C3D6 and C3D15 decks into Wedge6 and Wedge15 (mid-edge nodes matched by geometry); the default reader keeps refusing them, so calculix_f1037 r1 and calculix_same_shape_f1135 n3 pass unedited; a deck of prisms gives the mesh of the Gmsh file of the same prisms bit for bit; limits not stated here are registered in the ADR before the run."
+  },
+  {
+    "id": "F-1160",
+    "title": "Solid case key that reads prism meshes through the opt-in wedge entries",
+    "phase": 9,
+    "deps": [
+      "F-1042"
+    ],
+    "status": "todo",
+    "acceptance": "A solid case key, off by default, makes the solid case read its Gmsh mesh with gmsh_solid::read_file_with_prisms; a case without the key keeps its bits (baseline_hashes); a case of prisms with the key solves the cantilever of ADR 1000 W6 within that row's limits; limits not stated here are registered in the ADR before the run."
+  },
+  {
+    "id": "F-1161",
+    "title": "The show_view section of docs/mcp-tools.md after F-1006 (needs the maintainer's allowance)",
+    "phase": 8,
+    "deps": [
+      "F-1006"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's allowance to edit pinned text and an existing spec's comments: the sentence of the show_view section of docs/mcp-tools.md that says export_view refuses the picture kinds, and the comments of quiet-f995.spec.ts that say so, state that the exported page draws them (ADR 1070), with show_view_section_f1007.rs's pinned text and its other sections byte for byte unchanged as the maintainer allows, and docs_site passing."
   }
 ]

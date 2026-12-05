@@ -551,20 +551,20 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-846 | done |
 | [0991](0991-f1039-registration-gmsh-shell-and-solid-import.md) | F-1039 registration: a Gmsh file of volumes and surfaces read into a SolidMesh, shells by named group, mid-edge nodes kept | REGISTERED | 2026-12-04 | 1 | F-1039 | done |
 | [0993](0993-f1039-registration-adr-0991-checks-run-unamended.md) | F-1039 registration: ADR 0991's checks of the mixed surface and volume Gmsh reader, in their corrected form, run as registered with no amendment | REGISTERED | 2026-12-04 | 1 | F-1039 | done |
-| [1000](1000-f1042-registration-wedge6-and-wedge15-elements.md) | F-1042 registration: Wedge6 and Wedge15 elements, prism meshes read through an opt-in entry, pyramids refused with their ids and count | REGISTERED | 2026-12-05 | 2 | F-1042 | todo |
+| [1000](1000-f1042-registration-wedge6-and-wedge15-elements.md) | F-1042 registration: Wedge6 and Wedge15 elements, prism meshes read through an opt-in entry, pyramids refused with their ids and count | REGISTERED | 2026-12-05 | 2 | F-1042 | done |
 | [1001](1001-f1028-registration-adr-0949-checks-run-again-unamended.md) | F-1028 registration: ADR 0949's checks run again on main unamended, with K2 free of line numbers | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
 | [1002](1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md) | F-1142 registration: the nonlinear transient study of the solid case file and its energy-momentum step | REGISTERED | 2026-12-05 | 1 | F-1142 | done |
 | [1005](1005-f1028-registration-k2-set-up-count-corrected.md) | F-1028 registration: K2'' run once with its set-up count corrected to 16 insertions in 7 files | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
-| [1010](1010-f1010-registration-elastic-material-takes-the-bbar-formulation.md) | F-1010 registration: the elastic material of the solid case file takes formulation = "bbar" | REGISTERED | 2026-12-05 | 0 | F-1010 | todo |
+| [1010](1010-f1010-registration-elastic-material-takes-the-bbar-formulation.md) | F-1010 registration: the elastic material of the solid case file takes formulation = "bbar" | REGISTERED | 2026-12-05 | 0 | F-1010 | done |
 | [1012](1012-f1097-registration-build-recipes-of-the-solid-box-and-fan-blade.md) | F-1097 registration: build_mesh families box and fan_blade, the solid case's meshes as .rcfdmesh files | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
 | [1016](1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md) | F-1144 registration: the report of the nonlinear transient study in rcfd solid and solid_run | REGISTERED | 2026-12-05 | 1 | F-1144 | done |
 | [1017](1017-f1097-registration-adr-1012-checks-run-again-unamended.md) | F-1097 registration: the checks of ADR 1012 run again unamended, with MU6' in place of MU6 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
 | [1019](1019-f1097-registration-d1-run-again.md) | F-1097 registration: D1 of ADR 1017 run again, once, after its miss on OS error 32 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
 | [1028](1028-f1068-registration-set-mass-properties-and-inertia-from.md) | F-1068 registration: mass, centre of mass and inertia tensor of a solid case's set, and a motion's inertia taken from it | REGISTERED | 2026-12-05 | 1 | F-1068 | partial |
-| [1060](1060-f1042-registration-adr-1000-checks-run-again-unamended.md) | F-1042 registration: the checks of ADR 1000 run again, unamended, on the code of 8d03c7a9 | REGISTERED | 2026-12-05 | 1 | F-1042 | todo |
-| [1064](1064-f1042-registration-m8-run-again-with-caught-defined.md) | F-1042 registration: mutation M8 run again, with "caught" defined for its catcher sb_convert c7 | REGISTERED | 2026-12-05 | 1 | F-1042 | todo |
-| [1066](1066-f1010-registration-elastic-bbar-key-without-rf-17.md) | F-1010 registration: the elastic material takes formulation = "bbar", without RF 17 | REGISTERED | 2026-12-05 | 1 | F-1010 | todo |
-| [1071](1071-f1010-registration-d1-from-the-registration-and-rf-17-removed.md) | F-1010 registration: D1 from the registration commit, and RF 17 removed | REGISTERED | 2026-12-05 | 1 | F-1010 | todo |
+| [1060](1060-f1042-registration-adr-1000-checks-run-again-unamended.md) | F-1042 registration: the checks of ADR 1000 run again, unamended, on the code of 8d03c7a9 | REGISTERED | 2026-12-05 | 1 | F-1042 | done |
+| [1064](1064-f1042-registration-m8-run-again-with-caught-defined.md) | F-1042 registration: mutation M8 run again, with "caught" defined for its catcher sb_convert c7 | REGISTERED | 2026-12-05 | 1 | F-1042 | done |
+| [1066](1066-f1010-registration-elastic-bbar-key-without-rf-17.md) | F-1010 registration: the elastic material takes formulation = "bbar", without RF 17 | REGISTERED | 2026-12-05 | 1 | F-1010 | done |
+| [1071](1071-f1010-registration-d1-from-the-registration-and-rf-17-removed.md) | F-1010 registration: D1 from the registration commit, and RF 17 removed | REGISTERED | 2026-12-05 | 1 | F-1010 | done |
 
 ## Meshing and mesh formats (20)
 
@@ -699,18 +699,18 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0996](0996-f1088-registration-n1-against-fixed-commits.md) | F-1088 registration: ADR 0994's N1 run against fixed commits | REGISTERED | 2026-12-04 | 1 | F-1088 | done |
 | [0997](0997-f1026-registration-adr-0995-checks-run-again-unamended.md) | F-1026 registration: ADR 0995's checks of list_features run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1026 | done |
 | [0998](0998-f1143-registration-tool-list-tests-read-the-golden.md) | F-1143 registration: the project tool-list tests read the list and its counts from the golden | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
-| [1003](1003-f1089-registration-inspect-mesh-recipe-and-provided-structures.md) | F-1089 registration: inspect_mesh and list_meshes report a built mesh's recipe, provided structures and origin | REGISTERED | 2026-12-05 | 1 | F-1089 | todo |
+| [1003](1003-f1089-registration-inspect-mesh-recipe-and-provided-structures.md) | F-1089 registration: inspect_mesh and list_meshes report a built mesh's recipe, provided structures and origin | REGISTERED | 2026-12-05 | 1 | F-1089 | done |
 | [1004](1004-f1143-registration-adr-0998-checks-run-again-unamended.md) | F-1143 registration: ADR 0998's checks of the tool-list tests run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
 | [1006](1006-f1025-registration-adr-0936-checks-run-unamended.md) | F-1025 registration: ADR 0936's checks of the Gmsh $Periodic reader, run as registered with no amendment | REGISTERED | 2026-12-05 | 1 | F-1025 | done |
 | [1007](1007-f1032-registration-validate-case-resolved-spec-and-coded-diagnostics.md) | F-1032 registration: validate_case, the resolved spec with its sources and the coded, located diagnostics | REGISTERED | 2026-12-05 | 1 | F-1032 | done |
-| [1009](1009-f1060-registration-gmsh-periodic-links-paired-geometrically.md) | F-1060 registration: Gmsh periodic links without a node map paired through the file's matrix | REGISTERED | 2026-12-05 | 2 | F-1060 | todo |
+| [1009](1009-f1060-registration-gmsh-periodic-links-paired-geometrically.md) | F-1060 registration: Gmsh periodic links without a node map paired through the file's matrix | REGISTERED | 2026-12-05 | 2 | F-1060 | done |
 | [1018](1018-f1032-registration-validate-case-checks-with-corrected-seeds.md) | F-1032 registration: validate_case, ADR 1007's checks re-run with corrected seeds | REGISTERED | 2026-12-05 | 1 | F-1032 | done |
 | [1021](1021-f1029-registration-mesh-periodic-pairs-case-key.md) | F-1029 registration: the case key mesh.periodic_pairs for periodic pairs on mesh files and recipes | REGISTERED | 2026-12-05 | 1 | F-1029 | done |
 | [1025](1025-f1029-registration-adr-1021-checks-run-again-unamended.md) | F-1029 registration: the checks of ADR 1021 run again unamended | REGISTERED | 2026-12-05 | 1 | F-1029 | done |
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-288 | done |
 | [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 0 | F-1114 | todo |
-| [1061](1061-f1060-registration-adr-1009-checks-run-again-unamended.md) | F-1060 registration: ADR 1009's checks run again on the code of 9edcc5d06, with no amendment | REGISTERED | 2026-12-05 | 1 | F-1060 | todo |
-| [1065](1065-f1089-registration-adr-1003-checks-run-again-unamended.md) | F-1089 registration: ADR 1003's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1089 | todo |
+| [1061](1061-f1060-registration-adr-1009-checks-run-again-unamended.md) | F-1060 registration: ADR 1009's checks run again on the code of 9edcc5d06, with no amendment | REGISTERED | 2026-12-05 | 1 | F-1060 | done |
+| [1065](1065-f1089-registration-adr-1003-checks-run-again-unamended.md) | F-1089 registration: ADR 1003's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1089 | done |
 
 ## Studio desktop app (74)
 
@@ -774,7 +774,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1032](1032-f993-registration-export-page-integer-steps-and-the-whole-e2e.md) | F-993 registration: the exported page writes each step and count as an integer, and the e2e of ADR 0823 runs whole | REGISTERED | 2026-12-05 | 1 | F-993 | done |
 | [1036](1036-f993-registration-adr-1032-checks-run-again-unamended.md) | F-993 registration: the checks of ADR 1032 run again unamended | REGISTERED | 2026-12-05 | 1 | F-993 | done |
 | [1037](1037-f994-registration-archivo-fonts-embedded-in-an-exported-page.md) | F-994 registration: the Studio's Archivo fonts embedded in an exported page | REGISTERED | 2026-12-05 | 1 | F-994 | done |
-| [1040](1040-f1006-registration-pictures-mesh-pictures-and-case-field-panels-in-an-exported-page.md) | F-1006 registration: picture, mesh_picture and a case's field panel in an exported page | REGISTERED | 2026-12-05 | 0 | F-1006 | todo |
+| [1040](1040-f1006-registration-pictures-mesh-pictures-and-case-field-panels-in-an-exported-page.md) | F-1006 registration: picture, mesh_picture and a case's field panel in an exported page | REGISTERED | 2026-12-05 | 0 | F-1006 | done |
 | [1042](1042-f994-registration-adr-1037-checks-run-again-unamended.md) | F-994 registration: the checks of ADR 1037 run again unamended, with the tests as amended | REGISTERED | 2026-12-05 | 1 | F-994 | done |
 | [1043](1043-f1146-registration-a-picture-panel-of-a-run-follows-its-new-snapshots.md) | F-1146 registration: a picture panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1146 | done |
 | [1046](1046-f1146-registration-adr-1043-checks-run-again-unamended.md) | F-1146 registration: ADR 1043's checks run again, unamended | REGISTERED | 2026-12-05 | 2 | F-1146 | done |
@@ -785,11 +785,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1054](1054-f1151-registration-m3-run-again-with-its-catcher-named.md) | F-1151 registration: mutation M3 of ADR 1053 run again with its catcher named | REGISTERED | 2026-12-05 | 2 | F-1151 | done |
 | [1056](1056-f995-registration-one-universal-quiet-invariant.md) | F-995 registration: one universal quiet invariant over every rendered view, typed visual slots with one glance formatter, and an image-only review | REGISTERED | 2026-12-05 | 2 | F-995 | partial |
 | [1057](1057-f1152-registration-studio-views-through-the-quiet-slots.md) | F-1152 registration: the Studio's views through the quiet slots and the one glance formatter | REGISTERED | 2026-12-05 | 0 | F-1152 | todo |
-| [1058](1058-f1153-registration-canvas-panels-through-the-quiet-slots.md) | F-1153 registration: the Canvas's panel kinds through the quiet slots and the one number formatter | REGISTERED | 2026-12-05 | 2 | F-1153 | todo |
-| [1063](1063-f1153-registration-run-ids-out-of-sight-and-the-camera-spec.md) | F-1153 registration: run ids out of sight on the Canvas, a journaled change in the reading, and the camera spec | REGISTERED | 2026-12-05 | 1 | F-1153 | todo |
-| [1070](1070-f1006-registration-adr-1040-on-the-current-base.md) | F-1006 registration: ADR 1040 on the current base, with the B7 and B10 edits allowed | REGISTERED | 2026-12-05 | 1 | F-1006 | todo |
-| [1075](1075-f1006-registration-u3-and-m3-with-a-second-run.md) | F-1006 registration: U3 and M3 with a second run of the case | REGISTERED | 2026-12-05 | 1 | F-1006 | todo |
-| [1076](1076-f1006-registration-adr-1075-checks-run-again-unamended.md) | F-1006 registration: ADR 1075's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1006 | todo |
+| [1058](1058-f1153-registration-canvas-panels-through-the-quiet-slots.md) | F-1153 registration: the Canvas's panel kinds through the quiet slots and the one number formatter | REGISTERED | 2026-12-05 | 2 | F-1153 | done |
+| [1063](1063-f1153-registration-run-ids-out-of-sight-and-the-camera-spec.md) | F-1153 registration: run ids out of sight on the Canvas, a journaled change in the reading, and the camera spec | REGISTERED | 2026-12-05 | 1 | F-1153 | done |
+| [1070](1070-f1006-registration-adr-1040-on-the-current-base.md) | F-1006 registration: ADR 1040 on the current base, with the B7 and B10 edits allowed | REGISTERED | 2026-12-05 | 1 | F-1006 | done |
+| [1075](1075-f1006-registration-u3-and-m3-with-a-second-run.md) | F-1006 registration: U3 and M3 with a second run of the case | REGISTERED | 2026-12-05 | 1 | F-1006 | done |
+| [1076](1076-f1006-registration-adr-1075-checks-run-again-unamended.md) | F-1006 registration: ADR 1075's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1006 | done |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -872,10 +872,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1024](1024-f966-registration-second-order-wall-force-integral.md) | F-966 registration: a second-order wall force integral as an option of rcfd-post | REGISTERED | 2026-12-05 | 1 | F-966 | done |
 | [1027](1027-f967-registration-sa-relax-nut-on-the-flat-plate-and-the-stalled-residuals.md) | F-967 registration: steady Spalart-Allmaras with relax_nut = 1.0 on the flat plate, and the stalled residuals at 13 and 16 degrees | REGISTERED | 2026-12-05 | 1 | F-967 | done |
 | [1034](1034-f967-registration-adr-1027-checks-run-again-unamended.md) | F-967 registration: the checks of ADR 1027 run again unamended | REGISTERED | 2026-12-05 | 1 | F-967 | done |
-| [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-968 | partial |
+| [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-968 | done |
 | [1039](1039-f967-registration-adr-1027-checks-run-a-third-time-unamended.md) | F-967 registration: the checks of ADR 1027 run a third time unamended, every mutation on a fresh build | REGISTERED | 2026-12-05 | 1 | F-967 | done |
 | [1045](1045-f967-registration-adr-1027-checks-run-a-fourth-time-unamended.md) | F-967 registration: the checks of ADR 1027 run a fourth time unamended, every mutation applied, guarded and freshly built | REGISTERED | 2026-12-05 | 1 | F-967 | done |
-| [1069](1069-f968-registration-adr-1038-on-the-current-base.md) | F-968 registration: ADR 1038 on the current base | REGISTERED | 2026-12-05 | 1 | F-968 | partial |
+| [1069](1069-f968-registration-adr-1038-on-the-current-base.md) | F-968 registration: ADR 1038 on the current base | REGISTERED | 2026-12-05 | 1 | F-968 | done |
 
 ## Records with no item in the file name (267)
 
