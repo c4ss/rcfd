@@ -132,6 +132,76 @@ fn b8_b9_b10_follow_panels_are_shown_refused_at_their_key_and_exported_as_regist
         "B9: the shown view changed"
     );
     assert_eq!(journal(&dir), before, "B9: the journal changed");
+    // B10 (ADR 1070, F-1006): F is exported (the refusal it asserted before is the ignored record below, `_retired`); a
+    // plot of the case is exported as the plot of its newest run
+    let out_f = ok(&c.call("export_view", json!({"view": follow_view()})));
+    eprintln!("B10 export_view of F: {out_f}");
+    assert_eq!(out_f["exported"], true, "B10: F is exported");
+    let plots = json!({"version": 1, "panels": [{"kind": "plot", "case": RE100}, {"kind": "plot", "run": FIXED}]});
+    let out = ok(&c.call("export_view", json!({"view": plots})));
+    eprintln!("B10 export_view of the plots: {out}");
+    assert_eq!(out["exported"], true);
+    let page = std::fs::read_to_string(root.join(out["path"].as_str().unwrap())).unwrap();
+    let glance = format!("<div class=\"xv-series\" data-run=\"{FIXED}\"");
+    assert_eq!(page.matches(&glance).count(), 2, "B10: the plot glances of {FIXED}");
+    drop(c);
+    drop(studio);
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// ADR 0859 B8, B9, B10.
+#[test]
+#[ignore = "retired by ADR 1070 (F-1006): B10 asserted the refusal F-1006 removes"]
+fn b8_b9_b10_follow_panels_are_shown_refused_at_their_key_and_exported_as_registered_retired() {
+    let (dir, root) = project("b8");
+    let mut studio = canvas(&dir);
+    let mut c = Mcp::start(&["--project", &d(&dir)]);
+    // B8
+    let shown = ok(&c.call("show_view", json!({"view": follow_view(), "reason": "F-986 B8"})));
+    eprintln!("B8 show_view: {shown}");
+    assert_eq!(shown["shown"], true);
+    assert_eq!(shown["studios"], 1);
+    assert_eq!(shown["panels"], 4);
+    let read = ok(&studio.call("read_view", json!({})));
+    assert_eq!(read["view"], follow_view(), "B8: read_view's view");
+    let mut keys: Vec<&String> = read.as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        ["actor", "exists", "hash", "id", "path", "reason", "shown", "view"],
+        "B8: read_view's keys"
+    );
+    // B9: refused at their keys; nothing changes
+    let file = std::fs::read(root.join(CURRENT)).unwrap();
+    let before = journal(&dir);
+    let one = |p: Value| json!({"view": {"version": 1, "panels": [p]}});
+    refused_at(
+        &c.call(
+            "show_view",
+            one(json!({"kind": "field", "case": RE100, "field": "vorticity"})),
+        ),
+        "panels[0].field",
+        "B9 vorticity",
+    );
+    refused_at(
+        &c.call(
+            "show_view",
+            one(json!({"kind": "field", "case": RE100, "field": "p", "snapshot": 0})),
+        ),
+        "panels[0].snapshot",
+        "B9 snapshot 0",
+    );
+    refused_at(
+        &c.call("show_view", one(json!({"kind": "plot", "case": RE100, "run": FIXED}))),
+        "panels[0].case",
+        "B9 plot with run and case",
+    );
+    assert_eq!(
+        std::fs::read(root.join(CURRENT)).unwrap(),
+        file,
+        "B9: the shown view changed"
+    );
+    assert_eq!(journal(&dir), before, "B9: the journal changed");
     // B10: F is not exported, nothing written; a plot of the case is exported as the plot of its newest run
     refused_at(
         &c.call("export_view", json!({"view": follow_view()})),
