@@ -22,6 +22,20 @@ pub struct MeshRecipe {
     /// Free-form note.
     #[serde(default)]
     pub note: Option<String>,
+    /// A built mesh file instead of a generator (F-1098, ADR 1020 D5): a native mesh file (`.rcfdmesh`), or one per
+    /// resolution, relative to the case directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<MeshFiles>,
+}
+
+/// The built mesh file of a case, or one per resolution (F-1098).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MeshFiles {
+    /// One file for every resolution.
+    One(String),
+    /// One file per resolution; `level` selects the entry (clamped to the last).
+    Levels(Vec<String>),
 }
 
 /// Literature reference of a case.
@@ -108,6 +122,9 @@ impl CaseDef {
     /// Build the case mesh. For generators that take a list of resolutions
     /// (`cavity_2d`) `level` selects the entry; otherwise it is ignored.
     pub fn generate_mesh(&self, level: usize) -> Result<Mesh> {
+        if let Some(files) = &self.mesh.file {
+            return self.built_mesh(files, level);
+        }
         let name = self.mesh.generator.as_deref().ok_or_else(|| {
             Error::Mesh(format!(
                 "case '{}' has no mesh generator: {}",
@@ -196,6 +213,30 @@ impl CaseDef {
             }
             other => Err(Error::Mesh(format!("unknown mesh generator '{other}'"))),
         }
+    }
+
+    /// The mesh of the built file `mesh.file` names for `level` (F-1098, ADR 1020 D5).
+    fn built_mesh(&self, files: &MeshFiles, level: usize) -> Result<Mesh> {
+        if let Some(g) = &self.mesh.generator {
+            return Err(Error::Mesh(format!(
+                "case '{}' names both a generator ('{g}') and a built mesh file; name one",
+                self.id
+            )));
+        }
+        let file = match files {
+            MeshFiles::One(f) => f,
+            MeshFiles::Levels(l) => l
+                .get(level.min(l.len().saturating_sub(1)))
+                .ok_or_else(|| Error::Mesh(format!("case '{}': empty list of mesh files", self.id)))?,
+        };
+        let path = self.dir.join(file);
+        crate::native_mesh::read_file(&path)?.mesh.ok_or_else(|| {
+            Error::Mesh(format!(
+                "case '{}': {} holds no finite-volume mesh",
+                self.id,
+                path.display()
+            ))
+        })
     }
 }
 
