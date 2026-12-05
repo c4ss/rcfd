@@ -216,3 +216,59 @@ Open question 1 does not change the verdict.
    sentence for VC240 and VC250 to both at the merge, with the golden re-recorded on the maintainer's word, together with
    F-1079's MG codes so that the entry changes once; (b) leave the description as it is and document the codes in
    `docs/mcp-tools.md` only; (c) leave both. Recommendation: (a).
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: 71d2b7317 this
+registration, alone; 5574d364c the code (`validate_case.rs`: the `mod` line and `validate`'s body; the new
+`validate_case/feature_rules.rs`), the new test file and its 16 seeded cases; a6439125e the committed mutation (MU1); then
+the results commit (this addendum and the proposal file). Before the code commit: `python scripts/fmt_check.py rcfd-api
+rcfd-mcp` (three formatting differences in the new files, corrected by `rustfmt` before the commit, then clean) and
+`cargo clippy -p rcfd-api -p rcfd-mcp --all-targets -- -D warnings` clean. The set-up build was made at B before this
+record was written and again at R (a no-op; the two `rcfd-mcp.exe` are byte-equal, `cmp`), and that binary is D1's base.
+Step 1 ran on 5574d364c after `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`; each command once (logs
+`step1-test.log`, `d1.log`, `e1-*.log`, `b1-*.log`, `de.log`, `mutations.log` in the scratch folder).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | 6 of 6 | 6 of 6 (f01 tu_rsm, f02 ra_energy, f03 mp_alg, f04 el_frozen, s12 cy_cyclic, s13 vm_time_stepping, each at its switch path, error) | met |
+| R2 | 4 of 4 | 4 of 4 (f05 cs_turbulence with turbulence; f06 the SV010 condition, id null, with compressible_density_based; f07 lo_electric with electric; s11 md_nonlinear with nonlinear) | met |
+| R3 | 4 of 4 | 4 of 4 (a01 VC200 nearest rotor_interface first; a02 VC220; s14 VC200 nearest wetted first; s15 VC220) | met |
+| R4 | 14 of 14 pairs; at least 10 cases | 14 of 14 over 14 cases | met |
+| R5 | 0; 0; 0 | 0 on n01 and n00; 19 new diagnostics in the run, 0 malformed, 0 out of order | met |
+| R6 | 0 | 13 examples, 0 VC240 or VC250 | met |
+| R7 | 0 differences | 29 cases with settings, 19 registry violations, 0 differences | met |
+| D1 | 0; 0; 0 | 46 cases (16 + 17 in one project made by `setup.py`, the 13 examples in 3 projects), 10 with VC240 or VC250; diagnostics less the new differ in 0, pages of the 36 others differ in 0, spec differs in 0 | met |
+| E1 | 0 failed; ignored 0 and 4 | `validate_case_corrected_f1032` 11 passed, 0 ignored; `validate_case_f1032` 6 passed, 4 ignored; 0 failed | met |
+| B1 | 0 failed | `baseline_hashes` 3 passed, 1 ignored; `case_hashes_w48u` 1 passed; 0 failed | met |
+| DE | 0 failed | `rcfd-api` lib 160 passed, 5 ignored; `rcfd-mcp` lib 18 passed, 1 ignored; 0 failed | met |
+
+N1, `docs_site`, the proposal check, `process_report --check` and the patch check run on the results commit, as step 4
+registers; their output is in the report to the lead (the head is fixed only by this commit).
+
+Mutations, each once on a new `git archive` copy of 5574d364c with a fresh `target/mutation`, guard passed, `git diff
+--stat` one file, compiled first (`--no-run`, exit 0 for all six): MU1 caught by R1 (0 of 6); MU2 by R2 (0 of 4); MU3 by
+R5 (30 new diagnostics on the controls); MU4 by R4 (4 of 14 pairs); MU5 by R2 (3 of 4, s11 missed); MU6 by R5 (10 cases
+out of order). 6 of 6 caught by their named catchers, each of which passes on the unmutated code.
+
+Deviations: D1 ran the 16 new cases and ADR 1018's 17 in one project (the same meshes as that test's project; no name is
+shared) rather than in two. Not run: `npm run capabilities` (no Studio file touched); `show_view_section_f1007` (no docs
+page edited).
+
+Size (actual): done; 0; 0; 1; 330000.
+
+Decision by the registered rule: **done**. Every check of this record (R1 to R7, D1, E1, B1, DE) was met in its
+registered run with no amendment, the defaults are bit-identical (D1, E1, B1, DE) and MU1 to MU6 were each caught by
+their named catcher; N1 is reported with the head. Open question 1 does not change the verdict.
+
+### Open questions for the maintainer
+
+1. The codes in the tool's description, as above: options (a) add VC240 and VC250 to the description and to the row of
+   `docs/mcp-tools.md` at the merge, the tools-list golden re-recorded on the maintainer's word, together with F-1079's MG
+   codes; (b) the docs row only; (c) neither. Recommendation: (a).
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1078, 2026-12-05, done: validate_case appends VC240 (a requirement of a switched-on feature that fails) and VC250 (a conflict that holds, with the other features named) from the feature registry, and a3 is met by F-1032's VC200 and VC220; 14 of 14 seeded pairs over 14 cases, 0 new diagnostics on the 13 examples, the tool agrees with the registry on 29 cases, 46 cases bit-identical less the new codes, 6 of 6 mutations caught.

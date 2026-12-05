@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1078",
+  "item": "F-1116",
+  "base": "e3e65a071e5bf0b114e382fc8f943f71fca8ddf6",
+  "status": "done",
+  "note": "ADR 1078, 2026-12-05, done: validate_case appends VC240 (a requirement of a switched-on feature that fails) and VC250 (a conflict that holds, with the other features named) from the feature registry, and a3 is met by F-1032's VC200 and VC220; 14 of 14 seeded pairs over 14 cases, 0 new diagnostics on the 13 examples, the tool agrees with the registry on 29 cases, 46 cases bit-identical less the new codes, 6 of 6 mutations caught.",
+  "follow_ups": []
+}
