@@ -74,3 +74,61 @@ registered check; partial otherwise.
 
 As ADR 1012. The build_mesh description and the golden are left alone: ADR 1012's open question 1 waits for the
 maintainer.
+
+## Addendum 1: results (2026-12-05)
+
+Registration at 54052e3f8. Each check was run once, in release, on that head. The code is that of 887151fc6:
+`git diff 0c86d46ff 54052e3f8 -- crates` is empty.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | every item as stated | (a), (b) and (c) as in ADR 1012 | met |
+| S2 | 0 differences, 40 named cases | 40 cases, 0 differences in both comparisons, none missing; NC1: 1 difference | met |
+| S3 | every pair equal; the code unchanged | taken from ADR 1012's run: 39 runs equal (304.5 s); `git diff 0c86d46ff <head> -- crates` empty | met |
+| S3f | 5 of 5 | 5 of 5 equal; NC2: not equal | met |
+| S4 | 10 of 10, 0 bytes changed | 10 of 10 | met |
+| S4g | empty; 0 failed | the diff between ad089b43 and 54052e3f8 of the four generator crates is empty; `solid_case_fan_blade_f593` 4 passed, 1 ignored | met |
+| S5 | 4 of 4 | 4 of 4 | met |
+| D1 | 0 failed | `rcfd-workspace` `--lib`: 27 passed and 1 failed. `view::tests::v3_f979_the_live_forms_are_valid` panicked at `view.rs:3283` in its `copy_dir`, where `std::fs::copy` was refused with OS error 32 ("The process cannot access the file because it is being used by another process"). The rest: `build_mesh_f1088` 9 (4 ignored), `build_mesh_same_transform_f1088` 1, `project_list_f270` 1, `tool_list_f275` 8, `golden_every_tool_f1001` 1, `list_features_f1026` 7 (2 ignored), `doc_counts_f1021` 4, `native_mesh_f1087` 8, `case_hashes_w48u` 1, `w48v_case_hashes` 0 (1 ignored, as on main), `solid_case_fan_blade_f593` 4 (1 ignored); all passed | missed |
+| D2 | as stated | given in the next note, at the head of this addendum's commit | see below |
+| B1 | pass, file unedited | 3 passed, 1 ignored, as on main | met |
+
+Diagnosis of the D1 miss. The failing test is in `crates/rcfd-workspace/src/view.rs`, a file that neither ADR 1012 nor this
+registration changed. In its set-up, the operating system refused a file copy because another process held the file;
+other agents run cargo on this machine at the same time. In ADR 1012's run the same test passed (28 of 28) on the same
+code. As the brief says, a failure on a file refused by the operating system under load is reported. The test was not run
+again.
+
+Mutations, each run once on the scratch copy of 887151fc6 with `mut-target`, each compiled before this registration:
+- MU1 (the committed patch) caught by S2 and S3f.
+- MU2 caught by S2 and S3f.
+- MU3 caught by S2 (the fan blade text of blade 1).
+- MU4 caught by S5 ((c) and (d) reported equal).
+- MU5 caught by S4 ((c) and (h) located at `/params`).
+- MU6' caught by S1 ((b), every parameter tagged `default: false`).
+
+6 of 6 caught.
+
+fmt clean; clippy (`--release`, `--all-targets`, `-D warnings`) clean. `docs_site`, the proposal check and
+`process_report --check` are given in the next note.
+
+Decision by the registered rule: **partial**. Every check but D1 was met, with no amendment, and 6 of 6 mutations were
+caught. D1 missed on one existing test, which the operating system's refusal of a file copy stopped. That test is not in
+the code of F-1097.
+
+Size (actual): partial; 0; 0; 1; about 70000.
+
+## Open questions for the maintainer
+
+1. **ADR 1012's question 1, the build_mesh description and the golden.** It still waits for the maintainer. Options as
+   in ADR 1012. Recommended: (a), one later commit for every family item of ADR 0942.
+
+## For the lead: roadmap entries
+
+> Status of F-1097: partial.
+
+> Note: ADR 1017, 2026-12-05, partial: ADR 1012's checks run again unamended with MU6' in place of MU6 (rule 13); S1 to S5, S4g, B1 and D2 met, 6 of 6 mutations caught; D1 missed on one existing test outside this item, rcfd-workspace view::tests::v3_f979_the_live_forms_are_valid, whose file copy the operating system refused with error 32 (file in use by another process) on the shared machine.
+
+> Gap: a run of ADR 1012's D1 list in which no test is stopped by a file the operating system refuses under load; the build_mesh description and schema text in the tools-list golden still name cavity_2d alone (waits for the maintainer).
+
+The same entries are in `docs/roadmap/proposals/1017-F-1097.json`.
