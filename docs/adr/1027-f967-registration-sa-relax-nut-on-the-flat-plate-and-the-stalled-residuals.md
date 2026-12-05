@@ -245,3 +245,130 @@ a miss of X or Z is recorded and read by the rule above; it does not make the it
 1. Whether ADR 0159's M2w is also wanted as a third case set before the default question is asked again: options and a
    recommendation in the addendum.
 2. ADR 0772's question (a), asked again with this item's results, as the maintainer's answer of 2026-11-25 says.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: 3c3e7832 (this registration, alone), 530e1521 (the test file and the three pages; before any run), 60a12f6a (the
+committed mutation M1; before any run), the commit that holds the misses P-S2, Z13 and Z16 as ignored `*_known_miss`
+records and fixes the clippy lint of the test (no limit or set-up changed), and the commit of this addendum with the
+proposal file. Runs: the test binary of 530e1521, release, one thread each, on the maintainer's shared Windows machine;
+the mesh M1w-far500 built by the release `rcfd-cli` of the base (sha256 of the binary `992bef48...59832f1adf7`). Each
+registered run was made once.
+
+### Clause 3: the flat plate (ADR 0014) with relax_nut = 1.0
+
+| Row | Limit | Measured (relax_nut 1.0) | Met | Default 0.5, this build (report only) |
+| --- | --- | --- | --- | --- |
+| P-S1 | converged; abs(Cf(0.97)/TMR - 1) < 5 % | converged in 2181 iterations; +2.97 % | **yes** | 2204 iterations; +2.97 % |
+| P-S2 | converged; power law < 5 % at x = 0.4, 0.6, 1.0 | +0.84, +2.70, **+5.29 %** | **missed** (as ADR 0014 S2) | the same |
+| P-S3 | converged; White < 5 % at 0.4, 0.6, 0.97, 1.0 | -4.09, -3.57, -3.08, -3.05 % | **yes** | the same |
+| P-S4 | converged; TMR theory curves < 5 % at 0.97 | +2.29, -3.36, -3.08 % | **yes** | the same |
+| P-S5 | converged; y+ in 20 to 60; TMR < 10 % | 361 iterations; y+ 31.66; +5.81 % | **yes** | 354 iterations; the same |
+| P-S6 | converged; TMR < 5 % (`resolved`) | 2181 iterations; +2.97 % | **yes** | 2205 iterations; +2.97 % |
+
+On the plate the setting converges as the default does (the same Cf to the printed digits, within 1 % of the default's
+iteration count). P-S2 is the miss ADR 0014 already holds for the default; it is the ignored record
+`f967_p_s2_cf_vs_power_law_known_miss`, limit intact.
+
+### Clause 4: the stalled residuals at 13 and 16 degrees
+
+| Row | Limit | Measured at 13 degrees | Measured at 16 degrees | Met |
+| --- | --- | --- | --- | --- |
+| D | 8000 iterations, cl_eff equal bits to ADR 0772 | 8000, equal bits (1.3428856874240052) | 8000, equal bits (1.5435706700189702) | **yes** |
+| DT | ADR 0760's iterations and cl_eff bits | 777, equal bits | 2008, equal bits | **yes** |
+| M | relative <= 1e-12 (R, T, FT2) | 0 | 0 | **yes** |
+| Q | one target held at no iteration of the window | res_nut met in 0 % (3.96e-2 to 4.12e-2); res_u (<= 3.4e-9) and res_p (<= 1.3e-9) in 100 % | res_nut 0 % (0.156 to 0.185); res_u (<= 8.1e-8) and res_p (<= 1.4e-8) 100 % | **yes** |
+| L | dominant cell share >= 0.5 | cell 271, share 1.0: x/c 0.964, y/c 0.0056, wall distance 5.4e-4 c, the second cell off the upper surface near the trailing edge ("near wall"), nut/nu 25.4; 422 cells above the target at the end (366 near wall, 55 wall cells, 1 wake) | cell 310, share 1.0: x/c 0.616, y/c 0.0447, wall distance 5.4e-4 c, the second cell off the upper surface at 62 % chord ("near wall"), nut/nu 43.8; 1211 cells above the target (688 near wall, 391 outer flow, 112 wall cells, 20 wake) | **yes** |
+| Y | a class named | period-2 oscillation, not decaying: alternation 1.0, median ratio 0.9999998, amplitude 1.81e-7 m2/s in nut | period-2, not decaying: alternation 1.0, ratio 1.0, amplitude 1.16e-6 | **yes** |
+| X | switch to 0.5 at R's state: targets met within 3000; cl_eff within 0.018 | met after 38 iterations; +4.9e-7 | met after 138 iterations; +4.0e-6 | **yes** |
+| Z | switch to 1.0 at T's converged state: targets not met in 3000; cl_eff within 0.018 | met again after 472 iterations (a period-2 oscillation at the same cell 271, ratio 1.001, res_nut hovering at 1e-6); +3.2e-7 | met after 1 iteration; +9.3e-9 | **missed** at both |
+
+**The sentence by the registered reading.** Q, L and X hold and Z does not, so the reading's first sentence does not
+apply as written; row by row: the residual targets are not reached because the eddy-viscosity target `res_nut` (a
+maximum over cells) stays at 4e-2 (13 degrees) and 0.16 (16 degrees) while the momentum and pressure residuals are 1e-8 to
+1e-9; the largest change sits every iteration in one cell of the boundary layer, the second cell off the upper surface
+(near the trailing edge at 13 degrees, at 62 % chord at 16), where the unrelaxed update of nut flips by the same amount
+every iteration (a period-2 cycle that neither grows nor decays), with several hundred near-wall cells above the target.
+The default's relaxation removes the cycle within 38 and 138 iterations from the same state, at the same lift. Z shows
+that the converged state itself is not unstable under the unrelaxed update: started from it, the iteration stays there
+(16 degrees) or returns to it after a slowly fading cycle at the same cell (13 degrees). So the stall is a period-2
+cycle that the unrelaxed iteration falls into on its way from the free stream, beside a fixed point it does not leave;
+which mechanism of the near-wall update sustains the cycle (the wall law, the nuTilda solve or the lag of momentum) was
+not examined.
+
+### The other checks
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| E | `git diff --stat e24e19c2 HEAD`: no file under `crates/*/src/`, no existing test, golden, hash table or example case | ADR 1027, the new test and its patch, `docs/case-schema.md`, the two notes pages, the proposal | **yes** |
+| BH | `baseline_hashes` passes | 3 passed, 1 ignored | **yes** |
+| DOC | the phrases on the three pages; copies equal | passes | **yes** |
+| DX | `case_schema_page`, `case_hashes_w48u`, `example_projects_w48h` | 2, 1, 22 passed (3 ignored) | **yes** |
+| FT1, NC1 | exact relation; fails with 0.5 | passes; passes | **yes** |
+| FT2, NC2 | relative <= 1e-12; lagged rejected | passes; passes | **yes** |
+| F | fmt; clippy; `--lib`; `docs_site` | fmt clean; **clippy failed** in its registered run (`contains()` instead of `iter().any()` in the new test); `--lib` 160 passed, 4 ignored; `docs_site` 2 passed | **missed** (clippy) |
+| P | process report; proposal check | in the report | see the report |
+
+Clippy: the lint was fixed in the known-miss commit and clippy was run again on the fixed file (clean, `fmt_check`
+clean, the fast tests 5 passed); that second run is a deviation and is not counted for F.
+
+### Mutations (scratch copy of 60a12f6a, its own target folder, release, each run once)
+
+| Id | Mutation | What failed |
+| --- | --- | --- |
+| M1 (committed patch) | `RELAX_NUT` 1.0 to 0.5 in the test | FT1 (141 599 cell updates off the relation) |
+| M2 | measure denominator `nut + nu` to `nut + 2 nu` in `sa.rs` | FT2 (relative difference 0.87) |
+| M3 | steady `alpha` to 1.0 in `sa.rs` | NC1 |
+| M4 | the phrase removed from `docs/case-schema.md` | DOC |
+
+All four are caught; `git apply --check` accepts the committed patch on the tip.
+
+### Deviations and disclosures
+
+- The mesh M1w-far500 was built, and its hash seen, before the registration (said there).
+- `scripts/fmt_check.py` was run once before the code commit and showed formatting differences in the new test, fixed by
+  `rustfmt` before that commit.
+- For about ten minutes five processes ran at once (R13, R16, T16 and two plate groups), above the four registered.
+- The clippy failure and its fix (above).
+- The docs pages name ADR 0772's numbers; a sentence on this item's result is left to a later edit of the pages.
+
+### Not run
+
+ADR 0159's M2w; any other angle, mesh or model; Linux; the workspace suite and the whole integration tests of the
+crates (rule 7).
+
+### Size
+
+Actual: partial (registered: done); 0 further registrations, no amendment; 1 heavy batch (four aerofoil chains of 6 to 24
+minutes and six plates of 8 s to 150 s, about 25 minutes of wall time); 2 questions; about 330 000 bytes read.
+
+### Decision by the registered rule
+
+Every acceptance clause holds in its registered run without an amendment: the default is unchanged (E, BH), the pages
+name the setting (DOC, DX), the flat plate's six rows are each met or missed against ADR 0014's limits (five met, P-S2
+missed as with the default), and the diagnosis locates the stall (Q, L, Y) with the controls X and Z recorded (Z missed
+at both angles, which by the rule does not make the item partial). All four mutations are caught. But the registered rule
+also asks F to hold, and clippy failed in its registered run. By the rule as written: **partial**. The only missing piece
+is that one lint, fixed since; the lead may read it otherwise.
+
+### Open questions for the maintainer
+
+1. **Is ADR 0159's M2w wanted as a third case set before the default question is asked again?** Options: (a) yes, a
+   follow-up that runs the aerofoil on M2w with relax_nut 1.0; (b) no, the flat plate and the diagnosis suffice.
+   **Recommendation (b)**: on the plate the setting changes nothing, and the aerofoil's behaviour is now explained by a
+   near-wall period-2 cycle that a finer grid of the same aerofoil would most likely show again.
+2. **ADR 0772's question (a), asked again: does relax_nut = 1.0 become the default of steady SA?** Options: (a) yes,
+   with the baseline hashes re-recorded by the maintainer; (b) no, keep 0.5 and the setting named for runs near stall;
+   (c) keep 0.5 and add a follow-up that stops the near-wall cycle without relaxation (for example a residual measure
+   that is not a maximum over cells, or relaxation only after the cycle is detected). **Recommendation (b)**: the setting
+   gains the attached state at 17 degrees but on the same aerofoil it falls into a cycle that keeps two angles from ever
+   meeting the targets, at four to twelve times the cost; the default reaches the targets wherever it converges, and
+   from a state the setting reached in 38 to 138 iterations.
+
+### For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1027, 2026-12-05, partial by its registered rule (only clippy failed in its registered run, fixed since): with turbulence.relax_nut = 1.0 ADR 0014's flat plate meets S1, S3 to S6 and misses S2 as the default does, with the same Cf and iteration counts; at 13 and 16 degrees the stall is a non-decaying period-2 cycle of nut in one near-wall cell (res_nut 4e-2 and 0.16, momentum and pressure at 1e-9), which relax_nut 0.5 removes from the same state in 38 and 138 iterations, while 1.0 started from the converged state meets the targets again (after 472 and 1 iterations); the pages name the setting, no default changed.
+
+> Gap: clippy of the new test failed in its registered run (fixed since, not counted); every acceptance clause holds.
