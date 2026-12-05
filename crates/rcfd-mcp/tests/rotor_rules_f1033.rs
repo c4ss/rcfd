@@ -74,11 +74,15 @@ fn run() -> &'static Run {
         for n in SEEDS {
             std::fs::copy(seeds.join(format!("{n}.toml")), dir.join(format!("cases/{n}.toml"))).unwrap();
         }
+        // ADR 1089: seed T4, the rate written in rad/s
+        std::fs::copy(seeds.join("t4.toml"), dir.join("cases/t4.toml")).unwrap();
         let s = server(&dir, Policy::default());
         let seeds = SEEDS
             .iter()
             .map(|n| (n.to_string(), diagnostics(&s, &format!("cases/{n}.toml"))))
             .collect();
+        let mut seeds: Vec<(String, Vec<Value>)> = seeds;
+        seeds.push(("t4".into(), diagnostics(&s, "cases/t4.toml")));
         drop(s);
         // the shipped examples, each project copied without its runs (as ADR 1018's V7)
         let mut examples = Vec::new();
@@ -279,4 +283,19 @@ fn r6_shipped_examples_fire_no_error_rule() {
         verdict(r.examples.len() == 13 && errors.is_empty())
     );
     assert!(r.examples.len() == 13 && errors.is_empty());
+}
+
+/// ADR 1089 R3b (c4): T4 (`"3000 rad/s"`, 300 m/s and 31.42 m/s) gives no RP103, its rate being written with its unit;
+/// T1 (`3000.0`, the same tip speeds) fires RP103 at sources.spin.angular_velocity in the same run.
+#[test]
+fn r3b_a_rate_written_with_its_unit_is_not_read_as_rpm() {
+    let t4 = silent("t4", "RP103");
+    let t1 = fires("t1", "RP103", "warning", "sources.spin.angular_velocity");
+    println!(
+        "R3b: T4 RP103 {}; T1 fires {}: {}",
+        usize::from(!t4),
+        usize::from(t1),
+        verdict(t4 && t1)
+    );
+    assert!(t4 && t1);
 }
