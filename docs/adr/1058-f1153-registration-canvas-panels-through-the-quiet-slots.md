@@ -315,3 +315,23 @@ run id), which "Not covered" leaves out of the design; the limit stays 0.
 
 M4's catcher is E2o: M4 is run on the corrected spec and counts as caught if E2o_a1's reading holds a visible
 `<p class="cv-change"` that the unmutated corrected reading does not hold.
+
+## Amendment 2 (2026-12-05): the step's audit button out of the step's direct children
+
+Written after B2's registered e2e run at 11e09129 (`11e09129e`, the head of the test commits, its source that of the code commit) and before any corrected run. B2 missed there on two tests, recorded in
+addendum 2 with their numbers; nothing of that run is changed here.
+
+**The defect.** `canvas-f978.spec.ts` "E2: each step opens the view of its state" clicks
+`[data-canvas-kind="process"] li[data-step="<i>"] > button`, a strict locator; D2 put the step's `ⓘ` button beside the
+pick button as a second direct child `button` of the `li`, so the locator resolved to two elements and the test stopped
+at the first step. Finding 4 of this registration said the step's pick button stays its first button; the spec needs
+it to be its only direct-child button. This is a defect of the design, not of the test; no existing spec is edited.
+
+**The correction.** The step's `ⓘ` button (D2, `AuditToggle` in `canvas/Canvas.tsx`) is wrapped in a
+`span.cv-step-audit`, so it is no longer a direct child of the `li`; its label, `aria-expanded`, place and behaviour are
+unchanged, and the change lines and facts stay direct children of the step (`export-view-f996.spec.ts`'s `:scope > p`).
+No other code changes. **Corrected run**, once, after `npm run build` and `npm run package:dir` of the corrected commit:
+`npx playwright test tests/e2e/canvas-f978.spec.ts --project=electron` (limit: pass, the same as B2's), and U3 (static,
+`tests/unit/quiet-f1153.spec.ts --grep U3`, whose file it reads). The other B2 miss, `canvas-f1150.spec.ts`'s set-up
+check S1 (a camera move that did not move the camera of the second panel), is not touched by this change and is not
+run again.
