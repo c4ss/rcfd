@@ -319,3 +319,76 @@ before the commit). Clippy of step 0 passed (exit 0). The miss stays a miss of t
 that one line to the place `rustfmt` gives it and changes nothing else; the corrected run is the same command, once, at
 the commit of the correction. Steps 1 to 3 ran at 99523f2fc; the moved line is a module declaration, so the compiled
 code is the same and they are not run again.
+
+## Addendum 1: results (2026-12-05)
+
+Registration f9e66d871; Amendment 1 bb450ce80; code 7a86401f7 and the patch 99523f2fc; Amendment 2 e5f5ac78e and its
+correction 12f31d2bb. Steps 0 to 4 ran once each, in release, with the target folder of this work: steps 0 to 3 at
+99523f2fc, the corrected format check of step 0 at 12f31d2bb, step 4 at 99523f2fc's tree (`git archive`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| P1 | every item; 0 differences | both patches `Cyclic` with each other as partner; rotation bits equal to the generator's (angle 0.6981317007977318 and its negative); `mesh_differences` 0 | met |
+| P2 | every item; 0 differences | `xmin`, `xmax` `Cyclic`, partners each other, no rotation; 0 differences | met |
+| P3 | 0 differences | 0 against G_S with the zone `rotor` (72 cells) | met |
+| R1 | every item; 1e-12 | refused at `mesh.periodic_pairs.seam` by `build_mesh` and `Simulation::new`; worst 1.6132225500962643e-2 m, the test's own the same (relative 0); place (0.924320167148154, 0, 0.25), face 7 of `theta_min`, own mismatch equal (relative 0) | met |
+| R2 | as R1 | worst 9.999999999999998e-2 m (relative 0); place (0, 0.0416667, 0.0625), face 0 of `xmin` (relative 0) | met |
+| R3 | 11 of 11 | 11 of 11, each at its registered path | met |
+| G1 | each at most 1e-12 | 0, 0, 0, 0; 0 values with differing bits | met |
+| S1 | each at most 1e-12; counts equal | 60 and 60; ux, uy, uz, p, flux 0; hashes 24e1b2144a5b7a1a both | met |
+| S2 | as S1 | 60 and 60; all 0; hashes f8be85d3fe38abd3 both | met |
+| F1 | each at most 1e-12; the control differs | all 0 (hash 716c4ffa53cd8eb9 both); control off differs (largest relative 1.073e-2, hash c31d8bd2bf96651d) | met |
+| K1 | every item | 7 of 7; `mesh.required` 37 names | met |
+| K2 | 8 rows; counts 959 and 1394; coverage lines 26, 28, 49 and `mesh` 105 to 113 | exactly that (diff below) | met |
+| D1 | pass | `case_hashes_w48u` 1 passed | met |
+| D2 | pass | `baseline_hashes` 3 passed, 1 ignored (as on main) | met |
+| D3 | 0 failed | `--lib`: rcfd-api 160 passed (4 ignored), rcfd-core 52 (1 ignored); rcfd-api files 2, 6, 13, 8, 11, 8, 5, 7 passed (ignored as on main); rcfd-mcp 9 and 7 passed; rcfd-cli `ui_cli_adr0730` 6; 0 failed | met |
+| NC1 | non-empty; above 1e-12 | 8 differences; largest 2.428e-2 | met |
+| N1 | none else; applies | at 12f31d2bb: this ADR, the six files of D1 to D5, `periodic_pairs.rs`, the test file and its patch (the proposal follows in the addendum's commit); `git apply --check` passes | met |
+| step 0 | format and clippy clean | clippy exit 0; format exit 1 at 99523f2fc (one line of `lib.rs`), exit 0 at 12f31d2bb after Amendment 2 | missed, then corrected |
+
+K2's diff, the additive golden edit (rule 3) to be made by the lead with the maintainer's word: `inventory.json` gains
+the eight rows `case:mesh.periodic_pairs.*.` a (string), angle (number), axis (array), b (string), offset (array), origin
+(array), tolerance (number), type (string, enum rotational, translational) after `case:mesh.nz_right`, and its counts
+`case_key` 951 to 959 and `total` 1386 to 1394; `docs/studio-coverage.md` changes "Case schema keys" 951 to 959, "All"
+1386 to 1394, the heading "Case schema keys (959)" and `mesh` (105) to (113). Nothing is removed or changed otherwise.
+
+Mutations, each alone on a `git archive` copy of 99523f2fc, compiled first, the named test run once:
+- MU1 (committed) caught by P1 (rotation 40.0 rad; 2 differences).
+- MU2 caught by R1 (worst 9.607e-3 against 1.613e-2).
+- MU3 caught by P2 (`xmax` generic).
+- MU4 caught by R1 (no refusal).
+- MU5 caught by K1 (38 required names; `periodic_pairs` in the data).
+- MU6 caught by R3 ((b) not refused).
+- MU7 caught by R1 (the place's own mismatch off by 4.045e-1).
+
+7 of 7 caught.
+
+Deviations: the format command (Amendment 1) and its miss and correction (Amendment 2). The mutations were compiled with
+`cargo test --release -p rcfd-api --target-dir <scratch>/target/mutation --test periodic_pairs_f1029 --no-run` in place
+of `cargo build --release -p rcfd-api --tests`: the same compile of the test that each mutation runs. Not run: none.
+
+Decision by the registered rule: **partial**. Every check holds and 7 of 7 mutations are caught, and the defaults are
+bit-identical (D1, D2, D3, K1), but the run has two amendments, both of the format check of step 0.
+
+Size (actual): partial; 0; 0; 2; about 460000.
+
+## Open questions for the maintainer
+
+1. **The additive golden edit of K2** (the registration's question 1). Options: (a) approve it, and the lead
+   regenerates the two files at the merge; (b) hold the key back. Recommended: (a); the diff above only adds.
+2. **The key on generator meshes** (the registration's question 2). Options: (a) keep the refusal; (b) allow the key to
+   add pairs on a generator mesh. Recommended: (a); generators make their own pairs.
+3. **The outcome of F-1029.** Every check of the acceptance holds; the item is partial only by the amendments of the
+   format command. Options: (a) leave it partial and close it by a registration that runs the checks again unamended
+   (rule 13); (b) the lead marks it done on the evidence above. Recommended: (a), as the rule is written.
+
+## For the lead: roadmap entries
+
+> Status of F-1029: partial.
+
+> Note: ADR 1021, 2026-12-05, partial: mesh.periodic_pairs pairs two patches of a mesh file or recipe; every registered check met (geometry and steady runs of the paired annulus sector bit-equal to the generator's, F-746's implicit mode unchanged, refusals with the worst mismatch and its place), 7 of 7 mutations caught; partial only by two amendments of the format check of step 0.
+
+> Gap: a registered run of ADR 1021's checks with no amendment (rule 13); the additive schema golden edit of the eight mesh.periodic_pairs keys waits for the maintainer.
+
+The same entries are in `docs/roadmap/proposals/1021-F-1029.json`.
