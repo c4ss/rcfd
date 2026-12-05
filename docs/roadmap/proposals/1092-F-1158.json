@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1092",
+  "item": "F-1158",
+  "base": "8f772d2339d0da985981bb62e6521621505d76bc",
+  "status": "done",
+  "note": "ADR 1092, 2026-12-05, done: ADR 1088's check P2 as its amendment 1 corrected it, run again with no amendment on the code of ADR 1088's run (no file under crates/ or apps/ differs from 5ad6c20ff): 257 of 258 committed mutation patches apply as bytes, the one that does not being canvas-f1150's, the known one; with ADR 1088's other checks met and 7 of 7 mutations caught, F-1158 is done.",
+  "follow_ups": []
+}

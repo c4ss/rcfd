@@ -51,3 +51,31 @@ the check that missed.
 ## Not covered
 
 Everything else of ADRs 1074 and 1088, whose results stand as recorded there.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after the runs; nothing above is changed. Commits: the registration
+fc056f8ce (alone, before any run), then this addendum with `docs/roadmap/proposals/1092-F-1158.json`. Each check was
+run once, with no amendment.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| P2 | every patch applies except canvas-f1150's | 258 patches listed at fc056f8ce; 257 apply; the one that does not is `apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch` ("patch failed: apps/studio-web/src/renderer/canvas/Canvas.tsx:360") | met | code verification |
+| N1p | empty | `git diff --name-only 5ad6c20ff fc056f8ce -- crates apps` lists nothing | met | unchanged default output |
+
+Deviations: none. Not run: nothing registered was left out. No process is left running.
+
+Actual size: done; 0; 0; 0; 20000.
+
+### Decision
+
+By the registered rule: **done**. P2 and N1p were met in their one run with no amendment of this ADR. With ADR 1088's
+other checks and mutations as recorded there, F-1158 is complete.
+
+### For the lead: roadmap entries
+
+> Status of F-1158: done.
+
+> ADR 1092, 2026-12-05, done: ADR 1088's check P2 as its amendment 1 corrected it, run again with no amendment on the code of ADR 1088's run (no file under crates/ or apps/ differs from 5ad6c20ff): 257 of 258 committed mutation patches apply as bytes, the one that does not being canvas-f1150's, the known one; with ADR 1088's other checks met and 7 of 7 mutations caught, F-1158 is done.
+
+The same entries are `docs/roadmap/proposals/1092-F-1158.json`.
