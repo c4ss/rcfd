@@ -1,14 +1,17 @@
 # expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test inspect_mesh_recipe_f1089 c1_built_meshes_report_the_recipe_and_counts_of_the_file
 diff --git a/crates/rcfd-workspace/src/inventory.rs b/crates/rcfd-workspace/src/inventory.rs
-index 6cb2bebd4..a7c388f8c 100644
+index 6cb2bebd4..759c4f820 100644
 --- a/crates/rcfd-workspace/src/inventory.rs
 +++ b/crates/rcfd-workspace/src/inventory.rs
-@@ -841,7 +841,7 @@ pub(crate) fn provided_json(nm: &NativeMesh) -> Value {
+@@ -840,8 +840,10 @@ pub(crate) fn provided_json(nm: &NativeMesh) -> Value {
+             }
          }
      }
++    let mut rc = p.recipe_counts.clone();
++    rc.pop_last();
      json!({
 -        "recipe_counts": p.recipe_counts, "lattice": lattice, "layer_stack": layer_stack,
-+        "recipe_counts": { let mut rc = p.recipe_counts.clone(); rc.pop_last(); rc }, "lattice": lattice, "layer_stack": layer_stack,
++        "recipe_counts": rc, "lattice": lattice, "layer_stack": layer_stack,
          "interface_blocks": interface_blocks, "periodic_pairs": pairs,
      })
  }
