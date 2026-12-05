@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1097",
+  "item": "F-1034",
+  "base": "f1adc6e0541f0127758ac543db0d94cf0f544d58",
+  "status": "todo",
+  "note": "ADR 1097, 2026-12-05, todo: registered under the maintainer's answer to ADR 1081 (opt-in reply field) and stopped before any code, because the new start_run input property validation also needs one block in the existing test project_list_f270.rs a2 (as the eight earlier start_run properties had); the maintainer's word on that edit is needed.",
+  "follow_ups": []
+}

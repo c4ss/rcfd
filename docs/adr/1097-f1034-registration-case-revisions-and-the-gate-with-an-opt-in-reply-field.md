@@ -134,3 +134,30 @@ As ADR 1081, with `from_run` not gated by the answer.
    the revision with `validate_case` (whose result is stored with it); then no pinned file changes, but c4's reply field
    and c6's golden edit are not met and the item is partial by its acceptance; (c) the reply gains `validation` always
    (ADR 1081 option (a)), which edits more pinned files. Not taken: it needs an existing-test edit (rule 2).
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: f1adc6e05 the
+plain merge of `origin/main`; dbb14061d this registration, alone; then this addendum with the proposal file. The work
+stopped after the registration, as its section "Finding before any code" says, by the lead's instruction (anything else
+pinned that changes stops the work): under option (b) the input property `validation` makes
+`project_list_f270.rs::a2_tools_list_with_project_is_the_golden_with_the_f271_changes` fail unless that existing test
+gains a block (D7), which rule 2 leaves to the maintainer.
+
+Run: before each commit, `cargo test -p rcfd-cli --release --test docs_site` 2 passed, 0 failed, and
+`python scripts/process_report.py --check` with one failure, `docs/adr/index.md` not current (the lead's, rule 9). Not
+run: every check of the table, the builds and the mutations; no code, test, patch or golden edit was written.
+
+Deviations: none; the run was not started. Size (actual): todo; 1; 0; 1; 60000.
+
+Decision by the registered rule: **todo** (work stopped before the code, on question 1).
+
+### Open questions for the maintainer
+
+Question 1 above, unchanged; recommended (a), approve D7.
+
+### For the lead: roadmap entries
+
+> Status: todo.
+
+> Note: ADR 1097, 2026-12-05, todo: registered under the maintainer's answer to ADR 1081 (opt-in reply field) and stopped before any code, because the new start_run input property validation also needs one block in the existing test project_list_f270.rs a2 (as the eight earlier start_run properties had); the maintainer's word on that edit is needed.
