@@ -105,6 +105,10 @@ pub fn estimate(case: &Case) -> Option<u64> {
     if text(case, "mesh.source") == "file" {
         return None;
     }
+    // F-1147, ADR 1048 E: the planar pair of [mesh.sliding] on box_2d counts the run's slider and stator
+    if sim::has_planar_sliding(case) {
+        return sim::planar_sliding_cells(case);
+    }
     let (nx, ny, nz) = (int(case, "mesh.nx"), int(case, "mesh.ny"), int(case, "mesh.nz").max(1));
     let right = |key: &str, same: u64| match int(case, key) {
         0 => same,

@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1030",
+  "item": "F-517",
+  "base": "a1c91a9171d724ba05756432573d501ce5f8ad49",
+  "status": "todo",
+  "note": "ADR 1030, 2026-12-05, todo: registered and stopped before code, because the acceptance presupposes an immersed section of the flow case file and none exists (no source outside rcfd-fv builds an ImmersedForcing; the immersed_solids table is F-307, todo), so a key could only be refused; the key project_start, the call before the first step, the restart carry (restore keeps the flag, a meta flag refused into an unprojected run, a re-projection on the initialised and transferred paths) and checks K1 to K6 are registered for the next issue; where the section is built is open question 1 (recommended: F-517 waits for F-307 and gains it as a dep)."
+}

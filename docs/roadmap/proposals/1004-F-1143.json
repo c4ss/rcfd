@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1004",
+  "item": "F-1143",
+  "base": "4633a0350bc6007bd2fcdf298758baa50856407f",
+  "status": "done",
+  "note": "ADR 1004, 2026-12-05, done: ADR 0998's checks run again unamended on main with S1a's grep from the start; S1a, R1 (26 passed), K1 (a golden-only new tool passed all four), K2, MD and DE met in one run, and 6 of 6 mutations were caught by their registered catchers.",
+  "follow_ups": []
+}

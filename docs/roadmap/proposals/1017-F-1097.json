@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1017",
+  "item": "F-1097",
+  "base": "0c86d46ff2d19f2ae7559e2b4f7bbbf160412925",
+  "status": "partial",
+  "note": "ADR 1017, 2026-12-05, partial: ADR 1012's checks run again unamended with MU6' in place of MU6 (rule 13); S1 to S5, S4g, B1 and D2 met, 6 of 6 mutations caught; D1 missed on one existing test outside this item, rcfd-workspace view::tests::v3_f979_the_live_forms_are_valid, whose file copy the operating system refused with error 32 (file in use by another process) on the shared machine.",
+  "follow_ups": [],
+  "gap": "a run of ADR 1012's D1 list in which no test is stopped by a file the operating system refuses under load; the build_mesh description and schema text in the tools-list golden still name cavity_2d alone (waits for the maintainer)."
+}

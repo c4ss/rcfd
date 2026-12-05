@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1019",
+  "item": "F-1097",
+  "base": "45aa0f76b380a801dcaaec15c55672638a16b4d4",
+  "status": "done",
+  "note": "ADR 1019, 2026-12-05, done: D1 of ADR 1017 run once more (rule 13) after its miss on OS error 32 (a file copy refused while in use by another process), with TMP in the agent's scratch folder; 0 failed, with view::tests::v3_f979_the_live_forms_are_valid passing; ADR 1017's other rows stand with the code unchanged since 0c86d46ff (E1 0 differences on 40 cases, E3 bits equal on 39 runs, refusals with the generator's messages, 6 of 6 mutations caught).",
+  "follow_ups": []
+}

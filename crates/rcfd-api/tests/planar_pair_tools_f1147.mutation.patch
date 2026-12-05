@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-api --test planar_pair_tools_f1147 pv_mesh_preview_is_the_run_mesh
+diff --git a/crates/rcfd-api/src/mesh_preview.rs b/crates/rcfd-api/src/mesh_preview.rs
+index 06a659368..ff8b80cc6 100644
+--- a/crates/rcfd-api/src/mesh_preview.rs
++++ b/crates/rcfd-api/src/mesh_preview.rs
+@@ -107,7 +107,7 @@ pub fn estimate(case: &Case) -> Option<u64> {
+     }
+     // F-1147, ADR 1048 E: the planar pair of [mesh.sliding] on box_2d counts the run's slider and stator
+     if sim::has_planar_sliding(case) {
+-        return sim::planar_sliding_cells(case);
++        return Some(int(case, "mesh.nx") * int(case, "mesh.ny"));
+     }
+     let (nx, ny, nz) = (int(case, "mesh.nx"), int(case, "mesh.ny"), int(case, "mesh.nz").max(1));
+     let right = |key: &str, same: u64| match int(case, key) {
