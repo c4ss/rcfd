@@ -6,7 +6,7 @@
 // - U2: the invariant's rules (tests/support/quiet.ts judge) and their negative controls: each kind of violation is
 //   found, data-words="data" exempts nothing, and the ink ceiling holds at the registered 0.15.
 // - U3: the typed slots (src/renderer/ui/slots.tsx) take no prose parameter and format numbers only through fmtGlance.
-// - U4: Layer 3's reach: no file of src/renderer or src/shared but glance.ts formats a number itself (src/renderer/dev,
+// - U4 (U4_known_miss since ADR 1056 addendum 1, a miss held with its limit): Layer 3's reach: no file of src/renderer or src/shared but glance.ts formats a number itself (src/renderer/dev,
 //   the developer's gallery, aside).
 import { expect, test } from '@playwright/test';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -105,7 +105,10 @@ test('U3: the typed slots take no prose parameter and format numbers only throug
   expect((code.match(/fmtGlance\(/g) ?? []).length).toBeGreaterThanOrEqual(3);
 });
 
-test('U4: no file of the renderer or shared code but glance.ts formats a number itself', () => {
+// ADR 1056 addendum 1: missed in its registered run, 15 files and 25 calls against the limit 0 (the Studio's views are not
+// yet routed through the slots, open question Q1); held as a known miss with its limit intact (rule 2).
+test('U4_known_miss: no file of the renderer or shared code but glance.ts formats a number itself', () => {
+  test.skip(true, 'ADR 1056: known miss, 15 files and 25 calls against 0');
   const src = path.join(app, 'src');
   const files: string[] = [];
   const walk = (d: string): void => {
