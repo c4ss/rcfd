@@ -277,6 +277,7 @@ fn cylinder_mesh(kind: ElementKind, hollow: bool) -> SolidMesh {
 const KINDS: [ElementKind; 3] = [ElementKind::Hex8, ElementKind::Tet4, ElementKind::Tet10];
 
 #[test]
+#[ignore = "ADR 1028 amendment 1: record of the registered run; NC1 moved an interior node, which does not change the meshed solid"]
 fn k1_box_three_kinds() {
     let want = box_closed(BOX_O, BOX_L, RHO);
     let scale = 0.5;
@@ -493,4 +494,40 @@ fn r3_r5_library_refusals() {
     let r5b = matches!(&u, Err(FemError::UnknownSet { name, .. }) if name == "nope");
     assert!(r3a && r3b, "R3: {r3a} {r3b}");
     assert!(r5a && r5b, "R5: {r5a} {r5b}");
+}
+
+/// ADR 1028 amendment 1: K1 unchanged, with NC1' (the corner node `o + L` of the Hex8 box moved by 1e-6 m along +x).
+#[test]
+fn k1_box_three_kinds_nc1_corrected() {
+    let want = box_closed(BOX_O, BOX_L, RHO);
+    let scale = 0.5;
+    let mut ok = 0;
+    for kind in KINDS {
+        let model = model_of(box_mesh(kind, BOX_O, BOX_L, BOX_DIV), RHO);
+        let got = set_mass_properties(&model, "all").unwrap();
+        let e = errors(&got, &want, scale);
+        println!("K1 {kind:?}: mass {:e}, centre {:e}, tensor {:e}", e[0], e[1], e[2]);
+        if e.iter().all(|&x| x <= EXACT) {
+            ok += 1;
+        }
+    }
+    let mesh = hex_box(BOX_O, BOX_L, BOX_DIV).unwrap();
+    let corner = [BOX_O[0] + BOX_L[0], BOX_O[1] + BOX_L[1], BOX_O[2] + BOX_L[2]];
+    let at = mesh
+        .nodes()
+        .iter()
+        .position(|p| (0..3).all(|i| (p[i] - corner[i]).abs() < 1e-9))
+        .unwrap();
+    let mut nodes = mesh.nodes().to_vec();
+    nodes[at][0] += 1e-6;
+    let mut moved = SolidMesh::new(nodes).unwrap();
+    for b in mesh.blocks() {
+        moved.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+    }
+    let ne = moved.n_elements();
+    moved.add_element_set("all", (0..ne).collect()).unwrap();
+    let nc = errors(&set_mass_properties(&model_of(moved, RHO), "all").unwrap(), &want, scale);
+    println!("NC1' moved corner node: mass {:e}, centre {:e}, tensor {:e}", nc[0], nc[1], nc[2]);
+    assert!(nc[1] > EXACT || nc[2] > EXACT, "NC1': the comparator must see the moved corner node");
+    assert_eq!(ok, 3, "K1: {ok} of 3 kinds within {EXACT:e}");
 }
