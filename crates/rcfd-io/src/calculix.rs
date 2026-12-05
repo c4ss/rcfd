@@ -15,10 +15,18 @@
 //! The 2D elements S3, CPS3, S4 and CPS4 (the ccx manual, section 7.49 and Figures 66 and 68: three or four corner nodes
 //! in order around the element) are read as faces, not cells: each must be a face of a 3D element of the deck, and each
 //! element set that holds them gives a surface group of its name (F-1136, ADR 0961).
+//!
+//! The opt-in entries [`read_str_with_prisms`] and [`read_file_with_prisms`] (F-1159, ADR 1087) also read C3D6 and C3D15
+//! (the ccx manual, Figures 64 and 65, and the wedge face table of Figure 157) and give the finite-element mesh: Wedge6, or
+//! Wedge15 with the deck's mid-edge nodes matched to their edges by geometry, as `gmsh_solid::read_file_with_prisms` does.
+//! The default entries refuse C3D6 and C3D15 as before.
 
 use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
+use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
+use rcfd_fem::wedge::upgrade_to_wedge15;
+use rcfd_fem::{ElementKind, FemError, SolidMesh};
 use rcfd_mesh::Mesh;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -37,6 +45,9 @@ pub const HEX_FACES: [[usize; 4]; 6] = [
 ];
 /// The ccx manual, section 7.128: the nodes (1-based) of each face of a tetrahedral element.
 pub const TET_FACES: [[usize; 3]; 4] = [[1, 2, 3], [1, 4, 2], [2, 4, 3], [3, 4, 1]];
+/// The ccx manual, section 6.11, Figure 157 and the list below it (page 391): the corner nodes (1-based) of each face of a
+/// wedge element, read on the opt-in path only (ADR 1087 D3).
+pub const WEDGE_FACES: [&[usize]; 5] = [&[1, 2, 3], &[4, 5, 6], &[1, 2, 5, 4], &[2, 3, 6, 5], &[3, 1, 4, 6]];
 
 /// A set or surface as read: its name and its number of members (elements, nodes or faces).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +97,13 @@ pub fn read_file_with_report(path: impl AsRef<Path>) -> Result<(Mesh, CalculixRe
 /// Read a CalculiX input deck from its text.
 pub fn read_str(text: &str) -> Result<Mesh> {
     read_str_with_report(text).map(|(m, _)| m)
+}
+
+/// Read a CalculiX input deck into a finite-element mesh, C3D6 and C3D15 read as Wedge6 and Wedge15 (ADR 1087): opt-in.
+pub fn read_file_with_prisms(path: impl AsRef<Path>) -> Result<(SolidMesh, CalculixReport)> {
+    let bytes = std::fs::read(path)?;
+    let text = String::from_utf8(bytes).map_err(|e| Error::Io(format!("calculix: the deck is not UTF-8 text: {e}")))?;
+    read_str_with_prisms(&text)
 }
 
 fn bad<T>(line: usize, msg: impl Into<String>) -> Result<T> {
@@ -237,6 +255,15 @@ fn element_type(ty: &str) -> Option<(Shape, usize, Option<&'static str>)> {
     }
 }
 
+/// The wedge types of the opt-in path (ADR 1087 D2): their node count. The ccx manual, section 7.49, Figures 64 and 65.
+fn wedge_type(ty: &str) -> Option<usize> {
+    match ty {
+        "C3D6" => Some(6),
+        "C3D15" => Some(15),
+        _ => None,
+    }
+}
+
 /// The 2D element types read as faces (ADR 0961 D1): their node count. The ccx manual, section 7.49 (S3, S4, CPS3,
 /// CPS4) and Figures 66 and 68 (the corner nodes in order around the element).
 fn face_type(ty: &str) -> Option<usize> {
@@ -254,6 +281,20 @@ fn int(e: &str, line: usize, what: &str) -> Result<i64> {
 
 /// Read a CalculiX input deck from its text, with the report (ADR 0954).
 pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
+    read(text, false).map(|(m, r, _)| (m, r))
+}
+
+/// What the opt-in path keeps of the deck for its solid mesh (ADR 1087 D4): each 3D element in cell order (number, line,
+/// type, deck nodes), the deck's node coordinates and the point of each corner node.
+#[derive(Default)]
+struct Deck {
+    cells: Vec<(i64, usize, String, Vec<i64>)>,
+    coords: HashMap<i64, Vec3>,
+    remap: HashMap<i64, usize>,
+}
+
+/// The parse; `prisms` is `false` on every default entry, which then run the code of ADR 0954, 0959 and 0961 unchanged.
+fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
     let mut report = CalculixReport::default();
     let mut coords: HashMap<i64, Vec3> = HashMap::new();
     let mut elements: Vec<Element> = Vec::new();
@@ -303,7 +344,8 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                         return bad(line, "*ELEMENT without the parameter TYPE");
                     };
                     let upper = ty.to_ascii_uppercase();
-                    let (shape, n) = match element_type(&upper) {
+                    let wedge = if prisms { wedge_type(&upper) } else { None };
+                    let (shape, n) = match wedge.map(|n| (Shape::Prism, n, None)).or_else(|| element_type(&upper)) {
                         Some((shape, n, linear)) => {
                             if let Some(lin) = linear {
                                 match same_shape.iter_mut().find(|(t, _, _)| *t == upper) {
@@ -315,6 +357,15 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                         }
                         None => {
                             let Some(n) = face_type(&upper) else {
+                                if prisms {
+                                    return bad(
+                                        line,
+                                        format!(
+                                            "*ELEMENT TYPE={ty} is not read (C3D4, C3D6, C3D8 and C3D15 only, and F3D4, \
+                                             DC3D4, C3D8R, C3D8I, F3D8 and DC3D8 read as them)"
+                                        ),
+                                    );
+                                }
                                 return bad(
                                     line,
                                     format!(
@@ -567,6 +618,11 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
         }
     }
     if elements.is_empty() {
+        if prisms {
+            return Err(Error::Io(
+                "calculix: the deck defines no C3D4, C3D6, C3D8 or C3D15 element".into(),
+            ));
+        }
         return Err(Error::Io("calculix: the deck defines no C3D4 or C3D8 element".into()));
     }
 
@@ -577,14 +633,31 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
     let mut cells: Vec<Vec<Vec<usize>>> = Vec::with_capacity(elements.len());
     // the cell number of each element; `None` for a 2D element (ADR 0961 D5)
     let mut cell_of: Vec<Option<usize>> = Vec::with_capacity(elements.len());
+    // the mid-edge nodes of C3D15 elements (opt-in path only, ADR 1087 D2)
+    let mut mid_nodes: HashSet<i64> = HashSet::new();
+    let mut deck = Deck::default();
     for el in &elements {
         let Some(shape) = el.shape else {
             cell_of.push(None);
             continue;
         };
         cell_of.push(Some(cells.len()));
-        let mut nodes = Vec::with_capacity(el.nodes.len());
-        for &n in &el.nodes {
+        // a C3D15's corners are its first six nodes (ADR 1087 D2); its mid-edge nodes are not points of the flow mesh
+        let nc = if shape == Shape::Prism { 6 } else { el.nodes.len() };
+        for &n in &el.nodes[nc..] {
+            if !coords.contains_key(&n) {
+                return bad(
+                    el.line,
+                    format!("element {} names node {n}, which is not defined", el.number),
+                );
+            }
+            mid_nodes.insert(n);
+        }
+        if prisms {
+            deck.cells.push((el.number, el.line, el.ty.clone(), el.nodes.clone()));
+        }
+        let mut nodes = Vec::with_capacity(nc);
+        for &n in &el.nodes[..nc] {
             let p = match remap.get(&n) {
                 Some(&p) => p,
                 None => {
@@ -601,7 +674,7 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             };
             nodes.push(p);
         }
-        let tpl = cell_face_template(nodes.len(), shape).expect("C3D4 or C3D8");
+        let tpl = cell_face_template(nodes.len(), shape).expect("C3D4, C3D6 or C3D8");
         cells.push(tpl.iter().map(|f| f.iter().map(|&i| nodes[i]).collect()).collect());
         local.push(nodes);
     }
@@ -668,7 +741,7 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             "elements of TYPE={ty} read as faces of the 3D elements, not as cells ({count} elements, {at})"
         ));
     }
-    let unused = coords.len() - points.len();
+    let unused = coords.len() - points.len() - mid_nodes.iter().filter(|n| !remap.contains_key(n)).count();
     if unused > 0 {
         report.notes.push(format!("{unused} nodes used by no element dropped"));
     }
@@ -688,6 +761,7 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             let face: &[usize] = match (el.shape, k) {
                 (Some(Shape::Tet), 1..=4) => &TET_FACES[k - 1],
                 (Some(Shape::Hex), 1..=6) => &HEX_FACES[k - 1],
+                (Some(Shape::Prism), 1..=5) => WEDGE_FACES[k - 1],
                 _ => {
                     return bad(
                         line,
@@ -821,6 +895,16 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
                     format!("node set '{}' names node {n}, which is not defined", s.name),
                 );
             }
+            if mid_nodes.contains(&n) && !remap.contains_key(&n) {
+                return bad(
+                    s.line,
+                    format!(
+                        "node set '{}' names node {n}, a mid-edge node of a C3D15 element; node sets of mid-edge nodes \
+                         are not read (ADR 1087)",
+                        s.name
+                    ),
+                );
+            }
             match remap.get(&n) {
                 Some(&p) => kept.push(p),
                 None => dropped += 1,
@@ -873,7 +957,108 @@ pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
             .notes
             .push(format!("surfaces of TYPE=NODE not read: {}", nodal_surfaces.join(", ")));
     }
-    Ok((mesh, report))
+    if prisms {
+        deck.coords = coords;
+        deck.remap = remap;
+    }
+    Ok((mesh, report, deck))
+}
+
+// A refusal of `rcfd-fem`, its message unchanged.
+fn fem(e: FemError) -> Error {
+    Error::Io(e.to_string())
+}
+
+fn d2(a: Vec3, b: Vec3) -> f64 {
+    (0..3).map(|i| (a[i] - b[i]) * (a[i] - b[i])).sum()
+}
+
+/// Read a CalculiX input deck from its text into a finite-element mesh, C3D6 and C3D15 read as Wedge6 and Wedge15 (ADR
+/// 1087 D4): opt-in. The flow mesh of the parse is converted by `from_mesh_with` with prisms; with C3D15 elements (every 3D
+/// element one) the Wedge6 mesh is upgraded to Wedge15 and each edge takes the element's mid-edge node nearest to its
+/// midpoint (ADR 0991 D4), the deck's order of the mid-edge nodes not used.
+pub fn read_str_with_prisms(text: &str) -> Result<(SolidMesh, CalculixReport)> {
+    let (flow, mut report, deck) = read(text, true)?;
+    let mut types: Vec<(String, usize)> = Vec::new();
+    for (_, _, ty, _) in &deck.cells {
+        match types.iter_mut().find(|(t, _)| t == ty) {
+            Some((_, n)) => *n += 1,
+            None => types.push((ty.clone(), 1)),
+        }
+    }
+    let n15 = types.iter().find(|(t, _)| t == "C3D15").map_or(0, |(_, n)| *n);
+    if n15 > 0 && n15 != deck.cells.len() {
+        let list: Vec<String> = types.iter().map(|(t, n)| format!("{n} {t}")).collect();
+        return Err(Error::Io(format!(
+            "calculix: the 3D elements are {}; a deck with C3D15 elements is read only where every 3D element is one \
+             (ADR 1087)",
+            list.join(", ")
+        )));
+    }
+    let solid = from_mesh_with(&flow, &ConvertOptions::with_prisms()).map_err(fem)?;
+    if n15 == 0 {
+        return Ok((solid, report));
+    }
+    let kind = ElementKind::Wedge15;
+    let nc = kind.corners();
+    let (up, mids) = upgrade_to_wedge15(&solid).map_err(fem)?;
+    let mut mid_of: Vec<Option<i64>> = vec![None; up.nodes().len()];
+    for (e, (number, line, _, nodes)) in deck.cells.iter().enumerate() {
+        let conn = up.element_nodes(e);
+        let mut have: Vec<usize> = conn[..nc].to_vec();
+        let mut want: Vec<usize> = nodes[..nc].iter().map(|n| deck.remap[n]).collect();
+        have.sort_unstable();
+        want.sort_unstable();
+        if have != want {
+            return bad(
+                *line,
+                format!("element {number}: its corner nodes are not those of the solid element built from it"),
+            );
+        }
+        let deck_mids = &nodes[nc..];
+        let xs: Vec<Vec3> = deck_mids.iter().map(|n| deck.coords[n]).collect();
+        let mut taken = vec![false; xs.len()];
+        for (k, [la, lb]) in kind.edges().iter().enumerate() {
+            let (pa, pb) = (up.nodes()[conn[*la]], up.nodes()[conn[*lb]]);
+            let m = [0.5 * (pa[0] + pb[0]), 0.5 * (pa[1] + pb[1]), 0.5 * (pa[2] + pb[2])];
+            let j = (0..xs.len())
+                .min_by(|&i, &j| d2(xs[i], m).total_cmp(&d2(xs[j], m)))
+                .expect("a C3D15 has mid-edge nodes");
+            if taken[j] {
+                return bad(
+                    *line,
+                    format!(
+                        "element {number}: its mid-edge nodes cannot be matched to its edges one to one (node {} is the \
+                         nearest to the midpoints of two edges)",
+                        deck_mids[j]
+                    ),
+                );
+            }
+            taken[j] = true;
+            let node = conn[nc + k];
+            match mid_of[node] {
+                None => mid_of[node] = Some(deck_mids[j]),
+                Some(t) if t != deck_mids[j] => {
+                    return bad(
+                        *line,
+                        format!(
+                            "element {number}: an edge has the mid-edge node {} here and {t} in an earlier element",
+                            deck_mids[j]
+                        ),
+                    )
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    let at: Vec<Option<Vec3>> = mid_of.iter().map(|t| t.map(|t| deck.coords[&t])).collect();
+    let out = project_mid_edge_nodes(&up, &mids, |m, _| at[m.node]).map_err(fem)?;
+    report.notes.push(format!(
+        "{} mid-edge nodes taken from the deck, matched to their edges by geometry ({} C3D15 elements)",
+        mids.len(),
+        deck.cells.len()
+    ));
+    Ok((out, report))
 }
 
 #[cfg(test)]
@@ -912,6 +1097,32 @@ mod tests {
         }
         println!("U1: {matched} of 10 faces of the ccx table are faces of cell_face_template, one to one");
         assert_eq!(matched, 10);
+    }
+
+    /// ADR 1087 U3: each row of the wedge face table of the ccx manual (page 391), as a node set, is one face of
+    /// `cell_face_template(6, Shape::Prism)`, one to one, row `k` the face `k - 1`.
+    #[test]
+    fn wedge_face_table_is_the_prism_template() {
+        let key = |v: Vec<usize>| -> Vec<usize> {
+            let mut v = v;
+            v.sort_unstable();
+            v
+        };
+        let faces: Vec<Vec<usize>> = cell_face_template(6, Shape::Prism)
+            .unwrap()
+            .iter()
+            .map(|f| key(f.to_vec()))
+            .collect();
+        let good = WEDGE_FACES
+            .iter()
+            .enumerate()
+            .filter(|(k, row)| {
+                let r = key(row.iter().map(|&l| l - 1).collect());
+                (0..faces.len()).filter(|&i| faces[i] == r).collect::<Vec<_>>() == vec![*k]
+            })
+            .count();
+        println!("U3: {good} of 5 rows of the wedge face table are their faces of cell_face_template, one to one");
+        assert_eq!(good, 5);
     }
 
     /// ADR 0961 U2: `face_type` reads S3, CPS3, S4 and CPS4 and no other 2D type of the ccx manual's section 7.49.

@@ -182,6 +182,12 @@ the reader does not use and every surface of `TYPE=NODE` is named in the reader'
 `inspect_mesh` read the deck and list its sets and surfaces (without integer tags: `.inp` sets have names only). Flow
 cases and the command line read decks too (next section).
 
+Wedges are read on request only (F-1159, ADR 1087): `calculix::read_file_with_prisms` and `read_str_with_prisms` also read
+`C3D6` and `C3D15` (the manual's Figures 64 and 65, the wedge faces `S1` to `S5` of its Figure 157) and give the
+finite-element mesh, Wedge6 or Wedge15, the deck's mid-edge nodes matched to their edges by geometry; a deck of prisms gives
+the mesh `gmsh_solid::read_file_with_prisms` gives for the Gmsh file of the same prisms. The default reader refuses `C3D6`
+and `C3D15` as before, and no case or tool calls the new entry yet.
+
 ## CalculiX decks in the flow case and the CLI (F-1137)
 
 A flow case's `mesh.file` is read by the CalculiX reader when the file has the extension `.inp` (any letter case) and its
