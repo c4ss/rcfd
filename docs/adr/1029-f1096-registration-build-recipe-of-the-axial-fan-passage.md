@@ -270,3 +270,61 @@ changed:
    `native_mesh::Provided` and a known section with the minor version 1, which changes `rcfd-io` (not a file of this
    brief) and is a later item's; (c) no section: the blade count in the recipe, the angle in the seam pair's rotation and
    the zone in the mesh, which the acceptance's "as provided structures" does not meet.
+
+## Addendum 1: results (2026-12-05)
+
+The registered run, steps 0 to 4, on da092af38 (the code, the test file and the committed patch); step 5 on b6ac32c80
+(the proposal commit), with `CARGO_TARGET_DIR` the scratch `target`, `CARGO_BUILD_JOBS=8`, `TMP` and `TEMP` the scratch
+`tmp`, release profile. Each command once, except as stated under "Deviations". Commits: 835f3f5fd (this registration,
+alone), ce36c5744 (code and test), da092af38 (the patch of MU1), b6ac32c80 (the proposal).
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| F1 | 2 of 2 as stated | R1 (32 keys given) and R3 (14 given): exactly the two files and the journal changed, one `mesh_built` line; 50 params, the schema's keys, 0 wrong values or tags; file with the recipe, no `recipe_counts`; reply cells, faces and hash equal G0's (13784, 43342, 035748c621de0cb8; 11536, 36267, 4b5709913066ec1b) | met |
+| F2 | 7 of 7 as stated, 0 bytes changed | 7 of 7, each 1003 at its pointer: (a) /params/nx with the 50 valid names; (b) "1 outside [Some(2), Some(100000)]"; (c) "needs 3 values (one per station_radius), has 2"; (d) "station lists need mesh.fan.station_radius"; (e) /params/station_chord/1 "must be positive"; (f) the enumeration text of `topology`; (g) /family naming `axial_fan_sector` and `cavity_2d`; 0 files changed | met |
+| F3 | every case as stated, none of the 12 missing | 12 of 12: section, seam rotations (+ and - the bits of TAU / N: N 5, 7, 9), zone `rotor` of every cell, reply `provided.fan_sector`; none missing | met |
+| F4 | 4 of 4 | (a), (b) equal, no byte changed; (c) equal false at byte 2850366, the changed byte; (d) equal false | met |
+| E1 | 0 differences in every K, 0 refusals, none of the 12 missing | 12 cases (the 2 shipped examples 11536 and 13332 cells, fan01 4920, R1 to R9), 0 differences, the K_file hash equal in all 12 | met |
+| E2 | 0 differing values in every K | 0 in all 12 | met |
+| E3 | every pair equal, 0 refusals, the 12 in the set | 12 runs of 60 iterations, 12 equal (for example axial_fan_sector f9ab8135d5e41962, fan01 2b326638b9f200b9), 0 refused; all 12 in the set (197 s) | met |
+| NC1 | at least one difference each | content hash, points, the seam rotations and the derived geometry differ | met |
+| T1 | no line at either commit | none at d6911300, none at b6ac32c80 | met |
+| DE | 0 failed | `rcfd-workspace` `--lib` 28 passed; `build_mesh_registry_f1098` 5, `build_mesh_solid_f1097` 5 (1 ignored); `build_mesh_f1088` 9 (4 ignored), `build_mesh_same_transform_f1088` 1, `build_mesh_annulus_pipe_f1091` 9 (1 ignored), `inspect_mesh_f1023` 9 (4 ignored), `list_features_f1026` 7 (2 ignored); `native_mesh_f1087` 8, `case_hashes_w48u` 1, `w48v_case_hashes` 0 (1 ignored); 0 failed | met |
+| G1 | 0 failed | `project_list_f270` 1, `tool_list_f275` 8, `golden_every_tool_f1001` 1, `doc_counts_f1021` 4 passed; the golden unedited | met |
+| B1 | pass, file unedited | 3 passed, 1 ignored (its own) | met |
+| N1 | as stated | `git diff --name-only d6911300 b6ac32c80` names the seven registered files only; `build.rs` 5 hunks, 0 lines removed; `crates/rcfd-api`, `crates/rcfd-mesh`, `crates/rcfd-io`, `cases`, `example-projects` unchanged; the patch applies | met |
+
+Rule 7 checks: `python scripts/fmt_check.py rcfd-workspace` passed (27 target files) and `cargo clippy -p rcfd-workspace
+--all-targets -- -D warnings` passed on da092af38; `cargo test -p rcfd-cli --release --test docs_site` 2 passed;
+`python scripts/roadmap_proposals.py check --start 1145 docs/roadmap/proposals/1029-F-1096.json`: "F-1096: todo -> done;
+note + 626 characters"; `python scripts/process_report.py --check`: one failure, `docs/adr/index.md` not current (a
+generated file, the lead's, rule 9).
+
+**Mutations**, each alone on a `git archive` copy of da092af38 (the same three code and test files as registered) with
+`--target-dir` a scratch `target-mutation`, the named test run once; each compiled before the registration. MU1: F2 failed
+((e) at /params/station_chord). MU2: F3 failed (R1 and fan01 wrong). MU3: F3 failed. MU4: F3 failed (reply null). MU5: F4
+failed ((c) and (d) equal). MU6: E1 failed (R2 and R9 differ: 7 patches against 6). MU7: F2 failed ((a) at /params with
+the case reader's "unknown setting 'nx'"). MU8: F1 failed (every given-false tag wrong). 8 of 8 caught by a registered
+check.
+
+**Deviations.** `roadmap_proposals.py check` ran once before the proposal commit (the same file) and again in step 5.
+`cargo fmt` (rustfmt on the two new files), clippy and a `--no-run` build ran on the drafts before the registration, as
+stated in its status line. The new test file takes 252 s in release (E3 197 s of it); rule 7 asks that a new test over
+about two minutes be an ignored heavy record with a fast test on the same path. The registration did not do that and
+nothing is changed after the run; a later commit may mark E3 heavy with a fast E3 on the two shipped examples, which is
+the lead's choice (it edits a test of this item). Nothing else was run again.
+
+**Not run.** The translator (none exists). The tool description of `build_mesh` was not changed (open question 1).
+
+Size (actual): done; 0; 0; 2; 330000
+
+**Decision by the registered rule: done.** Every check F1 to F4, E1 to E3, NC1, T1, DE, G1, B1 and N1 held in its
+registered run with no amendment, the defaults are bit-identical and 8 of 8 mutations are caught.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1029, 2026-12-05, done: build_mesh takes the family axial_fan_sector with the 50 keys of mesh.fan as parameters (h_slit and c_grid, stations, constructions, gradings, include_blade), built by today's generator unchanged, refusals with today's texts at /params/<key> or /params/<key>/<index>, and the section provided/fan_sector recording n_blades, the sector angle and the rotor zone; on 12 cases (both shipped fan examples, fan01 and R1 to R9) the built file equals the generator mesh with 0 differences (E1, E2) and all 12 runs of 60 iterations give the generator's bits (E3); defaults bit-identical; MU1 to MU8 caught.
+
+No follow-up item. The same entries are in `docs/roadmap/proposals/1029-F-1096.json`.
