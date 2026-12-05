@@ -20,6 +20,8 @@ use rcfd_project::atomic;
 use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 
+mod solid;
+
 /// A mesh-build family: its name, its parameter names (sorted) and the generator it drives (ADR 0988 D1).
 pub struct Family {
     /// The family's name.
@@ -115,7 +117,12 @@ fn family(name: &str) -> Option<&'static Family> {
 }
 
 fn family_names() -> String {
-    FAMILIES.iter().map(|f| f.name).collect::<Vec<_>>().join(", ")
+    FAMILIES
+        .iter()
+        .map(|f| f.name)
+        .chain(solid::names())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The generator's diagnostics of the legacy case `{"mesh": {"generator": g, key: value}}` at `mesh.<key>`: the case
@@ -369,6 +376,9 @@ impl Workspace {
                 ))
             }
         };
+        if let Some(f) = solid::family(fam) {
+            return self.build_solid(f, params, reason, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path));
+        }
         let built = build_family(fam, params).map_err(|l| refused("refused", l))?;
         let recipe_text = format!(
             "{}\n",
@@ -471,6 +481,9 @@ impl Workspace {
             .map_err(|e| refused("verify", vec![("".into(), format!("{recipe_rel} is not JSON: {e}"))]))?;
         let (fam, values) =
             recorded(&recipe).map_err(|r| refused("verify", vec![(format!("{recipe_rel}#{}", r.0), r.1)]))?;
+        if let Some(rebuilt) = solid::rebuilt(&fam, &values, &recipe)? {
+            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        }
         let fam_def = family(&fam).ok_or_else(|| {
             refused(
                 "verify",
