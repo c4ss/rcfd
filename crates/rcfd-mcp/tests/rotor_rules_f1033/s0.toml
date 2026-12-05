@@ -1,0 +1,29 @@
+# F-1033 (ADR 1083): seed S0 of rotor_rules_f1033.rs (the table of seeds of ADR 1083).
+
+[mesh]
+generator = "annulus_3d_sector"
+sector_angle = 30.0
+r_in = 0.05
+r_out = 0.1
+lz = 0.05
+nx = 4
+ny = 2
+nz = 2
+
+[physics]
+nu = 0.01
+gravity = [0.0, 0.0, -9.81]
+
+[boundaries.inner]
+velocity = "fixed"
+
+[boundaries.outer]
+velocity = "fixed"
+
+[boundaries.zmin]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.zmax]
+velocity = "zero_gradient"
+pressure = "fixed"
