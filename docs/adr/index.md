@@ -823,7 +823,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0824](0824-f885-registration-the-lag-of-the-kept-convection-gradient-its-arms-a-corrected-variant-and-check-h.md) | F-885 registration: the lag of the kept convection gradient, its arms fixed in advance, a corrected variant, then check H | REGISTERED | 2026-11-27 | 1 | F-885 | done |
 | [0827](0827-f879-registration-check-h-class-torque-and-pressure-rise-in-time.md) | F-879 registration: check H's class from ADR 0824's records, torque and pressure rise in time, and what it means for F-870 | REGISTERED | 2026-11-27 | 1 | F-879 | done |
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
-| [1023](1023-f970-registration-blasius-plate-checks-in-the-gate.md) | F-970 registration: the laminar flat plate against Blasius, ADR 0060's checks B1 to B4 as registered successors in a test the gate runs | REGISTERED | 2026-12-05 | 1 | F-970 | todo |
+| [1023](1023-f970-registration-blasius-plate-checks-in-the-gate.md) | F-970 registration: the laminar flat plate against Blasius, ADR 0060's checks B1 to B4 as registered successors in a test the gate runs | REGISTERED | 2026-12-05 | 1 | F-970 | partial |
 
 ## Records with no item in the file name (267)
 
@@ -888,7 +888,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0057](0057-wave29c-lagrangian-extensions.md) | Wave 29C, Lagrangian extensions: two-way exchange, discrete random walk dispersion, injection distributions (F-128, F-056) | ACCEPTED |  | 1 | F-056, F-128, F-255, F-323 |
 | [0058](0058-wave29d-distributed-parallel.md) | Wave 29D, transport-agnostic distributed-memory layer (F-100, F-016) | ACCEPTED |  | 1 | F-100, F-848 |
 | [0059](0059-wave30a-wiring-particles-mixing-plane.md) | Wave 30A, wiring of the two-way particle coupling (F-128) and of the mixing plane (F-126) into the solver loops | ACCEPTED |  | 2 | F-126, F-128 |
-| [0060](0060-wave30b-incompressible-validation.md) | Wave 30B, validation of the incompressible laminar and turbulent solvers against read benchmark data (F-006, F-125) | ACCEPTED |  | 1 | F-006, F-125, F-786 |
+| [0060](0060-wave30b-incompressible-validation.md) | Wave 30B, validation of the incompressible laminar and turbulent solvers against read benchmark data (F-006, F-125) | ACCEPTED |  | 1 | F-006, F-125, F-786, F-970 |
 | [0061](0061-wave30c-thermal-turbulence-validation.md) | Wave 30C, thermal, compressible and turbulence validation | ACCEPTED |  | 5 | F-043, F-050, F-125 |
 | [0062](0062-wave31a-solver-defects.md) | Wave 31A, solver defects found by the wave 30 validation | ACCEPTED |  | 4 | F-006, F-029, F-060 |
 | [0063](0063-wave31b-turbulence-wall-diagnosis.md) | Wave 31B, diagnosis of the SST wall-resolved skin-friction deficit and of the k-epsilon wall-function mesh dependence | REGISTERED |  | 2 | F-042, F-043 |

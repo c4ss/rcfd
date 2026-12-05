@@ -1412,7 +1412,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
-675 items: 378 done, 171 partly done, 126 not started.
+675 items: 378 done, 172 partly done, 125 not started.
 
 - [~] **F-055** Volume-of-fluid free-surface multiphase (interface compression) and surface tension
   - depends on: F-029, F-125
@@ -4089,10 +4089,11 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-028, F-006
   - acceptance: Every limit not stated here is registered in the ADR before the run. The reattachment length of the step of expansion ratio 2 at Re_D 800 lies within the published values 11.48 to 12.20 recorded in docs/reference-data.md (section "Wave 30B: incompressible validation data actually read"), by the checks S1 to S3 of ADR 0060 or their registered successors, on current main, in tests the gate runs. Milestone backward-facing-step, headline.
   - note: Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0775 (question 1, option (b)), with the title, dependencies and acceptance of its follow-up as written.
-- [ ] **F-970** Laminar flat plate: the skin friction and the velocity profile against the Blasius solution
+- [~] **F-970** Laminar flat plate: the skin friction and the velocity profile against the Blasius solution
   - depends on: F-028, F-006
   - acceptance: Every limit not stated here is registered in the ADR before the run. The laminar plate reproduces the Blasius values of arXiv:2204.02215 recorded in docs/reference-data.md (section "Wave 30B: incompressible validation data actually read"), by the checks B1 to B4 of ADR 0060 or their registered successors, on current main, in tests the gate runs. Milestone flat-plate, headline.
-  - note: Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0775 (question 2, option (b)), with the title, dependencies and acceptance of its follow-up as written.
+  - gap: Every check of the plate holds in the new gate test of ADR 1023 and in ADR 0060's test on main, but the registered time of the new test (120 s, rule 7) missed at 150 s on a loaded machine (the same mesh took 23 s in a later run), and cargo fmt -p rcfd-api --check did not run (os error 206, path length), so the item waits for a timing taken from the gate's record and a fmt check from a short path.
+  - note: Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0775 (question 2, option (b)), with the title, dependencies and acceptance of its follow-up as written. ADR 1023, 2026-12-05, partial: a new test the gate runs, validation_blasius_plate_f970.rs, checks the laminar plate against the Blasius values of arXiv:2204.02215 by ADR 0060's B1 to B4 as registered successors on n = 40, 80, 160 with ADR 0060's corrected set-up, every limit unchanged and every row met (Cf sqrt(Re_x) within 0.13, 0.29, 0.52, 0.78 % at x = 0.25 to 0.9, profile 0.0022, delta* 0.056 %, order 1.31, GCI 0.19 %); the plate at the inlet misses as the control; ADR 0060's own test passes on main; defaults bit-identical; 2 of 2 required mutations caught; the time row missed (150 s against 120 s under machine load) and the fmt command did not run (os error 206). Lead (2026-12-05): ADR 1023 merged at e4b5a136d; partial (the test time T missed under load); its questions answered (a) and (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): both Blasius tests stay in the gate, and T is decided by a further registration from the next full gate's times.
 - [ ] **F-971** Structural fan rotor: a published rotating blade or bladed disc read, recorded and compared
   - depends on: F-387, F-394, F-396
   - acceptance: Every limit not stated here is registered in the ADR before the run. A published case of a rotating blade or a bladed disc with its natural frequencies (measured, or a benchmark solution) is read, and its geometry, material and values are recorded with their place in the source as a fragment under docs/reference-data.d; the solid solver reproduces those frequencies at rest and at speed within a band registered before the run from the stated uncertainty of the source; a source that cannot be obtained is recorded as not obtained and the item stays partial. Milestone fan-structure, headline.
