@@ -416,6 +416,7 @@ fn named(need: &str, generators: &[String]) -> BTreeSet<String> {
 
 /// CA1, CAN.
 #[test]
+#[ignore = "ADR 1048 amendment 1: a defective set-up (Case::parse_toml refuses [mesh.sliding] with the default simplec); never ran; replaced by cab_"]
 fn ca_catalogue_names_the_generators_the_run_accepts() {
     let mut fails = Fails::new();
     let entry = rcfd_api::feature_catalogue::catalogue()
@@ -475,11 +476,135 @@ fn ca_catalogue_names_the_generators_the_run_accepts() {
 
 /// NG1.
 #[test]
+#[ignore = "ADR 1048 amendment 1: a defective set-up (Case::parse_toml refuses [mesh.sliding] with the default simplec); never ran; replaced by ngb_"]
 fn ng_cases_without_the_pair_keep_the_old_rule() {
     let mut fails = Fails::new();
     let annulus = |g: &str, extra: &str| {
         format!(
             "[mesh]\ngenerator = \"{g}\"\nnx = 8\nny = 4\nnz = 2\nr_in = 1.0\nr_out = 3.0\nr_interface = 2.0\n{extra}\n[mesh.sliding]\n"
+        )
+    };
+    let set: Vec<(&str, String, u64, bool)> = vec![
+        (
+            "box_2d 8 x 4",
+            "[mesh]\ngenerator = \"box_2d\"\nnx = 8\nny = 4\n".into(),
+            32,
+            true,
+        ),
+        (
+            "box_2d 8 x 5 periodic_x",
+            "[mesh]\ngenerator = \"box_2d\"\nnx = 8\nny = 5\nperiodic_x = true\n".into(),
+            40,
+            true,
+        ),
+        (
+            "annulus_3d_cylindrical_interface with [mesh.sliding]",
+            annulus("annulus_3d_cylindrical_interface", ""),
+            128,
+            false,
+        ),
+        (
+            "annulus_3d_sector_cylindrical_interface with [mesh.sliding]",
+            annulus("annulus_3d_sector_cylindrical_interface", "sector_angle = 30.0\n"),
+            128,
+            false,
+        ),
+    ];
+    for (name, t, cells, full) in set {
+        let c = case(&t);
+        let built = sim::build_mesh(&c)
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"))
+            .n_cells() as u64;
+        let pl = sim::has_planar_sliding(&c);
+        let ce = cell_estimate(&c);
+        let mut ok = !pl && ce == Some(built) && built == cells;
+        let mut what =
+            format!("{name}: has_planar_sliding {pl}, cell_estimate {ce:?}, build_mesh {built} (registered {cells})");
+        if full {
+            let f = facts::case_facts(&c, InText::NotDefault, None).map(|f| f.cells);
+            let r = count_refinement(&c, 2, None);
+            let paths: Vec<String> = r
+                .as_ref()
+                .map(|r| r.edits.iter().map(|e| e.path.clone()).collect())
+                .unwrap_or_default();
+            let rc = r.as_ref().map(|r| r.cells).ok();
+            ok &= f == Ok(built) && rc == Some(built) && paths == ["mesh.nx", "mesh.ny"];
+            what += &format!(", facts cells {f:?}, refine cells {rc:?}, edits {paths:?}");
+        }
+        check(&mut fails, "NG1", ok, what);
+    }
+    require(&fails);
+}
+
+/// CA1, CAN, corrected by ADR 1048 amendment 1: the text holds piso and euler; the parse's refusal is read.
+#[test]
+fn cab_catalogue_names_the_generators_the_run_accepts() {
+    let mut fails = Fails::new();
+    let entry = rcfd_api::feature_catalogue::catalogue()
+        .into_iter()
+        .find(|e| e["name"] == "sliding")
+        .expect("the entry sliding");
+    let needs: Vec<String> = entry["mesh_needs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|n| n["need"].as_str().map(String::from))
+        .collect();
+    let need = needs.join(" ");
+    let generators: Vec<String> = match &Case::new().tree.schema_at("mesh.generator").unwrap().kind {
+        Kind::Enum { allowed, .. } => allowed.clone(),
+        k => panic!("mesh.generator is {k:?}"),
+    };
+    let mut accepted = BTreeSet::new();
+    for g in &generators {
+        let t = format!("[mesh]\ngenerator = \"{g}\"\n\n[mesh.sliding]\n\n[solver]\nalgorithm = \"piso\"\ntime_scheme = \"euler\"\n");
+        let diags = match Case::parse_toml(&t) {
+            Ok(c) => c.semantic_errors(),
+            Err(d) => d,
+        };
+        let refused = diags
+            .iter()
+            .any(|d| d.path == "mesh.generator" && d.message.contains("is not available with [mesh.sliding]"));
+        if !refused {
+            accepted.insert(g.clone());
+        }
+    }
+    let want: BTreeSet<String> = [
+        "annulus_3d_cylindrical_interface",
+        "annulus_3d_sector_cylindrical_interface",
+        "box_2d",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let got = named(&need, &generators);
+    let phrases = need.contains("periodic_x = true") && need.contains("[mesh.sliding.planar]");
+    check(
+        &mut fails,
+        "CA1",
+        got == accepted && accepted == want && phrases,
+        format!(
+            "{} values of mesh.generator; named by the need {got:?}; accepted by [mesh.sliding] {accepted:?}; both phrases {phrases}; need \"{need}\"",
+            generators.len()
+        ),
+    );
+    let base = named(BASE_NEED, &generators);
+    check(
+        &mut fails,
+        "CAN",
+        base != accepted,
+        format!("the base's need names {base:?} against {accepted:?}"),
+    );
+    require(&fails);
+}
+
+/// NG1, corrected by ADR 1048 amendment 1: the annulus texts hold piso and euler.
+#[test]
+fn ngb_cases_without_the_pair_keep_the_old_rule() {
+    let mut fails = Fails::new();
+    let annulus = |g: &str, extra: &str| {
+        format!(
+            "[mesh]\ngenerator = \"{g}\"\nnx = 8\nny = 4\nnz = 2\nr_in = 1.0\nr_out = 3.0\nr_interface = 2.0\n{extra}\n[mesh.sliding]\n\n[solver]\nalgorithm = \"piso\"\ntime_scheme = \"euler\"\n"
         )
     };
     let set: Vec<(&str, String, u64, bool)> = vec![
