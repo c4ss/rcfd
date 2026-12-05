@@ -50,6 +50,10 @@
 // F-1008 (ADR 1031 D1): a field panel naming a run and no snapshot follows that run's latest snapshot while it is live,
 // by the same reading of the store as field {case} (useFollowedStore); drawn without a wrapper, so its elements are
 // those F-976 drew. A field panel naming a snapshot keeps it (FieldPanel, unchanged).
+//
+// F-1146 (ADR 1043 D1): a picture panel naming a run and no snapshot follows that run's latest snapshot in the same way
+// (RunFieldPanel with its picture), the field view asking the engine for the picture again for each snapshot it shows;
+// a picture panel naming a snapshot keeps it (FieldPanel, unchanged).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
@@ -121,6 +125,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
     case 'process':
       return <ProcessPanel view={view} index={index} canvas={canvas} />;
     case 'picture':
+      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run ?? ''} field={panel.field ?? ''} picture={viewPicture(panel)} />;
       return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} picture={viewPicture(panel)} />;
     case 'mesh_picture':
       return <MeshFilePanel folder={view.folder} mesh={panel.mesh ?? ''} />;
@@ -333,12 +338,14 @@ function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel
  * F-1008 (ADR 1031 D1): the field view of a run named with no snapshot, at the latest snapshot of its store, followed
  * while the run is live (useFollowedStore); for a run that is not live the store is read once and its last snapshot
  * drawn, as FieldPanel draws it. No wrapper: the panel holds the field view alone, as before.
+ * F-1146 (ADR 1043 D1): a picture panel naming a run and no snapshot is drawn here too, with its picture; the field view
+ * asks the engine for the picture of each snapshot it shows (useDerived), so a new snapshot is derived again.
  */
-function RunFieldPanel({ view, run, field }: { view: ProjectView; run: string; field: string }) {
+function RunFieldPanel({ view, run, field, picture }: { view: ProjectView; run: string; field: string; picture?: ViewPicture | undefined }) {
   const { store, info } = useFollowedStore(view, run);
   const n = info?.snapshots.length ?? 0;
   if (store === null || n === 0) return null;
-  return <FieldViewport store={store} snapshot={n - 1} field={field} reopen={n} />;
+  return picture ? <FieldViewport store={store} snapshot={n - 1} field={field} reopen={n} picture={picture} /> : <FieldViewport store={store} snapshot={n - 1} field={field} reopen={n} />;
 }
 
 /** F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. */
