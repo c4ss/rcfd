@@ -169,3 +169,76 @@ measure the patches; it is recorded as not deciding (258 of 258 reported, the ca
 as bytes, unchanged; the copy (`a1088/p2src`, the `git archive` of `<H>`), the list of patches, the limit, its source and
 the kind are P2's. The corrected script is run once. By the decision rule this amendment makes the item **partial**
 whatever the corrected run gives; an unamended run of these checks completes it (rule 13).
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after the runs; nothing above is changed. Commits: the merge e7b593967
+(`<M>`), the registration 71312d9bf (alone, before any change), the extended test 5ad6c20ff (`<H>`, the code of every
+run), amendment 1 30c4bf985 (alone, before the corrected run of P2), then this addendum with
+`docs/roadmap/proposals/1088-F-1158.json` (`<F>`). Step 0 before `<H>`: `fmt_check.py rcfd-workspace rcfd-mcp` exit 0;
+clippy first refused the length 6.28 of the registry's channel case (`clippy::approx_constant`), which the test now
+allows with the comment F-1098's test gives it, then exit 0. The set-up build at `<H>` exit 0. The base record ran once
+on a `git archive` of `<P>` with the test file of `<H>` (24 replies). Each check ran once, except P2 (amendment 1).
+
+### Checks
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| K0 | equal sets, 13 names | the refusal lists the 13 names Q builds, the four registry_* included | met | code verification |
+| F1 | 12 of 12 builds, 0 differing items | 0 differing; g1 to g4 recipe equal to the recipe file's and the file's own, built, recipe_counts empty as the file's, counts equal (g1 4096 cells, g2 2400, g3 24, g4 7680, each with faces, internal, boundary and points equal); the eight of ADR 1074 as there | met | code verification |
+| F2 | 3 of 3 files, 0 differing items | 0 differing | met | code verification |
+| F3 | 16 of 16 origins; 0 other rows with another key | 33 rows, 16 of 16, 0 other rows changed, r6 used_by cases/r6.toml | met | code verification |
+| F4 | equal | equal | met | code verification |
+| F5 | at most 36 000 bytes | largest 5516 | met | code verification |
+| F6 | refused as stated | 1003, names meshes/st.rcfdmesh | met | code verification |
+| F7 | 0 files changed | 42 files, 0 changed | met | code verification |
+| D0 | 0 replies | 35 replies, 0 | met | unchanged default output |
+| D1 | every other reply equal; the three as stated | 21 of 21 other replies equal byte for byte to `<P>`'s (the four registry builds included); sb, sf, si refused at `<P>` with 1003 and the solid-only message, results at `<H>` | met | unchanged default output |
+| G0 | empty | empty | met | unchanged default output |
+| N1 | the 3 files | in addendum 2 | see addendum 2 | unchanged default output |
+| N2 | this ADR alone | `git diff --name-only <M> 71312d9bf` lists this ADR alone | met | unchanged default output |
+| DE | 0 failed | lib 18 (1 ignored) and 33; the ten rcfd-mcp files 60 passed; build_mesh_registry_f1098 5, build_mesh_solid_f1097 5 (1 ignored), calculix 1, exodus 1, import_units 8, mesh_f272 7; case_hashes_w48u 1, errors_catalogue 5, w48v 1 ignored; 0 failed | met | unchanged default output |
+| B1 | pass | 3 passed, 1 ignored (the file's own) | met | unchanged default output |
+| P1 | applies; the test exists | `git apply --check` exit 0 | met | code verification |
+| P2 | every patch applies but canvas-f1150's | first run: not deciding (258 of 258 reported, the script's text-mode pipe; amendment 1); corrected run once: 258 patches, 1 does not apply, `apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch` (the known one) | met (after amendment 1) | code verification |
+| L1 | exit 0 each | in addendum 2 | see addendum 2 | code verification |
+
+### Mutations
+
+Each run once from its own `git archive` of 5ad6c20ff under `a1088/mu<k>/src` and its own empty target folder; each guard
+found its text and the file differing from `<H>`'s; each copy compiled before its run.
+
+| Id | Catcher | Failed in its run | Caught |
+|---|---|---|---|
+| MU1 (committed) | F2 | F2 (9 differing items) | yes |
+| MU2 | F2 | F2 (3) | yes |
+| MU3 | F2 | F2 (3) | yes |
+| MU4 | F2 | F2 (7), F5, F7 | yes |
+| MU5 | F1 | F1 (8 of 12 builds: the registry builds have no counts to drop) | yes |
+| MU6 | D0 | D0, F2 | yes |
+| MU7 | F1 | F1 (4 of 12, g1 to g4), F3 (12 of 16) | yes |
+
+Deviations: amendment 1 (P2's script). Not run: nothing registered was left out. No process of these runs is left
+running; the mutation and base target folders were removed from the scratch folder.
+
+Actual size: partial; 1; 10; 1; 70000.
+
+### Decision
+
+By the registered rule: **partial**. Every check was met and each of MU1 to MU7 was caught by its named catcher, but
+the rule asks for no amendment, and P2 needed amendment 1 (a defect of the scratch script, not of the code or the
+patches). An unamended run of these checks, as amended, completes the item (rule 13).
+
+### Open questions for the maintainer
+
+ADR 1074's question 1, unchanged, recommendation (a).
+
+### For the lead: roadmap entries
+
+> Status of F-1158: partial.
+
+> ADR 1088, 2026-12-05, partial: on the code merged with main (e7b593967) inspect_mesh's mesh_origin, recipe and provided equal the file's own on all 13 build families (the four registry_* of F-1098 included) and list_meshes gives origin built on each; solid-only native files reported as ADR 1074; 21 other replies equal byte for byte to main's (75f4174e6); 7 of 7 mutations caught by their named catchers; one amendment (P2's scratch script read the patches through a text-mode pipe).
+
+> Gap of F-1158: ADR 1088's checks met, but after one amendment (the scratch script of P2, every committed mutation patch applies, passed the patches through a text-mode pipe on Windows); an unamended run of ADR 1088's checks as amended completes the item (rule 13).
+
+The same entries are `docs/roadmap/proposals/1088-F-1158.json`.
