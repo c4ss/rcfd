@@ -695,7 +695,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-288 | done |
 | [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 0 | F-1114 | todo |
 
-## Studio desktop app (66)
+## Studio desktop app (68)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -765,6 +765,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1053](1053-f1151-registration-following-views-share-choices.md) | F-1151 registration: the two field views of a following panel share the derived picture, range and mesh-grid choices | REGISTERED | 2026-12-05 | 2 | F-1151 | done |
 | [1054](1054-f1151-registration-m3-run-again-with-its-catcher-named.md) | F-1151 registration: mutation M3 of ADR 1053 run again with its catcher named | REGISTERED | 2026-12-05 | 2 | F-1151 | done |
 | [1056](1056-f995-registration-one-universal-quiet-invariant.md) | F-995 registration: one universal quiet invariant over every rendered view, typed visual slots with one glance formatter, and an image-only review | REGISTERED | 2026-12-05 | 2 | F-995 | partial |
+| [1057](1057-f1152-registration-studio-views-through-the-quiet-slots.md) | F-1152 registration: the Studio's views through the quiet slots and the one glance formatter | REGISTERED | 2026-12-05 | 0 | F-1152 | todo |
+| [1058](1058-f1153-registration-canvas-panels-through-the-quiet-slots.md) | F-1153 registration: the Canvas's panel kinds through the quiet slots and the one number formatter | REGISTERED | 2026-12-05 | 0 | F-1153 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
