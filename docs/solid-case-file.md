@@ -51,6 +51,7 @@ file together.
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
 | `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life` |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
+| `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -623,3 +624,27 @@ This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
 shift of the Prony material, counted and spectral fatigue, and cross-spectra.
+
+## Mass, centre of mass and inertia of element sets
+
+**`[mass_properties]`** (F-1068, [ADR 1028](adr/1028-f1068-registration-set-mass-properties-and-inertia-from.md)) asks for
+the mass, the centre of mass and the inertia tensor about the centre of each element set of `sets`, with each element's
+material density, integrated with each element's mass rule (exact for Tet4, Hex8 and Tet10 or Hex20 with straight edges).
+With `axis` (3 numbers, not zero) the file also gives the moment of inertia about that axis through `origin` by the
+parallel-axis rule. `rcfd solid` (and every run through `run_solid_case_any`) writes `file` into the output directory after
+the build and before the analysis: `format` = `rcfd-solid-mass-properties/1`, `title`, and per set `set`, `elements`,
+`materials` (the material tables on the set), `mass`, `centre`, `inertia` (3 x 3) and, with an axis, `axis`, `origin` and
+`inertia_about_axis`. The analysis then runs as without the table; its report is unchanged. A set that does not exist, an
+element that is not Tet4, Tet10, Hex8 or Hex20, and a material on the set without a positive density are refused at
+`mass_properties.sets`, naming the set or the material (`materials.<name>`), and nothing is written.
+
+```text
+[mass_properties]
+sets = ["all"]
+axis = [0.0, 0.0, 1.0]
+origin = [0.05, 0.0, 0.0]
+```
+
+The table has a schema of its own (`mass_properties_schema`), outside the schema of the file. The same numbers are what a
+motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`); the flow case
+has no key for it yet.
