@@ -98,3 +98,11 @@ met; with ADR 1053's S1, E1 to E3, U1, L1 to L4 and its catches of M1, M2 and M4
 > Follow-ups: none.
 
 The same entries are `docs/roadmap/proposals/1054-F-1151.json`.
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (9a936d21); nothing above is changed. L3: `git diff --name-only
+e6c4311f508559bdf88bdc50ee2856ae512076a5 9a936d21` lists this ADR and `docs/roadmap/proposals/1054-F-1151.json`, and
+nothing else: met. L4: `cargo test -p rcfd-cli --release --test docs_site` 2 passed (at 9a936d21; this addendum adds no
+link); the proposal check exit 0 (addendum 1): met. `python scripts/process_report.py --check`: one failure, "generated
+file is not current: docs/adr/index.md", left to the lead (rules 7 and 9). Decision by the registered rule: **done**.
