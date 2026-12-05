@@ -109,10 +109,79 @@ fn attr(s: &str, k: &str) -> Option<String> {
 
 /// S and U3 of ADR 1075.
 #[test]
+#[ignore = "ADR 1075 amendment 1: list_runs was asked for limit 1000, above its maximum 100 (a set-up defect)"]
 fn u3_f1006_a_case_field_panel_is_the_newest_of_two_runs() {
     let root = project();
     let mut c = Mcp::start(&["--project", &root.display().to_string()]);
     let listed = ok(&c.call("list_runs", json!({"limit": 1000})));
+    let runs = listed["runs"].as_array().cloned().unwrap_or_default();
+    let of_re100: Vec<(String, String)> = runs
+        .iter()
+        .filter(|r| r["case"] == json!(RE100))
+        .map(|r| {
+            (
+                r["id"].as_str().unwrap_or_default().to_string(),
+                r["created"].to_string(),
+            )
+        })
+        .collect();
+    let (w_re, w_fan) = (want(&runs, RE100), want(&runs, FAN_CASE));
+    eprintln!("S: runs of {RE100}: {of_re100:?}; want {w_re}; want of the fan case {w_fan}");
+    let z = json!({"version": 1, "panels": [
+        {"kind": "field", "case": RE100, "field": "p"},
+        {"kind": "field", "case": FAN_CASE, "field": "p"},
+        {"kind": "field", "case": NORUN, "field": "p"}
+    ]});
+    let w = json!({"version": 1, "panels": [
+        {"kind": "field", "run": w_re, "field": "p"},
+        {"kind": "field", "run": w_fan, "field": "p"}
+    ]});
+    let (pz, pw) = (page(&mut c, &root, z), page(&mut c, &root, w));
+    drop(c);
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+    let (fz, gw) = (follows(&pz), field_glances(&pw));
+    for (i, f) in fz.iter().enumerate() {
+        eprintln!(
+            "U3 panel {i}: data-case {:?}, data-follow-run {:?}, {} bytes, svg {}",
+            attr(f, "data-case"),
+            attr(f, "data-follow-run"),
+            f.len(),
+            f.contains("<svg")
+        );
+    }
+    // S
+    assert_eq!(of_re100.len(), 2, "S: two runs of {RE100}");
+    assert_ne!(of_re100[0].1, of_re100[1].1, "S: their created differ");
+    assert_eq!(w_re, NEW, "S: the newest run of {RE100}");
+    // U3
+    assert_eq!(fz.len(), 3, "U3: three wrappers");
+    assert_eq!(gw.len(), 2, "U3: two field glances of W");
+    for (i, (case, run)) in [(RE100, &w_re), (FAN_CASE, &w_fan)].into_iter().enumerate() {
+        assert_eq!(
+            attr(&fz[i], "data-follow-run").as_deref(),
+            Some(run.as_str()),
+            "U3 panel {i}"
+        );
+        let whole = format!(
+            "<div class=\"xv-follow\" data-case=\"{case}\" data-follow-run=\"{run}\">{}</div>\n",
+            gw[i]
+        );
+        eprintln!(
+            "U3 panel {i}: equal to the field arm's glance of {run} byte for byte: {}",
+            fz[i] == whole
+        );
+        assert_eq!(fz[i], whole, "U3 panel {i}: the field arm's glance");
+    }
+    assert_eq!(attr(&fz[2], "data-follow-run").as_deref(), Some(""), "U3 norun");
+    assert!(!fz[2].contains("<svg"), "U3 norun: no picture");
+}
+
+/// S and U3 of ADR 1075, corrected by its amendment 1 (`list_runs` limit 100).
+#[test]
+fn u3_f1006_a_case_field_panel_is_the_newest_of_two_runs_a1() {
+    let root = project();
+    let mut c = Mcp::start(&["--project", &root.display().to_string()]);
+    let listed = ok(&c.call("list_runs", json!({"limit": 100})));
     let runs = listed["runs"].as_array().cloned().unwrap_or_default();
     let of_re100: Vec<(String, String)> = runs
         .iter()

@@ -97,3 +97,23 @@ F-1006 is then met or caught. **partial** otherwise, naming the check that misse
 ## What is not covered
 
 ADR 1070's list, unchanged. E1 is not run again: the product code is that of 7dd53bed, where E1 was met.
+
+## Amendment 1 (2026-12-05): U3's set-up asked `list_runs` for more than its maximum
+
+Written after the registered run of S and U3 and before any corrected run; nothing above is changed. Under rule 2 (a
+defective set-up gets a corrected test by an amendment, committed before the corrected run; the old test stays as an
+ignored record).
+
+The registered run of `export_view_f1006_u3` (code commit dd268c9277de5d8eff214463b3d13486286c1aa3) failed in its
+set-up, before S or U3 was evaluated: the test called the `list_runs` tool with `limit` 1000, and the tool refuses it
+(`-32602`, "'limit' is above the maximum 100"). The design copied `run_entries`'s internal call (`answer("list_runs",
+{limit: 1000})`), which does not pass through the tool's argument check. S and U3 were not measured; the run is recorded
+as a set-up failure, not as a miss of either limit.
+
+The correction: a new test function `u3_f1006_a_case_field_panel_is_the_newest_of_two_runs_a1` in the same file, equal to
+the registered one except that `list_runs` is called with `limit` 100 (the tool's maximum; the project holds 6 runs). The
+registered function stays, unchanged in its body, as an ignored record (`#[ignore = "ADR 1075 amendment 1: ..."]`). Every
+limit of S and U3 is unchanged. The corrected test is run once; M3 is run once, as registered, with the corrected test as
+U3. The committed patch is unchanged (its command runs the file, where only the corrected test is not ignored).
+
+By the decision rule this amendment makes the outcome **partial** whatever the corrected run gives.
