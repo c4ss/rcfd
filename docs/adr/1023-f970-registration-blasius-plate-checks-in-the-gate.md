@@ -230,3 +230,103 @@ once; the copy is deleted afterwards.
    ignored heavy record (rule 7) with this test as its fast test on the same path, which edits an existing test and needs
    the maintainer's word (rule 2). Recommendation (a) until the gate's time is short; not taken (rule 6: it changes an
    existing test); open.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: the registration 58f14c73 (alone, first); the test file c8cc1fc9
+(`crates/rcfd-api/tests/validation_blasius_plate_f970.rs`); the committed mutation d69e8784
+(`crates/rcfd-api/tests/validation_blasius_plate_f970.mutation.patch`, MV); this addendum with the proposal file. No
+library file and no existing test changed, and nothing was amended. `docs_site` (2 passed) was run on the registration
+before its commit, as the brief asks. The registered runs, each made once at d69e8784, in the order registered (logs in
+the scratch folder): `s6_fmt.log`, `s6_clippy.log`, `run1-f970.log`, `gr.log`, `b.log`, `s7.log`, `g1.log`, `e.log`.
+Every number below is the one those runs printed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | first and alone | 58f14c73 adds this file alone, the parent is the base a7b623fa; the test and the patch follow it | yes |
+| B1'a | `<= 0.03` | 0.00129 (+0.129 %) | yes |
+| B1'b | `<= 0.03` | 0.00290 (-0.290 %) | yes |
+| B1'c | `<= 0.03` | 0.00516 (-0.516 %) | yes |
+| B1'd | `<= 0.03` | 0.00784 (-0.784 %) | yes |
+| B2' | `<= 0.02` | 0.00216 (at `eta = 5`; -0.00026, +0.00052, +0.00159, +0.00205, +0.00216 at `eta = 1..5`) | yes |
+| B3' | `<= 0.03` | 0.00056 (1.72176 against 1.72079; edge velocity 1.00211 at `eta = 10`) | yes |
+| B4'p | `>= 1.0` | 1.309 (`Cf sqrt(Re_x)(0.5)` 0.657135, 0.660737, 0.662191) | yes |
+| B4'g | `<= 0.01` | 0.001856 | yes |
+| B0' | converged, all three | 92, 168, 481 iterations, largest change below `1e-7` | yes |
+| NC1 | `> 0.03` | 0.11109 (no upstream section, `n = 160`, 453 iterations, 23.1 s) | yes |
+| T | `<= 120 s` | **150.4 s** (`n = 160`: 146.5 s for 481 iterations) | **no** |
+| GR | listed, not ignored | `--list`: both tests; `--list --ignored`: `nc1_plate_at_inlet_misses_b1_f970` alone | yes |
+| E | passes | ADR 0060's test passed, 451.6 s (60, 120, 240: 1, 13, 436 s); B1 0.27, 0.22, 0.46, 0.72 %, B2 0.00228, B3 +0.013 %, B4 order 1.105, GCI 0.155 %, as ADR 0060 recorded | yes |
+| B | empty | `git diff --stat a7b623fa d69e8784 -- crates/*/src` empty; under `crates/rcfd-api/tests` the two new files only (298 lines added) | yes |
+| G1 | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| S7 | pass | `rcfd-api --lib` 160 passed, 4 ignored | yes |
+| S6 | clean | clippy exit 0, clean; **`cargo fmt -p rcfd-api --check` did not run**: it stopped with "The filename or extension is too long. (os error 206)", exit 1 (the Windows command-line limit with all files of the crate under this worktree's path): not deciding | not decided |
+| S8 | pass | run after this addendum; in the report to the lead | see report |
+
+**The miss of T, and its cause.** The registered estimate of 90 s is about right for the solver's work, but the run
+took 150.4 s: the mesh `n = 160` took 146.5 s for 481 iterations, while the negative control on the same mesh size
+took 23.1 s for 453 iterations in the same binary a minute later, and the mutation runs on `n = 160` took 63.6, 219.0
+(6000 iterations) and 96.4 s. Other agents were running solves on the machine (the CPU load read 62 % after the run). The
+cost of one iteration of the same mesh varied by a factor of about 6 between runs, so the time is load, not the
+solver's work; it is recorded as a miss with the limit intact and was not run again. The test is not ignored (T is not
+an assertion of the test; rule 2's `*_known_miss` form applies to a test's limit). Question 2 asks how to decide it.
+
+**The fmt check.** The registered `cargo fmt -p rcfd-api --check` did not decide (os error 206). Not registered, once:
+`rustfmt --check --edition 2021 crates/rcfd-api/tests/validation_blasius_plate_f970.rs` (the one Rust file of
+`rcfd-api` this work adds, with the repository's `rustfmt.toml`) exit 0. The lead's push script runs `cargo fmt -p
+rcfd-api -- --check` from the main checkout, whose path is shorter.
+
+**Mutations** (one `git archive` copy of d69e8784, `mutate.py` with the strings registered, `--target-dir
+target/mutation` in the copy; each log shows `git diff --no-index --stat` with the lines changed, one `Compiling
+rcfd-fv` line and the printed rows; each run once; the three files restored and compared byte for byte at the end,
+equal):
+
+| Id | Must be caught by | Caught by (rows that printed `MISS`) | As registered |
+| --- | --- | --- | --- |
+| MV (committed) | B1'a to B1'd; B2'; B3' | B1'a 0.04505, B1'b 0.04934, B1'c 0.05165, B1'd 0.05431, B2' 0.02471, B3' 0.04939 (predicted -4.7 %, 0.025, +4.9 %) | yes |
+| MW | B1'a to B1'd | B1'a 0.16594, B1'b 0.16926, B1'c 0.17110, B1'd 0.17335; also B0' on all three meshes (the solver's `converged` flag false after 6000 iterations, with a last largest velocity change of `3.5e-10` to `2.1e-9`; the flag's other criteria were not read for this record) | yes |
+| MS (probe) | none required | not caught: B1' 0.00567, 0.00020, 0.00246, 0.00470; B2' 0.00500; B3' 0.01207; B4' order 1.648, GCI 0.227 % | recorded |
+
+The committed patch, applied with `git apply` to the restored copy (after `git init` in the copy, which has no `.git`)
+and its first line's command run once there: `Compiling rcfd-fv`, B1'a to B3' `MISS` with the numbers of MV, 1 failed,
+exit 101, as the patch expects (`patch.log`). The copy was deleted after the runs.
+
+MS shows what B1' to B4' do not see: the first-order face value moves `delta*` by 1.2 % and the profile by 0.005 at
+`n = 160`, inside ADR 0060's limits. It is a probe outside the decision rule, as registered.
+
+**Deviations.** (1) T missed (above). (2) S6's fmt command did not decide; an unregistered `rustfmt --check` of the
+one file was run in its place and passed. (3) The order of the run was as registered; S8 runs after this addendum, as
+ADR 1013 did.
+
+What was not run: ADR 0060's ignored records and diagnosis tests (rule 2); the whole `rcfd-api` integration suite (the
+lead's full run).
+
+Size (actual): partial; 1; 2; 2; 160000
+
+**Decision by the registered rule: partial.** Every clause of the acceptance on the plate holds in its single
+registered run with no amendment: B1'a to B1'd, B2', B3', B4'p, B4'g and B0' met on `n = 40, 80, 160`, NC1 met, GR met,
+ADR 0060's own test E passes on main, the defaults are bit-identical (B, G1), S7 met, clippy clean, MV and MW caught.
+Two rows did not meet the rule: T missed (150.4 s against 120 s, machine load) and S6's fmt command did not decide.
+
+### Open questions for the maintainer
+
+1. **Two gate tests of the same plate** (registered above): (a) keep both; (b) a registration that turns ADR 0060's
+   test into an ignored heavy record, which edits an existing test. Recommendation (a). Open (rule 6: it edits an
+   existing test).
+2. **T, the time of the gate test.** The same mesh took 23 s and 146 s on this machine under different load, so a
+   single local run does not decide rule 7's "about two minutes". Options: (a) a further registration under F-970
+   (rule 13) whose T is the time the gate records for this test (`times.tsv` of the next full gate, the same 120 s
+   limit, with the CI runner's slowdown stated before the reading: ADR 0060's test runs 405 to 764 s there against 296 s
+   locally), together with `cargo fmt -p rcfd-api -- --check` from a short path; (b) take the test as it is, since every
+   check of the plate is met; (c) ignore it as a heavy record, which would leave the acceptance's "in tests the gate
+   runs" to ADR 0060's test alone. Recommendation (a). Not taken (rule 6: it decides the item's status); open.
+
+### For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 1023, 2026-12-05, partial: a new test the gate runs, validation_blasius_plate_f970.rs, checks the laminar plate against the Blasius values of arXiv:2204.02215 by ADR 0060's B1 to B4 as registered successors on n = 40, 80, 160 with ADR 0060's corrected set-up, every limit unchanged and every row met (Cf sqrt(Re_x) within 0.13, 0.29, 0.52, 0.78 % at x = 0.25 to 0.9, profile 0.0022, delta* 0.056 %, order 1.31, GCI 0.19 %); the plate at the inlet misses as the control; ADR 0060's own test passes on main; defaults bit-identical; 2 of 2 required mutations caught; the time row missed (150 s against 120 s under machine load) and the fmt command did not run (os error 206).
+
+> Gap: Every check of the plate holds in the new gate test of ADR 1023 and in ADR 0060's test on main, but the registered time of the new test (120 s, rule 7) missed at 150 s on a loaded machine (the same mesh took 23 s in a later run), and cargo fmt -p rcfd-api --check did not run (os error 206, path length), so the item waits for a timing taken from the gate's record and a fmt check from a short path.
+
+The same entries are in `docs/roadmap/proposals/1023-F-970.json` (form 1 of ADR 0755, base a7b623fa).
