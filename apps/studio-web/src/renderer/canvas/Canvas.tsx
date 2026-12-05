@@ -46,7 +46,28 @@
 //                  on each change of its state or step and, while the run is active, LIVE_STORE_MS after the last
 //                  open answered, as the run workspace follows a live store; hooks data-follow-run, data-state and
 //                  data-snapshots on its wrapper
-import { useEffect, useMemo, useRef, useState } from 'react';
+//
+// F-1008 (ADR 1031 D1): a field panel naming a run and no snapshot follows that run's latest snapshot while it is live,
+// by the same reading of the store as field {case} (useFollowedStore); drawn without a wrapper, so its elements are
+// those F-976 drew. A field panel naming a snapshot keeps it (FieldPanel, unchanged).
+//
+// F-1146 (ADR 1043 D1): a picture panel naming a run and no snapshot follows that run's latest snapshot in the same way
+// (RunFieldPanel with its picture), the field view asking the engine for the picture again for each snapshot it shows;
+// a picture panel naming a snapshot keeps it (FieldPanel, unchanged).
+//
+// F-1148 (ADR 1049): such a following field or picture panel finishes the picture it is drawing before it moves to a
+// newer snapshot. While its run is live it holds two field views: the one shown is never moved; the other makes the
+// picture of the newest snapshot out of sight (canvas.css), is not moved before it has finished with it (FieldViewport's
+// onSettled), and then takes the shown one's place if its snapshot is newer. A finished run's panel holds one view, as
+// before.
+//
+// F-1150 (ADR 1052): the views of such a panel share one camera (FieldViewport's `camera`): a user's orbit, pan or zoom
+// of the shown view is taken by the other, so it is kept when the other is shown in its place.
+//
+// F-1151 (ADR 1053): they share the user's mesh-grid, derived-picture and colour-range choices too (FieldViewport's
+// `choices`), so a choice made in the shown view is kept when the other is shown in its place; each view is shown only
+// once every engine picture it draws, the panel's or the user's, is drawn for its snapshot.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
 import type { RunSeries } from '../../shared/run.js';
@@ -54,6 +75,8 @@ import { isActiveRunState } from '../../shared/runner-lifetime.js';
 import { CasesTable, MeshesTable, RunsTable, changedAt } from '../project/ProjectHome.js';
 import RunWorkspace, { LIVE_STORE_MS } from '../workspace/RunWorkspace.js';
 import { FieldViewport, type ViewPicture } from '../field/FieldViewport.js';
+import { SharedCamera } from '../field/sharedCamera.js';
+import { SharedChoices } from '../field/sharedChoices.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
 import { MONITOR_STYLE, residualStyles } from '../plots/style.js';
 import { useSeriesMap } from '../workspace/TimePanel.js';
@@ -109,6 +132,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
       return <RunWorkspace view={view} selected={panel.run ?? null} onSelect={noop} />;
     case 'field':
       if (typeof panel.case === 'string') return <CaseFieldPanel view={view} panel={panel} />;
+      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run ?? ''} field={panel.field ?? ''} />;
       return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} />;
     case 'plot':
     case 'monitor':
@@ -116,6 +140,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
     case 'process':
       return <ProcessPanel view={view} index={index} canvas={canvas} />;
     case 'picture':
+      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run ?? ''} field={panel.field ?? ''} picture={viewPicture(panel)} />;
       return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} picture={viewPicture(panel)} />;
     case 'mesh_picture':
       return <MeshFilePanel folder={view.folder} mesh={panel.mesh ?? ''} />;
@@ -271,13 +296,11 @@ function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string;
 }
 
 /**
- * F-986 (ADR 0859 D2): the field view of the newest run of a case at its latest snapshot. The run's store is opened
- * again when the run changes, on each change of its state or step and, while the run is active, LIVE_STORE_MS after the
- * last open answered; a failed open keeps what was read before. The field view is keyed by the run, so a new run is
- * drawn anew, and reads the store's snapshots again when their number grows (`reopen`, F-810).
+ * F-986 (ADR 0859 D2), F-1008 (ADR 1031 D1): a run's store followed while the run is live. The store is opened again
+ * when the run changes, on each change of its state or step and, while the run is active, LIVE_STORE_MS after the last
+ * open answered; a failed open keeps what was read before. Gives the run's row, its store and the store as last read.
  */
-function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
-  const run = panelRun(panel, view.runs.items);
+function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnType<typeof runRows>[number] | null; store: StoreRef | null; info: StoreInfo | null } {
   const row = useMemo(() => (run === null ? null : (runRows(view.runs.items, view.runDetails, view.runDetailErrors).find((r) => r.id === run) ?? null)), [run, view.runs.items, view.runDetails, view.runDetailErrors]);
   const store = useMemo<StoreRef | null>(() => (run === null ? null : { route: 'local', path: storePath(view.folder, run) }), [view.folder, run]);
   const live = row ? `${row.state}/${row.step}` : '';
@@ -307,13 +330,100 @@ function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel
     };
     // the store is named by the run; `live` changes with its state and step, `tick` while it is active
   }, [run, live, tick, active]);
-  const info = got && got.run === run ? got.info : null;
+  return { row, store, info: got && got.run === run ? got.info : null };
+}
+
+/**
+ * F-986 (ADR 0859 D2): the field view of the newest run of a case at its latest snapshot (useFollowedStore). The field
+ * view is keyed by the run, so a new run is drawn anew, and reads the store's snapshots again when their number grows
+ * (`reopen`, F-810).
+ * F-1149 (ADR 1051): the run is drawn by RunFieldPanel with the store read here, so while it is live the panel finishes
+ * each picture before it moves (F-1148, ADR 1049); the wrapper and its hooks are as before.
+ */
+function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
+  const run = panelRun(panel, view.runs.items);
+  const { row, store, info } = useFollowedStore(view, run);
   const n = info?.snapshots.length ?? 0;
   return (
     <div className="cv-follow" data-follow-run={run ?? undefined} data-state={row?.state} data-snapshots={info ? n : undefined}>
-      {store && run !== null && n > 0 && <FieldViewport key={run} store={store} snapshot={n - 1} field={panel.field ?? ''} reopen={n} />}
+      {store && run !== null && n > 0 && <RunFieldPanel key={run} view={view} run={run} field={panel.field ?? ''} followed={{ row, store, info }} />}
     </div>
   );
+}
+
+/**
+ * F-1008 (ADR 1031 D1): the field view of a run named with no snapshot, at the latest snapshot of its store, followed
+ * while the run is live (useFollowedStore); for a run that is not live the store is read once and its last snapshot
+ * drawn, as FieldPanel draws it. No wrapper: the panel holds the field view alone, as before.
+ * F-1146 (ADR 1043 D1): a picture panel naming a run and no snapshot is drawn here too, with its picture; the field view
+ * asks the engine for the picture of each snapshot it shows (useDerived), so a new snapshot is derived again.
+ */
+function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectView; run: string; field: string; picture?: ViewPicture | undefined; followed?: ReturnType<typeof useFollowedStore> }) {
+  // F-1149 (ADR 1051): a field {case} panel gives the store it follows (CaseFieldPanel); otherwise the run's own
+  const own = useFollowedStore(view, followed ? null : run);
+  const { row, store, info } = followed ?? own;
+  const n = info?.snapshots.length ?? 0;
+  const active = row ? isActiveRunState(row.state) : false;
+  const [pair, setPair] = useState<Pair>({ run, front: 'a', a: null, b: null });
+  const [settled, setSettled] = useState<Settled>({ run, a: null, b: null });
+  const onA = useCallback((s: number) => setSettled((d) => (d.run === run && d.a === s ? d : { run, a: s, b: d.run === run ? d.b : null })), [run]);
+  const onB = useCallback((s: number) => setSettled((d) => (d.run === run && d.b === s ? d : { run, a: d.run === run ? d.a : null, b: s })), [run]);
+  // F-1150 (ADR 1052): one camera for the panel's views
+  const camera = useMemo(() => new SharedCamera(), [run]);
+  // F-1151 (ADR 1053): and one set of the user's choices
+  const choices = useMemo(() => new SharedChoices(), [run]);
+  // the first field view at the last snapshot, as before F-1148, in the render that first knows the store's snapshots
+  const fresh = pair.run !== run || (pair.a === null && pair.b === null && n > 0);
+  const now: Pair = !fresh ? pair : n > 0 ? { run, front: 'a', a: { snapshot: n - 1, reopen: n }, b: null } : { run, front: 'a', a: null, b: null };
+  if (now !== pair) setPair(now);
+  useEffect(() => {
+    const next = nextPair(now, settled.run === run ? settled : { run, a: null, b: null }, n, active);
+    if (next !== now) setPair(next);
+  }, [now, settled, run, n, active]);
+  if (store === null || n === 0) return null;
+  const order: readonly Slot[] = now.front === 'a' ? ['a', 'b'] : ['b', 'a'];
+  return (
+    <>
+      {order.map((k) => {
+        const s = now[k];
+        if (s === null) return null;
+        const onSettled = k === 'a' ? onA : onB;
+        return picture ? (
+          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} picture={picture} onSettled={onSettled} camera={camera} choices={choices} />
+        ) : (
+          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} onSettled={onSettled} camera={camera} choices={choices} />
+        );
+      })}
+    </>
+  );
+}
+
+/** F-1148 (ADR 1049): the two field views of a followed panel, `front` the one shown; each at a snapshot, read with `reopen`. */
+type Slot = 'a' | 'b';
+type Pair = { readonly run: string; readonly front: Slot; readonly a: { readonly snapshot: number; readonly reopen: number } | null; readonly b: { readonly snapshot: number; readonly reopen: number } | null };
+/** The snapshot each field view last finished with (FieldViewport's onSettled). */
+type Settled = { readonly run: string; readonly a: number | null; readonly b: number | null };
+
+/**
+ * F-1148 (ADR 1049): the next state of a followed panel's two field views; `p` itself when nothing changes. The view
+ * shown (front) is never moved: the other (back) makes the picture of a newer snapshot out of sight and is not moved
+ * before it has finished with it; then, if its snapshot is newer than the front's, it is shown in the front's place.
+ * While the run is live (or the store holds a snapshot newer than the one shown) the back view exists, made at the
+ * shown snapshot so that it is ready for the next; once the run is not live and the shown snapshot is the last, it goes.
+ */
+function nextPair(p: Pair, settled: Settled, n: number, active: boolean): Pair {
+  if (p[p.front] === null || n === 0) return p;
+  const fk = p.front;
+  const bk: Slot = fk === 'a' ? 'b' : 'a';
+  const front = p[fk]!;
+  const back = p[bk];
+  const latest = n - 1;
+  const backDone = back !== null && settled[bk] === back.snapshot;
+  if (back !== null && backDone && back.snapshot > front.snapshot) return { ...p, front: bk };
+  if (latest > front.snapshot && (back === null || backDone)) return { ...p, [bk]: { snapshot: latest, reopen: n } };
+  if (active && back === null) return { ...p, [bk]: { snapshot: front.snapshot, reopen: n } };
+  if (!active && back !== null && backDone && latest === front.snapshot) return { ...p, [bk]: null };
+  return p;
 }
 
 /** F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. */

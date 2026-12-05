@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/canvas-f1148.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/canvas/Canvas.tsx b/apps/studio-web/src/renderer/canvas/Canvas.tsx
+index 2f687d395..ba36dfafa 100644
+--- a/apps/studio-web/src/renderer/canvas/Canvas.tsx
++++ b/apps/studio-web/src/renderer/canvas/Canvas.tsx
+@@ -364,6 +364,7 @@ function RunFieldPanel({ view, run, field, picture }: { view: ProjectView; run:
+     if (next !== now) setPair(next);
+   }, [now, settled, run, n, active]);
+   if (store === null || n === 0) return null;
++  if (now.a !== null) return picture ? <FieldViewport store={store} snapshot={n - 1} field={field} reopen={n} picture={picture} /> : <FieldViewport store={store} snapshot={n - 1} field={field} reopen={n} />;
+   const order: readonly Slot[] = now.front === 'a' ? ['a', 'b'] : ['b', 'a'];
+   return (
+     <>

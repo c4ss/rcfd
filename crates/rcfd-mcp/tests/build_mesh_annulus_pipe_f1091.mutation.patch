@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_mesh_annulus_pipe_f1091 a1_each_family_builds_and_records_its_parameters
+diff --git a/crates/rcfd-workspace/src/build.rs b/crates/rcfd-workspace/src/build.rs
+index 082baf351..9fb837917 100644
+--- a/crates/rcfd-workspace/src/build.rs
++++ b/crates/rcfd-workspace/src/build.rs
+@@ -67,7 +67,7 @@ pub const FAMILIES: [Family; 7] = [
+             "grading", "lz", "nx", "nx_right", "ny", "ny_right", "nz", "nz_right", "r_in", "r_out",
+         ],
+         generator: "annulus_3d_stage",
+-        counts: &["nx", "ny", "nz", "nx_right", "ny_right", "nz_right"],
++        counts: &["nx", "ny", "nz"],
+     },
+     Family {
+         name: "annulus_3d_sector",

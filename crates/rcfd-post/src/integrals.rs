@@ -10,6 +10,15 @@
 //!   wall-normal derivative comes from the boundary condition, the tangential
 //!   parts from the cell gradient);
 //! * a flux is positive when it leaves the domain.
+//!
+//! Second-order wall force (opt-in, F-966, ADR 1024). [`wall_force_and_moment`] takes the wall-face pressure of the
+//! pressure condition (on a no-slip wall the wall-cell value) and the wall-normal derivative `(u_w - u_P)/d` of the
+//! velocity condition: both are first order in the wall distance, and on the cylinder sequence of ADR 0763 they hold the
+//! observed order of the mean drag at 1.39 (ADR 0771). [`wall_force_and_moment_second_order`] takes instead, per wall
+//! face, the pressure extrapolated linearly to the wall from the wall cell P and the next cell Q across the face of P
+//! opposite the wall, and the wall-normal derivative of the quadratic through the wall value, P and Q (exact for a
+//! linear pressure and a quadratic velocity in the wall distance). It is used only where called; every other path keeps
+//! its bits.
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
@@ -192,6 +201,169 @@ fn force_and_moment(
         }
         let nu = nu_of(f);
         let fv = tr.map(|t| -rho * nu * t * area);
+        pf = vec3::add(pf, fp);
+        vf = vec3::add(vf, fv);
+        moment = vec3::add(moment, vec3::cross(vec3::sub(cf[f], origin), vec3::add(fp, fv)));
+    }
+    Ok((
+        PatchForce {
+            pressure: pf,
+            viscous: vf,
+        },
+        moment,
+    ))
+}
+
+/// The second-order wall terms of one face of a patch (F-966, ADR 1024).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SecondOrderWallFace {
+    /// Global face index.
+    pub face: usize,
+    /// The wall cell (owner of the face).
+    pub cell_p: usize,
+    /// The next cell, across the face of P opposite the wall.
+    pub cell_q: usize,
+    /// Distance of the centre of P from the face along the unit normal, into the fluid.
+    pub s_p: f64,
+    /// Distance of the centre of Q from the face along the unit normal, into the fluid.
+    pub s_q: f64,
+    /// Kinematic pressure extrapolated linearly to the face from P and Q.
+    pub p_wall: f64,
+    /// Outward-normal derivative of each velocity component at the face, from the quadratic through the wall value, P
+    /// and Q.
+    pub dn: Vec3,
+}
+
+/// `du/ds` at `s = 0` of the quadratic through `(0, 0)`, `(s_p, du_p)`, `(s_q, du_q)` (values relative to the wall).
+fn second_order_wall_derivative(du_p: f64, du_q: f64, s_p: f64, s_q: f64) -> f64 {
+    (du_p * s_q * s_q - du_q * s_p * s_p) / (s_p * s_q * (s_q - s_p))
+}
+
+/// `p` at `s = 0` of the line through `(s_p, p_p)`, `(s_q, p_q)`.
+fn linear_wall_pressure(p_p: f64, p_q: f64, s_p: f64, s_q: f64) -> f64 {
+    p_p - (p_q - p_p) * s_p / (s_q - s_p)
+}
+
+/// The second-order wall terms of every face of `patch` (F-966, ADR 1024), from the velocity `u` (its boundary
+/// condition gives the wall value) and the cell values `p` of the kinematic pressure. The second cell Q of a face is the
+/// cell across the internal face of the wall cell P whose area vector, oriented out of P, has the least dot product with
+/// the face's outward normal; an error where P has no such face pointing away from the wall or where the distances are
+/// not `0 < s_P < s_Q`.
+pub fn second_order_wall_terms(
+    geom: &FvGeometry,
+    patch: &str,
+    u: &VectorField,
+    p: &[f64],
+) -> Result<Vec<SecondOrderWallFace>> {
+    let mesh = &geom.mesh;
+    let (sf, cf, cc) = (mesh.face_area_vectors(), mesh.face_centres(), mesh.cell_centres());
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let n_int = mesh.n_internal_faces();
+    let coeffs: Vec<Vec<_>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
+    patch_faces(geom, patch)?
+        .map(|f| {
+            let i = f - geom.n_internal;
+            let cp = own[f];
+            let n = vec3::unit(sf[f]);
+            let mut best: Option<(f64, usize)> = None;
+            for &g in mesh.cell_faces(cp) {
+                if g >= n_int {
+                    continue;
+                }
+                let (m, other) = if own[g] == cp {
+                    (vec3::unit(sf[g]), nei[g])
+                } else {
+                    (vec3::scale(vec3::unit(sf[g]), -1.0), own[g])
+                };
+                let d = vec3::dot(m, n);
+                if best.map_or(true, |(b, _)| d < b) {
+                    best = Some((d, other));
+                }
+            }
+            let cq = match best {
+                Some((d, q)) if d < 0.0 => q,
+                _ => {
+                    return Err(Error::Other(format!(
+                        "patch {patch}, face {f}: the wall cell {cp} has no internal face opposite the wall"
+                    )))
+                }
+            };
+            let s_p = vec3::dot(vec3::sub(cf[f], cc[cp]), n);
+            let s_q = vec3::dot(vec3::sub(cf[f], cc[cq]), n);
+            if !(s_p > 0.0 && s_q > s_p) {
+                return Err(Error::Other(format!(
+                    "patch {patch}, face {f}: distances s_P {s_p}, s_Q {s_q} are not 0 < s_P < s_Q"
+                )));
+            }
+            let (up, uq) = (u.values[cp], u.values[cq]);
+            let dn = [0, 1, 2].map(|k| {
+                let uw = coeffs[k][i].value(up[k]);
+                // the outward normal points into the wall, against s
+                -second_order_wall_derivative(up[k] - uw, uq[k] - uw, s_p, s_q)
+            });
+            Ok(SecondOrderWallFace {
+                face: f,
+                cell_p: cp,
+                cell_q: cq,
+                s_p,
+                s_q,
+                p_wall: linear_wall_pressure(p[cp], p[cq], s_p, s_q),
+                dn,
+            })
+        })
+        .collect()
+}
+
+/// [`wall_force_and_moment`] with second-order wall terms (opt-in, F-966, ADR 1024): the pressure of each wall face is
+/// extrapolated linearly from the wall cell and the next cell (`p` are the cell values, kinematic), and the wall-normal
+/// derivative of the velocity is that of the quadratic through the wall value and the two cells
+/// ([`second_order_wall_terms`]). The tangential parts of the stress come from the least-squares cell gradients, as in
+/// [`wall_force_and_moment`]. Dynamic units.
+pub fn wall_force_and_moment_second_order(
+    geom: &FvGeometry,
+    patch: &str,
+    u: &VectorField,
+    p: &[f64],
+    nu: f64,
+    rho: f64,
+    origin: Vec3,
+) -> Result<(PatchForce, Vec3)> {
+    let terms = second_order_wall_terms(geom, patch, u, p)?;
+    let mesh = &geom.mesh;
+    let (sf, cf, own) = (mesh.face_area_vectors(), mesh.face_centres(), mesh.owner());
+    let coeffs: Vec<Vec<_>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
+    let grads: Vec<Vec<Vec3>> = if nu == 0.0 {
+        vec![]
+    } else {
+        (0..3)
+            .map(|k| {
+                let cells: Vec<f64> = u.values.iter().map(|v| v[k]).collect();
+                let bvals: Vec<f64> = (0..mesh.n_boundary_faces())
+                    .map(|i| coeffs[k][i].value(u.values[own[geom.n_internal + i]][k]))
+                    .collect();
+                rcfd_fv::gradient::least_squares(geom, &cells, &bvals)
+            })
+            .collect()
+    };
+    let (mut pf, mut vf, mut moment) = (vec3::ZERO, vec3::ZERO, vec3::ZERO);
+    for t in &terms {
+        let f = t.face;
+        let fp = vec3::scale(sf[f], rho * t.p_wall);
+        let area = vec3::norm(sf[f]);
+        let c = t.cell_p;
+        let dn = t.dn;
+        let mut tr = dn;
+        if !grads.is_empty() {
+            let n = vec3::unit(sf[f]);
+            for (j, nj) in n.iter().enumerate() {
+                let gj = grads[j][c];
+                let corr = dn[j] - vec3::dot(gj, n);
+                for (i2, x) in tr.iter_mut().enumerate() {
+                    *x += nj * (gj[i2] + corr * n[i2]);
+                }
+            }
+        }
+        let fv = tr.map(|x| -rho * nu * x * area);
         pf = vec3::add(pf, fp);
         vf = vec3::add(vf, fv);
         moment = vec3::add(moment, vec3::cross(vec3::sub(cf[f], origin), vec3::add(fp, fv)));

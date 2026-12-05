@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-mcp --test solid_nl_transient_f1144 c2_solid_run_returns_the_report
+diff --git a/crates/rcfd-mcp/src/solid.rs b/crates/rcfd-mcp/src/solid.rs
+index a1fd73e08..3f6aabd7c 100644
+--- a/crates/rcfd-mcp/src/solid.rs
++++ b/crates/rcfd-mcp/src/solid.rs
+@@ -166,7 +166,6 @@ fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
+         CaseRun::Intermediate(r) => (&r.report, &r.written),
+         CaseRun::Dynamic(r) => (&r.report, &r.written),
+         CaseRun::Nonlinear(r) => (&r.report, &r.written),
+-        CaseRun::NlTransient(r) => (&r.report, &r.written),
+         CaseRun::Advanced(r) => (&r.report, &r.written),
+         CaseRun::Part2(r) => (&r.report, &r.written),
+         _ => (&NO_REPORT, &[]),

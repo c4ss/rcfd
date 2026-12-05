@@ -29,6 +29,9 @@ pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
     if let Some(a) = &setup.intermediate {
         return a.table();
     }
+    if setup.nl_transient.is_some() {
+        return "nonlinear_transient";
+    }
     if setup.nonlinear.is_some() {
         return "nonlinear";
     }
@@ -111,6 +114,7 @@ fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
         CaseRun::Intermediate(r) => (&r.report, &r.written),
         CaseRun::Dynamic(r) => (&r.report, &r.written),
         CaseRun::Nonlinear(r) => (&r.report, &r.written),
+        CaseRun::NlTransient(r) => (&r.report, &r.written),
         CaseRun::Advanced(r) => (&r.report, &r.written),
         CaseRun::Part2(r) => (&r.report, &r.written),
         _ => (&NO_REPORT, &[]),

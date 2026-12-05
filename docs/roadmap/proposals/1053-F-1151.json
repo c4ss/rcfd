@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1053",
+  "item": "F-1151",
+  "base": "64944c7298446812820eb6fba8cf5e1a28fb7393",
+  "status": "done",
+  "note": "ADR 1053, 2026-12-05, done: the two field views of a following field or picture panel share the user's mesh-grid, derived-picture and colour-range choices (a SharedChoices given to both; a view with shared choices is shown only once every engine picture it draws is drawn for its snapshot); on a live 800-snapshot run, the mesh grid, a fixed range and the arrows (panel 0) or streamlines (panel 1) chosen in the shown view were shown in 232 and 221 of 232 and 221 samples over 57 and 54 swaps and at the last snapshot; finished-run and snapshot panels took none; 60 existing e2e and 194 unit tests and baseline_hashes pass; M1 to M4 caught.",
+  "follow_ups": []
+}

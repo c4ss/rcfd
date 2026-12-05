@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-api --test sliding_planar_case_f729 cw_couette_flow_with_the_slider_wall
+diff --git a/crates/rcfd-fv/src/sliding_periodic.rs b/crates/rcfd-fv/src/sliding_periodic.rs
+index 99a6f009b..61c5da1d0 100644
+--- a/crates/rcfd-fv/src/sliding_periodic.rs
++++ b/crates/rcfd-fv/src/sliding_periodic.rs
+@@ -632,7 +632,7 @@ pub fn planar_slider_wall_conditions(
+         }
+         let mut v = Vec::with_capacity(patch.size);
+         for f in patch.faces() {
+-            let w = if new.is_rotor_face(f) { speed_w } else { 0.0 };
++            let w = if new.is_rotor_face(f) { 0.0 } else { 0.0 };
+             let area = vec3::norm(sf[f]).max(1e-300);
+             let nrm = vec3::scale(sf[f], 1.0 / area);
+             let rigid = vec3::scale(e, w);
