@@ -63,6 +63,10 @@
 //
 // F-1150 (ADR 1052): the views of such a panel share one camera (FieldViewport's `camera`): a user's orbit, pan or zoom
 // of the shown view is taken by the other, so it is kept when the other is shown in its place.
+//
+// F-1151 (ADR 1053): they share the user's mesh-grid, derived-picture and colour-range choices too (FieldViewport's
+// `choices`), so a choice made in the shown view is kept when the other is shown in its place; each view is shown only
+// once every engine picture it draws, the panel's or the user's, is drawn for its snapshot.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
@@ -72,6 +76,7 @@ import { CasesTable, MeshesTable, RunsTable, changedAt } from '../project/Projec
 import RunWorkspace, { LIVE_STORE_MS } from '../workspace/RunWorkspace.js';
 import { FieldViewport, type ViewPicture } from '../field/FieldViewport.js';
 import { SharedCamera } from '../field/sharedCamera.js';
+import { SharedChoices } from '../field/sharedChoices.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
 import { MONITOR_STYLE, residualStyles } from '../plots/style.js';
 import { useSeriesMap } from '../workspace/TimePanel.js';
@@ -365,6 +370,8 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
   const onB = useCallback((s: number) => setSettled((d) => (d.run === run && d.b === s ? d : { run, a: d.run === run ? d.a : null, b: s })), [run]);
   // F-1150 (ADR 1052): one camera for the panel's views
   const camera = useMemo(() => new SharedCamera(), [run]);
+  // F-1151 (ADR 1053): and one set of the user's choices
+  const choices = useMemo(() => new SharedChoices(), [run]);
   // the first field view at the last snapshot, as before F-1148, in the render that first knows the store's snapshots
   const fresh = pair.run !== run || (pair.a === null && pair.b === null && n > 0);
   const now: Pair = !fresh ? pair : n > 0 ? { run, front: 'a', a: { snapshot: n - 1, reopen: n }, b: null } : { run, front: 'a', a: null, b: null };
@@ -382,9 +389,9 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
         if (s === null) return null;
         const onSettled = k === 'a' ? onA : onB;
         return picture ? (
-          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} picture={picture} onSettled={onSettled} camera={camera} />
+          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} picture={picture} onSettled={onSettled} camera={camera} choices={choices} />
         ) : (
-          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} onSettled={onSettled} camera={camera} />
+          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} onSettled={onSettled} camera={camera} choices={choices} />
         );
       })}
     </>
