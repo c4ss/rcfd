@@ -144,3 +144,70 @@ holds the build families of F-1091 (`cylinder_ogrid`, `annulus_3d`, `annulus_3d_
 and the solid families `box` and `fan_blade` of F-1097
 ([ADR 1012](1012-f1097-registration-build-recipes-of-the-solid-box-and-fan-blade.md)). This run, on the lead's word, adds
 no check, so it does not measure a5 on those families; whether a5 asks for them now is for the lead.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after the runs; nothing above is changed. Commits: the merge 1fb2d63c5,
+the registration ce1714150 (alone, before any run), then this addendum with `docs/roadmap/proposals/1065-F-1089.json`.
+Each check was run once, in the registered order, with no amendment; no code, test or docs file was changed. The set-up
+build exited 0. Logs are in the scratch folder's `r1065`.
+
+### Checks
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| S0 | exit 0 each | `fmt_check.py rcfd-workspace rcfd-mcp` exit 0; clippy `-D warnings` exit 0 | met | code verification |
+| C1 | 4 of 4 meshes, 0 differing items | B0 to B3: 0 differing; recipe equal to the recipe file's, `mesh_origin` built, recipe_counts equal to the file's (20 20, 8 5, 1 1, 40 3), cells, faces, internal, boundary and points equal to the file's (B0 400 1640 760 880 882; B1 40 173 67 106 108; B2 1 6 0 6 8; B3 120 523 197 326 328) | met | code verification |
+| C2 | equal | `mesh_origin` built and built, recipe and provided equal | met | code verification |
+| C3 | 0 differing items | S1 recipe, lattice [7, 3, 1], planar stack 5 layers 30 cells, blocks outer 1152 cells and inner 960, one pair theta_min and theta_max with rotation, counts 8 6 8; S2 imported, recipe null, extruded stack 4 layers, 9 section points, 4 section cells, 16 cells | met | code verification |
+| C4 | 8 of 8 origins; 0 other rows with another key | 17 rows, 8 of 8 origins, 0 other rows with another key, b1 used_by cases/b1.toml | met | code verification |
+| C5 | at most 36 000 bytes | largest 5699 (S1) | met | code verification |
+| C6 | refused as stated | 1003, message names meshes/t.rcfdmesh, truncated at byte 64 in section fv/mesh | met | code verification |
+| C7 | 0 files changed | 33 files, 0 changed | met | code verification |
+| D0 | 0 keys | 11 calls and the list rows, 0 new keys | met | unchanged default output |
+| D1 | every reply equal | 15 replies in each record; 13 equal byte for byte to 965ae3b7's, the 2 native replies equal with the new keys taken out | met | unchanged default output |
+| G0 | 0 files | the grep lists no file (exit 1); the diff of the golden folder and project.rs from 53edc37ed is empty | met | unchanged default output |
+| N1 | the seven files | exactly the seven files, none else | met | unchanged default output |
+| N2 | this ADR alone | `git diff --name-only 1fb2d63c5 ce1714150` lists this ADR alone | met | unchanged default output |
+| DE | 0 failed, files unedited | lib 18 passed 1 ignored (rcfd-mcp) and 28 passed (rcfd-workspace); build_mesh_f1088 9, define_region_f1027 9, doc_counts_f1021 4, inspect_mesh_f1023 9, inspect_mesh_list_f1023 1, mesh_setup_f272 2, import_units_f1024 8, mesh_f272 7, case_hashes_w48u 1 passed, w48v_case_hashes 0 passed 1 ignored; 0 failed (ignored tests are the files' own records); none of the files in N1's list | met | unchanged default output |
+| B1 | pass, file unedited | 3 passed, 0 failed, 1 ignored (the file's own); not in N1's list | met | unchanged default output |
+| P1 | applies; the test exists | `git apply --check` exit 0; `c1_built_meshes_report_the_recipe_and_counts_of_the_file` is a test of the file | met | code verification |
+| L1 | exit 0 each | `docs_site` 2 passed, 0 failed, exit 0 (with this addendum and the proposal on disk); the proposal check exit 0 ("F-1089: todo -> done; note + 537 characters") | met | code verification |
+
+### Mutations
+
+Each run once from its own `git archive` of 1fb2d63c5 and its own empty target folder; each guard found its text and the
+file differing from 1fb2d63c5's; each copy compiled.
+
+| Id | Catcher | Failed in its run | Caught |
+|---|---|---|---|
+| MU1 | C1 | C1, C3, C4 | yes |
+| MU2b (committed) | C1 | C1, C3 | yes |
+| MU3 | C4 | C4, D0 | yes |
+| MU4 | C3 | C3 | yes |
+| MU5 | C3 | C3 | yes |
+| MU6 | C2 | C2 | yes |
+| MU7 | C3 | C3 | yes |
+
+MU2b also failed C3 here (S1's recipe_counts lose `nz`); ADR 1003's addendum names C1 alone for it. The catcher named is
+C1 in both.
+
+`python scripts/process_report.py --check` (with this addendum and the proposal on disk): one failure, "generated file is not current: docs/adr/index.md", left to the lead (rules 7 and 9); no other failure.
+
+Deviations: none. Not run: nothing registered was left out. No process of these runs is left running.
+
+Actual size: done; 0; 10; 0; 80000.
+
+### Decision
+
+By the registered rule: **done**. Every check (S0, C1 to C7, D0, D1, G0, N1, N2, DE, B1, P1, L1) was met in its one run with no amendment of this ADR, and each of MU1, MU2b and MU3 to MU7 was caught by its named catcher. The process report's one failure is a generated file only, which does not decide.
+
+### For the lead: roadmap entries
+
+> Status of F-1089: done.
+
+> ADR 1065, 2026-12-05, done: ADR 1003's checks as amended run again with no amendment on the code merged with main (1fb2d63c5): inspect_mesh gives a native .rcfdmesh file's mesh_origin, its recipe as stored and its provided structures, equal to the file's own and the recipe file's on 4 cavity_2d builds, list_meshes gives origin on .rcfdmesh rows only (ADR 1003 question 1, option (a)); 13 other replies equal byte for byte to 965ae3b7's; baseline_hashes and 10 existing test files pass; 7 of 7 mutations caught by their named catchers.
+
+> Follow-ups: none proposed here. The section "Not covered" names the build families merged since 965ae3b7 (F-1091, F-1097), which these checks do not measure; whether a5 asks for them is for the lead.
+
+The same entries are `docs/roadmap/proposals/1065-F-1089.json`.
