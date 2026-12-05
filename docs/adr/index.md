@@ -630,7 +630,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 
-## Claude and the MCP server (37)
+## Claude and the MCP server (38)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -671,6 +671,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0994](0994-f1088-registration-adr-0988-checks-run-again-unamended.md) | F-1088 registration: ADR 0988's checks run again on main in their corrected form, with no amendment | REGISTERED | 2026-12-04 | 2 | F-1088 | done |
 | [0995](0995-f1026-registration-adr-0989-checks-run-again-after-build-mesh.md) | F-1026 registration: ADR 0989's checks of list_features run again unamended, on main with build_mesh, the tool placed after build_mesh | REGISTERED | 2026-12-04 | 1 | F-1026 | partial |
 | [0996](0996-f1088-registration-n1-against-fixed-commits.md) | F-1088 registration: ADR 0994's N1 run against fixed commits | REGISTERED | 2026-12-04 | 1 | F-1088 | done |
+| [0997](0997-f1026-registration-adr-0995-checks-run-again-unamended.md) | F-1026 registration: ADR 0995's checks of list_features run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1026 | partial |
 
 ## Studio desktop app (54)
 
