@@ -31,8 +31,9 @@ import { AXIS, cellsOutside, cellsOutsideOf, domainExtents, domainText, fixedRan
 import { colourRange, f32Text, lutBytes, type ColourRange } from './colormap.js';
 import { FieldCanvas, type Backend, type FieldCanvasApi, type Pick } from './FieldCanvas.js';
 import type { SharedCamera } from './sharedCamera.js';
+import type { Choice, Choices, SharedChoices } from './sharedChoices.js';
 import { CutPanel, DerivedControls, IsoPanel, StreamPanel, pictureKey, useDerived } from './DerivedControls.js';
-import { availability, middleCut, rakeEnds, startRake, type Axis, type Cut, type Rake } from './derived.js';
+import { availability, middleCut, rakeEnds, startRake, type Axis, type Cut } from './derived.js';
 import { cutOf, isoOf, linesOf } from './glb.js';
 import type { DeriveArgs } from '../../shared/data.js';
 import { Legend, tickKeys, type Tick } from './Legend.js';
@@ -109,6 +110,13 @@ export interface FieldViewportProps {
    * by the user is taken by the others and theirs by this one; absent, the view keeps its own camera, as before.
    */
   readonly camera?: SharedCamera | undefined;
+  /**
+   * F-1151 (ADR 1053): the mesh-grid, derived-picture and colour-range choices shared with other field views
+   * (./sharedChoices.ts): a choice a user makes in this view is taken by the others and theirs by this one, and the
+   * view finishes (onSettled) only once every engine picture it draws is drawn for its snapshot or refused; absent, the
+   * choices are the view's own and it finishes as before.
+   */
+  readonly choices?: SharedChoices | undefined;
 }
 
 /** F-815: values for the viewport instead of a stored field (the difference of two runs, as f32 to draw). */
@@ -135,6 +143,36 @@ interface Shown {
 }
 
 let views = 0;
+
+/**
+ * F-1151 (ADR 1053): one of the view's choices, its own state as before when `shared` is absent. Given `shared`, it
+ * starts from the choice made there (else `start`), takes every later choice made there, and `choose` makes it there
+ * too; `seed` sets it in this view alone, only while no choice was made (a default the view finds later).
+ */
+function useChoice<K extends Choice>(shared: SharedChoices | undefined, key: K, start: Choices[K]): [Choices[K], (v: Choices[K]) => void, (v: Choices[K]) => void] {
+  const [own, setOwn] = useState<Choices[K]>(() => (shared?.has(key) ? shared.get(key)! : start));
+  useEffect(() => {
+    if (!shared) return;
+    if (shared.has(key)) setOwn(shared.get(key)!);
+    return shared.follow((k) => {
+      if (k === key) setOwn(shared.get(key)!);
+    });
+  }, [shared, key]);
+  const choose = useCallback(
+    (v: Choices[K]) => {
+      setOwn(v);
+      shared?.choose(key, v);
+    },
+    [shared, key],
+  );
+  const seed = useCallback(
+    (v: Choices[K]) => {
+      if (!shared?.has(key)) setOwn(v);
+    },
+    [shared, key],
+  );
+  return [own, choose, seed];
+}
 
 
 /** The run a store belongs to: the folder above `fields` (runs/<id>/fields), else the last segment. */
@@ -166,6 +204,7 @@ export function FieldViewport({
   picture,
   onSettled,
   camera,
+  choices,
 }: FieldViewportProps) {
   const tagBase = useMemo(() => `field-view-${++views}`, []);
   const lut = useMemo(lutBytes, []);
@@ -184,25 +223,25 @@ export function FieldViewport({
   }, []);
   const [backend, setBackend] = useState<Backend | null>(null);
   const [moved, setMoved] = useState(false);
-  const [grid, setGrid] = useState(false);
+  const [grid, setGrid] = useChoice(choices, 'grid', false);
   const [gridState, setGridState] = useState<'off' | 'computing' | 'on'>('off');
   // F-809: the derived pictures (./derived.ts): rcfd-render's cut plane and the vector arrows
-  const [cutAsked, setCut] = useState<Cut | null>(picture?.kind === 'cut_surface' ? picture.cut : null);
-  const [vectorsAsked, setVectors] = useState(picture?.kind === 'cut_surface' && picture.vectors);
+  const [cutAsked, setCut] = useChoice(choices, 'cut', picture?.kind === 'cut_surface' ? picture.cut : null);
+  const [vectorsAsked, setVectors] = useChoice(choices, 'vectors', picture?.kind === 'cut_surface' && picture.vectors);
   // ADR 0738: the engine's iso-surface (its level, null for off) and streamlines (their rake, null for off)
-  const [isoLevel, setIsoLevel] = useState<number | null>(picture?.kind === 'iso' ? picture.level : null);
-  const [rakeAsked, setRake] = useState<Rake | null>(null);
+  const [isoLevel, setIsoLevel] = useChoice(choices, 'iso', picture?.kind === 'iso' ? picture.level : null);
+  const [rakeAsked, setRake, seedRake] = useChoice(choices, 'rake', null);
   // the engine picture the canvas last drew, finished on the GPU (data-cut, data-arrows, data-iso, data-streamlines)
   const [pictureDrawn, setPictureDrawn] = useState<object | null>(null);
   const [pointerAt, setPointerAt] = useState('');
   const [hover, setHover] = useState<{ pick: Pick; by: 'pointer' | 'keyboard' } | null>(null);
   const [attempt, setAttempt] = useState(0);
   // F-837: the colour range mode, the whole run's range when found, the fixed range typed, the face-on scale, Save PNG
-  const [rangeMode, setRangeMode] = useState<RangeMode>('snapshot');
+  const [rangeMode, setRangeMode] = useChoice(choices, 'rangeMode', 'snapshot');
   const [runRange, setRunRange] = useState<{ key: string; lo: number; hi: number; snapshots: number } | null>(null);
   const [runRangeError, setRunRangeError] = useState<string | null>(null);
-  const [fixedLo, setFixedLo] = useState(Number.NaN);
-  const [fixedHi, setFixedHi] = useState(Number.NaN);
+  const [fixedLo, setFixedLo] = useChoice(choices, 'fixedLo', Number.NaN);
+  const [fixedHi, setFixedHi] = useChoice(choices, 'fixedHi', Number.NaN);
   const [scale, setScale] = useState<ReturnType<FieldCanvasApi['faceScale']>>(null);
   const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
   const api = useRef<FieldCanvasApi>(null);
@@ -251,7 +290,8 @@ export function FieldViewport({
   useEffect(() => {
     if (picture?.kind !== 'streamlines' || rakeSeeded.current || !layers) return;
     rakeSeeded.current = true;
-    setRake({ axis: picture.axis ?? startRake(layers).axis, n: picture.n });
+    // F-1151 (ADR 1053): the panel's own start, in this view alone (a rake a user chose in a view of the panel stays)
+    seedRake({ axis: picture.axis ?? startRake(layers).axis, n: picture.n });
   }, [picture, layers]);
   // F-984: the engine's slice a picture names, of the shown snapshot
   const sliceArgs: DeriveArgs | null =
@@ -297,8 +337,21 @@ export function FieldViewport({
         return (!!streamlines && current(streamPic, streamArgs) && drawnNow) || refused(streamPic, streamArgs) || streamArgs === null;
     }
   })();
+  // F-1151 (ADR 1053): with shared choices, every engine picture the view draws (the panel's and the user's) is drawn for
+  // the shown snapshot or refused; the slice counts only while no iso-surface of the snapshot stands in its place
+  const choicesSettled = (() => {
+    const asked: [typeof cutPic, DeriveArgs | null][] = [
+      [cutPic, cutArgs],
+      [isoPic, isoArgs],
+      [streamPic, streamArgs],
+      [slicePic, isoArgs !== null && current(isoPic, isoArgs) ? null : sliceArgs],
+    ];
+    const done = asked.every(([p, a]) => a === null || current(p, a) || refused(p, a));
+    const anyOn = asked.some(([p, a]) => a !== null && current(p, a));
+    return done && (!anyOn || drawnNow);
+  })();
   const fieldDrawn = phase.kind === 'ready' && shown !== null && drawnValues === shown.values;
-  const settledAt = phase.kind === 'error' ? snapshot : fieldDrawn && pictureSettled ? shown.snapshot : null;
+  const settledAt = phase.kind === 'error' ? snapshot : fieldDrawn && (choices ? choicesSettled : pictureSettled) ? shown.snapshot : null;
   useEffect(() => {
     if (settledAt !== null) settledCb.current?.(settledAt);
   }, [settledAt]);
