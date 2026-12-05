@@ -45,9 +45,6 @@ pub const HEX_FACES: [[usize; 4]; 6] = [
 ];
 /// The ccx manual, section 7.128: the nodes (1-based) of each face of a tetrahedral element.
 pub const TET_FACES: [[usize; 3]; 4] = [[1, 2, 3], [1, 4, 2], [2, 4, 3], [3, 4, 1]];
-/// The ccx manual, section 6.11, Figure 157 and the list below it (page 391): the corner nodes (1-based) of each face of a
-/// wedge element, read on the opt-in path only (ADR 1087 D3).
-pub const WEDGE_FACES: [&[usize]; 5] = [&[1, 2, 3], &[4, 5, 6], &[1, 2, 5, 4], &[2, 3, 6, 5], &[3, 1, 4, 6]];
 
 /// A set or surface as read: its name and its number of members (elements, nodes or faces).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -264,6 +261,9 @@ fn wedge_type(ty: &str) -> Option<usize> {
     }
 }
 
+/// The ccx manual, section 6.11, Figure 157 and the list below it (page 391): the corner nodes (1-based) of each face of a
+/// wedge element, read on the opt-in path only (ADR 1087 D3).
+pub const WEDGE_FACES: [&[usize]; 5] = [&[1, 2, 3], &[4, 5, 6], &[1, 2, 5, 4], &[2, 3, 6, 5], &[3, 1, 4, 6]];
 /// The 2D element types read as faces (ADR 0961 D1): their node count. The ccx manual, section 7.49 (S3, S4, CPS3,
 /// CPS4) and Figures 66 and 68 (the corner nodes in order around the element).
 fn face_type(ty: &str) -> Option<usize> {
