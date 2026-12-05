@@ -549,10 +549,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1001](1001-f1028-registration-adr-0949-checks-run-again-unamended.md) | F-1028 registration: ADR 0949's checks run again on main unamended, with K2 free of line numbers | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
 | [1002](1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md) | F-1142 registration: the nonlinear transient study of the solid case file and its energy-momentum step | REGISTERED | 2026-12-05 | 1 | F-1142 | done |
 | [1005](1005-f1028-registration-k2-set-up-count-corrected.md) | F-1028 registration: K2'' run once with its set-up count corrected to 16 insertions in 7 files | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
-| [1012](1012-f1097-registration-build-recipes-of-the-solid-box-and-fan-blade.md) | F-1097 registration: build_mesh families box and fan_blade, the solid case's meshes as .rcfdmesh files | REGISTERED | 2026-12-05 | 1 | F-1097 | todo |
-| [1016](1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md) | F-1144 registration: the report of the nonlinear transient study in rcfd solid and solid_run | REGISTERED | 2026-12-05 | 1 | F-1144 | todo |
-| [1017](1017-f1097-registration-adr-1012-checks-run-again-unamended.md) | F-1097 registration: the checks of ADR 1012 run again unamended, with MU6' in place of MU6 | REGISTERED | 2026-12-05 | 1 | F-1097 | todo |
-| [1019](1019-f1097-registration-d1-run-again.md) | F-1097 registration: D1 of ADR 1017 run again, once, after its miss on OS error 32 | REGISTERED | 2026-12-05 | 1 | F-1097 | todo |
+| [1012](1012-f1097-registration-build-recipes-of-the-solid-box-and-fan-blade.md) | F-1097 registration: build_mesh families box and fan_blade, the solid case's meshes as .rcfdmesh files | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
+| [1016](1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md) | F-1144 registration: the report of the nonlinear transient study in rcfd solid and solid_run | REGISTERED | 2026-12-05 | 1 | F-1144 | done |
+| [1017](1017-f1097-registration-adr-1012-checks-run-again-unamended.md) | F-1097 registration: the checks of ADR 1012 run again unamended, with MU6' in place of MU6 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
+| [1019](1019-f1097-registration-d1-run-again.md) | F-1097 registration: D1 of ADR 1017 run again, once, after its miss on OS error 32 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
 
 ## Meshing and mesh formats (19)
 
@@ -617,7 +617,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0689](0689-f770-registration-a-fast-check-of-the-window-condition-of-the-repetition-trigger.md) | F-770 registration: a fast check of the window condition of the repetition trigger | REGISTERED | 2026-11-17 | 1 | F-770 | done |
 | [0692](0692-f726-registration-camber-seam-c-grid-on-strongly-staggered-blades.md) | F-726 registration: the camber-seam C-grid on strongly staggered blades (an opt-in construction beside camber_seam_h) | REGISTERED | 2026-11-17 | 1 | F-726 | partial |
 | [0693](0693-f745-registration-verifier-drawn-rerun-sample.md) | F-745 registration: a verifier-drawn re-run sample for hypotheses from evaluators outside the maintainer's control | REGISTERED | 2026-11-17 | 1 | F-745 | done |
-| [0695](0695-f776-registration-lessons-read-the-verifier-drawn-checks.md) | F-776 registration: lessons read the verifier-drawn checks | REGISTERED | 2026-11-17 | 1 | F-776 | partial |
+| [0695](0695-f776-registration-lessons-read-the-verifier-drawn-checks.md) | F-776 registration: lessons read the verifier-drawn checks | REGISTERED | 2026-11-17 | 1 | F-776 | done |
 | [0696](0696-f777-registration-construction-s-without-the-first-cell-stretch-on-strongly-staggered-blades.md) | F-777 registration: construction S without the first-cell stretch on strongly staggered blades | REGISTERED | 2026-11-17 | 1 | F-777 | partial |
 | [0698](0698-f781-registration-drawn-checks-newer-than-the-evidence.md) | F-781 registration: drawn checks must be newer than the evidence they check | REGISTERED | 2026-11-17 | 1 | F-781 | done |
 | [0699](0699-f782-registration-wake-stacks-of-construction-s-prime-at-the-thin-end-wall-layers.md) | F-782 registration: wake stacks of construction S' at the thin end-wall layers | REGISTERED | 2026-11-17 | 1 | F-782 | done |
@@ -627,7 +627,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0791](0791-f339-registration-arguments-of-design-uq-and-design-sobol.md) | F-339 registration: every argument of `design_uq` and `design_sobol` sent at a value that tells a wrong reading from the right one, and the string and null bounds | REGISTERED | 2026-11-25 | 1 | F-339 | done |
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
-| [1015](1015-f776-registration-adr-0695-checks-run-again-unamended.md) | F-776 registration: ADR 0695's checks run again on main unamended, with A0b registered from the start | REGISTERED | 2026-12-05 | 2 | F-776 | partial |
+| [1015](1015-f776-registration-adr-0695-checks-run-again-unamended.md) | F-776 registration: ADR 0695's checks run again on main unamended, with A0b registered from the start | REGISTERED | 2026-12-05 | 2 | F-776 | done |
 
 ## Command line, Python and API (7)
 
