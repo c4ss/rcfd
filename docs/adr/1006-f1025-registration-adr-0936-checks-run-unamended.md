@@ -223,3 +223,84 @@ One question for the maintainer, the scope question below. Bytes to read: the br
    an item that depends on it. This is a question of the item's scope, so it is listed and not taken (rule 6). The
    brief's own terms (no library change) leave only the reading of (a) for this run, so the checks above are those of
    (a); under (b) the lead would read this run's result as partial whatever it gives.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: the registration 30a973b0 (alone); the new test file F1s, 15ba2195; this addendum with the proposal file. No
+library file, existing test, sample, golden or committed patch changed, and nothing was amended. Before the run:
+`python scripts/fmt_check.py rcfd-io` (27 target files in 1 batch, exit 0) and
+`cargo clippy -p rcfd-io --release --all-targets -- -D warnings` (clean). The registered run, made once at 15ba2195 in the
+worktree (logs `run1.log`, `run2.log`, `run3a.log`, `run3b.log`, `run4.log` in the scratch folder): step 1
+`gmsh_periodic_f1025` 6 passed, 2 ignored (ADR 0936's records, not run), `gmsh_periodic_f1025_unamended` 1 passed; step 2
+`rcfd-io --lib` 38 passed; step 3 `gmsh_samples` 1, `interchange` 17, `w27c_registry` 4, `mesh_f272` 7 passed; step 4
+`baseline_hashes` 3 passed, 1 ignored (its own, unchanged); 0 failed anywhere.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P2 | pair made 4 of 4; each `<= 1e-12` | 4 of 4 (90 faces each); `abs(angle - pi/6)` `2.22e-16` in each flavour; `1 - a . e_z` `0`; origin off the axis `3.06e-17` (2.2 ASCII, 2.2 binary, 4.1 ASCII), `3.42e-17` (4.1 binary) | yes |
+| F1s | every face matched 4 of 4; `<= 1e-12` 4 of 4 | 90 of 90 faces in each; `4.15e-16`, `3.92e-16`, `4.15e-16`, `3.52e-16` | yes |
+| P1b | pair made 4 of 4; `<= 1e-12` | 4 of 4 (66 faces each); offset error `0` | yes |
+| F1b | `<= 1e-12`, 4 of 4 | 66 of 66 faces in each; `4.53e-17` in each flavour | yes |
+| T1 | `<= 1e-12` | worst `6.43e-16` | yes |
+| FX | 5 of 5 | 5 of 5 | yes |
+| N1 to N6 | as stated | each: no pair, no cyclic patch, content hash equal, with the notes "a partial patch: the node map carries 0 of the 1 faces", "neither a translation nor a rotation", "entity 2 1 has no physical group (an unnamed entity)", "the node map disagrees with the transform (worst distance 1.000e0 at node 3)", "both sides are in the same patch", "$Periodic section not read: ... unexpected end of binary data" | yes |
+| H1 | equal, 8 of 8 | 8 of 8 (channel `252287c64c01ccef`; sector `e5a4dd6954f786cc` ASCII, `06746082b4e7bcbb` binary), no notes without the section | yes |
+| H1b | equal, 4 of 4 | 4 of 4 (`b737425e7712e02e` ASCII, `50d965cc0eceaa4c` binary), no notes | yes |
+| DH | equal, 12 of 12; notes 0 | 12 of 12 equal to ADR 0936's recorded hashes, 0 notes each | yes |
+| DE | 0 failed | 0 failed (counts above) | yes |
+| B1 | pass | 3 passed, 0 failed | yes |
+| B3 | as stated | `git diff --stat 4633a035 HEAD -- crates`: `crates/rcfd-io/tests/gmsh_periodic_f1025_unamended.rs` only, 86 insertions | yes |
+
+Every number equals ADR 0936's Addendum 1 to its printed digits.
+
+**Mutations** (one `git archive` copy of 15ba2195 made a git repository of its own, `mutate.py`, target `target/mutation`
+in the copy; `git diff --stat` showed one file and one line before each mutant and none after the restore; each mutant
+compiled; logs `mut_M*.log`):
+
+| Id | Must be caught by | Caught by | As registered |
+| --- | --- | --- | --- |
+| M1 (committed patch, `git apply`) | P2, T1, F1s | P2 (no pair in any flavour), F1s (no pair to check), T1 (worst `0.830`); the patch's own first-line command failed (exit 101) | yes |
+| M2 | P2, F1s | P2 (`abs(angle - pi/6)` `1.047` in each flavour), F1s (`1.081` in each) | yes |
+| M3 | N4 | N4 | yes |
+| M4 | N1 | N1 | yes |
+| M5 | N3 | N3 | yes |
+| M6 | P2, P1b, F1b, F1s, FX | P2, P1b, F1b, F1s (the 2.2 flavours), FX (2 of 5); also N1 | yes |
+| M7 | P2, P1b, F1b, F1s, FX | P2, P1b, F1b, F1s (4.1 binary), FX (4 of 5); also N4 | yes |
+
+Seven of seven caught by a registered catcher. All 189 committed `crates/*/tests/*.mutation.patch` files apply to
+15ba2195 (`git apply --check`).
+
+**Deviations.** The mutation script's first pass ran M1 and stopped at M2 to M7 before changing the source (Python 3.9's
+`Path.write_text` has no `newline` argument); the copy was clean, nothing of M2 to M7 had been built or run, and after the
+one-line fix of the script each of M2 to M7 was run once. In F1s a master patch without a stored rotation is recorded as a
+missed row where ADR 0936's F1 would panic; no limit differs and no file reached that branch. No limit changed, no test
+was edited, ignored or run again, and no registered run was repeated. `cargo test -p rcfd-cli --release --test
+docs_site`, `python scripts/roadmap_proposals.py check --start 1144 docs/roadmap/proposals/1006-F-1025.json` and
+`python scripts/process_report.py --check` are run after this addendum is committed; their results are in the report to
+the lead.
+
+**Not run.** ADR 0936's ignored records `p1_translational_channel_all_flavours_known_miss` and
+`f1_matched_face_centres_after_the_transform_known_miss` (rule 2, as registered); the geometric pairing of empty node maps
+(F-1060, not on main).
+
+Size (actual): done; 0; 0; 1; 125000
+
+**Decision by the registered rule: done.** Every row P2, F1s, P1b, F1b, T1, FX, N1 to N6, H1, H1b, DH, DE, B1 and B3
+holds in its one registered run with no amendment of this registration; the defaults are bit-identical (H1, H1b, DH, DE,
+B1, B3); and each of M1 to M7 is caught by a row it had to be caught by. F-1025's acceptance is met clause by clause:
+$Periodic of 2.2 and 4.1, ASCII and binary, read (FX 5 of 5, both samples in four flavours); the rotation's angle within
+`2.22e-16` and origin within `3.42e-17` of `L_ref`; matched face centres after the transform within `4.15e-16` of `L_ref`
+on the sector and `4.53e-17` on the tet channel (limit `1e-12`); unmappable links noted (N1 to N6); the twelve existing
+samples keep their hashes. This decision holds under question 1's option (a); under (b) the lead would keep F-1025
+partial until F-1060.
+
+### Open questions for the maintainer
+
+1. Question 1 above stays open (scope): recommended (a), the brief's "links with an empty node map paired geometrically"
+   is F-1060's, and F-1025 is decided on the tet channel as its translational channel sample.
+
+### For the lead: roadmap entries
+
+> Status of F-1025: done.
+
+> ADR 1006, 2026-12-05, done: ADR 0936's checks run again on main as registered, with the tet channel and a sector-only face-centre check (F1s, new test file) from the start, no amendment and no library or existing-test change; sector angle 2.2e-16, matched face centres 4.2e-16 of L_ref (sector) and 4.5e-17 (tet channel), limit 1e-12; six negative controls noted; defaults bit-identical (12 of 12 hashes, baseline_hashes pass); 7 of 7 mutations caught.
