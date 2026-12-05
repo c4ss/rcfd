@@ -234,3 +234,53 @@ Not taken (rule 6: a golden):
    word, changes the description and the `family` and `params` texts of build_mesh and the golden
    `tools_list_project_f270.json` together for every family item of ADR 0942 (recommended); (b) this item changes them
    now, waiting for the maintainer's word at its merge; (c) leave them, with `docs/mcp-tools.md` as the list of families.
+
+## Addendum 1: results (2026-12-05)
+
+Registration ddb0fa43d (alone); code commit a71f55aee (the module `build/registry.rs`, the four set-up edits of
+`build.rs`, the `file` member of `MeshRecipe` in `cases.rs`, the test file, the committed mutation patch and the build_mesh
+row of `docs/mcp-tools.md`); aba7c4935 (a lint allowance in the test, below); 3bd5f16c9 (the roadmap proposal). Each
+registered run was made once, in release, with `CARGO_TARGET_DIR` under the scratch folder, on a71f55aee.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | every item as stated | P1 to P4 each: exactly the two new files and `.rcfd/edits.jsonl` changed, one `mesh_built` line; the params keys of D1 with the registered values and default tags (P1 `size` {1.0, true}, P2 `x_grading` and `z_grading` {null, true}, P3 `y_grading` and `z_grading` {null, true}, P4 `x_ratio` and `y_ratio` {null, true}); each file a finite-volume mesh, no solid, its recipe equal to the recipe file; P1 again 1004, no byte changed | met |
+| R2 | 0 differences in 17 comparisons; 8 pairs | the 8 pairs backward_step 0 (7680 cells), cavity 0, 1, 2 (1024, 4096, 16384), channel 0 (2400), flat_plate 0 (6000), heated_cavity 0, 1 (1600, 6400) and P3 (24 cells): 17 comparisons, 0 with differences; NC1 with one coordinate moved one unit in the last place: 2 differences (content hash, coordinate 16) | met |
+| R3 | 9 comparisons empty; naca0012 messages equal; 3 of 3 refused | 9 of 9 empty (the 8 pairs and cavity at level 99); naca0012 the same message on both; refused: (a) "names both a generator ('cavity_2d') and a built mesh file", (b) the missing path named, (c) "holds no finite-volume mesh"; NC2 (the list reversed): 14 differences | met |
+| R4 | 10 of 10, 0 bytes changed | (a) to (j) 1003 at the registered pointers, with "valid: l, n, two_d, x_grading, y_grading, z_grading", the registry's "param 'n' missing", "n must be a list of 3 values", "n must be a list of 4 values", the level, size and grading texts, the registry's "channel needs n and l of length 3", the four registry names, the registry's "axis needs n >= 1 and positive length"; no file changed | met |
+| R5 | 4 of 4 | (a) equal, no byte changed; (b) equal; (c) equal false at byte 1060653, the changed byte; (d) equal false (624255 bytes rebuilt against 624251) | met |
+| R6 | 0 failed | `rcfd-io` `--lib` 38 passed; `registry_setups_w39a` 2 passed, 1 ignored (as on main); `rcfd-cli` `data` 1 passed | met |
+| D1 | 0 failed | `rcfd-workspace` `--lib` 28, `build_mesh_solid_f1097` 5 (1 ignored); `build_mesh_f1088` 9 (4 ignored), `build_mesh_same_transform_f1088` 1, `build_mesh_annulus_pipe_f1091` 9 (1 ignored), `project_list_f270` 1, `tool_list_f275` 8, `golden_every_tool_f1001` 1, `list_features_f1026` 7 (2 ignored), `doc_counts_f1021` 4; `native_mesh_f1087` 8, `case_hashes_w48u` 1, `w48v_case_hashes` 0 (1 ignored, as on main), `errors_catalogue_adr0730` 5; `tutorials` 5 (1 ignored), `check_inputs_adr0739` 3; 0 failed | met |
+| D2 | as stated | at 3bd5f16c9 against 1444569e: the eight registered files and no other; `build.rs` 4 hunks, 1 line removed; `cases.rs` 0 lines removed; `crates/rcfd-mesh`, `crates/rcfd-api` and `cases` unchanged | met |
+| B1 | pass, file unedited | 3 passed, 1 ignored, as on main | met |
+
+Mutations, each run once on a `git archive` copy of a71f55aee with the target folder `target-mut` under the scratch folder
+(MU1 applied from the committed patch with `git apply`, the others by a script): MU1 caught by R2 (6 comparisons differ)
+and R3 (4, and NC2 no longer differs); MU2 caught by R2 (4: channel and flat_plate) and R3 (2); MU3 caught by R3 (4); MU4
+caught by R5 ((c) and (d) reported equal); MU5 caught by R4 ((a) not refused); MU6 caught by R3 (9 of 9 refused, the
+relative paths read from the current folder). 6 of 6 caught.
+
+fmt and clippy: `cargo fmt -p rcfd-workspace -p rcfd-io --check` clean on a71f55aee. `cargo clippy --release -p
+rcfd-workspace -p rcfd-io --all-targets -- -D warnings` failed on a71f55aee with three `approx_constant` errors in the new
+test (the registry's channel length 6.28 read as an approximation of tau); aba7c4935 adds
+`#![allow(clippy::approx_constant)]` with that reason to the test file, which changes no check, limit or input, and clippy
+is clean there (fmt clean again). The registered tests were not run again. `cargo test -p rcfd-cli --release --test
+docs_site` 2 passed (on a71f55aee; this addendum adds no link); `python scripts/roadmap_proposals.py check --start 1145
+docs/roadmap/proposals/1020-F-1098.json`: "F-1098: todo -> done; note + 675 characters".
+
+Deviations: the clippy correction above (rule 7), made after the registered runs, in the new test file only. Not run:
+nothing registered was left out.
+
+Decision by the registered rule: **done**. Every clause holds in its registered run with no amendment (R1 to R6, D1, D2,
+B1 met), the defaults are bit-identical (R6, D1, D2, B1) and each mutation MU1 to MU6 was caught by a registered check.
+
+Size (actual): done; 0; 0; 1 (question 1; Q1 taken); about 280000.
+
+## For the lead: roadmap entries
+
+> Status of F-1098: done.
+
+> Note: ADR 1020, 2026-12-05, done: build_mesh builds the benchmark registry's recipes as the families registry_cavity_2d, registry_channel, registry_box and registry_backward_step with the registry's parameters (and level, the resolution), through the registry's own generate_mesh, unchanged; the built file equals the registry's mesh and the generator's with 0 differences (content hash, coordinate bits, patches, derived geometry) at all 8 (case, level) pairs of cases/; a registry case.json can name a built .rcfdmesh, or one per resolution, as mesh.file and gives the same meshes; the registry's tests, baseline_hashes and the case hash tables pass unedited; MU1 to MU6 caught.
+
+The same entries are in `docs/roadmap/proposals/1020-F-1098.json`. Open question 1 above (the tool description in the
+golden) stays open.
