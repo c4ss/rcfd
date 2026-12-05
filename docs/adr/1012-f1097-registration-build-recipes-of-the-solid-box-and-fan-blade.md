@@ -211,3 +211,14 @@ meshes, the CHT solids of the flow case, the legacy translator (F-1102) and the 
    changes the three strings and the golden together, for every family item of ADR 0942 at once (recommended: one golden
    edit for the families of F-1090 to F-1098); (b) this item changes them now, waiting for the maintainer's word at its
    merge; (c) leave the strings, with `docs/mcp-tools.md` as the list of families. Not taken: it changes a golden (rule 6).
+
+## Amendment 1: MU6 in a form that compiles (2026-12-05)
+
+Written after the registered runs of S1 to S5 and of MU1 to MU6, before any run of what it registers. The scratch edit of
+MU6 replaced `"default": default` by `"default": false && default` inside the `json!` macro, which does not compile
+("no rules expected `&&`"); so MU6 was not run, and by the decision rule the item is partial whatever follows. MU6' is the
+same mutation in a form that compiles: in `build` of `crates/rcfd-workspace/src/build/solid.rs`, the line
+`let default = !params.get(*p).is_some_and(|v| !v.is_null());` becomes `let default = false;` (every materialised
+parameter tagged `default: false`). Reached by S1 (a) and (b); expected to be caught by S1
+(`s1_one_call_writes_the_solid_file_and_its_recipe`). Run once, on the scratch copy, with its own target folder. Nothing
+else is amended; no check is run again.
