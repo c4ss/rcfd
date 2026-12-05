@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1072",
+  "item": "F-1156",
+  "base": "7622ebfb93e7d8cd49d8c71505f8611f7d917302",
+  "status": "partial",
+  "note": "ADR 1072, 2026-12-05, partial: push_main now runs, never cut, every test whose source names a changed file under docs/ or a folder that holds it (a git grep of the merge commit, chains of string literals; Rust tests, --lib, script tests, npm test for Studio specs); the plan of the incident merge 8de5c3647 holds show_view_section_f1007 (the base's did not), 40 of 40 docs-free plans equal the base's, 11 new and 91 existing script tests pass, 7 of 7 mutations caught; the negative control merge was refused, but by errors_catalogue_adr0730, which fails in any checkout whose path holds 'tests'.",
+  "gap": "Missing: the negative control refused by show_view_section_f1007 itself in a registered run. In the scratch copy (path holding 'tests') push_main refused the merge at errors_catalogue_adr0730, whose source scan leaves out every file whose full path holds 'tests', before reaching the show_view reader (ADR 1072 N1, N1b). A re-run in a checkout whose path holds no 'tests' closes it.",
+  "follow_ups": [
+    {
+      "key": "errors-catalogue-path-filter",
+      "title": "errors_catalogue_adr0730 leaves out test sources by their path below crates/, not by the checkout's path",
+      "deps": [],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. every_rpc_code_of_any_crate_is_in_the_catalogue passes in a copy of the repository whose path contains 'tests' and finds the same set of codes as in a copy whose path does not; a mutation that reads the full path again is caught."
+    }
+  ]
+}

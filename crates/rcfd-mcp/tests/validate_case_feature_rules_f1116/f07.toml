@@ -1,0 +1,42 @@
+# F-1116 (ADR 1078): seeded case f07 of validate_case_feature_rules_f1116.rs. A Lorentz source with the electric potential on: VC250 at sources (lo_electric, with electric).
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_360"
+
+[physics]
+nu = 0.01
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.rotor_interface]
+velocity = "fixed"
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[solver]
+frozen_flow = true
+
+[energy]
+enabled = true
+
+[electric]
+enabled = true
+
+[sources.l1]
+type = "lorentz"
+zone = "cell_zone"
+cell_zone = "rotor"

@@ -49,7 +49,8 @@ results one by one: an item is done when its registered decision rule says so an
 Merge the branch into main locally, then run `python scripts/push_main.py`. The script is the one list of per-merge checks
 ([test-process.md](../test-process.md) section 7.4). It first regenerates the generated files, so that the checks see the
 pages the push will carry. It then runs the script tests when `scripts/` is touched, fmt and clippy of the touched
-packages, the ADR's registered tests, `baseline_hashes`, `docs_site` when `docs/` is touched, the process report's
+packages, the ADR's registered tests, `baseline_hashes`, `docs_site` when `docs/` is touched with every test that
+reads a docs page the merge changes (F-1156), the process report's
 checks, the tests the diff selects, up to 30 minutes of recorded run time with a recorded build figure per binary, the
 committed mutation patches (expecting a failure), and `npm test` in `apps/studio-web` when it is touched. It commits the
 generated files with the ledger line, pushes, and starts the selected tests that did not fit in the background.

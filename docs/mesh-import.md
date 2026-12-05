@@ -84,6 +84,16 @@ a physical group, both sides in one physical group, a section that cannot be par
 reader's notes, which `rcfd check-mesh` and the workspace's mesh import show. A file without the section reads as before.
 Using such a pair from a case is not yet a case key.
 
+Gmsh can write a surface link with an empty node map (a transfinite periodic surface does, in the hex channel samples of
+ADR 0936). By default such a link is noted as a partial patch and left unpaired, as above. A library caller can ask for it
+to be paired with `gmsh::read_bytes_with_options` or `gmsh::read_file_with_options` and
+`GmshOptions { periodic_without_node_map: true }` (F-1060, ADR 1009): each point of the master patch is mapped through the
+link's affine matrix and matched to the one point of the slave patch within `1e-8` of the mesh's bounding-box diagonal.
+The node map made this way meets the same checks as one read from the file. The pair's note then ends with "matched
+geometrically through the matrix (the node map is empty)". If the faces do not match, the note says so and the link stays
+unpaired. Links that carry a node map are read through it, with the option on or off. The command line, the workspace and
+cases do not set the option.
+
 ## Gmsh files of solids and shells (F-1039)
 
 `rcfd_io::gmsh_solid::read_file` reads a Gmsh file (format 2.x or 4.1) straight into a finite-element solid mesh, for
@@ -171,6 +181,12 @@ the reader does not use and every surface of `TYPE=NODE` is named in the reader'
 `mesh.file` with the extension `.inp`, and its node sets can be named by constraints and loads; `import_mesh` and
 `inspect_mesh` read the deck and list its sets and surfaces (without integer tags: `.inp` sets have names only). Flow
 cases and the command line read decks too (next section).
+
+Wedges are read on request only (F-1159, ADR 1087): `calculix::read_file_with_prisms` and `read_str_with_prisms` also read
+`C3D6` and `C3D15` (the manual's Figures 64 and 65, the wedge faces `S1` to `S5` of its Figure 157) and give the
+finite-element mesh, Wedge6 or Wedge15, the deck's mid-edge nodes matched to their edges by geometry; a deck of prisms gives
+the mesh `gmsh_solid::read_file_with_prisms` gives for the Gmsh file of the same prisms. The default reader refuses `C3D6`
+and `C3D15` as before, and no case or tool calls the new entry yet.
 
 ## CalculiX decks in the flow case and the CLI (F-1137)
 

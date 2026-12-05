@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test adopt_f288 a_n_a_run_that_differs_in_one_item_is_not_adopted
+diff --git a/crates/rcfd-workspace/src/design.rs b/crates/rcfd-workspace/src/design.rs
+index 9ad0a4f12..31c47adf9 100644
+--- a/crates/rcfd-workspace/src/design.rs
++++ b/crates/rcfd-workspace/src/design.rs
+@@ -253,7 +253,6 @@ impl RunKey {
+             && rec.case_snapshot_hash == self.case_snapshot_hash
+             && set.as_ref() == Some(&self.set)
+             && LaunchSettings::of(rec).ok().as_ref() == Some(&self.launch)
+-            && rec.solver_version == self.solver_version
+     }
+ }
+ 

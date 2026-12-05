@@ -123,3 +123,18 @@
   padding-left: var(--space-md);
   border-left: var(--line-rule);
 }
+/* F-1153 (ADR 1058 D2): the button that shows a panel's or a step's audit layer (its change line, its facts), in the
+   Studio's tokens only. */
+.cv-audit {
+  align-self: flex-start;
+  font: inherit;
+  font-size: var(--type-label-size);
+  color: var(--role-text-2);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.cv-audit[aria-expanded='true'] {
+  color: var(--role-text);
+}

@@ -1,0 +1,9 @@
+# F-1123 (ADR 1079): set-up e03 of analysis_setup_f1123.rs. Mode cfd with the solid case only: SU130 at flow.case.
+
+meshes = ["rotor_stator_360", "solid_blade.msh"]
+
+[analysis]
+mode = "cfd"
+
+[solid]
+case = "solid.toml"

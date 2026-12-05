@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1087",
+  "item": "F-1159",
+  "base": "ba5798913f814f61f25d4b962fbc7c17c89a6a1a",
+  "status": "done",
+  "note": "ADR 1087, 2026-12-05, done: calculix::read_file_with_prisms reads C3D6 and C3D15 decks into Wedge6 and Wedge15 with the mid-edge nodes matched by geometry, four decks give the SolidMesh of their F-1042 Gmsh files bit for bit, the default reader keeps refusing them with its output unchanged on 18 decks (r1 and n3 unedited), 4 of 4 mutations caught; an amendment after the run only moved a constant so that the patch of ADR 0957 applies."
+}

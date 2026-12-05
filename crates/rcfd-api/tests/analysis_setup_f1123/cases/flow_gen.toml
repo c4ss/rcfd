@@ -1,0 +1,7 @@
+# F-1123 (ADR 1079): case file of analysis_setup_f1123.rs. A flow case on the cavity generator (seed e06).
+
+[mesh]
+source = "generator"
+
+[physics]
+nu = 0.01

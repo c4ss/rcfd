@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test inspect_mesh_families_f1158 f2_solid_only_files_are_reported_as_the_file_holds
+diff --git a/crates/rcfd-workspace/src/inventory.rs b/crates/rcfd-workspace/src/inventory.rs
+index 84fed3474..cf50522a9 100644
+--- a/crates/rcfd-workspace/src/inventory.rs
++++ b/crates/rcfd-workspace/src/inventory.rs
+@@ -923,7 +923,7 @@ impl Workspace {
+             (None, Some(s)) => solid_inventory(s),
+             (None, None) => return Err(err(VALIDATION, "inspect_mesh: no mesh to inventory")),
+         };
+-        if let Some(nm) = &native {
++        if let Some(nm) = native.as_ref().filter(|n| n.mesh.is_some()) {
+             add_native(&mut whole, nm);
+         }
+         whole["source"] = source;

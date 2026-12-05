@@ -1,0 +1,34 @@
+# F-1116 (ADR 1078): seeded case f06 of validate_case_feature_rules_f1116.rs. Run-time statistics on the density-based solver: VC250 at statistics.enabled (SV010, with compressible_density_based).
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_360"
+
+[physics]
+nu = 0.01
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.rotor_interface]
+velocity = "fixed"
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[solver]
+algorithm = "compressible"
+
+[statistics]
+enabled = true

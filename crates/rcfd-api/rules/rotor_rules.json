@@ -1,0 +1,86 @@
+{
+  "format": "rcfd-setup-rules",
+  "version": 1,
+  "comment": "Plausibility rules for rotor set-ups (F-1033, ADR 1083), reported by validate_case. The facts under $mesh are computed by rcfd-api's rotor_rules module: length (the mesh sidecar), rotors (rotating sources and the sliding rotor, keyed by their settings path), sector_vectors (gravity and uniform inflow of a periodic sector, keyed by their settings path).",
+  "rules": [
+    {
+      "id": "RP101",
+      "name": "mesh length unit unknown or extent implausible",
+      "severity": "error",
+      "category": "mesh",
+      "when": {"all": [
+        {"path": "$mesh.length.sidecar", "op": "eq", "value": true},
+        {"path": "$mesh.length.explicit_scale", "op": "eq", "value": false},
+        {"any": [
+          {"path": "$mesh.length.unit", "op": "not_in", "value": ["m", "cm", "mm", "in"]},
+          {"path": "$mesh.length.extent_m", "op": "lt", "value": 1e-3},
+          {"path": "$mesh.length.extent_m", "op": "gt", "value": 1e3}
+        ]}
+      ]},
+      "path": "mesh.file",
+      "message": {"first_of": [
+        {"when": {"path": "$mesh.length.unit", "op": "not_in", "value": ["m", "cm", "mm", "in"]},
+         "message": "the mesh's import sidecar gives no length unit (length_unit unknown) and the case writes no mesh.scale, so the coordinates are read as metres unchecked"},
+        {"message": "the mesh's extent in the length unit its import sidecar states lies outside 1e-3 m to 1e3 m and the case writes no mesh.scale"}
+      ]}
+    },
+    {
+      "id": "RP102",
+      "name": "rotor axis or angular velocity sign not written",
+      "severity": "warning",
+      "category": "setup",
+      "each": {"over": "$mesh.rotors"},
+      "when": {"any": [
+        {"path": "@.axis_written", "op": "eq", "value": false},
+        {"path": "@.omega_written", "op": "eq", "value": false}
+      ]},
+      "path": {"first_of": [
+        {"when": {"path": "@.axis_written", "op": "eq", "value": false}, "path": "{name}.rotation_axis"},
+        {"path": "{name}.angular_velocity"}
+      ]},
+      "message": {"first_of": [
+        {"when": {"path": "@.axis_written", "op": "eq", "value": false},
+         "message": "{name}: the rotation axis is not written, so the default +z and the right-hand rule fix the sense of rotation"},
+        {"message": "{name}: the angular velocity is not written, so its sign (the sense of rotation) is not set"}
+      ]}
+    },
+    {
+      "id": "RP103",
+      "name": "angular velocity plausible as rpm, implausible as rad/s",
+      "severity": "warning",
+      "category": "setup",
+      "each": {"over": "$mesh.rotors"},
+      "when": {"all": [
+        {"path": "@.omega_plain", "op": "eq", "value": true},
+        {"path": "@.tip_rpm", "op": "ge", "value": 5.0},
+        {"path": "@.tip_rpm", "op": "le", "value": 102.0},
+        {"path": "@.tip_rad", "op": "gt", "value": 102.0}
+      ]},
+      "path": "{name}.angular_velocity",
+      "message": "{name}: the angular velocity is read as rad/s and gives a tip speed above 102 m/s (tip Mach number 0.3 in air); read as rpm it gives a tip speed of 5 to 102 m/s"
+    },
+    {
+      "id": "RP104",
+      "name": "periodic sector with gravity or inflow off its axis",
+      "severity": "warning",
+      "category": "setup",
+      "each": {"over": "$mesh.sector_vectors"},
+      "when": {"path": "@.perp", "op": "gt", "value": 1e-6},
+      "path": "{name}",
+      "message": "{name}: the mesh is a periodic sector, and this uniform vector is not parallel to the sector's axis, so it is not periodic under the sector's rotation"
+    },
+    {
+      "id": "RP105",
+      "name": "transient rotor step turns more than 5 degrees",
+      "severity": "warning",
+      "category": "solver",
+      "each": {"over": "$mesh.rotors"},
+      "when": {"all": [
+        {"path": "@.transient", "op": "eq", "value": true},
+        {"path": "@.deg_per_step", "op": "gt", "value": 5.0}
+      ]},
+      "path": "solver.dt",
+      "message": "{name}: the rotor turns more than 5 degrees per time step (Ellis et al. 2023, arXiv:2305.03840, section II-C.1)"
+    }
+  ]
+}

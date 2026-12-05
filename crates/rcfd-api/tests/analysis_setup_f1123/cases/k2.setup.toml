@@ -1,0 +1,9 @@
+# F-1123 (ADR 1079): set-up k2 of analysis_setup_f1123.rs. Clean: mode cfd, the flow case only, no pair.
+
+meshes = ["rotor_stator_360"]
+
+[analysis]
+mode = "cfd"
+
+[flow]
+case = "flow.toml"

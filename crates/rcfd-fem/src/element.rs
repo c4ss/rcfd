@@ -469,5 +469,7 @@ pub fn element_for(kind: ElementKind) -> &'static dyn Element {
         ElementKind::Beam2 => crate::beam::element(),
         ElementKind::Shell4 => crate::shell::element(),
         ElementKind::Shell3 => crate::shell3::element(),
+        ElementKind::Wedge6 => crate::wedge::element6(),
+        ElementKind::Wedge15 => crate::wedge::element15(),
     }
 }

@@ -314,7 +314,7 @@ test('the difference field equals an independent f64 computation from the stored
   const out = view(page, 'difference').locator('.fv-readout-value');
   await expect(out).toHaveAttribute('data-cell', /\d+/);
   const cell = Number(await out.getAttribute('data-cell'));
-  await expect(out).toHaveText(f32Text(Math.fround(want[cell]!)));
+  await expect(out).toHaveAttribute('data-value', f32Text(Math.fround(want[cell]!)));
   await expect(view(page, 'difference').locator('.fv-legend-title')).toHaveText(/^Δp/);
   await expect(view(page, 'difference').locator('.fv-caption')).toContainText(`${f64b} − ${f64a} · Δp`);
   await shot(page, '04-difference-f64');

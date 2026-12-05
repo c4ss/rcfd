@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test analysis_setup_f1123 t3_a_mode_whose_case_is_absent_is_refused
+diff --git a/crates/rcfd-api/src/analysis_setup.rs b/crates/rcfd-api/src/analysis_setup.rs
+index ecaabbd1c..57bc9f2d6 100644
+--- a/crates/rcfd-api/src/analysis_setup.rs
++++ b/crates/rcfd-api/src/analysis_setup.rs
+@@ -586,7 +586,7 @@ pub fn check(input: &Input) -> Report {
+     let (need_flow, need_solid) = match setup.mode.as_str() {
+         "cfd" => (true, false),
+         "fea" => (false, true),
+-        _ => (true, true),
++        _ => (true, false),
+     };
+     if need_flow && setup.flow_case.is_none() {
+         absent(

@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1070",
+  "item": "F-1006",
+  "base": "53edc37ed18da26c19975ddc4ec7da365bc39e5c",
+  "status": "partial",
+  "note": "ADR 1070, 2026-12-05, partial: export_view now draws picture, mesh_picture and a field panel naming a case (its newest run) into its page instead of refusing them; on the registered view Y the page's hooks equal the open Studio's in 34 of 34 values (iso 16441, slice 4882, cut 981 arrows, 12 streamlines, the 64-cell mesh, both case panels' run, snapshot, step and range), the page asks for nothing, view.rs changed by 5 lines in and 30 out, B7 and B10 edited as the maintainer allowed; mutation M3 (oldest run) was not caught because every case of the set has one run.",
+  "gap": "Mutation M3 of ADR 1070 (a case's field panel taking the oldest run of the case) was not caught: every case of the registered set has one run, so U3 cannot tell the oldest from the newest. A registration under F-1006 that adds a second, later run of cases/cavity-re100.toml to the set and runs U3 and M3 once would close it.",
+  "follow_ups": [
+    {
+      "key": "show-view-section-after-f1006",
+      "title": "The show_view section of docs/mcp-tools.md after F-1006",
+      "deps": [
+        "F-1006"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The sentence of the show_view section of docs/mcp-tools.md that says export_view refuses the picture kinds, and the comments of quiet-f995.spec.ts that say so, state that the exported page draws them (ADR 1070), with show_view_section_f1007.rs's pinned text and its other sections byte for byte unchanged as the maintainer allows, and docs_site passing."
+    }
+  ]
+}

@@ -56,13 +56,13 @@ pub struct Report {
     pub spec: Vec<Value>,
 }
 
-/// Validate a case (ADR 1007 D2).
+mod feature_rules;
+
+/// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
 pub fn validate(input: &Input) -> Report {
-    if input.solid {
-        solid(input)
-    } else {
-        flow(input)
-    }
+    let mut report = if input.solid { solid(input) } else { flow(input) };
+    feature_rules::append(input, &mut report);
+    report
 }
 
 /// A diagnostic object (ADR 1007 D9).
@@ -829,6 +829,7 @@ fn flow(input: &Input) -> Report {
         unassigned(&regions, &named, &skip, &mut out);
         pairs(m, &mut out);
     }
+    out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
     Report {
         kind: "flow",
         diagnostics: out,

@@ -1,0 +1,367 @@
+//! Plausibility rules for rotor set-ups (F-1033, ADR 1083), reported by `validate_case`.
+//!
+//! The rules are data in the F-240 format (`rules/rotor_rules.json`, format `rcfd-setup-rules` version 1), evaluated by
+//! [`crate::rules::RuleSet`] unchanged. This module computes the facts they read, passed as the `$mesh` context:
+//! `length` (the mesh's import sidecar, ADR 1083 D2), `rotors` (rotating sources and the sliding rotor, keyed by their
+//! settings path, D3 to D6) and `sector_vectors` (gravity and uniform inflow of a periodic sector, keyed by their
+//! settings path, D5). Codes RP101 to RP105; `check` is `rotor`. Nothing is written; the only file read beyond the case
+//! is the sidecar `<mesh.file>.import.json`, through the caller's `confine`.
+
+use crate::rules::{RuleDiagnostic, RuleSet};
+use crate::validate_case::Input;
+use rcfd_mesh::mesh::{Mesh, PatchKind};
+use serde_json::{json, Map, Value};
+use std::path::{Path, PathBuf};
+
+/// The rotor rule set (ADR 1083 D1).
+pub const ROTOR_RULES: &str = include_str!("../rules/rotor_rules.json");
+
+/// The suffix of a mesh's import sidecar (F-1024, ADR 0990: `SIDECAR_SUFFIX` of rcfd-workspace).
+pub const SIDECAR_SUFFIX: &str = ".import.json";
+
+/// The length units whose factor is known (ADR 0990 D1, `unknown` aside).
+const UNITS: [&str; 4] = ["m", "cm", "mm", "in"];
+
+fn walk<'v>(v: &'v Value, path: &str) -> Option<&'v Value> {
+    path.split('.').try_fold(v, |v, k| v.as_object()?.get(k))
+}
+
+fn text_of(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+        None => String::new(),
+    }
+}
+
+fn vec3(v: Option<&Value>) -> Option<[f64; 3]> {
+    let a = v?.as_array()?;
+    if a.len() != 3 {
+        return None;
+    }
+    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn norm(a: [f64; 3]) -> f64 {
+    dot(a, a).sqrt()
+}
+
+/// The part of `v` normal to the unit axis `a` (ADR 1083 D5).
+fn off_axis(v: [f64; 3], a: [f64; 3]) -> [f64; 3] {
+    let s = dot(v, a);
+    [v[0] - s * a[0], v[1] - s * a[1], v[2] - s * a[2]]
+}
+
+/// The case file as written (TOML or JSON), for what the file writes.
+fn raw_of(text: &str, is_json: bool) -> Value {
+    let v: Option<Value> = if is_json {
+        serde_json::from_str(text).ok()
+    } else {
+        toml::from_str(text).ok()
+    };
+    v.unwrap_or(Value::Null)
+}
+
+/// The largest distance from the axis line (origin `o`, unit direction `a`) of a node of the cells (ADR 1083 D4).
+fn radius(mesh: &Mesh, cells: &[usize], o: [f64; 3], a: [f64; 3]) -> Option<f64> {
+    let pts = mesh.points();
+    let mut r: Option<f64> = None;
+    for &c in cells {
+        for &f in mesh.cell_faces(c) {
+            for &p in mesh.face_points(f) {
+                let d = [pts[p][0] - o[0], pts[p][1] - o[1], pts[p][2] - o[2]];
+                let x = norm(off_axis(d, a));
+                r = Some(r.map_or(x, |m: f64| m.max(x)));
+            }
+        }
+    }
+    r
+}
+
+/// The facts of the length rule (ADR 1083 D2), or `None` where there is no sidecar.
+fn length(input: &Input, settings: &Value, raw: &Value, mesh: Option<&Mesh>) -> Option<Value> {
+    if text_of(walk(settings, "mesh.source")) != "file" {
+        return None;
+    }
+    let file = text_of(walk(settings, "mesh.file"));
+    let side = format!("{file}{SIDECAR_SUFFIX}");
+    (input.confine)("mesh.file", &side).ok()?;
+    let path = if Path::new(&side).is_absolute() {
+        PathBuf::from(&side)
+    } else {
+        input.base_dir.join(&side)
+    };
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let unit = doc.get("length_unit")?.as_str()?.to_string();
+    let mut v = json!({"sidecar": true, "unit": unit,
+                       "explicit_scale": walk(raw, "mesh.scale").is_some()});
+    if let (Some(m), true) = (mesh, UNITS.contains(&unit.as_str())) {
+        let factor = rcfd_core::units::Unit::parse(&unit).ok()?.to_si(1.0);
+        let pts = m.points();
+        if !pts.is_empty() {
+            let side_max = (0..3)
+                .map(|i| {
+                    let lo = pts.iter().map(|p| p[i]).fold(f64::INFINITY, f64::min);
+                    let hi = pts.iter().map(|p| p[i]).fold(f64::NEG_INFINITY, f64::max);
+                    hi - lo
+                })
+                .fold(0.0, f64::max);
+            v["extent_m"] = json!(side_max * factor);
+        }
+    }
+    Some(v)
+}
+
+/// The facts of one rotor (ADR 1083 D3, D4, D6).
+fn rotor(omega: f64, raw_omega: Option<&Value>, axis_written: bool, r: Option<f64>, transient: Option<f64>) -> Value {
+    let mut v = json!({"axis_written": axis_written, "omega_written": raw_omega.is_some(),
+                       "omega_plain": raw_omega.is_some_and(Value::is_number), "omega": omega,
+                       "transient": transient.is_some()});
+    if let Some(r) = r {
+        let rpm = rcfd_core::units::Unit::parse("rpm").map_or(f64::NAN, |u| u.to_si(1.0));
+        v["radius"] = json!(r);
+        v["tip_rad"] = json!(omega.abs() * r);
+        v["tip_rpm"] = json!(omega.abs() * rpm * r);
+    }
+    if let Some(dt) = transient {
+        v["deg_per_step"] = json!((omega * dt).abs().to_degrees());
+    }
+    v
+}
+
+/// The cells of a source's zone (ADR 1083 D4); `None` for a register or a missing zone.
+fn zone_cells(src: &Value, mesh: &Mesh) -> Option<Vec<usize>> {
+    match text_of(src.get("zone")).as_str() {
+        "all" => Some((0..mesh.n_cells()).collect()),
+        "box" => {
+            let (lo, hi) = (vec3(src.get("box_min"))?, vec3(src.get("box_max"))?);
+            let cc = mesh.cell_centres();
+            Some(
+                (0..mesh.n_cells())
+                    .filter(|&c| (0..3).all(|i| cc[c][i] >= lo[i] && cc[c][i] <= hi[i]))
+                    .collect(),
+            )
+        }
+        "cell_zone" => Some(mesh.cell_zone(&text_of(src.get("cell_zone")))?.ids.clone()),
+        _ => None,
+    }
+}
+
+fn rotors(settings: &Value, raw: &Value, mesh: Option<&Mesh>) -> Map<String, Value> {
+    let mut out = Map::new();
+    if let Some(srcs) = walk(settings, "sources").and_then(Value::as_object) {
+        for (n, s) in srcs {
+            if !matches!(text_of(s.get("type")).as_str(), "rotating_frame" | "mrf") {
+                continue;
+            }
+            let key = format!("sources.{n}");
+            let omega = s.get("angular_velocity").and_then(Value::as_f64).unwrap_or(0.0);
+            let o = vec3(s.get("rotation_origin")).unwrap_or([0.0; 3]);
+            let ax = vec3(s.get("rotation_axis")).unwrap_or([0.0, 0.0, 1.0]);
+            let r = match (mesh, norm(ax) > 0.0) {
+                (Some(m), true) => {
+                    let a = ax.map(|x| x / norm(ax));
+                    zone_cells(s, m).and_then(|c| radius(m, &c, o, a))
+                }
+                _ => None,
+            };
+            let raw_omega = walk(raw, &format!("{key}.angular_velocity"));
+            let axis_written = walk(raw, &format!("{key}.rotation_axis")).is_some();
+            out.insert(key, rotor(omega, raw_omega, axis_written, r, None));
+        }
+    }
+    if walk(raw, "mesh.sliding").is_some() && walk(raw, "mesh.sliding.planar").is_none() {
+        let omega = walk(settings, "mesh.sliding.angular_velocity")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let r = mesh.and_then(|m| radius(m, &m.cell_zone("rotor")?.ids, [0.0; 3], [0.0, 0.0, 1.0]));
+        let alg = text_of(walk(settings, "solver.algorithm"));
+        let dt = walk(settings, "solver.dt").and_then(Value::as_f64);
+        let transient = if matches!(alg.as_str(), "piso" | "pimple") {
+            dt
+        } else {
+            None
+        };
+        let raw_omega = walk(raw, "mesh.sliding.angular_velocity");
+        // the sliding rotor's axis is +z through the origin, fixed by its generator (ADR 1083 D3)
+        out.insert("mesh.sliding".into(), rotor(omega, raw_omega, true, r, transient));
+    }
+    out
+}
+
+fn sector_vectors(settings: &Value, mesh: Option<&Mesh>) -> Map<String, Value> {
+    let mut out = Map::new();
+    let Some(m) = mesh else { return out };
+    let Some((patch, rot)) = m.patches().iter().find_map(|p| match (&p.kind, &p.rotation) {
+        (PatchKind::Cyclic, Some(r)) => Some((p.name.clone(), *r)),
+        _ => None,
+    }) else {
+        return out;
+    };
+    if norm(rot.axis) == 0.0 {
+        return out;
+    }
+    let a = rot.axis.map(|x| x / norm(rot.axis));
+    let mut check = |key: String, v: [f64; 3]| {
+        let n = norm(v);
+        if n > 0.0 {
+            out.insert(
+                key,
+                json!({"perp": norm(off_axis(v, a)) / n, "axis": a, "patch": patch}),
+            );
+        }
+    };
+    if let Some(g) = vec3(walk(settings, "physics.gravity")) {
+        check("physics.gravity".into(), g);
+    }
+    if let Some(bs) = walk(settings, "boundaries").and_then(Value::as_object) {
+        for (b, bv) in bs {
+            let kind = text_of(bv.get("velocity"));
+            let expr = ["x", "y", "z"].iter().any(|c| {
+                bv.get(format!("velocity_expression_{c}").as_str())
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.is_empty())
+            });
+            if matches!(kind.as_str(), "fixed" | "freestream") && !expr {
+                if let Some(v) = vec3(bv.get("velocity_value")) {
+                    check(format!("boundaries.{b}.velocity_value"), v);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The facts of a case (ADR 1083 D2 to D6), the `$mesh` context of the rotor rules.
+pub fn facts(input: &Input, settings: &Value, mesh: Option<&Mesh>) -> Value {
+    let raw = raw_of(input.text, input.is_json);
+    let mut v = json!({"rotors": rotors(settings, &raw, mesh), "sector_vectors": sector_vectors(settings, mesh)});
+    if let Some(l) = length(input, settings, &raw, mesh) {
+        v["length"] = l;
+    }
+    v
+}
+
+/// The rule diagnostics for the facts.
+pub fn evaluate(facts: &Value, settings: &Value) -> Vec<RuleDiagnostic> {
+    RuleSet::parse(ROTOR_RULES)
+        .expect("the rotor rules are valid")
+        .evaluate(settings, Some(facts))
+}
+
+fn num(v: &Value) -> String {
+    v.as_f64().map_or_else(|| "?".into(), |x| format!("{x:.4}"))
+}
+
+/// The numbers a diagnostic's message gains (ADR 1083 D7).
+fn numbers(d: &RuleDiagnostic, facts: &Value) -> String {
+    let rotor = |name: &str| facts["rotors"].get(name).cloned().unwrap_or(Value::Null);
+    match d.id.as_str() {
+        "RP101" => {
+            let l = &facts["length"];
+            match l.get("extent_m") {
+                Some(e) => format!(" (length_unit {}, extent {} m)", text_of(l.get("unit")), num(e)),
+                None => format!(" (length_unit {})", text_of(l.get("unit"))),
+            }
+        }
+        "RP103" => {
+            let r = rotor(d.path.trim_end_matches(".angular_velocity"));
+            format!(
+                " (radius {} m: {} m/s read as rad/s, {} m/s read as rpm)",
+                num(&r["radius"]),
+                num(&r["tip_rad"]),
+                num(&r["tip_rpm"])
+            )
+        }
+        "RP104" => {
+            let s = &facts["sector_vectors"][d.path.as_str()];
+            format!(
+                " (normal part {} of the vector; axis {} of the periodic patch '{}')",
+                num(&s["perp"]),
+                s["axis"],
+                text_of(s.get("patch"))
+            )
+        }
+        "RP105" => format!(" ({} degrees per step)", num(&rotor("mesh.sliding")["deg_per_step"])),
+        _ => String::new(),
+    }
+}
+
+fn suggestion(id: &str) -> &'static str {
+    match id {
+        "RP101" => "write mesh.scale (1 for metres), or import the mesh again with its length_unit (m, cm, mm or in)",
+        "RP102" => "write rotation_axis and a signed angular_velocity (right-handed about the axis)",
+        "RP103" => "write the rate with its unit, e.g. \"3000 rpm\", or check the value in rad/s",
+        "RP104" => "put gravity and the inflow along the sector's axis, or model the full annulus",
+        _ => "lower solver.dt so that the rotor turns at most 5 degrees per step",
+    }
+}
+
+/// The rotor rules' diagnostics in `validate_case`'s form (ADR 1007 D9; ADR 1083 D1, D7).
+pub fn diagnostics(input: &Input, settings: &Value, mesh: Option<&Mesh>) -> Vec<Value> {
+    let f = facts(input, settings, mesh);
+    evaluate(&f, settings)
+        .iter()
+        .map(|d| {
+            let mut v = json!({"code": d.id, "severity": d.severity.name(), "check": "rotor", "path": d.path,
+                               "region": Value::Null, "message": format!("{}{}", d.message, numbers(d, &f)),
+                               "suggestion": suggestion(&d.id)});
+            if !input.is_json {
+                if let Some(l) = crate::case::locate_line(input.text, &d.path) {
+                    v["line"] = json!(l);
+                }
+            }
+            v
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ADR 1083 U1: the rule file is in the F-240 format, with RP101 an error and the others warnings, and the window of
+    /// D2 holds on hand-made facts.
+    #[test]
+    fn u1_rule_file_is_f240_and_the_window_holds() {
+        let set = RuleSet::parse(ROTOR_RULES).unwrap();
+        assert_eq!(set.ids(), vec!["RP101", "RP102", "RP103", "RP104", "RP105"]);
+        let empty = json!({});
+        let fires = |extent: f64| {
+            let f = json!({"rotors": {}, "sector_vectors": {},
+                           "length": {"sidecar": true, "unit": "m", "explicit_scale": false, "extent_m": extent}});
+            set.evaluate(&empty, Some(&f))
+                .iter()
+                .filter(|d| d.id == "RP101" && d.severity.name() == "error")
+                .count()
+        };
+        let all = json!({"rotors": {"r": {"axis_written": false, "omega_written": false, "omega_plain": true,
+                         "tip_rpm": 10.0, "tip_rad": 200.0, "transient": true, "deg_per_step": 6.0}},
+                         "sector_vectors": {"physics.gravity": {"perp": 1.0}},
+                         "length": {"sidecar": true, "unit": "unknown", "explicit_scale": false}});
+        let sev: Vec<(String, &str)> = set
+            .evaluate(&empty, Some(&all))
+            .iter()
+            .map(|d| (d.id.clone(), d.severity.name()))
+            .collect();
+        println!(
+            "U1: extents 2e3 {} 5e-4 {} 0.5 {}; severities {sev:?}",
+            fires(2e3),
+            fires(5e-4),
+            fires(0.5)
+        );
+        assert_eq!((fires(2e3), fires(5e-4), fires(0.5)), (1, 1, 0));
+        let want: Vec<(String, &str)> = vec![
+            ("RP101".into(), "error"),
+            ("RP102".into(), "warning"),
+            ("RP103".into(), "warning"),
+            ("RP104".into(), "warning"),
+            ("RP105".into(), "warning"),
+        ];
+        assert_eq!(sev, want);
+    }
+}

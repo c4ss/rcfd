@@ -14,6 +14,9 @@ pub enum Domain {
     Tetrahedron,
     /// The cube `[-1, 1]^3`; the stated degree is the degree in each variable.
     Cube,
+    /// The reference wedge `{xi, eta >= 0, xi + eta <= 1} x [-1, 1]` (volume 1; ADR 1000 D1); the stated degree is the
+    /// total degree in `(xi, eta)`, the rule being exact to degree `2 n - 1` in `zeta` as well (ADR 1000 D4).
+    Wedge,
 }
 
 /// A quadrature rule on a reference domain.
@@ -195,6 +198,48 @@ pub fn gauss_2() -> &'static QuadratureRule {
 pub fn gauss_3() -> &'static QuadratureRule {
     static R: OnceLock<QuadratureRule> = OnceLock::new();
     R.get_or_init(|| gauss_cube("gauss_3", 3))
+}
+
+/// The product rule on the reference wedge of ADR 1000 D4: the triangle by the collapse of the square, `xi = u`,
+/// `eta = v (1 - u)`, `d xi d eta = (1 - u) du dv`, with the `n`-point Gauss rule in `u` and in `v` mapped to `[0, 1]`,
+/// times the `n`-point Gauss rule in `zeta`. Exact to total degree `2 n - 2` in `(xi, eta)` and degree `2 n - 1` in `zeta`.
+/// Points ordered with `v` fastest, then `u`, then `zeta`.
+fn wedge(name: &'static str, n: usize) -> QuadratureRule {
+    let (x, w) = gauss_line(n);
+    let t: Vec<f64> = x.iter().map(|&g| 0.5 * (g + 1.0)).collect();
+    let wt: Vec<f64> = w.iter().map(|&g| 0.5 * g).collect();
+    let mut points = Vec::with_capacity(n * n * n);
+    let mut weights = Vec::with_capacity(n * n * n);
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                let (u, v) = (t[i], t[j]);
+                points.push([u, v * (1.0 - u), x[k]]);
+                weights.push(wt[i] * wt[j] * (1.0 - u) * w[k]);
+            }
+        }
+    }
+    QuadratureRule {
+        name,
+        domain: Domain::Wedge,
+        degree: (2 * n - 2) as u32,
+        points,
+        weights,
+    }
+}
+
+/// The 8-point wedge rule (2 x 2 collapsed triangle times 2-point Gauss), exact to total degree 2 in `(xi, eta)` and degree
+/// 3 in `zeta`: the rule of Wedge6 (ADR 1000 D4).
+pub fn wedge_2() -> &'static QuadratureRule {
+    static R: OnceLock<QuadratureRule> = OnceLock::new();
+    R.get_or_init(|| wedge("wedge_2", 2))
+}
+
+/// The 27-point wedge rule (3 x 3 collapsed triangle times 3-point Gauss), exact to total degree 4 in `(xi, eta)` and degree
+/// 5 in `zeta`: the rule of Wedge15 (ADR 1000 D4).
+pub fn wedge_3() -> &'static QuadratureRule {
+    static R: OnceLock<QuadratureRule> = OnceLock::new();
+    R.get_or_init(|| wedge("wedge_3", 3))
 }
 
 /// Every rule of this module, in a fixed order (for the checks).

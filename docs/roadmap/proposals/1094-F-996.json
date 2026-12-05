@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1094",
+  "item": "F-996",
+  "base": "75f4174e6e24ba1024a0bc5b0a8bdcdee09464f0",
+  "status": "partial",
+  "note": "ADR 1094, 2026-12-05, partial: ADR 0848's L2' run once more on main 75f4174e with all five binaries and no amendment; npm test 977 passed, 21 registered skips, E1 to E4 of export-view-f996 passed, but 1 failed: runs.spec.ts:231 (G7, F-806's run list), the step shown after a restart not within the runner's step window in 10 s; not an F-996 file, not diagnosed.",
+  "gap": "Missing: a passing npm test under an unamended registration. ADR 1094's one run (all five binaries, base 75f4174e) passed 977 with the 21 registered skips and E1 to E4, but failed runs.spec.ts:231 (G7: the restarted Studio's shown step not within the runner's window in 10 s, line 274), a spec of F-806 that F-996 does not touch; cause not diagnosed.",
+  "follow_ups": []
+}

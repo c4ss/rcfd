@@ -19,7 +19,13 @@ Run on the main checkout, with the merge of one branch at HEAD:
 The plan, in order:
  1. always (never cut by the budget): cargo fmt and clippy of the touched packages; the tests the index (scripts/adr_test_index.py)
     maps to the merge's ADRs; the unit tests (--lib) of the touched crates; baseline_hashes; docs_site when docs/ is touched;
-    `python scripts/process_report.py --check`.
+    every test that reads a changed file under docs/ (ADR 1072, F-1156; below); `python scripts/process_report.py --check`.
+    The readers of a changed file under docs/ are found in the merge commit's tree, in the files under crates/, scripts/ and
+    apps/studio-web/tests/ that contain `docs`: a chain of string literals (one literal, or literals joined by `,`, `/`,
+    `).join(` or `).joinpath(`) whose path names the file, or names a folder that holds it. A root test file gives its
+    integration-test binary, a file in a folder under tests/ the roots that declare `mod <folder>;`, a file under src/ the
+    crate's --lib (and a binary whose unit tests are in it), scripts/test_*.py itself, a Studio spec `npm test`. Those that
+    name the file come first. A merge that changes no file under docs/ reads no source.
  2. diff-selected, within --budget-minutes (default 30) of recorded run time: the integration-test binaries of the touched crates,
     then those of the crates that depend on them. Inside each group: binaries with a test that failed in a recent gate or left-out
     line of the ledger first, then by recorded seconds, shortest first. Recorded seconds come from --times, the TSV that
@@ -735,6 +741,150 @@ def verify_patch(root, path, run=sh, apply=None):
     return True, f"{path}: `{cmd}` failed as expected"
 
 
+# ---------------------------------------------------------------- the tests that read a changed docs page (ADR 1072, F-1156)
+
+# a literal: the characters between two `"`, two `'` or two backticks on one line, `\x` one escaped character
+LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"' + r"|'((?:[^'\\\n]|\\.)*)'" + r"|`((?:[^`\\\n]|\\.)*)`")
+# what may stand between two literals of one chain: white space and one of `,`, `/`, `).join(`, `).joinpath(`
+CHAIN_SEP = re.compile(r"\s*(?:,|/|\)\s*\.\s*(?:join|joinpath)\s*\()\s*")
+# the folders whose sources are read, from the merge commit's tree
+DOCS_SCAN = ("crates", "scripts", "apps/studio-web/tests")
+
+
+def literal_paths(text):
+    """The path of each chain of literals of a source text (ADR 1072 D1): literals separated only by white space and one of
+    `,`, `/`, `).join(`, `).joinpath(` are one chain, their contents joined with `/`; an escaped backslash is read as `/`
+    and runs of `/` are made one."""
+    out, cur, last = [], [], 0
+    for m in LITERAL.finditer(text):
+        s = next(g for g in m.groups() if g is not None).replace("\\\\", "/")
+        if cur and CHAIN_SEP.fullmatch(text, last, m.start()):
+            cur.append(s)
+        else:
+            if cur:
+                out.append(cur)
+            cur = [s]
+        last = m.end()
+    if cur:
+        out.append(cur)
+    return [re.sub(r"/{2,}", "/", "/".join(c)) for c in out]
+
+
+def page_read(paths, page):
+    """How the chains `paths` of a source read the changed file `page` (under docs/): "direct" when a path names it, "folder"
+    when a path is a folder that holds it, None when neither (ADR 1072 D1)."""
+    direct = re.compile(r"(?:^|/)" + re.escape(page) + r"(?![\w.-])")
+    parts = page.split("/")[:-1]
+    folders = ["/".join(parts[:k]) for k in range(1, len(parts) + 1)]
+    how = None
+    for p in paths:
+        if direct.search(p):
+            return "direct"
+        t = p.rstrip("/")
+        if any(t == f or t.endswith("/" + f) for f in folders):
+            how = "folder"
+    return how
+
+
+def docs_sources(root, sha):
+    """{path: text} of the files under DOCS_SCAN that contain `docs`, read from the tree of commit `sha` (git grep, then one
+    git cat-file --batch); when git cannot answer, from the working tree of `root`."""
+    code, out = git_try(root, "grep", "-l", "-F", "-e", "docs", sha, "--", *DOCS_SCAN)
+    if code == 0 or (code == 1 and not out):
+        names = [ln.split(":", 1)[1] for ln in out.splitlines() if ":" in ln]
+        p = subprocess.run(["git", "cat-file", "--batch"], cwd=root, input="".join(f"{sha}:{n}\n" for n in names).encode("utf-8"),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if p.returncode == 0:
+            texts, data, i = {}, p.stdout, 0
+            for n in names:
+                j = data.index(b"\n", i)
+                head = data[i:j].split()
+                if len(head) < 3 or head[1] != b"blob":
+                    i = j + 1
+                    continue
+                size = int(head[2])
+                texts[n] = data[j + 1:j + 1 + size].decode("utf-8", errors="replace")
+                i = j + 1 + size + 1
+            return texts
+    texts = {}
+    for base in DOCS_SCAN:
+        for d, dirs, names in os.walk(os.path.join(root, base)):
+            dirs[:] = sorted(x for x in dirs if x not in ("target", "node_modules"))
+            for n in sorted(names):
+                path = os.path.join(d, n)
+                rel = os.path.relpath(path, root).replace(os.sep, "/")
+                try:
+                    with open(path, encoding="utf-8", errors="replace") as fh:
+                        text = fh.read()
+                except OSError:
+                    continue
+                if "docs" in text:
+                    texts[rel] = text
+    return texts
+
+
+def docs_readers(root, sha, pages, idx, sources=None):
+    """(commands, studio) of the tests that read a changed file under docs/ (ADR 1072 D1): the commands of the sources that
+    read a page directly first, then the rest, each part in the order of its text; `studio` when a Studio spec reads one."""
+    sources = docs_sources(root, sha) if sources is None else sources
+    crates = idx["crates"]
+    roots = {}  # root file of an integration-test target -> [(crate, target)]
+    bins = {}  # source file of a binary's unit tests -> [(crate, target)]
+    has_lib = {t["crate"] for t in idx["tests"] if t["kind"] == "lib"}
+    for t in idx["tests"]:
+        if t["kind"] == "test":
+            roots.setdefault(t["file"], [])
+            if (t["crate"], t["target"]) not in roots[t["file"]]:
+                roots[t["file"]].append((t["crate"], t["target"]))
+        elif t["kind"] == "bin":
+            bins.setdefault(t["file"], [])
+            if (t["crate"], t["target"]) not in bins[t["file"]]:
+                bins[t["file"]].append((t["crate"], t["target"]))
+    found, studio = {"direct": set(), "folder": set()}, False
+    for path in sorted(sources):
+        hows = [page_read(literal_paths(sources[path]), p) for p in pages]
+        how = "direct" if "direct" in hows else "folder" if "folder" in hows else None
+        if how is None:
+            continue
+        cmds = []
+        if path.startswith("apps/studio-web/tests/") and path.endswith((".ts", ".tsx")):
+            studio = True
+        elif re.fullmatch(r"scripts/test_[^/]*\.py", path):
+            cmds.append(f"python {path}")
+        elif path.endswith(".rs"):
+            owner = touched_crates([path], crates)
+            if owner:
+                c = owner[0]
+                tests = crates[c]["dir"].rstrip("/") + "/tests/"
+                src = crates[c]["dir"].rstrip("/") + "/src/"
+                if path.startswith(tests):
+                    rest = path[len(tests):]
+                    if "/" not in rest:
+                        hits = roots.get(path, [])
+                    else:
+                        folder = rest.split("/")[0]
+                        decl = re.compile(r"\bmod\s+" + re.escape(folder) + r"\s*;")
+                        hits = []
+                        for r, targets in sorted(roots.items()):
+                            if r.startswith(tests) and "/" not in r[len(tests):]:
+                                text = sources.get(r)
+                                if text is None:
+                                    text = git_try(root, "show", f"{sha}:{r}")[1] or ""
+                                    if not text and os.path.isfile(os.path.join(root, r)):
+                                        with open(os.path.join(root, r), encoding="utf-8", errors="replace") as fh:
+                                            text = fh.read()
+                                if decl.search(text):
+                                    hits += targets
+                    cmds += [f"cargo test -p {cr} --release --test {tg}" for cr, tg in hits]
+                elif path.startswith(src):
+                    if c in has_lib:
+                        cmds.append(f"cargo test -p {c} --release --lib")
+                    cmds += [f"cargo test -p {cr} --release --bin {tg}" for cr, tg in bins.get(path, [])]
+        found[how].update(cmds)
+    direct = sorted(found["direct"])
+    return direct + sorted(found["folder"] - set(direct)), studio
+
+
 # ---------------------------------------------------------------- plan
 
 
@@ -760,6 +910,10 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
     always.append("cargo test -p rcfd-api --release --test baseline_hashes")
     if any(f.startswith("docs/") for f in info["files"]):
         always.append("cargo test -p rcfd-cli --release --test docs_site")
+    # ADR 1072 (F-1156): every test that reads a changed file under docs/, never cut; a merge with none reads no source
+    pages = [f for f in info["files"] if f.startswith("docs/")]
+    readers, reader_studio = docs_readers(root, info["sha"], pages, idx) if pages else ([], False)
+    always += readers
     always.append("python scripts/process_report.py --check")
     always = list(dict.fromkeys(always))
     failed = recent_failed_binaries(rows)
@@ -777,8 +931,9 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
     left_cmds = {u["cmd"] for u in left}
     adr_tests = sorted({t["file"] for t in idx["tests"] if set(t["adrs"]) & set(info["adrs"]) and t["kind"] == "test"})
     patches = patch_paths(info["files"], adr_tests, lambda p: os.path.isfile(os.path.join(root, p)))
-    studio = any(f.startswith("apps/studio-web/") for f in info["files"])
-    return {"touched": touched, "always": always, "selected": taken, "left": left, "selected_minutes": used / 60.0,
+    studio = any(f.startswith("apps/studio-web/") for f in info["files"]) or reader_studio
+    more = {"docs_pages": pages, "docs_readers": readers} if pages else {}
+    return {**more,"touched": touched, "always": always, "selected": taken, "left": left, "selected_minutes": used / 60.0,
             "left_minutes": sum(u["cost"] for u in left) / 60.0, "patches": patches, "studio": studio, "build_s": float(build_s),
             "no_patch": unpatched_adrs(idx["tests"], info["adrs"], patches), "budget_minutes": float(budget_min),
             "adr_units": adr, "adr_minutes": adr_s / 60.0, "named": sorted((u["crate"], u["target"]) for u in named_cut),
@@ -797,6 +952,9 @@ def print_plan(info, plan, base, n, times_note=""):
     print("always:")
     for c in plan["always"]:
         print("  " + c)
+    if plan.get("docs_pages"):
+        print(f"docs readers: {len(plan['docs_readers'])} commands that read the {len(plan['docs_pages'])} changed files under "
+              f"docs/ (ADR 1072)")
     if plan.get("adr_units"):
         budget = plan.get("budget_minutes", 0.0)
         print(f"ADR tests (charged to the budget first, never cut): {len(plan['adr_units'])} commands, "

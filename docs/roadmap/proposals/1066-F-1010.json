@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1066",
+  "item": "F-1010",
+  "base": "a270ea543b49c35ebf540502ab1f8eb23c37e3bd",
+  "status": "partial",
+  "note": "ADR 1066, 2026-12-05, partial: the elastic material takes formulation = \"bbar\" (file against library bit-identical, static and modal; defaults bit-identical; 6 refusals with key and line; 6 of 6 mutations caught), with every check met but D1, missed only as worded (its file list left out the registration ADR itself); RF 17 of the F-621 test fails as registered until the lead removes it at the merge.",
+  "gap": "Missing: a ruling that check D1 of ADR 1066 is met in substance (git diff a270ea54..43c06f6f lists the four owned files and ADR 1066 itself, which the limit did not name), or a registration of D1 with the base after the registration commit; and the removal of row RF 17 of rf_refusals in solid_case_hyperelastic_f621.rs at the merge, as the maintainer answered on 2026-12-05.",
+  "follow_ups": []
+}

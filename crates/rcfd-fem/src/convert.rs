@@ -7,7 +7,9 @@
 //! The conversion lives in `rcfd-fem` because `rcfd-fem` depends on `rcfd-mesh` and not the converse (the crate graph stays
 //! acyclic). Boundary patches become surface sets (normals out of the solid) and node sets of the patch's name; cell zones
 //! become element sets; every converted mesh has the element set `all` and the node set `all`. Prisms, pyramids and general
-//! polyhedra are refused naming the cell ([`FemError::UnsupportedCell`]), never split or approximated.
+//! polyhedra are refused naming the cell ([`FemError::UnsupportedCell`]), never split or approximated. On the opt-in entry
+//! [`from_mesh_with`] with [`ConvertOptions::prisms`] a mesh of prisms gives one Wedge6 block, and pyramids are refused
+//! together with their ids and count (ADR 1000 D6, F-1042).
 
 use crate::builders::MidEdgeNode;
 use crate::error::{FemError, Result};
@@ -21,6 +23,23 @@ use std::collections::{BTreeMap, BTreeSet};
 enum Shape {
     Tet,
     Hex,
+    Wedge,
+}
+
+/// What the caller asks of [`from_mesh_with`] (ADR 1000 D6). The default is [`from_mesh`] exactly.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ConvertOptions {
+    /// Read prisms (cells of two triangles and three quadrilaterals) as Wedge6, and refuse pyramids with every id and their
+    /// count. `false` (the default): prisms and pyramids are refused as by [`from_mesh`].
+    pub prisms: bool,
+}
+
+impl ConvertOptions {
+    /// The options with prisms read (`prisms = true`).
+    pub fn with_prisms() -> ConvertOptions {
+        ConvertOptions { prisms: true }
+    }
 }
 
 // The loop of face `f` oriented out of `cell` (the loop of a face is outward for its owner).
@@ -87,8 +106,64 @@ fn hex_nodes(loops: &[Vec<usize>]) -> Option<Vec<usize>> {
     (want == have).then_some(n)
 }
 
-// Shape and element node order of cell `c` (ADR 0413 D2).
-fn cell_nodes(mesh: &Mesh, c: usize) -> Result<(Shape, Vec<usize>)> {
+// Edges of a set of face loops, as sorted node pairs.
+fn loop_edges(loops: &[Vec<usize>]) -> BTreeSet<(usize, usize)> {
+    let mut edges = BTreeSet::new();
+    for l in loops {
+        for i in 0..l.len() {
+            let (p, q) = (l[i], l[(i + 1) % l.len()]);
+            edges.insert((p.min(q), p.max(q)));
+        }
+    }
+    edges
+}
+
+// Wedge6 node order from two outward triangular and three outward quadrilateral loops (ADR 1000 D6), or None if they do
+// not form a prism.
+fn wedge_nodes(loops: &[Vec<usize>]) -> Option<Vec<usize>> {
+    let b = loops.iter().find(|l| l.len() == 3)?;
+    // Local face 0 of Wedge6 is [0, 2, 1], outward: the bottom triangle is the loop reversed.
+    let mut n = vec![b[0], b[2], b[1]];
+    let edges = loop_edges(loops);
+    if edges.len() != 9 {
+        return None;
+    }
+    for i in 0..3 {
+        let v = n[i];
+        let ups: Vec<usize> = edges
+            .iter()
+            .filter_map(|&(p, q)| {
+                if p == v {
+                    Some(q)
+                } else if q == v {
+                    Some(p)
+                } else {
+                    None
+                }
+            })
+            .filter(|w| !b.contains(w))
+            .collect();
+        if ups.len() != 1 {
+            return None;
+        }
+        n.push(ups[0]);
+    }
+    if n.iter().collect::<BTreeSet<_>>().len() != 6 {
+        return None;
+    }
+    let mut want: Vec<Vec<usize>> = ElementKind::Wedge6
+        .faces()
+        .iter()
+        .map(|f| sorted(&f.iter().map(|&i| n[i]).collect::<Vec<_>>()))
+        .collect();
+    let mut have: Vec<Vec<usize>> = loops.iter().map(|l| sorted(l)).collect();
+    want.sort();
+    have.sort();
+    (want == have).then_some(n)
+}
+
+// Shape and element node order of cell `c` (ADR 0413 D2; prisms on the opt-in path, ADR 1000 D6).
+fn cell_nodes(mesh: &Mesh, c: usize, options: &ConvertOptions) -> Result<(Shape, Vec<usize>)> {
     let faces = mesh.cell_faces(c);
     let nf = faces.len();
     let loops: Vec<Vec<usize>> = faces.iter().map(|&f| outward_loop(mesh, c, f)).collect();
@@ -109,6 +184,9 @@ fn cell_nodes(mesh: &Mesh, c: usize) -> Result<(Shape, Vec<usize>)> {
         }
         (6, 0, 6, 8) => hex_nodes(&loops)
             .map(|n| (Shape::Hex, n))
+            .ok_or_else(|| refuse("polyhedron")),
+        (5, 2, 3, 6) if options.prisms => wedge_nodes(&loops)
+            .map(|n| (Shape::Wedge, n))
             .ok_or_else(|| refuse("polyhedron")),
         (5, 2, 3, 6) => Err(refuse("prism")),
         (5, 4, 1, 5) => Err(refuse("pyramid")),
@@ -146,7 +224,46 @@ fn boundary_face(inc: &BTreeMap<Vec<usize>, Vec<FaceRef>>, key: &[usize], what: 
 /// Refused: a prism, a pyramid or any other polyhedron, and a cell of the other shape than cell 0
 /// ([`FemError::UnsupportedCell`] naming the cell); a mesh without cells; a patch or zone named `all` (a duplicate set).
 pub fn from_mesh(mesh: &Mesh) -> Result<SolidMesh> {
+    from_mesh_with(mesh, &ConvertOptions::default())
+}
+
+// The ids of the pyramid cells of a mesh (five faces: four triangles and one quadrilateral, five points).
+fn pyramid_cells(mesh: &Mesh) -> Vec<usize> {
+    (0..mesh.n_cells())
+        .filter(|&c| {
+            let faces = mesh.cell_faces(c);
+            let n3 = faces.iter().filter(|&&f| mesh.face_points(f).len() == 3).count();
+            let n4 = faces.iter().filter(|&&f| mesh.face_points(f).len() == 4).count();
+            let points: BTreeSet<usize> = faces
+                .iter()
+                .flat_map(|&f| mesh.face_points(f).iter().copied())
+                .collect();
+            (faces.len(), n3, n4, points.len()) == (5, 4, 1, 5)
+        })
+        .collect()
+}
+
+/// [`from_mesh`] with options (ADR 1000 D6). With the default options it is [`from_mesh`] (the same code path). With
+/// [`ConvertOptions::prisms`] a mesh whose cells are all prisms gives one Wedge6 block (the bottom triangle the first
+/// triangular face loop reversed, each top node the neighbour of its bottom corner off the bottom triangle); a mesh with
+/// pyramids is refused before any cell is converted, naming every pyramid cell and their count; a mixed mesh is refused as
+/// by [`from_mesh`] (the shape of cell 0 decides).
+pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh> {
     let nc = mesh.n_cells();
+    if options.prisms {
+        let pyramids = pyramid_cells(mesh);
+        if !pyramids.is_empty() {
+            let ids: Vec<String> = pyramids.iter().map(|c| c.to_string()).collect();
+            return Err(FemError::InvalidValue {
+                key: "mesh",
+                reason: format!(
+                    "{} pyramid cells (cells {}): pyramids are refused (ADR 1000)",
+                    pyramids.len(),
+                    ids.join(", ")
+                ),
+            });
+        }
+    }
     if nc == 0 {
         return Err(FemError::InvalidValue {
             key: "mesh",
@@ -156,15 +273,19 @@ pub fn from_mesh(mesh: &Mesh) -> Result<SolidMesh> {
     let mut conn = Vec::new();
     let mut first = None;
     for c in 0..nc {
-        let (s, nodes) = cell_nodes(mesh, c)?;
+        let (s, nodes) = cell_nodes(mesh, c, options)?;
         match first {
             None => first = Some(s),
             Some(s0) if s0 != s => {
                 return Err(FemError::UnsupportedCell {
                     cell: c,
-                    shape: match s {
-                        Shape::Tet => "tetrahedron in a mesh of hexahedra",
-                        Shape::Hex => "hexahedron in a mesh of tetrahedra",
+                    shape: match (s, s0) {
+                        (Shape::Tet, Shape::Wedge) => "tetrahedron in a mesh of prisms",
+                        (Shape::Hex, Shape::Wedge) => "hexahedron in a mesh of prisms",
+                        (Shape::Wedge, Shape::Tet) => "prism in a mesh of tetrahedra",
+                        (Shape::Wedge, _) => "prism in a mesh of hexahedra",
+                        (Shape::Tet, _) => "tetrahedron in a mesh of hexahedra",
+                        (Shape::Hex, _) => "hexahedron in a mesh of tetrahedra",
                     },
                     faces: mesh.cell_faces(c).len(),
                 })
@@ -176,6 +297,7 @@ pub fn from_mesh(mesh: &Mesh) -> Result<SolidMesh> {
     let kind = match first.expect("one cell") {
         Shape::Tet => ElementKind::Tet4,
         Shape::Hex => ElementKind::Hex8,
+        Shape::Wedge => ElementKind::Wedge6,
     };
     let mut out = SolidMesh::new(mesh.points().to_vec())?;
     out.add_block(kind, conn)?;

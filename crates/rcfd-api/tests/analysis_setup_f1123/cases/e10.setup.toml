@@ -1,0 +1,17 @@
+# F-1123 (ADR 1079): set-up e10 of analysis_setup_f1123.rs. As k1 with the solid case solid_roots.toml: SU150 at constraints.root.set of cases/solid_roots.toml.
+
+meshes = ["rotor_stator_360", "solid_blade.msh"]
+
+[analysis]
+mode = "coupled"
+
+[flow]
+case = "flow.toml"
+
+[solid]
+case = "solid_roots.toml"
+
+[coupling.pairs.p]
+flow_patch = "hub"
+solid_set = "wetted"
+quantities = ["force", "displacement"]
