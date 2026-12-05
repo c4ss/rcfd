@@ -68,3 +68,50 @@ ADR, and M3 is caught by U3; **partial** otherwise, naming the check that missed
 
 ADR 1070's list, unchanged. ADR 1070's other checks are not run again: the product code is that of 7dd53bed, where they
 were met (C0 of ADR 1075).
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. HEAD of the checks is the registration commit
+3766c34a8b5f77eb2f55f6ee0efeb0309fa20a95. The release build was up to date (4 s). Each check was run once, with no
+amendment.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | first and alone | 3766c34a adds this file only, after d09697d4 | met |
+| C0 | empty | `git diff --name-only 9f7e055d HEAD -- crates apps/studio-web/src`: no file | met |
+| S | two runs of RE100, different `created`, `want` f106 | f8c2 created 2026-10-28T15:26:41.560064700Z and f106 created 2026-12-05T12:00:00.000000000Z; `want` f106; the fan case's `want` 0489 | met |
+| U3 | the newest run, byte for byte, `norun` empty; 1 passed, 1 ignored | panel 0 f106 and panel 1 0489, each equal byte for byte (153 389 and 920 777 bytes); `norun` `data-follow-run=""`, 117 bytes, no `<svg>`; 1 passed, 1 ignored | met |
+| L1 | pass | `rcfd-mcp --lib` 18 passed 1 ignored; `canvas_layout_f977` 1; `canvas_live_f979` 2; `canvas_process_f978` 1 (1 ignored); `canvas_view_f976` 4; `export_fonts_f994` 1 (1 ignored); `export_view_f1006` 2; `export_view_f980` 4 (2 ignored); `export_view_f996` 2 (1 ignored); `project_list_f270` 1; `show_view_description_f1005` 4; `show_view_section_f1007` 7 (4 ignored); `tool_list_f275` 8 | met |
+| L3 | pass; only a generated file not current may fail | `docs_site` 2 passed; `roadmap_proposals.py check --start 1154` exit 0 (F-1006 done, F-1154 new); the patch applies; `process_report.py --check`: one failure, `docs/adr/index.md` not current (generated, the lead's) | met |
+
+### Mutation
+
+| Id | Catcher | Result |
+| --- | --- | --- |
+| M3 | U3 | caught: `git archive` copy of 3766c34a, guard passed, compiled in a fresh target folder (exit 0), the catcher once: panel 0 `data-follow-run` f8c2 (the oldest) against f106, exit 101 |
+
+### Deviations
+
+None.
+
+### Size (actual)
+
+Size (agent): done; 0; 0; 0; 5000
+
+### Decision
+
+**done** by the registered rule: every check (R, C0, S, U3, L1, L3) was met in its registered run with no amendment of
+this ADR, and M3 was caught by U3. With ADR 1070 (every check met; M1, M2, M4 and M5 caught at 7dd53bed, the product code
+unchanged since), every check and mutation of F-1006 is met or caught in an unamended run.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> F-1006 status: done
+
+> ADR 1076, 2026-12-05, done: ADR 1075's corrected S and U3 run again with no amendment and no code change (C0 empty against 9f7e055d): with a second, later run of cavity-re100 in the test set-up, each case field panel of the exported page is the field panel of the case's newest run byte for byte (f106 over f8c2), a case with no run draws nothing, M3 (the oldest run) is caught by U3, and the rcfd-mcp tests of ADR 1070's L1 pass; with ADR 1070's checks and mutations, every check of F-1006 is met.
+
+> Follow-up (needs the maintainer's allowance to edit pinned text and an existing spec's comments): The show_view section of docs/mcp-tools.md after F-1006. Deps F-1006. Acceptance: Every limit not stated here is registered in the ADR before the run. With the maintainer's allowance to edit pinned text and an existing spec's comments: the sentence of the show_view section of docs/mcp-tools.md that says export_view refuses the picture kinds, and the comments of quiet-f995.spec.ts that say so, state that the exported page draws them (ADR 1070), with show_view_section_f1007.rs's pinned text and its other sections byte for byte unchanged as the maintainer allows, and docs_site passing.
