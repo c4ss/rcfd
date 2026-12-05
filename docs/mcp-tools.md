@@ -316,6 +316,9 @@ Each run, case, mesh, field, snapshot and monitor must exist. An error's `key` i
 the value (`version`, `layout.columns`, `panels[2].kind`, `panels[1].colour` for a key that is not allowed). The Studio
 draws each kind with its existing view: the case's and the mesh's rows of the project home, the run workspace, the field
 view, the residual and monitor plots of the time panel, the project home's rows of the runs.
+A `field` panel with `run` and no `snapshot` shows the run's latest snapshot and, while the run is live, follows its new
+snapshots as they are written ([ADR 1031](adr/1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md),
+F-1008); a `field` panel with `snapshot` keeps that snapshot.
 
 Which Studios have the project open: the Studio starts its reading server with `--canvas` (with `--project` only; without
 `--project` the server exits 2), which registers the process in `<temp>/rcfd-canvas/<hash of the project root>/<pid>.json`
