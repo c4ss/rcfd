@@ -241,3 +241,28 @@ but takes the style from the first `<style>` to the first `</style>` after it. T
 style the same defective way (`split('<style>')[1]`); it is corrected the same way before its first run. No row, limit,
 source, mutation or the decision rule changes, except that the decision rule's "with no amendment" now cannot hold:
 by the registered rule this work is partial whatever the corrected runs give.
+
+## Amendment 2 (2026-12-05): F3's ranges compared as sets of code points, and F4 run
+
+Written after the one Playwright run of the three specs and before any further run; nothing above is changed. Written
+by Claude Opus 5.5 (`claude-opus-5-5`).
+
+In that run (CPU load 99 % at the start, 87 % at the end) F1 and F2 held, and F3 missed: the page's nine payloads are
+each, byte for byte, a `.woff2` of `dist/renderer/assets` (9 of 9), and each of the nine built rules has its file in the
+page, but for none were "weight and range equal" (0 of 9). Diagnosis, from the built stylesheet read after the run
+(`dist/renderer/assets/index-BlJGFQds.css`): the build's CSS minifier writes each `unicode-range` in a shorter equivalent
+form, leading zeros dropped and a whole block as a wildcard (`U+0000-00FF,U+0131,...` is written `U+??,U+131,...`), so
+the registered comparison of the ranges as text, whitespace removed and upper case, cannot hold although the ranges are
+the same. A defect of the check's set-up, not of the page: the bytes, the weights and the code points agree. F4 did not
+run (the spec is serial and stopped at F3).
+
+F3 stays in the spec as a record, skipped (`test.skip`), its code unchanged, its limit intact. A new test F3a is F3 with
+the ranges compared as the sets of code points they name (each `U+X`, `U+X-Y` and `U+X?..` read as the code points it
+covers; a `?` stands for any hex digit). F3a and F4 run once, in one run of the spec with `-g "F3a|F4"` (the set-up
+runs again; F1 and F2 are not run again and stand as measured).
+
+| Id | Check | Limit | Source | Kind |
+|---|---|---|---|---|
+| F3a | F3, the ranges as sets of code points | 9 of 9 page payloads of the build; 9 built rules, each with the page rule of the same bytes at the same weight and the same set of code points | F-994 acceptance; F3 | code verification |
+
+The decision rule is the registration's, with F3a in place of F3; by amendment 1 the work is partial in any case.
