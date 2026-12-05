@@ -282,8 +282,11 @@ fn flatten(v: &Value, prefix: &str, out: &mut BTreeMap<String, Value>) {
     }
 }
 
+/// The schema default of a path.
+type DefaultOf = Box<dyn Fn(&str) -> Option<Value>>;
+
 /// The resolved tree of a case file and the schema default of a path, loaded by the test.
-fn resolved(a: &Answer) -> Option<(BTreeMap<String, Value>, Box<dyn Fn(&str) -> Option<Value>>)> {
+fn resolved(a: &Answer) -> Option<(BTreeMap<String, Value>, DefaultOf)> {
     let mut leaves = BTreeMap::new();
     if a.first["kind"] == "solid" {
         let c = SolidCase::load(&a.file).ok()?;
