@@ -46,6 +46,10 @@
 //                  on each change of its state or step and, while the run is active, LIVE_STORE_MS after the last
 //                  open answered, as the run workspace follows a live store; hooks data-follow-run, data-state and
 //                  data-snapshots on its wrapper
+//
+// F-1008 (ADR 1031 D1): a field panel naming a run and no snapshot follows that run's latest snapshot while it is live,
+// by the same reading of the store as field {case} (useFollowedStore); drawn without a wrapper, so its elements are
+// those F-976 drew. A field panel naming a snapshot keeps it (FieldPanel, unchanged).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
@@ -109,6 +113,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
       return <RunWorkspace view={view} selected={panel.run ?? null} onSelect={noop} />;
     case 'field':
       if (typeof panel.case === 'string') return <CaseFieldPanel view={view} panel={panel} />;
+      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run ?? ''} field={panel.field ?? ''} />;
       return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} />;
     case 'plot':
     case 'monitor':
@@ -271,13 +276,11 @@ function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string;
 }
 
 /**
- * F-986 (ADR 0859 D2): the field view of the newest run of a case at its latest snapshot. The run's store is opened
- * again when the run changes, on each change of its state or step and, while the run is active, LIVE_STORE_MS after the
- * last open answered; a failed open keeps what was read before. The field view is keyed by the run, so a new run is
- * drawn anew, and reads the store's snapshots again when their number grows (`reopen`, F-810).
+ * F-986 (ADR 0859 D2), F-1008 (ADR 1031 D1): a run's store followed while the run is live. The store is opened again
+ * when the run changes, on each change of its state or step and, while the run is active, LIVE_STORE_MS after the last
+ * open answered; a failed open keeps what was read before. Gives the run's row, its store and the store as last read.
  */
-function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
-  const run = panelRun(panel, view.runs.items);
+function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnType<typeof runRows>[number] | null; store: StoreRef | null; info: StoreInfo | null } {
   const row = useMemo(() => (run === null ? null : (runRows(view.runs.items, view.runDetails, view.runDetailErrors).find((r) => r.id === run) ?? null)), [run, view.runs.items, view.runDetails, view.runDetailErrors]);
   const store = useMemo<StoreRef | null>(() => (run === null ? null : { route: 'local', path: storePath(view.folder, run) }), [view.folder, run]);
   const live = row ? `${row.state}/${row.step}` : '';
@@ -307,13 +310,35 @@ function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel
     };
     // the store is named by the run; `live` changes with its state and step, `tick` while it is active
   }, [run, live, tick, active]);
-  const info = got && got.run === run ? got.info : null;
+  return { row, store, info: got && got.run === run ? got.info : null };
+}
+
+/**
+ * F-986 (ADR 0859 D2): the field view of the newest run of a case at its latest snapshot (useFollowedStore). The field
+ * view is keyed by the run, so a new run is drawn anew, and reads the store's snapshots again when their number grows
+ * (`reopen`, F-810).
+ */
+function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
+  const run = panelRun(panel, view.runs.items);
+  const { row, store, info } = useFollowedStore(view, run);
   const n = info?.snapshots.length ?? 0;
   return (
     <div className="cv-follow" data-follow-run={run ?? undefined} data-state={row?.state} data-snapshots={info ? n : undefined}>
       {store && run !== null && n > 0 && <FieldViewport key={run} store={store} snapshot={n - 1} field={panel.field ?? ''} reopen={n} />}
     </div>
   );
+}
+
+/**
+ * F-1008 (ADR 1031 D1): the field view of a run named with no snapshot, at the latest snapshot of its store, followed
+ * while the run is live (useFollowedStore); for a run that is not live the store is read once and its last snapshot
+ * drawn, as FieldPanel draws it. No wrapper: the panel holds the field view alone, as before.
+ */
+function RunFieldPanel({ view, run, field }: { view: ProjectView; run: string; field: string }) {
+  const { store, info } = useFollowedStore(view, run);
+  const n = info?.snapshots.length ?? 0;
+  if (store === null || n === 0) return null;
+  return <FieldViewport store={store} snapshot={n - 1} field={field} reopen={n} />;
 }
 
 /** F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. */
