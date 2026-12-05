@@ -311,3 +311,90 @@ read.
 
 By the decision rule, a row met only after an amendment makes the outcome **partial**: S1 (K0), CA1 and NG1 are such rows
 whatever they measure.
+
+## Addendum 1: results (2026-12-05)
+
+The registered run was made at the head `d28535ab` (`d28535ab3891d2d532d5ba0c36379c7ff0e0c49c`: amendment 1's corrected
+tests, after the registration `006194d9`, the code and tests `3427cf27`, the mutation patch `e09febe9` and amendment 1
+`31483e0b`). Command 1 as registered ran once and stopped at the
+defective set-up recorded in amendment 1; the corrected command 1 ran once after the amendment's commit; commands 2 to 5
+ran once each. Command 0 (`python scripts/fmt_check.py rcfd-api`: exit 0, 336 files; `cargo clippy -p rcfd-api --release
+--all-targets -- -D warnings`: exit 0) was made on the Rust files of the head before its commit and not again.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| PV1 | equal, each | PA 288 cells `00561e835531ed78`, PB 34 `aa7cdca42071f78e`, PC0 48 `9d38bf7430347867`, PD 48 `9234e9c8f4f2c062`: hash, counts, patches and the stored mesh equal the run's, no difference | met |
+| PV2 | equal, each | `estimate` and `cell_estimate` 288, 34, 48, 48 = the run's cells; zone `rotor` 160, 20, 24, 24 | met |
+| NC1 | differs | PA 320 against 288, PB 40 against 34 | met (control held) |
+| RF1 | equal, each | cells 288, 34, 48, 48 = the run's; edits as registered (`stator_nx` 16 to 32 and 7 to 14 on PA and PB, none on PC0 and PD); `cells_after` 1152, 136, 192, 192 = the refined run's = `4 cells`; refined zone `rotor` 640, 80, 96, 96 | met |
+| RF2 | as stated | cells 288, `cells_after` 1152, the three edits, applied; `stator_nx` then 32; the session's preview 1152 cells, equal to the refined text's run mesh | met |
+| FC1 | equal; `h` `<= 1e-12` relative | cells, bounds, `two_d` equal on all four; `h_min`, `h_max` PA 0.05, 0.0625 (2.5e-15, 4.4e-16), PB 0.1, 1/7 (9.7e-16, 7.8e-16), PD 1/12 (3.3e-16, 5.0e-16) | met |
+| FC2 | as stated | at 288 the facts (288 cells); at 287 `TooLarge { cells: 288, limit: 287 }` | met |
+| CA1 | the sets equal; both phrases | 16 values of `mesh.generator`; named and accepted both `{annulus_3d_cylindrical_interface, annulus_3d_sector_cylindrical_interface, box_2d}`; both phrases present | met after amendment 1 (`cab_`) |
+| CAN | the sets differ | the base's need names the two annulus generators only | met (control held) |
+| NG1 | as stated | `has_planar_sliding` false on all four; `cell_estimate` 32, 40, 128, 128 = `build_mesh`'s; facts and refine cells 32 and 40, edits `mesh.nx`, `mesh.ny` | met after amendment 1 (`ngb_`) |
+| S1 | one line differs, the need only | 181 `K0 ` lines on each side (29 cases, 41 catalogue entries); one line differs, `K0 catalogue sliding`, and it is the base's line with the need text replaced | met after amendment 1 (`k0b_`) |
+| D1 | pass, unedited | `baseline_hashes` 3 passed, 0 failed, 1 ignored | met |
+| D2 | 0 failed | `--lib` 160 passed; command 3: 10 files, 0 failed (`case_facts_estimate_adr0812` E2's timing held, 99.4 s for the file); command 4: `list_features_f1026` 7 passed, `check_refine_adr0737` 1 passed, `rcfd-mcp`'s `case_facts_adr0737` **1 failed** (`c2_dry_run_writes_nothing_and_its_set_is_the_runs`), 2 passed | **missed** |
+| S2 | the listed files | 10 files at the head: the six source files, the two test files, the patch and this ADR (the proposal file is added in this addendum's commit); no golden, no existing test, no roadmap file | met |
+| P1 | all apply | 60 of 60 | met |
+
+**The miss of D2, diagnosed.** `c2_dry_run_writes_nothing_and_its_set_is_the_runs` panicked in its set-up, in
+`crates/rcfd-mcp/tests/common/mod.rs` line 147 (`binaries()`), before any tool call: `rcfd-runner.exe missing: the project
+run tools need it next to rcfd-mcp (cargo build -p rcfd-cli -p rcfd-runner)`. The target folder of this work is new and
+`rcfd-runner` had not been built in it; the test needs that binary beside `rcfd-mcp`. Its cause is the build of the run,
+not the code of this item (the panic is before `case_facts` or `start_run` is called). It was not run again. The other two
+tests of the file (`case_facts_of_project_cases`, `refine_case_mesh_writes_through_edit_case`) passed.
+
+Deviations:
+
+1. Amendment 1 (a defective set-up of K0, CA1 and NG1; command 1 stopped at K0 before the tools file ran).
+2. Commands 3 and 4 were run with `--no-fail-fast` (so that every named file ran whatever one gave); no test differs by it.
+3. The mutation driver stopped once before MU5 was applied: its anchor for MU5 had a wrong escape (no match, nothing
+   changed, the copy clean). The anchor was corrected and MU5 to MU8 ran then; no mutant ran twice.
+
+Mutations (each on the `git archive` copy of `d28535ab`, guarded, compiled, run once, restored clean):
+
+| Id | Caught by (failed tests and checks) |
+|---|---|
+| MU1 (committed) | `pv_` (PV2: PA 320, PB 40), `fc_` (FC2: refused at 288 with 320) |
+| MU2 | `rf_` (RF1: PA's refined run 896 against 1152, PB 108 against 136; RF2) |
+| MU3 | `rf_` (RF1: PA 320 against 288, PB 40 against 34; RF2) |
+| MU4 | `fc_` (FC1: PA 320 cells, `h_max` 0.05; PB 40; FC2) |
+| MU5 | `cab_` (CA1: `box_2d` not named) |
+| MU6 | `ngb_` (NG1: the two annulus cases 32 against 128) |
+| MU7 | `ngb_` (NG1: `box_2d` 8 x 5 gives 32 against 40; 8 x 4 named planar) |
+| MU8 | `pv_` (PV2: PA 320, PB 40), `fc_` (FC2) |
+
+Each mutation was caught by a test the registration (with amendment 1) names for it.
+
+Files changed against 57cceefd: `crates/rcfd-api/src/sim.rs` (lines 61 and 63 to 65 added: the re-export),
+`crates/rcfd-api/src/sim/sliding.rs` (lines 271 to 304 added: `is_planar`, `planar_cells`, `planar_mesh`; nothing existing
+changed), `mesh_preview.rs`, `refine.rs`, `facts.rs`, `feature_catalogue.rs`, the two test files, the patch, this ADR and
+the proposal file. Goldens: none touched, no additive edit needed (no schema key, tool or help line added).
+
+Not run: `npm test` of `apps/studio-web` (not touched).
+
+Size (actual): partial; 0; 0; 1; 330000
+
+Decision by the registered rule: **partial**. Every row of the table met but D2, whose one failure is diagnosed as the run's
+missing `rcfd-runner` binary; CA1, NG1 and S1 were met only after amendment 1; the controls held; each of MU1 to MU8 was
+caught by a test it must be caught by. The defaults are bit-identical by D1, NG1 and S1.
+
+### Open questions for the maintainer
+
+- **Q1. The feature registry's entry `sliding`.** Its validation items are F-303 and F-711; `list_features` shows them.
+  Options: (a) leave the registry as it is (this item changed the catalogue's need text only); (b) add F-729 to the items
+  (a registry change, shown by `list_features`, read by the F-1108 to F-1140 registry tests). Recommendation: (b), as a
+  one-line change in the lead's next registry item, since F-729 is done and the run accepts the planar pair.
+- **Q2. The rerun that closes F-1147.** Options: (a) the lead takes D2 from the full run of the merge (where `rcfd-runner`
+  is built) and the rows met after amendment 1 as they stand; (b) a follow-up registered under F-1147 (rule 13) runs the
+  corrected checks unamended with the binaries built. Recommendation: (b), as the other unamended re-runs of the campaign.
+
+### For the lead: roadmap entries
+
+> Status of F-1147: partial.
+
+> Note: ADR 1048, 2026-12-05, partial: on a case with the planar sliding pair ([mesh.sliding] on box_2d) the mesh preview's and the case facts' cell count, refine x2 (stator_nx doubled with nx and ny) and the case facts (cells, bounds, thicknesses) are the run's mesh's (288, 34, 48, 48 cells, refinements 4x exactly), and list_features' need of sliding names box_2d as the run accepts it; cases without the pair give the same bytes (181 lines at base and head, the catalogue's need the one change; baseline_hashes unchanged); met after amendment 1 (a set-up defect), and one named existing test missed for a binary not built; MU1 to MU8 caught.
+
+> Gap: CA1, NG1 and S1 of ADR 1048 were met only after amendment 1 (Case::parse_toml refuses [mesh.sliding] with the default simplec), and in its registered run rcfd-mcp's case_facts_adr0737 c2 failed in its set-up because rcfd-runner was not built beside rcfd-mcp in the agent's target folder; an unamended run of the corrected checks with the binaries built would close the item.
