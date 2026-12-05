@@ -33,7 +33,7 @@ file together.
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
 | `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `coriolis` (default `false`), `campbell` (`"split"`, on a cyclic case; [below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
-| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)) |
+| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
 | `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths) |
@@ -384,6 +384,54 @@ indefinite_tangent = true
 
 These are the keys of the punch block of ADR 0694 (`crates/rcfd-api/tests/solid_cases_si/nonlinear_block16.toml`), which gives
 the bits of the same model run by library calls.
+
+## The nonlinear transient study
+
+With `study = "transient"` the table `[nonlinear]` (F-1142,
+[ADR 1002](adr/1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md)) runs the
+nonlinear transient integrator `rcfd_fem::nl_transient::Integrator` of
+[ADR 0479](adr/0479-f423-registration-nonlinear-transient-newton-in-newmark-generalised-alpha.md) instead of the
+load-stepping driver, through `run_solid_case_any` (or `run_nl_transient` on a built case). The keys are fields of
+`[nonlinear]`, so a case without them runs as before, bit for bit.
+
+- `study`: `static` (default, the analysis above) or `transient`.
+- `step`: `method` (default, the average-acceleration Newmark step) or `energy_momentum`, the energy-momentum conserving
+  midpoint step of [ADR 0514](adr/0514-f570-registration-energy-momentum-conserving-step-for-nonlinear-transient-dynamics.md)
+  (isotropic elastic solids of the full formulation only; the library refuses other models at `nonlinear.step`).
+- `time_step`: the step in seconds, required, finite and above 0. `steps` is the number of time steps.
+- `max_iterations`, `residual_tolerance`, `energy_tolerance`, `factor` and `indefinite_tangent` are the Newton options of
+  each step; `max_halvings` the halvings of the time step.
+- `initial`: `undeformed` (default): `u = 0` and `v = omega e_z x (X - c) + V`; or `steady_spin`: the steady spin of a
+  free, unloaded body about the axis `z` through `c`, solved first by the Newton driver with the centrifugal force of the
+  turning frame and the three planes of symmetry through `c` held (ADR 0479 D5), then `v = omega e_z x (X + u - c) + V`.
+  The body must be symmetric about those planes; the code does not test it.
+- `spin_speed` (`omega`, rad/s, default 0; not 0 with `steady_spin`), `spin_origin` (`c`, three lengths, default the
+  origin) and `initial_velocity` (`V`, three numbers in m/s, default zero).
+- The loads of the case are held constant over the run. Refused, each with its key and line: the keys above (but `study`)
+  with `study` static, a missing or non-positive `time_step`, a `spin_origin` or `initial_velocity` of other than three
+  numbers, `steady_spin` without a spin speed or in a case with `[constraints.<name>]` or `[loads.<name>]`, and a plane of
+  symmetry that holds no node (at `spin_origin`).
+
+The report has `analysis` = `nonlinear_transient`, `unknowns`, `study` (the keys above and `steady_iterations`), `solver`,
+`start` and `end` (`time`, `kinetic_energy`, `strain_energy`, `momentum`, `angular_momentum`) and `increments` (per step
+`step`, `halvings`, `iterations`, `residual`). The `.vtu` has the point arrays `displacement` and `velocity` at the end.
+The `rcfd solid` command and the MCP tool `solid_run` run such a case and write its files, but do not show its report yet.
+
+```text
+[nonlinear]
+study = "transient"
+step = "energy_momentum"
+steps = 50
+time_step = 0.01
+residual_tolerance = 1e-7
+initial = "steady_spin"
+spin_speed = 6.283185307179586
+spin_origin = [0.5, 0.0, 0.0]
+initial_velocity = [0.5, 0.25, 0.1]
+```
+
+These are the keys of the spinning bar of ADR 0514 (a `[10, 2, 2]` Hex8 box of `1 x 0.02 x 0.02` from `[0, -0.01,
+-0.01]`, `E = 2e9`, `nu = 0.3`, `rho = 7850`), which gives the bits of the same bar run by library calls.
 
 ## Cyclic modes, harmonic response, linear transient and model data
 

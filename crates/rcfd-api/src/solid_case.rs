@@ -43,6 +43,11 @@
 //! F-1028 (ADR 0949): `node_sets.<name>.by` selects a node set by `box` (the default, `box_min` and `box_max`),
 //! `cylinder` (`origin`, `axis`, `radius`, `axial`), `radius_band` (`origin`, `axis`, `r_min`, `r_max`) or `surface` (the
 //! nodes of the faces of a surface set of the mesh). A set without `by` takes the box code as before.
+//!
+//! F-1142 (ADR 1002): `[nonlinear]` with `study = "transient"` runs the nonlinear transient integrator of ADR 0479 with the
+//! step of `step` (`method` or `energy_momentum`, ADR 0514), `time_step` and a start `initial` (`undeformed` or the
+//! `steady_spin` of ADR 0479 D5 with `spin_speed`, `spin_origin` and `initial_velocity`), by [`run_nl_transient`]. A case
+//! without these keys takes the path it took before.
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -86,6 +91,9 @@ use rcfd_post::solid_acoustic::{equivalent_radiated_power, ErpReport, VibratingS
 use rcfd_post::solid_output::{solid_fields, solid_vtu_string, vtk_from_fem};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
+
+mod nl_transient;
+pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -581,6 +589,8 @@ pub struct SolidSetup {
     pub dynamic: Option<DynamicAnalysis>,
     /// The nonlinear static analysis of `[nonlinear]` (ADR 0867); `None` without the table.
     pub nonlinear: Option<NonlinearSetup>,
+    /// The nonlinear transient study of `[nonlinear]` with `study = "transient"` (ADR 1002); `None` without it.
+    pub nl_transient: Option<NlTransientSetup>,
     /// The analysis of `[direct_harmonic]` (ADR 0869); `None` without the table.
     pub advanced: Option<AdvancedAnalysis>,
     /// The analysis of ADR 0872 (`[time_stepping]`, `[fatigue]`, `[random_vibration]`, `[rotating]` coriolis); `None` without.
@@ -669,6 +679,8 @@ pub enum CaseRun {
     Dynamic(Box<DynamicRun>),
     /// A case with `[nonlinear]` (ADR 0867).
     Nonlinear(Box<NonlinearRun>),
+    /// A case with `[nonlinear]` and `study = "transient"` (ADR 1002).
+    NlTransient(Box<NlTransientRun>),
     /// A case with `[direct_harmonic]` (ADR 0869).
     Advanced(Box<AdvancedRun>),
     /// A case with an analysis of ADR 0872.
@@ -1653,6 +1665,7 @@ impl SolidCase {
             intermediate: self.intermediate_analysis(),
             dynamic: self.dynamic_analysis(),
             nonlinear: self.nonlinear_setup(),
+            nl_transient: self.nl_transient_setup(),
             advanced: self.advanced_analysis(),
             time_random,
             text: self.text.clone(),
@@ -2325,6 +2338,11 @@ pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Res
     if setup.intermediate.is_some() {
         return write_intermediate(run_intermediate(setup)?, &dir).map(|r| CaseRun::Intermediate(Box::new(r)));
     }
+    // ADR 1002 D3: the nonlinear transient study before the static branch of `[nonlinear]`.
+    if setup.nl_transient.is_some() {
+        return nl_transient::write_nl_transient(run_nl_transient(setup)?, &dir)
+            .map(|r| CaseRun::NlTransient(Box::new(r)));
+    }
     if setup.nonlinear.is_some() {
         return write_nonlinear(run_nonlinear(setup)?, &dir).map(|r| CaseRun::Nonlinear(Box::new(r)));
     }
@@ -2910,8 +2928,8 @@ pub fn nonlinear_schema() -> Schema {
             "stabilisation",
             Schema::enumeration("off", &["off", "rest_stress", "deviatoric", "linear_stress"])
                 .doc("formulation = incompatible: the stabilisation rule of the modes (ADR 0614, ADR 0630)"),
-        )
-        .optional();
+        );
+    let nonlinear = nl_transient::fields(nonlinear).optional();
     Schema::object()
         .doc("The nonlinear static analysis of a solid case file (F-973, ADR 0867)")
         .field("nonlinear", nonlinear)
@@ -3043,6 +3061,7 @@ impl SolidCase {
                 out.push(diag(t, k, "does not apply with [nonlinear]: one analysis per case"));
             }
         }
+        out.extend(self.nl_transient_errors(&n));
         out
     }
 
@@ -3130,6 +3149,13 @@ pub fn run_nonlinear(setup: SolidSetup) -> Result<NonlinearRun, Vec<Diagnostic>>
     let Some(nl) = setup.nonlinear.clone() else {
         return Err(vec![diag(&setup.text, "", "no table [nonlinear] in this case")]);
     };
+    if setup.nl_transient.is_some() {
+        return Err(vec![diag(
+            &setup.text,
+            "nonlinear.study",
+            "study = transient is run by run_nl_transient or run_solid_case_any (ADR 1002)",
+        )]);
+    }
     let result =
         nonlinear::solve(&setup.model, &[], &[], &nl.options).map_err(|e| vec![nonlinear_diag(&setup.text, &e)])?;
     let report = nonlinear_report(&setup, &nl, &result);
