@@ -170,7 +170,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 | [1013](1013-f771-registration-adr-0691-checks-run-again-unamended.md) | F-771 registration: ADR 0691's checks of the body force in the fractional step run again on main, S2a in amendment 1's set-up, with no amendment | REGISTERED | 2026-12-05 | 1 | F-771 | done |
 
-## Structural solver (375)
+## Structural solver (379)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -549,6 +549,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1001](1001-f1028-registration-adr-0949-checks-run-again-unamended.md) | F-1028 registration: ADR 0949's checks run again on main unamended, with K2 free of line numbers | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
 | [1002](1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md) | F-1142 registration: the nonlinear transient study of the solid case file and its energy-momentum step | REGISTERED | 2026-12-05 | 1 | F-1142 | done |
 | [1005](1005-f1028-registration-k2-set-up-count-corrected.md) | F-1028 registration: K2'' run once with its set-up count corrected to 16 insertions in 7 files | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
+| [1012](1012-f1097-registration-build-recipes-of-the-solid-box-and-fan-blade.md) | F-1097 registration: build_mesh families box and fan_blade, the solid case's meshes as .rcfdmesh files | REGISTERED | 2026-12-05 | 1 | F-1097 | todo |
+| [1016](1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md) | F-1144 registration: the report of the nonlinear transient study in rcfd solid and solid_run | REGISTERED | 2026-12-05 | 1 | F-1144 | todo |
+| [1017](1017-f1097-registration-adr-1012-checks-run-again-unamended.md) | F-1097 registration: the checks of ADR 1012 run again unamended, with MU6' in place of MU6 | REGISTERED | 2026-12-05 | 1 | F-1097 | todo |
+| [1019](1019-f1097-registration-d1-run-again.md) | F-1097 registration: D1 of ADR 1017 run again, once, after its miss on OS error 32 | REGISTERED | 2026-12-05 | 1 | F-1097 | todo |
 
 ## Meshing and mesh formats (19)
 
@@ -580,7 +584,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0373](0373-f476-registration-field-store-of-an-adaptive-run.md) | F-476 registration: the field store of a run with [mesh.adapt] writes the adapted mesh | REGISTERED | 2026-11-12 | 1 | F-476 | done |
 
-## Design studies and optimisation (39)
+## Design studies and optimisation (40)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -623,6 +627,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0791](0791-f339-registration-arguments-of-design-uq-and-design-sobol.md) | F-339 registration: every argument of `design_uq` and `design_sobol` sent at a value that tells a wrong reading from the right one, and the string and null bounds | REGISTERED | 2026-11-25 | 1 | F-339 | done |
 | [0792](0792-f894-registration-a-normal-distribution-open-on-one-side.md) | F-894 registration: a normal distribution open on one side (erfc at infinity, the kept mass, and a one-sided inverse CDF from the smaller tail) | REGISTERED | 2026-11-25 | 2 | F-894 | done |
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
+| [1015](1015-f776-registration-adr-0695-checks-run-again-unamended.md) | F-776 registration: ADR 0695's checks run again on main unamended, with A0b registered from the start | REGISTERED | 2026-12-05 | 2 | F-776 | partial |
 
 ## Command line, Python and API (7)
 

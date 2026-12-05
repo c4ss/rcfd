@@ -415,7 +415,10 @@ load-stepping driver, through `run_solid_case_any` (or `run_nl_transient` on a b
 The report has `analysis` = `nonlinear_transient`, `unknowns`, `study` (the keys above and `steady_iterations`), `solver`,
 `start` and `end` (`time`, `kinetic_energy`, `strain_energy`, `momentum`, `angular_momentum`) and `increments` (per step
 `step`, `halvings`, `iterations`, `residual`). The `.vtu` has the point arrays `displacement` and `velocity` at the end.
-The `rcfd solid` command and the MCP tool `solid_run` run such a case and write its files, but do not show its report yet.
+The `rcfd solid` command and the MCP tool `solid_run` run such a case, write its files and return its report and the
+paths written, with the analysis `nonlinear_transient` (F-1144,
+[ADR 1016](adr/1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md)); `rcfd solid --check`
+and `solid_check` name it the same way. The text form prints no line per step; the steps are in the report's `increments`.
 
 ```text
 [nonlinear]
