@@ -130,3 +130,58 @@ As ADR 1077, without its questions 1 to 3 (answered). MG004 and MG007's full cou
    row in a later record, no fixture edited (recommended: the clause is about the mesh, and MG003 is a property of mesh
    and case together); (b) accept T5 as registered here (MG003 expected on e_cad) as meeting the clause; (c) treat it as
    a miss of the clause.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: d684516be
+this registration, alone; 86dfcc285 the code (C: R2 in `validate_case.rs`) and the new test file; 931705aec the committed
+mutation (MU4); then the results commit (this addendum and the proposal file). Before the run, on C's tree:
+`python scripts/fmt_check.py rcfd-api` clean (after one `rustfmt` of the two changed files before the commit) and
+`cargo clippy -p rcfd-api --all-targets -- -D warnings` clean. Step 1 ran on C after `cargo build --release -p rcfd-cli
+-p rcfd-runner -p rcfd-mcp` (exit 0); each command once (logs `s1082-test.log`, `e1082a.log`, `e1082b.log`,
+`e1082c.log`, `de1082.log`, `b1082.log`, `mutations1082.log` in the scratch folder).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | as ADR 1077 | 2 MG002: `boundaries.spare` (spare), `mesh` (void) | met |
+| T2 | as ADR 1077 | 1 MG003, error, `mesh`, stator, 64 cells | met |
+| T3 | exactly 2 MG005, all then blade, each non-manifold 1, free 0 | 2: all, blade; each 1 and 0 | met |
+| T4 | as ADR 1077 | 1 MG006, warning, left, count 4 | met |
+| T5 | each built; c01, e_sector, s00 0 MG; e_cad one MG003 at entity_3_2, 64 cells | 4 of 4 built; 0, 0, 0; e_cad 1 MG003 at entity_3_2, 64 cells | met |
+| T6 | 0 MG; 16 of 16 built | 16 of 16 built, 0 MG (annulus_3d_stage 0) | met |
+| T7 | 0 MG | 13 example cases, 0 MG | met |
+| T8 | 0 | 24 calls, 0 changed, 0 added, 0 removed | met |
+| E1 | 0 failed; as at the base | corrected_f1032 11 passed; validate_case_f1032 6 passed, 4 ignored; ADR 1077's file 5 passed, 3 ignored | met |
+| DE | 0 failed | 160 passed, 5 ignored | met |
+| B1 | 0 failed | 3 passed, 1 ignored | met |
+
+N1, `docs_site`, the proposal check, the patch check and `process_report --check` run on the results commit, as step 4
+registers; their output is in the report to the lead.
+
+Mutations, each once on a fresh `git archive` copy of C under `copy1082_<id>` with a fresh `target/mutation`, guarded,
+each compiled first (exit 0 for all seven): MU1 caught by T1 (1 MG002); MU2 by T2 (2 MG003, rotor 48 and stator 64);
+MU3 by T4 (0 MG006); MU4 by T3 (0 MG005); MU5 by T5 (e_cad's region null; T2 also missed); MU6 by T6 (1 MG); MU7 by T6
+(1 MG). 7 of 7 caught by their catcher, each of which passes on C.
+
+Deviations: none from the registered run. Not run: `npm` (no Studio file changed).
+
+Size (actual): done; 0; 0; 1; 110000.
+
+Decision by the registered rule: **done**. Every check of this record was met in its registered run with no amendment,
+and MU1 to MU7 were each caught by their catcher. Question 1 below (e_cad against the clause "none of the evaluation set's
+clean meshes") is the lead's reading; MG004 and MG007's full count are the follow-ups below, by the lead's answer to ADR
+1077's questions 1 and 2.
+
+### Open questions for the maintainer
+
+Question 1 above, unchanged: recommended (a), a well-posed case on cad_export in a later record.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1082, 2026-12-05, done: ADR 1077's checks re-run under rule 13 with corrected expectations (T3 counts the gmsh build's set all, MG006 excludes the mixing-plane pair as it does a cyclic pair, e_cad's ill-posed set-up keeps its MG003); MG002, MG003, MG005, MG006 fire on their seeds at the expected regions, none on the generator meshes or the 13 examples, defaults and existing tests unchanged, nothing written, 7 of 7 mutations caught.
+
+> Follow-up: title "validate_case MG004: inconsistent normals on shell element sets and coupling surfaces"; deps F-1079; acceptance "Every limit not stated here is registered in the ADR before the run. Once a solid case reads shell groups or a case names a coupling surface, validate_case reports MG004 (error) with the misoriented_edges count of rcfd_mesh::surface::diagnose for each shell element set and coupling surface; it fires on a seeded set with one flipped element at that set and on none of the evaluation set's meshes, the generator meshes or the shipped examples; defaults bit-identical; nothing is written."
+
+> Follow-up: title "validate_case MG007: every faulty cell of Mesh::validate counted"; deps F-1079; acceptance "Every limit not stated here is registered in the ADR before the run. Where a mesh read fails Mesh::validate, the readers give the topology read before the build, rcfd-mesh gives the fault of every cell by validate's own checks, and validate_case reports MG007 with the count and the first cells; on seeded meshes with a registered number of faulty cells the count equals it; Mesh::validate's result and message and the quality report are unchanged; defaults bit-identical; nothing is written."
