@@ -266,3 +266,64 @@ runs again; F1 and F2 are not run again and stand as measured).
 | F3a | F3, the ranges as sets of code points | 9 of 9 page payloads of the build; 9 built rules, each with the page rule of the same bytes at the same weight and the same set of code points | F-994 acceptance; F3 | code verification |
 
 The decision rule is the registration's, with F3a in place of F3; by amendment 1 the work is partial in any case.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Release profile,
+`CARGO_TARGET_DIR` in the scratch folder (`target`; the copy's `target-mut`), 8 build jobs. Commits: 1bf39d68
+(registration), ae5c5e8f (the build's fonts and the page), e0ad77ee (tests), facb9148 (M1's patch), 15d65c97 and
+d12d8d5d (amendment 1 and its test), 8db984dd and b4d32c31 (amendment 2 and its test), then this addendum and the
+proposal. CPU load (`LoadPercentage`): 44 % at the first `export_fonts_f994`, 100 % at the corrected one and at L1 and
+L3, 99 % and 87 % at the start and end of the Playwright run, 100 % at amendment 2's run.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K1 (first test) | 9 of 9 | not measured: the test stopped at its own reading of the style (amendment 1) | **no** (set-up) |
+| K1 | 9 of 9 rules as the build's files | 9 of 9: each payload decoded equals its file (5 676 to 14 700 bytes), weights 3, 3, 3, ranges as `archivo.css`; the nine named are the folder's nine | yes |
+| K2 | no reference; the CSP literal; the control | references none; the CSP meta present; the control finds `url(./archivo-latin-400-` | yes |
+| K3 | the licence in the page | one `details.xv-fonts`; 4 503 bytes equal to `LICENSE` | yes |
+| S1 | `npm run fonts:export` exits 0, `git status --short` empty | exit 0; 0 lines | yes |
+| F1 | 3 of 3 weights in a custom Archivo font, the Studio's | 3 of 3: page and Studio `ArchivoSemiBold-Regular`, `ArchivoSemiBold-Medium`, `ArchivoSemiBold-Bold` (family `Archivo SemiBold`, `Archivo SemiBold Medium`, `isCustomFont` true) | yes |
+| F2 | 0 other requests; 9 faces, none in error, one loaded per weight | 0; 9 faces of weights 400, 500, 700; 0 in error; 400, 500, 700 loaded | yes |
+| F3 | 9 of 9 both ways, ranges as text | page payloads of the build 9 of 9; built rules with their page rule at the same weight and range text 0 of 9 (the minifier's `U+??`, amendment 2); held as a skipped record | **no** |
+| F3a | 9 of 9 both ways, ranges as code points | 9 of 9 and 9 of 9 | yes |
+| F4 | 3 of 3 not Archivo without the faces | 3 of 3 `Arial` (`ArialMT`, `ArialMT`, `Arial-BoldMT`), `isCustomFont` false; 0 other requests | yes |
+| Z1 | recorded | X1 414 086 bytes (estimate about 410 000); font faces 137 247 bytes, of which base64 133 596; the licence's details 4 659 bytes. In the e2e: X1 414 248, X2 584 007, X3 1 102 788, X4 647 553, X5 2 964 576 bytes | recorded |
+| L1 | pass | `export_view_f980` 4 passed 2 ignored; `export_view_f996` 2 passed 1 ignored; `canvas_process_f978` 1 passed 1 ignored; `canvas_follow_f986` 1; `canvas_picture_f984` 1; `rcfd-mcp --lib` 18 passed 1 ignored; `rcfd-workspace --lib` 28 passed | yes |
+| L2 | every test passes | `export-view-f980.spec.ts` E1 to E6 6 passed (0 values differ, 0 other requests, E6 theme equal); `export-view-f996.spec.ts` 4 passed | yes |
+| L3 | pass | `baseline_hashes` 3 passed, 1 ignored | yes |
+| L4 | 8 of 8 apply | 8 of 8 (and this work's own patch) | yes |
+| L5 | clean; pass | `fmt_check.py` exit 0; clippy exit 0; `npm run typecheck` in `npm run build` exit 0; `docs_site`, the proposal check and the process report after this addendum, in the report | yes (see the report for the last three) |
+
+| Mutation | Caught by |
+|---|---|
+| M1 (latin 700 payload the latin 400 file; committed) | K1 (8 of 9 rules held, `export_fonts_f994.rs` line 381) |
+| M2 (CSP without `font-src data:`) | K2 (the CSP meta, line 384) |
+| M3 (no font faces in the page) | K1 (0 rules, line 380) |
+| M4 (no licence) | K3 (0 `details.xv-fonts`, line 386) |
+
+Deviations: two set-up defects of my own tests, each corrected by an amendment before its corrected run, the first
+tests kept as records (amendments 1 and 2). fmt, clippy and the test typecheck were also run while writing the code,
+before each commit, on the lead's instruction. Not run: `npm test` (the lead's push runs it), F2's control of requests
+on a mutated page.
+
+Actual size: partial; 2 further registrations (amendments 1 and 2); 2 heavy runs (the copy's build for the mutations;
+the Studio's build, package and e2e); 0 questions; about 250 000 bytes read.
+
+Decision by the registered rule: **partial**. Every check of the acceptance held in a registered run (K1 to K3, S1, F1,
+F2, F3a, F4, L1 to L5; Z1 recorded) and M1 to M4 were each caught, but two checks held only after an amendment
+(K1 to K3 after amendment 1, F3 as F3a after amendment 2), and the rule asks for no amendment.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1037, 2026-12-05, partial: the Studio's build writes the Archivo faces it shows (400, 500, 700; nine woff2 files, their rules and the OFL licence) into apps/studio-web/src/renderer/canvas/export-fonts, and export_view's page carries them as data (CSP font-src data:, 137 kB of rules, the licence collapsed); in the Studio's Electron the offline page is drawn in the Studio's Archivo faces at each weight with no request beyond its file, and in Arial without them; every check held, two of them after an amendment of the test's own set-up.
+
+> Gap: Every check of F-994's acceptance held in ADR 1037's runs, but K1 to K3 held only after amendment 1 (the test read the page's style only to a comment of base.css) and F3 only as F3a after amendment 2 (the build's minifier writes unicode ranges shorter), and the registered rule asks for no amendment; nothing of the page or the build is missing.
+
+The same entries are `docs/roadmap/proposals/1037-F-994.json`.
+
+## Open questions for the maintainer (addendum)
+
+None.
