@@ -149,3 +149,82 @@ edit of an existing test, the work stops there and reports.
 
 As ADR 0949: node sets of a flow mesh, recipes and `define_region` (F-1027); element or surface sets by these selectors;
 an `axial` limit on the band; the Studio, the CLI and the MCP tools. No open question of scope was found before the run.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: registration 3f7af5136; the K2'' test a00b5b72a; K2'' as the ignored record of its miss 8df77763d; this addendum
+with the proposal file after them. Runs in the worktree, `CARGO_TARGET_DIR` the scratch folder's `target`,
+`CARGO_BUILD_JOBS=8`, each once. Before the run (step 0): `python scripts/fmt_check.py rcfd-api` found one difference in
+the new test file before its commit (a line break of rustfmt's, rejoined; then clean); `cargo clippy -p rcfd-api
+--all-targets -- -D warnings` clean (exit 0).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K1' | 8 of 8 keys; 4 of 4 build; 9 of 9 read | 8 of 8; `by` enum and default `box`; 4 of 4 build; 9 of 9 read | met |
+| K2'' | 9 of 9 equal in (a), (b), (c); set-up 14 insertions in 7 files | comparison 9 of 9 equal; set-up 16 insertions in 7 files, `by = "box"` read in every inserted set | **missed** on its set-up count (record `k2b_box_by_default_without_line_numbers_known_miss`) |
+| B1 | 0 mismatched; guard `>= 1e-9` m; `0 < n < N` | 0 of 1921; guard `1.120167e-3` m; 339 of 1921 | met |
+| B2 | 0 mismatched; guard `>= 1e-9` m | 0 of 1921 (339 members); guard `1.131351e-3` m | met |
+| G1 | 0 mismatched; guards `>= 1e-9` | (a) 0 of 729 (193), (b) 0 of 729 (178); `h` `3.333333e-3`, `r` `3.083816e-4` | met |
+| S1 | 4 of 4; 6 per face | hub 113, tip 113, pressure 425, suction 425 equal; 6 per face | met |
+| S2 | 2 of 2 | root 8, wetted 40, equal to the file | met |
+| E1 | 4 of 4 | lines 11 `radius`, 10 `r_min`, 9 `box_min`, 10 `surface` (naming hub, pressure, suction, tip) | met |
+| P1 | 10 of 10 | 10 of 10 at key and line | met |
+| A1 | equal | `0xa82e677d48228c0a` and `0xa2522fa6b9efe42a`; whole schema `0x979a761322874b6d` | met |
+| G2 | 0 failed | F-616 2, F-889 12, F-973 2, F-593 4 (1 ignored), F-621 4 (1 ignored) passed | met |
+| DE | 0 failed | `--lib` 160 passed, 4 ignored; `sb_solid_case` 8 (4 ignored), `si_solid_case` 5, `si_solid_case_default_bits` 1, `feature_registry_f1108` 6 (1 ignored), `native_mesh_f1087` 8 | met |
+| BH | pass | 3 passed, 1 ignored | met |
+
+**K2'''s miss.** The registration counted the `[node_sets.` headers of the nine files as 14 in 7; they are 16 in 7
+(`box_exact_bounds` 4 and six files of 2 each, as the registration itself lists them: 4 + 6 x 2 = 16). The count was an
+error of arithmetic in the registration, not of the library or of the set-up: every inserted set read with `by = "box"`.
+The comparison it guarded gave 9 of 9 equal: eight files ran to equal reports and node sets; `cantilever_tet10_amg` was
+refused at run time with equal path and message at line 46 in O and 48 in W, `shift(46) = 48`. By rule 2 the test is
+kept as the ignored record `k2b_box_by_default_without_line_numbers_known_miss` with its limits (commit 8df77763d); the
+registered limit is not changed and the test was not run again.
+
+**Mutations**, on a `git archive` copy of a00b5b72 made a git repository of its own, `--target-dir target/mutation`,
+`git diff --stat` one file and one line before each, each compiled, the tree clean after each reset. In every mutant K2''
+failed on its set-up count as in the registered run; M8 is judged by K2'''s comparison row.
+
+| Id | Caught by |
+|---|---|
+| M1 | G1 (the oblique cylinder and band no longer build: an empty selection) |
+| M2 | B1 (the band selects no node, the case does not build), and G1 (b) 362 of 729, K1' 3 of 4 |
+| M3 | S1 0 of 4, and S2 1 of 2 |
+| M4 | E1 2 of 4 |
+| M5 | G1 (a) 53 of 729 |
+| M6 | G1 (a) 209 of 729, (b) 281 of 729 |
+| M7 | B1 657 of 1921, B2 1466 of 1921 |
+| M8 | K2'' comparison 2 of 9 equal (node sets differ in the seven files with `[node_sets.*]`), and K1' 3 of 4 |
+
+Eight of eight caught. The committed patch (M2) applied with `git apply` after its first line was dropped.
+
+**Deviations.** (1) Step 1 ran the two test files in one `cargo test` without `--no-fail-fast`; cargo ran
+`solid_node_set_box_default_f1028` first, it failed, and cargo stopped before `solid_node_set_selectors_f1028`. That file's
+checks (K1', B1, B2, G1, S1, S2, E1, P1, A1), not yet run, were then run once by `cargo test -p rcfd-api --release --test
+solid_node_set_selectors_f1028 -- --test-threads=1 --nocapture`; nothing was run twice. (2) The mutation command was given
+`--no-fail-fast`, so that both files ran in every mutant. No limit was changed, no registered run repeated, no test ignored
+except the record of rule 2.
+
+**Not run.** Nothing registered was left out; step 5 follows in addendum 2.
+
+**Size (actual):** partial; 0; 0; 0; 120000.
+
+**Decision by the registered rule: partial.** K2'' missed in its registered run on its set-up count (16 against the
+registered 14, an arithmetic error of this registration), so a row of the checks table did not hold. Every other row was
+met, the defaults are bit-identical by A1, G2, DE and BH, K2'''s comparison found 9 of 9 files equal without any source
+line number, and eight of eight mutations were caught.
+
+### Open questions for the maintainer
+
+1. **Closing F-1028.** (a) A further registration under F-1028 (rule 13) that runs K2'' once more with the set-up count 16
+   in 7 fixed from the files, nothing else changed (recommended: it is a short run and gives a clean done); (b) take K2'''s
+   9 of 9 equal comparison with A1, DE and BH as enough and mark the item done; (c) leave it partial.
+
+### For the lead: roadmap entries
+
+> Status of F-1028: partial.
+
+> ADR 1001, 2026-12-05, partial: ADR 0949's checks run again on main unamended, K1', B1, B2, G1, S1, S2, E1, P1, A1, G2, DE and BH met and 8 of 8 mutations caught; K2'' (by = box against no by, diagnostics compared by path, message and shifted line, no source line number) found 9 of 9 files equal but missed on its own set-up count (16 insertions against a registered 14, an arithmetic error of the registration).
+
+> Gap of F-1028: K2'', the check that by = "box" equals no by without line numbers, gave 9 of 9 files equal but missed on its registered set-up count (16 header insertions, registered as 14). A further run of K2'' with the count fixed from the files, or the maintainer's word that its comparison suffices, would close the item.
