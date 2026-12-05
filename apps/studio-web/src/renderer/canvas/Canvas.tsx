@@ -66,6 +66,9 @@
 // data-value) or its text, a failure a SlotException. The change lines and a step's facts are the audit layer: each
 // keeps its element, class, place and text, hidden at rest and shown by the panel's or the step's ⓘ button.
 //
+// F-1153 (ADR 1063 R1): a run id in the canvas title or a process step's text (texts the engine wrote, unchanged) is
+// said to readers only (Quiet); the exact text of such a title or step is in a SlotProvenance beside it.
+//
 // F-1150 (ADR 1052): the views of such a panel share one camera (FieldViewport's `camera`): a user's orbit, pan or zoom
 // of the shown view is taken by the other, so it is kept when the other is shown in its place.
 //
@@ -91,7 +94,8 @@ import { storePath } from '../workspace/model.js';
 import { runRows } from '../runs/model.js';
 import { MeshPreview } from '../case/MeshPreview.js';
 import { dispatch } from '../actions/index.js';
-import { actorOf, changeOf, panelRun, settingChange, settingGlance } from './model.js';
+import { actorOf, changeOf, holdsRunId, panelRun, runIdParts, settingChange, settingGlance } from './model.js';
+import { Quiet } from '../ui/Quiet.js';
 import { SlotException, SlotKpi, SlotLabel, SlotProvenance } from '../ui/slots.js';
 import { whyOf } from '../project/activity.js';
 // the mesh preview's own styles, as the case editor loads them
@@ -108,9 +112,10 @@ export default function Canvas({ view, canvas }: { view: ProjectView; canvas: Ca
     <section className="cv" aria-label={spec.title ?? 'Canvas'} data-canvas-view={canvas.id} data-panels={panels.length}>
       {spec.title && (
         <h2 className="cv-title">
-          <SlotLabel label={spec.title} />
+          {runIdParts(spec.title).map((part, k) => (part.hidden ? <Quiet key={k}>{part.text}</Quiet> : <SlotLabel key={k} label={part.text} />))}
         </h2>
       )}
+      {spec.title && holdsRunId(spec.title) && <SlotProvenance facts={{ title: spec.title }} />}
       <div className="cv-grid" data-columns={columns}>
         {panels.map((p, i) => (
           <div key={`${canvas.id}-${i}`} className="cv-panel" data-canvas-panel={i} data-canvas-kind={p.kind} data-canvas-field={p.field} data-canvas-monitor={p.monitor}>
@@ -255,8 +260,9 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
         return (
           <li key={s.i} className="cv-step" data-step={s.i} data-step-kind={s.step} data-phase={s.phase} data-source={s.source} data-seq={s.seq} data-run={s.run} data-t={s.t ?? undefined}>
             <button type="button" className="cv-step-pick" aria-expanded={opened} disabled={s.opens === null} onClick={() => setOpen(open === s.i ? null : s.i)} data-words="data">
-              <span className="cv-step-phase">{s.phase}</span> {s.text}
+              <span className="cv-step-phase">{s.phase}</span> {runIdParts(s.text).map((part, k) => (part.hidden ? <Quiet key={k}>{part.text}</Quiet> : part.text))}
             </button>
+            {holdsRunId(s.text) && <SlotProvenance facts={{ text: s.text }} />}
             {(line || facts.length > 0) && (
               // ADR 1058 amendment 2: in a span, so that the pick button stays the step's one direct-child button
               <span className="cv-step-audit">

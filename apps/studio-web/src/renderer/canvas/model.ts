@@ -71,3 +71,33 @@ export function settingGlance(v: unknown): string | null {
   if (typeof v === 'boolean') return String(v);
   return null;
 }
+
+/** A part of a text as the canvas shows it: shown, or said to readers only (`hidden`). */
+export interface TextPart {
+  readonly text: string;
+  readonly hidden: boolean;
+}
+
+/**
+ * F-1153 (ADR 1063 R1): a text the engine wrote, split so that its run ids are said to readers only (G22 Layer 1): a run
+ * id (`r-` eight digits `T` six digits `-` four hex digits), with the parentheses round it when it stands in them and the
+ * one space before those, is a hidden part; the rest are shown. The parts joined are the text unchanged.
+ */
+export function runIdParts(text: string): TextPart[] {
+  const out: TextPart[] = [];
+  const re = / ?\(r-\d{8}T\d{6}-[0-9a-f]{4}\)|r-\d{8}T\d{6}-[0-9a-f]{4}/g;
+  let at = 0;
+  for (const m of text.matchAll(re)) {
+    const i = m.index ?? 0;
+    if (i > at) out.push({ text: text.slice(at, i), hidden: false });
+    out.push({ text: m[0], hidden: true });
+    at = i + m[0].length;
+  }
+  if (at < text.length || out.length === 0) out.push({ text: text.slice(at), hidden: false });
+  return out;
+}
+
+/** Whether a text holds a run id (its exact text then goes in the provenance). */
+export function holdsRunId(text: string): boolean {
+  return runIdParts(text).some((p) => p.hidden);
+}
