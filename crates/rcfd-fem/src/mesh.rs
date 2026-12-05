@@ -32,6 +32,12 @@ pub enum ElementKind {
     /// Three-node shell with six unknowns per node, nodes counter-clockwise. Declared by ADR 0440; filled by
     /// [`crate::shell3`] (ADR 0322, F-419).
     Shell3,
+    /// Linear wedge (six-node prism): the triangle `(0, 1, 2)` at `zeta = -1` and `(3, 4, 5)` above it at `zeta = 1`. Filled
+    /// by [`crate::wedge`] (ADR 1000, F-1042); read from a mesh only through the opt-in entries of ADR 1000 D6.
+    Wedge6,
+    /// Quadratic wedge (fifteen-node prism): the corners of Wedge6, then the mid-edge nodes 6 to 14 on the edges (0,1), (1,2),
+    /// (2,0), (3,4), (4,5), (5,3), (0,3), (1,4), (2,5) (ADR 1000 D1). Filled by [`crate::wedge`].
+    Wedge15,
 }
 
 const HEX_REF: [[f64; 3]; 8] = [
@@ -102,13 +108,21 @@ impl ElementKind {
             ElementKind::Beam2 => "Beam2",
             ElementKind::Shell4 => "Shell4",
             ElementKind::Shell3 => "Shell3",
+            ElementKind::Wedge6 => "Wedge6",
+            ElementKind::Wedge15 => "Wedge15",
         }
     }
 
-    /// Whether the kind is a solid (a volume element with three translations per node): Tet4, Hex8, Tet10, Hex20.
+    /// Whether the kind is a solid (a volume element with three translations per node): Tet4, Hex8, Tet10, Hex20, Wedge6,
+    /// Wedge15.
     pub fn is_solid(self) -> bool {
         match self {
-            ElementKind::Tet4 | ElementKind::Hex8 | ElementKind::Tet10 | ElementKind::Hex20 => true,
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => true,
             ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => false,
         }
     }
@@ -117,6 +131,7 @@ impl ElementKind {
     pub fn pending(self) -> Option<&'static str> {
         match self {
             ElementKind::Tet4 | ElementKind::Hex8 | ElementKind::Tet10 => None,
+            ElementKind::Wedge6 | ElementKind::Wedge15 => None,
             ElementKind::Hex20 => crate::hex20::PENDING,
             ElementKind::Beam2 => crate::beam::PENDING,
             ElementKind::Shell4 => crate::shell::PENDING,
@@ -134,6 +149,8 @@ impl ElementKind {
             ElementKind::Beam2 => 2,
             ElementKind::Shell4 => 4,
             ElementKind::Shell3 => 3,
+            ElementKind::Wedge6 => 6,
+            ElementKind::Wedge15 => 15,
         }
     }
 
@@ -144,6 +161,7 @@ impl ElementKind {
             ElementKind::Hex8 | ElementKind::Hex20 => 8,
             ElementKind::Beam2 => 2,
             ElementKind::Shell3 => 3,
+            ElementKind::Wedge6 | ElementKind::Wedge15 => 6,
         }
     }
 
@@ -162,15 +180,34 @@ impl ElementKind {
             ElementKind::Beam2 => crate::beam::faces(),
             ElementKind::Shell4 => crate::shell::faces(),
             ElementKind::Shell3 => crate::shell3::faces(),
+            ElementKind::Wedge6 => crate::wedge::faces6(),
+            ElementKind::Wedge15 => crate::wedge::faces15(),
         }
     }
 
-    /// Number of corner nodes of each face (3 for the tetrahedra, 4 for the hexahedra, 0 for the structural kinds).
+    /// Number of corner nodes of each face (3 for the tetrahedra, 4 for the hexahedra, 0 for the structural kinds). A wedge
+    /// has faces of 3 and of 4 corners: this gives 4 for it, and [`ElementKind::corners_of_face`] the count of each face.
     pub fn face_corners(self) -> usize {
         match self {
             ElementKind::Tet4 | ElementKind::Tet10 => 3,
             ElementKind::Hex8 | ElementKind::Hex20 => 4,
+            ElementKind::Wedge6 | ElementKind::Wedge15 => 4,
             ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => 0,
+        }
+    }
+
+    /// Number of corner nodes of local face `face`: [`ElementKind::face_corners`] for every kind but the wedges, whose
+    /// faces 0 and 1 are triangles and 2 to 4 quadrilaterals (ADR 1000 D1).
+    pub fn corners_of_face(self, face: usize) -> usize {
+        match self {
+            ElementKind::Wedge6 | ElementKind::Wedge15 => {
+                if face < 2 {
+                    3
+                } else {
+                    4
+                }
+            }
+            _ => self.face_corners(),
         }
     }
 
@@ -182,6 +219,7 @@ impl ElementKind {
             ElementKind::Beam2 => &LINE_EDGES,
             ElementKind::Shell4 => &QUAD_EDGES,
             ElementKind::Shell3 => &TRI_EDGES,
+            ElementKind::Wedge6 | ElementKind::Wedge15 => &crate::wedge::EDGES,
         }
     }
 
@@ -195,6 +233,8 @@ impl ElementKind {
             ElementKind::Beam2 => crate::beam::reference_nodes(),
             ElementKind::Shell4 => crate::shell::reference_nodes(),
             ElementKind::Shell3 => crate::shell3::reference_nodes(),
+            ElementKind::Wedge6 => crate::wedge::reference_nodes6(),
+            ElementKind::Wedge15 => crate::wedge::reference_nodes15(),
         }
     }
 
@@ -234,6 +274,8 @@ impl ElementKind {
             ElementKind::Beam2 => crate::beam::shape_gradients(xi),
             ElementKind::Shell4 => crate::shell::shape_gradients(xi),
             ElementKind::Shell3 => crate::shell3::shape_gradients(xi),
+            ElementKind::Wedge6 => crate::wedge::shape_gradients6(xi),
+            ElementKind::Wedge15 => crate::wedge::shape_gradients15(xi),
         }
     }
 }
@@ -915,6 +957,9 @@ impl SolidMesh {
                 v / 6.0
             }
             ElementKind::Hex20 => crate::hex20::volume(&|xi| self.jacobian_at(kind, conn, xi)),
+            ElementKind::Wedge6 | ElementKind::Wedge15 => {
+                crate::wedge::volume(kind, &|xi| self.jacobian_at(kind, conn, xi))
+            }
             // A structural kind has no volume without its section or thickness: undefined until its package.
             ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => f64::NAN,
         }
@@ -1049,7 +1094,7 @@ impl SolidMesh {
             for face in 0..kind.n_faces() {
                 let f = FaceRef { element, face };
                 let mut key = self.face_nodes(f);
-                key.truncate(kind.face_corners());
+                key.truncate(kind.corners_of_face(face));
                 key.sort_unstable();
                 map.entry(key).or_default().push(f);
             }
