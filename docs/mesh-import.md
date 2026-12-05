@@ -84,6 +84,16 @@ a physical group, both sides in one physical group, a section that cannot be par
 reader's notes, which `rcfd check-mesh` and the workspace's mesh import show. A file without the section reads as before.
 Using such a pair from a case is not yet a case key.
 
+Gmsh can write a surface link with an empty node map (a transfinite periodic surface does, in the hex channel samples of
+ADR 0936). By default such a link is noted as a partial patch and left unpaired, as above. A library caller can ask for it
+to be paired with `gmsh::read_bytes_with_options` or `gmsh::read_file_with_options` and
+`GmshOptions { periodic_without_node_map: true }` (F-1060, ADR 1009): each point of the master patch is mapped through the
+link's affine matrix and matched to the one point of the slave patch within `1e-8` of the mesh's bounding-box diagonal.
+The node map made this way meets the same checks as one read from the file. The pair's note then ends with "matched
+geometrically through the matrix (the node map is empty)". If the faces do not match, the note says so and the link stays
+unpaired. Links that carry a node map are read through it, with the option on or off. The command line, the workspace and
+cases do not set the option.
+
 ## Gmsh files of solids and shells (F-1039)
 
 `rcfd_io::gmsh_solid::read_file` reads a Gmsh file (format 2.x or 4.1) straight into a finite-element solid mesh, for
