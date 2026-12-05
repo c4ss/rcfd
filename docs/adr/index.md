@@ -169,7 +169,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0952](0952-f1063-registration-adr-0950-checks-run-unamended.md) | F-1063 registration: ADR 0950's checks of the table, limit and brake connectors run again on main, with B2 in amendment 1's form and no amendment | REGISTERED | 2026-11-30 | 1 | F-1063 | done |
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 
-## Structural solver (372)
+## Structural solver (374)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -545,6 +545,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0986](0986-f846-registration-the-three-si-eas-local-update-f844-trace-tests-run-again-unamended.md) | F-846 registration: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again unamended, at the defaults and under the switch | REGISTERED | 2026-12-04 | 1 | F-846 | done |
 | [0991](0991-f1039-registration-gmsh-shell-and-solid-import.md) | F-1039 registration: a Gmsh file of volumes and surfaces read into a SolidMesh, shells by named group, mid-edge nodes kept | REGISTERED | 2026-12-04 | 1 | F-1039 | done |
 | [0993](0993-f1039-registration-adr-0991-checks-run-unamended.md) | F-1039 registration: ADR 0991's checks of the mixed surface and volume Gmsh reader, in their corrected form, run as registered with no amendment | REGISTERED | 2026-12-04 | 1 | F-1039 | done |
+| [1001](1001-f1028-registration-adr-0949-checks-run-again-unamended.md) | F-1028 registration: ADR 0949's checks run again on main unamended, with K2 free of line numbers | REGISTERED | 2026-12-05 | 2 | F-1028 | partial |
+| [1005](1005-f1028-registration-k2-set-up-count-corrected.md) | F-1028 registration: K2'' run once with its set-up count corrected to 16 insertions in 7 files | REGISTERED | 2026-12-05 | 2 | F-1028 | partial |
 
 ## Meshing and mesh formats (17)
 
