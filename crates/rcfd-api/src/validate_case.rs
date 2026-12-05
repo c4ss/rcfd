@@ -829,6 +829,7 @@ fn flow(input: &Input) -> Report {
         unassigned(&regions, &named, &skip, &mut out);
         pairs(m, &mut out);
     }
+    out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
     Report {
         kind: "flow",
         diagnostics: out,
