@@ -294,3 +294,88 @@ files, about 260000.)
 ## For the lead: roadmap entries
 
 Written in the addendum after the run.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: the registration 0288d3ac (alone); the code, the test and the page 8d5d8108; the committed mutation MU1 51f7701d
+(the patch file only); this addendum with the proposal file. Nothing was amended.
+
+Record R0 (before any library line): `f1142_r0.rs` on a `git archive` copy of 068a0a28 in the scratch folder (`r0.log`):
+the 34 files run in 0.0 to 1.6 s each (`cantilever_tet10_amg` refused by its CG solver, digest of its diagnostics, as
+F-973's B0 holds it); `schema()` `0x979a761322874b6d` and `intermediate_schema()` `0xa2522fa6b9efe42a`, equal to F-973's
+S0; `nonlinear_schema()` `0x8deda5eb44dc1225`. The digests were written into the test before the library code.
+
+Before the run: `python scripts/fmt_check.py rcfd-api` exit 0; `cargo clippy -p rcfd-api --release --all-targets -- -D
+warnings` first failed on `type_complexity` in the new module (a type alias added, code unchanged in behaviour), then
+exit 0. The registered run, made once, at 51f7701d (logs `run1.log`, `run2.log`, `run3_lib.log`, `run3_bh.log`,
+`run3_diff.log`): command 1, 7 passed; command 2, nine files, 0 failed (ignored records not run: F-1108 A3, F-973 H1 and
+H2, two of F-1028); `rcfd-api --lib` 160 passed, 4 ignored; `baseline_hashes` 3 passed, 1 ignored; every command exit 0.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1 | exact, 0 bytes differ | 0 of 9968 bytes differ (state, energies, momenta after 50 steps); the case's options equal the API run's | yes |
+| K2 | exact, both | case `0x754aa415a2c1ce63`, API `0x754aa415a2c1ce63`, ADR 0523 B1 `0x754aa415a2c1ce63` | yes |
+| K3 | exact; differ | method step: 0 bytes differ from the API method run; 4637 bytes differ from the energy-momentum run | yes |
+| K4 | 11 of 11 | 11 of 11, each at its key and line | yes |
+| K5 | holds, all | report keys and values, 50 increments, `end` equal to the integrator; `.vtu` with `displacement` and `velocity`; `run_nonlinear` refused at `nonlinear.study` | yes |
+| B1 | 68 of 68 | 68 of 68 digests equal R0 | yes |
+| S1 | exact, 3 of 3 | 3 of 3 equal R0; whole `nonlinear_schema()` now `0x36e93dbbbab4ed76` (R0 `0x8deda5eb44dc1225`) | yes |
+| B2 | pass | 3 passed, 1 ignored | yes |
+| B3 | 0 failed | nine files, 0 failed | yes |
+| S2 | 0 failed | 160 passed, 0 failed | yes |
+| S3 | as stated | the six files of "Files" (the proposal is added with this addendum) | yes |
+
+All 56 committed `*.mutation.patch` files of `crates/rcfd-api/tests` apply to 51f7701d (`git apply --check`).
+
+**Mutations** (one `git archive` copy of 51f7701d made a git repository, `mutate.py`, `target/mutation` in the copy; one
+changed file shown before each run and none after each restore; every mutant compiled; logs `mut_MU*.log`,
+`mutations.out`; the copy deleted afterwards). A first start of the script stopped after MU1 on a Python 3.9 error of the
+script (`write_text` has no `newline`) before MU2 was applied; the script was corrected and MU2 to MU7 run once each.
+
+| Id | Must be caught by | Caught by (with its number) | As registered |
+| --- | --- | --- | --- |
+| MU1 key ignored (committed) | K1, K2 | K1 4637 bytes differ; K2 `0x34fe61bde25d84ef`; the patch's own command exit 101 | yes |
+| MU2 translation left out of `v0` | K1, K2 | K1 4456 bytes; K2 `0x351e4d0e9d459b07`; also K3 | yes |
+| MU3 steady solve skipped | K1, K2 | K1 7059 bytes; K2 `0x4c88398b9c3ff1bd`; also K3 | yes |
+| MU4 plane `u_z` not held | K1, K2 | the steady solve refused (a free rigid translation in `z`) at `nonlinear.initial`: K1, K2, K3, K5 | yes |
+| MU5 rule 1 removed for `step` | K4 | K4 10 of 11 (row 1 not refused) | yes |
+| MU6 default residual tolerance | K1 | step 1 does not converge after 5 halvings: K1, K2, K5; K3 3910 bytes | yes |
+| MU7 static branch first | K1, K5 | K1 and K5 refused at `nonlinear.study` by `run_nonlinear` | yes |
+
+**Deviations.** None from the registration: no amendment, no limit changed, no test edited, ignored or run again. The
+clippy finding and the script error above were corrected before any registered run of the code they concern.
+
+What was not run: the ignored records of the named files (rule 2); the `rcfd solid` command and the MCP tool on such a
+case (not covered, open question 1).
+
+**Golden rows (c3).** As registered: no golden row changes. F-973 S0 and F-1028 A1 pass unedited (B3); no test or golden
+file pins `nonlinear_schema()`, whose digest moves from `0x8deda5eb44dc1225` to `0x36e93dbbbab4ed76` by the seven added
+fields alone (S1). Nothing waits for an additive golden edit at merge unless the lead wants that digest pinned.
+
+Size (actual): done; 0; 0; 2; 300000
+
+**Decision by the registered rule: done.** Every row K1 to K5, B1, S1, B2, B3, S2 and S3 holds in the one registered run
+with no amendment, the defaults are bit-identical (B1, S1, B2, B3, S2, S3), and each of MU1 to MU7 is caught by a row it
+had to be caught by.
+
+### Open questions for the maintainer
+
+1. **The CLI and MCP views of the run.** `rcfd solid` and `solid_run` run such a case and write its files, but their
+   `report_of` has no arm for `CaseRun::NlTransient` (null report, no file list) and `analysis_name` says `nonlinear`.
+   Options: (a) a small follow-up adds the arm and the name `nonlinear_transient` in `cmd_solid.rs` and `solid.rs`, with
+   a check of each; (b) leave it. Recommendation (a), taken on the maintainer's standing instruction of 2026-11-11 (take
+   the recommendation): proposed below as a follow-up; it changes no default output.
+2. **The scope of the start.** The steady spin is only about `z`, of a free unloaded body, and damping, the method's
+   parameters and temperatures have no key. Options: (a) leave them until a case needs them; (b) a follow-up for the
+   spin axis and Rayleigh damping. Recommendation (a): the acceptance asked for the key and the bar's bits; a question of
+   scope, left open.
+3. **Pinning `nonlinear_schema()`.** Options: (a) leave it unpinned, as on main; (b) a digest row beside F-973's S0, an
+   additive golden edit at merge. Recommendation (a): S1 already checks the change is additive.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1002, 2026-12-05, done: [nonlinear] of the solid case file gains study = "transient" (rcfd_fem::nl_transient::Integrator through run_solid_case_any and run_nl_transient) with step = "method" or "energy_momentum", time_step, initial = "undeformed" or "steady_spin" (ADR 0479 D5) and spin_speed, spin_origin, initial_velocity; the spinning bar as a case file gives the bits of the API run over 50 steps (0 of 9968 bytes differ; digest 0x754aa415a2c1ce63 of ADR 0523 B1), the method step by the same key the API method bits; 11 refusals at key and line; 34 case files keep their report and file digests (68 of 68), schema() and intermediate_schema() unchanged, nonlinear_schema() gains only the seven fields; baseline_hashes unchanged; MU1 to MU7 caught (MU1 committed).
+
+> Follow-up: Solid case runs of the nonlinear transient study in rcfd solid and the MCP tool solid_run. Deps F-1142. Acceptance: Every limit not stated here is registered in the ADR before the run. rcfd solid --json and solid_run on the spinning bar case of ADR 1002 return its report and the files written, with analysis nonlinear_transient; every other solid case keeps its CLI and tool output bytes.
