@@ -1353,6 +1353,24 @@ impl SolidCase {
         built.map_err(|e| diag(t, "mesh", e.to_string()))
     }
 
+    /// F-1032 (ADR 1007 D7): the names of the node, element and surface sets a reference of the case can name, each sorted:
+    /// those of the mesh as [`SolidCase::build`] reads and maps it, the node sets with the case's `node_sets` added. Used by
+    /// `validate_case`; [`SolidCase::build`] does not call it.
+    pub fn set_names(&self) -> Result<[Vec<String>; 3], Vec<Diagnostic>> {
+        let d = self.data();
+        let mesh = self.mesh(&d).map_err(|e| vec![e])?;
+        let mesh = self.mapped(mesh).map_err(|e| vec![e])?;
+        let mut nodes: Vec<String> = mesh.node_set_names().map(String::from).collect();
+        nodes.extend(sorted_names(&d["node_sets"]));
+        let mut elements: Vec<String> = mesh.element_set_names().map(String::from).collect();
+        let mut surfaces: Vec<String> = mesh.surface_set_names().map(String::from).collect();
+        for v in [&mut nodes, &mut elements, &mut surfaces] {
+            v.sort();
+            v.dedup();
+        }
+        Ok([nodes, elements, surfaces])
+    }
+
     /// Builds the model by the library calls (ADR 0438 D4): mesh, node sets, materials, constraints, loads, each named table
     /// in ascending name order. A missing set, an empty selection, a duplicate name or a refusal of `rcfd-fem` is a
     /// diagnostic with the key and the line.

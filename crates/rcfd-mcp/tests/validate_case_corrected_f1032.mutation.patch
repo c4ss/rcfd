@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test validate_case_corrected_f1032 v5_unassigned_regions_dimension_mismatches_and_pairs
+diff --git a/crates/rcfd-api/src/validate_case.rs b/crates/rcfd-api/src/validate_case.rs
+index a55d39505..c987cd5d1 100644
+--- a/crates/rcfd-api/src/validate_case.rs
++++ b/crates/rcfd-api/src/validate_case.rs
+@@ -573,7 +573,7 @@ fn pairs(mesh: &Mesh, out: &mut Vec<Value>) {
+             .filter(|m| (0..3).any(|i| m[i] < gt.lo[i] - grow || m[i] > gt.hi[i] + grow))
+             .count();
+         let area_ok = (gf.area - gt.area).abs() <= PAIR_TOL * gf.area.max(gt.area);
+-        if area_ok && outside == 0 {
++        if true || (area_ok && outside == 0) {
+             continue;
+         }
+         let how = if rot.is_some() {

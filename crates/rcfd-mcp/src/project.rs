@@ -438,6 +438,22 @@ pub(crate) fn tools() -> Vec<Tool> {
                 )
             },
         },
+        // ADR 1007 (F-1032) D10: read-only, right after case_facts
+        Tool {
+            name: "validate_case",
+            description: "Validate a project case (flow or solid: a file with materials is a solid case) without running it or writing anything. Returns kind, ok (no error-level diagnostic), counts {error, warning, info}, diagnostics [{code, severity, check, path, region, message, suggestion, line?}] and the resolved spec [{path, value, source}] with source file (written in the file), default (the schema's default) or derived (computed, such as a unit string converted to SI), paged (offset, limit; next_offset when more). Codes: VC100 the case schema, VC101 the case's semantic checks, VC110 the mesh build, VC120 the simulation set-up (as rcfd validate), the F-240 rule ids (SVnnn, MT101, with fix), VS100 and VS110 the solid case read and build (as solid_check); and the regions against the mesh: VC200 a name the mesh does not have and VC220 a region of another kind (each with valid, valid_total and nearest: the three nearest valid names by edit distance), VC210 a region no feature names (info), VC230 a cyclic (periodic or interface) pair that does not overlap. The region references are the attachment paths of list_features.",
+            access: Access::Read,
+            schema: || {
+                obj(
+                    json!({
+                        "case": case_schema(),
+                        "offset": {"type": "integer", "minimum": 0},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": rcfd_api::validate_case::MAX_LIMIT, "description": "spec entries per page (default 200); a page also stops under the size budget"}
+                    }),
+                    &["case"],
+                )
+            },
+        },
         Tool {
             name: "refine_case_mesh",
             description: "Refine x2 (ADR 0737): double every cell count of the case's generator mesh (mesh.nx, mesh.ny, mesh.nz and the second block's _right counts), written through edit_case's rule (only if the file still has base_hash, else error 1200; comments kept). Refused with the reason, nothing written: 1009 for a mesh file; 1004 for a generator counted by other settings (axial_fan_sector) and a count over its maximum. Returns the edits, cells before and after, the runner's memory estimate after, and edit_case's result.",
@@ -693,6 +709,79 @@ impl ProjectTools {
         &self.ws
     }
 
+    /// `validate_case {case, offset?, limit?}` (ADR 1007 D10): the case file read through the project's path rule, its mesh
+    /// and data files confined to the project; nothing is written.
+    fn validate_case(&self, args: &Value) -> Result<Value, RpcError> {
+        use rcfd_api::service::code::VALIDATION;
+        let err = |message: String| RpcError {
+            code: VALIDATION,
+            message,
+            data: None,
+        };
+        let given = args.get("case").and_then(Value::as_str).unwrap_or_default();
+        let path = self
+            .ws
+            .project()
+            .resolve(given)
+            .map_err(rcfd_workspace::project_error)?;
+        let root = self.ws.root();
+        let rel = path
+            .strip_prefix(root)
+            .map(|p| {
+                p.components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/")
+            })
+            .unwrap_or_else(|_| given.to_string());
+        let is_json = match path.extension().and_then(|e| e.to_str()) {
+            Some("toml") => false,
+            Some("json") => true,
+            _ => return Err(err(format!("{rel}: validate_case reads .toml or .json case files"))),
+        };
+        if path.is_dir() {
+            return Err(err(format!("{rel} is a directory")));
+        }
+        let bytes = std::fs::read(&path).map_err(|e| RpcError {
+            code: if e.kind() == std::io::ErrorKind::NotFound {
+                rcfd_workspace::NOT_FOUND
+            } else {
+                rcfd_api::service::code::INTERNAL
+            },
+            message: format!("{rel}: {e}"),
+            data: None,
+        })?;
+        let text = std::str::from_utf8(&bytes).map_err(|e| err(format!("{rel} is not UTF-8 text ({e})")))?;
+        let base = path.parent().unwrap_or(root).to_path_buf();
+        let confine = |key: &str, file: &str| {
+            rcfd_workspace::meshes::resolve_mesh_file(root, &base, file)
+                .map(|_| ())
+                .map_err(|m| format!("{key}: {m}"))
+        };
+        let input = rcfd_api::validate_case::Input {
+            text,
+            is_json,
+            solid: !is_json && rcfd_runner::mesh::solid_case(&bytes, &path),
+            base_dir: &base,
+            root,
+            confine: &confine,
+        };
+        let report = rcfd_api::validate_case::validate(&input);
+        let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let limit = args
+            .get("limit")
+            .and_then(Value::as_u64)
+            .unwrap_or(rcfd_api::validate_case::DEFAULT_LIMIT)
+            .min(rcfd_api::validate_case::MAX_LIMIT) as usize;
+        Ok(rcfd_api::validate_case::page(
+            &report,
+            &rel,
+            offset,
+            limit.max(1),
+            rcfd_workspace::TEXT_BUDGET,
+        ))
+    }
+
     /// Execute project tool `name`; `None` if it is not one.
     pub(crate) fn call(&self, name: &str, args: &Value) -> Option<Result<Value, RpcError>> {
         // ADR 0823 (F-980) D1: answered by the workspace's method, not one of its COMMANDS
@@ -718,6 +807,10 @@ impl ProjectTools {
                         data: None,
                     }),
             );
+        }
+        // ADR 1007 (F-1032) D10: read-only, answered by rcfd-api's validate_case over the project's file
+        if name == "validate_case" {
+            return Some(self.validate_case(args).map(ok_result));
         }
         // ADR 0988 (F-1088) D9: answered by the workspace's build method, not one of its COMMANDS
         if name == "build_mesh" {
