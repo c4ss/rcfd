@@ -251,3 +251,80 @@ about 200000.)
 ## For the lead: roadmap entries
 
 Written in the addendum after the run.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: the registration bd192bb4 (alone); the code, the test and the page fb5eaed9; the committed mutation MU1 2ef430a3
+(the patch file only); this addendum with the proposal file. Nothing was amended.
+
+Before the run: `python scripts/fmt_check.py rcfd-post` first showed layout differences in the new lines of
+`surface_series.rs` and of the new test only; `rustfmt --edition 2021` was applied to those two files before the commit
+and the check then gave exit 0. `cargo clippy -p rcfd-post --release --all-targets -- -D warnings`: clean. Every mutant
+was compiled before the mutation runs (all six built).
+
+The registered run, made once, at 2ef430a3 (logs `run1.log` to `run5.log` in the scratch folder): command 1, 9 passed;
+command 2, `surface_series` 3 passed, `wave_drive_f452` 6 passed and 1 ignored, `wave_drive_f478` 8 passed and 1 ignored
+(the heavy records, not run); command 3, `duct_modes_f451` 5 passed, `fwh_cli` 2 passed; command 4, `rcfd-post --lib`
+31 passed; command 5, `baseline_hashes` 3 passed, 1 ignored; command 6 below.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1 | 1e-2 each | entering (1,0) 5.9e-16, (2,0) 5.5e-15, (2,1) 6.5e-16; returning 1.6e-15, 9.4e-15, 4.9e-16; other modes 1.3e-15 | yes |
+| K2 | 1e-9; 1e-9; 0 | pressure 1.624e-13; velocity 1.456e-13; transverse 0 | yes |
+| K3 | 1e-9 | 1.711e-15 (max p 2.0845) | yes |
+| K4 | 1e-9; 1e-9; 1 and 0 | one against two sections 9.9e-15; reflection 4.4e-16 and 0 (values 0.5, 0.586077); min separation 1; split residual 0, 0 | yes |
+| E0 | 1e-12; 1e-12 | returning 1.06e-15; against the pressure-only drive 1.06e-15 | yes |
+| N1 | equals R within 1e-9 | 0.500000000000, 0.400000000000, 0.600000000000 (equal to 12 digits) | yes |
+| F1 | all equal, exact | specs equal; 16 amplitudes, the report and 1024 ghost states bit-equal | yes |
+| F1c | exact | 24 series of 128 samples bit-exact; the document without un equals to_json | yes |
+| F2 | an error each | (i) `$.faces[7].un` missing; (ii) `$.faces[3].un` 127 samples; (iii) `$.faces[2].un[5]` not a number; (iv) `$.faces` 23 series; (v) cut-on, harmonic 1 mode (1, 0), kz/k 1.821e-8; (vi) `$.faces` 23 series | yes |
+| S1 | 0 failed | commands 2, 3, 4: 55 passed, 0 failed, 2 ignored records not run | yes |
+| B2 | pass | 3 passed, 1 ignored | yes |
+| S2 | 0 and 0; as stated | surface_series.rs 71 added, 0 deleted; wave_drive.rs 105 added, 0 deleted; the files listed are those of "Files" (the proposal comes with this addendum) | yes |
+| P1 | all apply | 4 of 4 patches of crates/rcfd-post/tests apply to 2ef430a3 | yes |
+
+**Mutations** (one `git archive` copy of 2ef430a3 made a git repository, `mutate.py` in the scratch folder, target
+`target/mutation` in the copy; one changed file shown before each run and none after each restore; logs `mut_MU*.log`;
+the copy deleted afterwards).
+
+| Id | Must be caught by | Caught by (with its number) | As registered |
+| --- | --- | --- | --- |
+| MU1 sign of the normal dropped (committed) | K1, K2, K3, K4 | K1 (1,0) entering 0.51; K2 pressure 0.62; K3 0.65; K4 0.56; also E0 (returning 1.0) | yes |
+| MU2 plane-wave impedance | K1 (2,1), K2, K3, K4 | K1 (2,1) entering 5.6e-2; K2 3.6e-2; K3 3.6e-2; K4 5.6e-2; also E0 (0.1) | yes |
+| MU3 P and M swapped | K1, K2, K3, K4, E0 | K1 0.51; K2 0.62; K3 0.65; K4 0.56; E0 1.0 | yes |
+| MU4 cut-on refusal removed | F2 | F2 (v) accepted | yes |
+| MU5 missing un read as zeros | F2 | F2 (i) accepted | yes |
+| MU6 pressure written as un | F1c, K1 | F1c not bit-exact; K1 305; also K2, K3, K4, E0 | yes |
+
+**Deviations.** None from the registration: no amendment, no limit changed, no test edited, ignored or run again. The fmt
+difference above was corrected before any registered run. One blemish found in the output and left as it is (the code
+is not changed after the run): the cut-on refusal's message holds a run of spaces between "the" and "entering" (a string
+continuation lost its backslash); its content is as registered. The mutant builds ran in their own target folder while
+command 1 ran.
+
+What was not run: the ignored heavy records of the named files (rule 2); no duct run measured the split drive in the duct
+(not registered; K3 shows it drives as the closed-form entering wave).
+
+Golden rows: none changed; no golden holds the format; nothing waits for an additive golden edit.
+
+Size (actual): done; 0; 0; 0; 210000
+
+**Decision by the registered rule: done.** Every row K1, K2, K3, K4, E0, N1, F1, F1c, F2, S1, B2, S2 and P1 holds in the
+one registered run with no amendment, the defaults are bit-identical (F1, S1, B2, S2), and each of MU1 to MU6 is caught by
+a test it had to be caught by.
+
+### Open questions for the maintainer
+
+1. **A CSV form of the velocity.** The velocity is inline only. Options: (a) leave it; (b) a follow-up adding a
+   `velocity_csv` table as `pressure_csv`. Recommendation (a) until a CFD export needs it. A question of scope, left open.
+2. **Wiring.** No case key, CLI option or tool reads the velocity (F-451's `rcfd duct-modes` reads pressure only).
+   Options: (a) leave it library only; (b) a follow-up that lets `rcfd duct-modes` split a section that carries `un`.
+   Recommendation (a), as F-478. A question of scope, left open.
+3. **Normal rather than axial velocity in the file** (D2). Taken on the maintainer's standing instruction of 2026-11-11
+   (take the recommendation): the format names no duct frame, so the frame-free normal component is stored.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1033, 2026-12-05, done: an rcfd-surface-series face may carry "un", the normal velocity on the pressure clock (SeriesSpec::to_json_with_velocity, normal_velocity_from_json; from_json ignores it), and SurfaceDrive::from_section_with_velocity splits one section into entering and returning waves per harmonic and mode, P = (a + Z b)/2, M = (a - Z b)/2, Z = rho0 omega / kz, refused at a mode's cut-on; on the ADR 0378 two-way channel field sampled on one 24-face section the split agrees with the closed form within 9.4e-15 (limit 1e-2) and with the two-section split within 9.9e-15, its run equals the closed-form-driven run within 1.7e-15; files without velocity read and drive bit-identically (only lines added, existing tests pass, baseline_hashes unchanged); MU1 to MU6 caught (MU1 committed).
