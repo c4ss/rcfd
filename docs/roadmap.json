@@ -10424,11 +10424,11 @@
   {
     "id": "F-1156",
     "title": "push_main runs every test that reads a docs page a merge edits",
-    "status": "todo",
+    "status": "done",
     "deps": [],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. When the merge under test changes a file under docs/, scripts/push_main.py also runs every test that reads that file (found by a registered rule, e.g. a scan of test sources for the page's path), and refuses the push if one fails; a merge that edits no docs page runs exactly the tests it ran before; a negative control (a merge that breaks show_view_section_f1007 by a docs edit only) is refused. Existing tests of push_main pass unedited.",
-    "note": "Lead (2026-12-05): entered on the maintainer's answer of 2026-12-05 to question 15, option (a), the recommendation (a merge once edited docs/mcp-tools.md's pinned show_view section and push_main did not run show_view_section_f1007).",
-    "phase": 8
+    "phase": 8,
+    "note": "Lead (2026-12-05): entered on the maintainer's answer of 2026-12-05 to question 15, option (a), the recommendation (a merge once edited docs/mcp-tools.md's pinned show_view section and push_main did not run show_view_section_f1007). ADR 1072, 2026-12-05, partial: push_main now runs, never cut, every test whose source names a changed file under docs/ or a folder that holds it (a git grep of the merge commit, chains of string literals; Rust tests, --lib, script tests, npm test for Studio specs); the plan of the incident merge 8de5c3647 holds show_view_section_f1007 (the base's did not), 40 of 40 docs-free plans equal the base's, 11 new and 91 existing script tests pass, 7 of 7 mutations caught; the negative control merge was refused, but by errors_catalogue_adr0730, which fails in any checkout whose path holds 'tests'. ADR 1080, 2026-12-05, done: ADR 1072's negative control run again unamended, the copy and a fresh target on paths without 'tests': push_main --run on a merge that only adds a line to the show_view section of docs/mcp-tools.md ran baseline_hashes, docs_site and four readers green, then was refused by show_view_section_f1007 (u1_section_otherwise_as_before failed in 3 of 3 runs), no ledger line; 40 of 40 docs-free plans equal the base's and the 91 existing push_main tests pass, the code as at ADR 1072; the follow-up of ADR 1072 (errors_catalogue_adr0730 filtering by the checkout's path, F-1159 in its proposal) stays proposed, held for the maintainer. Lead (2026-12-05): merged at 3cb492701; done; closed by ADR 1080 (rule-13 re-run of ADR 1072's N1 from a path without 'tests'); the process pages name the step (the maintainer's answer of 2026-12-05 to question 15); F-1162 waits for the maintainer (question 32, an existing-test edit)."
   },
   {
     "id": "F-996",
@@ -11991,9 +11991,9 @@
       "F-1032",
       "F-1023"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports, with stable codes, a switched-on feature whose requirement fails, two features that conflict, and an attachment to a region of the wrong kind or one the mesh lacks; on at least ten seeded broken cases each expected code appears at the expected path; no existing diagnostic changes its code, path or text; the shipped examples raise no new error. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key feature-rules-in-validate-case) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key feature-rules-in-validate-case) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1078, 2026-12-05, done: validate_case appends VC240 (a requirement of a switched-on feature that fails) and VC250 (a conflict that holds, with the other features named) from the feature registry, and a3 is met by F-1032's VC200 and VC220; 14 of 14 seeded pairs over 14 cases, 0 new diagnostics on the 13 examples, the tool agrees with the registry on 29 cases, 46 cases bit-identical less the new codes, 6 of 6 mutations caught. Lead (2026-12-05): merged at 9af50ef23; done; wrong-kind and missing-region attachments reported by F-1032's VC200 and VC220 (checked on the new paths, R3); adding VC240 and VC250 to the tool description waits for the maintainer (question 34)."
   },
   {
     "id": "F-1117",
@@ -12080,9 +12080,9 @@
       "F-1032",
       "F-1087"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A file cases/<name>.setup.toml with its own schema names the mesh files of meshes/ it uses, a flow case and a solid case (either may be absent for the mode that does not need it), analysis.mode = cfd, fea or coupled, and the coupling pairs (flow patch, solid surface set, quantities) for coupled; both case schemas keep every key valid and unchanged; the checks refuse with located diagnostics a case that does not name a mesh of the set-up, a region name missing from that mesh, and a mode whose case is absent; the same region names serve the three modes; nothing runs here. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key analysis-setup-document) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key analysis-setup-document) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1079, 2026-12-05, done: the analysis set-up file cases/<name>.setup.toml with its own schema, reader and located checks (SU100 to SU150) in rcfd_api::analysis_setup; 15 of 15 seeded set-ups refused at their file and path, the three clean set-ups pass, the same region names in the three modes, nothing written, baseline_hashes and case_hashes_w48u pass unedited, 6 of 6 mutations caught. Lead (2026-12-05): merged at e665562a8; done; its Q1 (how a client reaches the set-up checks) answered (a), validate_case accepts a set-up path in F-1124, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   },
   {
     "id": "F-1124",
@@ -12424,5 +12424,24 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's allowance to edit pinned text and an existing spec's comments: the sentence of the show_view section of docs/mcp-tools.md that says export_view refuses the picture kinds, and the comments of quiet-f995.spec.ts that say so, state that the exported page draws them (ADR 1070), with show_view_section_f1007.rs's pinned text and its other sections byte for byte unchanged as the maintainer allows, and docs_site passing."
+  },
+  {
+    "id": "F-1162",
+    "title": "errors_catalogue_adr0730 leaves out test sources by their path below crates/, not by the checkout's path",
+    "phase": 8,
+    "deps": [],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. every_rpc_code_of_any_crate_is_in_the_catalogue passes in a copy of the repository whose path contains 'tests' and finds the same set of codes as in a copy whose path does not; a mutation that reads the full path again is caught."
+  },
+  {
+    "id": "F-1163",
+    "title": "push_main also runs the tests of a crate and its dependents when its src/ names a changed docs page",
+    "status": "todo",
+    "deps": [
+      "F-1156"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. When a merge changes a file under docs/ that a source under a crate's src/ names (as include_str! in rcfd-api's ui.rs), push_main also runs the integration tests of that crate and of the crates that depend on it; a merge that changes no such page plans as before; a negative control (a docs edit that breaks a help or schema golden of a dependent crate) is refused.",
+    "note": "",
+    "phase": 8
   }
 ]

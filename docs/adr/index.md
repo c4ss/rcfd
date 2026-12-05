@@ -655,7 +655,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0963](0963-f1110-registration-zone-and-patch-feature-conditions-from-the-checks.md) | F-1110 registration: the requirements and conflicts of the features attached to zones and patches in the feature registry, taken from the checks the code makes today, with seeded agreement, the MRF surface of revolution as a mesh property and an on-and-off round trip of the case text | REGISTERED | 2026-11-30 | 1 | F-1110 | done |
 | [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
-| [1079](1079-f1123-registration-analysis-setup-file.md) | F-1123 registration: an analysis set-up file, its schema, its reader and its checks | REGISTERED | 2026-12-05 | 1 | F-1123 | todo |
+| [1079](1079-f1123-registration-analysis-setup-file.md) | F-1123 registration: an analysis set-up file, its schema, its reader and its checks | REGISTERED | 2026-12-05 | 1 | F-1123 | done |
 
 ## Claude and the MCP server (52)
 
@@ -712,7 +712,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 0 | F-1114 | todo |
 | [1061](1061-f1060-registration-adr-1009-checks-run-again-unamended.md) | F-1060 registration: ADR 1009's checks run again on the code of 9edcc5d06, with no amendment | REGISTERED | 2026-12-05 | 1 | F-1060 | done |
 | [1065](1065-f1089-registration-adr-1003-checks-run-again-unamended.md) | F-1089 registration: ADR 1003's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1089 | done |
-| [1078](1078-f1116-registration-validate-case-feature-rules.md) | F-1116 registration: validate_case evaluates the feature registry's requirements and conflicts | REGISTERED | 2026-12-05 | 1 | F-1116 | todo |
+| [1078](1078-f1116-registration-validate-case-feature-rules.md) | F-1116 registration: validate_case evaluates the feature registry's requirements and conflicts | REGISTERED | 2026-12-05 | 1 | F-1116 | done |
 
 ## Studio desktop app (74)
 
@@ -878,8 +878,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1039](1039-f967-registration-adr-1027-checks-run-a-third-time-unamended.md) | F-967 registration: the checks of ADR 1027 run a third time unamended, every mutation on a fresh build | REGISTERED | 2026-12-05 | 1 | F-967 | done |
 | [1045](1045-f967-registration-adr-1027-checks-run-a-fourth-time-unamended.md) | F-967 registration: the checks of ADR 1027 run a fourth time unamended, every mutation applied, guarded and freshly built | REGISTERED | 2026-12-05 | 1 | F-967 | done |
 | [1069](1069-f968-registration-adr-1038-on-the-current-base.md) | F-968 registration: ADR 1038 on the current base | REGISTERED | 2026-12-05 | 1 | F-968 | done |
-| [1072](1072-f1156-registration-push-main-runs-the-tests-that-read-an-edited-docs-page.md) | F-1156 registration: push_main runs every test that reads a docs page the merge edits | REGISTERED | 2026-12-05 | 1 | F-1156 | todo |
-| [1080](1080-f1156-registration-adr-1072-negative-control-run-again-unamended.md) | F-1156 registration: ADR 1072's negative control run again, unamended, on a path without "tests" | REGISTERED | 2026-12-05 | 2 | F-1156 | todo |
+| [1072](1072-f1156-registration-push-main-runs-the-tests-that-read-an-edited-docs-page.md) | F-1156 registration: push_main runs every test that reads a docs page the merge edits | REGISTERED | 2026-12-05 | 1 | F-1156 | done |
+| [1080](1080-f1156-registration-adr-1072-negative-control-run-again-unamended.md) | F-1156 registration: ADR 1072's negative control run again, unamended, on a path without "tests" | REGISTERED | 2026-12-05 | 2 | F-1156 | done |
 
 ## Records with no item in the file name (267)
 
