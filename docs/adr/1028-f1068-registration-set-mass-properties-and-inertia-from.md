@@ -260,3 +260,17 @@ MO001 and MO103 diagnostics of ADR 0941 (F-1077).
    table's schema to the walked list in a later commit with the maintainer's word on the inventory change (recommended);
    (b) leave it out of the inventory; (c) move the table into `intermediate_schema()`, an additive golden edit of the
    solid schema digests.
+
+## Amendment 1: NC1 moves a boundary node (2026-12-05)
+
+Written after the registered run of `k1_box_three_kinds` (code commit b20c3d50c), before any run of what it registers.
+In that run K1 itself met its limit in all three kinds (largest error 8.1e-15), but the negative control NC1 failed: an
+interior node of the Hex8 box moved by 1e-6 m changed the errors only at the level of rounding (mass 5.9e-15, centre
+2.8e-15, tensor 1.5e-15), so the test failed on its NC1 assertion. The cause is the set-up, not the code: moving an
+interior node only re-parametrises the same box (the trilinear cells still tile it exactly, A3), so the meshed solid and its
+moments do not change; NC1 as registered could not see anything. The test `k1_box_three_kinds` stays in the file as an
+ignored record, unchanged but for its `#[ignore]` line. **NC1'**: the same comparator on the Hex8 box with the node at the
+corner `o + L` (a node of the boundary, shared by one cell) moved by 1e-6 m along +x, which changes the solid; expected:
+an error above 1e-12 in the centre or the tensor. It is asserted, with K1 again unchanged (same meshes, same limits), in
+the new test `k1_box_three_kinds_nc1_corrected` of the same file, run once. K1's limits, meshes and every other check are
+unchanged; no other check is run again. By the decision rule the item is partial whatever follows (an amendment).
