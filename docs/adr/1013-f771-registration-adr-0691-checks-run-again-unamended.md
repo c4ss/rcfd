@@ -220,3 +220,89 @@ body-force part of `fractional.rs` and the scratch script (about 15000).)
    they are supporting rows outside the clauses and the paths they run (the twin settings' cell term, the force not read)
    are measured here by P1, R1 and NR1; (b) a short registration under F-771 (rule 13) with a new test that carries them
    without S2a's first set-up. Recommendation (a). Not taken (rule 6: a question of scope); open.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: the registration eb128caf (alone, first); the committed mutation b72769c9
+(`crates/rcfd-fv/tests/fractional_body_force_f771.mutation.patch`, MB2); this addendum with the proposal file. No library
+or test file changed and nothing was amended. Before the run, once each: `cargo fmt -p rcfd-fv --check` (exit 0) and
+`cargo clippy -p rcfd-fv --release --all-targets -- -D warnings` (exit 0, clean). S8 (`docs_site`, 2 passed) was run on
+the registration before its commit, as registered. The registered runs, each made once at b72769c9 (logs in the scratch
+folder): the test file `run1-f771.log` (5 passed, 1 ignored, 1.8 s), then `s7.log`, `g1.log`, `b-src-diff.log`. Every
+number below is the one those runs printed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P1 | `<= 1e-8` each step | `1.8430e-14` (step 32; step 1 `1.4741e-15`) | yes |
+| NC1 | `> 1e-8` on one step | largest `1.4986e-3` (step 1); smallest from step 2 `4.4306e-4` | yes |
+| P2 | `<= 1e-8` each step | `3.7803e-14` (step 193) | yes |
+| D1L | `<= 1e-9` each step | `5.3013e-15` (step 4) | yes |
+| C1 | `<= 1e-12` each step | `4.441e-16` (step 117) | yes |
+| G0 | `<= 1e-12`, one-to-one | `8.88e-16`, yes | yes |
+| R1 | `<= 1e-10` each step | `0` | yes |
+| R1p | `<= 1e-10` each step | `0` | yes |
+| R2 | `<= 1e-10` each step | `0` | yes |
+| R2p | `<= 1e-10` each step | `0` | yes |
+| NR1 | `> 1e-6` on one step | `2.2107e-3` (step 1) | yes |
+| S1a' | `<= 2e-2` | `5.4624e-3` | yes |
+| S2a' | `<= 1e-9` each step | `5.4266e-14` (step 1) | yes |
+| DB1 | equal bits, 20 steps | equal | yes |
+| DB2 | equal bits, 20 steps | equal | yes |
+| DB3 | panics with the message | panics with "fractional_body_force: incremental form only" | yes |
+| B | empty | `git diff --stat de129725 b72769c9 -- crates/*/src` empty | yes |
+| G1 | pass | `baseline_hashes` 3 passed, 1 ignored (its own) | yes |
+| S7 | pass | `--lib` 116 passed, 6 ignored; `consistent_periodic_f367` 13 (2 ignored); `coupled_ddt_correction_f754` 2; `coupled_ddt_fractional_bdf2_f757` 5 (1 ignored); `fractional_step` 13 (3 ignored); `fractional_step_consistent_f454` 3; `periodic` 3; `piso_thin_gap_f299` 18 (2 ignored; 92 s); `rotational_sector_pressure_part_f753` 3; `skewed_periodic_channel_f752` 3; `step_consistent_paths_f443` 5 (2 ignored); `transient_buoyancy` 3; `w33b_default_bits` 1; `w33b_transient_order` 6 (9 ignored); none failed | yes |
+| S6 | clean | fmt exit 0; clippy clean | yes |
+| S8 | pass | `docs_site` 2 passed | yes |
+
+Printed, no limit: `G_on` step 2 `2.9404e-15`; `G_off` step 2 `1.1273e-3`, last `5.8167e-4`; `T_on` against `T_off`
+`1.2979e-7 U_ref`; the largest old-level defect at the images of the cut `5.5533e-3 U_ref h dz` (32 faces); C1 of `P_off`
+`3.331e-16`; `T_on`'s mean `u_x` at `t = 2` `0.57951`; R1 and R2 largest `abs(phi)` `0`; NR1 last step `6.1918e-9`; the
+start-up `U_b` of S-a' `0.578542`, the 1-D model `0.578542`, the closed form `0.575399`. Against ADR 0691: every number
+equals its Addendum 1 to the printed digits; the later library changes recorded before the run changed no registered
+number. `--lib` has 116 tests against ADR 0691's 115 (a later item's test).
+
+**Mutations** (one `git archive` copy of b72769c9, `mutate_adr0691.py` with ADR 0691's strings unchanged, `--target-dir
+target/mutation` in the copy; each log shows `git diff --no-index --stat` of `fractional.rs` with 1 line changed, 2 for
+MB6, one `Compiling rcfd-fv` line and the printed rows; each run once; `fractional.rs` restored and compared byte for
+byte with the head's at the end):
+
+| Id | Must be caught by | Caught by (rows that printed `MISSED`) | As registered |
+| --- | --- | --- | --- |
+| MB1 | R1, R2; S1a', S2a' | R1 `2.2107e-3`, R1p, R2 `3.0443e-3`, R2p; S1a' `1.0`, S2a' `1.4767` | yes |
+| MB2 (committed) | R1, R2; S1a', S2a' | R1 `1.1630e-2`, R1p, R2 `1.2096e-2`, R2p; S1a' `1.0`, S2a' `1.4767` | yes |
+| MB3 | R1, R2 | R1 `5.4092e-3`, R1p, R2 `5.7048e-3`, R2p (twin and start-up met: uniform force) | yes |
+| MB4 | R1, R2 | R1 `3.3414e-3`, R1p, R2 `3.4893e-3`, R2p | yes |
+| MB5 | R1, R2; S2a' | R1 `1.1707e-2`, R1p, R2 `1.1389e-2`, R2p; S2a' `0.86372` | yes |
+| MB6 | R1 (R2 met) | R1 `5.7249e-3`, R1p; R2 and R2p `0`, met as predicted | yes |
+| MF1 | P1 | P1 `1.4986e-3` (the control's value), P2 `9.8094e-3` | yes |
+
+DB1, DB2 and DB3 held under every mutation. The committed patch, applied with `git apply` to the restored copy (one
+line; `git init` was run in the copy first, which has no `.git` of its own) and its first line's command run once
+there: `Compiling rcfd-fv`, R1 `1.1630e-2` MISSED, 1 failed, exit 101, as the patch expects (`patch.log`). The copy was
+deleted after the runs.
+
+**Deviations.** None: no amendment, no limit changed, no test edited, ignored or run again. `python
+scripts/roadmap_proposals.py check --start 1145` and `python scripts/process_report.py --check` are run after this
+addendum is committed; their results are in the report to the lead.
+
+What was not run: the ignored record `fractional_start_up_channel_against_the_model_and_the_closed_form_known_miss`
+(rule 2), so S1b, S2b and NS (question 1); the whole `rcfd-fv` suite (the lead's full run).
+
+Size (actual): done; 0; 0; 1; 140000
+
+**Decision by the registered rule: done.** Every clause holds in its single registered run with no amendment: P1, NC1,
+R1, R1p, R2, R2p, NR1, DB1, DB2 and DB3 met, with P2, D1L, C1, G0, S1a', S2a', S7, S6 and S8 met; the defaults are
+bit-identical (DB1, DB2, B, G1); MB1 to MB6 and MF1 are each caught by a check they had to be caught by.
+
+### Open questions for the maintainer
+
+Question 1 above (S1b, S2b and NS, carried only by the ignored record: (a) leave them as ADR 0691 measured them; (b) a
+short registration under F-771 with a new test carrying them) stays open; recommendation (a). It does not enter the
+registered decision rule.
+
+### For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1013, 2026-12-05, done: ADR 0691's checks run again on main with S2a in amendment 1's set-up (S2a', S1a') from the start, no amendment and no change of library or test; every row met: on ADR 0672's channel with its body force the fractional run with coupled_ddt_correction is within 1.8e-14 U_ref of its twin on each of 200 steps (limit 1e-8) against 4.4e-4 to 1.5e-3 without it; the discrete hydrostatic rest state stays exactly at rest (0, limit 1e-10) with the twin settings and the plain step, against 2.2e-3 with the force not read; the plain start-up run with the implicit partner matches its 1-D model to 5.4e-14 and the closed form to 5.5e-3; default bits unchanged (no-ops bit for bit, baseline_hashes); seven of seven mutations caught (MB2 committed as a patch).
