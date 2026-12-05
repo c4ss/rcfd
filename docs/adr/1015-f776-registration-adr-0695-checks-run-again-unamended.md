@@ -177,3 +177,69 @@ As ADR 0695 ("Limits (not covered)"): a ledger writer that appends genuine passi
 appended after a drawn record (F-781, ADR 0698, whose checks in `f781_drawn_newer.rs` are not this registration's);
 rows whose evaluator the caller does not hold; library only, no MCP tool or CLI switch; synthetic evaluators, no CFD run.
 No open question of scope was found before the run.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: registration c14535c90; the mutation patch 5f48bc482; this addendum with the proposal file after them. Each
+command of the registered run once, in the worktree on 5f48bc482, `CARGO_TARGET_DIR` the scratch folder's `target`,
+`CARGO_BUILD_JOBS=8`; logs `step0_fmt.log` to `step5.log` in the scratch folder. No amendment was written.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R | clean | `fmt_check.py rcfd-api` 330 target files, exit 0; clippy `-D warnings` exit 0 | met |
+| A0 | 600 of 600 equal | 600 of 600 | met |
+| A0b | 200 of 200 equal; 40 of 40 in order | 200 of 200; 40 of 40 | met |
+| A1 | cases 40 of 40; caught and dropped at least 38 of 40 | 40 of 40; 40 of 40 | met |
+| A2 | 40 of 40 | 40 of 40 | met |
+| A3 | each exactly | fail then pass: 1 row, (checks 2, failed 1, latest 131); pass then fail: 0 rows, dropped record 131, mismatched [72] | met |
+| A4 | each exactly | (a) 1 row, ignored 1, flag at 130; (b) 0 rows, dropped by the genuine record 130, forged 131 flagged ignored; (c), (d), (e) 1 row, checks 0, ignored 1 | met |
+| A5 | exactly, both | no model and version 2: 1 row, unchecked 1, checks 0, ignored 0, no flag | met |
+| A6 | equal | equal; no drop before the record | met |
+| (T whole) | 6 pass | 6 passed, 39.1 s | met |
+| C1 | 19 pass; S1 1, S2 1592 of 1595, NC1 400, NC2 61, S4 118 | 19 passed, 2 ignored; heavy 2 passed: S1 1, S2 1592 of 1595, NC1 400, NC2 61, S5 0, S3 0.047570, S4 118 of 4000 (372.9 s) | met |
+| C2 | 8 pass; A1 394, A2 0, NC6 0, NC7 116, A3 60 to 107 | 8 passed, 1 ignored; heavy passed: A1 394, A1b 400, A2 0, NC6 0 (None 400), NC7 116, A3 800 of 800, pair counts 60..107 | met |
+| C3 | 6 pass; D1 399, D2 394, NC1 0 of 800 | 6 passed, 1 ignored; heavy passed: D1 399, D2 394, D3 800, NC1 0 of 800, NC2 0, NC3 305, H1 0, H2 65..98 | met |
+| C4 | 0 failed | f728 10 passed, f749 8 passed, `--lib` 160 passed, 4 ignored | met |
+| BH | pass | 3 passed, 1 ignored (the known record) | met |
+
+N1 and C5 follow in addendum 2, after the proposal commit.
+
+**Mutations**, on a `git archive` copy of 5f48bc482 made a git repository of its own, `--target-dir target/mutation`,
+each once; `git diff --stat` showed one file, 1 insertion and 1 deletion before each mutant, and the tree was clean after
+each reset (`mut_run.log`, `mut_M*.log`). M0, the copy unmutated: 6 of 6 passed.
+
+| Id | Failing tests of T (line) | Caught |
+|---|---|---|
+| M33 | A1 (350), A3 (392), A4 (453) | yes |
+| M34 | A4 (428) | yes |
+| M35 | A3 (378) | yes |
+| M36 | A4 (428) | yes |
+| M37 | A4 (426) | yes |
+| M38 | A5 (533) | yes |
+| M39 | A4 (490) | yes |
+| M40 | A0b (590): 40 of 200 equal, 0 of 40 in order | yes |
+
+Eight of eight caught, each by the check registered for it; M40 by A0b in the registered set, with no amendment.
+
+**Deviations.** None. The mutations ran on their own copy at the same time as steps 1 to 5 of the registered run; no
+registered command was run twice.
+
+**Not run.** `f781_drawn_newer.rs` (ADR 0698's checks, not this registration's); whole-crate and workspace suites (the
+lead's).
+
+**Size (actual):** done; 0; 1; 0; 95000.
+
+**Decision by the registered rule: done.** Every row of the checks table run so far held in its one registered run with no
+amendment, the defaults are bit-identical by A0, A0b, A6, C1 to C4 and BH, and M33 to M40 were each caught by a
+registered check; N1 and C5 are in addendum 2.
+
+### Open questions for the maintainer
+
+None of scope. ADR 0695's three remaining questions (latest wins after a genuine failure; library only; evidence newer
+than the record, since answered by F-781) are not this registration's.
+
+### For the lead: roadmap entries
+
+> Status of F-776: done.
+
+> ADR 1015, 2026-12-05, done: ADR 0695's checks run again on main unamended with A0b registered from the start; A0 600 of 600 and A0b 200 of 200 equal (40 of 40 in order), A1 40 of 40 caught and dropped, A2 to A6 met, every ADR 0624, 0662 and 0693 check kept its numbers, defaults bit-identical, and 8 of 8 mutations caught by registered checks, M40 (the row order) by A0b.
