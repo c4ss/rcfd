@@ -4432,8 +4432,10 @@ impl Simulation {
                         match sl.step(s, dt) {
                             Ok((i, rec)) => {
                                 self.geom = s.geom.clone();
+                                // F-729, ADR 1035 P1p: the planar slider's offset in place of the angle
+                                let first = if rec.planar { "sliding_offset" } else { "sliding_angle" };
                                 for (name, v) in [
-                                    ("sliding_angle", rec.angle),
+                                    (first, rec.angle),
                                     ("sliding_interface_flux", rec.interface_flux),
                                     ("sliding_gcl", rec.gcl),
                                     ("sliding_non_orthogonality", rec.non_orthogonality),

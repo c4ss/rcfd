@@ -7,6 +7,10 @@
 //! `PeriodicSlidingInterface::mesh_turned`, `rcfd_fv::sliding_periodic`, `PimpleSolver::step_sliding_periodic`), any number
 //! of pitches, the rotor re-imaged by one pitch whenever its turned angle passes one.
 //!
+//! With `mesh.generator = "box_2d"` (`periodic_x = true`; F-729, ADR 1035) the periodic channel is cut at `y = ly / 2`
+//! into a slider (the upper half) and a stator of the same period, and the slider slides along `+x` at
+//! `[mesh.sliding.planar] slide_velocity` through the planar periodic sliding interface, any number of periods.
+//!
 //! A case without the table never reaches this module beyond [`present`]: `Simulation::new` builds the frozen join as
 //! before.
 
@@ -16,7 +20,9 @@ use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding::{rotor_wall_conditions, sliding_step};
-use rcfd_fv::sliding_periodic::{periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled};
+use rcfd_fv::sliding_periodic::{
+    periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, planar_slider_wall_conditions,
+};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
@@ -32,6 +38,12 @@ const GENERATOR: &str = "annulus_3d_cylindrical_interface";
 
 /// The sector rotor-stator generator whose rotor sector slides against the stator sector (F-711, ADR 0646 G1).
 const SECTOR_GENERATOR: &str = "annulus_3d_sector_cylindrical_interface";
+
+/// The generator whose periodic channel is cut into a slider and a stator (F-729, ADR 1035 G1p).
+const PLANAR_GENERATOR: &str = "box_2d";
+
+/// Path of the planar pair's table (F-729, ADR 1035 G2p).
+const PLANAR: &str = "mesh.sliding.planar";
 
 /// Schema of `[mesh.sliding]` (D1): an optional table, absent from every case that does not write it.
 pub fn schema() -> Schema {
@@ -60,6 +72,33 @@ pub fn schema() -> Schema {
                         .doc("Couple the parts of the sector's interface graph at node coincidences (ADR 0654 S1); off coincidences the step is the base step bit for bit"),
                 ),
         )
+        .field(
+            "planar",
+            Schema::object()
+                .optional()
+                .doc("The planar periodic slider (F-729, ADR 1035), mesh.generator = \"box_2d\" with periodic_x = true only: the periodic channel is cut at y = ly/2 into a slider (the upper half, nx x ny/2 cells, ny even, cell zone rotor) and a stator (the lower half, stator_nx x ny/2 cells) of the same period lx, joined through the planar periodic sliding interface (wrap pairs across the seams); the slider slides along +x any number of periods, re-imaged one period back whenever its offset passes one (monitors sliding_offset and sliding_image). Uniform cells only (grading 1, no wall layers), angular_velocity 0. Absent = slide_velocity 0, stator_nx = nx")
+                .field(
+                    "slide_velocity",
+                    Schema::float(0.0)
+                        .at_least(0.0)
+                        .dim(Dimension::VELOCITY)
+                        .doc("Velocity [m/s] of the slider along +x (forward only); the slider's offset after the time t is slide_velocity t"),
+                )
+                .field(
+                    "stator_nx",
+                    Schema::int(0)
+                        .range(0.0, 100000.0)
+                        .doc("Cells along x of the stator (the lower half); 0 = mesh.nx"),
+                ),
+        )
+}
+
+/// Whether the case writes `[mesh.sliding.planar]` (an optional table, ADR 1035 G2p).
+fn planar_present(case: &Case) -> bool {
+    case.tree
+        .get("mesh")
+        .ok()
+        .is_some_and(|m| m.get("sliding").and_then(|s| s.get("planar")).is_some())
 }
 
 /// Path of the coincidence table (F-730, ADR 0654 S1).
@@ -102,7 +141,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     let generator = get_s(case, "mesh.generator");
     if get_s(case, "mesh.source") == "file" {
         out.push(refused("mesh.source", "a mesh file"));
-    } else if generator != GENERATOR && generator != SECTOR_GENERATOR {
+    } else if generator != GENERATOR && generator != SECTOR_GENERATOR && generator != PLANAR_GENERATOR {
         out.push(refused(
             "mesh.generator",
             &format!("mesh.generator = \"{generator}\" ({GENERATOR} and {SECTOR_GENERATOR} are)"),
@@ -134,13 +173,116 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     // ADR 0654 S2: the full annulus is coupled at coincidences always (F-710)
-    if generator != SECTOR_GENERATOR && coincidences_present(case) {
+    if generator != SECTOR_GENERATOR && generator != PLANAR_GENERATOR && coincidences_present(case) {
         out.push(at(
             COINCIDENCES,
             format!("[mesh.sliding.coincidences] is for {SECTOR_GENERATOR} only: the full annulus of {GENERATOR} is coupled at node coincidences always (F-710, ADR 0638); remove the table"),
         ));
     }
+    if generator == PLANAR_GENERATOR {
+        out.extend(check_planar(case));
+    } else if planar_present(case) {
+        out.push(at(
+            PLANAR,
+            format!("[mesh.sliding.planar] is for mesh.generator = \"{PLANAR_GENERATOR}\" only (the planar periodic slider, ADR 1035); remove the table"),
+        ));
+    }
     out
+}
+
+/// The static checks of the planar pair (ADR 1035 G2p).
+fn check_planar(case: &Case) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    let why = "the planar periodic slider of [mesh.sliding] on box_2d (ADR 1035)";
+    if !super::get_b(case, "mesh.periodic_x") {
+        out.push(at(
+            "mesh.periodic_x",
+            format!("{why} needs periodic_x = true (the slide is along x, periodic in lx)"),
+        ));
+    }
+    if super::get_b(case, "mesh.periodic_y") {
+        out.push(at(
+            "mesh.periodic_y",
+            format!("{why} needs periodic_y = false (ymin and ymax are the channel's walls)"),
+        ));
+    }
+    if (get_f(case, "mesh.grading") - 1.0).abs() > 1e-12 {
+        out.push(at(
+            "mesh.grading",
+            format!("{why} has uniform cells: grading must be 1"),
+        ));
+    }
+    if super::get_i(case, "mesh.wall_layers") > 0 {
+        out.push(at(
+            "mesh.wall_layers",
+            format!("{why} has uniform cells: no wall layers"),
+        ));
+    }
+    let ny = super::get_i(case, "mesh.ny");
+    if ny % 2 != 0 {
+        out.push(at(
+            "mesh.ny",
+            format!("{why} cuts the channel at y = ly/2 into two halves of ny/2 rows: ny must be even (got {ny})"),
+        ));
+    }
+    if get_f(case, "mesh.sliding.angular_velocity") != 0.0 {
+        out.push(at(
+            "mesh.sliding.angular_velocity",
+            format!("{why} slides at [mesh.sliding.planar] slide_velocity; angular_velocity must be 0"),
+        ));
+    }
+    if coincidences_present(case) {
+        out.push(at(
+            COINCIDENCES,
+            format!("[mesh.sliding.coincidences] is not available for {why}; remove the table"),
+        ));
+    }
+    out
+}
+
+/// The planar pair of `box_2d` (ADR 1035 G1p): the slider (the upper half, `nx` x `ny/2` cells) and the stator (the lower
+/// half, `stator_nx` x `ny/2`), each periodic in `x` with the period `lx`, of the thickness `lx / nx` of `box_2d`.
+fn planar_pair(case: &Case) -> Result<PeriodicSlidingInterface, Vec<Diagnostic>> {
+    use rcfd_mesh::gen::{self, Grading};
+    super::check_mesh_options(case, PLANAR_GENERATOR)?;
+    let me = |e: rcfd_core::Error| diag("mesh", e.to_string());
+    let nx = super::get_i(case, "mesh.nx") as usize;
+    let half = super::get_i(case, "mesh.ny") as usize / 2;
+    let ns = match super::get_i(case, &format!("{PLANAR}.stator_nx")) as usize {
+        0 => nx,
+        n => n,
+    };
+    let (lx, ly) = (get_f(case, "mesh.lx"), get_f(case, "mesh.ly"));
+    let dz = lx / nx as f64;
+    let ys_s = gen::axis_coords(half, 0.5 * ly, Grading::Uniform).map_err(me)?;
+    let ys_r: Vec<f64> = ys_s.iter().map(|y| 0.5 * ly + y).collect();
+    let block = |n: usize, ys: &[f64]| -> rcfd_core::Result<rcfd_mesh::Mesh> {
+        let xs = gen::axis_coords(n, lx, Grading::Uniform)?;
+        let mut m = gen::box_2d_coords(&xs, ys, dz)?;
+        m.set_periodic("xmin", "xmax")?;
+        m.set_periodic("xmax", "xmin")?;
+        Ok(m)
+    };
+    let slider = block(nx, &ys_r).map_err(me)?;
+    let stator = block(ns, &ys_s).map_err(me)?;
+    PeriodicSlidingInterface::planar(slider, "ymin", stator, "ymax", [lx, 0.0, 0.0], 1e-8).map_err(me)
+}
+
+/// ADR 0112's pre-flight on the direct interface faces of a planar joined mesh (ADR 1035 G1p).
+fn planar_preflight(m: &PeriodicSlidingMesh) -> Result<f64, String> {
+    let q = interface_non_orthogonality(
+        &m.mesh,
+        &m.report.join.interface_faces,
+        CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG,
+    )
+    .map_err(|e| e.to_string())?;
+    if q.exceeds {
+        return Err(format!(
+            "{}; more rows (mesh.ny) or fewer columns size them",
+            q.message()
+        ));
+    }
+    Ok(q.worst_deg)
 }
 
 /// The pair of a sliding run and its current joined mesh: the full annulus (F-303) or the sector (F-711, ADR 0646 P1).
@@ -150,6 +292,11 @@ enum Pair {
         cur: SlidingMesh,
     },
     Sector {
+        iface: PeriodicSlidingInterface,
+        cur: PeriodicSlidingMesh,
+    },
+    /// The planar periodic slider (F-729, ADR 1035 P1p).
+    Planar {
         iface: PeriodicSlidingInterface,
         cur: PeriodicSlidingMesh,
     },
@@ -194,7 +341,14 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     }
     let me = |e: rcfd_core::Error| diag(TABLE, e.to_string());
     let sector = get_s(case, "mesh.generator") == SECTOR_GENERATOR;
-    let pair = if sector {
+    let planar = get_s(case, "mesh.generator") == PLANAR_GENERATOR;
+    let pair = if planar {
+        // F-729, ADR 1035 G1p: the planar pair at offset 0
+        let iface = planar_pair(case)?;
+        let cur = with_zone_sector(iface.mesh_turned(0.0).map_err(me)?).map_err(|e| diag(TABLE, e))?;
+        planar_preflight(&cur).map_err(|e| diag("mesh.ny", e))?;
+        Pair::Planar { iface, cur }
+    } else if sector {
         // F-711, ADR 0646 P1: the sector pair at turned angle 0 (the frozen sector join of the generator)
         let iface = super::sliding_sector_pair(case)?;
         let mut cur = iface.mesh_turned(0.0).map_err(me)?;
@@ -224,10 +378,12 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     let mesh0 = match &pair {
         Pair::Annulus { cur, .. } => &cur.mesh,
         Pair::Sector { cur, .. } => &cur.mesh,
+        Pair::Planar { cur, .. } => &cur.mesh,
     };
     let is_rotor_face = |f: usize| match &pair {
         Pair::Annulus { cur, .. } => cur.is_rotor_face(f),
         Pair::Sector { cur, .. } => cur.is_rotor_face(f),
+        Pair::Planar { cur, .. } => cur.is_rotor_face(f),
     };
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| diag("mesh", e.to_string()))?);
     let mut sim = Simulation::from_geometry(case, geom)?;
@@ -288,7 +444,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     let mut walls = Vec::new();
     let mut errs = Vec::new();
     for patch in mesh0.patches() {
-        if patch.kind == PatchKind::Cyclic || !patch.faces().any(is_rotor_face) {
+        // ADR 1035 D4p: on the planar pair the empty front and back of the 2D channel are no walls
+        if patch.kind == PatchKind::Cyclic
+            || (planar && patch.kind == PatchKind::Empty)
+            || !patch.faces().any(is_rotor_face)
+        {
             continue;
         }
         let b = format!("boundaries.{}", patch.name);
@@ -310,7 +470,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     if !errs.is_empty() {
         return Err(errs);
     }
-    let omega = get_f(case, "mesh.sliding.angular_velocity");
+    let omega = if planar {
+        get_f(case, &format!("{PLANAR}.slide_velocity"))
+    } else {
+        get_f(case, "mesh.sliding.angular_velocity")
+    };
     let wall_omega = if get_s(case, "mesh.sliding.rotor_walls") == "rest" {
         0.0
     } else {
@@ -337,6 +501,8 @@ pub(crate) struct SlidingRecord {
     pub image: Option<i64>,
     /// The remapped old flux's residual of a coupled sector step (ADR 0654 S3); `None` otherwise.
     pub flux_residual: Option<f64>,
+    /// A step of the planar slider (ADR 1035 P1p): `angle` is then the turned offset (monitor `sliding_offset`).
+    pub planar: bool,
 }
 
 impl SlidingRun {
@@ -355,6 +521,9 @@ impl SlidingRun {
                     s,
                     dt,
                 )
+            }
+            Pair::Planar { iface, cur } => {
+                return Self::step_planar(iface, cur, (self.omega, self.wall_omega), &self.walls, s, dt)
             }
         };
         let theta = self.omega * (s.time + dt);
@@ -392,6 +561,7 @@ impl SlidingRun {
                 non_orthogonality: q.worst_deg,
                 image: None,
                 flux_residual: None,
+                planar: false,
             },
         ))
     }
@@ -450,6 +620,49 @@ impl SlidingRun {
                 non_orthogonality: q.worst_deg,
                 image: Some(cur.image),
                 flux_residual,
+                planar: false,
+            },
+        ))
+    }
+
+    /// One step of ADR 0634's turned loop on the planar pair (ADR 1035 P1p, P2p): the joined mesh at the turned offset of
+    /// the end of the step (any number of periods, `mesh_turned`), the step data, the wall conditions of the slider in its
+    /// image, `step_sliding_periodic`.
+    fn step_planar(
+        iface: &PeriodicSlidingInterface,
+        cur: &mut PeriodicSlidingMesh,
+        (speed, wall_speed): (f64, f64),
+        walls: &[String],
+        s: &mut PimpleSolver,
+        dt: f64,
+    ) -> Result<(StepInfo, SlidingRecord), String> {
+        let turned = speed * (s.time + dt);
+        let new = iface.mesh_turned(turned).map_err(|e| e.to_string())?;
+        let new = with_zone_sector(new)?;
+        let worst =
+            planar_preflight(&new).map_err(|e| format!("[mesh.sliding] at the slide offset {turned} m: {e}"))?;
+        let st = periodic_sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
+        let gcl = st.gcl_residual;
+        let g = s.geom.clone();
+        let dpdn = if walls.is_empty() {
+            Vec::new()
+        } else {
+            planar_slider_wall_conditions(&mut s.u, &st, &g, &new, walls, wall_speed, dt)?
+        };
+        let info = s.step_sliding_periodic(dt, st, dpdn)?;
+        *cur = new;
+        let direct: f64 = cur.report.join.interface_faces.iter().map(|&f| s.phi[f]).sum();
+        let wrap: f64 = cur.report.wrap_pairs.iter().map(|&(a, _)| s.phi[a]).sum();
+        Ok((
+            info,
+            SlidingRecord {
+                angle: turned,
+                interface_flux: direct + wrap,
+                gcl,
+                non_orthogonality: worst,
+                image: Some(cur.image),
+                flux_residual: None,
+                planar: true,
             },
         ))
     }
@@ -459,6 +672,7 @@ impl SlidingRun {
         match &self.pair {
             Pair::Annulus { cur, .. } => &cur.report.interface_faces,
             Pair::Sector { cur, .. } => &cur.report.join.interface_faces,
+            Pair::Planar { cur, .. } => &cur.report.join.interface_faces,
         }
     }
 
@@ -467,6 +681,7 @@ impl SlidingRun {
         match &self.pair {
             Pair::Annulus { .. } => None,
             Pair::Sector { cur, .. } => Some(&cur.report.wrap_pairs),
+            Pair::Planar { cur, .. } => Some(&cur.report.wrap_pairs),
         }
     }
 }
