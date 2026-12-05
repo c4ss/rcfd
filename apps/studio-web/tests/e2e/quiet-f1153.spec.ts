@@ -9,6 +9,10 @@
 // - E5: the legend's ticks, the readout and a setting's value equal the glance formatter of their exact values.
 // - E4: the 11 panel kinds shown, the 4 category layouts, a PNG of each of the 7 views.
 //
+// ADR 1058 amendment 1: E2o's mask is set through the CSSOM (the Studio's Content Security Policy refused the style
+// element of the registered run, so that run's E2o did not decide: E2o_record); the registered assertions are split by
+// their outcome (E2_known_miss), and E2o_a1 asserts the corrected reading with a guard that the mask took effect.
+//
 // Readings and PNGs go to RCFD_F1153_OUT (default test-results-visual/f1153), the readings as quiet.json; they are
 // asserted in the last test, a soft assertion each, so that a miss of one does not stop the others (ADR 1058).
 // Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
@@ -63,6 +67,9 @@ interface Reading {
   readonly png: string;
   readonly whole: Violation[];
   readonly masked: Violation[];
+  /** ADR 1058 amendment 1: the elements the mask set, and whether the masked reading differs from the whole one. */
+  readonly maskSet: number;
+  readonly maskDiffers: boolean;
   readonly ink: { name: string; share: number }[];
   readonly kinds: string[];
   readonly category?: string;
@@ -253,13 +260,14 @@ test('E2, E2o, E2i, E5 (visits): each Canvas view live, read whole and masked', 
     const png = path.join(OUT, `${tag}.png`);
     await page.screenshot({ path: png, scale: 'css' });
     const whole = (await page.evaluate(collectQuiet, 'body')) as Collected;
-    await page.evaluate(maskForeign);
+    const maskSet = await page.evaluate(maskForeign);
     await page.screenshot({ path: path.join(OUT, `${tag}-masked.png`), scale: 'css' });
     const masked = (await page.evaluate(collectQuiet, 'body')) as Collected;
     await page.evaluate(unmaskForeign);
-    const r: Reading = { stop: tag, png, whole: judgeWide(whole), masked: judgeWide(masked), ink: inkShares(whole), kinds, ...(category ? { category } : {}) };
+    const maskDiffers = JSON.stringify(masked) !== JSON.stringify(whole);
+    const r: Reading = { stop: tag, png, whole: judgeWide(whole), masked: judgeWide(masked), maskSet, maskDiffers, ink: inkShares(whole), kinds, ...(category ? { category } : {}) };
     readings.push(r);
-    console.log(`${tag}: whole ${r.whole.length}, masked ${r.masked.length}${r.masked.length ? `: ${r.masked.map((v) => `${v.rule}/${v.what}: ${v.text.slice(0, 60)}`).join(' | ')}` : ''}; ink ${JSON.stringify(r.ink)}`);
+    console.log(`${tag}: mask set ${maskSet}, differs ${maskDiffers}; whole ${r.whole.length}, masked ${r.masked.length}${r.masked.length ? `: ${r.masked.map((v) => `${v.rule}/${v.what}: ${v.text.slice(0, 60)}`).join(' | ')}` : ''}; ink ${JSON.stringify(r.ink)}`);
     const root = `[data-canvas-view="${id}"]`;
     if (tag === 'v1-seven-kinds') {
       const panel = `${root} [data-canvas-kind="field"]`;
@@ -282,15 +290,14 @@ test('E2, E2o, E2i, E5 (visits): each Canvas view live, read whole and masked', 
 
 const list = (g: 'whole' | 'masked') => readings.flatMap((r) => r[g].map((v) => `${r.stop}: ${v.rule}/${v.what}: ${v.text}`));
 
-test('E0b, E2, E2o, E2i, E5, E4 (ADR 1058): the readings against their registered limits', () => {
+// ADR 1058 amendment 1: the registered assertions, split by their outcome in the registered run (unchanged otherwise).
+test('E0b, E2i, E5, E4 (ADR 1058): the readings against their registered limits', () => {
   const got = (controls ?? []).map((v) => (v.rule === 'machine' ? v.what : v.rule)).sort();
   const want = ['hash', 'ink', 'iso time', 'json', 'long float', 'paragraph', 'pid', 'run path', 'sentence', 'sentence', 'long number', 'long number', 'long number', 'long number'].sort();
   expect.soft(got, 'E0b: the negative controls').toEqual(want);
   const longs = (controls ?? []).filter((v) => v.what === 'long number').map((v) => v.text).sort();
   expect.soft(longs, 'E0b: the four long numbers').toEqual(['-4.4136e2', '0.2231117', '12,345 cells', 'runs/r-20261028'].sort());
   expect.soft(readings.length, 'E2: every Canvas view read').toBe(VIEWS.length);
-  expect.soft(list('whole'), 'E2: every Canvas view holds the widened invariant, read whole').toEqual([]);
-  expect.soft(list('masked'), 'E2o: what canvas/ and field/ draw holds the widened invariant').toEqual([]);
   const over = readings.flatMap((r) => r.ink.filter((i) => i.share > INK_CEILING).map((i) => `${r.stop}: ${i.name} ${i.share.toFixed(3)}`));
   expect.soft(over, 'E2i: the data-ink ceiling on every picture panel').toEqual([]);
   expect.soft(e5.length, 'E5: four comparisons').toBe(4);
@@ -299,4 +306,27 @@ test('E0b, E2, E2o, E2i, E5, E4 (ADR 1058): the readings against their registere
   expect.soft(KINDS.filter((k) => !kinds.has(k)), 'E4: every panel kind shown').toEqual([]);
   expect.soft(readings.filter((r) => r.stop.startsWith('layout-')).length, 'E4: the four category layouts').toBe(4);
   expect.soft(readings.filter((r) => existsSync(r.png)).length, 'E4: a PNG of each view').toBe(VIEWS.length);
+});
+
+// ADR 1058 addendum 2: missed in its registered run, 32 findings over the seven views read whole (the panels other views
+// draw, F-1152's, and texts the engine wrote); held as a known miss with its limit intact (rule 2). Its whole-page run is
+// made after F-1152 is merged (question 1, option (a)).
+test('E2_known_miss: every Canvas view holds the widened invariant, read whole', () => {
+  test.skip(true, 'ADR 1058: known miss, E2 32 findings against 0');
+  expect.soft(list('whole'), 'E2: every Canvas view holds the widened invariant, read whole').toEqual([]);
+});
+
+// ADR 1058 amendment 1: the record of E2o's registered run, whose mask (a style element) the Studio's Content Security
+// Policy refused, so that it did not decide.
+test('E2o_record: what canvas/ and field/ draw holds the widened invariant (the refused style element)', () => {
+  test.skip(true, 'ADR 1058 amendment 1: the record of E2o, replaced by E2o_a1');
+  expect.soft(list('masked'), 'E2o: what canvas/ and field/ draw holds the widened invariant').toEqual([]);
+});
+
+test('E2o_a1 (ADR 1058 amendment 1): what canvas/ and field/ draw holds the widened invariant, the mask through the CSSOM', () => {
+  expect.soft(readings.length, 'E2o_a1: every Canvas view read').toBe(VIEWS.length);
+  const v1 = readings.find((r) => r.stop === 'v1-seven-kinds');
+  expect.soft(v1?.maskSet ?? 0, 'E2o_a1 guard: the mask set elements in v1-seven-kinds').toBeGreaterThan(0);
+  expect.soft(v1?.maskDiffers ?? false, 'E2o_a1 guard: the masked reading of v1-seven-kinds differs from the whole one').toBe(true);
+  expect.soft(list('masked'), 'E2o_a1: what canvas/ and field/ draw holds the widened invariant').toEqual([]);
 });

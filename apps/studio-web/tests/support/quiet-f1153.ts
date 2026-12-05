@@ -8,7 +8,8 @@
 // - judgeWide(c): ADR 1056's judge(c) plus one finding machine/long number per visible text that holds such a number.
 // - maskForeign(): runs in the page (self-contained): hides (CSS visibility, so the layout stays) what other views draw
 //   in a Canvas panel (.ws, .mp, .plot-frame, .ph-table) and shows again the field view inside them (section.fv), so a
-//   reading measures what canvas/ and field/ draw. unmaskForeign() takes the style away.
+//   reading measures what canvas/ and field/ draw. unmaskForeign() takes it away. ADR 1058 amendment 1: set on each
+//   element's own style (the CSSOM), as the Studio's Content Security Policy refuses a style element.
 import { judge, INK_CEILING, type Collected, type Violation } from './quiet.js';
 
 /** A number: digits with optional thousands groups, decimals and exponent, not after a letter, a digit or a point. */
@@ -36,17 +37,30 @@ export function judgeWide(c: Collected, ceiling = INK_CEILING): Violation[] {
   return out;
 }
 
-/** E2o: hides what other views draw in a panel and shows again the field view inside them. Runs in the page. */
-export function maskForeign(): void {
-  const id = 'f1153-mask';
-  if (document.getElementById(id)) return;
-  const s = document.createElement('style');
-  s.id = id;
-  s.textContent = '.ws, .mp, .plot-frame, .ph-table { visibility: hidden !important; } .ws section.fv { visibility: visible !important; }';
-  document.head.appendChild(s);
+/**
+ * E2o: hides what other views draw in a panel and shows again the field view inside them. Runs in the page. ADR 1058
+ * amendment 1: through the CSSOM (each element's own style), since the Studio's Content Security Policy refuses a style
+ * element; each element set is marked data-f1153-mask. Gives the number of elements set.
+ */
+export function maskForeign(): number {
+  let n = 0;
+  for (const e of Array.from(document.querySelectorAll<HTMLElement>('.ws, .mp, .plot-frame, .ph-table'))) {
+    e.style.setProperty('visibility', 'hidden', 'important');
+    e.setAttribute('data-f1153-mask', '');
+    n++;
+  }
+  for (const e of Array.from(document.querySelectorAll<HTMLElement>('.ws section.fv'))) {
+    e.style.setProperty('visibility', 'visible', 'important');
+    e.setAttribute('data-f1153-mask', '');
+    n++;
+  }
+  return n;
 }
 
 /** Takes E2o's mask away. Runs in the page. */
 export function unmaskForeign(): void {
-  document.getElementById('f1153-mask')?.remove();
+  for (const e of Array.from(document.querySelectorAll<HTMLElement>('[data-f1153-mask]'))) {
+    e.style.removeProperty('visibility');
+    e.removeAttribute('data-f1153-mask');
+  }
 }
