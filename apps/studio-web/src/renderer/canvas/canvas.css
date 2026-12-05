@@ -49,6 +49,16 @@
   visibility: hidden;
   pointer-events: none;
 }
+/* F-1149 (ADR 1051): the same for a field panel naming a case, whose field views are in its wrapper. */
+.cv-follow:has(> section.fv + section.fv) {
+  position: relative;
+}
+.cv-follow > section.fv + section.fv {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 /* F-979 (ADR 0807): the live panels and the line naming a panel's latest change, in the Studio's tokens only. */
 .cv-mesh,
 .cv-setting,
