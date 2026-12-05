@@ -122,3 +122,62 @@ in `npm-test-a1.log`. L2''s limit is unchanged: pass, but main's 21 registered s
 
 The decision rule is not changed. Since this ADR is now amended, its rule gives **partial** for F-996 whatever the
 corrected run shows; the corrected run is recorded as the evidence for the lead's decision.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: cfc4061a (this
+registration, alone, on 75f4174e), 8c603772 (amendment 1, before the corrected run), then this addendum and the proposal.
+Logs in `E:/projects/cfd/w49i-work/f996-rerun-scratch`: `build.log`, `build-a1.log`, `npm-ci.log`, `npm-test.log`,
+`npm-ci-a1.log`, `npm-test-a1.log`. Each run below was made once.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | first and alone | cfc4061a adds this file only, after 75f4174e | met |
+| C1 | exit 0 | exit 0 | met |
+| C2 | empty | empty (the four test files as merged at f10a83bc) | met |
+| C3 | 0; 1 | 0; 1 | met |
+| C4 | four binaries present; status empty | `rcfd.exe`, `rcfd-mcp.exe`, `rcfd-runner.exe`, `examples/f447_bench.exe` written 16:09 to 16:13 (builds 2 min 49 s and 1 min 51 s, exit 0; CPU 100 % with 11 cargo or rustc processes of other agents before them); status empty | met |
+| L2' (registered run) | pass, but the 21 registered skips | `npm ci` exit 0; `npm test` exit 1 at 16:14, in `package:dir` before any test: `rcfd-solid-run.exe` not in the target (amendment 1) | **not decided** |
+| C4' | five binaries present; status empty | `rcfd-solid-run.exe` built (17.8 s, exit 0) beside the four; status empty | met |
+| L2' (corrected, amendment 1) | pass, but the 21 registered skips; E1 to E4 passed | `npm ci` exit 0; `npm test` exit 0: **978 passed, 21 skipped, 0 failed, 0 did not run**, 18.6 min (16:16 to 16:35; free RAM 19 313 MB and CPU 76 % at the start, CPU 100 % at the end, other agents' builds running); the 21 skipped are exactly the 21 tests of finding 2; E1 to E4 of `export-view-f996.spec.ts` passed (and E2 wrote P1's PNG); data-routes P12, `data.spec.ts` and `trash.spec.ts` passed | met |
+| L4 | pass; pass; only a generated file not current | see Addendum 2 | see Addendum 2 |
+
+The `lengthUnit` failures of ADR 0848 addendum 2 did not recur with the base's `f447_bench` (finding 3), which agrees
+with their cause being the main checkout's example of 2026-11-16; this is an observation, not a registered diagnosis.
+After the run no Studio, Electron, `rcfd`, `rcfd-mcp` or `rcfd-runner` process with this worktree or the scratch folder
+in its command line was running.
+
+Deviations: step 1 built `f447_bench` (registered, finding 3) beside the lead's command; it lacked `rcfd-workspace`, which
+amendment 1 added. Not run: nothing else of ADR 0848.
+
+Actual size: partial; 1 further registration (amendment 1); 3 heavy runs (the build, two `npm test`, one of which stopped
+at once); 1 question; about 95 000 bytes read.
+
+Decision by the registered rule: **partial**. The corrected L2' passed with every premise met, but this ADR was amended
+(amendment 1), and the rule asks for a pass with no amendment.
+
+### Open questions for the maintainer
+
+- **Q1. Is the corrected pass the passing `npm test` F-996's gap asks for?** (a) Yes: the amendment only adds the fourth
+  engine binary that `package:dir` needs before any test runs (a set-up defect, rule 2), the corrected run was registered
+  before it was made and passed whole with only the registered skips; the lead marks F-996 done on ADR 1090 addendum 1.
+  (b) No: a further registration runs L2' once more with the five binaries and no amendment. Recommendation: (a), as the
+  amendment changes no limit, command or variable of L2' and no test ran in the first attempt; it is the lead's decision,
+  not taken here.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1090, 2026-12-05, partial: ADR 0848's L2' run on main 75f4174e with the F-996 code as merged; the registered run stopped in package:dir (rcfd-solid-run.exe not built), and the corrected run of amendment 1 passed: npm test 978 passed, the 21 registered skips, 0 failed, E1 to E4 of export-view-f996 passed, the lengthUnit and trash specs passed with the base's f447_bench; partial only because the rule asked for no amendment (Q1).
+
+> Gap: Missing: a passing npm test under a registration with no amendment. ADR 1090's registered run stopped before any test (rcfd-solid-run.exe not built); its corrected run (amendment 1) passed, 978 passed and the 21 registered skips, E1 to E4 among them. Q1 of ADR 1090 asks whether that pass closes F-996 (recommended) or a further unamended run is needed.
+
+The same entries are `docs/roadmap/proposals/1090-F-996.json`.
+
+## Addendum 2: L4 (2026-12-05)
+
+Run once after addendum 1: `docs_site` 2 passed; `python scripts/roadmap_proposals.py check --start 1162
+docs/roadmap/proposals/1090-F-996.json` passed (F-996: partial to partial, gap set, note + 435 characters);
+`python scripts/process_report.py --check` named one failure, `docs/adr/index.md` not current (generated, the lead's). L4
+met. The decision stays **partial** (amendment 1, Q1).
