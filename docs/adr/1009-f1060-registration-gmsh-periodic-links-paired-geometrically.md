@@ -203,3 +203,29 @@ sides of a link in one physical group (ADR 0936 question 1). A solver run on the
    (`d1_old_path_digests`, ADR 0991) and changes the notes and pairs the CLI and workspace show for such files; (c) leave
    F-1060 at todo. Not taken: the brief says to stop on this conflict, and the answer decides whether the acceptance's
    "is paired" holds on the default path (scope, rule 6). Recommended: (a).
+
+## Addendum 1 (2026-12-05): the answer to question 1, the new base, the set-up
+
+Written before any code of F-1060 and before any run of its checks.
+
+**The answer.** Question 1 is answered (a), opt-in: the maintainer's answer of 2026-12-05, recommended option taken. As
+relayed by the lead: files read without the opt-in give the bytes they gave before; the four recorded digest rows of
+`gmsh_f1039_old_path_digests.tsv` are not re-recorded; the edits of existing tests that option (a) names are approved as
+listed, and any other edit is not. Option (a) names no edit of an existing test, so none is made. The design D1 to D5, the
+checks G1, G2, G3, N0, N1, N2, K1, DE, B1, the mutations M1 to M5 and the decision rule are carried out as registered,
+unamended.
+
+**The new base.** The branch was brought up to date with `git merge origin/main` (not a rebase). The merge commit
+`e3af6ab8a7bacbf71398703cbdbc99393db125ee` is the new fixed base of every check of the files this work changes, in place
+of 562bc154; checks are made against that base and the work's head, never against `origin/main`. Between 562bc154 and
+that base, `crates/rcfd-io` changed only by the new test file `crates/rcfd-io/tests/gmsh_periodic_f1025_unamended.rs`
+(ADR 1006); `crates/rcfd-io/src/gmsh.rs`, the samples, `gmsh_f1039_old_path_digests.tsv`, the named test files,
+`docs/mesh-import.md` and `baseline_hashes.rs` are unchanged, and every registered path, test and command exists as
+written. K1's set of files ("every `.msh` file of `crates/rcfd-io/tests/data` except the four hex channel samples") is the
+same set at the new base.
+
+**Set-up.** Before the registered run: `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`, with the
+registered `CARGO_TARGET_DIR` (the scratch folder's `target`) and `CARGO_BUILD_JOBS=8`. The proposal check after the run
+is made as the lead now asks, `python scripts/roadmap_proposals.py check --start 1154 docs/roadmap/proposals/1009-F-1060.json`,
+with the proposal's `base` the full 40-character sha above (the registration's `--start 1145` predates the ids main added
+since; the check is a rule 9 form check, not a check of a clause).
