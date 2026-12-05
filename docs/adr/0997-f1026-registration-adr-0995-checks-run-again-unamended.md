@@ -145,3 +145,48 @@ another agent at the same time. The other test files that read the golden and ar
 ## Open questions for the maintainer
 
 None at registration.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed, and this ADR was not amended. The
+registration is f14525641, alone; every step of the registered run was made once at it, logs in
+`E:/projects/cfd/w49i-work/f1026-list-features-unamended-scratch`. Before the tests `python scripts/fmt_check.py
+rcfd-api rcfd-mcp` (328 and 63 files, clean) and `cargo clippy -p rcfd-api -p rcfd-mcp --all-targets -- -D warnings`
+(0 warnings); `cargo build --release -p rcfd-cli -p rcfd-runner` before the tests.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| L1b | 8 of 8 as stated | 8 of 8 | met | code verification |
+| L2 | equal sets and order; 9 of 9; 3 of 3; 2 of 2 filters | 36 entries equal to the 36 expected, in order; 9 of 9; 3 of 3; 2 of 2 | met | code verification |
+| L3 | every entry as stated | 36 entries, 0 not as stated | met | code verification |
+| L4 | 0 problems; equal sets | 36 entries, 87 variants, 0 schema problems, 0 entries whose variant set differs | met | code verification |
+| N1 | 4 of 4 named | 4 of 4, baseline 0 problems | met | code verification |
+| L5 | 5 of 5 calls, 0 bytes changed | 5 of 5 (`fluid` refused with -32602), 0 files changed | met | code verification |
+| L6 | under 36 000 bytes; equal | one page of 19 383 bytes; limit 1: 36 pages, largest 2 267; equal byte for byte | met | code verification |
+| G1 | 0 failed | 7 files, 28 passed, 0 failed (`doc_counts_f1021` 4, `golden_every_tool_f1001` 1, `inspect_mesh_list_f1023` 1, `project_list_f270` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8) | met | unchanged default output |
+| DE | 0 failed | `--lib` rcfd-api 160 (4 ignored), rcfd-mcp 18 (1 ignored); `feature_registry_f1108` 6 (1 ignored); `build_mesh_f1088` 9 (4 ignored records), `canvas_view_f976` 4, `default_f1` 2, `define_region_f1027` 9, `inspect_mesh_f1023` 9 (4 ignored records); 0 failed | met | unchanged default output |
+| B1 | pass | 3 passed (1 ignored) | met | unchanged default output |
+| P1 | 3 of 3 apply | 3 of 3 | met | code verification |
+| S1 | this file, added, and none else | `A docs/adr/0997-f1026-registration-adr-0995-checks-run-again-unamended.md`, nothing else | met | unchanged default output |
+
+Mutations, each once on a `git archive` copy of f14525641 with `--target-dir target/mutation` (log `mutations.log` in the
+scratch folder; the copy deleted after), each compiled and each with its one-file diff recorded: MU1 caught by L4 (87
+schema problems) and N1 (0 of 4, its baseline not clean); MU2 by L2 (6 of 9 named, sets differ); MU3 by L3 (7 entries);
+MU4 by L1b (5 of 8); MU5 by L3 (1 entry); MU6 by L4 (23 entries differ); MU7 by L2 (0 of 2 filters). 7 of 7 caught, each
+by its expected check.
+
+Deviations: none. Not run: the whole crates' integration tests (rule 7), `npm test` (no Studio file touched). The checks
+after the results commit (`docs_site`, the proposal check, `process_report.py --check`) are in the report to the lead.
+
+Size (agent), actual: done; 0; 0; 0; 40000
+
+### Decision
+
+By the registered rule: **done**. Every clause held in its one registered run with no amendment, the defaults are
+bit-identical (DE, B1, G1) and 7 of 7 mutations were caught by registered checks.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 0997, 2026-12-05, done: ADR 0995's checks run again unamended on main with list_features merged; L1b to L6, N1, G1 on the corrected golden, DE, B1, P1 and S1 met in one run, 36 entries, 87 enumerations equal the schemas, 7 of 7 mutations caught.
