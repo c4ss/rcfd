@@ -336,3 +336,15 @@ Question 1 above (the case form of a solid case) stays open, recommendation (a) 
 > Follow-ups: none proposed here; question 1 (the case form of a solid case) may become an item at the maintainer's word.
 
 The same entries are `docs/roadmap/proposals/1074-F-1158.json`.
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (a10de743b); nothing above is changed, and this addendum adds no link. L1: `cargo test -p
+rcfd-cli --release --test docs_site` with addendum 1 and the proposal on disk, 2 passed, 0 failed, exit 0; `python
+scripts/roadmap_proposals.py check --at 7a8190ea7e77ce6a1d849ed7a9bbb09ea675ef39 --start 1159
+docs/roadmap/proposals/1074-F-1158.json` exit 0 ("F-1158: todo -> done; note + 564 characters"): met. N1: `git diff
+--name-only 7a8190ea7 a10de743b` lists the mutation patch, the test file, `inventory.rs`, this ADR, `docs/mcp-tools.md`
+and the proposal, and nothing else; this addendum changes only this ADR: met. `python scripts/process_report.py --check`:
+one failure, "generated file is not current: docs/adr/index.md", left to the lead (rules 7 and 9). Decision by the
+registered rule: **done** (every row met in its one run with no amendment, the defaults bit-identical, MU1 to MU6 each
+caught by its named catcher).
