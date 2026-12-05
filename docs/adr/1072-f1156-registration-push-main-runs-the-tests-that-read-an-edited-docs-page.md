@@ -255,3 +255,87 @@ FAILED` naming `cargo test -p rcfd-mcp --release --test show_view_section_f1007`
 no ledger line; HEAD still the merge. If `subst` is refused, N1b is not run and is reported as not run. By the
 registered decision rule the item is partial whatever N1b gives (N1 missed, and a check met only after an amendment does
 not count towards done); N1b says whether the change refuses the negative control.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: b12aad43 (this registration, alone), f833e253 (the change of
+`scripts/push_main.py` and `scripts/test_push_main_docs.py`), bcc7801c (the committed mutation M1), 97073a8e
+(amendment 1), then this addendum with the proposal. Each check was run once, in the registered order, every shell
+with the scratch `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=8` and the scratch `TMP` and `TEMP`. Scratch scripts and logs:
+`r1_u1.py` and `r1_u1.log`, `l4_cargo.log`, `mutate.py` and `mutate.log`, `n1_setup.sh`, `nc1/dry.log`, `nc1/run.log`,
+`nc1/dry_b.log`, `nc1/run_b.log`.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | the four `Rule` tests pass | 4 passed (one run of `python scripts/test_push_main_docs.py` at bcc7801c: 11 tests, OK) | yes |
+| T2 | `Mapping.test_m1` passes | passed | yes |
+| T3 | `DocsPlan.test_p1`, `test_p2` pass | passed | yes |
+| T4 | `NoDocs.test_n1` passes | passed | yes |
+| T5 | `Refusal.test_f1`, `test_f2` pass | passed | yes |
+| T6 | `Fallback.test_w1` passes | passed | yes |
+| R1 | the head's plan of 8de5c3647 holds the show_view reader, the base's does not | head: yes (19 reader commands, among them `show_view_section_f1007`, `doc_counts_f1021`, `show_view_description_f1005`, `errors_catalogue_adr0730`); base: no (its always group was `baseline_hashes`, `docs_site`, the process check) | yes |
+| U1 | 40 of 40 docs-free plans equal | 40 of 40 equal (merges 9740025827 down to 1a7c631183) | yes |
+| N1 | refused by `show_view_section_f1007` | the dry run listed it (16 reader commands); `--run` exited 1, no ledger line, HEAD the merge 4105d4b6, but refused by `errors_catalogue_adr0730` (the fourth reader) before the show_view reader ran (amendment 1) | no |
+| N1b | as N1, through a drive letter | `subst R:` made and removed; dry run listed the reader; `--run` resumed (the three commands that passed in N1 not repeated) and exited 1 at `errors_catalogue_adr0730` again: cargo did not rebuild the test, whose `CARGO_MANIFEST_DIR` stayed the scratch path | no |
+| L1 | `test_push_main.py` passes, unedited | 91 tests, OK; the diff from the base names neither it nor its six patches | yes |
+| L2 | the six existing patches apply | `git apply --check` exit 0 for each of the six | yes |
+| L3 | only the owned files changed | `git diff --name-only` of the base and this addendum's commit: the ADR, `docs/roadmap/proposals/1072-F-1156.json`, `scripts/push_main.py`, `scripts/test_push_main_docs.py`, `scripts/test_push_main_docs.mutation.patch` | yes |
+| L4 | each exit 0 | new script test exit 0; `baseline_hashes` 3 passed, 1 ignored (its own record); `docs_site` 2 passed (before this addendum, which adds no link); `roadmap_proposals.py check --at 7622ebfb93e7d8cd49d8c71505f8611f7d917302 --start 1159` exit 0; `git apply --check` of the committed patch exit 0 | yes |
+| P | no failure but a generated file not current | see the report of the lead's dispatch (run after this commit) | see below |
+
+### Mutations
+
+Each run once on a `git archive` copy of f833e253's `scripts/` (`mutate.py`, a guard that the replaced text occurs once,
+the copy restored after each; the restored copy passes):
+
+| Id | Caught by |
+|---|---|
+| M1 (committed as `scripts/test_push_main_docs.mutation.patch`) | `test_p1_a_docs_edit_adds_its_readers_after_docs_site` (with `test_p2`, `test_f1`, `test_f2`) |
+| M2 | `test_r3_a_folder_of_the_page_reads_it` (with `test_m1`, `test_w1`, `test_p1`, `test_p2`) |
+| M3 | `test_r2_a_chain_of_literals_reads_it` (with `test_r4`, `test_m1`, `test_w1`, `test_p1`, `test_p2`) |
+| M4 | `test_r4_a_near_name_or_another_folder_does_not` |
+| M5 | `test_n1_a_merge_with_no_docs_file_reads_no_source` |
+| M6 | `test_m1_each_kind_of_source_gives_its_command` (with `test_w1`, `test_p1`, `test_p2`) |
+| M7 | `test_m1_each_kind_of_source_gives_its_command` (with `test_w1`, `test_p1`) |
+
+Deviations: amendment 1 and N1b. The keys `docs_pages` and `docs_readers` are in the plan only when the merge changes a
+file under `docs/` (D2 says the plan gains them; a docs-free plan keeps exactly its earlier keys). Not run: N1 in a
+checkout whose path holds no `tests`; the positive control of N1 (the same copy with a harmless docs edit passing);
+`npm test` (no Studio file touched). No crate touched: no `cargo fmt`, `clippy` or `--lib` of a touched crate (L3).
+No golden, `baseline_hashes.rs`, existing test, ledger or `docs/roadmap.json` changed. No process of these runs is left
+(`subst` removed; the push_main runs ended).
+
+Finding: `errors_catalogue_adr0730::every_rpc_code_of_any_crate_is_in_the_catalogue` fails in any checkout whose full
+path contains `tests` (its `sources` skips every file whose displayed path contains `tests`), this brief's worktree and
+scratch folder included. It is a reader of `docs/mcp-tools.md` and of every page (it names `docs` as a folder), so with
+this change it runs on every merge that touches `docs/`, and it passes in the lead's checkout (it passed in the push
+run of dc166a7b89).
+
+Actual size: partial; 1; 3; 4; 260000 (the amendment's corrected run counted as a further registration; three heavy
+runs: L4's builds, N1, N1b).
+
+Decision by the registered rule: **partial**: N1 missed (and N1b, after the amendment, missed for the same cause); T1
+to T6, R1, U1 and L1 to L4 met in their runs; M1 to M7 caught.
+
+### Open questions for the maintainer (added)
+
+- **Q4. errors_catalogue_adr0730 and the checkout's path.** (a) a follow-up item (proposed below) that makes the test
+  skip test sources by their path below `crates/`; it edits an existing test, which needs the maintainer's word (rule
+  2); (b) leave it, and keep agents' copies on paths without `tests`. Recommendation: (a).
+- **Q5. Closing F-1156.** (a) the lead re-runs N1 as registered on a copy whose path holds no `tests` (for example
+  `git clone` of the branch under `w49i-work/nc1156`), as a registration of F-1156 by rule 13; (b) after Q4's item.
+  Recommendation: (a), since the change is not what failed.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1072, 2026-12-05, partial: push_main now runs, never cut, every test whose source names a changed file under docs/ or a folder that holds it (a git grep of the merge commit, chains of string literals; Rust tests, --lib, script tests, npm test for Studio specs); the plan of the incident merge 8de5c3647 holds show_view_section_f1007 (the base's did not), 40 of 40 docs-free plans equal the base's, 11 new and 91 existing script tests pass, 7 of 7 mutations caught; the negative control merge was refused, but by errors_catalogue_adr0730, which fails in any checkout whose path holds 'tests'.
+
+> Gap: Missing: the negative control refused by show_view_section_f1007 itself in a registered run. In the scratch copy (path holding 'tests') push_main refused the merge at errors_catalogue_adr0730, whose source scan leaves out every file whose full path holds 'tests', before reaching the show_view reader (ADR 1072 N1, N1b). A re-run in a checkout whose path holds no 'tests' closes it.
+
+> Follow-up: errors_catalogue_adr0730 leaves out test sources by their path below crates/, not by the checkout's path. Deps: none. Acceptance: Every limit not stated here is registered in the ADR before the run. every_rpc_code_of_any_crate_is_in_the_catalogue passes in a copy of the repository whose path contains 'tests' and finds the same set of codes as in a copy whose path does not; a mutation that reads the full path again is caught.
+
+The same entries are `docs/roadmap/proposals/1072-F-1156.json`.
