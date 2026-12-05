@@ -15,6 +15,9 @@
 //! `meshes/<name>.import.json` holding the unit, the source's hash, the region inventory of `inspect_mesh` and the import
 //! warnings ([`crate::import_report`]); the result gains five keys after the old ones, and `list_meshes` does not list
 //! sidecars. Nothing reads the sidecar and nothing writes `mesh.scale` from the unit.
+//!
+//! F-1089 (ADR 1003 D4): a `list_meshes` row of a `.rcfdmesh` file gains `origin` (`built`, `recipe`, `imported`, or
+//! null for a file that does not read as a native mesh file); every other row is as before.
 
 use crate::create::invalid;
 use crate::import_report::{self, DEFAULT_LENGTH_UNIT, LENGTH_UNITS, SIDECAR_SUFFIX};
@@ -711,8 +714,11 @@ impl Workspace {
         let mut size = text_len(&v);
         let mut out = Vec::new();
         for e in entries.iter().skip(offset).take(limit) {
-            let row = json!({"path": e.path, "kind": e.kind, "bytes": e.bytes, "files": e.files,
+            let mut row = json!({"path": e.path, "kind": e.kind, "bytes": e.bytes, "files": e.files,
                 "used_by": e.used_by});
+            if e.kind == "file" && e.path.ends_with(".rcfdmesh") {
+                row["origin"] = native_origin(&root.join(&e.path));
+            }
             let n = text_len(&row) + 1;
             if size + n > TEXT_BUDGET {
                 break;
@@ -839,6 +845,19 @@ fn write_folder(target: &Path, rel: &str, files: &[(String, Vec<u8>)]) -> Result
         done.push(p);
     }
     Ok(true)
+}
+
+/// ADR 1003 D3: the origin of a native mesh file, or null when the file does not read as one.
+fn native_origin(p: &Path) -> Value {
+    if !rcfd_io::native_mesh::has_magic(p) {
+        return Value::Null;
+    }
+    match atomic::read(p) {
+        Ok(b) => rcfd_io::native_mesh::from_bytes(&b, "")
+            .map(|nm| json!(crate::inventory::origin_of(&nm)))
+            .unwrap_or(Value::Null),
+        Err(_) => Value::Null,
+    }
 }
 
 /// One entry of `list_meshes`.

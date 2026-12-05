@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_elastic_bbar_f1010 fb_file_against_library
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -1166,7 +1166,7 @@
+         let mut out = Vec::new();
+         for name in sorted_names(&d["materials"]) {
+             let v = &d["materials"][&name];
+-            if str_at(v, "formulation") != "bbar" {
++            if str_at(v, "kind") != "hyperelastic" || str_at(v, "formulation") != "bbar" {
+                 continue;
+             }
+             let path = format!("materials.{name}.formulation");

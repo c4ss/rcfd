@@ -1,0 +1,41 @@
+# F-1116 (ADR 1078): seeded case f05 of validate_case_feature_rules_f1116.rs. A CHT solid with a turbulence model: VC250 at solids (cs_turbulence, with turbulence).
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_360"
+
+[physics]
+nu = 0.01
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.rotor_interface]
+velocity = "fixed"
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[solver]
+frozen_flow = true
+
+[energy]
+enabled = true
+
+[turbulence]
+model = "k_omega_sst"
+
+[solids.s1]
+zone = "cell_zone"
+cell_zone = "rotor"

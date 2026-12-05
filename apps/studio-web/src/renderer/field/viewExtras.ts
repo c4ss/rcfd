@@ -11,6 +11,7 @@
 // (Q5), so a local store before its first derived picture shows the engine's documented store unit, held to the
 // engine's replies by tests/unit/derive-bridge.spec.ts. Each length says where its unit comes from (G6).
 import type { Layers } from './derived.js';
+import { fmtGlance } from '../../shared/glance.js';
 
 export type RangeMode = 'snapshot' | 'run' | 'fixed';
 
@@ -59,6 +60,11 @@ export function domainExtents(l: Layers): { axes: readonly number[]; extents: re
 
 export function domainText(l: Layers): string {
   return domainExtents(l).extents.map(lengthText).join(' × ');
+}
+
+/** F-1153 (ADR 1058 D3): the domain's extents as the caption shows them, each through the one glance formatter. */
+export function domainGlance(extents: readonly number[]): string {
+  return extents.map(fmtGlance).join(' × ');
 }
 
 /** The scale bar: the longest of 1, 2, 5 times 10^k at most a quarter of the width, and its length in pixels. */

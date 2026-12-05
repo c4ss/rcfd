@@ -1,0 +1,27 @@
+# F-1116 (ADR 1078): seeded case s13 of validate_case_feature_rules_f1116.rs. A viscoelastic material without time stepping: VC240 at viscoelastic_materials (vm_time_stepping).
+
+[mesh]
+source = "file"
+file = "../meshes/solid_blade.msh"
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+element_set = "blade"
+
+[constraints.root]
+set = "root"
+components = ["x", "y", "z"]
+
+[loads.p]
+kind = "traction"
+set = "wetted"
+traction = [0.0, 0.0, 1000.0]
+
+[output]
+vtu = "blade.vtu"
+report = "blade.json"
+
+[viscoelastic_materials.v]
+element_set = "blade"

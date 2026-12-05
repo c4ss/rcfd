@@ -30,7 +30,7 @@
 //!
 //! F-621 (ADR 0864): the material `kind = "hyperelastic"` (`energy` neo_hookean or mooney_rivlin, `mu`, `kappa`, `c10`,
 //! `c01`) and its block formulation `formulation = "bbar"`. Every analysis of the file takes it as its small-strain tangent
-//! (the linearised material of ADR 0555 D1).
+//! (the linearised material of ADR 0555 D1). F-1010 (ADR 1066): the elastic kind takes `formulation = "bbar"` too.
 //!
 //! F-435 part 1 (ADR 0869): `[orthotropic_materials.<name>]` (an orthotropic material with fixed axes, ADR 0452),
 //! `[direct_harmonic]` (the direct harmonic solve with a loss factor, ADR 0448) and `[radiated_sound]` (its equivalent
@@ -1005,8 +1005,9 @@ impl SolidCase {
                 &format!("materials.{name}.poisson_ratio"),
                 "the Poisson ratio",
             );
-            // ADR 0864 D1: the keys of the hyperelastic material with the elastic kind.
-            for k in ["energy", "mu", "kappa", "c10", "c01", "formulation"] {
+            // ADR 0864 D1: the keys of the hyperelastic material with the elastic kind; `formulation` applies to both
+            // kinds (F-1010, ADR 1066).
+            for k in ["energy", "mu", "kappa", "c10", "c01"] {
                 let p = format!("materials.{name}.{k}");
                 if self.given(&p) {
                     out.push(diag(t, &p, "applies to kind = hyperelastic"));
@@ -1156,7 +1157,7 @@ impl SolidCase {
         out
     }
 
-    /// ADR 0864 D1: `formulation = "bbar"` of a hyperelastic material sets the mean-dilatation property
+    /// ADR 0864 D1 and ADR 1066 (F-1010): `formulation = "bbar"` of a material of either kind sets the mean-dilatation property
     /// (`rcfd_fem::nonlinear_md::block_property`) on every block that holds an element of its element set. Each such block
     /// must be a Hex8 block held whole by the set. An element set that does not exist is left to the material loop of
     /// [`SolidCase::build`].
@@ -1165,7 +1166,7 @@ impl SolidCase {
         let mut out = Vec::new();
         for name in sorted_names(&d["materials"]) {
             let v = &d["materials"][&name];
-            if str_at(v, "kind") != "hyperelastic" || str_at(v, "formulation") != "bbar" {
+            if str_at(v, "formulation") != "bbar" {
                 continue;
             }
             let path = format!("materials.{name}.formulation");

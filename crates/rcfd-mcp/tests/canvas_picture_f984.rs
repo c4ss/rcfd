@@ -124,6 +124,60 @@ fn b5_b6_b7_picture_panels_are_shown_refused_at_their_key_and_not_exported() {
         "B6: the shown view changed"
     );
     assert_eq!(journal(&dir), before, "B6: the journal changed");
+    // B7 (ADR 1070, F-1006): P is exported; the refusal it asserted before is the ignored record below (`_retired`)
+    let out = ok(&c.call("export_view", json!({"view": picture_view()})));
+    eprintln!("B7 export_view: {out}");
+    assert_eq!(out["exported"], true, "B7: P is exported");
+    assert_eq!(out["panels"], 5, "B7: the panels");
+    drop(c);
+    drop(studio);
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// ADR 0854 B5, B6, B7.
+#[test]
+#[ignore = "retired by ADR 1070 (F-1006): B7 asserted the refusal F-1006 removes"]
+fn b5_b6_b7_picture_panels_are_shown_refused_at_their_key_and_not_exported_retired() {
+    let (dir, root) = project("b5");
+    let mut studio = canvas(&dir);
+    let mut c = Mcp::start(&["--project", &d(&dir)]);
+    // B5
+    let shown = ok(&c.call("show_view", json!({"view": picture_view(), "reason": "F-984 B5"})));
+    eprintln!("B5 show_view: {shown}");
+    assert_eq!(shown["shown"], true);
+    assert_eq!(shown["studios"], 1);
+    assert_eq!(shown["panels"], 5);
+    let read = ok(&studio.call("read_view", json!({})));
+    assert_eq!(read["view"], picture_view(), "B5: read_view's view");
+    let mut keys: Vec<&String> = read.as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        ["actor", "exists", "hash", "id", "path", "reason", "shown", "view"],
+        "B5: read_view's keys"
+    );
+    // B6: refused at their keys; nothing changes
+    let file = std::fs::read(root.join(CURRENT)).unwrap();
+    let before = journal(&dir);
+    let mut level = picture_view();
+    level["panels"][0]["level"] = json!(500);
+    refused_at(
+        &c.call("show_view", json!({"view": level})),
+        "panels[0].level",
+        "B6 level 500",
+    );
+    let bad = json!({"version": 1, "panels": [{"kind": "mesh_picture", "mesh": "meshes/box.msh"}]});
+    refused_at(
+        &c.call("show_view", json!({"view": bad})),
+        "panels[0].mesh",
+        "B6 box.msh",
+    );
+    assert_eq!(
+        std::fs::read(root.join(CURRENT)).unwrap(),
+        file,
+        "B6: the shown view changed"
+    );
+    assert_eq!(journal(&dir), before, "B6: the journal changed");
     // B7: not exported, nothing written
     refused_at(
         &c.call("export_view", json!({"view": picture_view()})),

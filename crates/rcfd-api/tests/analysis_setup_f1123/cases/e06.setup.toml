@@ -1,0 +1,9 @@
+# F-1123 (ADR 1079): set-up e06 of analysis_setup_f1123.rs. The flow case flow_gen.toml is on a generator: SU140 at mesh.source of cases/flow_gen.toml.
+
+meshes = ["rotor_stator_360", "solid_blade.msh"]
+
+[analysis]
+mode = "cfd"
+
+[flow]
+case = "flow_gen.toml"

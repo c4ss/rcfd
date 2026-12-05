@@ -23,7 +23,8 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { colourOf, colourRange, f32Text, LUT_TOLERANCE_LEVELS, lutBytes, lutIndex, lutPlace, tickLabel, ticks, type ColourRange } from '../../src/renderer/field/colormap.js';
+import { colourOf, colourRange, f32Text, LUT_TOLERANCE_LEVELS, lutBytes, lutIndex, lutPlace, ticks, type ColourRange } from '../../src/renderer/field/colormap.js';
+import { fmtGlance } from '../../src/shared/glance.js';
 import { gridEdges } from '../../src/renderer/field/surface.js';
 import { findBench, generate, NO_BENCH, refBytes, storeDir } from '../support/f447.js';
 import { decodePng, pixel, uniformAround, type Rgba } from '../support/png.js';
@@ -143,7 +144,7 @@ async function hoverAt(x: number, y: number): Promise<{ cell: number; text: stri
       new Promise<{ cell: number; text: string } | null>((done) =>
         requestAnimationFrame(() => {
           const o = document.querySelector('.fv-readout-value');
-          done(o ? { cell: Number(o.getAttribute('data-cell')), text: o.textContent ?? '' } : null);
+          done(o ? { cell: Number(o.getAttribute('data-cell')), text: o.getAttribute('data-value') ?? '' } : null);
         }),
       ),
   );
@@ -245,7 +246,7 @@ test('the legend bar is the table, its ticks rcfd-studio’s labels of the shown
   });
   expect(bar).toEqual([...lut]);
   const r = shown['tiny']!.range;
-  await expect(page.locator('.fv-legend-ticks > span')).toHaveText(ticks(r.lo, r.hi).map(tickLabel));
+  await expect(page.locator('.fv-legend-ticks > span')).toHaveText(ticks(r.lo, r.hi).map(fmtGlance));
   await expect(page.locator('.fv-legend-title')).toHaveText(/^p(, .+)?$/);
 });
 
@@ -382,7 +383,7 @@ test('F-819b: no readout is taken while a button is held (a look); at the releas
   await expect(where).toHaveAttribute('data-pointer', `${cx + 30},${cy + 10}`);
   await expect(readout).toHaveCount(1);
   const cell = Number(await readout.getAttribute('data-cell'));
-  expect(await readout.textContent()).toBe(f32Text(shown['tiny']!.values[cell]!));
+  expect(await readout.getAttribute('data-value')).toBe(f32Text(shown['tiny']!.values[cell]!));
   // as a plain hover there
   expect(await hoverAt(cx + 30, cy + 10)).toEqual({ cell, text: f32Text(shown['tiny']!.values[cell]!) });
   await page.mouse.move(10, 10);
@@ -409,7 +410,7 @@ test('keyboard: the view takes focus, arrow keys orbit, the readout shows the st
   await expect(page.locator('.fv-readout-label')).toHaveText(/^p at the centre/);
   const out = page.locator('.fv-readout-value');
   const cell = Number(await out.getAttribute('data-cell'));
-  expect(await out.textContent()).toBe(f32Text(shown['tiny']!.values[cell]!));
+  expect(await out.getAttribute('data-value')).toBe(f32Text(shown['tiny']!.values[cell]!));
   // a chord with Ctrl is not the view's (Ctrl+0 is the window's actual size)
   await page.keyboard.press('Control+0');
   await expect(page.getByRole('button', { name: 'Reset view' })).toBeVisible();

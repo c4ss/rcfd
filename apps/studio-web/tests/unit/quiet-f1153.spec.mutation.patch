@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/quiet-f1153.spec.ts --project=unit --grep U2
+diff --git a/apps/studio-web/src/renderer/canvas/model.ts b/apps/studio-web/src/renderer/canvas/model.ts
+index 772d9635f..326a0f2da 100644
+--- a/apps/studio-web/src/renderer/canvas/model.ts
++++ b/apps/studio-web/src/renderer/canvas/model.ts
+@@ -66,7 +66,7 @@ export function settingChange(e: ChangeEntry, setting: string): { readonly old:
+  * anything else (an array, a table) not shown (null: it is in the panel's provenance).
+  */
+ export function settingGlance(v: unknown): string | null {
+-  if (typeof v === 'number') return fmtGlance(v);
++  if (typeof v === 'number') return JSON.stringify(v) || fmtGlance(v);
+   if (typeof v === 'string') return v;
+   if (typeof v === 'boolean') return String(v);
+   return null;

@@ -1,0 +1,42 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test export_view_f1006 --target-dir target/mutation
+diff --git a/crates/rcfd-workspace/src/view.rs b/crates/rcfd-workspace/src/view.rs
+index de95f9bb6..5a9342ee9 100644
+--- a/crates/rcfd-workspace/src/view.rs
++++ b/crates/rcfd-workspace/src/view.rs
+@@ -2099,6 +2099,36 @@ impl Workspace {
+             return Err(refusal(&errors));
+         }
+         // ADR 1070 (F-1006): the kinds of F-984 and a field panel of a case are drawn (pictures.rs), no longer refused
++        // ADR 0854 D1: the kinds of F-984 are shown in the Studio only
++        let not_drawn: Vec<ViewError> = view["panels"]
++            .as_array()
++            .into_iter()
++            .flatten()
++            .enumerate()
++            .filter(|(_, p)| p["kind"].as_str().is_some_and(|k| KINDS_F984.contains(&k)))
++            .map(|(i, _)| ViewError {
++                key: format!("panels[{i}].kind"),
++                reason: "is not a kind the exported page draws (F-984: shown in the Studio only)".into(),
++            })
++            .collect();
++        if !not_drawn.is_empty() {
++            return Err(refusal(&not_drawn));
++        }
++        // ADR 0859 D1: a field panel of a case is shown in the Studio only
++        let follows: Vec<ViewError> = view["panels"]
++            .as_array()
++            .into_iter()
++            .flatten()
++            .enumerate()
++            .filter(|(_, p)| p["kind"] == "field" && p.get("case").is_some())
++            .map(|(i, _)| ViewError {
++                key: format!("panels[{i}].case"),
++                reason: "is not a form the exported page draws (F-986: shown in the Studio only)".into(),
++            })
++            .collect();
++        if !follows.is_empty() {
++            return Err(refusal(&follows));
++        }
+         let view = match view.get("run").and_then(Value::as_str) {
+             Some(run) => {
+                 let (v, _) = self.layout_of_run(run, view.get("title"), view.get("layout"))?;

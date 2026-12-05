@@ -1,0 +1,37 @@
+# F-1033 (ADR 1083): seed A3 of rotor_rules_f1033.rs (the table of seeds of ADR 1083).
+
+[mesh]
+generator = "annulus_3d_cylindrical_interface"
+nx = 24
+ny = 2
+nz = 1
+nx_right = 20
+ny_right = 2
+nz_right = 1
+r_in = 0.05
+r_interface = 0.075
+r_out = 0.1
+lz = 0.01
+
+[mesh.sliding]
+rotor_walls = "rotating"
+
+[physics]
+nu = 0.01
+
+[boundaries.inner]
+velocity = "fixed"
+
+[boundaries.outer]
+velocity = "fixed"
+
+[boundaries.zmin]
+velocity = "symmetry"
+
+[boundaries.zmax]
+velocity = "symmetry"
+
+[solver]
+algorithm = "piso"
+time_scheme = "euler"
+dt = 0.005

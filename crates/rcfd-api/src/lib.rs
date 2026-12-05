@@ -1,5 +1,6 @@
 //! Case definitions, simulation sessions and the solver service API.
 
+pub mod analysis_setup;
 pub mod bc_cat;
 pub mod case;
 pub mod case_save;
@@ -44,6 +45,7 @@ pub mod regions;
 pub mod registers;
 pub mod restart;
 pub mod rheology;
+pub mod rotor_rules;
 pub mod rules;
 pub mod runctl;
 pub mod scalars;

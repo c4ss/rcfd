@@ -13,6 +13,7 @@ import { Focusable, ToggleButton, TooltipTrigger } from 'react-aria-components';
 import type { DeriveArgs, StoreRef, SurfaceData } from '../../shared/data.js';
 import { cancelLoads, loadDerived, loadField } from '../data/door.js';
 import { readGlb, type Glb } from './glb.js';
+import { fmtGlance } from '../../shared/glance.js';
 import { IconButton, SegmentedToggle, Slider, Tooltip } from '../ui/index.js';
 import {
   availability,
@@ -128,6 +129,8 @@ export function CutPanel({ cut, layers, unit, onCut }: { cut: Cut; layers: Layer
         formatOptions={{ maximumSignificantDigits: 6 }}
         onChange={(v) => onCut({ ...cut, at: Math.fround(v) })}
       />
+      {/* F-1153 (ADR 1058 D6): the value through the glance formatter (the slider's own output is not shown) */}
+      <span className="fv-cut-value">{fmtGlance(cut.at)}</span>
       <IconButton
         icon="sort"
         label={cut.keep === 'below' ? `Keep the side above the plane (now below, ${AXIS_NAME[cut.axis]} up to the plane)` : `Keep the side below the plane (now above)`}
@@ -275,6 +278,7 @@ export function IsoPanel({ level, lo, hi, quantity, unit, onLevel }: { level: nu
         formatOptions={{ maximumSignificantDigits: 6 }}
         onChange={onLevel}
       />
+      <span className="fv-cut-value">{fmtGlance(level)}</span>
     </div>
   );
 }
@@ -287,6 +291,7 @@ export function StreamPanel({ rake, layers, onRake }: { rake: Rake; layers: Laye
     <div className="fv-cut fv-stream" role="group" aria-label="Streamlines" onKeyDown={keep} onPointerMove={keep} onPointerDown={keep}>
       <SegmentedToggle aria-label="Seed line along" options={axes} selected={String(rake.axis)} onChange={(id) => onRake({ ...rake, axis: Number(id) as Axis })} />
       <Slider className="fv-cut-slider" label="Seeds" minValue={2} maxValue={60} step={1} value={rake.n} onChange={(v) => onRake({ ...rake, n: Math.round(v) })} />
+      <span className="fv-cut-value">{fmtGlance(rake.n)}</span>
     </div>
   );
 }

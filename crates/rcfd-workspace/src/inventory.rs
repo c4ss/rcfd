@@ -8,6 +8,13 @@
 //! expression of `rcfd_fv::sources::MrfZone::worst_non_axisymmetry` with the angular velocity divided out; a cell zone
 //! takes the largest over the faces with exactly one side in the zone (faces of `Empty` patches left out), the face set
 //! of that check without cyclic seams.
+//!
+//! F-1089 (ADR 1003): for a native mesh file (`*.rcfdmesh` with the container magic) the reply also carries the file's
+//! origin (`mesh_origin`), its `recipe` and its `provided` structures ([`add_native`]); every other mesh gives the reply it gave before.
+//!
+//! F-1158 (ADR 1074 D1): a native file holding a solid mesh only is reported, not refused: its counts and blocks under
+//! `solid` and its node, element and surface sets as regions of entity `solid_set` ([`solid_inventory`]), with the keys
+//! of F-1089.
 
 use crate::create::invalid;
 use crate::meshes::resolve_mesh_file;
@@ -15,6 +22,8 @@ use crate::{
     err, project_error as perr, text_len, RpcError, Workspace, NOT_FOUND, PARAMS, REFUSED, TEXT_BUDGET, VALIDATION,
 };
 use rcfd_api::case::Case;
+use rcfd_fem::SolidMesh;
+use rcfd_io::native_mesh::{self, LayerStackRecord, NativeMesh};
 use rcfd_io::region_roles::guess_kind_assignment;
 use rcfd_mesh::{Mesh, PatchKind};
 use rcfd_project::atomic;
@@ -775,6 +784,105 @@ pub fn page(
     (out, next)
 }
 
+/// ADR 1003 D1: a file named `*.rcfdmesh` that starts with the container magic.
+pub(crate) fn is_native(p: &std::path::Path) -> bool {
+    p.is_file()
+        && p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(".rcfdmesh"))
+        && native_mesh::has_magic(p)
+}
+
+/// ADR 1003 D3: `built` for a recipe of form 1 whose first step is of kind `build`, `recipe` for any other recipe,
+/// `imported` for none.
+pub(crate) fn origin_of(nm: &NativeMesh) -> &'static str {
+    match &nm.recipe {
+        None => "imported",
+        Some(r) if r["form"] == 1 && r.pointer("/steps/0/kind").and_then(Value::as_str) == Some("build") => "built",
+        Some(_) => "recipe",
+    }
+}
+
+/// ADR 1003 D2: the provided structures of a native file, as counts and names.
+pub(crate) fn provided_json(nm: &NativeMesh) -> Value {
+    let p = &nm.provided;
+    let lattice = p.lattice.as_ref().map(|l| {
+        json!({
+            "cells": l.coords.iter().map(|c| c.len().saturating_sub(1)).collect::<Vec<_>>(),
+            "axes": l.axes, "max_level": l.max_level,
+            "patches": l.patches.iter().map(|(n, k)| json!({"name": n, "kind": kind_name(k.clone())})).collect::<Vec<_>>(),
+        })
+    });
+    let layer_stack = p.layer_stack.as_ref().map(|s| match s {
+        LayerStackRecord::Planar(s) => {
+            let n = s.xs.len().saturating_sub(1);
+            json!({"form": "planar", "layers": n, "cross": s.cross, "cells": n * s.cross[0] * s.cross[1]})
+        }
+        LayerStackRecord::Extruded(s) => {
+            let n = s.xs.len().saturating_sub(1);
+            let sec = &s.section;
+            json!({"form": "extruded", "layers": n, "section_points": sec.points.len(),
+                "section_cells": sec.cells.len(),
+                "section_patches": sec.patches.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>(),
+                "cells": n * sec.cells.len()})
+        }
+    });
+    let block = |patch: &str, m: &Mesh| json!({"patch": patch, "cells": m.n_cells(), "faces": m.n_faces(), "points": m.n_points()});
+    let interface_blocks = p
+        .interface_blocks
+        .as_ref()
+        .map(|b| json!({"a": block(&b.a_patch, &b.a), "b": block(&b.b_patch, &b.b)}));
+    let mut pairs = Vec::new();
+    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    if let Some(m) = &nm.mesh {
+        for pt in m.patches() {
+            if let Some(q) = &pt.periodic_with {
+                if seen.contains(&(q.clone(), pt.name.clone())) {
+                    continue;
+                }
+                seen.insert((pt.name.clone(), q.clone()));
+                pairs.push(json!({"patch": pt.name, "partner": q, "rotation": pt.rotation.is_some()}));
+            }
+        }
+    }
+    json!({
+        "recipe_counts": p.recipe_counts, "lattice": lattice, "layer_stack": layer_stack,
+        "interface_blocks": interface_blocks, "periodic_pairs": pairs,
+    })
+}
+
+/// ADR 1074 D1: the mesh-wide part and the regions of a native file holding a solid mesh only: the node and element
+/// counts and the blocks under `solid`, and the sets (node, element, then surface sets, each in the mesh's order of
+/// names) as regions of entity `solid_set`.
+pub(crate) fn solid_inventory(s: &SolidMesh) -> (Value, Vec<Value>) {
+    let blocks: Vec<Value> = s
+        .blocks()
+        .iter()
+        .map(|b| json!({"kind": b.kind().name(), "elements": b.len()}))
+        .collect();
+    let whole = json!({"solid": {"nodes": s.nodes().len(), "elements": s.n_elements(), "blocks": blocks}});
+    let set =
+        |name: &str, kind: &str, size: usize| json!({"entity": "solid_set", "name": name, "kind": kind, "size": size});
+    let mut regions = Vec::new();
+    for n in s.node_set_names() {
+        regions.push(set(n, "node", s.node_set(n).map_or(0, <[usize]>::len)));
+    }
+    for n in s.element_set_names() {
+        regions.push(set(n, "element", s.element_set(n).map_or(0, <[usize]>::len)));
+    }
+    for n in s.surface_set_names() {
+        regions.push(set(n, "surface", s.surface_set(n).map_or(0, |f| f.len())));
+    }
+    (whole, regions)
+}
+
+/// ADR 1003 D2: the keys a native file adds to the mesh-wide part of the reply.
+pub(crate) fn add_native(whole: &mut Value, nm: &NativeMesh) {
+    whole["mesh_origin"] = json!(origin_of(nm));
+    whole["recipe"] = nm.recipe.clone().unwrap_or(Value::Null);
+    whole["provided"] = provided_json(nm);
+}
+
 fn vec3_arg(args: &Value, key: &str, default: V3) -> Result<V3, RpcError> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(default),
@@ -804,12 +912,20 @@ impl Workspace {
                 _ => return Err(err(PARAMS, format!("limit: an integer from 1 to {MAX_LIMIT}"))),
             },
         };
-        let (mesh, source, tags) = match (case, path) {
+        let (mesh, source, tags, native) = match (case, path) {
             (Some(c), None) => self.inspect_case(c)?,
             (None, Some(p)) => self.inspect_path(p)?,
             _ => return Err(err(PARAMS, "inspect_mesh: give exactly one of case and path")),
         };
-        let (mut whole, regions) = inventory(&mesh, &fr, &tags);
+        let (mut whole, regions) = match (&mesh, native.as_ref().and_then(|n| n.solid.as_ref())) {
+            (Some(m), _) => inventory(m, &fr, &tags),
+            // ADR 1074 D1: a native file holding a solid mesh only
+            (None, Some(s)) => solid_inventory(s),
+            (None, None) => return Err(err(VALIDATION, "inspect_mesh: no mesh to inventory")),
+        };
+        if let Some(nm) = &native {
+            add_native(&mut whole, nm);
+        }
         whole["source"] = source;
         whole["axis"] = json!(fr.axis);
         whole["origin"] = json!(fr.origin);
@@ -830,7 +946,7 @@ impl Workspace {
         Ok(whole)
     }
 
-    fn inspect_case(&self, given: &str) -> Result<(Mesh, Value, Tags), RpcError> {
+    fn inspect_case(&self, given: &str) -> Result<(Option<Mesh>, Value, Tags, Option<NativeMesh>), RpcError> {
         let p = self.project.resolve(given).map_err(perr)?;
         let rel = self.rel(&p);
         let is_json = match p.extension().and_then(|e| e.to_str()) {
@@ -858,6 +974,7 @@ impl Workspace {
         }
         .map_err(|d| invalid(&format!("{rel}: the case is not valid"), d))?;
         let mut tags = Tags::default();
+        let mut native_file = None;
         if case
             .get("mesh.source")
             .ok()
@@ -874,14 +991,24 @@ impl Workspace {
                 if fp.is_file() {
                     tags = file_tags(&atomic::read(&fp).map_err(perr)?);
                 }
+                if is_native(&fp) {
+                    native_file = Some(fp);
+                }
             }
         }
         let (mesh, mut source) = self.build_case_mesh(&rel, &case)?;
         source["case"] = json!(rel);
-        Ok((mesh, source, tags))
+        // ADR 1003 D2: the case's mesh is inventoried as before; the keys come from the native file it names
+        let native = native_file.and_then(|fp| {
+            let at = self.rel(&fp);
+            atomic::read(&fp)
+                .ok()
+                .and_then(|b| native_mesh::from_bytes(&b, &at).ok())
+        });
+        Ok((Some(mesh), source, tags, native))
     }
 
-    fn inspect_path(&self, given: &str) -> Result<(Mesh, Value, Tags), RpcError> {
+    fn inspect_path(&self, given: &str) -> Result<(Option<Mesh>, Value, Tags, Option<NativeMesh>), RpcError> {
         let p = self.project.resolve(given).map_err(perr)?;
         let rel = self.rel(&p);
         if !rel.starts_with("meshes/") {
@@ -899,14 +1026,50 @@ impl Workspace {
                     format!("inspect_mesh: {rel} is not an OpenFOAM polyMesh folder: {e}"),
                 )
             })?;
-            return Ok((mesh, json!({"path": rel, "format": "openfoam"}), Tags::default()));
+            return Ok((
+                Some(mesh),
+                json!({"path": rel, "format": "openfoam"}),
+                Tags::default(),
+                None,
+            ));
         }
         let bytes = atomic::read(&p).map_err(perr)?;
+        if is_native(&p) {
+            // ADR 1003 D2: a native mesh file, read with its located refusals
+            let nm =
+                native_mesh::from_bytes(&bytes, &rel).map_err(|e| err(VALIDATION, format!("inspect_mesh: {e}")))?;
+            let Some(mesh) = nm.mesh.clone() else {
+                if nm.solid.is_none() {
+                    return Err(err(
+                        VALIDATION,
+                        format!("inspect_mesh: {rel}: the native mesh file holds a solid mesh only; inspect_mesh lists the regions of a finite-volume mesh"),
+                    ));
+                }
+                // ADR 1074 D1: a solid mesh only, reported from the file
+                return Ok((
+                    None,
+                    json!({"path": rel, "format": "rcfdmesh"}),
+                    Tags::default(),
+                    Some(nm),
+                ));
+            };
+            return Ok((
+                Some(mesh),
+                json!({"path": rel, "format": "rcfdmesh"}),
+                Tags::default(),
+                Some(nm),
+            ));
+        }
         if rcfd_io::exodus::claims(&p, &bytes) {
             // F-1036 (ADR 0951 D8): an Exodus II file, its IDs as tags
             let (mesh, report) = rcfd_io::exodus::read_bytes_with_report(&bytes)
                 .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))?;
-            return Ok((mesh, json!({"path": rel, "format": "exodus"}), exodus_tags(&report)));
+            return Ok((
+                Some(mesh),
+                json!({"path": rel, "format": "exodus"}),
+                exodus_tags(&report),
+                None,
+            ));
         }
         if rcfd_io::calculix::claims(&p) {
             // F-1037 (ADR 0954 D8): a CalculiX input deck; its sets have names and no integer IDs
@@ -920,13 +1083,18 @@ impl Workspace {
                 .and_then(|t| {
                     rcfd_io::calculix::read_str(t).map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))
                 })?;
-            return Ok((mesh, json!({"path": rel, "format": "calculix"}), Tags::default()));
+            return Ok((
+                Some(mesh),
+                json!({"path": rel, "format": "calculix"}),
+                Tags::default(),
+                None,
+            ));
         }
         let (mesh, _) = rcfd_io::read_msh_with_notes(&p)
             .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: no mesh reader reads it: {e}")))?;
         let tags = file_tags(&bytes);
         let format = if tags.gmsh { "gmsh" } else { "fluent" };
-        Ok((mesh, json!({"path": rel, "format": format}), tags))
+        Ok((Some(mesh), json!({"path": rel, "format": format}), tags, None))
     }
 }
 

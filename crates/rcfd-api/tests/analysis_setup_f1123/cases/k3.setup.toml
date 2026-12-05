@@ -1,0 +1,9 @@
+# F-1123 (ADR 1079): set-up k3 of analysis_setup_f1123.rs. Clean: mode fea, the solid case only, no pair.
+
+meshes = ["solid_blade.msh"]
+
+[analysis]
+mode = "fea"
+
+[solid]
+case = "solid.toml"

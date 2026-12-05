@@ -1,0 +1,24 @@
+# F-1123 (ADR 1079): case file of analysis_setup_f1123.rs. ADR 1018's clean case s00 on solid_blade.msh.
+
+[mesh]
+source = "file"
+file = "../meshes/solid_blade.msh"
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+element_set = "blade"
+
+[constraints.root]
+set = "root"
+components = ["x", "y", "z"]
+
+[loads.p]
+kind = "traction"
+set = "wetted"
+traction = [0.0, 0.0, 1000.0]
+
+[output]
+vtu = "blade.vtu"
+report = "blade.json"
