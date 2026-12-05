@@ -346,3 +346,15 @@ a run of the acceptance in a registered run without amendment.
 > Follow-ups: none.
 
 The same entries are `docs/roadmap/proposals/1043-F-1146.json`.
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (cba82d79); nothing above is changed. L3: `git diff --name-only
+59b93a20c1e485d586f07d65dc257cc0d1918966 cba82d79` lists `Canvas.tsx`, `canvas-f1146.spec.ts`, its mutation patch,
+`docs/mcp-tools.md`, this ADR and `docs/roadmap/proposals/1043-F-1146.json`, and nothing else: met. L5: `git apply
+--check` of the committed patch exit 0; `python scripts/roadmap_proposals.py check --at
+59b93a20c1e485d586f07d65dc257cc0d1918966 --start 1148 docs/roadmap/proposals/1043-F-1146.json` exit 0 ("F-1146: todo ->
+partial; gap set; note + 601 characters"); `docs_site` 2 passed (addendum 1); with the package step's miss in the
+registered run, L5 is met in the amended runs only. `python scripts/process_report.py --check`: one failure, "generated
+file is not current: docs/adr/index.md", left to the lead (rules 7 and 9). Decision by the registered rule: **partial**,
+as addendum 1 says.
