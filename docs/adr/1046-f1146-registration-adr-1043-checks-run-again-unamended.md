@@ -147,3 +147,11 @@ M4 caught.
 > Follow-ups: none.
 
 The same entries are `docs/roadmap/proposals/1046-F-1146.json`.
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (25c4ad12); nothing above is changed. L3: `git diff --name-only
+def97d21dbfbb84d6371a0e87dbd6a9012f7843e 25c4ad12` lists this ADR and `docs/roadmap/proposals/1046-F-1146.json`, and
+nothing else: met. `python scripts/process_report.py --check`: one failure, "generated file is not current:
+docs/adr/index.md", left to the lead (rules 7 and 9). Decision by the registered rule: **done** (E1 to E6 and L1 to L5
+met with no amendment, M1 to M4 caught).
