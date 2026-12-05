@@ -101,3 +101,24 @@ with their messages. A failure is recorded as it comes out and is not run again.
 
 ADR 0848's other checks are not run again: they were met there (addenda 1 and 2), and the F-996 code under test is the
 merged code (C1 to C3). The cause of the EPERM of addendum 2 is not diagnosed here. Linux and macOS.
+
+## Amendment 1 (2026-12-05): the engine's fourth binary
+
+Written after the registered run of L2' and before any corrected run; nothing above is changed. Written by Claude Opus
+5.5 (`claude-opus-5-5`).
+
+R, C1 to C4 were met (results in the addendum). The registered `npm ci` passed; the registered `npm test` (16:14 to
+16:14, CPU 56 % and 19 318 MB free before it) stopped in its `package:dir` step before Playwright ran any test:
+"engine: rcfd-solid-run.exe not in E:\projects\cfd\w49i-work\f996-rerun-scratch\target\release. Build with: cargo build
+--release -p rcfd-workspace". `scripts/package-dir.mjs` packages four engine binaries (`rcfd`, `rcfd-mcp`, `rcfd-runner`
+and the runner's solid driver `rcfd-solid-run`, a binary of `rcfd-workspace`), and step 1 of this registration built
+three. ADR 0848 built `rcfd-workspace` too (its status line). A defect of this registration's set-up, not of the code:
+that run of L2' did not decide, and is recorded as not deciding.
+
+The corrected set-up: step 1 gains `cargo build --release -p rcfd-workspace` in the same target, after which
+`release\rcfd-solid-run.exe` is present (C4' : the five binaries present, `git status --short` empty). Then steps 2 to 4
+as registered, once: `npm ci`, then `npm test` with the same `RCFD_BIN`, `CARGO_TARGET_DIR`, `TMP` and `TEMP`, its output
+in `npm-test-a1.log`. L2''s limit is unchanged: pass, but main's 21 registered skips, E1 to E4 among the passed.
+
+The decision rule is not changed. Since this ADR is now amended, its rule gives **partial** for F-996 whatever the
+corrected run shows; the corrected run is recorded as the evidence for the lead's decision.
