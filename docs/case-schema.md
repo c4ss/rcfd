@@ -773,6 +773,38 @@ about its own axis, else the mesh is refused with a located error at `mesh.trans
   "mesh.transform.rotate_z_deg"`). The example project `example-projects/wind-tunnel` has both forms at 4 and 2 degrees
   (`naca0012-aoa4.toml`, `naca0012-aoa4-rotated.toml`, ...) with their runs.
 
+### Periodic pairs of a mesh file (`[mesh.periodic_pairs.<name>]`, F-1029, ADR 1021)
+
+The optional table `mesh.periodic_pairs` makes two patches of a mesh file or recipe (`mesh.source = "file"`) a periodic
+pair, for a mesh whose file does not pair them (a Gmsh file without `$Periodic`, a mesh written without its pair). Each
+entry `mesh.periodic_pairs.<name>` names one pair; the entries are made in name order, after `mesh.scale` and before
+`[mesh.transform]`, so their points and offsets are in the coordinates after the scale. A case without the table is
+exactly as before (its settings, written text, hash and mesh are unchanged), and the key is refused on a generator, which
+makes its own pairs (`mesh.periodic_x`, `mesh.periodic_y`, `mesh.periodic_z` or its fixed pairs).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `a` | empty | the patch whose faces are mapped onto `b` |
+| `b` | empty | the partner patch |
+| `type` | `"rotational"` | `rotational`: `b` is `a` rotated by `angle` about `axis` through `origin`; `translational`: `b` is `a` shifted by `offset` |
+| `origin` | `[]` (the origin) | a point `[x, y, z]` of the rotation axis, in m (rotational) |
+| `axis` | `[]` | the rotation axis `[x, y, z]`, any length but zero (rotational; required) |
+| `angle` | 0.0 | the rotation from `a` to `b` in degrees, right-handed about `axis`, a plain number (a unit string is refused); not 0, below 360 in size (rotational) |
+| `offset` | `[]` | the shift `[x, y, z]` from `a` to `b`, in m (translational; required, not zero) |
+| `tolerance` | 0.0 | the largest mismatch of the mapped face centres accepted, in m; 0 = the solver's own matching tolerance `1e-6 max(shift, V^(1/3))`; a larger value is refused |
+
+Before the pair is made its faces are matched as the solver matches them: each face centre of `a`, mapped by the
+transform, must have a face centre of `b` within the tolerance, and each face centre of `b` one of `a`, one to one, with
+equal face counts. A pair that does not match is refused before the run, at `mesh.periodic_pairs.<name>`, with the worst
+mismatch in m, the tolerance, and the place: the face centre, the patch and the face's index in it. A patch that is not in
+the mesh (`mesh.periodic_pairs.<name>.a` or `.b`; the message lists the patches), that the mesh file already pairs, or that
+two entries name is refused too. The pair is made by `Mesh::set_periodic_rotation` (rotational, with the angle in radians)
+or by `Mesh::set_periodic` both ways (translational), so a sector written to a file without its pair and paired by the key
+with the generator's axis and angle is the generator's mesh bit for bit; the solver's periodic coupling, including the
+implicit rotational partner of ADR 0664 (`PimpleSettings::rotational_periodic_implicit`), treats such a pair as any other.
+An `annulus_3d_sector` of 40 degrees written without its pair is paired by an entry with `a = "theta_min"`,
+`b = "theta_max"`, `axis = [0.0, 0.0, 1.0]`, `angle = 40.0`.
+
 ### Solution-adaptive steady runs (`[mesh.adapt]`, F-342, ADR 0262)
 
 The optional table `[mesh.adapt]` runs the adaptive loop of `rcfd_fv::adaptive` (ADR 0242, criteria of ADR 0247): a

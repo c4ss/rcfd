@@ -29,6 +29,7 @@ pub mod linsolver;
 pub mod lumped;
 pub mod mesh_preview;
 pub mod mesh_transform;
+pub mod periodic_pairs;
 pub mod mixing_run;
 pub mod particle_coupling;
 pub mod particle_run;
