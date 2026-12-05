@@ -145,3 +145,46 @@ tool's neighbours, and the page counts of `docs/mcp-tools.md`, which move with a
 ## Open questions for the maintainer
 
 None at registration.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: f7f217c8b the
+registration, alone (R); then this addendum with `docs/roadmap/proposals/1004-F-1143.json`. No amendment. Every check
+below ran once, at R in the worktree or on the `git archive` copy of R, after `cargo build --release -p rcfd-cli -p
+rcfd-runner` (worktree and copy, both exit 0). Logs are in the scratch folder.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| S1a | 0 lines from each | first command: no line (exit 1); second command: no line (exit 1) | met | code verification |
+| R1 | 0 failed, 0 newly ignored | `doc_counts_f1021` 4, `project_list_f270` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8 passed; 0 failed, 0 ignored | met | code verification |
+| K1 | 0 failed | `control_probe` after `build_mesh`, its live entry (347 bytes) spliced in the golden (80167 to 80514 bytes, 81 entries): `project_list_f270` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8 passed, 0 failed | met | code verification |
+| K2 | passes; applies; fails; removed | page counts 44 and 65: `doc_counts_f1021` 4 passed; the patch applies (`--check`); applied, c1 fails at `doc_counts_f1021.rs:39`; removed | met | code verification |
+| M1 | each of the four files has a failing test | golden without `list_features` (79 entries): A2 (line 192, live 64), F3/F11 (line 105) and F13 (line 357), F2 (line 99, read set) and F3 (line 115), C5-L (line 151) | met (caught by all four) | code verification |
+| M2 | each of the four files has a failing test | the committed patch: A2 (line 192, live 63), F3/F11 and F13, F2 and F3, C5-L (line 151) | met (caught by all four) | code verification |
+| M3 | each of the four files has a failing test | `golden_only_probe` in the golden (81 entries): A2 (line 192), F3/F11 and F13, F2 and F3, C5-L (line 151) | met (caught by all four) | code verification |
+| M4 | F2 fails, A2 fails | F2 (line 99, the read set without `list_features`); A2 (line 223, "list_features differs from the golden"); C5-L and `project_runs_w48f` pass | met | code verification |
+| M5 | C5-L fails, A2 fails | C5-L (line 182, `ORDER_0989`); A2 (line 221, "refine_case_mesh out of the live order"); F2, F3 and `project_runs_w48f` pass | met | code verification |
+| MD | applies; fails | applied; c1 fails at `doc_counts_f1021.rs:39` ("occurs once"); removed | met | code verification |
+| DE | 0 failed; ignored as at aa4afb998 | `baseline_hashes` 3 passed, 1 ignored; `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, 1 ignored; `rcfd-mcp --lib` 18 passed, 1 ignored | met | unchanged default output |
+
+`cargo fmt -p rcfd-mcp --check`: clean (exit 0). `cargo clippy -p rcfd-mcp --all-targets -- -D warnings`: no warning
+(exit 0). Each mutation run restored the copy's four files and checked them against `orig`. N1, `docs_site`, the
+proposal check and `process_report.py --check` run after this commit and are in the report to the lead.
+
+Deviations: none. Before the registration's commit, `cargo test -p rcfd-cli --release --test docs_site` was run once to
+check its links (2 passed), as the brief asks; it is not the registered run after this commit. Not run: nothing
+registered was left out.
+
+Size (agent), actual: done; 0; 0; 0; 70000
+
+### Decision
+
+By the registered rule: **done**, subject to N1 after this commit. Every clause held in its one run with no amendment (a1
+by S1a, K2 and MD; a2 by R1, M4 and M5; a3 by K1; a4 by M1 to M3, each caught by all four test files; a5 by DE), and 6 of
+6 mutations were caught by their registered catchers.
+
+### For the lead: roadmap entries
+
+> Status of F-1143: done.
+
+> ADR 1004, 2026-12-05, done: ADR 0998's checks run again unamended on main with S1a's grep from the start; S1a, R1 (26 passed), K1 (a golden-only new tool passed all four), K2, MD and DE met in one run, and 6 of 6 mutations were caught by their registered catchers.
