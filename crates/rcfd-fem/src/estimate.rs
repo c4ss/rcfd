@@ -96,6 +96,8 @@ pub fn sampling_rule(kind: ElementKind) -> Option<&'static QuadratureRule> {
         ElementKind::Hex8 => Some(quadrature::gauss_1()),
         ElementKind::Hex20 => Some(quadrature::gauss_2()),
         ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => None,
+        // ADR 1000: the wedges have no estimate (not covered).
+        ElementKind::Wedge6 | ElementKind::Wedge15 => None,
     }
 }
 
@@ -105,6 +107,8 @@ pub fn estimate_rule(kind: ElementKind) -> Option<&'static QuadratureRule> {
         ElementKind::Tet4 | ElementKind::Tet10 => Some(quadrature::tet_14()),
         ElementKind::Hex8 | ElementKind::Hex20 => Some(quadrature::gauss_3()),
         ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => None,
+        // ADR 1000: the wedges have no estimate (not covered).
+        ElementKind::Wedge6 | ElementKind::Wedge15 => None,
     }
 }
 
@@ -114,6 +118,8 @@ pub fn default_basis(kind: ElementKind) -> Option<PatchBasis> {
         ElementKind::Tet4 | ElementKind::Hex8 => Some(PatchBasis::Linear),
         ElementKind::Tet10 | ElementKind::Hex20 => Some(PatchBasis::Quadratic),
         ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => None,
+        // ADR 1000: the wedges have no estimate (not covered).
+        ElementKind::Wedge6 | ElementKind::Wedge15 => None,
     }
 }
 

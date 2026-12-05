@@ -16,13 +16,19 @@
 //! tag, otherwise the node already at its position, otherwise a new node. With shell groups named, a group named twice, a
 //! name that is no physical surface group, a physical name of a surface group and a volume group, an element in no physical
 //! group, a quadratic surface element in a shell group and a surface element in two shell groups are refused.
+//!
+//! Prisms (ADR 1000 D6, F-1042), on the opt-in entries [`read_bytes_with_prisms`] and [`read_file_with_prisms`] only: a
+//! volume of 6-node prisms (Gmsh type 6) gives one Wedge6 block, of 15-node prisms (type 18) one Wedge15 block with the
+//! file's mid-edge nodes matched by geometry as above; 18-node prisms (type 13) and pyramids are refused with their counts
+//! (the pyramids with their cell ids). [`read_bytes`] and [`read_file`] refuse prisms as before.
 
 use crate::gmsh::{self, classify, Class, Elem, Raw};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_fem::builders::upgrade_to_tet10;
-use rcfd_fem::convert::{from_mesh, project_mid_edge_nodes};
+use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
+use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -64,6 +70,24 @@ pub fn read_file(path: impl AsRef<Path>, options: &SolidImportOptions) -> Result
 
 /// Reads a `.msh` file held in memory into a solid mesh (ADR 0991).
 pub fn read_bytes(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
+    read(data, options, &ConvertOptions::default())
+}
+
+/// [`read_file`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
+pub fn read_file_with_prisms(
+    path: impl AsRef<Path>,
+    options: &SolidImportOptions,
+) -> Result<(SolidMesh, SolidImportReport)> {
+    let data = std::fs::read(path)?;
+    read_bytes_with_prisms(&data, options)
+}
+
+/// [`read_bytes`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
+pub fn read_bytes_with_prisms(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
+    read(data, options, &ConvertOptions::with_prisms())
+}
+
+fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> Result<(SolidMesh, SolidImportReport)> {
     let raw = gmsh::parse(data)?;
     let shells: Vec<&str> = options.shell_groups.iter().map(String::as_str).collect();
     if !shells.is_empty() {
@@ -86,11 +110,11 @@ pub fn read_bytes(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMes
             strip(&raw, &shell_tags)
         };
         let (flow, _, point_tag) = gmsh::assemble_tagged(copy)?;
-        let mesh = from_mesh(&flow).map_err(fem)?;
+        let mesh = from_mesh_with(&flow, convert).map_err(fem)?;
         for (i, &t) in point_tag.iter().enumerate() {
             tag_node.insert(t, i);
         }
-        quadratic(&raw, mesh, &point_tag, &mut tag_node, &mut report)?
+        quadratic(&raw, mesh, &point_tag, &mut tag_node, &mut report, convert.prisms)?
     } else if shells.is_empty() {
         return bad("no 3D cells found (2D meshes are not supported)");
     } else {
@@ -256,6 +280,7 @@ fn quadratic(
     point_tag: &[usize],
     tag_node: &mut HashMap<usize, usize>,
     report: &mut SolidImportReport,
+    prisms: bool,
 ) -> Result<SolidMesh> {
     let vols: Vec<&Elem> = raw
         .elems
@@ -266,12 +291,20 @@ fn quadratic(
     for e in &vols {
         *counts.entry(e.etype).or_default() += 1;
     }
-    if counts.keys().all(|&t| t == 4 || t == 5) {
+    if prisms {
+        if let Some(n) = counts.get(&13) {
+            return bad(format!(
+                "{n} volume elements of type 13 (18-node prism) are refused; prisms are read as 6-node (type 6, Wedge6)                  or 15-node (type 18, Wedge15) elements (ADR 1000)"
+            ));
+        }
+    }
+    if counts.keys().all(|&t| t == 4 || t == 5 || (prisms && t == 6)) {
         return Ok(mesh);
     }
     let kind = match counts.keys().copied().collect::<Vec<_>>()[..] {
         [11] => ElementKind::Tet10,
         [17] => ElementKind::Hex20,
+        [18] if prisms => ElementKind::Wedge15,
         _ => {
             let list: Vec<String> = counts.iter().map(|(t, n)| format!("{n} of type {t}")).collect();
             return bad(format!(
@@ -282,10 +315,10 @@ fn quadratic(
             ));
         }
     };
-    let (up, mids) = if kind == ElementKind::Tet10 {
-        upgrade_to_tet10(&mesh)
-    } else {
-        upgrade_to_hex20(&mesh)
+    let (up, mids) = match kind {
+        ElementKind::Tet10 => upgrade_to_tet10(&mesh),
+        ElementKind::Wedge15 => upgrade_to_wedge15(&mesh),
+        _ => upgrade_to_hex20(&mesh),
     }
     .map_err(fem)?;
     let index: HashMap<usize, usize> = raw.nodes.iter().enumerate().map(|(i, (t, _))| (*t, i)).collect();

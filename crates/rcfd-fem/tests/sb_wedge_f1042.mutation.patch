@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fem --release --target-dir target/mutation --test sb_wedge_f1042 -- w2_kronecker_at_the_nodes
+diff --git a/crates/rcfd-fem/src/wedge.rs b/crates/rcfd-fem/src/wedge.rs
+index 58568af50..27b11cfba 100644
+--- a/crates/rcfd-fem/src/wedge.rs
++++ b/crates/rcfd-fem/src/wedge.rs
+@@ -147,7 +147,7 @@ pub fn shape_functions15(xi: [f64; 3]) -> Vec<f64> {
+     let mut n = Vec::with_capacity(15);
+     for a in 0..6 {
+         let (i, za) = (a % 3, corner_zeta(a));
+-        n.push(l[i] * (1.0 + za * z) * (2.0 * l[i] - 1.0) / 2.0 - l[i] * b / 2.0);
++        n.push(l[i] * (1.0 + za * z) * (2.0 * l[i] - 1.0) / 2.0 + l[i] * b / 2.0);
+     }
+     for (i, j, za) in TRI_MIDS {
+         n.push(2.0 * l[i] * l[j] * (1.0 + za * z));
