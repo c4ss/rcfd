@@ -274,3 +274,70 @@ corner `o + L` (a node of the boundary, shared by one cell) moved by 1e-6 m alon
 an error above 1e-12 in the centre or the tensor. It is asserted, with K1 again unchanged (same meshes, same limits), in
 the new test `k1_box_three_kinds_nc1_corrected` of the same file, run once. K1's limits, meshes and every other check are
 unchanged; no other check is run again. By the decision rule the item is partial whatever follows (an amendment).
+
+## Addendum 1: results (2026-12-05)
+
+Code commit b20c3d50c (`set_mass_properties` and `inertia_about` in `mass.rs`, the module `solid_case/mass_props.rs`, the
+six set-up edits of `solid_case.rs`, `inertia_from.rs`, the line of `lib.rs`, the two test files and the page), the
+committed mutation at 54ac6aec8, amendment 1 at ac7cc62ba and its test at 14e350f1b (formatted at e9a69f391). Each
+registered run was made once, in release, with `CARGO_TARGET_DIR` under the scratch folder.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K1 | 1e-12, 3 of 3 | Hex8 mass 4.8e-15, centre 1.9e-15, tensor 2.0e-15; Tet4 8.1e-15, 4.4e-15, 8.0e-16; Tet10 8.1e-15, 5.7e-15, 1.1e-15 (registered run at b20c3d50c; the test failed on NC1, see below; the same numbers in the run of amendment 1) | met |
+| NC1 | above 1e-12 | an interior node moved: mass 5.9e-15, centre 2.8e-15, tensor 1.5e-15 (a defective control, amendment 1) | not met (set-up) |
+| NC1' | above 1e-12 | the corner node moved: mass 1.0e-7, centre 4.3e-8, tensor 2.5e-7 | met |
+| K2 | 1e-12 | `all` 2.7e-15, 1.9e-15, 1.4e-15; `hi` 3.3e-15, 2.1e-15, 1.7e-16 | met |
+| K3 | 1e-12, 3 of 3 | largest: Hex8 4.4e-15, Tet4 2.0e-14, Tet10 3.3e-14 | met |
+| K4 | 1e-12, 3 of 3 | largest: Hex8 1.7e-14, Tet4 7.6e-14, Tet10 2.6e-14 | met |
+| M1 | 8e-3 mass and moments; 1e-12 centre and products | mass 2.853e-3, Ixx 5.541e-3, Iyy 5.541e-3, Izz 5.697e-3 in all three kinds (A2's deficits); centre at most 7.7e-15, products at most 1.0e-16 | met |
+| M2 | as M1 | mass 2.853e-3, Ixx 5.556e-3, Iyy 5.556e-3, Izz 5.697e-3 in all three kinds; centre at most 1.2e-14, products at most 1.1e-16 | met |
+| P1 | 1e-12, 4 of 4 | (a) 3.1e-15 direct, 3.7e-15 closed form (0.0261044244098 kg m^2); (b) 2.3e-15, 1.8e-15 (80.6151388888 kg m^2) | met |
+| S1 | 1e-12; equal bits | mass 5.6e-15, centre 2.1e-15, tensor 5.5e-15, about the axis 5.5e-15 (0.008841588164300716); bits equal to `set_mass_properties` of the built model: true; 288 elements, materials `materials.steel` | met |
+| S2 | 1e-12, 3 of 3 | hex8 4.8e-15, tet4 8.1e-15, tet10 8.1e-15 (largest of the three errors) | met |
+| I1 | 1e-12 | relative 0 (0.008841588164300716 both) | met |
+| R1 | as stated | diagnostic at `mass_properties.sets` (line 27): "the mass properties of element set 'all' need a density: material 'materials.steel' has none"; 0 files written | met |
+| R2 | as stated | at `motions.rotor.inertia_from.set`: "rotor.toml: the mass properties of element set 'all' need a density: material 'materials.steel' has none" | met |
+| R3 | as stated | `all` refused, key `density`, naming `'hi'`; `lo` accepted, within 1e-12 of its half box | met |
+| R4 | 7 of 7 | (a) "required: at least one element set"; (b) "element set 'nope' does not exist (element sets: all)"; (c) "expected 3 finite numbers, not all zero"; (d) "unknown setting 'set' (known: sets, axis, origin, file)"; (e) at `.sett` "unknown key (valid: solid_case, set)"; (f) at `.solid_case` naming `missing.toml`; (g) at `.set` naming `all` | met |
+| R5 | 2 of 2 | Beam2 refused naming `Beam2`; `UnknownSet` for `nope` | met |
+| D1 | 0 failed | rcfd-fem `--lib` 17 (1 ignored), `sb_modal` 8 (4 ignored); rcfd-api `--lib` 160 (4 ignored), `f616_superelement_case_default_bits` 2, `feature_registry_f1108` 6 (1 ignored), `si_solid_case_default_bits` 1, `solid_case_fan_blade_f593` 4 (1 ignored), `solid_case_hyperelastic_f621` 4 (1 ignored), `solid_case_nl_transient_f1142` 7, `solid_case_nonlinear_default_bits_f973` 2, `solid_case_reduction_keys_f889` 12, `solid_node_set_selectors_f1028` 9 (2 ignored) | met |
+| D2 | as stated | in the report, measured on the head that holds this addendum | see the report |
+| B1 | pass | 3 passed, 1 ignored | met |
+
+Mutations, each compiled and run once on a `git archive` copy of 14e350f1b with the target folder `target-mut` under the
+scratch folder: MU1 caught by K1 (`k1_box_three_kinds_nc1_corrected`, Tet4) and K3/K4; MU2 (the committed patch, applied
+with `git apply`) caught by P1 and S1; MU3 caught by K2; MU4 caught by K1, K2, K3/K4, P1 and R3; MU5 caught by R1/R2; MU6
+caught by I1 (and R1/R2, R4); MU7 caught by S1 (and I1, R1/R2, which read the file). 7 of 7 caught. The K1 catcher of MU1
+and MU4 is the amended test; the K1 numbers are those of the registered run.
+
+fmt and clippy: `python scripts/fmt_check.py rcfd-fem rcfd-api` clean (exit 0); `cargo clippy --release -p rcfd-fem -p
+rcfd-api --all-targets -- -D warnings` clean. `cargo test -p rcfd-cli --release --test docs_site`: 2 passed.
+
+Deviations: amendment 1 (NC1, a defective negative control; K1 itself met in its registered run). Clause c3 is met in
+the library only (D5). Not run: nothing registered was left out.
+
+Decision by the registered rule: **partial**. Every check met its limit, the defaults are bit-identical (D1, B1) and 7 of
+7 mutations were caught, but c3 has no flow case key (open question 1) and the item needed amendment 1.
+
+Size (actual): partial; 1 (the amendment); 0; 2; about 300000.
+
+## Open questions for the maintainer
+
+1. **Where the flow case takes `inertia_from`.** As registered: (a) F-1069 adds `inertia_from` to `[motions.<name>]`,
+   calling `rcfd_api::inertia_from::parse` and `resolve` with the key `motions.<name>.inertia_from` (recommended); (b) a
+   minimal `[motions.<name>]` table (axis, origin, inertia_from) now, extended by F-1069; (c) `inertia_from` in
+   `dynamic_mesh.six_dof`, filling its `mass`, `inertia` and `position`.
+2. **`[mass_properties]` in the feature catalogue.** (a) Add its schema to the solid schemas the catalogue and
+   `list_features` walk, in a later commit with the maintainer's word on the inventory change (recommended); (b) leave it
+   out; (c) move the table into `intermediate_schema()`, an additive golden edit of the solid schema digests.
+
+## For the lead: roadmap entries
+
+> Status of F-1068: partial.
+
+> Note: ADR 1028, 2026-12-05, partial: rcfd-fem gives the mass, centre of mass and inertia tensor of an element set by the elements' mass rules (box, solid and hollow cylinder in Hex8, Tet4 and Tet10 within 8e-14 of the closed forms of the meshed solids, the cylinders at the 48-gon deficit of at most 5.7e-3 against the 8e-3 limit, the parallel-axis shift within 4e-15), a solid case's [mass_properties] writes them per set, and the library entry inertia_from gives the solid case's number exactly; a missing density is refused naming the material; 7 of 7 mutations caught; no flow case key yet, and one negative control was corrected by amendment 1.
+
+> Gap: the flow case has no motion key that takes inertia_from (the library entry rcfd_api::inertia_from is ready; the maintainer chooses between F-1069's [motions] table, a minimal table here, or dynamic_mesh.six_dof, ADR 1028 open question 1); [mass_properties] is not in the feature catalogue (open question 2); a re-run of ADR 1028's checks unamended (rule 13).
+
+The same entries are in `docs/roadmap/proposals/1028-F-1068.json`.
