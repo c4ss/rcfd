@@ -246,3 +246,24 @@ otherwise, with the numbers. Since R5 is not made here, the expected outcome is 
   is a question of scope and of existing tests.
 - **Q2. The retirement of `word-budget.spec.ts`** (rule 2): (a) retire it in the registration that makes E1 to E4, U4
   and V4 green; (b) keep it beside the universal invariant for good. Recommendation: (a), as G22 says.
+
+## Amendment 1 (2026-12-05): E0's set-up, and the readings asserted together
+
+Written after the registered unit run (U1 to U4) and the first e2e run, and before the corrected e2e run; nothing above
+is changed. The e2e run of commit 4a09dbb3 (scratch `logs/run-e2e.log`) ran E0 first, and E0 failed: the reader found
+the paragraph, the six machine strings (the run path inside `data-words="data"` too), the two sentences, and nothing
+inside `<details>` or the alert, but not the ink control. Its cause is the control's set-up, not the reader: the
+injected panel was a block as wide as its 600 px container and about 165 px high (99 000 px²), and its svg of 200 by 100
+px (20 000 px²) is under a quarter of that, so by D3 it is not a picture panel and the ceiling does not apply to it.
+Because the spec runs in serial mode, E0's failure stopped the file: E1 to E4 did not run, so nothing of them was read.
+
+Corrected set-up, for one corrected run (rule 2):
+
+- **E0a** replaces E0, with its expected findings unchanged (the same ten): the injected panel is 400 px wide, holding an
+  svg of 400 by 200 px and one line of 60 px text, so the svg covers more than a quarter of the panel and the text about
+  0.23 of it (over the 0.15 ceiling). E0 stays in the file as an ignored record (`test.skip`, with this amendment named).
+- E0a's reading is made at the start of the visits (on the empty project home, as E0 was), and E0a, E1, E2, E3 and E4
+  are asserted in one last test with a soft assertion each (`expect.soft`, its message naming the check), so that a miss
+  of one does not stop the reading of the others. Their limits are unchanged.
+
+Every other check, limit and mutation is as registered. M3's catcher is E0a.
