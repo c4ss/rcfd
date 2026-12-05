@@ -1,0 +1,13 @@
+# expect-fail: python scripts/test_push_main_docs.py
+diff --git a/scripts/push_main.py b/scripts/push_main.py
+index e1a9c3667..a09e8f4ef 100644
+--- a/scripts/push_main.py
++++ b/scripts/push_main.py
+@@ -913,7 +913,6 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
+     # ADR 1072 (F-1156): every test that reads a changed file under docs/, never cut; a merge with none reads no source
+     pages = [f for f in info["files"] if f.startswith("docs/")]
+     readers, reader_studio = docs_readers(root, info["sha"], pages, idx) if pages else ([], False)
+-    always += readers
+     always.append("python scripts/process_report.py --check")
+     always = list(dict.fromkeys(always))
+     failed = recent_failed_binaries(rows)
