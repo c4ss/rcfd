@@ -526,8 +526,18 @@ fn k1_box_three_kinds_nc1_corrected() {
     }
     let ne = moved.n_elements();
     moved.add_element_set("all", (0..ne).collect()).unwrap();
-    let nc = errors(&set_mass_properties(&model_of(moved, RHO), "all").unwrap(), &want, scale);
-    println!("NC1' moved corner node: mass {:e}, centre {:e}, tensor {:e}", nc[0], nc[1], nc[2]);
-    assert!(nc[1] > EXACT || nc[2] > EXACT, "NC1': the comparator must see the moved corner node");
+    let nc = errors(
+        &set_mass_properties(&model_of(moved, RHO), "all").unwrap(),
+        &want,
+        scale,
+    );
+    println!(
+        "NC1' moved corner node: mass {:e}, centre {:e}, tensor {:e}",
+        nc[0], nc[1], nc[2]
+    );
+    assert!(
+        nc[1] > EXACT || nc[2] > EXACT,
+        "NC1': the comparator must see the moved corner node"
+    );
     assert_eq!(ok, 3, "K1: {ok} of 3 kinds within {EXACT:e}");
 }
