@@ -12309,13 +12309,13 @@
   {
     "id": "F-1149",
     "title": "Claude's canvas: a field panel naming a case follows its newest run's snapshots, finishing each picture before it moves",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-1148"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A field panel naming a case (F-986) shows its newest run's latest snapshot and, while that run is live, follows its new snapshots with the second view of ADR 1049 (a complete picture at every registered sample), within ADR 0188's poll limit; panels naming a run or a snapshot and every default unchanged.",
-    "note": "Lead (2026-12-05): entered on ADR 1049 question 1, option (c), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
-    "phase": 9
+    "phase": 9,
+    "note": "Lead (2026-12-05): entered on ADR 1049 question 1, option (c), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1051, 2026-12-05, done: a field panel naming a case draws its newest run with the two field views of ADR 1049 (the store it reads handed to them), so while the run is live it finishes each picture before it moves; with a run writing 6.5 snapshots per picture, the panel had a complete picture in 218 of 218 samples, two views in 191, every snapshot drawn within 363 ms (limit 1.6 s) and equal to field_summary, the last 11 ms after the end, one view after it; panels naming a run or a snapshot unchanged; 31 existing canvas specs and baseline_hashes pass; M1 to M4 caught. Lead (2026-12-05): ADR 1051 merged at 9990c43ed; done; its question 1 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); canvas.css outside the brief's list taken on the standing instruction as recorded in the ADR."
   },
   {
     "id": "F-1150",
@@ -12326,6 +12326,17 @@
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A following panel's shown and hidden field views (ADR 1049) share one camera: a user's orbit, pan or zoom of a live panel is kept across every swap to a newer snapshot, shown by an e2e test that moves the camera during a live run and reads it after a registered number of swaps; panels of finished runs and every default unchanged.",
     "note": "Lead (2026-12-05): entered on ADR 1049 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 9
+  },
+  {
+    "id": "F-1151",
+    "title": "Claude's canvas: the two field views of a following panel share the derived picture, range and mesh-grid choices",
+    "status": "todo",
+    "deps": [
+      "F-1150"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A user's choice of derived picture, colour range and mesh grid on a following panel (ADR 1049's two views) is kept across every swap to a newer snapshot, shown by an e2e test that changes each choice during a live run and reads it after a registered number of swaps; panels of finished runs and every default unchanged.",
+    "note": "Lead (2026-12-05): entered on ADR 1052 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
     "phase": 9
   }
 ]

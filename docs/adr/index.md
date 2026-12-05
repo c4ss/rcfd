@@ -759,7 +759,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1043](1043-f1146-registration-a-picture-panel-of-a-run-follows-its-new-snapshots.md) | F-1146 registration: a picture panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1146 | done |
 | [1046](1046-f1146-registration-adr-1043-checks-run-again-unamended.md) | F-1146 registration: ADR 1043's checks run again, unamended | REGISTERED | 2026-12-05 | 2 | F-1146 | done |
 | [1049](1049-f1148-registration-a-following-panel-finishes-its-picture-before-it-moves.md) | F-1148 registration: a following field or picture panel finishes the picture it is drawing before it moves | REGISTERED | 2026-12-05 | 2 | F-1148 | done |
-| [1051](1051-f1149-registration-a-field-panel-naming-a-case-finishes-its-picture-before-it-moves.md) | F-1149 registration: a field panel naming a case follows its newest run, finishing each picture before it moves | REGISTERED | 2026-12-05 | 2 | F-1149 | todo |
+| [1051](1051-f1149-registration-a-field-panel-naming-a-case-finishes-its-picture-before-it-moves.md) | F-1149 registration: a field panel naming a case follows its newest run, finishing each picture before it moves | REGISTERED | 2026-12-05 | 2 | F-1149 | done |
 
 ## Retired: the hand-navigated Studio (1)
 
