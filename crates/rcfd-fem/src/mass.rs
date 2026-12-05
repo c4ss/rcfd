@@ -163,3 +163,133 @@ pub fn mass_properties(model: &SolidModel, m: &CsrMatrix) -> Result<MassProperti
     }
     Ok(MassProperties { mass, centre, inertia })
 }
+
+// ------------------------------------------------------------------------------------------------------------------------
+// F-1068 (ADR 1028 D1): the mass properties of the elements of an element set, by the element quadrature.
+
+/// The mass, centre of mass and inertia tensor (about the centre) of the elements of the element set `set`, each with its
+/// material's density, integrated with each element's mass rule (ADR 1028 D1, A3: exact for Tet4, Hex8 and straight-edged
+/// Tet10 and Hex20). Two passes over the same points in the set's element order: the mass and the first moment, then the
+/// tensor about the centre. Refuses an unknown or empty set, an element that is not a solid kind (Tet4, Tet10, Hex8,
+/// Hex20), and a density that is not finite and positive, naming the material's element set.
+pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperties> {
+    use crate::error::SetKind;
+    use crate::mesh::ElementKind;
+    let mesh = model.mesh();
+    let elements = mesh.element_set(set).ok_or_else(|| FemError::UnknownSet {
+        kind: SetKind::Element,
+        name: set.to_string(),
+    })?;
+    if elements.is_empty() {
+        return Err(FemError::InvalidValue {
+            key: "element set",
+            reason: format!("element set '{set}' is empty"),
+        });
+    }
+    for &e in elements {
+        let kind = mesh.element_kind(e);
+        if !matches!(
+            kind,
+            ElementKind::Tet4 | ElementKind::Tet10 | ElementKind::Hex8 | ElementKind::Hex20
+        ) {
+            return Err(FemError::InvalidValue {
+                key: "element set",
+                reason: format!(
+                    "element {e} of element set '{set}' is a {} element; the mass properties take Tet4, Tet10, Hex8 \
+                     and Hex20 elements",
+                    kind.name()
+                ),
+            });
+        }
+    }
+    let materials = model.material_indices()?;
+    for &e in elements {
+        let (on, material) = &model.materials()[materials[e]];
+        let rho = material.density();
+        if !(rho.is_finite() && rho > 0.0) {
+            return Err(FemError::InvalidValue {
+                key: "density",
+                reason: format!(
+                    "the material on element set '{on}' has density {rho:e}; the mass properties of element set '{set}' \
+                     need a positive density"
+                ),
+            });
+        }
+    }
+    // Pass 1: the points of every element with their weights `rho w det J`.
+    let mut points: Vec<(f64, Vec3)> = Vec::new();
+    for &e in elements {
+        let kind = mesh.element_kind(e);
+        let element = element_for(kind);
+        let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect();
+        let rho = model.materials()[materials[e]].1.density();
+        for ip in element.integration_points(&coords, element.mass_rule())? {
+            points.push((rho * ip.weight, ip.geometry.x));
+        }
+    }
+    let mut mass = 0.0;
+    let mut first = [0.0; 3];
+    for (w, x) in &points {
+        mass += w;
+        for i in 0..3 {
+            first[i] += w * x[i];
+        }
+    }
+    let centre = [first[0] / mass, first[1] / mass, first[2] / mass];
+    // Pass 2: the tensor about the centre, int rho (|y|^2 1 - y y^T), y = x - c.
+    let mut inertia = [[0.0; 3]; 3];
+    for (w, x) in &points {
+        let y = [x[0] - centre[0], x[1] - centre[1], x[2] - centre[2]];
+        let yy = y[0] * y[0] + y[1] * y[1] + y[2] * y[2];
+        for i in 0..3 {
+            for j in i..3 {
+                let delta = if i == j { yy } else { 0.0 };
+                inertia[i][j] += w * (delta - y[i] * y[j]);
+            }
+        }
+    }
+    for i in 0..3 {
+        for j in 0..i {
+            inertia[i][j] = inertia[j][i];
+        }
+    }
+    Ok(MassProperties { mass, centre, inertia })
+}
+
+impl MassProperties {
+    /// The moment of inertia about the axis `axis` (any finite non-zero length) through `origin`, by the parallel-axis
+    /// rule (ADR 1028 A4): `n^T I_c n + m (|d|^2 - (d . n)^2)` with `n` the unit axis and `d = centre - origin`.
+    pub fn inertia_about(&self, axis: Vec3, origin: Vec3) -> Result<f64> {
+        let len = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
+        if !(len.is_finite() && len > 0.0) {
+            return Err(FemError::InvalidValue {
+                key: "axis",
+                reason: format!(
+                    "the axis ({}, {}, {}) must be finite and not zero",
+                    axis[0], axis[1], axis[2]
+                ),
+            });
+        }
+        if origin.iter().any(|v| !v.is_finite()) {
+            return Err(FemError::InvalidValue {
+                key: "origin",
+                reason: "the origin must be finite".into(),
+            });
+        }
+        let n = [axis[0] / len, axis[1] / len, axis[2] / len];
+        let mut about_centre = 0.0;
+        for i in 0..3 {
+            for j in 0..3 {
+                about_centre += n[i] * self.inertia[i][j] * n[j];
+            }
+        }
+        let d = [
+            self.centre[0] - origin[0],
+            self.centre[1] - origin[1],
+            self.centre[2] - origin[2],
+        ];
+        let dn = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+        let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        Ok(about_centre + self.mass * (dd - dn * dn))
+    }
+}

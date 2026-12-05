@@ -131,11 +131,35 @@ pub fn count_refinement(case: &Case, factor: u64, max_cells: Option<u64>) -> Res
         }
         edits.push(Edit { path, before, after });
     }
+    // F-1147, ADR 1048 R: the planar pair's stator columns, when written and not 0 (0 follows mesh.nx)
+    let planar = crate::sim::has_planar_sliding(case);
+    if planar {
+        let path = "mesh.sliding.planar.stator_nx".to_string();
+        let before = case.get(&path).ok().and_then(|v| v.as_u64()).unwrap_or(0);
+        if before > 0 {
+            let after = before.saturating_mul(factor);
+            let max = case.tree.schema_at(&path).ok().and_then(|n| match n.kind {
+                Kind::Int { max, .. } => max,
+                _ => None,
+            });
+            if let Some(m) = max.filter(|m| after as i64 > *m || after > i64::MAX as u64) {
+                return Err(Refusal::Refused(format!(
+                    "{path} would be {after}, more than its maximum {m}"
+                )));
+            }
+            edits.push(Edit { path, before, after });
+        }
+    }
     let diags = case.semantic_errors();
     if !diags.is_empty() {
         return Err(Refusal::Invalid(diags));
     }
-    let mesh = crate::sim::build_mesh(case).map_err(Refusal::Invalid)?;
+    let mesh = if planar {
+        crate::sim::planar_sliding_mesh(case)
+    } else {
+        crate::sim::build_mesh(case)
+    }
+    .map_err(Refusal::Invalid)?;
     let cells = mesh.n_cells() as u64;
     if let Some(l) = max_cells.filter(|l| cells > *l) {
         return Err(Refusal::Refused(format!(

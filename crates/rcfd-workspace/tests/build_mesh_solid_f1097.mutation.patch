@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test build_mesh_solid_f1097 s2_e1_built_file_equals_the_generator_mesh
+diff --git a/crates/rcfd-workspace/src/build/solid.rs b/crates/rcfd-workspace/src/build/solid.rs
+index c9474a273..f0df3abc4 100644
+--- a/crates/rcfd-workspace/src/build/solid.rs
++++ b/crates/rcfd-workspace/src/build/solid.rs
+@@ -73,7 +73,7 @@ fn case_text(fam: &str, params: &Map<String, Value>) -> Result<String, String> {
+             continue;
+         }
+         if k == "mesh_map" {
+-            root.insert(k.clone(), strip_nulls(v));
++            continue;
+         } else {
+             mesh.insert(k.clone(), strip_nulls(v));
+         }

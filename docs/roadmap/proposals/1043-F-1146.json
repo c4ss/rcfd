@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1043",
+  "item": "F-1146",
+  "base": "59b93a20c1e485d586f07d65dc257cc0d1918966",
+  "status": "partial",
+  "note": "ADR 1043, 2026-12-05, partial: a picture panel naming a run and no snapshot follows that run's latest snapshot while it is live (RunFieldPanel with its picture; the field view asks the engine for each shown snapshot's picture); in the e2e from the rcfd-mcp binary every new snapshot's slice was drawn within 335 ms (limit 1.6 s) as derive_picture gives it, the end within 143 ms, a panel naming snapshot 0 kept it in 149 of 149 samples, the fixed run's panel unchanged; 29 existing canvas specs and baseline_hashes pass; M1 to M4 caught; partial only because the run held after two set-up amendments.",
+  "gap": "Every clause held, but only in the run after amendments 1 (the package lacked rcfd-solid-run) and 2 (show_view refuses an iso-surface on the 2D cavity; the test uses a slice); the registered decision rule asks for the registered run without amendment. The lead may take the amended run, or have the spec's slice test run once as registered.",
+  "follow_ups": []
+}

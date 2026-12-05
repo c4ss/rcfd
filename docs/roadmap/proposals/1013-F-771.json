@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1013",
+  "item": "F-771",
+  "base": "b72769c9c46cd06206561e7aaa276772d7e0f2e3",
+  "status": "done",
+  "note": "ADR 1013, 2026-12-05, done: ADR 0691's checks run again on main with S2a in amendment 1's set-up (S2a', S1a') from the start, no amendment and no change of library or test; every row met: on ADR 0672's channel with its body force the fractional run with coupled_ddt_correction is within 1.8e-14 U_ref of its twin on each of 200 steps (limit 1e-8) against 4.4e-4 to 1.5e-3 without it; the discrete hydrostatic rest state stays exactly at rest (0, limit 1e-10) with the twin settings and the plain step, against 2.2e-3 with the force not read; the plain start-up run with the implicit partner matches its 1-D model to 5.4e-14 and the closed form to 5.5e-3; default bits unchanged (no-ops bit for bit, baseline_hashes); seven of seven mutations caught (MB2 committed as a patch).",
+  "follow_ups": []
+}

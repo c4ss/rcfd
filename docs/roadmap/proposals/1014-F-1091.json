@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1014",
+  "item": "F-1091",
+  "base": "61bbcfa3bfca879da39e8fe7de5423a7d22b8251",
+  "status": "done",
+  "note": "ADR 1014, 2026-12-05, done: ADR 1008's checks run once more with A3b in place of A3 from the start and no amendment, on the code of ADR 1008 unchanged: all six families build with their options, the built file equals the generator mesh with 0 differences on 12 cases (E1, E2), all 10 runs that start give the generator's bits on it (E3, the same hashes as ADR 1008), the pairs theta_min / theta_max and zmin / zmax are in the file and need no case key, a mixing_plane case starts on the built stage mesh; 6 of 6 mutations caught; defaults bit-identical.",
+  "follow_ups": []
+}

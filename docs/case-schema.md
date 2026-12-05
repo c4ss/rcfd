@@ -582,6 +582,20 @@ optional table `[mesh.sliding.coincidences]` with `coupled = true` (F-730, ADR 0
 divergence); off coincidences the run is the same bit for bit. The full annulus is coupled at coincidences always (F-710) and
 refuses the table. Without the table, choose the step so that the turned angle avoids multiples of the coincidence spacing.
 
+Planar periodic slider (F-729, ADR 1035): `[mesh.sliding]` on `mesh.generator = "box_2d"` with `periodic_x = true` cuts the
+periodic channel at `y = ly / 2` into a slider (the upper half, `nx` x `ny / 2` cells, cell zone `rotor`) and a stator (the
+lower half) of the same period `lx`, joined through the planar periodic join of F-304 (patches `xmin` / `xmax` cyclic,
+`ymin` the stator's wall, `ymax` the slider's wall, `frontAndBack`, and the wrap pair `sliding_wrap_a` / `sliding_wrap_b`).
+The optional table `[mesh.sliding.planar]` sets `slide_velocity` (m/s, at least 0, default 0: the slider's velocity along
+`+x`) and `stator_nx` (the stator's cells along `x`, default 0 = `nx`). Every step the joined mesh is built at the turned
+offset `slide_velocity t` reduced to one period, and when the offset passes a whole period the slider is re-imaged one
+period back (ADR 0634); the monitors are `sliding_offset` (in place of `sliding_angle`) and `sliding_image`. With
+`rotor_walls = "rotating"` a `ymax` wall moves with the slider (its velocity is the same vector in every image); a non-zero
+fixed value there is kept as written. `ny` must be even, `grading` 1, `wall_layers` 0, `periodic_y` false and
+`angular_velocity` 0; `[mesh.sliding.coincidences]` is refused, so choose the step so that the offset avoids the node
+coincidences of the two halves. `[mesh.sliding.planar]` on any other generator is a located error. Without
+`[mesh.sliding]` a `box_2d` case is unchanged.
+
 `annulus_3d_sector` (ADR 0116): `annulus_3d` cut to a sector `0 <= theta <= sector_angle` (degrees, strictly between 0 and
 360, required), `nx` chords around, `ny` radial (`grading` as `annulus_3d`), `nz` axial, height `lz` from z = 0. Patches
 `inner`, `outer`, `zmin`, `zmax` and the rotationally cyclic pair `theta_min` / `theta_max` (rotation `sector_angle` about

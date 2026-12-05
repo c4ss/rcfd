@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/canvas-f1146.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/canvas/Canvas.tsx b/apps/studio-web/src/renderer/canvas/Canvas.tsx
+index 315b14205..2728d86ab 100644
+--- a/apps/studio-web/src/renderer/canvas/Canvas.tsx
++++ b/apps/studio-web/src/renderer/canvas/Canvas.tsx
+@@ -125,7 +125,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
+     case 'process':
+       return <ProcessPanel view={view} index={index} canvas={canvas} />;
+     case 'picture':
+-      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run ?? ''} field={panel.field ?? ''} picture={viewPicture(panel)} />;
++      if (panel.snapshot === undefined && panel.run === undefined) return <RunFieldPanel view={view} run={panel.run ?? ''} field={panel.field ?? ''} picture={viewPicture(panel)} />;
+       return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} picture={viewPicture(panel)} />;
+     case 'mesh_picture':
+       return <MeshFilePanel folder={view.folder} mesh={panel.mesh ?? ''} />;

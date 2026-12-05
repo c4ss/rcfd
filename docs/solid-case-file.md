@@ -33,7 +33,7 @@ file together.
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
 | `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `coriolis` (default `false`), `campbell` (`"split"`, on a cyclic case; [below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
-| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)) |
+| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
 | `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths) |
@@ -51,6 +51,7 @@ file together.
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
 | `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life` |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
+| `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -385,6 +386,57 @@ indefinite_tangent = true
 These are the keys of the punch block of ADR 0694 (`crates/rcfd-api/tests/solid_cases_si/nonlinear_block16.toml`), which gives
 the bits of the same model run by library calls.
 
+## The nonlinear transient study
+
+With `study = "transient"` the table `[nonlinear]` (F-1142,
+[ADR 1002](adr/1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md)) runs the
+nonlinear transient integrator `rcfd_fem::nl_transient::Integrator` of
+[ADR 0479](adr/0479-f423-registration-nonlinear-transient-newton-in-newmark-generalised-alpha.md) instead of the
+load-stepping driver, through `run_solid_case_any` (or `run_nl_transient` on a built case). The keys are fields of
+`[nonlinear]`, so a case without them runs as before, bit for bit.
+
+- `study`: `static` (default, the analysis above) or `transient`.
+- `step`: `method` (default, the average-acceleration Newmark step) or `energy_momentum`, the energy-momentum conserving
+  midpoint step of [ADR 0514](adr/0514-f570-registration-energy-momentum-conserving-step-for-nonlinear-transient-dynamics.md)
+  (isotropic elastic solids of the full formulation only; the library refuses other models at `nonlinear.step`).
+- `time_step`: the step in seconds, required, finite and above 0. `steps` is the number of time steps.
+- `max_iterations`, `residual_tolerance`, `energy_tolerance`, `factor` and `indefinite_tangent` are the Newton options of
+  each step; `max_halvings` the halvings of the time step.
+- `initial`: `undeformed` (default): `u = 0` and `v = omega e_z x (X - c) + V`; or `steady_spin`: the steady spin of a
+  free, unloaded body about the axis `z` through `c`, solved first by the Newton driver with the centrifugal force of the
+  turning frame and the three planes of symmetry through `c` held (ADR 0479 D5), then `v = omega e_z x (X + u - c) + V`.
+  The body must be symmetric about those planes; the code does not test it.
+- `spin_speed` (`omega`, rad/s, default 0; not 0 with `steady_spin`), `spin_origin` (`c`, three lengths, default the
+  origin) and `initial_velocity` (`V`, three numbers in m/s, default zero).
+- The loads of the case are held constant over the run. Refused, each with its key and line: the keys above (but `study`)
+  with `study` static, a missing or non-positive `time_step`, a `spin_origin` or `initial_velocity` of other than three
+  numbers, `steady_spin` without a spin speed or in a case with `[constraints.<name>]` or `[loads.<name>]`, and a plane of
+  symmetry that holds no node (at `spin_origin`).
+
+The report has `analysis` = `nonlinear_transient`, `unknowns`, `study` (the keys above and `steady_iterations`), `solver`,
+`start` and `end` (`time`, `kinetic_energy`, `strain_energy`, `momentum`, `angular_momentum`) and `increments` (per step
+`step`, `halvings`, `iterations`, `residual`). The `.vtu` has the point arrays `displacement` and `velocity` at the end.
+The `rcfd solid` command and the MCP tool `solid_run` run such a case, write its files and return its report and the
+paths written, with the analysis `nonlinear_transient` (F-1144,
+[ADR 1016](adr/1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md)); `rcfd solid --check`
+and `solid_check` name it the same way. The text form prints no line per step; the steps are in the report's `increments`.
+
+```text
+[nonlinear]
+study = "transient"
+step = "energy_momentum"
+steps = 50
+time_step = 0.01
+residual_tolerance = 1e-7
+initial = "steady_spin"
+spin_speed = 6.283185307179586
+spin_origin = [0.5, 0.0, 0.0]
+initial_velocity = [0.5, 0.25, 0.1]
+```
+
+These are the keys of the spinning bar of ADR 0514 (a `[10, 2, 2]` Hex8 box of `1 x 0.02 x 0.02` from `[0, -0.01,
+-0.01]`, `E = 2e9`, `nu = 0.3`, `rho = 7850`), which gives the bits of the same bar run by library calls.
+
 ## Cyclic modes, harmonic response, linear transient and model data
 
 The tables of the second part of F-403 ([ADR 0866](adr/0866-f403-registration-solid-case-cyclic-harmonic-transient.md)),
@@ -572,3 +624,27 @@ This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
 shift of the Prony material, counted and spectral fatigue, and cross-spectra.
+
+## Mass, centre of mass and inertia of element sets
+
+**`[mass_properties]`** (F-1068, [ADR 1028](adr/1028-f1068-registration-set-mass-properties-and-inertia-from.md)) asks for
+the mass, the centre of mass and the inertia tensor about the centre of each element set of `sets`, with each element's
+material density, integrated with each element's mass rule (exact for Tet4, Hex8 and Tet10 or Hex20 with straight edges).
+With `axis` (3 numbers, not zero) the file also gives the moment of inertia about that axis through `origin` by the
+parallel-axis rule. `rcfd solid` (and every run through `run_solid_case_any`) writes `file` into the output directory after
+the build and before the analysis: `format` = `rcfd-solid-mass-properties/1`, `title`, and per set `set`, `elements`,
+`materials` (the material tables on the set), `mass`, `centre`, `inertia` (3 x 3) and, with an axis, `axis`, `origin` and
+`inertia_about_axis`. The analysis then runs as without the table; its report is unchanged. A set that does not exist, an
+element that is not Tet4, Tet10, Hex8 or Hex20, and a material on the set without a positive density are refused at
+`mass_properties.sets`, naming the set or the material (`materials.<name>`), and nothing is written.
+
+```text
+[mass_properties]
+sets = ["all"]
+axis = [0.0, 0.0, 1.0]
+origin = [0.05, 0.0, 0.0]
+```
+
+The table has a schema of its own (`mass_properties_schema`), outside the schema of the file. The same numbers are what a
+motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`); the flow case
+has no key for it yet.

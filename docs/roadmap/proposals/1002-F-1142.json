@@ -1,0 +1,15 @@
+{
+  "form": 1,
+  "adr": "1002",
+  "item": "F-1142",
+  "base": "068a0a283057e74ce5ac821f9eb18bbd88830b2b",
+  "status": "done",
+  "note": "ADR 1002, 2026-12-05, done: [nonlinear] of the solid case file gains study = \"transient\" (rcfd_fem::nl_transient::Integrator through run_solid_case_any and run_nl_transient) with step = \"method\" or \"energy_momentum\", time_step, initial = \"undeformed\" or \"steady_spin\" (ADR 0479 D5) and spin_speed, spin_origin, initial_velocity; the spinning bar as a case file gives the bits of the API run over 50 steps (0 of 9968 bytes differ; digest 0x754aa415a2c1ce63 of ADR 0523 B1), the method step by the same key the API method bits; 11 refusals at key and line; 34 case files keep their report and file digests (68 of 68), schema() and intermediate_schema() unchanged, nonlinear_schema() gains only the seven fields; baseline_hashes unchanged; MU1 to MU7 caught (MU1 committed).",
+  "follow_ups": [
+    {
+      "title": "Solid case runs of the nonlinear transient study in rcfd solid and the MCP tool solid_run",
+      "deps": ["F-1142"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd solid --json and solid_run on the spinning bar case of ADR 1002 return its report and the files written, with analysis nonlinear_transient; every other solid case keeps its CLI and tool output bytes."
+    }
+  ]
+}
