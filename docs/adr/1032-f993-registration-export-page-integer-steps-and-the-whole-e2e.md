@@ -187,3 +187,65 @@ lines). The miss stays a miss of L5 in the result. So that the branch carries fo
 | L5b | `git diff -w` of the edit's commit against the commit before it, and its `--stat` | no change but whitespace; one file, `view_f993.rs` | rule 2 (no test loosened) | as stated | exact | code verification |
 
 No other row, limit, mutation or the decision rule changes; by that rule this amendment makes the outcome partial.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Release profile,
+`CARGO_TARGET_DIR` `w49i-work/f993-export-page-integer-steps-scratch/target`, 8 build jobs. Commits: fde6a67d (this
+registration, alone), 1b825ea2 (`step_text`, T1, T2, the spec), 942524ef (the committed mutation M1), f188973d
+(amendment 1), a69a07f0 (`cargo fmt`, whitespace only), then this addendum and the proposal. CPU load (Windows
+`LoadPercentage`): 79 to 88 % at `--lib`, 90 to 96 % at the named tests, 97 % at `baseline_hashes` and fmt, 100 % at
+clippy, 100 % at the start and 71 % at the end of the Playwright run, 77 to 100 % at the mutations.
+
+Deviations: the first `npm run package:dir` stopped before packaging, finding no engine in the worktree's `target/release`
+(`CARGO_TARGET_DIR` was not set in its shell); it was run again with `CARGO_TARGET_DIR` set, after
+`cargo build --release -p rcfd-workspace` (its `rcfd-solid-run`, which the packaging takes). That is a set-up step, not a
+check; `npm run build` (with the typecheck) passed once. L5's fmt check missed (amendment 1).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | 11 of 11 texts; the integral ones equal to `num` | 11 of 11 (`rcfd-workspace --lib` 30 passed, 0 failed) | yes |
+| T2 | every hook integer text; each of 7 names found | every hook integer (same run); under M1 the counts were 10, 5, 4, 1, 7, 7, 1 hooks of the seven names and 5 facts lines | yes |
+| F1 | X1: 0 differ; integers; 0 other requests | 0 values differ, 0 not integer, 0 other requests; monitor step Studio 278, page 278 | yes |
+| F2 | X2 | 0, 0, 0; monitor steps 278 and 121 on both sides (442 084 bytes) | yes |
+| F3 | X3 | 0, 0, 0; monitor steps 1280 and 1280 (960 865 bytes) | yes |
+| F4 | X4 | 0, 0, 0; monitor steps 278 and 278 (505 630 bytes) | yes |
+| F5 | X5 (3D store) | 0, 0, 0; monitor steps 1500 three times (2 822 653 bytes) | yes |
+| F6 | theme equal; 0 literals | both `Archivo, "Helvetica Neue", Arial, sans-serif`, `rgb(29, 58, 95)`, `rgba(0, 0, 0, 0)`; 0 literals | yes |
+| N1 | at least 1 other request counted | 1 (`http://127.0.0.1:9/f993.png`) | yes |
+| L1 | the two unedited specs: 6 and 4 passed | 6 and 4 passed; the whole Playwright run 17 passed, 0 failed, 50.5 s | yes |
+| L2 | 0 failed, ignored records ignored | `rcfd-workspace --lib` 30 passed; `canvas_follow_f986` 1, `canvas_picture_f984` 1, `canvas_process_f978` 1 (1 ignored), `export_view_f980` 4 (2 ignored), `export_view_f996` 2 (1 ignored) passed | yes |
+| L3 | `baseline_hashes` passes | 3 passed, 1 ignored | yes |
+| L4 | only the files of D1 | at a69a07f0: `export-view-f993.spec.ts`, `view.rs`, `view_f993.mutation.patch`, `view_f993.rs` and this ADR; no golden, existing test, roadmap, ledger or `Canvas.tsx` | yes |
+| L5 | fmt, clippy, `docs_site`, proposal check, process report | **fmt exit 1** (`view_f993.rs` line 134, amendment 1); clippy exit 0; `docs_site`, the proposal check and the process report after this addendum, in the report | **no** |
+| L5a | fmt after the edit: exit 0 | exit 0 | yes |
+| L5b | whitespace only, one file | one file, 4 insertions and 1 deletion; the two texts with all whitespace removed are equal (md5 `5703d19c...`); `git diff -w` is not empty because it keeps line breaks | yes |
+
+| Mutation | Caught by |
+|---|---|
+| M1 (`step_text` writes `278.0`; the committed patch, its command run on a `git archive` copy of 942524ef) | T1 (8 of 11 differ) and T2 (10 hooks and facts, e.g. `X1 data-last-step=278.0`); exit 101 |
+| M2 (M1's `rcfd-mcp` against the new spec) | F1 to F5 each failed at the monitor's step (e.g. E1 "Studio 278, page 278.0"); E6 and N1 passed, as expected; the five ran though each failed |
+| M3 (the field's `data-step` with `.0`) | T2 (`X1 data-step=278.0` and three more); T1 passed, as expected |
+
+Not run: `npm test` in whole (the brief names the spec files only).
+
+Actual size: partial; 1 further registration (amendment 1); 2 heavy runs (the Playwright run with the Studio's build,
+M2's build and spec run); 0 questions; about 160 000 bytes read.
+
+Decision by the registered rule: **partial**. Every clause of the acceptance held (T1, T2, F1 to F6, N1), the defaults are
+bit-identical (L3, L4), the existing tests pass unedited (L1, L2) and M1 to M3 are caught; but L5's registered fmt check
+missed and amendment 1 was needed, which the rule counts as partial.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1032, 2026-12-05, partial: export_view's page writes a monitor's last step by step_text (the digits of an integral f64, the same bytes as before), and a new spec runs ADR 0823's E1 to E6 on X1 to X5 each on its own: every value equal (78 values), every step and count integer text, 0 requests beyond the page's file, the theme equal, the request counter's negative control counted; ADR 0823's spec passed unedited; M1 to M3 caught; the registered cargo fmt check missed on the new test file and was corrected by amendment 1.
+
+> Gap: The acceptance held in its registered run; ADR 1032's rule gives partial only because the registered cargo fmt check missed on the new test file view_f993.rs (one eprintln over the width), corrected by amendment 1 (whitespace only, fmt then clean).
+
+The same entries are `docs/roadmap/proposals/1032-F-993.json`.
+
+## Open questions for the maintainer (addendum)
+
+None.
