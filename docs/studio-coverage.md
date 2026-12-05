@@ -23,9 +23,9 @@ Engine read: rcfd 0.1.0, service protocol rcfd-service/1 version 1.1, MCP server
 | MCP tools | 81 |
 | CLI commands | 55 |
 | CLI options | 224 |
-| Case schema keys | 951 |
+| Case schema keys | 953 |
 | Monitor format keys | 6 |
-| **All** | **1386** |
+| **All** | **1388** |
 
 A case key stands for every value of its enumeration (the solver options of that key, listed in the inventory). A CLI
 option is listed under its command.
@@ -46,9 +46,9 @@ option is listed under its command.
 
 By command: `rcfd` (2), `rcfd acoustics` (3), `rcfd call` (1), `rcfd cases` (1), `rcfd check` (6), `rcfd check-mesh` (1), `rcfd convert` (3), `rcfd data list` (3), `rcfd data provenance` (3), `rcfd data verify` (3), `rcfd duct-modes` (6), `rcfd fwh` (9), `rcfd inflate` (12), `rcfd map` (10), `rcfd partition` (15), `rcfd post` (2), `rcfd post derive` (19), `rcfd project empty-trash` (3), `rcfd project init` (1), `rcfd project restore` (1), `rcfd project trash` (6), `rcfd reactor` (1), `rcfd restart` (4), `rcfd run` (30), `rcfd sample` (7), `rcfd schema` (2), `rcfd serve` (7), `rcfd site check` (1), `rcfd site list` (1), `rcfd solid` (3), `rcfd study` (8), `rcfd version` (1), `rcfd workflow run` (6), `rcfd workflow show` (2), `rcfd-mcp` (11), `rcfd-runner` (1), `rcfd-runner config set` (3), `rcfd-runner ensure` (4), `rcfd-runner rerun` (5), `rcfd-runner site` (2), `rcfd-runner site check` (1), `rcfd-runner site list` (1), `rcfd-runner start` (12), `rcfd-runner wait` (1).
 
-## Case schema keys (951)
+## Case schema keys (953)
 
-By section: `boundaries` (72), `chain` (5), `chemistry` (21), `components` (33), `compressible` (17), `convergence` (5), `cosim` (7), `decomposition` (17), `dynamic_mesh` (48), `electric` (5), `energy` (5), `expressions` (1), `fluid` (23), `initial` (12), `limits` (6), `linear_solver` (3), `mesh` (105), `mixing_plane` (11), `multiphase` (60), `output` (11), `particles` (89), `phase_change` (6), `physics` (8), `postprocessing` (15), `properties` (42), `radiation` (4), `regions` (6), `registers` (15), `reports` (14), `restart` (3), `rheology` (19), `scalars` (14), `solids` (10), `solver` (73), `sources` (29), `species` (9), `statistics` (3), `study` (12), `tables` (6), `thermal_interfaces` (6), `title` (1), `turbulence` (80), `udf` (9), `zone_sources` (11).
+By section: `boundaries` (72), `chain` (5), `chemistry` (21), `components` (33), `compressible` (17), `convergence` (5), `cosim` (7), `decomposition` (17), `dynamic_mesh` (48), `electric` (5), `energy` (5), `expressions` (1), `fluid` (23), `initial` (12), `limits` (6), `linear_solver` (3), `mesh` (107), `mixing_plane` (11), `multiphase` (60), `output` (11), `particles` (89), `phase_change` (6), `physics` (8), `postprocessing` (15), `properties` (42), `radiation` (4), `regions` (6), `registers` (15), `reports` (14), `restart` (3), `rheology` (19), `scalars` (14), `solids` (10), `solver` (73), `sources` (29), `species` (9), `statistics` (3), `study` (12), `tables` (6), `thermal_interfaces` (6), `title` (1), `turbulence` (80), `udf` (9), `zone_sources` (11).
 
 ## Monitor format keys (6)
 
