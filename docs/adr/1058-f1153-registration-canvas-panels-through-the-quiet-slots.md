@@ -335,3 +335,64 @@ No other code changes. **Corrected run**, once, after `npm run build` and `npm r
 `tests/unit/quiet-f1153.spec.ts --grep U3`, whose file it reads). The other B2 miss, `canvas-f1150.spec.ts`'s set-up
 check S1 (a camera move that did not move the camera of the second panel), is not touched by this change and is not
 run again.
+
+## Addendum 2 (2026-12-05): results
+
+Code commit 71ff5334 (the design D1 to D8 and the edits X1 to X7 exactly as the table lists them), the mutation patch
+f42e9276 (M1; the head of the registered runs, which amendment 1 calls the code commit), amendment 1 (2d18dd2c, its test b62cacaa), the known-miss records (11e09129), amendment 2
+(5ce18c16, its code e1b0a511). Base 53edc37e (addendum 1). Logs and readings in the scratch folder (`logs/`, `run/`,
+`run-a1/`, `mut/`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| U1 | as stated | the 7 flagged, the 8 not flagged, 0 of 150 glance texts flagged | met |
+| U2 | equal | all equal | met |
+| U3 | 0; as stated | 0 findings, slots imported and used (run again once after amendment 2: pass) | met |
+| U4 | pass | pass | met |
+| E0b | the 14 registered kinds | exactly those 14, the 4 long numbers as registered, ink control 0.305 | met |
+| E2 | 0 findings | 32 over the 7 views (run ids of the run panel and the tables, 4 mesh facts `p.mp-facts`, 3 plot ticks `0.1860070` twice by both rules, 5 process steps' texts, 4 layout titles) | missed: `E2_known_miss` |
+| E2o | 0 findings | did not decide: the mask was refused by the Studio's CSP (amendment 1) | record `E2o_record` |
+| E2o_a1 | 0 findings; guard: mask set, readings differ | guard met (9 elements in v1, every masked reading differs); 9 findings, each a text the engine wrote shown by `canvas/`: 5 process steps' texts (`run r-20261028T152641-f8c2: …`) and 4 layout titles naming a run id; 0 from `field/` | missed: `E2o_a1_known_miss` |
+| E2i | at most 0.15 | at most 0.124 (v1's run panel) | met |
+| E5 | all equal | 4 of 4 equal (v1 ticks, v1 readout `-150.1`, v2 setting `0.01`, v3 ticks) | met |
+| E4 | all hold | 11 kinds, 4 layouts, 7 PNGs | met |
+| B1 | as stated; pass | only `canvas/`, `field/`, the new tests, this ADR, the proposal, the patch and X1 to X7 (`compare`, `field`, `provenance-f828`, `workspace` specs); nothing in `crates/`; `baseline_hashes` 3 passed, 1 ignored | met |
+| B2 | pass, exit 0 | typecheck, build, package exit 0; unit 115 passed, 1 skipped (ADR 1056's U4_known_miss); e2e 131 passed, 14 skipped, 2 failed, 1 not run: `canvas-f978` E2 (strict locator, two direct-child buttons, then E3 not run) and `canvas-f1150` S1 (the second panel's camera move did not move it, `held [true, false]`); after amendment 2 `canvas-f978` 3 of 3 passed | missed (f1150 S1); f978 met after amendment 2 |
+
+`canvas-*.spec.ts` holds 15 files, not the 16 the registration counted; all 15 were run. The cause of `canvas-f1150`'s
+S1 miss was not diagnosed: it is the spec's set-up check of a live run (a drag while the panel holds two field views),
+and nothing this work changes is in the field panels it drags; it was not run again (rule 2).
+
+Mutations, each type-checked and run on a `git archive` copy with a fresh `npm ci` (and, for M4 and M5, a fresh build
+and package): **M1** caught by U2; **M2** caught by U1; **M3** caught by U3; **M5** caught by E5 (the ticks shown
+`-1.5287e2 …` against `-152.9 …`); **M4 not caught**: no view of the E2 set holds a change entry (the project has no
+journaled change of those panels), so the mutated `ChangeLine` drew nothing, and E2o_a1 was not reached in that run
+(the serial file stopped at the soft failures of the test before it); its masked readings hold no `p.cv-change`.
+
+Not run: the whole-page E2 after F-1152 (question 1, option (a)); `cargo fmt` and `clippy` (no crate touched).
+
+Size (actual): partial; 0; 4; 2; 300000 (heavy runs: the registered e2e, the corrected E2o, M4 and M5's, B2's e2e).
+
+**Decision by the registered rule: partial.** E2 and E2o_a1 missed, B2 missed on `canvas-f1150` S1, M4 was not caught,
+and two amendments were needed.
+
+## Open questions for the maintainer
+
+- **Q5. The texts the engine writes that the Canvas shows** (scope; E2o_a1's 9 findings): (a) a further registration
+  under F-1153 in which `canvas/` says a run id in a step's text or a layout's title to readers only (as D3 does for the
+  caption's run name), with the exact text in the provenance; (b) the engine writes those texts without the run id
+  (`crates/rcfd-workspace`, which changes engine output); (c) leave them as they are and narrow the acceptance.
+  Recommendation: (a).
+- **Q6. M4** (rule 16): (a) the registration of Q5 (a) adds a view holding a journaled change (an `edit` before
+  `show_view`, as `canvas-f979.spec.ts` makes one) so that a change line is drawn and E2o reaches it; (b) leave M4
+  as not caught. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status of F-1153: partial.
+
+> ADR 1058, 2026-12-05, partial: the Canvas's chrome and the field view now go through the typed slots and glance.ts (U1 to U4, E0b, E2i at most 0.124, E5 and E4 met; 4 of 5 mutations caught); what canvas/ and field/ draw missed with 9 findings, all texts the engine wrote (process steps, layout titles naming a run id), and the whole page with 32, mostly F-1152's panels.
+
+> Gap: Missing: 0 findings on what canvas/ and field/ draw (ADR 1058 E2o_a1: 9, each a text the engine wrote that the Canvas shows as it is: five process steps' texts and four layouts' titles naming a run id, which needs the engine's texts or the Canvas's treatment of them changed); the whole-page E2 of the seven views with 0 findings (32, mostly the case, mesh, table, run and plot panels drawn by F-1152's views), run after F-1152 is merged.
+
+> Follow-ups: none (Q5 (a) is a further registration under F-1153, rule 13).
