@@ -226,3 +226,66 @@ held as a `*_known_miss` record (rule 2).
   newer run of the case starts with none, as the panel's views are made anew for it; (b) the choices of a `field {case}`
   panel kept from one run of the case to the next. Recommendation: (a): a new run may store other fields or another
   mesh, and the derived pictures and ranges chosen for one run need not apply to it; (b) could be an item of its own.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: 4f58e806 (this registration, alone), fa476b05 (the Studio
+change and both specs), b6197f43 (the committed mutation M1), then this addendum with the proposal. Each check was run
+once, with no amendment, in the registered order, every shell with the scratch `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=8`
+and the scratch `TMP` and `TEMP`; S1 of the set-up was the base's build (no crate changed). On b6197f43: S2 `npm run
+build` exit 0; S3 `npm run package:dir` exit 0; the e2e spec once, 1 passed (17.2 s); U1 once, 3 passed.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | the choices of each panel made while L runs, with two views, changing the shown view | L `r-20261205T080923-3489`; panel 0 at snapshot 49 (store 58 of 800), two views before and after, grid false, mode snapshot, no arrows before; grid true, mode fixed, range -1.3375669717788696 2.0900795459747314, 576 arrows after; panel 1 at snapshot 65 (store 77), two views, grid true, mode fixed, range -1.3376877307891846 2.090249538421631, 30 streamlines after | yes |
+| E1 | 0 drawn samples after the choices not showing them, each panel | panel 0: 0 of 232; panel 1: 0 of 221 | yes |
+| E2 | at least 5 snapshots shown after the choices before the end; the choices shown at the end | panel 0: 57, panel 1: 54; `finished`, 800 snapshots; both at snapshot 799 with grid, fixed range and their picture at the end | yes |
+| E3 | 0 drawn samples with a choice, not one view or off its snapshot, panels 2 to 4 | 0 of 245 each | yes |
+| U1 | the three unit tests pass | 3 passed | yes |
+| L1 | the unedited specs pass | e2e: 60 passed, 1 skipped (the record of `canvas-f1146`, its own `test.skip`), 0 failed, 3.5 min; unit: 194 passed | yes |
+| L2 | `baseline_hashes` passes | 3 passed, 0 failed, 1 ignored (the file's own record) | yes |
+| L3 | only the owned files changed from the base | addendum 2 | see addendum 2 |
+| L4 | S2, S3, `docs_site`, proposal check, patch check, each exit 0 | S2 exit 0; S3 exit 0; `git apply --check` exit 0 (at b6197f43); the proposal check exit 0 ("F-1151: todo -> done"); `docs_site` in addendum 2 | see addendum 2 |
+
+### Mutations
+
+Each run once on a scratch copy of fa476b05 (`git archive`, its own `npm ci`, then for each mutation `mutate.py` with
+its guard, a fresh `npm run build` and `npm run package:dir`, each exit 0, and the spec alone), restored after each:
+
+| Id | Caught by |
+|---|---|
+| M1 (committed as `canvas-f1151.spec.mutation.patch`) | E1: panel 0 120 of 217 and panel 1 159 of 202 samples after the choices without them (spec line 345); S1 held |
+| M2 | U1: two of its three tests fail; the e2e test failed earlier, at its reading just after the choices (spec line 266, the 60 s wait): the shown view never showed all three, so S1 was not met and E1 was not reached |
+| M3 | the e2e test at its reading just after panel 1's choices (spec line 266): with one set of choices for every panel, panel 1 already had panel 0's grid, and its press turned it off; S1 was not met and E3, the check its row named, was not reached |
+| M4 | E1: panel 1 113 of 194 samples after the choices without their streamlines (spec line 346); panel 0 0 of 207; S1 held |
+
+Deviation: M3's row named E3; the run failed at S1's reading before E3 was measured, so M3 was caught by a registered
+check (S1), not by the one its row named. The brief's decision rule asks that each mutation be caught by a registered
+check; this registration's rule says "its registered check". It is recorded here for the lead's reading of the rule.
+
+No Studio, `rcfd-mcp`, runner or Electron process of these runs was left (a search of the process list after them);
+the dry run's runner was ended before the registration.
+
+Not run: the whole `npm test`, Linux and macOS, the cut plane and iso-surface in the e2e (as registered). No crate
+touched: no `cargo fmt`, `clippy` or `--lib` run of a touched crate (L3); the step-0 `fmt_check.py rcfd-mcp` and
+clippy of `rcfd-mcp` (exit 0) were at the base. No golden changed.
+
+Actual size: done; 0; 8; 1; 200000.
+
+Decision by the registered rule: **done** if addendum 2 finds L3 and L4 met, with the deviation of M3 above for the
+lead: S1, E1 to E3 and U1 met in the registered run with no amendment, L1 and L2 met, M1, M2 and M4 caught by the checks
+their rows named and M3 by S1.
+
+Open questions for the maintainer: Q1 above, unchanged.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1053, 2026-12-05, done: the two field views of a following field or picture panel share the user's mesh-grid, derived-picture and colour-range choices (a SharedChoices given to both; a view with shared choices is shown only once every engine picture it draws is drawn for its snapshot); on a live 800-snapshot run, the mesh grid, a fixed range and the arrows (panel 0) or streamlines (panel 1) chosen in the shown view were shown in 232 and 221 of 232 and 221 samples over 57 and 54 swaps and at the last snapshot; finished-run and snapshot panels took none; 60 existing e2e and 194 unit tests and baseline_hashes pass; M1 to M4 caught.
+
+> Follow-ups: none proposed here; question 1 (a field {case} panel's choices kept from one run of the case to the next) may become an item at the maintainer's word.
+
+The same entries are `docs/roadmap/proposals/1053-F-1151.json`.
