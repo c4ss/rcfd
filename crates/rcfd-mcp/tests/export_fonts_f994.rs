@@ -133,6 +133,7 @@ fn rules(css: &str) -> Vec<Rule> {
 
 /// ADR 1037 K1, K2, K3 and Z1 on the page of X1.
 #[test]
+#[ignore = "ADR 1037 amendment 1: a record; it read the style only to the text <style> in a comment of base.css"]
 fn k1_k2_k3_z1_the_page_carries_the_studio_fonts_as_data() {
     let dir = f994("k");
     let mut c = Mcp::start(&["--project", &dir.display().to_string()]);
@@ -143,6 +144,134 @@ fn k1_k2_k3_z1_the_page_carries_the_studio_fonts_as_data() {
 
     // K1: the faces of the page against the files the Studio's build wrote
     let style = page.split("<style>").nth(1).unwrap().split("</style>").next().unwrap();
+    let from = style
+        .find(FONTS_HEAD)
+        .expect("K1: the font faces' head line in the style");
+    let faces_css = &style[from..];
+    let page_rules = rules(faces_css);
+    let file_rules: BTreeMap<String, Rule> = rules(&std::fs::read_to_string(fonts_dir.join("archivo.css")).unwrap())
+        .into_iter()
+        .map(|r| (r.name.clone(), r))
+        .collect();
+    let mut on_disk: Vec<String> = std::fs::read_dir(&fonts_dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.ends_with(".woff2"))
+        .collect();
+    on_disk.sort();
+    let mut named = Vec::new();
+    let mut held = 0;
+    let mut weights = BTreeMap::new();
+    let mut payload_bytes = 0usize;
+    for pr in &page_rules {
+        let file = format!("{}.woff2", pr.name);
+        let src = pr.decl.get("src").cloned().unwrap_or_default();
+        let b64 = src
+            .strip_prefix("url(data:font/woff2;base64,")
+            .and_then(|s| s.strip_suffix(") format('woff2')"));
+        let bytes = b64.map(unbase64);
+        let disk = std::fs::read(fonts_dir.join(&file)).ok();
+        let fr = file_rules.get(&pr.name);
+        let same_bytes = bytes.is_some() && disk.is_some() && bytes == disk;
+        let w = pr.decl.get("font-weight").cloned().unwrap_or_default();
+        let same_decl = fr.is_some_and(|fr| {
+            fr.decl.get("font-weight") == Some(&w)
+                && fr.decl.get("unicode-range") == pr.decl.get("unicode-range")
+                && fr.decl.get("font-style") == pr.decl.get("font-style")
+        });
+        let ok = pr.decl.get("font-family").map(String::as_str) == Some("'Archivo'")
+            && pr.decl.get("font-style").map(String::as_str) == Some("normal")
+            && ["400", "500", "700"].contains(&w.as_str())
+            && same_bytes
+            && same_decl;
+        payload_bytes += b64.map_or(0, str::len);
+        eprintln!(
+            "K1 {file}: weight {w}, {} bytes decoded against {} on disk, bytes equal {same_bytes}, weight and range as archivo.css {same_decl}: {}",
+            bytes.as_ref().map_or(0, Vec::len),
+            disk.as_ref().map_or(0, Vec::len),
+            if ok { "held" } else { "MISS" }
+        );
+        if ok {
+            held += 1;
+            *weights.entry(w).or_insert(0) += 1;
+        }
+        named.push(file);
+    }
+    named.sort();
+    eprintln!(
+        "K1: {held} of {} rules held; weights {weights:?}; named {named:?}; folder {on_disk:?}",
+        page_rules.len()
+    );
+
+    // K2: nothing outside the page; fonts from data: only
+    let refs = page_references(&page);
+    let csp_meta = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">");
+    let has_csp = page.contains(&csp_meta);
+    let control = page_references("@font-face { src: url(./archivo-latin-400-normal.woff2) format('woff2'); }");
+    eprintln!("K2: references {refs:?}; CSP meta {has_csp}; control found {control:?}");
+
+    // K3: the licence
+    let open = "<details class=\"xv-audit xv-fonts\"><summary>Fonts</summary><pre>";
+    let n_details = page.matches(open).count();
+    let licence = page
+        .split(open)
+        .nth(1)
+        .and_then(|s| s.split("</pre></details>").next())
+        .map(|s| {
+            s.replace("&#58;", ":")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&")
+        })
+        .unwrap_or_default();
+    let want = std::fs::read_to_string(fonts_dir.join("LICENSE")).unwrap();
+    eprintln!(
+        "K3: {n_details} details.xv-fonts; licence {} bytes against LICENSE {} bytes, equal {}",
+        licence.len(),
+        want.len(),
+        licence == want
+    );
+
+    // Z1
+    eprintln!(
+        "Z1: page {} bytes (reply {}); font faces {} bytes of which base64 {}; the licence's details {} bytes",
+        page.len(),
+        r["bytes"],
+        faces_css.len(),
+        payload_bytes,
+        page.split(open)
+            .nth(1)
+            .and_then(|s| s.split("</details>").next())
+            .map_or(0, |s| s.len() + open.len() + "</details>".len())
+    );
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+    assert_eq!(page_rules.len(), 9, "K1: the rules");
+    assert_eq!(held, 9, "K1: the rules held");
+    assert_eq!(named, on_disk, "K1: the files named are the folder's");
+    assert!(refs.is_empty(), "K2: {refs:?}");
+    assert!(has_csp, "K2: the CSP meta {csp_meta}");
+    assert!(!control.is_empty(), "K2: the control");
+    assert_eq!(n_details, 1, "K3: details.xv-fonts");
+    assert_eq!(licence, want, "K3: the licence");
+}
+
+/// ADR 1037 amendment 1: K1, K2, K3 and Z1 on the page of X1, the style read from its first `<style>` to its `</style>`.
+#[test]
+fn k1_k2_k3_z1_a1_the_page_carries_the_studio_fonts_as_data() {
+    let dir = f994("ka1");
+    let mut c = Mcp::start(&["--project", &dir.display().to_string()]);
+    let r = ok(&c.call("export_view", json!({"view": x1(), "reason": "F-994"})));
+    let page = std::fs::read_to_string(dir.join(r["path"].as_str().unwrap())).unwrap();
+    drop(c);
+    let fonts_dir = repo().join("apps/studio-web/src/renderer/canvas/export-fonts");
+
+    // K1: the faces of the page against the files the Studio's build wrote
+    let at = page.find("<style>").unwrap() + "<style>".len();
+    let style = &page[at..at + page[at..].find("</style>").unwrap()];
     let from = style
         .find(FONTS_HEAD)
         .expect("K1: the font faces' head line in the style");

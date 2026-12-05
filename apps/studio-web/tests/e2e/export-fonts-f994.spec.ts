@@ -251,7 +251,9 @@ test('F2: no request beyond the page’s own file; nine Archivo faces, none in e
 
 test('F3: the nine payloads are the woff2 files of the Studio’s build, with its weights and ranges', () => {
   const html = readFileSync(file, 'utf8');
-  const style = html.split('<style>')[1]!.split('</style>')[0]!;
+  // ADR 1037 amendment 1: from the first <style> to the first </style> after it (base.css names <style> in a comment)
+  const at = html.indexOf('<style>') + '<style>'.length;
+  const style = html.slice(at, html.indexOf('</style>', at));
   const pageRules = rulesOf(style).map((r) => ({ ...r, bytes: Buffer.from(r.src.replace('data:font/woff2;base64,', ''), 'base64') }));
   const assets = path.join(appRoot, 'dist', 'renderer', 'assets');
   const names = readdirSync(assets);
