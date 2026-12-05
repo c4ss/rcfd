@@ -74,3 +74,35 @@ caught, cover the code. No row is of kind validation.
 ## What is not covered
 
 What ADR 1066 lists as not covered stays so. No code of `solid_case.rs`, no new test, no golden.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: this registration da0f23bc, alone; the head 22a5d474 (the R17 edit alone); then this addendum with the proposal
+file. Each check was run once, at 22a5d474.
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| R17 | 6 deletions, 0 insertions, one file | `git diff --numstat 3efba2afb 22a5d474`: 0 added, 6 deleted, exactly the six lines of the RF 17 tuple; `git diff --name-only da0f23bc 22a5d474`: that one file | met |
+| D1' | exactly the 8 listed files | the 8 listed files, no other | met |
+| B1' | every test passes; `rf_refusals` 25 of 25 | `--lib` 160 passed (4 ignored); `baseline_hashes` 3; `sb_solid_case` 8; `si_solid_case_dynamic` 9; `solid_case_hyperelastic_f621` 4 passed, `rf_refusals` "met (25 of 25)"; `solid_case_nonlinear_f973` 4; `solid_case_fan_blade_f593` 4; `solid_case_reduction_keys_f889` 12; `feature_registry_f1112` 6; `feature_registry_f1113` 7; 0 failed | met |
+| C0 | only the R17 file under `crates/` | `crates/rcfd-api/tests/solid_case_hyperelastic_f621.rs` only | met |
+| DOC | passes | docs_site 2 of 2 passed with this addendum | met |
+| P2 | passes | `roadmap_proposals.py check --start 1154` on `1071-F-1010.json`: passed (output in the report) | met |
+| PR | only a generated file not current | one failure: `docs/adr/index.md` not current (the lead's file, rule 9) | met |
+| FM | clean | `fmt_check.py rcfd-api` clean and clippy `-D warnings` (release profile) clean before each commit | met |
+
+Deviations: none. Not run: nothing registered here was left out.
+
+Size (actual): done; 0; 0; 0; about 30000.
+
+**Decision by the registered rule: done.** Every row is met in its single run, with no amendment of ADR 1071. With ADR
+1066's other checks met and its six mutations caught (its Addendum 1), D1 is now met as worded from the registration
+commit, and RF 17 is removed as the maintainer answered.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1071, 2026-12-05, done: the rule-13 follow-up of ADR 1066 removed row RF 17 of rf_refusals (25 of 25) as the maintainer answered, and its D1' from the registration commit listed exactly the expected files, with every existing test of ADR 1066's B1 passing and baseline_hashes unchanged, so the elastic material's formulation = "bbar" meets every registered check.
+
+No follow-up items are proposed.
