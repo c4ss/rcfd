@@ -275,3 +275,39 @@ F-1108 to F-1140 tests and by `list_features`' validation field), which this reg
 ## For the lead: roadmap entries
 
 Written in the addendum after the run.
+
+## Amendment 1 (2026-12-05): a defective set-up, written before the corrected run
+
+**What ran.** At the head `e09febe9` (`e09febe9bed4b3726af592037b95d793dca294ba`: the registration `006194d9`, the code
+and tests `3427cf27`, the mutation patch `e09febe9`) command 1 of the registered run was made once. The test
+`k0_outputs_of_cases_without_the_planar_pair` panicked after 0.03 s, before it printed a line: `Case::parse_toml` of the K0
+case `ng:cylindrical_sliding` returned `Err([solver.algorithm: solver.algorithm = "simplec" is not available with
+[mesh.sliding] ...])`. Cargo stopped at that failed test binary, so `planar_pair_tools_f1147` did not run: none of PV1 to
+NG1 has run.
+
+**The cause.** `Case::parse_toml` runs `Case::semantic_errors` (`case.rs`, `from_json_with`) and refuses a text it finds
+fault with; the sliding check is among them, and a text with `[mesh.sliding]` and the default `solver.algorithm`
+(`simplec`) is refused. Three set-ups parse such a text: K0's two `ng:` sliding cases, NG1's two annulus cases (the same
+texts) and CA1's case per generator (`[mesh] generator = <g>` with `[mesh.sliding]`, refused for every generator). A
+defect of the set-up, not of the code under test: the registration wrote the cases' tables, not the solver they need to be
+read.
+
+**The correction** (the limits, the expected values and the code under test unchanged):
+
+- K0 and NG1: the texts of the two annulus cases with `[mesh.sliding]` gain `[solver] algorithm = "piso"`, `time_scheme =
+  "euler"`. A probe made after the failure and before this amendment, with the registration commit's `rcfd validate` (no
+  check of the table): with these lines the cylindrical case's text is refused only for boundary conditions, which
+  `rcfd validate` checks after the parse; without them it is refused at the parse.
+- CA1 (and CAN, which uses its accepted set): each generator's text gains the same two solver lines, and the diagnostics
+  read are those of the parse when it refuses the text, else `Case::semantic_errors` of the parsed case. A generator is
+  accepted when no diagnostic at `mesh.generator` says it is not available with `[mesh.sliding]`.
+- The tests as registered stay as ignored records (rule 2): `k0_outputs_of_cases_without_the_planar_pair`,
+  `ca_catalogue_names_the_generators_the_run_accepts`, `ng_cases_without_the_pair_keep_the_old_rule`. The corrected tests:
+  `k0b_outputs_of_cases_without_the_planar_pair` (S1 reads its lines), `cab_catalogue_names_the_generators_the_run_accepts`
+  (CA1, CAN), `ngb_cases_without_the_pair_keep_the_old_rule` (NG1). MU5 must be caught by `cab_`, MU6 and MU7 by `ngb_`.
+- The corrected command 1: `cargo test -p rcfd-api --release --test planar_pair_tools_f1147 --test
+  planar_pair_defaults_f1147 --no-fail-fast -- --nocapture`, made once after this amendment's commit; S1's base run runs
+  `k0b_` (the corrected file, copied in). Commands 2 to 5 as registered.
+
+By the decision rule, a row met only after an amendment makes the outcome **partial**: S1 (K0), CA1 and NG1 are such rows
+whatever they measure.
