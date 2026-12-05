@@ -101,3 +101,43 @@ item, not this branch's.
 ## For the lead: roadmap entries
 
 Written in the addendum after the run.
+
+## Addendum 1: results (2026-12-05)
+
+The run was made once, with no amendment, on the registration commit `8e05a2f5`
+(`8e05a2f584865d278d9247012a778c4fbecea334`, over `e46b2d4e`: no code or test changed). B0's build exited 0 in 4 s: the three binaries were already in
+the target folder (`rcfd-runner.exe` and `rcfd.exe` written at 06:43 by an earlier cargo command of this work, after ADR
+1048's D2 run). fmt (`scripts/fmt_check.py rcfd-api`, 336 files) and clippy (`-D warnings`, all targets) exited 0.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| B0 | exit 0; three binaries | exit 0; `rcfd.exe`, `rcfd-runner.exe`, `rcfd-mcp.exe` present | met |
+| PV1 | ADR 1048 PV1 | PA, PB, PC0, PD: the preview is the run's mesh (288, 34, 48, 48 cells; the same hashes as ADR 1048's run) | met |
+| PV2 | ADR 1048 PV2 | counts 288, 34, 48, 48 equal the run's; zone `rotor` 160, 20, 24, 24 | met |
+| NC1 | differs | 320 against 288; 40 against 34 | met (control held) |
+| RF1 | ADR 1048 RF1 | all four as registered; `cells_after` 1152, 136, 192, 192 | met |
+| RF2 | ADR 1048 RF2 | 288 to 1152, three edits, `stator_nx` 32, the preview 1152 cells equal to the refined run mesh | met |
+| FC1 | equal; `h` `<= 1e-12` | equal; largest relative `h` difference 2.5e-15 | met |
+| FC2 | as stated | facts at 288; `TooLarge { cells: 288, limit: 287 }` | met |
+| CA1 | sets equal; phrases | named = accepted = the three generators; both phrases | met |
+| CAN | sets differ | the base's need names two | met (control held) |
+| NG1 | ADR 1048 NG1 | 32, 40, 128, 128; facts and refine 32, 40; `has_planar_sliding` false | met |
+| S1 | one line, the need only | 181 and 181 `K0 ` lines (base in the fresh `target-base2`); one differs, `K0 catalogue sliding`, by the need text only | met |
+| D1 | pass | `baseline_hashes` 3 passed, 1 ignored | met |
+| D2 | 0 failed | `--lib` 160 passed; command 3: 10 files, 0 failed; command 4: `list_features_f1026` 7, `case_facts_adr0737` (rcfd-mcp) 3, `check_refine_adr0737` 1 passed, 0 failed | met |
+| S2 | this ADR and the proposal | `git diff --stat e46b2d4e 8e05a2f5`: this ADR only (the proposal is added in this addendum's commit) | met |
+| P1 | all apply | 60 of 60 | met |
+| MU | each caught | MU1 `pv_`, `fc_`; MU2 `rf_`; MU3 `rf_`; MU4 `fc_`; MU5 `cab_`; MU6 `ngb_`; MU7 `ngb_`; MU8 `pv_`, `fc_` (copy `mut2` of `e46b2d4e`, fresh `target-mut2`, each guarded, compiled, run once, restored clean) | met |
+
+Deviations: none. Not run: `npm test` (not touched).
+
+Size (actual): done; 0; 0; 0; 60000
+
+Decision by the registered rule: **done** for F-1147. Every row met in this one run with no amendment, the controls held,
+each of MU1 to MU8 caught by a test ADR 1048 names for it; the defaults are bit-identical (D1, D2, NG1, S1).
+
+### For the lead: roadmap entries
+
+> Status of F-1147: done.
+
+> Note: ADR 1050, 2026-12-05, done: ADR 1048's checks as amended run again unamended with rcfd-runner built: the mesh preview, the case facts and refine x2 read a case with the planar sliding pair as the run's mesh (288, 34, 48, 48 cells, refinements 4x exactly, stator_nx doubled), list_features names box_2d as the run accepts it, cases without the pair give the same bytes (181 lines at base and head, the catalogue's need the one change; baseline_hashes and the named suites pass); MU1 to MU8 caught.
