@@ -251,8 +251,8 @@ fn f967_p_s1_cf_vs_tmr() {
 
 /// P-S2: ADR 0014 S2 with relax_nut = 1.0 (a known miss with the default: +5.29 % at x = 1.0).
 #[test]
-#[ignore = "heavy: wall-resolved flat plate, run in release (ADR 1027 P-S2)"]
-fn f967_p_s2_cf_vs_power_law() {
+#[ignore = "ADR 1027 P-S2 known miss: Cf +5.29 % from the power law at x = 1.0 (limit 5 %), as ADR 0014 S2 with the default"]
+fn f967_p_s2_cf_vs_power_law_known_miss() {
     let o = plate();
     assert_converged(o, "P-S2");
     for &x in &[0.4, 0.6, 1.0] {
@@ -669,9 +669,7 @@ fn diag_relaxed_off(alpha: u32) {
         ));
     }
     let sm = &d["share_met"];
-    let none_met = [f(&sm["res_u"]), f(&sm["res_p"]), f(&sm["res_nut"])]
-        .iter()
-        .any(|&x| x == 0.0);
+    let none_met = [f(&sm["res_u"]), f(&sm["res_p"]), f(&sm["res_nut"])].contains(&0.0);
     if !none_met {
         miss.push(format!(
             "Q{alpha}: no target is unmet at every iteration of the window: {sm}"
@@ -760,14 +758,14 @@ fn f967_diag_r16_relax_nut_1_and_switch() {
 }
 
 #[test]
-#[ignore = "heavy: up to 8000 + 3000 iterations on 32 768 cells (ADR 1027 T13, Z13)"]
-fn f967_diag_t13_default_and_switch() {
+#[ignore = "ADR 1027 Z13 known miss: after the switch to 1.0 the targets were met again in 472 iterations (registered: not met in 3000)"]
+fn f967_diag_t13_default_and_switch_known_miss() {
     diag_twin(13);
 }
 
 #[test]
-#[ignore = "heavy: up to 8000 + 3000 iterations on 32 768 cells (ADR 1027 T16, Z16)"]
-fn f967_diag_t16_default_and_switch() {
+#[ignore = "ADR 1027 Z16 known miss: after the switch to 1.0 the targets were met again after 1 iteration (registered: not met in 3000)"]
+fn f967_diag_t16_default_and_switch_known_miss() {
     diag_twin(16);
 }
 
