@@ -249,7 +249,8 @@ test('F2: no request beyond the page’s own file; nine Archivo faces, none in e
   expect(loaded).toEqual(['400', '500', '700']);
 });
 
-test('F3: the nine payloads are the woff2 files of the Studio’s build, with its weights and ranges', () => {
+// ADR 1037 amendment 2: a known-miss record (the ranges compared as text; the build's minifier writes them shorter), skipped
+test.skip('F3: the nine payloads are the woff2 files of the Studio’s build, with its weights and ranges', () => {
   const html = readFileSync(file, 'utf8');
   // ADR 1037 amendment 1: from the first <style> to the first </style> after it (base.css names <style> in a comment)
   const at = html.indexOf('<style>') + '<style>'.length;
@@ -277,6 +278,53 @@ test('F3: the nine payloads are the woff2 files of the Studio’s build, with it
     if (ok) builtHeld += 1;
   }
   console.log(`F3: page rules ${pageRules.length}, of the build ${pageHeld}; built rules ${built.length}, in the page ${builtHeld}; page ${bytes} bytes`);
+  expect(pageRules.length).toBe(9);
+  expect(pageHeld).toBe(9);
+  expect(built.length).toBe(9);
+  expect(builtHeld).toBe(9);
+});
+
+/** ADR 1037 amendment 2: the code points a unicode-range names (U+X, U+X-Y, U+X? with ? any hex digit), as a sorted list. */
+function codePoints(range: string): number[] {
+  const out = new Set<number>();
+  for (const part of range.split(',').filter((x) => x !== '')) {
+    const m = /^U\+([0-9A-F?]+)(?:-([0-9A-F]+))?$/.exec(part);
+    if (!m) throw new Error(`not a unicode-range part: ${part}`);
+    const lo = parseInt(m[1]!.replace(/\?/g, '0'), 16);
+    const hi = m[2] !== undefined ? parseInt(m[2], 16) : parseInt(m[1]!.replace(/\?/g, 'F'), 16);
+    for (let c = lo; c <= hi; c++) out.add(c);
+  }
+  return [...out].sort((x, y) => x - y);
+}
+
+test('F3a: the nine payloads are the woff2 files of the Studio’s build, with its weights and code points', () => {
+  const html = readFileSync(file, 'utf8');
+  // ADR 1037 amendment 1: from the first <style> to the first </style> after it (base.css names <style> in a comment)
+  const at = html.indexOf('<style>') + '<style>'.length;
+  const style = html.slice(at, html.indexOf('</style>', at));
+  const pageRules = rulesOf(style).map((r) => ({ ...r, bytes: Buffer.from(r.src.replace('data:font/woff2;base64,', ''), 'base64') }));
+  const assets = path.join(appRoot, 'dist', 'renderer', 'assets');
+  const names = readdirSync(assets);
+  const woff2 = names.filter((n) => n.endsWith('.woff2')).map((n) => ({ name: n, bytes: readFileSync(path.join(assets, n)) }));
+  const built = names
+    .filter((n) => n.endsWith('.css'))
+    .flatMap((n) => rulesOf(readFileSync(path.join(assets, n), 'utf8')))
+    .filter((r) => r.family === 'Archivo' && r.style === 'normal' && ['400', '500', '700'].includes(r.weight));
+  let pageHeld = 0;
+  for (const r of pageRules) {
+    const same = woff2.find((f) => f.bytes.equals(r.bytes));
+    console.log(`F3a page rule ${r.weight} ${r.range.slice(0, 24)}: ${r.bytes.length} bytes, a file of the build ${same?.name ?? 'none'}`);
+    if (r.src.startsWith('data:font/woff2;base64,') && same) pageHeld += 1;
+  }
+  let builtHeld = 0;
+  for (const b of built) {
+    const f = woff2.find((x) => x.name === path.basename(b.src));
+    const p = f ? pageRules.find((r) => r.bytes.equals(f.bytes)) : undefined;
+    const ok = !!p && p.weight === b.weight && codePoints(p.range).join(',') === codePoints(b.range).join(',');
+    console.log(`F3a built rule ${b.weight} ${path.basename(b.src)}: in the page ${!!p}, weight and code points equal ${ok}`);
+    if (ok) builtHeld += 1;
+  }
+  console.log(`F3a: page rules ${pageRules.length}, of the build ${pageHeld}; built rules ${built.length}, in the page ${builtHeld}; page ${bytes} bytes`);
   expect(pageRules.length).toBe(9);
   expect(pageHeld).toBe(9);
   expect(built.length).toBe(9);
