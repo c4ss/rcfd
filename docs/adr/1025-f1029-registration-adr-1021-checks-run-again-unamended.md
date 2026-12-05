@@ -86,3 +86,54 @@ on the branch; ADR 1021's question 1 waits for the maintainer at the merge and d
 ## Not covered
 
 As ADR 1021. The key stays refused on generator meshes (the lead's answer to ADR 1021's question 2).
+
+## Addendum 1: results (2026-12-05)
+
+Registration at 2b2e5fb6d. Steps 0 to 5 ran once each, in release, on that head, with no amendment; the code is that of
+12f31d2bb (`git diff 12f31d2bb 2b2e5fb6d -- crates` is empty).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| P1 | every item; 0 differences | 5 of 5 rows; 0 differences | met |
+| P2 | every item; 0 differences | 3 of 3 rows; 0 differences | met |
+| P3 | 0 differences | 0 | met |
+| R1 | every item; 1e-12 | 4 of 4; worst 1.6132225500962643e-2 m, relative 0 against the test's; place relative 0 | met |
+| R2 | as R1 | 4 of 4; worst 9.999999999999998e-2 m, relative 0; place relative 0 | met |
+| R3 | 11 of 11 | 11 of 11 | met |
+| G1 | each at most 1e-12 | 0, 0, 0, 0 | met |
+| S1 | each at most 1e-12; counts equal | 60 and 60; all 0; hashes 24e1b2144a5b7a1a both | met |
+| S2 | as S1 | 60 and 60; all 0; hashes f8be85d3fe38abd3 both | met |
+| F1 | each at most 1e-12; the control differs | all 0 (716c4ffa53cd8eb9 both); control differs (c31d8bd2bf96651d) | met |
+| K1 | every item | 7 of 7; `mesh.required` 37 names | met |
+| K2 | 8 rows; 959 and 1394; lines 26, 28, 49 and `mesh` 105 to 113 | exactly that: 10 lines added and 2 removed in `inventory.json`, the four lines of `studio-coverage.md` | met |
+| D1 | pass | 1 passed | met |
+| D2 | pass | 3 passed, 1 ignored (as on main) | met |
+| D3 | 0 failed | `--lib` 160 (4 ignored) and 52 (1 ignored); rcfd-api files 2, 6, 13, 8, 11, 8, 5, 7; rcfd-mcp 9 and 7; rcfd-cli 6; 0 failed | met |
+| NC1 | non-empty; above 1e-12 | 2 of 2 rows | met |
+| N1 | as stated | measured on the tree of this addendum's commit (staged, before the commit): `git diff --name-only 788cf66ef` lists only this ADR and `docs/roadmap/proposals/1025-F-1029.json`; the diff under `crates` is empty; the patch passes `git apply --check` | met |
+| F0 | exit 0 | exit 0 (rcfd-core 3 files, rcfd-api 332 files) | met |
+| C0 | exit 0 | exit 0 | met |
+
+Mutations, each alone on the compiled copy of 788cf66ef, its catcher run once: MU1 caught by P1, MU2 by R1, MU3 by P2,
+MU4 by R1, MU5 by K1, MU6 by R3, MU7 by R1. 7 of 7 caught.
+
+Deviations: none. Not run: none.
+
+Decision by the registered rule: **done**. Every check was met in its run with no
+amendment, the defaults are bit-identical (K1, D1, D2, D3) and 7 of 7 mutations were caught. The golden edit of K2 waits
+for the maintainer at the merge (ADR 1021's question 1).
+
+Size (actual): done; 0; 0; 1; about 30000.
+
+## Open questions for the maintainer
+
+1. **ADR 1021's question 1, the additive golden edit of K2.** It still waits for the maintainer. Options as in ADR 1021.
+   Recommended: (a), approve it; the diff only adds.
+
+## For the lead: roadmap entries
+
+> Status of F-1029: done.
+
+> Note: ADR 1025, 2026-12-05, done: ADR 1021's checks run again unamended (rule 13), with step 0 by scripts/fmt_check.py from the start; every check met (paired annulus sector geometry and steady and implicit-mode runs bit-equal to the generator's, refusals with the worst mismatch and its place, defaults unchanged), 7 of 7 mutations caught; the additive schema golden edit of the eight mesh.periodic_pairs keys waits for the maintainer.
+
+The same entries are in `docs/roadmap/proposals/1025-F-1029.json`.
