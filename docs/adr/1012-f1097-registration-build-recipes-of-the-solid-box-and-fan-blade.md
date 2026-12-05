@@ -222,3 +222,61 @@ same mutation in a form that compiles: in `build` of `crates/rcfd-workspace/src/
 parameter tagged `default: false`). Reached by S1 (a) and (b); expected to be caught by S1
 (`s1_one_call_writes_the_solid_file_and_its_recipe`). Run once, on the scratch copy, with its own target folder. Nothing
 else is amended; no check is run again.
+
+## Addendum 1: results (2026-12-05)
+
+Code commit 887151fc6 (the module `build/solid.rs`, the four set-up edits of `build.rs`, the test file, the committed
+mutation patch and the build_mesh row of `docs/mcp-tools.md`); amendment 1 at b92ad237b. Each registered run was made once,
+in release, with `CARGO_TARGET_DIR` under the scratch folder.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | every item as stated | (a) 3 files changed (`edits.jsonl`, `p1.rcfdmesh` 7924 bytes, `p1.recipe.json` 741 bytes), one `mesh_built` line with 81 nodes and 32 elements; params as registered (`origin` {[0.0, 0.0, 0.0], true}, `mesh_map` {null, true}); the native file holds a solid, no finite-volume mesh, and the recipe; node sets `all` and `xmin` to `zmax`, element set `all`, surface sets `xmin` to `zmax`; (b) `blade` {0, true}, `divisions` {[12, 2, 8], true}, `fan` the default design, true; node sets `all`, `hub`, `tip`, element set `all`, surface sets `hub`, `pressure`, `suction`, `tip`; 1921 nodes against 315 corner nodes; (c) 1004, no byte changed | met |
+| S2 (E1) | 0 differences, both comparisons; 40 named cases | 40 cases (the 36 files and the 4 fan blade texts; no docs block is a solid case on the generator), 0 differences against the library and 0 between K_file's and K's model mesh in every case, 0 left out, no named case missing; NC1: 1 difference with one coordinate moved one unit in the last place | met |
+| S3 (E3, heavy record) | every pair equal, 0 refused on the K_file side | 39 runs compared, 0 differ, 0 refused (304.5 s); the analyses: static 15 (three of the fan blade texts among them), modal 4, buckling 1, pre-stressed modal 2, rotating 3, cyclic modal 1, harmonic 2, direct harmonic 1, transient 2, nonlinear 3, time stepping 3, fatigue 1, random vibration 1; `cantilever_tet10_amg.toml` not in the E3 set: its generator case does not run (the CG solver with aggregation multigrid stops at a true residual 1.4986694542224546e-7 against the target 2.6352313834736504e-8, by `rcfd solid` on the file) | met |
+| S3f | 5 of 5 equal | 5 of 5 compared, 0 differ (`bar_hex8` modal, `cantilever_tet10` static, `cyclic_ring` cyclic modal, `skew_roller` static, the fan blade with the centrifugal load); NC2: not equal on a file with one more division along x | met |
+| S4 | 10 of 10, 0 bytes changed | (a) to (j) 1003 at the stated pointers with the reader's texts ("required: the edge lengths of the box", "expected 3 values, got 2", "applies to generator = fan_blade" with the five names, "polar: the inner radius mesh.origin[0] = 0 must be positive", "upgrades a hex8 box, not tet4", "the blade needs n_c >= 2 cells along the chord", "blade 7 does not exist in a fan of 7 blades", "applies to the box generator only" with the three names, "each must be positive", the three family names); no file changed | met |
+| S4g | empty; 0 failed | the diff between ad089b43 and 887151fc6 of `crates/rcfd-api`, `crates/rcfd-fem`, `crates/rcfd-io` and `crates/rcfd-mesh` is empty; `solid_case_fan_blade_f593` 4 passed, 1 ignored as on main | met |
+| S5 | 4 of 4 | (a) equal, no byte changed; (b) equal; (c) equal false at byte 6078, the changed byte; (d) equal false (184698 bytes rebuilt against 165082) | met |
+| D1 | 0 failed | `rcfd-workspace` `--lib` 28 passed; `build_mesh_f1088` 9 (4 ignored), `build_mesh_same_transform_f1088` 1, `project_list_f270` 1, `tool_list_f275` 8, `golden_every_tool_f1001` 1, `list_features_f1026` 7 (2 ignored), `doc_counts_f1021` 4; `native_mesh_f1087` 8, `case_hashes_w48u` 1, `w48v_case_hashes` 0 (1 ignored, as on main), `solid_case_fan_blade_f593` 4 (1 ignored) | met |
+| D2 | as stated | in the addendum's own commit, given below | see below |
+| B1 | pass, file unedited | 3 passed, 1 ignored, as on main | met |
+
+Mutations, each on a `git archive` copy of 887151fc6 with its own target folder: MU1 (the committed patch, applied with
+`git apply`) caught by S2 and by S3f (`cyclic_ring.toml` refused on the K_file side by the cyclic check, the low and high
+faces no longer images of each other; `skew_roller.toml` different bytes); MU2 caught by S2 and S3f
+(`cantilever_tet10.toml`); MU3 caught by S2 (the fan blade text of blade 1, against the library and against K); MU4 caught
+by S5 ((c) and (d) reported equal); MU5 caught by S4 ((c) and (h) located at `/params` without the valid names); MU6 did
+not compile (the edit inside `json!`; not a run); MU6' of amendment 1 caught by S1 (every parameter tagged
+`default: false`). 6 of 6 registered mutations caught in a form that compiles, MU6 only after amendment 1.
+
+fmt and clippy: `cargo fmt -p rcfd-workspace --check` clean; `cargo clippy --release -p rcfd-workspace --all-targets -- -D
+warnings` clean. `cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check --start
+1145 docs/roadmap/proposals/1012-F-1097.json` and `python scripts/process_report.py --check`: run on the commit of this
+addendum and given in the report.
+
+Deviations: amendment 1 (MU6). The run of D2 is made on the head that holds this addendum and is reported with the head
+sha. Not run: nothing registered was left out.
+
+Decision by the registered rule: **partial**. Every clause holds in its registered run (S1 to S5, S4g, D1, B1 met) and the
+defaults are bit-identical, but MU6 did not compile in its registered form, which the rule counts as a run not made, and
+the item needed amendment 1.
+
+Size (actual): partial; 1 (the amendment); 1 (the S3 record, 5 minutes); 1; about 330000.
+
+## Open questions for the maintainer
+
+1. **The tool's description lists only `cavity_2d`.** As registered above: (a) one later commit, on the maintainer's word,
+   changes the description and the `family` and `params` texts of build_mesh and the golden `tools_list_project_f270.json`
+   together for every family item of ADR 0942 (recommended); (b) this item changes them now, waiting for the maintainer's
+   word at its merge; (c) leave them, with `docs/mcp-tools.md` as the list of families.
+
+## For the lead: roadmap entries
+
+> Status of F-1097: partial.
+
+> Note: ADR 1012, 2026-12-05, partial: build_mesh builds the solid families box (element, origin, lengths, divisions, mesh_map as a build option) and fan_blade (fan, blade, divisions) through today's solid generator, unchanged, into a .rcfdmesh with the solid mesh, its sets and mid-edge nodes; the built file equals the library's mesh and the case on it the generator case's mesh with 0 differences on 40 cases, and runs on it give the generator path's report and VTU bytes on all 39 cases that run (static, modal, buckling, pre-stressed, rotating, cyclic, harmonic, transient, nonlinear, time stepping, fatigue, random vibration); refusals carry the generator's messages; MU1 to MU5 caught, MU6 did not compile; its compiling form MU6' of amendment 1 was caught.
+
+> Gap: a re-run of ADR 1012's checks unamended (rule 13), with MU6 in a form that compiles; the build_mesh description and schema text in the tools-list golden still name cavity_2d alone (waits for the maintainer).
+
+The same entries are in `docs/roadmap/proposals/1012-F-1097.json`.
