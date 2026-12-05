@@ -1,0 +1,32 @@
+# F-1116 (ADR 1078): seeded case a02 of validate_case_feature_rules_f1116.rs. A moving patch that is a cell zone: VC220 at dynamic_mesh.moving_patches.
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_360"
+
+[physics]
+nu = 0.01
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.rotor_interface]
+velocity = "fixed"
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[dynamic_mesh]
+enabled = true
+moving_patches = ["rotor"]
