@@ -242,3 +242,14 @@ ADR 1074's question 1, unchanged, recommendation (a).
 > Gap of F-1158: ADR 1088's checks met, but after one amendment (the scratch script of P2, every committed mutation patch applies, passed the patches through a text-mode pipe on Windows); an unamended run of ADR 1088's checks as amended completes the item (rule 13).
 
 The same entries are `docs/roadmap/proposals/1088-F-1158.json`.
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (e17692a93); nothing above is changed, and this addendum adds no link. L1: `cargo test -p
+rcfd-cli --release --test docs_site` with addendum 1 and the proposal on disk, 2 passed, 0 failed, exit 0; `python
+scripts/roadmap_proposals.py check --at e7b593967c9d590112571179976e63f99a325bd5 --start 1162
+docs/roadmap/proposals/1088-F-1158.json` exit 0 ("F-1158: todo -> partial; gap set; note + 485 characters"): met. N1:
+`git diff --name-only e7b593967 e17692a93` lists the test file, this ADR and the proposal, and nothing else; this
+addendum changes only this ADR: met. `python scripts/process_report.py --check`: one failure, "generated file is not
+current: docs/adr/index.md", left to the lead (rules 7 and 9). Decision by the registered rule: **partial** (every check
+met and every mutation caught, after amendment 1).
