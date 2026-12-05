@@ -74,6 +74,7 @@ pub mod solve;
 pub mod thermal;
 pub mod tie;
 pub mod transient;
+pub mod wedge;
 
 pub use error::{FemError, Result, SetKind};
 pub use mesh::{BeamSection, BlockProperty, ElementBlock, ElementKind, FaceRef, Ply, SolidFormulation, SolidMesh};

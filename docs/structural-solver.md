@@ -160,6 +160,10 @@ above (the fan-blade demonstration is F-387) are not repeated.
   F-693). Its entry points accept a committed state carrying the nine local modes, the "warm start" (F-847, F-748);
   measured as a would-be default it passes 11 of 11 set-ups, today's default 7; no default was changed (F-844).
 * Hex20: face loads through the model path (F-484); cantilever with the beam-theory support 0.04 percent (F-485).
+* Wedge6 and Wedge15 (`rcfd_fem::wedge`, collapsed Gauss rules of 8 and 27 points; ADR 1000, F-1042). Prism meshes are
+  read only through the opt-in entries `convert::from_mesh_with` with `ConvertOptions::prisms` and
+  `gmsh_solid::read_file_with_prisms` (Gmsh types 6 and 18); `from_mesh` and `gmsh_solid::read_file` refuse prisms as
+  before, and pyramids are refused with their cell ids and count.
 
 ### Beams and shells
 
