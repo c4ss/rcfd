@@ -256,3 +256,28 @@ otherwise, with the numbers.
 - **Q4. The order with F-1152** (scope): F-1152's run workspace holds my field view and my run panel holds its
   workspace, so each item's whole-page reading includes the other's text. (a) Merge whichever is ready first and run the
   other's whole-page check after it; (b) one joint run after both. Recommendation: (a).
+
+## Addendum 1 (2026-12-05): the maintainer's answers and the new base
+
+Written before any code of F-1153 and before any run of its checks.
+
+- **Q2, the existing-spec edits X1 to X7:** option (a), all seven, exactly as the table "Existing-spec edits" lists
+  them: the maintainer's answer of 2026-12-05, recommended option taken. No other existing spec or golden is edited; if
+  another would change, the work stops and reports.
+- **Q1, the panels drawn by F-1152's views:** option (a): F-1153's check is held to E2o, and the whole-page E2 is run
+  after F-1152 is merged. Taken on the maintainer's standing instruction of 2026-11-26 (take the recommendation).
+- **Q3, the hover readout:** option (a): the readout shows 3 to 4 significant digits through `fmtGlance`, the stored f32
+  in `data-value` and in the provenance popover. Taken on the maintainer's standing instruction of 2026-11-26 (take the
+  recommendation).
+- **Q4, the order with F-1152:** option (a): whichever of F-1152 and F-1153 is ready first merges first. Taken on the
+  maintainer's standing instruction of 2026-11-26 (take the recommendation).
+
+Consequence for the decision rule, unchanged: E2 (the whole page) is still run once in the registered run and recorded
+as it comes out; while F-1152 is not merged it is expected to miss (finding 2), which makes the verdict partial by the
+registered rule.
+
+**New base.** The branch was brought up to date with `git merge origin/main`, which fast-forwarded it to
+`53edc37ed18da26c19975ddc4ec7da365bc39e5c` (53edc37e, "Record F-1152 and F-1153 registrations (ADRs 1057, 1058)"),
+since main already held the registration commit 8b3cba21. That commit replaces ed53264a as the base of every comparison
+of the files this work changes (B1: `git diff --stat 53edc37e <head>`); the registration commit stays where it is.
+F-1152 has no code on main at this base (only its registration, ADR 1057).
