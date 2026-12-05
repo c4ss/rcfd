@@ -132,3 +132,11 @@ Size (actual): partial; 0; 0; 1; about 70000.
 > Gap: a run of ADR 1012's D1 list in which no test is stopped by a file the operating system refuses under load; the build_mesh description and schema text in the tools-list golden still name cavity_2d alone (waits for the maintainer).
 
 The same entries are in `docs/roadmap/proposals/1017-F-1097.json`.
+
+D2, measured at 226483838: `git diff --name-only 0c86d46ff 226483838` lists only this ADR and
+`docs/roadmap/proposals/1017-F-1097.json`. `git diff 0c86d46ff 226483838 -- crates` is empty. From ad089b43, the files are
+ADR 1012's seven and these two; `build.rs` has 4 hunks with 1 line removed. Met.
+
+At the same head, `docs_site` gave 2 passed, and the proposal check gave "F-1097: todo -> partial; gap set".
+`python scripts/process_report.py --check` gave one failure, `docs/adr/index.md` not current; that file is generated and
+is the lead's (rule 9).
