@@ -194,3 +194,54 @@ no switch `-x` ("error: unknown switch `x'", exit 129). The defect is in the com
 four files (the same line, anchored, eight spaces then `64`), once. Limit: no line, source and kind as S1's. S1 stands as
 not run in its second part. By the decision rule, an amendment makes the item partial whatever S1a gives; every other row
 is run as registered.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: ef2e107e6 the
+registration, alone; 8a976cf1d the code (the four tests, `project_golden/mod.rs`, `doc_counts_f1021.mutation.patch`,
+`tool_list_f275.mutation.patch`); 7831ab07b amendment 1, before S1a. Every check below ran once, at 8a976cf1d (the
+worktree) or on the `git archive` copy of 8a976cf1d, after `cargo build --release -p rcfd-cli -p rcfd-runner`.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| S1 | 0 lines | first command: no line (exit 1); second command not run (`git grep` has no `-x`, exit 129) | not run in part (amendment 1) | code verification |
+| S1a | 0 lines | no line (exit 1); the same pattern at aa4afb998 finds `project_runs_w48f.rs:364` | met | code verification |
+| R1 | 0 failed, 0 newly ignored | `doc_counts_f1021` 4, `project_list_f270` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8 passed; 0 failed, 0 ignored | met | code verification |
+| K1 | 0 failed | `control_probe` after `build_mesh` in `project.rs`, its live entry (347 bytes) after `build_mesh`'s in the golden (80167 to 80514 bytes, 81 entries): `project_list_f270` 1, `project_runs_w48f` 3, `project_w48f` 10, `tool_list_f275` 8 passed, 0 failed | met | code verification |
+| K2 | passes; applies; fails; removed | page counts 44 and 65: `doc_counts_f1021` 4 passed; the patch applies (`--check`); applied, c1 fails ("the phrase ... adds  occurs once"); removed | met | code verification |
+| M1 | each of the four files fails | golden without `list_features` (79 entries): A2 (live 64 against 63), F3/F11 and F13 (64 against 63), F2 (read set) and F3 (count), C5-L (count) | met (caught by all four) | code verification |
+| M2 | each of the four files fails | D6's patch: A2 (63 against 64), F3/F11 and F13, F2 and F3, C5-L (63 against 64) | met (caught by all four) | code verification |
+| M3 | each of the four files fails | `golden_only_probe` in the golden: A2, F3/F11 and F13, F2 and F3, C5-L | met (caught by all four) | code verification |
+| M4 | F2 fails, A2 fails | F2 (read set without `list_features`); A2 ("list_features differs from the golden"); C5-L and `project_runs_w48f` pass | met | code verification |
+| M5 | C5-L fails, A2 fails | C5-L (`ORDER_0989` subsequence); A2 ("refine_case_mesh out of the live order", the live-order check of the golden's tail, before the ADR 0737 block named beforehand); F2, F3, `project_runs_w48f` pass | met | code verification |
+| MD | applies; fails | applied; c1 fails at `doc_counts_f1021.rs:39` ("occurs once"); removed | met | code verification |
+| DE | 0 failed; ignored as at aa4afb998 | `baseline_hashes` 3 passed, 1 ignored; `case_hashes_w48u` 1 passed; `w48v_case_hashes` 0 passed, 1 ignored; `rcfd-mcp --lib` 18 passed, 1 ignored (the counts ADR 0988 records for main) | met | unchanged default output |
+
+`cargo fmt -p rcfd-mcp --check`: clean. `cargo clippy -p rcfd-mcp --all-targets -- -D warnings`: no warning. N1,
+`docs_site`, the proposal check and `process_report.py --check` run after this commit and are in the report to the lead.
+
+Deviations: amendment 1 (S1's second command). M5's catcher in A2 is an earlier assertion of the same test than the one
+named; the limit names the test, and it failed. The copy ran the committed patches' commands with the copy's target
+folder, as registered. Not run: nothing registered was left out.
+
+Size (agent), actual: partial; 1; 0; 1; 200000
+
+### Decision
+
+By the registered rule: **partial**. Every clause held in its run (a1 by S1a, K2 and MD; a2 by R1, M4 and M5; a3 by
+K1; a4 by M1 to M3, each caught by all four test files; a5 by DE), but amendment 1 corrected S1's second command, and the
+rule gives done only with no amendment.
+
+## Open questions for the maintainer
+
+1. **The amendment for a command that could not run.** Options: (a) an unamended re-run under F-1143 (rule 13), every
+   check again with S1a's command from the start; (b) the lead takes this run as it stands. Recommendation: (a), as the
+   rules give it; it needs no code change and two builds.
+
+### For the lead: roadmap entries
+
+> Status of F-1143: partial.
+
+> ADR 0998, 2026-12-05, partial: tool_list_f275, project_list_f270, project_w48f and project_runs_w48f read the project tool list, its read class and its counts from the tool-list golden (frozen order records kept), and doc_counts_f1021's patch sits on count-free lines; a new tool with only its golden entry passed all four on a copy, and 6 of 6 mutations were caught; partial for one amendment (a grep command that could not run).
+
+> Gap of F-1143: Every clause held in ADR 0998's runs and 6 of 6 mutations were caught, but amendment 1 replaced S1's second command (git grep has no -x) before its run. An unamended re-run under F-1143 (rule 13), with that command corrected from the start, closes it; no code change.
