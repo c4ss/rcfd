@@ -222,3 +222,23 @@ and the other 2-D blocks: F-1090).
    the maintainer's word (it changes an entry of the golden, so it is not of the class approved in advance by rule 3);
    (c) make the description name no families and point to the refusal's list. Recommendation: (b), at the merge of this
    item, as the brief allows; this work leaves the description unchanged (rule 6: a golden change is not taken).
+
+## Amendment 1 (2026-12-05): A3's key test was defective; A3b
+
+Written after the registered run of 40bcfaf5c and before any code or run of A3b. A3 missed on one part only: "the K_file
+of R6 and of R7 holds no key whose name contains `periodic`" was false for both. Every other part of A3 was met in that
+run (the pairs in the file, partners, rotation bits, `Simulation::new` a result). Diagnosis, read in
+`crates/rcfd-core/src/settings.rs` lines 524 to 551: `SettingsTree::new` fills its data with the schema's defaults and
+`to_json` returns that data, so the data of every case holds `mesh.periodic_x`, `mesh.periodic_y` and `mesh.periodic_z`
+(false) whether or not the case text names them. The check as written could not hold for any case; it is a defect of the
+set-up, not of the code. A3 stays in the file as an ignored record of the registered run (rule 2), its limit unchanged.
+
+**A3b**, the corrected check, in the same test file, `a3b_pairs_are_carried_in_the_file_no_periodic_setting`: A3's
+items unchanged, with the key part replaced by: the K_file of R6 and of R7 sets no periodic key to anything but its
+default, that is, deleting from its data every key whose name contains `periodic` (at any depth) and reading the result
+again with `Case::from_json_in` against the case's folder gives the same data. Limit: every item as stated. Source: the
+acceptance (a2). Estimate: as stated. Margin 1. Kind: code verification. Run once:
+`cargo test -p rcfd-mcp --release --test build_mesh_annulus_pipe_f1091 a3b_pairs_are_carried_in_the_file_no_periodic_setting
+-- --exact --test-threads=1 --nocapture`, on the commit that adds it and marks A3 ignored. By the decision rule an amendment
+makes the outcome partial whatever A3b gives. MU6's catcher is A1 (A3 failed without the mutation, so its failure under
+MU6 does not count as a catch).
