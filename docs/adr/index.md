@@ -647,7 +647,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 
-## Claude and the MCP server (42)
+## Claude and the MCP server (43)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -693,8 +693,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1004](1004-f1143-registration-adr-0998-checks-run-again-unamended.md) | F-1143 registration: ADR 0998's checks of the tool-list tests run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
 | [1006](1006-f1025-registration-adr-0936-checks-run-unamended.md) | F-1025 registration: ADR 0936's checks of the Gmsh $Periodic reader, run as registered with no amendment | REGISTERED | 2026-12-05 | 1 | F-1025 | done |
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-288 | done |
+| [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 0 | F-1114 | todo |
 
-## Studio desktop app (65)
+## Studio desktop app (66)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -763,6 +764,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1052](1052-f1150-registration-following-views-share-one-camera.md) | F-1150 registration: the two field views of a following panel share one camera and its controls | REGISTERED | 2026-12-05 | 2 | F-1150 | done |
 | [1053](1053-f1151-registration-following-views-share-choices.md) | F-1151 registration: the two field views of a following panel share the derived picture, range and mesh-grid choices | REGISTERED | 2026-12-05 | 2 | F-1151 | done |
 | [1054](1054-f1151-registration-m3-run-again-with-its-catcher-named.md) | F-1151 registration: mutation M3 of ADR 1053 run again with its catcher named | REGISTERED | 2026-12-05 | 2 | F-1151 | done |
+| [1056](1056-f995-registration-one-universal-quiet-invariant.md) | F-995 registration: one universal quiet invariant over every rendered view, typed visual slots with one glance formatter, and an image-only review | REGISTERED | 2026-12-05 | 2 | F-995 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
