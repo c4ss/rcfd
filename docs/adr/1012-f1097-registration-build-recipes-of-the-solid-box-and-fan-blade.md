@@ -280,3 +280,7 @@ Size (actual): partial; 1 (the amendment); 1 (the S3 record, 5 minutes); 1; abou
 > Gap: a re-run of ADR 1012's checks unamended (rule 13), with MU6 in a form that compiles; the build_mesh description and schema text in the tools-list golden still name cavity_2d alone (waits for the maintainer).
 
 The same entries are in `docs/roadmap/proposals/1012-F-1097.json`.
+
+D2, measured at 1d268a833 against ad089b43: the seven files registered and no other; `build.rs` 4 hunks, 1 line removed:
+met. `python scripts/process_report.py --check` at 1d268a833: one failure, `docs/adr/index.md` not current (a generated
+file, the lead's by rule 9). `docs_site` 2 passed; the proposal check: "F-1097: todo -> partial; gap set".
