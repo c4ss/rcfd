@@ -142,3 +142,59 @@ measurement and held as a `*_known_miss` record (rule 2).
   the read without the opt-in keeps its bytes (a5); (b) also make the refusal of a prism without the opt-in name the
   opt-in entries, which changes a default refusal text (against a5) in `rcfd-fem`, a file this brief does not own, as a
   follow-up item. Recommendation: (a); (b) only if a user of the default reader is to be pointed to the opt-in.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: 6de6151e (this registration, alone, after the base's merge
+commit bfba36c2), 7cbdfa47 (the text and the test), dab624ee (the committed mutation M1), then this addendum with the
+proposal. Each check was run once, with no amendment, in the registered order, every shell with the scratch
+`CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=8` and the scratch `TMP` and `TEMP`. Set-up S1 exit 0 at the base (2 min 15 s).
+`fmt_check.py rcfd-io` and clippy of `rcfd-io` exit 0 at step 0 and before each commit.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | P1 and P2 refused with D1's text exactly (n = 1, n = 2); no two spaces; `type 13` and `read_bytes_with_prisms` named | P1: `gmsh: 1 volume elements of type 13 (18-node prism) are refused; prisms are read on the opt-in entries (read_bytes_with_prisms, read_file_with_prisms) as 6-node (type 6, Wedge6) or 15-node (type 18, Wedge15) elements (ADR 1000)`, equal; P2 the same with 2, equal; two spaces found at none of them; `t1_type13_refusal_exact_text` ok | yes |
+| T2 | P1 and P2 by `read_bytes` refused with the base's text, equal to `from_mesh`'s | both `cell 0: a prism (5 faces) is not converted to a solid element; only meshes of tetrahedra or of hexahedra are`, equal to `from_mesh`'s; `t2_reads_without_opt_in_unchanged` ok | yes |
+| D1 | one hunk in `gmsh_solid.rs`: the base's line 297 removed, at most 2 lines added inside the literal; the test and patch added; nothing else under `crates` | `git diff -U0` of bfba36c2 and dab624ee: `@@ -297 +297,2 @@`, the old literal removed and the two lines of D1's literal added; the new test file and its patch added; no other file | yes |
+| D2 | only the owned files changed | `git diff --name-only` of bfba36c2 and dab624ee: `gmsh_solid.rs`, the test, its patch, this ADR; the proposal is added with this addendum and no other file | yes |
+| L1 | the unedited tests pass | `gmsh_shell_solid_f1039` 8 passed, `gmsh_wedge_f1042` 3 passed, `rcfd-io --lib` 38 passed; 0 failed, 0 ignored | yes |
+| L2 | `baseline_hashes` passes | 3 passed, 0 failed, 1 ignored (the file's own record) | yes |
+| L3 | each exit 0 | `fmt_check.py rcfd-io` exit 0; clippy `-D warnings` exit 0 (at dab624ee); `docs_site` 2 passed; the proposal check exit 0 (`F-1157: todo -> done; note + 375 characters`); `git apply --check` of the patch exit 0 | yes |
+
+### Mutations
+
+Each run once on a `git archive` copy of 7cbdfa47 in the scratch folder with its own fresh target folder; the guard of
+`mutate.py` found the replaced text once and the mutated text after, each time; the build of the copy's tests exit 0
+each (1 min 50 s, 1 min 44 s, 50 s); then the named catcher alone.
+
+| Id | Caught by |
+|---|---|
+| M1 (committed as `gmsh_wedge_refusal_f1157.mutation.patch`) | T1: `t1_type13_refusal_exact_text` failed, both files not equal, two spaces at byte 106 of each text |
+| M2 | T1: `t1_type13_refusal_exact_text` failed, both files not equal and not naming `read_bytes_with_prisms` |
+| M3 | T2: `t2_reads_without_opt_in_unchanged` failed, both files read as `gmsh: cell 0: a prism ...` |
+
+No process of these runs was left running.
+
+Deviations: none from the registration. Not run: `read_file_with_prisms` itself (as registered); the whole crate's
+other integration tests and the workspace suite (rule 7). No golden changed.
+
+Actual size: done; 0; 5; 1; 100000.
+
+Decision by the registered rule: **done**: T1, T2, D1, D2 and L1 to L3 met in their registered runs with no amendment,
+clauses a1 to a3 in the reading registered above; the defaults bit-identical (T2, D1, D2, L1, L2); M1 to M3 each caught
+by its named catcher. Question 1 asks the maintainer to confirm that reading; under option (b) the item would stay
+partial until a follow-up changes the refusal of a prism without the opt-in.
+
+Open questions for the maintainer: Q1 above, unchanged.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1073, 2026-12-05, done: the type-13 refusal of the opt-in prism read is one line with no run of spaces naming read_bytes_with_prisms and read_file_with_prisms, asserted exactly for 1 and 2 elements; reads without the opt-in keep rcfd-fem's prism refusal byte for byte, the diff from the base is that one literal, existing tests and baseline_hashes pass, M1 to M3 caught.
+
+> Follow-ups: none proposed; question 1, option (b), may become an item at the maintainer's word.
+
+The same entries are `docs/roadmap/proposals/1073-F-1157.json`.
