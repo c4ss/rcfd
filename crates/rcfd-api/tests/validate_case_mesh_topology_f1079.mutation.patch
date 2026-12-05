@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test validate_case_mesh_topology_f1079 t4_duplicated_nodes
+diff --git a/crates/rcfd-api/src/validate_case.rs b/crates/rcfd-api/src/validate_case.rs
+index 6d429a6cc..bf58ac3c7 100644
+--- a/crates/rcfd-api/src/validate_case.rs
++++ b/crates/rcfd-api/src/validate_case.rs
+@@ -1003,7 +1003,7 @@ fn duplicate_pairs(pts: &[[f64; 3]], h: &[f64]) -> Vec<(usize, usize, f64)> {
+                             continue;
+                         }
+                         let d = norm(sub(pts[j], *p));
+-                        if d <= DUP_FRACTION * h[i].min(h[j]) {
++                        if d < 0.0 * h[i].min(h[j]) {
+                             out.push((i, j, d));
+                         }
+                     }
