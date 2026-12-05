@@ -277,3 +277,72 @@ unchanged; E1 to E6 hold only in a run after two amendments.
 show_view section on main too (after the paragraph "Which Studios have the project open"), as D3 does here; this
 work's text is outside that section, and `show_view_section_f1007` is in L4. The two edits may meet at the merge; the
 merged page has the sentence once, outside the section.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: 997fe3b9 (this registration, alone), 11163c3c (the Studio
+change, the spec and the `docs/mcp-tools.md` paragraph), 1bfc8f26 (the committed mutation M1), c181f9a0 (amendment 1,
+alone), 100b589d (amendment 2, alone), c9b66ccb (the spec's corrected test), then this addendum and the proposal. Each
+run was made once: the registered run and amendment 1's run did not decide E1 to E6 (amendments 1 and 2); amendment 2's
+run is the run of E1 to E6. `CARGO_TARGET_DIR` the scratch target; the packaged engine and `findMcp` were the base's
+binaries (`rcfd-workspace` built at amendment 1).
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| E1 | G shown within 1.6 s | 460 ms; panel 0 first drew the picture of snapshot 0 of L (`r-20261205T050132-a209`) 1235 ms after the result (recorded) | yes (amendment 2's run) |
+| E2 | each snapshot first seen after panel 0's first picture has its picture (or a later one's) drawn within 1.6 s | 10 snapshots, 9 timed, the largest time 335 ms, none late | yes (amendment 2's run) |
+| E3 | pictures of at least 2 snapshots past the first and before the last drawn while L ran; each equal to `derive_picture` | 8 (1 to 8); 10 distinct pictures drawn (0 to 9, 256 triangles each), 0 not equal | yes (amendment 2's run) |
+| E4 | the picture of L's last snapshot within 1.6 s of the client reading the end, as `derive_picture` gives it | 143 ms; `finished`, snapshot 9 (step 2000, 256 triangles; the engine's last index 9) | yes (amendment 2's run) |
+| E5 | panel 1 at snapshot 0 with its picture in every sample; at least 1 sample while panel 0's picture was past 0 | 149 samples, 0 not at snapshot 0 (step 200, engine index 0, 256 triangles); 133 while panel 0 was past 0 | yes (amendment 2's run) |
+| E6 | panel 2 at FIXED's last snapshot with its picture in every sample, at least 1; no panel wrapped | 149 samples, 149 with the picture, 0 not at snapshot 24 (step 121, 128 triangles, engine index 24); 0 samples with a panel not bare | yes (amendment 2's run) |
+| L1 | the eight unedited specs pass | 29 passed, 0 failed, 1.4 min (`canvas-f976` 3, `canvas-f977` 8, `canvas-f978` 3, `canvas-f984` 4, `canvas-f986-a2` 3, `canvas-f1008` 1, `export-view-f980` 6, `structural-run-f990` 1) | yes |
+| L2 | `baseline_hashes` passes | 3 passed, 0 failed, 1 ignored (the file's own record) | yes |
+| L3 | only the owned files changed from the base | `git diff --name-only` of the base and the head that holds this addendum: see addendum 2 | see addendum 2 |
+| L4 | the test files that read `docs/mcp-tools.md` pass, `show_view_section_f1007` 7, 0, 4 | `show_view_section_f1007` 7 passed, 0 failed, 4 ignored (u1 passes; it failed at the base); `show_view_description_f1005` 4 passed; `doc_counts_f1021` 4 passed; `errors_catalogue_adr0730` 5 passed | yes |
+| L5 | build, package, `docs_site`, proposal check, patch applies, each exit 0 | registered run: `npm run build` exit 0, **`npm run package:dir` exit 1** (amendment 1); amendment 1's run: package exit 0; amendment 2's run: build and package exit 0; `docs_site` 2 passed (before this addendum, which adds no link); the proposal check and `git apply --check`: addendum 2 | **no** in the registered run (package), see addendum 2 |
+
+The live run ended at step 2000, not 2400: `finished` with 10 snapshots (the case's `solver.max_iterations` is 2000,
+below `max_steps`); E2 and E3 are as registered with the snapshots it wrote. The slice's triangles are the same at every
+snapshot (amendment 2): E3's equality checks the step and index of each picture; that each is the picture made for its
+snapshot is held by `data-slice` and M3.
+
+### Mutations
+
+Each run once on a scratch copy of c9b66ccb (`git archive`, its own `npm ci`, then for each mutation a fresh `npm run
+build`, `npm run package:dir` and the spec alone), the files restored after each:
+
+| Id | Caught by |
+|---|---|
+| M1 (committed as `canvas-f1146.spec.mutation.patch`) | E4: its wait for the picture of L's last snapshot timed out at 30 s (spec line 251); exit 1 |
+| M2 | E5: panel 1 followed the run, 146 of 155 samples not at snapshot 0 (spec line 328) |
+| M3 | E4: the wait timed out at 30 s (spec line 251): the picture of a later snapshot was never made |
+| M4 | E6: 148 of 157 samples with a panel not bare (spec line 334) |
+
+No Studio, `rcfd-mcp` or runner process of these runs was left (a search of the process list after them).
+
+Deviations: amendments 1 and 2 (set-up: the package's engine binary; the iso-surface refused on a 2D store, a slice
+used); the committed patch's command has no `--target-dir`, as registered; the lead's note on the docs section
+(amendment 2). Not run: the whole `npm test` (the brief), Linux and macOS. No crate touched: no `cargo fmt`, `clippy` or
+`--lib` run of a touched crate (L3); the step-0 `fmt_check.py rcfd-mcp` exit 0 and clippy of `rcfd-mcp` exit 0 were at
+the base. No golden changed.
+
+Actual size: partial; 0; 7; 2; 175000.
+
+Decision by the registered rule: **partial**. E1 to E6 and every L row but L5's package step held, and M1 to M4 were
+caught, but E1 to E6 held only in a run after two amendments and L5's `package:dir` missed in the registered run; the
+rule asks for the registered run with no amendment. Nothing of the acceptance is missing in the code; what is missing is
+a run of the acceptance in a registered run without amendment.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1043, 2026-12-05, partial: a picture panel naming a run and no snapshot follows that run's latest snapshot while it is live (RunFieldPanel with its picture; the field view asks the engine for each shown snapshot's picture); in the e2e from the rcfd-mcp binary every new snapshot's slice was drawn within 335 ms (limit 1.6 s) as derive_picture gives it, the end within 143 ms, a panel naming snapshot 0 kept it in 149 of 149 samples, the fixed run's panel unchanged; 29 existing canvas specs and baseline_hashes pass; M1 to M4 caught; partial only because the run held after two set-up amendments.
+
+> Gap: Every clause held, but only in the run after amendments 1 (the package lacked rcfd-solid-run) and 2 (show_view refuses an iso-surface on the 2D cavity; the test uses a slice); the registered decision rule asks for the registered run without amendment. The lead may take the amended run, or have the spec's slice test run once as registered.
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/1043-F-1146.json`.
