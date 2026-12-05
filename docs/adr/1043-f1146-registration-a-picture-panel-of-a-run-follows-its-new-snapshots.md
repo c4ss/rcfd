@@ -223,3 +223,21 @@ otherwise, naming the check that missed. A missed limit is recorded with its num
   shows, and a new snapshot drops a picture not yet made; (b) the panel keeps a picture being made until it is drawn
   before it moves on, so a fast run still shows a picture every cycle. (b) changes the field view (`FieldViewport` or
   `useDerived`), not in this brief's files. Recommendation: (b), as an item of its own if a fast live run needs it.
+
+## Amendment 1 (2026-12-05): the engine binary the package needs
+
+Written after the registered run and before any further code or run; nothing above is changed.
+
+**What the registered run gave.** At the code commit 11163c3c and the patch commit 1bfc8f26, in `apps/studio-web`:
+`npm run build` exit 0; `npm run package:dir` **exit 1**, "engine: rcfd-solid-run.exe not in" the scratch target's
+`release` folder (the package takes the four programs of `ENGINE_BINARIES` in `scripts/installer-config.mjs`, and
+`rcfd-solid-run` is `rcfd-workspace`'s; the set-up built `rcfd-cli`, `rcfd-runner` and `rcfd-mcp` only). The spec was
+then run, once, and failed in `beforeAll` before its test began (`launchStudio`: no `out/packaged.json`), 0 ms into the
+test: no check of E1 to E6 was reached. The run does not decide E1 to E6; L5's `package:dir` missed in it (exit 1), its
+cause the set-up's build, not the Studio or the spec.
+
+**Corrected set-up.** `cargo build --release -p rcfd-workspace` into the same scratch target (the base's
+`rcfd-solid-run`, unchanged code), then `npm run package:dir` and `npx playwright test tests/e2e/canvas-f1146.spec.ts
+--project=electron` in `apps/studio-web`, each once, with no change to the code, the spec, a limit or a check. That run
+is the run of E1 to E6 and of L5's `package:dir`; the miss above stays recorded. The mutation runs (M1 to M4) build the
+same four programs' package. The decision rule is unchanged: E1 to E6 hold only in a run after this amendment.
