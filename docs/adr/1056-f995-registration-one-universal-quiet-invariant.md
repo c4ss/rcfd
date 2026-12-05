@@ -267,3 +267,79 @@ Corrected set-up, for one corrected run (rule 2):
   of one does not stop the reading of the others. Their limits are unchanged.
 
 Every other check, limit and mutation is as registered. M3's catcher is E0a.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Unit run on 4a09dbb3 (`logs/run-unit.log`); the build and package of
+4a09dbb3 (exit 0 each); the e2e run of 4a09dbb3 (`logs/run-e2e.log`, stopped at E0, amendment 1) and the corrected e2e
+run of 0cee0720 (`logs/run-e2e-a1.log`, readings in `run/quiet.json`), whose packaged Studio is that of 4a09dbb3 (no
+file under `src/` changed between them). Each registered run was made once. Then U4, E0a, E1 and E2 were held as known
+misses (commit 9ed7b76c): `U4_known_miss` and `E0a_E1_E2_known_miss` are skipped with their limits intact, and E3 and E4
+stay active in their own test.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| U1 | the table; 0 out of 1 to 4 digits | equal on 22 values; 0 of 150 out | yes |
+| U2 | as registered | passed | yes |
+| U3 | as registered | passed | yes |
+| U4 | 0 files | 15 files, 25 calls (estimate was 13 files) | **missed** |
+| E0 | the ten findings | nine found, the ink control not (its set-up, amendment 1) | **missed** (record) |
+| E0a | the ten findings | nine found (the run path inside `data-words="data"` too; nothing inside `<details>` or the alert); the ink control's text covered 0.104 of its panel, under the ceiling, so it was not found | **missed**: the control's text is one short word, not a full line; amendment 1's "about 0.23" assumed a full line |
+| E1 | 0 findings | 21 over 14 Studio views: 12 visible `<p>` (field captions, the palette's detail lines, the workspace source line, case-editor lines), 8 long floats (monitor readouts such as −0.004911), 1 sentence (the palette's detail text) | **missed** |
+| E2 | 0 findings, ink at most 0.15 | 33 over 7 views: 24 visible `<p>` (the process panel's rows, field captions, mesh-preview notes), 7 long floats and 2 hashes (the process panel's raw values such as 9.600017471509944e-7, whose 16 digits also match the hash pattern; the fan's ticks 0.1860070); ink at most 0.130 (v1), others 0.019 to 0.044 | **missed** (ink met) |
+| E3 | 0 findings, ink at most 0.15 | 0 over 6 exported pages; ink at most 0.019 | yes |
+| E4 | all hold | tabs Home, Runs, Workspace, all visited; the 11 kinds shown; 4 layout views; 27 PNGs (14 + 7 + 6) | yes |
+| V4 | TOTAL 0 | **TOTAL 271** (Studio 158 over 14 PNGs, Canvas 103 over 7, exported 10 over 6) | **missed** |
+| R5 | not made here | not made | as registered (c5 not met) |
+| B1 | only additions; pass | `git diff --stat a57f6fb7 9ed7b76c`: 7 files, 1151 insertions, 0 deletions, all added; `baseline_hashes` 3 passed, 1 ignored | yes |
+| B2 | pass | typecheck exit 0 at each commit; build and package exit 0; the three static specs 6 passed | yes |
+| L3 | pass | in addendum 2 | see there |
+
+Seen, not registered: the `layout-general` view of the Re 100 cavity is categorised by the engine as internal flow and
+turbomachinery, so the four layout views cover three categories (internal flow twice); E4 counted layout views, as
+registered. The review flagged field-legend ticks with five significant digits in exponent form (−4.4136e2) in the
+Studio and the live Canvas, which E1 and E2's long-float rule (six or more decimals after a point) does not see. The
+exported page's header carries the case path and run id; the invariant reads that as a label (no `runs/r-` path). The
+review's whole answer came back as a message in this agent's conversation; the scratch `review.md` holds its counts per
+image and kinds, not the whole text (its extraction from the transcript failed).
+
+### Mutations
+
+| Id | Caught by | Result |
+|---|---|---|
+| M1 (committed patch) | U1 | **caught** (fresh `git archive` copy of 4a09dbb3, `npm ci`, guard passed, typecheck exit 0; U1 failed, exit 1) |
+| M2 | U2 | **caught** (as M1; U2 failed) |
+| M3 | E0a | **caught** (fresh copy of 0cee0720, `npm ci`, build, package; E0a's reading lost the run path inside `data-words="data"`, eight findings instead of nine; the test also fails unmutated through the ink control, so the catch is read from the reading, `logs/mut-M3-e2e.log`) |
+| M4 | U2 | **caught** (U2 failed) |
+| M5 | U3 | **caught** (U3 failed) |
+
+Deviations: amendment 1 (E0's set-up and the joint assertion); E0a's ink control still missed; M3's catch read from the
+reading. Not run: c5 (rule 2), the multiphase and structural layouts (no stored run). Actual size: partial; 1 further
+registration; 2 heavy runs (the corrected e2e and M3, plus the stopped first e2e); 2 questions; about 160 000 bytes read.
+
+Decision by the registered rule: **partial**. The defaults are bit-identical and each mutation was caught, but U4, E1,
+E2 and V4 missed (the Studio's views and the live Canvas are not yet routed through the slots), E0a's ink control did
+not reach the ceiling, an amendment was needed, and c5 was not made.
+
+## Open questions for the maintainer (addendum 1)
+
+Q1 and Q2 above stand, with their recommendations. One more:
+
+- **Q3. The long-float rule** (scope): the review found five-digit exponent ticks (−4.4136e2) that the registered
+  pattern does not catch. (a) The next registration widens the machine rule to any number with more than four
+  significant digits, as G22 Layer 1's "3–4 significant-digit" readouts imply; (b) keep the pattern as G22 Layer 2
+  words it. Recommendation: (a); not taken here, since the pattern is registered.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1056, 2026-12-05, partial: one universal quiet invariant (DOM reader, no surface registered, data-words exempts nothing), typed visual slots and one glance formatter were added and measured; the exported pages held it (0 findings, ink at most 0.019), the Studio views (21 findings) and live Canvas views (33) did not, 15 files still format numbers themselves, and word-budget.spec.ts was not retired (rule 2).
+
+> Gap: Missing: the Studio's views and Canvas panels routed through the typed slots and fmtGlance (U4: 15 files, 25 calls format numbers themselves), so the universal invariant holds live (ADR 1056: 21 findings over 14 Studio views, 33 over 7 Canvas views, mostly visible <p> captions and long floats); a passing image-only review; the ink negative control set up to pass the ceiling; then the retirement of word-budget.spec.ts, which needs the maintainer's word on existing-test edits.
+
+> Follow-ups: none new; the adoption is a further registration under F-995 (Q1), with the maintainer's word on the existing-test edits it lists.
+
+The same entries are `docs/roadmap/proposals/1056-F-995.json`.
