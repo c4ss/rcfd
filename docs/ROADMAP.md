@@ -800,7 +800,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-147 items: 90 done, 20 partly done, 37 not started.
+149 items: 90 done, 20 partly done, 39 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1421,10 +1421,18 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-995
   - acceptance: Every limit not stated here is registered in the ADR before the run. The Canvas's panel kinds and layouts (ADR 1056's E2 set) pass ADR 1056's universal quiet invariant with 0 findings and its long-float rule widened to any number of more than four significant digits, with ADR 1056's negative controls; every number they show goes through glance.ts and their chrome through the typed slots; each existing spec this changes is listed with its edit in the registration, and the edits wait for the maintainer's word (rule 2). Defaults and engine outputs keep their bits. The data-ink ceiling of ADR 1056 holds on every data panel.
   - note: Lead (2026-12-05): entered on ADR 1056 question 1, option (b), the recommendation, and question 3, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). Lead (2026-12-05): ADR 1058 registered and merged at 6c7d89325; stopped under rule 2 (seven existing-spec edits X1 to X7 wait for the maintainer, question 1, recommended (a)); its questions 2 to 4 taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): held to E2o with the whole-page E2 after F-1152, the hover readout shows 3 to 4 digits with the stored f32 in data-value and the provenance popover, and whichever of F-1152 and F-1153 is ready first merges first.
+- [ ] **F-1156** push_main runs every test that reads a docs page a merge edits
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. When the merge under test changes a file under docs/, scripts/push_main.py also runs every test that reads that file (found by a registered rule, e.g. a scan of test sources for the page's path), and refuses the push if one fails; a merge that edits no docs page runs exactly the tests it ran before; a negative control (a merge that breaks show_view_section_f1007 by a docs edit only) is refused. Existing tests of push_main pass unedited.
+  - note: Lead (2026-12-05): entered on the maintainer's answer of 2026-12-05 to question 15, option (a), the recommendation (a merge once edited docs/mcp-tools.md's pinned show_view section and push_main did not run show_view_section_f1007).
+- [ ] **F-1158** inspect_mesh and list_meshes on the newer build families and solid-only native files
+  - depends on: F-1089
+  - acceptance: Every limit not stated here is registered in the ADR before the run. ADR 1003's check a5 (the built meshes of the build-recipe items) holds on every build family on main at the base (the families of F-1091 and F-1097 included): inspect_mesh's recipe, provided structures and origin equal the file's own for each; a native file holding only a solid mesh is either reported the same way or refused with a coded message, as registered; every other reply equal byte for byte to the base's.
+  - note: Lead (2026-12-05): entered from ADR 1065's 'Not covered' section (a5 was registered when only cavity_2d was merged), on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
-682 items: 389 done, 174 partly done, 119 not started.
+683 items: 389 done, 174 partly done, 120 not started.
 
 - [~] **F-055** Volume-of-fluid free-surface multiphase (interface compression) and surface tension
   - depends on: F-029, F-125
@@ -4417,3 +4425,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1150
   - acceptance: Every limit not stated here is registered in the ADR before the run. A user's choice of derived picture, colour range and mesh grid on a following panel (ADR 1049's two views) is kept across every swap to a newer snapshot, shown by an e2e test that changes each choice during a live run and reads it after a registered number of swaps; panels of finished runs and every default unchanged.
   - note: Lead (2026-12-05): entered on ADR 1052 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1053, 2026-12-05, done: the two field views of a following field or picture panel share the user's mesh-grid, derived-picture and colour-range choices (a SharedChoices given to both; a view with shared choices is shown only once every engine picture it draws is drawn for its snapshot); on a live 800-snapshot run, the mesh grid, a fixed range and the arrows (panel 0) or streamlines (panel 1) chosen in the shown view were shown in 232 and 221 of 232 and 221 samples over 57 and 54 swaps and at the last snapshot; finished-run and snapshot panels took none; 60 existing e2e and 194 unit tests and baseline_hashes pass; M1 to M4 caught. ADR 1054, 2026-12-05, done: mutation M3 of ADR 1053 (one set of choices for every following panel), run again on the code of e6c4311f with its catcher named S1, failed the e2e test at S1's reading just after the choices (spec line 266), as E3 cannot be reached under it; ADR 1053's existing specs (60 e2e, 194 unit) pass again; with ADR 1053's checks, M1 to M4 are each caught by their named check. Lead (2026-12-05): ADRs 1053 and 1054 merged at e6c236e87; done; ADR 1053 was partial because M3 was caught by S1, not by its named check E3, which the registration's wording requires (the lead did not take the brief's looser wording); ADR 1054 named S1 and ran M3 again, caught; its question 1 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).
+- [ ] **F-1157** Gmsh solid reader: the wedge (type 13) refusal text without its run of spaces
+  - depends on: F-1042
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The refusal text of an element of Gmsh type 13 read without the wedge opt-in has no run of two or more spaces and still names the element type and the opt-in; a test asserts the exact text; every other refusal text and every read without the opt-in gives the bytes it gave before.
+  - note: Lead (2026-12-05): entered from ADR 1000's results (the agent's note: the type-13 refusal text in gmsh_solid.rs holds a run of spaces).

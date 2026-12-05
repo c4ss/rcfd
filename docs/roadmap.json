@@ -10423,6 +10423,15 @@
     "phase": 8
   },
   {
+    "id": "F-1156",
+    "title": "push_main runs every test that reads a docs page a merge edits",
+    "status": "todo",
+    "deps": [],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. When the merge under test changes a file under docs/, scripts/push_main.py also runs every test that reads that file (found by a registered rule, e.g. a scan of test sources for the page's path), and refuses the push if one fails; a merge that edits no docs page runs exactly the tests it ran before; a negative control (a merge that breaks show_view_section_f1007 by a docs edit only) is refused. Existing tests of push_main pass unedited.",
+    "note": "Lead (2026-12-05): entered on the maintainer's answer of 2026-12-05 to question 15, option (a), the recommendation (a merge once edited docs/mcp-tools.md's pinned show_view section and push_main did not run show_view_section_f1007).",
+    "phase": 8
+  },
+  {
     "id": "F-996",
     "title": "Claude's canvas: the process view in an exported page",
     "phase": 8,
@@ -10977,6 +10986,17 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Wedge6 and Wedge15 elements in rcfd-fem with the checks F-389 made for Hex20, on the reference element and on distorted ones with a registered seed: shape functions sum to 1 and their derivatives to 0 within 1e-14; analytic derivatives against central differences within 1e-7; the stiffness symmetric within 1e-13 with rank 12 (Wedge6) and 39 (Wedge15) and no force for the six rigid motions within 1e-11; the patch test with all six strains within 1e-10; a cantilever of wedges swept through the thickness gives the tip deflection of beam theory within a registered limit. from_mesh and the importer of gmsh-shell-and-solid-import read prisms into them; a pyramid stays refused with the element ids and the count; meshes without prisms keep their bits.",
     "note": "Lead (2026-11-30): scoped by ADR 0931 (key fem-wedge-elements) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 1."
+  },
+  {
+    "id": "F-1157",
+    "title": "Gmsh solid reader: the wedge (type 13) refusal text without its run of spaces",
+    "status": "todo",
+    "deps": [
+      "F-1042"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The refusal text of an element of Gmsh type 13 read without the wedge opt-in has no run of two or more spaces and still names the element type and the opt-in; a test asserts the exact text; every other refusal text and every read without the opt-in gives the bytes it gave before.",
+    "note": "Lead (2026-12-05): entered from ADR 1000's results (the agent's note: the type-13 refusal text in gmsh_solid.rs holds a run of spaces).",
+    "phase": 9
   },
   {
     "id": "F-1043",
@@ -11620,6 +11640,17 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. For a .rcfdmesh file inspect_mesh adds to its inventory the recipe (family, parameters, each tagged file or default) and the provided structures (lattice, layer stack, interface blocks, periodic pairs, counts), and list_meshes gives each mesh's origin (built, imported, recipe) beside used_by; for every other mesh both replies keep their bytes; on the built meshes of the build-recipe items the reported counts equal the file's own to the integer and the recipe equals the recipe file's. A golden that holds these replies gains only the new fields; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
     "note": "Lead (2026-11-30): scoped by ADR 0942 (key inspect-mesh-lists-recipe-and-structures) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+  },
+  {
+    "id": "F-1158",
+    "title": "inspect_mesh and list_meshes on the newer build families and solid-only native files",
+    "status": "todo",
+    "deps": [
+      "F-1089"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. ADR 1003's check a5 (the built meshes of the build-recipe items) holds on every build family on main at the base (the families of F-1091 and F-1097 included): inspect_mesh's recipe, provided structures and origin equal the file's own for each; a native file holding only a solid mesh is either reported the same way or refused with a coded message, as registered; every other reply equal byte for byte to the base's.",
+    "note": "Lead (2026-12-05): entered from ADR 1065's 'Not covered' section (a5 was registered when only cavity_2d was merged), on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 8
   },
   {
     "id": "F-1090",
