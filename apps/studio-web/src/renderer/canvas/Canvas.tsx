@@ -258,6 +258,8 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
               <span className="cv-step-phase">{s.phase}</span> {s.text}
             </button>
             {(line || facts.length > 0) && (
+              // ADR 1058 amendment 2: in a span, so that the pick button stays the step's one direct-child button
+              <span className="cv-step-audit">
               <AuditToggle
                 of={`step ${s.i + 1}`}
                 open={shownAudit}
@@ -270,6 +272,7 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
                   })
                 }
               />
+              </span>
             )}
             {s.source === 'journal' ? (
               // F-273 (ADR 0837 D4): who and why of every journaled step; the reason only as text (D3)
