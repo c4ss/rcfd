@@ -152,3 +152,20 @@ As ADR 1074, and families merged on main after `<P>`.
 ## Open questions for the maintainer
 
 ADR 1074's question 1 (the case form of a solid case), unchanged, recommendation (a).
+
+## Amendment 1: the scratch script of P2 (2026-12-05)
+
+Written after the registered run of P2 and before any corrected run of it; nothing above is changed. Every check of
+steps 2 to 4 was run once (their results go in addendum 1); DE, B1 and the mutations have not been run.
+
+**The defect.** The scratch script of P2 (`a1088/p2.py`) handed each patch to `git apply --check -` through a pipe
+opened in text mode. On Windows a text-mode pipe writes every line end as CR LF, so `git apply` saw patches whose
+lines no longer match the LF files of the copy: all 258 patches were reported as not applying. A diagnosis on one
+patch (the committed patch of this item, which P1 found applying with `git apply --check` in the worktree) shows it:
+the same bytes given as bytes give exit 0, given as text exit 1 ("patch does not apply"). So the run of P2 did not
+measure the patches; it is recorded as not deciding (258 of 258 reported, the cause the script's pipe).
+
+**The correction.** The script gives each patch body (the file's bytes after its first line) to `git apply --check -`
+as bytes, unchanged; the copy (`a1088/p2src`, the `git archive` of `<H>`), the list of patches, the limit, its source and
+the kind are P2's. The corrected script is run once. By the decision rule this amendment makes the item **partial**
+whatever the corrected run gives; an unamended run of these checks completes it (rule 13).
