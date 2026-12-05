@@ -1,0 +1,14 @@
+# F-1123 (ADR 1079): set-up e01 of analysis_setup_f1123.rs. Mode coupled without a solid case: SU130 at solid.case.
+
+meshes = ["rotor_stator_360", "solid_blade.msh"]
+
+[analysis]
+mode = "coupled"
+
+[flow]
+case = "flow.toml"
+
+[coupling.pairs.p]
+flow_patch = "hub"
+solid_set = "wetted"
+quantities = ["force", "displacement"]

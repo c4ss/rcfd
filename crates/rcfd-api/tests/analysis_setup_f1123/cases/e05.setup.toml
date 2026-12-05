@@ -1,0 +1,9 @@
+# F-1123 (ADR 1079): set-up e05 of analysis_setup_f1123.rs. The meshes list only solid_blade.msh; the flow case names rotor_stator_360: SU140 at mesh.file of cases/flow.toml.
+
+meshes = ["solid_blade.msh"]
+
+[analysis]
+mode = "cfd"
+
+[flow]
+case = "flow.toml"

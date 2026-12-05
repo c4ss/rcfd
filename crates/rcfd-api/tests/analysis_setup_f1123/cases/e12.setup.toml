@@ -1,0 +1,17 @@
+# F-1123 (ADR 1079): set-up e12 of analysis_setup_f1123.rs. As k1 with missing.msh added to meshes: SU110 at meshes.2.
+
+meshes = ["rotor_stator_360", "solid_blade.msh", "missing.msh"]
+
+[analysis]
+mode = "coupled"
+
+[flow]
+case = "flow.toml"
+
+[solid]
+case = "solid.toml"
+
+[coupling.pairs.p]
+flow_patch = "hub"
+solid_set = "wetted"
+quantities = ["force", "displacement"]

@@ -1,0 +1,17 @@
+# F-1123 (ADR 1079): set-up e08 of analysis_setup_f1123.rs. As k1 with solid_set = "wettd": SU150 at coupling.pairs.p.solid_set.
+
+meshes = ["rotor_stator_360", "solid_blade.msh"]
+
+[analysis]
+mode = "coupled"
+
+[flow]
+case = "flow.toml"
+
+[solid]
+case = "solid.toml"
+
+[coupling.pairs.p]
+flow_patch = "hub"
+solid_set = "wettd"
+quantities = ["force", "displacement"]
