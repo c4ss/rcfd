@@ -221,3 +221,23 @@ check that missed or did not run. A missed limit is recorded with its number and
 
 None. The scope is the acceptance's; the choice to carry the licence's text in each page follows the licence and the
 repository's own record of it, and is not a change of scope.
+
+## Amendment 1 (2026-12-05): the style of the page read to its end in K1 and F3
+
+Written after the first run of `export_fonts_f994` and before any corrected run; nothing above is changed. Written by
+Claude Opus 5.5 (`claude-opus-5-5`).
+
+Before the registered run the four mutations were compiled on the scratch copy of e0ad77ee (each `cargo test --release
+-p rcfd-mcp --test export_fonts_f994 --no-run`, exit 0), and M1 was committed as its patch (facb9148).
+
+The first run of `k1_k2_k3_z1_the_page_carries_the_studio_fonts_as_data` (CPU load 44 %) stopped at the test's own
+reading of the page: "K1: the font faces' head line in the style" (`export_fonts_f994.rs` line 148). The test takes the
+style as the text between the first and the second `<style>` of the page; `base.css` (line 60) has the text `<style>` in
+a comment ("would add this rule as an inline <style> element"), so the text it took ended inside `base.css`, before the
+font faces. The page itself holds the faces in its one style element (the page's lines 684 to 778, read after the run).
+A defect of the test's set-up, not of the page; nothing of K1, K2 or K3 was measured. That test stays as an ignored
+record, its code unchanged. The corrected test `k1_k2_k3_z1_a1_the_page_carries_the_studio_fonts_as_data` is the same
+but takes the style from the first `<style>` to the first `</style>` after it. The e2e's F3, not yet run, reads the
+style the same defective way (`split('<style>')[1]`); it is corrected the same way before its first run. No row, limit,
+source, mutation or the decision rule changes, except that the decision rule's "with no amendment" now cannot hold:
+by the registered rule this work is partial whatever the corrected runs give.
