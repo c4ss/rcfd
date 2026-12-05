@@ -1177,9 +1177,15 @@ fn topology_flow(m: &Mesh, settings: &Value, out: &mut Vec<Value>) {
             }
         }
     }
+    // ADR 1082 R2: the two patches of an enabled mixing plane are a declared pair, as a cyclic pair is
+    let mixing = (walk(settings, "mixing_plane.enabled").and_then(Value::as_bool) == Some(true))
+        .then(|| (get("mixing_plane.upstream_patch"), get("mixing_plane.downstream_patch")));
     let partner = |a: usize, b: usize| {
         let (pa, pb) = (&m.patches()[a], &m.patches()[b]);
-        pa.kind == PatchKind::Cyclic && pa.periodic_with.as_deref() == Some(pb.name.as_str())
+        let declared = mixing
+            .as_ref()
+            .is_some_and(|(u, d)| (pa.name == *u && pb.name == *d) || (pa.name == *d && pb.name == *u));
+        declared || (pa.kind == PatchKind::Cyclic && pa.periodic_with.as_deref() == Some(pb.name.as_str()))
     };
     let pairs: Vec<(usize, usize, f64)> = duplicate_pairs(pts, &h)
         .into_iter()
