@@ -134,7 +134,10 @@ fn t2_f993_every_step_and_count_of_the_pages_is_an_integer() {
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
-    eprintln!("T2: hooks per name {:?} of {NAMES:?}; facts 'at step' {facts}; not integers {bad:?}", seen);
+    eprintln!(
+        "T2: hooks per name {:?} of {NAMES:?}; facts 'at step' {facts}; not integers {bad:?}",
+        seen
+    );
     assert!(bad.is_empty(), "T2: not integer text: {bad:?}");
     assert!(seen.iter().all(|n| *n > 0), "T2: a name not found: {seen:?}");
 }
