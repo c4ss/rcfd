@@ -172,3 +172,18 @@ missed or did not run. A missed limit is recorded with its number and held as a 
 ## Open questions for the maintainer
 
 None. The scope is the brief's.
+
+## Amendment 1 (2026-12-05): the format of the new test file
+
+Written after the registered run of L5's `cargo fmt -p rcfd-workspace --check` and before the edit and the run it covers;
+nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). That check missed: exit 1, one statement of
+`crates/rcfd-workspace/src/view_f993.rs` (line 134, the `eprintln!` of T2, 4 + 107 columns, which rustfmt writes over four
+lines). The miss stays a miss of L5 in the result. So that the branch carries formatted code, the edit is
+`cargo fmt -p rcfd-workspace` (a write), whitespace only, in that file only, and then, each once:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L5a | `cargo fmt -p rcfd-workspace --check` after the edit | exit 0 | rule 7 | pass | exact | code verification |
+| L5b | `git diff -w` of the edit's commit against the commit before it, and its `--stat` | no change but whitespace; one file, `view_f993.rs` | rule 2 (no test loosened) | as stated | exact | code verification |
+
+No other row, limit, mutation or the decision rule changes; by that rule this amendment makes the outcome partial.
