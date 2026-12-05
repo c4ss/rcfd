@@ -82,3 +82,44 @@ naming the check that missed.
 ## Not covered
 
 What ADR 1072 lists as not covered; the positive control of N1; Q2's and Q4's follow-ups (proposed, not done here).
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: 8cef603a (this registration, alone), then this addendum with
+the proposal. Each check was run once, in the registered order, with no amendment. The guard printed
+`guard: neither path holds 'tests' nor exists` for `E:\projects\cfd\w49i-work\nc1080` and
+`E:\projects\cfd\w49i-work\nc1080-target`; the copy's `main` was 4f0cb16e, its merge e5da0ef2
+(`e5da0ef2afa03506de6b28cac5f1285661fb9022`), changing `docs/mcp-tools.md` by one line. Logs: the scratch folder's
+`n1080_setup.sh`, `nc1080/setup.log`, `nc1080/dry.log`, `nc1080/run.log`, `u1.py`, `u1_1080.log`. The copy and the
+target were removed after the run.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| N1 | refused by `show_view_section_f1007`, `u1_section_otherwise_as_before` named; no ledger line; HEAD the merge | dry run exit 0, lists the show_view reader (16 reader commands); `--run` exit 1: `baseline_hashes` (3 passed), `docs_site` (2), `rcfd-api --lib` (160), `errors_catalogue_adr0730` (5), `doc_counts_f1021` (4), `show_view_description_f1005` (4) passed, then `push_main: FAILED (exit 101): cargo test -p rcfd-mcp --release --test show_view_section_f1007 (in each of 3 runs: show_view_section_f1007::u1_section_otherwise_as_before)`; ledger unchanged; HEAD e5da0ef2 | yes |
+| U1 | 40 of 40 equal | 40 of 40 equal | yes |
+| L1 | `test_push_main.py` passes, unedited | 91 tests, OK; the diff from the base names neither it nor its patches | yes |
+| L2 | only this ADR and the proposal since 4f0cb16e | see below (with this commit) | see below |
+| L3 | `docs_site` and the proposal check exit 0 | the proposal check exit 0 (`F-1156: todo -> done`; one new follow-up); it was run twice, on two versions of the file: the first held ADR 1072's follow-up again, which was then left to ADR 1072's proposal so that the lead does not enter it twice; `docs_site` see below | see below |
+| P | no failure but a generated file not current | see below | see below |
+
+Deviations: none from the registration; the proposal check run twice as said. Not run: the positive control of N1; no
+mutation (no code changed; ADR 1072's M1 to M7 stand). No process of these runs is left (the push_main run ended; the
+`rcfd` processes on the machine belong to other worktrees).
+
+Actual size: done; 0; 2; 0; 40000.
+
+Decision by the registered rule: **done** for F-1156: N1 was refused by `show_view_section_f1007` as registered, with
+no amendment of this ADR; U1 and L1 met; L2, L3 and P below.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1080, 2026-12-05, done: ADR 1072's negative control run again unamended, the copy and a fresh target on paths without 'tests': push_main --run on a merge that only adds a line to the show_view section of docs/mcp-tools.md ran baseline_hashes, docs_site and four readers green, then was refused by show_view_section_f1007 (u1_section_otherwise_as_before failed in 3 of 3 runs), no ledger line; 40 of 40 docs-free plans equal the base's and the 91 existing push_main tests pass, the code as at ADR 1072; the follow-up of ADR 1072 (errors_catalogue_adr0730 filtering by the checkout's path, F-1159 in its proposal) stays proposed, held for the maintainer.
+
+> Follow-up: push_main also runs the tests of a crate and its dependents when its src/ names a changed docs page. Deps: F-1156. Acceptance: Every limit not stated here is registered in the ADR before the run. When a merge changes a file under docs/ that a source under a crate's src/ names (as include_str! in rcfd-api's ui.rs), push_main also runs the integration tests of that crate and of the crates that depend on it; a merge that changes no such page plans as before; a negative control (a docs edit that breaks a help or schema golden of a dependent crate) is refused.
+
+The same entries are `docs/roadmap/proposals/1080-F-1156.json`. ADR 1072's follow-up (errors_catalogue_adr0730, F-1159
+in its proposal) stays proposed, held for the maintainer (ADR 1072 Q4).
