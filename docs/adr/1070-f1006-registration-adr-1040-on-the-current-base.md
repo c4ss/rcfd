@@ -223,3 +223,88 @@ that missed or the mutation not caught by its catcher. A missed limit is recorde
 - The show_view section's sentence of `docs/mcp-tools.md` and the comments of `quiet-f995.spec.ts` (finding 3), left as
   they are under Q2 (b); the follow-up is proposed in the addendum.
 - Linux and macOS, two Studios.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the registered run; nothing above is changed. The code commit is
+7dd53bed78d67b7d95245c88caea3ed3f461476e (HEAD of every check below), on the registration aeeb26f3. Each check was run
+once, in the release profile, with `CARGO_TARGET_DIR` in the scratch folder; S1, S2 (`npm ci` first, the worktree had
+no `node_modules`) and S3 each exit 0 (the package took `rcfd-mcp`, `rcfd`, `rcfd-runner` and `rcfd-solid-run` from the
+scratch target).
+
+A correction of the status line and the head: `git merge origin/main` was a fast-forward (ADR 1040's commits were already
+on main), so 53edc37e is main's commit "Record F-1152 and F-1153 registrations (ADRs 1057, 1058)", not a merge commit.
+The base of every comparison is that commit, as registered.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | first and alone | aeeb26f3 adds this file only, after 53edc37e and before 7dd53bed | met |
+| U1 | the engine's counts, 5 of 5 | panel 0 `data-iso` 16441 (engine 16441); 1 `data-slice` 4882 (4882); 2 `data-cut` `2 0.20000000298023224 below`, `data-arrows` 981 (981); 3 `data-streamlines` 12 (`lines_drawn` 12); 7 `data-arrows` 576 (576); one `<svg>` each | met |
+| U2 | 64 cells, the surface's triangles | `data-cells` 64, `data-triangles` 192 (surface 192), text `64 cells` | met |
+| U3 | `followed_run`, the field arm's glance byte for byte, `norun` empty | panel 5 `r-20261028T152641-f8c2`, panel 6 `r-20261030T223519-0489`, each equal byte for byte (153 282 and 920 662 bytes); `norun` `data-follow-run=""`, no `<svg>` | met |
+| B1 | exported, 8 panels in order, no reference, the CSP, one journal line | exported, 8, kinds in Y's order, references none, CSP present, 1 `view_exported` line; page 4 232 219 bytes | met |
+| B2 | 1003 at `panels[0].level`, nothing written | 1003 at `panels[0].level`, 0 files, journal unchanged | met |
+| B3 | each file 1 passed, 1 ignored | `canvas_picture_f984` 1 passed 1 ignored (B7: exported, 5 panels); `canvas_follow_f986` 1 passed 1 ignored (B10: F exported, 4 panels) | met |
+| E1 | equal; lo and hi within 1e-12 relative | 0 of 34 values differ: the five pictures' hooks as U1; the mesh 192 triangles, 64 cells; panel 5 run f8c2, snapshot 24, step 121, lo and hi equal; panel 6 run 0489, snapshot 9, step 1500, lo and hi equal | met |
+| E2 | 0 | 0 (the one request was the page's own `file:` URL) | met |
+| E3 | root within 30 s; each panel within 300 s | root 640 ms; panels drawn 1854 ms to 2205 ms after `show_view` | met |
+| D | `5 30`, removed lines base 2100 to 2129, the listed files only | `5 30`; the removed lines are base 2100 to 2129 exactly; changed files: view.rs, pictures.rs, export_view_f1006.rs and its patch, the spec, the two D5 test files and this ADR; in each D5 file the live function differs from the base only in the B7 (11 lines out, 5 in) or B10 (8 out, 5 in) block and the `_retired` copy is the base function with its new name and `#[ignore]` | met |
+| L1 | pass | `rcfd-mcp --lib` 18 passed 1 ignored; `canvas_layout_f977` 1; `canvas_live_f979` 2; `canvas_process_f978` 1 (1 ignored); `canvas_view_f976` 4; `export_fonts_f994` 1 (1 ignored); `export_view_f980` 4 (2 ignored); `export_view_f996` 2 (1 ignored); `project_list_f270` 1; `show_view_description_f1005` 4; `show_view_section_f1007` 7 (4 ignored); `tool_list_f275` 8; `rcfd-workspace --lib` 31 passed; e2e `export-view-f980.spec.ts` 6 and `export-view-f996.spec.ts` 4 passed | met |
+| L2 | pass | `baseline_hashes` 3 passed, 1 ignored | met |
+| L3 | clean; pass | fmt exit 0; clippy exit 0; 32 committed patches under `crates/rcfd-mcp/tests` apply (`git apply --check`); `docs_site` 2 passed; `roadmap_proposals.py check --start 1154` exit 0 (F-1006 todo to partial, F-1154 new); `process_report.py --check`: one failure, `docs/adr/index.md` not current (a generated file, the lead's) | met |
+
+### Mutations
+
+Each on a `git archive` copy of 7dd53bed in the scratch folder, the guard passed (the replaced text present once, the
+mutated text present after), compiled in a fresh target folder (`cargo test --release --no-run`, exit 0), then the
+catcher alone, once.
+
+| Id | Catcher | Result |
+| --- | --- | --- |
+| M1 | U1 | caught: panel 0 `data-iso` 16525 against the engine's 16441 |
+| M2 | U2 | caught: `data-cells` 400, `data-triangles` 1760 |
+| M3 | U3 | **not caught**: U3 passed |
+| M4 | B1 | caught: B1 refused with 1003 at `panels[0].kind` |
+| M5 | U1 | caught: panel 2 `data-cut` `2 0.2 below` |
+
+M3 is not caught, with a diagnosed cause: every case of the registered set has exactly one run (quick-start's four runs
+are of four cases; FAN is the fan case's only run), so the oldest run of a case is its newest and U3 cannot tell them
+apart. The set-up of ADR 1040 (carried here unchanged) cannot reach M3; the check is not defective for the implementation,
+the mutation is unreachable on the set. No limit is changed and nothing is run again.
+
+### Deviations
+
+- The page draws a picture's surface outline in its own orthographic projection of the store's bounds (`Ortho` of
+  pictures.rs: face-on along the thin axis in 2D, the `(1, -1.6, 1.1)` direction in 3D), not with `projected`'s
+  coordinates: `projected` keeps its projection to itself and draws a periodic rotor as the whole 360 degrees, while a
+  derived picture is of the stored sector. The outline is the surface's triangles facing the viewer, class `xv-env-tri`.
+  No check reads the drawing (What is not covered).
+- The page of Y is 4.2 MB (the fan's iso-surface of 16 441 triangles and the surface outlines as SVG polygons).
+
+### Not run
+
+Nothing registered was left out. `npm test` was not run (rule 7 and the lead: named spec files only).
+
+### Size (actual)
+
+Size (agent): partial; 1; 1; 0; 90000
+
+### Decision
+
+**partial** by the registered rule: every check R to L3 was met in its registered run with no amendment, and M1, M2, M4 and M5 were caught by their
+named catchers, but M3 was not caught by U3. Clauses a1 to a8 hold as
+measured.
+
+## Open questions for the maintainer
+
+None. ADR 1040 Q2 was taken on the standing instruction (above); its follow-up is proposed below.
+
+## For the lead: roadmap entries
+
+> F-1006 status: partial
+
+> ADR 1070, 2026-12-05, partial: export_view now draws picture, mesh_picture and a field panel naming a case (its newest run) into its page instead of refusing them; on the registered view Y the page's hooks equal the open Studio's in 34 of 34 values (iso 16441, slice 4882, cut 981 arrows, 12 streamlines, the 64-cell mesh, both case panels' run, snapshot, step and range), the page asks for nothing, view.rs changed by 5 lines in and 30 out, B7 and B10 edited as the maintainer allowed; mutation M3 (oldest run) was not caught because every case of the set has one run.
+
+> Gap: Mutation M3 of ADR 1070 (a case's field panel taking the oldest run of the case) was not caught: every case of the registered set has one run, so U3 cannot tell the oldest from the newest. A registration under F-1006 that adds a second, later run of cases/cavity-re100.toml to the set and runs U3 and M3 once would close it.
+
+> Follow-up: The show_view section of docs/mcp-tools.md after F-1006. Deps F-1006. Acceptance: Every limit not stated here is registered in the ADR before the run. The sentence of the show_view section of docs/mcp-tools.md that says export_view refuses the picture kinds, and the comments of quiet-f995.spec.ts that say so, state that the exported page draws them (ADR 1070), with show_view_section_f1007.rs's pinned text and its other sections byte for byte unchanged as the maintainer allows, and docs_site passing.
