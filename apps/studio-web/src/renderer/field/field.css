@@ -90,9 +90,14 @@
   text-align: center;
   background: var(--role-viewport);
 }
-.fv-status p {
+.fv-status p,
+.fv-status-line {
   margin: 0;
   max-width: 60ch;
+}
+/* F-1153 (ADR 1058): the error's lines are not paragraphs (G22), each on its own line */
+.fv-status-line {
+  display: block;
 }
 .fv-hint {
   color: var(--role-text-2);
@@ -202,6 +207,15 @@
 }
 .fv-cut-slider.ui-slider {
   width: 200px;
+}
+/* F-1153 (ADR 1058 D6): a slider's value is shown through the glance formatter beside it (.fv-cut-value), not by the
+   slider's own output */
+.fv-cut .ui-slider-output {
+  display: none;
+}
+.fv-cut-value {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-label-size);
 }
 /* ADR 0738: the panels of the derived pictures (cut plane, iso-surface, streamlines) stack in the top left corner */
 .fv-panels {

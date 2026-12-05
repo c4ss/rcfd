@@ -195,7 +195,7 @@ test('one snapshot: field values, residual cursor, monitor readout and counter a
     await expect(out).toHaveAttribute('data-cell', /\d+/);
     const cell = Number(await out.getAttribute('data-cell'));
     const field = (i: number) => new Float32Array(store.field(i, 'p'));
-    expect(await out.textContent()).toBe(f32Text(field(snapshot)[cell]!));
+    expect(await out.getAttribute('data-value')).toBe(f32Text(field(snapshot)[cell]!));
     expect(field(snapshot - 1)[cell]).not.toBe(field(snapshot)[cell]);
     // and the engine agrees on which snapshot that step is, and on its values (field_summary of the same step)
     const server = await ProjectServer.start(mcp!, quick);

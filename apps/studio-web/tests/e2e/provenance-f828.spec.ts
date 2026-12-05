@@ -501,7 +501,7 @@ test('KL KD KS: the legend’s ticks in each range mode, the domain’s size and
         expect(f['Snapshot']).toMatch(snap);
         expect(f['Range']).toMatch(kind);
         expect(f['Tick']).toMatch(new RegExp(`^${i + 1} of 5`));
-        expect(f['Rounded']).toContain('5 significant figures');
+        expect(f['Rounded']).toContain('3 or 4 significant figures');
         expect(f['Engine']).toBe(solverOf(RE100));
       }
     }
