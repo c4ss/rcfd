@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test rotor_rules_f1033 r5_degrees_per_step_over_the_limit_is_a_warning
+diff --git a/crates/rcfd-api/src/rotor_rules.rs b/crates/rcfd-api/src/rotor_rules.rs
+index a9e4eb4df..3c7d6f248 100644
+--- a/crates/rcfd-api/src/rotor_rules.rs
++++ b/crates/rcfd-api/src/rotor_rules.rs
+@@ -128,7 +128,7 @@ fn rotor(omega: f64, raw_omega: Option<&Value>, axis_written: bool, r: Option<f6
+         v["tip_rpm"] = json!(omega.abs() * rpm * r);
+     }
+     if let Some(dt) = transient {
+-        v["deg_per_step"] = json!((omega * dt).abs().to_degrees());
++        v["deg_per_step"] = json!((omega * dt).abs());
+     }
+     v
+ }
