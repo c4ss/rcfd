@@ -232,3 +232,87 @@ a declared interface pair other than a cyclic one (none can be declared today). 
    fails, `rcfd-mesh` gains a fault list over every cell with `validate`'s tests, and `validate_case` reports MG007 with
    the count (recommended); (b) change `from_topology`'s error to carry the count (changes the text of every mesh error,
    a default output); (c) drop the full count.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: a038ac368
+this registration, alone; 6923d963b the code (C: `validate_case.rs`), the new test file and its seed folder; 98ccdc3ef
+the three missed rows held as ignored `*_known_miss` tests with their limits intact, and the committed mutation (MU3);
+then the results commit (this addendum and the proposal file). Before the run, on C's tree: `python scripts/fmt_check.py
+rcfd-api` clean (after one `rustfmt` of the two new files before the commit) and `cargo clippy -p rcfd-api --all-targets
+-- -D warnings` clean (one `sort_by` made `sort_by_key` before the commit); both also clean at the base (step 0) and on
+98ccdc3ef. Step 1 ran on C after `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp` (exit 0); each command
+once (logs `step1-test.log`, `e1a.log`, `e1b.log`, `de.log`, `b1.log`, `mutations1077.log` in the scratch folder).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | exactly 2 MG002: `boundaries.spare` (spare), `mesh` (void) | 2: error at `boundaries.spare` (spare), error at `mesh` (void) | met |
+| T2 | exactly 1 MG003, error, `mesh`, stator, 64 cells | 1: error, `mesh`, stator, 64 cells | met |
+| T3 | exactly 1 MG005, region blade, non-manifold 1, free 0 | 2: at blade and at all, each non-manifold 1, free 0 | missed |
+| T4 | exactly 1 MG006, warning, left, count 4 | 1: warning, left, count 4, pairs (1, 8), (2, 11), (5, 12), (6, 15) at distance 0 | met |
+| T5 | each of 4 meshes built; 0 MG | 4 of 4 built; c01, e_sector, s00 0 MG; e_cad 1 (MG003 at entity_3_2) | missed |
+| T6 | 0 MG; 16 of 16 built | 16 of 16 built; 15 with 0 MG; annulus_3d_stage 1 (MG006 at inner) | missed |
+| T7 | 0 MG | 13 example cases, 0 MG | met |
+| T8 | 0 changed, added or removed | 24 calls, 0, 0, 0 | met |
+| E1 | 0 failed; as at the base | validate_case_corrected_f1032 11 passed, 0 ignored; validate_case_f1032 6 passed, 4 ignored; 0 failed | met |
+| DE | 0 failed | rcfd-api lib 160 passed, 5 ignored, 0 failed | met |
+| B1 | 0 failed | 3 passed, 1 ignored, 0 failed | met |
+
+N1, `docs_site`, the proposal check, the patch check and `process_report --check` run on the results commit, as step 4
+registers; their output is in the report to the lead.
+
+**Diagnosis of the misses** (held as `t3_non_manifold_skin_known_miss`, `t5_evaluation_set_is_clean_known_miss`,
+`t6_generator_meshes_are_clean_known_miss`; nothing re-run):
+
+- T3: the seed's derivation in D3 counted the set `blade` only, but the gmsh solid build also makes the element set `all`
+  of every element (`rcfd-fem` `builders.rs` lines 113, 182, 357), so D3, which checks every element set, reports the same
+  non-manifold edge twice. An error of the seed's expectation; the code does what D3 says.
+- T5: `cad_export.msh` is the two blocks of rotor_stator_360 (its truth file), and the registered clean case `e_cad` names
+  no boundaries, so no patch fixes the pressure, the pinned cell serves one block and the other (entity_3_2) has no
+  reference. The code does what D2 says; the set-up of the clean case left out the fixed-pressure outlet that c01 has (the
+  interface between the blocks cannot be declared in a case today).
+- T6: `annulus_3d_stage`'s blocks are not connected and `plane_out` and `plane_in` coincide, so their points are duplicates
+  by D4, which excludes only cyclic partners and not the mixing-plane pair. A defect of D4's design.
+
+**Mutations**, each once on a fresh `git archive` copy of C with a fresh `target/mutation`, the guard of `mutate.py` (the
+old text once before, the new text present after), each compiled first (`--no-run`, exit 0 for all six):
+
+| Id | Registered catcher | Result |
+|---|---|---|
+| MU1 | T1 | caught: 1 MG002 (void missing) |
+| MU2 | T6 | not caught by T6 (missed on C already, its count unchanged, 1); T2 newly missed (2 MG003, rotor 48 and stator 64) |
+| MU3 | T4 | caught: 0 MG006 |
+| MU4 | T3 | not caught: T3 measured 0 MG005, but T3 misses on C already |
+| MU5 | T2 | caught: region null |
+| MU6 | T6 | not caught: T6 measured 2 MG (an MG003 on annulus_3d_stage added), but T6 misses on C already |
+
+A catcher counts only where it passes on C; 3 of 6 are caught by their registered check (MU1, MU3, MU5).
+
+Deviations: the brief places validate_case in `rcfd-workspace`; the file is `crates/rcfd-api/src/validate_case.rs`, as
+registered. The file `validate_case.rs` was mutated (MU3) in the worktree for a moment to make the committed patch and
+restored by `git checkout` while E1 ran; E1's log shows it compiled `rcfd-mcp` only, on step 1's `rcfd-api`, and DE and
+B1 rebuilt `rcfd-api` from C's text (git status clean). Not run: a corrected run of T3, T5 and T6 (it needs an amendment;
+rule 13 follow-up proposed below).
+
+Size (actual): partial; 1; 0; 2; 300000.
+
+Decision by the registered rule: **partial**. T3, T5 and T6 missed, MU2, MU4 and MU6 were not caught by a passing
+registered check, and a3 (MG004) and a6 (MG007's full count) are open. T1, T2, T4, T7, T8, E1, DE and B1 were met; the
+defaults are bit-identical (B1, E1, T7) and nothing is written (T8).
+
+### Open questions for the maintainer
+
+Questions 1 (MG004) and 2 (MG007's full count) above, unchanged. In addition:
+
+3. **The correction of T3, T5 and T6.** Options: (a) an amendment under rule 13 (a registration `NNNN-f1079-registration-...`):
+   T3's expectation counts every element set holding the edge (blade and all); `e_cad` gets c01's boundaries; D4 excludes
+   a pair on the two patches of an enabled mixing plane as it does a cyclic pair; the three rows and MU2, MU4, MU6 re-run
+   (recommended: two of the three are errors of the set-up and one a one-line exclusion); (b) leave them as known misses.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1077, 2026-12-05, partial: validate_case reports MG002, MG003, MG005 and MG006 on the mesh it builds (opt-in by nothing, additive: the 13 shipped examples gain none, defaults and existing validate_case tests unchanged, nothing written); T1, T2, T4 met on seeded meshes, T3, T5, T6 missed (the seed's set all, a clean case without a fixed pressure, mixing-plane points counted as duplicates), 3 of 6 mutations caught; MG004 and MG007's full count open.
+
+> Gap: Missing: MG004 (no case reads shells or names a coupling surface), MG007's full count (needs an unvalidated topology read in rcfd-io), and a corrected run of ADR 1077's T3, T5 and T6 (the element set all in T3's expectation, c01's boundaries for e_cad, the mixing-plane pair excluded from MG006) with MU2, MU4 and MU6 re-run.
