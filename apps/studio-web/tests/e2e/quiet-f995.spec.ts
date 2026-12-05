@@ -1,7 +1,7 @@
 // F-995 (ADR 1056, G22 Layers 1, 2 and 4): the one universal quiet invariant (tests/support/quiet.ts) over every view the
 // packaged Studio (with the engine it starts itself) renders at 1440 by 900, with no surface registered: the whole window is read at each stop.
 //
-// - E0: the negative controls, injected into the live page: each kind of violation is found by the DOM reader, a machine
+// - E0a (E0 until ADR 1056 amendment 1; E0 stays as an ignored record): the negative controls, injected into the live page: each kind of violation is found by the DOM reader, a machine
 //   string inside data-words="data" too, and the exempt kinds (details, an alert) are not.
 // - E1: the Studio's views: the project home empty and open, the Studio settings, every tab of the project's view bar
 //   (read from the page, not listed here), a run selected and its provenance, the run workspace on a converged run, the
@@ -237,8 +237,10 @@ test.afterAll(async () => {
   await rm(dir, { recursive: true, force: true }).catch(() => undefined);
 });
 
+// ADR 1056 amendment 1: E0's ink control was not a picture panel (its svg under a quarter of the panel), so E0 missed
+// in its registered run (found the other nine, not the ink control) and stopped the serial file; kept as a record.
 test('E0: the negative controls are found by the DOM reader, and the exempt kinds are not', async () => {
-  test.skip(DRY, 'dry run');
+  test.skip(true, 'ADR 1056 amendment 1: the record of E0, replaced by E0a');
   await expect(page.getByRole('button', { name: 'Open project folder…' })).toBeEnabled({ timeout: 30_000 });
   await page.evaluate(() => {
     const d = document.createElement('div');
@@ -263,6 +265,27 @@ test('E0: the negative controls are found by the DOM reader, and the exempt kind
 
 test('E1 (visits): the Studio views, each photographed and read whole', async () => {
   await expect(page.getByRole('button', { name: 'Open project folder…' })).toBeEnabled({ timeout: 30_000 });
+  if (!DRY) {
+    // E0a (ADR 1056 amendment 1): the negative controls, injected into the live page and read by the DOM reader
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.id = 'f995-controls';
+      d.innerHTML =
+        '<p>Plain words</p><span>fnv64:0123abcd</span><span data-words="data">runs/r-20261028</span><span>{"client": "x"}</span>' +
+        '<span>pid 4242</span><span>2026-12-05T10:11:12</span><span>0.2231117</span><span>One clause; another</span>' +
+        '<span>A whole sentence.</span><details><summary>Audit</summary><p>fnv64:feedbeef pid 1.</p></details>' +
+        '<p role="alert">The run failed.</p><div data-canvas-panel="x"><svg width="400" height="200"></svg><span class="big">Words</span></div>';
+      Object.assign(d.style, { position: 'fixed', left: '0', top: '0', width: '600px', background: 'white', zIndex: '9999' });
+      document.body.appendChild(d);
+      Object.assign(d.querySelector<HTMLElement>('[data-canvas-panel]')!.style, { width: '400px' });
+      Object.assign(d.querySelector<HTMLElement>('svg')!.style, { display: 'block' });
+      Object.assign(d.querySelector<HTMLElement>('.big')!.style, { display: 'block', fontSize: '60px', lineHeight: '60px' });
+    });
+    const c = (await page.evaluate(collectQuiet, '#f995-controls')) as Collected;
+    controls = judge(c);
+    await page.evaluate(() => document.getElementById('f995-controls')?.remove());
+    console.log(`E0a: ${controls.map((v) => `${v.rule}/${v.what}: ${v.text.slice(0, 40)}`).join(' | ')}; panels ${JSON.stringify(c.panels)}`);
+  }
   await settled(page);
   await stop(page, 'studio', 'home-empty');
   await page.keyboard.press('Control+,');
@@ -367,32 +390,21 @@ test('E2 and E3 (visits): each Canvas view live, then exported and opened offlin
 
 const all = (g: keyof typeof readings) => readings[g].flatMap((r) => r.violations.map((v) => `${r.stop}: ${v.rule}/${v.what}: ${v.text}`));
 
-test('E1: every Studio view holds the invariant', () => {
+test('E0a to E4 (ADR 1056 amendment 1): the readings, each check a soft assertion', () => {
   test.skip(DRY, 'dry run');
-  expect(readings.studio.every((r) => r.found)).toBe(true);
-  expect(all('studio')).toEqual([]);
-});
-
-test('E2: every Canvas view holds the invariant and the ink ceiling, live', () => {
-  test.skip(DRY, 'dry run');
-  expect(readings.canvas.length).toBe(VIEWS.length);
-  expect(all('canvas')).toEqual([]);
-});
-
-test('E3: every exported page holds the invariant and the ink ceiling', () => {
-  test.skip(DRY, 'dry run');
-  expect(readings.export.length).toBe(VIEWS.filter(([t]) => EXPORTED(t)).length);
-  expect(all('export')).toEqual([]);
-});
-
-test('E4: coverage: every tab, every panel kind, the four categories, a PNG of each stop', () => {
-  test.skip(DRY, 'dry run');
-  expect(tabsAll.length).toBeGreaterThan(0);
-  expect(tabsSeen).toEqual(tabsAll);
+  const got = (controls ?? []).map((v) => (v.rule === 'machine' ? v.what : v.rule)).sort();
+  expect.soft(got, 'E0a: the ten negative controls').toEqual(['hash', 'ink', 'iso time', 'json', 'long float', 'paragraph', 'pid', 'run path', 'sentence', 'sentence'].sort());
+  expect.soft(readings.studio.every((r) => r.found), 'E1: every Studio stop read').toBe(true);
+  expect.soft(all('studio'), 'E1: every Studio view holds the invariant').toEqual([]);
+  expect.soft(readings.canvas.length, 'E2: every Canvas view read').toBe(VIEWS.length);
+  expect.soft(all('canvas'), 'E2: every Canvas view holds the invariant and the ink ceiling, live').toEqual([]);
+  expect.soft(readings.export.length, 'E3: every exported page read').toBe(VIEWS.filter(([t]) => EXPORTED(t)).length);
+  expect.soft(all('export'), 'E3: every exported page holds the invariant and the ink ceiling').toEqual([]);
+  expect.soft(tabsAll.length, 'E4: the view bar has tabs').toBeGreaterThan(0);
+  expect.soft(tabsSeen, 'E4: every tab visited').toEqual(tabsAll);
   const kinds = new Set(readings.canvas.flatMap((r) => r.kinds ?? []));
-  expect(KINDS.filter((k) => !kinds.has(k))).toEqual([]);
-  const cats = readings.canvas.filter((r) => r.stop.startsWith('layout-')).map((r) => r.stop);
-  expect(cats.length).toBe(4);
+  expect.soft(KINDS.filter((k) => !kinds.has(k)), 'E4: every panel kind shown').toEqual([]);
+  expect.soft(readings.canvas.filter((r) => r.stop.startsWith('layout-')).length, 'E4: the four category layouts').toBe(4);
   const pngs = [...readings.studio, ...readings.canvas, ...readings.export].map((r) => r.png);
-  expect(pngs.length).toBe(readings.studio.length + VIEWS.length + VIEWS.filter(([t]) => EXPORTED(t)).length);
+  expect.soft(pngs.length, 'E4: a PNG of each stop').toBe(readings.studio.length + VIEWS.length + VIEWS.filter(([t]) => EXPORTED(t)).length);
 });
