@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1069",
+  "item": "F-968",
+  "base": "53edc37ed18da26c19975ddc4ec7da365bc39e5c",
+  "status": "done",
+  "note": "ADR 1069, 2026-12-05, done: ADR 1038's watcher in adopt_f288 A-N (on the maintainer's answer (a)), which cancels the paused decoys when no new run appears within 120 s, makes A-N fail at an assertion after about 122 s under each of three key mutations of RunKey::matches (solver_version, the committed patch adopt_f288_f968.mutation.patch; variant; case_snapshot_hash), and A-N passed 20 of 20 runs with the new run seen within 1.8 s; no product file changed.",
+  "follow_ups": []
+}

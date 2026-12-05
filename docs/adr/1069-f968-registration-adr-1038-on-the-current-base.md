@@ -150,3 +150,54 @@ this ADR 1069; **partial** otherwise, naming the check or mutation that missed.
 * The other key items (`condition`, `study`, `set`, `max_steps`, `case`) are not mutated; their decoys take the path of
   (a), (e) and (h).
 * Linux and macOS: not run.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: ae570b146 (this registration, alone), 4156a89dc9e94ae9fce50220fca0ec663281e06c
+(the watcher in `adopt_f288.rs` and `adopt_f288_f968.mutation.patch`: the head of the code), then this addendum with the
+proposal. Each check was run once, at the head, with no amendment.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | first and alone | `git log --reverse --stat 53edc37e..HEAD`: ae570b146 holds this file alone and is the first commit after the base | yes |
+| N | 20 of 20 pass | 20 of 20 passed in a row (each `test result: ok. 1 passed`), test times 6.51 to 34.20 s, while no other run of this work ran | yes |
+| W | under 120 s in each | the watcher saw the new run folder in each of the 20 runs, after 0.000 to 1.771 s | yes |
+| M1 | fails at the watcher's assertion, decoy (h) the adopted run, within 600 s | exit 101 after 121.8 s, panic at `adopt_f288.rs:623` ("A-N: no new run within 120 s"), watcher `no new run in 120 s; the decoys were cancelled`; the answer's adopted run r-20261205T134307-ccf7 is decoy (h) | yes |
+| M2 | fails at the watcher's assertion, decoy (a) the adopted run, within 600 s | exit 101 after 121.9 s, panic at `adopt_f288.rs:623`; adopted run r-20261205T134854-0d2c is decoy (a) | yes |
+| M3 | fails at the watcher's assertion, decoy (e) the adopted run, within 600 s | exit 101 after 121.8 s, panic at `adopt_f288.rs:623`; adopted run r-20261205T135331-f776 is decoy (e) | yes |
+| P | applies | `git apply --check crates/rcfd-mcp/tests/adopt_f288_f968.mutation.patch` at 4156a89d: applies | yes |
+| B | empty | `git diff --stat 53edc37e 4156a89d -- crates/*/src`: empty | yes |
+| F | only the four files named | at 4156a89d: `adopt_f288.rs`, `adopt_f288_f968.mutation.patch`, this ADR; this addendum's commit adds only this ADR and the proposal | yes |
+| E | 0 lines removed | `git diff --numstat`: 45 added, 0 removed | yes |
+| G1 | pass | 3 passed, 1 ignored (its own ignore), 0 failed | yes |
+| S5 | pass | `rcfd-mcp --lib` 18 passed, 1 ignored; `rcfd-workspace --lib` 28 passed; 0 failed | yes |
+| S6 | clean | at 4156a89d before its commit: `fmt_check.py rcfd-mcp rcfd-workspace` exit 0; clippy `-D warnings` exit 0 | yes |
+| S7 | pass | `docs_site` on this file with this addendum: 2 passed, 0 failed | yes |
+| S8 | exit 0 | `roadmap_proposals.py check --start 1154`: exit 0, "F-968: partial -> done; gap removed; note + 460 characters" | yes |
+| S9 | no failure but a generated file only not current | one failure, "generated file is not current: docs/adr/index.md" (the lead's, rule 9) | yes |
+
+Mutations: each on its own `git archive` copy of 4156a89d with its own fresh target folder (builds 221, 213 and 144 s),
+the guard of `mutate1069.py` met (the original line once before, the mutated text present after), compiled with
+`--no-run`, then the test executable run once; each caught by its named catcher, A-N's watcher assertion. The outer
+limit of 600 s was not reached; no process was ended by it.
+
+Deviation (set-up, before any mutation was applied or run): the first start of the mutation script failed at its copy
+step (`tar` of Git Bash could not read a `E:\` path: "Cannot connect to E: resolve failed"); no copy was made, no
+mutation applied, no build or test run. The step was changed to Python's `tarfile`, the empty folders removed, and the
+script started again; its logs of the failed start are in the scratch folder's `setup-fail-1`. Not run: Linux and
+macOS. No process of these runs was left (a search of the process list for the scratch paths after them).
+
+Actual size: Size (agent): done; 0; 5; 0; 120000
+
+Decision by the registered rule: **done**: every check met and each of M1 to M3 caught by its named catcher, with no
+amendment of this ADR.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1069, 2026-12-05, done: ADR 1038's watcher in adopt_f288 A-N (on the maintainer's answer (a)), which cancels the paused decoys when no new run appears within 120 s, makes A-N fail at an assertion after about 122 s under each of three key mutations of RunKey::matches (solver_version, the committed patch adopt_f288_f968.mutation.patch; variant; case_snapshot_hash), and A-N passed 20 of 20 runs with the new run seen within 1.8 s; no product file changed.
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/1069-F-968.json`.
