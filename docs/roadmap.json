@@ -8077,13 +8077,13 @@
   {
     "id": "F-1147",
     "title": "The mesh preview, refine, case facts and feature catalogue know the planar sliding pair",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-729"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The mesh preview, refine x2, the case facts' cell estimate and the feature catalogue (list_features) read a case with [mesh.sliding.planar] as the run does (the slider and stator blocks, their counts and the pair), each against the run's own mesh within a registered limit; every case without the planar pair gives the bytes it gave before; any golden edit only adds entries.",
-    "note": "Lead (2026-12-05): entered on ADR 1035 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
-    "phase": 9
+    "phase": 9,
+    "note": "Lead (2026-12-05): entered on ADR 1035 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1048, 2026-12-05, partial: on a case with the planar sliding pair ([mesh.sliding] on box_2d) the mesh preview's and the case facts' cell count, refine x2 (stator_nx doubled with nx and ny) and the case facts (cells, bounds, thicknesses) are the run's mesh's (288, 34, 48, 48 cells, refinements 4x exactly), and list_features' need of sliding names box_2d as the run accepts it; cases without the pair give the same bytes (181 lines at base and head, the catalogue's need the one change; baseline_hashes unchanged); met after amendment 1 (a set-up defect), and one named existing test missed for a binary not built; MU1 to MU8 caught. ADR 1050, 2026-12-05, done: ADR 1048's checks as amended run again unamended with rcfd-runner built: the mesh preview, the case facts and refine x2 read a case with the planar sliding pair as the run's mesh (288, 34, 48, 48 cells, refinements 4x exactly, stator_nx doubled), list_features names box_2d as the run accepts it, cases without the pair give the same bytes (181 lines at base and head, the catalogue's need the one change; baseline_hashes and the named suites pass); MU1 to MU8 caught. Lead (2026-12-05): ADRs 1048 and 1050 merged at b010fab93; done; 1048's proposal applied first, 1050's by the lead (same item); its question 1 (b) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): F-729 is added to the registry's sliding entry by a later registry item."
   },
   {
     "id": "F-730",

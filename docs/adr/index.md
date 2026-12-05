@@ -172,8 +172,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1013](1013-f771-registration-adr-0691-checks-run-again-unamended.md) | F-771 registration: ADR 0691's checks of the body force in the fractional step run again on main, S2a in amendment 1's set-up, with no amendment | REGISTERED | 2026-12-05 | 1 | F-771 | done |
 | [1030](1030-f517-registration-immersed-start-projection-key.md) | F-517 registration: a case-file key for the immersed start projection (what the acceptance presupposes, what the flow case file has today, the key and its restart registered for the next issue, and one question of scope that is not taken) | REGISTERED | 2026-12-05 | 1 | F-517 | todo |
 | [1035](1035-f729-registration-planar-periodic-sliding-in-the-case-tree.md) | F-729 registration: planar periodic sliding in the case tree | REGISTERED | 2026-12-05 | 1 | F-729 | done |
-| [1048](1048-f1147-registration-planar-pair-in-the-mesh-tools.md) | F-1147 registration: the mesh preview, refine, case facts and feature catalogue know the planar pair | REGISTERED | 2026-12-05 | 1 | F-1147 | todo |
-| [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | todo |
+| [1048](1048-f1147-registration-planar-pair-in-the-mesh-tools.md) | F-1147 registration: the mesh preview, refine, case facts and feature catalogue know the planar pair | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
+| [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 
 ## Structural solver (380)
 
