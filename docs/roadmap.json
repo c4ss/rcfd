@@ -5571,11 +5571,12 @@
     "title": "Case-file key for the immersed start projection",
     "phase": 9,
     "deps": [
+      "F-307",
       "F-515"
     ],
     "status": "todo",
     "acceptance": "A case-file key asks for the immersed start projection of ADR 0425 (PimpleSolver::project_immersed_start) and is carried through restart so that a restarted projected run is not refused; with the key absent every case gives the bytes it gave before (baseline_hashes and the case hash tables unchanged); the schema golden change is approved by the maintainer.",
-    "note": "From ADR 0425 questions 2 and 3; needs the maintainer's approval of the schema golden change."
+    "note": "From ADR 0425 questions 2 and 3; needs the maintainer's approval of the schema golden change. ADR 1030, 2026-12-05, todo: registered and stopped before code, because the acceptance presupposes an immersed section of the flow case file and none exists (no source outside rcfd-fv builds an ImmersedForcing; the immersed_solids table is F-307, todo), so a key could only be refused; the key project_start, the call before the first step, the restart carry (restore keeps the flag, a meta flag refused into an unprojected run, a re-projection on the initialised and transferred paths) and checks K1 to K6 are registered for the next issue; where the section is built is open question 1 (recommended: F-517 waits for F-307 and gains it as a dep). Lead (2026-12-05): ADR 1030 merged at 04bb7337e; registered and stopped: the flow case has no immersed section; option (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): F-517 waits for F-307 (dependency added) and is issued again with ADR 1030's D1 to D3 and K1 to K6."
   },
   {
     "id": "F-518",
@@ -10045,9 +10046,9 @@
     "deps": [
       "F-881"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in wall force in rcfd-post with the pressure extrapolated linearly to the wall and the wall-normal velocity derivative from the wall and the first two cells (ADR 0771, C1), every default bit-identical, exact on a quadratic wall profile to a relative error of at most 1e-9, gives on the mesh sequence of ADR 0763 an observed order of the mean drag in [1.5, 2.5] (1.777 recorded by ADR 0771).",
-    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0771 (question 1, option (a)), with the title, dependencies and acceptance of its follow-up as written."
+    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0771 (question 1, option (a)), with the title, dependencies and acceptance of its follow-up as written. ADR 1024, 2026-12-05, done: rcfd_post::integrals::wall_force_and_moment_second_order (opt-in; the pressure extrapolated linearly to the wall and the wall-normal velocity derivative from the quadratic through the wall and the first two cells) is exact on a quadratic wall profile to 2.8e-13, leaves every default bit-identical (integrals.rs only gains lines, baseline_hashes passes), and gives the mean drag on the sequence of ADR 0763 an observed order of 1.777 (1.387 by the standard integral), reproducing ADR 0771's C1 to 4e-6; 4 of 4 mutations caught. Lead (2026-12-05): ADR 1024 merged at 5c6f825ba; done; its question (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): follow-up F-1145 (a report component; its schema golden waits for the maintainer)."
   },
   {
     "id": "F-967",
@@ -10520,9 +10521,9 @@
     "deps": [
       "F-986"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A field panel naming a run and no snapshot shows that run's latest snapshot while it is live, within ADR 0188's poll limit, shown by an e2e test that drives the open Studio from the rcfd-mcp binary; a panel naming a snapshot keeps it; every default unchanged.",
-    "note": "Lead (2026-11-29): entered on ADR 0859 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "note": "Lead (2026-11-29): entered on ADR 0859 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1031, 2026-12-05, done: a field panel naming a run and no snapshot follows that run's latest snapshot while it is live (the follow of F-986 moved into a hook, no wrapper); in the e2e from the rcfd-mcp binary every new snapshot of a 600-step live run is drawn within 409 ms of being written (limit 1.6 s) with field_summary's step and range, the end within 76 ms; a panel naming snapshot 0 kept it in 81 of 81 samples; the fixed run's panel unchanged; 28 existing canvas specs and baseline_hashes pass; M1 to M3 caught, M1 committed. Lead (2026-12-05): ADR 1031 merged at 8de5c3647; done; its question 1 (b) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): follow-up F-1146."
   },
   {
     "id": "F-1009",
@@ -11298,9 +11299,10 @@
       "F-386",
       "F-1028"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd-fem computes the mass, centre of mass and inertia tensor of the elements of a set with their materials' densities, by the element quadrature; a solid case reports them for a named set, and a flow case's motion takes inertia_from = {solid_case, set} as its inertia about its axis through its origin by the parallel-axis rule. Checks: a box, a solid cylinder and a hollow cylinder meshed with Hex8, Tet4 and Tet10 against their closed forms within 1e-12 relative where the quadrature integrates the moments exactly (the registration states where) and within a registered mesh limit elsewhere; the parallel-axis shift to 1e-12; inertia_from gives the number the solid case reports to 1e-12; a set without density is refused naming the material; solid cases without the request keep their bytes.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key inertia-from-solid-region) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "gap": "the flow case has no motion key that takes inertia_from (the library entry rcfd_api::inertia_from is ready; the maintainer chooses between F-1069's [motions] table, a minimal table here, or dynamic_mesh.six_dof, ADR 1028 open question 1); [mass_properties] is not in the feature catalogue (open question 2); a re-run of ADR 1028's checks unamended (rule 13).",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key inertia-from-solid-region) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1028, 2026-12-05, partial: rcfd-fem gives the mass, centre of mass and inertia tensor of an element set by the elements' mass rules (box, solid and hollow cylinder in Hex8, Tet4 and Tet10 within 8e-14 of the closed forms of the meshed solids, the cylinders at the 48-gon deficit of at most 5.7e-3 against the 8e-3 limit, the parallel-axis shift within 4e-15), a solid case's [mass_properties] writes them per set, and the library entry inertia_from gives the solid case's number exactly; a missing density is refused naming the material; 7 of 7 mutations caught; no flow case key yet, and one negative control was corrected by amendment 1. Lead (2026-12-05): ADR 1028 merged at 9724761d0; partial (inertia_from in the library only, and amendment 1); its questions 1 (a) and 2 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): F-1069's [motions.<name>] table takes inertia_from (its acceptance already names it); [mass_properties] enters the feature catalogue later on the maintainer's word."
   },
   {
     "id": "F-1069",
@@ -12258,5 +12260,26 @@
     "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd solid --json and solid_run on the spinning bar case of ADR 1002 return its report and the files written, with analysis nonlinear_transient; every other solid case keeps its CLI and tool output bytes.",
     "note": "ADR 1016, 2026-12-05, done: rcfd solid and the MCP tool solid_run return the report and the paths written of a nonlinear transient case (the arm CaseRun::NlTransient of report_of in cmd_solid.rs and solid.rs) and name it nonlinear_transient (analysis_name, also for --check and solid_check); on the spinning bar case of ADR 1002 the --json report, the tool's report, the two paths and the two files equal the library run's; 34 other solid case files keep their CLI and tool output bytes (68 of 68 digests equal the base 935e3fe3); F-405's tests unedited pass; baseline_hashes unchanged; MU1 to MU6 caught (MU1 committed). Lead (2026-12-05): ADR 1016 merged at f906c8083; done; its questions answered (a) and (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+  },
+  {
+    "id": "F-1145",
+    "title": "Second-order wall force as a component of force reports",
+    "phase": 9,
+    "deps": [
+      "F-966"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A force and force_coefficient report component that takes the wall force of ADR 1024 (an additive schema key, its text on docs/case-schema.md), every case that does not name it bit-identical, equal to wall_force_and_moment_second_order on the cylinder of ADR 0763 to a relative difference of at most 1e-12."
+  },
+  {
+    "id": "F-1146",
+    "title": "Claude's canvas: a picture panel of a run with no snapshot follows that run's new snapshots",
+    "status": "todo",
+    "deps": [
+      "F-1008"
+    ],
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A picture panel naming a run and no snapshot shows the picture derived from that run's latest snapshot while it is live, the engine deriving the picture again for each new snapshot, within ADR 0188's poll limit, shown by an e2e test that drives the open Studio from the rcfd-mcp binary; a picture panel naming a snapshot keeps it; every default unchanged.",
+    "note": "Lead (2026-12-05): entered on ADR 1031 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
+    "phase": 9
   }
 ]

@@ -554,7 +554,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1016](1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md) | F-1144 registration: the report of the nonlinear transient study in rcfd solid and solid_run | REGISTERED | 2026-12-05 | 1 | F-1144 | done |
 | [1017](1017-f1097-registration-adr-1012-checks-run-again-unamended.md) | F-1097 registration: the checks of ADR 1012 run again unamended, with MU6' in place of MU6 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
 | [1019](1019-f1097-registration-d1-run-again.md) | F-1097 registration: D1 of ADR 1017 run again, once, after its miss on OS error 32 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
-| [1028](1028-f1068-registration-set-mass-properties-and-inertia-from.md) | F-1068 registration: mass, centre of mass and inertia tensor of a solid case's set, and a motion's inertia taken from it | REGISTERED | 2026-12-05 | 1 | F-1068 | todo |
+| [1028](1028-f1068-registration-set-mass-properties-and-inertia-from.md) | F-1068 registration: mass, centre of mass and inertia tensor of a solid case's set, and a motion's inertia taken from it | REGISTERED | 2026-12-05 | 1 | F-1068 | partial |
 
 ## Meshing and mesh formats (19)
 
@@ -747,7 +747,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0868](0868-f1003-registration-installers-carry-solid-run.md) | F-1003 registration: the Studio's packaging and installers carry rcfd-solid-run | REGISTERED | 2026-11-29 | 1 | F-1003 | done |
 | [0871](0871-f1004-registration-kk3-escape-with-the-focus-lost.md) | F-1004 registration, KK3 in whole npm test runs: a trace without the frame recorder, and the remedy RX for an Escape with the focus lost |  |  | 2 | F-1004 | done |
 | [0881](0881-f1004-registration-adr-0871-rows-run-unamended-on-rx2.md) | F-1004 registration: ADR 0871's rows run again on its final remedy RX'', with no amendment |  |  | 1 | F-1004 | done |
-| [1031](1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md) | F-1008 registration: a field panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1008 | todo |
+| [1031](1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md) | F-1008 registration: a field panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1008 | done |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -827,7 +827,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0827](0827-f879-registration-check-h-class-torque-and-pressure-rise-in-time.md) | F-879 registration: check H's class from ADR 0824's records, torque and pressure rise in time, and what it means for F-870 | REGISTERED | 2026-11-27 | 1 | F-879 | done |
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
 | [1023](1023-f970-registration-blasius-plate-checks-in-the-gate.md) | F-970 registration: the laminar flat plate against Blasius, ADR 0060's checks B1 to B4 as registered successors in a test the gate runs | REGISTERED | 2026-12-05 | 1 | F-970 | partial |
-| [1024](1024-f966-registration-second-order-wall-force-integral.md) | F-966 registration: a second-order wall force integral as an option of rcfd-post | REGISTERED | 2026-12-05 | 1 | F-966 | todo |
+| [1024](1024-f966-registration-second-order-wall-force-integral.md) | F-966 registration: a second-order wall force integral as an option of rcfd-post | REGISTERED | 2026-12-05 | 1 | F-966 | done |
 
 ## Records with no item in the file name (267)
 
