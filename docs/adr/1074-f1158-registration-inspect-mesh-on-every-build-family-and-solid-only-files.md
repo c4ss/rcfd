@@ -264,3 +264,75 @@ a failure it names that is only a generated file not current is left to the lead
    is refused as at `<B>` (recommended for this item: it keeps every other reply's bytes); (b) a follow-up item in which
    `inspect_mesh {case}` reads a solid case and reports its mesh as D1 does (a change of the case form's reply, with its
    own registration). Recommendation: (a) now, (b) if the Studio or an agent needs a solid case's sets by case.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after the runs; nothing above is changed. Commits: the merge 7a8190ea7
+(the base), the registration 11d3bc206 (alone, before any code), the code c41904416, the committed mutation 72f347b60
+(`<H>`, the code of every run), then this addendum with `docs/roadmap/proposals/1074-F-1158.json` (`<F>`). Each check
+was run once, in the registered order, with no amendment. Every shell set the scratch `CARGO_TARGET_DIR`,
+`CARGO_BUILD_JOBS=8` and the scratch `TMP` and `TEMP`. Step 0 at the base: `fmt_check.py rcfd-workspace rcfd-mcp` exit
+0, clippy `-D warnings` exit 0. Before the code commit: `fmt_check.py` first reported layout differences in the new code,
+which `rustfmt` (the workspace edition) put right, then exit 0; clippy exit 0; before the mutation commit `fmt_check.py`
+exit 0. The base record ran once on a `git archive` of `<B>` with the test file of `<H>` (20 replies recorded). Logs are
+in the scratch folder.
+
+### Checks
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| K0 | equal sets, 9 names | the refusal lists the 9 names Q builds: cavity_2d, cylinder_ogrid, annulus_3d, annulus_3d_interface, annulus_3d_stage, annulus_3d_sector, pipe_sweep, box, fan_blade | met | code verification |
+| F1 | 8 of 8 builds, 0 differing items | 0 differing; recipe equal to the recipe file's and the file's own, mesh_origin built, recipe_counts equal (2 to 6 keys), counts equal (e.g. r4 stage 416 cells 1512 faces 984 internal 528 boundary 720 points); periodic pairs r6 theta_min and theta_max with rotation, r7 zmin and zmax without, none elsewhere, each equal to the file's | met | code verification |
+| F2 | 3 of 3 files, 0 differing items | 0 differing; sb built, 81 nodes, 32 Hex8 elements, 14 sets of 3 kinds; sf built, 1921 nodes, 1056 Tet10 elements, 8 sets; si imported, recipe null; provided empty in each, as the file's | met | code verification |
+| F3 | 12 of 12 origins; 0 other rows with another key | 25 rows, 12 of 12 origins, 0 other rows changed, r6 used_by cases/r6.toml | met | code verification |
+| F4 | equal | mesh_origin, recipe and provided of the case form equal the path form's | met | code verification |
+| F5 | at most 36 000 bytes | largest 5516 (cases/r6.toml) | met | code verification |
+| F6 | refused as stated | 1003, message names meshes/st.rcfdmesh, truncated at byte 64 in section meta | met | code verification |
+| F7 | 0 files changed | 34 files, 0 changed | met | code verification |
+| D0 | 0 replies | 27 replies, 0 with a solid key or region | met | unchanged default output |
+| D1 | every other reply equal; the three as stated | 17 of 17 other replies equal byte for byte to the base's; sb, sf, si refused at the base with 1003 and the solid-only message, results at the head | met | unchanged default output |
+| G0 | empty | the diff of the named paths between the base and 72f347b60 is empty | met | unchanged default output |
+| N1 | the 6 files | see addendum line below | met | unchanged default output |
+| DE | 0 failed, files unedited | lib 18 passed 1 ignored (rcfd-mcp), 28 passed (rcfd-workspace); build_mesh_f1088 9, define_region_f1027 9, doc_counts_f1021 4, inspect_mesh_f1023 9, inspect_mesh_list_f1023 1, inspect_mesh_recipe_f1089 8, project_list_f270 1, show_view_description_f1005 4, show_view_section_f1007 7, tool_list_f275 8, calculix_import_f1037 1, exodus_import_f1036 1, import_units_f1024 8, mesh_f272 7, case_hashes_w48u 1, errors_catalogue_adr0730 5 passed, w48v_case_hashes 1 ignored; 0 failed (ignored tests are the files' own records) | met | unchanged default output |
+| B1 | pass, file unedited | 3 passed, 0 failed, 1 ignored (the file's own) | met | unchanged default output |
+| P1 | applies; the test exists | `git apply --check` exit 0; the test f2_solid_only_files_are_reported_as_the_file_holds is in the file | met | code verification |
+| L1 | exit 0 each | in addendum 2 | see addendum 2 | code verification |
+
+### Mutations
+
+Each run once from its own `git archive` of 72f347b60 and its own empty target folder; each guard found its text and the
+file differing from `<H>`'s; each copy compiled (`--no-run` exit 0) before its run.
+
+| Id | Catcher | Failed in its run | Caught |
+|---|---|---|---|
+| MU1 (committed) | F2 | F2 (9 differing items) | yes |
+| MU2 | F2 | F2 (3 differing items) | yes |
+| MU3 | F2 | F2 (3 differing items) | yes |
+| MU4 | F2 | F2 (7), F5, F7 (si refused) | yes |
+| MU5 | F1 | F1 (8 of 8 builds differ) | yes |
+| MU6 | D0 | D0 (18 replies), F2 | yes |
+
+Deviations: none from the registration. Not run: nothing registered was left out. No process of these runs is left
+running. The mutation and base target folders were removed from the scratch folder after the runs.
+
+Actual size: done; 0; 9; 1; 200000.
+
+### Decision
+
+By the registered rule: **done**, if addendum 2 finds L1 and N1 met. K0, F1 to F7, D0, D1, G0, DE, B1 and P1 were met in
+their one run with no amendment, the defaults are bit-identical (D0, D1, G0, DE, B1) and each of MU1 to MU6 was caught by
+its named catcher.
+
+### Open questions for the maintainer
+
+Question 1 above (the case form of a solid case) stays open, recommendation (a) now, (b) if needed.
+
+### For the lead: roadmap entries
+
+> Status of F-1158: done.
+
+> ADR 1074, 2026-12-05, done: inspect_mesh reports a native file holding a solid mesh only (its counts and blocks under solid, its node, element and surface sets as regions, with mesh_origin, recipe and provided) instead of refusing it; on all 9 build families at the base (cavity_2d, the six of F-1091, box and fan_blade) mesh_origin, recipe and provided equal the file's own and the recipe file's, list_meshes gives origin built on each; 17 other replies equal byte for byte to the base's; baseline_hashes and 17 existing test files pass; 6 of 6 mutations caught.
+
+> Follow-ups: none proposed here; question 1 (the case form of a solid case) may become an item at the maintainer's word.
+
+The same entries are `docs/roadmap/proposals/1074-F-1158.json`.
