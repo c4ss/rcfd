@@ -560,7 +560,7 @@ merge. It always runs these five checks:
    ADR names that the index does not map.
 3. The unit tests of the touched crates: `cargo test -p <crate> --release --lib`.
 4. `cargo test -p rcfd-api --release --test baseline_hashes`.
-5. `cargo test -p rcfd-cli --release --test docs_site`, when the merge touches `docs/`.
+5. `cargo test -p rcfd-cli --release --test docs_site`, when the merge touches `docs/`. With it run every test that reads a docs page the merge changes, found by a scan of the test sources for the page's path or a folder holding it ([ADR 1072](adr/1072-f1156-registration-push-main-runs-the-tests-that-read-an-edited-docs-page.md), [ADR 1080](adr/1080-f1156-registration-adr-1072-negative-control-run-again-unamended.md)); the time budget never leaves them out.
 
 Then, in this order:
 
