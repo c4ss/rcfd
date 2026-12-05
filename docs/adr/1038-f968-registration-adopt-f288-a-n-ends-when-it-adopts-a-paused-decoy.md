@@ -188,3 +188,34 @@ partial by this rule: no clause a2 to a4 is run, and the roadmap entry says so.
 2. The name of the committed mutation patch. `adopt_f288.mutation.patch` holds ADR 0773's M3. Options: (a) a second file
    `adopt_f288_f968.mutation.patch` beside it, run by the push script at the merge that adds it; (b) replace the content
    of `adopt_f288.mutation.patch` with M1 (ADR 0773's M3 is then no longer run at a merge). Recommendation: (a).
+
+## Addendum 1: results (2026-12-05)
+
+Commits: cbcdecd7 (this registration, alone), then this addendum and the proposal file. The work stopped after the
+registration, as registered ("Why this work stops after this registration"): no test or library code was written.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | first and alone | cbcdecd7 is the first commit after the base and holds this file alone | yes |
+| N, W, M1, M2, M3, B, G1 | as registered | not run: they wait for the maintainer's answer to question 1 | not run |
+| S6 | clean | at the base, before the registration: `python scripts/fmt_check.py rcfd-mcp rcfd-workspace` exit 0; `cargo clippy -p rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings` exit 0; no code changed since | yes |
+| S7 | pass | `docs_site`: 2 passed, 0 failed (run before the registration's commit, on this file) | yes |
+| S8 | no failure | as the report of this work states | see the report |
+| S9 | no failure but a generated file only not current | `docs/adr/index.md` not current (the lead's, rule 9); no other failure | yes |
+
+Mutations: M1, M2 and M3 were compiled at the base (`cargo check -p rcfd-workspace`, each clean; the copy restored and
+compared byte for byte with the base file: equal); none was run. Deviations: none from the registration. Not run: every
+row that needs the watcher.
+
+Actual size: Size (agent): partial; 0; 0; 2; 110000
+
+Decision by the registered rule: **partial**. No clause a2 to a4 was run; the work stopped on rule 2 (an edit of the
+existing test adopt_f288.rs) and rule 6 (a change of ADR 0201 S2), with questions 1 and 2 above.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1038, 2026-12-05, partial: stopped after the registration; A-N can end on an adopted paused decoy only by an edit of the existing test adopt_f288.rs (rule 2) or by replacing ADR 0201's decided wait without limit on a paused adopted run (rule 6), so a watcher in A-N (cancel the paused decoys when no new run appears within 120 s, then fail at an assertion), its 20 runs and three key mutations are registered and wait for the maintainer's word.
+
+> Gap: A-N still waits without end when a key mutation lets it adopt a paused decoy; the registered remedy (a watcher in A-N, ADR 1038 question 1 (a)) edits an existing test and waits for the maintainer's word, and no clause of the acceptance has been run.

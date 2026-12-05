@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1038",
+  "item": "F-968",
+  "base": "871fdc9de53f8c2b196e293765616a42b639570a",
+  "status": "partial",
+  "note": "ADR 1038, 2026-12-05, partial: stopped after the registration; A-N can end on an adopted paused decoy only by an edit of the existing test adopt_f288.rs (rule 2) or by replacing ADR 0201's decided wait without limit on a paused adopted run (rule 6), so a watcher in A-N (cancel the paused decoys when no new run appears within 120 s, then fail at an assertion), its 20 runs and three key mutations are registered and wait for the maintainer's word.",
+  "gap": "A-N still waits without end when a key mutation lets it adopt a paused decoy; the registered remedy (a watcher in A-N, ADR 1038 question 1 (a)) edits an existing test and waits for the maintainer's word, and no clause of the acceptance has been run.",
+  "follow_ups": []
+}
