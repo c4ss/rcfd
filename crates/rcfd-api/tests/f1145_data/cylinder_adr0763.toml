@@ -1,0 +1,68 @@
+# F-1145 (ADR 1044): the cylinder of ADR 0763 as a case file: O-grid 90 x 70, far field at 30 D, Re = 100.
+title = "F-1145: the cylinder of ADR 0763 (90 x 70, far field at 30 D, Re 100)"
+
+[mesh]
+generator = "cylinder_ogrid"
+nx = 90
+ny = 70
+r_in = 0.5
+r_out = 30.0
+grading = 150.0
+depth = 0.1
+
+[physics]
+nu = 0.01
+
+[initial]
+velocity_expression_x = "1 [m/s]"
+velocity_expression_y = "0.1 [m/s] * exp(-((x - 2 [m])^2 + (y - 0.3 [m])^2) / 1 [m^2])"
+
+[boundaries.cylinder]
+velocity = "fixed"
+
+[boundaries.farfield]
+velocity = "freestream"
+velocity_value = [1.0, 0.0, 0.0]
+pressure = "freestream"
+
+[solver]
+algorithm = "piso"
+convection = "linear_upwind"
+time_scheme = "bdf2"
+dt = 0.025
+end_time = 160.0
+
+[reports.cd2]
+type = "force_coefficient"
+patch = "cylinder"
+direction = [1.0, 0.0, 0.0]
+a_ref = 0.1
+u_ref = 1.0
+component = "total_second_order"
+
+[reports.cl2]
+type = "force_coefficient"
+patch = "cylinder"
+direction = [0.0, 1.0, 0.0]
+a_ref = 0.1
+u_ref = 1.0
+component = "total_second_order"
+
+[reports.fx2]
+type = "force"
+patch = "cylinder"
+direction = [1.0, 0.0, 0.0]
+component = "total_second_order"
+
+[reports.fy2]
+type = "force"
+patch = "cylinder"
+direction = [0.0, 1.0, 0.0]
+component = "total_second_order"
+
+[reports.cd]
+type = "force_coefficient"
+patch = "cylinder"
+direction = [1.0, 0.0, 0.0]
+a_ref = 0.1
+u_ref = 1.0

@@ -436,6 +436,12 @@ Force parts of `force` and `force_coefficient` reports (ADR 0164, ADR 0166), `re
 * `total_effective`, `viscous_effective`: always the face viscosity.
 * `total_molecular`, `viscous_molecular`: always `physics.nu`. These are the defaults before ADR 0166.
 * `pressure`: no viscous part; the same in every case.
+* `total_second_order` (ADR 1044): the whole force with second-order wall terms (ADR 1024): the pressure extrapolated
+  linearly to the wall from the wall cell and the cell behind it, and the wall-normal velocity derivative from the
+  quadratic through the wall and those two cells, with `physics.nu`. On the cylinder at Re = 100 it removes most of the
+  first-order bias of the wall terms of the standard integral (about 1 % of the drag, ADR 0771). `force` and
+  `force_coefficient` reports only, in laminar flow with constant viscosity on a static mesh; a `moment` report, a
+  turbulence model, a viscosity that varies or a dynamic mesh gives an error when the report is evaluated.
 
 Why the face viscosity: the molecular value takes the wall-normal derivative `u_P / dn` of the wall cell. On a
 wall-function mesh (wall-cell y+ well above 1) the momentum equation uses `nu + nu_t,w` on the wall face, so that the
