@@ -296,3 +296,15 @@ The Studio's unit tests (`npm test`), which hold the golden of K2, are not run (
 2. **The key on generator meshes.** The acceptance names "a mesh file or recipe"; D3 refuses the key on a generator. (a)
    Keep the refusal (recommended: a generator makes its own pairs, and a key could pair a generator's patches twice); (b)
    allow it on generators whose patches are not paired. A question of scope, so it is listed and not taken (rule 6).
+
+## Amendment 1 (2026-12-05): the fmt command of step 0
+
+Written after the registration and before the code's commit and any run of a check. Step 0 of the registered run names
+`cargo fmt -p rcfd-core -p rcfd-api --check`. Formatting the new files with `cargo fmt -p rcfd-core -p rcfd-api` (write
+mode, before the code's commit) stopped with "The filename or extension is too long. (os error 206)": `cargo fmt` hands
+every target file of `rcfd-api` to one `rustfmt` command line, longer than Windows allows, as ADRs 0943, 0989 and 0997
+found. The command as registered cannot run on this machine; it is a defect of the set-up, not of the code. Step 0's
+format check is `python scripts/fmt_check.py rcfd-core rcfd-api` instead (the repository's batched form of the same
+check; its spelling was tried on the untouched crate `rcfd-linalg`, which it reported in one batch with exit 0); the
+new and edited Rust files were formatted with `rustfmt --edition 2021` before the code's commit. The clippy command and
+every check row P1 to N1, their limits and the decision rule are unchanged.
