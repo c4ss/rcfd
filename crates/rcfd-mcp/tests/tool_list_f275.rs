@@ -4,8 +4,12 @@
 //!
 //! ADR 0196 B: under `--project`, `design_run_study` and `design_evaluate` have the class `execute` (C5-L's registered edit E1,
 //! and B1); without a project they keep `write_files`.
+//!
+//! ADR 0998 (F-1143): C5-L reads the project tool list and its count from the golden `golden/tools_list_project_f270.json`
+//! (`project_golden`); `ORDER_0989` keeps the order of the 43 project tools at aa4afb998, never edited for a new tool.
 
 mod common;
+mod project_golden;
 
 use common::*;
 use rcfd_api::service::{Service, ServiceConfig};
@@ -50,7 +54,10 @@ const EXECUTE: [&str; 3] = ["design_run_study", "design_evaluate", "design_run_o
 /// `refine_case_mesh` right after `set_runner_config` (restated again for F-837), and ADR 0738 P4's `derive_picture`
 /// right after `render_field` (C5-L restated for F-809), and ADR 0739's `list_sites` right after `refine_case_mesh`
 /// (C5-L restated for F-848).
-const PROJECT_TOOLS: [&str; 43] = [
+///
+/// ADR 0998 (F-1143): the frozen order of the 43 project tools at aa4afb998 (ADR 0989), kept as a record and never edited
+/// for a new tool; the list itself and its count come from the golden.
+const ORDER_0989: [&str; 43] = [
     "project_info",
     "list_runs",
     "run_status",
@@ -121,7 +128,7 @@ fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
     out
 }
 
-/// C5-L: under `--project`, 53 tools (40, ADR 0733's two, ADR 0734's one, ADR 0736's six, ADR 0737's two, ADR 0738's one and ADR 0739's one): the list without `--project` less the 16 of P1, in its order and byte for byte (but the
+/// C5-L (ADR 0998: the project tools and their count from the golden): under `--project`, 53 tools (40, ADR 0733's two, ADR 0734's one, ADR 0736's six, ADR 0737's two, ADR 0738's one and ADR 0739's one): the list without `--project` less the 16 of P1, in its order and byte for byte (but the
 /// class `execute` of `design_run_study` and `design_evaluate`, ADR 0196 B), then the 36 project tools.
 #[test]
 fn c5l_project_list_has_no_session_only_tool() {
@@ -139,10 +146,12 @@ fn c5l_project_list_has_no_session_only_tool() {
         .filter(|t| !hidden.contains(&t["name"].as_str().unwrap()))
         .collect();
     assert_eq!(kept.len(), 21);
+    // ADR 0998 (F-1143): the project tools of the golden, in its order
+    let project = project_golden::project_names();
     assert_eq!(
         live.len(),
-        64,
-        "17 session tools and 39 project tools (ADR 0989: list_features; ADR 0988: build_mesh; ADR 0946: define_region; ADR 0938: inspect_mesh; ADR 0805: show_view, read_view; ADR 0733: two budgets tools; ADR 0734: hash_project_file; ADR 0736: six trash tools; ADR 0737: case_facts, refine_case_mesh; ADR 0738: derive_picture; ADR 0739: list_sites)"
+        kept.len() + project.len(),
+        "the kept session tools and the golden's project tools"
     );
     let mut execute = 0;
     for (l, k) in live.iter().zip(&kept) {
@@ -163,7 +172,21 @@ fn c5l_project_list_has_no_session_only_tool() {
     }
     assert_eq!(execute, EXECUTE.len());
     let names: Vec<&str> = live[21..].iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, PROJECT_TOOLS);
+    // ADR 0998 (F-1143): every project tool of the golden listed once, and no other
+    let set: std::collections::BTreeSet<&str> = names.iter().copied().collect();
+    assert_eq!(set.len(), names.len(), "a project tool listed twice: {names:?}");
+    let want: std::collections::BTreeSet<&str> = project.iter().map(String::as_str).collect();
+    assert_eq!(set, want, "the live project tools and the golden's");
+    // today's 43 in their order (ORDER_0989); any other in the golden's relative order
+    let old: Vec<&str> = names.iter().copied().filter(|n| ORDER_0989.contains(n)).collect();
+    assert_eq!(old, ORDER_0989);
+    let new: Vec<&str> = names.iter().copied().filter(|n| !ORDER_0989.contains(n)).collect();
+    let new_golden: Vec<&str> = project
+        .iter()
+        .map(String::as_str)
+        .filter(|n| !ORDER_0989.contains(n))
+        .collect();
+    assert_eq!(new, new_golden, "the tools added since ADR 0989 in the golden's order");
     for t in live {
         assert!(!hidden.contains(&t["name"].as_str().unwrap()), "{} listed", t["name"]);
     }
