@@ -203,3 +203,65 @@ otherwise, naming the check that missed or did not decide. A missed limit is rec
   previous run's last picture until the new run's first picture is complete (the second view made for the new run).
   Recommendation: (a) for this item, and (b) as an item of its own only if a seamless switch is wanted, since it changes
   what F-986's specs see at the switch.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: ff898b7c (this registration, alone), f3e80b41 (the Studio
+change and the spec), a581ed6f (the committed mutation M1), then this addendum with the proposal. Each check was run
+once, with no amendment, in the registered order, every shell with the scratch `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=8`
+and the scratch `TMP` and `TEMP`; S1 of the set-up was the base's build (no crate changed). S2 `npm run build` exit 0;
+S3 `npm run package:dir` exit 0; the spec once, 1 passed (22.7 s).
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| E1 | G shown within 1.6 s; panel 0 at FIXED's last snapshot as `field_summary` gives it; 1 field view in its wrapper | 845 ms; snapshot 24 (index 24, step 121, range -0.6143839359283447 1.179577350616455) drawn 1796 ms after the result (recorded); 1 field view, 1 in the wrapper | yes |
+| E2 | the wrapper names L within 1.6 s of `start_run`'s result | 7 ms (L `r-20261205T070755-1d1a`) | yes |
+| S1 | at least 2 snapshots written per snapshot drawn | 395 written and 61 distinct drawn by panel 0 from its first picture of L to the end, 6.48 per picture | yes |
+| E3 | 0 samples without a complete picture of L; at least 1 with 2 field views; 0 with field views not as registered | 0 of 218 (from snapshot 1); 191 samples with two field views; 0 | yes |
+| E4 | each snapshot first seen after the first picture drawn (it or later) within 1.6 s; each equal to `field_summary`; at least 2 between | 395 snapshots timed, the largest 363 ms, 0 late; 61 distinct (1 to 399), 0 not equal; 59 between | yes |
+| E5 | L's last snapshot within 1.6 s of the client reading the end; 1 field view 1.6 s later | `finished`, snapshot 399 (step 2000, range -1.3376917839050293 2.0902552604675293) 11 ms after; 1 field view | yes |
+| E6 | panels 1 and 2 at FIXED's last snapshot and snapshot 0, each one bare field view | panel 1: 240 drawn, 0 not at snapshot 24; panel 2: 239 drawn, 0 not at snapshot 0 (step 5, `field_summary` index 0, range -0.6219225525856018 1.090902328491211); 0 samples not one bare view; 240 samples | yes |
+| L1 | the unedited specs pass | e2e: 31 passed, 7 skipped (the 6 tests of `canvas-f986` and `canvas-f986-a1` and the iso record of `canvas-f1146`, each by its own `test.skip`), 0 failed, 1.4 min; `canvas-f986-a2` E5, E6 to E9 and E10 passed; unit: 4 passed | yes |
+| L2 | `baseline_hashes` passes | 3 passed, 0 failed, 1 ignored (the file's own record) | yes |
+| L3 | only the owned files changed from the base | in addendum 2 | see addendum 2 |
+| L4 | S2, S3, `docs_site`, proposal check, patch check, each exit 0 | S2 exit 0; S3 exit 0; `git apply --check` of the patch exit 0 (before its commit); `docs_site` and the proposal check in addendum 2 | see addendum 2 |
+
+### Mutations
+
+Each run once on a scratch copy of f3e80b41 (`git archive`, its own `npm ci`, then for each mutation the scratch script
+`mutate.py` with its guard, a fresh `npm run build` and `npm run package:dir` of the mutated copy, each exit 0, and the
+spec alone, exit 1 each), the files restored after each:
+
+| Id | Caught by |
+|---|---|
+| M1 (committed as `canvas-f1149.spec.mutation.patch`) | E3: panel 0 9 of 173 samples without a complete picture (spec line 337) and 0 samples with two field views; S1 held (10.39 per picture), so the run decided |
+| M2 | E3: 151 samples with field views not as registered (the second view not hidden; spec line 339) |
+| M3 | E6: 185 samples with panel 1 or 2 not one bare field view (spec line 354) |
+| M4 | E6: panel 2's first drawn step is that of snapshot 24, not 0 (`field_summary` index 24; spec line 351) |
+
+No Studio, `rcfd-mcp`, runner or Electron process of these runs was left (a search of the process list after them).
+The runner of the fixtures' dry run was ended after it.
+
+Deviations: none from the registration (the committed patch's command has no `--target-dir`, as registered). Not run:
+the field view's own e2e specs, the whole `npm test`, Linux and macOS (as registered). No crate touched: no `cargo
+fmt`, `clippy` or `--lib` run of a touched crate (L3); the step-0 `fmt_check.py rcfd-mcp` exit 0 and clippy of
+`rcfd-mcp` exit 0 were at the base. No golden changed.
+
+Actual size: done; 0; 7; 1; 230000.
+
+Decision by the registered rule: **done**, if addendum 2 finds L3 and L4 met: E1 to E6 and S1 met in the registered run
+with no amendment, L1 and L2 met, M1 to M4 each caught by its registered check.
+
+Open questions for the maintainer: Q1 above, unchanged.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1051, 2026-12-05, done: a field panel naming a case draws its newest run with the two field views of ADR 1049 (the store it reads handed to them), so while the run is live it finishes each picture before it moves; with a run writing 6.5 snapshots per picture, the panel had a complete picture in 218 of 218 samples, two views in 191, every snapshot drawn within 363 ms (limit 1.6 s) and equal to field_summary, the last 11 ms after the end, one view after it; panels naming a run or a snapshot unchanged; 31 existing canvas specs and baseline_hashes pass; M1 to M4 caught.
+
+> Follow-ups: none proposed here; question 1 (keeping the previous run's picture at a switch of run) may become an item at the maintainer's word.
+
+The same entries are `docs/roadmap/proposals/1051-F-1149.json`.
