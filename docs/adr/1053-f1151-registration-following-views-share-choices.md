@@ -289,3 +289,14 @@ Open questions for the maintainer: Q1 above, unchanged.
 > Follow-ups: none proposed here; question 1 (a field {case} panel's choices kept from one run of the case to the next) may become an item at the maintainer's word.
 
 The same entries are `docs/roadmap/proposals/1053-F-1151.json`.
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (d82749c9); nothing above is changed. L3: `git diff --name-only
+64944c7298446812820eb6fba8cf5e1a28fb7393 d82749c9` lists `Canvas.tsx`, `FieldViewport.tsx`, `sharedChoices.ts`,
+`canvas-f1151.spec.ts` (e2e), its mutation patch, `canvas-f1151.spec.ts` (unit), this ADR and
+`docs/roadmap/proposals/1053-F-1151.json`, and nothing else: met. L4: `cargo test -p rcfd-cli --release --test
+docs_site` 2 passed (at d82749c9; this addendum adds no link); the proposal check exit 0 (addendum 1): met. `python
+scripts/process_report.py --check`: one failure, "generated file is not current: docs/adr/index.md", left to the lead
+(rules 7 and 9). Decision by the registered rule: **done** (S1, E1 to E3, U1 and L1 to L4 met in their runs with no
+amendment; M1, M2 and M4 caught by the checks their rows named, M3 by S1: the deviation of addendum 1, for the lead).
