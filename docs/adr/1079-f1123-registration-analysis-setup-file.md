@@ -237,3 +237,54 @@ roles and participation (F-1117, F-1118); the mesh gate (F-1106). The schema is 
    under rule 3's class); (b) a new read tool `validate_setup` (a new entry in the tools-list golden); (c) library only.
    Recommendation (a), in F-1124, which ADR 0942 already gives the set-up argument; this record takes (c) for now, since (a)
    and (b) change an existing tool's answer or a golden and belong to another item's scope.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: 1ff3d2033 this
+registration, alone; 8d3207ad8 the code (C: `analysis_setup.rs`, the line in `lib.rs`), the new test file and its seed
+folder; 5c5b02215 the committed mutation (MU1); then the results commit (this addendum and the proposal file). Before the
+run, on C's tree: `python scripts/fmt_check.py rcfd-api` clean (rustfmt applied to the two new files before the commit) and
+`cargo clippy -p rcfd-api --all-targets -- -D warnings` clean. Step 1 ran on C after the set-up build `cargo build --release
+-p rcfd-cli -p rcfd-runner -p rcfd-mcp` (exit 0); each command once (logs `step1.log`, `b1.log`, `b2.log`, `de.log`,
+`mutations1079.log` and `mu-MU*.log` in the scratch folder).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | 3 of 3 read as written; schema keys equal | 3 of 3; top keys analysis, coupling, flow, meshes, solid; modes cfd, fea, coupled; pair keys flow_patch, quantities, solid_set | met |
+| T2 | 0 errors over 3 set-ups; 0 read diagnostics | 0 errors and 0 diagnostics for k1, k2, k3; flow read 0, solid read 0 | met |
+| T3 | 4 of 4 | 4 of 4 (e01 to e04, SU130 at their paths) | met |
+| T4 | 3 of 3 | 3 of 3 (e05 SU140 at `cases/flow.toml` `mesh.file`, e06 at `cases/flow_gen.toml` `mesh.source`, e12 SU110 at `meshes.2`) | met |
+| T5 | 4 of 4; nearest hub and wetted | 4 of 4; e07 nearest hub, e08 nearest wetted, valid lists not empty | met |
+| T6 | 15 of 15; 0 unlocated | 15 of 15, each with its one expected error; 0 unlocated | met |
+| T7 | 3 of 3 with 0 errors; 0 differences; control refused | 3 of 3; 0 differences of `regions` (flow patches hub, rotor_interface, inlet, outlet, stator_interface, casing; solid surface sets root, wetted); control SU130 | met |
+| T8 | 0 changed, added or removed | 0, 0, 0 | met |
+| B1 | 0 failed | 3 passed, 0 failed, 1 ignored | met |
+| B2 | 0 failed | 1 passed, 0 failed; 0 lines "not in the record" | met |
+| DE | 0 failed; ignored as at the base | 160 passed, 0 failed, 5 ignored (as ADR 1018 recorded on its base) | met |
+
+N1, `docs_site`, the proposal check, `process_report --check` and `git apply --check` of the committed patches run on the
+results commit, as step 4 registers; their output is in the report to the lead (the head is fixed only by this commit).
+
+Mutations, each once on a `git archive` copy of 8d3207ad8 (`copy1079`) with `--target-dir target/mutation` (new), the
+mutated text checked present and the file checked changed before each, each compiled first (`--no-run`, exit 0 for all six),
+the named catcher only: MU1 caught by T3 (e01 missed, 3 of 4); MU2 by T4 (e05 missed, 2 of 3); MU3 by T2 (1 error over the
+clean set-ups); MU4 by T5 (e09 and e10 missed, 2 of 4); MU5 by T6 (13 unlocated); MU6 by T7 (2 differences, hub and wetted
+not listed in every mode). 6 of 6 caught, each by a catcher that passes on the unmutated code.
+
+Deviations: none from the registered run. Not run: a tool or CLI path to the set-up (not built, open question 1).
+
+Size (actual): done; 0; 0; 0; 240000.
+
+Decision by the registered rule: **done**. T1 to T8, B1, B2 and DE were met in their registered run with no amendment, the
+defaults are bit-identical by B1, B2 and DE, and MU1 to MU6 were each caught by their registered check; N1 is reported
+with the head.
+
+### Open questions for the maintainer
+
+Question 1 of the registration stands as written: how a client reaches the set-up checks. Recommendation (a), in F-1124.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1079, 2026-12-05, done: the analysis set-up file cases/<name>.setup.toml with its own schema, reader and located checks (SU100 to SU150) in rcfd_api::analysis_setup; 15 of 15 seeded set-ups refused at their file and path, the three clean set-ups pass, the same region names in the three modes, nothing written, baseline_hashes and case_hashes_w48u pass unedited, 6 of 6 mutations caught.
