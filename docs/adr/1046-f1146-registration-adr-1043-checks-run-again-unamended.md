@@ -95,3 +95,55 @@ caught by its named check; **partial** otherwise, naming the check that missed.
 
 As ADR 1043: an iso-surface on a 2D store (refused by the engine), a live run whose snapshots come faster than a picture
 is made (ADR 1043 question 2), the exported page, the whole `npm test`, Linux and macOS.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: the registration (alone, first), then this addendum with
+`docs/roadmap/proposals/1046-F-1146.json`. Each check was run once, with no amendment; no code, spec or docs file was
+changed.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| E1 | G shown within 1.6 s | 714 ms; panel 0 first drew the picture of snapshot 1 of L (`r-20261205T051338-2599`) 1496 ms after the result (recorded) | yes |
+| E2 | each snapshot first seen after the first picture drawn (it or later) within 1.6 s | 10 snapshots, 8 timed, the largest 400 ms, none late | yes |
+| E3 | at least 2 middle snapshots drawn while L ran; each equal to `derive_picture` | 7 (2 to 8); 9 distinct pictures (1 to 9, 256 triangles each), 0 not equal | yes |
+| E4 | the last snapshot's picture within 1.6 s of the end, as the engine gives it | 80 ms; `finished`, snapshot 9 (step 2000, 256 triangles, the engine's last index 9) | yes |
+| E5 | panel 1 at snapshot 0 with its picture; at least 1 sample while panel 0 was past 0 | 156 samples, 0 not at snapshot 0 (step 200, engine index 0, 256 triangles); 142 while panel 0 was past 0 | yes |
+| E6 | panel 2 at FIXED's last snapshot with its picture; no panel wrapped | 156 samples, 156 with the picture, 0 not at snapshot 24 (step 121, 128 triangles); 0 not bare | yes |
+| L1 | the eight specs pass | 29 passed, 0 failed, 1.8 min | yes |
+| L2 | `baseline_hashes` passes | 3 passed, 0 failed, 1 ignored | yes |
+| L3 | only this ADR and the proposal changed from def97d21 | addendum 2 | addendum 2 |
+| L4 | the docs tests pass, `show_view_section_f1007` 7, 0, 4 | `show_view_section_f1007` 7 passed, 0 failed, 4 ignored; `show_view_description_f1005` 4; `doc_counts_f1021` 4; `errors_catalogue_adr0730` 5 passed | yes |
+| L5 | S1 to S3, `docs_site`, proposal check, patch check, each exit 0 | S1 exit 0, S2 exit 0, S3 exit 0; `docs_site` 2 passed (before this addendum, which adds no link); proposal check exit 0 ("F-1146: todo -> done; note + 465 characters"); `git apply --check` exit 0 | yes |
+
+### Mutations
+
+Each run once on a scratch copy of def97d21 (`git archive`, its own `npm ci`, a fresh build and package of the mutated
+copy, the spec alone), restored after each:
+
+| Id | Caught by |
+|---|---|
+| M1 (committed, ADR 1043's patch) | E4: the wait timed out at 30 s (spec line 251) |
+| M2 | E5: 140 of 144 samples of panel 1 not at snapshot 0 (spec line 328) |
+| M3 | E4: the wait timed out at 30 s (spec line 251) |
+| M4 | E6: 146 of 154 samples with a panel not bare (spec line 334) |
+
+No process of these runs was left (a search of the process list). Deviations: none. Not run: the whole `npm test`,
+Linux and macOS. No crate touched: no fmt, clippy or `--lib` run (L3).
+
+Actual size: done; 0; 7; 0; 20000.
+
+Decision by the registered rule: **done** if addendum 2 finds L3 met; every other check met with no amendment and M1 to
+M4 caught.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1046, 2026-12-05, done: ADR 1043's checks run again with no amendment on the code of def97d21: a picture panel naming a run and no snapshot follows the live run, every new snapshot's slice drawn within 400 ms (limit 1.6 s) as derive_picture gives it, the end within 80 ms; a panel naming snapshot 0 kept it in 156 of 156 samples; the fixed run's panel unchanged; 29 existing canvas specs, baseline_hashes and the docs tests pass; M1 to M4 caught, M1 committed.
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/1046-F-1146.json`.
