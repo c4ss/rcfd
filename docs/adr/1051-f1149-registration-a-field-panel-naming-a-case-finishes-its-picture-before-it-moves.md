@@ -265,3 +265,15 @@ Open questions for the maintainer: Q1 above, unchanged.
 > Follow-ups: none proposed here; question 1 (keeping the previous run's picture at a switch of run) may become an item at the maintainer's word.
 
 The same entries are `docs/roadmap/proposals/1051-F-1149.json`.
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (9b3ccf6c); nothing above is changed. L3: `git diff --name-only
+d348386aee22693e39ca63a741e30242007ee7c5 9b3ccf6c` lists `Canvas.tsx`, `canvas.css`, `canvas-f1149.spec.ts`, its
+mutation patch, this ADR and `docs/roadmap/proposals/1051-F-1149.json`, and nothing else: met. L4: `python
+scripts/roadmap_proposals.py check --at d348386aee22693e39ca63a741e30242007ee7c5 --start 1151
+docs/roadmap/proposals/1051-F-1149.json` exit 0 ("F-1149: todo -> done; note + 577 characters"); `git apply --check` of
+the committed patch at 9b3ccf6c exit 0; `cargo test -p rcfd-cli --release --test docs_site` 2 passed (at 9b3ccf6c; this
+addendum adds no link): met. `python scripts/process_report.py --check`: one failure, "generated file is not current:
+docs/adr/index.md", left to the lead (rules 7 and 9). Decision by the registered rule: **done** (E1 to E6, S1 and L1 to
+L4 met in their runs with no amendment; M1 to M4 caught).
