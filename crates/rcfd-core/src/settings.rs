@@ -216,10 +216,11 @@ impl Schema {
     /// it out of its data (so a schema that gains an optional field serialises and hashes every existing input as
     /// before); [`SettingsTree::get`] of a path into an absent optional object gives the schema defaults, and
     /// [`SettingsTree::set`] of a path into it creates the object with its defaults first. Exported to the JSON Schema
-    /// as `"x-rcfd-optional": true`, left out of the parent's `required`.
+    /// as `"x-rcfd-optional": true`, left out of the parent's `required`. A collection of named objects may be optional
+    /// in the same way (F-1029, ADR 1021 D2): absent from the data until an entry is set, read as `{}` while absent.
     pub fn optional(mut self) -> Self {
         assert!(
-            matches!(self.kind, Kind::Object(_)),
+            matches!(self.kind, Kind::Object(_) | Kind::Named(_)),
             "optional() on a non-object schema"
         );
         self.optional = true;

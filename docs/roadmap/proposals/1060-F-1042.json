@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1060",
+  "item": "F-1042",
+  "base": "41fab0a0f6defa428ff4238e451b0bce39dfc936",
+  "status": "partial",
+  "note": "ADR 1060, 2026-12-05, partial: ADR 1000's checks ran again unamended on the code of 8d03c7a9 and all were met (shape sums 2e-16, rank 12 and 39, patch test 6e-15, cantilever 6e-5 and 7e-3, prisms read only through the opt-in entries, defaults unchanged); M1 to M7 were caught by their named catchers, M8 made sb_convert c7 fail at its prism line but c7 prints no MISSED, which the registered wording of \"caught\" required.",
+  "gap": "Nothing of the acceptance is missing (ADR 1060: every check met). Missing is the verdict of mutation M8 in the registered wording: its named catcher sb_convert c7 failed at the prism refusal M8 breaks, but c7 is an existing test that prints no MISSED, which ADR 1060 required of a catch; the lead may rule that failure a catch and close the item.",
+  "follow_ups": [
+    {
+      "title": "Opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15",
+      "deps": [
+        "F-1042"
+      ],
+      "acceptance": "An opt-in entry of the CalculiX reader reads C3D6 and C3D15 decks into Wedge6 and Wedge15 (mid-edge nodes matched by geometry); the default reader keeps refusing them, so calculix_f1037 r1 and calculix_same_shape_f1135 n3 pass unedited; a deck of prisms gives the mesh of the Gmsh file of the same prisms bit for bit; limits not stated here are registered in the ADR before the run.",
+      "key": "calculix-wedges"
+    },
+    {
+      "title": "Solid case key that reads prism meshes through the opt-in wedge entries",
+      "deps": [
+        "F-1042"
+      ],
+      "acceptance": "A solid case key, off by default, makes the solid case read its Gmsh mesh with gmsh_solid::read_file_with_prisms; a case without the key keeps its bits (baseline_hashes); a case of prisms with the key solves the cantilever of ADR 1000 W6 within that row's limits; limits not stated here are registered in the ADR before the run.",
+      "key": "solid-case-prisms"
+    }
+  ]
+}

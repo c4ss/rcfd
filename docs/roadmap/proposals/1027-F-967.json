@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1027",
+  "item": "F-967",
+  "base": "e24e19c296c7cad6cfd11161584b844b92f18527",
+  "status": "partial",
+  "note": "ADR 1027, 2026-12-05, partial by its registered rule (only clippy failed in its registered run, fixed since): with turbulence.relax_nut = 1.0 ADR 0014's flat plate meets S1, S3 to S6 and misses S2 as the default does, with the same Cf and iteration counts; at 13 and 16 degrees the stall is a non-decaying period-2 cycle of nut in one near-wall cell (res_nut 4e-2 and 0.16, momentum and pressure at 1e-9), which relax_nut 0.5 removes from the same state in 38 and 138 iterations, while 1.0 started from the converged state meets the targets again (after 472 and 1 iterations); the pages name the setting, no default changed.",
+  "gap": "clippy of the new test failed in its registered run (fixed since, not counted); every acceptance clause holds."
+}

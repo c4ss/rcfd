@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test periodic_pairs_f1029 p1_rotational_pair_on_a_mesh_file
+diff --git a/crates/rcfd-api/src/periodic_pairs.rs b/crates/rcfd-api/src/periodic_pairs.rs
+index ecee0a63e..88567008e 100644
+--- a/crates/rcfd-api/src/periodic_pairs.rs
++++ b/crates/rcfd-api/src/periodic_pairs.rs
+@@ -412,7 +412,7 @@ fn pair_one(mesh: &mut Mesh, e: &Pair) -> Result<(), Diagnostic> {
+         ));
+     }
+     let made = if e.rotational {
+-        let angle = e.angle_deg.to_radians();
++        let angle = e.angle_deg;
+         mesh.set_periodic_rotation(&e.a, &e.b, e.origin, e.axis, angle)
+     } else {
+         mesh.set_periodic(&e.a, &e.b)

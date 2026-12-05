@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test export_view_f1006_u3 --target-dir target/mutation
+diff --git a/crates/rcfd-workspace/src/view/pictures.rs b/crates/rcfd-workspace/src/view/pictures.rs
+index 60ca3a756..110c5137e 100644
+--- a/crates/rcfd-workspace/src/view/pictures.rs
++++ b/crates/rcfd-workspace/src/view/pictures.rs
+@@ -405,7 +405,8 @@ impl Workspace {
+         settings: &[Value],
+     ) -> Result<PanelOutput, RpcError> {
+         let kase = p["case"].as_str().unwrap_or_default().replace('\\', "/");
+-        match followed_run(runs, &kase) {
++        let oldest = runs.iter().filter(|r| r["case"].as_str().map(|c| c.replace('\', "/")).as_deref() == Some(kase.as_str())).min_by(|a, b| a["created"].as_str().cmp(&b["created"].as_str()).then(a["id"].as_str().cmp(&b["id"].as_str()))).and_then(|r| r["id"].as_str().map(String::from)); // MUTATION M3
++        match oldest {
+             Some(run) => {
+                 let inner =
+                     self.panel_html(&json!({"kind": "field", "run": run, "field": p["field"]}), i, runs, settings)?;

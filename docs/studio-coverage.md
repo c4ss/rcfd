@@ -20,12 +20,12 @@ Engine read: rcfd 0.1.0, service protocol rcfd-service/1 version 1.1, MCP server
 | Kind | Capabilities |
 |---|---|
 | Service methods | 69 |
-| MCP tools | 81 |
+| MCP tools | 82 |
 | CLI commands | 55 |
 | CLI options | 224 |
-| Case schema keys | 953 |
+| Case schema keys | 961 |
 | Monitor format keys | 6 |
-| **All** | **1388** |
+| **All** | **1397** |
 
 A case key stands for every value of its enumeration (the solver options of that key, listed in the inventory). A CLI
 option is listed under its command.
@@ -34,9 +34,9 @@ option is listed under its command.
 
 `cosim.advance`, `cosim.checkpoint`, `cosim.describe`, `cosim.forces`, `cosim.list`, `cosim.open`, `cosim.restore`, `cosim.time`, `design.compare`, `design.create_study`, `design.create_variant`, `design.evaluate`, `design.get_metrics`, `design.ledger_append`, `design.ledger_export`, `design.ledger_query`, `design.ledger_rerun_check`, `design.list_study`, `design.propose`, `design.record`, `design.run_map`, `design.run_study`, `events.poll`, `field.export_vtk`, `field.grid`, `field.sample`, `field.slice`, `field.stats`, `journal.get`, `journal.replay`, `log.tail`, `mesh.check`, `mesh.inflate`, `mesh.partition`, `monitors.get`, `panel.snapshot`, `particles.report`, `render.glb`, `render.png`, `report.export`, `reports.get`, `run.check`, `run.headless`, `run.initialize`, `run.pause`, `run.resume`, `run.start`, `run.status`, `run.step`, `run.stop`, `run.wait`, `service.info`, `session.close`, `session.create`, `session.list`, `settings.get`, `settings.remove`, `settings.schema`, `settings.set`, `settings.validate`, `status.read`, `workflow.create`, `workflow.delete`, `workflow.get`, `workflow.insert`, `workflow.list`, `workflow.load`, `workflow.run`, `workflow.save`.
 
-## MCP tools (81)
+## MCP tools (82)
 
-`build_mesh`, `cancel_run`, `case_facts`, `check_case_headless`, `check_case_mesh`, `check_mesh`, `compare_runs`, `create_case`, `create_project`, `create_workflow`, `define_region`, `derive_picture`, `design_compare_variants`, `design_create_study`, `design_create_variant`, `design_evaluate`, `design_get_metrics`, `design_ledger_append`, `design_ledger_export`, `design_ledger_query`, `design_ledger_rerun_check`, `design_list_study`, `design_propose`, `design_record`, `design_run_operating_map`, `design_run_study`, `design_sobol`, `design_uq`, `edit_case`, `edit_workflow`, `empty_trash`, `export_view`, `export_vtk`, `field_summary`, `get_field_stats`, `get_residuals`, `get_setting`, `hash_project_file`, `import_mesh`, `inspect_mesh`, `list_cases`, `list_changes`, `list_features`, `list_meshes`, `list_runs`, `list_sites`, `list_trash`, `list_workflow_tasks`, `load_mesh`, `new_case`, `pause_run`, `preview_mesh`, `project_info`, `read_feed`, `read_metrics`, `read_project_file`, `read_residuals`, `read_status_stream`, `read_view`, `refine_case_mesh`, `render_field`, `render_image`, `restore_trash`, `resume_run`, `run`, `run_headless`, `run_status`, `run_workflow_task`, `runner_config`, `set_runner_config`, `set_setting`, `show_view`, `solid_check`, `solid_run`, `start_run`, `status`, `trash_case`, `trash_results`, `trash_run`, `wait_run`, `write_note`.
+`build_mesh`, `cancel_run`, `case_facts`, `check_case_headless`, `check_case_mesh`, `check_mesh`, `compare_runs`, `create_case`, `create_project`, `create_workflow`, `define_region`, `derive_picture`, `design_compare_variants`, `design_create_study`, `design_create_variant`, `design_evaluate`, `design_get_metrics`, `design_ledger_append`, `design_ledger_export`, `design_ledger_query`, `design_ledger_rerun_check`, `design_list_study`, `design_propose`, `design_record`, `design_run_operating_map`, `design_run_study`, `design_sobol`, `design_uq`, `edit_case`, `edit_workflow`, `empty_trash`, `export_view`, `export_vtk`, `field_summary`, `get_field_stats`, `get_residuals`, `get_setting`, `hash_project_file`, `import_mesh`, `inspect_mesh`, `list_cases`, `list_changes`, `list_features`, `list_meshes`, `list_runs`, `list_sites`, `list_trash`, `list_workflow_tasks`, `load_mesh`, `new_case`, `pause_run`, `preview_mesh`, `project_info`, `read_feed`, `read_metrics`, `read_project_file`, `read_residuals`, `read_status_stream`, `read_view`, `refine_case_mesh`, `render_field`, `render_image`, `restore_trash`, `resume_run`, `run`, `run_headless`, `run_status`, `run_workflow_task`, `runner_config`, `set_runner_config`, `set_setting`, `show_view`, `solid_check`, `solid_run`, `start_run`, `status`, `trash_case`, `trash_results`, `trash_run`, `validate_case`, `wait_run`, `write_note`.
 
 ## CLI commands (55)
 
@@ -46,9 +46,9 @@ option is listed under its command.
 
 By command: `rcfd` (2), `rcfd acoustics` (3), `rcfd call` (1), `rcfd cases` (1), `rcfd check` (6), `rcfd check-mesh` (1), `rcfd convert` (3), `rcfd data list` (3), `rcfd data provenance` (3), `rcfd data verify` (3), `rcfd duct-modes` (6), `rcfd fwh` (9), `rcfd inflate` (12), `rcfd map` (10), `rcfd partition` (15), `rcfd post` (2), `rcfd post derive` (19), `rcfd project empty-trash` (3), `rcfd project init` (1), `rcfd project restore` (1), `rcfd project trash` (6), `rcfd reactor` (1), `rcfd restart` (4), `rcfd run` (30), `rcfd sample` (7), `rcfd schema` (2), `rcfd serve` (7), `rcfd site check` (1), `rcfd site list` (1), `rcfd solid` (3), `rcfd study` (8), `rcfd version` (1), `rcfd workflow run` (6), `rcfd workflow show` (2), `rcfd-mcp` (11), `rcfd-runner` (1), `rcfd-runner config set` (3), `rcfd-runner ensure` (4), `rcfd-runner rerun` (5), `rcfd-runner site` (2), `rcfd-runner site check` (1), `rcfd-runner site list` (1), `rcfd-runner start` (12), `rcfd-runner wait` (1).
 
-## Case schema keys (953)
+## Case schema keys (961)
 
-By section: `boundaries` (72), `chain` (5), `chemistry` (21), `components` (33), `compressible` (17), `convergence` (5), `cosim` (7), `decomposition` (17), `dynamic_mesh` (48), `electric` (5), `energy` (5), `expressions` (1), `fluid` (23), `initial` (12), `limits` (6), `linear_solver` (3), `mesh` (107), `mixing_plane` (11), `multiphase` (60), `output` (11), `particles` (89), `phase_change` (6), `physics` (8), `postprocessing` (15), `properties` (42), `radiation` (4), `regions` (6), `registers` (15), `reports` (14), `restart` (3), `rheology` (19), `scalars` (14), `solids` (10), `solver` (73), `sources` (29), `species` (9), `statistics` (3), `study` (12), `tables` (6), `thermal_interfaces` (6), `title` (1), `turbulence` (80), `udf` (9), `zone_sources` (11).
+By section: `boundaries` (72), `chain` (5), `chemistry` (21), `components` (33), `compressible` (17), `convergence` (5), `cosim` (7), `decomposition` (17), `dynamic_mesh` (48), `electric` (5), `energy` (5), `expressions` (1), `fluid` (23), `initial` (12), `limits` (6), `linear_solver` (3), `mesh` (115), `mixing_plane` (11), `multiphase` (60), `output` (11), `particles` (89), `phase_change` (6), `physics` (8), `postprocessing` (15), `properties` (42), `radiation` (4), `regions` (6), `registers` (15), `reports` (14), `restart` (3), `rheology` (19), `scalars` (14), `solids` (10), `solver` (73), `sources` (29), `species` (9), `statistics` (3), `study` (12), `tables` (6), `thermal_interfaces` (6), `title` (1), `turbulence` (80), `udf` (9), `zone_sources` (11).
 
 ## Monitor format keys (6)
 

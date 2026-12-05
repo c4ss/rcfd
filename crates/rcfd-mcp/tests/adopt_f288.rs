@@ -574,11 +574,56 @@ fn a_n(how: DecoyH) {
     assert_eq!(rs.wait(&i, Duration::from_secs(60)).unwrap().state, RunState::Cancelled);
     assert_eq!(rs.wait(&j, Duration::from_secs(60)).unwrap().state, RunState::Failed);
     let before: Vec<String> = runs_of(&dir).into_iter().map(|(r, _)| r).collect();
+    // ADR 1038, ADR 1069 (F-968): a watcher, so that a call that adopted a paused decoy ends: it looks for a new run
+    // folder every 50 ms; after 120 s without one it cancels the paused decoys (a) to (h), which ends the call's wait.
+    let returned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let watcher = {
+        let (dir, before, returned) = (dir.clone(), before.clone(), returned.clone());
+        let paused: Vec<String> = decoys
+            .iter()
+            .filter(|(what, _)| !what.starts_with("(i)") && !what.starts_with("(j)"))
+            .map(|(_, id)| id.clone())
+            .collect();
+        std::thread::spawn(move || -> Result<String, String> {
+            let t0 = Instant::now();
+            let new_run = || {
+                std::fs::read_dir(dir.join("runs")).ok().and_then(|rd| {
+                    rd.filter_map(|e| e.ok())
+                        .map(|e| e.file_name().to_string_lossy().into_owned())
+                        .find(|n| n.starts_with("r-") && !before.contains(n))
+                })
+            };
+            loop {
+                let call_returned = returned.load(std::sync::atomic::Ordering::SeqCst);
+                if let Some(r) = new_run() {
+                    return Ok(format!("new run {r} after {:.3} s", t0.elapsed().as_secs_f64()));
+                }
+                if call_returned {
+                    return Err("the call returned without a new run".into());
+                }
+                if t0.elapsed() >= Duration::from_secs(120) {
+                    let rs = RunService::new(&dir, runner_exe());
+                    for id in &paused {
+                        let _ = rs.cancel(id);
+                    }
+                    return Err("no new run in 120 s; the decoys were cancelled".into());
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        })
+    };
     let v = ok(&call(
         &s,
         "design_evaluate",
         json!({"dir": "designs/nu1", "params": {"nu": 0.015}}),
     ));
+    returned.store(true, std::sync::atomic::Ordering::SeqCst);
+    let watched = watcher.join().unwrap();
+    eprintln!("A-N watcher: {watched:?}");
+    assert!(
+        watched.is_ok(),
+        "A-N: no new run within 120 s, the call waited on an adopted decoy: {v} ({watched:?}; decoys {decoys:?})"
+    );
     eprintln!("A-N: {v}");
     assert_eq!(v["runs_total"], 1, "{v}");
     assert_eq!(v["runs_adopted"], 0, "{v}");

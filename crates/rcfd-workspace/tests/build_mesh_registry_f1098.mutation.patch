@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test build_mesh_registry_f1098 r2_e1_built_file_equals_the_registry_mesh
+diff --git a/crates/rcfd-workspace/src/build/registry.rs b/crates/rcfd-workspace/src/build/registry.rs
+index 886bd1318..fa71e04b2 100644
+--- a/crates/rcfd-workspace/src/build/registry.rs
++++ b/crates/rcfd-workspace/src/build/registry.rs
+@@ -151,7 +151,7 @@ pub(super) fn build(fam: &RegistryFamily, params: &Map<String, Value>) -> Result
+         dir: PathBuf::new(),
+     };
+     let mesh = case
+-        .generate_mesh(level)
++        .generate_mesh(0)
+         .map_err(|e| vec![located(fam, e.to_string())])?;
+     let mut materialised = Map::new();
+     for p in fam.params {

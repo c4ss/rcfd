@@ -1,0 +1,19 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test f1145_wall_force_report_component c1_
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index 5d7b348..3ed9ade 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -5007,11 +5007,11 @@ impl Simulation {
+                 r.name
+             )));
+         }
+-        let (f, _) = ig::wall_force_and_moment_second_order(
++        let (f, _) = ig::wall_force_and_moment(
+             &self.geom,
+             &r.patch,
+             self.velocity(),
+-            &self.pressure().values,
++            &self.report_pressure_face_values(),
+             self.nu,
+             self.rho,
+             r.origin,

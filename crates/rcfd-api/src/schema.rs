@@ -298,7 +298,9 @@ pub fn case_schema() -> Schema {
         // F-342, ADR 0262 D1: an optional table, absent from every case that does not write it
         .field("adapt", crate::sim::adapt_schema())
         // F-303, ADR 0637 D1: an optional table, absent from every case that does not write it
-        .field("sliding", crate::sim::sliding_schema());
+        .field("sliding", crate::sim::sliding_schema())
+        // F-1029, ADR 1021 D1: an optional named table, absent from every case that does not write it
+        .field("periodic_pairs", crate::periodic_pairs::schema());
 
     let physics = Schema::object()
         .doc("Fluid properties")
@@ -1349,9 +1351,10 @@ pub fn case_schema() -> Schema {
                     "viscous_effective",
                     "total_molecular",
                     "viscous_molecular",
+                    "total_second_order",
                 ],
             )
-            .doc("Force part to report (force, force_coefficient). total (default), viscous: with a turbulence model the viscous stress with the face viscosity of the momentum equation (molecular plus eddy viscosity, on wall faces the wall-function value), i.e. the wall shear the solver applies (ADR 0166); without one the molecular physics.nu, as before. total_effective, viscous_effective: always the face viscosity (ADR 0164; equal to total/viscous with a turbulence model and in laminar constant-viscosity runs). total_molecular, viscous_molecular: always the molecular physics.nu, the pre-ADR 0166 total/viscous (with a wall function this misses most of the wall shear the model applies). pressure: no viscous part. moment reports always give the moment of the whole wall force; the component only picks the viscosity: total (default) and viscous follow the same rule as force reports (ADR 0170), total_effective/viscous_effective the face viscosity, total_molecular/viscous_molecular and pressure the molecular physics.nu (the moment before ADR 0170)"),
+            .doc("Force part to report (force, force_coefficient). total (default), viscous: with a turbulence model the viscous stress with the face viscosity of the momentum equation (molecular plus eddy viscosity, on wall faces the wall-function value), i.e. the wall shear the solver applies (ADR 0166); without one the molecular physics.nu, as before. total_effective, viscous_effective: always the face viscosity (ADR 0164; equal to total/viscous with a turbulence model and in laminar constant-viscosity runs). total_molecular, viscous_molecular: always the molecular physics.nu, the pre-ADR 0166 total/viscous (with a wall function this misses most of the wall shear the model applies). pressure: no viscous part. moment reports always give the moment of the whole wall force; the component only picks the viscosity: total (default) and viscous follow the same rule as force reports (ADR 0170), total_effective/viscous_effective the face viscosity, total_molecular/viscous_molecular and pressure the molecular physics.nu (the moment before ADR 0170). total_second_order (force and force_coefficient only): the whole wall force with the pressure extrapolated linearly to the wall and the wall-normal velocity derivative from the wall and the first two cells (ADR 1024, ADR 1044); laminar flow with constant viscosity on a static mesh, otherwise an error"),
         )
         .field(
             "direction",

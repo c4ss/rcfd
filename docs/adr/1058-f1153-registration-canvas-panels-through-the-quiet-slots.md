@@ -256,3 +256,143 @@ otherwise, with the numbers.
 - **Q4. The order with F-1152** (scope): F-1152's run workspace holds my field view and my run panel holds its
   workspace, so each item's whole-page reading includes the other's text. (a) Merge whichever is ready first and run the
   other's whole-page check after it; (b) one joint run after both. Recommendation: (a).
+
+## Addendum 1 (2026-12-05): the maintainer's answers and the new base
+
+Written before any code of F-1153 and before any run of its checks.
+
+- **Q2, the existing-spec edits X1 to X7:** option (a), all seven, exactly as the table "Existing-spec edits" lists
+  them: the maintainer's answer of 2026-12-05, recommended option taken. No other existing spec or golden is edited; if
+  another would change, the work stops and reports.
+- **Q1, the panels drawn by F-1152's views:** option (a): F-1153's check is held to E2o, and the whole-page E2 is run
+  after F-1152 is merged. Taken on the maintainer's standing instruction of 2026-11-26 (take the recommendation).
+- **Q3, the hover readout:** option (a): the readout shows 3 to 4 significant digits through `fmtGlance`, the stored f32
+  in `data-value` and in the provenance popover. Taken on the maintainer's standing instruction of 2026-11-26 (take the
+  recommendation).
+- **Q4, the order with F-1152:** option (a): whichever of F-1152 and F-1153 is ready first merges first. Taken on the
+  maintainer's standing instruction of 2026-11-26 (take the recommendation).
+
+Consequence for the decision rule, unchanged: E2 (the whole page) is still run once in the registered run and recorded
+as it comes out; while F-1152 is not merged it is expected to miss (finding 2), which makes the verdict partial by the
+registered rule.
+
+**New base.** The branch was brought up to date with `git merge origin/main`, which fast-forwarded it to
+`53edc37ed18da26c19975ddc4ec7da365bc39e5c` (53edc37e, "Record F-1152 and F-1153 registrations (ADRs 1057, 1058)"),
+since main already held the registration commit 8b3cba21. That commit replaces ed53264a as the base of every comparison
+of the files this work changes (B1: `git diff --stat 53edc37e <head>`); the registration commit stays where it is.
+F-1152 has no code on main at this base (only its registration, ADR 1057).
+
+## Amendment 1 (2026-12-05): E2o's mask through the CSSOM
+
+Written after the registered e2e run of the code commit f42e9276 (`f42e9276d2228bb1df8889cd810a35c4b5bc3128`) and
+before any corrected run. Its results are recorded in addendum 2; nothing of them is changed here.
+
+**The defect.** E2o's mask (D7, `maskForeign()` of `tests/support/quiet-f1153.ts`) appends a `<style>` element to the
+page. The Studio's Content Security Policy refuses inline style elements (`style-src 'self'`, in
+`src/renderer/index.html` and `src/main/security.ts`: "no inline script or style element"), so the mask was never
+applied: in the registered run each of the seven masked readings equals its whole reading, finding for finding, and
+the masked PNG of `v1-seven-kinds` is byte for byte the whole one. E2o therefore did not measure what it was registered
+to measure (what `canvas/` and `field/` draw); its run does not decide, and is kept as an ignored record.
+
+**The correction.** `maskForeign()` sets the same two rules through the CSSOM, which the policy does not refuse (E0a
+and E0b set their controls' styles this way, and those took effect): each element matching `.ws, .mp, .plot-frame,
+.ph-table` gets `visibility: hidden !important` on its own style, and each `section.fv` inside `.ws` gets `visibility:
+visible !important`; `unmaskForeign()` removes both properties from the elements it set. Selectors, the reading
+(`collectQuiet` of the body, `judgeWide`), the seven views, the limit (0 findings) and its source are unchanged. A new
+guard records that the mask took effect: the number of elements it set is written beside the reading, and the masked
+reading of `v1-seven-kinds` (which holds a run panel, a table and a plot) must differ from the whole one.
+
+**Tests.** In `tests/e2e/quiet-f1153.spec.ts` the registered assertion test is split, its assertions unchanged: the
+checks that met their limits in the registered run (E0b, E2i, E5, E4) stay in an active test; E2, which missed, becomes
+`E2_known_miss` with its limit intact (rule 2); the old E2o becomes the ignored record `E2o_record`; and `E2o_a1`
+asserts the corrected reading (0 findings, and the guard above). The corrected run is made once, with `--grep` selecting
+the visit test and `E2o_a1` only, so no check that has had its registered run is run again; its readings go to the
+scratch folder's `run-a1/`.
+
+Estimate for `E2o_a1`, from the registered run's whole readings (before the run, without a corrected reading): more than
+0 findings, from texts that `canvas/` draws as the engine wrote them (a process step's text, a layout's title naming a
+run id), which "Not covered" leaves out of the design; the limit stays 0.
+
+M4's catcher is E2o: M4 is run on the corrected spec and counts as caught if E2o_a1's reading holds a visible
+`<p class="cv-change"` that the unmutated corrected reading does not hold.
+
+## Amendment 2 (2026-12-05): the step's audit button out of the step's direct children
+
+Written after B2's registered e2e run at 11e09129 (`11e09129e`, the head of the test commits, its source that of the code commit) and before any corrected run. B2 missed there on two tests, recorded in
+addendum 2 with their numbers; nothing of that run is changed here.
+
+**The defect.** `canvas-f978.spec.ts` "E2: each step opens the view of its state" clicks
+`[data-canvas-kind="process"] li[data-step="<i>"] > button`, a strict locator; D2 put the step's `ⓘ` button beside the
+pick button as a second direct child `button` of the `li`, so the locator resolved to two elements and the test stopped
+at the first step. Finding 4 of this registration said the step's pick button stays its first button; the spec needs
+it to be its only direct-child button. This is a defect of the design, not of the test; no existing spec is edited.
+
+**The correction.** The step's `ⓘ` button (D2, `AuditToggle` in `canvas/Canvas.tsx`) is wrapped in a
+`span.cv-step-audit`, so it is no longer a direct child of the `li`; its label, `aria-expanded`, place and behaviour are
+unchanged, and the change lines and facts stay direct children of the step (`export-view-f996.spec.ts`'s `:scope > p`).
+No other code changes. **Corrected run**, once, after `npm run build` and `npm run package:dir` of the corrected commit:
+`npx playwright test tests/e2e/canvas-f978.spec.ts --project=electron` (limit: pass, the same as B2's), and U3 (static,
+`tests/unit/quiet-f1153.spec.ts --grep U3`, whose file it reads). The other B2 miss, `canvas-f1150.spec.ts`'s set-up
+check S1 (a camera move that did not move the camera of the second panel), is not touched by this change and is not
+run again.
+
+## Addendum 2 (2026-12-05): results
+
+Code commit 71ff5334 (the design D1 to D8 and the edits X1 to X7 exactly as the table lists them), the mutation patch
+f42e9276 (M1; the head of the registered runs, which amendment 1 calls the code commit), amendment 1 (2d18dd2c, its test b62cacaa), the known-miss records (11e09129), amendment 2
+(5ce18c16, its code e1b0a511). Base 53edc37e (addendum 1). Logs and readings in the scratch folder (`logs/`, `run/`,
+`run-a1/`, `mut/`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| U1 | as stated | the 7 flagged, the 8 not flagged, 0 of 150 glance texts flagged | met |
+| U2 | equal | all equal | met |
+| U3 | 0; as stated | 0 findings, slots imported and used (run again once after amendment 2: pass) | met |
+| U4 | pass | pass | met |
+| E0b | the 14 registered kinds | exactly those 14, the 4 long numbers as registered, ink control 0.305 | met |
+| E2 | 0 findings | 32 over the 7 views (run ids of the run panel and the tables, 4 mesh facts `p.mp-facts`, 3 plot ticks `0.1860070` twice by both rules, 5 process steps' texts, 4 layout titles) | missed: `E2_known_miss` |
+| E2o | 0 findings | did not decide: the mask was refused by the Studio's CSP (amendment 1) | record `E2o_record` |
+| E2o_a1 | 0 findings; guard: mask set, readings differ | guard met (9 elements in v1, every masked reading differs); 9 findings, each a text the engine wrote shown by `canvas/`: 5 process steps' texts (`run r-20261028T152641-f8c2: …`) and 4 layout titles naming a run id; 0 from `field/` | missed: `E2o_a1_known_miss` |
+| E2i | at most 0.15 | at most 0.124 (v1's run panel) | met |
+| E5 | all equal | 4 of 4 equal (v1 ticks, v1 readout `-150.1`, v2 setting `0.01`, v3 ticks) | met |
+| E4 | all hold | 11 kinds, 4 layouts, 7 PNGs | met |
+| B1 | as stated; pass | only `canvas/`, `field/`, the new tests, this ADR, the proposal, the patch and X1 to X7 (`compare`, `field`, `provenance-f828`, `workspace` specs); nothing in `crates/`; `baseline_hashes` 3 passed, 1 ignored | met |
+| B2 | pass, exit 0 | typecheck, build, package exit 0; unit 115 passed, 1 skipped (ADR 1056's U4_known_miss); e2e 131 passed, 14 skipped, 2 failed, 1 not run: `canvas-f978` E2 (strict locator, two direct-child buttons, then E3 not run) and `canvas-f1150` S1 (the second panel's camera move did not move it, `held [true, false]`); after amendment 2 `canvas-f978` 3 of 3 passed | missed (f1150 S1); f978 met after amendment 2 |
+
+`canvas-*.spec.ts` holds 15 files, not the 16 the registration counted; all 15 were run. The cause of `canvas-f1150`'s
+S1 miss was not diagnosed: it is the spec's set-up check of a live run (a drag while the panel holds two field views),
+and nothing this work changes is in the field panels it drags; it was not run again (rule 2).
+
+Mutations, each type-checked and run on a `git archive` copy with a fresh `npm ci` (and, for M4 and M5, a fresh build
+and package): **M1** caught by U2; **M2** caught by U1; **M3** caught by U3; **M5** caught by E5 (the ticks shown
+`-1.5287e2 …` against `-152.9 …`); **M4 not caught**: no view of the E2 set holds a change entry (the project has no
+journaled change of those panels), so the mutated `ChangeLine` drew nothing, and E2o_a1 was not reached in that run
+(the serial file stopped at the soft failures of the test before it); its masked readings hold no `p.cv-change`.
+
+Not run: the whole-page E2 after F-1152 (question 1, option (a)); `cargo fmt` and `clippy` (no crate touched).
+
+Size (actual): partial; 0; 4; 2; 300000 (heavy runs: the registered e2e, the corrected E2o, M4 and M5's, B2's e2e).
+
+**Decision by the registered rule: partial.** E2 and E2o_a1 missed, B2 missed on `canvas-f1150` S1, M4 was not caught,
+and two amendments were needed.
+
+## Open questions for the maintainer
+
+- **Q5. The texts the engine writes that the Canvas shows** (scope; E2o_a1's 9 findings): (a) a further registration
+  under F-1153 in which `canvas/` says a run id in a step's text or a layout's title to readers only (as D3 does for the
+  caption's run name), with the exact text in the provenance; (b) the engine writes those texts without the run id
+  (`crates/rcfd-workspace`, which changes engine output); (c) leave them as they are and narrow the acceptance.
+  Recommendation: (a).
+- **Q6. M4** (rule 16): (a) the registration of Q5 (a) adds a view holding a journaled change (an `edit` before
+  `show_view`, as `canvas-f979.spec.ts` makes one) so that a change line is drawn and E2o reaches it; (b) leave M4
+  as not caught. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status of F-1153: partial.
+
+> ADR 1058, 2026-12-05, partial: the Canvas's chrome and the field view now go through the typed slots and glance.ts (U1 to U4, E0b, E2i at most 0.124, E5 and E4 met; 4 of 5 mutations caught); what canvas/ and field/ draw missed with 9 findings, all texts the engine wrote (process steps, layout titles naming a run id), and the whole page with 32, mostly F-1152's panels.
+
+> Gap: Missing: 0 findings on what canvas/ and field/ draw (ADR 1058 E2o_a1: 9, each a text the engine wrote that the Canvas shows as it is: five process steps' texts and four layouts' titles naming a run id, which needs the engine's texts or the Canvas's treatment of them changed); the whole-page E2 of the seven views with 0 findings (32, mostly the case, mesh, table, run and plot panels drawn by F-1152's views), run after F-1152 is merged.
+
+> Follow-ups: none (Q5 (a) is a further registration under F-1153, rule 13).

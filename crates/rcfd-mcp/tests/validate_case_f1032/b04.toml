@@ -1,0 +1,28 @@
+# F-1032 (ADR 1007): seeded case b04 of validate_case_f1032.rs. No boundary for hub and a misspelt one: VC120 at boundaries.hub, VC200 at boundaries.hubb.
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_360"
+
+[physics]
+nu = 0.01
+
+[boundaries.rotor_interface]
+velocity = "fixed"
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.hubb]
+velocity = "fixed"

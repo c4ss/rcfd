@@ -22,7 +22,7 @@ file together.
 | top level | `title` |
 | `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
-| `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
+| `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
 | `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
 | `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward` |
@@ -113,8 +113,8 @@ is the isotropic linear elastic material, as before, bit for bit.
   [ADR 0493](adr/0493-f390-registration-hex8-b-bar-and-incompatible-modes.md), the element for a nearly incompressible
   material (`kappa` much larger than `mu`). It is set on every block of the mesh that holds an element of the material's
   element set; each such block must be a Hex8 block held whole by the set (the box generator gives one block).
-- Refused, each with its key and line: a key of the other energy or of the other kind (`energy`, `mu`, `kappa`, `c10`,
-  `c01` and `formulation` with the elastic kind), a missing required key, a modulus that is not positive, a value of
+- Refused, each with its key and line: a key of the other energy or of the other kind (`energy`, `mu`, `kappa`, `c10`
+  and `c01` with the elastic kind; `formulation` applies to both kinds), a missing required key, a modulus that is not positive, a value of
   another dimension, and `bbar` on Tet4, Tet10 or the fan blade's elements.
 
 Every analysis of the file is linear: a static or modal analysis (and a reduction or a host case) takes a hyperelastic
@@ -130,6 +130,28 @@ kind = "hyperelastic"
 energy = "neo_hookean"
 mu = "1 MPa"
 kappa = "1 GPa"
+density = 1100.0
+formulation = "bbar"
+```
+
+## The B-bar elastic material
+
+F-1010 ([ADR 1066](adr/1066-f1010-registration-elastic-bbar-key-without-rf-17.md), after
+[ADR 1010](adr/1010-f1010-registration-elastic-material-takes-the-bbar-formulation.md)). The elastic material takes
+`formulation` as the hyperelastic one does: `full` (default; a material without the key is read as before, bit for bit)
+or `bbar`, the mean-dilatation Hex8 of [ADR 0493](adr/0493-f390-registration-hex8-b-bar-and-incompatible-modes.md), the
+element for a nearly incompressible material (`poisson_ratio` near 0.5). It is set on every block of the mesh that holds
+an element of the material's element set; each such block must be a Hex8 block held whole by the set. Every linear path
+of the file takes the block (static, modal, reduction and host case, and the dynamic analyses: ADR 0493 D4,
+[ADR 0525](adr/0525-f588-registration-hex8-formulations-on-the-remaining-linear-paths.md)). Refused, each with its key and
+line: `bbar` on Tet4, Tet10 or the fan blade's elements, a value other than `full` or `bbar`, a
+`[properties.<name>]` on a block the material already set, and `[nonlinear] formulation = "incompatible"` with a B-bar
+material.
+
+```text
+[materials.seal]
+youngs_modulus = "3 MPa"
+poisson_ratio = 0.4999
 density = 1100.0
 formulation = "bbar"
 ```

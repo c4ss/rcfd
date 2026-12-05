@@ -22,6 +22,7 @@ use crate::{err, journal, project_error, RpcError, Workspace, BAD_STATE, INTERNA
 use rcfd_api::case::Case;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
+mod pictures;
 
 /// The version of the specification this engine reads.
 pub const VERSION: u64 = 1;
@@ -1533,6 +1534,16 @@ fn js_json(v: &Value) -> String {
     }
 }
 
+/// ADR 1032 (F-993): a step as the Studio shows it, an integer: the decimal digits of a finite integral `x` below 2^53
+/// in magnitude (`-0` writes `0`), else [`num`] (`String(x)`).
+fn step_text(x: f64) -> String {
+    if x.is_finite() && x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 {
+        format!("{}", x as i64)
+    } else {
+        num(x)
+    }
+}
+
 /// One located refusal of `export_view` (error 1003, as `show_view`'s).
 fn refusal(errors: &[ViewError]) -> RpcError {
     let first = &errors[0];
@@ -2097,36 +2108,7 @@ impl Workspace {
         if !errors.is_empty() {
             return Err(refusal(&errors));
         }
-        // ADR 0854 D1: the kinds of F-984 are shown in the Studio only
-        let not_drawn: Vec<ViewError> = view["panels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .filter(|(_, p)| p["kind"].as_str().is_some_and(|k| KINDS_F984.contains(&k)))
-            .map(|(i, _)| ViewError {
-                key: format!("panels[{i}].kind"),
-                reason: "is not a kind the exported page draws (F-984: shown in the Studio only)".into(),
-            })
-            .collect();
-        if !not_drawn.is_empty() {
-            return Err(refusal(&not_drawn));
-        }
-        // ADR 0859 D1: a field panel of a case is shown in the Studio only
-        let follows: Vec<ViewError> = view["panels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .filter(|(_, p)| p["kind"] == "field" && p.get("case").is_some())
-            .map(|(i, _)| ViewError {
-                key: format!("panels[{i}].case"),
-                reason: "is not a form the exported page draws (F-986: shown in the Studio only)".into(),
-            })
-            .collect();
-        if !follows.is_empty() {
-            return Err(refusal(&follows));
-        }
+        // ADR 1070 (F-1006): the kinds of F-984 and a field panel of a case are drawn (pictures.rs), no longer refused
         let view = match view.get("run").and_then(Value::as_str) {
             Some(run) => {
                 let (v, _) = self.layout_of_run(run, view.get("title"), view.get("layout"))?;
@@ -2464,6 +2446,9 @@ impl Workspace {
                     sources: run_files(&run),
                 }
             }
+            "picture" => self.picture_html(p)?,
+            "mesh_picture" => self.mesh_picture_html(p)?,
+            "field" if p.get("case").is_some() => self.case_field_html(p, i, runs, settings)?,
             "field" => {
                 let run = s("run");
                 let field = s("field");
@@ -2628,7 +2613,7 @@ impl Workspace {
                     let last = one.and_then(|x| Some((*x.x.last()?, *x.y.last()?)));
                     let (d, k) = one.map(|x| counts(x, false)).unwrap_or((0, 0));
                     let attrs = last
-                        .map(|(x, y)| format!(" data-last-step=\"{}\" data-last-value=\"{}\"", num(x), num(y)))
+                        .map(|(x, y)| format!(" data-last-step=\"{}\" data-last-value=\"{}\"", step_text(x), num(y)))
                         .unwrap_or_default();
                     let kpi = last
                         .map(|(_, y)| {
@@ -2639,7 +2624,7 @@ impl Workspace {
                         })
                         .unwrap_or_else(|| "<div class=\"xv-keys\">no samples</div>".into());
                     let text = last
-                        .map(|(x, y)| format!("{} at step {}: {}", esc(&m), num(x), num(y)))
+                        .map(|(x, y)| format!("{} at step {}: {}", esc(&m), step_text(x), num(y)))
                         .unwrap_or_else(|| format!("{}: no samples", esc(&m)));
                     PanelOutput {
                         glance: format!(
@@ -3322,6 +3307,10 @@ impl Workspace {
         json!({"case": kase, "steps": steps, "steps_total": total})
     }
 }
+
+#[cfg(test)]
+#[path = "view_f993.rs"]
+mod f993_tests;
 
 #[cfg(test)]
 mod tests {

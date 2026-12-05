@@ -190,6 +190,14 @@ Extra keys:
 `wall_distance` are available. `k_initial`, `epsilon_initial`, `omega_initial`, `variant` and `wall_treatment` are
 rejected for this model with a located diagnostic.
 
+Steady runs near stall: `turbulence.relax_nut = 1.0` (the eddy viscosity not relaxed; the default stays 0.5) is the
+setting of ADR 0772. On the NACA 0012 at Re 6e6 (mesh M1w-far500, 0 to 17 degrees) every angle ended steady with it, and
+the lift at 0 to 16 degrees was that of the default within 0.0016, since the relaxation does not move the converged state.
+At 17 degrees it reached the attached state the default did not: cl 1.5514 against the default's oscillating iterations
+about 1.05. Its cost: at 13 and 16 degrees the residual targets were no longer met, and the runs went to their iteration
+cap (41 and 42 minutes against 3.5 and 9 with the default); ADR 1027 (F-967) diagnoses those stalled residuals and runs the
+setting on the flat plate of ADR 0014. Set the key for a steady SA run that oscillates near stall.
+
 Validation (ADR 0014): flat plate Cf(x = 0.97) +3.0 percent from the TMR CFL3D SA value (y+ 0.5 and y+ 30 meshes: +3.0
 and +5.8 percent).
 
@@ -436,6 +444,12 @@ Force parts of `force` and `force_coefficient` reports (ADR 0164, ADR 0166), `re
 * `total_effective`, `viscous_effective`: always the face viscosity.
 * `total_molecular`, `viscous_molecular`: always `physics.nu`. These are the defaults before ADR 0166.
 * `pressure`: no viscous part; the same in every case.
+* `total_second_order` (ADR 1044): the whole force with second-order wall terms (ADR 1024): the pressure extrapolated
+  linearly to the wall from the wall cell and the cell behind it, and the wall-normal velocity derivative from the
+  quadratic through the wall and those two cells, with `physics.nu`. On the cylinder at Re = 100 it removes most of the
+  first-order bias of the wall terms of the standard integral (about 1 % of the drag, ADR 0771). `force` and
+  `force_coefficient` reports only, in laminar flow with constant viscosity on a static mesh; a `moment` report, a
+  turbulence model, a viscosity that varies or a dynamic mesh gives an error when the report is evaluated.
 
 Why the face viscosity: the molecular value takes the wall-normal derivative `u_P / dn` of the wall cell. On a
 wall-function mesh (wall-cell y+ well above 1) the momentum equation uses `nu + nu_t,w` on the wall face, so that the
@@ -786,6 +800,38 @@ about its own axis, else the mesh is refused with a located error at `mesh.trans
   agree. A study can sweep the angle of the first form with one parameter (`study.parameters.<n>.path =
   "mesh.transform.rotate_z_deg"`). The example project `example-projects/wind-tunnel` has both forms at 4 and 2 degrees
   (`naca0012-aoa4.toml`, `naca0012-aoa4-rotated.toml`, ...) with their runs.
+
+### Periodic pairs of a mesh file (`[mesh.periodic_pairs.<name>]`, F-1029, ADR 1021)
+
+The optional table `mesh.periodic_pairs` makes two patches of a mesh file or recipe (`mesh.source = "file"`) a periodic
+pair, for a mesh whose file does not pair them (a Gmsh file without `$Periodic`, a mesh written without its pair). Each
+entry `mesh.periodic_pairs.<name>` names one pair; the entries are made in name order, after `mesh.scale` and before
+`[mesh.transform]`, so their points and offsets are in the coordinates after the scale. A case without the table is
+exactly as before (its settings, written text, hash and mesh are unchanged), and the key is refused on a generator, which
+makes its own pairs (`mesh.periodic_x`, `mesh.periodic_y`, `mesh.periodic_z` or its fixed pairs).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `a` | empty | the patch whose faces are mapped onto `b` |
+| `b` | empty | the partner patch |
+| `type` | `"rotational"` | `rotational`: `b` is `a` rotated by `angle` about `axis` through `origin`; `translational`: `b` is `a` shifted by `offset` |
+| `origin` | `[]` (the origin) | a point `[x, y, z]` of the rotation axis, in m (rotational) |
+| `axis` | `[]` | the rotation axis `[x, y, z]`, any length but zero (rotational; required) |
+| `angle` | 0.0 | the rotation from `a` to `b` in degrees, right-handed about `axis`, a plain number (a unit string is refused); not 0, below 360 in size (rotational) |
+| `offset` | `[]` | the shift `[x, y, z]` from `a` to `b`, in m (translational; required, not zero) |
+| `tolerance` | 0.0 | the largest mismatch of the mapped face centres accepted, in m; 0 = the solver's own matching tolerance `1e-6 max(shift, V^(1/3))`; a larger value is refused |
+
+Before the pair is made its faces are matched as the solver matches them: each face centre of `a`, mapped by the
+transform, must have a face centre of `b` within the tolerance, and each face centre of `b` one of `a`, one to one, with
+equal face counts. A pair that does not match is refused before the run, at `mesh.periodic_pairs.<name>`, with the worst
+mismatch in m, the tolerance, and the place: the face centre, the patch and the face's index in it. A patch that is not in
+the mesh (`mesh.periodic_pairs.<name>.a` or `.b`; the message lists the patches), that the mesh file already pairs, or that
+two entries name is refused too. The pair is made by `Mesh::set_periodic_rotation` (rotational, with the angle in radians)
+or by `Mesh::set_periodic` both ways (translational), so a sector written to a file without its pair and paired by the key
+with the generator's axis and angle is the generator's mesh bit for bit; the solver's periodic coupling, including the
+implicit rotational partner of ADR 0664 (`PimpleSettings::rotational_periodic_implicit`), treats such a pair as any other.
+An `annulus_3d_sector` of 40 degrees written without its pair is paired by an entry with `a = "theta_min"`,
+`b = "theta_max"`, `axis = [0.0, 0.0, 1.0]`, `angle = 40.0`.
 
 ### Solution-adaptive steady runs (`[mesh.adapt]`, F-342, ADR 0262)
 

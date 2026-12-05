@@ -785,11 +785,13 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         }
         .map_err(|e| diag("mesh.file", format!("{}: {e}", path.display())))?;
         let s = get_f(case, "mesh.scale");
-        return if (s - 1.0).abs() > 1e-15 {
-            gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(me)
+        let mesh = if (s - 1.0).abs() > 1e-15 {
+            gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(me)?
         } else {
-            Ok(mesh)
+            mesh
         };
+        // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
+        return crate::periodic_pairs::apply(case, mesh);
     }
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly, depth) = (
@@ -4996,6 +4998,38 @@ impl Simulation {
         }
     }
 
+    /// `component = "total_second_order"` of a `force` or `force_coefficient` report (F-1145, ADR 1044): the whole force of
+    /// `rcfd_post::integrals::wall_force_and_moment_second_order` (ADR 1024) with the cell pressure, `physics.nu` and
+    /// `physics.rho`. Refused for moment and other reports, with a turbulence model, a viscosity that is not constant and a
+    /// dynamic mesh (the integral takes one molecular viscosity on a fixed mesh).
+    fn eval_second_order_force(&self, r: &ReportDef) -> Result<f64> {
+        if !matches!(r.kind, ReportKind::Force | ReportKind::ForceCoefficient) {
+            return Err(Error::Other(format!(
+                "report '{}': component = \"total_second_order\" is for force and force_coefficient reports only (ADR 1044)",
+                r.name
+            )));
+        }
+        if self.turb.is_some() || self.dynmesh.is_some() || self.momentum_face_viscosity().is_some() {
+            return Err(Error::Other(format!(
+                "report '{}': component = \"total_second_order\" needs laminar flow with constant viscosity on a static mesh (ADR 1044)",
+                r.name
+            )));
+        }
+        let (f, _) = ig::wall_force_and_moment_second_order(
+            &self.geom,
+            &r.patch,
+            self.velocity(),
+            &self.pressure().values,
+            self.nu,
+            self.rho,
+            r.origin,
+        )?;
+        Ok(match r.kind {
+            ReportKind::ForceCoefficient => ig::force_coefficient(f.total(), r.direction, self.rho, r.u_ref, r.a_ref),
+            _ => vec3::dot(f.total(), vec3::unit(r.direction)),
+        })
+    }
+
     /// Evaluate one report definition on the current solution.
     pub fn eval_report(&self, r: &ReportDef) -> Result<f64> {
         let g = &self.geom;
@@ -5041,6 +5075,10 @@ impl Simulation {
                 }
                 _ => {}
             }
+        }
+        // F-1145, ADR 1044: the second-order wall force of ADR 1024, opt-in; no case without the value enters here
+        if r.component == "total_second_order" {
+            return self.eval_second_order_force(r);
         }
         // ADR 0164: the `*_effective` components take the viscous stress with the momentum equation's face viscosity.
         // ADR 0166 D1 and ADR 0170 D1: so do the default `total` and `viscous` of force, force-coefficient and moment

@@ -461,12 +461,6 @@ fn rf_refusals() {
             "energy =",
         ),
         (16, hex(with(ELASTIC, "mu", "mu = 1.0e6")), "mu", "mu ="),
-        (
-            17,
-            hex(with(ELASTIC, "formulation", "formulation = \"bbar\"")),
-            "formulation",
-            "formulation =",
-        ),
         (18, hex(nh_with("mu", "mu = 0.0")), "mu", "mu ="),
         (19, hex(nh_with("mu", "mu = -1.0e6")), "mu", "mu ="),
         (20, hex(nh_with("kappa", "kappa = 0.0")), "kappa", "kappa ="),

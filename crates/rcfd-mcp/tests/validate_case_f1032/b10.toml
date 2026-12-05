@@ -1,0 +1,14 @@
+# F-1032 (ADR 1007): seeded case b10 of validate_case_f1032.rs. On the seeded pairs mesh: VC230 at mesh (hub with rotor_interface), none for inlet with outlet; VC210 at mesh (stator).
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_pairs"
+
+[physics]
+nu = 0.01
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
