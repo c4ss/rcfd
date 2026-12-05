@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1000",
+  "item": "F-1042",
+  "base": "aa4afb9981759583fdea4e2a2332eb116c02d8c8",
+  "status": "todo",
+  "note": "ADR 1000, 2026-12-05, registered and stopped before any code: Wedge6 and Wedge15 (derived from first principles, collapsed Gauss rules) and the checks of the acceptance are registered, but reading prisms by default in from_mesh fails two existing tests (sb_convert c7 line 274; gmsh_shell_solid_f1039 d1_old_path_digests, digest rows 24 to 27), so the maintainer is asked whether prisms come through an opt-in entry (recommended), by default with those tests edited, or later."
+}
