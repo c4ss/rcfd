@@ -546,7 +546,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0991](0991-f1039-registration-gmsh-shell-and-solid-import.md) | F-1039 registration: a Gmsh file of volumes and surfaces read into a SolidMesh, shells by named group, mid-edge nodes kept | REGISTERED | 2026-12-04 | 1 | F-1039 | done |
 | [0993](0993-f1039-registration-adr-0991-checks-run-unamended.md) | F-1039 registration: ADR 0991's checks of the mixed surface and volume Gmsh reader, in their corrected form, run as registered with no amendment | REGISTERED | 2026-12-04 | 1 | F-1039 | done |
 | [1001](1001-f1028-registration-adr-0949-checks-run-again-unamended.md) | F-1028 registration: ADR 0949's checks run again on main unamended, with K2 free of line numbers | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
-| [1002](1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md) | F-1142 registration: the nonlinear transient study of the solid case file and its energy-momentum step | REGISTERED | 2026-12-05 | 1 | F-1142 | todo |
+| [1002](1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md) | F-1142 registration: the nonlinear transient study of the solid case file and its energy-momentum step | REGISTERED | 2026-12-05 | 1 | F-1142 | done |
 | [1005](1005-f1028-registration-k2-set-up-count-corrected.md) | F-1028 registration: K2'' run once with its set-up count corrected to 16 insertions in 7 files | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
 
 ## Meshing and mesh formats (17)
@@ -659,7 +659,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0865](0865-f997-registration-windows-start-with-a-handle-list.md) | F-997 registration: the Windows start of a runner with a handle list, in one reviewed unsafe module | REGISTERED | 2026-11-29 | 1 | F-997 | done |
 | [0934](0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md) | F-1021 registration: the project tool counts of docs/mcp-tools.md kept equal to the golden by a test, and F-118's title without the HDF5 claim | REGISTERED | 2026-11-30 | 1 | F-1021 | done |
 | [0935](0935-f1022-registration-region-role-eval-set-and-scorer.md) | F-1022 registration: an evaluation set of four meshes with ground-truth region roles, and a scorer | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
-| [0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md) | F-1025 registration: Gmsh $Periodic sections read into translational and rotational periodic pairs | REGISTERED | 2026-11-30 | 1 | F-1025 | partial |
+| [0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md) | F-1025 registration: Gmsh $Periodic sections read into translational and rotational periodic pairs | REGISTERED | 2026-11-30 | 1 | F-1025 | done |
 | [0938](0938-f1023-registration-inspect-mesh-region-inventory.md) | F-1023 registration: inspect_mesh, a read-only region inventory of a project mesh with suggested roles and their evidence | REGISTERED | 2026-11-30 | 1 | F-1023 | done |
 | [0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) | F-1022 registration: ADR 0935's checks of the region-role evaluation set run again in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1022 | done |
 | [0945](0945-f1023-registration-adr-0938-checks-run-unamended.md) | F-1023 registration: ADR 0938's checks of inspect_mesh run again on main in their corrected form, with no amendment | REGISTERED | 2026-11-30 | 1 | F-1023 | done |
@@ -675,9 +675,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0995](0995-f1026-registration-adr-0989-checks-run-again-after-build-mesh.md) | F-1026 registration: ADR 0989's checks of list_features run again unamended, on main with build_mesh, the tool placed after build_mesh | REGISTERED | 2026-12-04 | 1 | F-1026 | done |
 | [0996](0996-f1088-registration-n1-against-fixed-commits.md) | F-1088 registration: ADR 0994's N1 run against fixed commits | REGISTERED | 2026-12-04 | 1 | F-1088 | done |
 | [0997](0997-f1026-registration-adr-0995-checks-run-again-unamended.md) | F-1026 registration: ADR 0995's checks of list_features run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1026 | done |
-| [0998](0998-f1143-registration-tool-list-tests-read-the-golden.md) | F-1143 registration: the project tool-list tests read the list and its counts from the golden | REGISTERED | 2026-12-05 | 1 | F-1143 | partial |
-| [1004](1004-f1143-registration-adr-0998-checks-run-again-unamended.md) | F-1143 registration: ADR 0998's checks of the tool-list tests run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1143 | partial |
-| [1006](1006-f1025-registration-adr-0936-checks-run-unamended.md) | F-1025 registration: ADR 0936's checks of the Gmsh $Periodic reader, run as registered with no amendment | REGISTERED | 2026-12-05 | 1 | F-1025 | partial |
+| [0998](0998-f1143-registration-tool-list-tests-read-the-golden.md) | F-1143 registration: the project tool-list tests read the list and its counts from the golden | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
+| [1004](1004-f1143-registration-adr-0998-checks-run-again-unamended.md) | F-1143 registration: ADR 0998's checks of the tool-list tests run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
+| [1006](1006-f1025-registration-adr-0936-checks-run-unamended.md) | F-1025 registration: ADR 0936's checks of the Gmsh $Periodic reader, run as registered with no amendment | REGISTERED | 2026-12-05 | 1 | F-1025 | done |
 
 ## Studio desktop app (54)
 
