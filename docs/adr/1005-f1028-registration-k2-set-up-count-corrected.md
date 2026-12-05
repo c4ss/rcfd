@@ -59,3 +59,32 @@ again.
 ## Not covered
 
 As ADR 0949 and ADR 1001.
+
+## Addendum 1: results (2026-12-05)
+
+Commits: registration 1e085574a; the K2c test 383f51ab9; this addendum with the proposal file; addendum 2 after it. Each
+run once, `CARGO_TARGET_DIR` the scratch folder's `target`, `CARGO_BUILD_JOBS=8`. Step 0: `python scripts/fmt_check.py
+rcfd-api` clean (330 target files); `cargo clippy -p rcfd-api --all-targets -- -D warnings` clean.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K2c | 9 of 9 equal in (a), (b), (c); set-up 16 in 7, `by` read in every inserted set | 9 of 9 equal; 16 insertions in 7 files, `by = "box"` read in every inserted set; `cantilever_tet10_amg` refused with equal path and message at line 46 in O and 48 in W (`shift(46) = 48`), the other eight equal reports and node sets | met |
+
+ADR 1001's other rows stand as cited (the library unchanged since 8424be61: `git diff --stat 8424be61 383f51ab9 --
+crates/rcfd-api/src` is empty, as N1 of ADR 1001 and of this ADR show).
+
+**Mutation.** M8 on a `git archive` copy of 383f51ab9, `git diff --stat` one file, one line, `--target-dir
+target/mutation`: K2c failed, comparison 2 of 9 equal (set-up met). Caught by K2c.
+
+**Deviations.** None. **Not run.** Nothing registered was left out; step 2 is in addendum 2.
+
+**Size (actual):** done; 0; 0; 0; 40000.
+
+**Decision by the registered rule: done.** K2c met in its one registered run with no amendment, ADR 1001's other rows
+stand, and M8 was caught by K2c.
+
+### For the lead: roadmap entries
+
+> Status of F-1028: done.
+
+> ADR 1005, 2026-12-05, done: K2'' of ADR 1001 run once with its set-up count corrected to 16 insertions in 7 files: by = "box" gives the same node sets, reports and diagnostics (path, message, shifted line) as no by in 9 of 9 solid case files, without any source line number; ADR 1001's other rows stand and the mutation aimed at it was caught.
