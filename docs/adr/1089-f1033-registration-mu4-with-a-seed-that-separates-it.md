@@ -113,3 +113,48 @@ named catcher. Partial otherwise. A mutation that does not compile, or a run not
 ## Not covered
 
 As ADR 1083.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: d33c2b911 this
+registration, alone; ef913c22f the seed T4 and the test function R3b (pure additions to the test file: T4 copied and
+called in the shared run, and the new function; no existing line changed); then the results commit (this addendum and the
+proposal file). Before ef913c22f: `python scripts/fmt_check.py rcfd-mcp` clean and
+`cargo clippy -p rcfd-api -p rcfd-mcp --all-targets -- -D warnings` clean. Steps 1 and 2 ran on ef913c22f after
+`cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`, each command once (logs `r1089-*.log`, `r1089.out` and
+`mutation1089.log` in the scratch folder).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 to R6 | as ADR 1083 | R1 2 of 2, 0 of 3; R2 3 of 3, 0 of 2; R3 1 of 1, 0 of 3; R4 2 of 2 at their path, 0 of 1; R5 1 of 1, 0 of 1; R6 13 cases, 0 RP errors | met |
+| R3b | T4 0 RP103; T1 1 of 1 | T4 0 RP103; T1 fires at `sources.spin.angular_velocity` | met |
+| E1 | 0 failed | 11 passed, 0 failed | met |
+| E2 | 0 failed; 4 ignored | 6 passed, 0 failed, 4 ignored | met |
+| E3 | 0 failed | 1 passed, 0 failed | met |
+| DE | 0 failed | `rcfd-api` lib 161 passed, 5 ignored; `rcfd-mcp` lib 18 passed, 1 ignored | met |
+| B1 | 0 failed | 3 passed, 0 failed, 1 ignored | met |
+
+N1, `docs_site`, the proposal check, `process_report --check` and the patch check run on the results commit, as step 4
+registers; their output is in the report to the lead.
+
+MU4, once, on a fresh `git archive` copy of ef913c22f (`copy1089/MU4`) with `--target-dir target/mutation`: the original
+text found once and the mutated text present; compiled (`--no-run`, exit 0); R3b alone: T4 gives RP103 (1), T1 fires,
+R3b missed, exit 101: **caught by R3b**. With ADR 1083's results, each of MU1 to MU8 is caught by its named catcher (MU4
+by R3b of this record). MU1 to MU3 and MU5 to MU8 were not run again, as registered.
+
+Deviations: none. Not run: nothing registered was left out.
+
+Size (actual): done; 0; 0; 0; 45000.
+
+Decision by the registered rule: **done** for F-1033. Every check of this record was met in its registered run with no
+amendment, and MU4 was caught by R3b, so with ADR 1083 every mutation MU1 to MU8 is caught by its named catcher.
+
+### Open questions for the maintainer
+
+None. ADR 1083's question 1 stays (a), as the lead's message of 2026-12-05 says.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1089, 2026-12-05, done: under rule 13 ADR 1083's missed mutation MU4 is caught: seed T4 ("3000 rad/s", 300 and 31.4 m/s, in RP103's range only if the written unit is ignored) gives no RP103 and fires under MU4 (check R3b); R1 to R6 met again, validate_case tests, lib tests and baseline_hashes 0 failed, no library change; with ADR 1083 8 of 8 mutations caught.
