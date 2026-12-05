@@ -308,3 +308,14 @@ format check is `python scripts/fmt_check.py rcfd-core rcfd-api` instead (the re
 check; its spelling was tried on the untouched crate `rcfd-linalg`, which it reported in one batch with exit 0); the
 new and edited Rust files were formatted with `rustfmt --edition 2021` before the code's commit. The clippy command and
 every check row P1 to N1, their limits and the decision rule are unchanged.
+
+## Amendment 2 (2026-12-05): the format miss of step 0 and its corrected run
+
+Written after the run of step 0 and before the correction and its run. The format check of step 0
+(`python scripts/fmt_check.py rcfd-core rcfd-api`, Amendment 1) ran once at 99523f2fc and missed: exit 1, with one
+difference only, in `crates/rcfd-api/src/lib.rs`, where `rustfmt` sorts the line `pub mod periodic_pairs;` after
+`pub mod particles;` and the code put it after `pub mod mesh_transform;` (the file was not among those formatted by hand
+before the commit). Clippy of step 0 passed (exit 0). The miss stays a miss of the run at 99523f2fc. The correction moves
+that one line to the place `rustfmt` gives it and changes nothing else; the corrected run is the same command, once, at
+the commit of the correction. Steps 1 to 3 ran at 99523f2fc; the moved line is a module declaration, so the compiled
+code is the same and they are not run again.
