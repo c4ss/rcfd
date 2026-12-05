@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1003",
+  "item": "F-1089",
+  "base": "965ae3b7b260b40d610153ea414852567e3e0f92",
+  "status": "partial",
+  "note": "ADR 1003, 2026-12-05, partial: inspect_mesh adds for a native .rcfdmesh file its mesh_origin (built, recipe, imported), its recipe as stored and its provided structures as counts (recipe_counts, lattice, layer stack, interface blocks, periodic pairs), equal to the file's own and the recipe file's on 4 cavity_2d builds, and list_meshes gives origin on .rcfdmesh rows; every other reply equal byte for byte to 965ae3b7's on 13 calls; 7 of 7 run mutations caught; two amendments (the key mesh_origin, the committed mutation's form).",
+  "gap": "ADR 1003's checks met in one run but after two amendments (inspect_mesh already had a key origin, so the file's origin is mesh_origin; the committed mutation did not compile in its first form); an unamended run of ADR 1003's checks as amended, on main, completes the item (rule 13). Whether list_meshes gives origin on every row is ADR 1003 question 1.",
+  "follow_ups": []
+}
