@@ -55,3 +55,68 @@ scratch folder). The known misses held as `*_known_miss` (P-S2, and Z13 and Z16 
 **done** for F-967 if every check above is met in this run with no amendment (the known misses held as `*_known_miss`
 stay as they are and count as ADR 1027 registered them), and each mutation is caught; **partial** otherwise, with the row
 that missed.
+
+## Addendum 1: results (2026-12-05)
+
+Registration f87a533c, alone; this addendum and `docs/roadmap/proposals/1034-F-967.json` in the next commit. Test binary of
+f87a533c (no code differs from 7d27439c), release, one thread a heavy run, at most four processes at a time. Each check
+ran once, except as said under "Deviations".
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| step 0 | fmt clean; clippy clean | `fmt_check` clean; clippy clean (exit 0) | **yes** |
+| N1 | only this ADR (and the proposal) since 7d27439c; E as ADR 1027 | `git diff --stat 7d27439c f87a533c`: this ADR only; against e24e19c2: ADR 1027, ADR 1034, the test and its patch, `docs/case-schema.md`, the two notes pages, the proposal of ADR 1027 | **yes** |
+| BH | passes | 3 passed, 1 ignored | **yes** |
+| `--lib` | passes | 160 passed, 4 ignored | **yes** |
+| DX | pass | `case_schema_page` 2, `case_hashes_w48u` 1, `example_projects_w48h` 22 passed (3 ignored) | **yes** |
+| DOC, FT1, NC1, FT2, NC2 | as ADR 1027 | 5 passed | **yes** |
+| P-S1, P-S3 to P-S6 | as ADR 1027 | converged in 2181 (y+ 0.5, both modes) and 361 (y+ 30) iterations; +2.97 %; White -4.09 to -3.05 %; theory +2.29, -3.36, -3.08 %; +5.81 % at y+ 31.66; the same numbers as ADR 1027 | **yes** |
+| P-S2 (known miss) | 5 % | +5.29 % at x = 1.0; the ignored record fails as registered | held as registered |
+| D13, D16 | 8000; equal bits | 8000; equal bits | **yes** |
+| DT13, DT16 | 777, 2008; equal bits | 777, 2008; equal bits | **yes** |
+| M | <= 1e-12 | 0 | **yes** |
+| Q13, Q16 | one target never met | res_nut 0 % (13: 3.96e-2 to 4.12e-2; 16: 0.156 to 0.185); res_u and res_p 100 % | **yes** |
+| L13, L16 | share >= 0.5 | cell 271, 1.0; cell 310, 1.0; 422 and 1211 cells above the target | **yes** |
+| Y13, Y16 | a class | period-2, not decaying (ratio 0.9999998; 1.0) | **yes** |
+| X13, X16 | met within 3000; <= 0.018 | 38 iterations, +4.9e-7; 138, +4.0e-6 | **yes** |
+| Z13, Z16 (known misses) | not met in 3000 | met again after 472 and 1 iterations; the ignored records fail as registered | held as registered |
+| `docs_site`, P | pass; no failure of this work | in the report | see the report |
+
+Every heavy number equals ADR 1027's run to the printed digits.
+
+### Mutations (scratch copy of 7d27439c, `target-mut`, release, each run once)
+
+| Id | What failed |
+| --- | --- |
+| M1 (committed patch) | **not caught in this run**: FT1 passed |
+| M2 | FT2 (relative difference 0.87) |
+| M3 | NC1 |
+| M4 | DOC |
+
+**Diagnosis of M1.** The patch was applied (the file held `RELAX_NUT: f64 = 0.5` when the command ran), but the run lasted
+about 10 seconds (the copy of the original file was made at 04:14:12 and the file was restored at 04:14:22), where a
+release rebuild of this test takes about a minute: cargo did not rebuild the test, and the run used the binary built
+before from the unmutated file. The set-up of that run was defective; the mutation itself was not run. A build of the
+mutated file made afterwards to see this (`--no-run -v`, not run) compiled the test. In ADR 1027 the same mutation was
+built and failed FT1 (141 599 cell updates off the relation), and the lead's push script applies the committed patch to
+a clean build.
+
+### Deviations
+
+- The first script for BH, `--lib` and DX ran none of them (a script error: the helper function was lost by an edit);
+  they were then run once, above.
+- M1, above. No corrected run was made: by rule 2 it would need an amendment first, and the decision rule of this
+  registration is then not met either way.
+
+### Decision by the registered rule
+
+Every check is met, the known misses hold as ADR 1027 registered them, and three of the four mutations are caught; M1
+was not caught in its run, because the run used a stale binary. By the rule: **partial**.
+
+### For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1034, 2026-12-05, partial by its registered rule: ADR 1027's checks run again unamended on 7d27439c, every check met with the same numbers (fmt and clippy clean, the plate's rows and the diagnosis rows as ADR 1027, the known misses P-S2, Z13 and Z16 as registered), mutations M2 to M4 caught; the committed mutation M1 was not caught because its run used a stale test binary (no rebuild), so the mutation itself did not run.
+
+> Gap: the committed mutation M1 of ADR 1027 was not run on a fresh build in ADR 1034 (stale binary); every other check met.

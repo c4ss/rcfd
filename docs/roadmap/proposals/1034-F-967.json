@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1034",
+  "item": "F-967",
+  "base": "e24e19c296c7cad6cfd11161584b844b92f18527",
+  "status": "partial",
+  "note": "ADR 1034, 2026-12-05, partial by its registered rule: ADR 1027's checks run again unamended on 7d27439c, every check met with the same numbers (fmt and clippy clean, the plate's rows and the diagnosis rows as ADR 1027, the known misses P-S2, Z13 and Z16 as registered), mutations M2 to M4 caught; the committed mutation M1 was not caught because its run used a stale test binary (no rebuild), so the mutation itself did not run.",
+  "gap": "the committed mutation M1 of ADR 1027 was not run on a fresh build in ADR 1034 (stale binary); every other check met."
+}
