@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1071",
+  "item": "F-1010",
+  "base": "a270ea543b49c35ebf540502ab1f8eb23c37e3bd",
+  "status": "done",
+  "note": "ADR 1071, 2026-12-05, done: the rule-13 follow-up of ADR 1066 removed row RF 17 of rf_refusals (25 of 25) as the maintainer answered, and its D1' from the registration commit listed exactly the expected files, with every existing test of ADR 1066's B1 passing and baseline_hashes unchanged, so the elastic material's formulation = \"bbar\" meets every registered check.",
+  "follow_ups": []
+}
