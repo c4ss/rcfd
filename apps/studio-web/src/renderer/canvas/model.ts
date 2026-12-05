@@ -2,6 +2,7 @@
 // which change of the feed a panel shows, and who made it. No React, no DOM: tests/unit/canvas-f979.spec.ts imports it.
 // The canvas chooses among what the engine gave (the run list, the feed's entries); it computes no value (G16, G23).
 import type { CanvasPanel, ChangeEntry, RunEntry } from '../../shared/project.js';
+import { fmtGlance } from '../../shared/glance.js';
 
 const norm = (p: string): string => p.replace(/\\/g, '/');
 
@@ -57,4 +58,16 @@ export function actorOf(e: ChangeEntry): { readonly client: string; readonly pid
 export function settingChange(e: ChangeEntry, setting: string): { readonly old: unknown; readonly new: unknown } | null {
   const c = e.changes?.find((x) => x.path === setting);
   return c ? { old: c.old, new: c.new } : null;
+}
+
+/**
+ * F-1153 (ADR 1058 D1): the text a setting panel shows of a setting's value: a number through the one glance formatter
+ * (3 or 4 significant digits; the exact value stays in the panel's data-value), a string or a boolean as it is, and
+ * anything else (an array, a table) not shown (null: it is in the panel's provenance).
+ */
+export function settingGlance(v: unknown): string | null {
+  if (typeof v === 'number') return fmtGlance(v);
+  if (typeof v === 'string') return v;
+  if (typeof v === 'boolean') return String(v);
+  return null;
 }

@@ -61,6 +61,11 @@
 // onSettled), and then takes the shown one's place if its snapshot is newer. A finished run's panel holds one view, as
 // before.
 //
+// F-1153 (ADR 1058 D1, D2; G22 Layers 1 and 3): the canvas's chrome goes through the typed slots (ui/slots.tsx): the
+// titles are SlotLabels, a setting's value a SlotKpi (a number, through the one glance formatter, the exact value in
+// data-value) or its text, a failure a SlotException. The change lines and a step's facts are the audit layer: each
+// keeps its element, class, place and text, hidden at rest and shown by the panel's or the step's ⓘ button.
+//
 // F-1150 (ADR 1052): the views of such a panel share one camera (FieldViewport's `camera`): a user's orbit, pan or zoom
 // of the shown view is taken by the other, so it is kept when the other is shown in its place.
 //
@@ -86,7 +91,8 @@ import { storePath } from '../workspace/model.js';
 import { runRows } from '../runs/model.js';
 import { MeshPreview } from '../case/MeshPreview.js';
 import { dispatch } from '../actions/index.js';
-import { actorOf, changeOf, panelRun, settingChange } from './model.js';
+import { actorOf, changeOf, panelRun, settingChange, settingGlance } from './model.js';
+import { SlotException, SlotKpi, SlotLabel, SlotProvenance } from '../ui/slots.js';
 import { whyOf } from '../project/activity.js';
 // the mesh preview's own styles, as the case editor loads them
 import '../case/case.css';
@@ -100,11 +106,19 @@ export default function Canvas({ view, canvas }: { view: ProjectView; canvas: Ca
   const columns = Math.max(1, Math.min(4, spec.layout?.columns ?? Math.min(2, panels.length)));
   return (
     <section className="cv" aria-label={spec.title ?? 'Canvas'} data-canvas-view={canvas.id} data-panels={panels.length}>
-      {spec.title && <h2 className="cv-title">{spec.title}</h2>}
+      {spec.title && (
+        <h2 className="cv-title">
+          <SlotLabel label={spec.title} />
+        </h2>
+      )}
       <div className="cv-grid" data-columns={columns}>
         {panels.map((p, i) => (
           <div key={`${canvas.id}-${i}`} className="cv-panel" data-canvas-panel={i} data-canvas-kind={p.kind} data-canvas-field={p.field} data-canvas-monitor={p.monitor}>
-            {p.title && <h3 className="cv-panel-title">{p.title}</h3>}
+            {p.title && (
+              <h3 className="cv-panel-title">
+                <SlotLabel label={p.title} />
+              </h3>
+            )}
             <Panel view={view} panel={p} index={i} canvas={canvas} />
           </div>
         ))}
@@ -197,11 +211,7 @@ function MeshFilePanel({ folder, mesh }: { folder: string; mesh: string }) {
   return (
     <div className="cv-mesh" data-mesh-file={mesh}>
       {session && <MeshPreview key={session} session={session} folder={folder} settingsEpoch={0} />}
-      {failure && (
-        <p className="cv-change" role="alert" data-words="exception">
-          The mesh {mesh} could not be read: {failure}
-        </p>
-      )}
+      {failure && <SlotException text={`The mesh ${mesh} could not be read: ${failure}`} />}
     </div>
   );
 }
@@ -229,6 +239,8 @@ function stepPid(actor: unknown): number | null {
 function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: number; canvas: CanvasView }) {
   const got = canvas.process?.find((p) => p.panel === index) ?? null;
   const [open, setOpen] = useState<number | null>(null);
+  // F-1153 (ADR 1058 D2): the steps whose audit layer (who and why, facts) is shown
+  const [audit, setAudit] = useState<ReadonlySet<number>>(() => new Set());
   const steps = got?.steps ?? [];
   return (
     <ol className="cv-process" data-steps={steps.length} data-steps-total={got?.steps_total ?? 0}>
@@ -237,28 +249,45 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
         const pid = stepPid(s.actor);
         const why = whyOf(s.reason);
         const opened = open === s.i && s.opens !== null;
+        const facts = stepFacts(s);
+        const line = s.source === 'journal' || ((typeof actor === 'string' || !!s.reason) && s.step !== 'state');
+        const shownAudit = audit.has(s.i);
         return (
           <li key={s.i} className="cv-step" data-step={s.i} data-step-kind={s.step} data-phase={s.phase} data-source={s.source} data-seq={s.seq} data-run={s.run} data-t={s.t ?? undefined}>
             <button type="button" className="cv-step-pick" aria-expanded={opened} disabled={s.opens === null} onClick={() => setOpen(open === s.i ? null : s.i)} data-words="data">
               <span className="cv-step-phase">{s.phase}</span> {s.text}
             </button>
+            {(line || facts.length > 0) && (
+              <AuditToggle
+                of={`step ${s.i + 1}`}
+                open={shownAudit}
+                onToggle={() =>
+                  setAudit((a) => {
+                    const next = new Set(a);
+                    if (next.has(s.i)) next.delete(s.i);
+                    else next.add(s.i);
+                    return next;
+                  })
+                }
+              />
+            )}
             {s.source === 'journal' ? (
               // F-273 (ADR 0837 D4): who and why of every journaled step; the reason only as text (D3)
-              <p className="cv-change" data-words="data" data-actor={typeof actor === 'string' ? actor : undefined} data-pid={pid ?? undefined} data-why={why.given ? 'given' : 'none'} data-reason-cut={why.cut ? 'true' : undefined}>
+              <p hidden={!shownAudit} className="cv-change" data-words="data" data-actor={typeof actor === 'string' ? actor : undefined} data-pid={pid ?? undefined} data-why={why.given ? 'given' : 'none'} data-reason-cut={why.cut ? 'true' : undefined}>
                 {typeof actor === 'string' && `by ${actor}${pid !== null ? ` (pid ${pid})` : ''}; `}
                 <span className="cv-change-reason">why: {why.text}</span>
               </p>
             ) : (
               (typeof actor === 'string' || s.reason) &&
               s.step !== 'state' && (
-                <p className="cv-change" data-words="data">
+                <p hidden={!shownAudit} className="cv-change" data-words="data">
                   {typeof actor === 'string' && `by ${actor}`}
                   {s.reason && <span className="cv-change-reason"> : {s.reason}</span>}
                 </p>
               )
             )}
-            {stepFacts(s).map((f, j) => (
-              <p key={j} className="cv-step-fact" data-words="data">
+            {facts.map((f, j) => (
+              <p key={j} hidden={!shownAudit} className="cv-step-fact" data-words="data">
                 {f}
               </p>
             ))}
@@ -426,14 +455,33 @@ function nextPair(p: Pair, settled: Settled, n: number, active: boolean): Pair {
   return p;
 }
 
-/** F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. */
-function ChangeLine({ entry, setting }: { entry: ChangeEntry | null; setting?: string }) {
+/**
+ * F-1153 (ADR 1058 D2): the button that shows and hides a panel's or a step's audit layer (its change line, its facts),
+ * hidden at rest (G17: one click away).
+ */
+function AuditToggle({ of, open, onToggle }: { of: string; open: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" className="cv-audit" aria-label={`Provenance of ${of}`} aria-expanded={open} onClick={onToggle}>
+      ⓘ
+    </button>
+  );
+}
+
+/**
+ * F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. F-1153 (ADR
+ * 1058 D2): hidden at rest, shown by its panel's ⓘ button (`of`, the panel's title or kind, names it).
+ */
+function ChangeLine({ entry, setting, of }: { entry: ChangeEntry | null; setting?: string | undefined; of: string }) {
+  const [open, setOpen] = useState(false);
   if (!entry) return null;
   const actor = actorOf(entry);
   const values = setting ? settingChange(entry, setting) : null;
   const who = entry.who ?? entry.kind;
   return (
+    <>
+    <AuditToggle of={of} open={open} onToggle={() => setOpen((o) => !o)} />
     <p
+      hidden={!open}
       className="cv-change"
       data-words="data"
       data-n={entry.n}
@@ -449,6 +497,7 @@ function ChangeLine({ entry, setting }: { entry: ChangeEntry | null; setting?: s
       {values && `: ${JSON.stringify(values.old)} to ${JSON.stringify(values.new)}`}
       {entry.reason && <span className="cv-change-reason">: {entry.reason}</span>}
     </p>
+    </>
   );
 }
 
@@ -464,6 +513,7 @@ function caseFile(folder: string, kase: string): string {
  * mesh; the session before it is closed once the new one is made, the last when the panel goes.
  */
 function CaseMeshPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
+  const title = panel.title;
   const entry = useMemo(() => changeOf(panel, view.changes), [panel, view.changes]);
   const build = entry?.n ?? 0;
   const kase = panel.case ?? '';
@@ -502,12 +552,8 @@ function CaseMeshPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel 
   return (
     <div className="cv-mesh" data-mesh-build={made?.build ?? undefined}>
       {made && <MeshPreview key={made.session} session={made.session} folder={view.folder} settingsEpoch={0} />}
-      {failure && (
-        <p className="cv-change" role="alert" data-words="exception">
-          The mesh of {kase} could not be read: {failure}
-        </p>
-      )}
-      <ChangeLine entry={entry} />
+      {failure && <SlotException text={`The mesh of ${kase} could not be read: ${failure}`} />}
+      <ChangeLine entry={entry} of={title ?? 'mesh'} />
     </div>
   );
 }
@@ -517,17 +563,29 @@ function SettingPanel({ view, panel, index, canvas }: { view: ProjectView; panel
   const got = canvas.settings?.find((s) => s.panel === index) ?? null;
   const entry = useMemo(() => changeOf(panel, view.changes), [panel, view.changes]);
   const value = got && got.error === undefined ? JSON.stringify(got.value) : null;
+  const path = panel.setting ?? '';
+  // F-1153 (ADR 1058 D1): a number through SlotKpi, a string or a boolean as its text, anything else in the provenance
+  const shown = got && got.error === undefined ? settingGlance(got.value) : null;
   return (
     <div className="cv-setting" data-setting={panel.setting} data-value={value ?? undefined}>
-      <p className="cv-setting-value" data-words="data">
-        <span className="cv-setting-path">{panel.setting}</span> = <output>{value ?? ''}</output>
-      </p>
-      {got?.error !== undefined && (
-        <p className="cv-change" role="alert" data-words="exception">
-          {got.error}
-        </p>
-      )}
-      <ChangeLine entry={entry} setting={panel.setting} />
+      <div className="cv-setting-value" data-words="data">
+        {got && got.error === undefined && typeof got.value === 'number' ? (
+          <SlotKpi label={path} value={got.value} />
+        ) : (
+          <>
+            <SlotLabel label={path} />
+            {shown !== null && (
+              <>
+                {' '}
+                <span className="gl-value">{shown}</span>
+              </>
+            )}
+            {value !== null && shown === null && <SlotProvenance facts={{ value }} />}
+          </>
+        )}
+      </div>
+      {got?.error !== undefined && <SlotException text={got.error} />}
+      <ChangeLine entry={entry} setting={panel.setting} of={panel.title ?? path} />
     </div>
   );
 }
@@ -567,7 +625,7 @@ function SeriesPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel })
       ) : (
         <PlotFrame series={monitors} version={got.version} log={false} xCaption="iteration" height={80} />
       )}
-      <ChangeLine entry={entry} />
+      <ChangeLine entry={entry} of={panel.title ?? (monitor === null ? 'residuals' : monitor)} />
     </div>
   );
 }
