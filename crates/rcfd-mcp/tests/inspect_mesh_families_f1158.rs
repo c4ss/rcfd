@@ -1,8 +1,12 @@
 //! ADR 1074 (F-1158): `inspect_mesh` and `list_meshes` on every build family at the base (`cavity_2d`, the six families
 //! of F-1091 and the solid families `box` and `fan_blade` of F-1097) and on native files holding a solid mesh only.
-//! Checks K0, F1 to F7, D0 and D1 of the registration. "The file's own" is what `rcfd_io::native_mesh::read_file`
+//! Checks K0, F1 to F7, D0 and D1 of the registration. ADR 1088 (F-1158) extends K0, F1 and F3 to every build family of
+//! main, the four `registry_*` families of F-1098 included (the builds `g1` to `g4`). "The file's own" is what `rcfd_io::native_mesh::read_file`
 //! returns, taken here and never through the workspace code. D1 is an ignored record: it compares the replies of the set
 //! E with the replies the same test made at the base commit (`F1158_REPLIES`, `F1158_BASE`).
+
+// 6.28 is the length the registry's `cases/channel/case.json` gives, not an approximation of tau.
+#![allow(clippy::approx_constant)]
 
 mod common;
 
@@ -103,7 +107,29 @@ fn flow_builds() -> Vec<(&'static str, &'static str, Value)> {
             "pipe_sweep",
             json!({"nx": 5, "ny": 3, "nz": 3, "r_out": 0.5, "lz": 1.0}),
         ),
+        // ADR 1088: the registry families of F-1098, with ADR 1020's inputs P1 to P4
+        ("g1", "registry_cavity_2d", json!({"n": [32, 64, 128], "level": 1})),
+        (
+            "g2",
+            "registry_channel",
+            json!({"n": [40, 60, 1], "l": [6.28, 2.0, 0.1], "y_grading": {"symmetric": 10.0}, "two_d": true}),
+        ),
+        (
+            "g3",
+            "registry_box",
+            json!({"n": [4, 3, 2], "l": [1.0, 0.5, 0.25], "x_grading": {"expansion": 2.0}}),
+        ),
+        (
+            "g4",
+            "registry_backward_step",
+            json!({"l_in": 10.0, "l_out": 40.0, "h_in": 8.0, "step": 1.0, "depth": 0.1, "n": [40, 160, 32, 8]}),
+        ),
     ]
+}
+
+/// ADR 1088: a build of a registry family, whose file's `recipe_counts` is empty.
+fn is_registry(family: &str) -> bool {
+    family.starts_with("registry_")
 }
 
 /// The solid builds of Q: (name, family, params).
@@ -219,7 +245,7 @@ fn k0_the_families_built_are_every_build_family() {
         .chain(solid_builds())
         .map(|(_, f, _)| f.to_string())
         .collect();
-    let all = listed == built && built.len() == 9;
+    let all = listed == built && built.len() == 13;
     println!(
         "K0: listed {listed:?}, built {built:?} ({} names): {}",
         built.len(),
@@ -244,7 +270,7 @@ fn f1_flow_families_report_the_file_own() {
         let pv = &r["provided"];
         let rc = pv["recipe_counts"].as_object().cloned().unwrap_or_default();
         let want_pairs = pairs_of(&m);
-        let iii = !nm.provided.recipe_counts.is_empty()
+        let iii = nm.provided.recipe_counts.is_empty() == is_registry(family)
             && rc.len() == nm.provided.recipe_counts.len()
             && nm
                 .provided
@@ -295,7 +321,12 @@ fn f1_flow_families_report_the_file_own() {
             m.n_points()
         );
     }
-    println!("F1: 8 builds, {bad} differing items: {}", met(bad == 0));
+    println!(
+        "F1: {} builds, {bad} differing items: {}",
+        flow_builds().len(),
+        met(bad == 0 && flow_builds().len() == 12)
+    );
+    assert_eq!(flow_builds().len(), 12, "F1: the registered builds");
     assert_eq!(bad, 0, "F1 missed");
 }
 
@@ -428,9 +459,9 @@ fn f3_list_meshes_gives_the_origin_of_every_family() {
     }
     let r6 = rows.iter().find(|r| r["path"] == "meshes/r6.rcfdmesh");
     let used = r6.is_some_and(|r| r["used_by"] == json!(["cases/r6.toml"]));
-    let all = origins_ok == 12 && want.len() == 12 && others_bad.is_empty() && used;
+    let all = origins_ok == 16 && want.len() == 16 && others_bad.is_empty() && used;
     println!(
-        "F3: {} rows (total {}), {origins_ok} of 12 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
+        "F3: {} rows (total {}), {origins_ok} of 16 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
         rows.len(),
         l["total"],
         others_bad,
