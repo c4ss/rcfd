@@ -229,3 +229,69 @@ registered `CARGO_TARGET_DIR` (the scratch folder's `target`) and `CARGO_BUILD_J
 is made as the lead now asks, `python scripts/roadmap_proposals.py check --start 1154 docs/roadmap/proposals/1009-F-1060.json`,
 with the proposal's `base` the full 40-character sha above (the registration's `--start 1145` predates the ids main added
 since; the check is a rule 9 form check, not a check of a clause).
+
+## Addendum 2 (2026-12-05): results
+
+The code is commit `1e0c96409` (`crates/rcfd-io/src/gmsh.rs`, the new test file
+`crates/rcfd-io/tests/gmsh_periodic_geometric_f1060.rs`, the periodic section of `docs/mesh-import.md`); the committed
+mutation M1 is `9edcc5d0630e43895521fe9d8ea4954848b8c994`, the head of the registered run. Base
+`e3af6ab8a7bacbf71398703cbdbc99393db125ee` (addendum 1). Each check was run once, in the release profile, with
+`CARGO_TARGET_DIR` the scratch folder's `target` and `CARGO_BUILD_JOBS=8`, after the set-up build of addendum 1 (exit 0).
+Before the run: `python scripts/fmt_check.py rcfd-io` clean and `cargo clippy -p rcfd-io --release --all-targets -- -D
+warnings` clean, at the base and at the code commit.
+
+The design was carried out as D1 to D5 state it. `GmshOptions`, `read_bytes_with_options` and `read_file_with_options`
+are new; `assemble_tagged` (used by `gmsh_solid`) calls the shared assembly with the default options; on the default path
+the only new code is the test of `options.periodic_without_node_map`, and the default notes are built from the same
+strings (the geometric suffix empty). `GmshReport` and `PeriodicPairMade` have no new field. D3 counts a master point whose
+image has zero or several slave points within `tol`, and each master point whose single slave point is also taken by
+another, in the `<k>` of its note.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| G1 | pair made 4 of 4; note 4 of 4; offset error `<= 1e-12` of `L_ref` | 4 of 4 (`right` from `left`, both cyclic, no rotation); 4 of 4; `0` in each flavour | met |
+| G2 | every face matched; `<= 1e-12` of `L_ref`, 4 of 4 | 4 of 4 faces on each side in each flavour; `0` in each flavour | met |
+| G3 | 2 of 2; `<= 1e-12` of `L_ref` | 2 of 2 (90 of 90 faces each, the stripped file unpaired without the option); `4.154e-16` in both flavours | met |
+| N1 | no pair, the note, content hash equal | no pair, no cyclic patch; note "... the faces do not match through the matrix (geometric match, the node map being empty): 9 of the 9 points of 'left' have no single image on 'right'"; hash `252287c64c01ccef` both reads | met |
+| N2 | no pair, the note | the same note (9 of 9), no pair, hash equal | met |
+| N0 | 4 of 4 | 4 of 4 ("a partial patch: the node map carries 0 of the 4 faces", no "matched geometrically") | met |
+| K1 | equal, every file | 42 of 42 files equal | met |
+| DE | 0 failed | `rcfd-io --lib` 38 passed; `gmsh_periodic_f1025` 6 passed, 2 ignored (the records P1, F1); `gmsh_shell_solid_f1039` 8 passed (`d1_old_path_digests` ok); `gmsh_samples` 1; `interchange` 17; `w27c_registry` 4; `rcfd-workspace` `mesh_f272` 7; 0 failed | met |
+| B1 | pass | 3 passed, 1 ignored, 0 failed | met |
+
+**Mutations**, each on the `git archive` copy of `9edcc5d0` in the scratch folder with `--target-dir target/mutation`, a
+guard that the mutated text was present, each built before it ran (no compile error), run once:
+
+| Id | Caught by | Result |
+|---|---|---|
+| M1 | G1, G2, G3 | caught: the three fail (no pair, no note); N0, N1, N2, K1 pass |
+| M2 | N1, N2 | caught: both fail, the note gives D5's "the node map disagrees with the transform (worst distance 1.000e0 at node 30)" (N2: `1.000e-4`) |
+| M3 | N0; DE (`d1_old_path_digests`) | caught: N0 fails 4 of 4; `d1_old_path_digests` fails on the four hex channel rows (28 of 32 equal); G3's guard row fails too |
+| M4 | K1 | caught: K1 fails on the 8 tet channel and sector files |
+| M5 | G1, G3 | caught: both fail on the note |
+
+After the run: `cargo test -p rcfd-cli --release --test docs_site`, `cargo test -p rcfd-mcp --release --test
+doc_counts_f1021` (it reads `docs/mesh-import.md`), the proposal check and `python scripts/process_report.py --check`;
+their results are in the report of this work, made after this addendum is committed.
+
+**Deviations.** None in the design, the checks or the limits. The base moved from 562bc154 to `e3af6ab8` and the proposal
+check's `--start` from 1145 to 1154, as addendum 1 records, before any code. G2 and G3 measure the face-centre difference
+by its Euclidean norm (as ADR 0936's F1b does), which bounds the largest component the registration's "max abs" could
+also mean. Not run: nothing registered was left out.
+
+Size (actual): done; 0; 0; 1; 160000
+
+**Decision by the registered rule: done.** Every clause held in its registered run with no amendment (G1, G2, G3, N0, N1,
+N2, K1, DE, B1 met), the defaults are bit-identical (N0, K1, DE, B1) and each mutation M1 to M5 was caught by a registered
+check.
+
+### Open questions for the maintainer
+
+None new. Pairing an empty node map on the default reader (option (b) of question 1) stays a separate decision: it needs
+the four `d1` digests re-recorded with the maintainer's word.
+
+### For the lead: roadmap entries
+
+> Status of F-1060: done.
+
+> ADR 1009, 2026-12-05, done: Gmsh surface links with an empty node map paired through the link's matrix behind the opt-in reader option periodic_without_node_map (the maintainer's answer (a)); hex channel paired in 4 of 4 flavours with offset and face-centre errors 0, stripped sector 4.2e-16 of L_ref (limit 1e-12); non-matching links noted and left unpaired; 42 of 42 files with node maps unchanged, defaults bit-identical; 5 of 5 mutations caught.
