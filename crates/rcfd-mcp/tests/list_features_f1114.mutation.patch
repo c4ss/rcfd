@@ -1,0 +1,15 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test list_features_f1114 r1_every_registry_feature_is_in_the_reply
+diff --git a/crates/rcfd-api/src/feature_catalogue.rs b/crates/rcfd-api/src/feature_catalogue.rs
+index ee464e93b..cb7d46a0b 100644
+--- a/crates/rcfd-api/src/feature_catalogue.rs
++++ b/crates/rcfd-api/src/feature_catalogue.rs
+@@ -202,6 +202,9 @@ pub fn catalogue() -> Vec<Value> {
+             _ => &none,
+         };
+         let needs: Vec<&MeshNeed> = MESH_NEEDS.iter().filter(|m| m.feature == f.name).collect();
++        if f.attachments.is_empty() && needs.is_empty() {
++            continue;
++        }
+         let sw = &f.switch;
+         let case_path = if sw.off == Off::Empty {
+             format!("{}.{{name}}", sw.path)
