@@ -12320,13 +12320,13 @@
   {
     "id": "F-1150",
     "title": "Claude's canvas: the two field views of a following panel share one camera and its controls",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-1148"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A following panel's shown and hidden field views (ADR 1049) share one camera: a user's orbit, pan or zoom of a live panel is kept across every swap to a newer snapshot, shown by an e2e test that moves the camera during a live run and reads it after a registered number of swaps; panels of finished runs and every default unchanged.",
-    "note": "Lead (2026-12-05): entered on ADR 1049 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
-    "phase": 9
+    "phase": 9,
+    "note": "Lead (2026-12-05): entered on ADR 1049 question 2, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1052, 2026-12-05, done: the two field views of a following field or picture panel share one camera (a SharedCamera given to both, each view publishing the user's moves and resets and adopting the others'); on a live 800-snapshot run, a zoom and pan by pointer of panel 0 and by keys of panel 1 were kept in 244 and 243 of 244 and 243 samples over 60 swaps each and at the last snapshot; finished-run and snapshot panels never moved; unit U1 shares an orbit's orientation; 58 existing e2e and 47 unit specs and baseline_hashes pass; M1 to M4 caught. Lead (2026-12-05): ADR 1052 merged at 334ec85ad; done; its questions 1 (b) and 2 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): follow-up F-1151; FieldCanvas.tsx, sharedCamera.ts and a unit spec outside the brief's list taken on the standing instruction as recorded in the ADR."
   },
   {
     "id": "F-1151",
