@@ -34,6 +34,7 @@ pub mod mixing_run;
 pub mod particle_coupling;
 pub mod particle_run;
 pub mod particles;
+pub mod periodic_pairs;
 pub mod phase_change;
 pub mod postproc;
 pub mod properties;

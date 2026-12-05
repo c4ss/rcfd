@@ -201,6 +201,7 @@ impl Case {
         collect_errors(&case_schema(), value, "", &mut out);
         // a degree given as a unit string would be stored in radians (ADR 0155 D7)
         out.extend(crate::mesh_transform::check_raw(value));
+        out.extend(crate::periodic_pairs::check_raw(value));
         out
     }
 
@@ -576,6 +577,7 @@ impl Case {
         out.extend(crate::study::check(self));
         out.extend(crate::dynmesh::check(self));
         out.extend(crate::mesh_transform::check(self));
+        out.extend(crate::periodic_pairs::check(self));
         out
     }
 }

@@ -785,11 +785,13 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         }
         .map_err(|e| diag("mesh.file", format!("{}: {e}", path.display())))?;
         let s = get_f(case, "mesh.scale");
-        return if (s - 1.0).abs() > 1e-15 {
-            gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(me)
+        let mesh = if (s - 1.0).abs() > 1e-15 {
+            gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(me)?
         } else {
-            Ok(mesh)
+            mesh
         };
+        // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
+        return crate::periodic_pairs::apply(case, mesh);
     }
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly, depth) = (
