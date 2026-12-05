@@ -267,3 +267,14 @@ checks read as follows; their limits, sources and kinds are unchanged:
 - MU1 is read on `mesh_origin` in C1 and C3 and on `origin` in C4.
 
 The test file is written in this form from the start; no test of the first form exists, so none is kept as a record.
+
+## Amendment 2: the form of the committed mutation MU2 (2026-12-05)
+
+Written after the run of the mutations and before any run of the corrected form; nothing above is changed. MU2, as
+committed in `crates/rcfd-mcp/tests/inspect_mesh_recipe_f1089.mutation.patch` at e3bedbed1, put a block expression inside
+the `json!` macro, which the macro does not accept: on the scratch copy it did not compile ("unexpected end of macro
+invocation"), so MU2 was not a run and stays recorded as such (the decision rule: a mutation that does not compile is
+not a run). **MU2b**, the same mutation in a form that compiles: in `provided_json`, before the `json!` call, `let mut rc
+= p.recipe_counts.clone(); rc.pop_last();`, and `"recipe_counts": rc`. It replaces the committed patch (same file name,
+same first line, same expected catcher C1), committed after this amendment, and is run once on a scratch copy of that
+commit with `--target-dir` the scratch folder's `target-mutation`.
