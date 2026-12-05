@@ -175,7 +175,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1048](1048-f1147-registration-planar-pair-in-the-mesh-tools.md) | F-1147 registration: the mesh preview, refine, case facts and feature catalogue know the planar pair | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 | [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 
-## Structural solver (386)
+## Structural solver (388)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -565,8 +565,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1064](1064-f1042-registration-m8-run-again-with-caught-defined.md) | F-1042 registration: mutation M8 run again, with "caught" defined for its catcher sb_convert c7 | REGISTERED | 2026-12-05 | 1 | F-1042 | done |
 | [1066](1066-f1010-registration-elastic-bbar-key-without-rf-17.md) | F-1010 registration: the elastic material takes formulation = "bbar", without RF 17 | REGISTERED | 2026-12-05 | 1 | F-1010 | done |
 | [1071](1071-f1010-registration-d1-from-the-registration-and-rf-17-removed.md) | F-1010 registration: D1 from the registration commit, and RF 17 removed | REGISTERED | 2026-12-05 | 1 | F-1010 | done |
+| [1087](1087-f1159-registration-calculix-wedges-opt-in.md) | F-1159 registration: opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15 | REGISTERED | 2026-12-05 | 3 | F-1159 | todo |
+| [1091](1091-f1159-registration-adr-1087-checks-run-again-on-the-final-code.md) | F-1159 registration: the checks of ADR 1087 run again on the final code | REGISTERED | 2026-12-05 | 1 | F-1159 | todo |
 
-## Meshing and mesh formats (20)
+## Meshing and mesh formats (23)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -590,6 +592,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1008](1008-f1091-registration-build-recipes-of-the-annulus-and-pipe-family.md) | F-1091 registration: build recipes of the annulus and pipe family for build_mesh | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1014](1014-f1091-registration-adr-1008-checks-run-again-unamended.md) | F-1091 registration: ADR 1008's checks run again, with A3b in place of A3 from the start, no amendment | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1020](1020-f1098-registration-build-recipes-of-the-benchmark-registry.md) | F-1098 registration: the benchmark registry's mesh recipes as build_mesh families, and a registry case on a built file | REGISTERED | 2026-12-05 | 1 | F-1098 | done |
+| [1074](1074-f1158-registration-inspect-mesh-on-every-build-family-and-solid-only-files.md) | F-1158 registration: inspect_mesh and list_meshes on every build family and on native files holding a solid mesh only | REGISTERED | 2026-12-05 | 2 | F-1158 | todo |
+| [1088](1088-f1158-registration-inspect-mesh-on-every-build-family-of-main.md) | F-1158 registration: inspect_mesh on every build family of main, the registry families included | REGISTERED | 2026-12-05 | 2 | F-1158 | todo |
+| [1092](1092-f1158-registration-p2-run-again-unamended.md) | F-1158 registration: P2 run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1158 | todo |
 
 ## Post-processing and output (3)
 
@@ -657,7 +662,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [1079](1079-f1123-registration-analysis-setup-file.md) | F-1123 registration: an analysis set-up file, its schema, its reader and its checks | REGISTERED | 2026-12-05 | 1 | F-1123 | done |
 
-## Claude and the MCP server (52)
+## Claude and the MCP server (54)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -713,6 +718,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1061](1061-f1060-registration-adr-1009-checks-run-again-unamended.md) | F-1060 registration: ADR 1009's checks run again on the code of 9edcc5d06, with no amendment | REGISTERED | 2026-12-05 | 1 | F-1060 | done |
 | [1065](1065-f1089-registration-adr-1003-checks-run-again-unamended.md) | F-1089 registration: ADR 1003's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1089 | done |
 | [1078](1078-f1116-registration-validate-case-feature-rules.md) | F-1116 registration: validate_case evaluates the feature registry's requirements and conflicts | REGISTERED | 2026-12-05 | 1 | F-1116 | done |
+| [1083](1083-f1033-registration-rotor-plausibility-rules.md) | F-1033 registration: plausibility rules for rotor set-ups, reported by validate_case | REGISTERED | 2026-12-05 | 1 | F-1033 | todo |
+| [1089](1089-f1033-registration-mu4-with-a-seed-that-separates-it.md) | F-1033 registration: ADR 1083's mutation MU4 with a seed that separates it | REGISTERED | 2026-12-05 | 1 | F-1033 | todo |
 
 ## Studio desktop app (74)
 
