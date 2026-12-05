@@ -268,6 +268,40 @@ fn planar_pair(case: &Case) -> Result<PeriodicSlidingInterface, Vec<Diagnostic>>
     PeriodicSlidingInterface::planar(slider, "ymin", stator, "ymax", [lx, 0.0, 0.0], 1e-8).map_err(me)
 }
 
+/// Whether the run of `case` builds the planar pair (F-1147, ADR 1048 P): `[mesh.sliding]` written on a `box_2d`
+/// generator mesh, with or without `[mesh.sliding.planar]`, as `new_sliding` decides.
+pub fn is_planar(case: &Case) -> bool {
+    present(case) && get_s(case, "mesh.source") != "file" && get_s(case, "mesh.generator") == PLANAR_GENERATOR
+}
+
+/// The cells of the planar pair of `case` (ADR 1048 P): the slider's `nx` and the stator's `stator_nx` (0 = `nx`)
+/// columns, `ny / 2` rows each, as `planar_pair` builds them. None for a case without the pair.
+pub fn planar_cells(case: &Case) -> Option<u64> {
+    if !is_planar(case) {
+        return None;
+    }
+    let n = |p: &str| super::get_i(case, p).max(0) as u64;
+    let nx = n("mesh.nx");
+    let ns = match n(&format!("{PLANAR}.stator_nx")) {
+        0 => nx,
+        s => s,
+    };
+    Some(nx.saturating_add(ns).saturating_mul(n("mesh.ny") / 2))
+}
+
+/// The mesh the run of a planar case starts on (ADR 1048 P): the pair at offset 0 with the zone `rotor`, as
+/// `new_sliding` builds it, without the solver.
+pub fn planar_mesh(case: &Case) -> Result<rcfd_mesh::Mesh, Vec<Diagnostic>> {
+    let errs = check(case);
+    if !errs.is_empty() {
+        return Err(errs);
+    }
+    let iface = planar_pair(case)?;
+    let cur = with_zone_sector(iface.mesh_turned(0.0).map_err(|e| diag(TABLE, e.to_string()))?)
+        .map_err(|e| diag(TABLE, e))?;
+    Ok(cur.mesh)
+}
+
 /// ADR 0112's pre-flight on the direct interface faces of a planar joined mesh (ADR 1035 G1p).
 fn planar_preflight(m: &PeriodicSlidingMesh) -> Result<f64, String> {
     let q = interface_non_orthogonality(

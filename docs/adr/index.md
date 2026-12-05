@@ -83,7 +83,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0230](0230-f323-registration-droplet-feedback-and-exchange-record.md) | F-323 registration: the mass, heat and momentum of evaporating and breaking parcels in the exchange record | REGISTERED | 2026-11-12 | 1 | F-323 | done |
 | [0348](0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md) | F-326 registration: droplet feedback in the transient two-way path (the vapour species, the momentum and the heat of evaporating and breaking parcels given to the carrier of a case) | REGISTERED | 2026-11-12 | 1 | F-326 | done |
 
-## Moving meshes, rotors and coupling (85)
+## Moving meshes, rotors and coupling (87)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -172,6 +172,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1013](1013-f771-registration-adr-0691-checks-run-again-unamended.md) | F-771 registration: ADR 0691's checks of the body force in the fractional step run again on main, S2a in amendment 1's set-up, with no amendment | REGISTERED | 2026-12-05 | 1 | F-771 | done |
 | [1030](1030-f517-registration-immersed-start-projection-key.md) | F-517 registration: a case-file key for the immersed start projection (what the acceptance presupposes, what the flow case file has today, the key and its restart registered for the next issue, and one question of scope that is not taken) | REGISTERED | 2026-12-05 | 1 | F-517 | todo |
 | [1035](1035-f729-registration-planar-periodic-sliding-in-the-case-tree.md) | F-729 registration: planar periodic sliding in the case tree | REGISTERED | 2026-12-05 | 1 | F-729 | done |
+| [1048](1048-f1147-registration-planar-pair-in-the-mesh-tools.md) | F-1147 registration: the mesh preview, refine, case facts and feature catalogue know the planar pair | REGISTERED | 2026-12-05 | 1 | F-1147 | todo |
+| [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | todo |
 
 ## Structural solver (380)
 
