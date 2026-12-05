@@ -721,7 +721,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1083](1083-f1033-registration-rotor-plausibility-rules.md) | F-1033 registration: plausibility rules for rotor set-ups, reported by validate_case | REGISTERED | 2026-12-05 | 1 | F-1033 | done |
 | [1089](1089-f1033-registration-mu4-with-a-seed-that-separates-it.md) | F-1033 registration: ADR 1083's mutation MU4 with a seed that separates it | REGISTERED | 2026-12-05 | 1 | F-1033 | done |
 
-## Studio desktop app (74)
+## Studio desktop app (76)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -799,6 +799,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1070](1070-f1006-registration-adr-1040-on-the-current-base.md) | F-1006 registration: ADR 1040 on the current base, with the B7 and B10 edits allowed | REGISTERED | 2026-12-05 | 1 | F-1006 | done |
 | [1075](1075-f1006-registration-u3-and-m3-with-a-second-run.md) | F-1006 registration: U3 and M3 with a second run of the case | REGISTERED | 2026-12-05 | 1 | F-1006 | done |
 | [1076](1076-f1006-registration-adr-1075-checks-run-again-unamended.md) | F-1006 registration: ADR 1075's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1006 | done |
+| [1090](1090-f996-registration-adr-0848-npm-test-run-again-unamended.md) | F-996 registration: ADR 0848's npm test run again, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
+| [1094](1094-f996-registration-npm-test-with-every-binary-unamended.md) | F-996 registration: npm test with every binary, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
