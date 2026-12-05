@@ -242,3 +242,62 @@ acceptance (a2). Estimate: as stated. Margin 1. Kind: code verification. Run onc
 -- --exact --test-threads=1 --nocapture`, on the commit that adds it and marks A3 ignored. By the decision rule an amendment
 makes the outcome partial whatever A3b gives. MU6's catcher is A1 (A3 failed without the mutation, so its failure under
 MU6 does not count as a catch).
+
+## Addendum 1: results (2026-12-05)
+
+The registered run, steps 0 to 4, on 40bcfaf5c (code, test file and patch); A3b by amendment 1 on acc4e1708; step 5 on
+8cdf4f40a (the proposal commit), with `CARGO_TARGET_DIR` the scratch `target` and `CARGO_BUILD_JOBS=8`, release profile.
+Each command once, except as stated under "Deviations".
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | 6 of 6 families as stated | 6 of 6 (recipe params, defaults tagged, native recipe, `recipe_counts` in file and reply, cells, faces, content hash) | met |
+| A2 | 5 of 5 refused as stated, 0 bytes changed | 5 of 5, each 1003 at its pointer with today's text, 0 files changed | met |
+| A3 | every item as stated | the pairs met (theta_min and theta_max `Cyclic`, partners, rotation about z of +0.6981317007977318 and -0.6981317007977318 rad, bits equal to G0's; zmin and zmax `Cyclic`, partners, no rotation), `Simulation::new` a result for R6 and R7; "no key containing periodic" false for both (set-up defect, amendment 1) | MISSED |
+| A3b | every item as stated | all items met for R6 and R7 | met |
+| A4 | as stated | `plane_out` (1256, 64, Wall) and `plane_in` (1320, 96, Wall) in the file and in G0; `Simulation::new` of R4's K_file with its `[mixing_plane]` a result | met |
+| A5 | 6 of 6 equal, 0 bytes changed | 6 of 6 equal, 0 files changed | met |
+| E1 | 0 differences in every K, 0 refusals, the 11 named among the K | 12 cases (cylinder-re100, cylinder-re200, `naca0012-ogrid.recipe.toml`, the `docs/case-schema.md` block 5e0e9f3117df3e10, R1 to R8), 0 differences, K_file hash equal in all 12, none missing | met |
+| E2 | 0 differing values in every K | 0 in all 12 | met |
+| E3 | every pair equal, 0 refusals, R1 to R8 in the set | 10 runs (cylinder-re100, cylinder-re200, R1 to R8), 10 equal (steps 60 each); the recipe file and the docs block do not start on the generator path (no boundary condition for their patches), so they are not in the set | met |
+| T1 | no line at either commit | none at 562bc154, none at 8cdf4f40a | met |
+| NC1 | at least one difference each | 6 differences listed by `mesh_differences`; E2 loop [1899, 1436, 680, 256] differing values | met |
+| DE | 0 failed | `--lib` 18 and 28 passed; the six `rcfd-mcp` files and the three `rcfd-api` files passed (F-1088's four ignored records not run) | met |
+| G1 | 0 failed | 5 files, 15 tests passed, the golden unedited | met |
+| B1 | pass | 3 passed, 1 ignored (its own) | met |
+| N1 | none else; applies | `git diff --stat 562bc154 8cdf4f40a` names the six registered files only; the patch applies | met |
+
+Rule 7 checks: `cargo fmt --check` and `cargo clippy --all-targets -D warnings` of `rcfd-workspace` and `rcfd-mcp`
+passed on 40bcfaf5c and again on acc4e1708; `cargo test -p rcfd-cli --release --test docs_site` 2 passed;
+`python scripts/roadmap_proposals.py check --start 1145 docs/roadmap/proposals/1008-F-1091.json`: "F-1091: todo ->
+partial; gap set"; `python scripts/process_report.py --check`: one failure, `docs/adr/index.md` not current (a generated
+file, the lead's, rule 9).
+
+**Mutations**, each alone on a `git archive` copy of 40bcfaf5c with `--target-dir` a scratch `target-mutation`; each
+compiled. MU1 (the committed patch, applied without its first line): A1 failed (R4's `recipe_counts`). MU2: A1 failed (R3
+refused) and E1 failed. MU3: E1 failed (9 of 12 cases differ: every graded one). MU4: A5 failed (5 of 6 unequal; R1, a
+2-D family, equal). MU5: A1 failed. MU6: A1 failed; A3 also failed, which does not count (A3 fails without it). 6 of 6
+caught by a registered check.
+
+**Deviations.** `cargo fmt --check` ran once before the code commit (on the same text) and again in step 0. The
+`roadmap_proposals.py check` ran once before the proposal commit and again in step 5 after a wording fix of the note.
+A3 missed on its set-up; amendment 1 registered A3b before its code and its one run. Nothing else was run again.
+
+**Not run.** The translator (none exists). The tool description of `build_mesh` was not changed (open question 1).
+
+Size (actual): partial; 1; 0; 1; 230000
+
+**Decision by the registered rule: partial.** Every check of the acceptance holds, the defaults are bit-identical and 6 of 6
+mutations are caught, but A3 passed only in its amended form A3b, and the rule asks for every clause in its registered run
+with no amendment.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1008, 2026-12-05, partial: build_mesh takes the six families cylinder_ogrid, annulus_3d, annulus_3d_interface, annulus_3d_stage, annulus_3d_sector and pipe_sweep with every generator option as a parameter; on 12 cases (4 of the inventory, one of them a mesh recipe file, and 8 registered) the built file equals the generator mesh with 0 differences (E1, E2) and all 10 runs of the cases that start give the generator's bits on it (E3), the pairs theta_min / theta_max and zmin / zmax are in the file and a mixing_plane case starts on the built stage mesh; A3 missed on a defective key test (the case data holds every schema default) and its corrected A3b was met by amendment 1; 6 of 6 mutations caught; defaults bit-identical.
+
+> Gap: Every check of ADR 1008 holds, but A3 (the pairs need no case key) passed only in its corrected form A3b of amendment 1, after A3's key test was found defective; the registered rule needs a run with no amendment. The build_mesh tool description still names cavity_2d alone (a golden edit that waits for the maintainer).
+
+No follow-up item: the remedy is a further registration of F-1091 under rule 13 that runs ADR 1008's checks once with
+A3b in place of A3 and no amendment, as ADR 0994 did for F-1088.
