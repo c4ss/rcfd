@@ -1,0 +1,27 @@
+# F-1079 (ADR 1077): seed f_mg003 of validate_case_mesh_topology_f1079.rs. The clean case c01 of ADR 1018 with no patch that fixes the pressure: the rotor and the stator are two face-connected components, the pinned cell 0 is a rotor cell.
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_360"
+
+[physics]
+nu = 0.01
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.rotor_interface]
+velocity = "fixed"
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
