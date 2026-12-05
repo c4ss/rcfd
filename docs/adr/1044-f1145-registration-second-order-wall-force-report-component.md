@@ -219,3 +219,83 @@ registered row moves. A run that misses is not repeated and no limit is changed 
    `viscous_second_order` and a second-order moment (`moment` reports with the component); (b) the one whole-force
    component stays. Recommendation: (b) until a user asks for the split: the bias ADR 0771 found is in the drag, the
    whole force; (a) is a small additive item if it is wanted. Not taken here because it changes the scope (rule 6).
+
+## Addendum 1: results (2026-12-05)
+
+All runs in the release profile with `CARGO_TARGET_DIR` under the scratch folder, beside the work of other agents, at
+the code commit 326e6ab3 (the component, the test file, its data and the page text; the mutation patch f48a8a8a touches
+no code). Each registered run was made once. No limit, case, step count or reference was changed, and no amendment was
+written. Logs in the scratch folder `logs/`: `clippy_step0.log`, `docs_site_reg.log`, `gate_run.log`, `checks_run.log`,
+`m1_build.log` to `m5_build.log` and `m1_run.log` to `m5_run.log`, `d4_build.log`, `d4_write.log`, `d4_inventory.diff`,
+`d4_coverage.diff`, `docs_site_final.log`.
+
+### Every check
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | at most 1e-12, 160 values | 0 (every value bit-identical to the reference over 40 steps; after 40 steps `cd2` 1.5160315369) | yes |
+| C2 | at most 1e-12, 20 values | 0 | yes |
+| N1 | at least 1e-8 | 9.931e-3 (`cd2` 1.5160315369, `cd` 1.5011244042; ADR 1024's X2 was 9.97e-3) | yes |
+| E1 | an error in each of three; the default `cd` a value in (ii) | (i) "component = \"total_second_order\" is for force and force_coefficient reports only"; (ii) "needs laminar flow with constant viscosity on a static mesh", `cd` 13.5438582 (before the first step); (iii) refused one step earlier than written, at the case build ("mesh has no patch 'nope'" at `reports.fn.patch`), see the deviation | yes (deviation) |
+| D1 | `sim.rs` 0 removed; `schema.rs` 1 removed, the doc line extended; page 0 removed; nothing else | `git diff --numstat e3270639 f48a8a8a`: `schema.rs` +2 -1 (a script: the new doc line is the old one with one sentence before its closing `"),`), `sim.rs` +36 -0, `docs/case-schema.md` +6 -0; the other files are the test, its data, its patch and this ADR | yes |
+| D2 | passes | `baseline_hashes` 3 passed, 1 ignored | yes |
+| D3 | every test passes | `--lib` 160 passed, 4 ignored; `case_schema_page` 2, `case_hashes_w48u` 1, `rules_w19c` 8 (1 ignored), `ui_metadata_adr0730` 7, `schema_defaults_f834` 1, `defaults_w49c` 5, `moments_w49g` 3, `force_effective_w49a` 4, `w26c_reports` 2, `force_reports_moving_wall_f440` 6, all passed | yes |
+| D4 | exactly the row `case:reports.*.component` moves; coverage page unchanged | the writer (inventory counts `case_key` 951, total 1386) changed one line of `inventory.json`, line 1110, its `enum` gaining `"total_second_order"` at its end; `docs/studio-coverage.md` written identical | yes |
+| M | each caught | M1 to M5 caught (below) | yes |
+| F | fmt, clippy clean; docs_site passes | `scripts/fmt_check.py rcfd-api` clean; clippy clean (at 326e6ab3, before its commit); `docs_site` below | yes |
+| P | no failure of this work | below | see there |
+
+Mutations, each on a `git archive` copy of 326e6ab3, compiled in a fresh target folder, then run once against the gate:
+
+| Mutation | Caught by | What failed |
+| --- | --- | --- |
+| M1 the standard integral (committed) | `c1_` and `c2_` | relative difference 2.63e-2; N1 0 |
+| M2 the pressure part in `force_coefficient` | `c1_` and `c2_` | 0.52 |
+| M3 the turbulence, viscosity and dynamic-mesh refusal removed | `e1_` | (ii) gave 17.96 |
+| M4 the moment refusal removed | `e1_` | (i) gave 2.9e-19 |
+| M5 rho 1 in the integral | `c2_` | 0.167 (1 - 1/1.2); C1 at rho 1 passed, as planned |
+
+The committed patch was checked with `git apply --check` on the head.
+
+### The additive golden edit (rule 3), for the lead
+
+One row of `apps/studio-web/capabilities/inventory.json`, not edited on the branch:
+
+    -    {"id":"case:reports.*.component","kind":"case_key","source":"settings.schema","type":"string","enum":["total","pressure","viscous","total_effective","viscous_effective","total_molecular","viscous_molecular"]},
+    +    {"id":"case:reports.*.component","kind":"case_key","source":"settings.schema","type":"string","enum":["total","pressure","viscous","total_effective","viscous_effective","total_molecular","viscous_molecular","total_second_order"]},
+
+Until it is re-recorded, `apps/studio-web/tests/unit/capabilities.spec.ts` would fail on this row (not run: no `npm test`).
+
+### Deviations
+
+- E1 (iii): the registration wrote "an error from `report_values`" for all three refusals. An unknown patch on a
+  `force` report is already refused when the case is built (`Simulation::new`, a located diagnostic), so the test's
+  branch for that outcome gave the error; the component never computes on an unknown patch. Read as written (the error
+  must come from `report_values`) this part is not met; read as the refusal it registers, it is. It is reported here,
+  not amended, and the verdict below says which reading it takes.
+- The page text links no ADR; it names ADRs 1024, 1044 and 0771 by number.
+
+### What was not run
+
+`npm test` in `apps/studio-web` (the brief), the whole workspace suite and other integration tests of `rcfd-api` (rule
+7), the lead's application of the committed patch, the help line of `schema_ui.toml` (not this work's file).
+
+### Size
+
+Size (agent, actual): done; 0; 0; 1; 260000
+
+### Decision by the registered rule
+
+**Done**, on the reading that E1 (iii) registers a refusal: every clause holds in its registered run with no amendment
+(C1, C2, E1 and the page text for a1, C1 for a3 at a relative difference of 0, D1 to D4 for a2), the defaults are
+bit-identical, and all five mutations are caught. On the literal reading of E1 (iii) the rule gives partial; the lead
+decides.
+
+## For the lead: roadmap entries
+
+Status proposed: done.
+
+> ADR 1044, 2026-12-05, done: reports.<n>.component = "total_second_order" (force and force_coefficient, opt-in; refused on moments, turbulence, varying viscosity and dynamic meshes) gives the wall force of ADR 1024 and equals wall_force_and_moment_second_order on the cylinder of ADR 0763 bit for bit over 40 steps (relative difference 0, limit 1e-12; 9.9e-3 from the default total), every default bit-identical (baseline_hashes and 10 named report and schema tests pass, sim.rs only gains lines); one additive inventory row for the lead; 5 of 5 mutations caught.
+
+No follow-up is proposed (question 1 recommends none). The same entry is in `docs/roadmap/proposals/1044-F-1145.json`.
+`docs/adr/index.md` is generated and is left to the lead (rule 9). No reference fragment was added.
