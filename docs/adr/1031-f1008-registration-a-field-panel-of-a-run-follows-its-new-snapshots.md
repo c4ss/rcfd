@@ -165,3 +165,55 @@ the check that missed. A missed limit is recorded with its number and held as a 
   follows the run's latest snapshot as a field panel does now, the engine deriving the picture again for each new snapshot.
   (b) asks the engine for a derived picture per snapshot of a live run and is not in F-1008's acceptance, so it is not
   taken here (rule 6). Recommendation: (b), as an item of its own.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: 219eaab8 (this registration, alone), f461c91d (the Studio
+change, the spec and the `docs/mcp-tools.md` sentence), ddf6da27 (the committed mutation M1), then this addendum and the
+proposal. Each registered run was made once, with no amendment. `CARGO_TARGET_DIR` the scratch target; the packaged
+engine and `findMcp` were the base's binaries built before the registration.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| E1 | G shown within 1.6 s | 359 ms; panel 0 first drew snapshot 3 of L (`r-20261205T033006-b0f6`) 1302 ms after the result (recorded) | yes |
+| E2 | each snapshot first seen after panel 0's first drawing drawn (it or a later one) within 1.6 s | 15 snapshots, 10 timed, the largest time 409 ms, none late | yes |
+| E3 | at least 2 snapshots past the first and before the last drawn while L ran; each equal to `field_summary` | 10 (4 to 13); 12 distinct drawn, 0 not equal | yes |
+| E4 | L's last snapshot within 1.6 s of the client reading the end | 76 ms; `finished`, snapshot 14 (step 600, range -1.3376917839050293 2.0902552604675293) | yes |
+| E5 | panel 1 at snapshot 0 in every sample; at least 1 sample while panel 0 was past 0 | 81 samples, 0 not at snapshot 0 (step 40, engine index 0, range -1.3336269855499268 2.0707783699035645); 77 while panel 0 was past 0 | yes |
+| E6 | panel 2 at FIXED's last snapshot in every sample, at least 1; no panel wrapped | 81 samples, 0 not at snapshot 24 (step 121, range -0.6143839359283447 1.179577350616455); 0 samples with a panel not bare | yes |
+| L1 | the seven unedited specs pass | 28 passed, 0 failed, 1.5 min (`canvas-f976` 3, `canvas-f977` 8, `canvas-f978` 3, `canvas-f984` 4, `canvas-f986-a2` 3, `export-view-f980` 6, `structural-run-f990` 1) | yes |
+| L2 | `baseline_hashes` passes | 3 passed, 0 failed, 1 ignored (the file's own ignored record) | yes |
+| L3 | only the owned files changed from the base | see addendum 2 (run at the head that holds this addendum) | see addendum 2 |
+| L4 | build, package, `docs_site`, proposal check, patch applies | `npm run build` exit 0, `npm run package:dir` exit 0; the rest in addendum 2 | see addendum 2 |
+
+### Mutations
+
+| Id | Caught by |
+|---|---|
+| M1 (committed as `canvas-f1008.spec.mutation.patch`) | E4: its wait for L's last snapshot timed out at 30 s (spec line 228); the spec exit 1 |
+| M2 | E5: panel 1 followed the run (its first drawing snapshot 3, engine index 3, 80 of 80 samples not at snapshot 0; spec line 298) |
+| M3 | E6: 77 of 77 samples with a panel not bare (spec line 305) |
+
+Each was run once on a scratch copy of ddf6da27 (`git archive`, its own `npm ci`, build and package, then the spec
+alone), the file restored after each. No Studio, `rcfd-mcp` or runner process of these runs was left.
+
+Deviations: none from the registered runs; the committed patch's command has no `--target-dir`, as registered. Not run:
+the whole `npm test` (the brief: no `npm test`; the lead's push runs it), `packaged-solid-run-f1003.spec.ts`, Linux and
+macOS. No crate touched: no `cargo fmt`, `clippy` or `--lib` run (L3 shows it). No golden changed.
+
+Actual size: done; 0; 5; 1; 160000.
+
+Decision by the registered rule: **done** if addendum 2 finds L3 and L4 met; every other row is met with no amendment and
+M1 to M3 are caught.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1031, 2026-12-05, done: a field panel naming a run and no snapshot follows that run's latest snapshot while it is live (the follow of F-986 moved into a hook, no wrapper); in the e2e from the rcfd-mcp binary every new snapshot of a 600-step live run is drawn within 409 ms of being written (limit 1.6 s) with field_summary's step and range, the end within 76 ms; a panel naming snapshot 0 kept it in 81 of 81 samples; the fixed run's panel unchanged; 28 existing canvas specs and baseline_hashes pass; M1 to M3 caught, M1 committed.
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/1031-F-1008.json`.
