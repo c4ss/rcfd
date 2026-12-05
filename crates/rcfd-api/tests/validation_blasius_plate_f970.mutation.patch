@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test validation_blasius_plate_f970 b1_b4_
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 3d72e297d..f0b4b5a57 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -832,7 +832,7 @@ impl SimpleSolver {
+         // ---- momentum predictor ------------------------------------------
+         let gamma_nu = match &self.nu_face {
+             Some(v) => v.clone(),
+-            None => uniform_gamma(&g, s.nu),
++            None => uniform_gamma(&g, 1.1 * s.nu),
+         };
+         let pseudo_dt = self.pseudo_time_steps();
+         let body: Option<BodyForce> = match (&self.body_force, &self.driver) {
