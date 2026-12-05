@@ -50,7 +50,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0202](0202-f289-registration-conjugate-heat-flow-report-with-the-gradient-options.md) | F-289 registration: the conjugate heat_flow report with the gradient options, checked by a heat balance | REGISTERED | 2026-11-06 | 1 | F-289 | done |
 | [0221](0221-f298-registration-electric-current-and-joule-heat-with-the-gradient-options-and-the-fixed-pressure-flux-correction.md) | F-298 registration: the electric current and the Joule heat with the gradient options, and the flux correction on fixed-pressure faces | REGISTERED | 2026-11-07 | 1 | F-298 | done |
 
-## Compressible flow and acoustics (14)
+## Compressible flow and acoustics (15)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -68,6 +68,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0372](0372-f452-registration-wave-solver-driven-by-a-sampled-cfd-surface.md) | F-452 registration: the acoustic wave solver driven by a sampled CFD surface (an rcfd-surface-series file) | REGISTERED | 2026-11-12 | 1 | F-452 | done |
 | [0378](0378-f478-registration-wave-drive-with-returning-waves-at-the-sampled-section.md) | F-478 registration: the wave-solver drive with returning waves at the sampled section (two or more sampled sections, the two-wave split before the drive) | REGISTERED | 2026-11-12 | 1 | F-478 | done |
 | [0783](0783-f451-registration-the-rcfd-duct-modes-command.md) | F-451 registration: the `rcfd duct-modes` command (its arguments and output, the bit-for-bit check against the library on the X1 field of ADR 0351, the two located errors with their texts, the mutations) | REGISTERED | 2026-11-23 | 1 | F-451 | done |
+| [1033](1033-f480-registration-axial-velocity-in-the-surface-series-format.md) | F-480 registration: the axial velocity in the surface-series format, and the one-section split of the wave drive | REGISTERED | 2026-12-05 | 1 | F-480 | todo |
 
 ## Multiphase and particles (8)
 
@@ -82,7 +83,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0230](0230-f323-registration-droplet-feedback-and-exchange-record.md) | F-323 registration: the mass, heat and momentum of evaporating and breaking parcels in the exchange record | REGISTERED | 2026-11-12 | 1 | F-323 | done |
 | [0348](0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md) | F-326 registration: droplet feedback in the transient two-way path (the vapour species, the momentum and the heat of evaporating and breaking parcels given to the carrier of a case) | REGISTERED | 2026-11-12 | 1 | F-326 | done |
 
-## Moving meshes, rotors and coupling (84)
+## Moving meshes, rotors and coupling (85)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -170,6 +171,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0953](0953-f1064-registration-pi-and-expression-controller-connectors.md) | F-1064 registration: PI and expression controller connectors, in the library | REGISTERED | 2026-11-30 | 1 | F-1064 | done |
 | [1013](1013-f771-registration-adr-0691-checks-run-again-unamended.md) | F-771 registration: ADR 0691's checks of the body force in the fractional step run again on main, S2a in amendment 1's set-up, with no amendment | REGISTERED | 2026-12-05 | 1 | F-771 | done |
 | [1030](1030-f517-registration-immersed-start-projection-key.md) | F-517 registration: a case-file key for the immersed start projection (what the acceptance presupposes, what the flow case file has today, the key and its restart registered for the next issue, and one question of scope that is not taken) | REGISTERED | 2026-12-05 | 1 | F-517 | todo |
+| [1035](1035-f729-registration-planar-periodic-sliding-in-the-case-tree.md) | F-729 registration: planar periodic sliding in the case tree | REGISTERED | 2026-12-05 | 1 | F-729 | todo |
 
 ## Structural solver (380)
 
@@ -643,7 +645,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 
-## Claude and the MCP server (41)
+## Claude and the MCP server (42)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -688,8 +690,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0998](0998-f1143-registration-tool-list-tests-read-the-golden.md) | F-1143 registration: the project tool-list tests read the list and its counts from the golden | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
 | [1004](1004-f1143-registration-adr-0998-checks-run-again-unamended.md) | F-1143 registration: ADR 0998's checks of the tool-list tests run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
 | [1006](1006-f1025-registration-adr-0936-checks-run-unamended.md) | F-1025 registration: ADR 0936's checks of the Gmsh $Periodic reader, run as registered with no amendment | REGISTERED | 2026-12-05 | 1 | F-1025 | done |
+| [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-288 | done |
 
-## Studio desktop app (55)
+## Studio desktop app (60)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -748,6 +751,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0871](0871-f1004-registration-kk3-escape-with-the-focus-lost.md) | F-1004 registration, KK3 in whole npm test runs: a trace without the frame recorder, and the remedy RX for an Escape with the focus lost |  |  | 2 | F-1004 | done |
 | [0881](0881-f1004-registration-adr-0871-rows-run-unamended-on-rx2.md) | F-1004 registration: ADR 0871's rows run again on its final remedy RX'', with no amendment |  |  | 1 | F-1004 | done |
 | [1031](1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md) | F-1008 registration: a field panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1008 | done |
+| [1037](1037-f994-registration-archivo-fonts-embedded-in-an-exported-page.md) | F-994 registration: the Studio's Archivo fonts embedded in an exported page | REGISTERED | 2026-12-05 | 1 | F-994 | todo |
+| [1040](1040-f1006-registration-pictures-mesh-pictures-and-case-field-panels-in-an-exported-page.md) | F-1006 registration: picture, mesh_picture and a case's field panel in an exported page | REGISTERED | 2026-12-05 | 0 | F-1006 | todo |
+| [1042](1042-f994-registration-adr-1037-checks-run-again-unamended.md) | F-994 registration: the checks of ADR 1037 run again unamended, with the tests as amended | REGISTERED | 2026-12-05 | 1 | F-994 | todo |
+| [1043](1043-f1146-registration-a-picture-panel-of-a-run-follows-its-new-snapshots.md) | F-1146 registration: a picture panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1146 | todo |
+| [1046](1046-f1146-registration-adr-1043-checks-run-again-unamended.md) | F-1146 registration: ADR 1043's checks run again, unamended | REGISTERED | 2026-12-05 | 2 | F-1146 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -755,7 +763,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (69)
+## Quality, docs and validation (70)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -828,6 +836,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
 | [1023](1023-f970-registration-blasius-plate-checks-in-the-gate.md) | F-970 registration: the laminar flat plate against Blasius, ADR 0060's checks B1 to B4 as registered successors in a test the gate runs | REGISTERED | 2026-12-05 | 1 | F-970 | partial |
 | [1024](1024-f966-registration-second-order-wall-force-integral.md) | F-966 registration: a second-order wall force integral as an option of rcfd-post | REGISTERED | 2026-12-05 | 1 | F-966 | done |
+| [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-968 | todo |
 
 ## Records with no item in the file name (267)
 

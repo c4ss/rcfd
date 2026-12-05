@@ -324,7 +324,10 @@ in the project folder. A Studio that opens the project later shows the last view
 
 A `field` panel with `run` and no `snapshot` shows the run's latest snapshot and, while the run is live, follows its new
 snapshots as they are written ([ADR 1031](adr/1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md),
-F-1008); a `field` panel with `snapshot` keeps that snapshot.
+F-1008); a `field` panel with `snapshot` keeps that snapshot. A `picture` panel with `run` and no `snapshot` follows in
+the same way, the Studio asking the engine for the picture again for each new snapshot it shows
+([ADR 1043](adr/1043-f1146-registration-a-picture-panel-of-a-run-follows-its-new-snapshots.md), F-1146); a `picture`
+panel with `snapshot` keeps that snapshot and its picture.
 
 On Windows the runner that `start_run` starts (and the solvers it starts) also inherit `rcfd-mcp`'s standard input and output
 pipes, because std starts processes with handle inheritance on and the workspace allows no unsafe code. Measured: after the
