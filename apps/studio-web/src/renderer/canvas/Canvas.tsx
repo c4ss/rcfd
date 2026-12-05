@@ -328,6 +328,8 @@ function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnT
  * F-986 (ADR 0859 D2): the field view of the newest run of a case at its latest snapshot (useFollowedStore). The field
  * view is keyed by the run, so a new run is drawn anew, and reads the store's snapshots again when their number grows
  * (`reopen`, F-810).
+ * F-1149 (ADR 1051): the run is drawn by RunFieldPanel with the store read here, so while it is live the panel finishes
+ * each picture before it moves (F-1148, ADR 1049); the wrapper and its hooks are as before.
  */
 function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
   const run = panelRun(panel, view.runs.items);
@@ -335,7 +337,7 @@ function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel
   const n = info?.snapshots.length ?? 0;
   return (
     <div className="cv-follow" data-follow-run={run ?? undefined} data-state={row?.state} data-snapshots={info ? n : undefined}>
-      {store && run !== null && n > 0 && <FieldViewport key={run} store={store} snapshot={n - 1} field={panel.field ?? ''} reopen={n} />}
+      {store && run !== null && n > 0 && <RunFieldPanel key={run} view={view} run={run} field={panel.field ?? ''} followed={{ row, store, info }} />}
     </div>
   );
 }
@@ -347,8 +349,10 @@ function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel
  * F-1146 (ADR 1043 D1): a picture panel naming a run and no snapshot is drawn here too, with its picture; the field view
  * asks the engine for the picture of each snapshot it shows (useDerived), so a new snapshot is derived again.
  */
-function RunFieldPanel({ view, run, field, picture }: { view: ProjectView; run: string; field: string; picture?: ViewPicture | undefined }) {
-  const { row, store, info } = useFollowedStore(view, run);
+function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectView; run: string; field: string; picture?: ViewPicture | undefined; followed?: ReturnType<typeof useFollowedStore> }) {
+  // F-1149 (ADR 1051): a field {case} panel gives the store it follows (CaseFieldPanel); otherwise the run's own
+  const own = useFollowedStore(view, followed ? null : run);
+  const { row, store, info } = followed ?? own;
   const n = info?.snapshots.length ?? 0;
   const active = row ? isActiveRunState(row.state) : false;
   const [pair, setPair] = useState<Pair>({ run, front: 'a', a: null, b: null });
