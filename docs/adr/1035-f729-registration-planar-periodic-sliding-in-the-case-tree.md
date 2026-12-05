@@ -361,3 +361,97 @@ questions expected (Q1, Q2 below). Bytes read: the brief's 57782, the code and t
 ## For the lead: roadmap entries
 
 Written in the addendum after the run.
+
+## Addendum 1: results (2026-12-05)
+
+The registered run was made once, at the head `e306e60c` (`e306e60cb558c536a3e2b6314b0b7f03c958d95f`: the registration
+`fc1d1552`, the code, tests and pages `d9d8bd3a`, the mutation patch `e306e60c`), with no amendment. Every command of
+"Checks" exited 0. Before it, the two new test files were only compiled (`--no-run`); after the compile, and before any
+run, the set-up US was made to leave `rotor_walls` unwritten (its default, as registered) and E1p's `angular_velocity`
+case was written into `[mesh.sliding]` by that change.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1p | exit 0; differences `<= 1e-12`; offset `>= 1`, image 1 | exit 0; differences of offset, image, `ux_mean`, `uy_mean` 0, 0, 0, 0 (224 steps); offset 1.1, image 1 | met |
+| C2p | exit 3 naming `mesh.sliding.planar.slide_velocity` | exit 3, `line 15: mesh.sliding.planar.slide_velocity: -1 outside [Some(0.0), None]` | met |
+| C3p | `{203, 406}`; offset `>= 2` | US, CW, TF each `[203, 406]`, final offset 2.0706, image 2 | met |
+| K1p | as stated; `<= 70 deg` | 288 cells, zone rotor 0 to 159, `xmin` 16, `xmax` 16 (cyclic), `ymin` 16, `ymax` 20, `frontAndBack` 576, wraps 0 / 0, 32 direct faces, no wrap pair; 34.99 deg | met |
+| L0p | `content_hash` equal | `0x00561e835531ed78` both | met |
+| L1p | `<= 1e-12` each | velocity 0, flux 0 (image 2) | met |
+| L2p | `<= 1e-12` each | velocity 0, flux 0 (image 2) | met |
+| W1p | `<= 1e-12`; `<= 1e-9` | 7.40e-15; 1.48e-12 | met |
+| W2p | as W1p; `reimage` None | 7.40e-15; 1.48e-12; None (image 0 to 1) | met |
+| W3p | exact | 0 of 16 faces not zero, both steps | met |
+| W4p | `Err` each | `Err` each | met |
+| CW1 | `<= 1e-9` each | velocity 9.77e-15 (re-imaging steps 5.92e-15); pressure 0 | met |
+| CWN | `>= 1e-2` | 0.9605 | met (control held) |
+| U1p | `<= 1e-10` each | velocity 1.17e-14 (re-imaging 6.22e-15); pressure 0 | met |
+| U2p | `<= 1e-12`, `<= 1e-9`, `<= 1e-10` | GCL 1.17e-14 (re-imaging 9.15e-15); continuity 3.14e-15; net interface flux 1.80e-15 | met |
+| X0p | `<= 70 deg` | 41.98 deg (re-imaging 41.58) in US, CW, TF | met |
+| X1p | 36 pieces, a wrap pair each step | 0 steps off 36; 0 steps without a wrap pair | met |
+| TF1 | `<= 1e-3` | 1.348e-4 (re-imaging 1.347e-4) | met |
+| TF2 | `<= 1e-9`, `<= 1e-12`, `<= 1e-10` | continuity 1.69e-14; GCL 1.17e-14; net interface flux 4.55e-14 | met |
+| TFL | `>= 1e-2` | 3.127e-2 | met (control held) |
+| K0p | as stated | both parts true | met |
+| E1p | `Err` naming the key | 9 of 9 refused, each naming its key | met |
+| E2p | false | false | met |
+| D1 | pass, unedited | `baseline_hashes` 3 passed, 0 failed, 1 ignored | met |
+| D2 | 0 failed | command 4: 15 files, 0 failed; command 5: 4 files, 0 failed; `--lib` rcfd-api 160 passed, rcfd-fv 116 passed | met |
+| S2 | only the two rows and the counts `+2` | `inventory.json`: the two rows (number, integer), `case_key` 951 to 953, `total` 1386 to 1388, nothing else; `studio-coverage.md`: the same counts, and the `mesh` case-key count of the by-section line 105 to 107 | met (see deviation 3) |
+| S3 | the listed files | 9 files at `e306e60c`, all listed (the proposal file is added in this commit) | met |
+| P1 | all apply | 58 of 58 | met |
+
+fmt (`scripts/fmt_check.py rcfd-api rcfd-fv rcfd-cli`) and clippy (`-D warnings`, the three crates, all targets): exit 0
+each. The rcfd-api test file ran in 9.0 s and the rcfd-cli one in 4.3 s.
+
+Mutations (each on the `git archive` copy of `e306e60c`, compiled, run once, restored clean):
+
+| Id | Caught by (failed tests and checks) |
+|---|---|
+| MU1 (committed) | CW1 (0.9605), W1p and W2p (`ymax` values 1.0) |
+| MU2 | W3p (16 of 16 stator faces moved), L1p (0.96); CW1 did not catch it (CW's walls list holds `ymax` only, which has no stator face) |
+| MU3 | C3p (no re-imaging step in US, CW, TF), L1p (8.7e-7), L2p (8.8e-7) |
+| MU4 | the US, CW and TF runs refused at step 2 (the old geometry is not that of the old mesh), L1p |
+| MU5 | K1p (320 cells, 20 direct faces), L0p, X1p, L1p |
+| MU6 | C3p (`[204, 407]`), L1p (6.2e-8), L2p (flux 1.6e-3) |
+| MU7 | CW (`Simulation::new` refused: `frontAndBack` read as a slider wall), and every tree test |
+
+Each mutation was caught by a test the registration names for it.
+
+Deviations:
+
+1. The mutation driver stopped once before MU4 was applied: its text anchor for MU4 matched the sector step as well (two
+   places). The anchor was then made unique (the line before it, holding `planar_slider_wall_conditions`); the mutation is
+   the one registered. MU4 had not run before; no mutant ran twice.
+2. W4p's second set-up passes the sector pair's mesh as the mesh that is not the step's, so the function refuses it at its
+   sector check before its mesh check; the mesh check itself is not exercised. E1p's turbulence case is refused by the
+   existing check of k-epsilon with `piso` at parse, before the sliding refusal of a turbulence model. Both are met as
+   registered.
+3. S2: the report's by-section line is a count of case keys (the `mesh` section's); I read it as part of "the count
+   `case_key`". The additive edit for the lead to bring at the merge: the two rows of `inventory.json` and the counts of
+   `docs/studio-coverage.md` shown above.
+
+Not run: `npm test` of `apps/studio-web` (rule 7: not touched on the branch).
+
+Size (actual): done; 0; 0; 2; 420000
+
+Decision by the registered rule: **done**. Every row met in the one registered run with no amendment, the controls held,
+the defaults are bit-identical (D1, D2, K0p; S2 only adds) and each of MU1 to MU7 was caught by a test it must be caught by.
+
+### Open questions for the maintainer
+
+- **Q2. The mesh tools and the case facts for the planar pair.** The mesh preview, refine x2, the case facts' cell
+  estimate and the feature catalogue's need of `sliding` read a `box_2d` case by `nx` and `ny` and name the two annulus
+  generators. Options: (a) leave them as they are and say so on the case page (no output changes); (b) a follow-up item
+  that teaches them the planar pair (refine doubles `stator_nx`, the estimate counts `(nx + stator_nx) ny / 2`, the
+  catalogue names `box_2d`), which changes the output of these tools for cases with the planar pair only. Recommendation:
+  (b), registered as a new item, since only cases that ask for the pair would change.
+- **Q3. Node coincidences on the planar pair.** `[mesh.sliding.coincidences]` is refused on the planar pair; the base step
+  keeps a uniform flow at coincidences (ADR 0640). Options: (a) keep the refusal; (b) a follow-up that couples the parts
+  of the planar interface graph as ADR 0654 does on the sector. Recommendation: (a), until a planar case needs it.
+
+### For the lead: roadmap entries
+
+> Status of F-729: done.
+
+> Note: ADR 1035, 2026-12-05, done: [mesh.sliding] on box_2d with periodic_x = true and the optional [mesh.sliding.planar] (slide_velocity, stator_nx) runs a planar slider against a stator of the same period beyond one period through PeriodicSlidingInterface::mesh_turned, with the slider's walls in its image (planar_slider_wall_conditions); a uniform flow held to 1.2e-14, plane Couette to 9.8e-15 and the porous-plate through-flow to 1.35e-4 of its closed form over 2.07 periods, the tree equal to the library loop, rcfd run equal to the in-process run; baseline_hashes and the named suites unchanged, the Studio inventory gains two rows; MU1 to MU7 caught (MU1 committed).
