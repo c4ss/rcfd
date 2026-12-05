@@ -206,3 +206,90 @@ becomes a `*_known_miss` by an amendment written before the test file changes.
    its page text; (b) it stays a library function for tests and studies. Recommendation: (a), as a later item, since the
    bias of the first-order terms (about 1 % of C_D on ADR 0763's meshes) is what a user of a force report meets; it is not
    taken here because it changes scope and the schema golden (rule 6).
+
+## Addendum 1: results (2026-12-05)
+
+All runs in the release profile with `CARGO_TARGET_DIR` under the scratch folder, beside the work of other agents, at
+the code commit 378dbdb8 (the function and the test file; the mutation patch 2cf698d0 touches no code). Each registered
+run was made once. No limit, field, mesh, window or set-up was changed, and no amendment was written. Logs in the scratch
+folder: `gate_run.log`, `heavy_record.log`, `m1_run.log` to `m4_run.log` (and `m1_build.log` to `m4_build.log`, each
+mutation compiled before any run), `checks_run.log`, `docs_site_reg.log`.
+
+The heavy record, one process, three threads: 90 x 70 in 233 s, 128 x 100 in 532 s, 181 x 141 in 1093 s.
+
+| Mesh | Crossings | St | C_D standard on W (W1, W2) | C_D second order on W (W1, W2) | X1 |
+| --- | --- | --- | --- | --- | --- |
+| 90 x 70 | 17 | 0.16169 | 1.32259 (1.32259, 1.32260) | 1.33528 (1.33528, 1.33529) | 1.3e-15 |
+| 128 x 100 | 16 | 0.16395 | 1.33285 (1.33285, 1.33286) | 1.34223 (1.34222, 1.34223) | 1.6e-15 |
+| 181 x 141 | 16 | 0.16486 | 1.33900 (1.33900, 1.33901) | 1.34586 (1.34585, 1.34586) | 1.4e-15 |
+
+Orders (h = N^(-1/2)): standard 1.3874 (W1 1.3881, W2 1.3867), Richardson value 1.34901; second order **1.7769** (W1
+1.7780, W2 1.7758), Richardson value 1.35014. C_L rms on the fine mesh 0.2412.
+
+### Every check
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | relative error at most 1e-9 | dn 2.8e-13; p_wall 5.4e-14; pressure force 1.7e-16; viscous force 2.6e-15 | yes |
+| A2 | order in [1.5, 2.5] | 1.7769 | yes |
+| D1 | 0 removed lines; only this work's files | `git diff ba96ee4a HEAD`: integrals.rs +172 -0; the new test file, its patch, this ADR (and the proposal, with this addendum) | yes |
+| D2 | `baseline_hashes` passes | 3 passed, 1 ignored | yes |
+| D3 | `--lib` and the f881 gate pass | `--lib` 31 passed; f881 gate 4 passed, 4 ignored (its heavy records) | yes |
+| N1 | relative error at least 1e-4 | 1.25e-2 | yes |
+| E1 | an error in both | `PathNotFound("patch nope")`; "the wall cell 0 has no internal face opposite the wall" | yes |
+| G1 | 40 samples, finite, guard silent | yes (C_D after 40 steps 1.54758 standard, as ADR 0771's G4; 1.56300 second order) | yes |
+| X1 | at most 1e-12 | 8.9e-16 in the gate; at most 1.6e-15 over the heavy record | yes |
+| X2 | at least 1e-8 | 9.97e-3 | yes |
+| R0 | each within 1e-5 of ADR 0763's record | 2.5e-6, 5.0e-6, 1.0e-6 | yes |
+| R1 | each within 1e-5 of ADR 0771's C1 record | 3.5e-6, 2.0e-6, 3.8e-6 | yes |
+| K | more than 9 crossings | 17, 16, 16 | yes |
+| M | each mutation caught | M1, M2, M3, M4 caught (below) | yes |
+| F | fmt, clippy clean; docs_site passes | fmt clean; clippy clean; docs_site below | yes |
+| P | no failure of this work | below | see there |
+
+Mutations, each on a scratch copy of 378dbdb8, run once against the gate:
+
+| Mutation | Caught by | What failed |
+| --- | --- | --- |
+| M1 derivative first order (committed) | `a1_` (also `g1_` X1) | dn off by 17.8 relative; viscous force 7.1e-2 |
+| M2 pressure extrapolation sign | `a1_` (also `g1_` X1) | p_wall off by 6.9; pressure force 2.5e-2 |
+| M3 transpose correction with the first-order derivative | `a1_` (also `g1_` X1) | viscous force 2.3e-2; the per-face rows met, as expected |
+| M4 the face of greatest dot product | `a1_` and `g1_` | the function refused every face ("no internal face opposite the wall") |
+
+### Reading
+
+The opt-in integral reproduces ADR 0771's C1 to the printed digits on fields that again reproduce ADR 0763 to the
+printed digits, and gives the order 1.777 on the sequence, inside [1.5, 2.5]. The default path is untouched by
+construction (no line of `integrals.rs` removed) and by its tests.
+
+### Deviations
+
+- The documentation of the function is in the module comment of `integrals.rs`, as registered (no `docs/` page changed
+  for it).
+- The registration's estimate of the heavy time (about 6150 s) was far above the 1093 s it took.
+
+### What was not run
+
+The whole workspace suite and the other integration tests of `rcfd-post` and `rcfd-api` (rule 7); the lead's
+application of the committed patch (checked with `git apply --check`); skewed wall cells; a fourth mesh.
+
+### Size
+
+Size (agent, actual): done; 0; 1; 1; 135000
+
+### Decision by the registered rule
+
+**Done.** Every clause holds in its registered run with no amendment (A1 for a1 and a3, D1 to D3 for a2, A2 for a4),
+the defaults are bit-identical, and all four mutations are caught by a registered check; N1, E1, G1, X1, X2, K, R0 and
+R1 are met.
+
+## For the lead: roadmap entries
+
+Status proposed: done.
+
+> ADR 1024, 2026-12-05, done: rcfd_post::integrals::wall_force_and_moment_second_order (opt-in; the pressure extrapolated linearly to the wall and the wall-normal velocity derivative from the quadratic through the wall and the first two cells) is exact on a quadratic wall profile to 2.8e-13, leaves every default bit-identical (integrals.rs only gains lines, baseline_hashes passes), and gives the mean drag on the sequence of ADR 0763 an observed order of 1.777 (1.387 by the standard integral), reproducing ADR 0771's C1 to 4e-6; 4 of 4 mutations caught.
+
+> Follow-up (proposed; the maintainer decides by question 1 of ADR 1024): "Second-order wall force as a component of force reports", deps F-966; acceptance: "Every limit not stated here is registered in the ADR before the run. A force and force_coefficient report component that takes the wall force of ADR 1024 (an additive schema key, its text on docs/case-schema.md), every case that does not name it bit-identical, equal to wall_force_and_moment_second_order on the cylinder of ADR 0763 to a relative difference of at most 1e-12."
+
+The same entries are in `docs/roadmap/proposals/1024-F-966.json`. `docs/adr/index.md` is generated and is left to the
+lead (rule 9). No reference fragment was added.
