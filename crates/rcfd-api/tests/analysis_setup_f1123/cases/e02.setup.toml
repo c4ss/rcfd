@@ -1,0 +1,9 @@
+# F-1123 (ADR 1079): set-up e02 of analysis_setup_f1123.rs. Mode fea with the flow case only: SU130 at solid.case.
+
+meshes = ["rotor_stator_360", "solid_blade.msh"]
+
+[analysis]
+mode = "fea"
+
+[flow]
+case = "flow.toml"

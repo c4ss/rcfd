@@ -1,0 +1,17 @@
+# F-1123 (ADR 1079): set-up e07 of analysis_setup_f1123.rs. As k1 with flow_patch = "hubb": SU150 at coupling.pairs.p.flow_patch.
+
+meshes = ["rotor_stator_360", "solid_blade.msh"]
+
+[analysis]
+mode = "coupled"
+
+[flow]
+case = "flow.toml"
+
+[solid]
+case = "solid.toml"
+
+[coupling.pairs.p]
+flow_patch = "hubb"
+solid_set = "wetted"
+quantities = ["force", "displacement"]
