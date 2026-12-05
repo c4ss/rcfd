@@ -89,3 +89,52 @@ by a registered check. **Partial** otherwise; a miss is recorded with its number
 
 As ADR 1008: the tool description of `build_mesh` (its open question 1, still open), the translator (F-1102), refine and
 coarse on built meshes (F-1099).
+
+## Addendum 1: results (2026-12-05)
+
+Steps 0 to 4 on 55f4f92ef (this registration's commit; no code or test changed since 61bbcfa3b), step 5 on c7a4933c7
+(the proposal commit), release profile, each command once. The mutations ran on a `git archive` copy of 55f4f92ef.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | 6 of 6 families as stated | 6 of 6 | met |
+| A2 | 5 of 5 as stated, 0 bytes changed | 5 of 5, 0 files changed | met |
+| A3b | every item as stated | R6 theta_min and theta_max `Cyclic`, partners, rotation about z, bits equal to G0's; R7 zmin and zmax `Cyclic`, partners, no rotation; both K_file cases set no periodic key but to its default and start | met |
+| A4 | as stated | `plane_out` (1256, 64, Wall) and `plane_in` (1320, 96, Wall) equal to G0's; R4's K_file with `[mixing_plane]` starts | met |
+| A5 | 6 of 6 equal, 0 bytes changed | 6 of 6 | met |
+| E1 | 0 differences, 0 refusals, the 11 named cases present | 12 cases, 0 differences, none missing | met |
+| E2 | 0 differing values | 0 in 12 cases | met |
+| E3 | every pair equal, R1 to R8 in the set | 10 runs, 10 equal; every (steps, hash) the same as in ADR 1008's run | met |
+| T1 | no line at either commit | none at 61bbcfa3b, none at c7a4933c7 | met |
+| NC1 | at least one difference each | 6 differences; E2 loop non-zero | met |
+| DE | 0 failed | all passed (F-1088's four ignored records not run) | met |
+| G1 | 0 failed | 15 tests passed, the golden unedited | met |
+| B1 | pass | 3 passed, 1 ignored (its own) | met |
+| N1 | none else; applies | `git diff --stat 61bbcfa3b c7a4933c7` names this ADR and `docs/roadmap/proposals/1014-F-1091.json` only; the patch applies | met |
+
+Rule 7: `cargo fmt --check` and `cargo clippy --all-targets -D warnings` of `rcfd-workspace` and `rcfd-mcp` passed;
+`docs_site` 2 passed; `python scripts/roadmap_proposals.py check --start 1145 docs/roadmap/proposals/1014-F-1091.json`:
+"F-1091: todo -> done". `python scripts/process_report.py --check` gave two failures: `docs/adr/index.md` not current (a
+generated file, the lead's) and "registration cites no brief file" for this ADR, whose text above links the brief as
+`briefs/...` but does not write its repository path. **Correction of the record** (not of any check, limit or run): the
+brief this registration answers is `docs/adr/briefs/f1091-build-recipes-annulus-pipe.md`, on the lead's instruction of
+2026-12-05. The report was run once more after this addendum to confirm that only the generated file remains.
+
+**Mutations**, each alone, each compiled: MU1 (the committed patch) failed A1; MU2 failed A1 and E1; MU3 failed E1; MU4
+failed A5; MU5 failed A1; MU6 failed A1 and A3b. 6 of 6 caught.
+
+**Deviations.** The proposal's `base` was written short and corrected to the full sha before any check read it (the
+commit was amended before step 5). The process report ran twice, as stated above. Nothing else was run again.
+
+Size (actual): done; 0; 0; 1; 25000
+
+**Decision by the registered rule: done.** Every check is met in its registered run with no amendment of a check, the
+defaults are bit-identical and each of MU1 to MU6 is caught.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1014, 2026-12-05, done: ADR 1008's checks run once more with A3b in place of A3 from the start and no amendment, on the code of ADR 1008 unchanged: all six families build with their options, the built file equals the generator mesh with 0 differences on 12 cases (E1, E2), all 10 runs that start give the generator's bits on it (E3, the same hashes as ADR 1008), the pairs theta_min / theta_max and zmin / zmax are in the file and need no case key, a mixing_plane case starts on the built stage mesh; 6 of 6 mutations caught; defaults bit-identical.
+
+ADR 1008's open question 1 (the tool description of `build_mesh` in the tool-list goldens) stays open for the maintainer.
