@@ -166,3 +166,59 @@ word; that wait does not change the verdict.
 
 As ADR 1007. In addition: SV008 and SV013 are not seeded, since a case that raises them is refused by a semantic check
 first (with R1 both would also come out as rules, but `rcfd validate` cannot confirm them, so they are not expected).
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: 108dae534 this
+registration, alone; cee3c6435 the code (R1: `read_flow` and the read of `flow` in `validate_case.rs`), the new test file
+and its seed folder; e39524f40 the committed mutation (MU4); then the results commit (this addendum and the proposal
+file). Before the run, on cee3c6435's tree: `python scripts/fmt_check.py rcfd-api rcfd-mcp` clean (one import order and
+one character literal corrected before the commit) and `cargo clippy -p rcfd-api -p rcfd-mcp --all-targets -- -D warnings`
+clean. Step 1 ran on cee3c6435 after `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`; each command once
+(logs `step1018-test.log`, `e1-1018.log`, `de-1018.log`, `mutations1018.log` in the scratch folder).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V1 | as stated in ADR 1007 | listed once at 48, after `case_facts`, before `refine_case_mesh`; read, readOnlyHint true, destructiveHint false; properties `case`, `limit`, `offset`; required `case`; answered read-only | met |
+| V2 | 0 entries not as stated | 29 cases, 23 448 entries, 0 not as stated; c01 and s00 by hand as stated, s00's derived set `materials.steel.youngs_modulus` | met |
+| V3 | 7 of 7; 0 malformed; 0 rule differences | 7 of 7 (VC100, VC101, VC110, VC120, SV201, SV105, VS110 at their paths); 0 malformed; 0 rule differences over 24 cases with a mesh | met |
+| V4 | 5 of 5 | 5 of 5; b04 nearest hub, inlet, outlet; b11 entity_2_1, entity_2_2, entity_2_3; b12 rotor, stator | met |
+| V5 | as stated in ADR 1007 | b10 VC230 for hub and none for inlet and outlet; c01 VC210 rotor and stator, no VC200, VC220, VC230; VC220 3 of 3 | met |
+| V6 | 18 of 18 pairs, 15 cases | 18 of 18 over 15 cases | met |
+| V7 | 0 | 13 examples, all exit 0 under `rcfd validate`, 0 tool errors | met |
+| V8 | 0 differences | 24 cases with a mesh, 0 | met |
+| V9 | 0 bytes changed | 98 calls, 0 changed, added or removed; `../x.toml` refused | met |
+| V10 | under 36 000 bytes; equal | largest page 18 501 bytes; c01 1 030 entries in 6 pages and in 21 pages of 50, equal | met |
+| U1 | equal | distances 3, 3, 0; nearest of hubb hub, inlet, outlet | met |
+| E1 | 0 failed; 6 passed, 4 ignored | 6 passed, 0 failed, 4 ignored (the ADR 1007 known misses, unedited) | met |
+| DE | 0 failed | `rcfd-api` lib 160 passed, 5 ignored; `rcfd-mcp` lib 18 passed, 1 ignored; 0 failed | met |
+
+N1, `docs_site`, the proposal check and `process_report --check` run on the results commit, as step 4 registers; their
+output is in the report to the lead (the head is fixed only by this commit).
+
+Mutations, each once on a `git archive` copy of cee3c6435 (`copy1018`) with `--target-dir target/mutation`, each
+compiled first (`--no-run`, exit 0 for all seven): MU1 caught by V4 (b04, b11, s02 newly missed, 2 of 5) and U1 (hub,
+rotor_interface, inlet); MU2 by V2 (s00's derived set empty); MU3 by V8 (24 of 24 contexts); MU4 by V5 (no VC230 for
+hub); MU5 by V1 (access `write_files`); MU6 by V3 (b04's VC120 missed, 6 of 7); MU7 by V4 (s02's valid names all, blade)
+and V5 (VC220 2 of 3). 7 of 7 caught, each by a catcher that passes on the unmutated code.
+
+Deviations: none from the registered run. R1 is a library change registered before its code; ADR 1007's gap note ("no
+library change") did not foresee it. Not run: ADR 1007's G1 and B1 (no golden, descriptor or shared solver file changed,
+as N1 holds); `npm run capabilities` (the lead's).
+
+Size (actual): done; 0; 0; 0; 230000.
+
+Decision by the registered rule: **done**. Every check of this record (V1 to V10, U1, E1, DE) was met in its registered run
+with no amendment, and MU1 to MU7 were each caught by a registered check of the new file; N1 is reported with the head.
+The golden edit 114250ef9 (one `validate_case` entry after `case_facts`, the counts 44 and 65) is additive and waits for
+the maintainer's word at the merge; that wait does not change the verdict.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1018, 2026-12-05, done: ADR 1007's checks re-run under rule 13 with corrected seeds and the flow read of validate_case made to follow ADR 1007 D2 (semantic checks coded VC101); V1 to V10 met, 18 of 18 seeded pairs over 15 cases, the 13 examples raise no error rcfd validate does not, 7 of 7 mutations caught.

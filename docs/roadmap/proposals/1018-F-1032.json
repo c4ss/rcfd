@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1018",
+  "item": "F-1032",
+  "base": "cbc2f77e461967846d9256269c4dec83bce41e57",
+  "status": "done",
+  "note": "ADR 1018, 2026-12-05, done: ADR 1007's checks re-run under rule 13 with corrected seeds and the flow read of validate_case made to follow ADR 1007 D2 (semantic checks coded VC101); V1 to V10 met, 18 of 18 seeded pairs over 15 cases, the 13 examples raise no error rcfd validate does not, 7 of 7 mutations caught.",
+  "follow_ups": []
+}
