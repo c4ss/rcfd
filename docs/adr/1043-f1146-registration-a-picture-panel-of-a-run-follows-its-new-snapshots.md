@@ -241,3 +241,39 @@ cause the set-up's build, not the Studio or the spec.
 --project=electron` in `apps/studio-web`, each once, with no change to the code, the spec, a limit or a check. That run
 is the run of E1 to E6 and of L5's `package:dir`; the miss above stays recorded. The mutation runs (M1 to M4) build the
 same four programs' package. The decision rule is unchanged: E1 to E6 hold only in a run after this amendment.
+
+## Amendment 2 (2026-12-05): the picture of the live test is a slice
+
+Written after amendment 1's run and before any further code or run; nothing above is changed.
+
+**What amendment 1's run gave.** `cargo build --release -p rcfd-workspace` exit 0; `npm run package:dir` **exit 0**
+(L5's package step, met in this run); the spec, once: `derive_picture` of FIXED (iso, p = 0) answered, `start_run`
+started L, and `show_view` of G was refused, error 1003 at `panels[0].picture`, `panels[1].picture` and
+`panels[2].picture`: "a 2D store (one cell layer) has no volume for an iso-surface" (`picture_ref` in `view.rs`, lines
+806 to 813, which finding 5 did not name; the exploration of finding 6 used `rcfd post derive`, which makes an iso-surface
+of a 2D store, and the field view's own controls refuse it too, `availability` in `src/renderer/field/derived.ts` line
+121). The test failed before E1: no check of E1 to E6 was reached; the run does not decide. Its runner was ended by the
+spec's `afterAll`; no process of the run was left (checked by a search of the process list).
+
+**Corrected test.** The picture of the three panels of G becomes the slice of p at y = 0.5 m: `{field: p, picture:
+slice, axis: y, at: 0.5}`, inside the cavity of L and of FIXED (both 1 m square, `at_inside`), drawn by the field view
+in its iso layer, its frame's `data-slice` the engine's triangles of the shown snapshot (the same `useDerived`,
+`current` and `drawnNow` path as `data-iso`, finding 3; ADR 0854 E2 checks it). "The engine's picture of snapshot k" is
+`derive_picture {run, kind: slice, field: p, axis: y, at: 0.5, snapshot: k}`. In E1 to E6, read `data-slice` for
+`data-iso` and "slice" for "iso"; every limit, the live run L, the timings, the sampling and the mutations M1 to M4 are
+unchanged (M3's reach is the slice's `useDerived`). Explored on the scratch store of finding 6 after that run (not a
+check): `rcfd post derive --kind slice --field p --axis y --at 0.5` gives 256 triangles at snapshots 0 and 11, its range
+-0.0280 to 0.0011 and -0.0353 to -0.0024. A slice's triangles are those of the cells it cuts, the same at every snapshot
+of a mesh, so E3's equality of triangles checks the step and snapshot of each picture and not its values; that the
+picture is the one made for the shown snapshot is held by `data-slice` itself (its key, finding 3) and by M3.
+
+The spec keeps the registered test, renamed by nothing, as `test.skip` with this amendment's reason (the record of the
+defective set-up, rule 2), and adds the test "E1 to E6 (amendment 2, the slice): ...", the same body with the slice. The
+corrected run is `npx playwright test tests/e2e/canvas-f1146.spec.ts --project=electron` once, after `npm run build` and
+`npm run package:dir` of the spec's commit (its build and package are not further checks of L5). The decision rule is
+unchanged; E1 to E6 hold only in a run after two amendments.
+
+**The lead's note of the same day (a set-up point, no check changed).** The lead moves ADR 1031's sentence out of the
+show_view section on main too (after the paragraph "Which Studios have the project open"), as D3 does here; this
+work's text is outside that section, and `show_view_section_f1007` is in L4. The two edits may meet at the merge; the
+merged page has the sentence once, outside the section.
