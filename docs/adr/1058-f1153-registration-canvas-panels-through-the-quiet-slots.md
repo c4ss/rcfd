@@ -281,3 +281,37 @@ registered rule.
 since main already held the registration commit 8b3cba21. That commit replaces ed53264a as the base of every comparison
 of the files this work changes (B1: `git diff --stat 53edc37e <head>`); the registration commit stays where it is.
 F-1152 has no code on main at this base (only its registration, ADR 1057).
+
+## Amendment 1 (2026-12-05): E2o's mask through the CSSOM
+
+Written after the registered e2e run of the code commit f42e9276 (`f42e9276d2228bb1df8889cd810a35c4b5bc3128`) and
+before any corrected run. Its results are recorded in addendum 2; nothing of them is changed here.
+
+**The defect.** E2o's mask (D7, `maskForeign()` of `tests/support/quiet-f1153.ts`) appends a `<style>` element to the
+page. The Studio's Content Security Policy refuses inline style elements (`style-src 'self'`, in
+`src/renderer/index.html` and `src/main/security.ts`: "no inline script or style element"), so the mask was never
+applied: in the registered run each of the seven masked readings equals its whole reading, finding for finding, and
+the masked PNG of `v1-seven-kinds` is byte for byte the whole one. E2o therefore did not measure what it was registered
+to measure (what `canvas/` and `field/` draw); its run does not decide, and is kept as an ignored record.
+
+**The correction.** `maskForeign()` sets the same two rules through the CSSOM, which the policy does not refuse (E0a
+and E0b set their controls' styles this way, and those took effect): each element matching `.ws, .mp, .plot-frame,
+.ph-table` gets `visibility: hidden !important` on its own style, and each `section.fv` inside `.ws` gets `visibility:
+visible !important`; `unmaskForeign()` removes both properties from the elements it set. Selectors, the reading
+(`collectQuiet` of the body, `judgeWide`), the seven views, the limit (0 findings) and its source are unchanged. A new
+guard records that the mask took effect: the number of elements it set is written beside the reading, and the masked
+reading of `v1-seven-kinds` (which holds a run panel, a table and a plot) must differ from the whole one.
+
+**Tests.** In `tests/e2e/quiet-f1153.spec.ts` the registered assertion test is split, its assertions unchanged: the
+checks that met their limits in the registered run (E0b, E2i, E5, E4) stay in an active test; E2, which missed, becomes
+`E2_known_miss` with its limit intact (rule 2); the old E2o becomes the ignored record `E2o_record`; and `E2o_a1`
+asserts the corrected reading (0 findings, and the guard above). The corrected run is made once, with `--grep` selecting
+the visit test and `E2o_a1` only, so no check that has had its registered run is run again; its readings go to the
+scratch folder's `run-a1/`.
+
+Estimate for `E2o_a1`, from the registered run's whole readings (before the run, without a corrected reading): more than
+0 findings, from texts that `canvas/` draws as the engine wrote them (a process step's text, a layout's title naming a
+run id), which "Not covered" leaves out of the design; the limit stays 0.
+
+M4's catcher is E2o: M4 is run on the corrected spec and counts as caught if E2o_a1's reading holds a visible
+`<p class="cv-change"` that the unmutated corrected reading does not hold.
