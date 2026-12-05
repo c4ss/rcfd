@@ -4,6 +4,9 @@
 //! ADR 0942 on every (case, level) pair of the registry `cases/`. Every row prints its numbers and `met` or `MISSED`
 //! before its assertion.
 
+// 6.28 is the length the registry's `cases/channel/case.json` gives, not an approximation of tau.
+#![allow(clippy::approx_constant)]
+
 use rcfd_io::cases::{CaseDef, Registry};
 use rcfd_io::native_mesh::{mesh_differences, read_file};
 use rcfd_mesh::gen::{self, Grading, StepSpec};
