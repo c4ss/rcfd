@@ -209,3 +209,66 @@ otherwise.
 ## Open questions for the maintainer
 
 None. The restriction of the entry to C3D6 and C3D15 is the acceptance's wording, not a choice of scope.
+
+## Addendum 1 (2026-12-05): results
+
+The code is commit `4ac03fa91`, the committed mutation `4b5d233f6633ff967de4ab3216e58a08e1042556`; every check below ran
+once on `4b5d233f`, in the release profile, with the scratch folder's `target`. D0 ran after the registration's commit and
+before any code, on a `git archive` copy of the base (`base0/`): 18 files, its output committed unchanged as
+`calculix_f1159_default_digests.tsv`. The registered set-up (`cargo build --release -p rcfd-cli -p rcfd-runner -p
+rcfd-mcp`) ran twice: once after the registration's commit, while the code was being written (so of no defined source
+state), and once at `4b5d233f` before the checks, exit 0. Logs are in the scratch folder (`run1087/`, `mut1087/`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | 4 of 4 as stated; 0 differing | C3D6 deck: 1 Wedge6 block, 32 elements, 45 nodes; three C3D15 decks: 1 Wedge15 block, 32 elements, 165 nodes, note of 120 mid-edge nodes; curved and shuffled decks 0 differing mid-edge nodes | met |
+| A2 | 10 of 10 | 10 of 10 (S1 to S5 of a C3D6 and of a C3D15, one face each at the table's corners) | met |
+| U3 | 5 of 5 | 5 of 5 | met |
+| R1 | 4 of 4 with their words | 4 of 4: `the 3D elements are 1 C3D15, 1 C3D6`; `1 C3D15, 1 C3D8`; `node set 'm' names node 7, a mid-edge node`; `line 8: *ELEMENT TYPE=F3D6 is not read` | met |
+| E1 | 4 of 4 equal | 4 of 4: `==` true and 0 coordinates differing by bits (45, 165, 165 and 165 nodes) | met |
+| N1 | 4 of 4 | 4 of 4: `line 49: *ELEMENT TYPE=C3D6 is not read`, `line 169: *ELEMENT TYPE=C3D15 is not read` (three decks) | met |
+| D1 | 18 of 18 equal | 18 of 18 | met |
+| B1 | 0 failed; r1 and n3 passed | `calculix_f1037` 6 passed (`r1` ok), `calculix_same_shape_f1135` 3 (`n3` ok), `calculix_every_face_f1037` 2, `calculix_surface_elements_f1136` 3, `gmsh_wedge_f1042` 3, `rcfd-io --lib` 39; 0 failed | met |
+| B2 | 0 failed | `rcfd-api` `calculix_solid_f1037` 2 and `calculix_flow_f1137` 2, `rcfd-workspace` `calculix_import_f1037` 1, `rcfd-cli` `calculix_cli_f1137` 3; 0 failed | met |
+| B3 | pass | `baseline_hashes` 3 passed (1 ignored, as before) | met |
+| G1 | as stated | 11 paths against the base: `calculix.rs` and `docs/mesh-import.md` (M), the test file, its patch, the script, the four decks, the D0 table and this ADR (A); the proposal follows | met |
+
+Also run: `docs_site` 2 passed; fmt (`scripts/fmt_check.py rcfd-io`) clean; clippy `-D warnings` of `rcfd-io`
+(`--all-targets`) clean.
+
+**Mutations**, each on a fresh `git archive` copy of `4b5d233f` (no `target` before the run), the guard found the
+mutated text once, `git diff --no-index --stat` showed 1 file changed, 1 insertion and 1 deletion, the compile exited 0:
+
+| Id | Named catcher | Result |
+|---|---|---|
+| M1 | E1 | caught: `e1_prism_decks_give_the_gmsh_meshes ... FAILED`, exit 101; 1 of 4 equal, the three C3D15 decks refused (`element 2: an edge has the mid-edge node 56 here and 46 in an earlier element`): the corners of a Wedge15 built by `from_mesh_with` are not in the deck's order, so even a deck in Figure 65 order needs the geometric match |
+| M2 | `calculix_f1037` `r1` | caught: `r1_other_types_and_bad_decks_are_refused ... FAILED`, exit 101 (`R1 C3D6: "read, not refused"`) |
+| M3 | A2 | caught: `a2_wedge_face_labels ... FAILED`, exit 101 (S4 and S5 of both decks) |
+| M4 | R1 | caught: `r1_opt_in_refusals ... FAILED`, exit 101 (a panic at the matching step on the mixed deck) |
+
+**A defect found after the run, by the check of the committed patches.** Before the report every committed
+`*.mutation.patch` was checked with `git apply --check` at the head: 258 patches, two fail, `canvas-f1150` (known, fails
+at the base) and `crates/rcfd-io/tests/calculix_every_face_f1037.mutation.patch` (ADR 0957), which applies at the base.
+Its hunk has the line after `TET_FACES` as context; this work put the `WEDGE_FACES` constant right after `TET_FACES`, so
+the context no longer matches and the lead's push script could not apply that patch. Addendum 2 corrects it.
+
+## Addendum 2 (2026-12-05): amendment, the constant moved; written before the change
+
+Written and committed before the change it covers. No check, limit, test or decision rule above is changed.
+
+**The change.** In `crates/rcfd-io/src/calculix.rs`, the three lines of `WEDGE_FACES` (its two comment lines and the
+constant) move from after `TET_FACES` to after the function `wedge_type`, unchanged. Nothing else changes.
+
+**Its checks**, run once on the commit of the change (`CARGO_TARGET_DIR` the scratch folder's `target`):
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| P1 | `git diff 4b5d233f6633ff967de4ab3216e58a08e1042556 <new head> -- crates` | only `calculix.rs`, 3 lines removed and the same 3 lines added | this addendum | as stated | 1 | unchanged default output |
+| P2 | `git apply --check` of every committed `*.mutation.patch` at the new head | every patch applies but `canvas-f1150` | rule 16; the brief | as stated | 1 | code verification |
+| P3 | fmt (`scripts/fmt_check.py rcfd-io`) and clippy `-D warnings` of `rcfd-io` (`--all-targets`) | clean | rule 7 | clean | 1 | code verification |
+
+The tests of Addendum 1 are not run again: P1 shows that the change moves a constant's text and changes no token of it.
+
+**Decision rule, read with this amendment.** Every clause held in its registered run of Addendum 1, before this
+amendment, which changes no check and no code path. The agent proposes done if P1 to P3 are met; if the lead counts this
+amendment as one under the decision rule, the rule gives partial.
