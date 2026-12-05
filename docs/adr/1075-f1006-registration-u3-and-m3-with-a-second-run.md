@@ -117,3 +117,56 @@ limit of S and U3 is unchanged. The corrected test is run once; M3 is run once, 
 U3. The committed patch is unchanged (its command runs the file, where only the corrected test is not ignored).
 
 By the decision rule this amendment makes the outcome **partial** whatever the corrected run gives.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. HEAD of the checks is 9f7e055dcb364d1ab7cc1076b38473764a106d4e
+(amendment 1 and the corrected test, on the registered test commit dd268c92 and the registration d0ec8199). The release
+build of the four packages was up to date with 7dd53bed's product code (finished in 27 s). Each check below was run once.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | first and alone | d0ec8199 adds this file only, after 74376cc0 | met |
+| C0 | only the new test file and its patch | `git diff --name-only 7dd53bed HEAD -- crates apps/studio-web/src`: `crates/rcfd-mcp/tests/export_view_f1006_u3.mutation.patch`, `crates/rcfd-mcp/tests/export_view_f1006_u3.rs` | met |
+| S | two runs of RE100, different `created`, `want` f106 | registered run: not measured (set-up failure, amendment 1); corrected run: f8c2 created 2026-10-28T15:26:41.560064700Z and f106 created 2026-12-05T12:00:00.000000000Z; `want` f106; the fan case's `want` 0489 | met after amendment 1 |
+| U3 | `data-follow-run` the newest run; the field arm's glance byte for byte; `norun` empty and no svg | registered run: not measured (set-up failure, amendment 1); corrected run: panel 0 f106 and panel 1 0489, each equal byte for byte (153 389 and 920 777 bytes); `norun` `data-follow-run=""`, 117 bytes, no `<svg>` | met after amendment 1 |
+| L1 | pass | `rcfd-mcp --lib` 18 passed 1 ignored; `canvas_layout_f977` 1; `canvas_live_f979` 2; `canvas_process_f978` 1 (1 ignored); `canvas_view_f976` 4; `export_fonts_f994` 1 (1 ignored); `export_view_f1006` 2; `export_view_f980` 4 (2 ignored); `export_view_f996` 2 (1 ignored); `project_list_f270` 1; `show_view_description_f1005` 4; `show_view_section_f1007` 7 (4 ignored); `tool_list_f275` 8 | met |
+| L3 | clean; pass | fmt and clippy of rcfd-mcp clean; the new patch applies; `docs_site` 2 passed; `roadmap_proposals.py check --start 1154` exit 0 (F-1006 partial, F-1154 new); `process_report.py --check`: one failure, `docs/adr/index.md` not current (generated, the lead's) | met |
+
+### Mutation
+
+| Id | Catcher | Result |
+| --- | --- | --- |
+| M3 | U3 (corrected) | caught: on a `git archive` copy of 9f7e055d, guard passed, compiled in a fresh target folder, the catcher run once: panel 0 `data-follow-run` f8c2 (the oldest) against f106 |
+
+### Deviations
+
+- Amendment 1: the registered U3 run failed in its set-up (`list_runs` `limit` 1000 is above the tool's maximum 100);
+  corrected before the corrected run, the registered test kept as an ignored record.
+- The mutation script names the mutation M3b in its comment and guard (`// MUTATION M3b`); the replacement text is ADR
+  1070's M3 otherwise unchanged.
+
+### Size (actual)
+
+Size (agent): partial; 0; 0; 0; 20000
+
+### Decision
+
+**partial** by the registered rule: every check was met and M3 was caught by U3, but S and U3 were met only in the run
+after amendment 1. Together with ADR 1070 (every check met, M1, M2, M4 and M5 caught), every check and mutation of F-1006
+is now met or caught; what the rule does not give is a run without amendment. The lead may take the amended run as
+closing the gap, or have `export_view_f1006_u3` and M3 run once more as registered under a new registration.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> F-1006 status: partial
+
+> ADR 1075, 2026-12-05, partial: with a second, later run of cavity-re100 in the test set-up only (no product code change, C0), a field panel of a case in the exported page is the field panel of its newest run byte for byte (f106 over f8c2) and M3 (the oldest run) is caught by U3; met only after amendment 1, which corrected the test's list_runs limit from 1000 to the tool's maximum 100.
+
+> Gap: Every check of ADR 1070 and ADR 1075 is met and every mutation caught, but ADR 1075's S and U3 were met only in the run after its amendment 1 (a set-up defect: list_runs limit 1000 above its maximum 100). The lead may take the amended run, or have export_view_f1006_u3 and M3 run once as registered.
+
+> Follow-up (needs the maintainer's allowance to edit pinned text and an existing spec's comments): The show_view section of docs/mcp-tools.md after F-1006. Deps F-1006. Acceptance: Every limit not stated here is registered in the ADR before the run. The sentence of the show_view section of docs/mcp-tools.md that says export_view refuses the picture kinds, and the comments of quiet-f995.spec.ts that say so, state that the exported page draws them (ADR 1070), with show_view_section_f1007.rs's pinned text and its other sections byte for byte unchanged as the maintainer allows, and docs_site passing.
