@@ -243,3 +243,17 @@ than the record, since answered by F-781) are not this registration's.
 > Status of F-776: done.
 
 > ADR 1015, 2026-12-05, done: ADR 0695's checks run again on main unamended with A0b registered from the start; A0 600 of 600 and A0b 200 of 200 equal (40 of 40 in order), A1 40 of 40 caught and dropped, A2 to A6 met, every ADR 0624, 0662 and 0693 check kept its numbers, defaults bit-identical, and 8 of 8 mutations caught by registered checks, M40 (the row order) by A0b.
+
+## Addendum 2: N1 and the checks after the proposal commit (2026-12-05)
+
+Each once, on bfac2fbc3 (the commit of addendum 1 and the proposal file).
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| N1 | only this ADR, the mutation patch and the proposal file; the patch applies | `git diff --stat fbf865b41 HEAD`: those three files, 268 insertions, 0 deletions; `git apply --check` of the patch: passed | met |
+| C5 `cargo test -p rcfd-cli --release --test docs_site` | pass | 2 passed | met |
+| `python scripts/roadmap_proposals.py check --start 1145 docs/roadmap/proposals/1015-F-776.json` | pass | "F-776: partial -> done; gap removed; note + 372 characters" | met |
+| `python scripts/process_report.py --check` | only a generated file not current | 1 failure: `docs/adr/index.md` not current (the lead's, rule 9) | met |
+
+The proposal check was run once on the file as written, just before its commit, which did not change it. This addendum
+changes nothing above it. Every row of the checks table held: by the registered rule F-776 is done.
