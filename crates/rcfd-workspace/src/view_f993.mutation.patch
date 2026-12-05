@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --lib --target-dir target/mutation -- f993
+diff --git a/crates/rcfd-workspace/src/view.rs b/crates/rcfd-workspace/src/view.rs
+index 40f1711b5..5763854b6 100644
+--- a/crates/rcfd-workspace/src/view.rs
++++ b/crates/rcfd-workspace/src/view.rs
+@@ -1479,7 +1479,7 @@ fn js_json(v: &Value) -> String {
+ /// in magnitude (`-0` writes `0`), else [`num`] (`String(x)`).
+ fn step_text(x: f64) -> String {
+     if x.is_finite() && x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 {
+-        format!("{}", x as i64)
++        format!("{x:?}")
+     } else {
+         num(x)
+     }

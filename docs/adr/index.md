@@ -560,7 +560,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1019](1019-f1097-registration-d1-run-again.md) | F-1097 registration: D1 of ADR 1017 run again, once, after its miss on OS error 32 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
 | [1028](1028-f1068-registration-set-mass-properties-and-inertia-from.md) | F-1068 registration: mass, centre of mass and inertia tensor of a solid case's set, and a motion's inertia taken from it | REGISTERED | 2026-12-05 | 1 | F-1068 | partial |
 
-## Meshing and mesh formats (19)
+## Meshing and mesh formats (20)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -583,12 +583,15 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0987](0987-f1139-registration-adr-0964-checks-run-again-unamended.md) | F-1139 registration: ADR 0964's checks run again on main with K3 and G1 in their corrected form and no amendment | REGISTERED | 2026-12-04 | 1 | F-1139 | done |
 | [1008](1008-f1091-registration-build-recipes-of-the-annulus-and-pipe-family.md) | F-1091 registration: build recipes of the annulus and pipe family for build_mesh | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1014](1014-f1091-registration-adr-1008-checks-run-again-unamended.md) | F-1091 registration: ADR 1008's checks run again, with A3b in place of A3 from the start, no amendment | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
+| [1020](1020-f1098-registration-build-recipes-of-the-benchmark-registry.md) | F-1098 registration: the benchmark registry's mesh recipes as build_mesh families, and a registry case on a built file | REGISTERED | 2026-12-05 | 1 | F-1098 | todo |
 
-## Post-processing and output (1)
+## Post-processing and output (3)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
 | [0373](0373-f476-registration-field-store-of-an-adaptive-run.md) | F-476 registration: the field store of a run with [mesh.adapt] writes the adapted mesh | REGISTERED | 2026-11-12 | 1 | F-476 | done |
+| [1044](1044-f1145-registration-second-order-wall-force-report-component.md) | F-1145 registration: the second-order wall force as a component of force reports | REGISTERED | 2026-12-05 | 1 | F-1145 | todo |
+| [1047](1047-f1145-registration-adr-1044-checks-run-again-with-e1-iii-at-load.md) | F-1145 registration: the checks of ADR 1044 run again, with E1 (iii) as the refusal at load | REGISTERED | 2026-12-05 | 1 | F-1145 | todo |
 
 ## Design studies and optimisation (40)
 
@@ -647,7 +650,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0968](0968-f1140-registration-per-patch-refusals-of-the-group-1-checks-in-the-registry.md) | F-1140 registration: the per-patch refusals of the group 1 checking functions in the feature registry, as conditions of boundary_conditions taken from the checks the code makes today, with seeded agreement and a check of the turbulence roles | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 | [0969](0969-f1140-registration-adr-0968-checks-run-unamended.md) | F-1140 registration: ADR 0968's checks of the per-patch refusals in the feature registry run again on main, with Y2a over 37 conditions from the start and no amendment | REGISTERED | 2026-12-01 | 1 | F-1140 | done |
 
-## Claude and the MCP server (43)
+## Claude and the MCP server (47)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -692,10 +695,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0998](0998-f1143-registration-tool-list-tests-read-the-golden.md) | F-1143 registration: the project tool-list tests read the list and its counts from the golden | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
 | [1004](1004-f1143-registration-adr-0998-checks-run-again-unamended.md) | F-1143 registration: ADR 0998's checks of the tool-list tests run again unamended, on main | REGISTERED | 2026-12-05 | 1 | F-1143 | done |
 | [1006](1006-f1025-registration-adr-0936-checks-run-unamended.md) | F-1025 registration: ADR 0936's checks of the Gmsh $Periodic reader, run as registered with no amendment | REGISTERED | 2026-12-05 | 1 | F-1025 | done |
+| [1007](1007-f1032-registration-validate-case-resolved-spec-and-coded-diagnostics.md) | F-1032 registration: validate_case, the resolved spec with its sources and the coded, located diagnostics | REGISTERED | 2026-12-05 | 1 | F-1032 | todo |
+| [1018](1018-f1032-registration-validate-case-checks-with-corrected-seeds.md) | F-1032 registration: validate_case, ADR 1007's checks re-run with corrected seeds | REGISTERED | 2026-12-05 | 1 | F-1032 | todo |
+| [1021](1021-f1029-registration-mesh-periodic-pairs-case-key.md) | F-1029 registration: the case key mesh.periodic_pairs for periodic pairs on mesh files and recipes | REGISTERED | 2026-12-05 | 1 | F-1029 | todo |
+| [1025](1025-f1029-registration-adr-1021-checks-run-again-unamended.md) | F-1029 registration: the checks of ADR 1021 run again unamended | REGISTERED | 2026-12-05 | 1 | F-1029 | todo |
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-288 | done |
 | [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 0 | F-1114 | todo |
 
-## Studio desktop app (68)
+## Studio desktop app (70)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -754,6 +761,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0871](0871-f1004-registration-kk3-escape-with-the-focus-lost.md) | F-1004 registration, KK3 in whole npm test runs: a trace without the frame recorder, and the remedy RX for an Escape with the focus lost |  |  | 2 | F-1004 | done |
 | [0881](0881-f1004-registration-adr-0871-rows-run-unamended-on-rx2.md) | F-1004 registration: ADR 0871's rows run again on its final remedy RX'', with no amendment |  |  | 1 | F-1004 | done |
 | [1031](1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md) | F-1008 registration: a field panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1008 | done |
+| [1032](1032-f993-registration-export-page-integer-steps-and-the-whole-e2e.md) | F-993 registration: the exported page writes each step and count as an integer, and the e2e of ADR 0823 runs whole | REGISTERED | 2026-12-05 | 1 | F-993 | todo |
+| [1036](1036-f993-registration-adr-1032-checks-run-again-unamended.md) | F-993 registration: the checks of ADR 1032 run again unamended | REGISTERED | 2026-12-05 | 1 | F-993 | todo |
 | [1037](1037-f994-registration-archivo-fonts-embedded-in-an-exported-page.md) | F-994 registration: the Studio's Archivo fonts embedded in an exported page | REGISTERED | 2026-12-05 | 1 | F-994 | done |
 | [1040](1040-f1006-registration-pictures-mesh-pictures-and-case-field-panels-in-an-exported-page.md) | F-1006 registration: picture, mesh_picture and a case's field panel in an exported page | REGISTERED | 2026-12-05 | 0 | F-1006 | todo |
 | [1042](1042-f994-registration-adr-1037-checks-run-again-unamended.md) | F-994 registration: the checks of ADR 1037 run again unamended, with the tests as amended | REGISTERED | 2026-12-05 | 1 | F-994 | done |
@@ -774,7 +783,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (70)
+## Quality, docs and validation (74)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -847,7 +856,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
 | [1023](1023-f970-registration-blasius-plate-checks-in-the-gate.md) | F-970 registration: the laminar flat plate against Blasius, ADR 0060's checks B1 to B4 as registered successors in a test the gate runs | REGISTERED | 2026-12-05 | 1 | F-970 | partial |
 | [1024](1024-f966-registration-second-order-wall-force-integral.md) | F-966 registration: a second-order wall force integral as an option of rcfd-post | REGISTERED | 2026-12-05 | 1 | F-966 | done |
+| [1027](1027-f967-registration-sa-relax-nut-on-the-flat-plate-and-the-stalled-residuals.md) | F-967 registration: steady Spalart-Allmaras with relax_nut = 1.0 on the flat plate, and the stalled residuals at 13 and 16 degrees | REGISTERED | 2026-12-05 | 1 | F-967 | todo |
+| [1034](1034-f967-registration-adr-1027-checks-run-again-unamended.md) | F-967 registration: the checks of ADR 1027 run again unamended | REGISTERED | 2026-12-05 | 1 | F-967 | todo |
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-968 | partial |
+| [1039](1039-f967-registration-adr-1027-checks-run-a-third-time-unamended.md) | F-967 registration: the checks of ADR 1027 run a third time unamended, every mutation on a fresh build | REGISTERED | 2026-12-05 | 1 | F-967 | todo |
+| [1045](1045-f967-registration-adr-1027-checks-run-a-fourth-time-unamended.md) | F-967 registration: the checks of ADR 1027 run a fourth time unamended, every mutation applied, guarded and freshly built | REGISTERED | 2026-12-05 | 1 | F-967 | todo |
 
 ## Records with no item in the file name (267)
 

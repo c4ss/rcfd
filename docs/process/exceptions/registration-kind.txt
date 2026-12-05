@@ -19,3 +19,5 @@
 # 2026-12-04: two rows of ADR 0983 cite groups of ADR 0981's rows with a combined kind, "code and solution verification"; amendment 1 of the ADR gives each cited row its single kind.
 0983-f779-registration-a-far-root-control-of-the-bracket-s-continuity-test.md: LPT, BFT, DSF, PB, PV, MS-PB, NC8
 0983-f779-registration-a-far-root-control-of-the-bracket-s-continuity-test.md: FB0, FBP, GP
+# 2026-12-05: ADR 1034 re-ran ADR 1027's checks unamended and cites them with the kind "as there" (each row keeps ADR 1027's kind); allowed by the maintainer's answer of 2026-12-05.
+1034-f967-registration-adr-1027-checks-run-again-unamended.md: ADR 1027 rows

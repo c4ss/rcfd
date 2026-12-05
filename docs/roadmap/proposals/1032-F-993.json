@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1032",
+  "item": "F-993",
+  "base": "d61db7d5aaaed4d46651dc28346a9e539159c710",
+  "status": "partial",
+  "note": "ADR 1032, 2026-12-05, partial: export_view's page writes a monitor's last step by step_text (the digits of an integral f64, the same bytes as before), and a new spec runs ADR 0823's E1 to E6 on X1 to X5 each on its own: every value equal (78 values), every step and count integer text, 0 requests beyond the page's file, the theme equal, the request counter's negative control counted; ADR 0823's spec passed unedited; M1 to M3 caught; the registered cargo fmt check missed on the new test file and was corrected by amendment 1.",
+  "follow_ups": [],
+  "gap": "The acceptance held in its registered run; ADR 1032's rule gives partial only because the registered cargo fmt check missed on the new test file view_f993.rs (one eprintln over the width), corrected by amendment 1 (whitespace only, fmt then clean)."
+}
