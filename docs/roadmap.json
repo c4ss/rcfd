@@ -10068,9 +10068,9 @@
     "deps": [
       "F-887"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The default of the steady Spalart-Allmaras route is unchanged. The aerofoil example cases and the topic page of the turbulence models name relax_nut = 1.0 as the setting of ADR 0772 with what it measured. With relax_nut = 1.0, a second steady SA validation case of the repository (ADR 0159's mesh M2w, or another named in the registration) is run with its registered checks, each met or missed against its existing limit; and the residuals that stall at 13 and 16 degrees in ADR 0772 are diagnosed by a registered control that shows where and why the residual targets are not reached.",
-    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0772 (question 1, option (b)), with the title, dependencies and acceptance of its follow-up as written."
+    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0772 (question 1, option (b)), with the title, dependencies and acceptance of its follow-up as written. ADR 1045, 2026-12-05, done by its registered rule: ADR 1027's checks run a fourth time unamended on the code of 7d27439c, every check met with the same numbers (fmt and clippy clean first, the plate rows, the diagnosis and the switches, the known misses P-S2, Z13 and Z16 as registered), and all four mutations caught on fresh builds with a guard on the mutated text, the committed M1 applied by git apply from its committed path and caught by FT1. Lead (2026-12-05): merged at 4eb1722d8; done; the registration-kind exception for ADR 1034's rows approved by the maintainer's answer of 2026-12-05; closed by ADR 1045."
   },
   {
     "id": "F-968",
@@ -10371,8 +10371,9 @@
     "deps": [
       "F-980"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The page of export_view writes each step and count as an integer, as the Studio shows it; the e2e of ADR 0823 (E1 to E6 on X1 to X5) holds every value of the registered comparison and makes no request beyond the page's own file."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The page of export_view writes each step and count as an integer, as the Studio shows it; the e2e of ADR 0823 (E1 to E6 on X1 to X5) holds every value of the registered comparison and makes no request beyond the page's own file.",
+    "note": "ADR 1036, 2026-12-05, done: ADR 1032's checks run again unamended on its head (rule 13): fmt (scripts/fmt_check.py) and clippy clean; T1, T2 and the existing tests pass; baseline_hashes unchanged; the new spec runs ADR 0823's E1 to E6 on X1 to X5 each on its own, 78 values equal, every step and count integer text, 0 requests beyond the page's file, the theme equal, N1 counted; ADR 0823's spec passes unedited; M1 to M3 caught. Lead (2026-12-05): merged at 1601d0217; done; export_view_f980's mutation patch context updated (mutation unchanged), approved by the maintainer's answer of 2026-12-05; closed by ADR 1036."
   },
   {
     "id": "F-994",
@@ -10802,9 +10803,9 @@
       "F-107",
       "F-1025"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "An optional named table mesh.periodic_pairs.<name> {a, b, type = rotational or translational, origin, axis, angle or offset, tolerance} makes two patches of a mesh file or recipe a periodic pair through Mesh::set_periodic_rotation or set_periodic; a pair whose faces do not match within the tolerance is refused before the run with the worst mismatch and its place; the annulus_3d_sector mesh written to a file without its pair and paired by the key gives the generator's mesh geometry to 1e-12 and its steady laminar run within a limit registered before the run; F-746's implicit mode applies to these pairs unchanged. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
-    "note": "Lead (2026-11-30): scoped by ADR 0932 (key periodic-pair-case-key) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 2."
+    "note": "Lead (2026-11-30): scoped by ADR 0932 (key periodic-pair-case-key) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 2. ADR 1025, 2026-12-05, done: ADR 1021's checks run again unamended (rule 13), with step 0 by scripts/fmt_check.py from the start; every check met (paired annulus sector geometry and steady and implicit-mode runs bit-equal to the generator's, refusals with the worst mismatch and its place, defaults unchanged), 7 of 7 mutations caught; the additive schema golden edit of the eight mesh.periodic_pairs keys waits for the maintainer. Lead (2026-12-05): merged at 823f03a0e; done; the eight inventory rows approved by the maintainer's answer of 2026-12-05."
   },
   {
     "id": "F-1030",
@@ -10841,9 +10842,9 @@
       "F-1023",
       "F-1026"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "A read tool validate_case takes a project case (flow or solid) and returns the resolved spec with every value tagged source = file, default or derived, and every diagnostic of the existing checks (the case's semantic checks, the F-240 rule set, the mesh build, solid_check for a solid case) with a stable code (the F-240 rule id or a new code per check), severity, path, region, message and suggestion; a reference to a region the mesh does not have lists the valid names of that kind and the nearest three by edit distance; regions no feature names, dimension mismatches and interface or periodic pairs that do not overlap are reported; on at least 10 seeded broken cases from the evaluation set each expected code appears at the expected path, and the shipped examples raise no error-level diagnostic that rcfd validate does not raise; the F-240 mesh context gains the region names additively and no existing rule's result changes; nothing is written. The tools-list golden gains only this entry; that golden edit is additive and needs the maintainer's approval.",
-    "note": "Lead (2026-11-30): scoped by ADR 0932 (key validate-case-tool) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 2."
+    "note": "Lead (2026-11-30): scoped by ADR 0932 (key validate-case-tool) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 2. ADR 1018, 2026-12-05, done: ADR 1007's checks re-run under rule 13 with corrected seeds and the flow read of validate_case made to follow ADR 1007 D2 (semantic checks coded VC101); V1 to V10 met, 18 of 18 seeded pairs over 15 cases, the 13 examples raise no error rcfd validate does not, 7 of 7 mutations caught. Lead (2026-12-05): merged at c558c722b; done; validate_case's tool-list golden entry and inventory row approved by the maintainer's answer of 2026-12-05."
   },
   {
     "id": "F-1033",
@@ -11726,9 +11727,9 @@
       "F-1088",
       "F-006"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The generator names of MeshRecipe in crates/rcfd-io/src/cases.rs (cavity_2d, channel, box, backward_step) are build families of build_mesh with their parameters, backward_step among them; the registry's case.json files can name a built mesh file instead of a generator; for each registry case the mesh built through the tool equals the registry's mesh bit for bit (content_hash and coordinates) at every resolution the registry lists; the registry's validation tests pass unedited. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipes-benchmark-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipes-benchmark-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1020, 2026-12-05, done: build_mesh builds the benchmark registry's recipes as the families registry_cavity_2d, registry_channel, registry_box and registry_backward_step with the registry's parameters (and level, the resolution), through the registry's own generate_mesh, unchanged; the built file equals the registry's mesh and the generator's with 0 differences (content hash, coordinate bits, patches, derived geometry) at all 8 (case, level) pairs of cases/; a registry case.json can name a built .rcfdmesh, or one per resolution, as mesh.file and gives the same meshes; the registry's tests, baseline_hashes and the case hash tables pass unedited; MU1 to MU6 caught. Lead (2026-12-05): merged at 7fc1b03f1; done; the registry_* recipe names approved by the maintainer's answer of 2026-12-05."
   },
   {
     "id": "F-1099",
@@ -12305,8 +12306,9 @@
     "deps": [
       "F-966"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A force and force_coefficient report component that takes the wall force of ADR 1024 (an additive schema key, its text on docs/case-schema.md), every case that does not name it bit-identical, equal to wall_force_and_moment_second_order on the cylinder of ADR 0763 to a relative difference of at most 1e-12."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A force and force_coefficient report component that takes the wall force of ADR 1024 (an additive schema key, its text on docs/case-schema.md), every case that does not name it bit-identical, equal to wall_force_and_moment_second_order on the cylinder of ADR 0763 to a relative difference of at most 1e-12.",
+    "note": "ADR 1047, 2026-12-05, done: ADR 1044's checks run again on its code with E1 (iii) registered as the refusal at load by Simulation::new: total_second_order equals wall_force_and_moment_second_order on the cylinder of ADR 0763 bit for bit (relative difference 0, limit 1e-12; 9.9e-3 from the default total), the three refusals hold, every default bit-identical (baseline_hashes, --lib and 10 named tests pass), one additive inventory row for the lead; 5 of 5 mutations caught. Lead (2026-12-05): merged at c79385d6d; done; the inventory's component enum row (total_second_order) approved by the maintainer's answer of 2026-12-05; closed by ADR 1047."
   },
   {
     "id": "F-1146",
