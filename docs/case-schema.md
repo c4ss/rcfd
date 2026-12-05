@@ -190,6 +190,14 @@ Extra keys:
 `wall_distance` are available. `k_initial`, `epsilon_initial`, `omega_initial`, `variant` and `wall_treatment` are
 rejected for this model with a located diagnostic.
 
+Steady runs near stall: `turbulence.relax_nut = 1.0` (the eddy viscosity not relaxed; the default stays 0.5) is the
+setting of ADR 0772. On the NACA 0012 at Re 6e6 (mesh M1w-far500, 0 to 17 degrees) every angle ended steady with it, and
+the lift at 0 to 16 degrees was that of the default within 0.0016, since the relaxation does not move the converged state.
+At 17 degrees it reached the attached state the default did not: cl 1.5514 against the default's oscillating iterations
+about 1.05. Its cost: at 13 and 16 degrees the residual targets were no longer met, and the runs went to their iteration
+cap (41 and 42 minutes against 3.5 and 9 with the default); ADR 1027 (F-967) diagnoses those stalled residuals and runs the
+setting on the flat plate of ADR 0014. Set the key for a steady SA run that oscillates near stall.
+
 Validation (ADR 0014): flat plate Cf(x = 0.97) +3.0 percent from the TMR CFL3D SA value (y+ 0.5 and y+ 30 meshes: +3.0
 and +5.8 percent).
 
