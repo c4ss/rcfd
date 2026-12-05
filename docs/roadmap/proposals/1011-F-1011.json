@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1011",
+  "item": "F-1011",
+  "base": "6e33d7e89a1c3136a80f165e79d796d50583fa28",
+  "status": "todo",
+  "note": "ADR 1011, 2026-12-05, todo: registered and stopped before code; the Cauchy stress J^-1 F S F^T (with F_bar for the B-bar block and the mode part for the incompatible Hex8) at the elements and the nodes, with its von Mises value, under a report key cauchy_stress and .vtu arrays cauchy_stress and cauchy_von_mises, is registered with the closed form of ADR 0867 C1 at 1e-8 and eight mutations, but adding them changes the pinned report and .vtu digests of nonlinear_block8.toml in ADR 0869's D1, an existing test whose edit needs the maintainer's word (question 1, recommended: re-record that row).",
+  "follow_ups": []
+}
