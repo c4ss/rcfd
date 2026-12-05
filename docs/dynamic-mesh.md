@@ -101,7 +101,9 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   table `[mesh.sliding.coincidences]` with `coupled = true` makes the sector loop call `periodic_sliding_step_coupled` (and
   write the monitor `sliding_flux_residual`); without it the loop is unchanged. With ADR 0637's step `pitch / 8` (50
   coincidence steps in 400) the remapped old flux stays divergence-free to `1e-13` and the sector stays within `1.25e-2` of
-  the full-annulus tree run; off coincidences the run is the same bit for bit. The planar slider has no case key.
+  the full-annulus tree run; off coincidences the run is the same bit for bit. The planar slider is in the case tree since
+  F-729 (ADR 1035): `[mesh.sliding]` with `[mesh.sliding.planar]` on a periodic `box_2d` channel cut at `y = ly / 2` into
+  a slider and a stator, its walls through `rcfd_fv::sliding_periodic::planar_slider_wall_conditions`.
 * Local remeshing of tetrahedral meshes is in the library since F-247 (ADR 0215), for the compressible solver in a box
   with planar walls; the case tree does not use it yet (ADR 0215 Q1).
 * Overset (chimera) meshes in the library only (F-134, ADR 0219): one component mesh moving rigidly over a static

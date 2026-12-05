@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1008",
+  "item": "F-1091",
+  "base": "562bc154ef3dd2a69203090bc1105df321545515",
+  "status": "partial",
+  "note": "ADR 1008, 2026-12-05, partial: build_mesh takes the six families cylinder_ogrid, annulus_3d, annulus_3d_interface, annulus_3d_stage, annulus_3d_sector and pipe_sweep with every generator option as a parameter; on 12 cases (4 of the inventory, one of them a mesh recipe file, and 8 registered) the built file equals the generator mesh with 0 differences (E1, E2) and all 10 runs of the cases that start give the generator's bits on it (E3), the pairs theta_min / theta_max and zmin / zmax are in the file and a mixing_plane case starts on the built stage mesh; A3 missed on a defective key test (the case data holds every schema default) and its corrected A3b was met by amendment 1; 6 of 6 mutations caught; defaults bit-identical.",
+  "gap": "Every check of ADR 1008 holds, but A3 (the pairs need no case key) passed only in its corrected form A3b of amendment 1, after A3's key test was found defective; the registered rule needs a run with no amendment. The build_mesh tool description still names cavity_2d alone (a golden edit that waits for the maintainer).",
+  "follow_ups": []
+}

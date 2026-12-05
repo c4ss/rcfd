@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test doc_counts_f1021 c1_stated_added_count_equals_golden
 diff --git a/docs/mcp-tools.md b/docs/mcp-tools.md
-index b4cf36f6..6516f49b 100644
+index 930792ac6..18a4e1d7a 100644
 --- a/docs/mcp-tools.md
 +++ b/docs/mcp-tools.md
-@@ -201,7 +201,7 @@ Every file the case names goes through the sandbox before anything is read or wr
+@@ -408,6 +408,8 @@ call go ahead, by Claude Code's rule. Shell commands and `.rcfd/` are not covere
+ plugin loaded by `--plugin-dir`; its behaviour under `bypassPermissions` is not verified. To turn it off, disable the plugin
+ (which also removes its tools) or turn hooks off with Claude Code's `disableAllHooks` setting.
  
- ## Project tools (`--project`)
++`rcfd-mcp --project <dir>` adds 0 tools.
++
+ ## Where to go next
  
--`rcfd-mcp --project <dir>` adds 43 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
-+`rcfd-mcp --project <dir>` adds 42 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
- folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leaves out 16 session tools (below) and
- `create_project`, so it lists 64. These numbers are those of the project golden
- `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` and of `SESSION_ONLY` in `crates/rcfd-mcp/src/lib.rs`; the test
+ - [Design loop](design-loop.md): the study, map and ledger formats the design tools read and write.

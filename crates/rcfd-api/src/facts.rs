@@ -390,7 +390,13 @@ pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> R
             return Err(FactsError::TooLarge { cells: n, limit });
         }
     }
-    let mesh = crate::sim::build_mesh(case).map_err(FactsError::Invalid)?;
+    // F-1147, ADR 1048 F: a planar pair's facts are those of the run's mesh
+    let mesh = if crate::sim::has_planar_sliding(case) {
+        crate::sim::planar_sliding_mesh(case)
+    } else {
+        crate::sim::build_mesh(case)
+    }
+    .map_err(FactsError::Invalid)?;
     let cells = mesh.n_cells() as u64;
     if let Some(limit) = max_cells.filter(|l| cells > *l) {
         return Err(FactsError::TooLarge { cells, limit });
