@@ -75,3 +75,58 @@ M1 to M4 are each caught by the check named; **partial** otherwise, naming the c
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Release profile,
+`CARGO_TARGET_DIR` the scratch `target`, 8 build jobs; the code and tests are those of 426bad23 (the registration's commit
+4d1d982d adds only this file). CPU load (`LoadPercentage`): 99 % at the start and 97 % at the end of the Rust runs, 100 %
+at the start and end of the Playwright run. Each check was run once; no amendment.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K1 | 9 of 9 | 9 of 9 rules held (weights 3, 3, 3); the nine named are the folder's nine | yes |
+| K2 | no reference; the CSP literal; the control | none; present; the control finds `url(./archivo-latin-400-` | yes |
+| K3 | the licence equal | one `details.xv-fonts`; 4 503 bytes equal to `LICENSE` | yes |
+| S1 | exit 0; `git status --short` empty | exit 0; 0 lines | yes |
+| F1 | 3 of 3 | 3 of 3: page and Studio `ArchivoSemiBold-Regular`, `ArchivoSemiBold-Medium`, `ArchivoSemiBold-Bold`, `isCustomFont` true | yes |
+| F2 | 0; 9 faces, 0 in error, one loaded per weight | 0 other requests; 9 faces of 400, 500, 700; 0 in error; 400, 500, 700 loaded | yes |
+| F3a | 9 of 9 both ways | 9 of 9 and 9 of 9 | yes |
+| F4 | 3 of 3 not Archivo | 3 of 3 Arial (`ArialMT`, `ArialMT`, `Arial-BoldMT`), `isCustomFont` false; 0 other requests | yes |
+| Z1 | recorded | X1 414 086 bytes through the binary, 414 248 in the e2e; font faces 137 247 bytes, base64 133 596; licence details 4 659 bytes | recorded |
+| L1 | pass | `export_view_f980` 4 passed 2 ignored; `export_view_f996` 2 passed 1 ignored; `canvas_process_f978` 1 passed 1 ignored; `canvas_follow_f986` 1; `canvas_picture_f984` 1; `rcfd-mcp --lib` 18 passed 1 ignored; `rcfd-workspace --lib` 28 passed | yes |
+| L2 | every test passes | `export-view-f980.spec.ts` E1 to E6 6 passed (0 values differ, E6 theme equal); `export-view-f996.spec.ts` 4 passed; in the run 14 passed, 1 skipped (the F3 record) | yes |
+| L3 | pass | `baseline_hashes` 3 passed, 1 ignored | yes |
+| L4 | 9 of 9 apply | 9 of 9 | yes |
+| L5 | clean; pass | `fmt_check.py` exit 0; clippy exit 0; `npm run build` (its typecheck) exit 0; `docs_site`, the proposal check and the process report after this addendum, in the report | yes (see the report for the last three) |
+| N1 | only this ADR and the proposal | after this addendum's commit, in the report | see the report |
+
+| Mutation | Fresh target | Caught by |
+|---|---|---|
+| M1 (latin 700 payload the latin 400 file) | `target-m1` | K1 (`export_fonts_f994.rs` line 381, the rules held) |
+| M2 (CSP without `font-src data:`) | `target-m2` | K2 (line 384, the CSP meta) |
+| M3 (no font faces) | `target-m3` | K1 (line 380, the rules) |
+| M4 (no licence) | `target-m4` | K3 (line 386, `details.xv-fonts`) |
+
+Each on the `git archive` copy of 426bad23 (`copy2`), each built from an empty target folder, the copy's `view.rs`
+restored byte for byte after each.
+
+Deviations: none. Not run: `npm test` (the lead's push runs it).
+
+Actual size: done; 0 further registrations; 2 heavy runs (four mutation builds from empty targets; the Studio's build,
+package and e2e); 0 questions; about 20 000 bytes read.
+
+Decision by the registered rule: **done**, if N1, `docs_site`, the proposal check and the process report hold as the
+report states: every check met with no amendment, Z1 recorded, the defaults bit-identical (L1, L3), M1 to M4 each caught.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1042, 2026-12-05, done: ADR 1037's checks run again unamended at 426bad23 all met: the Studio's build writes the Archivo faces it shows (400, 500, 700) and export_view's page carries the nine woff2 files as data with their OFL licence (K1 to K3, S1); opened offline in the Studio's Electron the page is drawn in the Studio's own Archivo faces at each weight with no request beyond its file (F1, F2), its payloads are the build's files at the build's weights and code points (F3a), and without them it is drawn in Arial (F4); M1 to M4 each caught from a fresh target.
+
+The same entries are `docs/roadmap/proposals/1042-F-994.json`.
+
+## Open questions for the maintainer (addendum)
+
+None.
