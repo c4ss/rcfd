@@ -22,6 +22,7 @@ use crate::{err, journal, project_error, RpcError, Workspace, BAD_STATE, INTERNA
 use rcfd_api::case::Case;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
+mod pictures;
 
 /// The version of the specification this engine reads.
 pub const VERSION: u64 = 1;
@@ -2097,36 +2098,7 @@ impl Workspace {
         if !errors.is_empty() {
             return Err(refusal(&errors));
         }
-        // ADR 0854 D1: the kinds of F-984 are shown in the Studio only
-        let not_drawn: Vec<ViewError> = view["panels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .filter(|(_, p)| p["kind"].as_str().is_some_and(|k| KINDS_F984.contains(&k)))
-            .map(|(i, _)| ViewError {
-                key: format!("panels[{i}].kind"),
-                reason: "is not a kind the exported page draws (F-984: shown in the Studio only)".into(),
-            })
-            .collect();
-        if !not_drawn.is_empty() {
-            return Err(refusal(&not_drawn));
-        }
-        // ADR 0859 D1: a field panel of a case is shown in the Studio only
-        let follows: Vec<ViewError> = view["panels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .filter(|(_, p)| p["kind"] == "field" && p.get("case").is_some())
-            .map(|(i, _)| ViewError {
-                key: format!("panels[{i}].case"),
-                reason: "is not a form the exported page draws (F-986: shown in the Studio only)".into(),
-            })
-            .collect();
-        if !follows.is_empty() {
-            return Err(refusal(&follows));
-        }
+        // ADR 1070 (F-1006): the kinds of F-984 and a field panel of a case are drawn (pictures.rs), no longer refused
         let view = match view.get("run").and_then(Value::as_str) {
             Some(run) => {
                 let (v, _) = self.layout_of_run(run, view.get("title"), view.get("layout"))?;
@@ -2464,6 +2436,9 @@ impl Workspace {
                     sources: run_files(&run),
                 }
             }
+            "picture" => self.picture_html(p)?,
+            "mesh_picture" => self.mesh_picture_html(p)?,
+            "field" if p.get("case").is_some() => self.case_field_html(p, i, runs, settings)?,
             "field" => {
                 let run = s("run");
                 let field = s("field");
