@@ -1,0 +1,24 @@
+# F-1116 (ADR 1078): seeded case s15 of validate_case_feature_rules_f1116.rs. A traction load on an element set: VC220 at loads.p.set.
+
+[mesh]
+source = "file"
+file = "../meshes/solid_blade.msh"
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+element_set = "blade"
+
+[constraints.root]
+set = "root"
+components = ["x", "y", "z"]
+
+[loads.p]
+kind = "traction"
+set = "blade"
+traction = [0.0, 0.0, 1000.0]
+
+[output]
+vtu = "blade.vtu"
+report = "blade.json"

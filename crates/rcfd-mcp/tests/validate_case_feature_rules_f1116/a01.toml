@@ -1,0 +1,33 @@
+# F-1116 (ADR 1078): seeded case a01 of validate_case_feature_rules_f1116.rs. A mixing plane on a misspelt patch: VC200 at mixing_plane.upstream_patch.
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_360"
+
+[physics]
+nu = 0.01
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.rotor_interface]
+velocity = "fixed"
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[mixing_plane]
+enabled = true
+upstream_patch = "rotor_interfce"
+downstream_patch = "stator_interface"
