@@ -220,3 +220,40 @@ read and the submission (D4); revisions of files written outside the workspace's
    Not taken: it changes how c4 is read, a question of scope (rule 6).
 2. **Reruns.** Options: (a) `start_run {from_run}` is not gated: it reruns a snapshot that was gated when it first ran,
    and its paths resolve against the run folder, not the case's (recommended); (b) gated as a case. Not taken: scope.
+
+## Addendum 1: results (2026-12-05)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Nothing above this addendum is changed. Commits, in order: d9eaf3364
+this registration, alone; then this addendum with the proposal file. The work stopped after the registration, as its
+section "Finding before any code" says, by the lead's instruction for this brief: the reply field of c4 would change
+`golden/project_shapes.json` (held by `project_runs_w48f.rs` F3) and four key lists of
+`start_run_default_plan_adr0741.rs`, existing files that rules 2 and 3 forbid editing without the maintainer's word,
+and the golden c6 names holds `start_run`'s input descriptor, not its reply.
+
+Run: step 0 only, on the base (before the registration): `python scripts/fmt_check.py rcfd-workspace rcfd-mcp` clean;
+`cargo clippy -p rcfd-workspace -p rcfd-mcp --all-targets -- -D warnings` exit 0. Before each commit:
+`cargo test -p rcfd-cli --release --test docs_site` 2 passed, 0 failed.
+
+Not run: every check of the table (R1 to R6, G1, E1, DE, N1), the set-up and base builds, and the mutations MU1 to MU6;
+no code, test, mutation patch or golden edit was written. G1's edit of `start_run_project_f1002.json` is not made: under
+option (a) of question 1 it is not edited at all, under option (b) it gains the input property of D6, and which applies
+is the maintainer's answer.
+
+Deviations: none from the registration; the run was not started.
+
+Size (actual): todo; 1; 0; 2; 150000.
+
+Decision by the registered rule: **todo** (nothing built; work stopped before the code). Question 1 above blocks the
+code; question 2 does not. The next step is an amendment naming the maintainer's options, then the registered run.
+
+### Open questions for the maintainer
+
+Questions 1 and 2 of the section "Open questions for the maintainer" above, unchanged: 1 recommended (b), the reply gains
+`validation` on request and `start_run_project_f1002.json` gains exactly that input property; 2 recommended (a), reruns
+not gated.
+
+### For the lead: roadmap entries
+
+> Status: todo.
+
+> Note: ADR 1081, 2026-12-05, todo: registered and stopped before any code, because the reply field the acceptance asks for would change two pinned existing files (golden/project_shapes.json through project_runs_w48f F3, and four key lists of start_run_default_plan_adr0741.rs) while the golden it names, start_run_project_f1002.json, holds start_run's input descriptor; the maintainer's answer to its question 1 is needed.
