@@ -97,6 +97,12 @@ export interface FieldViewportProps {
    * its snapshot (null when nothing was shown), so a host can put its line back there (no stale selection).
    */
   readonly onCancelled?: (shownSnapshot: number | null) => void;
+  /**
+   * F-1148 (ADR 1049): called with a snapshot once the view has finished with it: its field drawn and the engine's
+   * picture the view was given (`picture`) drawn for it, as the frame's hooks say (data-ready and the picture's
+   * attribute), or the engine refused that picture or the field could not be shown.
+   */
+  readonly onSettled?: (snapshot: number) => void;
 }
 
 /** F-815: values for the viewport instead of a stored field (the difference of two runs, as f32 to draw). */
@@ -152,6 +158,7 @@ export function FieldViewport({
   onCancelled,
   learner,
   picture,
+  onSettled,
 }: FieldViewportProps) {
   const tagBase = useMemo(() => `field-view-${++views}`, []);
   const lut = useMemo(lutBytes, []);
@@ -264,6 +271,30 @@ export function FieldViewport({
     pic.kind === 'on' && !pic.loading && args !== null && shownSnapshot !== null && pic.key === pictureKey(storeKey, shownSnapshot, args);
   const drawnNow = pictureDrawn !== null && pictureDrawn === (engineCut ?? iso ?? slice ?? engineArrows ?? streamlines);
   const derivedErrors = [cutPic, isoPic, streamPic, slicePic].flatMap((p) => (p.kind === 'error' ? [p.message] : []));
+  // F-1148 (ADR 1049): the snapshot the view has finished with (onSettled): its field drawn (data-ready) and the picture
+  // it was given drawn for it (the frame's attribute of that picture), or refused by the engine; or the field refused
+  const settledCb = useRef(onSettled);
+  settledCb.current = onSettled;
+  const refused = (pic: typeof cutPic, args: DeriveArgs | null) => pic.kind === 'error' && args !== null && shownSnapshot !== null && pic.key === pictureKey(storeKey, shownSnapshot, args);
+  const pictureSettled = (() => {
+    switch (picture?.kind) {
+      case undefined:
+        return true;
+      case 'iso':
+        return (!!iso && current(isoPic, isoArgs) && drawnNow) || refused(isoPic, isoArgs) || isoArgs === null;
+      case 'slice':
+        return (!!slice && current(slicePic, sliceArgs) && drawnNow) || refused(slicePic, sliceArgs) || sliceArgs === null;
+      case 'cut_surface':
+        return ((!!engineCut || !!engineArrows) && current(cutPic, cutArgs) && drawnNow) || refused(cutPic, cutArgs) || cutArgs === null;
+      case 'streamlines':
+        return (!!streamlines && current(streamPic, streamArgs) && drawnNow) || refused(streamPic, streamArgs) || streamArgs === null;
+    }
+  })();
+  const fieldDrawn = phase.kind === 'ready' && shown !== null && drawnValues === shown.values;
+  const settledAt = phase.kind === 'error' ? snapshot : fieldDrawn && pictureSettled ? shown.snapshot : null;
+  useEffect(() => {
+    if (settledAt !== null) settledCb.current?.(settledAt);
+  }, [settledAt]);
   // ADR 0738 P5 (F-837): the unit of the stored mesh's lengths as the engine names it: data.open's on the service route,
   // else the `length_unit` of a derived picture of this store (remembered for the store once named)
   const [namedUnit, setNamedUnit] = useState<{ store: string; unit: string } | null>(null);

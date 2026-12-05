@@ -54,7 +54,13 @@
 // F-1146 (ADR 1043 D1): a picture panel naming a run and no snapshot follows that run's latest snapshot in the same way
 // (RunFieldPanel with its picture), the field view asking the engine for the picture again for each snapshot it shows;
 // a picture panel naming a snapshot keeps it (FieldPanel, unchanged).
-import { useEffect, useMemo, useRef, useState } from 'react';
+//
+// F-1148 (ADR 1049): such a following field or picture panel finishes the picture it is drawing before it moves to a
+// newer snapshot. While its run is live it holds two field views: the one shown is never moved; the other makes the
+// picture of the newest snapshot out of sight (canvas.css), is not moved before it has finished with it (FieldViewport's
+// onSettled), and then takes the shown one's place if its snapshot is newer. A finished run's panel holds one view, as
+// before.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
 import type { RunSeries } from '../../shared/run.js';
@@ -342,10 +348,65 @@ function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel
  * asks the engine for the picture of each snapshot it shows (useDerived), so a new snapshot is derived again.
  */
 function RunFieldPanel({ view, run, field, picture }: { view: ProjectView; run: string; field: string; picture?: ViewPicture | undefined }) {
-  const { store, info } = useFollowedStore(view, run);
+  const { row, store, info } = useFollowedStore(view, run);
   const n = info?.snapshots.length ?? 0;
+  const active = row ? isActiveRunState(row.state) : false;
+  const [pair, setPair] = useState<Pair>({ run, front: 'a', a: null, b: null });
+  const [settled, setSettled] = useState<Settled>({ run, a: null, b: null });
+  const onA = useCallback((s: number) => setSettled((d) => (d.run === run && d.a === s ? d : { run, a: s, b: d.run === run ? d.b : null })), [run]);
+  const onB = useCallback((s: number) => setSettled((d) => (d.run === run && d.b === s ? d : { run, a: d.run === run ? d.a : null, b: s })), [run]);
+  // the first field view at the last snapshot, as before F-1148, in the render that first knows the store's snapshots
+  const fresh = pair.run !== run || (pair.a === null && pair.b === null && n > 0);
+  const now: Pair = !fresh ? pair : n > 0 ? { run, front: 'a', a: { snapshot: n - 1, reopen: n }, b: null } : { run, front: 'a', a: null, b: null };
+  if (now !== pair) setPair(now);
+  useEffect(() => {
+    const next = nextPair(now, settled.run === run ? settled : { run, a: null, b: null }, n, active);
+    if (next !== now) setPair(next);
+  }, [now, settled, run, n, active]);
   if (store === null || n === 0) return null;
-  return picture ? <FieldViewport store={store} snapshot={n - 1} field={field} reopen={n} picture={picture} /> : <FieldViewport store={store} snapshot={n - 1} field={field} reopen={n} />;
+  const order: readonly Slot[] = now.front === 'a' ? ['a', 'b'] : ['b', 'a'];
+  return (
+    <>
+      {order.map((k) => {
+        const s = now[k];
+        if (s === null) return null;
+        const onSettled = k === 'a' ? onA : onB;
+        return picture ? (
+          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} picture={picture} onSettled={onSettled} />
+        ) : (
+          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} onSettled={onSettled} />
+        );
+      })}
+    </>
+  );
+}
+
+/** F-1148 (ADR 1049): the two field views of a followed panel, `front` the one shown; each at a snapshot, read with `reopen`. */
+type Slot = 'a' | 'b';
+type Pair = { readonly run: string; readonly front: Slot; readonly a: { readonly snapshot: number; readonly reopen: number } | null; readonly b: { readonly snapshot: number; readonly reopen: number } | null };
+/** The snapshot each field view last finished with (FieldViewport's onSettled). */
+type Settled = { readonly run: string; readonly a: number | null; readonly b: number | null };
+
+/**
+ * F-1148 (ADR 1049): the next state of a followed panel's two field views; `p` itself when nothing changes. The view
+ * shown (front) is never moved: the other (back) makes the picture of a newer snapshot out of sight and is not moved
+ * before it has finished with it; then, if its snapshot is newer than the front's, it is shown in the front's place.
+ * While the run is live (or the store holds a snapshot newer than the one shown) the back view exists, made at the
+ * shown snapshot so that it is ready for the next; once the run is not live and the shown snapshot is the last, it goes.
+ */
+function nextPair(p: Pair, settled: Settled, n: number, active: boolean): Pair {
+  if (p[p.front] === null || n === 0) return p;
+  const fk = p.front;
+  const bk: Slot = fk === 'a' ? 'b' : 'a';
+  const front = p[fk]!;
+  const back = p[bk];
+  const latest = n - 1;
+  const backDone = back !== null && settled[bk] === back.snapshot;
+  if (back !== null && backDone && back.snapshot > front.snapshot) return { ...p, front: bk };
+  if (latest > front.snapshot && (back === null || backDone)) return { ...p, [bk]: { snapshot: latest, reopen: n } };
+  if (active && back === null) return { ...p, [bk]: { snapshot: front.snapshot, reopen: n } };
+  if (!active && back !== null && backDone && latest === front.snapshot) return { ...p, [bk]: null };
+  return p;
 }
 
 /** F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. */
