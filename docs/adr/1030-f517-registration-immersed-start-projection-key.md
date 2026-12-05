@@ -136,3 +136,42 @@ opt-in kept); moving bodies; Studio controls.
    Recommendation: **(a)**. F-307 carries the larger part and has its own acceptance; F-517 is then one key, one call and
    the restart flag on top of it, and its golden row is measured against the table that exists. Issuing F-307 and F-517 to
    one agent in sequence would put both golden rows before the maintainer at one merge.
+
+## Addendum 1: results (2026-12-05)
+
+Registration at 9af02dea6, the roadmap proposal at 7800d9e86. No code of F-517 was written: every clause needs the
+immersed section of the case file, and where it is built is question 1, which rule 6 does not let the agent take. S2 and
+S3 were run once at 9af02dea6, with the scratch `CARGO_TARGET_DIR`, `TMP` and `TEMP` registered above; S4 once at
+7800d9e86; S5 once on the tree of this addendum before its commit.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | only this ADR and the proposal; no change under `crates` or `apps` | given at the head of this addendum's commit, in the report | see the report |
+| S2 | 0 failed | `baseline_hashes`: 3 passed, 0 failed, 1 ignored (the existing ignore of `rotating_channel_matches_pre_adr0005_hash`) | met |
+| S3 | 0 failed | `docs_site`: 2 passed, 0 failed | met |
+| S4 | exit 0 | exit 0; "F-517: todo -> todo; note + 648 characters" | met |
+| S5 | no failure but a generated file only not current | one failure: the generated `docs/adr/index.md` is not current (left to the lead, rule 7) | met |
+| K1 to K6 | as registered | not run (nothing to run them on) | not decided |
+
+No mutation was run or committed: no test of F-517 exists for a patch to fail (rule 16 not met; it cannot be before the
+code). fmt, clippy and `--lib` tests: no crate was touched, so none applies. No golden, schema golden, Studio inventory row
+or hash table needs an edit by this work; no additive diff to report. No amendment. Deviations: none from the
+registration.
+
+Size (agent), actual: partial; 1; 0; 1; about 70000
+
+### Decision by the registered rule
+
+**partial**: no clause of the acceptance was built or run, because question 1 is open; the defaults are unchanged (S2, and
+no source file changed). The roadmap status proposed is **todo** (unchanged), as registered for an item of which nothing
+is built. The findings and the design D1 to D3 with checks K1 to K6 stand for the next issue.
+
+### Open questions for the maintainer
+
+Question 1 above, unchanged: options (a), (b), (c); recommendation (a).
+
+## For the lead: roadmap entries
+
+Status proposed: todo (unchanged). The same entry is `docs/roadmap/proposals/1030-F-517.json`.
+
+> ADR 1030, 2026-12-05, todo: registered and stopped before code, because the acceptance presupposes an immersed section of the flow case file and none exists (no source outside rcfd-fv builds an ImmersedForcing; the immersed_solids table is F-307, todo), so a key could only be refused; the key project_start, the call before the first step, the restart carry (restore keeps the flag, a meta flag refused into an unprojected run, a re-projection on the initialised and transferred paths) and checks K1 to K6 are registered for the next issue; where the section is built is open question 1 (recommended: F-517 waits for F-307 and gains it as a dep).
