@@ -57,3 +57,50 @@ fail T2.
 
 **done** for F-993 if every check above is met in its one run with no amendment and M1 to M3 are each caught;
 **partial** otherwise, naming the check.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Release profile,
+`CARGO_TARGET_DIR` the scratch folder's `target` in every shell that built, tested or packaged (the packaging took the
+engine from it), 8 build jobs. Commits: 091027f8 (this registration, alone), then this addendum and the proposal. CPU
+load (`LoadPercentage`): 71 to 90 % at S0a, 66 to 73 % at clippy, 87 to 99 % at `--lib`, 97 to 99 % at the named tests,
+97 to 100 % at `baseline_hashes`, 100 % at the builds and the packaging, 100 % at the start and 96 % at the end of the
+Playwright run, 13 to 99 % at the mutations. Deviations: none; each check run once, no amendment.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S0a | exit 0 | exit 0 (25 target files in 1 batch) | yes |
+| S0b | exit 0 | exit 0 | yes |
+| T1, T2 | as ADR 1032 | both passed (`rcfd-workspace --lib` 30 passed, 0 failed) | yes |
+| L2 | 0 failed | `--lib` 30 passed; `canvas_follow_f986` 1, `canvas_picture_f984` 1, `canvas_process_f978` 1 (1 ignored), `export_view_f980` 4 (2 ignored), `export_view_f996` 2 (1 ignored) passed | yes |
+| L3 | pass | `baseline_hashes` 3 passed, 1 ignored | yes |
+| F1 to F5 | 0 differ, integers, 0 other requests | each 0, 0, 0; 78 values compared | yes |
+| F6 | theme equal; 0 literals | `Archivo, "Helvetica Neue", Arial, sans-serif`, `rgb(29, 58, 95)`, `rgba(0, 0, 0, 0)` on both; 0 | yes |
+| N1 | at least 1 | 1 | yes |
+| L1 | the two unedited specs pass | 6 and 4 passed; the run 17 passed, 0 failed, 44.0 s | yes |
+| L4 | as stated | from 4e8a38fd to the head: this ADR and `docs/roadmap/proposals/1036-F-993.json` only; from d61db7d5: ADR 1032's D1 files, ADRs 1032 and 1036 and the two proposals | yes |
+| L5 | pass; pass; only a generated file not current | in the report (run after this addendum) | see the report |
+
+| Mutation | Caught by |
+|---|---|
+| M1 (the committed patch and its command, on a `git archive` copy of 091027f8) | T1 (8 of 11) and T2; exit 101 |
+| M2 (M1's `rcfd-mcp`, the new spec) | F1 to F5, each at the monitor's step (e.g. "page panel 5 monitor step: 278.0"); E6 and N1 passed; 5 failed, 2 passed |
+| M3 (the field's `data-step` with `.0`) | T2 (`X1 data-step=278.0` and three more); exit 101 |
+
+Actual size: done; 0 further registrations; 2 heavy runs (the Playwright run with the Studio's build; the copy's build and
+M2's run); 0 questions; about 20 000 bytes read.
+
+Decision by the registered rule: **done**. Every check was met in its one run with no amendment, and M1 to M3 were each
+caught.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1036, 2026-12-05, done: ADR 1032's checks run again unamended on its head (rule 13): fmt (scripts/fmt_check.py) and clippy clean; T1, T2 and the existing tests pass; baseline_hashes unchanged; the new spec runs ADR 0823's E1 to E6 on X1 to X5 each on its own, 78 values equal, every step and count integer text, 0 requests beyond the page's file, the theme equal, N1 counted; ADR 0823's spec passes unedited; M1 to M3 caught.
+
+The same entries are `docs/roadmap/proposals/1036-F-993.json`.
+
+## Open questions for the maintainer (addendum)
+
+None.
