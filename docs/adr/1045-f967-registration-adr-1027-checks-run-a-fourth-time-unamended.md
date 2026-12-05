@@ -108,3 +108,62 @@ row that missed.
 
 ADR 1027's list, unchanged: ADR 0159's M2w, any other mesh, angle or model, Linux, a remedy of the stall, the default
 question.
+
+## Addendum 1: results (2026-12-05)
+
+Registration 5719af46, alone; this addendum and `docs/roadmap/proposals/1045-F-967.json` in the next commit. Step 0 ran
+first; then the test binary of 5719af46 (no code differs from 7d27439c) was built in `target-r4` (its log shows
+`Compiling rcfd-api`), the fast tests and the heavy runs ran from it (release, one thread a heavy run, four lines), then
+the other checks and the mutations one at a time. At most four processes ran at a time, cargo builds counted. Each check
+ran once.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| step 0 | clean; clean | `fmt_check` exit 0 (332 files); clippy exit 0 | **yes** |
+| N1 | only this ADR and the proposal since 9b8382c9 | `git diff --stat 9b8382c9 5719af46`: this ADR only; the addendum's commit is checked in the report | **yes** |
+| E | as ADR 1027 | against e24e19c2: ADRs 1027, 1034, 1039, 1045, the test and its patch, `docs/case-schema.md`, the two notes pages, the proposals of ADRs 1027, 1034 and 1039; no file under `crates/*/src/`, no existing test, golden, hash table or example case | **yes** |
+| BH | passes | 3 passed, 1 ignored | **yes** |
+| DOC, FT1, NC1, FT2, NC2 | as ADR 1027 | 5 passed | **yes** |
+| DX | pass | `case_schema_page` 2, `case_hashes_w48u` 1, `example_projects_w48h` 22 passed (3 ignored) | **yes** |
+| P-S1, P-S3 to P-S6 | as ADR 1027 | converged in 2181 (y+ 0.5, `auto` and `resolved`) and 361 (y+ 30) iterations; Cf(0.97) +2.97 % from TMR; White -4.09 to -3.05 %; theory +2.29, -3.36, -3.08 %; +5.81 % at y+ 31.66 | **yes** |
+| P-S2 (known miss) | 5 % | +5.29 % at x = 1.0; the record fails as registered | held as registered |
+| D13, D16 | 8000; equal bits | 8000 both; cl_eff 1.3428856874240052 and 1.5435706700189702, equal bits | **yes** |
+| DT13, DT16 | 777, 2008; equal bits | 777 and 2008; equal bits | **yes** |
+| M | <= 1e-12 | 0 | **yes** |
+| Q13, Q16 | one target never met | res_nut met in 0 % of the window, res_u and res_p in 100 %, at both angles | **yes** |
+| L13, L16 | share >= 0.5 | cell 271 and cell 310, share 1.0, "near wall"; 422 and 1211 cells above the target at the end | **yes** |
+| Y13, Y16 | a class | period-2 oscillation, not decaying, at both | **yes** |
+| X13, X16 | met within 3000; <= 0.018 | met after 38 iterations, +4.9e-7; after 138, +4.0e-6 | **yes** |
+| Z13, Z16 (known misses) | not met in 3000 | met again after 472 and 1 iterations (+3.2e-7, +9.3e-9); the records fail as registered | held as registered |
+| F, `--lib` | pass | exit 0 (see Deviations) | **yes** |
+| F, `docs_site` | pass | in the report | see the report |
+| MU1 | guard; `Compiling rcfd-api`; FT1 fails | `git apply` of `crates/rcfd-api/tests/sa_relax_nut_second_case_f967.mutation.patch`: "Applied patch ... cleanly"; guard line 32 `const RELAX_NUT: f64 = 0.5;`; fresh build `Compiling rcfd-api` in `mut-run-M1`; FT1 failed: 141599 cell updates whose nut is not the value of their nuTilda | **yes, caught** |
+| MU2 | guard; the same line; FT2 fails | guard line 901 `+ 2.0 * nu`; fresh build; FT2 failed, relative difference 8.677e-1 | **yes, caught** |
+| MU3 | guard; the same line; NC1 fails | guard line 894 `1.0`; fresh build; NC1 failed ("the relation holds with relax_nut 0.5 too") | **yes, caught** |
+| MU4 | guard; the same line; DOC fails | guard line 193 of the page; fresh build; DOC failed ("'relax_nut = 1.0' missing") | **yes, caught** |
+| P | no failure of this work | in the report | see the report |
+
+The four heavy records written by the tests (`diag-R13`, `diag-R16`, `diag-T13`, `diag-T16`) are byte for byte equal to
+ADR 1039's, and the plate logs equal ADR 1039's apart from times.
+
+### Deviations
+
+- The `--lib` run's output was filtered by my check script through `head -40`, which cut the line `test result`: the log
+  holds 67 test lines marked `ok` and the cargo exit status 0, not the count. It was not run again.
+
+### Size
+
+Actual: done; 0 further registrations, no amendment; 1 heavy batch (four aerofoil chains of 4 to 23 minutes and the plates,
+about 23 minutes of wall time); 0 questions; about 70 000 bytes read.
+
+### Decision by the registered rule
+
+Every check of ADR 1027 is met in this run with no amendment, the known misses P-S2, Z13 and Z16 hold as ADR 1027
+registered them, and MU1 to MU4 are each caught on a fresh build with the guard passed; `docs_site` and P are given in the
+report. By the rule: **done**, provided `docs_site` passes and P names no failure of this work.
+
+### For the lead: roadmap entries
+
+Status proposed: done.
+
+> ADR 1045, 2026-12-05, done by its registered rule: ADR 1027's checks run a fourth time unamended on the code of 7d27439c, every check met with the same numbers (fmt and clippy clean first, the plate rows, the diagnosis and the switches, the known misses P-S2, Z13 and Z16 as registered), and all four mutations caught on fresh builds with a guard on the mutated text, the committed M1 applied by git apply from its committed path and caught by FT1.
