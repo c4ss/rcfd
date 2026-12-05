@@ -110,3 +110,53 @@ otherwise. A mutation that does not build is not caught.
 
 As ADR 1009: the default reader, the CLI, the workspace and cases pairing an empty node map; links of dimension 0, 1 and
 3; a group mixing empty and non-empty node maps; a solver run on the paired mesh.
+
+## Addendum 1 (2026-12-05): results
+
+The registration is commit `f2b13aefd26e45371486cbf8a4da397ad4801967`; the run was made there, after its guard
+(`git diff --quiet 9edcc5d06 HEAD -- crates Cargo.toml Cargo.lock` held), each check once, with the registered
+`CARGO_TARGET_DIR` and `CARGO_BUILD_JOBS=8`. Before it: `fmt_check.py rcfd-io` clean, clippy `-D warnings` clean.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| G1 | pair 4 of 4; note 4 of 4; `<= 1e-12` | 4 of 4; 4 of 4; `0` in each flavour | met |
+| G2 | all faces; `<= 1e-12`, 4 of 4 | 4 of 4 faces each side, each flavour; `0` | met |
+| G3 | 2 of 2; `<= 1e-12` | 2 of 2 (90 of 90 faces); `4.154e-16` both flavours | met |
+| N1 | as stated | no pair, no cyclic patch; note "9 of the 9 points of 'left' have no single image on 'right'"; hash `252287c64c01ccef` both reads | met |
+| N2 | as stated | the same note, no pair | met |
+| N0 | 4 of 4 | 4 of 4 | met |
+| K1 | equal, every file | 42 of 42 | met |
+| DE | 0 failed | lib 38 passed; `gmsh_periodic_f1025` 6 passed, 2 ignored records; `gmsh_shell_solid_f1039` 8 passed (`d1_old_path_digests` ok); `gmsh_samples` 1; `interchange` 17; `w27c_registry` 4; `mesh_f272` 7 | met |
+| B1 | pass | 3 passed, 1 ignored, 0 failed | met |
+| FD | as stated | `git diff --stat e3af6ab8a 9edcc5d06`: `gmsh.rs`, the two new files under `crates/rcfd-io/tests/` (status A), `docs/mesh-import.md`, ADR 1009; no existing test, test data or `baseline_hashes.rs` changed | met |
+
+Item 5 (`docs_site`, `doc_counts_f1021`, the proposal check, the process report) is run after this addendum is
+committed; its results are in the report of this work.
+
+**Mutations**, each on the `git archive` copy of 9edcc5d06 (scratch folder `r1061/mut`), guard passed, each from its own
+new target folder `target-m1` to `target-m5` (checked absent before), each built (no compile error) and run once:
+
+| Id | Named catcher | Result |
+|---|---|---|
+| M1 | G1 | caught (G1 failed; G2, G3 failed too) |
+| M2 | N2 | caught (N2 failed; N1 failed too) |
+| M3 | N0 | caught (N0 failed; G3's guard row failed too) |
+| M4 | K1 | caught (K1 failed on the 8 tet channel and sector files) |
+| M5 | G3 | caught (G3 failed; G1 failed too) |
+
+Deviations: none. Not run: nothing registered.
+
+Size (actual): done; 0; 0; 0; 40000
+
+**Decision by the registered rule: done.** Every check was met in its registered run and every mutation was caught by its
+named catcher, with no amendment of this ADR.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status of F-1060: done.
+
+> ADR 1061, 2026-12-05, done: ADR 1009's checks run again on the code of 9edcc5d06 with no amendment (rule 13, after ADR 1009's addendum changed a registered line); hex channel paired in 4 of 4 flavours with errors 0, stripped sector 4.2e-16 of L_ref (limit 1e-12), non-matching links noted and unpaired, 42 of 42 files with node maps unchanged, defaults bit-identical; 5 of 5 mutations caught by their named checks.
