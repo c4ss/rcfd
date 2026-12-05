@@ -12331,12 +12331,12 @@
   {
     "id": "F-1151",
     "title": "Claude's canvas: the two field views of a following panel share the derived picture, range and mesh-grid choices",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-1150"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A user's choice of derived picture, colour range and mesh grid on a following panel (ADR 1049's two views) is kept across every swap to a newer snapshot, shown by an e2e test that changes each choice during a live run and reads it after a registered number of swaps; panels of finished runs and every default unchanged.",
-    "note": "Lead (2026-12-05): entered on ADR 1052 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
-    "phase": 9
+    "phase": 9,
+    "note": "Lead (2026-12-05): entered on ADR 1052 question 1, option (b), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1053, 2026-12-05, done: the two field views of a following field or picture panel share the user's mesh-grid, derived-picture and colour-range choices (a SharedChoices given to both; a view with shared choices is shown only once every engine picture it draws is drawn for its snapshot); on a live 800-snapshot run, the mesh grid, a fixed range and the arrows (panel 0) or streamlines (panel 1) chosen in the shown view were shown in 232 and 221 of 232 and 221 samples over 57 and 54 swaps and at the last snapshot; finished-run and snapshot panels took none; 60 existing e2e and 194 unit tests and baseline_hashes pass; M1 to M4 caught. ADR 1054, 2026-12-05, done: mutation M3 of ADR 1053 (one set of choices for every following panel), run again on the code of e6c4311f with its catcher named S1, failed the e2e test at S1's reading just after the choices (spec line 266), as E3 cannot be reached under it; ADR 1053's existing specs (60 e2e, 194 unit) pass again; with ADR 1053's checks, M1 to M4 are each caught by their named check. Lead (2026-12-05): ADRs 1053 and 1054 merged at e6c236e87; done; ADR 1053 was partial because M3 was caught by S1, not by its named check E3, which the registration's wording requires (the lead did not take the brief's looser wording); ADR 1054 named S1 and ran M3 again, caught; its question 1 (a) taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   }
 ]
