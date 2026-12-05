@@ -82,3 +82,53 @@ As ADR 1087.
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1 (2026-12-05): results
+
+Run once, as registered, at `ab57432c0ba8a974284348d202cad77bf8469833` (the commit of this record; its code is that of
+`7cdb8b4f`, C0). The set-up build exited 0 before the checks. Logs are in the scratch folder (`run1091/`, `mut1091/`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C0 | empty | empty | met |
+| A1 | 4 of 4; 0 differing | C3D6: 1 Wedge6 block, 32 elements, 45 nodes; three C3D15 decks: 1 Wedge15 block, 32 elements, 165 nodes, the note of 120 mid-edge nodes; 0 differing | met |
+| A2 | 10 of 10 | 10 of 10 | met |
+| U3 | 5 of 5 | 5 of 5 | met |
+| R1 | 4 of 4 | 4 of 4 refused with their words | met |
+| E1 | 4 of 4 equal | 4 of 4: `==` true, 0 coordinates differing by bits (45, 165, 165, 165 nodes) | met |
+| N1 | 4 of 4 | 4 of 4 | met |
+| D1 | 18 of 18 | 18 of 18 equal to the D0 record | met |
+| B1 | 0 failed; r1 and n3 passed | `calculix_f1037` 6 (`r1` ok), `calculix_same_shape_f1135` 3 (`n3` ok), `calculix_every_face_f1037` 2, `calculix_surface_elements_f1136` 3, `gmsh_wedge_f1042` 3, `rcfd-io --lib` 39; 0 failed | met |
+| B2 | 0 failed | `rcfd-api` 2 and 2, `rcfd-workspace` 1, `rcfd-cli` 3; 0 failed | met |
+| B3 | pass | 3 passed, 1 ignored as before | met |
+| G1 | as stated | 13 paths: those of ADR 1087 G1, its proposal and this ADR | met |
+| P1 | all but canvas-f1150 | 258 patches; only `canvas-f1150` fails | met |
+
+Also run: fmt and clippy `-D warnings` of `rcfd-io` clean; `docs_site` 2 passed.
+
+**Mutations**, each on a fresh `git archive` copy of `7cdb8b4f` under `mut1091/<id>/` (no `target` before the run), the
+guard found the mutated text once, `git diff --no-index --stat` 1 file, 1 insertion, 1 deletion, the compile exited 0:
+
+| Id | Named catcher | Result |
+|---|---|---|
+| M1 | `e1_prism_decks_give_the_gmsh_meshes` | caught: FAILED, exit 101 |
+| M2 | `r1_other_types_and_bad_decks_are_refused` | caught: FAILED, exit 101 |
+| M3 | `a2_wedge_face_labels` | caught: FAILED, exit 101 |
+| M4 | `r1_opt_in_refusals` | caught: FAILED, exit 101 |
+
+Deviations: none. Not run: nothing registered.
+
+Size (actual): done; 0; 0; 0; 40000.
+
+**Decision by the registered rule.** Every check was met and every mutation was caught by its named catcher, with no
+amendment of this record: **done**.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Status of F-1159: done.
+
+> Note: ADR 1091, 2026-12-05, done: the checks of ADR 1087 ran again unamended on the final code 7cdb8b4f, every one met (four C3D6 and C3D15 decks read as Wedge6 and Wedge15 equal to their Gmsh twins bit for bit, the default reader unchanged on 18 decks with r1 and n3 unedited, every committed mutation patch applying but canvas-f1150) and M1 to M4 caught by their named catchers.
