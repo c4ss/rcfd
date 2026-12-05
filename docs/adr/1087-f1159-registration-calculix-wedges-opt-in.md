@@ -272,3 +272,33 @@ The tests of Addendum 1 are not run again: P1 shows that the change moves a cons
 **Decision rule, read with this amendment.** Every clause held in its registered run of Addendum 1, before this
 amendment, which changes no check and no code path. The agent proposes done if P1 to P3 are met; if the lead counts this
 amendment as one under the decision rule, the rule gives partial.
+
+## Addendum 3 (2026-12-05): results of the amendment, decision
+
+The change is commit `7cdb8b4ff`; P1 to P3 ran once on it (logs in the scratch folder, `amend1087/`).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| P1 | only `calculix.rs`, the same 3 lines moved | 1 file changed, 3 insertions, 3 deletions; the removed and the added lines are identical | met |
+| P2 | every patch applies but `canvas-f1150` | 258 patches, only `canvas-f1150` fails (`calculix_every_face_f1037` applies again) | met |
+| P3 | clean | fmt clean, clippy `-D warnings` clean | met |
+
+Deviations: (1) the defect of Addendum 1 and this amendment; (2) the set-up build ran twice (Addendum 1). Not run: nothing
+registered was left out. `python scripts/process_report.py --check` is run after this addendum and reported to the lead.
+
+Size (actual): done; 0; 0; 0; 180000.
+
+**Decision by the registered rule.** Every clause held in its registered run (Addendum 1), the defaults are bit-identical
+(N1, D1, B1, B2, B3, G1) and each of the four mutations was caught by its named catcher: **done**. Addendum 2 came after
+that run and changed no check and no code path (P1); if the lead counts it as an amendment under the rule, the rule gives
+partial.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Status of F-1159: done.
+
+> Note: ADR 1087, 2026-12-05, done: calculix::read_file_with_prisms reads C3D6 and C3D15 decks into Wedge6 and Wedge15 with the mid-edge nodes matched by geometry, four decks give the SolidMesh of their F-1042 Gmsh files bit for bit, the default reader keeps refusing them with its output unchanged on 18 decks (r1 and n3 unedited), 4 of 4 mutations caught; an amendment after the run only moved a constant so that the patch of ADR 0957 applies.
