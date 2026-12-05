@@ -313,3 +313,14 @@ Open questions for the maintainer: Q1 and Q2 above, unchanged.
 > Follow-ups: none proposed here; questions 1 (field {case} panels) and 2 (a camera shared by the two views) may each become an item at the maintainer's word.
 
 The same entries are `docs/roadmap/proposals/1049-F-1148.json`.
+
+## Addendum 2: the last checks (2026-12-05)
+
+Written after addendum 1 (8d65bfcf); nothing above is changed. L3: `git diff --name-only
+57cceefdb872f9f9cf1bafc674b495b5e6f685c4 8d65bfcf` lists `Canvas.tsx`, `canvas.css`, `FieldViewport.tsx`,
+`canvas-f1148.spec.ts`, its mutation patch, this ADR and `docs/roadmap/proposals/1049-F-1148.json`, and nothing else:
+met. L4: `python scripts/roadmap_proposals.py check --at 57cceefdb872f9f9cf1bafc674b495b5e6f685c4 --start 1149
+docs/roadmap/proposals/1049-F-1148.json` exit 0 ("F-1148: todo -> done; note + 620 characters"); `git apply --check`
+of the committed patch at 8d65bfcf exit 0: met. `python scripts/process_report.py --check`: one failure, "generated
+file is not current: docs/adr/index.md", left to the lead (rules 7 and 9). Decision by the registered rule: **done**
+(S1, E1 to E6 and L1 to L4 met in their runs with no amendment; M1 to M4 caught).
