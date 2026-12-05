@@ -245,3 +245,61 @@ held as a `*_known_miss` record (rule 2).
   U1 checks the orbit's orientation without a window; (b) a follow-up e2e on a live 3D run that orbits a following
   panel, with a fast 3D example case added. Recommendation: (a): the orbit and the pan go through the same publication
   and adoption, which U1 checks with the controller's own orbit.
+
+## Addendum 1: results (2026-12-05)
+
+Written after the runs; nothing above is changed. Commits: 761444f1 (this registration, alone), c0b1a2a1 (the Studio
+change and both specs), 9ebf93c2 (the committed mutation M1), then this addendum with the proposal. Each check was run
+once, with no amendment, in the registered order, every shell with the scratch `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=8`
+and the scratch `TMP` and `TEMP`; S1 of the set-up was the base's build (no crate changed). S2 `npm run build` exit 0;
+S3 `npm run package:dir` exit 0; the e2e spec once, 1 passed (17.3 s); U1 once, 3 passed.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | each move while L runs, with two views, moving the camera | L `r-20261205T071327-8a87`; panel 0 moved at snapshot 36 (store 42 of 800), two views before and after, zoom 1.08 to 0.688871 and eye 0.5 0.5 to 0.408151 0.555572, moved; panel 1 at snapshot 36 (store 44), two views, zoom 1.08 to 0.892562, eye to 0.544628 0.544628, moved | yes |
+| E1 | 0 drawn samples after the move off the moved camera, each panel | panel 0: 0 of 244; panel 1: 0 of 243 | yes |
+| E2 | at least 5 snapshots shown after the move before the end; the camera kept at the end | panel 0: 60, panel 1: 60; `finished`, 800 snapshots; both at snapshot 799 with their moved camera at the end | yes |
+| E3 | 0 drawn samples moved, not one view or off its snapshot, panels 2 to 4 | 0 of 246 each | yes |
+| U1 | the three unit tests pass | 3 passed | yes |
+| L1 | the unedited specs pass | e2e: 58 passed, 1 skipped (the iso record of `canvas-f1146`, its own `test.skip`), 0 failed, 3.2 min; unit: 47 passed | yes |
+| L2 | `baseline_hashes` passes | 3 passed, 0 failed, 1 ignored (the file's own record) | yes |
+| L3 | only the owned files changed from the base | `git diff --name-only` of the base and 9ebf93c2: `Canvas.tsx`, `FieldCanvas.tsx`, `FieldViewport.tsx`, `sharedCamera.ts`, the e2e spec, its mutation patch, the unit spec, this ADR; the proposal is added with this addendum (addendum 2) | yes, with addendum 2 |
+| L4 | S2, S3, `docs_site`, proposal check, patch check, each exit 0 | S2 exit 0; S3 exit 0; `git apply --check` exit 0 (at 9ebf93c2); `docs_site` and the proposal check in addendum 2 | see addendum 2 |
+
+### Mutations
+
+Each run once on a scratch copy of c0b1a2a1 (`git archive`, its own `npm ci`, then for each mutation `mutate.py` with
+its guard, a fresh `npm run build` and `npm run package:dir`, each exit 0, and the spec alone), restored after each:
+
+| Id | Caught by |
+|---|---|
+| M1 (committed as `canvas-f1150.spec.mutation.patch`) | E1: panel 0 142 of 276 and panel 1 135 of 274 samples after the move at the framed camera, not moved (spec line 305); S1 held |
+| M2 | E1: panel 0 135 of 276, panel 1 139 of 274 (spec line 305); S1 held |
+| M3 | E1: panel 0 218 of 218 (it took panel 1's move; spec line 305); E3 would also miss: panels 2 and 3 moved in 220 of 221 samples |
+| M4 | U1: the 3D test and the later-domain test fail (the orientation not shared); the 2D test passes, as registered |
+
+No Studio, `rcfd-mcp`, runner or Electron process of these runs was left (a search of the process list after them).
+
+Deviations: none from the registration (the committed patch's command has no `--target-dir`, as registered). Not run:
+the whole `npm test`, Linux and macOS, an orbit in the e2e (as registered). No crate touched: no `cargo fmt`, `clippy`
+or `--lib` run of a touched crate (L3); the step-0 `fmt_check.py rcfd-mcp` and clippy of `rcfd-mcp` exit 0 were at the
+base. No golden changed.
+
+Actual size: done; 0; 8; 2; 420000.
+
+Decision by the registered rule: **done**, if addendum 2 finds L4's remaining checks met: S1, E1 to E3 and U1 met in
+the registered run with no amendment, L1 to L3 met, M1 to M4 each caught by its registered check.
+
+Open questions for the maintainer: Q1 and Q2 above, unchanged.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1052, 2026-12-05, done: the two field views of a following field or picture panel share one camera (a SharedCamera given to both, each view publishing the user's moves and resets and adopting the others'); on a live 800-snapshot run, a zoom and pan by pointer of panel 0 and by keys of panel 1 were kept in 244 and 243 of 244 and 243 samples over 60 swaps each and at the last snapshot; finished-run and snapshot panels never moved; unit U1 shares an orbit's orientation; 58 existing e2e and 47 unit specs and baseline_hashes pass; M1 to M4 caught.
+
+> Follow-ups: none proposed here; questions 1 (the views' derived-picture and range choices shared) and 2 (an orbit in a live 3D e2e) may each become an item at the maintainer's word.
+
+The same entries are `docs/roadmap/proposals/1052-F-1150.json`.
