@@ -88,3 +88,16 @@ stand, and M8 was caught by K2c.
 > Status of F-1028: done.
 
 > ADR 1005, 2026-12-05, done: K2'' of ADR 1001 run once with its set-up count corrected to 16 insertions in 7 files: by = "box" gives the same node sets, reports and diagnostics (path, message, shifted line) as no by in 9 of 9 solid case files, without any source line number; ADR 1001's other rows stand and the mutation aimed at it was caught.
+
+## Addendum 2: N1 and the checks after the proposal commit (2026-12-05)
+
+Each once, on 53a85b2c1 (addendum 1 and the proposal file).
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| N1 | only this ADR, the new test file and the proposal file | `git diff --stat f2449b188 HEAD`: those three files, 259 insertions | met |
+| `cargo test -p rcfd-cli --release --test docs_site` | pass | 2 passed | met |
+| `python scripts/roadmap_proposals.py check --start 1144 docs/roadmap/proposals/1005-F-1028.json` | pass | "F-1028: partial -> done; gap removed; note + 344 characters" | met |
+| `python scripts/process_report.py --check` | only a generated file not current | 1 failure: `docs/adr/index.md` not current (the lead's, rule 9) | met |
+
+This addendum changes nothing above it; F-1028 is done by addendum 1.
