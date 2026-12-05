@@ -10862,9 +10862,9 @@
       "F-1032",
       "F-1024"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Rules in the F-240 format, reported by validate_case: a mesh whose sidecar says length_unit unknown, or whose extent in the stated unit lies outside a range registered before the run, is an error for a case that uses it without an explicit mesh.scale (a mesh without a sidecar raises nothing); a rotating source or sliding interface whose axis and angular velocity sign are not set explicitly is a warning; an angular velocity whose tip speed is plausible read as rpm and implausible read as rad/s, by a range registered before the run, is a warning; a periodic sector with gravity or inflow off its axis is a warning; a transient rotor step turning more than a limit taken from a source read in the registration (ADR 0932 cites arXiv 2305.03840 for 5 degrees) is a warning; each rule fires on a seeded case and the shipped examples fire no error rule; no turbine-specific key is added.",
-    "note": "Lead (2026-11-30): scoped by ADR 0932 (key turbine-plausibility-rules) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 2."
+    "note": "Lead (2026-11-30): scoped by ADR 0932 (key turbine-plausibility-rules) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 2. ADR 1089, 2026-12-05, done: under rule 13 ADR 1083's missed mutation MU4 is caught: seed T4 (\"3000 rad/s\", 300 and 31.4 m/s, in RP103's range only if the written unit is ignored) gives no RP103 and fires under MU4 (check R3b); R1 to R6 met again, validate_case tests, lib tests and baseline_hashes 0 failed, no library change; with ADR 1083 8 of 8 mutations caught. Lead (2026-12-05): merged at 847f26612; done; closed by ADR 1089 (rule-13 seed for MU4 after ADR 1083); the 5-degree limit kept with arXiv 2305.03840 as its source, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   },
   {
     "id": "F-1034",
@@ -11643,13 +11643,13 @@
   {
     "id": "F-1158",
     "title": "inspect_mesh and list_meshes on the newer build families and solid-only native files",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-1089"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. ADR 1003's check a5 (the built meshes of the build-recipe items) holds on every build family on main at the base (the families of F-1091 and F-1097 included): inspect_mesh's recipe, provided structures and origin equal the file's own for each; a native file holding only a solid mesh is either reported the same way or refused with a coded message, as registered; every other reply equal byte for byte to the base's.",
-    "note": "Lead (2026-12-05): entered from ADR 1065's 'Not covered' section (a5 was registered when only cavity_2d was merged), on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always).",
-    "phase": 8
+    "phase": 8,
+    "note": "Lead (2026-12-05): entered from ADR 1065's 'Not covered' section (a5 was registered when only cavity_2d was merged), on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1092, 2026-12-05, done: ADR 1088's check P2 as its amendment 1 corrected it, run again with no amendment on the code of ADR 1088's run (no file under crates/ or apps/ differs from 5ad6c20ff): 257 of 258 committed mutation patches apply as bytes, the one that does not being canvas-f1150's, the known one; with ADR 1088's other checks met and 7 of 7 mutations caught, F-1158 is done. Lead (2026-12-05): merged at 63c64b3ce; done; closed by ADR 1092 (ADR 1074 on its base; ADR 1088 on main with the registry families, P2 amended; ADR 1092 P2 unamended); inspect_mesh on a solid case stays refused, on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
   },
   {
     "id": "F-1090",
@@ -12402,8 +12402,9 @@
     "deps": [
       "F-1042"
     ],
-    "status": "todo",
-    "acceptance": "An opt-in entry of the CalculiX reader reads C3D6 and C3D15 decks into Wedge6 and Wedge15 (mid-edge nodes matched by geometry); the default reader keeps refusing them, so calculix_f1037 r1 and calculix_same_shape_f1135 n3 pass unedited; a deck of prisms gives the mesh of the Gmsh file of the same prisms bit for bit; limits not stated here are registered in the ADR before the run."
+    "status": "done",
+    "acceptance": "An opt-in entry of the CalculiX reader reads C3D6 and C3D15 decks into Wedge6 and Wedge15 (mid-edge nodes matched by geometry); the default reader keeps refusing them, so calculix_f1037 r1 and calculix_same_shape_f1135 n3 pass unedited; a deck of prisms gives the mesh of the Gmsh file of the same prisms bit for bit; limits not stated here are registered in the ADR before the run.",
+    "note": "ADR 1091, 2026-12-05, done: the checks of ADR 1087 ran again unamended on the final code 7cdb8b4f, every one met (four C3D6 and C3D15 decks read as Wedge6 and Wedge15 equal to their Gmsh twins bit for bit, the default reader unchanged on 18 decks with r1 and n3 unedited, every committed mutation patch applying but canvas-f1150) and M1 to M4 caught by their named catchers. Lead (2026-12-05): merged at 208b46878; done; closed by ADR 1091 (ADR 1087's checks on the final code after its amendment 2)."
   },
   {
     "id": "F-1160",
