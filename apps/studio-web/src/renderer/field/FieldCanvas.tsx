@@ -32,6 +32,7 @@ import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, gridEdges } fr
 import { drawOnDemand } from '../ui/onDemand.js';
 import { FLY_KEYS, ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, flyMove, type Axis, type Vec3 } from './camera.js';
 import type { PreparedSurface } from './prepare.js';
+import type { SharedCamera } from './sharedCamera.js';
 
 export type Backend = { readonly kind: 'webgpu' } | { readonly kind: 'webgl2'; readonly reason: string };
 
@@ -127,6 +128,11 @@ export interface FieldCanvasProps {
    * along that axis, and only pans and zooms.
    */
   readonly thin?: Axis | null;
+  /**
+   * F-1150 (ADR 1052): a camera shared with other views (./sharedCamera.ts): this view publishes the user's moves and
+   * resets to it, and follows the others' (absent: the view keeps its own camera, as before).
+   */
+  readonly shared?: SharedCamera | null | undefined;
 }
 
 /** A colour of tokens.ts written to the canvas unchanged (the output does no colour space conversion). */
@@ -229,7 +235,7 @@ interface SceneProps extends Omit<FieldCanvasProps, 'forceWebGL' | 'onBackend'> 
 
 let gridIds = 0;
 
-function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onView, onDrawn, onGridState, cut = null, arrows = null, apiRef, prepared, scalars, engineCut = null, engineArrows = null, iso = null, streamlines = null, onPictureDrawn, thin = null }: SceneProps) {
+function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onView, onDrawn, onGridState, cut = null, arrows = null, apiRef, prepared, scalars, engineCut = null, engineArrows = null, iso = null, streamlines = null, onPictureDrawn, thin = null, shared = null }: SceneProps) {
   // F-832: the arrays made off the main thread, when they belong to this surface
   const prep = prepared && prepared.surface === surface ? prepared : null;
   const box = prep ? { min: prep.min, max: prep.max } : undefined;
@@ -354,6 +360,13 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     invalidate();
     viewed();
   };
+  // F-1150 (ADR 1052): the user's move or reset of this view, to the views sharing its camera (once it has a domain)
+  const framed = useRef(false);
+  const sharedRef = useRef(shared);
+  sharedRef.current = shared;
+  const share = useRef(() => {
+    if (framed.current) sharedRef.current?.publish(view, userMoved.current);
+  });
   const aspect = size.width / Math.max(1, size.height);
   const aspectRef = useRef(aspect);
   aspectRef.current = aspect;
@@ -432,6 +445,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     const changed = () => {
       if (!userMoved.current) moved.current(true);
       apply.current();
+      share.current();
     };
     const loop = (t: number) => {
       raf = 0;
@@ -537,6 +551,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
       if (!p) return;
       view.setPivot(p);
       apply.current();
+      share.current();
     };
     const noMenu = (e: Event) => e.preventDefault();
     // the middle button's autoscroll is the browser's default of its mousedown
@@ -575,6 +590,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     if (!surface) {
       mesh.visible = false;
       surfaceReady.current = false;
+      framed.current = false;
       invalidate();
       return;
     }
@@ -597,7 +613,9 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     surfaceReady.current = false;
     view.aspect = aspectRef.current;
     view.setDomain(boxRef.current ?? bounds(surface.points), thin);
-    moved.current(false);
+    framed.current = true;
+    // F-1150 (ADR 1052): the pose the user left the views sharing this camera in, if any (else framed, as before)
+    moved.current(sharedRef.current?.adopt(view) === true);
     apply.current();
     // `prep` is made from `surface` (a new surface comes with its own); it is read when the surface is set; a 2D
     // case's thin axis comes with its surface
@@ -744,6 +762,21 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     // onGridState is a reporter only, not a reason to compute again
   }, [grid, surface, lines, invalidate]);
 
+  // F-1150 (ADR 1052): another view's move or reset of the shared camera, onto this one
+  useEffect(() => {
+    if (!shared) return;
+    return shared.follow((from) => {
+      if (from === view) return;
+      if (shared.adopt(view)) {
+        if (!userMoved.current) moved.current(true);
+      } else {
+        view.reset();
+        if (userMoved.current) moved.current(false);
+      }
+      apply.current();
+    });
+  }, [shared, view]);
+
   useEffect(() => {
     view.aspect = aspect;
     // a resize frames an unmoved view again
@@ -782,12 +815,14 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
       const changed = () => {
         if (!userMoved.current) moved.current(true);
         apply.current();
+        share.current();
       };
       const reset = () => {
         if (!surface) return;
         view.reset();
         moved.current(false);
         apply.current();
+        share.current();
       };
       return {
         reset,
