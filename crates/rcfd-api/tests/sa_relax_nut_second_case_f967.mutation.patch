@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test sa_relax_nut_second_case_f967 f967_ft1
+diff --git a/crates/rcfd-api/tests/sa_relax_nut_second_case_f967.rs b/crates/rcfd-api/tests/sa_relax_nut_second_case_f967.rs
+index 45dd0cec3..a09a7fc54 100644
+--- a/crates/rcfd-api/tests/sa_relax_nut_second_case_f967.rs
++++ b/crates/rcfd-api/tests/sa_relax_nut_second_case_f967.rs
+@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
+ use std::sync::{Arc, OnceLock};
+ 
+ /// The setting under test (ADR 0772): the eddy viscosity not relaxed.
+-const RELAX_NUT: f64 = 1.0;
++const RELAX_NUT: f64 = 0.5;
+ /// The default of the steady route (`crates/rcfd-turb/src/sa.rs`, `relax_nut: 0.5`), for the twins and the switches.
+ const RELAX_DEFAULT: f64 = 0.5;
+ /// The residual targets of the steady route (schema defaults `solver.tolerance_u`, `tolerance_p`; `res_nut` < tolerance_u).
