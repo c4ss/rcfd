@@ -801,7 +801,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-145 items: 85 done, 19 partly done, 41 not started.
+145 items: 85 done, 20 partly done, 40 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1406,9 +1406,11 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1107, F-1115, F-1116, F-1118, F-1124, F-1022, F-1027, F-1032, F-1034
   - acceptance: Every limit not stated here is registered in the ADR before the run. A scripted MCP client (no model) and a model client each run a registered task list (at least: the cavity from build_mesh, a rotor sector from the evaluation set of F-1022 with define_region and pairs, a solid blade with a rigid hub, and one task per analysis mode) from an empty project through the tools only, with no file written by hand; the scripted client completes every task and its runs equal the bits of the hand-made cases; the model client's tool calls, tool errors, tokens and outcome per task are recorded as a baseline with no pass limit, as F-1022 records its scores; docs/mcp-tools.md gains the workflow, citing only the guidance the research report cites. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
   - note: Lead (2026-11-30): scoped by ADR 0942 (key harness-end-to-end-eval) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1.
-- [ ] **F-1143** The project tool-list tests read the list and its counts from the tool-list golden instead of literals
+- [~] **F-1143** The project tool-list tests read the list and its counts from the tool-list golden instead of literals
   - depends on: F-1026
   - acceptance: Every limit not stated here is registered in the ADR before the run. tool_list_f275.rs, project_list_f270.rs, project_w48f.rs and project_runs_w48f.rs, and the committed doc_counts_f1021.mutation.patch, read the project tool list and its counts from the tool-list golden instead of literals, so that a new tool needs only its golden entry; each of the four tests checks the same properties as today (every tool listed, the counts, the read class, the ADDED set) derived from the golden; a tool added to the golden alone passes all four with no other edit, shown by a registered control on a copy; a tool missing from the golden or from the live list fails them, shown by mutation. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
+  - gap: Every clause held in ADR 0998's runs and 6 of 6 mutations were caught, but amendment 1 replaced S1's second command (git grep has no -x) before its run. An unamended re-run under F-1143 (rule 13), with that command corrected from the start, closes it; no code change.
+  - note: ADR 0998, 2026-12-05, partial: tool_list_f275, project_list_f270, project_w48f and project_runs_w48f read the project tool list, its read class and its counts from the tool-list golden (frozen order records kept), and doc_counts_f1021's patch sits on count-free lines; a new tool with only its golden entry passed all four on a copy, and 6 of 6 mutations were caught; partial for one amendment (a grep command that could not run). Lead (2026-12-04): ADR 0998 merged at b8b28a672; partial: ADR 0998, the four tool-list tests read the list and counts from the golden (edits approved by the maintainer on 2026-12-04), every clause met, 6 of 6 mutations caught; amendment 1 corrected a grep's spelling; its question answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): (a) an unamended run, ADR 1004.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
