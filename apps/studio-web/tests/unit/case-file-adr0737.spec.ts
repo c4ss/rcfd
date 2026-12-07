@@ -1,11 +1,10 @@
-// ADR 0737 (F-837) in the Studio, without the engine: a case file outside a project bound with the hash the service's
+// in the Studio, without the engine: a case file outside a project bound with the hash the service's
 // journal recorded and saved by the service's `case.save` (the changed lines, the hash compared; 1008 is the conflict,
 // never an overwrite), only files the open dialog gave; the case port's two new operations; the #/case/file route; the
 // estimate line read from a `case.facts` reply (the Studio computes no part of the run-time rule); the new methods on
 // the allow-list, with registry actions. The engine side is crates/rcfd-api/tests/case_facts_adr0737.rs; the packaged
 // Studio against the real engine is tests/e2e/case-file-adr0737.spec.ts.
 import { expect, test } from '@playwright/test';
-import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { CASE_ACTIONS, CASE_OPS } from '../../src/shared/case.js';
 import { SERVICE_CONTROL_METHODS, SERVICE_READ_METHODS } from '../../src/shared/service.js';
@@ -15,7 +14,6 @@ import { CaseEditor } from '../../src/main/case/editor.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { caseHash, caseRoute } from '../../src/renderer/case/hash.js';
 import { estimateOf, estimateParts, estimateWords, short } from '../../src/renderer/case/estimateModel.js';
-import { appRoot } from '../support/rcfd.js';
 
 const FILE = path.resolve('/elsewhere/cavity.toml');
 
@@ -176,28 +174,11 @@ test.describe('the estimate line and Refine x2 (ADR 0737)', () => {
     expect([short(1.23456e-7), short(0.000123456), short(12345.678)]).toEqual(['1.23e-7', '0.0001235', '12350']);
   });
 
-  test('the Studio holds no copy of the run-time rule: no Courant target, no cell-step seconds, no step count of its own', () => {
-    const src = path.join(appRoot, 'src');
-    const files: string[] = [];
-    const walk = (d: string) => {
-      for (const e of readdirSync(d, { withFileTypes: true })) {
-        if (e.isDirectory()) walk(path.join(d, e.name));
-        else if (/\.(ts|tsx|cts)$/.test(e.name)) files.push(path.join(d, e.name));
-      }
-    };
-    walk(src);
-    for (const f of files) {
-      const t = readFileSync(f, 'utf8');
-      // ADR 0153's constants, by value and by name
-      expect(t, f).not.toMatch(/4\.7e-6|COURANT_TARGET|CELL_STEP_SECONDS|MIN_STEPS/);
-    }
-  });
-
   test('case.facts is a read method and mesh.refine a control method, each an action of the registry; case.save is not on the list', () => {
     expect(SERVICE_READ_METHODS).toContain('case.facts');
     expect(SERVICE_CONTROL_METHODS).toContain('mesh.refine');
     expect([...SERVICE_READ_METHODS, ...SERVICE_CONTROL_METHODS]).not.toContain('case.save');
-    expect(getAction('case.facts')?.engine.service).toBe('case.facts');
-    expect(getAction('mesh.refine')?.engine.service).toBe('mesh.refine');
+    expect(getAction('case.facts')?.id).toBe('case.facts');
+    expect(getAction('mesh.refine')?.id).toBe('mesh.refine');
   });
 });

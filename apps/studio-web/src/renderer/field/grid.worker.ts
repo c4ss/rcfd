@@ -1,4 +1,4 @@
-// The mesh grid's edges, computed off the renderer's main thread (G21): the field viewport posts the surface, this
+// The mesh grid's edges, computed off the renderer's main thread: the field viewport posts the surface, this
 // answers the segments (src/renderer/field/surface.ts, gridEdges), transferred without a copy.
 import { gridEdges } from './surface.js';
 

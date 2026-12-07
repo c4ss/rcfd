@@ -1,5 +1,5 @@
-// The case editor's one door to the main process (F-812): the only renderer code that asks the case part of window.studio.
-// The case files are not reached through the action dispatcher (src/renderer/actions, F-827): opening, saving and making
+// The case editor's one door to the main process: the only renderer code that asks the case part of window.studio.
+// The case files are not reached through the action dispatcher: opening, saving and making
 // cases combine the engine's project-server tools with service methods in the main process (src/shared/case.ts), and the
 // registry holds one service method per action. The session actions of the editor (session.create, session.close and the
 // settings) do go through the dispatcher.

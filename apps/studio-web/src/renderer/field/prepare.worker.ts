@@ -1,10 +1,10 @@
-// The field viewport's data work, off the renderer's main thread (F-832, G21): the arrays the GPU draws are made here
-// from F-804's surface and field (./surface.ts, unchanged arithmetic), and only handed back, transferred without a
-// copy. The worker keeps the surface it was given last, so a field (one value per cell) needs only its values. F-809's
+// The field viewport's data work, off the renderer's main thread: the arrays the GPU draws are made here
+// from's surface and field (./surface.ts, unchanged arithmetic), and only handed back, transferred without a
+// copy. The worker keeps the surface it was given last, so a field (one value per cell) needs only its values.'s
 // derived pictures loop over the whole surface too: the mesh's layers (with the surface) and the vector arrows (./derived.ts,
 // unchanged arithmetic) are made here as well.
 //
-// F-819b: a field can also come as surface values, one per triangle (`surfaceField`, gathered by the store reader where
+// A field can also come as surface values, one per triangle (`surfaceField`, gathered by the store reader where
 // it read the whole field); its arrays are made with ./surface.ts cornerScalarsOf and rangeOf, the same values in the
 // same order as cornerScalars and shownRange take them from the whole field.
 import { meshLayers, vectorGlyphs, type Glyphs, type Layers } from './derived.js';
@@ -17,11 +17,11 @@ export type PrepRequest =
       readonly points: Float32Array;
       readonly triangles: Uint32Array;
       readonly cells: Uint32Array;
-      /** The store's cell count (F-809's layers). */
+      /** The store's cell count. */
       readonly nCells: number;
     }
   | { readonly op: 'field'; readonly id: number; readonly surface: number; readonly values: Float32Array<ArrayBuffer> }
-  /** F-819b: one value per triangle of the surface held (src/shared/surface-values.ts). */
+  /** One value per triangle of the surface held (src/shared/surface-values.ts). */
   | { readonly op: 'surfaceField'; readonly id: number; readonly surface: number; readonly values: Float32Array<ArrayBuffer> }
   | {
       readonly op: 'glyphs';

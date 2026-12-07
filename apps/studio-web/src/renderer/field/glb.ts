@@ -1,4 +1,4 @@
-// ADR 0738 (F-809): the engine's derived pictures, read from the GLB `rcfd post derive` writes (rcfd_post::picture's
+// The engine's derived pictures, read from the GLB `rcfd post derive` writes (rcfd_post::picture's
 // GlbBuilder: one buffer, f32 and u32 accessors, triangles (4), line strips (3), lines (1)). Pure: bytes in, typed arrays
 // out, so the unit tests import it. The Studio draws these arrays as they are; it computes no geometry of its own.
 
@@ -133,7 +133,7 @@ export function isoOf(g: Glb): EngineIso {
 }
 
 /** Streamlines as line segments (each strip's consecutive points), and how many lines there are. */
-export interface EngineLines {
+interface EngineLines {
   readonly segments: Float32Array<ArrayBuffer>;
   readonly lines: number;
 }

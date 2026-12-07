@@ -1,7 +1,7 @@
-// The plots' development view at #/dev/plots (F-811), loaded on demand: the residual plot and the monitor chart of one
+// The plots' development view at #/dev/plots, loaded on demand: the residual plot and the monitor chart of one
 // session of the connected service, the way the time panel will hold them (DESIGN.md Layout: the monitor column is
 // 380px), with a few run controls to make a session and drive it, and the feed's counters. Every call goes through the
-// action door. Not a product surface: F-810 places the plots in the time panel and F-806 picks the run.
+// action door. Not a product surface: places the plots in the time panel and picks the run.
 //
 //   #/dev/plots                         the sessions of the service; pick one
 //   #/dev/plots?session=s1              open on session s1
@@ -12,7 +12,6 @@ import type { ServiceState } from '../../shared/service.js';
 import { MonitorPlot, ResidualPlot, runKey, useRunFeed, type RunRef } from '../plots/index.js';
 import { pictogramOf } from '../plots/words.js';
 import { Button, Select, STATE_WORD, StateMark, StatePictogram, TextField } from '../ui/index.js';
-import { Provenance, sessionIterationValue } from '../provenance/index.js';
 import './plots-dev.css';
 
 interface SessionRow {
@@ -93,7 +92,7 @@ export default function PlotsDev() {
     <main className="plots-dev" aria-labelledby="plots-dev-title">
       <header className="plots-dev-head">
         <h1 id="plots-dev-title">Plots</h1>
-        <p>Development view of F-811: the residual plot and the monitor chart of one session, from the connected service.</p>
+        <p>Development view: the residual plot and the monitor chart of one session, from the connected service.</p>
       </header>
 
       <section className="plots-dev-bar" aria-label="Session">
@@ -139,9 +138,7 @@ export default function PlotsDev() {
             {view.status?.simulation?.iteration !== undefined && (
               <span>
                 iteration{' '}
-                <Provenance subject={{ kind: 'session', source: sessionIterationValue({ session: s, iteration: view.status.simulation.iteration }) }}>
-                  {view.status.simulation.iteration}
-                </Provenance>
+                {view.status.simulation.iteration}
               </span>
             )}
             {view.status?.state === 'failed' && view.status.error && <span className="plots-dev-fail">{view.status.error}</span>}

@@ -1,14 +1,5 @@
-// The data sets of ADR 0350 (amendment 1, A1.2) for the bulk data tests (F-804), made by the existing Rust example
+// The data sets (amendment 1, A1.2) for the bulk data tests, made by the existing Rust example
 // `crates/rcfd-api/examples/f447_bench.rs`:
-//
-//   gen <folder> <sizes>   the lid-driven box run through the run path (raw store), its deflated copy written by the Rust
-//                          writer, and the reference bytes ref/<size>/<snapshot>-<field>.f32: `Reader::read_field` cast
-//                          to f32, little-endian (what P12 compares against)
-//   serve <folder>         a solver service confined to <folder> with the data.* methods on (route R1)
-//
-// Built by `cargo build --release -p rcfd-api --example f447_bench`; looked for in RCFD_F447_BENCH, then
-// $CARGO_TARGET_DIR/release/examples, then target/release/examples of this checkout or of any folder above it. The tests
-// generate their data afresh in a temporary folder on every run (nothing is cached between runs).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -112,7 +103,7 @@ export function refBytes(root: string, size: string, i: number, f: string): Buff
 
 export const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
 
-/** Number of bits in which two byte arrays differ (XOR and population count over 32-bit words; ADR 0350 P12). */
+/** Number of bits in which two byte arrays differ. */
 export function differingBits(a: Uint8Array, b: Uint8Array): number {
   if (a.byteLength !== b.byteLength) return Number.POSITIVE_INFINITY;
   let n = 0;

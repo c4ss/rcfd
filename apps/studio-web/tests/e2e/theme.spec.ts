@@ -1,4 +1,4 @@
-// F-818, the theme setting in the packaged Studio: Light by default (DESIGN.md's tokens, the light native theme and a
+// The theme setting in the packaged Studio: Light by default (DESIGN.md's tokens, the light native theme and a
 // white window), the Settings page (from the header's icon, the palette and Ctrl+,) and the palette's Theme commands switch the tokens at once with no reload,
 // the native theme and the window background follow, the setting persists across a restart (and a dark start opens on
 // the dark ground), and System follows the emulated colour scheme. The setting is kept in a scratch file

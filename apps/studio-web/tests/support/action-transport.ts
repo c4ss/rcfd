@@ -1,4 +1,4 @@
-// The renderer's way to the service, rebuilt in Node for the action tests (F-827): the main process's ServiceClient
+// The renderer's way to the service, rebuilt in Node for the action tests: the main process's ServiceClient
 // attached to a service (the fake or the real `rcfd serve`), its PortBridge with the allow-list checks, Node's
 // MessageChannel for Electron's, and on the far side `service.call` of window.studio as the preload script makes it.
 // The dispatcher under test gets that `call`, so its requests cross the same checks as in the Studio.

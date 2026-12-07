@@ -1,4 +1,4 @@
-// F-893, ADR 0790 (T1): the rcfd run solvers a test leaves behind. (a) the choice of the global teardown's third rule
+// (T1): the rcfd run solvers a test leaves behind. (a) the choice of the global teardown's third rule
 // (tests/support/leftovers.ts), as a pure function: a solver under a registered project folder; (b) with the real engine
 // where it is built: a solver whose runner was killed (its parent gone) is ended by the sweep only when its project is
 // registered; (c) Runner.endAll(), told no run id, ends the solver of a run nobody noted, and the runner.
@@ -117,7 +117,7 @@ test.describe('with the real engine', () => {
       killPid(runnerPid);
       await until(() => !alive(runnerPid), 10_000, 'the runner to end');
       // the solver goes on without its parent (a tree is not ended with its parent on Windows, and a runner's end
-      // leaves its solvers by design, G7)
+      // leaves its solvers by design)
       expect(alive(solver)).toBe(true);
       const file = path.join(dir, 'registry.jsonl');
       const lines: string[] = [];

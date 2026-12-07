@@ -1,7 +1,7 @@
-// Route R2 of ADR 0350 (F-804): a reader of the time-series field store of ADR 0124 (`store.rts`) for Node, ported from
+// Route R2: a reader of the time-series field store (`store.rts`) for Node, ported from
 // the spike's bench/electron/io/tsstore.js and brought to the checks of the Rust reader (crates/rcfd-tsstore/src/lib.rs,
 // `Reader`). It is synchronous and seek-based; the Studio runs it in a worker thread (worker.ts), never on the main
-// process's thread (G21). No Electron import: the unit tests run it in Node.
+// process's thread. No Electron import: the unit tests run it in Node.
 //
 // Layout (crates/rcfd-tsstore/src/lib.rs):
 //   header   "RCFDTSS\0" | u32 version | u64 fnv64(previous 12 bytes)                      20 bytes
@@ -16,7 +16,7 @@
 // FOOT and DATA frame; the footer index when it is valid, else a lenient scan of the frame heads (a live or interrupted
 // run; `refresh` picks up snapshots committed since), with the same consistency checks of the footer and of each
 // snapshot directory; the same size limits of JSON and data frames. Beyond the spike: the scan of an unfinished store,
-// and the payload checksum of the MESH frame before `surface` uses it (ADR 0350 addendum 1 named both as missing).
+// and the payload checksum of the MESH frame before `surface` uses it.
 // `surface` decodes the mesh frame's arrays only as far as the boundary faces need them; it does not rebuild the mesh's
 // content hash (`Reader::mesh` does: the bytes are covered by the checksum, the hash would need the mesh code of Rust).
 import fs from 'node:fs';
@@ -25,23 +25,23 @@ import zlib from 'node:zlib';
 import { FNV_BASIS, fnv64, fnv64Update, type Fnv } from './fnv.js';
 
 export const STORE_FILE = 'store.rts';
-export const VERSION = 1;
-export const HEADER_LEN = 20;
-export const FRAME_HEAD_LEN = 28;
-export const TRAILER_LEN = 20;
+const VERSION = 1;
+const HEADER_LEN = 20;
+const FRAME_HEAD_LEN = 28;
+const TRAILER_LEN = 20;
 const MAX_BLOCK_VALUES = 1 << 24;
 const MAX_JSON_FRAME = 2 ** 28;
 /** Chunk of the streamed MESH checksum. */
 const MESH_CHUNK = 1 << 24;
 
 /**
- * F-819b: the mesh frames verified in this process (the store reader's worker lives as long as the Studio's launch):
+ * The mesh frames verified in this process (the store reader's worker lives as long as the Studio's launch):
  * file path -> the identity it had when its checksum matched (`Store.identity`). Never written to disk: a file not
  * verified in this launch is verified, and a file that changed since is verified again.
  */
 const verifiedMeshes = new Map<string, string>();
 
-/** F-819b: how often `verifyMesh` hashed a mesh frame and how often it found it verified already (for the tests). */
+/** How often `verifyMesh` hashed a mesh frame and how often it found it verified already (for the tests). */
 export const meshChecks = { hashed: 0, remembered: 0 };
 
 export class StoreError extends Error {
@@ -53,7 +53,7 @@ export class StoreError extends Error {
 
 const bad = (msg: string): StoreError => new StoreError(msg);
 
-// FNV-1a 64 (./fnv.ts, F-819b: a WebAssembly loop for many bytes, the reference loop for few)
+// FNV-1a 64
 export { FNV_BASIS, fnv64, fnv64Update, type Fnv } from './fnv.js';
 
 const u32 = (b: Uint8Array, off: number): number => (b[off]! | (b[off + 1]! << 8) | (b[off + 2]! << 16) | (b[off + 3]! << 24)) >>> 0;
@@ -81,7 +81,7 @@ interface Head {
 
 type Found = { readonly t: 'head'; readonly head: Head } | { readonly t: 'short' } | { readonly t: 'damaged' };
 
-export interface StoreFieldInfo {
+interface StoreFieldInfo {
   readonly name: string;
   readonly unit: string;
   readonly location: 'cell' | 'point';
@@ -98,7 +98,7 @@ interface SnapDir {
   readonly fields: readonly StoreFieldInfo[];
 }
 
-export interface SnapInfo {
+interface SnapInfo {
   readonly step: number;
   readonly time: number;
   readonly offset: number;
@@ -112,10 +112,10 @@ interface MeshPrefix {
   readonly nPoints: number;
 }
 
-export type IndexSource = { readonly kind: 'footer' } | { readonly kind: 'scanned'; readonly reason: string; readonly tailBytes: number };
+type IndexSource = { readonly kind: 'footer' } | { readonly kind: 'scanned'; readonly reason: string; readonly tailBytes: number };
 
-/** Test hooks (mutations of ADR 0350 A1.4); never set by the Studio. */
-export interface ReaderHooks {
+/** Test hooks; never set by the Studio. */
+interface ReaderHooks {
   /** M3: the unshuffle of a deflated block uses the wrong stride. */
   wrongStride?: boolean;
 }
@@ -453,13 +453,13 @@ export class Store {
     return out.buffer;
   }
 
-  /** F-815: the stored information of field `name` of snapshot `i` (unit, location, count, precision). */
+  /** The stored information of field `name` of snapshot `i` (unit, location, count, precision). */
   fieldInfo(i: number, name: string): StoreFieldInfo {
     return this.info(i, name);
   }
 
   /**
-   * F-815: all values of field `name` of snapshot `i` as `f64` bytes, little-endian: `Reader::read_field` itself (an
+   * All values of field `name` of snapshot `i` as `f64` bytes, little-endian: `Reader::read_field` itself (an
    * `f64` field's bits unchanged; an `f32` field widened, which is exact). The same blocks and checks as `field`.
    */
   field64(i: number, name: string): ArrayBuffer {
@@ -489,7 +489,7 @@ export class Store {
   }
 
   /**
-   * Verifies the payload checksum of the MESH frame (streamed; once per open store). F-819b: a file whose mesh frame was
+   * Verifies the payload checksum of the MESH frame (streamed; once per open store).: a file whose mesh frame was
    * verified earlier in this process, and which is still the same file unchanged (`identity`), is not hashed again;
    * any other file is.
    */
@@ -523,7 +523,7 @@ export class Store {
   }
 
   /**
-   * F-819b: what names this file's mesh frame for `verifyMesh`'s memory: the open file's device, file index, size, and
+   * What names this file's mesh frame for `verifyMesh`'s memory: the open file's device, file index, size, and
    * times of modification, change and creation (nanoseconds), and the mesh frame's length, recorded checksum, hash and
    * counts. A write to the file moves its modification and change times, a replacement its file index or creation time.
    */
@@ -550,7 +550,7 @@ export class Store {
    * faces + 1) | face_points (u64) | owner (u64, faces) | neighbour (u64, internal faces). Boundary faces come after the
    * internal ones. The MESH frame's checksum is verified first.
    *
-   * F-836: with `withPatches`, also the patch of each triangle (`u32`, its index in the metadata's `patches`, which hold
+   * With `withPatches`, also the patch of each triangle (`u32`, its index in the metadata's `patches`, which hold
    * contiguous face ranges `start`, `size`); a boundary face no patch holds is refused.
    */
   surface(withPatches = false): { points: ArrayBuffer; triangles: ArrayBuffer; cells: ArrayBuffer; patch?: ArrayBuffer } {
@@ -643,7 +643,7 @@ export class Store {
   }
 }
 
-/** F-836: the patches of the mesh metadata as `[start, size, index]`, sorted by start (the writer stores them so). */
+/** The patches of the mesh metadata as `[start, size, index]`, sorted by start (the writer stores them so). */
 function patchRanges(v: unknown): [number, number, number][] {
   if (!Array.isArray(v)) throw bad('mesh metadata: no patches');
   const out = v.map((p, i): [number, number, number] => {

@@ -1,5 +1,5 @@
-// The monitor feed of one run (F-811): the run's residual and monitor histories fetched once with `monitors.get` and then
-// by increments (ADR 0353: `since` is applied before the reply is built, so an increment of 100 samples costs 0.3 ms
+// The monitor feed of one run: the run's residual and monitor histories fetched once with `monitors.get` and then
+// by increments (: `since` is applied before the reply is built, so an increment of 100 samples costs 0.3 ms
 // where the whole history of 1e5 samples costs 80 ms). Pure code: the engine call is handed in (in the Studio it is
 // `dispatch('monitors.get', ...)` from ../actions), so the unit tests run the same code against the fake service.
 //
@@ -22,14 +22,14 @@ export interface RunRef {
 
 export const runKey = (r: RunRef): string => `${r.instance}/${r.session}`;
 
-export interface MonitorsGetParams {
+interface MonitorsGetParams {
   readonly session: string;
   readonly names?: string[];
   readonly since?: number;
 }
 
 /** The shape of an action reply (src/shared/actions/dispatcher.ts ActionReply), reduced to what the feed reads. */
-export type GetReply = { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: { readonly code: number | string; readonly message: string } };
+type GetReply = { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: { readonly code: number | string; readonly message: string } };
 
 export type MonitorsGet = (params: MonitorsGetParams) => Promise<GetReply>;
 
@@ -79,7 +79,7 @@ const UNAVAILABLE_CODES = new Set<number | string>([1001, 1002]);
 /** A since value no abscissa exceeds: the reply names every series and holds no sample (a cheap list of names). */
 const NAMES_ONLY_SINCE = Number.MAX_VALUE;
 
-export interface FeedOptions {
+interface FeedOptions {
   /** Least time between the start of two polls requested by `refresh` (live runs send many events), ms. */
   readonly minIntervalMs?: number;
   readonly now?: () => number;

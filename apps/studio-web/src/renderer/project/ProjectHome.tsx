@@ -1,8 +1,8 @@
-// The project home (F-805; surface brief .impeccable/surfaces/web-src-renderer-project-projecthome-tsx-41df8cd1.md):
+// The project home:
 // the window with no project open (open a folder, the recent list) and the home of an open project folder: one ruled
 // index of what the folder holds, as the engine answers it, and a lane of every change the engine's feed reports.
 //
-// The renderer keeps no project state (G12): everything shown comes in the state the main process pushes on the
+// The renderer keeps no project state: everything shown comes in the state the main process pushes on the
 // project part of the port (through ./door.ts, src/shared/project.ts), and the page only filters it for display.
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
@@ -28,20 +28,18 @@ import { closeProject } from '../case/closeGuard.js';
 import { CaseRunButton, RunFailure } from '../runs/RunControls.js';
 import { ClaudeActivity, ClaudeCodeIcons, ClaudeCodePanel } from './claudeCode.js';
 import { requestCommand, useCommandFact, useCommandHandlers } from '../commands/host.js';
-// F-835: a folder the engine refused as no project (the learner's first path that held it was retired by ADR 0808)
+// A folder the engine refused as no project
 import { NotAProjectYet } from './NotAProject.js';
 import { DataFiles, DesignsGroup, UnsavedMark, isCaseFile, useUnsavedCases } from './HomeExtras.js';
 import { STUDIO_SETTINGS_HASH } from '../studio-settings/hash.js';
 import { UndoControls } from '../history/UndoControls.js';
 import { isTerminalState } from '../../shared/actions/runs.js';
-import { ALL_KEYS, AllCount, Count, EngineCount, FirstOf, ISSUES_READ, KindCount, MoreCount, ShownCount, countKeys, filesKey, runsKey } from './HomeCounts.js';
-import { openMember } from '../provenance/index.js';
 import { TrashButton, TrashGroup, caseTarget, resultsTarget, runTarget, trashScope } from './Trash.js';
 import './project.css';
 
-// F-810: the run workspace, loaded on demand (it brings three.js), so the project home costs nothing more at start
+// The run workspace, loaded on demand (it brings three.js), so the project home costs nothing more at start
 const RunWorkspace = lazy(() => import('../workspace/RunWorkspace.js'));
-// F-976 (ADR 0805): Claude's canvas, loaded on demand (its field and run panels bring three.js)
+// Claude's canvas, loaded on demand (its field and run panels bring three.js)
 const Canvas = lazy(() => import('../canvas/Canvas.js'));
 
 let reported = false;
@@ -63,7 +61,7 @@ function useProjectState(): ProjectState | null {
 
 const actions = projectActions;
 
-/** F-832: the scope of the project home's works (opening a project) in the work tracker. */
+/** The scope of the project home's works (opening a project) in the work tracker. */
 const WORK_SCOPE = 'project-home';
 
 /** The Unavailable chips' reason when there is no engine; the notice below them says what was looked for and what is missing. */
@@ -73,14 +71,14 @@ export function ProjectHome() {
   useEffect(reportReady, []);
   const state = useProjectState();
   const project = state?.project ?? null;
-  // F-832 (G21): an opening shows its progress and Cancel after PROGRESS_AFTER_MS; Cancel keeps what was open before
+  // An opening shows its progress and Cancel after PROGRESS_AFTER_MS; Cancel keeps what was open before
   useWorkWhile(
     state?.opening != null,
     { kind: 'project.open', scope: WORK_SCOPE, label: `Opening project ${state?.opening ?? ''}`, word: 'Opening project', onCancel: cancelOpening },
     state?.opening ?? '',
   );
   const canOpen = state === null || state.engine.configured;
-  // ADR 0801 Addendum 23: the "Use with Claude Code" panel, opened from its icon in the band or from the palette
+  // The "Use with Claude Code" panel, opened from its icon in the band or from the palette
   const [claudeOpen, setClaudeOpen] = useState(false);
   useCommandHandlers({ 'claude_code.show': { run: () => setClaudeOpen(true) } });
   return (
@@ -119,11 +117,11 @@ export function ProjectHome() {
             <IconButton variant="ghost" icon="close" label="Close project" onPress={() => void closeProject()} />
           </div>
         )}
-        {/* F-831: the command palette, also from the pointer */}
+        {/* The command palette, also from the pointer */}
         <div className="ph-top-commands">
-          {/* F-818: the Studio's settings (the theme among them), an icon with no word at rest (G22) */}
+          {/* The Studio's settings (the theme among them), an icon with no word at rest */}
           <IconButton variant="ghost" icon="settings" label="Settings" onPress={() => void (location.hash = STUDIO_SETTINGS_HASH)} />
-          {/* G20, G22 (approved 2026-11-17): the shortcut is the button's description, not part of its name or text */}
+          {/* (approved 2026-11-17): the shortcut is the button's description, not part of its name or text */}
           <Button variant="ghost" onPress={() => requestCommand('palette.open')} aria-keyshortcuts="Control+K" aria-describedby="ph-commands-keys">
             Commands
           </Button>
@@ -138,7 +136,7 @@ export function ProjectHome() {
       </main>
       <footer className="ph-foot">
         <span data-words="disclaimer">Early-stage software. Not validated for engineering decisions or for safety-critical use. No warranty.</span>
-        {/* G22: the footer's normal facts are said to readers; the disclaimer is the only standing text */}
+        {/* The footer's normal facts are said to readers; the disclaimer is the only standing text */}
         <Quiet>{project ? 'Read through the engine, read-only; runs started through the runner' : 'rcfd Studio'}</Quiet>
       </footer>
     </div>
@@ -147,7 +145,7 @@ export function ProjectHome() {
 
 function LiveWord({ view }: { view: ProjectView }) {
   return view.liveness.live ? (
-    // G22: live is the normal state: the mark alone, the word its name and tooltip
+    // Live is the normal state: the mark alone, the word its name and tooltip
     <span className="ph-live" role="status" aria-label="Live" title="Live: what the folder holds is kept up to date as the engine reports changes">
       <span className="ph-live-mark" aria-hidden="true" />
     </span>
@@ -166,7 +164,7 @@ function NoProject({ state }: { state: ProjectState | null }) {
   return (
     <div className="ph-empty">
       <section className="ph-empty-main" aria-labelledby="ph-title">
-        {/* G22: no project open is the normal first state: the action carries it; what a project is, is said to readers */}
+        {/* No project open is the normal first state: the action carries it; what a project is, is said to readers */}
         <h1 id="ph-title" className="sr-only">
           No project open
         </h1>
@@ -181,7 +179,7 @@ function NoProject({ state }: { state: ProjectState | null }) {
               <Button variant="primary" icon="plus" onPress={actions.pick} isDisabled={state?.opening != null} aria-describedby="ph-what">
                 Open project folder…
               </Button>
-              {/* F-835: the engine makes the project (rcfd project init), then it opens. G22: an icon at rest, its name
+              {/* The engine makes the project (rcfd project init), then it opens.: an icon at rest, its name
                   and tooltip "New project…", so the empty home keeps its budget of six words */}
               <IconButton icon="new-project" label="New project…" onPress={actions.create} isDisabled={state?.opening != null} aria-describedby="ph-new-what" />
               <Quiet id="ph-new-what">Choose or make a folder; the engine makes it a project, and it opens.</Quiet>
@@ -300,7 +298,7 @@ function FailureNotice({ failure, recent }: { failure: OpenFailure; recent: read
           </Button>
         </div>
       </Notice>
-      {/* F-813: what the folder is missing and the next step, beside the failure */}
+      {/* What the folder is missing and the next step, beside the failure */}
       {failure.kind === 'not_a_project' && <NotAProjectYet failure={failure} />}
     </>
   );
@@ -319,7 +317,7 @@ const DESCRIBE: Record<Exclude<Kind, 'all'>, string> = {
 
 type View = 'home' | 'runs' | 'workspace' | 'canvas';
 
-/** F-831: puts the focus on the first element that matches, once the view has changed (G8: the focus follows a command). */
+/** Puts the focus on the first element that matches, once the view has changed. */
 function focusLater(...selectors: string[]): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
@@ -332,24 +330,24 @@ function focusLater(...selectors: string[]): void {
 }
 
 /**
- * An open project: three views under the header band, Home (the index of the folder, F-805), Runs (F-806) and the run
- * workspace (F-810), which share the selected run. The header's Claude Code activity line (ADR 0801 Addendum 23) opens
+ * An open project: three views under the header band, Home, Runs and the run
+ * workspace, which share the selected run. The header's Claude Code activity line opens
  * a run in Runs or shows a file on Home through the handlers registered here (`go.runs`, `home.show_path`).
  */
 function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }) {
   const [tab, setTab] = useState<View>('home');
   // the selected run belongs to the project view, so it survives a switch of view; it is display state, not project state
   const [run, setRun] = useState<string | null>(null);
-  // F-807: a case run from the home is followed in the Runs view
+  // A case run from the home is followed in the Runs view
   const onStarted = (id: string) => {
     setRun(id);
     setTab('runs');
   };
-  // ADR 0801 Addendum 23: a file the Claude Code activity line links, shown on Home (n changes on every request)
+  // A file the Claude Code activity line links, shown on Home (n changes on every request)
   const [focus, setFocus] = useState<{ path: string; n: number } | null>(null);
-  // F-815: the palette's Compare runs, handed to the run workspace (`n` changes on every request)
+  // The palette's Compare runs, handed to the run workspace (`n` changes on every request)
   const [compareReq, setCompareReq] = useState<{ run: string; n: number } | null>(null);
-  // F-976 (ADR 0805): a view a client shows (show_view) brings the canvas to the front, once per showing
+  // A view a client shows (show_view) brings the canvas to the front, once per showing
   const canvasId = view.canvas?.id ?? null;
   useEffect(() => {
     if (canvasId !== null) setTab('canvas');
@@ -358,7 +356,7 @@ function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }
     setFocus((f) => ({ path: p, n: (f?.n ?? 0) + 1 }));
     setTab('home');
   };
-  // F-831: the command palette's commands of these views (src/shared/commands/studio.ts), and the run selected in Runs
+  // The command palette's commands of these views (src/shared/commands/studio.ts), and the run selected in Runs
   // for the palette to offer first
   useCommandFact('selectedRun', run);
   useCommandHandlers({
@@ -452,7 +450,7 @@ function HomeBody({
     else setRunFailure(r);
   };
   const [filter, setFilter] = useState('');
-  // ADR 0801 Addendum 23: a file the Claude Code activity line links is shown by filtering the index to it
+  // A file the Claude Code activity line links is shown by filtering the index to it
   useEffect(() => {
     if (!focus) return;
     setKind('all');
@@ -466,7 +464,7 @@ function HomeBody({
   const meshes = view.meshes.items.filter((m) => match(m.path, ...m.used_by));
   const runs = view.runs.items.filter((r) => match(r.id, r.case, r.state));
   const notes = view.notes.items.filter((n) => match(n.path));
-  // F-837: the files of cases/ that are not case files are listed apart; the case editor's unsaved files are marked
+  // The files of cases/ that are not case files are listed apart; the case editor's unsaved files are marked
   const caseFiles = cases.filter((c) => isCaseFile(c.path));
   const dataFiles = cases.filter((c) => !isCaseFile(c.path));
   const unsaved = useUnsavedCases(view.folder);
@@ -478,10 +476,9 @@ function HomeBody({
     (!shown('runs') || runs.length === 0) &&
     (!shown('notes') || notes.length === 0);
   const total = view.cases.total + view.meshes.total + view.runs.total + view.notes.total;
-  // ADR 0795: the counts' provenance: a segment names those of its kind, a click opens one outside a button
-  const counted = (k: Exclude<Kind, 'all'>) => ({ count: view[k].total, counted: <KindCount view={view} kind={k} pkey={`home:seg:${k}`} value={view[k].total} />, provenance: countKeys(view, k) });
+  const counted = (k: Exclude<Kind, 'all'>) => ({ count: view[k].total });
   return (
-    <div className="ph-home" onClick={openMember}>
+    <div className="ph-home">
       <section className="ph-strip" aria-labelledby="ph-name">
         <h1 id="ph-name" className="ph-name" data-words="data">
           {info?.name ?? baseName(view.folder)}
@@ -490,7 +487,7 @@ function HomeBody({
           <Fact caption="Folder" plain>
             {view.folder}
           </Fact>
-          {/* G22: the folder's normal facts are said to readers; issues and a migrated format speak */}
+          {/* The folder's normal facts are said to readers; issues and a migrated format speak */}
           {info && (
             <Fact caption="Created" quiet>
               {dateTime(info.created)}
@@ -516,7 +513,7 @@ function HomeBody({
             {view.engine.name} {view.engine.version}, read-only
           </Fact>
         </dl>
-        {/* ADR 0801 Addendum 23: what Claude Code changed last, one quiet line at the strip's end */}
+        {/* What Claude Code changed last, one quiet line at the strip's end */}
         <ClaudeActivity view={view} />
       </section>
       {view.infoError && (
@@ -538,7 +535,7 @@ function HomeBody({
         <SegmentedToggle
           aria-label="Show"
           options={[
-            { id: 'all', label: 'All', count: total, counted: <AllCount view={view} value={total} />, provenance: ALL_KEYS },
+            { id: 'all', label: 'All', count: total },
             { id: 'cases', label: 'Cases', ...counted('cases') },
             { id: 'meshes', label: 'Meshes', ...counted('meshes') },
             { id: 'runs', label: 'Runs', ...counted('runs') },
@@ -559,12 +556,12 @@ function HomeBody({
             Read again
           </Button>
         )}
-        {/* ADR 0736: undo of a move to the project trash (an F-829 step that restores through the engine) */}
+        {/* Undo of a move to the project trash */}
         <UndoControls scope={trashScope(view.folder)} label="moves to the project trash" />
       </div>
       <div className="ph-work">
         <div className="ph-index" role="region" aria-label="What the project folder holds">
-          {info && info.issues_total > 0 && <Issues info={info} view={view} />}
+          {info && info.issues_total > 0 && <Issues info={info} />}
           {nothing && (
             <div className="ph-nomatch" data-words="exception">
               <p>No entry matches “{filter.trim()}”.</p>
@@ -574,7 +571,7 @@ function HomeBody({
             </div>
           )}
           {shown('cases') && (
-            <Group id="cases" title="Cases" view={view} listing={view.cases} engineCount={info?.counts.cases} shown={cases.length} filter={q}>
+            <Group id="cases" title="Cases" listing={view.cases} engineCount={info?.counts.cases} shown={cases.length} filter={q}>
               {caseFiles.length > 0 && <CasesTable cases={caseFiles} changed={changed} view={view} onRunResult={onRunResult} unsaved={unsaved} />}
               <DataFiles files={dataFiles} changed={changed} />
               {view.cases.total === 0 && !view.cases.error && (
@@ -583,15 +580,15 @@ function HomeBody({
             </Group>
           )}
           {shown('meshes') && (
-            <Group id="meshes" title="Meshes" view={view} listing={view.meshes} engineCount={info?.counts.meshes} shown={meshes.length} filter={q}>
-              {meshes.length > 0 && <MeshesTable meshes={meshes} changed={changed} view={view} />}
+            <Group id="meshes" title="Meshes" listing={view.meshes} engineCount={info?.counts.meshes} shown={meshes.length} filter={q}>
+              {meshes.length > 0 && <MeshesTable meshes={meshes} changed={changed} />}
               {view.meshes.total === 0 && !view.meshes.error && (
                 <Empty text="No mesh files. A case can build its own mesh from its settings, so this is often fine. To use a mesh file (Gmsh, Fluent or OpenFOAM), ask Claude Code to bring it in with import_mesh." />
               )}
             </Group>
           )}
           {shown('runs') && (
-            <Group id="runs" title="Runs" view={view} listing={view.runs} engineCount={info?.counts.runs} shown={runs.length} filter={q}>
+            <Group id="runs" title="Runs" listing={view.runs} engineCount={info?.counts.runs} shown={runs.length} filter={q}>
               {runs.length > 0 && <RunsTable runs={runRows(runs, view.runDetails, view.runDetailErrors)} changed={changed} folder={view.folder} />}
               {view.runs.total === 0 && !view.runs.error && (
                 <Empty text="No runs yet. A run solves one case and keeps its results in runs/. Run a case from the list above; Claude Code (start_run) and the CLI start the same runs, and theirs appear here as they start." />
@@ -599,9 +596,9 @@ function HomeBody({
               {view.skippedRuns.length > 0 && <SkippedRuns skipped={view.skippedRuns} />}
             </Group>
           )}
-          {kind === 'all' && view.designs && <DesignsGroup view={view} listing={view.designs} engineCount={info?.counts.designs} filter={(p) => match(p)} />}
+          {kind === 'all' && view.designs && <DesignsGroup listing={view.designs} engineCount={info?.counts.designs} filter={(p) => match(p)} />}
           {shown('notes') && (
-            <Group id="notes" title="Notes" view={view} listing={view.notes} engineCount={info?.counts.notes} shown={notes.length} filter={q}>
+            <Group id="notes" title="Notes" listing={view.notes} engineCount={info?.counts.notes} shown={notes.length} filter={q}>
               {notes.length > 0 && <NotesTable notes={notes} changed={changed} />}
               {view.notes.total === 0 && !view.notes.error && (
                 <Empty text="No notes. Notes are free text in notes/, written by you or by Claude Code (write_note)." />
@@ -616,7 +613,7 @@ function HomeBody({
   );
 }
 
-/** A fact of the folder: `quiet` when it is normal (said to readers only, G22); `plain` when the value says what it is. */
+/** A fact of the folder: `quiet` when it is normal; `plain` when the value says what it is. */
 function Fact({ caption, children, quiet, plain }: { caption: string; children: ReactNode; quiet?: boolean; plain?: boolean }) {
   return (
     <div className={quiet ? 'ph-fact sr-only' : 'ph-fact'}>
@@ -641,13 +638,13 @@ function NotLive({ view }: { view: ProjectView }) {
   );
 }
 
-function Issues({ info, view }: { info: NonNullable<ProjectView['info']>; view: ProjectView }) {
+function Issues({ info }: { info: NonNullable<ProjectView['info']> }) {
   return (
     <section className="ph-group" aria-labelledby="ph-g-issues">
       <h2 id="ph-g-issues" className="ph-group-head">
         <span className="ph-group-title">Issues</span>
         <span className="ph-group-count" data-words="data">
-          <Count view={view} pkey="home:issues" quantity="issues" value={info.issues_total} file="the project folder" readBy={ISSUES_READ} counted="by the engine: what its check of the folder found" />
+          {info.issues_total}
         </span>
         <span className="ph-group-what">what the engine found wrong in the folder</span>
       </h2>
@@ -661,7 +658,7 @@ function Issues({ info, view }: { info: NonNullable<ProjectView['info']>; view: 
         ))}
         {info.issues_total > info.issues.length && (
           <li className="ph-more" data-words="data">
-            and <MoreCount view={view} pkey="home:issues:more" quantity="issues not listed" total={info.issues_total} listed={info.issues.length} file="the project folder" readBy={`${ISSUES_READ} and issues`} /> more
+            and {info.issues_total - info.issues.length} more
           </li>
         )}
       </ul>
@@ -672,7 +669,6 @@ function Issues({ info, view }: { info: NonNullable<ProjectView['info']>; view: 
 function Group<T>({
   id,
   title,
-  view,
   listing,
   engineCount,
   shown,
@@ -681,7 +677,6 @@ function Group<T>({
 }: {
   id: Exclude<Kind, 'all'>;
   title: string;
-  view: ProjectView;
   listing: Listing<T>;
   engineCount: number | undefined;
   shown: number;
@@ -695,9 +690,9 @@ function Group<T>({
       <h2 id={`ph-g-${id}`} className="ph-group-head">
         <span className="ph-group-title">{title}</span>
         <span className="ph-group-count" data-words="data">
-          <KindCount view={view} kind={id} pkey={`home:${id}`} value={listing.total} />
+          {listing.total}
         </span>
-        {/* G22: what the folder is for is said to readers; a filter's count and a disagreement are shown */}
+        {/* What the folder is for is said to readers; a filter's count and a disagreement are shown */}
         <Quiet>
           {id}/ {DESCRIBE[id]}
         </Quiet>
@@ -706,7 +701,7 @@ function Group<T>({
             <>
               ;{' '}
               <span data-words="data">
-                <ShownCount view={view} kind={id} value={shown} filter={filter} />
+                {shown}
               </span>{' '}
               shown
             </>
@@ -715,7 +710,7 @@ function Group<T>({
           )}
           {disagree ? (
             <span data-words="exception">
-              ; the engine counts <EngineCount view={view} kind={id} value={engineCount} />
+              ; the engine counts {engineCount}
             </span>
           ) : (
             ''
@@ -733,14 +728,14 @@ function Group<T>({
       )}
       {listing.error === null && listing.total > listing.items.length && (
         <p className="ph-more" data-words="exception">
-          <FirstOf view={view} kind={id} listed={listing.items.length} total={listing.total} />
+          The first {listing.items.length} of {listing.total} are listed.
         </p>
       )}
     </section>
   );
 }
 
-/** An empty group at rest (G22): the hatch, its sentence the name and tooltip. */
+/** An empty group at rest: the hatch, its sentence the name and tooltip. */
 function Empty({ text }: { text: string }) {
   return <EmptyMark text={text} className="ph-empty-line--group" />;
 }
@@ -755,7 +750,7 @@ function Changed({ at }: { at: string | undefined }) {
   );
 }
 
-/** F-976: also a canvas panel's view of a case (src/renderer/canvas/Canvas.tsx). */
+/** Also a canvas panel's view of a case (src/renderer/canvas/Canvas.tsx). */
 export function CasesTable({
   cases,
   changed,
@@ -794,7 +789,7 @@ export function CasesTable({
       </thead>
       <tbody data-words="data">
         {cases.map((c) => (
-          <tr key={c.path} data-path={c.path} data-provenance={runsKey(c.path)}>
+          <tr key={c.path} data-path={c.path}>
             <th scope="row" className="ph-name-cell">
               {inFolder(c.path, 'cases')}
               {unsaved.has(c.path) && <UnsavedMark path={c.path} session={unsaved.get(c.path)!} />}
@@ -807,21 +802,13 @@ export function CasesTable({
             </th>
             <td>{c.meshes.length > 0 ? c.meshes.map((m) => inFolder(m, 'meshes')).join(', ') : <Dash words="none in meshes/" />}</td>
             <td className="ph-num">
-              <Count
-                view={view}
-                pkey={runsKey(c.path)}
-                quantity={`runs of ${c.path}`}
-                value={c.runs}
-                file="runs/"
-                readBy="list_runs (rcfd-mcp, read-only), case of each run"
-                counted={`by the Studio: the runs of the list whose case is ${c.path}`}
-              />
+              {c.runs}
             </td>
             <td className="ph-change-cell">
               <Changed at={changed.get(c.path)} />
             </td>
             <td className="ph-edit-cell" data-words="chrome">
-              {/* F-812: the case editor opens the file into a service session through the engine */}
+              {/* The case editor opens the file into a service session through the engine */}
               <Button variant="chip" onPress={() => void (location.hash = caseHash.open(c.path))} aria-label={`Edit ${c.path}`}>
                 Edit
               </Button>
@@ -840,17 +827,17 @@ export function CasesTable({
 }
 
 /** The files of a mesh of several files, as list_meshes counts them. */
-function MeshFiles({ view, mesh }: { view: ProjectView; mesh: MeshEntry }) {
+function MeshFiles({ mesh }: { mesh: MeshEntry }) {
   return (
     <>
-      <Count view={view} pkey={filesKey(mesh.path)} quantity={`files of ${mesh.path}`} value={mesh.files} file={mesh.path} readBy="list_meshes (rcfd-mcp, read-only), files" counted="by the engine: the files of the mesh" />{' '}
+      {mesh.files}{' '}
       {mesh.files === 1 ? 'file' : 'files'}
     </>
   );
 }
 
-/** F-976: also a canvas panel's view of a mesh. */
-export function MeshesTable({ meshes, changed, view }: { meshes: readonly MeshEntry[]; changed: Map<string, string>; view: ProjectView }) {
+/** Also a canvas panel's view of a mesh. */
+export function MeshesTable({ meshes, changed }: { meshes: readonly MeshEntry[]; changed: Map<string, string> }) {
   return (
     <table className="ph-table">
       <thead>
@@ -874,7 +861,7 @@ export function MeshesTable({ meshes, changed, view }: { meshes: readonly MeshEn
             </th>
             <td>
               {m.kind === 'openfoam' ? 'OpenFOAM folder, ' : ''}
-              {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles view={view} mesh={m} /> : 'file'}
+              {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles mesh={m} /> : 'file'}
             </td>
             <td className="ph-num">{kilobytes(m.bytes)}</td>
             <td>
@@ -890,7 +877,7 @@ export function MeshesTable({ meshes, changed, view }: { meshes: readonly MeshEn
   );
 }
 
-/** F-976: also a canvas table's view of runs. */
+/** Also a canvas table's view of runs. */
 export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; changed: Map<string, string>; folder: string }) {
   return (
     <table className="ph-table ph-table--runs">
@@ -926,7 +913,7 @@ export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; 
                 {picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}
               </td>
               <td className="ph-num">{r.step}</td>
-              {/* F-806: a steady run's solver reports time 0, which is no simulated time; words where the engine has no number (G3) */}
+              {/* A steady run's solver reports time 0, which is no simulated time; words where the engine has no number */}
               <td className="ph-num" data-words={timeNote(r) === null ? 'data' : timeIsQuiet(timeNote(r)) ? 'chrome' : 'exception'}>
                 {timeIsQuiet(timeNote(r)) ? <Dash words={timeText(r)} /> : timeText(r)}
               </td>
@@ -934,7 +921,7 @@ export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; 
               <td className="ph-change-cell">
                 <Changed at={changed.get(`run:${r.id}`)} />
               </td>
-              {/* ADR 0736: an ended run, or its results, moves to the project trash (the engine refuses one still going) */}
+              {/* An ended run, or its results, moves to the project trash (the engine refuses one still going) */}
               <td className="ph-trash-cell" data-words="chrome">
                 {isTerminalState(r.state) && (
                   <>
@@ -993,7 +980,7 @@ function SkippedRuns({ skipped }: { skipped: ProjectView['skippedRuns'] }) {
 }
 
 /** The latest change of each path (`cases/a.toml`) and run (`run:<id>`), from the feed entries (newest first). */
-/** When each path and run last changed, from the feed entries kept (F-976: the canvas's tables too). */
+/** When each path and run last changed, from the feed entries kept. */
 export function changedAt(changes: readonly ChangeEntry[]): Map<string, string> {
   const m = new Map<string, string>();
   for (const c of changes) {

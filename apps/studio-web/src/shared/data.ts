@@ -1,13 +1,13 @@
-// Bulk field data for the renderer (F-804; ADR 0350 addendum 1, QA2; ADR 0801 addendum 3): the operations of the data part of
+// Bulk field data for the renderer: the operations of the data part of
 // the port. Shared by all three processes, so it uses
 // neither Node nor DOM types.
 //
 // The main process reads `store.rts` of a project on this machine itself, in a worker thread (src/main/data/tsstore.ts,
 // a port of the Rust reader of crates/rcfd-tsstore). No service is needed to look at a run.
 //
-// Every value the page receives is the Rust reader's value cast to `f32`, bit for bit (G3, ADR 0350 P12): the same
-// bytes, little-endian on both sides. The renderer never reads a file or opens a connection (G10); the main process
-// checks every request (src/main/data/bridge.ts) and does all I/O off its own thread or asynchronously (G21).
+// Every value the page receives is the Rust reader's value cast to `f32`, bit for bit: the same
+// bytes, little-endian on both sides. The renderer never reads a file or opens a connection; the main process
+// checks every request (src/main/data/bridge.ts) and does all I/O off its own thread or asynchronously.
 import type { Reply } from './ipc.js';
 
 /**
@@ -28,7 +28,7 @@ export interface FieldInfo {
   readonly codec: 'raw' | 'shuffle_deflate';
 }
 
-export interface SnapshotInfo {
+interface SnapshotInfo {
   readonly step: number;
   readonly time: number;
 }
@@ -49,7 +49,7 @@ export interface StoreInfo {
    */
   readonly index: 'footer' | 'scanned' | null;
   /**
-   * ADR 0738 P5: the unit of the stored mesh's coordinates as the engine names it (`data.open`'s `length_unit`).
+   * The unit of the stored mesh's coordinates as the engine names it (`data.open`'s `length_unit`).
    * `null` for `local`: store.rts does not write it (the engine's derived pictures name it, `length_unit` of their reply).
    */
   readonly lengthUnit: string | null;
@@ -68,8 +68,8 @@ export interface FieldData {
  * owner cell of each triangle (`u32`).
  */
 /**
- * F-815: the difference of one cell field between a snapshot of a store (the baseline A) and a snapshot of another store
- * on the same mesh (the compared run B): `B - A` in `f64` of the stored values, every cell (ADR 0801, addendum F-815,
+ * The difference of one cell field between a snapshot of a store (the baseline A) and a snapshot of another store
+ * on the same mesh (the compared run B): `B - A` in `f64` of the stored values, every cell (
  * C2 and C3; src/shared/compare.ts). Route `local` only.
  */
 export interface DifferenceData {
@@ -86,7 +86,7 @@ export interface SurfaceData {
 }
 
 /**
- * F-819b: one cell field of one snapshot on the boundary surface only: `values[t]` is the stored value (as `f32`, bit for
+ * One cell field of one snapshot on the boundary surface only: `values[t]` is the stored value (as `f32`, bit for
  * bit the same as `FieldData`'s) of the owner cell of triangle `t` of the store's surface (`SurfaceData.cells[t]`).
  * `meshHash` names the stored mesh the surface was made from, so a page can tell it holds that surface. Route `local`
  * only (the store reader gathers it where it read the whole field).
@@ -99,7 +99,7 @@ export interface SurfaceFieldData {
 }
 
 /**
- * F-836: the boundary surface of a store's mesh as `SurfaceData` gives it, with the patch of each triangle: `patch[t]` is
+ * The boundary surface of a store's mesh as `SurfaceData` gives it, with the patch of each triangle: `patch[t]` is
  * the index, in the stored mesh's patch order (the order of `mesh.preview`'s `patches`), of the patch whose boundary face
  * triangle `t` was cut from. Route `local` only.
  */
@@ -115,7 +115,7 @@ export type DataErrorCode =
   | 'not_allowed' // a local path outside the data roots, or not absolute
   | 'store' // the local store cannot be read, or failed a check (the reader's message says which)
   | 'cancelled' // cancelled by `cancel(tag)`
-  | 'no_data' // the service has no `data.*` methods (rcfd serve does not switch them on; ADR 0350 QA4)
+  | 'no_data' // the service has no `data.*` methods
   | 'not_configured' // no service configured (route `service`)
   | 'disconnected' // the service or its data connection is not there right now
   | 'timeout' // no answer within the request's time limit
@@ -143,7 +143,7 @@ export const MAX_DATA_PENDING = 256;
 
 export interface DataOptions {
   /**
-   * A label of the caller's choosing; `cancel(tag)` cancels every waiting request that carries it (G21: a load can be
+   * A label of the caller's choosing; `cancel(tag)` cancels every waiting request that carries it (: a load can be
    * cancelled, for example when the user scrubs on). A string of at most 64 characters or a non-negative integer.
    */
   readonly tag?: string | number;
@@ -187,10 +187,10 @@ export type DataWireResult =
   | { readonly kind: 'derive'; readonly glb: ArrayBuffer; readonly summary: string }
   | { readonly kind: 'cancel'; readonly cancelled: number };
 
-// ---- ADR 0738 (F-809, E-809d): derived pictures made by the engine ------------------------------------------------------
+// ----: derived pictures made by the engine ------------------------------------------------------
 
 /** The pictures the Studio asks the engine for (`rcfd post derive --kind`). */
-// ADR 0854 D2: `slice` appended (F-984), drawn by the field view in its iso layer
+// `slice` appended, drawn by the field view in its iso layer
 export const DERIVE_KINDS = ['cut_surface', 'iso', 'streamlines', 'slice'] as const;
 export type DeriveKind = (typeof DERIVE_KINDS)[number];
 
@@ -198,17 +198,28 @@ export type DeriveKind = (typeof DERIVE_KINDS)[number];
  * What `rcfd post derive` is asked to make of one snapshot (docs/mcp-tools.md, `derive_picture`). Main checks every
  * member and passes it as the command's flags; nothing else reaches the command line.
  * - `cut_surface`: the boundary surface the Studio draws, cut by `axis`/`at`/`keep` when given, with the arrows when
- *   `vectors` (the engine's T2 and T3, ADR 0738 P4);
+ * `vectors`;
  * - `iso`: where the cell field `field` (a stored cell field or `speed`) equals `level`;
  * - `streamlines`: from `rake` (`n` points from `p0` to `p1`), `direction`, at most `maxSteps` steps each.
  */
-export type DeriveAxis = 0 | 1 | 2;
-export type DerivePoint = readonly [number, number, number];
+/** A coordinate axis by index; AXIS_NAMES[a] is its name. */
+export type Axis = 0 | 1 | 2;
+export const AXIS_NAMES = ['x', 'y', 'z'] as const;
+
+/** A cut plane: the axis, the plane's coordinate (an f32), and the side kept. */
+export interface Cut {
+  readonly axis: Axis;
+  readonly at: number;
+  /** `below` keeps n . p <= d with n = e_a; `above` the other side. */
+  readonly keep: 'below' | 'above';
+}
+
+type DerivePoint = readonly [number, number, number];
 
 export type DeriveArgs =
   | ({ readonly kind: 'cut_surface'; readonly vectors?: boolean } & (
       | { readonly axis?: never; readonly at?: never; readonly keep?: never }
-      | { readonly axis: DeriveAxis; readonly at: number; readonly keep?: 'below' | 'above' }
+      | { readonly axis: Axis; readonly at: number; readonly keep?: 'below' | 'above' }
     ))
   | { readonly kind: 'iso'; readonly field: string; readonly level: number }
   | {
@@ -217,7 +228,7 @@ export type DeriveArgs =
       readonly direction?: 'forward' | 'backward' | 'both';
       readonly maxSteps?: number;
     }
-  | { readonly kind: 'slice'; readonly field: string; readonly axis: DeriveAxis; readonly at: number };
+  | { readonly kind: 'slice'; readonly field: string; readonly axis: Axis; readonly at: number };
 
 /** The engine's GLB and its reply (`kind`, `snapshot`, `bounds`, `length_unit`, the counts; JSON). */
 export interface DerivedData {

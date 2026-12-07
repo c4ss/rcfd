@@ -1,4 +1,4 @@
-// Opens Claude Code in a terminal window in the project folder (ADR 0801 Addendum 23, "Open Claude Code here"), and runs
+// Opens Claude Code in a terminal window in the project folder, and runs
 // `claude` for the registration (./register.ts). Nothing is embedded: the terminal is the system's.
 //
 // - Windows: Windows Terminal when it is installed (`wt.exe -d <folder> <claude>`; wt.exe is the app alias in
@@ -17,7 +17,7 @@ import type { ClaudeCodeOutcome } from '../../shared/project.js';
 import type { RunResult } from './register.js';
 
 /** How long one `claude mcp ...` may take (its `get` starts the server to check it). */
-export const CLAUDE_RUN_TIMEOUT_MS = 60_000;
+const CLAUDE_RUN_TIMEOUT_MS = 60_000;
 
 /** The program and arguments that run `exe args` (a .mjs through this Electron as Node). */
 export function commandOf(exe: string, args: readonly string[], execPath: string): { file: string; args: string[]; node: boolean } {
@@ -45,7 +45,7 @@ export function runClaude(exe: string, args: readonly string[], cwd: string, exe
 }
 
 /** The terminal launch for this platform: the program, its arguments and the working folder; or why there is none. */
-export type LaunchPlan = { readonly argv: readonly string[]; readonly cwd: string; readonly what: string } | { readonly argv: null; readonly message: string };
+type LaunchPlan = { readonly argv: readonly string[]; readonly cwd: string; readonly what: string } | { readonly argv: null; readonly message: string };
 
 export function launchPlan(
   claude: string,
@@ -69,7 +69,7 @@ export function launchPlan(
   return { argv: null, message: `The Studio opens no terminal on this system. In a terminal, run: cd "${folder}" && "${claude}"` };
 }
 
-export interface LaunchOptions {
+interface LaunchOptions {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly isFile: (p: string) => boolean;
   /** Test mode: never open a window. */

@@ -1,4 +1,4 @@
-/* The run workspace (workspace/RunWorkspace.tsx, TimePanel.tsx; F-810; DESIGN.md Layout and Run bands). The runs and
+/* The run workspace. The runs and
    the field above, the 248px time panel below; panels edge to edge, divided by 1px ink rules and silver hairlines.
    Tokens only, no colour literals, square corners, no shadow (tests/unit/workspace.spec.ts). */
 
@@ -153,7 +153,7 @@
 /* ---- field ------------------------------------------------------------------------------------------------------ */
 
 .ws-field {
-  position: relative; /* F-832: the progress of opening a run lies over its top */
+  position: relative; /* The progress of opening a run lies over its top */
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -266,7 +266,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: default;
-  /* a button (F-816) that looks as the label did */
+  /* a button that looks as the label did */
   appearance: none;
   border: 0;
   background: transparent;
@@ -324,7 +324,7 @@
 .tp-seg--live {
   --tp-fill: var(--role-band-live);
 }
-/* F-816 (G8, colour is never the only carrier): the live segment's growing end is a 2px ink edge, a shape no other
+/* The live segment's growing end is a 2px ink edge, a shape no other
    segment has; the band end's description and tooltip say "live" */
 .tp-seg--live::after {
   content: '';
@@ -560,7 +560,7 @@
   }
 }
 
-/* F-837: the monitor's log scale toggle, a pictogram at the end of its 24px head; the note of the values a log scale
+/* The monitor's log scale toggle, a pictogram at the end of its 24px head; the note of the values a log scale
    leaves out, under the plot */
 .tp-monitor .tp-monitor-log.ui-segment {
   height: 20px;

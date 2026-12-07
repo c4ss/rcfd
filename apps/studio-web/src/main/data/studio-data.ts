@@ -1,4 +1,4 @@
-// What serves the data port (F-804): the reader of `store.rts` of a project on this machine (local.ts), and the engine's
+// What serves the data port: the reader of `store.rts` of a project on this machine (local.ts), and the engine's
 // derived pictures (derive.ts).
 import type { DataRequest, DataWireResult } from '../../shared/data.js';
 import type { DataBackend } from './bridge.js';
@@ -10,7 +10,7 @@ import { testDelayMs } from '../work/delay.js';
 import { runDerive, type DeriveEngine } from './derive.js';
 
 /**
- * F-832: the tests' delay before a request reaches its route (none outside them). A cancel during it sends nothing to
+ * The tests' delay before a request reaches its route (none outside them). A cancel during it sends nothing to
  * the reader or the service; the job rejects at once, as SerialQueue's do.
  */
 function delayed(ms: number, make: () => Job<DataWireResult>): Job<DataWireResult> {
@@ -42,13 +42,13 @@ export class StudioData implements DataBackend {
   constructor(
     roots: DataRoots,
     workerUrl: URL = WORKER_URL,
-    /** ADR 0738: the engine's rcfd that makes the derived pictures (src/main/data/derive.ts), or why there is none. */
+    /** The engine's rcfd that makes the derived pictures (src/main/data/derive.ts), or why there is none. */
     private readonly engine: DeriveEngine = { ok: false, reason: 'The Studio was not given the engine (rcfd) for derived pictures.' },
   ) {
     this.local = new LocalData(roots, workerUrl);
   }
 
-  /** ADR 0738: `rcfd post derive` on a local store folder inside a data root. */
+  /** `rcfd post derive` on a local store folder inside a data root. */
   private derive(p: string, snapshot: number, r: Extract<DataRequest, { op: 'derive' }>): Job<DataWireResult> {
     const engine = this.engine;
     if (!engine.ok) {

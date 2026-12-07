@@ -1,9 +1,9 @@
-// The run workspace's one door to a runner run's histories (F-810, src/shared/run.ts): the only renderer code
+// The run workspace's one door to a runner run's histories: the only renderer code
 // that asks the run part of window.studio (tests/unit/doors-static.spec.ts). Every answer is the port's `{ok, result}` or `{ok: false, error}`.
 //
 // The run port is a main-process read through the open project's read-only project server (`read_residuals`,
-// `read_project_file`), not a service method of SERVICE_METHODS, so it has no entry in the action registry (G16;
-// reported with F-810, as F-805 and F-812 report theirs).
+// `read_project_file`), not a service method of SERVICE_METHODS, so it has no entry in the action registry (
+// reported with report theirs).
 import type { BudgetKey, BudgetsOutcome, PageRect, RunComparison, RunLog, RunnerBudgets, RunReply, RunSeries, RunValuesAt, SavedPng } from '../../shared/run.js';
 
 
@@ -18,12 +18,12 @@ export function runValuesAt(run: string, step: number): Promise<RunReply<RunValu
   return window.studio.request('run.at', { run, step });
 }
 
-/** F-815: the engine's compare_runs of the baseline run and the compared run. */
+/** The engine's compare_runs of the baseline run and the compared run. */
 export function runComparison(run: string, other: string): Promise<RunReply<RunComparison>> {
   return window.studio.request('run.compare', { run, other });
 }
 
-// ---- F-837 (the same port; the run list and the field view reach it through here)
+// ---- (the same port; the run list and the field view reach it through here)
 
 /** The end of a run's log.txt, its last events (warnings named) and whether its report.html is there. */
 export function runLog(run: string): Promise<RunReply<RunLog>> {

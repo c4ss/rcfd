@@ -1,15 +1,6 @@
-// ADR 0808 (F-981): the project home's ways to a project folder that stay when the learner's first path (F-813) was
-// retired (the maintainer's answer of 2026-11-26, ADR 0803), carried over from tests/e2e/first-path.spec.ts with their
+// The project home's ways to a project folder that stay when the learner's first path was
+// retired, carried over from tests/e2e/first-path.spec.ts with their
 // steps unchanged, in the packaged Studio against the real engine (rcfd-mcp, rcfd-runner and rcfd beside rcfd-mcp):
-//
-// - No project open: the disclaimer in the footer (G6), as the first case of the old file checked it.
-// - An empty folder: the engine refuses it as no project; the page says what is missing (the project file) and the next
-//   step, Make a project here, which runs the engine's `rcfd project init` (F-835, ADR 0731) and opens the new project.
-//   Nothing in this file writes rcfd-project.json: the engine does (G4, G12).
-// - New project… from the command palette in a folder that holds other files: they stay, and the project opens.
-//
-// The Studio is launched in beforeAll (the old file's first case did it); the `rcfd serve --ui` the old file started
-// served only the first path's glossary terms and is not started. Screenshots go to test-results-visual/f813/ as before.
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -45,14 +36,14 @@ async function launch(): Promise<Studio> {
   return s;
 }
 
-/** The rcfd beside the engine's project server: the one the Studio runs for `rcfd project init` (F-835). */
+/** The rcfd beside the engine's project server: the one the Studio runs for `rcfd project init`. */
 function rcfdExe(): string {
   return path.join(path.dirname(mcp!), process.platform === 'win32' ? 'rcfd.exe' : 'rcfd');
 }
-/** What rcfd_project's Project::create makes (ADR 0731 P1): the manifest and the six standard folders. */
+/** What rcfd_project's Project::create makes: the manifest and the six standard folders. */
 const MADE = ['.rcfd/', 'cases/', 'designs/', 'meshes/', 'notes/', 'rcfd-project.json', 'runs/'];
 
-/** The project file the engine wrote: named after the folder, with the version `rcfd --version` reports (ADR 0731 Q6). */
+/** The project file the engine wrote: named after the folder, with the version `rcfd --version` reports. */
 async function expectEngineManifest(folder: string): Promise<void> {
   const m = JSON.parse(await readFile(path.join(folder, 'rcfd-project.json'), 'utf8')) as Record<string, unknown>;
   expect(m['name']).toBe(path.basename(folder));
@@ -67,7 +58,7 @@ test.beforeAll(async () => {
   studio = await launch();
 });
 
-/** Ends the Studio this file started, and the project servers it left (as the F-806/F-807 walks do). */
+/** Ends the Studio this file started, and the project servers it left. */
 async function killStudio(s: Studio): Promise<void> {
   const pid = s.app.process().pid!;
   killPid(pid);
@@ -101,7 +92,7 @@ test('an empty folder: what is missing and the next step; Make a project here ru
   // an exception, so in words, short: what is missing and the next step
   await expect(why.locator('.fp-missing')).toHaveText('Empty folder: no rcfd-project.json.');
   await expect(why.locator('.fp-next')).toHaveText('Next: make it a project here.');
-  // F-835: the next step is the engine's command; what it does is its description (G22), after the alert's Dismiss
+  // The next step is the engine's command; what it does is its description, after the alert's Dismiss
   const make = why.getByRole('button', { name: 'Make a project here' });
   await expect(make).toBeEnabled();
   await expect(make).not.toHaveAttribute('aria-disabled', 'true');
@@ -122,7 +113,7 @@ test('an empty folder: what is missing and the next step; Make a project here ru
   await expect(page.getByRole('heading', { level: 1, name: 'my-first-project' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('alert').filter({ hasText: /Failed to (open|make)/ })).toHaveCount(0);
   await expectEngineManifest(empty);
-  // what the engine made and nothing else: opening wrote nothing (G12)
+  // what the engine made and nothing else: opening wrote nothing
   expect(Object.keys(await snapshot(empty)).sort()).toEqual(MADE);
 });
 
@@ -143,7 +134,7 @@ test('New project… from the command palette, in a folder that holds other file
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'palette-project' })).toBeVisible({ timeout: 20_000 });
   await expectEngineManifest(third);
-  // the engine keeps what was there (ADR 0731 Q3 (a))
+  // the engine keeps what was there ( (a))
   expect(await readFile(path.join(third, 'my-notes.txt'), 'utf8')).toBe('mine\n');
   expect(Object.keys(await snapshot(third)).sort()).toEqual([...MADE, 'my-notes.txt'].sort());
 });

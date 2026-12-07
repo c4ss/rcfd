@@ -26,7 +26,7 @@ const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as numbe
 
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && !v.includes('\0');
 
-export type ParsedCase =
+type ParsedCase =
   | { readonly ok: true; readonly request: CaseRequest }
   | { readonly ok: false; readonly id: number | null; readonly error: CaseError };
 
@@ -83,7 +83,7 @@ export function parseCaseRequest(raw: unknown): ParsedCase {
 /** Serves one port: requests in, replies out. Ends when the port closes. */
 export class CasePortBridge {
   private disposed = false;
-  /** F-832: the saves and checks going, by request id, with what cancels them. */
+  /** The saves and checks going, by request id, with what cancels them. */
   private readonly going = new Map<number, { readonly op: 'save' | 'check'; readonly controller: AbortController; readonly cancelled: () => void }>();
   /** Requests refused by parseCaseRequest (for tests and diagnostics). */
   refused = 0;
@@ -135,7 +135,7 @@ export class CasePortBridge {
       this.reply(r.id, { ok: true, result: { cancelled: g !== undefined } });
       return;
     }
-    // F-832: a save or a check can be cancelled while it is going (`cancel` above)
+    // A save or a check can be cancelled while it is going (`cancel` above)
     let signal: AbortSignal | undefined;
     if (r.op === 'save' || r.op === 'check') {
       const controller = new AbortController();

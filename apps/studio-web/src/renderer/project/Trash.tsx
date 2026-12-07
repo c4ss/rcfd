@@ -1,11 +1,11 @@
-// The project trash on the project home (ADR 0736, F-829; G12, G18, G22): Move to the trash for an ended run, a run's
-// results and a case file, each confirmed in words that name what moves; Undo of a move as a step of the F-829 history
+// The project trash on the project home: Move to the trash for an ended run, a run's
+// results and a case file, each confirmed in words that name what moves; Undo of a move as a step of the history
 // (scope `project:<folder>`), which restores through the engine; and the trash itself, listed only when it holds
 // anything, with Restore and Empty trash behind the decision panel.
 //
 // The engine moves and removes (trash_run, trash_results, trash_case, restore_trash, empty_trash, through the main
-// process: ./door.ts); the Studio never moves or removes a file of the project itself (G12). At rest this adds no word to
-// the home: the move controls are icon buttons, their words their accessible names and tooltips (G22).
+// process: ./door.ts); the Studio never moves or removes a file of the project itself. At rest this adds no word to
+// the home: the move controls are icon buttons, their words their accessible names and tooltips.
 import { useState } from 'react';
 import type { ProjectView, TrashItem, TrashOutcome } from '../../shared/project.js';
 import { history } from '../actions/index.js';
@@ -13,13 +13,12 @@ import { DecisionPanel } from '../history/DecisionPanel.js';
 import { Button, IconButton } from '../ui/index.js';
 import { trashRequest } from './door.js';
 import { dateTime, kilobytes, plural } from './format.js';
-import { Count, MoreCount, TRASH_READ } from './HomeCounts.js';
 
 /** The history scope of the project home's trash steps. */
 export const trashScope = (folder: string): string => `project:${folder}`;
 
 /** What one move takes: the engine operation, its arguments, and the words that name what moves. */
-export interface TrashTarget {
+interface TrashTarget {
   readonly what: 'run' | 'results' | 'case';
   readonly params: Readonly<Record<string, unknown>>;
   /** "run r-...", "the results of run r-...", "cases/a.toml". */
@@ -60,8 +59,8 @@ export function caseTarget(path: string, unsavedSession?: string): TrashTarget {
   };
 }
 
-/** The engine's refusal in words, with the way out (G19). */
-export function trashWords(r: Extract<TrashOutcome, { ok: false }>): string {
+/** The engine's refusal in words, with the way out. */
+function trashWords(r: Extract<TrashOutcome, { ok: false }>): string {
   const data = (r.data ?? {}) as Record<string, unknown>;
   switch (r.code) {
     case 1002:
@@ -87,7 +86,7 @@ const tokenOf = (r: TrashOutcome): string => (r.ok && typeof r.result['token'] =
  * Moves a target to the trash through the engine and records the move as a step of the project's history: undo
  * restores it (restore_trash), redo moves it again (under a new token).
  */
-export async function moveToTrash(folder: string, t: TrashTarget): Promise<TrashOutcome> {
+async function moveToTrash(folder: string, t: TrashTarget): Promise<TrashOutcome> {
   const r = await trashRequest(t.what, t.params);
   if (!r.ok) return r;
   let token = tokenOf(r);
@@ -184,7 +183,7 @@ export function TrashGroup({ view }: { view: ProjectView }) {
       <h2 id="ph-g-trash" className="ph-group-head">
         <span className="ph-group-title">Trash</span>
         <span className="ph-group-count">
-          <Count view={view} pkey="home:trash" quantity="items in the trash" value={trash.total} file=".rcfd/trash/" readBy={TRASH_READ} counted="by the engine: the items of the project trash" />
+          {trash.total}
         </span>
         <span className="ph-group-what">
           {' '}
@@ -236,7 +235,7 @@ export function TrashGroup({ view }: { view: ProjectView }) {
       )}
       {trash.total > items.length && (
         <p className="ph-more">
-          and <MoreCount view={view} pkey="home:trash:older" quantity="trash items not listed" total={trash.total} listed={items.length} file=".rcfd/trash/" readBy={`${TRASH_READ} and items`} /> older items
+          and {trash.total - items.length} older items
         </p>
       )}
       {items.length > 0 && <Button onPress={() => setEmptying(true)}>Empty trash</Button>}

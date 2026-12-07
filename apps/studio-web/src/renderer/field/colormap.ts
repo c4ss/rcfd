@@ -1,7 +1,7 @@
-// The field colour map (F-808; DESIGN.md, the Data Owns the Field Rule; guardrail G3): viridis as rcfd-render draws it,
+// The field colour map: viridis as rcfd-render draws it,
 // in a 256-entry table that colours the surface on the GPU and draws the legend.
 //
-// The source: rcfd-render's `ColorMap::viridis()` (crates/rcfd-render/src/lib.rs, removed by F-838) was the 9 integer stops of
+// The source: rcfd-render's `ColorMap::viridis` was the 9 integer stops of
 // `rcfd_post::render::colormap` (crates/rcfd-post/src/render.rs), evenly spaced, and `ColorMap::eval(t)` interpolates
 // them linearly and rounds to the nearest integer. Entry k of the table is `eval(k / 255)`, computed here the way the Rust
 // computes it (f64, the same operations in the same order). tests/unit/field-colormap.spec.ts reads the stops out of the
@@ -12,7 +12,7 @@
 // so a value takes the entry nearest to its place in the range, and the colour range is the same `(v - lo) / span` that
 // rcfd-render's shader uses.
 //
-// Tolerance (G3, stated here before the shader was written): the colour of a value is rcfd-render's colour at the
+// Tolerance: the colour of a value is rcfd-render's colour at the
 // nearest of the 256 table points t = k / 255. At those points, and at both ends of the range (and beyond them, clamped),
 // it equals rcfd-render's colour exactly. Between them it can differ from rcfd-render's colour of the same t by at most
 // 3 levels of 255 in one channel (on the steep last segment, 122 -> 253 in red): a table of 256 entries cannot hold the
@@ -126,7 +126,7 @@ export function ticks(lo: number, hi: number, n = 5): number[] {
 
 /**
  * The shortest decimal text that reads back as the same f32 (`Math.fround(Number(text)) === v`), as Rust prints an f32
- * with `{}` up to the notation: the hover readout shows the stored value, not a rounded one (G3).
+ * with `{}` up to the notation: the hover readout shows the stored value, not a rounded one.
  */
 export function f32Text(v: number): string {
   if (!Number.isFinite(v)) return String(v);

@@ -1,7 +1,7 @@
-// The Studio's own command line: the project folder (F-837) and the engine switches (ADR 0801 Addendum 21, "Engine
+// The Studio's own command line: the project folder and the engine switches ("Engine
 // found without setup"). No Electron import (the unit tests call it).
 //
-// F-837: `rcfd-studio <PROJECT_DIR>`, the removed egui Studio's start with a project: the packaged app opens the folder
+// `rcfd-studio <PROJECT_DIR>`, the removed egui Studio's start with a project: the packaged app opens the folder
 // named on its command line, as Open project folder would (the engine's project server decides whether it is a project;
 // a folder that is not one shows the same failure as the dialog's).
 //
@@ -11,9 +11,9 @@
 //   --engine-dir <folder>    use the engine in <folder> (rcfd, rcfd-mcp and rcfd-runner inside it)
 //   --no-engine              start without an engine: no project server, no service started by the Studio
 //   --service <host:port>    attach to a service someone else started (loopback only), as RCFD_STUDIO_SERVICE does
-//   --claude <path>          the Claude Code program to register the project with and to open (ADR 0801 Addendum 23;
+// --claude <path> the Claude Code program to register the project with and to open (
 //                            RCFD_STUDIO_CLAUDE comes first, src/main/engine/locate.ts locateClaude)
-//   --keep-runner            G7 as amended 2026-11-17: the project's runner keeps going after the Studio closes, as
+// --keep-runner: the project's runner keeps going after the Studio closes, as
 //                            the setting "Keep the runner going after the Studio closes" does (either one is enough)
 //
 // Each also takes the `--name=value` form. The arguments after the program (packaged) or after the app's path
@@ -25,7 +25,7 @@ import path from 'node:path';
 /** The engine switches that take a value (the next argument, or after `=`). */
 const VALUED = ['--engine-dir', '--service', '--claude'] as const;
 
-export interface EngineSwitches {
+interface EngineSwitches {
   /** `--engine-dir`: the folder of the engine to use, resolved against the working folder; null when not given. */
   readonly engineDir: string | null;
   /** `--no-engine`. */

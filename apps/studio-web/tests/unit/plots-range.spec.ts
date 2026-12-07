@@ -1,4 +1,4 @@
-// Unit tests of the plots' range rule (F-811, src/renderer/plots/range.ts, G3): every range holds every value the plot
+// Unit tests of the plots' range rule: every range holds every value the plot
 // draws, on linear and log axes, for seeded random data with extreme magnitudes, single values, ties and values that
 // cannot be drawn; ticks sit inside their range. Also the packing of monitors.get for the service port
 // (src/shared/monitors.ts) and the f64 helpers of the feed (src/renderer/plots/series.ts).

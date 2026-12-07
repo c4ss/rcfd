@@ -1,16 +1,16 @@
 // The monitor histories of `monitors.get` (format `rcfd-monitors` version 1, crates/rcfd-post/src/monitors.rs) as they
-// cross the service port (F-811). Shared by the main process, which packs them, and the renderer, which plots them; no
+// cross the service port. Shared by the main process, which packs them, and the renderer, which plots them; no
 // Node or DOM types.
 //
 // On the wire the service writes every number with the shortest round-trip form and every non-finite number as `null`
-// (ADR 0353). JSON.parse gives back the same f64 for each finite number, so a Float64Array holding those numbers, with
+// JSON.parse gives back the same f64 for each finite number, so a Float64Array holding those numbers, with
 // NaN where the wire had `null`, carries exactly the information of the reply. The main process makes that array
 // (`packMonitors`) because a typed array crosses the port and the context bridge as one block of bytes, where an array
-// of 1e5 numbers is copied number by number twice (ADR 0801 addendum 3, P3). Any reply that is not the documented
+// of 1e5 numbers is copied number by number twice. Any reply that is not the documented
 // shape is passed on unchanged.
 
 /** One series of a `monitors.get` reply: abscissa and ordinate of equal length, and the unit (may be empty). */
-export interface MonitorSeriesWire {
+interface MonitorSeriesWire {
   readonly unit: string;
   readonly x: Float64Array | readonly (number | null)[];
   readonly y: Float64Array | readonly (number | null)[];
@@ -50,7 +50,7 @@ export function packMonitors(doc: unknown): unknown {
 }
 
 /** Methods whose results the main process packs before they cross the service port. */
-export const PACKED_METHODS: ReadonlySet<string> = new Set(['monitors.get']);
+const PACKED_METHODS: ReadonlySet<string> = new Set(['monitors.get']);
 
 /** The result of `method` as it crosses the port: packed for the methods above, else unchanged. */
 export function packResult(method: string, result: unknown): unknown {

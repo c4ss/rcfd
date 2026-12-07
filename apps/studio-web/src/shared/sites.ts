@@ -1,5 +1,5 @@
-// Run sites in the Studio (F-848, ADR 0739 phase 1; docs/studio-guardrails.md G10 as amended 2026-11-17, G12, G16,
-// G18, G22): the user's sites file as the engine lists it, the Where choice at Start, the confirmation of a site, and
+// Run sites in the Studio ( phase 1 as amended 2026-11-17,
+// ): the user's sites file as the engine lists it, the Where choice at Start, the confirmation of a site, and
 // the link state of a remote run. Shared by the renderer, the main process and the tests: no Node or DOM types.
 //
 // - The sites are the engine's: `rcfd site list --json` and `rcfd site check <name> [--confirm]` (crates/rcfd-runner
@@ -7,10 +7,10 @@
 //   opens it in the system's editor (no editor here).
 // - A remote run starts as `rcfd-runner start <case> --set ... --site <name> --no-runner --project <folder>` (the
 //   action below), not MCP start_run {site}: the engine opens start_run's site only to sites with assistant = true,
-//   because it cannot tell the Studio from Claude Code (ADR 0739 "Built"). The settings of the store plan that the
-//   Studio's Run asks for (ADR 0737) come from start_run's dry run, so a remote run stores what a local one would.
+// because it cannot tell the Studio from Claude Code. The settings of the store plan that the
+// Studio's Run asks for come from start_run's dry run, so a remote run stores what a local one would.
 // - While the sites file is absent no engine program starts, nothing is written, and the Studio shows no new word
-//   (G22): the Where choice needs a listed site, and a badge a run whose run.json names a site.
+// The Where choice needs a listed site, and a badge a run whose run.json names a site.
 // - The Where choice is remembered per project in the Studio's user data (site-choices.json beside the recent list),
 //   never in the project (Q8): the project holds no host, no site and nothing machine-specific.
 // - The link state of a remote run comes from what the local runner wrote into the run folder (site.json, site.jsonl,
@@ -26,7 +26,7 @@ export const LOCAL = 'local';
 export const isSiteName = (s: unknown): s is string => typeof s === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(s);
 
 /** One site of `rcfd site list --json` (SiteEntry::listing). */
-export interface SiteListing {
+interface SiteListing {
   readonly name: string;
   readonly kind: string;
   readonly host: string | null;
@@ -134,9 +134,9 @@ export function whereOf(state: SitesState): string {
  * copying: the run ended on the site and its outputs and fields are being copied back (Q4); done: everything is here;
  * refused: the site took no run (its engine or protocol, or an input that cannot go), the run failed here.
  */
-export type SiteLink = 'sending' | 'connected' | 'retrying' | 'copying' | 'done' | 'refused';
+type SiteLink = 'sending' | 'connected' | 'retrying' | 'copying' | 'done' | 'refused';
 
-/** The link state in words (G22: shown beside the site's name, on remote runs only). */
+/** The link state in words. */
 export const LINK_WORDS: Readonly<Record<SiteLink, string>> = {
   sending: 'sending',
   connected: 'connected',
@@ -191,7 +191,7 @@ export function runSiteOf(f: RunSiteFiles): RunSite {
 /** Whether the link of a remote run can still change (the main process stops reading a run's files once it is done). */
 export const linkSettled = (r: RunSite): boolean => r.link === 'done' || r.link === 'refused';
 
-// ---- the action that starts a run on a site (G16)
+// ---- the action that starts a run on a site
 
 const NO_PROJECT = 'No project is open: open a project folder first (Open project folder…).';
 const caseParam = { type: 'string', description: 'The case file, project-relative (cases/cavity.toml).' } as const;
@@ -214,7 +214,7 @@ const RUN_ON_SITE: RunActionSpec<typeof SITE_PARAMS> = {
   params: SITE_PARAMS,
   engine: { kind: 'runner', command: 'start' },
   mcpNote:
-    'start_run takes site only for a site with assistant = true in the sites file (ADR 0739 Q6); the Studio starts the run with rcfd-runner start --site, a direct action of the user, after the dry run of start_run gives the store plan’s settings.',
+    'start_run takes site only for a site with assistant = true in the sites file; the Studio starts the run with rcfd-runner start --site, a direct action of the user, after the dry run of start_run gives the store plan’s settings.',
   cli: (p, project) => [
     'rcfd-runner',
     'start',
@@ -242,7 +242,7 @@ const RUN_ON_SITE: RunActionSpec<typeof SITE_PARAMS> = {
   expect: 'new_run',
 };
 
-/** The site actions (kept out of RUN_ACTIONS, as the first path's are: the palette and the F-807 lists stay as they are). */
+/** The site actions. */
 export const SITE_RUN_ACTIONS: readonly RegisteredRunAction[] = [
   Object.freeze({ ...(RUN_ON_SITE as unknown as RunActionSpec<ParamsSpec>), id: 'site.run_case' as unknown as RunActionId, effect: 'change' as const }),
 ];

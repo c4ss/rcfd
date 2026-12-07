@@ -1,17 +1,17 @@
-// The mesh preview of the case editor (F-836, ADR 0732): the mesh the session's case runs on, drawn before any run. The
-// engine builds it (`mesh.preview`, the solver's own mesh code; G2) and writes it as a mesh-only field store into the
+// The mesh preview of the case editor: the mesh the session's case runs on, drawn before any run. The
+// engine builds it and writes it as a mesh-only field store into the
 // project's `.rcfd/previews/<mesh hash>/`; the Studio reads that store with its store reader (route local, the reader
-// that matches the Rust one bit for bit, G3) and draws its boundary surface on the field canvas, one colour per patch,
-// with the mesh grid over it; a 2D mesh is drawn orthographic along its thin axis (ADR 0801 Addendum 22).
+// that matches the Rust one bit for bit) and draws its boundary surface on the field canvas, one colour per patch,
+// with the mesh grid over it; a 2D mesh is drawn orthographic along its thin axis.
 //
 // - The session's settings are previewed, saved or not: a preview is asked for when the editor opens and again
 //   PREVIEW_DEBOUNCE_MS after the last settings change. A newer request makes the Studio ignore an older reply (the
 //   engine call itself runs to its end).
 // - A case with [mesh.adapt] shows the mesh the run starts on, says that the first step adapts it, and offers the final
-//   mesh with its cost said first (the run's adaptive loop: cycles + 1 solves), ADR 0732 Q3 (a).
+// mesh with its cost said first (the run's adaptive loop: cycles + 1 solves) (a).
 // - A mesh whose counts give more cells than the engine's preview limit is refused by the engine; the refusal is shown
 //   with Build anyway (force), Q4 (b).
-// - G22: at rest the panel carries no chrome words: its heading is for readers, the counts and patch names are data.
+// -: at rest the panel carries no chrome words: its heading is for readers, the counts and patch names are data.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PatchSurfaceData } from '../../shared/data.js';
 import type { FieldCanvasApi } from '../field/FieldCanvas.js';
@@ -25,8 +25,8 @@ import { abortable, beginWork } from '../work/work.js';
 
 const FieldCanvas = lazy(() => import('../field/FieldCanvas.js').then((m) => ({ default: m.FieldCanvas })));
 
-/** Time after the last settings change before the preview is built again (the egui preview's 500 ms, ADR 0144). */
-export const PREVIEW_DEBOUNCE_MS = 500;
+/** Time after the last settings change before the preview is built again. */
+const PREVIEW_DEBOUNCE_MS = 500;
 
 interface Shown {
   readonly reply: PreviewReply;
@@ -141,7 +141,7 @@ export function MeshPreview({ session, folder, settingsEpoch }: { session: strin
                 forceWebGL={false}
                 onBackend={() => undefined}
                 onMoved={() => undefined}
-                // ADR 0801 Addendum 22: a 2D mesh is drawn orthographic, straight along its thin axis, and pans and zooms
+                // A 2D mesh is drawn orthographic, straight along its thin axis, and pans and zooms
                 thin={shown?.reply.two_d ? thinAxis(shown.reply.bounds) : null}
                 onDrawn={setPainted}
               />

@@ -1,7 +1,7 @@
-// A runner run's residual and monitor histories, read through the engine (F-810): `read_residuals` of the open
+// A runner run's residual and monitor histories, read through the engine: `read_residuals` of the open
 // project's read-only project server (crates/rcfd-workspace, the tool Claude Code uses) parses runs/<id>/residuals.jsonl;
 // `read_project_file` reads runs/<id>/output/monitors.json for the monitors' units (residuals.jsonl carries none). The
-// Studio parses neither file itself (G2) and keeps nothing of them (G12).
+// Studio parses neither file itself and keeps nothing of them.
 //
 // Every `read_residuals` call is kept under the engine's text budget (SERIES_POINTS, src/shared/run.ts): over it the
 // engine writes the series to a file in the run folder, and the Studio writes nothing to the folder. A reply that holds
@@ -132,7 +132,7 @@ export async function readRunAt(query: Query, run: string, step: number): Promis
 }
 
 /**
- * F-815: the engine's `compare_runs` of the baseline and the compared run: each metric's two values and the engine's own
+ * The engine's `compare_runs` of the baseline and the compared run: each metric's two values and the engine's own
  * difference (the compared run's value minus the baseline's). Nothing is computed here.
  */
 export async function readComparison(query: Query, run: string, other: string): Promise<RunComparison> {

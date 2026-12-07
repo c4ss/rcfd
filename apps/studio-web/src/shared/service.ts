@@ -1,7 +1,7 @@
-// The renderer's way to the solver service (F-803): the allow-list of service methods and the requests of the service
+// The renderer's way to the solver service: the allow-list of service methods and the requests of the service
 // part of the page's port (src/shared/ipc.ts). Shared by all three processes, so it uses neither Node nor DOM types.
 //
-// How the renderer reaches the service (docs/studio-guardrails.md G2, G10): never directly. The main process holds the
+// How the renderer reaches the service: never directly. The main process holds the
 // connections to `rcfd-service/1` (src/main/service/) and checks every request against the shapes below and
 // SERVICE_METHODS before anything reaches the service.
 import type { Reply, StudioError } from './ipc.js';
@@ -12,12 +12,12 @@ export const SERVICE_PROTOCOL = 'rcfd-service/1';
 
 /**
  * Methods that only read. `data.info` (protocol 1.2, opt-in) returns the service's clock and data port; a service
- * without `data.*` answers it with -32601. `help.glossary` and `help.errors` (ADR 0730, opt-in with `rcfd serve --ui`)
- * return the engine's glossary and error catalogue, and `case.facts` (ADR 0737, the same switch) a case's facts and run
+ * without `data.*` answers it with -32601. `help.glossary` and `help.errors`
+ * return the engine's glossary and error catalogue, and `case.facts` a case's facts and run
  * estimate; a service without --ui answers them with -32601. `mesh.preview` (ADR
  * 0732, also --ui) builds the session's mesh without solving and writes it as a mesh-only store under the caller's
  * folder: it changes no session or run, so it is listed here, and the Studio names `.rcfd/previews/` of the project.
- * `mesh.refine` (ADR 0737, --ui) is a control method. The service's `case.save` is not on the list: the case editor's
+ * `mesh.refine` is a control method. The service's `case.save` is not on the list: the case editor's
  * main process calls it (src/main/case/editor.ts).
  */
 export const SERVICE_READ_METHODS = [
@@ -61,11 +61,11 @@ export const SERVICE_CONTROL_METHODS = [
  * - `events.poll`: the main process owns the long-poll; the renderer subscribes (`subscribe`).
  * - `run.wait`, `workflow.run`, `run.headless`, `design.*`, `journal.replay`: they hold the connection until a run or a
  *   study ends, and every call of the window shares one ordered connection.
- * - `field.slice`, `field.grid`, `field.sample`, `render.*`, `data.*` other than `data.info`: bulk data (F-804).
+ * - `field.slice`, `field.grid`, `field.sample`, `render.*`, `data.*` other than `data.info`: bulk data.
  * - `report.export`, `field.export_vtk`, `workflow.save`, `workflow.load`, `status.read`, `run.check`, `mesh.*` other than
  *   `mesh.check` and `mesh.preview`, `particles.report`, `workflow.*`, `cosim.*`: file output, other subsystems or co-simulation; each item
  *   that needs one adds it here with a test.
- * The Studio's named actions (G16, G20) will sit on top of this list; it is not the action layer.
+ * The Studio's named actions will sit on top of this list; it is not the action layer.
  */
 export const SERVICE_METHODS = [...SERVICE_READ_METHODS, ...SERVICE_CONTROL_METHODS] as const;
 
@@ -117,9 +117,9 @@ export interface ServiceInfo {
   readonly [member: string]: unknown;
 }
 
-export type ServiceStatus =
+type ServiceStatus =
   | 'off' // no service configured
-  | 'waiting' // an installed Studio's own service, started when the first project is opened (F-820)
+  | 'waiting' // an installed Studio's own service, started when the first project is opened
   | 'starting' // the Studio is starting its own service process
   | 'connecting'
   | 'connected'

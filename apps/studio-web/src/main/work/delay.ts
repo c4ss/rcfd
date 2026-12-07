@@ -1,9 +1,9 @@
-// Test only (F-832): `RCFD_STUDIO_TEST_DELAY` holds a JSON object of delays in milliseconds before the engine is asked
+// Test only: `RCFD_STUDIO_TEST_DELAY` holds a JSON object of delays in milliseconds before the engine is asked
 // (`{"data": 1500, "projectOpen": 1500, "caseCheck": 1500, "caseSave": 1500}`), so the e2e tests can make an operation
 // last longer than PROGRESS_AFTER_MS on any machine and cancel it while it is going. A delay ends at once when its
 // operation is cancelled. Unset (always, outside the tests), every delay is 0 and nothing waits. No Electron import.
 
-export type DelayPoint = 'data' | 'projectOpen' | 'caseCheck' | 'caseSave';
+type DelayPoint = 'data' | 'projectOpen' | 'caseCheck' | 'caseSave';
 
 const MAX_DELAY_MS = 60_000;
 

@@ -1,4 +1,4 @@
-// F-819b: a cell field's values on the boundary surface only, one per triangle of `data.surface` (its owner cell's
+// A cell field's values on the boundary surface only, one per triangle of `data.surface` (its owner cell's
 // value), as the field viewport draws, ranges and reads them out. Gathered where the whole field is (the store reader's
 // worker, src/main/data/worker.ts; or the field worker of the renderer for a field that came whole), so the renderer
 // gets 320 000 values instead of 4 000 000 at the 4e6 box. Shared by the main process and the renderer: no Node or DOM

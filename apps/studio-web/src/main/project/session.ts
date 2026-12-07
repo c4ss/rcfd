@@ -1,8 +1,8 @@
 // One open project folder: its engine project server, the lists of the project home as the engine answers them, and the
-// live link. The main process asks the engine's change feed (`read_feed`, ADR 0188) every FEED_POLL_MS what changed in
+// live link. The main process asks the engine's change feed every FEED_POLL_MS what changed in
 // the folder, from anyone (Claude Code, the CLI, an editor, the runner; each journal line names its actor, and the
-// Studio's own servers are started with `--client studio`, ADR 0801 Addendum 23); when anything did, it reads the lists again.
-// Nothing is cached beyond the last answers, and nothing is written to the folder (G12).
+// Studio's own servers are started with `--client studio`); when anything did, it reads the lists again.
+// Nothing is cached beyond the last answers, and nothing is written to the folder.
 //
 // No Electron import: the unit tests drive it with a fake server.
 import {
@@ -25,9 +25,6 @@ import {
   type ProjectView,
   type RunEntry,
   type ProjectTool,
-  type CanvasView,
-  type CanvasProcess,
-  type CanvasSetting,
   type SettingChange,
   VIEW_SHOWN,
   RESULT_PARTS,
@@ -45,9 +42,10 @@ import { entriesOf, type Names } from './listing.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
+import { decodeActor, decodeCanvas, type CanvasView } from '../../shared/canvas.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
-export const MAX_PAGES = 20;
+const MAX_PAGES = 20;
 const PAGE = 100;
 
 /** Run details read between two pushes of the view while many are read (the first read of a large project). */
@@ -59,21 +57,21 @@ const DETAILS: ReadKind = 0;
 const RUNS: ReadKind = 1;
 const FULL: ReadKind = 2;
 
-export interface SessionDeps {
+interface SessionDeps {
   startServer(folder: string): Promise<ProjectServerLike>;
   listFiles(root: string, top: string): Promise<Names>;
   now(): string;
   pollMs?: number;
-  /** F-806: the progress read of active runs (default RUN_POLL_MS). */
+  /** The progress read of active runs (default RUN_POLL_MS). */
   runPollMs?: number;
-  /** F-807: run control (the not-read-only server and the runner's CLI); without it every run-control action is refused. */
+  /** Run control (the not-read-only server and the runner's CLI); without it every run-control action is refused. */
   control?: ControlDeps;
-  /** F-848: the link state of the project's remote runs (src/main/project/sites.ts); without it the view has no runSites. */
+  /** The link state of the project's remote runs (src/main/project/sites.ts); without it the view has no runSites. */
   runSites?(folder: string): RunSitesLike;
 }
 
-/** F-848: what the session asks of its runs' sites after each read of the run list (null: nothing changed). */
-export interface RunSitesLike {
+/** What the session asks of its runs' sites after each read of the run list (null: nothing changed). */
+interface RunSitesLike {
   update(ids: readonly string[]): Promise<Readonly<Record<string, RunSite>> | null>;
 }
 
@@ -102,14 +100,14 @@ export function changeEntry(e: unknown, seen: string): ChangeEntry {
     t: typeof o['t'] === 'string' ? o['t'] : null,
     seen,
     who: typeof o['who'] === 'string' ? o['who'] : null,
-    actor: actorOf(o['actor']),
-    // F-979 (ADR 0807 D3): the reason and the settings changed, only where the entry has them
+    actor: decodeActor(o['actor']),
+    // The reason and the settings changed, only where the entry has them
     ...(typeof o['reason'] === 'string' ? { reason: o['reason'] } : {}),
     ...(Array.isArray(o['changes']) ? { changes: settingChanges(o['changes']) } : {}),
   };
 }
 
-/** F-979: a feed entry's `changes` [{path, old, new}] as the journal wrote them (entries without a path dropped). */
+/** A feed entry's `changes` [{path, old, new}] as the journal wrote them (entries without a path dropped). */
 function settingChanges(v: readonly unknown[]): SettingChange[] {
   return v.flatMap((c) => {
     const o = (c ?? {}) as Record<string, unknown>;
@@ -118,26 +116,18 @@ function settingChanges(v: readonly unknown[]): SettingChange[] {
 }
 
 /**
- * F-979 (ADR 0807 D3): whether a fresh feed entry changes what a shown view reads through `read_view`: the case file of
+ * Whether a fresh feed entry changes what a shown view reads through `read_view`: the case file of
  * one of its setting panels.
  */
-export function canvasReadsAgain(canvas: CanvasView | undefined, entries: readonly ChangeEntry[]): boolean {
-  // F-978 (ADR 0826 D5): a process panel's steps follow every fresh entry but a view's own
+function canvasReadsAgain(canvas: CanvasView | undefined, entries: readonly ChangeEntry[]): boolean {
+  // A process panel's steps follow every fresh entry but a view's own
   if ((canvas?.view.panels ?? []).some((p) => p.kind === 'process') && entries.some((e) => e.kind !== VIEW_SHOWN && e.kind !== 'view_exported')) return true;
-  const cases = new Set((canvas?.view.panels ?? []).filter((p) => p.kind === 'setting' && typeof p.case === 'string').map((p) => norm(p.case!)));
+  const cases = new Set((canvas?.view.panels ?? []).flatMap((p) => (p.kind === 'setting' ? [norm(p.case)] : [])));
   return cases.size > 0 && entries.some((e) => e.path !== null && cases.has(norm(e.path)));
 }
 
-/** ADR 0801 Addendum 23: a journal line's actor `{client, instance: {pid}}` as the home keeps it, or null. */
-function actorOf(v: unknown): Exclude<ChangeEntry['actor'], undefined> {
-  if (typeof v !== 'object' || v === null) return null;
-  const a = v as Record<string, unknown>;
-  if (typeof a['client'] !== 'string') return null;
-  const pid = (a['instance'] as Record<string, unknown> | undefined)?.['pid'];
-  return { client: a['client'], pid: typeof pid === 'number' ? pid : null };
-}
 
-export interface Lists {
+interface Lists {
   readonly info: ProjectInfo | null;
   readonly infoError: string | null;
   readonly cases: Listing<CaseEntry>;
@@ -145,7 +135,7 @@ export interface Lists {
   readonly runs: Listing<RunEntry>;
   readonly notes: Listing<NoteEntry>;
   readonly designs: Listing<DesignEntry>;
-  /** ADR 0736: the project trash. */
+  /** The project trash. */
   readonly trash: TrashListing;
   readonly skippedRuns: readonly { readonly path: string; readonly message: string }[];
 }
@@ -219,7 +209,7 @@ export async function readLists(server: ProjectServerLike, root: string, listFil
     notes = empty(message(e));
   }
 
-  // F-837: designs/, as the engine counts it (no query of the engine lists it; the names only, as listing.ts does)
+  // Designs/, as the engine counts it (no query of the engine lists it; the names only, as listing.ts does)
   let designs: Listing<DesignEntry>;
   try {
     const d = await entriesOf(root, 'designs');
@@ -228,7 +218,7 @@ export async function readLists(server: ProjectServerLike, root: string, listFil
     designs = empty(message(e));
   }
 
-  // ADR 0736: the project trash, newest first (the home shows the first TRASH_SHOWN; the total says how many in all)
+  // The project trash, newest first (the home shows the first TRASH_SHOWN; the total says how many in all)
   let trash: TrashListing;
   try {
     const r = (await server.call('list_trash', { limit: TRASH_SHOWN })) as Record<string, unknown>;
@@ -241,10 +231,10 @@ export async function readLists(server: ProjectServerLike, root: string, listFil
 }
 
 /** Trash items the home reads (`list_trash` limit). */
-export const TRASH_SHOWN = 50;
+const TRASH_SHOWN = 50;
 
 /** One item of `list_trash` as the home keeps it. */
-export function trashItem(x: unknown): TrashItem {
+function trashItem(x: unknown): TrashItem {
   const o = (x ?? {}) as Record<string, unknown>;
   return {
     token: str(o['token']),
@@ -279,13 +269,13 @@ export class ProjectSession {
   private readonly runPollMs: number;
   /** When the run list was last read (ms, Date.now()), for the progress read of active runs (RUN_POLL_MS). */
   private runsReadAt = 0;
-  /** F-807: run control, made on the first action. */
+  /** Run control, made on the first action. */
   private control: RunControl | null = null;
-  /** F-807: until when (Date.now()) the feed is read at RUN_FAST_POLL_MS after a run-control action. */
+  /** Until when (Date.now) the feed is read at RUN_FAST_POLL_MS after a run-control action. */
   private boostUntil = 0;
   private polling = false;
   private slowTimers = new Set<NodeJS.Timeout>();
-  /** F-848: the remote runs' link state (null: not followed). */
+  /** The remote runs' link state (null: not followed). */
   private readonly sites: RunSitesLike | null;
   view: ProjectView;
 
@@ -329,9 +319,9 @@ export class ProjectSession {
       const s = new ProjectSession(folder, enginePath, deps, onChange, server, lists, num(feed.cursor));
       s.watch(server);
       s.schedule();
-      // the runs' details after the first view is out, so a project with many runs opens at once (G21)
+      // the runs' details after the first view is out, so a project with many runs opens at once
       void s.read(DETAILS);
-      // F-976 (ADR 0805): the view shown last, if any (a failure here leaves the view without a canvas)
+      // The view shown last, if any (a failure here leaves the view without a canvas)
       void s.readCanvas(true);
       return s;
     } catch (e) {
@@ -350,7 +340,7 @@ export class ProjectSession {
 
   private set(patch: Partial<ProjectView>): void {
     const next = { ...this.view, ...patch };
-    // F-807: whether the runner has acted on each run-control request, from the lists just read
+    // Whether the runner has acted on each run-control request, from the lists just read
     const requests = next.runRequests ?? [];
     const settled = requests.some((r) => !r.settled) ? settle(requests, next, performance.timeOrigin + performance.now()) : requests;
     this.view = settled === requests ? next : { ...next, runRequests: settled };
@@ -395,13 +385,13 @@ export class ProjectSession {
       if (server !== this.server || this.closed) return;
       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
       if (fresh.length > 0 || dropped > 0) {
-        // F-976 (ADR 0805): a view shown by a client is read first, so the canvas does not wait for the lists
-        // F-979 (ADR 0807 D3): and again when a setting panel's case changed, so the value comes with its change
+        // A view shown by a client is read first, so the canvas does not wait for the lists
+        // And again when a setting panel's case changed, so the value comes with its change
         if (fresh.some((e) => e.kind === VIEW_SHOWN) || canvasReadsAgain(this.view.canvas, fresh)) await this.readCanvas(false);
         this.set({ changes: [...fresh.reverse(), ...this.view.changes].slice(0, MAX_CHANGES) });
         await this.refresh();
       } else if (this.hasActiveRun() && Date.now() - this.runsReadAt >= this.runPollMs) {
-        // F-806: the feed reports state changes, not progress; an active run's step is read from its status.json
+        // The feed reports state changes, not progress; an active run's step is read from its status.json
         await this.read(RUNS);
       }
     } catch (e) {
@@ -415,7 +405,7 @@ export class ProjectSession {
   }
 
   /**
-   * F-807: one run-control action. The engine's answer is in the view at once (the request, with the run it made or is
+   * One run-control action. The engine's answer is in the view at once (the request, with the run it made or is
    * about), the feed is then read fast for RUN_BOOST_MS so the runner's change shows as soon as it writes it, and the
    * run list is read again now. A request still waiting after RUN_SLOW_MS is marked slow.
    */
@@ -453,29 +443,14 @@ export class ProjectSession {
   }
 
   /**
-   * F-976 (ADR 0805): `read_view`, the view a client asked this Studio to show, into the view's `canvas`. `quiet` (the
+   * `read_view`, the view a client asked this Studio to show, into the view's `canvas`. `quiet` (the
    * read when the project opens): a failure changes nothing; otherwise its message is the view's `canvasError`.
    */
   async readCanvas(quiet: boolean): Promise<void> {
     const server = this.server;
     try {
-      const r = (await server.call('read_view')) as Record<string, unknown>;
-      if (this.closed || server !== this.server || r['exists'] !== true) return;
-      const view = r['view'] as CanvasView['view'] | null;
-      if (!view || typeof view !== 'object' || !Array.isArray(view.panels)) return;
-      const a = r['actor'];
-      const canvas: CanvasView = {
-        id: str(r['id']),
-        shown: typeof r['shown'] === 'string' ? r['shown'] : null,
-        actor: actorOf(a) ?? null,
-        reason: typeof r['reason'] === 'string' ? r['reason'] : null,
-        view,
-        readAt: this.deps.now(),
-        // F-979 (ADR 0807 D2): the values of the setting panels, when the view has any
-        ...(Array.isArray(r['settings']) ? { settings: r['settings'] as CanvasSetting[] } : {}),
-        // F-978 (ADR 0826 D5): the steps of the process panels, when the view has any
-        ...(Array.isArray(r['process']) ? { process: r['process'] as CanvasProcess[] } : {}),
-      };
+      const canvas = decodeCanvas(await server.call('read_view'), this.deps.now());
+      if (this.closed || server !== this.server || !canvas) return;
       const { canvasError: _dropped, ...rest } = this.view;
       this.view = rest;
       this.set({ canvas });
@@ -565,7 +540,7 @@ export class ProjectSession {
     this.set({ runDetails: details, runDetailErrors: errors });
   }
 
-  /** F-848: the link state of the listed remote runs, when it changed (nothing at all while there is no sites file). */
+  /** The link state of the listed remote runs, when it changed (nothing at all while there is no sites file). */
   private async readSites(): Promise<void> {
     if (!this.sites || this.closed) return;
     let next: Readonly<Record<string, RunSite>> | null = null;
@@ -589,7 +564,7 @@ export class ProjectSession {
     }
   }
 
-  /** F-837 (ADR 0733): the runner writes its budgets through the run-control server (made on first use, as for an action). */
+  /** The runner writes its budgets through the run-control server (made on first use, as for an action). */
   setRunnerConfig(args: Record<string, unknown>): Promise<unknown> {
     if (!this.deps.control) return Promise.reject(new Error('Run control is not set up in this Studio, so the runner’s budgets cannot be written.'));
     if (this.closed) return Promise.reject(new Error('the project was closed'));
@@ -598,7 +573,7 @@ export class ProjectSession {
   }
 
   /**
-   * ADR 0736: a trash operation through the run-control server (made on first use, as for an action); the lists are
+   * A trash operation through the run-control server (made on first use, as for an action); the lists are
    * read again after it. For a case file the engine's hash of it is read first (read_project_file) and sent as the
    * base, so a file another writer changed since is refused (1200). Never rejects.
    */
@@ -633,7 +608,7 @@ export class ProjectSession {
   }
 
   /**
-   * F-810: one query of this folder's read-only project server, for the run workspace (src/main/run/). Refused when
+   * One query of this folder's read-only project server, for the run workspace (src/main/run/). Refused when
    * the session is closed or its server stopped.
    */
   query(tool: ProjectTool, args: Record<string, unknown>): Promise<unknown> {

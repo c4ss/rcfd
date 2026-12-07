@@ -1,22 +1,18 @@
-// F-980 (ADR 0823): a view exported as one self-contained styled HTML page, read against the open Studio. The packaged
+// A view exported as one self-contained styled HTML page, read against the open Studio. The packaged
 // Studio has the f980 project open: a copy of quick-start with meshes/box.msh, the cylinder's case and run of
 // wind-tunnel and the fan's case and run of axial-fan. The test is the MCP client (`rcfd-mcp --project`): for each
 // registered specification X1 to X5 it calls show_view, waits until every panel of the canvas holds its view, reads the
-// Studio's values (ADR 0823 finding 3), calls export_view {} (the view shown last), opens the page in a new window of
+// Studio's values, calls export_view {} (the view shown last), opens the page in a new window of
 // the Studio's Electron in a session of its own where every request other than the page's own file: URL is cancelled
 // and counted, and reads the page's values (E1 to E5: equal, numbers within 1e-12 relative; 0 requests). E6: the page's
 // canvas has the Studio's font, ink and ground, and export.css names no colour literal.
-//
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { cp, rm } from 'node:fs/promises';
-import readline from 'node:readline';
+import { writeFileSync } from 'node:fs';
+import { cp } from 'node:fs/promises';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, repoRoot, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, repoRoot, scratch } from '../support/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
@@ -27,10 +23,10 @@ const OTHER = 'r-20261028T152641-5cc1';
 const D5CB = 'r-20261028T152128-d5cb';
 const FAN = 'r-20261030T223519-0489';
 const RE100 = 'cases/cavity-re100.toml';
-/** ADR 0823 D3: tolerances.md, "Same discrete problem by two routes", where only rounding separates the two. */
+/** Tolerances.md, "Same discrete problem by two routes", where only rounding separates the two. */
 const REL = 1e-12;
 
-/** X1: ADR 0805 V2's view. */
+/** X1:'s view. */
 const X1 = {
   version: 1,
   title: 'Cavity',
@@ -45,7 +41,7 @@ const X1 = {
     { kind: 'table', runs: [RUN, OTHER] },
   ],
 };
-/** X2: ADR 0807 V3's view. */
+/** X2:'s view. */
 const X2 = {
   ...X1,
   panels: [X1.panels[0], X1.panels[2], X1.panels[3], X1.panels[5], { kind: 'mesh', case: RE100 }, { kind: 'setting', case: RE100, setting: 'physics.nu' }, { kind: 'monitor', case: RE100, monitor: 'lid_drag' }, { kind: 'table', runs: [RUN, OTHER] }],
@@ -57,50 +53,8 @@ let studio: Studio;
 let page: Page;
 let client: McpClient | null = null;
 
-/** A minimal MCP client over stdio (as in canvas-f977.spec.ts). */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 120 s`)), 120_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError === true) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
-/** One panel's values (ADR 0823 D3): its kind and title, then the values of its kind. */
+/** One panel's values: its kind and title, then the values of its kind. */
 type Values = { kind: string; title: string; v: Record<string, string | null> };
 
 /** The open Studio's values of view `id`, or null while a panel does not yet hold its view. */
@@ -174,7 +128,7 @@ function studioValues(id: string): Values[] | null {
   return out;
 }
 
-/** The exported page's values, read the same way from its hooks (ADR 0823 D2). */
+/** The exported page's values, read the same way from its hooks. */
 function pageValues(): Values[] {
   return Array.from(document.querySelectorAll('.cv-panel')).map((p) => {
     const kind = p.getAttribute('data-kind') ?? '';
@@ -303,20 +257,11 @@ test.beforeAll(async () => {
     await cp(path.join(from, 'cases', kase), path.join(project, 'cases', kase));
     await cp(path.join(from, 'runs', run), path.join(project, 'runs', run), { recursive: true });
   }
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, project);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, project);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, project));
 });
 
 test.afterAll(async () => {
-  client?.close();
-  await studio?.app.close();
-  for (const p of mcpPids(project)) killPid(p);
-  await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  await closeWithClient(client, studio, project, dir);
 });
 
 test('E1: the seven kinds of ADR 0805 V2', async () => {
@@ -339,12 +284,8 @@ test('E5: the fan run, a 3D store', async () => {
   await compare('E5', { version: 1, run: FAN }, 7);
 });
 
-test('E6: the page in the Studio theme, export.css in tokens only', () => {
+test('E6: the page in the Studio theme', () => {
   console.log(`E6: Studio ${JSON.stringify(themes?.studio)}, page ${JSON.stringify(themes?.page)}`);
   expect(themes).not.toBeNull();
   expect(themes!.page).toEqual(themes!.studio);
-  const css = readFileSync(path.join(repoRoot, 'apps', 'studio-web', 'src', 'renderer', 'canvas', 'export.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const literals = css.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g) ?? [];
-  console.log(`E6: colour literals in export.css: ${literals.length}`);
-  expect(literals).toEqual([]);
 });

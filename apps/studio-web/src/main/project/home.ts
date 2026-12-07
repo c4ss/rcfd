@@ -24,28 +24,28 @@ export interface RecentLike {
   save(list: readonly StoredRecent[]): Promise<void>;
 }
 
-export interface HomeDeps {
+interface HomeDeps {
   readonly engine: EngineStatus;
   readonly recent: RecentLike;
   /** Shows the folder dialog; null when cancelled. */
   pickFolder(): Promise<string | null>;
-  /** F-835: the folder dialog for a new project (it can make a folder); default: pickFolder. */
+  /** The folder dialog for a new project (it can make a folder); default: pickFolder. */
   pickNewFolder?(): Promise<string | null>;
-  /** F-835: the engine makes the project (default: `rcfd project init <folder>` with the rcfd beside the engine). */
+  /** The engine makes the project (default: `rcfd project init <folder>` with the rcfd beside the engine). */
   initProject?(folder: string): Promise<InitResult>;
   startServer?(exe: string, folder: string): Promise<ProjectServerLike>;
   listFiles?(root: string, top: string): Promise<Names>;
   isDirectory?(p: string): Promise<boolean>;
   now?(): string;
   pollMs?: number;
-  /** F-807: the run-control server (default: rcfd-mcp --project <folder>, not read-only, the engine's path). */
+  /** The run-control server (default: rcfd-mcp --project <folder>, not read-only, the engine's path). */
   startControlServer?(exe: string, folder: string): Promise<ProjectServerLike>;
-  /** F-807: `rcfd-runner ensure` (default: the rcfd-runner beside the engine's project server). */
+  /** `rcfd-runner ensure` (default: the rcfd-runner beside the engine's project server). */
   ensureRunner?(folder: string): ReturnType<ControlDeps['ensureRunner']>;
-  /** F-813: how often a folder that is not a project is checked for its project file (default FIRST_WATCH_MS; 0: never). */
+  /** How often a folder that is not a project is checked for its project file (default FIRST_WATCH_MS; 0: never). */
   firstWatchMs?: number;
   /**
-   * G7 as amended 2026-11-17 (src/shared/runner-lifetime.ts): what keeps the runner going whatever its runs, the
+   * (src/shared/runner-lifetime.ts): what keeps the runner going whatever its runs, the
    * --keep-runner switch or the Studio setting (default: nothing, the runner the Studio owns closes with it).
    */
   keepRunner?(): KeepRunner;
@@ -53,18 +53,18 @@ export interface HomeDeps {
   runnerEngine?(folder: string, cancelRun: (run: string) => Promise<boolean>): RunnerEngine;
   /** How often the open project's runner is looked at, ms (default RUNNER_LOOK_MS; 0: only at the open, around actions and at the close). */
   runnerLookMs?: number;
-  /** F-848: where the Studio keeps the Where choice of each project (its user data; none: not kept). */
+  /** Where the Studio keeps the Where choice of each project (its user data; none: not kept). */
   siteChoicesFile?: string;
-  /** F-848: opens a file in the system's program for it (Electron's shell.openPath); an error message, empty when it opened. */
+  /** Opens a file in the system's program for it (Electron's shell.openPath); an error message, empty when it opened. */
   openPath?(file: string): Promise<string>;
-  /** F-848: the environment the sites file is found from (default process.env). */
+  /** The environment the sites file is found from (default process.env). */
   sitesEnv?: Readonly<Record<string, string | undefined>>;
 }
 
-/** F-813: the project file whose appearance turns a folder into a project (rcfd_project's MANIFEST). */
+/** The project file whose appearance turns a folder into a project (rcfd_project's MANIFEST). */
 export const PROJECT_FILE = 'rcfd-project.json';
 
-/** F-813: entries at the top of `folder` (names only, nothing read), or null when it cannot be listed. */
+/** Entries at the top of `folder` (names only, nothing read), or null when it cannot be listed. */
 export async function countEntries(folder: string): Promise<number | null> {
   try {
     return (await readdir(folder)).length;
@@ -73,7 +73,7 @@ export async function countEntries(folder: string): Promise<number | null> {
   }
 }
 
-export const RUNNER_EXE = process.platform === 'win32' ? 'rcfd-runner.exe' : 'rcfd-runner';
+const RUNNER_EXE = process.platform === 'win32' ? 'rcfd-runner.exe' : 'rcfd-runner';
 
 /** A request the home refuses (bridge.ts turns it into the reply's error). */
 export class HomeRefusal extends Error {
@@ -104,10 +104,10 @@ export class ProjectHome {
   private listeners = new Set<(s: ProjectState) => void>();
   private openSeq = 0;
   private readonly now: () => string;
-  /** F-813: the timer that checks a not-a-project folder for its project file, and that folder. */
+  /** The timer that checks a not-a-project folder for its project file, and that folder. */
   private watch: { folder: string; timer: ReturnType<typeof setInterval> } | null = null;
 
-  /** F-848: the user's run sites through the engine (null without an engine). */
+  /** The user's run sites through the engine (null without an engine). */
   private readonly siteCommands: Sites | null;
 
   constructor(private readonly deps: HomeDeps) {
@@ -125,7 +125,7 @@ export class ProjectHome {
   }
 
   /**
-   * F-848 (ADR 0739): the user's run sites. `list` reads nothing but the sites file's existence when it is absent;
+   * The user's run sites. `list` reads nothing but the sites file's existence when it is absent;
    * `check` and `confirm` start the site's agent once (no project data goes there); `open` opens the sites file in the
    * system's editor.
    */
@@ -180,7 +180,7 @@ export class ProjectHome {
 
   /**
    * Applies one change to the recent list as the file holds it now, not as it was read at start: another Studio window
-   * may have written it since, and its entries are kept (F-829, G18: no silent overwrite of another writer's change).
+   * may have written it since, and its entries are kept.
    */
   private async setRecent(change: (list: StoredRecent[]) => StoredRecent[]): Promise<void> {
     let latest = this.stored;
@@ -206,9 +206,9 @@ export class ProjectHome {
   }
 
   /**
-   * F-835: makes a project with the engine (`rcfd project init <folder>`, ADR 0731) and opens it. `pick`: in a folder
+   * Makes a project with the engine and opens it. `pick`: in a folder
    * chosen in the folder dialog; `here`: in the folder of the failed open the engine refused as no project (the page
-   * cannot name any other). The Studio writes nothing itself (G4, G12). When the engine refuses because the folder
+   * cannot name any other). The Studio writes nothing itself. When the engine refuses because the folder
    * already holds a project file (made meanwhile by someone else), the folder is opened.
    */
   async create(where: CreateWhere): Promise<PickResult> {
@@ -234,7 +234,7 @@ export class ProjectHome {
     this.emit();
     const init = this.deps.initProject ?? ((f: string) => initProjectCli(rcfdBeside(engine.path), f));
     const r = await init(folder);
-    // F-832: cancelled while the engine worked; what it made stays (it is the engine's), nothing is opened
+    // Cancelled while the engine worked; what it made stays (it is the engine's), nothing is opened
     if (seq !== this.openSeq) return { folder };
     this.opening = null;
     if (!r.ok && !existsSync(path.join(folder, PROJECT_FILE))) {
@@ -264,7 +264,7 @@ export class ProjectHome {
   }
 
   /**
-   * F-813: a folder the engine refused as no project. Says what it holds (a count of names) and, when it has no project
+   * A folder the engine refused as no project. Says what it holds (a count of names) and, when it has no project
    * file at all, checks every FIRST_WATCH_MS whether one has appeared (made by Claude Code, the CLI, another program or
    * by hand: the Studio cannot make one, the engine has no command for it) and then opens the folder. Nothing is written.
    */
@@ -314,10 +314,10 @@ export class ProjectHome {
     this.stopWatch();
     this.failure = null;
     this.emit();
-    // F-832: the tests' delay before the engine is asked (none outside them); a cancel during it starts nothing
+    // The tests' delay before the engine is asked (none outside them); a cancel during it starts nothing
     await testDelay('projectOpen');
     if (seq !== this.openSeq) return;
-    // F-976 (ADR 0805 D3): the session's reading server is this Studio's canvas of the project, which show_view counts
+    // The session's reading server is this Studio's canvas of the project, which show_view counts
     const start = this.deps.startServer ?? ((exe: string, f: string) => ProjectServer.start(exe, f, undefined, { canvas: true }));
     let session: ProjectSession | null = null;
     try {
@@ -330,8 +330,8 @@ export class ProjectHome {
           now: this.now,
           ...(this.deps.pollMs ? { pollMs: this.deps.pollMs } : {}),
           control: this.controlDeps(engine.path),
-          // F-848: the remote runs' link state. run.json's site is read once per run whether or not the sites file is
-          // there, so a run whose site was removed keeps its badge (ADR 0739 P7); a local run adds nothing to the view
+          // The remote runs' link state. run.json's site is read once per run whether or not the sites file is
+          // there, so a run whose site was removed keeps its badge; a local run adds nothing to the view
           ...(this.siteCommands ? { runSites: (f: string) => new RunSites(f, () => true) } : {}),
         },
         (view) => this.onView(session, view),
@@ -386,7 +386,7 @@ export class ProjectHome {
   }
 
   /**
-   * F-832 (G21): cancels the opening that is going. The project open before stays open and the recent list is not
+   * Cancels the opening that is going. The project open before stays open and the recent list is not
    * touched; the opening, overtaken, closes its session (and so its project server) when the engine answers. The
    * engine has no way to stop a project server's start half way, so that one finishes and is then stopped.
    */
@@ -398,7 +398,7 @@ export class ProjectHome {
     return true;
   }
 
-  /** F-807: how run control reaches the engine for a project read by the project server at `exe`. */
+  /** How run control reaches the engine for a project read by the project server at `exe`. */
   private controlDeps(exe: string): ControlDeps {
     const startControl = this.deps.startControlServer ?? ((e: string, f: string) => ProjectServer.start(e, f, START_TIMEOUT_MS, { readOnly: false }));
     // the runner beside the project server, as the engine's run tools find it (docs/mcp-tools.md); never from PATH (D3)
@@ -418,14 +418,14 @@ export class ProjectHome {
     };
   }
 
-  /** ADR 0736: a trash operation of the engine on the open project. */
+  /** A trash operation of the engine on the open project. */
   async trash(what: TrashWhat, params: Readonly<Record<string, unknown>>): Promise<TrashOutcome> {
     const s = this.session;
     if (!s) return { ok: false, code: 'no_project', message: 'No project is open: open a project folder first.', data: null };
     return s.trash(what, params);
   }
 
-  /** F-807: a run-control action on the open project. */
+  /** A run-control action on the open project. */
   async action(id: string, params: Readonly<Record<string, unknown>>): Promise<RunActionResult> {
     const s = this.session;
     if (!s) {
@@ -439,7 +439,7 @@ export class ProjectHome {
     await this.runner?.look();
     const r = await s.dispatch(id, params);
     await this.runner?.look();
-    // F-848 (Q8): the Where of the run just started is the project's next default, kept in the Studio's user data
+    // (Q8): the Where of the run just started is the project's next default, kept in the Studio's user data
     if (r.ok && this.siteCommands) {
       if (id === SITE_RUN_CASE && typeof params['site'] === 'string') await this.siteCommands.remember(s.folder, params['site']);
       else if ((id === 'project.run_case' || id === 'project.queue_case') && this.siteCommands.file().exists) await this.siteCommands.remember(s.folder, LOCAL);
@@ -487,14 +487,14 @@ export class ProjectHome {
     }
   }
 
-  /** F-837 (ADR 0733): the runner writes the open project's budgets (`set_runner_config`); refused when no project is open. */
+  /** The runner writes the open project's budgets (`set_runner_config`); refused when no project is open. */
   setRunnerConfig(args: Record<string, unknown>): Promise<unknown> {
     const s = this.session;
     if (!s) return Promise.reject(new Error('no project is open'));
     return s.setRunnerConfig(args);
   }
 
-  /** F-810: one read-only query of the open project's server (the run workspace); refused when no project is open. */
+  /** One read-only query of the open project's server (the run workspace); refused when no project is open. */
   query(tool: ProjectTool, args: Record<string, unknown>): Promise<unknown> {
     const s = this.session;
     if (!s) return Promise.reject(new Error('no project is open'));
@@ -530,8 +530,8 @@ export class ProjectHome {
   }
 }
 
-/** A failed open in words: the problem and the next step (G6, G19). */
-export function openFailure(folder: string, e: unknown): OpenFailure {
+/** A failed open in words: the problem and the next step. */
+function openFailure(folder: string, e: unknown): OpenFailure {
   if (e instanceof StartFailure && e.kind === 'not_a_project') {
     return {
       kind: 'not_a_project',

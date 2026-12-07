@@ -1,4 +1,4 @@
-// The residual plot (F-811; DESIGN.md Time panel; the prototype's ResidualPlot for the look): every residual series of
+// The residual plot: every residual series of
 // one run on a log scale, drawn by three.js, with its decades, its legend (each line's own dash and name, and its last
 // value) and its range in words. A run without residuals says so with its pictogram; it never shows another run's lines.
 import { useMemo } from 'react';
@@ -10,10 +10,8 @@ import type { SeriesData } from './series.js';
 import { isResidual, residualOrder, residualStyles, type LineStyle } from './style.js';
 import type { RunStatus } from './useRunFeed.js';
 import { noSeriesSentence, pictogramOf, runName } from './words.js';
-// F-828: the latest value of each line opens its provenance (the session, monitors.get, the engine)
-import { Provenance, sessionSeriesValue } from '../provenance/index.js';
 
-export interface ResidualPlotProps {
+interface ResidualPlotProps {
   readonly session: string;
   readonly feed: FeedSnapshot | null;
   readonly status: RunStatus | null;
@@ -49,7 +47,7 @@ export function ResidualPlot({ session, feed, status, height = 120 }: ResidualPl
         {title} <small>log scale</small>
       </h3>
       <PlotFrame series={series} version={feed!.version} log xCaption={xCaption} height={height}>
-        {(d) => <ResidualLegend session={session} xLabel={feed!.xLabel} drawn={d} series={series} xCaption={xCaption} />}
+        {(d) => <ResidualLegend drawn={d} series={series} xCaption={xCaption} />}
       </PlotFrame>
       {feed!.lastError && <p className="plot-note">The last update failed and the lines show what was read before: {feed!.lastError}</p>}
     </section>
@@ -57,14 +55,10 @@ export function ResidualPlot({ session, feed, status, height = 120 }: ResidualPl
 }
 
 function ResidualLegend({
-  session,
-  xLabel,
   drawn,
   series,
   xCaption,
 }: {
-  session: string;
-  xLabel: string | null;
   drawn: Drawn | null;
   series: ReadonlyMap<string, { data: SeriesData; style: LineStyle }>;
   xCaption: string;
@@ -85,16 +79,7 @@ function ResidualLegend({
               <Swatch style={style} />
               <span className="plot-legend-name">{name}</span>
               <span className="plot-legend-value">
-                {data.length > 0 ? (
-                  <Provenance
-                    subject={{
-                      kind: 'session',
-                      source: sessionSeriesValue({ session, name, shown: fmtResidual(last), value: last, x: data.xAt(data.length - 1), xLabel: xLabel ?? 'x', unit: data.unit, residual: true }),
-                    }}
-                  >
-                    {fmtResidual(last)}
-                  </Provenance>
-                ) : (
+                {data.length > 0 ? fmtResidual(last) : (
                   'no samples'
                 )}
               </span>

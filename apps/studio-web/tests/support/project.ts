@@ -1,6 +1,6 @@
-// The project home's e2e support (F-805): the engine's project server (rcfd-mcp), copies of the example projects in a
+// The project home's e2e support: the engine's project server (rcfd-mcp), copies of the example projects in a
 // temporary folder, the folder dialog stubbed in the main process, and a snapshot of a folder to show the Studio wrote
-// nothing to it (G12).
+// nothing to it.
 import type { ElectronApplication, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -12,6 +12,7 @@ import type { ProjectState } from '../../src/shared/project.js';
 import { ProjectServer } from '../../src/main/project/server.js';
 import { checkoutRelease } from '../../src/main/engine/locate.js';
 import { appRoot } from './rcfd.js';
+import { Store } from '../../src/main/data/tsstore.js';
 
 const exe = process.platform === 'win32' ? 'rcfd-mcp.exe' : 'rcfd-mcp';
 export const repoRoot = path.resolve(appRoot, '..', '..');
@@ -123,4 +124,16 @@ export async function copyRun(root: string, from: string, to: string): Promise<v
   const run = JSON.parse(await readFile(file, 'utf8')) as { id: string };
   run.id = to;
   await writeFile(file, JSON.stringify(run, null, 2) + '\n');
+}
+
+/** The number of snapshots of a run's store as the Studio's reader reads it now (0 while it cannot be read). */
+export function storeCount(project: string, run: string): number {
+  try {
+    const s = new Store(path.join(project, 'runs', run, 'fields'));
+    const n = s.snapshots.length;
+    s.close();
+    return n;
+  } catch {
+    return 0;
+  }
 }

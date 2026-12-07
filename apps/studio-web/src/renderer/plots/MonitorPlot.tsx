@@ -1,4 +1,4 @@
-// The monitor chart (F-811; DESIGN.md Time panel, the monitor column; the prototype's MonitorChart for the look): one
+// The monitor chart: one
 // monitor series of one run (a report value such as a force, or a solver quantity such as dt), its latest value in the
 // display size, and the chart on a linear scale whose range holds every value drawn. A run with more than one monitor
 // series offers them in a select; a run with none says so with its pictogram, and a series of one run is never shown
@@ -13,10 +13,8 @@ import type { SeriesData } from './series.js';
 import { isResidual, MONITOR_STYLE, type LineStyle } from './style.js';
 import type { RunStatus } from './useRunFeed.js';
 import { noSeriesSentence, pictogramOf, runName } from './words.js';
-// F-828: the latest value opens its provenance (the session, monitors.get, the engine)
-import { Provenance, sessionSeriesValue } from '../provenance/index.js';
 
-export interface MonitorPlotProps {
+interface MonitorPlotProps {
   readonly session: string;
   readonly feed: FeedSnapshot | null;
   readonly status: RunStatus | null;
@@ -58,16 +56,7 @@ export function MonitorPlot({ session, feed, status, height = 64 }: MonitorPlotP
       <div className="plot-readout">
         <small>{last >= 0 ? `${label} at ${atAbscissa(feed!.xLabel, data.xAt(last))}, the latest sample` : label}</small>
         <div className="plot-readout-value">
-          {last >= 0 ? (
-            <Provenance
-              subject={{
-                kind: 'session',
-                source: sessionSeriesValue({ session, name, shown: fmt(data.yAt(last)), value: data.yAt(last), x: data.xAt(last), xLabel: feed!.xLabel ?? 'x', unit: data.unit, residual: false }),
-              }}
-            >
-              {fmt(data.yAt(last))}
-            </Provenance>
-          ) : (
+          {last >= 0 ? fmt(data.yAt(last)) : (
             'no samples'
           )}
         </div>

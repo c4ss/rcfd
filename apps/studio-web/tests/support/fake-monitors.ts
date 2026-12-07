@@ -1,6 +1,6 @@
-// A stand-in for `rcfd serve` that holds monitor histories (F-811 tests): newline-delimited JSON-RPC 2.0 over TCP with
+// A stand-in for `rcfd serve` that holds monitor histories: newline-delimited JSON-RPC 2.0 over TCP with
 // `service.info`, an empty `events.poll`, `run.status` and `monitors.get` with the semantics of the service
-// (crates/rcfd-api/src/service.rs and rcfd-post MonitorStore::to_json_filtered, ADR 0353): `names` (an array; entries
+// : `names` (an array; entries
 // that are not strings are skipped, names that are not series ignored; not an array: all series) and `since` (a number:
 // each series' suffix after partition_point(x <= since); not a number: ignored), an unknown session answered with
 // 1001, a session without a simulation with 1002, non-finite numbers written as null. It is not the service; the tests

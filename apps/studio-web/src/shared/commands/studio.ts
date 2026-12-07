@@ -1,9 +1,9 @@
-// The Studio's own commands (F-831; G20): moving between the views, the project folder operations of the project home
-// (F-805) and Claude Code's registration and terminal (ADR 0801 Addendum 23). They are commands of the palette like the actions of the
-// registries, so every thing the window can do is findable by name (G20), but they are not engine actions: a view
+// The Studio's own commands: moving between the views, the project folder operations of the project home
+// and Claude Code's registration and terminal. They are commands of the palette like the actions of the
+// registries, so every thing the window can do is findable by name, but they are not engine actions: a view
 // change reaches no result, the folder operations are the main process's (the folder dialog, the recent list, the
 // read-only project server), and Claude Code is the `claude` CLI, run in its own terminal (no engine entry point).
-// G16 still holds: none of them makes a result the CLI or Claude Code could not make; `engine`, `cli` and `mcp` name
+// still holds: none of them makes a result the CLI or Claude Code could not make; `engine`, `cli` and `mcp` name
 // what the command uses, or say there is nothing.
 //
 // Shared by the renderer and the tests: no Node or DOM types.
@@ -29,7 +29,7 @@ export interface PaletteParam {
   readonly name: string;
   readonly kind: ParamKind;
   readonly optional: boolean;
-  /** One sentence for the palette's form (G19). */
+  /** One sentence for the palette's form. */
   readonly description: string;
   readonly minimum?: number;
   readonly maximum?: number;
@@ -60,7 +60,7 @@ export interface StudioCommand {
 const NAV_NOTE = 'A view of the Studio: no engine call, nothing to script.';
 const THEME_NOTE = 'A preference of the Studio (its user data, beside the recent list): no engine call, nothing to script.';
 
-/** F-818: one command per value of the theme setting (src/shared/theme.ts), so typing the theme's name finds it. */
+/** One command per value of the theme setting (src/shared/theme.ts), so typing the theme's name finds it. */
 const theme = (id: string, title: string, description: string): StudioCommand => ({
   id,
   title,
@@ -74,7 +74,7 @@ const theme = (id: string, title: string, description: string): StudioCommand =>
   note: THEME_NOTE,
 });
 const CLAUDE_NOTE =
-  'Claude Code itself, in its own terminal: the Studio runs the `claude` CLI (RCFD_STUDIO_CLAUDE, --claude, or its installer’s folder); the engine has no entry point for it (ADR 0801 Addendum 23).';
+  'Claude Code itself, in its own terminal: the Studio runs the `claude` CLI (RCFD_STUDIO_CLAUDE, --claude, or its installer’s folder); the engine has no entry point for it.';
 
 export const STUDIO_COMMANDS: readonly StudioCommand[] = [
   // ---- going places
@@ -139,7 +139,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     note: NAV_NOTE,
   },
 
-  // ---- comparing two runs (F-815)
+  // ---- comparing two runs
   {
     id: 'workspace.compare',
     title: 'Compare runs',
@@ -151,10 +151,10 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     engine: 'compare_runs of the project server (the metrics and their differences); the stored fields of both runs through the Studio’s reader of store.rts',
     cli: null,
     mcp: 'compare_runs',
-    note: 'The metrics are the engine’s compare_runs, as Claude Code gets them; the difference field (B − A of the stored values, ADR 0801 addendum F-815) has no engine entry point yet.',
+    note: 'The metrics are the engine’s compare_runs, as Claude Code gets them; the difference field has no engine entry point yet.',
   },
 
-  // ---- the project folder (F-805)
+  // ---- the project folder
   {
     id: 'project.open_folder',
     title: 'Open project folder…',
@@ -175,10 +175,10 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     group: 'Project',
     effect: 'change',
     params: [],
-    engine: 'rcfd project init <folder> (ADR 0731), then rcfd-mcp --project <folder> --read-only',
+    engine: 'rcfd project init <folder>, then rcfd-mcp --project <folder> --read-only',
     cli: 'rcfd project init <folder> [--name <name>]',
     mcp: 'create_project',
-    note: 'The engine writes the project file, never the Studio (G4, G12); the project is named after its folder. Claude Code makes one with create_project {path, name} on a server without --project.',
+    note: 'The engine writes the project file, never the Studio; the project is named after its folder. Claude Code makes one with create_project {path, name} on a server without --project.',
   },
   {
     id: 'project.open_recent',
@@ -219,7 +219,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
   {
     id: 'project.close',
     title: 'Close the project',
-    description: 'Stop reading the folder and go back to the empty window. Runs go on with the runner (G7); nothing in the folder changes.',
+    description: 'Stop reading the folder and go back to the empty window. Runs go on with the runner; nothing in the folder changes.',
     group: 'Project',
     effect: 'change',
     params: [],
@@ -229,34 +229,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     note: 'Nothing to script: the folder is unchanged and the runner keeps every run.',
   },
 
-  // ---- provenance (F-828)
-  {
-    id: 'provenance.show',
-    title: 'Show provenance',
-    description:
-      'Where the focused or pointed number came from: its run, snapshot, file, the engine version that made it and its unit as the engine gave it, and the command that reproduces the run.',
-    group: 'Project runs',
-    effect: 'navigate',
-    params: [],
-    engine: 'read_project_file of runs/<id>/run.json, its case.snapshot and the case file (rcfd-mcp --project <folder> --read-only); service.info',
-    cli: 'rcfd-runner start <case> --project <folder> --threads <n> --priority <n> [--mem-mb <n>] [--set path=value]...',
-    mcp: 'read_project_file',
-    note: 'Reads only: the facts are the run record the runner wrote; the command is built from it, never from the Studio’s settings.',
-  },
-  {
-    id: 'provenance.copy_command',
-    title: 'Copy reproduce command',
-    description: 'Copy the command that runs a run again from its record (rcfd-runner start with the recorded case and settings), and say what it would not reproduce.',
-    group: 'Project runs',
-    effect: 'navigate',
-    params: [{ name: 'run', kind: 'run', optional: false, description: 'A run of the open project (the run selected in Runs first).' }],
-    engine: 'read_project_file of runs/<id>/run.json, its case.snapshot and the case file (rcfd-mcp --project <folder> --read-only)',
-    cli: 'rcfd-runner start <case> --project <folder> --threads <n> --priority <n> [--mem-mb <n>] [--set path=value]...',
-    mcp: 'read_project_file',
-    note: 'The command is the run record’s; the clipboard is written by the main process.',
-  },
-
-  // ---- F-837: the run list's and the run workspace's extras of the removed egui Studio
+  // ----: the run list's and the run workspace's extras of the removed egui Studio
   {
     id: 'runs.log',
     title: 'Show the run log',
@@ -288,7 +261,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     group: 'Project runs',
     effect: 'change',
     params: [],
-    engine: 'runner_config (rcfd-mcp --project <folder> --read-only) reads the budgets; set_runner_config (the run-control server, rcfd-mcp --project <folder>) has the runner write them with its own checks (ADR 0733)',
+    engine: 'runner_config (rcfd-mcp --project <folder> --read-only) reads the budgets; set_runner_config (the run-control server, rcfd-mcp --project <folder>) has the runner write them with its own checks',
     cli: 'rcfd-runner config set <key>=<number>... [--unset <key>]... [--base <hash>] --project <folder>',
     mcp: 'set_runner_config',
     note: 'The runner owns the file and writes it atomically, never over a change made since it was read (error 1200, exit 4). Every key is optional; the runner refuses unknown keys. Undo sends the keys back with their values before.',
@@ -354,7 +327,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     note: NAV_NOTE,
   },
 
-  // ---- Claude Code (ADR 0801 Addendum 23): registered with Claude Code itself, used from its own terminal
+  // ---- Claude Code: registered with Claude Code itself, used from its own terminal
   {
     id: 'claude_code.register',
     title: 'Use with Claude Code',
@@ -381,7 +354,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     note: CLAUDE_NOTE,
   },
 
-  // ---- the theme (F-818)
+  // ---- the theme
   theme('view.theme_light', 'Theme: Light', 'Draw the Studio in its light theme (DESIGN.md, the default).'),
   theme('view.theme_dark', 'Theme: Dark', 'Draw the Studio in its dark theme; the field colour maps stay the same.'),
   theme('view.theme_contrast', 'Theme: High contrast', 'Draw the Studio in its high-contrast light theme, for bright rooms and projectors.'),

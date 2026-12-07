@@ -1,24 +1,26 @@
-// Derived pictures of the field viewport (F-809; guardrails G2, G3, G6): which apply to a store, and the rules the
-// engine draws them by. Pure: typed arrays in, typed arrays out, no three.js and no DOM, so the unit tests import it.
+// Derived pictures of the field viewport: which apply to a store, and the rules the
+// engine draws them by. Pure: typed arrays in, typed arrays out, no three.js and no DOM, so the unit tests
+// import it.
 //
-// ADR 0738 (accepted 2026-11-17): every derived picture is the engine's. Main runs `rcfd post derive` on the local store
+// (accepted 2026-11-17): every derived picture is the engine's. Main runs `rcfd post derive` on the local store
 // (src/main/data/derive.ts) and the viewport draws the GLB it writes (./glb.ts): the cut surface and the arrows
 // (`cut_surface`, the engine's T2 and T3), iso-surfaces (marching tetrahedra on the cell field) and streamlines (RK4 on
 // the stored velocity). The rules below stay as the Studio's independent statement of T2 and T3: the unit tests check
-// the engine's geometry against them (G2, tests/unit/field-derived.spec.ts).
+// the engine's geometry against them.
 // - the cut plane: rcfd-render's rule, `View::clip = (n, d)`: only points with `n . p <= d` are drawn (the removed
 //   rcfd-render's shader; now `rcfd_post::picture::clip_surface`, the mesh grid's mask on the GPU).
 // - vectors: rcfd-post's `overlay_vectors` (the arrows of the service's `render.png`), carried to the boundary surface
 //   (T3). The arrows carry the stored components unchanged.
 //
-// The tolerances T1 to T3 were written into ADR 0801's addendum F-809 before the first code.
+// The tolerances T1 to T3 were written into's before the first code.
+import { AXIS_NAMES, type Axis, type Cut } from '../../shared/data.js';
 import type { FieldInfo } from '../../shared/data.js';
 import { bounds, type SurfaceArrays } from './surface.js';
 
 export const DERIVED_KINDS = ['cut', 'vectors', 'iso', 'streamlines'] as const;
 export type DerivedKind = (typeof DERIVED_KINDS)[number];
 
-/** The names (the accessible names and tooltips of the controls; G22: no standing words). */
+/** The names. */
 export const DERIVED_NAME: Record<DerivedKind, string> = {
   cut: 'Cut plane',
   vectors: 'Vectors',
@@ -26,14 +28,17 @@ export const DERIVED_NAME: Record<DerivedKind, string> = {
   streamlines: 'Streamlines',
 };
 
-export type Axis = 0 | 1 | 2;
-export const AXIS_NAME = ['x', 'y', 'z'] as const;
 
 /**
  * The side of the thinnest direction the fitted view looks from (FieldCanvas's `fit`: the camera sits along
  * (1, -1.6, 1.1)), so on a 2D case the arrows are drawn on the face that is seen.
  */
 export const FRONT_SIGN: readonly [1 | -1, 1 | -1, 1 | -1] = [1, -1, 1];
+
+type Vec3 = readonly [number, number, number];
+const AXES = [0, 1, 2] as const;
+/** A vector of three made axis by axis, in the order 0, 1, 2. */
+const v3 = (f: (k: Axis) => number): [number, number, number] => [f(0), f(1), f(2)];
 
 /** T1: the stored mesh's layers along its thinnest direction. */
 export interface Layers {
@@ -51,9 +56,9 @@ export interface Layers {
  */
 export function meshLayers(s: SurfaceArrays, nCells: number): Layers {
   const b = bounds(s.points);
-  const ext = [0, 1, 2].map((k) => b.max[k]! - b.min[k]!);
+  const ext = v3((k) => b.max[k] - b.min[k]);
   let thin: Axis = 0;
-  for (const k of [1, 2] as const) if (ext[k]! < ext[thin]!) thin = k;
+  for (const k of [1, 2] as const) if (ext[k] < ext[thin]) thin = k;
   const lo = b.min[thin];
   const hi = b.max[thin];
   const onLo = new Uint8Array(nCells);
@@ -81,7 +86,7 @@ export interface DerivedContext {
   readonly layers: Layers | null;
   readonly fields: readonly FieldInfo[];
   readonly nCells: number;
-  /** ADR 0738: the shown values are the stored cell field of that name (an iso-surface is of it); absent: none. */
+  /** The shown values are the stored cell field of that name (an iso-surface is of it); absent: none. */
   readonly storedField?: string | null;
 }
 
@@ -100,14 +105,14 @@ const ISO_NOT_STORED =
   'The shown values are not one stored cell field (a difference of two runs), so the engine has no field to make an iso-surface of.';
 
 /** The velocity components a vector picture needs: the in-plane two on a 2D case, all three otherwise. */
-export function vectorComponents(layers: Layers): readonly Axis[] {
+function vectorComponents(layers: Layers): readonly Axis[] {
   return layers.twoD ? ([0, 1, 2] as const).filter((k) => k !== layers.thin) : [0, 1, 2];
 }
 
 /** The stored field that holds a velocity component (the run path's names). */
-export const COMPONENT_FIELD = ['ux', 'uy', 'uz'] as const;
+const COMPONENT_FIELD = ['ux', 'uy', 'uz'] as const;
 
-/** Whether a derived picture applies to this store, and if not, why in words (G6). */
+/** Whether a derived picture applies to this store, and if not, why in words. */
 export function availability(kind: DerivedKind, ctx: DerivedContext): Availability {
   const { layers } = ctx;
   if (!layers) return { ok: false, reason: 'The surface is not read yet.' };
@@ -122,7 +127,7 @@ export function availability(kind: DerivedKind, ctx: DerivedContext): Availabili
       if (layers.twoD)
         return {
           ok: false,
-          reason: `This is a 2D case (one cell layer, thinnest along ${AXIS_NAME[layers.thin]}): it is drawn whole, and a cut plane would only hide part of it.`,
+          reason: `This is a 2D case (one cell layer, thinnest along ${AXIS_NAMES[layers.thin]}): it is drawn whole, and a cut plane would only hide part of it.`,
         };
       return { ok: true };
     case 'vectors':
@@ -130,7 +135,7 @@ export function availability(kind: DerivedKind, ctx: DerivedContext): Availabili
   }
 }
 
-/** ADR 0738: the rake streamlines start from: `n` seeds on the line through the box's middle along `axis`. */
+/** The rake streamlines start from: `n` seeds on the line through the box's middle along `axis`. */
 export interface Rake {
   readonly axis: Axis;
   readonly n: number;
@@ -138,9 +143,9 @@ export interface Rake {
 
 /** The rake's two ends, 2% inside the box along `axis`, at the middle of the other two (the mid-plane of a 2D case). */
 export function rakeEnds(layers: Layers, rake: Rake): { p0: [number, number, number]; p1: [number, number, number] } {
-  const mid = [0, 1, 2].map((k) => 0.5 * (layers.min[k]! + layers.max[k]!)) as [number, number, number];
-  const p0 = [...mid] as [number, number, number];
-  const p1 = [...mid] as [number, number, number];
+  const mid = v3((k) => 0.5 * (layers.min[k] + layers.max[k]));
+  const p0: [number, number, number] = [...mid];
+  const p1: [number, number, number] = [...mid];
   const a = rake.axis;
   const span = layers.max[a] - layers.min[a];
   p0[a] = layers.min[a] + 0.02 * span;
@@ -150,9 +155,9 @@ export function rakeEnds(layers: Layers, rake: Rake): { p0: [number, number, num
 
 /** The first axis a rake runs along: the longest in-plane one. */
 export function startRake(layers: Layers): Rake {
-  const axes = ([0, 1, 2] as const).filter((k) => !layers.twoD || k !== layers.thin);
+  const axes = AXES.filter((k) => !layers.twoD || k !== layers.thin);
   const ext = (k: Axis) => layers.max[k] - layers.min[k];
-  const longest = axes.reduce((b, k) => (ext(k) > ext(b) ? k : b), axes[0]!);
+  const longest = axes.reduce<Axis>((b, k) => (ext(k) > ext(b) ? k : b), axes[0] ?? 0);
   // seeds across the flow's main direction: the in-plane axis other than the longest (2D), else the longest's next
   const across = axes.find((k) => k !== longest) ?? longest;
   return { axis: across, n: 15 };
@@ -160,13 +165,6 @@ export function startRake(layers: Layers): Rake {
 
 // ---- T2, the cut plane ------------------------------------------------------------------------------------------
 
-export interface Cut {
-  readonly axis: Axis;
-  /** The plane's coordinate, an `f32` (the shader's uniform holds it exactly). */
-  readonly at: number;
-  /** Which side is kept: `below` is rcfd-render's `n = e_a`, `above` is `n = -e_a`. */
-  readonly keep: 'below' | 'above';
-}
 
 /** rcfd-render's `(n, d)` for a cut: only points with `n . p <= d` are drawn. */
 export function clipPlane(cut: Cut): { n: [number, number, number]; d: number } {
@@ -217,7 +215,7 @@ export interface Glyphs {
  */
 export function vectorGlyphs(s: SurfaceArrays, components: readonly (Float32Array | null)[], layers: Layers, nCells: number): Glyphs {
   const use = vectorComponents(layers);
-  const comp = (c: number, k: number): number => (use.includes(k as Axis) ? components[k]![c]! : 0);
+  const comp = (c: number, k: Axis): number => (use.includes(k) ? (components[k]?.[c] ?? 0) : 0);
   const mag = (c: number): number => Math.hypot(comp(c, 0), comp(c, 1), comp(c, 2));
   let vmax = 0;
   for (let c = 0; c < nCells; c++) {
@@ -244,39 +242,40 @@ export function vectorGlyphs(s: SurfaceArrays, components: readonly (Float32Arra
       const a = layers.thin;
       if (corner(3 * i, a) !== front || corner(3 * i + 1, a) !== front || corner(3 * i + 2, a) !== front) continue;
     }
-    const centre = [0, 1, 2].map((k) => (corner(3 * i, k) + corner(3 * i + 1, k) + corner(3 * i + 2, k)) / 3);
+    const centre = v3((k) => (corner(3 * i, k) + corner(3 * i + 1, k) + corner(3 * i + 2, k)) / 3);
     // the lattice bin, as overlay_vectors: (x - lo) / extent * density, truncated; an empty extent is bin 0
     let key = 0;
-    for (let k = 2; k >= 0; k--) {
-      const bin = Math.floor(((centre[k]! - lo[k]!) / Math.max(hi[k]! - lo[k]!, 1e-300)) * VECTOR_DENSITY);
+    for (const k of [2, 1, 0] as const) {
+      const bin = Math.floor(((centre[k] - lo[k]) / Math.max(hi[k] - lo[k], 1e-300)) * VECTOR_DENSITY);
       key = key * (VECTOR_DENSITY + 1) + Math.max(0, bin);
     }
     if (taken.has(key)) continue;
     taken.add(key);
-    const v = [comp(c, 0), comp(c, 1), comp(c, 2)];
-    const m = Math.hypot(v[0]!, v[1]!, v[2]!);
+    const v: Vec3 = [comp(c, 0), comp(c, 1), comp(c, 2)];
+    const m = Math.hypot(v[0], v[1], v[2]);
     if (!(m > 0) || !Number.isFinite(m) || !(vmax > 0)) continue;
-    const d = v.map((x) => x / m);
+    const d = v3((k) => v[k] / m);
     const len = (longest * m) / vmax;
-    const tip = centre.map((x, k) => x + len * d[k]!);
+    const tip = v3((k) => centre[k] + len * d[k]);
     // the head's side: the triangle's normal crossed with the arrow (in the face), else any perpendicular
-    const e1 = [0, 1, 2].map((k) => corner(3 * i + 1, k) - corner(3 * i, k));
-    const e2 = [0, 1, 2].map((k) => corner(3 * i + 2, k) - corner(3 * i, k));
+    const e1 = v3((k) => corner(3 * i + 1, k) - corner(3 * i, k));
+    const e2 = v3((k) => corner(3 * i + 2, k) - corner(3 * i, k));
     const nrm = cross(e1, e2);
     let side = cross(nrm, d);
-    let sl = Math.hypot(side[0]!, side[1]!, side[2]!);
-    if (!(sl > 1e-9 * Math.hypot(nrm[0]!, nrm[1]!, nrm[2]!))) {
-      const ax = [0, 1, 2].reduce((best, k) => (Math.abs(d[k]!) < Math.abs(d[best]!) ? k : best), 0);
-      const e = [0, 0, 0];
+    let sl = Math.hypot(side[0], side[1], side[2]);
+    if (!(sl > 1e-9 * Math.hypot(nrm[0], nrm[1], nrm[2]))) {
+      const ax = AXES.reduce<Axis>((best, k) => (Math.abs(d[k]) < Math.abs(d[best]) ? k : best), 0);
+      const e: [number, number, number] = [0, 0, 0];
       e[ax] = 1;
       side = cross(d, e);
-      sl = Math.hypot(side[0]!, side[1]!, side[2]!);
+      sl = Math.hypot(side[0], side[1], side[2]);
     }
-    side = side.map((x) => x / sl);
+    const unscaled = side;
+    side = v3((k) => unscaled[k] / sl);
     const back = VECTOR_HEAD_BACK * len;
     const out = VECTOR_HEAD_SIDE * back;
-    const h1 = tip.map((x, k) => x - back * d[k]! + out * side[k]!);
-    const h2 = tip.map((x, k) => x - back * d[k]! - out * side[k]!);
+    const h1 = v3((k) => tip[k] - back * d[k] + out * side[k]);
+    const h2 = v3((k) => tip[k] - back * d[k] - out * side[k]);
     segs.push(...centre, ...tip, ...tip, ...h1, ...tip, ...h2);
     tris.push(i);
     cells.push(c);
@@ -284,8 +283,8 @@ export function vectorGlyphs(s: SurfaceArrays, components: readonly (Float32Arra
   return { triangles: Uint32Array.from(tris), cells: Uint32Array.from(cells), segments: Float32Array.from(segs), vmax, step };
 }
 
-function cross(a: readonly number[], b: readonly number[]): number[] {
-  return [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
 /** The glyphs of the derived-picture controls, on the 14-unit pictogram grid (DESIGN.md Shapes; 0, 45, 90 degrees). */

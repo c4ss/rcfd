@@ -1,30 +1,25 @@
-// F-977 (ADR 0817): the layout of results chosen by the category of the case, shown in the open Studio from the rcfd-mcp
+// The layout of results chosen by the category of the case, shown in the open Studio from the rcfd-mcp
 // binary. The packaged Studio has the f977 project open: a copy of quick-start with the cylinder's case and run of
-// wind-tunnel, the fan's case and run of axial-fan and the still pool of ADR 0049 (`pool_text` of
+// wind-tunnel, the fan's case and run of axial-fan and the still pool (`pool_text` of
 // crates/rcfd-api/tests/vof_tree.rs). The test is the MCP client: it spawns `rcfd-mcp --project <folder>`, runs the still
 // pool (E0) and calls show_view with a run and no layout for each category's example run (E1 to E5) and for two negative
 // controls (E6 a case of no known category, E7 a run without its field store). Each view is checked within 1.6 s (4
-// periods of the feed poll, FEED_POLL_MS 400 ms: ADR 0188 C3-St) for its panels in order (kind, field, monitor) and its
+// periods of the feed poll, FEED_POLL_MS 400 ms:-St) for its panels in order (kind, field, monitor) and its
 // title, then for each panel's existing view. E8 (structural) cannot run: no project run of a solid case exists.
-//
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { cp, rm } from 'node:fs/promises';
-import readline from 'node:readline';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, copyRun, findMcp, mcpPids, NO_MCP, repoRoot, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
-import { endProjectRunner } from '../support/runner.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, copyRun, findMcp, NO_MCP, repoRoot, scratch } from '../support/project.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 0817 E1 to E7: 4 periods of the Studio's feed poll (ADR 0805 D5). */
+/** to E7: 4 periods of the Studio's feed poll. */
 const LIMIT_MS = 4 * FEED_POLL_MS;
 const D5CB = 'r-20261028T152128-d5cb';
 const FAN = 'r-20261030T223519-0489';
@@ -33,7 +28,7 @@ const HEAT = 'r-20261028T152641-3900';
 const GENERAL = 'r-20261126T000000-b001';
 const NO_FIELDS = 'r-20261126T000000-b002';
 
-/** ADR 0817 (Checks): pool_text("", "") of vof_tree.rs with end_time 0.05 and an [output] block. */
+/** (Checks): pool_text("", "") of vof_tree.rs with end_time 0.05 and an [output] block. */
 const STILL_POOL = `
 [mesh]
 generator = "box_2d"
@@ -81,49 +76,6 @@ let page: Page;
 let client: McpClient | null = null;
 let pool = '';
 
-/** A minimal MCP client over stdio (as in canvas-f976.spec.ts). */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 60 s`)), 60_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  /** The tool's structured result; a tool error throws with its content. */
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError === true) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 /** One registered panel: its kind and the field or monitor it names. */
 type Want = { kind: string; field?: string; monitor?: string };
@@ -202,26 +154,11 @@ test.beforeAll(async () => {
   writeFileSync(path.join(project, 'runs', GENERAL, 'case.snapshot'), '[mesh]\ngenerator = "cavity_2d"\n');
   await copyRun(project, HEAT, NO_FIELDS);
   await rm(path.join(project, 'runs', NO_FIELDS, 'fields'), { recursive: true, force: true });
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, project);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, project);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, project));
 });
 
 test.afterAll(async () => {
-  try {
-    client?.close();
-    await studio?.app.close();
-    for (const p of mcpPids(project)) killPid(p);
-  } finally {
-    // the runner E0's start_run started (ADR 0807 addendum 1: it outlives the spec otherwise); ADR 0828: shut down
-    // (and killed only if it is still alive) before the folder is removed
-    await endProjectRunner(project);
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  await closeWithClient(client, studio, project, dir);
 });
 
 test('E0: the still pool is run by the MCP client', async () => {

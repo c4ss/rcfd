@@ -35,7 +35,7 @@ export interface SelectProps {
   onBand?: boolean;
   isDisabled?: boolean | undefined;
   className?: string;
-  /** F-833: what the shown value's words are (src/shared/word-budget.ts): `data` for a case, a run or a field. */
+  /** What the shown value's words are (src/shared/word-budget.ts): `data` for a case, a run or a field. */
   valueWords?: 'data' | 'chrome';
 }
 

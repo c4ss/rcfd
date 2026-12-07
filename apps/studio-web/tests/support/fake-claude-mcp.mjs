@@ -1,4 +1,4 @@
-// A stand-in for the `claude` CLI's MCP commands (ADR 0801 Addendum 23), for the tests of "Use with Claude Code": it
+// A stand-in for the `claude` CLI's MCP commands, for the tests of "Use with Claude Code": it
 // records each call's argv and working folder, one JSON line each, to the file FAKE_CLAUDE_LOG names, and keeps the
 // registrations, by working folder (local scope is keyed by the folder), in the JSON file FAKE_CLAUDE_STATE names. Its
 // output copies the real CLI's (checked on Claude Code 2.1.326):

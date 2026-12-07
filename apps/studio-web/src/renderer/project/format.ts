@@ -1,6 +1,5 @@
 // How the project home writes times, sizes, names and run states. Display only: no unit conversion beyond bytes to
 // kilobytes for a file size, and every number keeps the engine's value.
-import type { MarkState } from '../ui/index.js';
 
 const two = (n: number): string => String(n).padStart(2, '0');
 
@@ -32,18 +31,6 @@ export function baseName(p: string): string {
 
 /** A project-relative path without its top folder (`cases/a/b.toml` -> `a/b.toml`). */
 export const inFolder = (p: string, top: string): string => (p.startsWith(`${top}/`) ? p.slice(top.length + 1) : p);
-
-/** The runner's states and their pictograms (paused and cancelled since F-806, proposed for DESIGN.md). */
-const PICTOGRAM: Readonly<Record<string, MarkState>> = {
-  queued: 'queued',
-  running: 'running',
-  paused: 'paused',
-  finished: 'finished',
-  failed: 'failed',
-  cancelled: 'cancelled',
-};
-
-export const runPictogram = (state: string): MarkState | null => PICTOGRAM[state] ?? null;
 
 /** Where a change came from, in the home's words (the engine's `source`). */
 export function sourceWord(source: string): string {

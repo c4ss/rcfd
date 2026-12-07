@@ -1,4 +1,4 @@
-// Comparing two runs (F-815): the rules of ADR 0801, addendum F-815, registered before this code (G3), as pure functions
+// Comparing two runs: the rules, registered before this code, as pure functions
 // shared by the main process's reader (the difference, C2 and C3) and the run workspace (C1 to C4). No Node or DOM
 // types, no I/O.
 //
@@ -7,11 +7,11 @@
 //   never the nearest.
 // - C2, the same mesh: equal cell counts and equal recorded mesh content hashes (rcfd_post::remap's identity rule).
 // - C3, the difference: B - A in f64 of the stored values, refused where rcfd_post::compare::difference refuses or a
-//   conversion would be needed (G2).
-// - C4, one colour range: the union of the two views' F-808 ranges, exactly.
+// conversion would be needed.
+// - C4, one colour range: the union of the two views' ranges, exactly.
 
 /** What C1 compares a run's snapshots by. */
-export type TimeKind = 'iteration' | 'time';
+type TimeKind = 'iteration' | 'time';
 
 export interface Snap {
   readonly step: number;
@@ -58,20 +58,20 @@ export function timeText(by: TimeKind, step: number, time: number): string {
   return by === 'iteration' ? `it ${step}` : `t = ${time} s`;
 }
 
-/** The words of a counterpart that is not a match (an exception: shown, G22). */
+/** The words of a counterpart that is not a match. */
 export function counterpartWords(c: Exclude<Counterpart, { kind: 'match' }>): string {
   if (c.kind === 'none') return `No snapshot at ${timeText(c.by, c.step, c.time)}`;
   return c.a === 'iteration' ? 'Steady against transient: no common time' : 'Transient against steady: no common time';
 }
 
-export interface MeshFacts {
+interface MeshFacts {
   readonly nCells: number;
   readonly nPoints: number;
   /** The recorded content hash, 16 hexadecimal digits. */
   readonly meshHash: string;
 }
 
-export type Verdict = { readonly ok: true } | { readonly ok: false; readonly reason: string };
+type Verdict = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 /** C2: the meshes match when the cell counts and the recorded content hashes are equal (and so the point counts). */
 export function meshMatch(a: MeshFacts, b: MeshFacts): Verdict {
@@ -81,7 +81,7 @@ export function meshMatch(a: MeshFacts, b: MeshFacts): Verdict {
   return { ok: true };
 }
 
-export interface FieldFacts {
+interface FieldFacts {
   readonly name: string;
   readonly unit: string;
   readonly location: 'cell' | 'point';

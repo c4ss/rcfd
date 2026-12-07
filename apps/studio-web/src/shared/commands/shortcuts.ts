@@ -1,12 +1,12 @@
-// The Studio's one table of keyboard shortcuts (F-831; docs/studio-guardrails.md G20, G8). The command palette shows the
+// The Studio's one table of keyboard shortcuts. The command palette shows the
 // shortcut of each command from here, the "Keyboard shortcuts" listing is this table, the palette's key handler binds
 // the global entries from it, and tests/unit/commands-shortcuts.spec.ts fails when two entries collide.
 //
 // An entry is a chord in one scope. A scope is where the keys work: `global` anywhere in the window, the others only
 // while the focus is inside that part (the case editor page, the field viewport, ...).
-// Entries marked `reserved` are bound by someone else and never by F-831: the Electron default application menu (ADR
+// Entries marked `reserved` are bound by someone else and never: the Electron default application menu (ADR
 // 0801 keeps it), Chromium's own keys in text fields and for focus, and keys other Studio items own (undo and redo for
-// F-829, the time panel's arrows, Home and End for F-810). Listing them is what lets the test refuse a shortcut that
+// The time panel's arrows, Home and End for). Listing them is what lets the test refuse a shortcut that
 // would take one of them.
 //
 // Two entries collide when they have the same chord in scopes that can be active together (SCOPE_OVERLAPS): the same
@@ -30,7 +30,7 @@ export const SCOPE_WORDS: Readonly<Record<ShortcutScope, string>> = {
   palette: 'In the command palette',
   'case-editor': 'In the case editor',
   'field-view': 'In the field view (focused)',
-  'time-panel': 'In the time panel (F-810)',
+  'time-panel': 'In the time panel',
   'runs-table': 'In the runs table',
   confirm: 'In a run’s confirmation strip (Stop…, Cancel…)',
   'text-field': 'In any text field',
@@ -55,7 +55,7 @@ export const SCOPES: readonly ShortcutScope[] = [
  * The palette's search field is a combobox (React Aria's Autocomplete): its keys are the palette's own, so it does not
  * take the text-field keys it overrides (Home and End move through the list, as the combobox pattern does).
  */
-export const SCOPE_OVERLAPS: Readonly<Record<ShortcutScope, readonly ShortcutScope[]>> = {
+const SCOPE_OVERLAPS: Readonly<Record<ShortcutScope, readonly ShortcutScope[]>> = {
   global: [],
   palette: [],
   'case-editor': ['text-field'],
@@ -78,9 +78,9 @@ export interface Shortcut {
   readonly does: string;
   /** The palette command it runs (src/shared/commands/palette.ts), or null for a key of a surface that is not a command. */
   readonly command: string | null;
-  /** Who binds it: the roadmap item, or the Electron menu or Chromium for reserved keys. */
-  readonly owner: string;
-  /** Bound by someone else; F-831 never binds it, and no other entry may take it. */
+  /** Who binds a reserved key when it is not the Studio: the Electron menu, Chromium or Windows. */
+  readonly owner?: string;
+  /** Bound by someone else never binds it, and no other entry may take it. */
   readonly reserved?: true;
 }
 
@@ -90,62 +90,59 @@ const WINDOWS = 'Windows';
 
 /** Every shortcut of the Studio, the reserved keys included. Ctrl is Cmd on macOS. */
 export const SHORTCUTS: readonly Shortcut[] = [
-  // ---- F-831: the command palette and the frequent actions (global)
-  { keys: 'Ctrl+K', scope: 'global', does: 'Open the command palette', command: 'palette.open', owner: 'F-831' },
-  { keys: 'Ctrl+Shift+P', scope: 'global', does: 'Open the command palette (alias of Ctrl+K)', command: 'palette.open', owner: 'F-831' },
-  { keys: 'Ctrl+/', scope: 'global', does: 'Show the keyboard shortcuts', command: 'help.shortcuts', owner: 'F-831' },
-  { keys: 'Ctrl+1', scope: 'global', does: 'Go to Home, the index of the project folder', command: 'go.home', owner: 'F-831' },
-  { keys: 'Ctrl+2', scope: 'global', does: 'Go to Runs', command: 'go.runs', owner: 'F-831' },
-  { keys: 'Ctrl+,', scope: 'global', does: 'Open the Studio’s settings (the theme)', command: 'go.studio_settings', owner: 'F-818' },
-  { keys: 'Ctrl+O', scope: 'global', does: 'Open a project folder', command: 'project.open_folder', owner: 'F-831' },
-  { keys: 'Ctrl+N', scope: 'global', does: 'New case (from a template or a shipped example)', command: 'case.new', owner: 'F-831' },
-  { keys: 'F5', scope: 'global', does: 'Run a case of the project (asks which)', command: 'project.run_case', owner: 'F-831' },
-  { keys: 'Ctrl+.', scope: 'global', does: 'Stop a project run (asks which, then confirms)', command: 'project.stop_run', owner: 'F-831' },
+  // ----: the command palette and the frequent actions (global)
+  { keys: 'Ctrl+K', scope: 'global', does: 'Open the command palette', command: 'palette.open' },
+  { keys: 'Ctrl+Shift+P', scope: 'global', does: 'Open the command palette (alias of Ctrl+K)', command: 'palette.open' },
+  { keys: 'Ctrl+/', scope: 'global', does: 'Show the keyboard shortcuts', command: 'help.shortcuts' },
+  { keys: 'Ctrl+1', scope: 'global', does: 'Go to Home, the index of the project folder', command: 'go.home' },
+  { keys: 'Ctrl+2', scope: 'global', does: 'Go to Runs', command: 'go.runs' },
+  { keys: 'Ctrl+,', scope: 'global', does: 'Open the Studio’s settings (the theme)', command: 'go.studio_settings' },
+  { keys: 'Ctrl+O', scope: 'global', does: 'Open a project folder', command: 'project.open_folder' },
+  { keys: 'Ctrl+N', scope: 'global', does: 'New case (from a template or a shipped example)', command: 'case.new' },
+  { keys: 'F5', scope: 'global', does: 'Run a case of the project (asks which)', command: 'project.run_case' },
+  { keys: 'Ctrl+.', scope: 'global', does: 'Stop a project run (asks which, then confirms)', command: 'project.stop_run' },
 
-  // ---- F-828: provenance of the focused or pointed number (global)
-  { keys: 'Ctrl+I', scope: 'global', does: 'Show the provenance of the focused or pointed number (else of the selected run)', command: 'provenance.show', owner: 'F-828' },
-
-  // ---- the command palette (F-831)
-  { keys: 'ArrowDown', scope: 'palette', does: 'Next command or choice', command: null, owner: 'F-831' },
-  { keys: 'ArrowUp', scope: 'palette', does: 'Previous command or choice', command: null, owner: 'F-831' },
-  { keys: 'Home', scope: 'palette', does: 'First command or choice', command: null, owner: 'F-831' },
-  { keys: 'End', scope: 'palette', does: 'Last command or choice', command: null, owner: 'F-831' },
-  { keys: 'Enter', scope: 'palette', does: 'Run the command, take the choice, or send the form', command: null, owner: 'F-831' },
-  { keys: 'Escape', scope: 'palette', does: 'Close the palette; the focus goes back where it was', command: null, owner: 'F-831' },
+  // ---- the command palette
+  { keys: 'ArrowDown', scope: 'palette', does: 'Next command or choice', command: null },
+  { keys: 'ArrowUp', scope: 'palette', does: 'Previous command or choice', command: null },
+  { keys: 'Home', scope: 'palette', does: 'First command or choice', command: null },
+  { keys: 'End', scope: 'palette', does: 'Last command or choice', command: null },
+  { keys: 'Enter', scope: 'palette', does: 'Run the command, take the choice, or send the form', command: null },
+  { keys: 'Escape', scope: 'palette', does: 'Close the palette; the focus goes back where it was', command: null },
 
   // ---- keys of the surfaces (each item that bound it)
-  { keys: 'Ctrl+S', scope: 'case-editor', does: 'Save the case', command: 'case.save', owner: 'F-812' },
-  { keys: 'Escape', scope: 'runs-table', does: 'Clear the selected run', command: null, owner: 'F-806' },
-  { keys: 'Escape', scope: 'confirm', does: 'Keep things as they are; the focus goes back to the control', command: null, owner: 'F-807' },
-  { keys: 'ArrowLeft', scope: 'field-view', does: 'Orbit left (a 2D case: pan)', command: null, owner: 'F-808' },
-  { keys: 'ArrowRight', scope: 'field-view', does: 'Orbit right (a 2D case: pan)', command: null, owner: 'F-808' },
-  { keys: 'ArrowUp', scope: 'field-view', does: 'Orbit up (a 2D case: pan)', command: null, owner: 'F-808' },
-  { keys: 'ArrowDown', scope: 'field-view', does: 'Orbit down (a 2D case: pan)', command: null, owner: 'F-808' },
-  { keys: '+', scope: 'field-view', does: 'Zoom in', command: null, owner: 'F-808' },
-  { keys: '=', scope: 'field-view', does: 'Zoom in', command: null, owner: 'F-808' },
-  { keys: '-', scope: 'field-view', does: 'Zoom out', command: null, owner: 'F-808' },
-  { keys: 'Home', scope: 'field-view', does: 'Reset the view (orientation, the whole domain, the pivot)', command: 'field.reset_view', owner: 'F-808' },
-  { keys: '0', scope: 'field-view', does: 'Reset the view (orientation, the whole domain, the pivot)', command: 'field.reset_view', owner: 'F-808' },
-  { keys: 'F', scope: 'field-view', does: 'Frame the whole domain (the orientation kept)', command: null, owner: 'F-808' },
-  { keys: 'O', scope: 'field-view', does: 'Face on: turn to the nearest axis, the zoom and centre kept', command: 'field.face_on', owner: 'F-808' },
-  // ADR 0801 Addendum 22: while the right mouse button is held over the field view (it looks), these keys fly
-  { keys: 'W', scope: 'field-view', does: 'Fly forward (right button held; Shift faster)', command: null, owner: 'F-808' },
-  { keys: 'S', scope: 'field-view', does: 'Fly back (right button held; Shift faster)', command: null, owner: 'F-808' },
-  { keys: 'A', scope: 'field-view', does: 'Fly left (right button held; Shift faster)', command: null, owner: 'F-808' },
-  { keys: 'D', scope: 'field-view', does: 'Fly right (right button held; Shift faster)', command: null, owner: 'F-808' },
-  { keys: 'Q', scope: 'field-view', does: 'Fly down (right button held; Shift faster)', command: null, owner: 'F-808' },
-  { keys: 'E', scope: 'field-view', does: 'Fly up (right button held; Shift faster)', command: null, owner: 'F-808' },
+  { keys: 'Ctrl+S', scope: 'case-editor', does: 'Save the case', command: 'case.save' },
+  { keys: 'Escape', scope: 'runs-table', does: 'Clear the selected run', command: null },
+  { keys: 'Escape', scope: 'confirm', does: 'Keep things as they are; the focus goes back to the control', command: null },
+  { keys: 'ArrowLeft', scope: 'field-view', does: 'Orbit left (a 2D case: pan)', command: null },
+  { keys: 'ArrowRight', scope: 'field-view', does: 'Orbit right (a 2D case: pan)', command: null },
+  { keys: 'ArrowUp', scope: 'field-view', does: 'Orbit up (a 2D case: pan)', command: null },
+  { keys: 'ArrowDown', scope: 'field-view', does: 'Orbit down (a 2D case: pan)', command: null },
+  { keys: '+', scope: 'field-view', does: 'Zoom in', command: null },
+  { keys: '=', scope: 'field-view', does: 'Zoom in', command: null },
+  { keys: '-', scope: 'field-view', does: 'Zoom out', command: null },
+  { keys: 'Home', scope: 'field-view', does: 'Reset the view (orientation, the whole domain, the pivot)', command: 'field.reset_view' },
+  { keys: '0', scope: 'field-view', does: 'Reset the view (orientation, the whole domain, the pivot)', command: 'field.reset_view' },
+  { keys: 'F', scope: 'field-view', does: 'Frame the whole domain (the orientation kept)', command: null },
+  { keys: 'O', scope: 'field-view', does: 'Face on: turn to the nearest axis, the zoom and centre kept', command: 'field.face_on' },
+  // While the right mouse button is held over the field view (it looks), these keys fly
+  { keys: 'W', scope: 'field-view', does: 'Fly forward (right button held; Shift faster)', command: null },
+  { keys: 'S', scope: 'field-view', does: 'Fly back (right button held; Shift faster)', command: null },
+  { keys: 'A', scope: 'field-view', does: 'Fly left (right button held; Shift faster)', command: null },
+  { keys: 'D', scope: 'field-view', does: 'Fly right (right button held; Shift faster)', command: null },
+  { keys: 'Q', scope: 'field-view', does: 'Fly down (right button held; Shift faster)', command: null },
+  { keys: 'E', scope: 'field-view', does: 'Fly up (right button held; Shift faster)', command: null },
 
   // ---- reserved for other Studio items
-  { keys: 'Ctrl+Z', scope: 'global', does: 'Undo (F-829; until then the Edit menu’s Undo in text fields)', command: null, owner: 'F-829', reserved: true },
-  { keys: 'Ctrl+Shift+Z', scope: 'global', does: 'Redo (F-829)', command: null, owner: 'F-829', reserved: true },
-  { keys: 'Ctrl+Y', scope: 'global', does: 'Redo (F-829; until then the Edit menu’s Redo in text fields)', command: null, owner: 'F-829', reserved: true },
-  { keys: 'ArrowLeft', scope: 'time-panel', does: 'Scrub back (F-810)', command: null, owner: 'F-810', reserved: true },
-  { keys: 'ArrowRight', scope: 'time-panel', does: 'Scrub forward (F-810)', command: null, owner: 'F-810', reserved: true },
-  { keys: 'ArrowUp', scope: 'time-panel', does: 'Kept for the time panel (F-810); on a run band’s name, the previous name (F-816)', command: null, owner: 'F-810', reserved: true },
-  { keys: 'ArrowDown', scope: 'time-panel', does: 'Kept for the time panel (F-810); on a run band’s name, the next name (F-816)', command: null, owner: 'F-810', reserved: true },
-  { keys: 'Home', scope: 'time-panel', does: 'Scrub to the start (F-810); on a run band’s name, the first name (F-816)', command: null, owner: 'F-810', reserved: true },
-  { keys: 'End', scope: 'time-panel', does: 'Scrub to the end (F-810); on a run band’s name, the last name (F-816)', command: null, owner: 'F-810', reserved: true },
+  { keys: 'Ctrl+Z', scope: 'global', does: 'Undo', command: null, reserved: true },
+  { keys: 'Ctrl+Shift+Z', scope: 'global', does: 'Redo', command: null, reserved: true },
+  { keys: 'Ctrl+Y', scope: 'global', does: 'Redo', command: null, reserved: true },
+  { keys: 'ArrowLeft', scope: 'time-panel', does: 'Scrub back', command: null, reserved: true },
+  { keys: 'ArrowRight', scope: 'time-panel', does: 'Scrub forward', command: null, reserved: true },
+  { keys: 'ArrowUp', scope: 'time-panel', does: 'Kept for the time panel; on a run band’s name, the previous name', command: null, reserved: true },
+  { keys: 'ArrowDown', scope: 'time-panel', does: 'Kept for the time panel; on a run band’s name, the next name', command: null, reserved: true },
+  { keys: 'Home', scope: 'time-panel', does: 'Scrub to the start; on a run band’s name, the first name', command: null, reserved: true },
+  { keys: 'End', scope: 'time-panel', does: 'Scrub to the end; on a run band’s name, the last name', command: null, reserved: true },
 
   // ---- reserved: the Electron default application menu (tests/e2e/commands.spec.ts reads the running menu)
   { keys: 'Ctrl+X', scope: 'global', does: 'Cut', command: null, owner: ELECTRON_MENU, reserved: true },
@@ -153,7 +150,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: 'Ctrl+V', scope: 'global', does: 'Paste', command: null, owner: ELECTRON_MENU, reserved: true },
   { keys: 'Ctrl+Shift+V', scope: 'global', does: 'Paste and match style', command: null, owner: ELECTRON_MENU, reserved: true },
   { keys: 'Ctrl+A', scope: 'global', does: 'Select all', command: null, owner: ELECTRON_MENU, reserved: true },
-  { keys: 'Ctrl+R', scope: 'global', does: 'Reload the window (runs go on, G7)', command: null, owner: ELECTRON_MENU, reserved: true },
+  { keys: 'Ctrl+R', scope: 'global', does: 'Reload the window', command: null, owner: ELECTRON_MENU, reserved: true },
   { keys: 'Ctrl+Shift+R', scope: 'global', does: 'Force reload the window', command: null, owner: ELECTRON_MENU, reserved: true },
   { keys: 'Ctrl+Shift+I', scope: 'global', does: 'Developer tools', command: null, owner: ELECTRON_MENU, reserved: true },
   { keys: 'Ctrl+0', scope: 'global', does: 'Actual size', command: null, owner: ELECTRON_MENU, reserved: true },
@@ -163,7 +160,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: 'Ctrl+-', scope: 'global', does: 'Zoom out', command: null, owner: ELECTRON_MENU, reserved: true },
   { keys: 'F11', scope: 'global', does: 'Full screen', command: null, owner: ELECTRON_MENU, reserved: true },
   { keys: 'Ctrl+M', scope: 'global', does: 'Minimize the window', command: null, owner: ELECTRON_MENU, reserved: true },
-  { keys: 'Ctrl+W', scope: 'global', does: 'Close the window (runs go on, G7)', command: null, owner: ELECTRON_MENU, reserved: true },
+  { keys: 'Ctrl+W', scope: 'global', does: 'Close the window', command: null, owner: ELECTRON_MENU, reserved: true },
   { keys: 'Ctrl+Q', scope: 'global', does: 'Quit (Linux and macOS)', command: null, owner: ELECTRON_MENU, reserved: true },
 
   // ---- reserved: Chromium and Windows
@@ -173,7 +170,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: 'Alt', scope: 'global', does: 'The menu bar', command: null, owner: WINDOWS, reserved: true },
   { keys: 'F10', scope: 'global', does: 'The menu bar', command: null, owner: WINDOWS, reserved: true },
   { keys: 'Alt+Space', scope: 'global', does: 'The window menu', command: null, owner: WINDOWS, reserved: true },
-  { keys: 'Alt+F4', scope: 'global', does: 'Close the window (runs go on, G7)', command: null, owner: WINDOWS, reserved: true },
+  { keys: 'Alt+F4', scope: 'global', does: 'Close the window', command: null, owner: WINDOWS, reserved: true },
   { keys: 'ArrowLeft', scope: 'text-field', does: 'Move the caret', command: null, owner: CHROMIUM, reserved: true },
   { keys: 'ArrowRight', scope: 'text-field', does: 'Move the caret', command: null, owner: CHROMIUM, reserved: true },
   { keys: 'Home', scope: 'text-field', does: 'Caret to the start of the line', command: null, owner: CHROMIUM, reserved: true },

@@ -1,10 +1,10 @@
-// ADR 0737 (F-837): the case editor's "estimate before you run" line and Refine x2, both the engine's. `case.facts`
+// The case editor's "estimate before you run" line and Refine x2, both the engine's. `case.facts`
 // gives the cells, the thinnest cell, the speed at the start, the time step and step count the engine would set (the
-// run-time rule of ADR 0153, which the engine owns: the Studio computes none of it), its Courant estimate and warning,
+// run-time rule, which the engine owns: the Studio computes none of it), its Courant estimate and warning,
 // and the runner's memory estimate; `mesh.refine {apply: true}` doubles the generator's cell counts in the session, or
-// says why it cannot (a mesh file, a generator without counts). Both go through the F-827 dispatcher (rcfd serve --ui).
-// A failure shows the engine's message and, under it, the error catalogue's line for its code (F-830, G19): a mesh-file
-// case's refusal is 1009 MESH_FILE (ADR 0737, change of 2026-11-17).
+// says why it cannot (a mesh file, a generator without counts). Both go through the dispatcher (rcfd serve --ui).
+// A failure shows the engine's message and, under it, the error catalogue's line for its code: a mesh-file
+// case's refusal is 1009 MESH_FILE.
 import { useEffect, useState } from 'react';
 import { dispatch } from '../actions/index.js';
 import { EngineRecovery } from '../help/Recovery.js';

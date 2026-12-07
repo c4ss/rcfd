@@ -1,17 +1,17 @@
-// ADR 0738 (F-809, E-809d): the derived pictures the engine makes of a stored snapshot. The Studio does not compute a
+// The derived pictures the engine makes of a stored snapshot. The Studio does not compute a
 // cut, arrows, an iso-surface or streamlines itself: main runs the engine's `rcfd post derive <store dir> ... --out
-// <file.glb>` (the library of the project tool `derive_picture`, G16) on a store inside a data root, reads the GLB it
+// <file.glb>` on a store inside a data root, reads the GLB it
 // wrote and hands its bytes and the command's JSON reply to the page. The command runs off main's thread (a child
 // process); a cancel stops it.
 //
-// Where rcfd is: the engine the Studio chose (src/main/engine/locate.ts, ADR 0801 Addendum 21): --no-engine, then
+// Where rcfd is: the engine the Studio chose: --no-engine, then
 // --engine-dir, then the variables (RCFD_STUDIO_RCFD, else the rcfd beside RCFD_STUDIO_MCP), then <resources>/bin or
 // the checkout's target/release. Nothing is looked for on PATH (README "Where the engine comes from").
 import { execFile, type ChildProcess } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { DataWireResult, DeriveArgs, DeriveAxis } from '../../shared/data.js';
+import { AXIS_NAMES, type Axis, type DataWireResult, type DeriveArgs } from '../../shared/data.js';
 import { RCFD_EXE } from '../project/config.js';
 import { missingReason, partPath, type EngineChoice } from '../engine/locate.js';
 import { DataFailure, type Job } from './queue.js';
@@ -35,7 +35,7 @@ export function deriveEngine(env: Readonly<Record<string, string | undefined>>, 
 /** The flags of `rcfd post derive` for these (checked, src/main/data/bridge.ts) arguments. */
 export function deriveFlags(snapshot: number, a: DeriveArgs): string[] {
   const f = ['--kind', a.kind, '--snapshot', String(snapshot)];
-  const plane = (axis: DeriveAxis, at: number) => ['--axis', AXIS_NAMES[axis], '--at', String(at)];
+  const plane = (axis: Axis, at: number) => ['--axis', AXIS_NAMES[axis], '--at', String(at)];
   switch (a.kind) {
     case 'cut_surface':
       if (a.axis !== undefined) f.push(...plane(a.axis, a.at), '--keep', a.keep ?? 'below');
@@ -53,7 +53,6 @@ export function deriveFlags(snapshot: number, a: DeriveArgs): string[] {
   }
 }
 
-const AXIS_NAMES = ['x', 'y', 'z'] as const;
 
 /** The engine's error as the page gets it: its JSON-RPC code (1003, 1004, 1202, -32602), message and data. */
 function engineFailure(stderr: string, code: number | null): DataFailure {

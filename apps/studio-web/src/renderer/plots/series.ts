@@ -1,5 +1,5 @@
-// The monitor histories of one run as the plots hold them (F-811): one growable pair of Float64Arrays per series, the
-// values exactly as the service sent them (G3). Pure code, no DOM and no engine call, so the unit tests run it in Node.
+// The monitor histories of one run as the plots hold them: one growable pair of Float64Arrays per series, the
+// values exactly as the service sent them. Pure code, no DOM and no engine call, so the unit tests run it in Node.
 
 /** One series of one run. Grows by `append`, or is replaced whole by `replace` (which raises `generation`). */
 export class SeriesData {
@@ -112,7 +112,7 @@ export function sameValue(a: number, b: number): boolean {
 
 /**
  * The first index whose value is not <= `after`, by binary search: Rust's `slice::partition_point(|v| *v <= after)`,
- * which the service uses for `since` (ADR 0353). For values that do not decrease it is the count of values <= after.
+ * which the service uses for `since`. For values that do not decrease it is the count of values <= after.
  */
 export function partitionPoint(xs: ArrayLike<number>, after: number): number {
   let lo = 0;

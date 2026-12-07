@@ -1,14 +1,6 @@
-// The run list and run state (F-806) in the packaged Studio, against the real engine: the project server (rcfd-mcp)
+// The run list and run state in the packaged Studio, against the real engine: the project server (rcfd-mcp)
 // and the project's runner (rcfd-runner), which owns every run. A copy of the quick-start project; runs started from the
-// runner's CLI, as a user or Claude Code would start them (the Studio starts none until F-807).
-//
-// - The runs table lists the runs as the engine lists them, with the state pictogram and word, the result and the time
-//   in words where the engine has no simulated time (a steady run's solver reports 0); sort, filter and selection from
-//   the keyboard; selection fades the other rows by colour and never a failure.
-// - G7: a long run started from the CLI; the Studio is closed during it, then killed during it; after each restart the
-//   run has gone on (its step, from the runner's own status.json, is past where it was) and the table shows its true
-//   state, live; pause, resume and cancel from the CLI show in the table as the runner writes them.
-// Screenshots at 1440 by 900 go to test-results-visual/f806/ for the maintainer's view-and-report (G13).
+// runner's CLI, as a user or Claude Code would start them.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -26,7 +18,7 @@ test.skip(!mcp, NO_MCP);
 test.skip(!runnerExe, NO_RUNNER);
 test.describe.configure({ mode: 'serial' });
 
-/** Never met: the run goes on until the test cancels it (about 55 iterations a second on the maintainer's machine). */
+/** Never met: the run goes on until the test cancels it. */
 const LONG = ['solver.max_iterations=1000000', 'solver.tolerance_u=1e-14', 'solver.tolerance_p=1e-14'];
 const INK_2 = 'rgb(74, 99, 130)';
 const FAIL = 'rgb(155, 28, 36)';
@@ -111,11 +103,11 @@ test('the runs table: case, id, state pictogram and word, result; a steady run h
   const converged = v.runs.items.filter((r) => r.state === 'finished');
   for (const r of converged) {
     const row = rowOf(page, r.id);
-    // G22 (F-833): a normal state is its pictogram, the word its accessible name and tooltip
+    // A normal state is its pictogram, the word its accessible name and tooltip
     await expect(row.getByRole('img', { name: 'Converged', exact: true })).toBeVisible();
     await expect(row.getByRole('img', { name: 'Converged', exact: true })).toHaveAttribute('title', 'Converged');
     await expect(row.locator('svg[data-state="converged"]')).toBeVisible();
-    // G3: a steady run's solver reports time 0; it has no simulated time, and the result says iterations, not "t = 0"
+    // A steady run's solver reports time 0; it has no simulated time, and the result says iterations, not "t = 0"
     await expect(row.locator('.rv-head')).toHaveText(`${r.step} iterations`);
   }
   // the failed run keeps its fail-wash ground and red word, with the runner's reason
@@ -123,9 +115,9 @@ test('the runs table: case, id, state pictogram and word, result; a steady run h
   await expect(failed.getByText('Failed', { exact: true })).toBeVisible();
   await expect(failed.locator('.rv-note')).toContainText('pre-launch check failed');
   expect(await failed.locator('.ui-state-word').evaluate((e) => getComputedStyle(e).color)).toBe(FAIL);
-  // the home's run list says the same, and no longer shows "0" for a steady run's time (the F-805 view)
+  // the home's run list says the same, and no longer shows "0" for a steady run's time
   await page.getByRole('tab', { name: 'Home' }).click();
-  // G22 (F-833): a normal absence of a time is an en dash, its words for readers and in the tooltip
+  // A normal absence of a time is an en dash, its words for readers and in the tooltip
   for (const r of converged) {
     await expect(page.locator(`tr[data-run="${r.id}"] td`).nth(2).locator('.ui-dash')).toHaveAttribute('title', 'none, steady');
     await expect(page.locator(`tr[data-run="${r.id}"] td`).nth(2).locator('.sr-only')).toHaveText('none, steady');

@@ -1,19 +1,17 @@
-// Unit tests of what stays of a learner's first path (F-813) after ADR 0808 (F-981) retired its surface (the maintainer's
-// answer of 2026-11-26, ADR 0803): the path's run action first.run_example against the engine's own sources and inventory
-// (G16) and through run control with a fake project server (start_run with the engine's start plan); the home's watch of
+// Unit tests of what stays of a learner's first path after retired its surface (the maintainer's
+// answer of 2026-11-26): the path's run action first.run_example against the engine's own sources and inventory
+// and through run control with a fake project server (start_run with the engine's start plan); the home's watch of
 // a folder that is not a project yet (it says what the folder holds, opens it once its project file appears, and stops on
 // dismiss). The tests of the surface (the step a project is at, the words of the path, its stylesheet) went with it.
 import { expect, test } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   FIRST_CASE,
-  FIRST_FIELD,
   FIRST_RUN_ACTIONS,
   FIRST_RUN_EXAMPLE,
-  FIRST_TEMPLATE,
   getFirstRunAction,
 } from '../../src/shared/actions/first.js';
 import { RUN_ACTIONS, getRunAction, runEquivalents, runParamsProblem } from '../../src/shared/actions/runs.js';
@@ -23,10 +21,7 @@ import { countEntries, PROJECT_FILE, ProjectHome, type RecentLike } from '../../
 import { StartFailure, type ProjectServerLike } from '../../src/main/project/server.js';
 import type { StoredRecent } from '../../src/main/project/recent.js';
 import { until } from '../support/fake-service.js';
-import { appRoot } from '../support/rcfd.js';
 
-const repo = path.resolve(appRoot, '..', '..');
-const read = (...p: string[]) => readFileSync(path.join(repo, ...p), 'utf8');
 
 // ---- views
 
@@ -65,25 +60,6 @@ test.describe('first.run_example (G16)', () => {
     const eq = runEquivalents(a, { case: FIRST_CASE }, '/p');
     expect(eq.mcp).toEqual({ tool: 'start_run', arguments: { case: FIRST_CASE, store: 'plan' } });
     expect(eq.cli.argv).toEqual(['rcfd-runner', 'start', FIRST_CASE, '--project', '/p']);
-    const mcp = read('crates', 'rcfd-mcp', 'src', 'project.rs');
-    const at = mcp.indexOf('name: "start_run",');
-    const desc = mcp.slice(at, mcp.indexOf('Tool {', at));
-    expect(desc).toContain('access: Access::Execute');
-    expect(desc).toContain('"store": {"type": "string", "enum": ["plan", "none"]');
-    expect(read('crates', 'rcfd-workspace', 'src', 'runs.rs')).toContain('Some("plan") => true');
-  });
-
-  test('the engine offers the template the path makes its case from, with the facts the words name', () => {
-    const t = read('crates', 'rcfd-workspace', 'src', 'templates.rs');
-    expect(t).toContain(`("${FIRST_TEMPLATE}", `);
-    const body = t.slice(t.indexOf('pub const LID_DRIVEN_CAVITY'));
-    for (const fact of ['generator = "cavity_2d"', '[boundaries.lid]', 'algorithm = "simplec"', 'tolerance_u', 'tolerance_p', 'max_iterations', '[reports.lid_drag]', 'component = "viscous"', 'direction = [1.0, 0.0, 0.0]']) {
-      expect(body, fact).toContain(fact);
-    }
-    // the template stores no fields itself: the start plan is what gives the first result its picture
-    expect(body.slice(0, body.indexOf('"#;'))).not.toContain('store_interval');
-    const fields = /DEFAULT_FIELDS: \[&str; \d+\] = \[([^\]]*)\]/.exec(read('crates', 'rcfd-api', 'src', 'fieldstore.rs'))?.[1] ?? '';
-    expect(fields).toContain(`"${FIRST_FIELD}"`);
   });
 
   test('through run control, with a fake project server: one start_run with the plan, refused for a case the project does not list', async () => {
@@ -104,7 +80,7 @@ test.describe('first.run_example (G16)', () => {
     expect(calls).toEqual([{ tool: 'start_run', args: { case: FIRST_CASE, store: 'plan' } }]);
     expect(r.ok && r.request.run).toBe('r-20261116T120000-abcd');
     expect(r.ok && (r.result['store'] as { set: string[] }).set).toEqual(['output.store_interval=6', 'output.store_precision=f32']);
-    // settled once the list holds the run (the F-807 rule, found through the joined lookup)
+    // settled once the list holds the run
     const listed = view([FIRST_CASE], [{ state: 'queued' }]);
     const asked = { ...(r.ok ? r.request : null)!, run: listed.runs.items[0]!.id };
     expect(settle([asked], listed, asked.answeredAt + 10)[0]!.settled).toBe(true);

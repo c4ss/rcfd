@@ -1,20 +1,19 @@
-// F-837: what the removed egui Studio's project view showed besides cases, meshes, runs and notes:
+// What the removed egui Studio's project view showed besides cases, meshes, runs and notes:
 //
 // - the Designs group: the top-level entries of designs/ (the engine's `Project::designs`, counted by project_info),
-//   headed by the folder's own name (data, G22: no new chrome word);
+// headed by the folder's own name;
 // - data files kept apart from case files: a file of cases/ that is not .toml or .json is not a case (the engine's
-//   rule, ADR 0148; the egui Studio's `is_case_file`), so it has no Edit or Run;
+// rule; the egui Studio's `is_case_file`), so it has no Edit or Run;
 // - a mark on a case file the case editor holds unsaved changes of (its session's pending changes since it was opened or
 //   last saved, from the case port: the same count Save writes).
 import { useEffect, useState } from 'react';
-import type { DesignEntry, Listing, ProjectView } from '../../shared/project.js';
+import type { DesignEntry, Listing } from '../../shared/project.js';
 import { caseDoor } from '../case/door.js';
 import { caseHash } from '../case/hash.js';
 import { StateMark } from '../ui/index.js';
 import { clock, inFolder } from './format.js';
-import { EngineCount, FirstOf, KindCount } from './HomeCounts.js';
 
-/** A case file: what the engine reads as a case (ADR 0148). */
+/** A case file: what the engine reads as a case. */
 export const isCaseFile = (p: string): boolean => /\.(toml|json)$/i.test(p);
 
 /** How often the home asks the case editor which files it holds unsaved changes of. */
@@ -82,7 +81,7 @@ export function DataFiles({ files, changed }: { files: readonly { path: string }
 }
 
 /** The Designs group: designs/ and its entries, with the engine's count when it differs. */
-export function DesignsGroup({ view, listing, engineCount, filter }: { view: ProjectView; listing: Listing<DesignEntry>; engineCount: number | undefined; filter: (p: string) => boolean }) {
+export function DesignsGroup({ listing, engineCount, filter }: { listing: Listing<DesignEntry>; engineCount: number | undefined; filter: (p: string) => boolean }) {
   const shown = listing.items.filter((d) => filter(d.path));
   if (listing.error === null && listing.total === 0) return null;
   const disagree = engineCount !== undefined && listing.error === null && engineCount !== listing.total;
@@ -90,16 +89,16 @@ export function DesignsGroup({ view, listing, engineCount, filter }: { view: Pro
     <section className="ph-group" aria-labelledby="ph-g-designs" data-group="designs">
       <h2 id="ph-g-designs" className="ph-group-head">
         <span className="sr-only">Designs, </span>
-        {/* G22: the folder's own name heads it (data), as a group title would add a chrome word */}
+        {/* The folder's own name heads it (data), as a group title would add a chrome word */}
         <span className="ph-group-title" data-words="data">
           designs/
         </span>
         <span className="ph-group-count" data-words="data">
-          <KindCount view={view} kind="designs" pkey="home:designs" value={listing.total} />
+          {listing.total}
         </span>
         {disagree && (
           <span data-words="exception">
-            ; the engine counts <EngineCount view={view} kind="designs" value={engineCount} />
+            ; the engine counts {engineCount}
           </span>
         )}
       </h2>
@@ -124,7 +123,7 @@ export function DesignsGroup({ view, listing, engineCount, filter }: { view: Pro
       )}
       {listing.error === null && listing.total > listing.items.length && (
         <p className="ph-more" data-words="exception">
-          <FirstOf view={view} kind="designs" listed={listing.items.length} total={listing.total} />
+          The first {listing.items.length} of {listing.total} are listed.
         </p>
       )}
     </section>

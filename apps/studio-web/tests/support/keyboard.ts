@@ -1,15 +1,9 @@
-// Keyboard steps the e2e tests share (F-888, ADR 0786).
-//
-// When a listbox, a menu or a dialog of the component library closes, the focus goes back to the control that opened it
-// in the next animation frame, and only if nothing else took the focus meanwhile (react-aria's FocusScope). Until that
-// frame the document's active element is the body. A test types faster than a frame: a Tab sent right after the choice
-// starts from the body, lands on the first control of the page, and the focus never returns to the select. So a key that
-// relies on the returned focus is sent only after the focus is seen there, as a user sees it.
+// Keyboard steps the e2e tests share.
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * Chooses an option of a Select by keyboard: Enter on the select opens its listbox, Enter on the option chooses it and
- * closes the listbox. Returns once the select shows `shows` and has the focus again (G8: the focus returns to the
+ * closes the listbox. Returns once the select shows `shows` and has the focus again (: the focus returns to the
  * control that opened the listbox), so the next key starts from the select.
  */
 export async function chooseByKeyboard(select: Locator, option: string | RegExp, shows: string | RegExp = option): Promise<void> {

@@ -1,4 +1,4 @@
-// The case editor's project server (F-812): `rcfd-mcp --project <folder>` started without `--read-only`, because saving
+// The case editor's project server: `rcfd-mcp --project <folder>` started without `--read-only`, because saving
 // and making cases are the engine's write tools (`edit_case`, `new_case`). The main process sends it only the tools of
 // CASE_TOOLS (src/shared/case.ts); this wrapper refuses any other name before it reaches the server, so the server's
 // other write and run tools (write_note, import_mesh, start_run, ...) are never called from here. The renderer never
@@ -16,7 +16,7 @@ export interface ToolServerLike {
 }
 
 /** Time limit of one tool call (ms); a check builds the mesh. */
-export const CASE_CALL_TIMEOUT_MS = 120_000;
+const CASE_CALL_TIMEOUT_MS = 120_000;
 
 export class CaseServer {
   /** Tool calls refused by the allow-list (for tests). */

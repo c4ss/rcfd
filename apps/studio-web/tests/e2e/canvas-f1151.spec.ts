@@ -1,4 +1,4 @@
-// F-1151 (ADR 1053): the two field views of a following panel (ADR 1049) share the user's mesh-grid, derived-picture and
+// The two field views of a following panel share the user's mesh-grid, derived-picture and
 // colour-range choices, on Claude's canvas, driven from the rcfd-mcp binary. The packaged Studio has a copy of the
 // quick-start project open (its reading server is the project's canvas); the test is the MCP client Claude Code would
 // be: it spawns `rcfd-mcp --project <folder>`, starts a run L of cases/cavity-re100.toml on 64 x 64 cells that writes a
@@ -9,44 +9,23 @@
 // on, the fixed colour range (which starts as the range drawn then), and a derived picture: the arrows in panel 0, the
 // streamlines in panel 1 (the cavity is 2D, so it has no cut plane or iso-surface: src/renderer/field/derived.ts). The
 // panels are read every 50 ms, all five in one read of the page, each from its shown (first) view.
-//
-// - S1 (set-up): each panel's choices are made while L runs and while the panel holds two field views, and they change
-//   its shown view (before: grid off, the snapshot's range, no such picture; after: all three); otherwise the run does
-//   not decide E1 and E2.
-// - E1: in every sample after its choices in which the panel is drawn, panels 0 and 1 show them: the mesh grid pressed,
-//   the fixed range with the two ends read just after the choices, and the derived picture drawn, whichever view is
-//   shown.
-// - E2: each of panels 0 and 1 shows at least 5 snapshots after the one shown just after its choices before the client
-//   reads L's end (each a swap of its two views); at the end, at L's last snapshot, it shows the three choices.
-// - E3: panels 2 and 3 (a finished run, no snapshot) and 4 (a snapshot named) take none of the choices: in every drawn
-//   sample their grid is off, their range is the snapshot's, they draw no arrows or streamlines, each holds one field
-//   view, at its snapshot.
-//
-// The runner start_run starts is ended in afterAll (ADR 0828). Needs rcfd-mcp, with rcfd-runner and rcfd beside it
-// (tests/support/project.ts); without rcfd-mcp the tests are skipped. No wait here is a limit: each waits for a state.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
-import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
-import { endProjectRunner } from '../support/runner.js';
-import { Store } from '../../src/main/data/tsstore.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 1053 E2: swaps of each panel's two views seen after its choices, at least. */
+/** Swaps of each panel's two views seen after its choices, at least. */
 const SWAPS = 5;
 const RE100 = 'cases/cavity-re100.toml';
 const FIXED = 'r-20261028T152641-f8c2';
 /** The live run L of the registration: 4096 cells, a snapshot every 5 steps, 4000 steps, not cut short by convergence. */
 const LIVE_SET = ['mesh.nx=64', 'mesh.ny=64', 'output.store_interval=5', 'solver.max_iterations=4000', 'solver.tolerance_u=1e-12', 'solver.tolerance_p=1e-12'];
 const LIVE_STEPS = 4000;
-/** The picture of panels 0 and 2: the slice of p at y = 0.5 m (ADR 1043 amendment 2). */
+/** The picture of panels 0 and 2: the slice of p at y = 0.5 m. */
 const SLICE = { field: 'p', picture: 'slice', axis: 'y', at: 0.5 };
 /** The derived picture chosen in panels 0 and 1 (DerivedControls' data-derived) and the frame's attribute when drawn. */
 const DERIVED = [
@@ -60,61 +39,8 @@ let studio: Studio;
 let page: Page;
 let client: McpClient | null = null;
 
-/** A minimal MCP client over stdio (as in canvas-f1148.spec.ts): the part of Claude Code this test stands in for. */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 90 s`)), 90_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  /** The tool's result; an error result fails the test with the engine's words. */
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
-/** The number of snapshots of a run's store as the Studio's reader reads it now (0 while it cannot be read). */
-function storeCount(run: string): number {
-  try {
-    const s = new Store(path.join(quick, 'runs', run, 'fields'));
-    const n = s.snapshots.length;
-    s.close();
-    return n;
-  } catch {
-    return 0;
-  }
-}
+const runSnapshots = (run: string): number => storeCount(quick, run);
 
 /**
  * One panel in a sample, read from its shown (first) field view: its frame's state, its slice, arrows and streamlines
@@ -166,25 +92,11 @@ const chosen = (i: number, x: Shown, range: string | null) => x.grid === 'true' 
 test.beforeAll(async () => {
   dir = await scratch('canvas-f1151');
   quick = await copyExample('quick-start', dir);
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, quick);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, quick);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, quick));
 });
 
 test.afterAll(async () => {
-  try {
-    client?.close();
-    await studio?.app.close();
-    for (const p of mcpPids(quick)) killPid(p);
-  } finally {
-    // ADR 0828: the runner start_run started (detached, no idle exit), ended before the folder is removed
-    await endProjectRunner(quick);
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  await closeWithClient(client, studio, quick, dir);
 });
 
 /** One panel's choices: when they were read, the panel before and just after them, and what the run was then. */
@@ -192,7 +104,7 @@ type Choosing = { at: number; before: Shown; after: Shown; storeAt: number; live
 
 test('S1, E1 to E3: the mesh grid, a derived picture and a fixed range chosen in a following panel of a live run are kept across every swap of its two views', async () => {
   test.setTimeout(300_000);
-  const fixedN = storeCount(FIXED);
+  const fixedN = runSnapshots(FIXED);
   const started = await client!.ok('start_run', { case: RE100, max_steps: LIVE_STEPS, set: LIVE_SET, reason: 'F-1151 e2e: a live run whose panels are given choices' });
   const live = started['run'] as string;
   let ended = false;
@@ -206,7 +118,7 @@ test('S1, E1 to E3: the mesh grid, a derived picture and a fixed range chosen in
   try {
     // L's first snapshot in the store: the engine refuses a picture panel of a run whose store holds none
     const t = Date.now();
-    while (storeCount(live) === 0) {
+    while (runSnapshots(live) === 0) {
       if (Date.now() - t > 120_000) throw new Error(`${live}: no snapshot in its store in 120 s`);
       await new Promise((r) => setTimeout(r, 50));
     }
@@ -275,10 +187,10 @@ test('S1, E1 to E3: the mesh grid, a derived picture and a fixed range chosen in
         { polling: 10, timeout: 60_000 },
       );
       const after = (await now())[i]!;
-      choices.push({ at: Date.now(), before, after, storeAt: storeCount(live), live: !ended });
+      choices.push({ at: Date.now(), before, after, storeAt: runSnapshots(live), live: !ended });
     }
     await waited;
-    n = storeCount(live);
+    n = runSnapshots(live);
     // E2: the end, from the client's reading of it: panels 0 and 1 at L's last snapshot
     await page.waitForFunction(
       (k) =>

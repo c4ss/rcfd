@@ -1,6 +1,6 @@
-// The schema-driven case settings surface for one service session (F-825; G2, G8, G15, G16, G19; PRODUCT Principle 5).
+// The schema-driven case settings surface for one service session.
 // Every key of settings.schema gets a control made from the schema at run time (schema.ts), laid out by learner-first
-// disclosure (disclosure.ts). Every read and change is an action of the F-827 registry dispatched through ../actions;
+// disclosure (disclosure.ts). Every read and change is an action of the registry dispatched through../actions;
 // what a change did, or why it was refused, is the engine's reply, shown as the engine wrote it.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ListBox, ListBoxItem } from 'react-aria-components';
@@ -16,7 +16,7 @@ import { entryNames, entrySeed, formatValue, valueAt, type CaseModel, type Setti
 import { recoveryOf, useErrorCatalogue, type CatalogueEntry } from '../help/engine.js';
 import { EngineRecovery } from '../help/Recovery.js';
 
-export interface SettingsSurfaceProps {
+interface SettingsSurfaceProps {
   readonly model: CaseModel;
   readonly session: string;
   /** host:port of the service, for the CLI equivalent of a change. */
@@ -26,7 +26,7 @@ export interface SettingsSurfaceProps {
   /** Raised by the page when the session's run state may have changed. */
   readonly stateEpoch: number;
   /**
-   * Sections put at the head of the right column, inside the surface's context (F-812's case file panel uses its goTo):
+   * Sections put at the head of the right column, inside the surface's context:
    * the surface stays the same for every page that wraps it.
    */
   readonly aside?: ReactNode;
@@ -51,8 +51,8 @@ interface LastChange {
 
 /**
  * The engine's words for a refused call: the diagnostics of 1003 for this path (or all of them), else its message; then
- * the error catalogue's recovery line for its code (F-830, `help.errors`), when the engine has one. The message names
- * the problem, the catalogue the way out (G19); neither is the Studio's.
+ * the error catalogue's recovery line for its code, when the engine has one. The message names
+ * the problem, the catalogue the way out; neither is the Studio's.
  */
 function engineMessage(error: { code: unknown; message: string; data?: unknown }, path: string, catalogue: readonly CatalogueEntry[] | null): string {
   const data = error.data as { diagnostics?: unknown } | undefined;
@@ -159,7 +159,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
       else n.set(path, c);
       return n;
     });
-  /** 1007 (ADR 0736 P2): another writer changed the value since this page read it; nothing was changed. */
+  /** 1007: another writer changed the value since this page read it; nothing was changed. */
   const conflicted = (error: { code: unknown; message: string; data?: unknown }, path: string, mine: JsonValue, remove: boolean): boolean => {
     if (error.code !== SETTINGS_CONFLICT) return false;
     const now = ((error.data as { current_value?: JsonValue } | undefined)?.current_value ?? null);
@@ -243,7 +243,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
       }
       mark(key, true);
       const made = `${collectionPath}.${name.trim()}`;
-      // F-829: the entry is made by its first key, which had no value before; undo removes the entry it made
+      // The entry is made by its first key, which had no value before; undo removes the entry it made
       const fresh = !entryNames(tree, collectionPath).includes(name.trim());
       const undo = fresh ? { inverse: [{ action: 'settings.remove', params: { session, path: made } }], title: `add ${made}` } : {};
       const r = await dispatch('settings.set', { session, path: seed.path, value: seed.value }, { context: ctxSession, undo });
@@ -435,7 +435,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
             <div className="st-empty" data-words="exception">
               <h2 id="st-view-title">The settings could not be read</h2>
               <p>The engine answered: {loadError.message}</p>
-              {/* F-830: the catalogue's way out of its code (a session another writer closed, 1001) */}
+              {/* The catalogue's way out of its code (a session another writer closed, 1001) */}
               <EngineRecovery code={loadError.code} />
               <Button onPress={() => void refresh()}>Read again</Button>
             </div>
@@ -454,7 +454,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
 
         <aside className="st-col st-check" aria-label="Check and changes">
           {aside}
-          {/* G22: the session's normal facts are said to readers (the session is named in the header band) */}
+          {/* The session's normal facts are said to readers (the session is named in the header band) */}
           <section aria-labelledby="st-session-title" className="sr-only">
             <h2 id="st-session-title">
               Session <span data-words="data">{session}</span>
@@ -483,7 +483,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
               <p className="st-small" data-words="exception">The settings changed after this check; check again for the engine's view of them now.</p>
             )}
           </section>
-          {/* G22: before the first change this section says nothing on the screen */}
+          {/* Before the first change this section says nothing on the screen */}
           <section aria-labelledby="st-last-title">
             <h2 id="st-last-title" className={last ? undefined : 'sr-only'}>
               Last change

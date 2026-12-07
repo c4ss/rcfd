@@ -1,12 +1,12 @@
-// The worker thread of route R2 (F-804): runs the synchronous reader of tsstore.ts so that no file read, checksum,
-// inflate or triangulation runs on the main process's thread (G21). One task at a time, sent by local.ts; results go
+// The worker thread of route R2: runs the synchronous reader of tsstore.ts so that no file read, checksum,
+// inflate or triangulation runs on the main process's thread. One task at a time, sent by local.ts; results go
 // back with their ArrayBuffers transferred (zero copy between the threads).
 //
 // The worker keeps the stores it has opened (at most MAX_OPEN, least recently used closed first). Before each task it
 // looks at the file again: a store that grew is refreshed (a scanned index picks up the snapshots a live run committed),
 // a store that was replaced or changed otherwise is opened anew.
 //
-// F-819b: with a store it keeps the owner cells of its surface's triangles, the first time the surface is made, so a
+// With a store it keeps the owner cells of its surface's triangles, the first time the surface is made, so a
 // field asked for on the surface (`surfaceField`) is gathered here, where the whole field was read, and only the
 // surface's values cross to the renderer. A store opened anew makes its surface anew.
 import fs from 'node:fs';
@@ -40,7 +40,7 @@ export type WorkerReply =
   | { readonly id: number; readonly ok: true; readonly result: WorkerResult }
   | { readonly id: number; readonly ok: false; readonly store: boolean; readonly message: string };
 
-export type WorkerResult =
+type WorkerResult =
   | { readonly kind: 'open'; readonly info: StoreInfo }
   | { readonly kind: 'field'; readonly snapshot: number; readonly field: string; readonly values: ArrayBuffer }
   | { readonly kind: 'surface'; readonly points: ArrayBuffer; readonly triangles: ArrayBuffer; readonly cells: ArrayBuffer }
@@ -55,7 +55,7 @@ interface Open {
   readonly store: Store;
   readonly ino: number;
   readonly birth: number;
-  /** F-819b: the owner cell of each triangle of this store's surface, once the surface was made. */
+  /** The owner cell of each triangle of this store's surface, once the surface was made. */
   cells: Uint32Array | null;
 }
 
@@ -112,7 +112,7 @@ function openFor(dir: string): Open {
   return o;
 }
 
-/** F-819b: the surface's owner cells of an open store, kept (a copy: the surface's own arrays go to the renderer). */
+/** The surface's owner cells of an open store, kept (a copy: the surface's own arrays go to the renderer). */
 function keepCells(o: Open, cells: ArrayBuffer): void {
   o.cells = new Uint32Array(cells.slice(0));
 }
@@ -130,16 +130,16 @@ function info(s: Store, p: string): StoreInfo {
     snapshots: s.snapshots.map((x) => ({ step: x.step, time: x.time })),
     fields,
     index: s.indexSource.kind,
-    // store.rts names no length unit (ADR 0738 Q5); the engine's replies do
+    // store.rts names no length unit; the engine's replies do
     lengthUnit: null,
   };
 }
 
 /**
- * F-815: B's field at snapshot j minus A's at snapshot i, in f64 (ADR 0801, addendum F-815: C2, the same mesh; C3, the
+ * B's field at snapshot j minus A's at snapshot i, in f64 (: C2, the same mesh; C3, the
  * difference of the stored values, refused where rcfd_post's `difference` refuses or a unit would need converting).
  */
-/** F-815: a difference the rules refuse (reported like a store error, with its reason as the message). */
+/** A difference the rules refuse (reported like a store error, with its reason as the message). */
 class Refusal extends Error {}
 
 function differenceOf(a: Store, i: number, b: Store, j: number, field: string): ArrayBuffer {
@@ -169,7 +169,7 @@ function run(t: WorkerTask): { result: WorkerResult; transfer: ArrayBuffer[] } {
       return { result: { kind: 'surface', ...s }, transfer: [s.points, s.triangles, s.cells] };
     }
     case 'patchSurface': {
-      // F-836: the surface with the patch of each triangle (the mesh preview's colours)
+      // The surface with the patch of each triangle (the mesh preview's colours)
       const o = openFor(t.dir);
       const s = o.store.surface(true);
       keepCells(o, s.cells);

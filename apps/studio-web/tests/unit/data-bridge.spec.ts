@@ -1,4 +1,4 @@
-// F-804: the item of this spec, by the commit that added it (ba7e7de8, 2026-11-16).
+// The item of this spec, by the commit that added it (ba7e7de8, 2026-11-16).
 // Unit tests of the data port's checks (src/main/data/bridge.ts), the data roots (roots.ts) and the cancellable queue
 // (queue.ts), with Node's MessageChannel standing in for Electron's and a scripted backend standing in for the readers.
 // The readers themselves are tested against the Rust reader in data-routes.spec.ts.
@@ -127,7 +127,7 @@ test.describe('data roots', () => {
     expect(out).toEqual({ ok: false, message: expect.stringMatching(/outside/) });
     // no roots at all: nothing local is read
     expect((await DataRoots.fromEnv({}).resolve(path.join(dir, 'project'))).ok).toBe(false);
-    // F-805 adds a project folder as a root
+    // adds a project folder as a root
     const later = DataRoots.fromEnv({});
     later.allow(path.join(dir, 'elsewhere'));
     expect((await later.resolve(path.join(dir, 'elsewhere', 'fields'))).ok).toBe(true);

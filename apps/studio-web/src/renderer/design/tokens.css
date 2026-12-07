@@ -145,7 +145,7 @@
   --breakpoint-min-desktop: 1180px;
 }
 
-/* F-818: the dark theme (proposed, docs/design-themes-proposal.md). */
+/* The dark theme (proposed, docs/design-themes-proposal.md). */
 :root[data-theme='dark'] {
   --color-ink: #dce6f2;
   --color-ink-2: #9bb0c8;
@@ -170,7 +170,7 @@
   color-scheme: dark;
 }
 
-/* F-818: the contrast theme (proposed, docs/design-themes-proposal.md). */
+/* The contrast theme (proposed, docs/design-themes-proposal.md). */
 :root[data-theme='contrast'] {
   --color-ink: #0a2240;
   --color-ink-2: #2b4466;
@@ -195,7 +195,7 @@
   color-scheme: light;
 }
 
-/* F-818: a dark system before data-theme is set. */
+/*: a dark system before data-theme is set. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --color-ink: #dce6f2;

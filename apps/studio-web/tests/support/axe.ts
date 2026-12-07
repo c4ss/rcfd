@@ -1,13 +1,6 @@
-// F-816 (G8, G5): axe-core (MPL-2.0, ADR 0801 Addendum 12) run on a surface of the packaged Studio. The maintainer's
+// Axe-core run on a surface of the packaged Studio. The maintainer's
 // word of 2026-11-17: keep axe-core, without going on to full accessibility work. So the check fails only on violations
 // of impact "serious" or "critical", and leaves out:
-//
-// - color-contrast (and its enhanced form): there is no contrast requirement (the maintainer, 2026-11-16), and the
-//   colours of DESIGN.md change only with the maintainer's approval;
-// - the rules of EXCLUDED below, each with its reason: a violation whose fix would change DESIGN.md or a visible design.
-//
-// axe is put into the page by the DevTools protocol (Playwright's evaluate), which the page's Content-Security-Policy
-// does not govern; nothing is added to the app itself.
 import type { Page } from '@playwright/test';
 import type { AxeResults, ImpactValue } from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -20,7 +13,7 @@ export const OFF = ['color-contrast', 'color-contrast-enhanced'] as const;
 
 /**
  * Serious or critical rules left out because the fix would change DESIGN.md or a visible design (rule id: reason).
- * Each entry is a maintainer's question, listed in ADR 0801 Addendum 12.
+ * Each entry is a maintainer's question, listed.
  */
 export const EXCLUDED: Readonly<Record<string, string>> = {};
 

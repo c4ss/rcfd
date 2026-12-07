@@ -25,8 +25,8 @@ import type { PortMessage } from '../../shared/ipc.js';
 const ALLOWED = new Set<string>(SERVICE_METHODS);
 
 /** Limits of the parameters of one call: nesting depth and number of values. */
-export const MAX_PARAM_DEPTH = 64;
-export const MAX_PARAM_VALUES = 1_000_000;
+const MAX_PARAM_DEPTH = 64;
+const MAX_PARAM_VALUES = 1_000_000;
 
 /** The part of ServiceClient the bridge uses. */
 export interface BridgeClient {
@@ -78,7 +78,7 @@ const exactKeys = (o: Record<string, unknown>, required: readonly string[], opti
   return null;
 };
 
-export type Parsed = { readonly ok: true; readonly request: PortRequest } | { readonly ok: false; readonly id: number | null; readonly error: ServiceError };
+type Parsed = { readonly ok: true; readonly request: PortRequest } | { readonly ok: false; readonly id: number | null; readonly error: ServiceError };
 
 /** Checks one message from the port. Anything not exactly a PortRequest is refused, with the reason. */
 export function parseRequest(raw: unknown): Parsed {
@@ -139,7 +139,7 @@ export function parseRequest(raw: unknown): Parsed {
 }
 
 /** Most subscriptions one port may hold. */
-export const MAX_SUBSCRIPTIONS = 64;
+const MAX_SUBSCRIPTIONS = 64;
 
 /** Serves one port: requests in, replies, state and events out. Ends when the port closes. */
 export class PortBridge {
@@ -199,7 +199,7 @@ export class PortBridge {
       case 'call':
         try {
           const result = await this.client.call(r.method, r.params ?? {}, r.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS);
-          // monitors.get: series as Float64Array, the same numbers in one block (F-811, src/shared/monitors.ts)
+          // monitors.get: series as Float64Array, the same numbers in one block
           this.reply(r.id, { ok: true, result: packResult(r.method, result) });
         } catch (e) {
           const error: ServiceError =

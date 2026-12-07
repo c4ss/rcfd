@@ -1,4 +1,4 @@
-// The arrays the field viewport draws, made from F-804's surface and field (F-808). Pure: typed arrays in, typed arrays
+// The arrays the field viewport draws, made from's surface and field. Pure: typed arrays in, typed arrays
 // out, no three.js and no DOM, so the unit tests import it and the mesh-grid worker runs it.
 //
 // The surface is `data.surface`'s: the boundary faces of the stored mesh cut into triangles (a fan per face), the points
@@ -55,7 +55,7 @@ export function shownRange(cells: Uint32Array, values: Float32Array): { lo: numb
 }
 
 /**
- * F-819b: `cornerScalars` of surface values (one per triangle, `values[t]` the owner cell's value, as
+ * `cornerScalars` of surface values (one per triangle, `values[t]` the owner cell's value, as
  * src/shared/surface-values.ts gathers them): the same arrays, from the same values in the same order.
  */
 export function cornerScalarsOf(values: Float32Array, into?: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
@@ -69,7 +69,7 @@ export function cornerScalarsOf(values: Float32Array, into?: Float32Array<ArrayB
   return out;
 }
 
-/** F-819b: `shownRange` of surface values (one per triangle): the same comparisons over the same values in the same order. */
+/** `shownRange` of surface values (one per triangle): the same comparisons over the same values in the same order. */
 export function rangeOf(values: Float32Array): { lo: number; hi: number } | null {
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
@@ -150,7 +150,7 @@ export function gridEdges(s: SurfaceArrays): Float32Array<ArrayBuffer> {
 }
 
 /**
- * The P8 surface of ADR 0350 (measurement only, `#/dev/field?bench=p8`): a 1000 x 500 grid of quads in two triangles each,
+ * The P8 surface (measurement only, `#/dev/field?bench=p8`): a 1000 x 500 grid of quads in two triangles each,
  * 1e6 triangles, on a height field; each triangle's value is its height. Synthetic: never shown as a result.
  */
 export function benchSoup(nx = 1000, ny = 500): { surface: SurfaceData; values: Float32Array<ArrayBuffer> } {

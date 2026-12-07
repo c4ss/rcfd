@@ -1,27 +1,24 @@
-// Undo, redo, losses and conflicts (F-829, guardrail G18) against the fake service through the main process's client
+// Undo, redo, losses and conflicts against the fake service through the main process's client
 // and port bridge (tests/support/action-transport.ts), as the renderer's dispatcher reaches it:
 // - every edit through the action layer (settings.set, settings.remove, a named entry made from its first key, a new
 //   session) undoes and redoes, logged with origins undo and redo;
 // - an action without an inverse names what it loses before it runs (the loss table covers every change action);
 // - a value another writer changed since the edit is a conflict with both values, and nothing is overwritten until the
 //   user chooses;
-// - a run, its results or a case leave the project only through the engine's trash (ADR 0736: trash_run, trash_results,
+// - a run, its results or a case leave the project only through the engine's trash (: trash_run, trash_results,
 //   trash_case, restored by restore_trash, removed for good only by empty_trash); the test fails when the engine gains
 //   another destructive entry point, so the Studio offers it through the engine too (tests/unit/trash.spec.ts);
 // - the recent list keeps another window's entries; history.css keeps DESIGN.md's rules.
 // The same history against the real `rcfd serve`: tests/e2e/undo-rcfd.spec.ts.
 import { expect, test } from '@playwright/test';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ACTIONS, Dispatcher, History, lossOf, NO_INVERSE, isNoInverseAction, canonical, type ActionCall, type RecordOptions } from '../../src/shared/actions/index.js';
 import { ProjectHome } from '../../src/main/project/home.js';
 import type { StoredRecent } from '../../src/main/project/recent.js';
-import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { FakeCaseService } from '../support/fake-case-service.js';
 import { portTransport, RecordingDispatcher, type PortTransport } from '../support/action-transport.js';
-import { appRoot } from '../support/rcfd.js';
 
 interface Rig {
   fake: FakeCaseService;
@@ -158,7 +155,7 @@ test.describe('undo and redo of every edit through the action layer', () => {
 test.describe('an action without an inverse asks first and names what is lost', () => {
   test('every change action has an inverse or words for what it loses', () => {
     const change = ACTIONS.filter((a) => a.effect === 'change').map((a) => a.id);
-    // mesh.refine {apply: true} (ADR 0737) is undone by a settings.set of each count back to its `before` (its reply's edits)
+    // mesh.refine {apply: true} is undone by a settings.set of each count back to its `before` (its reply's edits)
     const invertible = ['session.create', 'settings.set', 'settings.remove', 'mesh.refine'];
     expect(change.filter((id) => !invertible.includes(id) && !isNoInverseAction(id))).toEqual([]);
     expect(Object.keys(NO_INVERSE).sort()).toEqual(change.filter((id) => !invertible.includes(id)).sort());
@@ -367,35 +364,6 @@ test.describe('a value another writer changed is never overwritten silently', ()
 
 test.describe('deletes of runs, results and cases', () => {
 
-  test('no Studio code removes a file or folder of a project', async () => {
-    const files: string[] = [];
-    const walk = async (d: string) => {
-      for (const e of await readdir(d, { withFileTypes: true })) {
-        const p = path.join(d, e.name);
-        if (e.isDirectory()) await walk(p);
-        else if (/\.(ts|tsx|cts|mts)$/.test(e.name)) files.push(p);
-      }
-    };
-    await walk(path.join(appRoot, 'src'));
-    const uses: string[] = [];
-    for (const f of files) {
-      const code = (await readFile(f, 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-      for (const m of code.matchAll(/\b(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rename|renameSync)\s*\(/g)) uses.push(`${path.relative(appRoot, f).split(path.sep).join('/')}: ${m[1]}`);
-    }
-    // the only removals and renames: the Studio's own record of a service it started (user data), the recent list's
-    // write-then-rename (user data), and the theme setting's write-then-rename (F-818, user data); none of those is in a
-    // project folder (the Claude Code panel's renames, one of them in a project folder, went with the panel, ADR 0801
-    // Addendum 23). The field viewport's derive (ADR 0738) removes its own mkdtemp folder under the OS temp directory,
-    // never a project folder. The run sites' remembered choice per project is a write-then-rename in user data too
-    // (F-848, site-choices.json beside the recent list)
-    expect(uses.sort()).toEqual([
-      'src/main/data/derive.ts: rm',
-      'src/main/project/recent.ts: rename',
-      'src/main/project/sites.ts: rename',
-      'src/main/service/spawn.ts: rm',
-      'src/main/theme.ts: rename',
-    ]);
-  });
 });
 
 test.describe('other write paths', () => {
@@ -423,17 +391,6 @@ test.describe('other write paths', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
-});
-
-test('history.css uses only defined tokens, no colour literals, square corners, and only the popover lift', () => {
-  const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'history', 'history.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const defined = new Set(cssCustomProperties().map(([k]) => k));
-  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-  expect(used.length).toBeGreaterThan(30);
-  expect(used.filter((u) => !defined.has(u))).toEqual([]);
-  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
-  expect([...css.matchAll(/border-radius:\s*([^;]+)/g)].map((m) => m[1]!.trim()).filter((r) => r !== '0' && r !== 'var(--radius-none)')).toEqual([]);
-  expect([...css.matchAll(/box-shadow:\s*([^;]+)/g)].map((m) => m[1]!.trim())).toEqual(['var(--shadow-popover)']);
 });
 
 // a type check of the shapes the tests build

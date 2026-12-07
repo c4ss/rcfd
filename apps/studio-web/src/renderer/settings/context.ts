@@ -5,7 +5,7 @@ import type { JsonValue } from '../../shared/actions/params.js';
 
 export interface SettingsContext {
   readonly session: string;
-  /** The schema carries the engine's UI metadata (F-826): the advanced flag decides what sits behind "Show all". */
+  /** The schema carries the engine's UI metadata: the advanced flag decides what sits behind "Show all". */
   readonly ui?: boolean;
   /** The session's settings (settings.get without a path), or null while it loads. */
   readonly tree: unknown;
@@ -20,12 +20,12 @@ export interface SettingsContext {
   isOpen(id: string): boolean;
   toggle(id: string): void;
   /**
-   * Sends settings.set with the value last read at the path as its compare-and-set base (ADR 0736 P2; `base` instead
+   * Sends settings.set with the value last read at the path as its compare-and-set base (`base` instead
    * when given: the value now, after the user chose to set theirs over it); resolves true when the engine took the value. A value another writer set since is
    * refused by the engine (1007): the row then shows a conflict (`conflicts`).
    */
   change(path: string, value: JsonValue, base?: JsonValue): Promise<boolean>;
-  /** ADR 0736 P2: changes the engine refused because another writer changed the value since it was read, by path. */
+  /** Changes the engine refused because another writer changed the value since it was read, by path. */
   readonly conflicts: ReadonlyMap<string, SettingConflict>;
   /** Keeps the other writer's value: forgets the conflict and sends nothing. */
   keepTheirs(path: string): void;
@@ -41,12 +41,12 @@ export interface SettingsContext {
   /**
    * The engine's value of a setting now (settings.get), null when the case holds none; `ok: false` when it could not be
    * read. A typed value is checked against it before it is sent, so a value another writer set while the user typed is
-   * not overwritten silently (F-829, G18).
+   * not overwritten silently.
    */
   current?(path: string): Promise<{ readonly ok: true; readonly value: JsonValue } | { readonly ok: false }>;
 }
 
-/** A change the engine refused with 1007 (ADR 0736 P2): the value now (the other writer's) and the value sent. */
+/** A change the engine refused with 1007: the value now (the other writer's) and the value sent. */
 export interface SettingConflict {
   readonly now: JsonValue;
   readonly mine: JsonValue;

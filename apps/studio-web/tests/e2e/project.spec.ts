@@ -1,8 +1,7 @@
-// The project home (F-805) in the packaged Studio, against the real engine project server (rcfd-mcp, built by
+// The project home in the packaged Studio, against the real engine project server (rcfd-mcp, built by
 // `cargo build --release -p rcfd-mcp`): a project folder opened through the main process's folder dialog (stubbed here),
 // its cases, meshes, runs and notes listed as the engine lists them, edits made outside the Studio shown within 2 s
-// without a reload, the empty and failure states, the port's refusals, and the folder left exactly as it was (G12).
-// Screenshots at 1440 by 900 go to test-results-visual/f805/ for the maintainer's view-and-report (G13).
+// without a reload, the empty and failure states, the port's refusals, and the folder left exactly as it was.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -95,7 +94,7 @@ test('the bridge is window.studio with exactly its functions, and refuses a path
       listeners: ipcMain.eventNames().map(String).filter((n) => n !== 'error'),
     };
   });
-  // F-818 and F-837: the shell's channels are app.info, app.ready, the close answer and the theme's two
+  // : the shell's channels are app.info, app.ready, the close answer and the theme's two
   expect(names).toEqual({ handlers: [], listeners: [] });
 });
 
@@ -276,7 +275,7 @@ test('close: back to no project open, with the recent list; a folder that went a
   await expect.poll(() => mcpPids(quick).length, { timeout: 10_000 }).toBe(0);
 });
 
-// ADR 0801 Addendum 21: out/packaged has its engine now, so a Studio without one is asked for (--no-engine, the switch
+// Out/packaged has its engine now, so a Studio without one is asked for (--no-engine, the switch
 // a shortcut can carry); the window says it was started that way.
 test('without the engine: opening is unavailable, and the window says why', async () => {
   studio = await launch({ RCFD_STUDIO_RECENT: recentFile }, ['--no-engine']);
@@ -295,7 +294,7 @@ test('without the engine: opening is unavailable, and the window says why', asyn
   studio = null;
 });
 
-// ADR 0801 Addendum 21 ("Engine found without setup"): no RCFD_STUDIO_* variable and no switch, and the packaged Studio
+// ("Engine found without setup"): no RCFD_STUDIO_* variable and no switch, and the packaged Studio
 // opens a project with the engine beside it (out/packaged/resources/bin, as an installed Studio's <resources>/bin). Its
 // own user data folder (--user-data-dir, Chromium's switch, not one of the Studio's) keeps the recent list and the
 // service's record out of the one the packaged copy shares with an installed Studio.

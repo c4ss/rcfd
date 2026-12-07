@@ -1,4 +1,4 @@
-// The action dispatcher (F-827, G16): the one path from the Studio's UI to the engine. A surface names an action of the
+// The action dispatcher: the one path from the Studio's UI to the engine. A surface names an action of the
 // registry with its parameters; the dispatcher checks the parameters against the action's schema and its availability,
 // makes the engine call through a transport (in the renderer: the service part of window.studio, src/renderer/actions/), and gives
 // back the engine's reply as a value, with the entry the undo history records (history.ts).
@@ -25,16 +25,16 @@ export interface ActionTransport {
   call(method: ServiceMethod, params?: Record<string, unknown>, options?: CallOptions): Promise<ServiceReply>;
 }
 
-export type ActionErrorCode = ServiceError['code'] | 'unknown_action' | 'unavailable';
+type ActionErrorCode = ServiceError['code'] | 'unknown_action' | 'unavailable';
 
-export interface ActionError {
+interface ActionError {
   readonly code: ActionErrorCode;
   readonly message: string;
   readonly data?: unknown;
 }
 
-/** Who dispatched an action: the UI, or undo and redo (F-829). */
-export type ActionOrigin = 'ui' | 'undo' | 'redo';
+/** Who dispatched an action: the UI, or undo and redo. */
+type ActionOrigin = 'ui' | 'undo' | 'redo';
 
 /** One dispatched action, as the undo history records it. */
 export interface LogEntry {
@@ -72,7 +72,7 @@ export interface DispatchOptions {
 
 // ---- the dispatcher
 
-export interface DispatcherOptions {
+interface DispatcherOptions {
   /** What the dispatcher knows of the service (its state) for the availability check. */
   readonly context?: () => ActionContext;
   /** The clock of the entries (tests). */
@@ -92,7 +92,7 @@ export class Dispatcher {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** Every registered action (the palette's source, F-831). */
+  /** Every registered action. */
   get actions(): readonly RegisteredAction[] {
     return ACTIONS;
   }
@@ -149,9 +149,9 @@ export class Dispatcher {
   }
 
   private async send(a: RegisteredAction, params: JsonObject, timeoutMs: number | undefined): Promise<ServiceReply> {
-    const limit = timeoutMs ?? a.engine.timeoutMs;
+    const limit = timeoutMs ?? a.timeoutMs;
     try {
-      return await this.transport.call(a.engine.service, params, limit !== undefined ? { timeoutMs: limit } : undefined);
+      return await this.transport.call(a.id, params, limit !== undefined ? { timeoutMs: limit } : undefined);
     } catch (e) {
       // the service bridge answers with values and never rejects; a transport that throws is reported the same way
       return { ok: false, error: { code: 'disconnected', message: `the call did not reach the service: ${String(e)}` } };

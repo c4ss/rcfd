@@ -1,4 +1,4 @@
-// A small PNG reader for the tests (F-808): 8-bit RGB or RGBA, not interlaced, which is what Chromium's screenshots are.
+// A small PNG reader for the tests: 8-bit RGB or RGBA, not interlaced, which is what Chromium's screenshots are.
 // Node's zlib inflates; the five scanline filters of the PNG specification are undone here. No dependency.
 import { inflateSync } from 'node:zlib';
 

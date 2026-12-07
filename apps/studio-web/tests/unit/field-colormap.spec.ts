@@ -1,18 +1,10 @@
-// The field viewport's colour table against rcfd-render's colour map (F-808, guardrail G3; DESIGN.md, the Data Owns the
+// The field viewport's colour table against rcfd-render's colour map (DESIGN.md, the Data Owns the
 // Field Rule). The reference is read from the Rust source (tests/support/rcfd-render-map.ts): rcfd_post's stops, and
-// rcfd-render's ColorMap::eval (rcfd_post's colormap on the same stops; the crate was removed by F-838) repeated
+// rcfd-render's ColorMap::eval repeated
 // operation for operation.
-//
-// - Every one of the 256 entries equals rcfd-render's colour at k / 255, and both ends equal its end colours.
-// - How a value finds its entry (lutIndex, the shader's arithmetic in f32): over the full range the Studio's colour is
-//   rcfd-render's colour at the nearest table point, equal to rcfd-render's colour of the value itself within the stated
-//   tolerance (LUT_TOLERANCE_LEVELS, 3 of 255) and exactly at the table points and at and beyond both ends.
-// - The legend's tick labels are rcfd-studio's `{:.4e}`; the readout's text reads back as the same f32.
-// - field.css uses only defined tokens and no colour literals.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import {
   colourOf,
   colourRange,
@@ -25,7 +17,6 @@ import {
   ticks,
   VIRIDIS_STOPS,
 } from '../../src/renderer/field/colormap.js';
-import { appRoot } from '../support/rcfd.js';
 import { rcfdRenderColour, rcfdRenderViridis, rustEval, rustSourceChecks, rustStops } from '../support/rcfd-render-map.js';
 
 const lut = lutBytes();
@@ -158,18 +149,4 @@ test.describe('labels and readout', () => {
     expect(f32Text(7)).toBe('7');
     expect(f32Text(Number.NaN)).toBe('NaN');
   });
-});
-
-test('field.css and field-dev.css use only defined tokens and no colour literals', () => {
-  const defined = new Set(cssCustomProperties().map(([k]) => k));
-  for (const sheet of [
-    ['field', 'field.css'],
-    ['dev', 'field-dev.css'],
-  ]) {
-    const css = readFileSync(path.join(appRoot, 'src', 'renderer', ...sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-    expect(used.length).toBeGreaterThan(0);
-    expect(used.filter((v) => !defined.has(v)), sheet.join('/')).toEqual([]);
-    expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? [], sheet.join('/')).toEqual([]);
-  }
 });

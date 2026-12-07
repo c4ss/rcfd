@@ -1,4 +1,4 @@
-/* The project home (project/ProjectHome.tsx, F-805). Laid out like the Studio of DESIGN.md: the sky header band ruled in
+/* The project home. Laid out like the Studio of DESIGN.md: the sky header band ruled in
    ink with the project as a white tab, modules divided by ink rules, rows by silver hairlines, the ink disclaimer
    footer. Tokens only (tests/unit/project-css.spec.ts). */
 
@@ -284,7 +284,7 @@
   display: flex;
   flex-direction: column;
 }
-/* F-806: the project's views (Home, Runs) as sub-tabs under the header band; each panel fills the rest of the page. */
+/* The project's views (Home, Runs) as sub-tabs under the header band; each panel fills the rest of the page. */
 .ph-views,
 .ph-views > .ui-tabpanel,
 .ph-home,
@@ -357,7 +357,7 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  /* F-813: positioned, so screen-reader text inside it scrolls with it instead of lengthening the page when the index is short */
+  /* Positioned, so screen-reader text inside it scrolls with it instead of lengthening the page when the index is short */
   position: relative;
 }
 .ph-group {
@@ -585,7 +585,7 @@
   overflow-wrap: anywhere;
 }
 
-/* F-837: the unsaved mark of a case file (the egui Studio's asterisk, a shape: its words are for readers and the
+/* The unsaved mark of a case file (the egui Studio's asterisk, a shape: its words are for readers and the
    tooltip); the data files of cases/ under the cases table, and the entries of designs/, as plain rows of names */
 .ph-unsaved {
   margin-left: var(--space-xs);
@@ -617,12 +617,12 @@
   border-bottom: 0;
 }
 
-/* ADR 0736: the move-to-trash icon buttons of a row */
+/* The move-to-trash icon buttons of a row */
 .ph-trash-cell {
   white-space: nowrap;
 }
 
-/* ---- Claude Code (ADR 0801 Addendum 23): the activity line in the band, the registration panel under it ------------ */
+/* ---- Claude Code: the activity line in the band, the registration panel under it ------------ */
 
 .ph-activity {
   display: flex;

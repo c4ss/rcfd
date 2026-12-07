@@ -1,4 +1,4 @@
-// The one way between the page and the main process (docs/studio-guardrails.md G10): a MessagePort the main process
+// The one way between the page and the main process: a MessagePort the main process
 // hands the preload script after each load of an app page. Every request is `{ id, op, args }` with `op` one of the
 // names of `Ops`; the main process checks it (src/main/port.ts and the check of each part) and answers with a `Reply`.
 // The main process also pushes the service's state and events, the project's state and close requests. Shared by all
@@ -6,7 +6,6 @@
 import type { CaseBinding, CaseDoorState, CaseRequest, CaseSources, CaseStatus, ConflictView, CreatedCase, FileCheck, PreparedCase, SaveOutcome } from './case.js';
 import type { DataRequest, DataWireResult } from './data.js';
 import type { ClaudeCodeOutcome, ClaudeCodeStatus, PickResult, ProjectRequest, ProjectState, RunActionResult, TrashOutcome } from './project.js';
-import type { ProvenanceRequest, RunProvenance } from './provenance.js';
 import type { BudgetsOutcome, RunComparison, RunLog, RunnerBudgets, RunRequest, RunSeries, RunValuesAt, SavedPng } from './run.js';
 import type { RunnerPlan } from './runner-lifetime.js';
 import type { ServiceEventBatch, ServiceState, PortRequest as ServiceRequest } from './service.js';
@@ -36,7 +35,7 @@ export interface KeepRunnerState {
 }
 
 /**
- * F-837: the answers to a close request. G7 as amended 2026-11-17: `stop-runs` and `keep-runs` close as `close` does,
+ * The answers to a close request.: `stop-runs` and `keep-runs` close as `close` does,
  * and say what to do with the active runs of a runner the Studio owns (src/shared/runner-lifetime.ts); `close` keeps
  * such a runner (the page did not ask about it) and shuts down one with no active run.
  */
@@ -68,7 +67,7 @@ type W<R extends { readonly op: string }, K extends R['op']> = Omit<A<R, K>, 'wh
 type D<K extends DataWireResult['kind']> = Extract<DataWireResult, { readonly kind: K }>;
 
 /** Every operation: its arguments and its result. `a.b.c` is part `a`, operation `b` with `what` `c`. */
-export interface Ops {
+interface Ops {
   'app.info': [A<AppRequest, 'info'>, AppInfo];
   'app.ready': [A<AppRequest, 'ready'>, null];
   'app.closeAnswer': [A<AppRequest, 'closeAnswer'>, null];
@@ -137,8 +136,6 @@ export interface Ops {
   'run.undoBudgets': [A<RunRequest, 'undoBudgets'>, BudgetsOutcome];
   'run.savePng': [A<RunRequest, 'savePng'>, SavedPng];
 
-  'provenance.run': [A<ProvenanceRequest, 'run'>, RunProvenance];
-  'provenance.copy': [A<ProvenanceRequest, 'copy'>, { readonly chars: number }];
 }
 
 export type Op = keyof Ops;
@@ -153,7 +150,7 @@ export type Push =
   | { readonly kind: 'service.state'; readonly state: ServiceState }
   | ({ readonly kind: 'service.events' } & ServiceEventBatch)
   | { readonly kind: 'project.state'; readonly state: ProjectState }
-  /** F-837: the window is about to close; the page answers with app.closeAnswer and this number. */
+  /** The window is about to close; the page answers with app.closeAnswer and this number. */
   | { readonly kind: 'close'; readonly request: number };
 
 /** Main -> preload. */
@@ -161,7 +158,7 @@ export type PortMessage = { readonly type: 'reply'; readonly id: number; readonl
 
 export interface RequestOptions {
   /**
-   * F-832 (G21): called at once with the function that cancels this request (pick, open and create of a project, save
+   * Called at once with the function that cancels this request (pick, open and create of a project, save
    * and check of a case). An AbortSignal cannot cross contextBridge; functions cross as proxies.
    */
   readonly onCancel?: (cancel: () => void) => void;

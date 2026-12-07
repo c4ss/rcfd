@@ -1,39 +1,40 @@
-// The renderer's way to the open project folder (F-805): what the project home shows, the operations of the
+// The renderer's way to the open project folder: what the project home shows, the operations of the
 // project part of the port. Shared by all three processes, so it uses neither Node nor DOM types.
 //
-// The Studio reads a project folder through the engine (docs/studio-guardrails.md G2, G12): the main process starts the
-// engine's project server, `rcfd-mcp --project <folder> --read-only` (the workspace of ADR 0173, its tools in
+// The Studio reads a project folder through the engine: the main process starts the
+// engine's project server, `rcfd-mcp --project <folder> --read-only` (the workspace, its tools in
 // docs/mcp-tools.md), and asks it `project_info`, `list_runs`, `list_meshes` and `read_feed`. The server is read-only:
 // this item writes nothing to the folder. The renderer never names a tool or a file: it asks for the operations below,
 // and the main process checks every message on the port (src/main/project/bridge.ts). The page can open a folder only
 // through the folder dialog of the main process or from the recent list the main process keeps.
 //
-// F-835: a new project is made by the engine, never by the Studio (G4, G12): `create` runs the engine's
-// `rcfd project init <folder>` (ADR 0731; the MCP equivalent is `create_project`) on a folder chosen in the main
+// A new project is made by the engine, never by the Studio: `create` runs the engine's
+// `rcfd project init <folder>` on a folder chosen in the main
 // process's folder dialog, or on the folder the engine has just refused as no project, and then opens it as `open` does.
+import type { CanvasView } from './canvas.js';
 import type { Reply } from './ipc.js';
 import type { RunSite, SiteOp } from './sites.js';
 
 
-/** The tools of the engine's project server that the main process calls; all of them only read. `run_status` (F-806):
+/** The tools of the engine's project server that the main process calls; all of them only read. `run_status`:
  * one run's status.json, its last events and its record, for the runs table. `read_residuals` and `read_project_file`
- * (F-810): a run's residual and monitor histories and its output/monitors.json, for the run workspace (src/shared/run.ts).
- * `runner_config` (F-837, ADR 0733): the runner's budgets, which the runner itself writes (`set_runner_config`, on the
- * run-control server: BUDGETS_WRITE_TOOL). `hash_project_file` (F-828, ADR 0734 P4): the hash of the mesh a run names
- * now, against its run.json mesh_hash. `list_trash` (ADR 0736): the project trash. `read_view` (F-976, ADR 0805): the
+ * A run's residual and monitor histories and its output/monitors.json, for the run workspace (src/shared/run.ts).
+ * `runner_config`: the runner's budgets, which the runner itself writes (`set_runner_config`, on the
+ * run-control server: BUDGETS_WRITE_TOOL). `hash_project_file`: the hash of the mesh a run names
+ * now, against its run.json mesh_hash. `list_trash`: the project trash. `read_view`: the
  * view a client asked the canvas to show (show_view). */
 export const PROJECT_TOOLS = ['project_info', 'list_runs', 'list_meshes', 'read_feed', 'run_status', 'read_residuals', 'read_project_file', 'compare_runs', 'runner_config', 'hash_project_file', 'list_trash', 'read_view'] as const;
 export type ProjectTool = (typeof PROJECT_TOOLS)[number];
 
-/** F-837 (ADR 0733): the one write tool of the runner's budgets, called on the run-control server only. */
+/** The one write tool of the runner's budgets, called on the run-control server only. */
 export const BUDGETS_WRITE_TOOL = 'set_runner_config';
 export type BudgetsWriteTool = typeof BUDGETS_WRITE_TOOL;
 
 /**
- * ADR 0736 (F-829): the project trash. The engine moves an ended run, a run's results or a case file to `.rcfd/trash/`
+ * The project trash. The engine moves an ended run, a run's results or a case file to `.rcfd/trash/`
  * and back (`trash_run`, `trash_results`, `trash_case`, `restore_trash`: class write_files) and removes trashed items
  * for good (`empty_trash`: class delete, which no allow-list holds), on the run-control server only. The Studio itself
- * never moves or removes a file of the project (G12); `list_trash` (read) is read on the read-only server.
+ * never moves or removes a file of the project; `list_trash` (read) is read on the read-only server.
  */
 export const TRASH_WRITE_TOOLS = ['trash_run', 'trash_results', 'trash_case', 'restore_trash', 'empty_trash'] as const;
 export type TrashWriteTool = (typeof TRASH_WRITE_TOOLS)[number];
@@ -76,8 +77,8 @@ export type TrashOutcome =
 export const FEED_POLL_MS = 400;
 
 /**
- * F-806: while a run is queued, running or paused, how often the main process reads the run list again (ms). The feed
- * reports state changes (ADR 0188: `state`, `warning` and `stop` events), not progress; the step of a running run comes
+ * While a run is queued, running or paused, how often the main process reads the run list again (ms). The feed
+ * reports state changes, not progress; the step of a running run comes
  * from its status.json, which the runner replaces as the solver goes.
  */
 export const RUN_POLL_MS = 1000;
@@ -186,7 +187,7 @@ export interface RunFinish {
   readonly reason: string | null;
 }
 
-/** One run as `run_status` answered (F-806): its status.json, record and last events. */
+/** One run as `run_status` answered: its status.json, record and last events. */
 export interface RunDetail {
   readonly id: string;
   /** status.json: state, step, time (null when the engine has none), updated, pid, reason, exit code. */
@@ -207,11 +208,11 @@ export interface RunDetail {
   /** State changes among the last RUN_EVENTS events, oldest first. */
   readonly history: readonly RunStateChange[];
   /**
-   * F-837: the residuals of the last line of residuals.jsonl (run_status `last_residual.residuals`), by the engine's
+   * The residuals of the last line of residuals.jsonl (run_status `last_residual.residuals`), by the engine's
    * equation name (`u`, `p`, `continuity`, ...); absent when the run has written none.
    */
   readonly lastResidual?: Readonly<Record<string, number>> | undefined;
-  /** ADR 0734 P2: the unit of `time` as run_status names it (`s`); absent from an engine that names none. */
+  /** The unit of `time` as run_status names it (`s`); absent from an engine that names none. */
   readonly timeUnit?: string | undefined;
   /** When the Studio read it (RFC 3339). */
   readonly readAt: string;
@@ -222,7 +223,7 @@ export interface NoteEntry {
   readonly path: string;
 }
 
-/** F-837: a top-level entry of `designs/` (a file, or a folder of a design's files), as the engine counts them. */
+/** A top-level entry of `designs/` (a file, or a folder of a design's files), as the engine counts them. */
 export interface DesignEntry {
   readonly path: string;
   readonly folder: boolean;
@@ -237,7 +238,7 @@ export interface Listing<T> {
   readonly error: string | null;
 }
 
-/** An entry of the engine's change feed (`read_feed`, ADR 0188), with the time the Studio received it. */
+/** An entry of the engine's change feed, with the time the Studio received it. */
 export interface ChangeEntry {
   readonly n: number;
   /** `journal`, `run` or `external`. */
@@ -251,20 +252,20 @@ export interface ChangeEntry {
   readonly t: string | null;
   /** When the Studio received the entry (RFC 3339). */
   readonly seen: string;
-  /** ADR 0801 Addendum 23: a journal line's command (`edit_case`, `start_run`, ...), when it names one. */
+  /** A journal line's command (`edit_case`, `start_run`,...), when it names one. */
   readonly who?: string | null;
   /**
-   * ADR 0801 Addendum 23: the journal line's actor client (`mcp`, `studio`, `cli`; the Studio starts its own servers
+   * The journal line's actor client (`mcp`, `studio`, `cli`; the Studio starts its own servers
    * with `rcfd-mcp --client studio`), and its process id; null when the entry names none (run events, external changes).
    */
   readonly actor?: { readonly client: string; readonly pid: number | null } | null;
-  /** F-979 (ADR 0807): why, as the caller said (the feed entry's `reason`); null or absent when none was given. */
+  /** Why, as the caller said (the feed entry's `reason`); null or absent when none was given. */
   readonly reason?: string | null;
-  /** F-979 (ADR 0807): the settings the change set, with their old and new values (the feed entry's `changes`). */
+  /** The settings the change set, with their old and new values (the feed entry's `changes`). */
   readonly changes?: readonly SettingChange[] | null;
 }
 
-/** F-979: one setting of a feed entry's `changes`, as the journal wrote it. */
+/** One setting of a feed entry's `changes`, as the journal wrote it. */
 export interface SettingChange {
   readonly path: string;
   readonly old: unknown;
@@ -272,7 +273,7 @@ export interface SettingChange {
 }
 
 /** The live link to the folder: the feed is being read, or why it is not. */
-export type Liveness =
+type Liveness =
   | { readonly live: true; readonly since: string }
   | { readonly live: false; readonly since: string; readonly reason: string; readonly serverStopped: boolean };
 
@@ -288,27 +289,27 @@ export interface ProjectView {
   readonly meshes: Listing<MeshEntry>;
   readonly runs: Listing<RunEntry>;
   readonly notes: Listing<NoteEntry>;
-  /** F-837: the top-level entries of designs/ (absent from a view made before F-837). */
+  /** The top-level entries of designs/. */
   readonly designs?: Listing<DesignEntry>;
-  /** ADR 0736: the project trash (`list_trash`; absent from a view made before it). */
+  /** The project trash (`list_trash`; absent from a view made before it). */
   readonly trash?: TrashListing;
   /** Run folders the engine could not read (`list_runs`, `skipped`). */
   readonly skippedRuns: readonly { readonly path: string; readonly message: string }[];
   /**
-   * F-806: `run_status` of each listed run, by run id (read after each read of the list; a run whose state and step
+   * `run_status` of each listed run, by run id (read after each read of the list; a run whose state and step
    * did not change keeps its last answer). A run missing here has not been read yet.
    */
   readonly runDetails: Readonly<Record<string, RunDetail>>;
-  /** F-806: runs whose `run_status` failed, with the engine's message. */
+  /** Runs whose `run_status` failed, with the engine's message. */
   readonly runDetailErrors: Readonly<Record<string, string>>;
   /**
-   * F-807: the run-control actions dispatched from this window since the project was opened, newest first (at most
+   * The run-control actions dispatched from this window since the project was opened, newest first (at most
    * RUN_REQUESTS_KEPT), each with the engine's answer and whether the runner has acted on it yet. The Studio's own
-   * action log, not project state: the runs themselves are the runner's (G7, G12).
+   * action log, not project state: the runs themselves are the runner's.
    */
   readonly runRequests?: readonly RunRequest[];
   /**
-   * F-848 (ADR 0739): the remote runs among the listed runs, by run id: the site run.json names and the link state the
+   * The remote runs among the listed runs, by run id: the site run.json names and the link state the
    * local runner wrote (src/shared/sites.ts). Absent while no run of the project went to a site, and always absent while
    * the user has no sites file.
    */
@@ -320,140 +321,44 @@ export interface ProjectView {
   readonly readAt: string;
   readonly liveness: Liveness;
   /**
-   * F-976 (ADR 0805): the view an MCP client asked this project's Studio to show (`show_view`), as `read_view` gave it
+   * The view an MCP client asked this project's Studio to show (`show_view`), as `read_view` gave it
    * when the feed reported it; absent while none was shown. The engine validated it; the canvas shows it as given.
    */
   readonly canvas?: CanvasView;
-  /** F-976: why the last `read_view` after a `view_shown` entry failed (absent when it did not). */
+  /** Why the last `read_view` after a `view_shown` entry failed (absent when it did not). */
   readonly canvasError?: string;
 }
 
-/** F-976 (ADR 0805): the feed entry kind of a view shown by `show_view`. */
+/** The feed entry kind of a view shown by `show_view`. */
 export const VIEW_SHOWN = 'view_shown';
-
-/** F-976: the kinds of panel of the view specification `rcfd-view` 1 (crates/rcfd-workspace/src/view.rs). */
-export type CanvasKind = 'case' | 'run' | 'field' | 'mesh' | 'plot' | 'monitor' | 'table' | 'setting' | 'process' | 'picture' | 'mesh_picture';
-
-/** F-976: one panel of a view specification, as the engine validated it. */
-export interface CanvasPanel {
-  readonly kind: CanvasKind;
-  readonly title?: string;
-  readonly case?: string;
-  readonly run?: string;
-  readonly field?: string;
-  readonly snapshot?: number;
-  readonly mesh?: string;
-  readonly monitor?: string;
-  readonly runs?: readonly string[];
-  /** F-979 (ADR 0807 D1): a setting panel's dotted setting path. */
-  readonly setting?: string;
-  /** F-984 (ADR 0854 D1): a picture panel's derived picture and its keys, as the engine checked them. */
-  readonly picture?: 'iso' | 'streamlines' | 'slice' | 'cut_surface';
-  readonly level?: number;
-  readonly axis?: 'x' | 'y' | 'z';
-  readonly at?: number;
-  readonly keep?: 'below' | 'above';
-  readonly vectors?: boolean;
-  readonly seeds?: number;
-}
-
-/** F-979 (ADR 0807 D2): one shown setting's value as `read_view` read it from its case file. */
-export interface CanvasSetting {
-  readonly panel: number;
-  readonly case: string;
-  readonly setting: string;
-  /** The engine's value (Case::get); absent when `error` says why it could not be read. */
-  readonly value?: unknown;
-  readonly error?: string;
-}
-
-/** F-976: a view specification `rcfd-view` version 1. */
-export interface CanvasSpec {
-  readonly version: number;
-  readonly title?: string;
-  readonly layout?: { readonly columns?: number };
-  readonly panels: readonly CanvasPanel[];
-}
-
-/** F-976: the shown view, `read_view`'s answer as the session keeps it. */
-export interface CanvasView {
-  /** The engine's id of this showing (the hash of .rcfd/views/current.json). */
-  readonly id: string;
-  readonly shown: string | null;
-  readonly actor: { readonly client: string; readonly pid: number | null } | null;
-  readonly reason: string | null;
-  readonly view: CanvasSpec;
-  /** When the session read it (the main process's clock). */
-  readonly readAt: string;
-  /** F-979 (ADR 0807 D2): the value of each setting panel, read again when a change of its case is in the feed. */
-  readonly settings?: readonly CanvasSetting[];
-  /** F-978 (ADR 0826 D5): the steps of each process panel, read again on each fresh entry of the feed. */
-  readonly process?: readonly CanvasProcess[];
-}
-
-/** F-978 (ADR 0826 D2): one step of a case's process, as the engine gave it (read_view `process`). */
-export interface ProcessStep {
-  readonly i: number;
-  /** created, mesh, setup, run, other (journal); state, warning, stop, residuals, results (run records). */
-  readonly step: string;
-  readonly phase: string;
-  readonly source: 'journal' | 'run';
-  readonly kind: string;
-  readonly t: string | null;
-  readonly text: string;
-  readonly seq?: number;
-  readonly run?: string;
-  readonly who?: string;
-  readonly actor?: unknown;
-  readonly reason?: string;
-  readonly changes?: readonly { readonly path: string; readonly old?: unknown; readonly new?: unknown }[];
-  readonly from?: string | null;
-  readonly to?: string;
-  readonly message?: string;
-  readonly samples?: number;
-  /** residuals: the last point [step, value] of each residuals.* and monitors.* series. */
-  readonly last?: Readonly<Record<string, readonly [number, number | null]>>;
-  readonly snapshots?: number;
-  readonly fields?: readonly string[];
-  /** The view of the step's state (a view specification the engine checked), or null. */
-  readonly opens: CanvasSpec | null;
-}
-
-/** F-978 (ADR 0826 D5): the steps of one process panel. */
-export interface CanvasProcess {
-  readonly panel: number;
-  readonly case: string;
-  readonly steps: readonly ProcessStep[];
-  readonly steps_total: number;
-}
 
 /** Feed entries the Studio keeps for the home (the engine keeps 1000). */
 export const MAX_CHANGES = 100;
 
-/** Why a folder could not be opened, in words that name the problem and the next step (G6, G19). */
+/** Why a folder could not be opened, in words that name the problem and the next step. */
 export interface OpenFailure {
-  /** F-835: `not_created`, the engine's `rcfd project init` refused the folder or failed (its message is `detail`). */
+  /** `not_created`, the engine's `rcfd project init` refused the folder or failed (its message is `detail`). */
   readonly kind: 'not_configured' | 'not_found' | 'not_a_project' | 'engine' | 'not_created';
   readonly folder: string;
   readonly message: string;
   /** The engine's own message, when it gave one. */
   readonly detail: string | null;
   /**
-   * F-813: for `not_a_project`, what the folder holds as the main process saw it (names counted, nothing read), and
+   * For `not_a_project`, what the folder holds as the main process saw it (names counted, nothing read), and
    * whether the home is watching for the project file to appear (it then opens the folder by itself).
    */
   readonly folderState?: FolderState;
 }
 
-/** F-813: a folder that is not a project yet. */
-export interface FolderState {
+/** A folder that is not a project yet. */
+interface FolderState {
   /** Entries at the folder's top level; null when it could not be listed. */
   readonly entries: number | null;
   /** True while the home checks, every FIRST_WATCH_MS, whether rcfd-project.json has appeared. */
   readonly watching: boolean;
 }
 
-/** F-813: how often the home checks whether a folder that was not a project has become one (ms). */
+/** How often the home checks whether a folder that was not a project has become one (ms). */
 export const FIRST_WATCH_MS = 1000;
 
 export interface ProjectState {
@@ -474,7 +379,7 @@ export type ProjectRequest =
   | { readonly op: 'open'; readonly id: number; readonly path: string }
   | { readonly op: 'forget'; readonly id: number; readonly path: string }
   /**
-   * Closes the open project. `runs` (G7 as amended 2026-11-17, src/shared/runner-lifetime.ts): the close prompt's
+   * Closes the open project. `runs`: the close prompt's
    * answer for the active runs of a runner the Studio owns, `stop` or `keep`; absent, a runner with active runs is kept.
    */
   | { readonly op: 'close'; readonly id: number; readonly runs?: 'stop' | 'keep' }
@@ -482,48 +387,46 @@ export type ProjectRequest =
   | { readonly op: 'runnerPlan'; readonly id: number }
   | { readonly op: 'refresh'; readonly id: number }
   | { readonly op: 'dismiss'; readonly id: number }
-  /** F-807: a run-control action (src/shared/actions/runs.ts) with its parameters; the reply's result is a RunActionResult. */
+  /** A run-control action (src/shared/actions/runs.ts) with its parameters; the reply's result is a RunActionResult. */
   | { readonly op: 'action'; readonly id: number; readonly action: string; readonly params: Readonly<Record<string, unknown>> }
   /**
-   * F-832 (G21): cancels the opening of a folder that is going (`opening` in the state): the project open before stays
+   * Cancels the opening of a folder that is going (`opening` in the state): the project open before stays
    * open, the recent list is not touched, and a project server started for it is stopped. The reply's result is
    * `{cancelled: boolean}` (false when nothing was being opened).
    */
   | { readonly op: 'cancel'; readonly id: number }
   /**
-   * F-835: makes a project with the engine (`rcfd project init <folder>`, ADR 0731) and opens it. `pick`: in a folder
+   * Makes a project with the engine and opens it. `pick`: in a folder
    * chosen in the main process's folder dialog (a new or an existing one); `here`: in the folder of the failed open the
    * engine refused as no project. The reply's result is a PickResult (null when the dialog was cancelled).
    */
   | { readonly op: 'create'; readonly id: number; readonly where: CreateWhere }
   /**
-   * ADR 0736: a trash operation of the engine (TRASH_OPS) with its arguments, checked in main; the reply's result is a
+   * A trash operation of the engine (TRASH_OPS) with its arguments, checked in main; the reply's result is a
    * TrashOutcome. `case` needs no base: the main process reads the file's hash through the engine just before.
    */
   | { readonly op: 'trash'; readonly id: number; readonly what: TrashWhat; readonly params: Readonly<Record<string, unknown>> }
   /**
-   * F-848 (ADR 0739): the user's run sites through the engine (src/shared/sites.ts): `list` (a SitesState), `check` and
+   * The user's run sites through the engine (src/shared/sites.ts): `list` (a SitesState), `check` and
    * `confirm` of the site `name` (a SiteCheckResult; confirm records the user's yes in the sites file), `open` (opens the
    * sites file in the system's editor; the result is {message}, empty when it opened).
    */
   | { readonly op: 'sites'; readonly id: number; readonly what: SiteOp; readonly name?: string }
   /**
-   * ADR 0801 Addendum 23: Claude Code for the open project (CLAUDE_CODE_OPS). `status` reads the registration with
+   * Claude Code for the open project (CLAUDE_CODE_OPS). `status` reads the registration with
    * `claude mcp get`, `register` runs `claude mcp add --scope local` (replacing a registration of another engine),
    * `copy` puts the command on the system clipboard, `open` opens a terminal in the folder running `claude`. The reply's
    * result is a ClaudeCodeStatus (`status`, `register`, `copy`) or a ClaudeCodeOutcome (`open`).
    */
   | { readonly op: 'claudeCode'; readonly id: number; readonly what: ClaudeCodeWhat };
 
-/** F-835: where `create` makes the project. */
+/** Where `create` makes the project. */
 export const CREATE_WHERE = ['pick', 'here'] as const;
 export type CreateWhere = (typeof CREATE_WHERE)[number];
 
-export type ProjectOp = ProjectRequest['op'];
-
 export interface ProjectError {
   /** `bad_request` (the message has the wrong shape), `not_recent` (open of a folder the recent list does not hold). */
-  /** F-835: `no_folder` (create `here` with no folder the engine refused as no project). */
+  /** `no_folder` (create `here` with no folder the engine refused as no project). */
   readonly code: 'bad_request' | 'not_recent' | 'no_port' | 'timeout' | 'no_folder';
   readonly message: string;
 }
@@ -533,7 +436,7 @@ export type ProjectReply<T = unknown> = Reply<T>;
 /** What `pick` resolves with: the folder chosen, or null when the dialog was cancelled. */
 export type PickResult = { readonly folder: string | null };
 
-// ---- F-807: run control (src/shared/actions/runs.ts; src/main/project/control.ts)
+// ----: run control (src/shared/actions/runs.ts; src/main/project/control.ts)
 
 /** Run-control requests the view keeps (newest first). */
 export const RUN_REQUESTS_KEPT = 20;
@@ -548,7 +451,7 @@ export const RUN_SLOW_MS = 3000;
 export const RUN_BOOST_MS = 5000;
 export const RUN_FAST_POLL_MS = 100;
 
-/** Why a run-control action was refused or failed, in words that name the problem and the way to recover (G19). */
+/** Why a run-control action was refused or failed, in words that name the problem and the way to recover. */
 export interface RunActionFailure {
   readonly code:
     | 'unknown_action'
@@ -592,12 +495,12 @@ export interface RunRequest {
   readonly slow: boolean;
   readonly failure: RunActionFailure | null;
   /**
-   * ADR 0737: start_run's store plan as it answered (`store`): applied (the case and the set gave no store, so the plan
+   * Start_run's store plan as it answered (`store`): applied (the case and the set gave no store, so the plan
    * stores about `snapshots` snapshots, `estimatedBytes` at f32) or not (the case's own store is kept); null for other
    * actions or an answer without it.
    */
   readonly store?: { readonly applied: boolean; readonly snapshots: number | null; readonly estimatedBytes: number | null; readonly note: string | null } | null;
-  /** The same from Claude Code and from the CLI (G16, G17). */
+  /** The same from Claude Code and from the CLI. */
   readonly mcp: { readonly tool: string; readonly arguments: Readonly<Record<string, unknown>> } | null;
   readonly cli: { readonly argv: readonly string[]; readonly cwd: string };
 }
@@ -607,7 +510,7 @@ export type RunActionResult =
   | { readonly ok: true; readonly request: RunRequest; readonly result: Readonly<Record<string, unknown>> }
   | { readonly ok: false; readonly failure: RunActionFailure; readonly request: RunRequest | null };
 
-// ---- ADR 0801 Addendum 23: Claude Code, in its own terminal (src/main/claudecode/)
+// ----: Claude Code, in its own terminal (src/main/claudecode/)
 //
 // The Studio embeds no Claude Code. It registers the engine's project server for the open folder with Claude Code
 // (`claude mcp add rcfd-project --scope local -- <rcfd-mcp> --project <folder>`, run in the folder, since local scope is
@@ -623,7 +526,7 @@ export const CLAUDE_CODE_OPS = ['status', 'register', 'copy', 'open'] as const;
 export type ClaudeCodeWhat = (typeof CLAUDE_CODE_OPS)[number];
 
 /** Where `claude` was found, or why it was not. */
-export type ClaudeFound =
+type ClaudeFound =
   | { readonly found: true; readonly path: string; readonly from: 'RCFD_STUDIO_CLAUDE' | '--claude' | 'installer' }
   | { readonly found: false; readonly reason: string };
 

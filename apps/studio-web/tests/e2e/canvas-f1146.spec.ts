@@ -1,44 +1,22 @@
-// F-1146 (ADR 1043): a picture panel naming a run and no snapshot follows that run's latest snapshot while it is live,
+// A picture panel naming a run and no snapshot follows that run's latest snapshot while it is live,
 // the engine deriving the picture again for each new snapshot, on Claude's canvas, driven from the rcfd-mcp binary. The
 // packaged Studio has a copy of the quick-start project open (its reading server is the project's canvas); the test is
 // the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>`, starts a run L of
 // cases/cavity-re100.toml that writes a snapshot every 200 steps, and once the test sees L's first snapshot in the store
-// it shows a view of three picture panels, each the slice of p at y = 0.5 m (ADR 1043 amendment 2; the registered
+// it shows a view of three picture panels, each the slice of p at y = 0.5 m (the registered
 // iso-surface p = 0 is refused on the 2D cavity and its test is kept, skipped, as the record): 0 L with no snapshot,
 // 1 L at snapshot 0, 2 the fixed example run with no snapshot.
-//
-// - E1: the view is shown within 1.6 s of show_view's result (the time of panel 0's first picture recorded).
-// - E2: every snapshot of L the test first sees in the store after panel 0's first picture has its picture drawn in
-//   panel 0 (it or a later one's) within 1.6 s of the test seeing it (its own read of store.rts every 50 ms).
-// - E3: the pictures of at least two snapshots past panel 0's first and before L's last are drawn while L runs, and
-//   every picture panel 0 drew has the triangles and step of derive_picture of its snapshot.
-// - E4: within 1.6 s of the client reading L's end, panel 0 shows the picture of L's last snapshot, as derive_picture
-//   gives it.
-// - E5: panel 1 keeps snapshot 0 and its picture (derive_picture of snapshot 0) in every sample, while panel 0 moves
-//   past it and 1.6 s after E4.
-// - E6: panel 2 shows the picture of the fixed run's last snapshot as derive_picture gives it in every sample, and
-//   panels 0 to 2 hold the field view alone (no wrapper: the elements F-984 drew).
-//
-// Every limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms): ADR 0188 C3-St, as ADR 0805 D5, ADR 0859
-// D3 and ADR 1031 D2 take it. The runner start_run starts is ended in afterAll (ADR 0828). Needs rcfd-mcp, with
-// rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
-import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
-import { endProjectRunner } from '../support/runner.js';
-import { Store } from '../../src/main/data/tsstore.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 1043 D2: 4 periods of the Studio's feed poll. */
+/** 4 periods of the Studio's feed poll. */
 const LIMIT_MS = 4 * FEED_POLL_MS;
 const RE100 = 'cases/cavity-re100.toml';
 const FIXED = 'r-20261028T152641-f8c2';
@@ -47,9 +25,9 @@ const LIVE_SET = ['mesh.nx=64', 'mesh.ny=64', 'output.store_interval=200', 'solv
 const LIVE_STEPS = 2400;
 /** The picture of every panel: its keys in the view, the arguments of derive_picture and the frame's attribute. */
 type Pic = { readonly panel: Record<string, unknown>; readonly derive: Record<string, unknown>; readonly attr: 'data-iso' | 'data-slice' };
-/** The registered picture: the iso-surface p = 0, which the engine refuses on the 2D cavity (ADR 1043 amendment 2). */
+/** The registered picture: the iso-surface p = 0, which the engine refuses on the 2D cavity. */
 const ISO: Pic = { panel: { field: 'p', picture: 'iso', level: 0 }, derive: { kind: 'iso', field: 'p', level: 0 }, attr: 'data-iso' };
-/** ADR 1043 amendment 2: the slice of p at y = 0.5 m, inside the cavity of both runs. */
+/** The slice of p at y = 0.5 m, inside the cavity of both runs. */
 const SLICE: Pic = { panel: { field: 'p', picture: 'slice', axis: 'y', at: 0.5 }, derive: { kind: 'slice', field: 'p', axis: 'y', at: 0.5 }, attr: 'data-slice' };
 let pic: Pic = SLICE;
 
@@ -59,49 +37,6 @@ let studio: Studio;
 let page: Page;
 let client: McpClient | null = null;
 
-/** A minimal MCP client over stdio (as in canvas-f1008.spec.ts): the part of Claude Code this test stands in for. */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 90 s`)), 90_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  /** The tool's result; an error result fails the test with the engine's words. */
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 /** The engine's picture of a run's snapshot (default the last): its snapshot index, step and triangles. */
 async function derived(run: string, snapshot?: number): Promise<{ index: number; step: number; triangles: number }> {
@@ -112,17 +47,7 @@ async function derived(run: string, snapshot?: number): Promise<{ index: number;
   return { index: s.index, step: s.step, triangles: r['triangles'] as number };
 }
 
-/** The number of snapshots of a run's store as the Studio's reader reads it now (0 while it cannot be read). */
-function storeCount(run: string): number {
-  try {
-    const s = new Store(path.join(quick, 'runs', run, 'fields'));
-    const n = s.snapshots.length;
-    s.close();
-    return n;
-  } catch {
-    return 0;
-  }
-}
+const runSnapshots = (run: string): number => storeCount(quick, run);
 
 type Shown = { ready: boolean; snapshot: string | null; step: string | null; iso: string | null; bare: boolean };
 
@@ -151,28 +76,14 @@ const drawn = (x: Shown) => x.ready && x.snapshot !== null && x.iso !== null;
 test.beforeAll(async () => {
   dir = await scratch('canvas-f1146');
   quick = await copyExample('quick-start', dir);
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, quick);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, quick);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, quick));
 });
 
 test.afterAll(async () => {
-  try {
-    client?.close();
-    await studio?.app.close();
-    for (const p of mcpPids(quick)) killPid(p);
-  } finally {
-    // ADR 0828: the runner start_run started (detached, no idle exit), ended before the folder is removed
-    await endProjectRunner(quick);
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  await closeWithClient(client, studio, quick, dir);
 });
 
-// ADR 1043 amendment 2: the registered test, its iso-surface refused by show_view on the 2D cavity (1003 at
+// The registered test, its iso-surface refused by show_view on the 2D cavity (1003 at
 // panels[i].picture) before any check; kept as a skipped record of the defective set-up
 test.skip('E1 to E6: a picture panel of a live run with no snapshot follows its snapshots within 1.6 s; one with a snapshot keeps it', async () => {
   test.setTimeout(300_000);
@@ -187,7 +98,7 @@ test('E1 to E6 (amendment 2, the slice): a picture panel of a live run with no s
 async function follows(p: Pic): Promise<void> {
   pic = p;
   const fixed = await derived(FIXED);
-  const fixedN = storeCount(FIXED);
+  const fixedN = runSnapshots(FIXED);
   const started = await client!.ok('start_run', { case: RE100, max_steps: LIVE_STEPS, set: LIVE_SET, reason: 'F-1146 e2e: a live run of the cavity' });
   const live = started['run'] as string;
   // the store, as the test reads it every 50 ms from here to the end
@@ -195,7 +106,7 @@ async function follows(p: Pic): Promise<void> {
   let sampling = true;
   const storeLoop = (async () => {
     while (sampling) {
-      const n = storeCount(live);
+      const n = runSnapshots(live);
       const now = Date.now();
       while (seenAt.length < n) seenAt.push(now);
       await new Promise((r) => setTimeout(r, 50));
@@ -246,7 +157,7 @@ async function follows(p: Pic): Promise<void> {
       if (w['terminal'] === true) break;
     }
     tEnd = Date.now();
-    n = storeCount(live);
+    n = runSnapshots(live);
     // E4: the end, from the client's reading of it: panel 0 at L's last snapshot with its picture drawn
     await page.waitForFunction(
       ({ k, attr }) => {
@@ -257,7 +168,7 @@ async function follows(p: Pic): Promise<void> {
       { polling: 10, timeout: 30_000 },
     );
     endMs = Date.now() - tEnd;
-    // what E4's wait saw is a sample of E2 (no earlier than the drawing; ADR 0859 amendment 2)
+    // what E4's wait saw is a sample of E2
     const atEnd = await all();
     samples.push({ at: Date.now(), f: atEnd });
     // E5: panel 1 1.6 s after E4

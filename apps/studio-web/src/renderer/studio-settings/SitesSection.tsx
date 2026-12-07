@@ -1,11 +1,11 @@
-// The Sites section of the Studio's settings (F-848, ADR 0739 phase 1): the run sites of the user's sites file as the
+// The Sites section of the Studio's settings: the run sites of the user's sites file as the
 // engine lists them (rcfd site list --json), each with whether the user confirmed it; Check starts the site's agent once
 // (rcfd site check, no project data goes there) and says whether a run may go there now; a site that needs a yes asks
 // in the shared decision panel, and yes is rcfd site check --confirm, which the engine records in the file. The file is
 // opened in the system's editor: the Studio does not edit it (no editor here).
 //
-// G22, P9: the section is not there while the user has no sites file, so the page at rest is the page before F-848.
-// G22 (the maintainer's answer of 2026-11-17, ADR 0801 Q-RL-1): the section has its own budget, its heading plus one
+// P9: the section is not there while the user has no sites file, so the page at rest is the page before.
+// The section has its own budget, its heading plus one
 // line per site (`studio-settings-sites`, src/shared/word-budget.ts). Site names, hosts and states are data; a site's
 // line has one chrome word, Check. The sites file's line is its path, as data, and the path is the Open button.
 import { useState } from 'react';
@@ -90,7 +90,7 @@ export function SitesSection() {
           </ul>
         )}
         <div className="ss-sites-file">
-          {/* G22 (Q-RL-1's answer): the file's path is the button, so the line is data; its name and tooltip say what it does */}
+          {/* The file's path is the button, so the line is data; its name and tooltip say what it does */}
           <TooltipTrigger delay={600}>
             <Button
               variant="ghost"

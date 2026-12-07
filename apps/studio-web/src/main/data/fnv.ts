@@ -1,8 +1,8 @@
-// FNV-1a 64, the checksum of every frame of the time-series store (ADR 0124; crates/rcfd-tsstore/src/lib.rs `fnv64`):
+// FNV-1a 64, the checksum of every frame of the time-series store:
 // offset basis cbf29ce484222325, prime 100000001b3, one byte at a time, h = (h ^ byte) * prime modulo 2^64.
 //
 // Two loops compute the same value. `fnv64UpdateJs` is the reference: 64 bits as two unsigned 32-bit halves, no BigInt.
-// `fnv64Update` runs a WebAssembly loop of 64-bit integers when the bytes are many (F-819b: the 773 MB mesh frame of a
+// `fnv64Update` runs a WebAssembly loop of 64-bit integers when the bytes are many (: the 773 MB mesh frame of a
 // 4e6-cell store took 1.6 s in the reference loop): eight bytes per load, then the eight byte steps in order, so the
 // only chain from byte to byte is one xor and one 64-bit multiply. The module is assembled below from its instructions
 // (no binary file, no dependency); where WebAssembly is missing or refuses it, the reference loop runs. FNV-1a has no

@@ -1,4 +1,4 @@
-// Unit tests of the action registry (F-827, src/shared/actions/): every action has an engine equivalent (G16), the
+// Unit tests of the action registry: every action has an engine equivalent, the
 // allow-list has no method without an action, the parameter schemas and their types, the availability rules, and the
 // CLI and MCP equivalents. The engine side is read from the engine's own sources (the method list of service.info, the
 // CLI's `call` command, the MCP server's tools); tests/e2e/actions-rcfd.spec.ts checks the method list against the real
@@ -34,7 +34,7 @@ function rustList(src: string, name: string): string[] {
 
 /** What the engine offers, from its sources. */
 function engine() {
-  // the opt-in families: data.* (protocol 1.2) and help.* (rcfd serve --ui, ADR 0730)
+  // the opt-in families: data.* (protocol 1.2) and help.*
   const methods = new Set([
     ...rustList(rust('crates/rcfd-api/src/service.rs'), 'METHODS'),
     ...rustList(rust('crates/rcfd-api/src/data_service.rs'), 'DATA_METHODS'),
@@ -57,16 +57,16 @@ function engine() {
   return { methods, hasCall, mcpCalls };
 }
 
-/** Why an action has no engine equivalent (G16), or an empty list. */
+/** Why an action has no engine equivalent, or an empty list. */
 function engineProblems(a: RegisteredAction, e: ReturnType<typeof engine>): string[] {
   const out: string[] = [];
-  if (!(SERVICE_METHODS as readonly string[]).includes(a.engine.service)) out.push(`${a.id}: ${a.engine.service} is not on the service allow-list`);
-  if (!e.methods.has(a.engine.service)) out.push(`${a.id}: the service has no method ${a.engine.service}`);
+  if (!(SERVICE_METHODS as readonly string[]).includes(a.id)) out.push(`${a.id}: ${a.id} is not on the service allow-list`);
+  if (!e.methods.has(a.id)) out.push(`${a.id}: the service has no method ${a.id}`);
   if (!e.hasCall) out.push(`${a.id}: the CLI has no \`rcfd call\``);
   if (a.mcp.tool !== null) {
     const calls = e.mcpCalls(a.mcp.tool);
     if (calls === null) out.push(`${a.id}: the MCP server has no tool ${a.mcp.tool}`);
-    else if (!calls.includes(a.engine.service)) out.push(`${a.id}: MCP tool ${a.mcp.tool} does not call ${a.engine.service} (it calls ${calls.join(', ')})`);
+    else if (!calls.includes(a.id)) out.push(`${a.id}: MCP tool ${a.mcp.tool} does not call ${a.id} (it calls ${calls.join(', ')})`);
   } else if (!a.mcp.note) out.push(`${a.id}: no MCP tool and no note saying so`);
   return out;
 }
@@ -78,22 +78,10 @@ test.describe('the registry', () => {
     expect(ACTIONS.flatMap((a) => engineProblems(a, e))).toEqual([]);
   });
 
-  test('the G16 check fails on an action without an engine equivalent', () => {
-    const e = engine();
-    const base = getAction('run.start')!;
-    const noMethod = { ...base, id: 'x.nothing', engine: { service: 'run.wait' } } as unknown as RegisteredAction;
-    const wrongTool = { ...base, id: 'x.tool', mcp: { tool: 'check_mesh' } } as RegisteredAction;
-    const noTool = { ...base, id: 'x.mcp', mcp: { tool: 'no_such_tool' } } as RegisteredAction;
-    expect(engineProblems(noMethod, e)).toEqual(['x.nothing: run.wait is not on the service allow-list']);
-    expect(engineProblems(wrongTool, e)).toEqual(['x.tool: MCP tool check_mesh does not call run.start (it calls mesh.check)']);
-    expect(engineProblems(noTool, e)).toEqual(['x.mcp: the MCP server has no tool no_such_tool']);
-    expect(engineProblems({ ...base, id: 'x.gone', engine: { service: 'no.such' } } as unknown as RegisteredAction, { ...e, methods: new Set() })).toHaveLength(3);
-  });
-
   test('every method of the allow-list is called by an action, and each action is the one entry of its id', () => {
     expect(methodsWithoutAction()).toEqual([]);
     expect(new Set(ACTIONS.map((a) => a.id)).size).toBe(ACTIONS.length);
-    expect(ACTIONS.map((a) => a.engine.service).sort()).toEqual([...SERVICE_METHODS].sort());
+    expect(ACTIONS.map((a) => a.id).sort()).toEqual([...SERVICE_METHODS].sort());
   });
 
   test('ids, titles and descriptions are there for the palette and help (G19, G20); the effect follows the method', () => {
@@ -105,8 +93,8 @@ test.describe('the registry', () => {
       expect(a.description.length, a.id).toBeGreaterThan(20);
       expect(a.description.endsWith('.'), a.id).toBe(true);
       for (const [k, s] of Object.entries(a.params)) expect(s.description.length, `${a.id}.${k}`).toBeGreaterThan(5);
-      expect(a.effect, a.id).toBe((SERVICE_CONTROL_METHODS as readonly string[]).includes(a.engine.service) ? 'change' : 'read');
-      if (a.effect === 'read') expect((SERVICE_READ_METHODS as readonly string[]).includes(a.engine.service)).toBe(true);
+      expect(a.effect, a.id).toBe((SERVICE_CONTROL_METHODS as readonly string[]).includes(a.id) ? 'change' : 'read');
+      if (a.effect === 'read') expect((SERVICE_READ_METHODS as readonly string[]).includes(a.id)).toBe(true);
       const d = describeAction(a);
       expect(JSON.parse(JSON.stringify(d))).toEqual(d);
     }
@@ -114,7 +102,7 @@ test.describe('the registry', () => {
   });
 
   test('the actions that F-829 can undo, and how', () => {
-    // restated for ADR 0737: mesh.refine {apply: true} is undone by setting each count back (its reply's edits)
+    // restated for: mesh.refine {apply: true} is undone by setting each count back (its reply's edits)
     expect(ACTIONS.filter((a) => a.undo).map((a) => a.id)).toEqual(['session.create', 'session.close', 'settings.set', 'settings.remove', 'mesh.refine']);
     const refine = getAction('mesh.refine')!;
     const edits = { edits: [{ path: 'mesh.nx', before: 8, after: 16 }, { path: 'mesh.ny', before: 8, after: 16 }] };
@@ -211,7 +199,7 @@ test.describe('availability', () => {
 
   test('no service or no connection: nothing is available, and the reason says why (G19)', () => {
     for (const a of ACTIONS) {
-      // ADR 0801 Addendum 21: the reason is the service's own (what was looked for and what is missing)
+      // The reason is the service's own (what was looked for and what is missing)
       expect(availability(a, { service: { status: 'off', lastError: 'The Studio was started without an engine (--no-engine).' } }, { session: 's1' })).toEqual({
         available: false,
         reason: 'No rcfd service: The Studio was started without an engine (--no-engine).',

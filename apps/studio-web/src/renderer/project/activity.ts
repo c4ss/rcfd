@@ -1,4 +1,4 @@
-// The words of Claude Code's registration and of the activity line (ADR 0801 Addendum 23), with no DOM and no React,
+// The words of Claude Code's registration and of the activity line, with no DOM and no React,
 // so the unit tests check them (the line itself is ./claudeCode.tsx's).
 import type { ChangeEntry, ClaudeCodeStatus } from '../../shared/project.js';
 
@@ -19,7 +19,7 @@ export function registrationWords(s: ClaudeCodeStatus): string {
 }
 
 /** The actor client of the engine's own MCP server, when another program than the Studio runs it (Claude Code). */
-export const MCP_CLIENT = 'mcp';
+const MCP_CLIENT = 'mcp';
 
 /** The latest change of the feed (newest first) made through an MCP client other than the Studio, or null. */
 export function latestByClaude(changes: readonly ChangeEntry[]): ChangeEntry | null {
@@ -71,11 +71,11 @@ export function activityOf(c: ChangeEntry): { readonly verb: string; readonly th
   }
 }
 
-/** ADR 0188 J4: the longest reason a write command takes, in characters (Unicode code points). */
+/** The longest reason a write command takes, in characters (Unicode code points). */
 export const MAX_REASON = 500;
 
 /**
- * F-273 (ADR 0837 D2): the words of a change's reason (why). Given when the feed's `reason` is a string with a character
+ * The words of a change's reason (why). Given when the feed's `reason` is a string with a character
  * other than white space; cut after MAX_REASON code points, with an ellipsis. Absent otherwise: "not given". The text is
  * put in the page only as a text node (D3), so markup in a reason shows as its characters.
  */

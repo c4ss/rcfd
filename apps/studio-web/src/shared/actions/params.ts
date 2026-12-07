@@ -1,7 +1,7 @@
-// The parameter schema of a Studio action (F-827): a small, typed description of each parameter that gives the action's
-// TypeScript parameter type, a JSON Schema for the command palette (F-831) and in-place help (G19), and the shape check
+// The parameter schema of a Studio action: a small, typed description of each parameter that gives the action's
+// TypeScript parameter type, a JSON Schema for the command palette and in-place help, and the shape check
 // the dispatcher runs before anything is sent. It checks shapes only (a string, an integer at least 1); what a value
-// means for a case is the engine's to decide (G2), which is why there is no case knowledge here.
+// means for a case is the engine's to decide, which is why there is no case knowledge here.
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 
@@ -10,7 +10,7 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 export type JsonObject = { readonly [key: string]: JsonValue };
 
 interface Common {
-  /** One sentence for the palette and for help on the spot (G19). */
+  /** One sentence for the palette and for help on the spot. */
   readonly description: string;
   /** True when the parameter may be left out (the engine's default applies). */
   readonly optional?: boolean;
@@ -57,7 +57,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
 };
 
 /** Null when `v` is made of JSON values only. */
-export function jsonValueProblem(v: unknown, where: string, depth = 0): string | null {
+function jsonValueProblem(v: unknown, where: string, depth = 0): string | null {
   if (depth > 64) return `${where} is nested deeper than 64`;
   if (v === null || typeof v === 'boolean' || typeof v === 'string') return null;
   if (typeof v === 'number') return Number.isFinite(v) ? null : `${where} is not a finite number`;

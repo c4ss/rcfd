@@ -1,4 +1,4 @@
-// The React side of a run's monitor feed (F-811): one MonitorFeed per run, fed by `monitors.get` through the action
+// The React side of a run's monitor feed: one MonitorFeed per run, fed by `monitors.get` through the action
 // door (once, then by increments) and woken by the service's events for that session, so a live run's plots follow it
 // and a finished run costs one fetch. The run's state comes from `run.status`, read again on every event that is not an
 // iteration. Components get a snapshot that belongs to the run they asked for, or null, never another run's.

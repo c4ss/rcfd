@@ -1,18 +1,18 @@
-// The run-control actions of an open project (F-807; docs/studio-guardrails.md G2, G7, G16, G18, G19): quick run,
+// The run-control actions of an open project: quick run,
 // queue, pause, resume, stop, cancel and start the runner. They are named actions like the service actions of
-// registry.ts (F-827), with a second kind of engine entry point: not a method of the solver service but a tool of the
+// registry.ts, with a second kind of engine entry point: not a method of the solver service but a tool of the
 // engine's project server (`rcfd-mcp --project <folder>`, the project-mode tools of docs/mcp-tools.md that Claude Code
-// uses) or a command of the project's runner (`rcfd-runner`). The runner owns every run (G7); these actions only ask it.
+// uses) or a command of the project's runner (`rcfd-runner`). The runner owns every run; these actions only ask it.
 //
 // Each action names its engine entry point, its MCP equivalent (the same tool with the same arguments) and its CLI
 // equivalent (the `rcfd-runner` command that does the same from the project folder), a predicate that says when it is
-// unavailable and why in words with the way out (G19), and, for the actions that lose something, the words of the
-// confirmation (G18). tests/unit/run-control.spec.ts checks every action against the engine's sources and its inventory
-// (G16); tests/e2e/run-control.spec.ts runs each one against the real engine.
+// unavailable and why in words with the way out, and, for the actions that lose something, the words of the
+// confirmation. tests/unit/run-control.spec.ts checks every action against the engine's sources and its inventory
+// Tests/e2e/run-control.spec.ts runs each one against the real engine.
 //
 // They live beside the service registry rather than in ACTIONS: ACTIONS is the one action per service method of the
 // allow-list (tests/unit/actions-registry.spec.ts), and these call no service method. RUN_ACTIONS is the list a command
-// palette (F-831) adds to ACTIONS.
+// palette adds to ACTIONS.
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import { paramsProblem, toJsonSchema, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
@@ -23,17 +23,17 @@ export const RUN_CONTROL_TOOLS = ['start_run', 'pause_run', 'resume_run', 'cance
 export type RunControlTool = (typeof RUN_CONTROL_TOOLS)[number];
 
 /** The engine entry point of a run-control action. */
-export type RunEngine =
+type RunEngine =
   /** A tool of `rcfd-mcp --project <folder>` (not read-only), called with the action's arguments. */
   | { readonly kind: 'mcp'; readonly tool: RunControlTool }
   /**
-   * A command of the project's runner, `rcfd-runner <command> --project <folder>`. F-848: `start` is the remote start
+   * A command of the project's runner, `rcfd-runner <command> --project <folder>`.: `start` is the remote start
    * of a run on a site (src/shared/sites.ts), the one start the project server's start_run does not give the Studio.
    */
   | { readonly kind: 'runner'; readonly command: 'ensure' | 'start' };
 
 /** What the caller knows of the run an action is about (the run list's answer); anything left out counts as unknown. */
-export interface RunFacts {
+interface RunFacts {
   readonly id: string;
   /** The runner's state word (status.json). */
   readonly state: string;
@@ -51,7 +51,7 @@ export interface RunActionContext {
   readonly cases?: readonly string[];
 }
 
-/** The words of a confirmation for an action that loses something (G18): what is lost, named. */
+/** The words of a confirmation for an action that loses something: what is lost, named. */
 export interface Confirmation {
   readonly title: string;
   readonly body: string;
@@ -62,10 +62,10 @@ export interface Confirmation {
 }
 
 /** How the action shows in the run list once the engine accepted it: what the runner is expected to do next. */
-export type RunExpect = 'new_run' | 'paused' | 'resumed' | 'ended' | 'runner';
+type RunExpect = 'new_run' | 'paused' | 'resumed' | 'ended' | 'runner';
 
 /** A CLI equivalent: the argv (program first) and the folder it is run from. */
-export interface CliEquivalent {
+interface CliEquivalent {
   readonly argv: readonly string[];
   /** The folder the command is run from: the project folder (a case path is relative to it). */
   readonly cwd: string;
@@ -141,8 +141,8 @@ const SPECS = {
     group: 'run',
     params: { case: caseParam },
     engine: { kind: 'mcp', tool: 'start_run' },
-    // ADR 0737 (the maintainer's report, 2026-11-17: a transient case without [output] ran and stored no field, a dead
-    // end in the Studio): the Studio's Run is start_run's store plan (ADR 0140, about 100 f32 snapshots), unless the case
+    // (the maintainer's report, 2026-11-17: a transient case without [output] ran and stored no field, a dead
+    // end in the Studio): the Studio's Run is start_run's store plan, unless the case
     // or a set entry gives the store. The case file is not changed; start_run's own default (none) and the CLI's stay.
     mcpArgs: (p) => ({ case: p.case, store: 'plan' }),
     cli: (p, project) => runner('start', p.case, '--project', project),
@@ -162,12 +162,12 @@ const SPECS = {
       threads: { type: 'integer', optional: true, minimum: 1, maximum: 256, description: 'Solver threads of the run (default 1).' },
       mem_mb: { type: 'integer', optional: true, minimum: 1, description: 'Memory the runner books for the run, MB (default: its estimate).' },
       set: { type: 'string-array', optional: true, description: 'Settings for this run only, each path=value (rcfd run --set), in order.' },
-      // F-837: the egui Studio's "Re-run with fields stored"; start_run's own store plan (ADR 0140), not the Studio's
+      // The egui Studio's "Re-run with fields stored"; start_run's own store plan, not the Studio's
       store: {
         type: 'string',
         optional: true,
         enum: ['none', 'plan'],
-        description: 'plan (default, ADR 0737): the engine’s start plan stores the run’s fields (about 100 snapshots) unless the case or set gives the store; none: only what the case asks for.',
+        description: 'plan: the engine’s start plan stores the run’s fields (about 100 snapshots) unless the case or set gives the store; none: only what the case asks for.',
       },
     },
     engine: { kind: 'mcp', tool: 'start_run' },
@@ -200,7 +200,7 @@ const SPECS = {
     },
     expect: 'new_run',
   }),
-  // F-828 (ADR 0734 P3): the run again as it ran, from its own case snapshot, through the engine
+  // The run again as it ran, from its own case snapshot, through the engine
   'project.rerun_run': action({
     title: 'Rerun the project run',
     description:
@@ -348,13 +348,13 @@ export function runAvailability(a: RegisteredRunAction, ctx: RunActionContext = 
   return reason ? { available: false, reason } : { available: true };
 }
 
-/** The confirmation an action asks for before it is dispatched (G18), or null when it needs none. */
+/** The confirmation an action asks for before it is dispatched, or null when it needs none. */
 export function runConfirmation(a: RegisteredRunAction, ctx: RunActionContext, params: Record<string, unknown>): Confirmation | null {
   return a.confirm ? a.confirm(ctx, params as never) : null;
 }
 
-/** The equivalents of one call (G16, G17): the MCP tool call and the CLI command. */
-export interface RunEquivalents {
+/** The equivalents of one call: the MCP tool call and the CLI command. */
+interface RunEquivalents {
   readonly mcp: { readonly tool: string; readonly arguments: JsonObject } | null;
   readonly mcpNote: string | null;
   readonly cli: CliEquivalent;

@@ -1,4 +1,4 @@
-// The run workspace (F-810; DESIGN.md Layout and Run bands, the Studio's signature surface; the prototype's
+// The run workspace (DESIGN.md Layout and Run bands, the Studio's signature surface; the prototype's
 // RunWorkspace for layout and behaviour): the project's runs on the left, the selected run's field in the centre, and
 // the time panel below, where every run is one band on a shared axis and one scrubber line moves the field, the
 // residual cursor, the monitor readout and the snapshot counter of the selected run together.
@@ -7,7 +7,7 @@
 // door), the field through the data door (the run's store, runs/<id>/fields, route local), the residual and monitor
 // histories through the run door (read_residuals of the project server). The scrubber stops only at the run's
 // snapshots, and the residual and monitor values shown at a stop are the engine's samples at that snapshot's step,
-// never interpolated (G3). The workspace keeps only display state: the selection, the stop, Follow live (G12).
+// never interpolated. The workspace keeps only display state: the selection, the stop, Follow live.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListBox, ListBoxItem } from 'react-aria-components';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
@@ -23,26 +23,24 @@ import { runSeries, runValuesAt } from './door.js';
 import { bandOf, defaultField, lastStep, liveRun, playWait, positionsOf, sampleAt, sharedAxis, storePath, type PlaySpeed, type Position } from './model.js';
 import { TimePanel, type CursorValue } from './TimePanel.js';
 import { CompareControls, CompareFields, CompareMetrics, useComparison, type CompareState } from './Compare.js';
-import { Provenance, countValue, counterValue, statusValue } from '../provenance/index.js';
-import { READ_RESIDUALS, STORE_READER } from '../provenance/sources.js';
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
 import { REDUCED_PLAY_MS, usePrefersReducedMotion } from '../ui/motion.js';
 import './workspace.css';
 
-/** F-832: the scope of the workspace's own works (opening a run) in the work tracker. */
+/** The scope of the workspace's own works (opening a run) in the work tracker. */
 const WORK_SCOPE = 'workspace';
 
-export interface RunWorkspaceProps {
+interface RunWorkspaceProps {
   readonly view: ProjectView;
   /** The selected run, shared with the Runs view (kept by the project view). */
   readonly selected: string | null;
   readonly onSelect: (id: string | null) => void;
-  /** F-815: the palette's Compare runs (the run to compare with the selected one; `n` changes on every request). */
+  /** The palette's Compare runs (the run to compare with the selected one; `n` changes on every request). */
   readonly compareRequest?: { readonly run: string; readonly n: number } | null;
 }
 
-/** F-816: the workspace's readers-only heading: the run shown, and in compare mode the run it is compared with. */
-export function workspaceHeading(run: string | null, other: string | null): string {
+/** The workspace's readers-only heading: the run shown, and in compare mode the run it is compared with. */
+function workspaceHeading(run: string | null, other: string | null): string {
   if (run === null) return 'Run workspace';
   return other === null ? `Run workspace: ${run}` : `Compare: ${run} with ${other}`;
 }
@@ -50,7 +48,7 @@ export function workspaceHeading(run: string | null, other: string | null): stri
 const ACTIVE = new Set(['queued', 'running', 'paused']);
 
 /**
- * ADR 0801 Addendum 22: Play's speed of each run (by project folder and run id), for as long as the Studio runs; a run
+ * Play's speed of each run (by project folder and run id), for as long as the Studio runs; a run
  * not in it plays at 1x.
  */
 const playSpeeds = new Map<string, PlaySpeed>();
@@ -163,7 +161,7 @@ function useCursorValues(run: string | null, series: RunSeries | null, step: num
 export default function RunWorkspace({ view, selected, onSelect, compareRequest = null }: RunWorkspaceProps) {
   const rows = useMemo(() => runRows(view.runs.items, view.runDetails, view.runDetailErrors), [view.runs.items, view.runDetails, view.runDetailErrors]);
   const live = liveRun(rows, selected);
-  // F-832: a cancelled first opening leaves nothing selected, and the workspace does not select again on its own
+  // A cancelled first opening leaves nothing selected, and the workspace does not select again on its own
   const [autoSelect, setAutoSelect] = useState(true);
   useEffect(() => {
     if (selected !== null) setAutoSelect(true);
@@ -179,7 +177,7 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
   const store = useStore(view.folder, row);
   const { series, error: seriesError, version } = useSeries(row);
 
-  // F-832 (G21): opening a run (its store and its histories) is a work; Cancel goes back to the run selected before
+  // Opening a run (its store and its histories) is a work; Cancel goes back to the run selected before
   // (or to none), and the hooks' own clean-ups cancel the store's request through the data door and drop the histories
   const before = useRef<{ now: string | null; was: string | null }>({ now: selected, was: null });
   if (before.current.now !== selected) before.current = { now: selected, was: before.current.now };
@@ -242,8 +240,8 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
     [row, last],
   );
 
-  // Play (ADR 0801 Addendum 22): one stored snapshot per wall-clock second (PLAY_SNAPSHOT_MS from the move to it, and
-  // never before its field is drawn); every PLAY_SAMPLE_MS for a run without fields; under reduced motion (F-816, G8) no
+  // Play: one stored snapshot per wall-clock second (PLAY_SNAPSHOT_MS from the move to it, and
+  // never before its field is drawn); every PLAY_SAMPLE_MS for a run without fields; under reduced motion no
   // faster than one stop every REDUCED_PLAY_MS
   const drawnAt = useRef<{ run: string | undefined; snapshot: number } | null>(null);
   const [drawTick, setDrawTick] = useState(0);
@@ -280,7 +278,7 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
   useEffect(() => {
     if (position?.snapshot !== null && position?.snapshot !== undefined) performance.mark('rcfd:scrub:request', { detail: { run: row?.id, snapshot: position.snapshot, step: position.step } });
   }, [row?.id, position?.snapshot, position?.step]);
-  // F-832: a field load the user cancelled leaves the picture shown before; the line goes back to that snapshot
+  // A field load the user cancelled leaves the picture shown before; the line goes back to that snapshot
   const onCancelled = useCallback(
     (shownSnapshot: number | null) => {
       if (!row || shownSnapshot === null) return;
@@ -309,7 +307,7 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
 
   const cursor = useCursorValues(row?.id ?? null, series, position?.step ?? null);
 
-  // F-815: the compared run (B): its store, histories and values at the line, and the engine's compare_runs
+  // The compared run (B): its store, histories and values at the line, and the engine's compare_runs
   const [cmp, setCmp] = useState<CompareState>({ on: false, other: null, mode: 'side' });
   useEffect(() => {
     if (compareRequest) setCmp((c) => ({ ...c, on: true, other: compareRequest.run }));
@@ -344,7 +342,7 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
 
   return (
     <div className="ws" data-run={row?.id} data-index={index} data-step={position?.step} data-snapshot={position?.snapshot ?? undefined}>
-      {/* F-816: the page's heading, for readers only (axe page-has-heading-one); nothing is shown (G22) */}
+      {/* The page's heading, for readers only (axe page-has-heading-one); nothing is shown */}
       <h1 className="sr-only">{workspaceHeading(row?.id ?? null, otherRow?.id ?? null)}</h1>
       <div className="ws-top">
         <section className="ws-runs" aria-labelledby="ws-runs-title">
@@ -368,7 +366,7 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
           >
             {(r) => <RunItem row={r} faded={selected !== null && r.id !== selected} site={view.runSites?.[r.id]} />}
           </ListBox>
-          {row && <RunNumbers row={row} store={store.info} storeError={store.error} series={series} seriesError={seriesError} position={position} positionsCount={positions.length} />}
+          {row && <RunNumbers row={row} store={store.info} storeError={store.error} series={series} seriesError={seriesError} position={position} />}
           {row && otherRow && <CompareMetrics a={row} b={otherRow} comparison={comparison.comparison} error={comparison.error} />}
         </section>
         <section className="ws-field" aria-label="Field view">
@@ -407,7 +405,7 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
                   field={field}
                   reopen={store.info.snapshots.length}
                   onDrawn={onDrawn}
-                  onCancelled={onCancelled}
+                  mode={{ kind: 'run', onCancelled }}
                 />
               )}
             </>
@@ -461,12 +459,10 @@ function RunItem({ row, faded, site }: { row: RunRow; faded: boolean; site?: Run
         {caseName(row.case) || 'case not recorded'}
       </span>
       <span className="ws-item-id" data-words="data">
-        <Provenance tabStop={false} runOpener subject={{ kind: 'run', run: row.id }}>
-          {row.id}
-        </Provenance>
+        {row.id}
       </span>
       <span className="ws-item-state" data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} faded={faded} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
-      {/* F-848: a remote run's site and link state */}
+      {/* A remote run's site and link state */}
       <SiteBadge site={site} />
     </ListBoxItem>
   );
@@ -479,7 +475,6 @@ function RunNumbers({
   series,
   seriesError,
   position,
-  positionsCount,
 }: {
   row: RunRow;
   store: StoreInfo | null;
@@ -487,7 +482,6 @@ function RunNumbers({
   series: RunSeries | null;
   seriesError: string | null;
   position: Position | null;
-  positionsCount: number;
 }) {
   const decimated = series?.series.some((s) => s.decimated) ?? false;
   return (
@@ -496,29 +490,13 @@ function RunNumbers({
         <div>
           <dt data-words="chrome">{row.detail?.steady === true ? 'Iterations' : 'Steps'}</dt>
           <dd>
-            <Provenance
-              subject={{
-                kind: 'number',
-                source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: String(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }),
-              }}
-            >
-              {row.step}
-            </Provenance>
+            {row.step}
           </dd>
         </div>
         <div>
           <dt data-words="chrome">Snapshots stored</dt>
           <dd>
-            {store ? (
-              <Provenance
-                subject={{
-                  kind: 'number',
-                  source: countValue({ run: row.id, quantity: 'snapshots stored', shown: String(store.snapshots.length), file: `runs/${row.id}/fields/store.rts`, readBy: STORE_READER, what: 'a count of the store’s snapshots' }),
-                }}
-              >
-                {store.snapshots.length}
-              </Provenance>
-            ) : storeError ? (
+            {store ? store.snapshots.length : storeError ? (
               'none'
             ) : (
               '…'
@@ -528,16 +506,7 @@ function RunNumbers({
         <div>
           <dt data-words="chrome">Residual lines</dt>
           <dd>
-            {series ? (
-              <Provenance
-                subject={{
-                  kind: 'number',
-                  source: countValue({ run: row.id, quantity: 'residual lines', shown: String(series.lines), file: `runs/${row.id}/residuals.jsonl`, readBy: READ_RESIDUALS, what: 'a count of residuals.jsonl’s lines' }),
-                }}
-              >
-                {series.lines}
-              </Provenance>
-            ) : seriesError ? (
+            {series ? series.lines : seriesError ? (
               'not read'
             ) : (
               '…'
@@ -547,18 +516,14 @@ function RunNumbers({
         <div>
           <dt data-words="chrome">At the line, step</dt>
           <dd>
-            {position ? (
-              <Provenance subject={{ kind: 'number', source: { ...counterValue({ run: row.id, shown: String(position.step), stop: { ...position, of: positionsCount } }), quantity: 'step' } }}>
-                {position.step}
-              </Provenance>
-            ) : (
+            {position ? position.step : (
               'none'
             )}
           </dd>
         </div>
       </dl>
-      {/* G22: where the numbers come from is said to readers (and in each number's provenance); a decimation (G3) and a
-          unit the engine does not give (G6) stay visible */}
+      {/* Where the numbers come from is said to readers (and in each number's provenance); a decimation and a
+          unit the engine does not give stay visible */}
       <p className="ws-source">
         <Quiet>
           Fields from runs/{row.id}/fields{store ? ` (${store.nCells} cells, index ${store.index ?? 'not said'})` : ''}; residuals and monitors from runs/
@@ -588,7 +553,7 @@ function NoField({ row, storeError, store, hasStops }: { row: RunRow | null; sto
   else if (store && defaultField(store) === null) text = `${name} stores no cell field the viewport draws (${store.fields.map((f) => f.name).join(', ') || 'none'}).`;
   else if (storeError !== null)
     text = `${name} has no saved field: runs/${row.id}/fields cannot be read (${storeError}). A run stores fields when its case sets output.store_interval or output.store_time_interval.${hasStops ? ' Its residual and monitor samples are in the time panel below.' : ''}`;
-  // F-832 (G22): reading is the normal state and says nothing; a long read shows the workspace's progress after 300 ms
+  // Reading is the normal state and says nothing; a long read shows the workspace's progress after 300 ms
   else return <div className="ws-nofield" aria-busy="true" />;
   return (
     <div className="ws-nofield" role="status" data-words={storeError !== null || row.state === 'failed' ? 'exception' : 'chrome'}>

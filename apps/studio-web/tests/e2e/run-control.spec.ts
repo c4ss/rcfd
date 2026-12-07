@@ -1,21 +1,7 @@
-// Run control (F-807) in the packaged Studio, against the real engine: the project server's run tools (rcfd-mcp
+// Run control in the packaged Studio, against the real engine: the project server's run tools (rcfd-mcp
 // --project, start_run, pause_run, resume_run, cancel_run) and the project's runner (rcfd-runner), which owns every run.
 // A copy of the quick-start project whose runner holds one run at a time (.rcfd/runner-config.json max_runs 1), so a
 // second run stays queued.
-//
-// - Each action from the window, by keyboard: quick run from the Runs view and from the project home, queue with
-//   per-run settings, pause, resume, stop and cancel (both confirmed in words naming what is lost, G18); each shows in
-//   the run list (the request at once, P2 measured from the engine's answer; then the runner's state), and the runner's
-//   own status.json agrees.
-// - Refusals name the problem and the way out (G19): a control that cannot apply is an unavailable chip with its reason,
-//   the main process refuses the same action sent past the page, and the engine's own refusal (a case deleted under the
-//   Studio, a run that is not there) comes back in its words with a recovery.
-// - No runner alive: a request the runner does not act on is marked after 3 s, and Start the runner (rcfd-runner ensure)
-//   lets the runner act on it.
-// - G7: a run started from the Studio goes on when the Studio is closed, and the next start shows it.
-// Screenshots at 1440 by 900 go to test-results-visual/f807/; the P2 numbers to test-results-visual/f807/p2.json.
-// F-893 (ADR 0790): the pause test reads the run list's note as it appeared and the runner's acting from the panel; the
-// clean-up ends every run of the project, not only the ones a test noted.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { copyFile, mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -46,7 +32,7 @@ let quick = '';
 let recentFile = '';
 let runner: Runner | null = null;
 let studio: Studio | null = null;
-/** Runs the tests started (the clean-up ends every run of the project that is not over, F-893). */
+/** Runs the tests started. */
 const started: string[] = [];
 /** Engine answer to run list, ms, per action (P2). */
 const p2: { action: string; receivedMs: number | null; commitMs: number; frameMs: number }[] = [];
@@ -82,7 +68,7 @@ const aside = (page: Page) => page.locator('aside.rv-run');
 /**
  * In the page: from now on, note when (ms since the epoch, fractional) an element matching `selector` first appears in
  * the document, and when the frame after it starts (the DOM commit and the paint that shows it); and its words then
- * (F-893, ADR 0790: the run list's note of a request goes once the runner has acted on it, which can be before the test
+ * (: the run list's note of a request goes once the runner has acted on it, which can be before the test
  * looks).
  */
 async function watchFor(page: Page, selector: string): Promise<void> {
@@ -128,15 +114,15 @@ async function measured(page: Page, action: string): Promise<void> {
   const recv = await page.evaluate(() => (window as unknown as { __recv?: number | null }).__recv ?? null);
   const entry = { action, receivedMs: recv === null ? null : recv - req.answeredAt, commitMs: seen.commit - req.answeredAt, frameMs: seen.frame - req.answeredAt };
   p2.push(entry);
-  // the engine's answer reaches the renderer within P2 (G9: engine event to renderer), measured once per action. The run
+  // the engine's answer reaches the renderer within P2, measured once per action. The run
   // list's DOM commit follows after React's render of the Runs view (13 to 19 ms measured on the maintainer's machine,
-  // README F-807); it is held to SHOWN_MS here so that a loaded machine does not fail the run, and reported in p2.json.
+  // README); it is held to SHOWN_MS here so that a loaded machine does not fail the run, and reported in p2.json.
   expect(entry.receivedMs, `${action}: engine answer to the renderer, ms`).not.toBeNull();
   expect(entry.receivedMs!, `${action}: engine answer to the renderer, ms`).toBeLessThanOrEqual(P2_MS);
   expect(entry.commitMs, `${action}: engine answer to the run list in the DOM, ms`).toBeLessThanOrEqual(SHOWN_MS);
 }
 
-/** The words of the element `watchFor` waited for, as they were when it first appeared (F-893). */
+/** The words of the element `watchFor` waited for, as they were when it first appeared. */
 const seenWords = (page: Page): Promise<string | null> =>
   page.evaluate(() => (window as unknown as { __seen?: { words: string } | null }).__seen?.words ?? null);
 
@@ -156,7 +142,7 @@ async function killStudio(s: Studio): Promise<void> {
   for (const p of mcpPids(quick)) killPid(p);
 }
 
-/** Focuses a control and presses Enter (every control is reached and operated from the keyboard, G8). */
+/** Focuses a control and presses Enter. */
 async function press(target: Locator, key = 'Enter'): Promise<void> {
   await target.focus();
   await expect(target).toBeFocused();
@@ -174,7 +160,7 @@ test.beforeAll(async () => {
   await copyFile(path.join(quick, 'cases', 'cavity-re100.toml'), path.join(quick, 'cases', 'to-delete.toml'));
   runner = new Runner(runnerExe!, quick);
   // started from the test, not the window: on Windows a runner the Studio starts inherits Playwright's pipes to the
-  // Studio (ADR 0146), and closing the Studio would wait for it; the no-runner test at the end starts one from the window
+  // Studio, and closing the Studio would wait for it; the no-runner test at the end starts one from the window
   runner.ensure();
 });
 
@@ -183,9 +169,8 @@ test.afterAll(async () => {
     await killStudio(studio).catch(() => undefined);
     studio = null;
   }
-  // F-893 (ADR 0790): every run of the project that is not over, the ones a test failed before noting in `started`
+  // Every run of the project that is not over, the ones a test failed before noting in `started`
   // among them, is cancelled and waited for, and a solver still alive is ended by its pid; then the runner is shut down
-  // (a runner's shutdown leaves its solvers running, G7)
   const killed = (await runner?.endAll()) ?? [];
   if (killed.length) console.log(`F-893: solver ended by its pid after its cancel: ${killed.join(', ')}`);
   for (const p of mcpPids(quick)) killPid(p);
@@ -202,9 +187,9 @@ test('quick run from the Runs view, by keyboard: the run shows at once, then que
   await toRuns(page);
   const bar = page.getByRole('region', { name: 'Start a run' });
   await expect(bar).toBeVisible();
-  // Tab order: the case, Run, Queue…, Start the runner, then the filter of F-806
+  // Tab order: the case, Run, Queue…, Start the runner, then the filter
   const caseSelect = bar.getByRole('button', { name: /Case to run/ });
-  // F-888 (ADR 0786): the closed listbox gives the focus back to the select in the next animation frame; the shared step
+  // The closed listbox gives the focus back to the select in the next animation frame; the shared step
   // returns once the select has it, so the Tab below starts from the select and not from the body
   await chooseByKeyboard(caseSelect, 'cavity-re100.toml');
   await expect(caseSelect).toContainText('cavity-re100.toml');
@@ -229,12 +214,12 @@ test('quick run from the Runs view, by keyboard: the run shows at once, then que
   const id = await newestRun(page);
   started.push(id);
   expect(before.has(id)).toBe(false);
-  // the new run is selected and followed; the panel says what was asked and how to do the same elsewhere (G16, G17)
+  // the new run is selected and followed; the panel says what was asked and how to do the same elsewhere
   await expect(aside(page)).toHaveAttribute('data-run', id);
   const status = aside(page).locator('.rc-status');
   await expect(status).toContainText('Started from the Studio');
   await expect(aside(page).locator('.rc-equiv')).toContainText('rcfd-runner start cases/cavity-re100.toml --project');
-  // restated for ADR 0737: the Studio's Run is start_run's store plan
+  // restated for: the Studio's Run is start_run's store plan
   await expect(aside(page).locator('.rc-equiv')).toContainText('start_run {"case":"cases/cavity-re100.toml","store":"plan"}');
   // the runner launches it and it ends; the table follows its state, and status.json says the same
   await expect.poll(() => shownState(page, id), { timeout: 60_000 }).toBe('finished');
@@ -330,7 +315,7 @@ test('pause and resume by keyboard: the request shows within P2, then the runner
   await watchNext(page);
   await press(controls.getByRole('button', { name: 'Pause' }));
   await measured(page, 'project.pause_run');
-  // F-893 (ADR 0790): the row shows a request only until the runner has acted on it (pendingByRun), and the runner can act
+  // The row shows a request only until the runner has acted on it (pendingByRun), and the runner can act
   // before the test looks. The row's words are read as they were when the note appeared; that the runner acted is read
   // from the panel's status line, which keeps the request, and then the row has no note left.
   expect(await seenWords(page)).toMatch(/^Pause requested from the Studio/);
@@ -444,8 +429,8 @@ test('refused actions name the problem and the way out: an unavailable control, 
   await expect(alert.locator('.rc-problem')).toContainText('The engine refused to start a run of cases/to-delete.toml');
   await expect(alert.locator('.rc-problem')).toContainText('no such case file');
   await expect(alert.locator('.rc-recovery:not([data-recovery-code])')).toContainText('The case file was moved or deleted outside the Studio');
-  // ADR 0801 Addendum 21: RCFD_STUDIO_MCP alone now starts the rcfd beside it with the project, so the service's error
-  // catalogue (help.errors, F-830) is there, and its recovery line for the engine's code is shown under the Studio's
+  // RCFD_STUDIO_MCP alone now starts the rcfd beside it with the project, so the service's error
+  // catalogue is there, and its recovery line for the engine's code is shown under the Studio's
   await expect(alert.locator('.rc-recovery[data-recovery-code]')).toHaveCount(1);
   await expect(alert.locator('.rc-recovery[data-recovery-code]')).not.toBeEmpty();
   await shot(page, '10-refused');

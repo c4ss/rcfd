@@ -1,11 +1,11 @@
-// The field viewport's development page (F-808), at #/dev/field: the viewport of src/renderer/field on a real store, for
+// The field viewport's development page, at #/dev/field: the viewport of src/renderer/field on a real store, for
 // the e2e tests, the maintainer's view-and-report (npm run field) and the P7 and P8 measurements (npm run bench:field).
 // Loaded on demand, so it costs the project home nothing. The store is named in the hash and read through the data door
 // like any surface (RCFD_STUDIO_DATA_ROOTS must hold it):
 //
 //   #/dev/field?path=<folder of store.rts>&field=p&snapshot=0   (snapshot: 0-based)
 //   ...&backend=webgl          three's WebGL 2 back end instead of WebGPU (the fallback, tested)
-//   #/dev/field?bench=p8[&uncapped=1]   P8 of ADR 0350: a synthetic surface of 1e6 triangles orbiting (measurement only;
+// #/dev/field?bench=p8[&uncapped=1] P8: a synthetic surface of 1e6 triangles orbiting (measurement only;
 //                                       the result is written into the page as JSON, never shown as a solver result)
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StoreRef } from '../../shared/data.js';
@@ -16,7 +16,7 @@ import { FieldViewport } from '../field/FieldViewport.js';
 import { benchSoup } from '../field/surface.js';
 import './field-dev.css';
 
-export const FIELD_DEV_HASH = '#/dev/field';
+const FIELD_DEV_HASH = '#/dev/field';
 
 interface Query {
   readonly path: string;
@@ -88,7 +88,7 @@ export default function FieldDev({ hash }: { hash: string }) {
           </form>
           {q.path ? (
             <div className="fd-view">
-              <FieldViewport key={q.webgl ? 'webgl' : 'webgpu'} store={store} snapshot={q.snapshot} field={q.field} forceWebGL={q.webgl} />
+              <FieldViewport key={q.webgl ? 'webgl' : 'webgpu'} store={store} snapshot={q.snapshot} field={q.field} mode={{ kind: 'run', forceWebGL: q.webgl }} />
             </div>
           ) : (
             <p className="fd-empty">Name a store folder to show one of its fields. A local folder must be inside RCFD_STUDIO_DATA_ROOTS.</p>
@@ -100,7 +100,7 @@ export default function FieldDev({ hash }: { hash: string }) {
   );
 }
 
-/** P8 (ADR 0350): the canvas of the field viewport on 1e6 synthetic triangles, orbiting; the result as JSON in the page. */
+/** P8: the canvas of the field viewport on 1e6 synthetic triangles, orbiting; the result as JSON in the page. */
 function BenchP8({ uncapped }: { uncapped: boolean }) {
   const soup = useMemo(() => benchSoup(), []);
   const range = useMemo(() => {
@@ -121,7 +121,7 @@ function BenchP8({ uncapped }: { uncapped: boolean }) {
   return (
     <main className="fd-main">
       <p className="fd-empty">
-        P8 of ADR 0350: a synthetic surface of {soup.surface.cells.length} triangles, orbiting one turn per 600 frames
+        P8: a synthetic surface of {soup.surface.cells.length} triangles, orbiting one turn per 600 frames
         {uncapped ? ', each frame waiting for the GPU' : ''}. Measurement only; not a result.
         {backend && ` Drawn by ${backend.kind === 'webgpu' ? 'WebGPU' : `WebGL 2 (${backend.reason})`}.`}
       </p>

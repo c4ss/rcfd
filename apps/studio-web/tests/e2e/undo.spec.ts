@@ -1,4 +1,4 @@
-// Undo, redo, losses and conflicts in the packaged Studio (F-829, G18, G8) against the fake service
+// Undo, redo, losses and conflicts in the packaged Studio against the fake service
 // (tests/support/fake-case-service.ts), on the case settings page:
 // - the header band's Undo and Redo name the step ("Undo: set solver.alpha_u") and take every edit back and forth;
 // - Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y do the same from the keyboard, and inside a field holding typing not yet sent
@@ -8,7 +8,7 @@
 // - undoing the new session and Close session, which cannot be undone, ask first in words that name what is lost, with
 //   keeping the default;
 // - focus is visible and the choices are reached with the keyboard; no CSP violation or console error.
-// Screenshots at 1440 by 900 to test-results-visual/f829/ (G13). The history against the real engine:
+// Screenshots at 1440 by 900 to test-results-visual/f829/. The history against the real engine:
 // tests/e2e/undo-rcfd.spec.ts.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';

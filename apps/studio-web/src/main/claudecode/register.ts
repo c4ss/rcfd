@@ -1,4 +1,4 @@
-// Claude Code for the open project (ADR 0801 Addendum 23): the Studio embeds no Claude Code. It registers the engine's
+// Claude Code for the open project: the Studio embeds no Claude Code. It registers the engine's
 // project server with Claude Code itself and opens Claude Code in a terminal in the project folder; what Claude Code
 // then changes through the server comes back on the engine's change feed like any writer's (src/main/project/session.ts).
 //
@@ -25,7 +25,7 @@ export interface RunResult {
   readonly stderr: string;
 }
 
-export interface ClaudeCodeDeps {
+interface ClaudeCodeDeps {
   /** Where claude is (read once at start). */
   readonly claude: ClaudeLocation;
   /** The engine's rcfd-mcp, or null when the Studio has none. */
@@ -53,7 +53,7 @@ export function addCommand(engine: string, folder: string): string {
 }
 
 /** What `claude mcp get <name>` printed, as far as the Studio reads it. */
-export interface GetAnswer {
+interface GetAnswer {
   readonly found: boolean;
   readonly scope: string | null;
   readonly command: string | null;

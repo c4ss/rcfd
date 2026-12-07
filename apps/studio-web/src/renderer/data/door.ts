@@ -1,10 +1,10 @@
-// The renderer's one door to bulk field data (F-804, src/shared/data.ts): the only renderer code that asks the data
-// part of window.studio (tests/unit/data-door-static.spec.ts), as src/renderer/actions is for the service (F-827) and
-// src/renderer/project/door.ts for the project folder (F-805). Values cross the port as ArrayBuffers and are handed on
+// The renderer's one door to bulk field data: the only renderer code that asks the data
+// part of window.studio (tests/unit/data-door-static.spec.ts), as src/renderer/actions is for the service and
+// src/renderer/project/door.ts for the project folder. Values cross the port as ArrayBuffers and are handed on
 // as typed arrays; every answer is `{ok, result}` or `{ok: false, error}`, never a throw.
 //
 // The data part is a main-process read of a store, not a service method of SERVICE_METHODS, so it has no entry in the
-// action registry (G16; reported with F-804 and F-808).
+// action registry.
 import type { DataOptions, DataReply, DeriveArgs, DerivedData, DifferenceData, FieldData, PatchSurfaceData, StoreInfo, StoreRef, SurfaceData, SurfaceFieldData } from '../../shared/data.js';
 import type { Reply } from '../../shared/ipc.js';
 
@@ -38,7 +38,7 @@ export function loadSurface(store: StoreRef, options?: DataOptions): Promise<Dat
   }));
 }
 
-/** F-819b: one field of one snapshot on the store's boundary surface only, one value per triangle of `loadSurface`'s surface. */
+/** One field of one snapshot on the store's boundary surface only, one value per triangle of `loadSurface`'s surface. */
 export function loadSurfaceField(store: StoreRef, snapshot: number, field: string, options?: DataOptions): Promise<DataReply<SurfaceFieldData>> {
   return map(window.studio.request('data.surfaceField', { store, snapshot, field, ...common(options) }), (x) => ({
     snapshot: x.snapshot,
@@ -48,7 +48,7 @@ export function loadSurfaceField(store: StoreRef, snapshot: number, field: strin
   }));
 }
 
-/** F-815: `other`'s field at `otherSnapshot` minus `store`'s at `snapshot`, in f64, on the same mesh. */
+/** `other`'s field at `otherSnapshot` minus `store`'s at `snapshot`, in f64, on the same mesh. */
 export function loadDifference(
   store: StoreRef,
   snapshot: number,
@@ -65,7 +65,7 @@ export function loadDifference(
   }));
 }
 
-/** F-836: the boundary surface of a mesh preview's store with the patch of each triangle. */
+/** The boundary surface of a mesh preview's store with the patch of each triangle. */
 export function loadPatchSurface(store: StoreRef, options?: DataOptions): Promise<DataReply<PatchSurfaceData>> {
   return map(window.studio.request('data.patchSurface', { store, ...common(options) }), (x) => ({
     points: new Float32Array(x.points),
@@ -76,7 +76,7 @@ export function loadPatchSurface(store: StoreRef, options?: DataOptions): Promis
   }));
 }
 
-/** ADR 0738: a derived picture of one snapshot made by the engine (`rcfd post derive`), as GLB bytes. */
+/** A derived picture of one snapshot made by the engine (`rcfd post derive`), as GLB bytes. */
 export async function loadDerived(store: StoreRef, snapshot: number, args: DeriveArgs, options?: DataOptions): Promise<DataReply<DerivedData>> {
   const r = await window.studio.request('data.derive', { store, snapshot, args, ...common(options) });
   if (!r.ok) return r;
@@ -89,7 +89,7 @@ export async function loadDerived(store: StoreRef, snapshot: number, args: Deriv
   }
 }
 
-/** Cancels every waiting request with this tag (G21: a superseded load is dropped). */
+/** Cancels every waiting request with this tag. */
 export function cancelLoads(tag: string | number): Promise<DataReply<number>> {
   return map(window.studio.request('data.cancel', { tag }), (x) => x.cancelled);
 }

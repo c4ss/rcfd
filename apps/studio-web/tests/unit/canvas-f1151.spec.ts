@@ -1,12 +1,7 @@
-// F-1151 (ADR 1053), U1: the choices shared by the two field views of a following panel
+// U1: the choices shared by the two field views of a following panel
 // (src/renderer/field/sharedChoices.ts), without a window. Two views follow one SharedChoices as FieldViewport.tsx's
 // useChoice makes them follow (each holds its own value, starts from the choice made, else its default, and takes every
 // later choice of its key):
-//
-// - nothing chosen: no choice is held, and each view keeps its own default;
-// - a mesh grid, a derived picture (the arrows and a rake) and a colour range (fixed, with its two ends) chosen in one
-//   view are every view's, and a view made after them starts from them;
-// - a choice of one key is not taken as another's, and a view no longer following is not told.
 import { expect, test } from '@playwright/test';
 import { SharedChoices, type Choice, type Choices } from '../../src/renderer/field/sharedChoices.js';
 

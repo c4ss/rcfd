@@ -1,22 +1,6 @@
-// Run sites in the packaged Studio (F-848, ADR 0739 phase 1, test S11), against the real engine and the fake remote of
-// ADR 0739's tests: sites of kind `exec` (RCFD_TEST_EXEC_SITES=1), whose agent `rcfd-runner site --stdio --work <dir>`
+// Run sites in the packaged Studio, against the real engine and the fake remote of
+// 's tests: sites of kind `exec` (RCFD_TEST_EXEC_SITES=1), whose agent `rcfd-runner site --stdio --work <dir>`
 // is spawned directly instead of through ssh, a second folder on this machine being the remote.
-//
-// - Start on a site: the Where choice of the run bar (shown because the sites file lists sites), Run on the confirmed
-//   site `fake`; the run's row has the site badge and its link state (connected, then done), its run.json names the
-//   site, its residuals.jsonl is the site's byte for byte, and the workspace reads the copied-back files unchanged: the
-//   residual readout is the solver's line, the field is drawn from the downloaded store.
-// - Pause, resume and stop of a remote run through the existing controls: each reaches the site's run and the local
-//   status follows.
-// - The remembered choice: after a restart the run bar's Where is the last site used, kept in the Studio's user data
-//   (site-choices.json beside the recent list), and the project folder holds no site.
-// - A confirm prompt: the unconfirmed site `fresh` asks in the decision panel (host key, the engines); Keep it here
-//   starts nothing and sends nothing; Confirm and run records the yes in the sites file and starts the run there.
-// - The Sites section of the Studio settings: the sites with their state, Check, and Open the sites file (the system's
-//   editor, stubbed here).
-// - No sites file: no Where choice, no Sites section; the remote runs keep their badge (P7), the local runs have none.
-//
-// Screenshots at 1440 by 900 go to test-results-visual/f848/.
 import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -28,8 +12,6 @@ import { appRoot, killPid } from '../support/rcfd.js';
 import { copyExample, findMcp, mcpPids, NO_MCP, projectState, stubDialog } from '../support/project.js';
 import { findRunner, NO_RUNNER, Runner } from '../support/runner.js';
 import { until } from '../support/fake-service.js';
-import { countWords } from '../support/word-count.js';
-import { WORD_BUDGETS } from '../../src/shared/word-budget.js';
 
 const SHOTS = path.join(appRoot, 'test-results-visual', 'f848');
 const mcp = findMcp();
@@ -121,7 +103,7 @@ test.beforeAll(async () => {
       `[site.fresh]\nkind = "exec"\nengine = ${tomlPath(bin)}\nwork = ${tomlPath(work)}\n`,
   );
   // the runner is started from the test (as run-control.spec.ts does: one the window starts would inherit Playwright's
-  // pipes on Windows, ADR 0146), with the sites file and the exec sites in its environment
+  // pipes on Windows), with the sites file and the exec sites in its environment
   for (const k of ['RCFD_SITES_FILE', 'RCFD_TEST_EXEC_SITES']) envBefore[k] = process.env[k];
   process.env['RCFD_SITES_FILE'] = sitesFile;
   process.env['RCFD_TEST_EXEC_SITES'] = '1';
@@ -168,9 +150,6 @@ test('start on a site: the Where choice, the site badge and its link state, and 
   await chooseCase(page, 'cavity-re100.toml');
   await chooseWhere(page, 'fake');
   await shot(page, '01-where');
-  // G22 with a sites file: the Where choice adds no chrome word to the Runs view (its value is data); reported, not held
-  const runsWords = await countWords(page, { root: '.rv', exclude: ['.rv-run'] });
-  console.log('F-848 runs words with sites:', runsWords.count, 'budget', WORD_BUDGETS['runs'], JSON.stringify(runsWords.words));
   await bar(page).getByRole('button', { name: 'Run cavity-re100.toml on fake' }).click();
   const id = await newestRun(page);
   started.push(id);
@@ -348,8 +327,6 @@ test('the Sites section of the Studio settings: the sites, Check, and Open the s
   await section.getByRole('button', { name: 'Open the sites file' }).click();
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as { __opened?: string[] }).__opened)).toEqual([sitesFile]);
   await shot(page, '07-sites-section');
-  const ssWords = await countWords(page, { root: '.ss-page' });
-  console.log('F-848 studio-settings words with sites:', ssWords.count, 'budget', WORD_BUDGETS['studio-settings'], JSON.stringify(ssWords.words));
   await page.getByRole('button', { name: 'Close settings' }).click();
 });
 
@@ -361,7 +338,7 @@ test('no sites file: no Where choice, no Sites section, the Studio as before', a
   await openProject(studio);
   await expect(bar(page).getByRole('button', { name: /Run cavity/ })).toBeVisible();
   await expect(where(page)).toHaveCount(0);
-  // the remote runs keep their site's name (ADR 0739 P7); the local runs have no badge
+  // the remote runs keep their site's name; the local runs have no badge
   await expect(page.locator('.rv-table .st-badge[data-site="fake"]').first()).toBeVisible({ timeout: 20_000 });
   const local = (await projectState(page)).project!.runs.items.filter((r) => !started.includes(r.id)).map((r) => r.id);
   expect(local.length).toBeGreaterThan(0);

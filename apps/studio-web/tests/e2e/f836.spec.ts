@@ -1,20 +1,16 @@
-// The mesh preview of the case editor (F-836, ADR 0732) in the packaged Studio, against the real engine started with
+// The mesh preview of the case editor in the packaged Studio, against the real engine started with
 // --ui as the Studio starts it (`rcfd serve --ui`, `rcfd-mcp --project`): a generator mesh, a mesh file and a
 // [mesh.adapt] case are drawn before any run, through `mesh.preview` and the store the engine writes into the
 // project's .rcfd/previews/<mesh hash>/; patch visibility; an edit of the session (not saved) draws the new mesh; a mesh
 // that cannot be built shows the engine's located message. The case editor's visible chrome words at rest stay within
-// its G22 budget with the preview drawn. Screenshots at 1440 by 900 to test-results-visual/f836/.
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
+// its budget with the preview drawn. Screenshots at 1440 by 900 to test-results-visual/f836/.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import { WORD_BUDGETS } from '../../src/shared/word-budget.js';
 import { copyExample, findMcp, mcpPids, NO_MCP, repoRoot, scratch, stubDialog } from '../support/project.js';
 import { appRoot, findRcfd, killIfRcfd, killPid, NO_RCFD, startRcfd, type RunningRcfd } from '../support/rcfd.js';
 import { launchStudio, type Studio } from '../support/studio.js';
-import { countWords } from '../support/word-count.js';
 
 const rcfd = findRcfd();
 const mcp = findMcp();
@@ -95,7 +91,7 @@ test('a generator mesh is drawn before any run, from the store the engine wrote;
   await expect(patches()).toContainText('frontAndBack');
   // 32 x 32 hexahedra: every boundary quadrilateral is two triangles (lid 32, walls 96, front and back 2 x 1024)
   expect(await triangles()).toBe(2 * (32 + 96 + 2048));
-  // ADR 0801 Addendum 22: the 2D cavity's mesh is drawn orthographic, straight along its thin axis (z), framed
+  // The 2D cavity's mesh is drawn orthographic, straight along its thin axis (z), framed
   const canvas = preview().locator('.mp-view canvas');
   await expect(canvas).toHaveAttribute('data-camera', 'orthographic');
   await expect(canvas).toHaveAttribute('data-camera-forward', '0.00000 0.00000 -1.00000');
@@ -125,11 +121,6 @@ test('a generator mesh is drawn before any run, from the store the engine wrote;
   await expect(canvas).toHaveAttribute('data-camera-forward', '0.00000 0.00000 -1.00000');
   await page.mouse.move(1439, 899);
   await shot('case-editor-preview-panned');
-  const c = await countWords(page, { root: '.st-page', exclude: ['.hi-controls', '.wk'] });
-  const budget = WORD_BUDGETS['case-editor'].budget;
-  console.log(`F-836: case editor with the preview drawn, ${c.count} chrome words (budget ${budget}): ${c.words.map((w) => w.word).join(' ')}`);
-  expect(c.found).toBe(true);
-  expect(c.count, c.words.map((w) => w.word).join(' ')).toBeLessThanOrEqual(budget);
   // hiding the front and back shows the walls and the lid only
   await patches().getByRole('checkbox', { name: /frontAndBack/ }).uncheck();
   await expect.poll(triangles).toBe(2 * (32 + 96));

@@ -1,4 +1,4 @@
-// The command palette's key listener (F-831; G20, G8), mounted once beside every route (main.tsx). It binds the global
+// The command palette's key listener, mounted once beside every route (main.tsx). It binds the global
 // shortcuts of the one table (src/shared/commands/shortcuts.ts) on the window, in the capture phase (React Aria's fields
 // stop the propagation of the keys they handle), and loads the palette itself on first use, so the project home's cold
 // start (P10) does not carry it.

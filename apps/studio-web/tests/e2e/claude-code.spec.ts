@@ -1,27 +1,15 @@
-// ADR 0801 Addendum 23 (F-814 superseded): Claude Code is used in its own terminal, with the engine's project server
+// Claude Code is used in its own terminal, with the engine's project server
 // registered with it, not embedded. In the packaged Studio, against the real engine:
-//
-// - Use with Claude Code: the panel says the folder is not registered, shows the exact command, and Register runs
-//   `claude mcp add rcfd-project --scope local -- <rcfd-mcp> --project <folder>` in the folder (the fake claude records
-//   each call; the real CLI's answers were checked by hand, see tests/unit/claude-code.spec.ts); a registration of
-//   another engine reads "different engine path" and Re-register removes it first.
-// - Open Claude Code here: in test mode the terminal is recorded, never opened.
-// - Live update: the test is the MCP client Claude Code would be. It spawns `rcfd-mcp --project <folder>` itself and calls
-//   new_case, edit_case, start_run and trash_case over stdio; the open Studio shows each change without a reload, and
-//   the header's activity line names the latest one with a link. The Studio's own writes never show there.
-//
-// Needs rcfd-mcp and rcfd-runner (tests/support/project.ts, tests/support/runner.ts); without them the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
 import path from 'node:path';
 import { launchStudio, type Studio } from '../support/studio.js';
 import { claudeCodeFake, type ClaudeCodeFake } from '../support/claude-code.js';
 import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
 import { findRunner, NO_RUNNER, Runner } from '../support/runner.js';
 import { appRoot, killPid } from '../support/rcfd.js';
+import { McpClient } from '../support/mcp-client.js';
 
 const SHOTS = path.join(appRoot, 'test-results-visual', 'claude-code');
 const mcp = findMcp();
@@ -64,51 +52,6 @@ async function palette(id: string, reports = false): Promise<void> {
   await expect(dialog).toHaveCount(0);
 }
 
-/** A minimal MCP client over stdio: the part of Claude Code these tests stand in for. */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 60 s`)), 60_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  async call(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown>; content?: { text: string }[] } | undefined;
-    if (!r || r.isError) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 500)}`);
-    return r.structuredContent ?? (JSON.parse(r.content?.[0]?.text ?? '{}') as Record<string, unknown>);
-  }
-  async hash(file: string): Promise<string> {
-    return (await this.call('read_project_file', { path: file, limit: 1 }))['hash'] as string;
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 test.beforeAll(async () => {
   mkdirSync(SHOTS, { recursive: true });
@@ -197,15 +140,15 @@ test('what an MCP client does to the project shows in the open Studio at once, a
   client = await McpClient.start(mcp!, quick);
   const cases = page.locator('section[data-group="cases"]');
 
-  await client.call('new_case', { name: 'from-claude', template: 'lid_driven_cavity' });
+  await client.ok('new_case', { name: 'from-claude', template: 'lid_driven_cavity' });
   await expect(cases).toContainText('from-claude', { timeout: 10_000 });
   await expect(activity).toContainText('Claude Code made cases/from-claude.toml', { timeout: 10_000 });
   await shot('03-activity-made');
 
-  await client.call('edit_case', { path: 'cases/from-claude.toml', base_hash: await client.hash('cases/from-claude.toml'), set: { 'physics.nu': 0.02 } });
+  await client.ok('edit_case', { path: 'cases/from-claude.toml', base_hash: await hashOf(client, 'cases/from-claude.toml'), set: { 'physics.nu': 0.02 } });
   await expect(activity).toContainText('Claude Code changed cases/from-claude.toml', { timeout: 10_000 });
 
-  const started = await client.call('start_run', { case: 'cases/from-claude.toml', max_steps: 5 });
+  const started = await client.ok('start_run', { case: 'cases/from-claude.toml', max_steps: 5 });
   run = started['run'] as string;
   expect(run).toBeTruthy();
   await expect(page.locator(`.ph-group[data-group="runs"] tr[data-run="${run}"]`)).toBeVisible({ timeout: 20_000 });
@@ -217,7 +160,7 @@ test('what an MCP client does to the project shows in the open Studio at once, a
   await page.getByRole('tab', { name: 'Home' }).click();
 
   await new Runner(runnerExe!, quick).cleanUp(run);
-  await client.call('trash_case', { path: 'cases/from-claude.toml', base_hash: await client.hash('cases/from-claude.toml') });
+  await client.ok('trash_case', { path: 'cases/from-claude.toml', base_hash: await hashOf(client, 'cases/from-claude.toml') });
   await expect(page.locator('[data-group="trash"]')).toContainText('cases/from-claude.toml', { timeout: 10_000 });
   await expect(activity).toContainText('Claude Code moved to the trash cases/from-claude.toml', { timeout: 10_000 });
   await shot('04-activity-trash');
@@ -230,3 +173,7 @@ test('what an MCP client does to the project shows in the open Studio at once, a
   expect(journal.filter((j) => j.who === 'new_case').map((j) => j.actor?.client)).toEqual(['mcp']);
   await expect(activity).toContainText('Claude Code moved to the trash cases/from-claude.toml');
 });
+
+async function hashOf(c: McpClient, file: string): Promise<string> {
+  return String((await c.ok('read_project_file', { path: file, limit: 1 }))['hash']);
+}

@@ -1,5 +1,5 @@
-// F-273 (ADR 0837 U1): the words of a change's reason (src/renderer/project/activity.ts, whyOf): given or "not given",
-// cut after ADR 0188 J4's 500 characters (Unicode code points) with an ellipsis.
+// The words of a change's reason (src/renderer/project/activity.ts, whyOf): given or "not given",
+// cut after's 500 characters (Unicode code points) with an ellipsis.
 import { expect, test } from '@playwright/test';
 import { MAX_REASON, whyOf } from '../../src/renderer/project/activity.js';
 
@@ -9,7 +9,7 @@ test('U1: a reason of up to 500 code points is shown whole, a longer one cut, a 
   expect(whyOf(a500)).toEqual({ text: a500, given: true, cut: false });
   const cut = whyOf('a'.repeat(501));
   expect(cut).toEqual({ text: `${a500}…`, given: true, cut: true });
-  // one astral character is one code point (two UTF-16 units): 500 points, not cut
+  // one astral character is one code point: 500 points, not cut
   const astral = `${'a'.repeat(499)}\u{1F600}`;
   expect(astral.length).toBe(501);
   expect(whyOf(astral)).toEqual({ text: astral, given: true, cut: false });

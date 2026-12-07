@@ -1,4 +1,4 @@
-/* Comparing two runs (workspace/Compare.tsx, F-815; DESIGN.md Field view, Run bands, the Hairline Density Rule): two
+/* Comparing two runs: two
    views edge to edge divided by a 1px ink rule, one legend under both, refusals in the views' place. Tokens only, no
    colour literals, square corners, no shadow (tests/unit/compare.spec.ts). */
 
@@ -51,7 +51,7 @@
   border-top: var(--line-hair);
 }
 
-/* an exception in a view's place: its pictogram and its words (G22) */
+/* an exception in a view's place: its pictogram and its words */
 .cmp-refusal {
   flex: 1;
   display: flex;

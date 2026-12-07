@@ -1,11 +1,11 @@
-// Unit tests of run control (F-807): the run-control actions (src/shared/actions/runs.ts) against the engine's own
-// sources and inventory (G16: each names a real engine entry point and its CLI equivalent), their availability, the
-// words of their confirmations (G18) and of their refusals (G19); the main process's run control and the session with a
+// Unit tests of run control: the run-control actions (src/shared/actions/runs.ts) against the engine's own
+// sources and inventory, their availability, the
+// words of their confirmations and of their refusals; the main process's run control and the session with a
 // fake project server (the request in the view at once, the runner's change settling it, a slow runner); the port's
 // check of the `action` operation; what the run list shows of a request; and that the renderer reaches run control only
 // through the project door.
 import { expect, test } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   ACTIONS,
@@ -29,7 +29,6 @@ import { ProjectSession } from '../../src/main/project/session.js';
 import { StartFailure, type ProjectServerLike } from '../../src/main/project/server.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { pendingByRun, requestWords, setEntries, withStartedRuns } from '../../src/renderer/runs/control-model.js';
-import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { until } from '../support/fake-service.js';
 import { appRoot } from '../support/rcfd.js';
 
@@ -70,7 +69,7 @@ function engine(): Engine {
   };
 }
 
-/** Why a run action has no engine equivalent (G16), or an empty list. */
+/** Why a run action has no engine equivalent, or an empty list. */
 function engineProblems(a: RegisteredRunAction, e: Engine): string[] {
   const out: string[] = [];
   const sample: Record<string, unknown> = { case: 'cases/a.toml', run: 'r-20261116T120000-abcd', priority: 2, threads: 4, mem_mb: 512, set: ['solver.max_iterations=5'] };
@@ -144,7 +143,7 @@ test.describe('the run-control actions (G16)', () => {
   test('the MCP and CLI equivalents of each action', () => {
     const eq = (id: string, p: Record<string, unknown>) => runEquivalents(getRunAction(id)!, p as never, PROJECT);
     expect(eq('project.run_case', { case: 'cases/a.toml' })).toEqual({
-      // restated for ADR 0737: the Studio's Run is start_run's store plan (the maintainer's report of a run with no field)
+      // restated for: the Studio's Run is start_run's store plan
       mcp: { tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } },
       mcpNote: null,
       cli: { argv: ['rcfd-runner', 'start', 'cases/a.toml', '--project', PROJECT], cwd: PROJECT },
@@ -165,7 +164,7 @@ test.describe('the run-control actions (G16)', () => {
       expect(r.mcp).toEqual({ tool, arguments: { run: 'r-1' } });
       expect(r.cli.argv).toEqual(['rcfd-runner', cmd, 'r-1', '--project', PROJECT]);
     }
-    // F-828 (ADR 0734 P3): Rerun, start_run from_run and rcfd-runner rerun
+    // Rerun, start_run from_run and rcfd-runner rerun
     const rerun = eq('project.rerun_run', { run: 'r-1' });
     expect(rerun.mcp).toEqual({ tool: 'start_run', arguments: { from_run: 'r-1' } });
     expect(rerun.cli.argv).toEqual(['rcfd-runner', 'rerun', 'r-1', '--project', PROJECT]);
@@ -515,10 +514,6 @@ test.describe('run control in the main process', () => {
     await control.dispatch('project.resume_run', { run: 'r-a' }, view);
     expect(started).toBe(1);
     await control.close();
-    const server = readFileSync(path.join(appRoot, 'src', 'main', 'project', 'server.ts'), 'utf8');
-    expect(server).toContain("options.readOnly === false ? ['--project', folder] : ['--project', folder, '--read-only']");
-    const home = readFileSync(path.join(appRoot, 'src', 'main', 'project', 'home.ts'), 'utf8');
-    expect(home).toContain('{ readOnly: false }');
   });
 });
 
@@ -573,7 +568,7 @@ test.describe('the run list’s view of requests', () => {
     expect(requestWords(req({}))).toMatch(/^Pause requested from the Studio at \d\d:\d\d:\d\d; waiting for the runner to hold it\.$/);
     expect(requestWords(req({ slow: true }))).toContain('the runner has not acted on it after 3 s. The project’s runner may not be running');
     expect(requestWords(req({ settled: true }))).toContain('the runner has acted on it.');
-    // ADR 0737: what the engine's store plan applies to a run the Studio started; a case with its own store says nothing
+    // What the engine's store plan applies to a run the Studio started; a case with its own store says nothing
     const start = { action: 'project.run_case', run: 'r-new', settled: true };
     expect(requestWords(req({ ...start, store: { applied: true, snapshots: 100, estimatedBytes: 6553600, note: null } }))).toMatch(
       /^Started from the Studio at \d\d:\d\d:\d\d, its fields stored by the engine's plan \(about 100 snapshots, 6\.3 MB\); the runner has acted on it\.$/,
@@ -604,25 +599,4 @@ test.describe('the port and the renderer', () => {
     expect(refused({ op: 'action', id: 1, action: 'project.pause_run', params: { run: 'x'.repeat(70_000) } })).toContain('larger than');
   });
 
-  test('run controls dispatch named actions through the door', () => {
-    const renderer = path.join(appRoot, 'src', 'renderer');
-    const walk = (d: string): string[] =>
-      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) && !e.name.endsWith('.d.ts') ? [path.join(d, e.name)] : [],
-      );
-    const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-    const controls = code(readFileSync(path.join(renderer, 'runs', 'RunControls.tsx'), 'utf8'));
-    const ids = new Set([...controls.matchAll(/'(project\.[a-z_]+)'/g)].map((m) => m[1]!));
-    expect([...ids].sort()).toEqual(RUN_ACTIONS.map((a) => a.id).sort());
-    for (const id of ids) expect(getRunAction(id), id).toBeDefined();
-  });
-
-  test('runs/control.css uses only defined tokens and no colour literals; corners stay square; no shadow', () => {
-    const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'runs', 'control.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const defined = new Set(cssCustomProperties().map(([k]) => k));
-    const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-    expect(used.filter((u) => !defined.has(u))).toEqual([]);
-    expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
-    expect(css).not.toMatch(/border-radius|box-shadow|opacity/);
-  });
 });

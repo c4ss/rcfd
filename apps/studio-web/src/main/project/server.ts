@@ -1,8 +1,8 @@
 // The engine's project server for one folder: `rcfd-mcp --project <folder> --read-only`, spoken to over its standard
 // streams (MCP: newline-delimited JSON-RPC 2.0, docs/mcp-tools.md). The tools are the queries of the project workspace
-// (crates/rcfd-workspace, ADR 0173): the same code Claude Code's project tools run, so the Studio and Claude Code see one
+// The same code Claude Code's project tools run, so the Studio and Claude Code see one
 // folder the same way. `--read-only` makes the server refuse every tool that writes; the home only reads.
-// F-807: run control starts a second server for the same folder without `--read-only` (`{ readOnly: false }`), and
+// Run control starts a second server for the same folder without `--read-only` (`{ readOnly: false }`), and
 // calls only the run-control tools on it (src/main/project/control.ts); the reading server stays read-only.
 //
 // No Electron import: the unit tests drive it with a stand-in executable.
@@ -14,17 +14,17 @@ import type { RunControlTool } from '../../shared/actions/runs.js';
 
 /** Time limits (ms). */
 export const START_TIMEOUT_MS = 15_000;
-export const CALL_TIMEOUT_MS = 30_000;
+const CALL_TIMEOUT_MS = 30_000;
 /** Bytes of the server's standard error kept for messages. */
 const STDERR_KEEP = 4096;
 
 /** The actor client the Studio's project servers name in the project journal (`rcfd-mcp --client`). */
-export const STUDIO_CLIENT = 'studio';
+const STUDIO_CLIENT = 'studio';
 
 /** The MCP protocol version the Studio asks for; rcfd-mcp answers with the version it was asked for. */
-export const MCP_PROTOCOL_VERSION = '2025-03-26';
+const MCP_PROTOCOL_VERSION = '2025-03-26';
 
-export type StartFailureKind = 'not_a_project' | 'engine';
+type StartFailureKind = 'not_a_project' | 'engine';
 
 export class StartFailure extends Error {
   constructor(
@@ -37,16 +37,16 @@ export class StartFailure extends Error {
 }
 
 /**
- * How the server is started. `readOnly` (default true) passes `--read-only`; only the case editor (F-812,
+ * How the server is started. `readOnly` (default true) passes `--read-only`; only the case editor (
  * src/main/case/server.ts) starts one without it, and calls the few tools of its own allow-list on it.
  */
-export interface StartOptions {
+interface StartOptions {
   readonly readOnly?: boolean;
-  /** F-976 (ADR 0805 D3): `--canvas`, the server registers as this Studio's canvas of the project (the session's reading server only). */
+  /** `--canvas`, the server registers as this Studio's canvas of the project (the session's reading server only). */
   readonly canvas?: boolean;
 }
 
-export interface ServerInfo {
+interface ServerInfo {
   readonly name: string;
   readonly version: string;
 }
@@ -95,10 +95,10 @@ export class ProjectServer implements ProjectServerLike {
   static start(exe: string, folder: string, timeoutMs = START_TIMEOUT_MS, options: StartOptions = {}): Promise<ProjectServer> {
     return new Promise((resolve, reject) => {
       let child: ChildProcess;
-      // ADR 0801 Addendum 23: `--client studio`, so the journal lines of the Studio's writes name the Studio, not `mcp`
+      // `--client studio`, so the journal lines of the Studio's writes name the Studio, not `mcp`
       const args = [...(options.readOnly === false ? ['--project', folder] : ['--project', folder, '--read-only']), '--client', STUDIO_CLIENT, ...(options.canvas ? ['--canvas'] : [])];
       try {
-        // Q-RL-2: a runner this server starts (the Studio's Run, through start_run) records this Studio as its starter
+        // A runner this server starts (the Studio's Run, through start_run) records this Studio as its starter
         child = spawn(exe, args, { env: runnerStarterEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       } catch (e) {
         reject(new StartFailure('engine', `The engine's project server ${exe} could not be started: ${String(e)}`, null));

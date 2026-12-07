@@ -1,5 +1,5 @@
-// F-801: the item of this spec, by the commit that added it (245c9965, 2026-11-16).
-// The hardened shell (docs/studio-guardrails.md G10), asserted on the packaged app (out/packaged, built by
+// The item of this spec, by the commit that added it (245c9965, 2026-11-16).
+// The hardened shell, asserted on the packaged app (out/packaged, built by
 // scripts/package-dir.mjs) driven by Playwright's _electron.launch. One app for the file; every test leaves it on the
 // empty project view.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -127,7 +127,7 @@ test('the main process has no IPC channel, and checks the shell’s own requests
     return {
       own: await ask('app.info', {}),
       withArgs: await ask('app.info', { x: 1 }),
-      // F-837: a close answer is a request number and one of its words (CLOSE_ANSWERS); nothing else gets through
+      // A close answer is a request number and one of its words (CLOSE_ANSWERS); nothing else gets through
       badAnswer: await ask('app.closeAnswer', { request: 1, answer: 'quit' }),
       noRequest: await ask('app.closeAnswer', { request: '1', answer: 'close' }),
       unknownRequest: await ask('app.closeAnswer', { request: 987654, answer: 'close' }),

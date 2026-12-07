@@ -1,18 +1,9 @@
-// F-852 (ADR 0781): the session Redo makes again is shown although its `created` event reaches the page late.
-//
-// The cause of the time-out of undo.spec.ts:268 on Windows in CI: the settings page learned of the session Redo made
-// only by the service's event `created`, and it replaced its events listener when the session in the hash changed. An
-// event batch the main process had posted to the old subscription arrived after the page had dropped that listener and
-// was lost; the page stayed on "Session … is not on the service" and the next test waited 30 s for the section list.
-//
-// The test makes that lateness certain instead of leaving it to the machine: every `events` message of the main process
-// is posted DELAY_MS late (the other messages at once), through Playwright's evaluation in Electron's main process. No
-// source file knows of it. Against the fake service (tests/support/fake-case-service.ts).
+// The session Redo makes again is shown although its `created` event reaches the page late.
 import { expect, test, type Locator } from '@playwright/test';
 import { FakeCaseService } from '../support/fake-case-service.js';
 import { launchStudio, type Studio } from '../support/studio.js';
 
-/** ADR 0781: about ten renders of the page, a seventeenth of the 5 s an expectation waits. */
+/** About ten renders of the page, a seventeenth of the 5 s an expectation waits. */
 const DELAY_MS = 300;
 
 let fake: FakeCaseService;

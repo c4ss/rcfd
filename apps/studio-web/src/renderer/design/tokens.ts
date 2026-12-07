@@ -1,4 +1,4 @@
-// The design tokens of rcfd Studio: the one source of the values in DESIGN.md (and its sidecar .impeccable/design.json)
+// The design tokens of rcfd Studio: the one source of the values in DESIGN.md
 // that the renderer uses. tokens.css is generated from this file (npm run tokens:css) and tests/unit/tokens.spec.ts
 // fails when the two disagree, or when a value here drifts from DESIGN.md.
 //
@@ -82,7 +82,7 @@ export const role = {
   'state-converged': 'meadow-deep',
   'state-finished': 'ink',
   'state-failed': 'fail',
-  // Run band fills (F-810 draws the bands; the fills are named here so the job stays in one place)
+  // Run band fills
   'band-iterating': 'sky',
   'band-converged': 'meadow',
   'band-live': 'orange',
@@ -109,7 +109,7 @@ export const tint = {
   'popover-shadow': { color: 'ink', alpha: 0.18 },
 } as const satisfies Record<string, { color: PaletteName; alpha: number }>;
 
-// ---- themes (F-818) ------------------------------------------------------------------------------------------------
+// ---- themes ------------------------------------------------------------------------------------------------
 //
 // A theme is a value for every colour of the palette (and, where a translucent tint would turn into its opposite, for
 // that tint). The roles above stay the same in every theme, so each job keeps its one colour (the Colour Has a Job
@@ -177,13 +177,13 @@ export const themes: Readonly<Record<ThemeName, Readonly<Record<PaletteName, str
  * Tints that a theme sets differently. In dark, the popover lift tinted from ink would be a light glow, so its shadow
  * is tinted from the (dark) ground instead; the popover keeps its 1px ink edge.
  */
-export const themeTint: Readonly<Record<ThemeName, Partial<Record<keyof typeof tint, { color: PaletteName; alpha: number }>>>> = {
+const themeTint: Readonly<Record<ThemeName, Partial<Record<keyof typeof tint, { color: PaletteName; alpha: number }>>>> = {
   light: {},
   dark: { 'popover-shadow': { color: 'white', alpha: 0.6 } },
   contrast: {},
 };
 
-/** The CSS color-scheme of each theme (native scrollbars and form parts); light sets none, as before F-818. */
+/** The CSS color-scheme of each theme (native scrollbars and form parts); light sets none, as before. */
 export const themeColorScheme: Readonly<Record<ThemeName, 'light' | 'dark' | null>> = { light: null, dark: 'dark', contrast: 'light' };
 
 export const font = {
@@ -191,7 +191,7 @@ export const font = {
   weights: { regular: 400, medium: 500, bold: 700 },
 } as const;
 
-export interface TypeStyle {
+interface TypeStyle {
   readonly size: number;
   readonly weight: number;
   readonly lineHeight?: number;
@@ -200,7 +200,7 @@ export interface TypeStyle {
 }
 
 /** The type ramp of DESIGN.md (frontmatter `typography`); px sizes. A missing lineHeight inherits body's. */
-export const typeRamp = {
+const typeRamp = {
   display: { size: 30, weight: 700, lineHeight: 1, tracking: '-0.03em', tnum: true },
   headline: { size: 22, weight: 700, tracking: '-0.02em', tnum: true },
   title: { size: 15, weight: 700, tracking: '-0.01em' },
@@ -209,8 +209,6 @@ export const typeRamp = {
   label: { size: 11, weight: 500, tnum: true },
   'chart-micro': { size: 10, weight: 500, tnum: true },
 } as const satisfies Record<string, TypeStyle>;
-
-export type TypeName = keyof typeof typeRamp;
 
 /** Spacing (frontmatter `spacing`), px. */
 export const space = { hair: 2, xs: 4, sm: 6, md: 8, lg: 12, xl: 16, xxl: 24 } as const;
@@ -256,7 +254,7 @@ export const line = {
 export const focus = { width: 2, offset: 1, inset: -2, 'inset-project-tab': -3 } as const;
 
 /** Fade (the Fade by Colour Rule): a faded pictogram is half-filled, its opacity halved; faded text turns ink-2. */
-export const fade = { pictogram: 0.5 } as const;
+const fade = { pictogram: 0.5 } as const;
 
 /** Shadows (design.json `shadows`): the popover lift only (the Flat Field Rule). */
 export const shadow = { popover: { x: 0, y: 6, blur: 18, tint: 'popover-shadow' } } as const;
@@ -279,7 +277,7 @@ export const pictogram = {
   joins: 'miter',
 } as const;
 
-export const breakpoint = { 'min-desktop': 1180 } as const;
+const breakpoint = { 'min-desktop': 1180 } as const;
 
 // ---- CSS custom properties -----------------------------------------------------------------------------------
 
@@ -359,7 +357,7 @@ export function tokensCssText(): string {
   ];
   const body = cssCustomProperties().map(([k, v]) => `  ${k}: ${v};`);
   const out = [...head, ':root {', ...body, '}', ''];
-  // F-818: the other themes, chosen by <html data-theme> (src/renderer/theme/theme.ts). Light is the :root block
+  // The other themes, chosen by <html data-theme> (src/renderer/theme/theme.ts). Light is the:root block
   // above and adds nothing. Before the page's script sets data-theme, a dark system (the main process sets
   // nativeTheme.themeSource from the setting) already gets the dark values, so a dark start never shows the light ground.
   const block = (name: ThemeName, indent: string): string[] => {
@@ -371,10 +369,10 @@ export function tokensCssText(): string {
   };
   for (const name of THEME_NAMES) {
     if (name === 'light') continue;
-    out.push(`/* F-818: the ${name} theme (proposed, docs/design-themes-proposal.md). */`);
+    out.push(`/* The ${name} theme (proposed, docs/design-themes-proposal.md). */`);
     out.push(`:root[data-theme='${name}'] {`, ...block(name, '  '), '}', '');
   }
-  out.push('/* F-818: a dark system before data-theme is set. */');
+  out.push('/*: a dark system before data-theme is set. */');
   out.push('@media (prefers-color-scheme: dark) {', "  :root:not([data-theme]) {", ...block('dark', '    '), '  }', '}', '');
   return out.join('\n');
 }

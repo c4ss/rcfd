@@ -1,4 +1,4 @@
-// What the run list shows of the run-control requests (F-807), as pure functions of the view the main process pushes
+// What the run list shows of the run-control requests, as pure functions of the view the main process pushes
 // (src/shared/project.ts, RunRequest), so the unit tests check them without a window. Every state shown is the
 // runner's, as the engine answered; a request only says what was asked and whether the runner has acted on it yet.
 import { getRunAction as getF807Action } from '../../shared/actions/runs.js';
@@ -7,7 +7,7 @@ import { getSiteRunAction } from '../../shared/sites.js';
 import type { RunEntry, RunRequest } from '../../shared/project.js';
 import { clock } from './model.js';
 
-/** F-813: run control's actions and the first path's (src/shared/actions/first.ts); F-848: the site's (src/shared/sites.ts). */
+/** Run control's actions and the first path's (src/shared/actions/first.ts): the site's (src/shared/sites.ts). */
 const getRunAction = (id: string) => getF807Action(id) ?? getFirstRunAction(id) ?? getSiteRunAction(id);
 
 /**
@@ -69,7 +69,7 @@ const ASKED: Record<string, string> = {
 export function requestWords(q: RunRequest): string {
   const asked = ASKED[q.action] ?? getRunAction(q.action)?.title ?? q.action;
   if (q.outcome === 'refused') return `${asked.replace(/ requested$/, '')} refused: ${q.failure?.problem ?? 'the engine refused it.'}`;
-  // ADR 0737: what the engine's store plan applies to a run the Studio started (the case set no store)
+  // What the engine's store plan applies to a run the Studio started (the case set no store)
   const s = q.store;
   const stored =
     s?.applied === true

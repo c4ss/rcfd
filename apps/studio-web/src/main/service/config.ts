@@ -1,15 +1,15 @@
 // Which service the Studio talks to. Pure: the unit tests call it with plain objects.
 //
-//   --service <host:port>                attach to a service someone else started (loopback only, G10); wins over all
+// --service <host:port> attach to a service someone else started; wins over all
 //   RCFD_STUDIO_SERVICE=127.0.0.1:7878   the same, as a variable
 //   RCFD_STUDIO_RCFD=<path to rcfd>      start `rcfd serve --addr 127.0.0.1:0 --ui` at launch and own it
 //   RCFD_STUDIO_SERVICE_ROOT=<dir>       with a started service: passed as `--root` (the service's sandbox)
 //   RCFD_STUDIO_STATE_DIR=<dir>          where a started service's address and log are kept (default: the user data dir)
 //
-// No attach: the engine chosen by src/main/engine/locate.ts (ADR 0801 Addendum 21) gives the rcfd to start.
+// No attach: the engine chosen by src/main/engine/locate.ts gives the rcfd to start.
 // --engine-dir <folder> or the default folder (<resources>/bin when packaged, the checkout's target/release with
 // `electron .`): that folder's rcfd, started only when the first project is opened (`start: 'project'`), so the launch
-// costs nothing more (P10); a service an earlier start left running is still found again at launch (G7). The variables:
+// costs nothing more (P10); a service an earlier start left running is still found again at launch. The variables:
 // RCFD_STUDIO_RCFD as above; RCFD_STUDIO_MCP alone: the rcfd beside that rcfd-mcp, started with the first project (one
 // folder gives the whole engine; a named engine is never mixed with the default one). --no-engine, or a folder without
 // the whole engine: no service (state `off`, with the reason). Never from PATH. The attach is where a service on another machine (cloud, cluster) will plug in later.

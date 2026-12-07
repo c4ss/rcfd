@@ -1,15 +1,15 @@
-// The progress of long operations (F-832, G21; G22: the exception speaks, briefly): the works of one surface that have
+// The progress of long operations: the works of one surface that have
 // lasted PROGRESS_AFTER_MS, each as an indeterminate bar drawn as DESIGN.md's "not yet" hatch moving (still under
 // reduced motion), its few words, and Cancel. Nothing at all is rendered while there is no such work, so a short
 // operation never shows a word. The bar's accessible name says what is being done to what; the Cancel button's name
-// says what it cancels (tests find both by role and name, G13).
+// says what it cancels.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Button } from '../ui/index.js';
 import { beginWork, work, type Work, type WorkHandle, type WorkSpec } from './work.js';
 import './work.css';
 
 /** The works shown now in `scope`. */
-export function useShownWork(scope: string): readonly Work[] {
+function useShownWork(scope: string): readonly Work[] {
   const all = useSyncExternalStore(
     (l) => work.subscribe(l),
     () => work.shown(),

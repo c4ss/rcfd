@@ -1,9 +1,9 @@
-// rcfd-render's colour map, as the reference of the field viewport's tests (F-808, guardrail G3), taken from the Rust
+// rcfd-render's colour map, as the reference of the field viewport's tests, taken from the Rust
 // source itself: the stops are read out of `rcfd_post::render::colormap` (crates/rcfd-post/src/render.rs), and the
 // arithmetic of `colormap`, which rcfd-render's `ColorMap::eval` repeated on the same stops, is repeated here operation for
 // operation, in f64 as the Rust does. `rustSourceChecks` lists the lines of that Rust code this port relies on, so a change
 // to the Rust map fails the tests instead of drifting from them. Nothing here is imported from the Studio's own colormap
-// module. F-838 removed the crate rcfd-render (crates/rcfd-render/src/lib.rs, whose lines were checked here too); its map
+// module. removed the crate rcfd-render (crates/rcfd-render/src/lib.rs, whose lines were checked here too); its map
 // was `colormap` sampled at its 9 integer stops, so the reference and every recorded colour are unchanged, and
 // `rcfd_post::render::render_scalar`, the engine's renderer that remains, draws with `colormap` itself.
 import { readFileSync } from 'node:fs';

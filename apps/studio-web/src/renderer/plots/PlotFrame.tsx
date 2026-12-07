@@ -1,4 +1,4 @@
-// The frame of one line plot (F-811): the three.js canvas (linePlot.ts), its hairline grid and its tick labels in HTML,
+// The frame of one line plot: the three.js canvas (linePlot.ts), its hairline grid and its tick labels in HTML,
 // and the range rule: the axes are computed from what is drawn, so they hold every value drawn (range.ts). The
 // figure carries its range, counts and backend as data attributes, which the tests read back.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -7,7 +7,7 @@ import { Extent, linearAxis, logAxis, type Axis } from './range.js';
 import type { SeriesData } from './series.js';
 import type { LineStyle } from './style.js';
 
-export interface PlotFrameProps {
+interface PlotFrameProps {
   /** The series to draw, by name; the map's identity or `version` changes when they change. */
   readonly series: ReadonlyMap<string, { data: SeriesData; style: LineStyle }>;
   readonly version: number;
@@ -19,11 +19,11 @@ export interface PlotFrameProps {
   /** What stands under the drawing (caption, legend, words), from what is drawn (null: nothing drawn yet). */
   readonly children?: (d: Drawn | null) => ReactNode;
   /**
-   * F-810: a fixed abscissa axis (the time panel's shared axis), used when it holds every abscissa drawn; otherwise the
+   * A fixed abscissa axis (the time panel's shared axis), used when it holds every abscissa drawn; otherwise the
    * axis is computed from what is drawn, as without it, so the range rule holds either way.
    */
   readonly xAxis?: Axis;
-  /** F-810: the abscissa of the cursor (the scrubber's step), drawn as a line across the plot; null or absent: none. */
+  /** The abscissa of the cursor (the scrubber's step), drawn as a line across the plot; null or absent: none. */
   readonly cursor?: number | null;
 }
 
@@ -49,7 +49,7 @@ export function PlotFrame({ series, version, log, xCaption, height, children, xA
   const [width, setWidth] = useState(0);
 
   // one LinePlot per mounted frame (made before the first sync below); its renderer starts asynchronously and never
-  // blocks the page (G21)
+  // blocks the page
   useLayoutEffect(() => {
     const canvas = canvasRef.current!;
     const area = areaRef.current!;

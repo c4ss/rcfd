@@ -1,4 +1,4 @@
-// Unit tests of the action dispatcher (F-827, src/shared/actions/dispatcher.ts) against the fake service, through the
+// Unit tests of the action dispatcher against the fake service, through the
 // same path the renderer's calls take (the main process's client, the port bridge and its allow-list checks): dispatch,
 // the entries the undo history records, and refused actions never reaching the service.
 import { expect, test } from '@playwright/test';

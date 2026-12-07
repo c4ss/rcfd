@@ -1,4 +1,4 @@
-// The renderer's one door to the engine (F-827, G16). Surfaces call actions of the registry (src/shared/actions/)
+// The renderer's one door to the engine. Surfaces call actions of the registry (src/shared/actions/)
 // through the dispatcher made here; this module is the only renderer code that asks the service (`service.*` on window.studio), and
 // tests/unit/actions-static.spec.ts fails when any other file under src/renderer does.
 //
@@ -7,9 +7,8 @@
 //   const a = availability('run.pause', { session }, { session: { id: session, state } });  // a.available, a.reason
 //
 // Besides actions it passes on the two streams that are not calls: the connection state and the service's events
-// (the main process owns events.poll; ADR 0801 addendum 2).
 //
-// F-829: every edit dispatched here is recorded in the history of its session (src/shared/actions/history.ts), which
+// Every edit dispatched here is recorded in the history of its session (src/shared/actions/history.ts), which
 // the undo controls (src/renderer/history/) take back and do again through the same dispatcher. `undo: false` keeps a
 // change out of it (opening a case file is not an edit); `undo: {inverse, title}` gives a step the surface knows better.
 import type { ServiceEventBatch, ServiceReply, ServiceState } from '../../shared/service.js';
@@ -21,8 +20,8 @@ let dispatcher: Dispatcher | null = null;
 let undoHistory: History | null = null;
 let state: ServiceState | null = null;
 
-/** dispatch's options: the dispatcher's, and how the edit enters the undo history (F-829). */
-export interface StudioDispatchOptions extends DispatchOptions {
+/** dispatch's options: the dispatcher's, and how the edit enters the undo history. */
+interface StudioDispatchOptions extends DispatchOptions {
   readonly undo?: RecordOptions | false;
 }
 
@@ -51,13 +50,13 @@ export async function dispatch<Id extends ActionId>(id: Id, params: ActionParams
   return r;
 }
 
-/** The undo history of the page's edits, one per session (F-829). */
+/** The undo history of the page's edits, one per session. */
 export function history(): History {
   actions();
   return undoHistory!;
 }
 
-/** Whether an action is available now (for a control's disabled state and its tooltip, G19), and why not. */
+/** Whether an action is available now, and why not. */
 export function availability<Id extends ActionId>(id: Id, params: Partial<ActionParams<Id>> = {}, context: ActionContext = {}): Availability {
   return actions().availability(id, params, context);
 }

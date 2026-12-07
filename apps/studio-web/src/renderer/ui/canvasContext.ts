@@ -1,11 +1,11 @@
-// F-890 (ADR 0787; G21): the GPU context of the page's 2D canvases, created ahead.
+// The GPU context of the page's 2D canvases, created ahead.
 //
 // The first time a page draws into a 2D canvas, Chromium creates the renderer's shared GPU context by a synchronous call
 // to the GPU process (`GpuChannelHost::CreateViewCommandBuffer`) on the main thread, and the GPU process answers it only
 // when the task its main thread is running has ended. In the Studio that first canvas was the field legend's bar
 // (field/Legend.tsx), which arrives while the GPU process is making the devices and pipelines of the field view and the
 // plots: the main thread then waited for the rest of one of those tasks (19 to 84 ms measured, and as long as that task
-// is; ADR 0787 records the wait at over 3 s behind a task of 3.8 s).
+// is records the wait at over 3 s behind a task of 3.8 s).
 //
 // So the call is made once, here, when the page has shown its first view and is idle: the Studio has sent the GPU
 // process no WebGPU work yet, and the legend's bar and every later 2D canvas find the context there. Nothing is drawn:
@@ -14,7 +14,7 @@
 let created = false;
 
 /** Creates the shared GPU context of 2D canvases now, if this page has not yet (the one synchronous call). */
-export function createCanvasContext(): void {
+function createCanvasContext(): void {
   if (created) return;
   created = true;
   try {

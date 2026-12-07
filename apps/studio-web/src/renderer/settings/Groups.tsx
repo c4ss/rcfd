@@ -1,4 +1,4 @@
-// The parts of a section (F-825): a group's own keys split by learner-first disclosure (disclosure.ts), the disclosures
+// The parts of a section: a group's own keys split by learner-first disclosure (disclosure.ts), the disclosures
 // that keep the rest one step away, nested objects, and named collections with their entries.
 import { useId, useState, type ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
@@ -21,7 +21,7 @@ interface DisclosureProps {
 }
 
 /** A ruled row that opens what sits one step away. Its panel is rendered only while open. */
-export function Disclosure({ id, title, notes, description, path, children }: DisclosureProps) {
+function Disclosure({ id, title, notes, description, path, children }: DisclosureProps) {
   const c = useSettings();
   const open = c.isOpen(id);
   const panel = useId();
@@ -65,7 +65,7 @@ export function GroupBody({ group, path }: { group: Group; path: string }) {
   const { shown, more, nested } = ownKeys(group, c.tree, path, c.ui === true);
   const where = path === '' ? 'the case' : path;
   const moreId = `more:${path}`;
-  // with the engine's advanced flag (F-826, G15) the rest are its advanced keys, one step away behind Show all
+  // with the engine's advanced flag the rest are its advanced keys, one step away behind Show all
   const moreTitle = c.ui
     ? c.isOpen(moreId)
       ? `${plural(more.length, 'advanced key', 'advanced keys')} of ${where}`
@@ -93,7 +93,7 @@ export function GroupBody({ group, path }: { group: Group; path: string }) {
 }
 
 /** A nested object or a collection inside a group: one step away. */
-export function NestedNode({ node, path }: { node: Group | Collection; path: string }) {
+function NestedNode({ node, path }: { node: Group | Collection; path: string }) {
   const c = useSettings();
   const n = setCount(node, c.tree, path);
   const keys = keyCount(node);
@@ -159,7 +159,7 @@ function Entry({ node, path, name }: { node: SettingNode; path: string; name: st
   );
 }
 
-/** Removing an entry is confirmed in words that name what is lost (G18). */
+/** Removing an entry is confirmed in words that name what is lost. */
 function RemoveEntry({ path, keys }: { path: string; keys: number }) {
   const c = useSettings();
   const [asking, setAsking] = useState(false);

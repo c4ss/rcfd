@@ -1,14 +1,11 @@
-// The responsiveness budget of the Studio (F-832, guardrail G21) and the cancel hook the doors carry. Shared by all three
+// The responsiveness budget of the Studio and the cancel hook the doors carry. Shared by all three
 // processes, so it uses neither Node nor DOM types.
-//
-// The numbers were registered in apps/studio-web/README.md ("Responsiveness and cancellable work") and ADR 0801,
-// addendum 9 (F-832), before the measurement was written; tests/e2e/responsiveness.spec.ts imports them from here.
-// Changing one needs the maintainer, like a limit of G9.
+// tests/e2e/responsiveness.spec.ts imports the limits from here.
 
 /** Longest task allowed on the renderer's main thread while a run is opened, fields load and the scrubber moves (ms). */
 export const LONG_TASK_LIMIT_MS = 100;
 
-/** Longest animation frame allowed in the same window (ms): G9's P5 "no frame > 150 ms". */
+/** Longest animation frame allowed in the same window (ms). */
 export const LONG_FRAME_LIMIT_MS = 150;
 
 /** An operation still going after this long shows its progress and a Cancel; a shorter one shows nothing (ms). */
@@ -23,6 +20,6 @@ export interface CancelOptions {
   readonly onCancel?: (cancel: () => void) => void;
 }
 
-/** The operations of F-832 that show progress and can be cancelled (G21). */
+/** The operations that show progress and can be cancelled. */
 export const WORK_KINDS = ['project.open', 'run.open', 'field.load', 'case.check', 'case.save', 'mesh.check', 'mesh.preview'] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];

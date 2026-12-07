@@ -1,5 +1,5 @@
-// F-837: save or discard before a close (the egui Studio asked on exit; ADR 0801 Addendum 13). A close that would end
-// a case-editor session holding changes not saved asks first, with the F-829 decision panel: the panel names each
+// Save or discard before a close. A close that would end
+// a case-editor session holding changes not saved asks first, with the decision panel: the panel names each
 // file and its changes (what a close without saving loses) and offers Save and close, Close and lose them, and Keep
 // editing (the safe choice, and Escape). The closes that ask:
 //
@@ -14,7 +14,7 @@
 // changes with them; on the window's close the editor's bindings end with the Studio. The panel takes the focus and
 // holds Tab (DecisionPanel), and Keep editing gives the focus back where it was, a text field included.
 //
-// G7 as amended 2026-11-17 (src/shared/runner-lifetime.ts): Close project and the window's close also ask when the
+// (src/shared/runner-lifetime.ts): Close project and the window's close also ask when the
 // project's runner is the Studio's own and holds runs queued, running or paused. The panel names each run (case, state,
 // step or time) and offers Stop runs and close (each run is cancelled through the engine, its records stay; then the
 // runner is shut down), Keep them running and close (the runner stays; the next start adopts it), and Cancel (the safe
@@ -31,15 +31,15 @@ import { SegmentedToggle } from '../ui/index.js';
 const DecisionPanel = lazy(() => import('../history/DecisionPanel.js').then((m) => ({ default: m.DecisionPanel })));
 
 /** What closes: one session of the case editor, the open project, or the window (the Studio). */
-export type CloseScope = { readonly kind: 'session'; readonly session: string } | { readonly kind: 'project' } | { readonly kind: 'window' };
+type CloseScope = { readonly kind: 'session'; readonly session: string } | { readonly kind: 'project' } | { readonly kind: 'window' };
 
 /** How the close may go on: nothing was unsaved, the changes were saved or discarded; or the user kept editing. */
-export type CloseOutcome = 'clean' | 'saved' | 'discarded' | 'cancel';
+type CloseOutcome = 'clean' | 'saved' | 'discarded' | 'cancel';
 
 /** The runs' answer: stop them, keep them running, or not asked (no active run of a runner the Studio owns). */
-export type RunsAnswer = 'stop' | 'keep' | null;
+type RunsAnswer = 'stop' | 'keep' | null;
 
-export interface CloseDecision {
+interface CloseDecision {
   readonly outcome: CloseOutcome;
   readonly runs: RunsAnswer;
   /** Hides the panel when it was kept up while the close goes on (Stop runs and close: "Stopping the runs."). */
@@ -47,7 +47,7 @@ export interface CloseDecision {
 }
 
 /** A session holding changes not saved. */
-export interface UnsavedCase {
+interface UnsavedCase {
   readonly session: string;
   readonly path: string;
   readonly count: number;
@@ -88,7 +88,7 @@ async function commitTyping(): Promise<HTMLElement | null> {
 }
 
 /** The sessions of the scope that hold changes not saved, oldest first (the counts Save writes). */
-export async function unsavedCases(scope: CloseScope): Promise<{ unsaved: UnsavedCase[]; project: string | null }> {
+async function unsavedCases(scope: CloseScope): Promise<{ unsaved: UnsavedCase[]; project: string | null }> {
   const s = await caseDoor.state();
   if (!s.ok) return { unsaved: [], project: null };
   const folder = s.result.project?.folder ?? null;
@@ -109,7 +109,7 @@ const nothing = (): void => undefined;
  * Studio owns holds active runs; resolves when the close may go on (or not), with the runs' answer. A second request
  * while one is shown cancels the first.
  */
-export async function confirmCloseDecision(scope: CloseScope): Promise<CloseDecision> {
+async function confirmCloseDecision(scope: CloseScope): Promise<CloseDecision> {
   const before = await commitTyping();
   const [{ unsaved, project }, plan] = await Promise.all([unsavedCases(scope), scope.kind === 'session' ? Promise.resolve(NO_PLAN) : runnerPlan()]);
   const runs = runnerNeedsAsk(plan) ? plan.runs : [];

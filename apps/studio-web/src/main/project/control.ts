@@ -1,11 +1,11 @@
-// Run control of one open project (F-807): the actions of src/shared/actions/runs.ts, made against the engine. The
+// Run control of one open project: the actions of src/shared/actions/runs.ts, made against the engine. The
 // project-mode tools (start_run, pause_run, resume_run, cancel_run) go to a second project server for the folder,
 // `rcfd-mcp --project <folder>` without --read-only, started on the first action and kept while the project is open;
-// the reading server of F-805 stays read-only. Starting the runner is `rcfd-runner ensure --project <folder>`, the
-// engine's CLI (no MCP tool does it alone). The runner owns the runs (G7): nothing here holds a run.
+// the reading server stays read-only. Starting the runner is `rcfd-runner ensure --project <folder>`, the
+// engine's CLI (no MCP tool does it alone). The runner owns the runs: nothing here holds a run.
 //
 // Every action is checked against its schema and against what the run list says (availability), then sent; the reply,
-// or the refusal in words that name the problem and the way out (G19), becomes a RunRequest the page shows in the run
+// or the refusal in words that name the problem and the way out, becomes a RunRequest the page shows in the run
 // list. Whether the runner has acted on a request is read from the run list as the feed reports it (settle).
 //
 // No Electron import: the unit tests drive it with a fake server.
@@ -34,7 +34,7 @@ export interface ControlDeps {
   /** `rcfd-runner ensure --project <folder>`: resolves when the runner holds the project, or with the reason it does not. */
   ensureRunner(folder: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
   /**
-   * F-848: `rcfd-runner <argv> --no-runner --project <folder>` (argv starts with `start` and holds `--site`): the run
+   * `rcfd-runner <argv> --no-runner --project <folder>` (argv starts with `start` and holds `--site`): the run
    * queued for a site, or the engine's refusal. Without it a run on a site is refused.
    */
   startOnSite?(folder: string, argv: readonly string[]): Promise<{ readonly ok: true; readonly run: string } | { readonly ok: false; readonly message: string }>;
@@ -48,9 +48,9 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-export const preciseNow = (): number => performance.timeOrigin + performance.now();
+const preciseNow = (): number => performance.timeOrigin + performance.now();
 
-/** A run-control action of F-807, or of the first path (F-813, src/shared/actions/first.ts). */
+/** A run-control action, or of the first path. */
 const lookup = (id: string): RegisteredRunAction | undefined => getRunAction(id) ?? getFirstRunAction(id) ?? getSiteRunAction(id);
 
 /** What the action is about, for messages: "run r-...", "cases/cavity.toml", "the project". */
@@ -218,7 +218,7 @@ export class RunControl {
   }
 
   /**
-   * F-837 (ADR 0733): the runner writes its budgets, `set_runner_config` on the run-control server. The engine's error
+   * The runner writes its budgets, `set_runner_config` on the run-control server. The engine's error
    * (1200 a conflict, 1003 the runner's refusal) is the rejection.
    */
   async setRunnerConfig(args: Record<string, unknown>): Promise<unknown> {
@@ -227,7 +227,7 @@ export class RunControl {
   }
 
   /**
-   * ADR 0736: a trash tool on the run-control server (trash_run, trash_results, trash_case, restore_trash,
+   * A trash tool on the run-control server (trash_run, trash_results, trash_case, restore_trash,
    * empty_trash). The engine's error is the rejection.
    */
   async callTrash(tool: TrashWriteTool, args: Record<string, unknown>): Promise<unknown> {
@@ -294,8 +294,8 @@ export class RunControl {
         const server = await this.controlServer();
         result = obj(await server.call(a.engine.tool, eq.mcp!.arguments));
       } else if (a.engine.command === 'start') {
-        // F-848: a run on a site. The store plan's settings first (start_run's dry run writes nothing), so the run stores
-        // what the Studio's Run stores locally (ADR 0737); then the remote start, then the runner that sends it.
+        // A run on a site. The store plan's settings first (start_run's dry run writes nothing), so the run stores
+        // what the Studio's Run stores locally; then the remote start, then the runner that sends it.
         if (!this.deps.startOnSite) {
           return refused({ code: 'engine', problem: `${a.title}: this Studio has no way to start a run on a site.`, recovery: 'Run it here, or start it with rcfd-runner start --site.', engine: null }, null);
         }
@@ -375,7 +375,7 @@ export class RunControl {
 
 /**
  * `rcfd-runner ensure --project <folder>`, as the engine's CLI does it. Its standard input and output are the null
- * device; its standard error is read until it exits (the runner it starts inherits the handle on Windows, ADR 0146, so the
+ * device; its standard error is read until it exits (the runner it starts inherits the handle on Windows, so the
  * stream is closed here at the exit rather than at its end).
  */
 export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000): Promise<{ ok: true } | { ok: false; message: string }> {
@@ -389,7 +389,7 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
       child.stderr?.destroy();
       resolve(r);
     };
-    // Q-RL-2: the runner it starts records this Studio as its starter
+    // The runner it starts records this Studio as its starter
     const child = spawn(exe, ['ensure', '--project', folder], { cwd: folder, env: runnerStarterEnv(), stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
     child.stderr.on('data', (d: Buffer) => {
       err = (err + d.toString('utf8')).slice(-4096);
@@ -402,7 +402,7 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
   });
 }
 
-/** ADR 0737: start_run's `store` answer {applied, snapshots, estimated_bytes, note}, or null. */
+/** Start_run's `store` answer {applied, snapshots, estimated_bytes, note}, or null. */
 function storeOf(v: unknown): Exclude<RunRequest['store'], undefined> {
   const o = obj(v);
   if (typeof o['applied'] !== 'boolean') return null;

@@ -1,6 +1,6 @@
-// What the command palette does with each command (F-831): whether it is available now and why not (G19), the values a
-// parameter can be chosen from, the confirmation it asks for (G18), and the run itself, each through the surface's own
-// door (G16): service actions through the dispatcher (../actions), run control and the project folder through
+// What the command palette does with each command: whether it is available now and why not, the values a
+// parameter can be chosen from, the confirmation it asks for, and the run itself, each through the surface's own
+// door: service actions through the dispatcher (../actions), run control and the project folder through
 // ../project/door, Claude Code's registration and terminal through ../project/claudeCode, and the commands of a
 // mounted surface through its registered handler (./host). Nothing here makes up a value: a session, a case, a run or
 // a folder is chosen from what the engine or the main process lists, and an action whose form already exists (New case, Duplicate as) opens it.
@@ -83,16 +83,7 @@ function studioReason(id: string, env: PaletteEnv): string | null {
       if (!v) return NO_PROJECT;
       return v.runs.items.length < 2 ? 'The project has fewer than two runs: there is nothing to compare yet. Run a case again (Run the case, F5).' : null;
     }
-    case 'provenance.show':
-    case 'provenance.copy_command': {
-      // F-828: run by the provenance module's handlers (src/renderer/provenance/registry.ts); a number of a service
-      // session (the settings, the plots) needs no project, a run's command does
-      if (id === 'provenance.copy_command' && !view(env)) return NO_PROJECT;
-      const h = commandHandler(id);
-      if (!h && !view(env)) return NO_PROJECT;
-      return h ? (h.unavailable?.() ?? null) : 'Open Runs or the Workspace of the project first.';
-    }
-    // F-837: run by the surface that shows them (runs/RunExtras.tsx, field/FieldViewport.tsx, workspace/TimePanel.tsx)
+    // Run by the surface that shows them (runs/RunExtras.tsx, field/FieldViewport.tsx, workspace/TimePanel.tsx)
     case 'runs.log':
     case 'runs.report':
     case 'runs.budgets':
@@ -110,7 +101,7 @@ function studioReason(id: string, env: PaletteEnv): string | null {
   }
 }
 
-/** F-837: where a surface command is run from, when its surface is not shown. */
+/** Where a surface command is run from, when its surface is not shown. */
 const F837_WHERE: Readonly<Record<string, string>> = {
   'runs.log': 'Open Runs (Ctrl+2) and select a run first.',
   'runs.report': 'Open Runs (Ctrl+2) and select a run first.',
@@ -178,8 +169,8 @@ export async function choicesFor(e: PaletteEntry, p: PaletteParam, values: Value
           value: r.id,
           label: r.id,
           detail: `${r.case} · ${r.state}${r.step > 0 ? ` · step ${r.step}` : ''}`,
-          // a Studio command on a run applies to every run (F-828's Copy reproduce command), except that Compare runs
-          // refuses the selected run (F-815)
+          // a Studio command on a run applies to every run, except that Compare runs
+          // refuses the selected run
           reason: e.source === 'run' ? runReason(e.id, { ...values, [p.name]: r.id }, v) : compareReason(e.id, r.id, selected),
           mark: r.id === selected ? 'selected in Runs' : null,
         })),
@@ -205,7 +196,7 @@ export async function choicesFor(e: PaletteEntry, p: PaletteParam, values: Value
   }
 }
 
-/** F-815: the run Compare runs compares with must not be the selected run itself. */
+/** The run Compare runs compares with must not be the selected run itself. */
 function compareReason(id: string, run: string, selected: string | null): string | null {
   return id === 'workspace.compare' && run === selected ? 'This is the selected run, the baseline of the comparison: choose another run to compare with it.' : null;
 }
@@ -215,7 +206,7 @@ function runReason(id: string, values: Values, v: ProjectView): string | null {
   return a.available ? null : a.reason;
 }
 
-/** Why the command cannot run with these values; null when it can (the engine still has the last word, G2). */
+/** Why the command cannot run with these values; null when it can. */
 export function valuesReason(e: PaletteEntry, values: Values, env: PaletteEnv): string | null {
   if (e.source === 'service') {
     const a = availability(e.id as ActionId, values as never, {});
@@ -228,7 +219,7 @@ export function valuesReason(e: PaletteEntry, values: Values, env: PaletteEnv): 
   return null;
 }
 
-/** The confirmation the command asks for before it is dispatched (G18), or null. */
+/** The confirmation the command asks for before it is dispatched, or null. */
 export function confirmationFor(e: PaletteEntry, values: Values, env: PaletteEnv): Confirmation | null {
   const v = view(env);
   if (e.source !== 'run' || !v) return null;
@@ -247,7 +238,7 @@ export type Outcome =
       readonly lines: readonly string[];
       /** The engine's reply, as JSON text (shortened when long). */
       readonly reply: string | null;
-      /** The same from the CLI and from Claude Code (G16, G17). */
+      /** The same from the CLI and from Claude Code. */
       readonly equivalents: readonly string[];
       /** A run the command made or is about, to follow in Runs. */
       readonly run: string | null;
@@ -363,11 +354,11 @@ async function studio(e: PaletteEntry, values: Values): Promise<Outcome> {
     case 'project.refresh':
       return close(() => projectActions.refresh());
     case 'project.close':
-      // F-837: asks first when a case of the project has changes not saved (closeGuard.tsx)
+      // Asks first when a case of the project has changes not saved (closeGuard.tsx)
       return close(async () => {
         if (await closeProject()) location.hash = '';
       });
-    // ADR 0801 Addendum 23: Claude Code registered with Claude Code itself, opened in its own terminal
+    // Claude Code registered with Claude Code itself, opened in its own terminal
     case 'claude_code.register': {
       // the panel of the project home: the registration's state, the command to copy, and Register
       const h = commandHandler('claude_code.show');
@@ -379,22 +370,17 @@ async function studio(e: PaletteEntry, values: Values): Promise<Outcome> {
       const r = await claudeCodeActions.open();
       return r.ok ? done([r.message]) : failed([r.message]);
     }
-    case 'provenance.show': {
-      // F-828: the palette closes first, so the focus is back on the number it was opened from
-      const h = commandHandler(e.id);
-      return h ? close(() => h.run(values)) : failed(['Open Runs or the Workspace of the project first.']);
-    }
     case 'runs.log':
     case 'runs.budgets':
     case 'field.range':
     case 'field.face_on':
     case 'field.reset_view':
     case 'plots.monitor_log': {
-      // F-837: the palette closes first, so the focus is back on the surface
+      // The palette closes first, so the focus is back on the surface
       const h = commandHandler(e.id);
       return h ? close(() => h.run(values)) : failed([F837_WHERE[e.id] ?? 'Open the surface first.']);
     }
-    // F-818: the theme, applied at once (src/renderer/theme/theme.ts); the palette closes on the new colours
+    // The theme, applied at once (src/renderer/theme/theme.ts); the palette closes on the new colours
     case 'view.theme_light':
     case 'view.theme_dark':
     case 'view.theme_contrast':
@@ -410,12 +396,6 @@ async function studio(e: PaletteEntry, values: Values): Promise<Outcome> {
       } catch (err) {
         return failed([err instanceof Error ? err.message : String(err)]);
       }
-    }
-    case 'provenance.copy_command': {
-      const h = commandHandler(e.id);
-      if (!h) return failed(['Open Runs or the Workspace of the project first.']);
-      const r = (await h.run(values)) as { ok: boolean; lines: string[] } | undefined;
-      return r?.ok ? done(r.lines) : failed(r?.lines ?? ['The command could not be copied.']);
     }
     default:
       return failed([`${e.id} is run by the palette itself.`]);

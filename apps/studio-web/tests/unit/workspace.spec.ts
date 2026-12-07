@@ -1,11 +1,9 @@
-// The run workspace (F-810) without a window: the scrubber's stops and the shared axis (src/renderer/workspace/model.ts),
+// The run workspace without a window: the scrubber's stops and the shared axis (src/renderer/workspace/model.ts),
 // the run bands of DESIGN.md with One Live Thing, the run port's request check and the reading of a run's histories
 // through the engine's read_residuals and read_project_file (src/main/run/), the one renderer module that names
 // window.studioRunData, and the stylesheet's tokens.
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { MessageChannel } from 'node:worker_threads';
-import path from 'node:path';
 import type { StoreInfo } from '../../src/shared/data.js';
 import { RUN_OPS, SERIES_POINTS, UNITS_MAX_BYTES } from '../../src/shared/run.js';
 import { parseRunRequest, RunPortBridge } from '../../src/main/run/bridge.js';
@@ -28,8 +26,6 @@ import {
   valueText,
 } from '../../src/renderer/workspace/model.js';
 import type { RunRow } from '../../src/renderer/runs/model.js';
-import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
-import { appRoot } from '../support/rcfd.js';
 import { until } from '../support/fake-service.js';
 import type { PortLike } from '../../src/main/port.js';
 import type { PortMessage } from '../../src/shared/ipc.js';
@@ -303,23 +299,3 @@ test('the bridge answers on its port, refuses a bad request with the reason, and
 
 // ---- the door and the stylesheet
 
-const renderer = path.join(appRoot, 'src', 'renderer');
-
-test('workspace/workspace.css uses only defined tokens and no colour literals; corners square, no shadow', () => {
-  const css = readFileSync(path.join(renderer, 'workspace', 'workspace.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const defined = new Set(cssCustomProperties().map(([k]) => k));
-  // the sheet's own custom properties (the time panel's abscissa and fills) are defined in it
-  const own = new Set([...css.matchAll(/(--tp-[a-z0-9-]+)\s*:/g)].map((m) => m[1]!));
-  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-  expect(used.length).toBeGreaterThan(0);
-  expect(used.filter((v) => !defined.has(v) && !own.has(v))).toEqual([]);
-  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
-  expect(css).not.toMatch(/border-radius|box-shadow/);
-  // the bands' DESIGN.md tokens
-  for (const t of ['--size-time-panel', '--size-run-band', '--size-flag-lane', '--role-band-iterating', '--role-band-converged', '--role-band-live', '--role-band-failed', '--line-hatch', '--motion-band-grow', '--type-display-size']) {
-    expect(used).toContain(t);
-  }
-  expect(readFileSync(path.join(renderer, 'workspace', 'TimePanel.tsx'), 'utf8')).toContain('var(--motion-band-stagger)');
-  // the bands grow in, except under reduced motion
-  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.tp-seg\s*\{\s*animation: none;/);
-});

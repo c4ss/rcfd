@@ -1,15 +1,6 @@
-// The run workspace (F-810) in the packaged Studio, against the real engine: the project server (rcfd-mcp, read-only)
+// The run workspace in the packaged Studio, against the real engine: the project server (rcfd-mcp, read-only)
 // and the project's runner (rcfd-runner). A copy of the quick-start project, whose runs are real runner runs with saved
 // fields (runs/<id>/fields/store.rts, a snapshot every 5 iterations), plus runs started here from the runner's CLI.
-//
-// - One snapshot: at a scrub position the field (its stored values, read back with the Studio's reader and summarised
-//   by the engine's field_summary), the residual cursor and the monitor readout (the line of residuals.jsonl at that
-//   snapshot's step) and the snapshot counter all belong to the same snapshot.
-// - The run bands: every run on one axis, each end with its pictogram and word; One Live Thing.
-// - Follow live: a running run's line stays on its newest snapshot as the runner writes them, and stops following when
-//   moved; Follow live brings it back.
-// - The keyboard: the scrubber is a slider (arrow keys, Page Up and Down, Home and End), focus visible.
-// Screenshots at 1440 by 900 go to test-results-visual/f810/ for the maintainer's view-and-report (G13).
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -119,7 +110,7 @@ test('the run bands: every run on one axis, each end with its pictogram and word
   const rows = page.locator('.tp-band-row');
   await expect(rows).toHaveCount(5);
   // the converged quick-start runs end with the converged pictogram and "it <last iteration>"; the state word is the end's
-  // name and tooltip, "converged · it <last iteration>" (G22, F-833)
+  // name and tooltip, "converged · it <last iteration>"
   const status = JSON.parse(await readFile(path.join(quick, 'runs', CAVITY, 'status.json'), 'utf8')) as { step: number };
   const cavity = page.locator(`.tp-band-row[data-run="${CAVITY}"]`);
   await expect(cavity.locator('.tp-end')).toHaveText(`it ${status.step}`);
@@ -187,7 +178,7 @@ test('one snapshot: field values, residual cursor, monitor readout and counter a
     expect(Number(await readout.getAttribute('data-value'))).toBe(line.monitors['lid_drag']);
     await expect(page.locator('.tp-readout small')).toContainText('lid_drag, N · at it');
     // the field: the value under the view's centre is the stored value of snapshot 7 (the Studio's reader of store.rts,
-    // bit for bit the Rust reader's, F-804), and it is not the value of the snapshots before and after
+    // bit for bit the Rust reader's), and it is not the value of the snapshots before and after
     const frame = page.locator('.fv-frame');
     await frame.focus();
     await page.keyboard.press('+');
@@ -341,7 +332,7 @@ test('ADR 0801 Addendum 22: Play steps one stored snapshot a second; the 2D cavi
   }
   await expect(slider).toHaveAttribute('aria-valuenow', '4');
 
-  // Q-A22-3: the speed menu beside Play (a pictogram; its name says the speed), remembered per run
+  // The speed menu beside Play (a pictogram; its name says the speed), remembered per run
   const speedButton = page.locator('.tp-speed');
   await expect(speedButton).toHaveAccessibleName('Play speed 1×, one snapshot a second');
   expect((await speedButton.innerText()).trim(), 'no word at rest').toBe('');
@@ -472,7 +463,7 @@ test('Follow live (ADR 0818, the line and the count read together): the line sta
   await until(async () => ((await attr(ws, 'data-snapshot')) > first.snapshot + 2 ? true : null), 30_000, 'the line to follow new snapshots');
   const later = await settled(page);
   expect(later.snapshot).toBeGreaterThan(first.snapshot);
-  // ADR 0818: the line and the count in one task of the page (one DOM state), until the line is on the newest; read
+  // The line and the count in one task of the page (one DOM state), until the line is on the newest; read
   // apart, the run wrote more snapshots between the two reads (the race of the record above)
   await until(
     () =>
