@@ -380,15 +380,13 @@ pub enum BlockProperty {
         /// A vector not parallel to the beam axis; the section axis y lies in their plane.
         orientation: Vec3,
     },
-    /// A shell block and its thickness.
+    /// A shell block: its thickness and membrane.
     #[non_exhaustive]
     Shell {
         /// Thickness, m.
         thickness: f64,
-        /// The membrane of a Shell3 block; a Shell4 block takes only the default.
-        membrane: crate::shell3::Shell3Membrane,
-        /// The membrane of a Shell4 block; a Shell3 block takes only the default.
-        shell4_membrane: crate::shell::Shell4Membrane,
+        /// The membrane.
+        membrane: ShellMembrane,
     },
     /// A laminated shell block: its plies from the bottom (`-e_3` side) to the top. Taken by a Shell4 block through
     /// [`crate::laminate`]: stiffness, mass, shell pressure, temperature and stresses; gravity, the centrifugal load,
@@ -399,6 +397,37 @@ pub enum BlockProperty {
         /// The plies, bottom first.
         plies: Vec<Ply>,
     },
+}
+
+/// The membrane of a [`BlockProperty::Shell`]: the default of both kinds (the bilinear Shell4 membrane, the
+/// constant-strain Shell3 one) or a membrane of one kind, which a block of the other kind refuses. The constructors of
+/// [`BlockProperty`] give a kind's default as [`ShellMembrane::Default`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShellMembrane {
+    /// The default membrane of either kind.
+    #[default]
+    Default,
+    /// A Shell3 membrane other than the constant-strain one.
+    Shell3(crate::shell3::Shell3Membrane),
+    /// A Shell4 membrane other than the bilinear one.
+    Shell4(crate::shell::Shell4Membrane),
+}
+
+impl ShellMembrane {
+    /// The membrane of a Shell3 element.
+    pub fn shell3(self) -> crate::shell3::Shell3Membrane {
+        match self {
+            ShellMembrane::Shell3(m) => m,
+            ShellMembrane::Default | ShellMembrane::Shell4(_) => crate::shell3::Shell3Membrane::ConstantStrain,
+        }
+    }
+    /// The membrane of a Shell4 element.
+    pub fn shell4(self) -> crate::shell::Shell4Membrane {
+        match self {
+            ShellMembrane::Shell4(m) => m,
+            ShellMembrane::Default | ShellMembrane::Shell3(_) => crate::shell::Shell4Membrane::Bilinear,
+        }
+    }
 }
 
 /// One ply of a [`BlockProperty::Layup`]: its material, thickness and the angle of its first material axis from the
@@ -446,28 +475,33 @@ impl BlockProperty {
     }
     /// A shell block; refuses a thickness that is not positive and finite.
     pub fn shell(thickness: f64) -> Result<BlockProperty> {
-        BlockProperty::shell_with_membrane(thickness, crate::shell3::Shell3Membrane::ConstantStrain)
+        BlockProperty::shell_of(thickness, ShellMembrane::Default)
     }
     /// A shell block with a membrane for Shell3; refuses a non-positive or non-finite thickness.
     pub fn shell_with_membrane(thickness: f64, membrane: crate::shell3::Shell3Membrane) -> Result<BlockProperty> {
-        positive("thickness", thickness)?;
-        Ok(BlockProperty::Shell {
+        BlockProperty::shell_of(
             thickness,
-            membrane,
-            shell4_membrane: crate::shell::Shell4Membrane::Bilinear,
-        })
+            match membrane {
+                crate::shell3::Shell3Membrane::ConstantStrain => ShellMembrane::Default,
+                m @ (crate::shell3::Shell3Membrane::Allman | crate::shell3::Shell3Membrane::AndesOpt) => {
+                    ShellMembrane::Shell3(m)
+                }
+            },
+        )
     }
     /// A shell block with a membrane for Shell4; refuses a non-positive or non-finite thickness.
-    pub fn shell4_with_membrane(
-        thickness: f64,
-        shell4_membrane: crate::shell::Shell4Membrane,
-    ) -> Result<BlockProperty> {
-        positive("thickness", thickness)?;
-        Ok(BlockProperty::Shell {
+    pub fn shell4_with_membrane(thickness: f64, membrane: crate::shell::Shell4Membrane) -> Result<BlockProperty> {
+        BlockProperty::shell_of(
             thickness,
-            membrane: crate::shell3::Shell3Membrane::ConstantStrain,
-            shell4_membrane,
-        })
+            match membrane {
+                crate::shell::Shell4Membrane::Bilinear => ShellMembrane::Default,
+                m @ crate::shell::Shell4Membrane::AndesOpt => ShellMembrane::Shell4(m),
+            },
+        )
+    }
+    fn shell_of(thickness: f64, membrane: ShellMembrane) -> Result<BlockProperty> {
+        positive("thickness", thickness)?;
+        Ok(BlockProperty::Shell { thickness, membrane })
     }
     /// A laminated shell block; refuses an empty list of plies.
     pub fn layup(plies: Vec<Ply>) -> Result<BlockProperty> {
@@ -492,9 +526,19 @@ impl BlockProperty {
 pub struct ElementBlock {
     kind: ElementKind,
     connectivity: Vec<usize>,
-    property: Option<BlockProperty>,
-    /// The material orientation reference of a shell block; `None` by default.
-    shell_orientation: Option<Vec3>,
+    setup: BlockSetup,
+}
+
+/// The settings of a block beyond its kind and connectivity: only a shell block has a material orientation reference.
+#[derive(Debug, Clone, PartialEq)]
+enum BlockSetup {
+    /// A solid or Beam2 block: its property once set.
+    Plain(Option<BlockProperty>),
+    /// A Shell4 or Shell3 block: its property once set and its orientation reference.
+    Shell {
+        property: Option<BlockProperty>,
+        orientation: Option<Vec3>,
+    },
 }
 
 impl ElementBlock {
@@ -516,17 +560,22 @@ impl ElementBlock {
     }
     /// The property set by [`SolidMesh::set_block_property`] (`None`: the default of the kind, `Full` for a solid).
     pub fn property(&self) -> Option<&BlockProperty> {
-        self.property.as_ref()
+        match &self.setup {
+            BlockSetup::Plain(property) | BlockSetup::Shell { property, .. } => property.as_ref(),
+        }
     }
     /// The material orientation reference `r` of a Shell4 or Shell3 block, set by [`SolidMesh::set_shell_orientation`]:
     /// on each facet the material axis 1 is the projection of `r` onto the facet plane and a ply's angle is measured
     /// from it about the normal. `None` (the default): the ply angles are measured from the element's `e_1`.
     pub fn shell_orientation(&self) -> Option<Vec3> {
-        self.shell_orientation
+        match self.setup {
+            BlockSetup::Plain(_) => None,
+            BlockSetup::Shell { orientation, .. } => orientation,
+        }
     }
     /// The solid formulation of the block (`Full` unless a solid property says otherwise).
     pub fn formulation(&self) -> SolidFormulation {
-        match &self.property {
+        match self.property() {
             Some(BlockProperty::Solid { formulation }) => *formulation,
             _ => SolidFormulation::Full,
         }
@@ -635,11 +684,23 @@ impl SolidMesh {
         }
         let n = connectivity.len() / npe;
         self.block_start.push(self.n_elements);
+        let setup = match kind {
+            ElementKind::Shell4 | ElementKind::Shell3 => BlockSetup::Shell {
+                property: None,
+                orientation: None,
+            },
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => BlockSetup::Plain(None),
+        };
         self.blocks.push(ElementBlock {
             kind,
             connectivity,
-            property: None,
-            shell_orientation: None,
+            setup,
         });
         self.n_elements += n;
         Ok(block)
@@ -663,24 +724,13 @@ impl SolidMesh {
             }
             BlockProperty::Solid { .. } => (b.kind.is_solid(), "the property Solid"),
             BlockProperty::Beam { .. } => (b.kind == ElementKind::Beam2, "the property Beam"),
-            // A Shell4 membrane other than the bilinear one is a Shell4 choice.
-            BlockProperty::Shell {
-                membrane,
-                shell4_membrane,
-                ..
-            } if *shell4_membrane != crate::shell::Shell4Membrane::Bilinear => (
-                b.kind == ElementKind::Shell4 && *membrane == crate::shell3::Shell3Membrane::ConstantStrain,
-                "a Shell4 membrane",
-            ),
             BlockProperty::Shell { membrane, .. } => match membrane {
-                // A drilling membrane is a Shell3 choice.
-                crate::shell3::Shell3Membrane::ConstantStrain => (
+                ShellMembrane::Default => (
                     matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3),
                     "the property Shell",
                 ),
-                crate::shell3::Shell3Membrane::Allman | crate::shell3::Shell3Membrane::AndesOpt => {
-                    (b.kind == ElementKind::Shell3, "a Shell3 membrane")
-                }
+                ShellMembrane::Shell3(_) => (b.kind == ElementKind::Shell3, "a Shell3 membrane"),
+                ShellMembrane::Shell4(_) => (b.kind == ElementKind::Shell4, "a Shell4 membrane"),
             },
             BlockProperty::Layup { .. } => (
                 matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3),
@@ -694,7 +744,9 @@ impl SolidMesh {
                 operation,
             });
         }
-        b.property = Some(property);
+        match &mut b.setup {
+            BlockSetup::Plain(slot) | BlockSetup::Shell { property: slot, .. } => *slot = Some(property),
+        }
         Ok(())
     }
 
@@ -711,20 +763,20 @@ impl SolidMesh {
                 format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
             ));
         };
-        if !matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3) {
+        let BlockSetup::Shell { orientation, .. } = &mut b.setup else {
             return Err(FemError::UnsupportedKind {
                 block,
                 kind: b.kind.name(),
                 operation: "a shell orientation reference",
             });
-        }
+        };
         if !reference.iter().all(|c| c.is_finite()) || reference.iter().all(|&c| c == 0.0) {
             return Err(invalid(
                 "orientation",
                 format!("the reference {reference:?} must be finite and non-zero (ADR 0937 D1)"),
             ));
         }
-        b.shell_orientation = Some(reference);
+        *orientation = Some(reference);
         Ok(())
     }
 

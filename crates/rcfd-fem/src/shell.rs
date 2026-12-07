@@ -1489,9 +1489,7 @@ pub(crate) fn model_element_stiffness(
 /// otherwise.
 pub(crate) fn model_membrane(mesh: &SolidMesh, element: usize) -> Shell4Membrane {
     match mesh.blocks()[mesh.block_of(element)].property() {
-        Some(BlockProperty::Shell { shell4_membrane, .. }) if mesh.element_kind(element) == ElementKind::Shell4 => {
-            *shell4_membrane
-        }
+        Some(BlockProperty::Shell { membrane, .. }) => membrane.shell4(),
         _ => Shell4Membrane::Bilinear,
     }
 }

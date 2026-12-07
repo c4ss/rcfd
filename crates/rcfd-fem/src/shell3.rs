@@ -23,7 +23,7 @@
 use crate::element::ElementMatrix;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
-use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
+use crate::mesh::{BlockProperty, ElementKind, ShellMembrane, SolidMesh};
 use crate::model::Material;
 use crate::shell::sub;
 use crate::shell::symmetrise;
@@ -904,7 +904,7 @@ pub(crate) fn model_element_stiffness(
 /// otherwise.
 pub(crate) fn model_membrane(mesh: &SolidMesh, element: usize) -> Shell3Membrane {
     match mesh.blocks()[mesh.block_of(element)].property() {
-        Some(BlockProperty::Shell { membrane, .. }) if mesh.element_kind(element) == ElementKind::Shell3 => *membrane,
+        Some(BlockProperty::Shell { membrane, .. }) => membrane.shell3(),
         _ => Shell3Membrane::ConstantStrain,
     }
 }
@@ -916,10 +916,13 @@ pub(crate) fn model_membrane(mesh: &SolidMesh, element: usize) -> Shell3Membrane
 /// membrane or a Shell4 block with a membrane other than the bilinear one.
 pub(crate) fn check_membrane_edges(mesh: &SolidMesh) -> Result<()> {
     let drilling = mesh.blocks().iter().any(|b| {
-        (b.kind() == ElementKind::Shell3
-            && matches!(b.property(), Some(BlockProperty::Shell { membrane, .. }) if *membrane != Shell3Membrane::ConstantStrain))
-            || (b.kind() == ElementKind::Shell4
-                && matches!(b.property(), Some(BlockProperty::Shell { shell4_membrane, .. }) if *shell4_membrane != crate::shell::Shell4Membrane::Bilinear))
+        matches!(
+            b.property(),
+            Some(BlockProperty::Shell {
+                membrane: ShellMembrane::Shell3(_) | ShellMembrane::Shell4(_),
+                ..
+            })
+        )
     });
     if !drilling {
         return Ok(());
