@@ -37,7 +37,7 @@ pub fn effective_viscosity(geom: &FvGeometry, nu: f64, nut: &[f64], wall_nut: &[
     out
 }
 
-/// Diffusivity of the two faces of a periodic pair (F-295, ADR 0205 D3): the value of `turbulence.periodic_seam.diffusivity`.
+/// Diffusivity of the two faces of a periodic pair: the value of `turbulence.periodic_seam.diffusivity`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SeamDiffusivity {
     /// Each face takes its own owner cell's value ([`effective_viscosity`]; every earlier run).
@@ -47,7 +47,7 @@ pub enum SeamDiffusivity {
     Pair,
 }
 
-/// Give both faces of every periodic pair the diffusivity `nu + w a_P + (1 - w) a_Q` (F-295, ADR 0205 D1), with `P` the owner
+/// Give both faces of every periodic pair the diffusivity `nu + w a_P + (1 - w) a_Q`, with `P` the owner
 /// of `f`, `Q` the owner of `g`, `w` the pair's weight and `a` the cell part of the diffusivity; computed once per pair and
 /// written on both faces, so the diffusive fluxes of the pair cancel.
 pub fn pair_periodic_faces(pairs: &[PeriodicPair], owner: &[usize], nu: f64, cell: &[f64], face: &mut [f64]) {
@@ -58,7 +58,7 @@ pub fn pair_periodic_faces(pairs: &[PeriodicPair], owner: &[usize], nu: f64, cel
     }
 }
 
-/// The value of `turbulence.periodic_seam.diffusivity` as the model option `periodic_diffusivity` (ADR 0205 D3, ADR 0212 D5).
+/// The value of `turbulence.periodic_seam.diffusivity` as the model option `periodic_diffusivity`.
 pub fn seam_mode(value: &str) -> std::result::Result<SeamDiffusivity, String> {
     match value {
         "owner" => Ok(SeamDiffusivity::Owner),
@@ -67,14 +67,14 @@ pub fn seam_mode(value: &str) -> std::result::Result<SeamDiffusivity, String> {
     }
 }
 
-/// The periodic pairs of a model under `turbulence.periodic_seam.diffusivity` (F-296, ADR 0212 D5): none for
+/// The periodic pairs of a model under `turbulence.periodic_seam.diffusivity`: none for
 /// [`SeamDiffusivity::Owner`] (each face its own owner's value, every earlier result), the pairs of the mesh for
 /// [`SeamDiffusivity::Pair`].
 #[derive(Debug, Clone, Default)]
 pub struct SeamPairs(Option<Vec<PeriodicPair>>);
 
 impl SeamPairs {
-    /// Set the rule. `Pair` reads the pairs of the mesh: an error when its periodic maps are not a pairing (ADR 0205 R3), and
+    /// Set the rule. `Pair` reads the pairs of the mesh: an error when its periodic maps are not a pairing, and
     /// the rule is then unchanged.
     pub fn set(&mut self, geom: &FvGeometry, mode: SeamDiffusivity) -> Result<()> {
         self.0 = match mode {
@@ -98,7 +98,7 @@ impl SeamPairs {
         self.0.as_deref()
     }
 
-    /// With the pairs set, [`pair_periodic_faces`] (`nu + w a_P + (1 - w) a_Q` on both faces of every pair, ADR 0205 D1) of the
+    /// With the pairs set, [`pair_periodic_faces`] (`nu + w a_P + (1 - w) a_Q` on both faces of every pair) of the
     /// cell values `cell`; nothing otherwise.
     pub fn apply(&self, geom: &FvGeometry, nu: f64, cell: &[f64], face: &mut [f64]) {
         if let Some(p) = &self.0 {
@@ -106,7 +106,7 @@ impl SeamPairs {
         }
     }
 
-    /// The model option `periodic_diffusivity = value` (ADR 0212 D5), with the error text of the parse or of the pairing.
+    /// The model option `periodic_diffusivity = value`, with the error text of the parse or of the pairing.
     pub fn set_option(&mut self, geom: &FvGeometry, value: &str) -> std::result::Result<(), String> {
         let mode = seam_mode(value)?;
         self.set(geom, mode).map_err(|e| e.to_string())

@@ -1,4 +1,4 @@
-//! Tabulated and piecewise material properties (F-220, ADR 0036).
+//! Tabulated and piecewise material properties.
 //!
 //! * [`PiecewiseLinear`] and [`PiecewisePoly`]: one-variable laws with located construction errors, a monotonicity report and an
 //!   extrapolation policy.
@@ -621,7 +621,7 @@ impl PtTable {
         Ok((1.0 - u) * ((1.0 - w) * v00 + w * v01) + u * ((1.0 - w) * v10 + w * v11))
     }
 
-    /// Density-specific variant of [`eval`](Self::eval) (ADR 0044 D2): bilinear interpolation of `q = v T / p` (equal to
+    /// Density-specific variant of [`eval`](Self::eval): bilinear interpolation of `q = v T / p` (equal to
     /// `1/(R_s Z)` for a density grid `v = rho`, a constant for an ideal gas), returned as `q p / T`. Exact for an ideal gas at any
     /// point; for a real vapour the error is set by the curvature of `1/Z` instead of that of `rho`, which is much smaller far from
     /// saturation. Only meaningful for a density grid (it is not applicable to other properties, nor to a liquid grid), needs

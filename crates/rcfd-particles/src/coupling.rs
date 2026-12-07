@@ -1,4 +1,4 @@
-//! Two-way exchange: per-cell momentum and energy given to the carrier (ADR 0057 D1).
+//! Two-way exchange: per-cell momentum and energy given to the carrier.
 //!
 //! The record is conservative by construction: per integration sub-step the carrier receives exactly the momentum and the
 //! total energy the particle gained from it. The tracker never reads the sources, so the particles are unchanged by recording.
@@ -43,27 +43,27 @@ pub struct Coupling {
     pub energy_heat: Vec<f64>,
     /// Momentum given to the particles by walls (reflections) [N s].
     pub wall_impulse: Vec3,
-    /// Kinetic energy given to the particles by walls (reflections) [J] (ADR 0230 D6).
+    /// Kinetic energy given to the particles by walls (reflections) [J].
     pub wall_energy: f64,
-    /// Momentum given to the particles by gravity with buoyancy [N s]: the sum of `m g_eff h` (ADR 0230 D6).
+    /// Momentum given to the particles by gravity with buoyancy [N s]: the sum of `m g_eff h`.
     pub gravity_impulse: Vec3,
-    /// Work of gravity with buoyancy on the particles [J]: the sum of `m g_eff . (x1 - x0)` (ADR 0230 D6).
+    /// Work of gravity with buoyancy on the particles [J]: the sum of `m g_eff . (x1 - x0)`.
     pub gravity_work: f64,
-    /// Vapour mass given to the carrier per cell [kg] (negative: condensation) (ADR 0230 D3).
+    /// Vapour mass given to the carrier per cell [kg] (negative: condensation).
     pub vapour_mass: Vec<f64>,
     /// Momentum carried by that vapour per cell [N s]: `dm v1`.
     pub vapour_impulse: Vec<Vec3>,
     /// Kinetic energy carried by that vapour per cell [J]: `dm v1^2/2`.
     pub vapour_kinetic: Vec<f64>,
-    /// Enthalpy carried by that vapour per cell [J]: `dm (c_l T1 + L_v)`, the liquid at 0 K being the datum (ADR 0230 D4).
+    /// Enthalpy carried by that vapour per cell [J]: `dm (c_l T1 + L_v)`, the liquid at 0 K being the datum.
     pub vapour_enthalpy: Vec<f64>,
-    /// Momentum given to the parcels by breakup (the normal velocity) without a carrier counterpart [N s] (ADR 0230 D5).
+    /// Momentum given to the parcels by breakup (the normal velocity) without a carrier counterpart [N s].
     pub breakup_impulse: Vec3,
-    /// Kinetic energy given to the parcels by breakup without a carrier counterpart [J] (ADR 0230 D5).
+    /// Kinetic energy given to the parcels by breakup without a carrier counterpart [J].
     pub breakup_energy: f64,
 }
 
-/// Per-cell sources of a record with the droplet terms (ADR 0230 D7).
+/// Per-cell sources of a record with the droplet terms.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DropletSources {
     /// Vapour mass source [kg/(m^3 s)].
@@ -124,7 +124,7 @@ impl Coupling {
         (sm, se)
     }
 
-    /// Sources over an exchange interval `dt` for cell volumes `vol`, with the droplet terms (ADR 0230 D7).
+    /// Sources over an exchange interval `dt` for cell volumes `vol`, with the droplet terms.
     pub fn droplet_sources(&self, vol: &[f64], dt: f64) -> DropletSources {
         let n = self.impulse.len();
         let mut out = DropletSources {

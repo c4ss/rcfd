@@ -1,4 +1,4 @@
-//! Mesh quality metrics and the check report (F-011).
+//! Mesh quality metrics and the check report.
 //!
 //! Definitions (standard FV mesh-quality measures):
 //! * **non-orthogonality** of a face: angle in degrees between the face area
@@ -12,7 +12,7 @@
 //!
 //! The extended catalogue (warp, face angles, ortho-skew, inverse orthogonal quality, size change,
 //! face edge-length ratio) lives in [`crate::measures`]; its summary and the poor-mesh list are
-//! part of [`QualityReport`] (ADR 0018). They never affect `is_ok`, `warnings` or `errors`.
+//! part of [`QualityReport`]. They never affect `is_ok`, `warnings` or `errors`.
 
 use crate::measures::{compute_measures, REPORT_INF};
 use crate::mesh::Mesh;
@@ -82,7 +82,7 @@ impl Default for Thresholds {
     }
 }
 
-/// Extremes of the extended measures (ADR 0018). Infinity is stored as `1e30`.
+/// Extremes of the extended measures. Infinity is stored as `1e30`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct MeasureSummary {
     /// Largest face warp, degrees.
@@ -191,7 +191,7 @@ pub fn compute_metrics(mesh: &Mesh) -> Metrics {
         };
         let dm = vec3::norm(d);
         // Angle between d and the face normal as atan2(|d x n|, d . n): well conditioned near 0 and 90 degrees,
-        // where acos(cos) loses half the digits (ADR 0018 results, F-231). Degenerate cases keep their old
+        // where acos(cos) loses half the digits (ADR 0018 results). Degenerate cases keep their old
         // values: d = 0 gives 0 degrees, a zero-area face gives 90 degrees.
         let angle = if dm == 0.0 {
             0.0

@@ -1,4 +1,4 @@
-//! Thermal wall conditions for the temperature equation (F-051, ADR 0024 D3): convection to a free-stream
+//! Thermal wall conditions for the temperature equation: convection to a free-stream
 //! temperature, a thin wall of series layers, and radiation to an ambient temperature.
 //!
 //! The heat flux out of the domain through a boundary face follows a series chain from the owner cell centre: the

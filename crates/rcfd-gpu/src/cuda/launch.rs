@@ -1,4 +1,4 @@
-//! Kernel launches. This is the ONLY module of the workspace that contains `unsafe` code (ADR 0038 D2). Every block
+//! Kernel launches. This is the ONLY module of the workspace that contains `unsafe` code. Every block
 //! carries a `SAFETY:` comment. All wrappers take typed device buffers whose lengths are checked against the element
 //! count before the launch, and pass arguments in exactly the order and types of the kernel signatures in `kernels.cu`
 //! (`int` as `i32`, `double` as `f64`, pointers as device slices).

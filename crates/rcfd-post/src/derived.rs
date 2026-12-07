@@ -1,4 +1,4 @@
-//! Derived fields and line/plane sampling (F-072, ADR 0020 part C).
+//! Derived fields and line/plane sampling.
 //!
 //! * Velocity-gradient based fields: [`velocity_gradient`], [`vorticity`], [`q_criterion`].
 //! * Wall quantities: [`wall_shear`] (force per area of the fluid on the wall, tangential) and

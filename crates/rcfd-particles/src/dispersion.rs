@@ -1,4 +1,4 @@
-//! Turbulent dispersion by the discrete random walk (ADR 0057 D2).
+//! Turbulent dispersion by the discrete random walk.
 //!
 //! Homogeneous isotropic Gaussian turbulence of kinetic energy `k` and dissipation `eps`: a particle sees the carrier velocity
 //! plus a fluctuation `u'_i = zeta_i sigma`, `sigma = sqrt(2k/3)`, held for the interaction time `min(t_e, t_cross)` of one eddy.
@@ -76,7 +76,7 @@ pub fn taylor_msd(sigma2: f64, t_l: f64, t: f64) -> f64 {
 }
 
 /// Mean-square displacement per component at time `t` of a Stokes particle of relaxation time `tau` released at rest at
-/// `t = 0` in a stationary fluid velocity of autocorrelation `sigma2 exp(-abs(s)/t_l)` (ADR 0208 D3):
+/// `t = 0` in a stationary fluid velocity of autocorrelation `sigma2 exp(-abs(s)/t_l)`:
 /// `sigma2 (I0 - 2 I1 + I2)`. It is the random walk of [`Eddy::draw`] without crossing times in homogeneous fields with no
 /// mean flow.
 pub fn drw_msd(sigma2: f64, t_l: f64, tau: f64, t: f64) -> f64 {

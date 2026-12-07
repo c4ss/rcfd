@@ -1,5 +1,5 @@
 //! Energy (temperature) transport and Boussinesq buoyancy for steady
-//! incompressible flow (F-050).
+//! incompressible flow.
 //!
 //! The temperature equation `div(phi T) - div(alpha grad T) = S` is discretised
 //! with the same convection and diffusion operators as momentum. Buoyancy uses
@@ -48,7 +48,7 @@ pub struct EnergySolver {
     /// Capacity weight `(rho cp)_c / (rho cp)_ref` per cell of the time derivative (conjugate heat transfer), see
     /// [`SweepExtras::ddt_weight`]; `None` for a single material.
     pub ddt_weight: Option<Vec<f64>>,
-    /// Gradient options of the diffusion term (ADR 0190 K3), see [`SweepExtras::gradient`]; `None` from
+    /// Gradient options of the diffusion term, see [`SweepExtras::gradient`]; `None` from
     /// [`EnergySolver::new`] assembles the plain Laplacian.
     pub gradient: Option<crate::diffusion::GradientOptions>,
 }

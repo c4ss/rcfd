@@ -15,7 +15,7 @@ use std::f64::consts::PI;
 /// Molar gas constant `N_A k_B` [J/(mol K)] (CODATA, exact).
 pub const R_UNIVERSAL: f64 = 8.314_462_618_153_24;
 
-/// The evaporation inputs that are not carrier fields (ADR 0224 E1). All constant.
+/// The evaporation inputs that are not carrier fields. All constant.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaporationSpec {
     /// Latent heat of vaporisation `L_v` [J/kg].
@@ -45,7 +45,7 @@ fn positive(x: f64) -> bool {
 }
 
 impl EvaporationSpec {
-    /// Check the spec (ADR 0224 S1); the error names the first defect.
+    /// Check the spec; the error names the first defect.
     pub fn validate(&self) -> Result<()> {
         let named = [
             ("the latent heat", self.latent_heat),
@@ -171,7 +171,7 @@ impl Evaporation {
         self.completed
     }
 
-    /// Surface vapour mole fraction `X(T) = (p_b/p) exp((L_v W_f/R)(1/T_b - 1/T))` (ADR 0224 E2).
+    /// Surface vapour mole fraction `X(T) = (p_b/p) exp((L_v W_f/R)(1/T_b - 1/T))`.
     pub fn surface_mole_fraction(&self, t: f64) -> f64 {
         let s = &self.spec;
         let a = s.latent_heat * s.vapour_molar_mass / R_UNIVERSAL;
@@ -187,7 +187,7 @@ impl Evaporation {
 
     /// The rates of a droplet of diameter `d`, liquid density `rho_l` and temperature `t_p` in `cell`, seeing the relative
     /// speed `rel_speed`, with the mean-state carrier density `rho_g` and viscosity `mu_g` and the heat-transfer data `th`.
-    /// An error when the droplet is at or above its boiling point at the carrier pressure (ADR 0224 E2, Q5).
+    /// An error when the droplet is at or above its boiling point at the carrier pressure (Q5).
     #[allow(clippy::too_many_arguments)]
     pub fn rates(
         &self,

@@ -1,4 +1,4 @@
-//! Algebraic subgrid-scale eddy-viscosity models for large-eddy simulation (F-045, ADR 0026): Smagorinsky and WALE.
+//! Algebraic subgrid-scale eddy-viscosity models for large-eddy simulation: Smagorinsky and WALE.
 //!
 //! Both are evaluated explicitly from the velocity gradient of the current cell-centred velocity; the filter width is the
 //! cube root of the cell volume. The pointwise functions ([`smagorinsky_nu`], [`wale_nu`], [`van_driest`]) are public so that
@@ -103,7 +103,7 @@ pub struct WallInfo {
     pub nearest: Vec<usize>,
     /// Wall shear velocity of the wall faces from the last [`WallInfo::update_shear`].
     pub u_tau: Vec<f64>,
-    /// One momentum face viscosity per periodic seam pair (F-296, ADR 0212 D1): the pairs with
+    /// One momentum face viscosity per periodic seam pair: the pairs with
     /// `periodic_seam.diffusivity = "pair"`.
     pub seam: SeamPairs,
     nu: f64,
@@ -186,7 +186,7 @@ impl WallInfo {
     }
 
     /// Effective face viscosity `nu + nu_t` with `nu_t = 0` on the wall faces (wall-resolved treatment); one value per periodic
-    /// pair when it is set (ADR 0212).
+    /// pair when it is set.
     pub fn nu_face(&self, nut: &[f64]) -> Vec<f64> {
         let wall_nut: Vec<(usize, f64)> = self.faces.iter().map(|&f| (f, 0.0)).collect();
         let mut v = effective_viscosity(&self.geom, self.nu, nut, &wall_nut);
@@ -371,7 +371,7 @@ impl TurbulenceModel for AlgebraicSgs {
     fn initialize_from_nut(&mut self, nut: &[f64]) {
         self.nut = nut.to_vec();
     }
-    /// `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5); any other option is refused as by every model.
+    /// `periodic_diffusivity` = `owner` | `pair`; any other option is refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));

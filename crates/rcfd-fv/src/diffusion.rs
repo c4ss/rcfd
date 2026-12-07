@@ -39,7 +39,7 @@ pub enum BoundaryGradient {
     Dropped,
 }
 
-/// Options of the explicit non-orthogonal (secondary-gradient) flux of [`laplacian_opt`] (ADR 0016, F-208).
+/// Options of the explicit non-orthogonal (secondary-gradient) flux of [`laplacian_opt`].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct GradientOptions {
     /// Replace the component of the interpolated face gradient along the cell-centre line by the compact difference
@@ -53,7 +53,7 @@ pub struct GradientOptions {
 
 /// The cell gradients the explicit non-orthogonal flux of [`laplacian_opt`] uses under `opts`: `grad` scaled by the limiter of
 /// `opts.secondary_limiter`, computed from `cells` and `bvals` as [`laplacian_opt`] computes it; `None` without a limiter (then
-/// `grad` itself is used). For a face term that must follow the operator, e.g. the pressure flux correction (ADR 0204 K3).
+/// `grad` itself is used). For a face term that must follow the operator, e.g. the pressure flux correction.
 pub fn secondary_cell_gradient(
     geom: &FvGeometry,
     cells: &[f64],
@@ -69,7 +69,7 @@ pub fn secondary_cell_gradient(
 
 /// The interpolated cell gradient of internal face `f`, as the explicit non-orthogonal flux of [`laplacian_opt`] forms it: with
 /// `face_correction` its component along the cell-centre line is replaced by the compact difference `(phi_N - phi_P)/|d|` of
-/// `cells` (ADR 0204 K3).
+/// `cells`.
 pub fn secondary_face_gradient(
     geom: &FvGeometry,
     f: usize,
@@ -94,7 +94,7 @@ pub fn secondary_face_gradient(
 /// (`a = 0`) under `boundary`: the owner cell's `grad` (`Owner`), the same with its component along the cell-to-face vector
 /// replaced by `(phi_b - phi_P)/|d|` of `cells` and `bvals` (`Corrected`), or none (`Dropped`). `grad` is the gradient the
 /// operator uses (limited when it limits). For a face term that must follow the operator, e.g. the pressure flux correction on
-/// fixed-pressure faces (ADR 0221 D3).
+/// fixed-pressure faces.
 pub fn secondary_boundary_gradient(
     geom: &FvGeometry,
     f: usize,
@@ -174,7 +174,7 @@ pub fn laplacian_opt(
         (g, corr)
     });
     if run_serial(n_int) {
-        // ADR 0943 D2a: the same per-face values on the calling thread
+        // the same per-face values on the calling thread
         for ((l, u), (g, _)) in m.a.lower.iter_mut().zip(m.a.upper.iter_mut()).zip(face.iter()) {
             *l = -g;
             *u = -g;

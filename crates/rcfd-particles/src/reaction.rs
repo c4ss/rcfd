@@ -1,10 +1,10 @@
-//! A heterogeneous surface reaction between a solid in the parcels and gas species of the carrier (ADR 0208 D4; library
+//! A heterogeneous surface reaction between a solid in the parcels and gas species of the carrier (library
 //! only).
 //!
 //! `nu_s S(solid) + sum_{nu_i < 0} abs(nu_i) G_i -> sum_{nu_i > 0} nu_i G_i`, at the rate
 //! `omega = k_s rho_g Y_o / M_o` [mol/(m^2 s)] per unit external surface of a particle, first order in the molar
 //! concentration of the gas species `o` in the cell where a sub-step starts (kinetic control: no film diffusion, no
-//! temperature dependence; a choice of ADR 0208, Q7). A parcel holds a reacting mass `f_r m0` and an inert rest; the
+//! temperature dependence; a choice, Q7). A parcel holds a reacting mass `f_r m0` and an inert rest; the
 //! particle shrinks at constant density, `dd/dt = -2 nu_s M_s omega / rho_p`, exactly over a sub-step with `omega` frozen.
 //! The carrier is not changed: the mass every gas species gains or loses is booked per cell for the caller.
 
@@ -21,7 +21,7 @@ pub struct GasSpecies {
     pub coefficient: f64,
 }
 
-/// The reaction (ADR 0208 D4).
+/// The reaction.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReactionSpec {
     /// Molar mass of the solid [kg/mol] (> 0).
@@ -46,7 +46,7 @@ fn positive(x: f64) -> bool {
 }
 
 impl ReactionSpec {
-    /// Check the spec (ADR 0208 S1); the error names the first defect.
+    /// Check the spec; the error names the first defect.
     pub fn validate(&self) -> Result<()> {
         if !positive(self.rate) {
             return err("reaction: the rate coefficient k_s must be finite and positive");
@@ -177,7 +177,7 @@ impl SurfaceReaction {
         self.spec.rate * rho_g * self.y_o[cell] / o.molar_mass
     }
 
-    /// React one parcel over `h` (ADR 0208 R3, R4): diameter `d`, density `rho_p`, weight `n`, reacting mass `m_r` and
+    /// React one parcel over `h` (R4): diameter `d`, density `rho_p`, weight `n`, reacting mass `m_r` and
     /// inert mass `m_i` per real particle, the sub-step starting in `cell`. Returns the new diameter when mass reacted
     /// (`m_r` updated, the booking made), `None` when nothing reacted (nothing changed).
     #[allow(clippy::too_many_arguments)]

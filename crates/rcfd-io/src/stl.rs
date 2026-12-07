@@ -1,4 +1,4 @@
-//! STL surface files, ASCII and binary (F-119, ADR 0011 section 2.1).
+//! STL surface files, ASCII and binary (ADR 0011 section 2.1).
 //!
 //! Written from the public STL description: ASCII `solid name` / `facet normal` / `outer loop` / three `vertex`
 //! lines / `endloop` / `endfacet` / `endsolid`; binary = 80 byte header, little-endian `u32` triangle count, then per
@@ -155,7 +155,7 @@ pub fn write_binary(solid: &StlSolid) -> Result<Vec<u8>> {
     Ok(b)
 }
 
-/// Read an STL file (binary or ASCII, detected as described in ADR 0011 S6). A binary file gives one solid; an ASCII
+/// Read an STL file (binary or ASCII, detected as described). A binary file gives one solid; an ASCII
 /// file one per `solid` block.
 pub fn read_bytes(bytes: &[u8]) -> Result<Vec<StlSolid>> {
     check_file_size(bytes.len(), "STL")?;

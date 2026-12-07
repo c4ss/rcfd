@@ -51,7 +51,7 @@ fn eval_coeffs(
     ];
     for (pi, p) in mesh.patches().iter().enumerate() {
         if bcs[pi].is_empty() {
-            // ADR 0943 D2b: an empty patch's coefficients are `ZeroGradient`'s (1, 0, 0, 0), the value `out` starts with
+            // an empty patch's coefficients are `ZeroGradient`'s (1, 0, 0, 0), the value `out` starts with
             continue;
         }
         for (local, f) in p.faces().enumerate() {

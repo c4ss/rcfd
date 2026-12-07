@@ -1,4 +1,4 @@
-//! Potential-flow initial solve (F-205, ADR 0019 D1): a scalar potential `psi` with `div(grad psi) = 0`, `u = grad psi`.
+//! Potential-flow initial solve: a scalar potential `psi` with `div(grad psi) = 0`, `u = grad psi`.
 //!
 //! The boundary conditions are Dirichlet `psi = 0` on outlets (patches the caller marks [`PotentialBc::Dirichlet`]) and
 //! Neumann `d psi / d n = u_b . n` on every other patch ([`PotentialBc::Flux`], one value per patch face). A problem

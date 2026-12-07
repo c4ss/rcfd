@@ -1,8 +1,8 @@
-//! Conversion to and from rotordyn; discs from a solid model. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by
-//! ADR 0476 (F-416, design stub ADR 0319).
+//! Conversion to and from rotordyn; discs from a solid model. Declared (the scaffold); filled by
+//! ADR 0476 (design stub ADR 0319).
 //!
-//! The flexible rotor of [`rcfd_fem::rotor`] and the rigid rotor of [`crate::rotordyn`] (ADR 0120) describe the same machine at
-//! two levels (ADR 0476 D10): [`flexible_from_rigid`] puts the rigid rotor's mass and inertias on a disc at the centre of mass of
+//! The flexible rotor of [`rcfd_fem::rotor`] and the rigid rotor of [`crate::rotordyn`] describe the same machine at
+//! two levels: [`flexible_from_rigid`] puts the rigid rotor's mass and inertias on a disc at the centre of mass of
 //! a shaft between its two bearings (the stiff-shaft limit when the shaft is stiff), [`rigid_from_flexible`] lumps a flexible
 //! rotor on two isotropic bearings into the rigid one, [`nodal_load`] turns a `rotordyn` harmonic load into station phasors, and
 //! [`disc_from_solid`] takes a rigid disc's mass and inertias from the consistent mass of a solid part. `rotordyn.rs` is not
@@ -17,7 +17,7 @@ use rcfd_fem::{BeamSection, FemError, Material, Result, SolidModel};
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
 
-/// The relative tolerance of the axisymmetry and centring tests of [`disc_from_solid`] (ADR 0476 D10).
+/// The relative tolerance of the axisymmetry and centring tests of [`disc_from_solid`].
 pub const AXISYMMETRY_TOLERANCE: f64 = 1e-9;
 
 fn invalid(key: &'static str, reason: String) -> FemError {
@@ -33,7 +33,7 @@ pub struct Shaft {
     pub material: Material,
 }
 
-/// A rigid disc taken from a solid part (ADR 0476 D10).
+/// A rigid disc taken from a solid part.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SolidDisc {
     /// Mass, transverse inertia `(I_xx + I_yy)/2` and polar inertia `I_zz` about the centre.
@@ -48,7 +48,7 @@ fn c64(v: rotordyn::C64) -> C64 {
     C64::new(v.re, v.im)
 }
 
-/// A flexible rotor for a rigid one (ADR 0476 D10): stations at the two bearings and at the centre of mass (`z = 0`, merged
+/// A flexible rotor for a rigid one: stations at the two bearings and at the centre of mass (`z = 0`, merged
 /// with a bearing at the same position), the disc `(mass, it, ip)` at the centre, the isotropic bearings `(k, c)`, shaft
 /// elements of `shaft` between consecutive stations. Refuses a rotor that `rotordyn` refuses (`"rotor"`), a bearing with a
 /// hysteretic loss factor (`"eta"`) and the shaft's refusals.
@@ -91,7 +91,7 @@ fn isotropic(m: &[[f64; 2]; 2]) -> Option<f64> {
     (m[0][0] == m[1][1] && m[0][1] == 0.0 && m[1][0] == 0.0).then_some(m[0][0])
 }
 
-/// The rigid rotor of a flexible one (ADR 0476 D10): total mass, `I_t` about the centre of mass and `I_p` of the discs and the
+/// The rigid rotor of a flexible one: total mass, `I_t` about the centre of mass and `I_p` of the discs and the
 /// shaft elements (each element a rigid uniform rod with rotary inertia), the two bearings with positions from the centre.
 /// Refuses a model without exactly two bearings, or with a bearing that is not isotropic (`"bearing"`), and a rotor `rotordyn`
 /// refuses (`"rotor"`).
@@ -184,7 +184,7 @@ pub fn nodal_load(load: &HarmonicLoad) -> [C64; 4] {
     ]
 }
 
-/// A rigid disc from the consistent mass of a solid part (ADR 0476 D10; the mass properties of ADR 0284). Refuses a centre of
+/// A rigid disc from the consistent mass of a solid part (the mass properties). Refuses a centre of
 /// mass off the `z` axis by more than [`AXISYMMETRY_TOLERANCE`] of the part's size (`"centre"`) and inertias that are not
 /// axisymmetric within that tolerance of `I_xx + I_yy` (`"inertia"`).
 pub fn disc_from_solid(model: &SolidModel) -> Result<SolidDisc> {

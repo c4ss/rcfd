@@ -1,6 +1,6 @@
-//! Overset (chimera) meshes, F-134 (ADR 0219): a component mesh that moves rigidly over a static background mesh.
+//! Overset (chimera) meshes, F-134: a component mesh that moves rigidly over a static background mesh.
 //!
-//! The two meshes are joined into one [`Composite`] mesh without any face between them (ADR 0219 M1). At every pose of the
+//! The two meshes are joined into one [`Composite`] mesh without any face between them. At every pose of the
 //! component, [`Overset::connectivity`] gives each cell a kind (M2): *calculated* (its equations are solved), *fringe* (its
 //! values are interpolated from the other part) or *hole* (excluded). The component cells next to the named outer patches
 //! are fringe; the background cells where the user's hole function is true are holes, and the background cells next to a
@@ -8,25 +8,25 @@
 //! by [`CellLocator`]) and that cell's calculated face neighbours, with weights that reproduce linear fields exactly
 //! ([`linear_weights`]). The flow solver is `rcfd_fv::overset`.
 //!
-//! A donor interpolation that reproduces quadratic fields (F-336, ADR 0251) is an opt-in,
+//! A donor interpolation that reproduces quadratic fields is an opt-in,
 //! [`Overset::set_donor_interpolation`] with [`DonorInterpolation::Quadratic`]: the stencil of a fringe cell is then the
 //! donor cell and the calculated cells that share a point with it, with the weights of the weighted least-squares
 //! quadratic ([`quadratic_weights`]). A fringe cell whose neighbourhood cannot carry a quadratic keeps the linear stencil
 //! and is listed in [`Connectivity::fallbacks`]. Without the opt-in nothing changes.
 //!
-//! A donor interpolation that is a continuous function of the pose (F-468, ADR 0396) is the opt-in
+//! A donor interpolation that is a continuous function of the pose is the opt-in
 //! [`DonorInterpolation::Continuous`]: the stencil of a fringe cell is every calculated cell of the other part within its
 //! own support radius ([`CONTINUOUS_SUPPORT`] times its largest extent) of the fringe centre, with the weights of the moving
 //! least-squares plane under a weight that vanishes with its slope at the edge of the support ([`continuous_weights`]).
 //! The donor cell does not choose the stencil, so the interpolant does not jump where the fringe centre crosses a face of
 //! the other part.
 //!
-//! Cells with non-planar faces (F-352, ADR 0253): the plane of M3 for each face leaves slivers between the cells along
+//! Cells with non-planar faces: the plane of M3 for each face leaves slivers between the cells along
 //! their edges. A cell with a face whose points leave the face's plane by more than the locator's tolerance is tested as
 //! the polyhedron of the triangles about its face centres ([`triangulated_margin`]); the cells of a face share those
 //! triangles, so they tile the mesh. A cell whose faces are planar is tested as before, bit for bit.
 //!
-//! Non-convex cells with planar faces (F-356, ADR 0260): the planes of M3 enclose only the kernel of a non-convex cell. A
+//! Non-convex cells with planar faces: the planes of M3 enclose only the kernel of a non-convex cell. A
 //! flat cell with a point outside one of its own face planes by more than the locator's tolerance is tested by the
 //! triangles of its faces too; a face whose fan about its centre folds (leaves the face) is triangulated by ear clipping
 //! ([`face_ear_triangles`]), the same from both sides. A convex cell with planar faces has no such point and is tested
@@ -51,7 +51,7 @@ pub fn pose_inverse_apply(pose: &Pose, x: Vec3) -> Vec3 {
     vec3::add(pose.origin, mat_vec(&rt, q))
 }
 
-/// A background mesh and a component mesh joined into one mesh (ADR 0219 M1): the points, cells and internal faces of the
+/// A background mesh and a component mesh joined into one mesh: the points, cells and internal faces of the
 /// background, then those of the component, then the background patches, then the component patches with a prefix on
 /// their names. No face joins the two parts. `mesh` has the component at its reference position.
 #[derive(Debug, Clone)]
@@ -156,7 +156,7 @@ impl Composite {
 }
 
 /// Signed distance of `x` inside cell `c` of `mesh`: the smallest distance to the planes of its faces, positive inside
-/// (ADR 0219 M3; exact for convex cells with planar faces).
+/// (exact for convex cells with planar faces).
 pub fn containment_margin(mesh: &Mesh, c: usize, x: Vec3) -> f64 {
     let (own, sf, fc) = (mesh.owner(), mesh.face_area_vectors(), mesh.face_centres());
     let mut m = f64::INFINITY;
@@ -171,7 +171,7 @@ pub fn containment_margin(mesh: &Mesh, c: usize, x: Vec3) -> f64 {
     m
 }
 
-/// The warp of face `f` (ADR 0253): the largest distance of its points from the plane through the face centre normal to
+/// The warp of face `f`: the largest distance of its points from the plane through the face centre normal to
 /// the area vector. Zero for a face without area.
 pub fn face_warp(mesh: &Mesh, f: usize) -> f64 {
     let s = mesh.face_area_vectors()[f];
@@ -205,7 +205,7 @@ fn segment_distance(x: Vec3, p: Vec3, q: Vec3) -> f64 {
     vec3::norm(vec3::sub(x, nearest))
 }
 
-/// Distance of `x` from the triangle `(a, b, c)` (ADR 0253 G2): the smallest of the distances from the three edges and,
+/// Distance of `x` from the triangle `(a, b, c)`: the smallest of the distances from the three edges and,
 /// when the foot of the perpendicular on the plane lies in the triangle, of the distance from the plane.
 fn triangle_distance(x: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
     let mut d = segment_distance(x, a, b)
@@ -222,7 +222,7 @@ fn triangle_distance(x: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
     d
 }
 
-/// Signed solid angle of the triangle `(a, b, c)` seen from `x` (ADR 0253 G2), in `(-2 pi, 2 pi]`; zero when `x` is one
+/// Signed solid angle of the triangle `(a, b, c)` seen from `x`, in `(-2 pi, 2 pi]`; zero when `x` is one
 /// of its points.
 fn triangle_solid_angle(x: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
     let (a, b, c) = (vec3::sub(a, x), vec3::sub(b, x), vec3::sub(c, x));
@@ -232,7 +232,7 @@ fn triangle_solid_angle(x: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
     2.0 * num.atan2(den)
 }
 
-/// Signed distance of `x` from the boundary of the triangulated cell `c` of `mesh`, positive inside (ADR 0253 G1, G2).
+/// Signed distance of `x` from the boundary of the triangulated cell `c` of `mesh`, positive inside (G2).
 /// The cell is the polyhedron bounded by the triangles `(fc_f, p_i, p_{i+1})` of each of its faces (`fc_f` the face
 /// centre, `p_i` the points of the face); the two cells of a face share those triangles, so the cells of a mesh tile it
 /// whether its faces are planar or not. The distance is the smallest distance from the triangles; `x` is inside when the
@@ -256,7 +256,7 @@ pub fn triangulated_margin(mesh: &Mesh, c: usize, x: Vec3) -> f64 {
     }
 }
 
-/// Whether the fan of triangles `(fc, p_i, p_{i+1})` of face `f` about its centre folds (ADR 0260 N2): some triangle has
+/// Whether the fan of triangles `(fc, p_i, p_{i+1})` of face `f` about its centre folds: some triangle has
 /// a non-positive projection on the area vector. A fan that does not fold tiles a planar face exactly; one that folds
 /// covers points outside the face. False for a face without area.
 pub fn face_fan_folds(mesh: &Mesh, f: usize) -> bool {
@@ -306,7 +306,7 @@ pub fn face_ear_triangles(mesh: &Mesh, f: usize) -> Option<Vec<[usize; 3]>> {
     Some(out)
 }
 
-/// Whether a cell has a point on the outer side of one of its own face planes by more than `tol` (ADR 0260 N1): exactly
+/// Whether a cell has a point on the outer side of one of its own face planes by more than `tol`: exactly
 /// the non-convex cells, for planar faces and `tol` above the round-off.
 fn cell_is_nonconvex(mesh: &Mesh, c: usize, tol: f64) -> bool {
     let (own, sf, fc, pts) = (
@@ -326,7 +326,7 @@ fn cell_is_nonconvex(mesh: &Mesh, c: usize, tol: f64) -> bool {
     })
 }
 
-/// [`triangulated_margin`] with the ear triangles `ears[f]` in place of the fan for the faces that have them (ADR 0260 N3).
+/// [`triangulated_margin`] with the ear triangles `ears[f]` in place of the fan for the faces that have them.
 /// A face without them is evaluated as in [`triangulated_margin`], in the same order.
 fn ear_margin(mesh: &Mesh, c: usize, x: Vec3, ears: &[Option<Vec<[usize; 3]>>]) -> f64 {
     let (own, fc, pts) = (mesh.owner(), mesh.face_centres(), mesh.points());
@@ -369,17 +369,17 @@ fn cell_box(mesh: &Mesh, c: usize) -> (Vec3, Vec3) {
     (lo, hi)
 }
 
-/// Point location in a range of cells of a mesh (ADR 0219 M3): uniform bins over the bounding box, each cell in every bin
+/// Point location in a range of cells of a mesh: uniform bins over the bounding box, each cell in every bin
 /// its (slightly widened) bounding box overlaps. A cell contains a point when [`containment_margin`] is at least `-1e-10`
 /// of the cell's box diagonal; of several such cells the one with the largest margin, and of those the lowest index.
 ///
-/// A cell with a face whose [`face_warp`] is above that tolerance is *warped* (ADR 0253 G3): its margin is
+/// A cell with a face whose [`face_warp`] is above that tolerance is *warped*: its margin is
 /// [`triangulated_margin`] instead, the signed distance from the triangles about its face centres. The flags are set on
 /// the mesh the locator is built on, which is the mesh it must be asked on.
 ///
 /// A cell that is not warped but has a point on the outer side of one of its face planes by more than the tolerance is
-/// *non-convex* (ADR 0260 N1) and is tested by the triangles of its faces too. A face of a warped or non-convex cell
-/// whose fan about its centre folds ([`face_fan_folds`]) is triangulated by [`face_ear_triangles`] (ADR 0260 N3).
+/// *non-convex* and is tested by the triangles of its faces too. A face of a warped or non-convex cell
+/// whose fan about its centre folds ([`face_fan_folds`]) is triangulated by [`face_ear_triangles`].
 #[derive(Debug, Clone)]
 pub struct CellLocator {
     cells: Range<usize>,
@@ -389,14 +389,14 @@ pub struct CellLocator {
     n: [usize; 3],
     bins: Vec<Vec<usize>>,
     tol: Vec<f64>,
-    /// Whether each cell of the range is warped (ADR 0253 G3).
+    /// Whether each cell of the range is warped.
     warped: Vec<bool>,
-    /// Whether each cell of the range is flat and non-convex (ADR 0260 N1).
+    /// Whether each cell of the range is flat and non-convex.
     nonconvex: Vec<bool>,
     /// The bounding boxes of the cells of the range; empty when no cell is warped or non-convex.
     boxes: Vec<(Vec3, Vec3)>,
     /// The ear triangles of each face of the mesh whose fan folds and that belongs to a warped or non-convex cell of the
-    /// range (ADR 0260 N3); empty when there is no such face.
+    /// range; empty when there is no such face.
     ears: Vec<Option<Vec<[usize; 3]>>>,
     /// Number of faces with ear triangles.
     n_ear_clipped: usize,
@@ -437,13 +437,13 @@ impl CellLocator {
                 }
             }
         }
-        // ADR 0253 G3: a cell is warped when one of its faces leaves its plane by more than the cell's tolerance
+        // a cell is warped when one of its faces leaves its plane by more than the cell's tolerance
         let warped: Vec<bool> = cells
             .clone()
             .zip(&tol)
             .map(|(c, &t)| mesh.cell_faces(c).iter().any(|&f| face_warp(mesh, f) > t))
             .collect();
-        // ADR 0260 N1: a flat cell is non-convex when one of its points lies outside one of its face planes
+        // a flat cell is non-convex when one of its points lies outside one of its face planes
         let nonconvex: Vec<bool> = cells
             .clone()
             .zip(&tol)
@@ -452,7 +452,7 @@ impl CellLocator {
             .collect();
         let triangulated = warped.contains(&true) || nonconvex.contains(&true);
         let boxes = if triangulated { boxes } else { Vec::new() };
-        // ADR 0260 N3: the faces of the triangulated cells whose fan folds are ear-clipped
+        // the faces of the triangulated cells whose fan folds are ear-clipped
         let (mut ears, mut n_ear_clipped, mut n_unsupported) = (Vec::new(), 0, 0);
         if triangulated {
             let mut seen = vec![false; mesh.n_faces()];
@@ -494,24 +494,24 @@ impl CellLocator {
         }
     }
 
-    /// Number of warped cells of the range (ADR 0253 G3): the cells tested by [`triangulated_margin`].
+    /// Number of warped cells of the range: the cells tested by [`triangulated_margin`].
     pub fn n_warped(&self) -> usize {
         self.warped.iter().filter(|w| **w).count()
     }
 
-    /// Number of flat non-convex cells of the range (ADR 0260 N1): tested by the triangles of their faces.
+    /// Number of flat non-convex cells of the range: tested by the triangles of their faces.
     pub fn n_nonconvex(&self) -> usize {
         self.nonconvex.iter().filter(|w| **w).count()
     }
 
     /// Number of faces of the warped and non-convex cells of the range that are triangulated by [`face_ear_triangles`]
-    /// because their fan folds (ADR 0260 N3).
+    /// because their fan folds.
     pub fn n_ear_clipped(&self) -> usize {
         self.n_ear_clipped
     }
 
     /// Number of faces of the warped and non-convex cells of the range whose fan folds and for which ear clipping found no
-    /// ear; their fan is kept (ADR 0260 N3, a limit).
+    /// ear; their fan is kept (a limit).
     pub fn n_unsupported(&self) -> usize {
         self.n_unsupported
     }
@@ -529,7 +529,7 @@ impl CellLocator {
     fn accepts(&self, mesh: &Mesh, c: usize, x: Vec3) -> Option<f64> {
         let k = c - self.cells.start;
         if self.warped[k] || self.nonconvex[k] {
-            // ADR 0253 G2: the triangulated cell lies in its box, so a point further outside than the tolerance is refused
+            // the triangulated cell lies in its box, so a point further outside than the tolerance is refused
             let (lo, hi) = self.boxes[k];
             if (0..3).any(|d| !(x[d] >= lo[d] - self.tol[k] && x[d] <= hi[d] + self.tol[k])) {
                 return None;
@@ -577,7 +577,7 @@ impl CellLocator {
     }
 }
 
-/// Interpolation weights of the stencil points `centres` at the point `x` (ADR 0219 M4): the minimum of `sum w_k^2 /
+/// Interpolation weights of the stencil points `centres` at the point `x`: the minimum of `sum w_k^2 /
 /// omega_k` under `sum w_k = 1` and `sum w_k (x_k - x) = 0` in the solved directions `dims`, with `omega_k = 1/(|r_k|^2 +
 /// 1e-6 h^2)` (`r_k = (x_k - x)`, `h^2` the mean of `|r_k|^2`). Linear fields are reproduced exactly. Fails for fewer
 /// points than solved directions plus one and for a degenerate stencil (a pivot below `1e-12` of the largest entry).
@@ -646,13 +646,13 @@ pub fn linear_weights(centres: &[Vec3], x: Vec3, dims: [bool; 3]) -> Result<Vec<
         .collect())
 }
 
-/// Which interpolation the stencils of the fringe cells carry (ADR 0251 D1).
+/// Which interpolation the stencils of the fringe cells carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DonorInterpolation {
-    /// The donor cell and its calculated face neighbours, exact for linear fields (ADR 0219 M4). The default.
+    /// The donor cell and its calculated face neighbours, exact for linear fields. The default.
     #[default]
     Linear,
-    /// The donor cell and the calculated cells that share a point with it, exact for quadratic fields (ADR 0251 D2, D3);
+    /// The donor cell and the calculated cells that share a point with it, exact for quadratic fields (D3);
     /// the linear stencil where that neighbourhood cannot carry a quadratic (D4).
     Quadratic,
     /// Every calculated cell of the other part whose support contains the fringe centre, with the moving least-squares
@@ -661,13 +661,13 @@ pub enum DonorInterpolation {
     Continuous,
 }
 
-/// The support radius of a cell for [`DonorInterpolation::Continuous`], in units of its largest extent (ADR 0396 D2).
+/// The support radius of a cell for [`DonorInterpolation::Continuous`], in units of its largest extent.
 pub const CONTINUOUS_SUPPORT: f64 = 1.5;
 
-/// The core of the weight of [`DonorInterpolation::Continuous`], in units of the cell's largest extent (ADR 0396 D3).
+/// The core of the weight of [`DonorInterpolation::Continuous`], in units of the cell's largest extent.
 pub const CONTINUOUS_CORE: f64 = 0.5;
 
-/// The weight of a candidate at the distance `rho` (in units of its largest extent) from the point (ADR 0396 D3):
+/// The weight of a candidate at the distance `rho` (in units of its largest extent) from the point:
 /// `(1 - (rho / kappa)^2)^2 / (rho^2 + eps^2)` inside the support, zero outside; its value and its slope vanish at the edge.
 pub fn continuous_weight(rho: f64) -> f64 {
     if rho.is_nan() || rho >= CONTINUOUS_SUPPORT {
@@ -678,7 +678,7 @@ pub fn continuous_weight(rho: f64) -> f64 {
     b * b / (rho * rho + CONTINUOUS_CORE * CONTINUOUS_CORE)
 }
 
-/// Moving least-squares weights of the stencil points `centres` at `x` under the positive weights `omega` (ADR 0396 D4):
+/// Moving least-squares weights of the stencil points `centres` at `x` under the positive weights `omega`:
 /// the minimum of `sum w_k^2 / omega_k` under `sum w_k = 1` and `sum w_k (x_k - x) = 0` in the solved directions `dims`,
 /// that is, the weights with which the weighted least-squares plane through the stencil values gives its value at `x`.
 /// The offsets are scaled by `L = (sum omega_k |x_k - x|^2 / sum omega_k)^(1/2)`. Linear fields are reproduced exactly.
@@ -758,7 +758,7 @@ pub fn continuous_weights(centres: &[Vec3], x: Vec3, dims: [bool; 3], omega: &[f
     Ok(w)
 }
 
-/// The supports of the cells of one part (ADR 0396 D7): uniform bins over the union of the boxes `x_k +- r_k` (in the
+/// The supports of the cells of one part: uniform bins over the union of the boxes `x_k +- r_k` (in the
 /// solved directions; the cell's box in the others), each cell in every bin its box overlaps. Every cell whose support
 /// contains a point is listed in the bin of that point.
 #[derive(Debug, Clone)]
@@ -824,11 +824,11 @@ impl SupportBins {
     }
 }
 
-/// The largest `sum |w_k|` that [`quadratic_weights`] accepts (ADR 0251 D3, R3).
+/// The largest `sum |w_k|` that [`quadratic_weights`] accepts (R3).
 pub const QUADRATIC_MAX_ABS_SUM: f64 = 4.0;
 
 /// Interpolation weights of the stencil points `centres` at the point `x` that reproduce every polynomial of total degree
-/// two in the solved directions `dims` (ADR 0251 D3): the minimum of `sum w_k^2 / omega_k` under `sum w_k a_k = e_0`, where
+/// two in the solved directions `dims`: the minimum of `sum w_k^2 / omega_k` under `sum w_k a_k = e_0`, where
 /// `a_k` are the monomials `1, s_i, s_i s_j` of the scaled offsets `s_k = (x_k - x) / h` (`h^2` the mean of `|x_k - x|^2`)
 /// and `omega_k = 1/(|s_k|^2 + 1e-6)`, the weight of [`linear_weights`]. These are the weights with which the weighted
 /// least-squares quadratic through the stencil values gives its value at `x`. Solved by a Householder QR factorisation
@@ -944,7 +944,7 @@ pub fn quadratic_weights(centres: &[Vec3], x: Vec3, dims: [bool; 3]) -> Result<V
     Ok(w)
 }
 
-/// Kind of a cell at one pose (ADR 0219 M2).
+/// Kind of a cell at one pose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellKind {
     /// Its finite-volume equations are solved.
@@ -978,8 +978,8 @@ pub struct Connectivity {
     /// The interpolation the stencils were built with.
     pub interpolation: DonorInterpolation,
     /// With [`DonorInterpolation::Quadratic`]: the fringe cells that carry the linear stencil because their donor's
-    /// neighbourhood cannot carry a quadratic (ADR 0251 D4); with [`DonorInterpolation::Continuous`]: those whose
-    /// candidates cannot carry a plane (ADR 0396 D6). In increasing cell order. Empty with `Linear`.
+    /// neighbourhood cannot carry a quadratic; with [`DonorInterpolation::Continuous`]: those whose
+    /// candidates cannot carry a plane. In increasing cell order. Empty with `Linear`.
     pub fallbacks: Vec<usize>,
 }
 
@@ -1063,9 +1063,9 @@ pub struct Overset {
     interpolation: DonorInterpolation,
     /// The cells around every point; built when `Quadratic` is first set, empty before.
     point_cells: Vec<Vec<usize>>,
-    /// The support radius of every cell (ADR 0396 D2); built when `Continuous` is first set, empty before.
+    /// The support radius of every cell; built when `Continuous` is first set, empty before.
     support_radius: Vec<f64>,
-    /// The support bins of the background and of the component (ADR 0396 D7); built with `support_radius`.
+    /// The support bins of the background and of the component; built with `support_radius`.
     supports: Vec<SupportBins>,
 }
 
@@ -1128,7 +1128,7 @@ impl Overset {
         })
     }
 
-    /// Choose the donor interpolation of every later [`connectivity`](Self::connectivity) (F-336, ADR 0251 D1). The
+    /// Choose the donor interpolation of every later [`connectivity`](Self::connectivity). The
     /// default is [`DonorInterpolation::Linear`]; `Quadratic` is the opt-in and builds, once, the table of the cells
     /// around every point.
     pub fn set_donor_interpolation(&mut self, interpolation: DonorInterpolation) {
@@ -1143,7 +1143,7 @@ impl Overset {
             self.point_cells = point_cells;
         }
         if interpolation == DonorInterpolation::Continuous && self.supports.is_empty() {
-            // ADR 0396 D2: the support radius from the largest extent of the reference box; D7: the bins of each part
+            // the support radius from the largest extent of the reference box; D7: the bins of each part
             let mesh = &self.composite.mesh;
             let dims = self.dims;
             let radius: Vec<f64> = (0..mesh.n_cells())
@@ -1219,7 +1219,7 @@ impl Overset {
         pts
     }
 
-    /// The cells that share at least one point with cell `c` (without `c`), in increasing order (ADR 0251 D2). Empty
+    /// The cells that share at least one point with cell `c` (without `c`), in increasing order. Empty
     /// before [`DonorInterpolation::Quadratic`] was first set.
     pub fn point_neighbours(&self, c: usize) -> Vec<usize> {
         if self.point_cells.is_empty() {
@@ -1305,7 +1305,7 @@ impl Overset {
                 return fail(&format!("its donor cell {d} is not a calculated cell"));
             }
             if self.interpolation == DonorInterpolation::Quadratic {
-                // ADR 0251 D2, D3: the donor and the calculated cells around its points; D4: else the stencil below
+                // D3: the donor and the calculated cells around its points; D4: else the stencil below
                 let mut cells = vec![d];
                 cells.extend(
                     self.point_neighbours(d)
@@ -1381,7 +1381,7 @@ mod tests {
         (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
     }
 
-    /// ADR 0219 TR: the background and the component (prefix `c_`), and the composite with its specification.
+    /// the background and the component (prefix `c_`), and the composite with its specification.
     fn tr() -> (Mesh, Mesh, Overset) {
         let xs = join(&[
             graded(-25.0, 17.0, 30, 0.1, true),

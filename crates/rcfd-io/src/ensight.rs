@@ -1,4 +1,4 @@
-//! EnSight Gold export: case, geometry and variable files, ASCII and C Binary (F-103, ADR 0048 D6).
+//! EnSight Gold export: case, geometry and variable files, ASCII and C Binary.
 //!
 //! Written from the public description of the Gold file formats (layouts read from the vendor's public user manual page:
 //! case file sections, geometry and per-node / per-element variable files, `nfaced` and `hexa8` element sections,

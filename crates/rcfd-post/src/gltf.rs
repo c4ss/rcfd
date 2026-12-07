@@ -1,4 +1,4 @@
-//! glTF 2.0 binary (GLB) export of boundary surfaces with scalar colouring (F-117).
+//! glTF 2.0 binary (GLB) export of boundary surfaces with scalar colouring.
 //!
 //! Written from the public Khronos glTF 2.0 specification. Each selected boundary face is
 //! flat shaded with the colour of its value (cell value of the owner cell, or an explicit

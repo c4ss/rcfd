@@ -1,4 +1,4 @@
-//! Heat-exchanger macro models (F-217, ADR 0039 D2): effectiveness-NTU closed forms for the standard flow arrangements,
+//! Heat-exchanger macro models: effectiveness-NTU closed forms for the standard flow arrangements,
 //! the two-stream exchanger solution (heat duty, outlet temperatures) and the pressure-loss closures of an exchanger core.
 //!
 //! `NTU = UA / C_min` and `Cr = C_min / C_max` with the capacity rates `C = m cp` (W/K). Heat to the primary stream is
@@ -11,7 +11,7 @@ pub enum Arrangement {
     Counterflow,
     /// Streams in the same direction.
     Parallel,
-    /// Crossflow, both streams unmixed (the exact Poisson-tail series solution, ADR 0044 D1).
+    /// Crossflow, both streams unmixed (the exact Poisson-tail series solution).
     CrossBothUnmixed,
     /// Crossflow, the stream of larger capacity rate mixed, the other unmixed.
     CrossCmaxMixed,
@@ -143,7 +143,7 @@ fn poisson_tail_series(x: f64, n_lo: u64, n_hi: u64) -> Vec<f64> {
     out
 }
 
-/// Exact effectiveness of the crossflow exchanger with both streams unmixed (ADR 0044 D1):
+/// Exact effectiveness of the crossflow exchanger with both streams unmixed:
 /// `eps = (1/M) sum_{n>=1} P(n, N) P(n, M)`, `M = N Cr`, `P(n, y) = Pr(Poisson(y) >= n)`. Derived from the double Laplace transform
 /// of the two first-order balances; `0 < cr <= 1`, `n > 0`.
 fn cross_both_unmixed(n: f64, cr: f64) -> f64 {

@@ -84,12 +84,12 @@ pub struct Schema {
     pub kind: Kind,
     /// Human readable documentation.
     pub doc: String,
-    /// An optional object field (ADR 0155, [`Schema::optional`]): absent from the data until a value inside it is set.
+    /// An optional object field ([`Schema::optional`]): absent from the data until a value inside it is set.
     pub optional: bool,
     /// Display unit for clients (`x-rcfd-unit`, [`Schema::unit`]); never used to convert a value.
     pub unit: Option<String>,
     /// As a field of an object: left out of [`SettingsTree::content_hash`] while its value equals its default, so that adding
-    /// the field to a schema leaves the hash of all earlier data unchanged (ADR 0156 D6). Default `false`.
+    /// the field to a schema leaves the hash of all earlier data unchanged. Default `false`.
     pub hash_omit_default: bool,
 }
 
@@ -173,7 +173,7 @@ impl Schema {
         self.doc = d.into();
         self
     }
-    /// Leave this field out of [`SettingsTree::content_hash`] while it holds its default value (ADR 0156 D6): for a key added
+    /// Leave this field out of [`SettingsTree::content_hash`] while it holds its default value: for a key added
     /// to an existing schema, so that every earlier case keeps its hash.
     pub fn hash_omit_default(mut self) -> Self {
         self.hash_omit_default = true;
@@ -212,12 +212,12 @@ impl Schema {
         self
     }
 
-    /// Make an object an optional field of its parent object (ADR 0155): a parent left without it in the input keeps
+    /// Make an object an optional field of its parent object: a parent left without it in the input keeps
     /// it out of its data (so a schema that gains an optional field serialises and hashes every existing input as
     /// before); [`SettingsTree::get`] of a path into an absent optional object gives the schema defaults, and
     /// [`SettingsTree::set`] of a path into it creates the object with its defaults first. Exported to the JSON Schema
     /// as `"x-rcfd-optional": true`, left out of the parent's `required`. A collection of named objects may be optional
-    /// in the same way (F-1029, ADR 1021 D2): absent from the data until an entry is set, read as `{}` while absent.
+    /// in the same way: absent from the data until an entry is set, read as `{}` while absent.
     pub fn optional(mut self) -> Self {
         assert!(
             matches!(self.kind, Kind::Object(_) | Kind::Named(_)),
@@ -228,7 +228,7 @@ impl Schema {
     }
 
     /// A display unit for clients (`"x-rcfd-unit"` in the JSON Schema), for a value without an SI dimension (degrees)
-    /// or a list; the value is never converted by it (ADR 0155).
+    /// or a list; the value is never converted by it.
     pub fn unit(mut self, u: &str) -> Self {
         self.unit = Some(u.into());
         self
@@ -477,7 +477,7 @@ pub fn coerce(schema: &Schema, value: &Value, path: &str) -> Result<Value> {
                     Some(v) => {
                         out.insert(f.name.clone(), coerce(&f.schema, v, &child)?);
                     }
-                    // an optional object the input leaves out stays out of the data (ADR 0155)
+                    // an optional object the input leaves out stays out of the data
                     None if f.schema.optional => {}
                     None => {
                         out.insert(f.name.clone(), f.schema.default_value());
@@ -557,7 +557,7 @@ impl SettingsTree {
     }
 
     /// Stable content hash of the data (FNV-1a over canonical, key-sorted JSON). Object fields whose schema has
-    /// [`Schema::hash_omit_default`] are left out while they hold their default (ADR 0156 D6); with no such field in the schema
+    /// [`Schema::hash_omit_default`] are left out while they hold their default; with no such field in the schema
     /// the hashed text is the serialised data itself.
     pub fn content_hash(&self) -> u64 {
         if !has_hash_omitted(&self.schema) {
@@ -577,7 +577,7 @@ impl SettingsTree {
     }
 
     /// Get the value at a dotted path (e.g. `"boundaries.inlet.velocity"`). A path into an optional object the data
-    /// does not hold reads the schema defaults (ADR 0155).
+    /// does not hold reads the schema defaults.
     pub fn get(&self, path: &str) -> Result<Value> {
         let segs = segments(path);
         let mut v = &self.data;
@@ -597,7 +597,7 @@ impl SettingsTree {
     }
 
     /// Set the value at a dotted path after validation and unit conversion. A path into an optional object the data
-    /// does not hold creates that object with its defaults first (ADR 0155).
+    /// does not hold creates that object with its defaults first.
     pub fn set(&mut self, path: &str, value: Value) -> Result<()> {
         let segs = segments(path);
         if segs.is_empty() {
@@ -756,7 +756,7 @@ fn defaults_at(s: &Schema, rest: &[&str], path: &str) -> Result<Value> {
     Ok(v)
 }
 
-/// True when a field anywhere below `s` has [`Schema::hash_omit_default`] (ADR 0156 D6).
+/// True when a field anywhere below `s` has [`Schema::hash_omit_default`].
 fn has_hash_omitted(s: &Schema) -> bool {
     match &s.kind {
         Kind::Object(fields) => fields
@@ -1011,7 +1011,7 @@ mod tests {
         assert!(SettingsTree::from_json(sample_schema(), &bad).is_err());
     }
 
-    /// ADR 0156 D6: a field added with `hash_omit_default` leaves the hash of data without it unchanged while it holds its
+    /// a field added with `hash_omit_default` leaves the hash of data without it unchanged while it holds its
     /// default (also inside named objects), changes it at any other value, and is still a normal key everywhere else.
     #[test]
     fn hash_omitted_default_leaves_earlier_hashes_unchanged() {
@@ -1091,7 +1091,7 @@ mod tests {
         assert_eq!(errs.len(), 3, "{errs:?}");
     }
 
-    /// ADR 0155: an optional object stays out of the data until a value inside it is set, so a schema that gains one
+    /// an optional object stays out of the data until a value inside it is set, so a schema that gains one
     /// keeps the data, text and hash of every input without it; `get` reads its defaults; `set` creates it; the JSON
     /// Schema marks it and does not require it.
     #[test]

@@ -1,21 +1,20 @@
 //! Mesh readers/writers and the native versioned rcfd case container.
 //!
-//! * [`gmsh`] - Gmsh `.msh` v2.x and v4.1, ASCII and binary (F-013); [`gmsh_solid`] reads one into a solid mesh with
-//!   shells by named group and mid-edge nodes kept (F-1039, ADR 0991)
-//! * [`openfoam`] - OpenFOAM `polyMesh` reader and writer (F-014)
-//! * [`fluent`] - Fluent `.msh` / `.cas` reader, ASCII and binary sections, 2D and 3D (F-014, F-118)
-//! * [`stl`], [`tecplot`], [`plot3d`], [`xdmf`] - interchange formats (F-119, ADR 0011)
-//! * [`ensight`] - EnSight Gold case/geometry/variable export, ASCII and C Binary (F-103, ADR 0048)
+//! * [`gmsh`] - Gmsh `.msh` v2.x and v4.1, ASCII and binary; [`gmsh_solid`] reads one into a solid mesh with
+//!   shells by named group and mid-edge nodes kept
+//! * [`openfoam`] - OpenFOAM `polyMesh` reader and writer
+//! * [`fluent`] - Fluent `.msh` / `.cas` reader, ASCII and binary sections, 2D and 3D
+//! * [`stl`], [`tecplot`], [`plot3d`], [`xdmf`] - interchange formats
+//! * [`ensight`] - EnSight Gold case/geometry/variable export, ASCII and C Binary
 //! * [`obj`], [`gltf`] - OBJ and glTF 2.0 (`.gltf`, `.glb`) surface readers with stated units and one patch per object
-//!   (F-280, ADR 0184)
-//! * [`nastran`] - finite-element load deck (pressure and temperature loads), [`registry`] - format list with a conformance case per format (F-237, ADR 0051)
-//! * [`container`] - native case/data container (F-015)
+//! * [`nastran`] - finite-element load deck (pressure and temperature loads), [`registry`] - format list with a conformance case per format
+//! * [`container`] - native case/data container
 //! * [`calculix`] - CalculiX input decks (`.inp`): nodes, C3D4 and C3D8 elements, node and element sets, element-face
-//!   surfaces (F-1037, ADR 0954)
-//! * [`exodus`] - Exodus II in netCDF classic and 64-bit-offset form: blocks, side sets, node sets (F-1036, ADR 0951)
-//! * [`native_mesh`] - native region-annotated mesh file `.rcfdmesh` in that container (F-1087, ADR 0944)
-//! * [`region_roles`] - ground-truth region roles of an evaluation set, a scorer and the name-guess baseline (F-1022, ADR 0935)
-//! * [`recipe`] - mesh recipes: a source mesh by path and hash and region-defining steps (F-1027, ADR 0946)
+//!   surfaces
+//! * [`exodus`] - Exodus II in netCDF classic and 64-bit-offset form: blocks, side sets, node sets
+//! * [`native_mesh`] - native region-annotated mesh file `.rcfdmesh` in that container
+//! * [`region_roles`] - ground-truth region roles of an evaluation set, a scorer and the name-guess baseline
+//! * [`recipe`] - mesh recipes: a source mesh by path and hash and region-defining steps
 //!
 //! All formats are implemented from their public documentation.
 

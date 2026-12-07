@@ -1,4 +1,4 @@
-//! Algebraic zero-equation closure: Prandtl mixing length (F-206, ADR 0026).
+//! Algebraic zero-equation closure: Prandtl mixing length.
 //!
 //! `nu_t = l^2 |S|` with `|S| = sqrt(2 S_ij S_ij)`. The length is either linear, `l = min(kappa d f, l_max_ratio R)`, or the
 //! Nikuradse pipe profile `l = R (0.14 - 0.08 (1 - d/R)^2 - 0.06 (1 - d/R)^4) f`, with the optional van Driest damping
@@ -202,7 +202,7 @@ impl TurbulenceModel for MixingLengthModel {
     fn initialize_from_nut(&mut self, nut: &[f64]) {
         self.nut = nut.to_vec();
     }
-    /// `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5); any other option is refused as by every model.
+    /// `periodic_diffusivity` = `owner` | `pair`; any other option is refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));

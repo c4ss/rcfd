@@ -1,4 +1,4 @@
-//! Volume-of-fluid free-surface flow of two incompressible immiscible fluids (ADR 0049).
+//! Volume-of-fluid free-surface flow of two incompressible immiscible fluids.
 //!
 //! * [`AlphaTransport`] advances the phase fraction `alpha` with the conservative flux
 //!   `alpha phi + alpha (1 - alpha) phi_r` (interface-compression flux, `phi_r = c |phi| n_f . S / |S|`) limited by a
@@ -11,13 +11,13 @@
 //!   and the cell velocity is reconstructed from the very same face quantities, so a still stratified pool has a velocity
 //!   of the order of the linear-solver tolerance.
 //!
-//! Defaults (ADR 0114, user decision 2026-10-24): [`VofSettings::new`] turns on the component-diagonal `HbyA`
+//! Defaults (user decision 2026-10-24): [`VofSettings::new`] turns on the component-diagonal `HbyA`
 //! (`component_diagonal`, ADR 0103: a symmetry plane is free slip), the transposed viscous stress at the viscosity jump
-//! (`full_viscous_stress`, ADR 0103) and the height-function curvature (`height_function`, ADR 0106) with the CSF fallback
-//! (`height_function_csf_fallback`, ADR 0108): the height function is used on a uniform axis-aligned Cartesian grid with
+//! (`full_viscous_stress`) and the height-function curvature (`height_function`) with the CSF fallback
+//! (`height_function_csf_fallback`): the height function is used on a uniform axis-aligned Cartesian grid with
 //! `sigma > 0`; on any other mesh and without surface tension the curvature is the CSF estimator of Brackbill et al. after
 //! `n_smooth` smoothing passes, as before. Set the four fields to `false` for the solver before ADR 0114. With these defaults
-//! the Hysing et al. (2009) case-1 bubble on 160 x 320 gives y_c(3) 1.0795 and V_c,max 0.2416 (ADR 0108).
+//! the Hysing et al. (2009) case-1 bubble on 160 x 320 gives y_c(3) 1.0795 and V_c,max 0.2416.
 
 use crate::bc::{FixedValue, Profile};
 use crate::cavitation::Cavitation;
@@ -143,7 +143,7 @@ pub struct AlphaTransport {
     pub slip: Option<SlipTransport>,
     /// Advective (non-conservative) form for a flux with a volume source, `alpha_t + div(alpha phi) - alpha div(phi)`: set by the
     /// cavitation coupling, whose lagged `div phi = S_v` would otherwise compress the liquid fraction above 1 when a cavity collapses
-    /// within one step (ADR 0056 addendum). `false` = the conservative form, bit-identical to the plain path.
+    /// within one step. `false` = the conservative form, bit-identical to the plain path.
     pub advective: bool,
     dilation: Option<Vec<f64>>,
     delta: f64,
@@ -380,7 +380,7 @@ impl AlphaTransport {
     }
 }
 
-/// Interfacial mass-transfer model (ADR 0052 B; closures of [`crate::masstransfer`]).
+/// Interfacial mass-transfer model (closures of [`crate::masstransfer`]).
 #[derive(Debug, Clone, Copy)]
 pub enum MassTransferModel {
     /// Temperature-driven Lee form: evaporation `c_evap alpha_l rho_l theta`, condensation `c_cond alpha_v rho_v theta`
@@ -407,7 +407,7 @@ pub enum MassTransferModel {
     },
 }
 
-/// Evaporation-condensation sources of the phase-fraction equation and the continuity equation (ADR 0052 B). The temperature
+/// Evaporation-condensation sources of the phase-fraction equation and the continuity equation. The temperature
 /// is a PRESCRIBED per-cell field: the multiphase path has no energy equation, so no latent-heat feedback exists.
 #[derive(Debug, Clone)]
 pub struct MassTransfer {
@@ -423,7 +423,7 @@ pub struct MassTransfer {
     pub temperature: Vec<f64>,
 }
 
-/// Wave-inlet boundary (ADR 0052 C1): per-face velocity and phase fraction from the wave kinematics.
+/// Wave-inlet boundary: per-face velocity and phase fraction from the wave kinematics.
 #[derive(Debug, Clone)]
 pub struct WaveInlet {
     /// Boundary patch name (the patch is at the smallest `x`, propagation along +x).
@@ -443,7 +443,7 @@ pub enum RelaxTarget {
     Wave(Wave, f64),
 }
 
-/// Relaxation zone / numerical beach (ADR 0052 C2): blend of `alpha` and `u` toward the target with the weights of
+/// Relaxation zone / numerical beach: blend of `alpha` and `u` toward the target with the weights of
 /// [`crate::waves::Blend`] (weight 1 = computed solution at `x_inner`, 0 = target at `x_outer`).
 #[derive(Debug, Clone, Copy)]
 pub struct RelaxZone {
@@ -515,24 +515,24 @@ pub struct VofSettings {
     pub mass_transfer: Option<MassTransfer>,
     /// Mixture model with algebraic slip (drift flux, ADR 0056; `None` = none).
     pub mixture: Option<MixtureSettings>,
-    /// Schnerr-Sauer cavitation (ADR 0056; `None` = none; exclusive with `mass_transfer`).
+    /// Schnerr-Sauer cavitation (`None` = none; exclusive with `mass_transfer`).
     pub cavitation: Option<Cavitation>,
     /// Wave inlet and relaxation zones (`None` = none).
     pub waves: Option<WaveSettings>,
-    /// Add the transposed part `div(mu (grad u)^T)` of the viscous stress as an explicit source from the previous iterate
-    /// (ADR 0103); it is non-zero at a viscosity jump. Default `true` since ADR 0114; `false` = Laplacian form only (the
+    /// Add the transposed part `div(mu (grad u)^T)` of the viscous stress as an explicit source from the previous iterate;
+    /// it is non-zero at a viscosity jump. Default `true` since ADR 0114; `false` = Laplacian form only (the
     /// behaviour before ADR 0114).
     pub full_viscous_stress: bool,
     /// Make `HbyA` consistent with the component-averaged diagonal, `HbyA_k = (H_k + (a_p - a_kk) u_k) / a_p` (ADR 0010 in the
     /// single-phase kernels, ADR 0103 here): with the averaged diagonal a symmetry plane acts partly like a no-slip wall. Default
     /// `true` since ADR 0114; `false` = averaged (the behaviour before ADR 0114).
     pub component_diagonal: bool,
-    /// Height-function curvature on uniform Cartesian grids instead of the CSF estimator (ADR 0106); must be set before
+    /// Height-function curvature on uniform Cartesian grids instead of the CSF estimator; must be set before
     /// [`VofSolver::new`]. Default `true` since ADR 0114 (with `height_function_csf_fallback`); `false` = CSF everywhere (the
     /// behaviour before ADR 0114).
     pub height_function: bool,
     /// With `height_function`: keep the CSF estimator instead of refusing when the mesh is not a uniform Cartesian grid, and
-    /// skip the lattice when `sigma <= 0` (ADR 0108); must be set before [`VofSolver::new`]. Default `true` since ADR 0114;
+    /// skip the lattice when `sigma <= 0`; must be set before [`VofSolver::new`]. Default `true` since ADR 0114;
     /// `false` with `height_function` = strict mode, other meshes are refused.
     pub height_function_csf_fallback: bool,
 }
@@ -581,7 +581,7 @@ impl VofSettings {
     }
 }
 
-/// Uniform axis-aligned lattice of the cells (height-function curvature, ADR 0106).
+/// Uniform axis-aligned lattice of the cells (height-function curvature).
 #[derive(Debug, Clone)]
 struct HfGrid {
     n: [usize; 3],
@@ -781,7 +781,7 @@ const CAV_TOL: f64 = 1e-9;
 /// Half-width (Pa) of the pressure band around saturation in which the chord slope is regularised.
 const CAV_D_REG: f64 = 1e-3;
 
-/// Implicit (pressure-coupled) Schnerr-Sauer source of one step (ADR 0056 D). The exact source `S(p)` of a cell is the exact
+/// Implicit (pressure-coupled) Schnerr-Sauer source of one step. The exact source `S(p)` of a cell is the exact
 /// radius update of [`Cavitation::advance`] at the pressure `p`, converted to the volume source `S_v V` of the host. It is
 /// linearised by the chord to the saturation point, `S_lin(p) = S_k (p - p_sat)/(p_k - p_sat)` (slope `K <= 0`, `S(p_sat) = 0`
 /// exactly), anchored at the latest pressure estimate `p_k`; the slope goes on the diagonal of the pressure equation. Re-anchoring
@@ -1180,7 +1180,7 @@ impl VofSolver {
         Ok(())
     }
 
-    /// Cell force density `-div(j (x) J + T)` (N/m^3) of the drift mass flux and drift stress of the mixture model (ADR 0056 A),
+    /// Cell force density `-div(j (x) J + T)` (N/m^3) of the drift mass flux and drift stress of the mixture model,
     /// from the current phase fraction and flux; `None` when the mixture model is off or its slip is zero everywhere.
     pub fn drift_force(&self) -> Option<Vec<Vec3>> {
         let sl = self.transport.slip.as_ref()?;
@@ -1241,7 +1241,7 @@ impl VofSolver {
             .collect()
     }
 
-    /// Finish the implicit Schnerr-Sauer coupling after the pressure iterations (ADR 0056 D): the source the last pressure solve
+    /// Finish the implicit Schnerr-Sauer coupling after the pressure iterations: the source the last pressure solve
     /// enforced, `S` (m^3/s), is converted to the delivered mass source `mdot = S/((1/rho_v - 1/rho_l) V)` and the vapour fraction
     /// grows by the material rate `D alpha_v/Dt = mdot rho_m/(rho_v rho_l)` (the Schnerr-Sauer identity).
     fn finish_cavitation(&mut self, ci: &CavIter, dt: f64) -> PhaseChange {
@@ -1347,7 +1347,7 @@ impl VofSolver {
         added
     }
 
-    /// Apply the phase-change source to the transported `alpha` (ADR 0052 B2); `alpha_start` is the phase fraction before the
+    /// Apply the phase-change source to the transported `alpha`; `alpha_start` is the phase fraction before the
     /// transport (area density of the Hertz-Knudsen form).
     pub fn apply_mass_transfer(&mut self, dt: f64, alpha_start: &[f64]) -> PhaseChange {
         let mt = self.settings.mass_transfer.clone().expect("checked by the caller");
@@ -1461,8 +1461,8 @@ impl VofSolver {
         ((s.rho[0] + s.rho[1]) * dx.powi(3) / (8.0 * std::f64::consts::PI * s.sigma)).sqrt()
     }
 
-    /// Cell curvature `kappa = -div(n)` of the interface: the height-function estimate when `settings.height_function` is on
-    /// (ADR 0106), the CSF estimate otherwise.
+    /// Cell curvature `kappa = -div(n)` of the interface: the height-function estimate when `settings.height_function` is on,
+    /// the CSF estimate otherwise.
     pub fn curvature(&self) -> Vec<f64> {
         match (&self.hf, self.settings.height_function) {
             (Some(grid), true) => self.hf_curvature(grid).0,
@@ -1479,7 +1479,7 @@ impl VofSolver {
         }
     }
 
-    /// Height-function curvature (ADR 0106) of the active cells; inactive cells get 0 (their faces carry `|d alpha| <= 1e-6`).
+    /// Height-function curvature of the active cells; inactive cells get 0 (their faces carry `|d alpha| <= 1e-6`).
     /// Fallback near under-resolved interfaces: an active cell without a bracketing column takes the mean of its face
     /// neighbours that have a value (up to 3 passes), then the CSF value.
     fn hf_curvature(&self, grid: &HfGrid) -> (Vec<f64>, [usize; 2]) {

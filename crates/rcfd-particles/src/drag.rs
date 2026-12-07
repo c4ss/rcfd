@@ -1,4 +1,4 @@
-//! Drag laws and the single-particle integrators (ADR 0028 D2, D3).
+//! Drag laws and the single-particle integrators (D3).
 //!
 //! `dv/dt = f(Re) (u - v) / tau_p + (1 - rho_f/rho_p) g`, `dx/dt = v`, `tau_p = rho_p d^2 / (18 mu)`,
 //! `Re = rho_f d |u - v| / mu`, `f = C_D Re / 24`.

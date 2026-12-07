@@ -1,4 +1,4 @@
-//! Immersed (non-conforming) solid bodies with modified forcing (F-219, ADR 0218).
+//! Immersed (non-conforming) solid bodies with modified forcing.
 //!
 //! A body is an analytic shape on a mesh that does not conform to it. The forcing is an implicit momentum term
 //! `-(coeff u - source)` per unit mass, added by [`crate::simple::SimpleSolver`] and [`crate::pimple::PimpleSolver`] to the
@@ -10,24 +10,24 @@
 //! * with `modified`, the **first fluid cells** get, for every internal face `f` to a solid cell `s`, the change of the face's
 //!   Laplacian term that imposes the solid velocity at the true crossing of the surface on the segment from the fluid centre to
 //!   the solid centre (fraction `theta`) instead of at the solid centre: `coeff += k_f (1/theta - 1)/V_c`,
-//!   `source += k_f (u_b(x_G)/theta - u_b(x_s))/V_c`, `k_f = gamma_f lap_coeff_f` (ADR 0218 D2). On an orthogonal mesh this is
+//!   `source += k_f (u_b(x_G)/theta - u_b(x_s))/V_c`, `k_f = gamma_f lap_coeff_f`. On an orthogonal mesh this is
 //!   the linear extrapolation of a Dirichlet value to the crossing along a grid line.
 //!
 //! The force of the fluid on a body is the reaction of its forcing, `F = rho sum V (coeff u - source)` over the body's terms
 //! ([`ImmersedForcing::force_moment`]). The shapes do not move; the forcing is built once for a mesh.
 //!
-//! **Second-order moment (F-337, ADR 0239; opt-in, [`ImmersedForcing::force_moment_second_order`]).** `force_moment` applies a
+//! **Second-order moment (opt-in, [`ImmersedForcing::force_moment_second_order`]).** `force_moment` applies a
 //! modification term at the surface crossing; the moment of the forcing is the angular-momentum balance of the cells, and with
 //! it the moment of the fluid on the body, only when every term is applied at the centre of its cell. The difference is a
 //! first-order error of the moment (not of the force).
 //!
-//! **Unsteady flow (F-346, ADR 0249; opt-in, [`ImmersedForcing::force_moment_unsteady`]).** The reaction of the forcing is the
+//! **Unsteady flow (opt-in, [`ImmersedForcing::force_moment_unsteady`]).** The reaction of the forcing is the
 //! force on the staircase surface of the solid cells minus the rate of change of the momentum those cells hold. For a body at
 //! rest that momentum is zero and the reaction is the force; for a body whose rigid velocity changes in time the solid cells
 //! hold the momentum of a fictitious fluid that fills the body, and its rate of change is added back. The first fluid cells
 //! hold fluid momentum and do not enter.
 //!
-//! **Second-order treatment (F-309, ADR 0234; opt-in, [`ImmersedForcing::build_second_order`]).** The forcing above closes the
+//! **Second-order treatment (opt-in, [`ImmersedForcing::build_second_order`]).** The forcing above closes the
 //! viscous flux of a first fluid cell with the extension of the fluid profile through the surface, but leaves the mass flux of
 //! the face to the solid cell to the continuity of that solid cell, which pins it to the rigid velocity: a face velocity error of
 //! first order. With the flux faces set, the solvers replace the interpolated `HbyA` flux of every fluid-solid face by the flux of
@@ -35,7 +35,7 @@
 //! rigid velocity, and give the solid cells the volume source that releases their continuity
 //! ([`ImmersedForcing::reconstruct_face_flux`]).
 //!
-//! **Bounded weights (F-355, ADR 0254; opt-in, [`ImmersedForcing::build_second_order_bounded`]).** The extension above
+//! **Bounded weights (opt-in, [`ImmersedForcing::build_second_order_bounded`]).** The extension above
 //! multiplies the velocity of the fluid cell relative to the wall by `t_f/theta - 1`, which is large when the crossing lies
 //! close to the fluid centre. That is harmless while that velocity is of order `theta` (a resolved profile) and destroys a
 //! transient run when it is not (an impulsive start, a layer thinner than the cell: DFG 2D-2 stopped at step 6). The bounded
@@ -48,7 +48,7 @@ use crate::geometry::FvGeometry;
 use rcfd_core::vec3::{self, Vec3};
 
 /// The rate of change of the cell velocity at the new time level as the transient solvers difference it
-/// ([`crate::ddt::add_ddt`]; F-346, ADR 0249 D2): `(u - u_old)/dt` without `older` (implicit Euler, and the first step of BDF2),
+/// ([`crate::ddt::add_ddt`]): `(u - u_old)/dt` without `older` (implicit Euler, and the first step of BDF2),
 /// and with `older = Some((u_older, dt_old))` the variable-step BDF2 difference `(c0 u - c1 u_old + c2 u_older)/dt`,
 /// `r = dt/dt_old`, `c0 = (1 + 2r)/(1 + r)`, `c1 = 1 + r`, `c2 = r^2/(1 + r)`. Crank-Nicolson and the bounded BDF2 are not
 /// covered.
@@ -234,7 +234,7 @@ pub struct ImmersedSettings {
 }
 
 impl ImmersedSettings {
-    /// Modified forcing with penalty `penalty` and `theta_min = 1e-2` (ADR 0218 D1).
+    /// Modified forcing with penalty `penalty` and `theta_min = 1e-2`.
     pub fn new(penalty: f64) -> Self {
         ImmersedSettings {
             penalty,
@@ -272,7 +272,7 @@ pub struct BodyForcing {
     pub terms: Vec<ForcingTerm>,
 }
 
-/// A face between a fluid cell and a solid cell whose flux is reconstructed at the surface crossing (ADR 0234 D1).
+/// A face between a fluid cell and a solid cell whose flux is reconstructed at the surface crossing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FluxFace {
     /// The internal face.
@@ -296,7 +296,7 @@ pub struct FluxFace {
     pub sf: Vec3,
     /// Its norm.
     pub area: f64,
-    /// The image form of ADR 0254 (`None`: the extension of ADR 0234 D1 with `weight`): the fluid cell `d` behind the fluid
+    /// The image form (`None`: the extension with `weight`): the fluid cell `d` behind the fluid
     /// cell on the line to the solid centre and the fraction `a` of the way to it at which the image point of the face lies;
     /// the flux velocity is `2 wall - ((1 - a) HbyA_fluid + a HbyA_d)`. `(fluid, 0.0)` when there is no such cell.
     pub image: Option<(usize, f64)>,
@@ -309,19 +309,19 @@ enum FluxMode {
     Off,
     /// ADR 0234 D1 on every face ([`ImmersedForcing::build_second_order`]).
     Linear,
-    /// ADR 0254: the image form on the faces with a weight above 2 ([`ImmersedForcing::build_second_order_bounded`]).
+    /// the image form on the faces with a weight above 2 ([`ImmersedForcing::build_second_order_bounded`]).
     Bounded,
 }
 
-/// The weight of a flux face without an image above which [`ImmersedForcing::flux_growth`] looks at it (ADR 0254 E2: weights
+/// The weight of a flux face without an image above which [`ImmersedForcing::flux_growth`] looks at it (weights
 /// up to 5 were measured to survive an impulsive start).
 pub const FLUX_WEIGHT_LIMIT: f64 = 5.0;
 
-/// The weight of a flux face above which [`ImmersedForcing::single_corrector_face`] reports it (ADR 0374 D2): beyond 1 the
-/// extension of ADR 0234 D1 returns the velocity of the fluid cell with the reversed sign.
+/// The weight of a flux face above which [`ImmersedForcing::single_corrector_face`] reports it: beyond 1 the
+/// extension returns the velocity of the fluid cell with the reversed sign.
 pub const SINGLE_CORRECTOR_WEIGHT_LIMIT: f64 = 1.0;
 
-/// The forcing of all immersed bodies of a mesh (ADR 0218 D1, D2).
+/// The forcing of all immersed bodies of a mesh (D2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImmersedForcing {
     /// Coefficient per cell (1/s), the sum of the terms of the cell.
@@ -332,14 +332,14 @@ pub struct ImmersedForcing {
     pub body_of_cell: Vec<Option<usize>>,
     /// Per body, its terms.
     pub bodies: Vec<BodyForcing>,
-    /// The fluid-solid faces whose flux is reconstructed (ADR 0234); empty for the forcing of [`ImmersedForcing::build`].
+    /// The fluid-solid faces whose flux is reconstructed; empty for the forcing of [`ImmersedForcing::build`].
     pub flux_faces: Vec<FluxFace>,
-    /// Whether [`ImmersedForcing::flux_growth`] reports (ADR 0254 E2; `true` from every constructor). `false` lets the transient
+    /// Whether [`ImmersedForcing::flux_growth`] reports (`true` from every constructor). `false` lets the transient
     /// solver run the unbounded flux faces of [`ImmersedForcing::build_second_order`] wherever they lead.
     pub flux_weight_check: bool,
     /// Cell volumes of the mesh the forcing was built for.
     volumes: Vec<f64>,
-    /// Cell centres of the mesh the forcing was built for (ADR 0239).
+    /// Cell centres of the mesh the forcing was built for.
     centres: Vec<Vec3>,
 }
 
@@ -358,7 +358,7 @@ impl ImmersedForcing {
     }
 
     /// [`ImmersedForcing::build`] (the same coefficients and sources) with the fluid-solid faces listed in `flux_faces`, so that
-    /// the solvers reconstruct their flux at the surface crossing and release the continuity of the solid cells (F-309, ADR 0234
+    /// the solvers reconstruct their flux at the surface crossing and release the continuity of the solid cells (ADR 0234
     /// D1 to D5). Needs `settings.modified`: the flux of the extension without the viscous flux of the extension is inconsistent.
     pub fn build_second_order(
         geom: &FvGeometry,
@@ -375,7 +375,7 @@ impl ImmersedForcing {
         Self::build_impl(geom, bodies, settings, gamma, FluxMode::Linear)
     }
 
-    /// [`ImmersedForcing::build_second_order`] with bounded weights (F-355, ADR 0254 E1): on the fluid-solid faces whose
+    /// [`ImmersedForcing::build_second_order`] with bounded weights: on the fluid-solid faces whose
     /// crossing fraction is below half the face fraction (`2 theta_e < t_f`, a weight above 2) the flux is that of the wall
     /// value reflected through the image point of the face in the fluid, interpolated between the fluid cell and the fluid cell
     /// behind it, instead of the linear extension through the crossing. The other faces, the coefficients and the sources are
@@ -509,9 +509,9 @@ impl ImmersedForcing {
                     theta,
                 });
                 if mode != FluxMode::Off {
-                    // ADR 0234 D1: the fraction of the face on the segment from the fluid centre to the solid centre
+                    // the fraction of the face on the segment from the fluid centre to the solid centre
                     let t_f = if c == o { 1.0 - geom.weights[f] } else { geom.weights[f] };
-                    // ADR 0254 E1: the image point of the face lies behind the fluid centre
+                    // the image point of the face lies behind the fluid centre
                     let image = (mode == FluxMode::Bounded && 2.0 * te < t_f).then(|| {
                         let dir = vec3::sub(cc[s], cc[c]);
                         let len = vec3::norm(dir);
@@ -578,7 +578,7 @@ impl ImmersedForcing {
         })
     }
 
-    /// The face flux of the fluid-solid faces at the surface crossing and the volume source of the solid cells (F-309, ADR 0234
+    /// The face flux of the fluid-solid faces at the surface crossing and the volume source of the solid cells (ADR 0234
     /// D1 to D3). `hby_a` is the cell field the solver interpolates to the faces (`H/a_P`), `phi_hby_a` its face flux. Without
     /// flux faces (the forcing of [`ImmersedForcing::build`]) nothing is touched and `None` is returned. Otherwise, per flux face,
     /// `phi_hby_a = (HbyA_c + weight (u_G - HbyA_c)) . S_f` (the linear extension of the fluid profile through the no-slip value
@@ -587,7 +587,7 @@ impl ImmersedForcing {
     /// to the pressure equation as its volume source (`VolumeSource::Fixed`), zero elsewhere.
     ///
     /// # Panics
-    /// With flux faces and `plain = false`: the caller's pressure path does not take the volume source (ADR 0234 D7).
+    /// With flux faces and `plain = false`: the caller's pressure path does not take the volume source.
     pub fn reconstruct_face_flux(&self, hby_a: &[Vec3], phi_hby_a: &mut [f64], plain: bool) -> Option<Vec<f64>> {
         if self.flux_faces.is_empty() {
             return None;
@@ -603,7 +603,7 @@ impl ImmersedForcing {
             let h = hby_a[ff.fluid];
             let uf: Vec3 = match ff.image {
                 None => [0, 1, 2].map(|k| h[k] + ff.weight * (ff.wall[k] - h[k])),
-                // ADR 0254 E1: the wall value reflected through the value at the image point
+                // the wall value reflected through the value at the image point
                 Some((d, a)) => {
                     let hd = hby_a[d];
                     [0, 1, 2].map(|k| 2.0 * ff.wall[k] - ((1.0 - a) * h[k] + a * hd[k]))
@@ -615,14 +615,14 @@ impl ImmersedForcing {
         }
         let mut src = vec![0.0; self.coeff.len()];
         for ff in &self.flux_faces {
-            // ADR 0234 D3: the body neither creates nor removes fluid
+            // the body neither creates nor removes fluid
             phi_hby_a[ff.face] -= ff.sign * ff.area * net[ff.body] / area[ff.body];
             src[ff.solid] -= ff.sign * (phi_hby_a[ff.face] - ff.rigid);
         }
         Some(src)
     }
 
-    /// The refusal of ADR 0254 E2, for the transient solver: over the flux faces without an image whose weight is above
+    /// The refusal, for the transient solver: over the flux faces without an image whose weight is above
     /// [`FLUX_WEIGHT_LIMIT`], the largest `(weight - 1) c0_by_dt V_c / a_p[c]` that exceeds 1, with its fluid cell. `a_p` is the
     /// momentum diagonal of the step (volume-integrated), `c0_by_dt` the coefficient of the new level of the time scheme over
     /// the step. The number is the velocity, in units of what the time term carries over from the old level, that the linear
@@ -647,7 +647,7 @@ impl ImmersedForcing {
         worst
     }
 
-    /// The refusal of ADR 0374 D2, for the transient solver with a single pressure corrector: the flux face that returns the
+    /// The refusal, for the transient solver with a single pressure corrector: the flux face that returns the
     /// velocity of its fluid cell reversed (an image face, or a weight above [`SINGLE_CORRECTOR_WEIGHT_LIMIT`] beyond round-off)
     /// with the largest weight, as its fluid cell and its weight. In the first corrector `HbyA` holds the pressure gradient that
     /// drove the predictor, and such a face returns it with the reversed sign and without a pressure correction of its own.
@@ -677,11 +677,11 @@ impl ImmersedForcing {
     }
 
     /// Force and moment about `x_ref` of the fluid on body `body` for the cell velocities `u`:
-    /// `F = rho sum_t V_c (coeff_t u_c - source_t)`, `M = sum_t (x_t - x_ref) x dF_t` (ADR 0218 D1). This is the reaction of the
+    /// `F = rho sum_t V_c (coeff_t u_c - source_t)`, `M = sum_t (x_t - x_ref) x dF_t`. This is the reaction of the
     /// whole forcing: for a body whose solid cells touch the domain boundary it also holds the force of the boundary on those cells
-    /// (the boundary pressure and wall terms), so it is the fluid force only for a body that lies inside the domain (ADR 0218 Q5).
+    /// (the boundary pressure and wall terms), so it is the fluid force only for a body that lies inside the domain.
     /// The moment has a first-order error from the arm of the modification terms (the crossing);
-    /// [`ImmersedForcing::force_moment_second_order`] removes it (ADR 0239).
+    /// [`ImmersedForcing::force_moment_second_order`] removes it.
     pub fn force_moment(&self, body: usize, u: &[Vec3], rho: f64, x_ref: Vec3) -> (Vec3, Vec3) {
         let (mut force, mut moment) = (vec3::ZERO, vec3::ZERO);
         for t in &self.bodies[body].terms {
@@ -693,13 +693,13 @@ impl ImmersedForcing {
         (force, moment)
     }
 
-    /// Force and moment about `x_ref` of the fluid on body `body` with the moment to the order of the velocity field (F-337,
+    /// Force and moment about `x_ref` of the fluid on body `body` with the moment to the order of the velocity field (
     /// ADR 0239 D1): the force of [`ImmersedForcing::force_moment`] (the same sum, bit for bit) and
     /// `M = sum_t (x_c(t) - x_ref) x dF_t` with every term applied at the centre of its cell (the fluid cell of a modification
     /// term, not the crossing). In a steady state on an orthogonal mesh this sum is the angular-momentum balance of the solid
     /// cells and the first fluid cells of the body: the moment of the pressure, of the full viscous stress and of the momentum
     /// flux on the regular fluid faces that enclose them. The remark of `force_moment` on a body that touches the domain boundary
-    /// applies; for a body whose rigid velocity changes in time see [`ImmersedForcing::force_moment_unsteady`] (ADR 0249).
+    /// applies; for a body whose rigid velocity changes in time see [`ImmersedForcing::force_moment_unsteady`].
     pub fn force_moment_second_order(&self, body: usize, u: &[Vec3], rho: f64, x_ref: Vec3) -> (Vec3, Vec3) {
         let (mut force, mut moment) = (vec3::ZERO, vec3::ZERO);
         for t in &self.bodies[body].terms {
@@ -712,7 +712,7 @@ impl ImmersedForcing {
         (force, moment)
     }
 
-    /// Force and moment about `x_ref` of the fluid on body `body` in unsteady flow (F-346, ADR 0249 D1, D2): the pair of
+    /// Force and moment about `x_ref` of the fluid on body `body` in unsteady flow (D2): the pair of
     /// [`ImmersedForcing::force_moment_second_order`] plus the rate of change of the momentum and of the angular momentum that
     /// the solid cells of the body hold, `F += rho sum_s V_s dudt_s`, `M += rho sum_s (x_s - x_ref) x V_s dudt_s`. `dudt` is the
     /// rate of change of the cell velocity at the time level of `u`, one vector per cell (see [`velocity_rate`]).

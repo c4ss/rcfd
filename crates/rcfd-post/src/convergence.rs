@@ -1,4 +1,4 @@
-//! Convergence and interrupt conditions evaluated on monitor series (F-109).
+//! Convergence and interrupt conditions evaluated on monitor series.
 //!
 //! A [`Condition`] looks at the tail of one monitored series (a residual or a
 //! report such as a drag coefficient) and decides whether it is met. The run

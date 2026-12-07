@@ -1,5 +1,5 @@
-//! Moving-mesh helpers (F-063, ADR 0033): move a geometry to new point positions with its mesh flux, and the
-//! velocity of a patch that follows the mesh or is a wall at rest on it (ADR 0183 P-B).
+//! Moving-mesh helpers: move a geometry to new point positions with its mesh flux, and the
+//! velocity of a patch that follows the mesh or is a wall at rest on it.
 
 use crate::bc::{FixedValue, Profile};
 use crate::field::VectorField;
@@ -36,7 +36,7 @@ pub fn move_mesh(geom: &FvGeometry, new_points: Vec<Vec3>, dt: f64) -> Result<Me
 
 /// Velocity of every face of `patch` for an impermeable wall that follows the mesh: the tangential part of the mean
 /// face-centre velocity over the step plus the normal part that carries exactly the swept volume,
-/// `u_b . S = m_f` (ADR 0033 D3).
+/// `u_b . S = m_f`.
 pub fn follow_velocity(old: &Mesh, new: &Mesh, mesh_flux: &[f64], patch: &str, dt: f64) -> Option<Vec<Vec3>> {
     let p = new.patch(patch)?;
     Some(
@@ -83,7 +83,7 @@ pub fn set_follow_conditions(
     Ok(dpdn)
 }
 
-/// Velocity of every face of `patch` for a wall at rest on a moving mesh (ADR 0183 P-B): no tangential part, and the
+/// Velocity of every face of `patch` for a wall at rest on a moving mesh: no tangential part, and the
 /// normal part that carries exactly the swept volume, `u_b = (m_f/|S_f|) n_f` with the area vector of the new mesh, so
 /// `u_b . S = m_f` (no relative flux through the wall).
 pub fn rest_velocity(new: &Mesh, mesh_flux: &[f64], patch: &str) -> Option<Vec<Vec3>> {
@@ -99,7 +99,7 @@ pub fn rest_velocity(new: &Mesh, mesh_flux: &[f64], patch: &str) -> Option<Vec<V
     )
 }
 
-/// Install [`rest_velocity`] as the velocity condition of the given patches (ADR 0183 P-B). Returns the fixed-flux
+/// Install [`rest_velocity`] as the velocity condition of the given patches. Returns the fixed-flux
 /// pressure gradient of these walls, `dp/dn = -n . (u_b,new - u_b,old)/dt` per boundary face (index `f - n_internal`),
 /// `NaN` on faces of other patches, as [`set_follow_conditions`] does for the following walls.
 pub fn set_rest_conditions(
@@ -126,7 +126,7 @@ pub fn set_rest_conditions(
     Ok(dpdn)
 }
 
-/// What the three-level follow conditions of the next step need of this one (F-345, ADR 0379 D6): the patches, the step
+/// What the three-level follow conditions of the next step need of this one: the patches, the step
 /// size, and per boundary face the mean face-centre velocity and the mesh flux of the step and the wall value before it.
 #[derive(Debug, Clone, Default)]
 pub struct FollowHistory {
@@ -162,7 +162,7 @@ impl FollowHistory {
     }
 }
 
-/// [`set_follow_conditions`] for a BDF2 moving step (F-345, ADR 0379 D6). With an empty `hist` it is
+/// [`set_follow_conditions`] for a BDF2 moving step. With an empty `hist` it is
 /// `set_follow_conditions` bit for bit. With the step before recorded in `hist` (`r = dt / dt_old`, the BDF2 weights
 /// `c0, c1, c2`), every face of the patches gets the wall velocity `u_b = (w3 - (w3 . n) n) + (m3 / |S|) n` with
 /// `w3 = c0 w^{n+1} - (c2 / r) w^n` the mean face-centre velocities of the two steps extrapolated to the end of the step and

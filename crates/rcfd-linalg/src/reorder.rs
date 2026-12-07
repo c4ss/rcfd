@@ -1,4 +1,4 @@
-//! Reverse Cuthill-McKee reordering and bandwidth measures (F-236).
+//! Reverse Cuthill-McKee reordering and bandwidth measures.
 //!
 //! The graph is given as a face list (`lower[f]`, `upper[f]`) like [`crate::LduAddressing`]. An ordering is a
 //! vector `order` with `order[i]` = old index placed at new position `i`.
@@ -149,7 +149,7 @@ impl CsrMatrix {
     }
 }
 
-/// Reverse Cuthill-McKee by blocks (ADR 0357 D4): [`rcm_order`] of the graph whose vertices are the blocks of consecutive
+/// Reverse Cuthill-McKee by blocks: [`rcm_order`] of the graph whose vertices are the blocks of consecutive
 /// rows given by `block_ptr` (`0 = p_0 < p_1 < ... = n`, as for `BlockJacobi::new`), two blocks adjacent where a stored
 /// entry couples them; returns the row order, each block's rows consecutive and ascending.
 pub fn block_rcm_order(a: &CsrMatrix, block_ptr: &[usize]) -> Vec<usize> {

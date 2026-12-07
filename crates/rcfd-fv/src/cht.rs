@@ -1,4 +1,4 @@
-//! Conjugate heat transfer helpers (F-051, ADR 0024): solid cell zones with their own conductivity and heat capacity,
+//! Conjugate heat transfer helpers: solid cell zones with their own conductivity and heat capacity,
 //! coupled fluid-solid and solid-solid interfaces with optional contact resistance, and discrete heat balances.
 //!
 //! The temperature equation is kept in the conductive form normalised by one reference capacity (the fluid
@@ -110,7 +110,7 @@ pub fn conductive_face_flows(geom: &FvGeometry, t: &ScalarField, k: &[f64], non_
     conductive_face_flows_opt(geom, t, k, non_orthogonal, None)
 }
 
-/// [`conductive_face_flows`] for an energy equation solved with the gradient options `opts` (F-289, ADR 0202 D1): the
+/// [`conductive_face_flows`] for an energy equation solved with the gradient options `opts`: the
 /// face terms of [`crate::diffusion::laplacian_opt`] with the field's current cell and boundary values, so the flows are
 /// the solved operator's face fluxes times `(rho cp)_ref`. With a secondary limiter the cell gradients are limited and
 /// scaled; the face correction replaces the component of the interpolated gradient along the cell-centre line by

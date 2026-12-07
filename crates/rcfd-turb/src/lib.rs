@@ -1,4 +1,4 @@
-//! Turbulence modelling: wall distance, standard wall functions (F-040) and
+//! Turbulence modelling: wall distance, standard wall functions and
 //! eddy-viscosity models (algebraic mixing length, k-epsilon family F-042).
 
 pub mod eddy;

@@ -1,5 +1,5 @@
-//! Equivalent radiated power and the Rayleigh integral of a vibrating surface. Declared by ADR 0440 (F-408, the scaffold of
-//! ADR 0311); filled by ADR 0468 (the registration of F-418; design stub ADR 0321).
+//! Equivalent radiated power and the Rayleigh integral of a vibrating surface. Declared (the scaffold of
+//! ADR 0311); filled (the registration; design stub ADR 0321).
 //!
 //! Every amplitude is a complex peak amplitude, `x(t) = Re(X e^{i omega t})` as `rcfd_fem::harmonic::HarmonicResponse`, and
 //! every power is time-averaged (W): with peak amplitudes the mean of `p v` carries the factor 1/2.
@@ -11,11 +11,11 @@
 //! - [`power_level_db`] re [`W_REF`] and [`PowerSpectrum`] with third-octave bands numbered as `crate::acoustics`.
 //! - The surface pressure on the plane ([`BaffledPlane::surface_pressure`], [`BaffledPlane::surface_pressures`]) with the
 //!   singular part `1/R` of the kernel integrated analytically over each face ([`polygon_inverse_distance`]), and the
-//!   radiation impedance with the added mass ([`BaffledPlane::radiation_impedance`], ADR 0488).
+//!   radiation impedance with the added mass ([`BaffledPlane::radiation_impedance`]).
 //! - The matrix `Z_mn = (1/2) int P[V_m] conj(V_n) dS` of several velocity fields of one plane
 //!   ([`radiation_impedance_matrix`], [`BaffledPlane::with_velocity`]): mutual impedances, modal added mass and radiation
 //!   damping; the first frequency of a baffled structure in a light fluid on its vacuum modes
-//!   ([`light_fluid_first_frequency`], ADR 0538).
+//!   ([`light_fluid_first_frequency`]).
 //!
 //! Derivations and the checks: ADR 0468, ADR 0488 and ADR 0538.
 
@@ -865,7 +865,7 @@ fn edges_inverse_distance(edges: &[Edge], x: Vec3) -> f64 {
 }
 
 /// The integral of `1/R` over the plane polygon `polygon` (vertices in cyclic order, either orientation) for the point `x`,
-/// taken in the polygon's plane (its distance from the plane is ignored): the in-plane edge sum of ADR 0488 (the analytic
+/// taken in the polygon's plane (its distance from the plane is ignored): the in-plane edge sum (the analytic
 /// self-face integral of the singular part of the Rayleigh kernel). Refuses fewer than 3 vertices, values not finite and a
 /// polygon of zero area.
 pub fn polygon_inverse_distance(polygon: &[Vec3], x: Vec3) -> Res<f64> {
@@ -885,7 +885,7 @@ pub fn polygon_inverse_distance(polygon: &[Vec3], x: Vec3) -> Res<f64> {
     Ok(edges_inverse_distance(&edges, x))
 }
 
-/// The radiation impedance of a baffled plane (ADR 0488): the complex power `Pi = (1/2) int P conj(V_n) dS` and
+/// The radiation impedance of a baffled plane: the complex power `Pi = (1/2) int P conj(V_n) dS` and
 /// `Z = 2 Pi/<|V_n|^2>` (for a rigid piston the force over the velocity).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RadiationImpedance {
@@ -953,7 +953,7 @@ impl BaffledPlane {
         Ok(BaffledPlane::potential_at(&self.face_edges(), x))
     }
 
-    /// The Rayleigh sum of ADR 0488 derivation 1 at the point `x` of the plane with normal velocity `vx`, before the factor
+    /// The Rayleigh sum derivation 1 at the point `x` of the plane with normal velocity `vx`, before the factor
     /// `i omega rho/(2 pi)`: `vx sum_f I_f(x) + sum_j w_j (V_j cos(k R_j) - vx)/R_j - i sum_j w_j V_j sin(k R_j)/R_j`.
     fn surface_sum(&self, edges: &[Vec<Edge>], x: Vec3, vx: Phasor, k: f64) -> Phasor {
         let pot = BaffledPlane::potential_at(edges, x);
@@ -982,7 +982,7 @@ impl BaffledPlane {
     }
 
     /// The surface pressure at the point of face `face` at `(u, v)` by the Rayleigh integral, the singular part `1/R`
-    /// integrated analytically over each face and the rest by the quadrature points (ADR 0488).
+    /// integrated analytically over each face and the rest by the quadrature points.
     pub fn surface_pressure(&self, face: usize, u: f64, v: f64, rho: f64, c: f64, omega: f64) -> Res<Phasor> {
         BaffledPlane::check_medium(rho, c, omega)?;
         let (x, vx) = self.face_point(face, u, v)?;
@@ -1037,10 +1037,10 @@ impl BaffledPlane {
     }
 }
 
-// ------------------------------------------------------------------------------------------- impedance matrix (ADR 0538)
+// ------------------------------------------------------------------------------------------- impedance matrix
 
 impl BaffledPlane {
-    /// The same nodes, faces and options with another complex velocity vector at each node (ADR 0538): the plane rebuilt by
+    /// The same nodes, faces and options with another complex velocity vector at each node: the plane rebuilt by
     /// [`BaffledPlane::new`] on the new surface. Refuses a velocity list of another length or values that are not finite.
     pub fn with_velocity(&self, velocity: Vec<[Phasor; 3]>) -> Res<BaffledPlane> {
         let s = VibratingSurface::new(self.surface.nodes.clone(), self.surface.faces.clone(), velocity)?;
@@ -1048,7 +1048,7 @@ impl BaffledPlane {
     }
 }
 
-/// The radiation impedance matrix of several velocity fields of one baffled plane (ADR 0538 D1).
+/// The radiation impedance matrix of several velocity fields of one baffled plane.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RadiationImpedanceMatrix {
     /// The angular frequency, rad/s.
@@ -1088,8 +1088,8 @@ impl RadiationImpedanceMatrix {
 }
 
 /// The matrix `Z_mn = (1/2) sum_i w_i P_m,i conj(V_n,i)` of the planes `planes` (one velocity field each, the same nodes,
-/// faces and options), `P_m` the surface pressure of field `m` ([`BaffledPlane::surface_pressures`], ADR 0488) at the
-/// quadrature points (ADR 0538 D1). Refuses an empty list, planes of other nodes, faces or options than the first, and a
+/// faces and options), `P_m` the surface pressure of field `m` ([`BaffledPlane::surface_pressures`]) at the
+/// quadrature points. Refuses an empty list, planes of other nodes, faces or options than the first, and a
 /// medium or frequency not positive.
 pub fn radiation_impedance_matrix(
     planes: &[BaffledPlane],
@@ -1169,7 +1169,7 @@ impl LightFluidOptions {
     }
 }
 
-/// The first frequency of a baffled plate in a fluid (ADR 0538 D3, D4).
+/// The first frequency of a baffled plate in a fluid (D4).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LightFluidFrequency {
     /// The first vacuum frequency `omega_1`, rad/s.
@@ -1228,7 +1228,7 @@ fn lowest_pair(kd: &[f64], m: &[Vec<f64>]) -> Res<(f64, Vec<f64>)> {
     err("light fluid: inverse iteration did not converge in 2000 steps".into())
 }
 
-/// The first frequency of a baffled structure in a fluid on its vacuum modes (ADR 0538 D4): `modes[j]` the plane with the
+/// The first frequency of a baffled structure in a fluid on its vacuum modes: `modes[j]` the plane with the
 /// velocity of mode `j` for a unit modal velocity, `omegas[j]` its vacuum frequency (rad/s, `omegas[0]` the lowest),
 /// `modal_masses[j]` its modal mass. The coupled frequency is the lowest root of `K q = omega^2 (Mu + M_a(omega)) q`, `K =
 /// diag(mu_j omega_j^2)`, by the fixed point `omega <- sqrt(lambda_min(K, Mu + M_a(omega)))` from `omega_1`, damping left

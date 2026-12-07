@@ -1,4 +1,4 @@
-//! Time-series field store of a run (Studio plan L3, ADR 0124): `runs/<run-id>/fields/`.
+//! Time-series field store of a run (Studio plan L3): `runs/<run-id>/fields/`.
 //!
 //! One append-only file `store.rts` holds the mesh once (with its content hash) and one snapshot per saved time.
 //! A snapshot is a set of named scalar fields, each with a unit string and a location (cell or point). Every
@@ -32,10 +32,10 @@ use std::path::{Path, PathBuf};
 
 /// Name of the store file inside the fields directory.
 pub const STORE_FILE: &str = "store.rts";
-/// The unit of a snapshot's time (ADR 0734 P2): simulated seconds; 0 for a steady run, whose `step` is the iteration.
+/// The unit of a snapshot's time: simulated seconds; 0 for a steady run, whose `step` is the iteration.
 /// The store does not write it: `store.rts` keeps its bytes, and replies name it as `time_unit`.
 pub const TIME_UNIT: &str = "s";
-/// The unit of the stored mesh's coordinates (ADR 0738 P5): the stored mesh is the solver's mesh after `mesh.scale` and
+/// The unit of the stored mesh's coordinates: the stored mesh is the solver's mesh after `mesh.scale` and
 /// `[mesh.transform]`, and the engine keeps every quantity in coherent SI, so its coordinates are metres. The store does
 /// not write it: `store.rts` keeps its bytes, and replies name it as `length_unit`.
 pub const LENGTH_UNIT: &str = "m";

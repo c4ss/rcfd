@@ -1,4 +1,4 @@
-//! Prismatic inflation layers on arbitrary (unstructured) boundary patches (F-108, ADR 0020 part B).
+//! Prismatic inflation layers on arbitrary (unstructured) boundary patches.
 //!
 //! The far cap of the extrusion is the new wall (it keeps the patch name and kind): layer 1 of the sizing is the
 //! layer against the cap, the last layer lies against the original surface.

@@ -28,7 +28,7 @@ pub enum TvdLimiter {
     Muscl,
     /// `max(0, min(2r, (1 + 2r)/3, 2))`
     Koren,
-    /// High-resolution bounded blend of central and upwind (Gamma scheme, ADR 0016): `min(1, phi~_C / beta_m)` with
+    /// High-resolution bounded blend of central and upwind (Gamma scheme): `min(1, phi~_C / beta_m)` with
     /// `phi~_C = r/(1 + r)` for `r > 0`, zero otherwise. The parameter is `beta_m` in `[0.1, 0.5]`.
     Gamma(f64),
     /// Roe-Sweby compressive family `max(0, min(k r, 1), min(r, k))`, `k` in `[0, 2]` (0 upwind-like, 1 minmod, 2 superbee).
@@ -46,7 +46,7 @@ impl TvdLimiter {
             TvdLimiter::VanLeer => (r + r.abs()) / (1.0 + r.abs()),
             TvdLimiter::VanAlbada => {
                 if r > 1e150 {
-                    // r * r overflows (NaN for r > 1.34e154, ADR 0062); the algebraically identical form cannot.
+                    // r * r overflows (NaN for r > 1.34e154); the algebraically identical form cannot.
                     if r.is_infinite() {
                         1.0
                     } else {
@@ -201,7 +201,7 @@ fn convection_impl(
         flux[f] * (ho - ud)
     });
     if run_serial(n_int) {
-        // ADR 0943 D2a: the same per-face values on the calling thread
+        // the same per-face values on the calling thread
         for (f, (l, u)) in m.a.lower.iter_mut().zip(m.a.upper.iter_mut()).enumerate() {
             *u = flux[f].min(0.0);
             *l = -flux[f].max(0.0);
@@ -263,7 +263,7 @@ fn convection_impl(
     m
 }
 
-/// Lag the inflow through boundary faces that are linked implicitly to their owner cell (ADR 0042).
+/// Lag the inflow through boundary faces that are linked implicitly to their owner cell.
 ///
 /// [`convection`] puts the boundary term `phi_b a_b` of such a face on the owner diagonal. For inflow (`phi_b < 0`) through a
 /// zero-gradient face (`a_b = 1`; a fixed-pressure inlet whose velocity is extrapolated, or backflow at an outlet) it cancels

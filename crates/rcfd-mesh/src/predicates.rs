@@ -1,4 +1,4 @@
-//! Exact geometric predicates (ADR 0030 part C).
+//! Exact geometric predicates.
 //!
 //! `orient3d` and `insphere` return the exact sign of the determinant for any finite `f64` input (barring over- and
 //! underflow). A floating-point evaluation with a conservative error bound decides almost all cases; the rest are

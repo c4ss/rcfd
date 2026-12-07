@@ -1,4 +1,4 @@
-//! Reynolds stress transport model with an epsilon equation (F-046, ADR 0032).
+//! Reynolds stress transport model with an epsilon equation.
 //!
 //! Sources: the pressure-strain correlation of Speziale, Sarkar and Gatski (1991) in the anisotropy form and with the
 //! "outer" coefficient set printed on the NASA Turbulence Modeling Resource page of the SSG/LRR-omega model (verified, see
@@ -400,7 +400,7 @@ pub struct ReynoldsStress {
     zeros: Vec<f64>,
     step_dt: Option<f64>,
     old: Vec<Vec<f64>>,
-    /// One diffusivity per periodic seam pair (F-296, ADR 0212 D1): the pairs with `periodic_seam.diffusivity = "pair"`.
+    /// One diffusivity per periodic seam pair: the pairs with `periodic_seam.diffusivity = "pair"`.
     seam: SeamPairs,
 }
 
@@ -441,7 +441,7 @@ impl ReynoldsStress {
         }
     }
 
-    /// Diffusivity of the faces of a periodic pair (F-296, ADR 0212 D1): with [`crate::SeamDiffusivity::Pair`] both faces of
+    /// Diffusivity of the faces of a periodic pair: with [`crate::SeamDiffusivity::Pair`] both faces of
     /// every pair take one value in the momentum face viscosity, the momentum-source viscosity and the stress and epsilon
     /// diffusivities (the internal-face formulas across the seam, each owner's normal stress on its own face); `Owner` (the
     /// default) gives each face its own owner's value. An error when the periodic maps are not a pairing (then unchanged).
@@ -539,7 +539,7 @@ impl ReynoldsStress {
         let mut gam_r: Vec<f64> = (0..nf).map(|f| self.nu + cf.c_s * koe_f[f] * rnn[f]).collect();
         let mut gam_e: Vec<f64> = (0..nf).map(|f| self.nu + cf.c_eps * koe_f[f] * rnn[f]).collect();
         if let Some(pairs) = self.seam.pairs() {
-            // ADR 0212 D1: one value per periodic pair, the internal-face formula across the seam with the normal stress of each
+            // one value per periodic pair, the internal-face formula across the seam with the normal stress of each
             // owner on its own face (the frame of that face on a rotational seam)
             let own = g.mesh.owner();
             let normal_stress = |c: usize, f: usize| -> f64 {
@@ -610,7 +610,7 @@ impl ReynoldsStress {
         let stresses: Vec<Sym> = (0..n).map(|c| self.stress(c)).collect();
         let div = tensor_divergence(g, &stresses);
         let mut gamma = effective_viscosity(g, 0.0, &self.nut, &[]);
-        // ADR 0212 D1: the same face values as `nu_face`, so that the implicit part is removed exactly on a periodic pair too
+        // the same face values as `nu_face`, so that the implicit part is removed exactly on a periodic pair too
         self.seam.apply(g, 0.0, &self.nut, &mut gamma);
         let mut out: Vec<[f64; 3]> = div.iter().map(|d| [-d[0], -d[1], -d[2]]).collect();
         for k in 0..3 {
@@ -657,7 +657,7 @@ impl TurbulenceModel for ReynoldsStress {
     }
     fn nu_face(&self) -> Vec<f64> {
         let mut v = effective_viscosity(&self.geom, self.nu, &self.nut, &[]);
-        // ADR 0212 D1: one value per periodic pair when it is set
+        // one value per periodic pair when it is set
         self.seam.apply(&self.geom, self.nu, &self.nut, &mut v);
         v
     }
@@ -729,7 +729,7 @@ impl TurbulenceModel for ReynoldsStress {
     }
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         match (name, value) {
-            // F-296 (ADR 0212 D5): one diffusivity per periodic seam pair
+            // one diffusivity per periodic seam pair
             ("periodic_diffusivity", v) => return self.seam.set_option(&self.geom, v),
             ("pressure_strain", "ssg") => self.ps = PressureStrain::Ssg,
             ("pressure_strain", "lrr_ip") => self.ps = PressureStrain::LrrIp,

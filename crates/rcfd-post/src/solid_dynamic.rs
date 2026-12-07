@@ -1,5 +1,5 @@
-//! The dynamic solid as a co-simulation participant (`DynamicSolid` behind `cosim::Structure`). Declared by ADR 0291;
-//! filled by ADR 0410 (the registration of F-400; design stub ADR 0303).
+//! The dynamic solid as a co-simulation participant (`DynamicSolid` behind `cosim::Structure`). Declared;
+//! filled (the registration; design stub ADR 0303).
 //!
 //! The interface is a surface set of a [`SolidModel`] ([`SolidInterface`]: its nodes ascending, its faces' corners as
 //! interface elements, so that `InterfaceMap::build` makes the weights from the two surfaces). `advance(dt, forces)`
@@ -8,8 +8,8 @@
 //! time. `checkpoint` and `restore` keep and give back the integrator's state and the last held forces bit for bit.
 //!
 //! With Newmark's method only the force at the end of the step enters its equilibrium, so a converged coupled step is the
-//! implicit step of the coupled system (ADR 0410 D6). With the generalised-alpha method the held force is weighed at both
-//! ends of the step (first order in the coupling, ADR 0410 D2).
+//! implicit step of the coupled system. With the generalised-alpha method the held force is weighed at both
+//! ends of the step (first order in the coupling).
 
 use crate::solid_coupling::SolidInterface;
 use rcfd_core::vec3::{self, Vec3};
@@ -23,7 +23,7 @@ struct DynamicState {
     forces: Vec<Vec3>,
 }
 
-/// A linear elastic solid with mass as a structural participant of a coupled step (ADR 0410).
+/// A linear elastic solid with mass as a structural participant of a coupled step.
 #[derive(Debug, Clone)]
 pub struct DynamicSolid {
     name: String,

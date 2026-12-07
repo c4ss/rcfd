@@ -1,8 +1,8 @@
-//! Extended mesh-quality measure catalogue (F-233, ADR 0018).
+//! Extended mesh-quality measure catalogue.
 //!
 //! Adds face warp, face angles, ortho-skew, inverse orthogonal quality, per-cell size change and
 //! face edge-length ratio to the existing measures of [`crate::quality`]. The definitions are the
-//! project definitions of ADR 0018 part A (closed forms for canonical shapes are derived there).
+//! project definitions (closed forms for canonical shapes are derived there).
 //!
 //! The pure polygon and orthogonality functions take plain coordinates, so they can be evaluated on
 //! degenerate inputs that are not valid mesh faces. Library functions return the true value,

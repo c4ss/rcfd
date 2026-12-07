@@ -1,4 +1,4 @@
-//! VTK output (F-070): XML `.vtu` (volume, as polyhedral cells), `.vtp`
+//! VTK output: XML `.vtu` (volume, as polyhedral cells), `.vtp`
 //! (boundary patches), `.pvtu` (partitioned), `.pvd` (time series) and legacy
 //! `.vtk` files. Everything is ASCII with shortest round-trip floating-point
 //! formatting, so values read back are bit-identical to the solver data.
@@ -350,7 +350,7 @@ pub fn legacy_vtk_string(mesh: &Mesh, fields: &[VtkField]) -> Result<String> {
     Ok(o)
 }
 
-// ------------------------------------------------------------------------------------------- finite-element cells (F-377)
+// ------------------------------------------------------------------------------------------- finite-element cells
 
 /// VTK cell type of the linear tetrahedron (4 nodes; the right-hand normal of the base `(0,1,2)` points to node 3).
 pub const VTK_TETRA: u8 = 10;
@@ -361,14 +361,14 @@ pub const VTK_HEXAHEDRON: u8 = 12;
 /// (0,3), (1,3), (2,3)`).
 pub const VTK_QUADRATIC_TETRA: u8 = 24;
 
-/// VTK cell type of the two-node line (beam elements, ADR 0291).
+/// VTK cell type of the two-node line (beam elements).
 pub const VTK_LINE: u8 = 3;
-/// VTK cell type of the four-node quadrilateral (shell elements, ADR 0291).
+/// VTK cell type of the four-node quadrilateral (shell elements).
 pub const VTK_QUAD: u8 = 9;
-/// VTK cell type of the three-node triangle (Shell3 elements, ADR 0454 amendment 1).
+/// VTK cell type of the three-node triangle (Shell3 elements).
 pub const VTK_TRIANGLE: u8 = 5;
 /// VTK cell type of the quadratic hexahedron (20 nodes; corners 0 to 7 as [`VTK_HEXAHEDRON`], mid-edge nodes 8 to 19 on
-/// `(0,1), (1,2), (2,3), (3,0), (4,5), (5,6), (6,7), (7,4), (0,4), (1,5), (2,6), (3,7)`; ADR 0291).
+/// `(0,1), (1,2), (2,3), (3,0), (4,5), (5,6), (6,7), (7,4), (0,4), (1,5), (2,6), (3,7)`).
 pub const VTK_QUADRATIC_HEXAHEDRON: u8 = 25;
 
 /// Number of nodes of a supported finite-element cell type (`None` for any other type).

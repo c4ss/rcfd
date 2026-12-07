@@ -1,4 +1,4 @@
-//! Moving-mesh (ALE) step of the transient solver (F-063, ADR 0033 D2/D3).
+//! Moving-mesh (ALE) step of the transient solver (ADR 0033 D2/D3).
 //!
 //! The mesh moves between two steps; the solver then advances one Euler step on the new geometry with the
 //! mesh flux `m_f = W_f/dt` of the swept volumes (see `rcfd_mesh::motion`):
@@ -9,8 +9,8 @@
 //!
 //! The convection operator is assembled in conservative form, so the relative flux `phi - m` is simply handed to it;
 //! the right-hand side of the transient term carries the old volume. Child module of `pimple`: it reads the private
-//! solver history. Between two steps `replace_mesh` installs a mesh of another topology (a layer event, F-257, ADR 0213);
-//! `step_sliding` takes a step onto a mesh with the same cells and other faces (a sliding interface, F-250, ADR 0216).
+//! solver history. Between two steps `replace_mesh` installs a mesh of another topology (a layer event);
+//! `step_sliding` takes a step onto a mesh with the same cells and other faces (a sliding interface).
 
 use super::{PimpleSolver, StepInfo};
 use crate::convection::face_flux;
@@ -32,12 +32,12 @@ pub struct AleStep {
     /// Outward-normal pressure gradient prescribed on moving-wall faces (index `f - n_internal`, `NaN` = none): the
     /// fixed-flux condition `dp/dn = -n . a_wall`.
     pub wall_dpdn: Vec<f64>,
-    /// Cell volumes at the old-old time of a three-level (BDF2) moving step (F-345, ADR 0379 D2); `None` on a two-level
+    /// Cell volumes at the old-old time of a three-level (BDF2) moving step; `None` on a two-level
     /// step, which takes [`fix_ddt`](Self::fix_ddt).
     pub vol_older: Option<Vec<f64>>,
 }
 
-/// What the next BDF2 moving step needs of the last one (F-345, ADR 0379 D5).
+/// What the next BDF2 moving step needs of the last one.
 #[derive(Debug, Clone)]
 pub(crate) struct AleHistory {
     /// Cell volumes at the start of the last step.
@@ -99,7 +99,7 @@ impl AleStep {
         }
     }
 
-    /// The three-level counterpart of [`fix_ddt`](Self::fix_ddt) (F-345, ADR 0379 D2): `add_ddt(Bdf2)` used the new volume
+    /// The three-level counterpart of [`fix_ddt`](Self::fix_ddt): `add_ddt(Bdf2)` used the new volume
     /// for both old levels; put the old and the old-old volume back,
     /// `b += [(V0 - V1) c1 u0 - (V00 - V1) c2 u00] / dt`. Without `vol_older` it is `fix_ddt`.
     #[allow(clippy::too_many_arguments)]
@@ -125,7 +125,7 @@ impl AleStep {
 }
 
 impl PimpleSolver {
-    /// Choose the time scheme of the moving-mesh step (F-345, ADR 0379 D1). `TimeScheme::Bdf2` sets `settings.time_scheme`
+    /// Choose the time scheme of the moving-mesh step. `TimeScheme::Bdf2` sets `settings.time_scheme`
     /// and opts in to the three-level moving step of `step_ale` / `step_ale_with_walls`: the mesh flux
     /// `(c0 W^{n+1} - c2 W^n) / dt` of the swept volumes of the last two steps (the geometric conservation law of BDF2), the
     /// old and the old-old volume in the transient term and the three-level Rhie-Chow defect. A moving step without the
@@ -162,7 +162,7 @@ impl PimpleSolver {
         mut mesh_flux: Vec<f64>,
         wall_dpdn: Vec<f64>,
     ) -> Result<StepInfo, String> {
-        // ADR 0379 D1: BDF2 only with the opt-in
+        // BDF2 only with the opt-in
         let bdf2_on = self.ale_bdf2_opt_in && self.settings.time_scheme == TimeScheme::Bdf2;
         if self.settings.time_scheme != TimeScheme::ImplicitEuler && !bdf2_on {
             return Err("a moving mesh supports the implicit Euler time scheme only".into());
@@ -187,7 +187,7 @@ impl PimpleSolver {
         let vol_old = old.mesh.cell_volumes().to_vec();
         let vol_new = new_geom.mesh.cell_volumes();
         let n_int = old.n_internal;
-        // ADR 0379 D3: the raw defect of this step, kept for the next one (BDF2 only)
+        // the raw defect of this step, kept for the next one (BDF2 only)
         let mut raw_defect: Vec<f64> = Vec::new();
         let mut defect = if self.settings.ddt_correction {
             let zero_b = vec![[0.0; 3]; old.mesh.n_boundary_faces()];
@@ -222,7 +222,7 @@ impl PimpleSolver {
             self.ale = None;
             return Ok(info);
         }
-        // ADR 0379 D2, D3, D5: the three-level data, when the step just before was a moving step with the opt-in
+        // D3, D5: the three-level data, when the step just before was a moving step with the opt-in
         let hist = self.ale_bdf2.take().filter(|h| {
             h.step_no == self.step_no && h.vol.len() == vol_old.len() && h.mesh_flux.len() == mesh_flux.len()
         });
@@ -256,7 +256,7 @@ impl PimpleSolver {
             wall_dpdn,
             vol_older,
         });
-        // without a history the step is the implicit Euler moving step (ADR 0379 D5)
+        // without a history the step is the implicit Euler moving step
         if !three_level {
             self.settings.time_scheme = TimeScheme::ImplicitEuler;
         }
@@ -273,7 +273,7 @@ impl PimpleSolver {
         Ok(info)
     }
 
-    /// Advance one Euler step of size `dt` across a sliding interface (F-250, ADR 0216 S3): `step` (from
+    /// Advance one Euler step of size `dt` across a sliding interface: `step` (from
     /// `sliding::sliding_step`) holds the new joined mesh, which has the cells of the current one but other faces, its mesh
     /// flux, the old volumes, the old-level face flux remapped onto the new faces and the old-level Rhie-Chow defect. The
     /// remapped flux becomes the solver's flux (and the start of its flux history, as `replace_mesh`), the defect is scaled
@@ -303,13 +303,13 @@ impl PimpleSolver {
         )
     }
 
-    /// [`step_sliding`](Self::step_sliding) for a planar or sector sliding interface with periodic seams (F-304, ADR 0629
+    /// [`step_sliding`](Self::step_sliding) for a planar or sector sliding interface with periodic seams (ADR 0629
     /// S3): `step` (from `sliding_periodic::periodic_sliding_step`) holds the new joined mesh, whose two wrap patches
     /// (`sliding_periodic::PeriodicSlidingStep::wrap_patches`) may have other sizes than the current ones and must be
     /// cyclic in both; every other patch must be as in `step_sliding`. The refusals of `step_sliding` apply, leaving the
     /// solver unchanged.
     ///
-    /// On a re-imaging step (`step.reimage` set, F-704, ADR 0634 R2) the velocity of the rotor cells and every stored level
+    /// On a re-imaging step (`step.reimage` set) the velocity of the rotor cells and every stored level
     /// of its history are turned by `step.reimage.rotation` before the step (the rotor is represented one period back); a
     /// rotor cell count above the cell count is refused, leaving the solver unchanged.
     pub fn step_sliding_periodic(
@@ -334,7 +334,7 @@ impl PimpleSolver {
 
     /// The step of [`step_sliding`](Self::step_sliding) and [`step_sliding_periodic`](Self::step_sliding_periodic):
     /// the patches named in `resizable` may change their size (they must be cyclic in both meshes); every other patch must
-    /// keep its name, kind and size. `reimage` (ADR 0634 R2) turns the rotor cells' velocity and its history before the
+    /// keep its name, kind and size. `reimage` turns the rotor cells' velocity and its history before the
     /// step; `None` leaves them as they are.
     #[allow(clippy::too_many_arguments)]
     fn sliding_advance(
@@ -462,7 +462,7 @@ impl PimpleSolver {
             wall_dpdn,
             vol_older: None,
         });
-        // ADR 0352 D2: the step-consistent face coefficient is not defined across a sliding interface; this step keeps the
+        // the step-consistent face coefficient is not defined across a sliding interface; this step keeps the
         // default one
         let rc = std::mem::replace(&mut self.settings.rhie_chow_step_consistent, false);
         let info = self.step(dt);

@@ -1,4 +1,4 @@
-//! Wall film fed by impinging parcels (F-253, ADR 0192).
+//! Wall film fed by impinging parcels.
 //!
 //! A thin liquid film lives on the faces of wall patches. Each face holds a film mass. The film moves along the wall with
 //! the depth-averaged velocity of a steady laminar film of the face's own thickness under the tangential part of gravity
@@ -6,10 +6,10 @@
 //! integrated by explicit Euler sub-steps under a Courant limit on the kinematic wave (M4 to M6). Mass that leaves through
 //! an edge no other film face shares is booked as drained. Parcels that reach a film face are absorbed into it (M8).
 //!
-//! Two opt-in gas drives (F-292, ADR 0206), switched on by [`Film::set_gas`]: gas buoyancy drives the film by
+//! Two opt-in gas drives, switched on by [`Film::set_gas`]: gas buoyancy drives the film by
 //! `(rho_l - rho_g) g_t` in place of `rho_l g_t` (G1), and gas shear adds the Couette part `h tau / (2 mu_l)` of a surface
 //! stress `tau` (G2), with `tau` the carrier's one-sided laminar wall stress at each film face (G4). Without them the film
-//! is the film of ADR 0192, bit for bit.
+//! is the film, bit for bit.
 
 use crate::{err, Result};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
@@ -17,40 +17,39 @@ use rcfd_mesh::{Mesh, PatchKind};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-/// Courant number of the kinematic wave in one film sub-step (ADR 0192 M6).
+/// Courant number of the kinematic wave in one film sub-step.
 pub const C_FILM: f64 = 0.5;
 
 /// Depth-averaged velocity `rho h^2 g_t / (3 mu)` of a steady laminar film of thickness `h` under the tangential gravity
-/// `g_t` (ADR 0192 M1, M2).
+/// `g_t` (M2).
 pub fn film_velocity(rho: f64, mu: f64, h: f64, g_t: Vec3) -> Vec3 {
     scale(g_t, rho * h * h / (3.0 * mu))
 }
 
-/// Nusselt thickness `(3 mu Gamma / (rho^2 |g_t|))^(1/3)` of a film carrying the mass flow `gamma` per unit width
-/// (ADR 0192 M1).
+/// Nusselt thickness `(3 mu Gamma / (rho^2 |g_t|))^(1/3)` of a film carrying the mass flow `gamma` per unit width.
 pub fn nusselt_thickness(rho: f64, mu: f64, gamma: f64, g_t: f64) -> f64 {
     (3.0 * mu * gamma / (rho * rho * g_t)).cbrt()
 }
 
 /// Thickness `(3 mu Gamma / (rho_l (rho_l - rho_g) |g_t|))^(1/3)` of a film under gravity with gas buoyancy, carrying the
-/// mass flow `gamma` per unit width (ADR 0206 G1).
+/// mass flow `gamma` per unit width.
 pub fn buoyant_thickness(rho_l: f64, rho_g: f64, mu: f64, gamma: f64, g_t: f64) -> f64 {
     (3.0 * mu * gamma / (rho_l * (rho_l - rho_g) * g_t)).cbrt()
 }
 
 /// Depth-averaged velocity `h tau / (2 mu)` of a steady laminar film of thickness `h` under the surface shear stress `tau`
-/// (the Couette part, ADR 0206 G2).
+/// (the Couette part).
 pub fn shear_film_velocity(mu: f64, h: f64, tau: Vec3) -> Vec3 {
     scale(tau, h / (2.0 * mu))
 }
 
 /// Thickness `(2 mu Gamma / (rho |tau|))^(1/2)` of a film driven by the surface shear `tau` alone, carrying the mass flow
-/// `gamma` per unit width (ADR 0206 G2).
+/// `gamma` per unit width.
 pub fn shear_thickness(rho: f64, mu: f64, gamma: f64, tau: f64) -> f64 {
     (2.0 * mu * gamma / (rho * tau)).sqrt()
 }
 
-/// The gas drives of the film (ADR 0206); both off (the default) is the film of ADR 0192.
+/// The gas drives of the film; both off (the default) is the film.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct FilmGas {
     /// Drive the film by `(rho_l - rho_g) g_t`, with `rho_g` the gas density of the step (G1).
@@ -101,7 +100,7 @@ pub struct Film {
     received: f64,
     min_mass: f64,
     substeps: usize,
-    /// Owner cell and normal distance from its centre of each face (for the gas shear, ADR 0206 G4).
+    /// Owner cell and normal distance from its centre of each face (for the gas shear).
     owner: Vec<usize>,
     dn: Vec<f64>,
     gas: FilmGas,
@@ -165,7 +164,7 @@ impl Film {
             centre.push(mesh.face_centres()[f]);
             normal.push(nv);
             g_t.push(sub(spec.gravity, scale(nv, dot(spec.gravity, nv))));
-            // the normal distance of the owner centre as `FvGeometry::dn` computes it (ADR 0206 G4)
+            // the normal distance of the owner centre as `FvGeometry::dn` computes it
             let (s, c) = (mesh.face_area_vectors()[f], mesh.owner()[f]);
             owner.push(c);
             dn.push(dot(s, sub(mesh.face_centres()[f], mesh.cell_centres()[c])).abs() / norm(s));
@@ -252,7 +251,7 @@ impl Film {
         })
     }
 
-    /// Switch the gas drives (ADR 0206); [`FilmGas::default`] is the film of ADR 0192.
+    /// Switch the gas drives; [`FilmGas::default`] is the film.
     pub fn set_gas(&mut self, gas: FilmGas) {
         self.gas = gas;
     }
@@ -293,7 +292,7 @@ impl Film {
     }
 
     /// The carrier's wall shear on every film face, `mu_g (u_P - (u_P . n) n) / d` with `u_P` the velocity of the owner
-    /// cell and `d` the normal distance of its centre from the face (ADR 0206 G4: the one-sided laminar stress of a
+    /// cell and `d` the normal distance of its centre from the face (the one-sided laminar stress of a
     /// no-slip wall at rest). `u` has one velocity per mesh cell.
     pub fn carrier_shear(&self, u: &[Vec3], mu_g: f64) -> Vec<Vec3> {
         (0..self.len())
@@ -326,7 +325,7 @@ impl Film {
         self.opposed
     }
 
-    /// Gravity part and shear part of the velocity of face `k` with the gas drives (ADR 0206 G1, G2).
+    /// Gravity part and shear part of the velocity of face `k` with the gas drives (G2).
     fn velocity_parts(&self, k: usize) -> (Vec3, Vec3) {
         let h = self.thickness(k);
         let drive = if self.gas.buoyancy {
@@ -398,7 +397,7 @@ impl Film {
         self.mass[k] / (self.rho * self.area[k])
     }
 
-    /// Depth-averaged film velocity of face `k` [m/s]: ADR 0192 M2, with the gas drives of ADR 0206 G1 and G2 when set.
+    /// Depth-averaged film velocity of face `k` [m/s]: ADR 0192 M2, with the gas drives and G2 when set.
     pub fn velocity(&self, k: usize) -> Vec3 {
         if self.gas == FilmGas::default() {
             return film_velocity(self.rho, self.mu, self.thickness(k), self.g_t[k]);
@@ -407,7 +406,7 @@ impl Film {
         add(g, s)
     }
 
-    /// Film Reynolds number `4 Gamma / mu` of face `k`, with `Gamma = rho h |u|` (ADR 0192 M9).
+    /// Film Reynolds number `4 Gamma / mu` of face `k`, with `Gamma = rho h |u|`.
     pub fn reynolds(&self, k: usize) -> f64 {
         4.0 * self.rho * self.thickness(k) * norm(self.velocity(k)) / self.mu
     }
@@ -474,7 +473,7 @@ impl Film {
         }
     }
 
-    /// Advance the film over `dt` (ADR 0192 M5, M6).
+    /// Advance the film over `dt` (M6).
     pub fn advance(&mut self, dt: f64) {
         if dt.is_nan() || dt <= 0.0 {
             return;
@@ -490,7 +489,7 @@ impl Film {
                 *uk = self.velocity(k);
             }
             if self.gas.shear {
-                // ADR 0206 G5: count the faces whose gravity and shear parts oppose (not delivered, reported)
+                // count the faces whose gravity and shear parts oppose (not delivered, reported)
                 let opposed = (0..n)
                     .filter(|&k| {
                         let (g, s) = self.velocity_parts(k);
@@ -541,7 +540,7 @@ impl Film {
     }
 
     /// One row per film face: `face,patch,x,y,z,area,thickness,mass,ux,uy,uz` (shortest round-trip numbers), with the gas
-    /// shear on also `tx,ty,tz` (ADR 0206 S1).
+    /// shear on also `tx,ty,tz`.
     pub fn csv(&self) -> String {
         let mut s = String::from("face,patch,x,y,z,area,thickness,mass,ux,uy,uz");
         s.push_str(if self.gas.shear { ",tx,ty,tz\n" } else { "\n" });

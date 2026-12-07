@@ -1,8 +1,8 @@
-//! Sliding (rotating) non-conformal interface on a cylinder (F-250, ADR 0216).
+//! Sliding (rotating) non-conformal interface on a cylinder.
 //!
 //! A rotor block turns rigidly about an axis against a stator block; their interface patches lie on one cylinder about
 //! that axis. At every rotor angle the rotor's reference points are rotated by the angle (always from the reference, so
-//! no round-off accumulates) and the two blocks are joined by [`join_non_conformal_cylindrical`] (ADR 0109): every overlap
+//! no round-off accumulates) and the two blocks are joined by [`join_non_conformal_cylindrical`]: every overlap
 //! of a rotor face with a stator face becomes one internal face, so whatever leaves the rotor through the interface enters
 //! the stator, by construction. Cells keep their indices at every angle (rotor cells first, then stator cells), and the
 //! boundary faces keep their order, so cell fields and boundary data carry over from one angle to the next; the internal
@@ -11,7 +11,7 @@
 //! The rotor faces sweep volume as a rigid body ([`SlidingMesh::rotor_swept_volumes`], the swept volume of
 //! [`crate::motion`]); the stator faces do not move. The cells next to the interface also change volume because the
 //! interface is the polygon through the merged angles (their slivers change with the overlaps); the finite-volume side
-//! closes that part of the geometric conservation law on the interface faces (`rcfd_fv::sliding`, ADR 0216 M3).
+//! closes that part of the geometric conservation law on the interface faces (`rcfd_fv::sliding`).
 //!
 //! Limits: a cylindrical interface whose patches cover each other at every angle (a full annulus); no planar slide, no
 //! sector with cyclic seams, one rotor.
@@ -27,8 +27,7 @@ fn bad<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error::Mesh(msg.into()))
 }
 
-/// A rotor block that turns about an axis against a stator block, across interface patches on one cylinder about that axis
-/// (ADR 0216 M1).
+/// A rotor block that turns about an axis against a stator block, across interface patches on one cylinder about that axis.
 #[derive(Debug, Clone)]
 pub struct SlidingInterface {
     rotor: Mesh,
@@ -204,7 +203,7 @@ impl SlidingMesh {
         }
     }
 
-    /// For every face of this mesh, the face of `old` it continues (ADR 0216 M2): an internal face that is not on the
+    /// For every face of this mesh, the face of `old` it continues: an internal face that is not on the
     /// interface is the old face with the same owner and neighbour, a boundary face is the old face at the same position
     /// after the internal faces (same owner); an interface face has none (`None`). Fails when the two meshes are not of one
     /// rotor-stator pair or a face has no partner.
@@ -259,7 +258,7 @@ impl SlidingMesh {
         Ok(map)
     }
 
-    /// Volume swept by every rotor face from the rotor angle `old_angle` to this mesh's angle (ADR 0216 M3): ADR 0033's
+    /// Volume swept by every rotor face from the rotor angle `old_angle` to this mesh's angle: ADR 0033's
     /// swept volume between the face's point loop of this mesh turned back by `angle - old_angle` and the same loop here
     /// (positive out of the owner). Zero on stator and interface faces.
     pub fn rotor_swept_volumes(&self, old_angle: f64) -> Result<Vec<f64>> {
@@ -299,7 +298,7 @@ mod tests {
         SlidingInterface::cylindrical(a, "farfield", b, "cylinder", vec3::ZERO, [0.0, 0.0, 1.0], 1e-8).unwrap()
     }
 
-    /// K1 (ADR 0216): the face map between consecutive angles.
+    /// K1: the face map between consecutive angles.
     #[test]
     fn k1_face_map_between_consecutive_angles() {
         let s = pair_p();
@@ -351,7 +350,7 @@ mod tests {
         }
     }
 
-    /// K2 (ADR 0216) measures and the K2c amendment: (i) worst `abs(sum W) / V_c`, (ii) radial-face count and worst
+    /// K2 measures and the K2c amendment: (i) worst `abs(sum W) / V_c`, (ii) radial-face count and worst
     /// relative error, (iii) non-zero stator/interface values, K2c worst `abs(sum W - (V1 - V_back)) / V_c` and the printed
     /// `abs(V1 - V_back) / V_c`.
     fn k2_measures() -> (f64, usize, f64, usize, f64, f64) {
@@ -430,7 +429,7 @@ mod tests {
         (worst_cell, n_radial, worst_radial, nonzero, k2c, rot)
     }
 
-    /// K2 (ii), (iii) and K2c (ADR 0216 amendment 1): swept volumes of the rotor faces under a rigid rotation.
+    /// K2 (ii), (iii) and K2c: swept volumes of the rotor faces under a rigid rotation.
     #[test]
     fn k2_rotor_swept_volumes_of_a_rigid_rotation() {
         let (_, n_radial, worst_radial, nonzero, k2c, _) = k2_measures();
@@ -440,7 +439,7 @@ mod tests {
         assert!(k2c <= 1e-14, "K2c {k2c}");
     }
 
-    /// K2 (i) as registered (ADR 0216): missed, 1.07e-14 V_c against 1e-14 (amendment 1: the round-off of the turned
+    /// K2 (i) as registered: missed, 1.07e-14 V_c against 1e-14 (amendment 1: the round-off of the turned
     /// points, measured against zero instead of against `V1 - V_back`).
     #[test]
     #[ignore = "known miss: K2 (i) 1.07e-14 V_c against 1e-14 (ADR 0216 amendment 1: round-off of the rotation)"]
@@ -449,7 +448,7 @@ mod tests {
         assert!(worst_cell <= 1e-14, "K2 (i) {worst_cell}");
     }
 
-    /// K3 (ADR 0216): the total volume does not depend on the rotor angle.
+    /// K3: the total volume does not depend on the rotor angle.
     #[test]
     fn k3_total_volume_independent_of_the_angle() {
         let s = pair_p();
@@ -465,7 +464,7 @@ mod tests {
         assert!(worst <= 1e-12, "K3 {worst}");
     }
 
-    /// K4 (ADR 0216): located refusals.
+    /// K4: located refusals.
     #[test]
     fn k4_refusals_are_located() {
         let a = || cylinder_ogrid(144, 8, 1.0, 1.5, Grading::Uniform, L).unwrap();

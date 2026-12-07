@@ -183,7 +183,7 @@ pub struct PressureControls {
     pub solver: SolveControl,
     /// Precondition the pressure CG with algebraic multigrid instead of incomplete Cholesky.
     pub amg: bool,
-    /// Linear-solver device (ADR 0038). `device = cpu` (the default) leaves the CPU path untouched.
+    /// Linear-solver device. `device = cpu` (the default) leaves the CPU path untouched.
     pub linear: LinearOptions,
 }
 
@@ -319,7 +319,7 @@ pub fn solve_pressure(
     let (own, sf) = (geom.mesh.owner(), geom.mesh.face_area_vectors());
     let (mut res0, mut iters) = (0.0, 0);
     // assembled pressure equation for an optional explicit non-orthogonal correction gradient; `vals` (the cell and boundary
-    // pressures) are given only with the gradient options (ADR 0204 K3)
+    // pressures) are given only with the gradient options
     let assemble = |grad: Option<&[Vec3]>, vals: Option<(&[f64], &[f64])>| -> (FvMatrix, Vec<(usize, usize, f64)>) {
         let mut pm: FvMatrix = match (opts, vals) {
             (Some(o), Some((cells, bvals))) => laplacian_opt(geom, &gamma_eff, &bc.coeffs, grad, cells, bvals, Some(o)),
@@ -429,7 +429,7 @@ pub fn solve_pressure(
 }
 
 /// The assembled pressure system of the first pass of [`solve_pressure`] with a fixed volume source (`vol_src` given) or without
-/// (`None`), by the same operations in the same order (F-466, ADR 0363 D2: the replay of a captured solve,
+/// (`None`), by the same operations in the same order (the replay of a captured solve,
 /// [`crate::pimple::PressureCapture`]). `None` where that solve takes another path: non-orthogonal correctors, periodic
 /// coupling. Diagnostic; the solvers do not call it.
 pub fn pressure_system_src(
@@ -534,7 +534,7 @@ pub fn corrected_flux(
 }
 
 /// The face flux of the flux correction. `boundary`: the boundary treatment and the boundary pressures of the options, for the
-/// non-orthogonal part of the fixed-pressure faces (ADR 0221 D3); `None` adds no operation there.
+/// non-orthogonal part of the fixed-pressure faces; `None` adds no operation there.
 #[allow(clippy::too_many_arguments)]
 fn corrected_flux_impl(
     geom: &FvGeometry,
@@ -579,7 +579,7 @@ fn corrected_flux_impl(
         } else {
             let co = &bc.coeffs[f - geom.n_internal];
             phi[f] = phi_hby_a[f] - gamma_p[f] * vec3::norm(sf[f]) * co.gradient(p[own[f]]);
-            // ADR 0221 D3: the non-orthogonal part of the paired equation on a fixed-pressure face, under the options
+            // the non-orthogonal part of the paired equation on a fixed-pressure face, under the options
             if let (Some(gr), Some((kind, bv)), true) = (grad, boundary, co.a == 0.0) {
                 if let Some(gb) = secondary_boundary_gradient(geom, f, gr, p, bv, kind) {
                     let d = geom.delta[f];

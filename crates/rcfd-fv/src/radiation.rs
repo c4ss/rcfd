@@ -1,4 +1,4 @@
-//! Grey radiation in participating media for the steady energy equation (F-130 / F-052, ADR 0012): the Rosseland
+//! Grey radiation in participating media for the steady energy equation: the Rosseland
 //! diffusion approximation (an effective radiative conductivity) and the P1 model with Marshak boundary conditions.
 //!
 //! P1 (isotropic scattering): `div(Gamma grad G) - a G = -4 a sigma n^2 T^4`, `Gamma = 1 / (3 (a + sigma_s))`, radiative

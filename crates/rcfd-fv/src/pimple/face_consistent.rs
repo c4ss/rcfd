@@ -1,10 +1,10 @@
-//! The face coefficient of the pressure term that the transient Rhie-Chow carry-over is consistent with (ADR 0245 C,
+//! The face coefficient of the pressure term that the transient Rhie-Chow carry-over is consistent with (
 //! opt-in `PimpleSettings::rhie_chow_step_consistent`).
 //!
 //! With `rAU = V / a_P` and the linear face interpolation `interp`, the default flux of a corrector is
 //! `interp(HbyA) . S + (gamma / dt) K - gamma snGrad(p) |S|`, `gamma = interp(rAU)`, `K` the carried old-level defects.
 //! Its converged face defect `d = phi - interp(u) . S` depends on the step size where `a_P / V` differs between the two
-//! cells of a face (ADR 0073 R2, ADR 0245). Here the face coefficient is the harmonic face value
+//! cells of a face. Here the face coefficient is the harmonic face value
 //! `Gamma_f = 1 / interp(1 / rAU)` and `[Gamma_f interp(x) - interp(rAU x)] . S` is added to the flux, with
 //! `x = grad(p_lag) - b` of the pressure the corrector starts from (`b` a body acceleration). Converged, the defect then
 //! obeys `(c0 d - c1 d^n + c2 d^{n-1}) / dt + a_f d = interp(x) . S - snGrad(p) |S|` with `a_f = interp(a_P / V) - c0 / dt`:
@@ -65,14 +65,14 @@ pub(crate) fn add_lagged_gradient(
     add_commutator(geom, gamma, &q, &x, phi_hby_a);
 }
 
-/// The face coefficient of the consistent correctors' compensation with the step-consistent coefficient (ADR 0352 D1):
+/// The face coefficient of the consistent correctors' compensation with the step-consistent coefficient:
 /// `gamma_t - gamma_p` on every face, `gamma_t = interp(rAtU)`, `gamma_p` the harmonic face value of `rAU`. On a boundary
 /// face both are the owner's values, so the result there is `rAtU_o - rAU_o`, the value `face_interpolate(rAtU - rAU)` has.
 pub(crate) fn consistent_face_difference(gamma_t: &[f64], gamma_p: &[f64]) -> Vec<f64> {
     gamma_t.iter().zip(gamma_p).map(|(t, a)| t - a).collect()
 }
 
-/// The cell quantities of [`add_commutator`] in the overset step (ADR 0245 amendment 1, "The overset step"): `x = grad(p_lag)`
+/// The cell quantities of [`add_commutator`] in the overset step ("The overset step"): `x = grad(p_lag)`
 /// and `q = rAU x` of the calculated cells; at a fringe cell the donor interpolants of the calculated values (with the
 /// stencil weights that give its `HbyA`), zero at a hole cell. With a trivial connectivity the cell values everywhere.
 pub(crate) fn overset_lagged_gradient(
@@ -137,7 +137,7 @@ mod tests {
             .fold(0.0f64, |m, (x, y)| m.max((x - y).abs()))
     }
 
-    /// ADR 0245 amendment 3 G1, G1n, G1t: the fringe branch of the overset opt-in against its formula (the guard of MC5).
+    /// G1n, G1t: the fringe branch of the overset opt-in against its formula (the guard of MC5).
     #[test]
     fn g1_overset_lagged_gradient_is_the_donor_interpolant_at_fringe_cells() {
         let g = geometry(box_2d(8, 8, 1.0, 1.0, false, false).unwrap());
@@ -215,7 +215,7 @@ mod tests {
         assert!(bits(&xt) == bits(&gp) && bits(&qt) == bits(&rq), "G1t");
     }
 
-    /// ADR 0245 amendment 3 P0, P0n: on coupled (periodic and rotationally periodic) faces the opt-in's coefficient, coupled
+    /// P0n: on coupled (periodic and rotationally periodic) faces the opt-in's coefficient, coupled
     /// coefficient and flux are those of the default, bit for bit.
     #[test]
     fn p0_the_opt_in_is_bit_inert_on_coupled_faces() {
@@ -256,7 +256,7 @@ mod tests {
         }
     }
 
-    /// ADR 0352 P1, P1n: the compensation coefficient of the consistent correctors with the step-consistent coefficient is
+    /// P1n: the compensation coefficient of the consistent correctors with the step-consistent coefficient is
     /// the default's on every boundary and coupled face, bit for bit, and differs on internal faces.
     #[test]
     fn p1_the_consistent_compensation_is_the_default_on_boundary_and_coupled_faces() {

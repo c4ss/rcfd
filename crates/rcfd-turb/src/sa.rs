@@ -1,4 +1,4 @@
-//! Spalart-Allmaras one-equation eddy-viscosity model, SA-noft2 (F-041).
+//! Spalart-Allmaras one-equation eddy-viscosity model, SA-noft2.
 //!
 //! Sources: P. R. Spalart and S. R. Allmaras, "A one-equation turbulence model for aerodynamic flows",
 //! La Recherche Aerospatiale 1 (1994) 5-21; the NASA Turbulence Modeling Resource page
@@ -20,8 +20,8 @@
 //! Numerics: the production and the cb2 term are explicit, the destruction is linearised on the diagonal, convection and
 //! diffusion go through the shared finite-volume operators. Wall treatment: see [`SaWallMode`].
 //!
-//! Time derivative: [`SpalartAllmaras::begin_step`] (SA-DES and SA-DDES, ADR 0032) adds an implicit-Euler term to the next
-//! sweep only. [`SpalartAllmaras::begin_time_step`] (F-294, ADR 0210 D2, SA without DES on `pimple`) starts a step whose every
+//! Time derivative: [`SpalartAllmaras::begin_step`] (SA-DES and SA-DDES) adds an implicit-Euler term to the next
+//! sweep only. [`SpalartAllmaras::begin_time_step`] (SA without DES on `pimple`) starts a step whose every
 //! sweep adds the time derivative of the momentum's time scheme (`rcfd_fv::ddt::add_ddt`, old levels fixed for the step) in
 //! place of the implicit under-relaxation, without relaxing the eddy viscosity; the `pimple` solver makes one sweep at the start
 //! of every outer iteration. A model that never starts a step (the steady algorithms) runs the steady sweep unchanged.
@@ -107,7 +107,7 @@ pub enum SaWallMode {
     /// Spalding law of the wall for the wall shear and strain; for a wall cell with y+ > 5 the cell `nuT` is fixed to the
     /// value whose `nut` equals the Spalding eddy viscosity `nu (dy+/du+ - 1)`. Works from y+ about 1 into the log layer.
     Auto,
-    /// Opt-in (ADR 0168): the model's own inner-layer solution instead of Spalding's law. Wall shear, y+ and wall-face
+    /// Opt-in: the model's own inner-layer solution instead of Spalding's law. Wall shear, y+ and wall-face
     /// `nu_t` from [`SaInnerLaw`]; in every wall cell (no `fix_y_plus` switch, amendment 1) the cell `nuT` is fixed to
     /// `kappa u_tau y`, and the face between the wall cell and its wall-normal neighbour gets the law's tangential velocity
     /// in the velocity gradient (amendment 1) and the law's series-resistance viscosity
@@ -115,7 +115,7 @@ pub enum SaWallMode {
     SaLaw,
 }
 
-/// Inner-layer law of the wall of the SA model itself (ADR 0168): in the constant-stress layer `nuT = kappa u_tau y`
+/// Inner-layer law of the wall of the SA model itself: in the constant-stress layer `nuT = kappa u_tau y`
 /// (Spalart and Allmaras 1994, through the TMR page), so `du+/dy+ = 1/(1 + nut+)`, `nut+ = kappa y+ fv1(kappa y+)`.
 /// `u+(y+)` is tabulated once by Simpson quadrature in `ln y+` and read by cubic Hermite interpolation with the exact
 /// derivative; below the table `u+ = y+`, above it the log asymptote `u+ = u+_end + ln((1 + kappa y+)/(1 + kappa y+_end))/kappa`.
@@ -304,7 +304,7 @@ pub fn r_function(nutilde: f64, s_t: f64, kappa: f64, d: f64) -> f64 {
     }
 }
 
-/// Hybrid RANS-LES mode of the SA model (ADR 0032).
+/// Hybrid RANS-LES mode of the SA model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesMode {
     /// Plain RANS: the length scale is the wall distance.
@@ -382,7 +382,7 @@ pub fn cell_delta(geom: &FvGeometry, kind: DesDelta) -> Vec<f64> {
     }
 }
 
-/// Time levels of a transient run started by [`SpalartAllmaras::begin_time_step`] (F-294, ADR 0210 D2).
+/// Time levels of a transient run started by [`SpalartAllmaras::begin_time_step`].
 struct SaTime {
     /// Time scheme of the step in progress.
     scheme: TimeScheme,
@@ -431,7 +431,7 @@ pub struct SpalartAllmaras {
     pub c_des: f64,
     /// Definition of the grid scale.
     pub des_delta: DesDelta,
-    /// Gradient options of the explicit non-orthogonal flux of the transport equation's diffusion term (ADR 0204, case value
+    /// Gradient options of the explicit non-orthogonal flux of the transport equation's diffusion term (case value
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
@@ -443,15 +443,15 @@ pub struct SpalartAllmaras {
     /// Time step of the current transient step (`None`: steady pseudo-time sweep).
     step_dt: Option<f64>,
     nutilde_old: Vec<f64>,
-    /// One diffusivity per periodic seam pair (F-296, ADR 0212 D1): the pairs with `periodic_seam.diffusivity = "pair"`.
+    /// One diffusivity per periodic seam pair: the pairs with `periodic_seam.diffusivity = "pair"`.
     seam: crate::eddy::SeamPairs,
     pub(crate) delta_cache: Option<Vec<f64>>,
-    // wall mode SaLaw only (ADR 0168): the inner law, the wall-normal first faces (wall face, internal face, neighbour,
+    // wall mode SaLaw only: the inner law, the wall-normal first faces (wall face, internal face, neighbour,
     // wall-normal distance between the cell centres) and the relaxed internal-face eddy viscosity
     inner: Option<SaInnerLaw>,
     law_faces: Option<Vec<(usize, usize, f64)>>,
     face_nut: Vec<f64>,
-    /// ADR 0210 D2: `None` until [`SpalartAllmaras::begin_time_step`] starts a step (every existing path leaves it `None`).
+    /// `None` until [`SpalartAllmaras::begin_time_step`] starts a step (every existing path leaves it `None`).
     time: Option<SaTime>,
 }
 
@@ -519,7 +519,7 @@ impl SpalartAllmaras {
         })
     }
 
-    /// Wall mode SaLaw (ADR 0168): for every wall cell, the internal face whose cell-centre step is closest to the wall
+    /// Wall mode SaLaw: for every wall cell, the internal face whose cell-centre step is closest to the wall
     /// normal (cosine above 0.5) and leads to a cell without a wall face, with the wall-normal distance of that step.
     fn build_law_faces(&self) -> Vec<(usize, usize, f64)> {
         let g = &self.geom;
@@ -556,7 +556,7 @@ impl SpalartAllmaras {
         out
     }
 
-    /// Wall mode SaLaw (ADR 0168 amendment 1): on every wall-normal first face, the Green-Gauss velocity gradient of the
+    /// Wall mode SaLaw: on every wall-normal first face, the Green-Gauss velocity gradient of the
     /// two cells takes the inner law's tangential velocity `u_tau u+(y_f+)` at the face centre instead of the linear
     /// interpolation (the component along the wall cell's tangential direction is replaced).
     fn law_face_gradient(&self, u: &VectorField, gr: &mut [Vec<[f64; 3]>]) {
@@ -619,7 +619,7 @@ impl SpalartAllmaras {
         &self.y_plus
     }
 
-    /// Diffusivity of the faces of a periodic pair (F-296, ADR 0212 D1): with [`crate::SeamDiffusivity::Pair`] both faces of
+    /// Diffusivity of the faces of a periodic pair: with [`crate::SeamDiffusivity::Pair`] both faces of
     /// every pair take `nu + w nu_t,P + (1 - w) nu_t,Q` in the momentum face viscosity and `(nu + w e_P + (1 - w) e_Q) / sigma`
     /// in the `nuT` diffusivity of every sweep, `e` the cell values of the internal faces; `Owner` (the default) keeps the
     /// existing values. An error when the periodic maps of the mesh are not a pairing (the model is then unchanged).
@@ -632,7 +632,7 @@ impl SpalartAllmaras {
         self.seam.mode()
     }
 
-    /// Effective face viscosity `nu + nu_t` for the momentum equation; one value per periodic pair when it is set (ADR 0212).
+    /// Effective face viscosity `nu + nu_t` for the momentum equation; one value per periodic pair when it is set.
     pub fn nu_face(&self) -> Vec<f64> {
         let mut out = effective_viscosity(&self.geom, self.nu, &self.nut, &self.wall_nut);
         if self.wall_mode == SaWallMode::SaLaw {
@@ -662,14 +662,14 @@ impl SpalartAllmaras {
 
     /// Start a transient step of size `dt`: the next [`SpalartAllmaras::update`] adds the implicit-Euler time derivative
     /// (no under-relaxation) with the present `nuT` as the old level. It ends a step history of
-    /// [`SpalartAllmaras::begin_time_step`] (ADR 0210 D2), so the two paths are never mixed.
+    /// [`SpalartAllmaras::begin_time_step`], so the two paths are never mixed.
     pub fn begin_step(&mut self, dt: f64) {
         self.step_dt = Some(dt);
         self.nutilde_old = self.nutilde.values.clone();
         self.time = None;
     }
 
-    /// Start a transient step of size `dt` with the time scheme `scheme` (F-294, ADR 0210 D2: SA without DES on `pimple`).
+    /// Start a transient step of size `dt` with the time scheme `scheme` (SA without DES on `pimple`).
     /// The first call takes the present `nuT` as the old level; every later call pushes the field at the end of the previous
     /// step with that step's size. Every [`SpalartAllmaras::update`] until the next call is a sweep of this step: the time
     /// derivative of `scheme` (Euler on the first step of either BDF2) replaces the implicit under-relaxation, and the eddy
@@ -794,7 +794,7 @@ impl SpalartAllmaras {
                 let ut = il.u_tau(nu, self.tangential_speed(u, f), y);
                 if ut > 0.0 {
                     // the inner-layer solution nuT = kappa u_tau y and its strain u_tau^2/(nu + nut), at every y+
-                    // (ADR 0168 amendment 1: no switch at fix_y_plus)
+                    // (no switch at fix_y_plus)
                     vort[c] = ut * ut / nu / (1.0 + il.nut_plus(ut * y / nu));
                     fixed[c] = Some(cf.kappa * ut * y);
                 }
@@ -821,7 +821,7 @@ impl SpalartAllmaras {
             let bb = if self.negative_nutilde { b } else { b.max(0.0) };
             gam[g.n_internal + i] = nu + fnv(b) * bb;
         }
-        // ADR 0212 D1: one value per periodic pair when it is set, from the cell values of the internal faces
+        // one value per periodic pair when it is set, from the cell values of the internal faces
         self.seam.apply(&g, nu, &eff, &mut gam);
         gam.iter_mut().for_each(|x| *x /= cf.sigma);
 
@@ -868,7 +868,7 @@ impl SpalartAllmaras {
                 m.b[c] += vol[c] * self.nutilde_old[c] / dt;
             }
         } else if let Some(t) = &self.time {
-            // ADR 0210 D2: the time derivative of the step's scheme takes the place of the relaxation
+            // the time derivative of the step's scheme takes the place of the relaxation
             m = add_ddt(t.scheme, m, &vol, t.dt, &t.nt);
         } else {
             m.relax(self.relax_turb, &nt);
@@ -1002,7 +1002,7 @@ mod tests {
         assert!(s_tilde(om, -100.0, SLimiter::Min03, c2, c3) >= 0.3 * om - 1e-15);
     }
 
-    /// ADR 0168 T1: the inner law against an independent quadrature, its limits and its inversion.
+    /// the inner law against an independent quadrature, its limits and its inversion.
     #[test]
     fn w49e_inner_law_quadrature_limits_and_inversion() {
         let c = SaCoefficients::default();

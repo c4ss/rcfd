@@ -1,4 +1,4 @@
-//! Point location and segment walking on a polyhedral mesh (ADR 0028 D5).
+//! Point location and segment walking on a polyhedral mesh.
 //!
 //! Faces are triangulated in a fan around the face vertex average; both cells sharing a face see the same triangles, so the
 //! partition of space into cells has no gaps or overlaps. Cell membership (the reference used by the tests) is the union of

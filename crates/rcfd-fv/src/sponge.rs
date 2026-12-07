@@ -1,20 +1,20 @@
-//! Sponge (absorbing) layer of the compressible solver (F-331, ADR 0237): an opt-in source term that relaxes the state
+//! Sponge (absorbing) layer of the compressible solver: an opt-in source term that relaxes the state
 //! of chosen cells to a reference state, so that waves leaving the region of interest are absorbed before they reach
 //! the boundary.
 //!
 //! Two forms. [`SpongeForm::Plain`] relaxes the five conserved variables with one rate per cell, `S = -rate (U - U_ref)`
 //! (Israeli and Orszag, J. Comput. Phys. 41 (1981); Bodony, J. Comput. Phys. 212 (2006)). It reflects nothing at normal
 //! incidence for any profile of the rate, and `(cos - 1)/(cos + 1)` of the long-wave part of a wave arriving at the
-//! angle `theta` (ADR 0237 DR2, DR3). [`SpongeForm::Matched`] is the perfectly matched layer of linear acoustics about a
+//! angle `theta` (DR3). [`SpongeForm::Matched`] is the perfectly matched layer of linear acoustics about a
 //! state at rest in its unsplit form (Berenger, J. Comput. Phys. 114 (1994); Hu, J. Comput. Phys. 173 (2001); derived in
 //! ADR 0237 DR4): mass, energy and the momentum along the layer normal relax as in the plain form, the tangential
 //! momentum is not damped but forced by `-rate grad_t Q`, with the memory `dQ/dt = p - p_ref` per cell. In the
 //! differential equations it reflects nothing at any angle; a wave returns with the reflection of the boundary behind
 //! the layer times `R0^cos(theta)`, `R0` the two-way attenuation at normal incidence.
 //!
-//! [`SpongeForm::MatchedShifted`] (F-340, ADR 0248) is the matched form with three opt-in additions: a complex frequency
+//! [`SpongeForm::MatchedShifted`] is the matched form with three opt-in additions: a complex frequency
 //! shift `a` (the memory decays, `dQ/dt = p - p_ref - a Q`, so the layer stays bounded at zero frequency and no longer
-//! absorbs below `omega ~ a`; ADR 0248 DR11), a second planar layer with an orthogonal normal (a corner, DR9) and a
+//! absorbs below `omega ~ a`), a second planar layer with an orthogonal normal (a corner, DR9) and a
 //! damping of the momentum along the layer (`along`, a fraction of the layer rate; it is a mismatch and reflects about
 //! `1.3 along` of a pulse arriving at 60 degrees, DR12).
 //!
@@ -35,12 +35,12 @@ pub enum SpongeForm {
         /// Unit normal of the layer, pointing from the interior into the layer.
         normal: Vec3,
     },
-    /// The matched form with a frequency shift, an optional second layer and an optional damping along the layer
-    /// (F-340, ADR 0248); needs a reference state at rest.
+    /// The matched form with a frequency shift, an optional second layer and an optional damping along the layer;
+    /// needs a reference state at rest.
     MatchedShifted(MatchedOptions),
 }
 
-/// The options of [`SpongeForm::MatchedShifted`] (ADR 0248 E1).
+/// The options of [`SpongeForm::MatchedShifted`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MatchedOptions {
     /// Unit normal of the layer whose rates are [`Sponge::rate`], pointing from the interior into the layer.
@@ -55,7 +55,7 @@ pub struct MatchedOptions {
 }
 
 /// The memories of [`SpongeForm::MatchedShifted`], one value per cell: `q` of `p - p_ref`, `r` of `q` and `m` of the
-/// momentum, each with the decay `shift` (ADR 0248 DR11, DR14).
+/// momentum, each with the decay `shift` (DR14).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SpongeMemories {
     /// `dq/dt = p - p_ref - shift q`.
@@ -66,21 +66,21 @@ pub struct SpongeMemories {
     pub m: Vec<Vec3>,
 }
 
-/// The frame of a sponge when the mesh moves (F-341, ADR 0265). The reference state is a lab-frame state in either
-/// frame (ADR 0265 DR1).
+/// The frame of a sponge when the mesh moves. The reference state is a lab-frame state in either
+/// frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SpongeFrame {
-    /// The sponge is for a mesh that does not move: `CompressibleSolver::step_ale` refuses it (ADR 0237 D5). The default.
+    /// The sponge is for a mesh that does not move: `CompressibleSolver::step_ale` refuses it. The default.
     #[default]
     StaticMesh,
-    /// The rates and the memories belong to the cells and move with them (ADR 0265 DR2, DR3): the memory of a cell is the
+    /// The rates and the memories belong to the cells and move with them (DR3): the memory of a cell is the
     /// time integral of `p - p_ref` along the path of the cell, and the source enters the ALE step at the stage volume
     /// (DR4). The matched forms are matched only at normal incidence on a moving mesh (DR5); with a mesh velocity along a
     /// matched layer the attached memory makes the layer unstable for waves grazing along it (growth about
-    /// `rate M / (2 (1 - M))`, ADR 0344 DR2): use [`SpongeFrame::AttachedWithLabMemory`] there.
+    /// `rate M / (2 (1 - M))`): use [`SpongeFrame::AttachedWithLabMemory`] there.
     AttachedToMesh,
     /// The rates belong to the cells as in [`SpongeFrame::AttachedToMesh`]; the memories of the matched forms are those of
-    /// the lab frame (F-407, ADR 0344 DR3): the memory of a cell moving with `w_c` gains `w_c . grad Q` (and likewise `r`
+    /// the lab frame: the memory of a cell moving with `w_c` gains `w_c . grad Q` (and likewise `r`
     /// and `m` of the shifted form), so on a mesh translating along a planar layer the layer is the matched layer at rest.
     /// The plain form has no memory and gives the bits of `AttachedToMesh`; so does a cell that does not move.
     AttachedWithLabMemory,
@@ -113,7 +113,7 @@ pub struct SpongeLayer {
     pub exponent: f64,
 }
 
-/// The peak rate of a polynomial profile whose two-way attenuation at normal incidence is `reflection` (ADR 0237 DR5):
+/// The peak rate of a polynomial profile whose two-way attenuation at normal incidence is `reflection`:
 /// `(exponent + 1) c ln(1/reflection) / (2 thickness)`.
 pub fn rate_max_for_reflection(thickness: f64, sound_speed: f64, reflection: f64, exponent: f64) -> Result<f64> {
     let ok = thickness.is_finite()
@@ -205,7 +205,7 @@ impl Sponge {
         Ok(sponge)
     }
 
-    /// The sponge of one planar layer in the shifted matched form (ADR 0248): frequency shift `shift` [1/s] and the
+    /// The sponge of one planar layer in the shifted matched form: frequency shift `shift` [1/s] and the
     /// damping along the layer `along` (a fraction of the rate).
     pub fn planar_shifted(
         geom: &FvGeometry,
@@ -229,8 +229,7 @@ impl Sponge {
         Ok(sponge)
     }
 
-    /// The sponge of two planar layers with orthogonal normals that overlap in a corner, in the shifted matched form
-    /// (ADR 0248 DR9).
+    /// The sponge of two planar layers with orthogonal normals that overlap in a corner, in the shifted matched form.
     pub fn corner(
         geom: &FvGeometry,
         reference: Prim,
@@ -348,7 +347,7 @@ pub(crate) fn add_source(
             let sf = mesh.face_area_vectors();
             let vol = mesh.cell_volumes();
             // Green-Gauss sum of (Q_f - Q_c) S_f; the face value is the mean on a face between two layer cells and the
-            // cell's own value elsewhere (ADR 0237 D2)
+            // cell's own value elsewhere
             let mut g = vec![[0.0; 3]; u.len()];
             for f in 0..geom.n_internal {
                 let (o, nb) = (own[f], nei[f]);
@@ -382,7 +381,7 @@ pub(crate) fn add_source(
 }
 
 /// Green-Gauss sum of `(q_f - q_c) S_f` per cell: the face value is the mean on a face between two cells for which
-/// `inside` holds and the cell's own value elsewhere (ADR 0237 D2).
+/// `inside` holds and the cell's own value elsewhere.
 fn layer_gradient_sum(geom: &FvGeometry, q: &[f64], inside: &dyn Fn(usize) -> bool) -> Vec<Vec3> {
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
@@ -399,7 +398,7 @@ fn layer_gradient_sum(geom: &FvGeometry, q: &[f64], inside: &dyn Fn(usize) -> bo
     g
 }
 
-/// The source of [`SpongeForm::MatchedShifted`] (ADR 0248 DR14): add it for the state `u` with the memories `mem` to
+/// The source of [`SpongeForm::MatchedShifted`]: add it for the state `u` with the memories `mem` to
 /// the residual per unit volume `res` and return the time derivatives of the memories (zero outside the layers).
 /// `rate2` holds the rates of the second layer (all zero without one). With one layer, `shift = 0` and `along = 0` the
 /// arithmetic on the state and on `q` is that of [`SpongeForm::Matched`], operation for operation.
@@ -505,7 +504,7 @@ pub(crate) fn add_source_shifted(
     dot
 }
 
-/// The transport of the memories of the matched forms for [`SpongeFrame::AttachedWithLabMemory`] (ADR 0344 DR3, DR4): add
+/// The transport of the memories of the matched forms for [`SpongeFrame::AttachedWithLabMemory`] (DR4): add
 /// `w_c . grad` of each memory to its time derivative in `dot`, for the cells of the layer (`rate2` the rates of the second
 /// layer, all zero without one). The gradient is the Green-Gauss sum of the matched source on `geom` divided by the cell
 /// volume; a cell with `w_c = 0` is not touched. Nothing is done for the plain form.
@@ -566,7 +565,7 @@ mod tests {
         FvGeometry::new(Arc::new(box_2d(nx, ny, lx, ly, false, false).unwrap())).unwrap()
     }
 
-    /// S1 of ADR 0237: the registered layer (40 cells of 0.005, exponent 2, two-way attenuation 1e-6).
+    /// S1: the registered layer (40 cells of 0.005, exponent 2, two-way attenuation 1e-6).
     #[test]
     fn s1_profile_of_the_registered_layer() {
         let (l, c, r0, m) = (0.2, 1.0, 1e-6, 2.0);
@@ -602,7 +601,7 @@ mod tests {
         assert_eq!(layer.rate([5.0, 0.0, 0.0]).unwrap(), rate_max);
     }
 
-    /// S2 of ADR 0237 (the part without a solver): invalid layers, rates and references are refused.
+    /// S2 (the part without a solver): invalid layers, rates and references are refused.
     #[test]
     fn s2_invalid_layers_and_sponges_are_refused() {
         assert!(rate_max_for_reflection(0.0, 1.0, 1e-6, 2.0).is_err());
@@ -676,7 +675,7 @@ mod tests {
         assert!(skew.validate(g.n_cells()).is_err());
     }
 
-    /// F1 of ADR 0237: the matched source on a prescribed field. Uniform grid, rate 3 in every cell, layer normal `x`,
+    /// F1: the matched source on a prescribed field. Uniform grid, rate 3 in every cell, layer normal `x`,
     /// `Q = b y`; in the interior cells the tangential force is `-rate b`, the normal momentum relaxes, the energy takes
     /// the relaxation and the work of the force, and `dQ/dt = p - p_ref`.
     #[test]
@@ -751,7 +750,7 @@ mod tests {
     }
 }
 
-/// Unit tests of the shifted matched form (F-340, ADR 0248): F2, F3, F4 and the layer part of S3.
+/// Unit tests of the shifted matched form: F2, F3, F4 and the layer part of S3.
 #[cfg(test)]
 mod tests_f340 {
     use super::*;
@@ -769,7 +768,7 @@ mod tests_f340 {
         (got - want).abs() / if want != 0.0 { want.abs() } else { 1.0 }
     }
 
-    /// F2 of ADR 0248: the source of DR14 with one layer on a prescribed field (the set-up of F1 of ADR 0237 with a
+    /// F2: the source of DR14 with one layer on a prescribed field (the set-up of F1 with a
     /// shift, a damping along the layer and given memories).
     #[test]
     fn f2_shifted_source_with_one_layer_on_a_prescribed_field() {
@@ -837,7 +836,7 @@ mod tests_f340 {
         assert!(worst <= 1e-12, "{worst}");
     }
 
-    /// F3 of ADR 0248: the source of DR14 with two layers on a three-dimensional grid (uniform rates 3 and 2, normals
+    /// F3: the source of DR14 with two layers on a three-dimensional grid (uniform rates 3 and 2, normals
     /// `x` and `y`, `q` and `r` linear in the three coordinates).
     #[test]
     fn f3_shifted_source_with_two_layers_on_a_prescribed_field() {
@@ -914,8 +913,8 @@ mod tests_f340 {
         assert!(worst <= 1e-12, "{worst}");
     }
 
-    /// F4 of ADR 0248 (clause 2 of F-340, the held pressure): with the shift the memory tends to the pressure offset
-    /// over `a` and the force along the layer stays bounded; in the form of ADR 0237 the memory grows linearly.
+    /// F4 (clause 2, the held pressure): with the shift the memory tends to the pressure offset
+    /// over `a` and the force along the layer stays bounded; in the form the memory grows linearly.
     #[test]
     fn f4_held_pressure_gives_a_bounded_memory_with_the_shift() {
         let g = FvGeometry::new(Arc::new(box_2d(6, 8, 0.6, 0.8, false, false).unwrap())).unwrap();
@@ -986,7 +985,7 @@ mod tests_f340 {
         assert!(worst_old <= 1e-9, "{worst_old}");
     }
 
-    /// S3 of ADR 0248 (the part without a solver): invalid options of the shifted form are refused.
+    /// S3 (the part without a solver): invalid options of the shifted form are refused.
     #[test]
     fn s3_invalid_options_of_the_shifted_form_are_refused() {
         let g = FvGeometry::new(Arc::new(box_2d(8, 4, 1.0, 0.5, false, false).unwrap())).unwrap();

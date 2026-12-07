@@ -1,4 +1,4 @@
-//! k-epsilon eddy-viscosity models with standard wall functions (F-042).
+//! k-epsilon eddy-viscosity models with standard wall functions.
 //!
 //! Three variants share the transport equations
 //!
@@ -21,7 +21,7 @@
 //! The RNG and realizable constants were checked against published model documentation, the
 //! OpenFOAM class documentation and an arXiv RNG table (see docs/reference-data.md). Note that
 //! Shih et al.'s `A0` is 4.0 in the original report (NASA TM-106721, verified) and 4.04 in a commercial-code variant;
-//! 4.04 stays the default and `KEpsilon::a0` overrides it (ADR 0017).
+//! 4.04 stays the default and `KEpsilon::a0` overrides it.
 //!
 //! Walls use the equilibrium log-law wall functions of [`crate::wall`]: in a wall cell
 //! `eps = C_mu^(3/4) k^(3/2) / (kappa y)` is imposed and the production is replaced by the
@@ -29,7 +29,7 @@
 //! and the wall-face eddy viscosity follows from `k` (`nu_t,w`). A cell with several wall faces
 //! uses the nearest one.
 //!
-//! Transient form (F-294, ADR 0210 D1): after [`KEpsilon::begin_step`] every sweep adds the time derivative of the momentum's
+//! Transient form: after [`KEpsilon::begin_step`] every sweep adds the time derivative of the momentum's
 //! time scheme (`rcfd_fv::ddt::add_ddt`, old levels fixed for the step) to the k and epsilon matrices in place of the implicit
 //! under-relaxation, and the eddy viscosity is not relaxed. The `pimple` solver makes one sweep at the start of every outer
 //! iteration. A model that never starts a step (the steady algorithms) runs the steady sweep unchanged.
@@ -81,7 +81,7 @@ pub enum WallTreatment {
     Smooth,
 }
 
-/// Wall function family of the k-epsilon models (F-203, ADR 0015). `Standard` is the default and is the
+/// Wall function family of the k-epsilon models. `Standard` is the default and is the
 /// unchanged Launder-Spalding treatment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WallFunction {
@@ -95,7 +95,7 @@ pub enum WallFunction {
     Enhanced,
 }
 
-/// Law of the wall eddy viscosity of the standard wall function on a smooth wall (F-300, ADR 0225 D4): the wall-face eddy
+/// Law of the wall eddy viscosity of the standard wall function on a smooth wall: the wall-face eddy
 /// viscosity and the `nu_t,w` of the wall-cell production. A library option (`set_option("wall_nut_law", ..)` of the model);
 /// no case key selects it. Rough walls and the scalable and enhanced wall functions ignore it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -174,7 +174,7 @@ pub fn wall_cell_sources_ext(
     wall_cell_sources_law(treatment, wf, rough, in_log, wc, nu, k, y, u_t, WallNutLaw::Standard)
 }
 
-/// [`wall_cell_sources_ext`] with the law of the wall eddy viscosity in the log-law production (F-300, ADR 0225 D4): with
+/// [`wall_cell_sources_ext`] with the law of the wall eddy viscosity in the log-law production: with
 /// [`WallNutLaw::Spalding`] on a smooth wall with the standard wall function the production takes
 /// [`WallConstants::nut_wall_from_k_spalding`]; rough walls and the scalable function ignore `law`.
 #[allow(clippy::too_many_arguments)]
@@ -252,13 +252,13 @@ pub(crate) fn velocity_gradient(geom: &FvGeometry, u: &VectorField) -> Vec<Vec<[
 }
 
 /// Default of the Realizable `A0`: 4.04, a commonly cited commercial-code variant. Shih et al. (NASA TM-106721) print 4.0;
-/// the default is kept so that existing results do not move (ADR 0017).
+/// the default is kept so that existing results do not move.
 pub const REALIZABLE_A0_DEFAULT: f64 = 4.04;
 
 /// The Realizable `A0` printed in the original report (NASA TM-106721).
 pub const REALIZABLE_A0_ORIGINAL: f64 = 4.0;
 
-/// Time levels of a transient run (F-294, ADR 0210 D1).
+/// Time levels of a transient run.
 struct KeTime {
     /// Time scheme of the step in progress.
     scheme: TimeScheme,
@@ -318,11 +318,11 @@ pub struct KEpsilon {
     pub sigma_k: f64,
     /// Prandtl number of epsilon.
     pub sigma_e: f64,
-    /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (ADR 0204, case value
+    /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (case value
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
-    /// One diffusivity per periodic seam pair (F-296, ADR 0212 D1): the pairs with `periodic_seam.diffusivity = "pair"`.
+    /// One diffusivity per periodic seam pair: the pairs with `periodic_seam.diffusivity = "pair"`.
     seam: crate::eddy::SeamPairs,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
@@ -405,7 +405,7 @@ impl KEpsilon {
         })
     }
 
-    /// Start a transient step of size `dt` with the time scheme `scheme` (F-294, ADR 0210 D1). The first call takes the
+    /// Start a transient step of size `dt` with the time scheme `scheme`. The first call takes the
     /// present k and epsilon as the old level; every later call pushes the fields at the end of the previous step with that
     /// step's size. Every [`KEpsilon::update`] until the next call is a sweep of this step: the time derivative of `scheme`
     /// (Euler on the first step of either BDF2) replaces the implicit under-relaxation, and the eddy viscosity is not relaxed.
@@ -461,7 +461,7 @@ impl KEpsilon {
                 if self.roughness.is_rough() {
                     self.wc.nut_wall_from_k_rough(self.nu, k, y, &self.roughness)
                 } else if self.wall_nut_law == WallNutLaw::Spalding {
-                    // F-300 (ADR 0225 D4): the opt-in law without a switch at y*_lam
+                    // the opt-in law without a switch at y*_lam
                     self.wc.nut_wall_from_k_spalding(self.nu, k, y)
                 } else {
                     self.wc.nut_wall_from_k(self.nu, k, y)
@@ -483,7 +483,7 @@ impl KEpsilon {
         }
     }
 
-    /// Diffusivity of the faces of a periodic pair (F-296, ADR 0212 D1): with [`crate::SeamDiffusivity::Pair`] both faces of
+    /// Diffusivity of the faces of a periodic pair: with [`crate::SeamDiffusivity::Pair`] both faces of
     /// every pair take `nu + w nu_t,P + (1 - w) nu_t,Q` in the momentum face viscosity and the face eddy viscosity
     /// `w nu_t,P + (1 - w) nu_t,Q` in the k and epsilon diffusivities of every sweep; `Owner` (the default) gives each face its
     /// own owner's value. An error when the periodic maps of the mesh are not a pairing (the model is then unchanged).
@@ -497,7 +497,7 @@ impl KEpsilon {
     }
 
     /// Effective face viscosity `nu + nu_t` (wall faces from the wall function) for the momentum equation; one value per
-    /// periodic pair when it is set (ADR 0212).
+    /// periodic pair when it is set.
     pub fn nu_face(&self) -> Vec<f64> {
         let mut v = effective_viscosity(&self.geom, self.nu, &self.nut, &self.wall_nut);
         self.seam.apply(&self.geom, self.nu, &self.nut, &mut v);
@@ -585,7 +585,7 @@ impl KEpsilon {
             }
         };
         let mut nut_f = effective_viscosity(&g, 0.0, &self.nut, &[]);
-        // ADR 0212 D1: one face eddy viscosity per periodic pair when it is set (k and epsilon)
+        // one face eddy viscosity per periodic pair when it is set (k and epsilon)
         self.seam.apply(&g, 0.0, &self.nut, &mut nut_f);
 
         // wall-cell production and dissipation (wall functions)
@@ -627,7 +627,7 @@ impl KEpsilon {
             mk.a.diag[c] += e / kv[c].max(1e-30) * vol[c];
         }
         match &self.time {
-            // ADR 0210 D1: the time derivative takes the place of the relaxation
+            // the time derivative takes the place of the relaxation
             Some(t) => mk = add_ddt(t.scheme, mk, &vol, t.dt, &t.k),
             None => mk.relax(self.relax_turb, &kv),
         }
@@ -700,7 +700,7 @@ impl KEpsilon {
         let (kc, ec) = (self.k.values.clone(), self.eps.values.clone());
         let cap = 1e5 * self.nu;
         let mut change: f64 = 0.0;
-        // ADR 0210 D1: a transient sweep takes the new eddy viscosity
+        // a transient sweep takes the new eddy viscosity
         let alpha = if self.started && self.time.is_none() {
             self.relax_nut
         } else {

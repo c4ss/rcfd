@@ -1,4 +1,4 @@
-//! Enthalpy-porosity melting and solidification (F-212, ADR 0035 D3).
+//! Enthalpy-porosity melting and solidification.
 //!
 //! Fixed-grid enthalpy method: `h(T) = T + (L/c) f(T)` (K), `f` the linear liquid fraction between the solidus and the
 //! liquidus, equal phase properties. One implicit-Euler step solves `V (h(T) - h^n)/dt + A_op T = b_op + V S` for the
@@ -211,7 +211,7 @@ impl PhaseChange {
         }
         if !stats.converged {
             // The plain Newton loop on the piecewise-linear h(T) can fall into a limit cycle when a cell crosses the whole
-            // mushy interval in one step (ADR 0043 D2). Restart from the initial guess with a line search on the convex
+            // mushy interval in one step. Restart from the initial guess with a line search on the convex
             // potential whose gradient is the residual: the directional derivative is monotone along the Newton direction,
             // so the root is bracketed and bisected, and the potential decreases strictly (no cycle is possible).
             self.safeguarded_steps += 1;

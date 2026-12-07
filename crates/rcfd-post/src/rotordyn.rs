@@ -1,4 +1,4 @@
-//! Rotor dynamics of a small fan rotor on two bearings, no structural FEM (fan breakdown E1, E2 and the E3 interface; ADR 0120).
+//! Rotor dynamics of a small fan rotor on two bearings, no structural FEM (fan breakdown E1, E2 and the E3 interface).
 //!
 //! Model: a RIGID rotor (mass `m`, transverse inertia `It` about the centre of mass, polar inertia `Ip`) spinning at a constant
 //! speed `spin` about `z`, carried by two ISOTROPIC bearings at axial positions `z_j` (measured from the centre of mass) with
@@ -14,7 +14,7 @@
 //! with `kt = sum d_j`, `kc = sum z_j d_j`, `kr = sum z_j^2 d_j`, `d_j(lam) = k_j (1 + i eta_j sgn(lam)) + i lam c_j`. `lam > 0` is
 //! forward whirl, `lam < 0` backward whirl. A stationary-frame lateral harmonic at `omega` is split into its forward (`+omega`)
 //! and backward (`-omega`) circular parts, each solved by Cramer's rule (the dependency-free "complex frequency-domain solver": the
-//! workspace has real dense LU only, `rcfd_reactor::ode::lu_factor` and private copies, and no complex type; ADR 0120 D2).
+//! workspace has real dense LU only, `rcfd_reactor::ode::lu_factor` and private copies, and no complex type).
 //!
 //! The hysteretic term carries `sgn(lam)`: it is an equivalent viscous damper `eta k / |lam|`, so it dissipates for both whirl
 //! directions. Axial force and torque are not part of the lateral model: they pass to the mount unchanged (rigid axial and

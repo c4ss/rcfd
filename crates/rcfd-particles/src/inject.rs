@@ -1,4 +1,4 @@
-//! Injection specifications and size distributions (ADR 0028 D7).
+//! Injection specifications and size distributions.
 
 use crate::rng::SplitMix64;
 use rcfd_core::vec3::Vec3;
@@ -37,7 +37,7 @@ pub enum SizeDist {
         /// Upper truncation (`None` = none).
         d_max: Option<f64>,
     },
-    /// Diameter uniform in `[d_min, d_max]` (ADR 0057 D3).
+    /// Diameter uniform in `[d_min, d_max]`.
     Uniform {
         /// Lower bound [m].
         d_min: f64,
@@ -124,7 +124,7 @@ impl SizeDist {
     }
 }
 
-/// Hollow or solid cone of initial directions (ADR 0057 D3): `cos(phi)` uniform on `[cos(half_angle), cos(inner_half_angle)]`
+/// Hollow or solid cone of initial directions: `cos(phi)` uniform on `[cos(half_angle), cos(inner_half_angle)]`
 /// (uniform in solid angle), azimuth uniform.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConeSpec {
@@ -161,7 +161,7 @@ impl ConeSpec {
     }
 }
 
-/// Optional extensions of an injector (ADR 0057 D3), stored beside the [`InjectorSpec`] so that existing literals stay valid.
+/// Optional extensions of an injector, stored beside the [`InjectorSpec`] so that existing literals stay valid.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct InjectorExt {
     /// Cone of directions (overrides the velocity mode).

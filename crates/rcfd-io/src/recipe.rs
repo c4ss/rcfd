@@ -1,4 +1,4 @@
-//! Mesh recipes (F-1027, ADR 0946; the recipe format of ADR 0173 D8 (b), scoped by ADR 0932): a JSON file
+//! Mesh recipes (the recipe format (b), scoped): a JSON file
 //! `<name>.recipe.json` that names a source mesh by path and hash and an ordered list of steps that define regions on it
 //! without editing the mesh file.
 //!

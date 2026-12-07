@@ -1,9 +1,9 @@
-//! Rough-wall rebound (F-254, ADR 0194 W1 to W7).
+//! Rough-wall rebound (ADR 0194 W1 to W7).
 //!
 //! A parcel that hits a face of a rough patch reflects about a virtual wall whose normal is the face normal tilted by a
 //! random roughness angle `gamma = angle_std xi`, `xi` standard normal, in the plane of incidence (the virtual-wall model
 //! of Sommerfeld 1992 as restated by Tian et al., ANZIAM J. 48, 2007, eq. 5). A draw is kept only when the parcel reaches
-//! the virtual wall from the fluid side and its rebound leaves the real wall (W4, registered in ADR 0194).
+//! the virtual wall from the fluid side and its rebound leaves the real wall (W4, registered).
 
 use crate::drag::reflect;
 use crate::rng::SplitMix64;

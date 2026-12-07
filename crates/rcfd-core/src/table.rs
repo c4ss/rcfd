@@ -1,4 +1,4 @@
-//! Lookup tables and profile data (F-105).
+//! Lookup tables and profile data.
 //!
 //! A [`Table`] maps one to three input coordinates to one or more output
 //! columns. It is read from a small CSV text:

@@ -115,7 +115,7 @@ impl BodyForce {
     }
 }
 
-/// How the pseudo-time step of a pseudo-transient steady solve is chosen (F-106).
+/// How the pseudo-time step of a pseudo-transient steady solve is chosen.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PseudoMode {
     /// One global pseudo time step.
@@ -173,7 +173,7 @@ pub struct SimpleSettings {
     /// Extra pressure solves with non-orthogonal correction per iteration.
     pub non_orth_correctors: usize,
     /// SIMPLEC with `non_orth_correctors > 0`: let the flux compensation `(rAtU - rAU)_f snGrad(p_old) |S|` carry the
-    /// non-orthogonal secondary-gradient part as well (ADR 0050 D1). Without it the deferred part of the corrected flux is
+    /// non-orthogonal secondary-gradient part as well. Without it the deferred part of the corrected flux is
     /// weighted with `rAtU` instead of `rAU` and an axial mode of the outer iteration grows for `alpha_u` near 1. Default
     /// `false` (every earlier result unchanged); no effect for SIMPLE or without correctors.
     pub simplec_non_orth_compensation: bool,
@@ -189,7 +189,7 @@ pub struct SimpleSettings {
     pub momentum_solver: SolveControl,
     /// Linear solver controls for pressure.
     pub pressure_solver: SolveControl,
-    /// Linear-solver device of the pressure equation (ADR 0038); default CPU.
+    /// Linear-solver device of the pressure equation; default CPU.
     pub linear: LinearOptions,
 }
 
@@ -242,7 +242,7 @@ pub struct IterationInfo {
     pub res_p: f64,
 }
 
-/// `a.max(b)` that keeps NaN (`f64::max` drops it, so a NaN state read as 0 in the reported maxima; ADR 0081 part N).
+/// `a.max(b)` that keeps NaN (`f64::max` drops it, so a NaN state read as 0 in the reported maxima).
 /// Equal to `a.max(b)` for non-NaN arguments.
 pub fn nan_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
@@ -279,7 +279,7 @@ pub fn normalised_residual_csr(a: &rcfd_linalg::CsrMatrix, b: &[f64], x: &[f64])
     num / (norm + 1e-30)
 }
 
-/// Normalisation of the momentum residual (ADR 0023). `Reference` is the long-standing definition
+/// Normalisation of the momentum residual. `Reference` is the long-standing definition
 /// ([`normalised_residual`]); `Backward` divides by the magnitude of the summed terms instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ResidualNorm {
@@ -289,12 +289,12 @@ pub enum ResidualNorm {
     /// Normwise backward error `sum|b - A x| / sum_i(sum_j |a_ij||x_j| + |b_i|)`: does not vanish with the
     /// variation of the iterate, so a (nearly) uniform exact solution can reach round-off level.
     Backward,
-    /// Iterate-independent common scale (ADR 0023 addendum A2): momentum `max_k num_k / max_j S_j` over the
+    /// Iterate-independent common scale: momentum `max_k num_k / max_j S_j` over the
     /// active components; pressure `num / max(S, T)` with `T` half the total absolute face flux of `phiHbyA`.
     Scaled,
 }
 
-/// Parts of a normalised residual (diagnostic, ADR 0023): `num = sum|b - A x|`, `norm_ref` the denominator of
+/// Parts of a normalised residual (diagnostic): `num = sum|b - A x|`, `norm_ref` the denominator of
 /// the reference residual and `scale = sum_i(sum_j |a_ij||x_j| + |b_i|)` (round-off size of `num` is `eps * scale`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ResidualParts {
@@ -346,15 +346,15 @@ pub fn residual_parts_csr(csr: &rcfd_linalg::CsrMatrix, b: &[f64], x: &[f64]) ->
 /// Update law of the [`PseudoController`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PseudoLaw {
-    /// ADR 0023 D1 (settings value `ser`): grows on every falling residual, backs off only on a rise by more than
+    /// grows on every falling residual, backs off only on a rise by more than
     /// `rise`. A one-way ratchet for oscillating residuals (registered misses, addendum A3); kept for the record.
     Ratchet,
-    /// ADR 0023 addendum A3 (settings value `ser2`): switched evolution relaxation, the scale follows the inverse
+    /// switched evolution relaxation, the scale follows the inverse
     /// residual ratio in both directions, clamped to `[backoff, growth]` per iteration.
     Symmetric,
 }
 
-/// Automatic pseudo-time-step controller (ADR 0023 D1, A3): switched evolution relaxation.
+/// Automatic pseudo-time-step controller (A3): switched evolution relaxation.
 /// The pseudo time step of every cell is multiplied by `scale`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PseudoController {
@@ -471,18 +471,18 @@ pub struct SimpleSolver {
     pub body_force: Option<BodyForce>,
     /// Implicit linear momentum sink per cell, `-sink * u` (porous media), in 1/s.
     pub sink: Option<Vec<f64>>,
-    /// Immersed-solid forcing `-(coeff u - source)` (F-219, ADR 0218 D3): added to the momentum diagonal and right-hand side next to
+    /// Immersed-solid forcing `-(coeff u - source)`: added to the momentum diagonal and right-hand side next to
     /// the sink. `None` (default) leaves the solver unchanged.
     pub immersed: Option<crate::immersed::ImmersedForcing>,
     /// Pseudo-transient (local time stepping) option.
     pub pseudo: Option<PseudoTransient>,
-    /// Automatic pseudo-time-step controller (ADR 0023); needs `pseudo`. `None` keeps the step as configured.
+    /// Automatic pseudo-time-step controller; needs `pseudo`. `None` keeps the step as configured.
     pub pseudo_control: Option<PseudoController>,
     /// Scale applied to the pseudo time step in every iteration performed (filled when the controller is on).
     pub pseudo_scale_history: Vec<f64>,
     /// Normalisation of the momentum residual (default [`ResidualNorm::Reference`], the historical definition).
     pub residual_norm: ResidualNorm,
-    /// ADR 0943 O1 (opt-in): precondition the pressure CG with the aggregation AMG of `rcfd_linalg::amg` instead of DIC.
+    /// precondition the pressure CG with the aggregation AMG of `rcfd_linalg::amg` instead of DIC.
     /// It changes the iterates (a different linear solve to the same tolerance), so it is off by default; `false` leaves
     /// every result unchanged. Not set by the case file.
     pub amg_pressure: bool,
@@ -490,11 +490,11 @@ pub struct SimpleSolver {
     pub driver: Option<MeanVelocityDriver>,
     /// Wall pressure used by the cell gradients next to fixed-velocity walls with a body force: chosen so that the
     /// wall-normal gradient of the wall cell equals the cell-centre body force (off by default; set for
-    /// rotating-frame sources, F-031). With SIMPLEC it also applies the lagged (rAU - rAtU) correction to the wall
+    /// rotating-frame sources). With SIMPLEC it also applies the lagged (rAU - rAtU) correction to the wall
     /// pressure gradient of the flux balance.
     pub wall_pressure_trapezoid: bool,
     /// Use the distance-weighted mean of `rAU` of the two cells of a periodic pair for the body-force term of the face flux on
-    /// periodic boundary faces (ADR 0071 C5). The default (owner value) makes the two fluxes of a pair differ by
+    /// periodic boundary faces. The default (owner value) makes the two fluxes of a pair differ by
     /// `(rAU_a - rAU_b) f_f . S` whenever the solution is not the same on both sides of the seam, so a body force that acts on
     /// the seam faces (Coriolis, centrifugal) breaks the exact antisymmetry of the rotational pair. Off by default so that every
     /// earlier case stays bit-identical; the API switches it on together with `wall_pressure_trapezoid` (rotating-frame sources).
@@ -503,7 +503,7 @@ pub struct SimpleSolver {
     /// the frame flux `(Omega x r) . S`); the pressure equation and `phi` itself are unaffected.
     pub conv_flux_offset: Option<Vec<f64>>,
     /// Count the lagged partner coefficient of every cyclic face in `h1` (so in `rAtU`) as an internal face counts its
-    /// neighbour (ADR 0113 F1): without it a cell on a cyclic seam has a different `rAU / rAtU` from the same cell of the
+    /// neighbour: without it a cell on a cyclic seam has a different `rAU / rAtU` from the same cell of the
     /// unsplit mesh, which moves the fixed-velocity wall pressure gradient `(rAU / rAtU) f_n` in the seam-wall corner cells when
     /// a body force acts. Off by default (every earlier case bit-identical); the API switches it on for MRF zones with
     /// `cyclic_seams`.
@@ -512,42 +512,42 @@ pub struct SimpleSolver {
     /// matrices have different diagonals (a symmetry plane puts a Dirichlet term on the normal component only) the
     /// H of component `k` gets `(a_p - a_k) u_k`, as OpenFOAM's `fvMatrix::H` does. Without it the converged
     /// tangential velocity next to such a plane is multiplied by `a_k / a_p < 1` (a spurious end-wall drag, found by the
-    /// MRF Taylor-Couette checks of ADR 0008). Off by default so that every earlier case stays bit-identical (it
-    /// changes the packed-bed baseline hash, ADR 0010); the API switches it on for MRF zones and for
+    /// MRF Taylor-Couette checks). Off by default so that every earlier case stays bit-identical (it
+    /// changes the packed-bed baseline hash); the API switches it on for MRF zones and for
     /// `solver.component_diagonal = "corrected"`.
     pub component_diag_correction: bool,
-    /// Pressure jumps at internal faces (lumped fans and porous jumps, ADR 0012); `None` leaves the solver unchanged.
+    /// Pressure jumps at internal faces (lumped fans and porous jumps); `None` leaves the solver unchanged.
     pub face_jump: Option<crate::lumped::FaceJump>,
     /// Per boundary face (index `f - n_internal`): `true` makes the mass flux of a fixed-velocity face zero while the momentum
-    /// condition keeps the prescribed wall velocity (ADR 0072, the impermeable wall of revolution whose facets are not exactly
+    /// condition keeps the prescribed wall velocity (the impermeable wall of revolution whose facets are not exactly
     /// perpendicular to its velocity). `None` (default) leaves the solver unchanged.
     pub impermeable: Option<Vec<bool>>,
     /// Momentum least-squares gradient on coupled (periodic) faces from the partner cell mapped into the owner's frame instead of the
-    /// interpolated face value (ADR 0077 F-H0; exact for linear fields where the cells are not aligned across the seam). Default `false`.
+    /// interpolated face value (exact for linear fields where the cells are not aligned across the seam). Default `false`.
     pub periodic_gradient_partner: bool,
-    /// Slope limiter of the `linear_upwind` face extrapolation of the momentum equation (ADR 0081 part L): the cell gradient of each
+    /// Slope limiter of the `linear_upwind` face extrapolation of the momentum equation: the cell gradient of each
     /// velocity component is multiplied by its limiter factor in the convection term only (the Laplacian's non-orthogonal correction
     /// keeps the unlimited gradient). `None` (default) leaves the solver unchanged; ignored for other schemes.
     pub linear_upwind_limiter: Option<crate::gradient::Limiter>,
-    /// Cell velocity correction reconstructed from the face flux correction (ADR 0084, case value `solver.velocity_correction = "face_flux"`):
+    /// Cell velocity correction reconstructed from the face flux correction (case value `solver.velocity_correction = "face_flux"`):
     /// `u = HbyA - rAtU grad(p_old) + (1/V) sum_f s_f (phi_f - phi_f(p_old)) (x_f - x_c)` instead of `HbyA - rAtU grad(p_new)`. Both are equal at a
     /// fixed point; the reconstruction carries only the pressure change the face fluxes carry, which removes the period-two pressure mode of the
     /// outer iteration on strongly non-orthogonal meshes. `false` (default) leaves the solver unchanged.
     pub reconstructed_correction: bool,
     /// SIMPLEC flux compensation `(rAtU - rAU) snGrad(p_old) |S|` on the boundary faces whose flux the pressure sets (fixed or
-    /// mixed pressure, and periodic seams; ADR 0102), as internal faces get it. Without it a converged boundary flux carries `rAtU`
+    /// mixed pressure, and periodic seams), as internal faces get it. Without it a converged boundary flux carries `rAtU`
     /// where internal faces carry `rAU`, and the first iteration after a boundary pressure change puts `(rAtU - rAU) grad(p_old)`
     /// into the cell velocity next to the boundary uncompensated. `false` (default) leaves the solver unchanged.
     pub simplec_boundary_compensation: bool,
-    /// Pressure-interpolation variant (ADR 0193, case value `solver.pressure_interpolation`): the face pressures of the Green-Gauss
+    /// Pressure-interpolation variant (case value `solver.pressure_interpolation`): the face pressures of the Green-Gauss
     /// cell gradients and, for `BodyForceWeighted`, the non-orthogonal correction gradients and the body-force part of the face flux.
     /// `Linear` (default) leaves the solver unchanged.
     pub pressure_interpolation: PressureInterpolation,
-    /// Gradient options of the explicit non-orthogonal flux of the momentum Laplacian (ADR 0204, case value
+    /// Gradient options of the explicit non-orthogonal flux of the momentum Laplacian (case value
     /// `solver.gradient_equations.momentum` with the `solver.gradient_*` keys); `None` (default) assembles the plain Laplacian.
     pub gradient_momentum: Option<GradientOptions>,
     /// Gradient options of the explicit non-orthogonal flux of the pressure equation, of the flux correction's internal faces and of
-    /// the SIMPLEC non-orthogonal compensation (ADR 0204, `solver.gradient_equations.pressure`); `None` (default) leaves them
+    /// the SIMPLEC non-orthogonal compensation (`solver.gradient_equations.pressure`); `None` (default) leaves them
     /// unchanged. They act only with `non_orth_correctors > 0`.
     pub gradient_pressure: Option<GradientOptions>,
     /// Relaxed jump per face consistent with the relaxed pressure (face-jump hook state).
@@ -621,7 +621,7 @@ impl SimpleSolver {
         out
     }
 
-    /// Green-Gauss cell gradient of the pressure `p` with the face pressures of [`Self::pressure_interpolation`] (ADR 0193):
+    /// Green-Gauss cell gradient of the pressure `p` with the face pressures of [`Self::pressure_interpolation`]:
     /// `Linear` is `green_gauss(p, gradient_wall_values, 0)` as before, `SkewCorrected` one skewness pass, `BodyForceWeighted`
     /// (with `bfw` built for a body force) V2-a and V2-b.
     fn pressure_gradient(
@@ -642,7 +642,7 @@ impl SimpleSolver {
         }
     }
 
-    /// V2-c of ADR 0193: the body-force-weighted least-squares gradient of `p` for the non-orthogonal corrections.
+    /// V2-c: the body-force-weighted least-squares gradient of `p` for the non-orthogonal corrections.
     fn bfw_least_squares(geom: &FvGeometry, pbc: &PressureBc, w: &BodyForceWeighting, p: &[f64]) -> Vec<Vec3> {
         let bv = w.boundary_values(geom, p, &boundary_values_pbc(geom, pbc, p));
         w.least_squares(geom, p, &bv)
@@ -795,7 +795,7 @@ impl SimpleSolver {
         let wall_used: Vec<f64> = pbc.coeffs.iter().map(|c| c.d).collect();
         // wall pressure used by the cell gradients only: with the trapezoid option the wall gradient is the mean
         // of the cell-centre and face force (the matrix and the flux keep the face value, so mass stays balanced)
-        // ADR 0193: the body-force-weighted variant needs a body force; without one it is the linear path
+        // the body-force-weighted variant needs a body force; without one it is the linear path
         let bfw: Option<BodyForceWeighting> = match (self.pressure_interpolation, &body) {
             (PressureInterpolation::BodyForceWeighted, Some(bf)) => Some(BodyForceWeighting::new(&g, bf, &pbc)),
             _ => None,
@@ -863,7 +863,7 @@ impl SimpleSolver {
                 limited.as_deref().or(grad.as_deref()),
             );
             lag_boundary_inflow(&g, &phi_conv, &cells, &bc, &mut m);
-            // ADR 0204 K3: the gradient options of the momentum Laplacian (`None`: the plain Laplacian)
+            // the gradient options of the momentum Laplacian (`None`: the plain Laplacian)
             m.add(&laplacian_opt(
                 &g,
                 &gamma_nu,
@@ -879,7 +879,7 @@ impl SimpleSolver {
                 }
             }
             if let Some(ib) = &self.immersed {
-                // ADR 0218 D3: the immersed-solid forcing, implicit coefficient and source
+                // the immersed-solid forcing, implicit coefficient and source
                 for c in 0..n {
                     m.a.diag[c] += ib.coeff[c] * vol[c];
                     m.b[c] += ib.source[c][k] * vol[c];
@@ -904,7 +904,7 @@ impl SimpleSolver {
                 h1[c] += off[c];
             }
             if self.coupled_offdiag_in_h1 {
-                // ADR 0113 F1: a cyclic face keeps its partner coefficient in the lagged source; count it in h1 as an
+                // a cyclic face keeps its partner coefficient in the lagged source; count it in h1 as an
                 // internal face counts its neighbour (upwind convection part and the Laplacian partner coefficient)
                 for (i, &cpl) in g.coupled_face.iter().enumerate() {
                     let f = n_int + i;
@@ -1053,7 +1053,7 @@ impl SimpleSolver {
             let non_orth = s.non_orth_correctors > 0;
             for f in 0..mesh.n_faces() {
                 if !g.empty[f] {
-                    // ADR 0193 V2-d: the internal body-force flux matched to the face pressure gradient
+                    // the internal body-force flux matched to the face pressure gradient
                     let a = match &bfw {
                         Some(w) if f < n_int => w.face_flux(&g, f, non_orth),
                         _ => bf.face[f],
@@ -1112,11 +1112,11 @@ impl SimpleSolver {
             linear: s.linear,
         };
         let want_parts = self.residual_norm == ResidualNorm::Scaled;
-        // ADR 0204 K3: the gradient options of the pressure equation (`None`: the equation as before)
+        // the gradient options of the pressure equation (`None`: the equation as before)
         let gp = self.gradient_pressure;
         let bfw_grad;
         let grad: Option<PressureGradientFn> = match &bfw {
-            // ADR 0193 V2-c: the non-orthogonal correction gradient of the pressure equation
+            // the non-orthogonal correction gradient of the pressure equation
             Some(w) => {
                 let (gr, pb) = (&g, &pbc);
                 bfw_grad = move |p: &[f64]| Self::bfw_least_squares(gr, pb, w, p);
@@ -1148,8 +1148,8 @@ impl SimpleSolver {
             _ => res_p,
         };
         // flux correction: phi = phiHbyA - rAtU_f snGrad(p) |S|
-        // ADR 0193 V2-c: with the body-force-weighted variant the non-orthogonal part takes its gradient
-        // ADR 0204 K3: with the pressure equation's gradient options the internal faces follow them too
+        // with the body-force-weighted variant the non-orthogonal part takes its gradient
+        // with the pressure equation's gradient options the internal faces follow them too
         let flux_of = |p: &[f64]| {
             let on = s.non_orth_correctors > 0;
             let wg = match (&bfw, on) {
@@ -1163,7 +1163,7 @@ impl SimpleSolver {
             corrected_flux(&g, &gamma_p, &pbc, &phi_hby_a, p, ub_mass, non_orth, gp)
         };
         self.phi = flux_of(&p_new);
-        // ADR 0084: the cell-velocity correction reconstructed from the part of the face flux that depends on q = p_new - p_old
+        // the cell-velocity correction reconstructed from the part of the face flux that depends on q = p_new - p_old
         let recon: Option<Vec<Vec3>> = if self.reconstructed_correction {
             let phi_old_p = flux_of(&p_old);
             let (cf, cc) = (mesh.face_centres(), mesh.cell_centres());
@@ -1259,7 +1259,7 @@ impl SimpleSolver {
     }
 
     /// The wall-pressure quantities lagged from the previous iteration (`wall_grad`, `body_ratio`); with [`set_lagged_state`](Self::set_lagged_state)
-    /// a linearisation can evaluate one iteration as a function of `(u, p, phi)` alone (ADR 0111).
+    /// a linearisation can evaluate one iteration as a function of `(u, p, phi)` alone.
     pub fn lagged_state(&self) -> (Vec<f64>, Vec<f64>) {
         (self.wall_grad.clone(), self.body_ratio.clone())
     }
@@ -1351,7 +1351,7 @@ impl SimpleSolver {
         out
     }
 
-    /// Boundary part of the SIMPLEC flux compensation (ADR 0102): `(rAtU - rAU)_f snGrad(p_old) |S|` with the boundary forms of
+    /// Boundary part of the SIMPLEC flux compensation: `(rAtU - rAU)_f snGrad(p_old) |S|` with the boundary forms of
     /// [`corrected_flux`] (owner value and the pressure condition's gradient; the distance-weighted pair mean and the partner-cell
     /// difference on periodic faces), so that `rAtU_f - (rAtU - rAU)_f = rAU_f` on every face whose flux the pressure sets. Zero on
     /// fixed-velocity faces.
@@ -1378,7 +1378,7 @@ impl SimpleSolver {
     }
 
     /// Non-orthogonal part of the SIMPLEC flux compensation, `(rAtU - rAU)_f k . grad(p_old)_f` with the least-squares cell
-    /// gradient and boundary values of the pressure corrector (ADR 0050 D1); internal faces only.
+    /// gradient and boundary values of the pressure corrector; internal faces only.
     fn simplec_non_orth_flux_correction(
         &self,
         r_au: &[f64],
@@ -1390,7 +1390,7 @@ impl SimpleSolver {
         let mesh = &g.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
         let sf = mesh.face_area_vectors();
-        // ADR 0193 V2-c: the body-force-weighted gradient with that variant
+        // the body-force-weighted gradient with that variant
         let gr = match bfw {
             Some(w) => Self::bfw_least_squares(g, pbc, w, &self.p.values),
             None => {
@@ -1398,7 +1398,7 @@ impl SimpleSolver {
                 least_squares(g, &self.p.values, &bv)
             }
         };
-        // ADR 0204 K3: the face rule of the pressure equation's gradient options (`None`: unchanged)
+        // the face rule of the pressure equation's gradient options (`None`: unchanged)
         let opts = self.gradient_pressure;
         let gr = match opts.and_then(|o| {
             let bv = boundary_values_pbc(g, pbc, &self.p.values);
@@ -1481,7 +1481,7 @@ impl SimpleSolver {
     }
 }
 
-/// Continuity growth factor of the steady divergence guard (ADR 0077 K2).
+/// Continuity growth factor of the steady divergence guard.
 pub const STEADY_GROWTH_FACTOR: f64 = 1e6;
 /// Iterations over which K2 takes the smallest earlier continuity.
 pub const STEADY_GROWTH_WINDOW: usize = 50;
@@ -1492,7 +1492,7 @@ pub const STEADY_SPEED_FACTOR: f64 = 1e6;
 /// Largest pressure range, relative to the reference pressure, before K4 trips.
 pub const STEADY_PRESSURE_FACTOR: f64 = 1e12;
 
-/// Where and why the steady divergence guard stopped a run (ADR 0077 part A).
+/// Where and why the steady divergence guard stopped a run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SteadyDivergence {
     /// Iteration that tripped.
@@ -1519,7 +1519,7 @@ impl SteadyDivergence {
         self.message_with_hint(centres, None)
     }
 
-    /// [`message`](Self::message) with the closing advice replaced by `hint` when it is `Some` (ADR 0172 D4: the caller knows
+    /// [`message`](Self::message) with the closing advice replaced by `hint` when it is `Some` (the caller knows
     /// the scheme and the cell; this crate does not). `None` gives exactly the text of [`message`](Self::message).
     pub fn message_with_hint(&self, centres: Option<&[Vec3]>, hint: Option<&str>) -> String {
         let advice = hint.unwrap_or(
@@ -1552,7 +1552,7 @@ impl SteadyDivergence {
     }
 }
 
-/// Divergence guard of the steady solvers (ADR 0077 part A): a read-only monitor called after every iteration.
+/// Divergence guard of the steady solvers: a read-only monitor called after every iteration.
 ///
 /// K1 stops at any non-finite residual, continuity, cell velocity, cell pressure or face flux (always). The references are taken
 /// at the first observed iteration: `U_ref` the largest cell or boundary-face speed, `P_ref = max(U_ref^2, pressure range)`. From
@@ -1610,7 +1610,7 @@ impl SteadyGuard {
                 last_good_continuity,
             })
         };
-        // fields first, so that a non-finite state is reported with its cell (its reported maxima are NaN too, ADR 0081 part N)
+        // fields first, so that a non-finite state is reported with its cell (its reported maxima are NaN too)
         if let Some(c) = u.values.iter().position(|v| v.iter().any(|x| !x.is_finite())) {
             let v = u.values[c].iter().copied().find(|x| !x.is_finite()).unwrap_or(f64::NAN);
             return trip("non_finite", "velocity", Some(c), v, f64::NAN);

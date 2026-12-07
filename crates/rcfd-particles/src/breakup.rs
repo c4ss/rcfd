@@ -10,7 +10,7 @@ use crate::rng::SplitMix64;
 use crate::{err, Result};
 use std::f64::consts::PI;
 
-/// The breakup model and its constants (ADR 0224 B1).
+/// The breakup model and its constants.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BreakupSpec {
     /// Surface tension `sigma` [N/m].
@@ -50,7 +50,7 @@ impl BreakupSpec {
         }
     }
 
-    /// Check the spec (ADR 0224 B6); the error names the first defect.
+    /// Check the spec; the error names the first defect.
     pub fn validate(&self) -> Result<()> {
         let pos = |x: f64| x.is_finite() && x > 0.0;
         let nonneg = |x: f64| x.is_finite() && x >= 0.0;
@@ -102,7 +102,7 @@ pub fn oscillator(spec: &BreakupSpec, rho_g: f64, rho_l: f64, r: f64, u: f64) ->
 
 impl Oscillator {
     /// Time from now to breakup by eq. 26 (the undamped oscillation of the state `(y, yd)`), infinite when the drop cannot
-    /// break (`omega^2 <= 0` or `W + A <= 1`), 0 when `y >= 1` (ADR 0224 B3).
+    /// break (`omega^2 <= 0` or `W + A <= 1`), 0 when `y >= 1`.
     pub fn time_to_breakup(&self, y: f64, yd: f64) -> f64 {
         if self.omega2 <= 0.0 {
             return f64::INFINITY;

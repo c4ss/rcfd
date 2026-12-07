@@ -1,4 +1,4 @@
-//! Lorentz-force coupling of a liquid conductor in an imposed magnetic field (F-214, ADR 0039 D1).
+//! Lorentz-force coupling of a liquid conductor in an imposed magnetic field.
 //!
 //! Low magnetic Reynolds number approximation: the applied field `B` is given and not changed by the flow. Ohm's law
 //! `J = sigma (E + u x B)` with `E = E_ext - grad phi` and `div J = 0`; the body force on the fluid is `J x B`, handed to
@@ -258,7 +258,7 @@ impl Lorentz {
     }
 }
 
-/// Hartmann-flow closed forms (ADR 0039): `ha = B0 a sqrt(sigma/mu)`; `y` in `[-a, a]`.
+/// Hartmann-flow closed forms: `ha = B0 a sqrt(sigma/mu)`; `y` in `[-a, a]`.
 pub mod hartmann {
     /// Velocity of the short-circuited channel (`E_z = 0`) driven by the body force `g` (N/m^3):
     /// `u = g/(sigma B0^2) (1 - cosh(Ha y/a)/cosh Ha)`.

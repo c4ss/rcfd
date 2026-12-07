@@ -1,10 +1,10 @@
-//! Erosion of wall patches by parcel impacts (F-254, ADR 0194 E1 to E5).
+//! Erosion of wall patches by parcel impacts (ADR 0194 E1 to E5).
 //!
 //! At every hit of a face of an erosion patch, the mass `m K U^n F(alpha)` eroded by the parcel is booked on the face
 //! (DNV RP O501, Revision 4.2-2007, eq. 7.1 to 7.3 and Table 7-1), with `m` the parcel mass, `U` the impact speed and
 //! `alpha` the angle between the path and the face. Erosion is an observation: it never changes a parcel.
 //!
-//! [`EROSION_PRESETS`] names the steel row of DNV Table 7-2 (ADR 0197), for [`ErosionSpec::from_preset`]; see
+//! [`EROSION_PRESETS`] names the steel row of DNV Table 7-2, for [`ErosionSpec::from_preset`]; see
 //! [`PRESET_PROVENANCE`] for what those values are worth.
 
 use crate::{err, Result};
@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 pub const DNV_A: [f64; 8] = [9.370, 42.295, 110.864, 175.804, 170.137, 98.398, 31.211, 4.170];
 
 /// Angle function `F(alpha) = sum_{i=1..8} (-1)^(i+1) A_i alpha^i` of DNV RP O501 eq. 7.2, with `alpha` in radians
-/// (the source writes `alpha pi/180` with `alpha` in degrees; ADR 0194 E2).
+/// (the source writes `alpha pi/180` with `alpha` in degrees).
 pub fn dnv_angle_function(alpha: f64) -> f64 {
     // Horner form of A1 a - A2 a^2 + A3 a^3 - ... - A8 a^8 = a (A1 - a (A2 - a (A3 - ...)))
     let mut s = 0.0;
@@ -28,7 +28,7 @@ pub fn dnv_angle_function(alpha: f64) -> f64 {
 }
 
 /// Impact angle `atan2(max(v . n, 0), abs(v - (v . n) n))` in `[0, pi/2]` of the velocity `v` on a face with the unit
-/// normal `n` out of the domain: the angle between the path and the face (ADR 0194 E1).
+/// normal `n` out of the domain: the angle between the path and the face.
 pub fn impact_angle(v: Vec3, n: Vec3) -> f64 {
     let vn = dot(v, n);
     let vt = norm(sub(v, scale(n, vn)));
@@ -48,10 +48,10 @@ pub struct ErosionSpec {
     pub density: f64,
 }
 
-/// Provenance of the erosion presets (ADR 0197 P7), to be shown wherever a preset is used.
+/// Provenance of the erosion presets, to be shown wherever a preset is used.
 pub const PRESET_PROVENANCE: &str = "The Table 7-2 values come from a third-party copy of DNV RP O501 Rev 4.2-2007 that has not been checked against the maintainer's edition; a preset gives an indicative, not certified, erosion rate.";
 
-/// A named set of erosion constants: one row of DNV RP O501 Table 7-2 (ADR 0197 P2). The values come from a third-party
+/// A named set of erosion constants: one row of DNV RP O501 Table 7-2. The values come from a third-party
 /// copy of DNV RP O501 Rev 4.2-2007 that has not been checked against the maintainer's edition; a preset gives an
 /// indicative, not certified, erosion rate ([`PRESET_PROVENANCE`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,7 +70,7 @@ pub struct ErosionPreset {
     pub density: f64,
 }
 
-/// The erosion presets (ADR 0197 P2): the steel grades of DNV RP O501 Rev 4.2-2007 Table 7-2, the row whose angle function
+/// The erosion presets: the steel grades of DNV RP O501 Rev 4.2-2007 Table 7-2, the row whose angle function
 /// is the one of [`dnv_angle_function`]. The values come from a third-party copy of DNV RP O501 Rev 4.2-2007 that has not
 /// been checked against the maintainer's edition; a preset gives an indicative, not certified, erosion rate.
 pub const EROSION_PRESETS: [ErosionPreset; 1] = [ErosionPreset {
@@ -82,13 +82,13 @@ pub const EROSION_PRESETS: [ErosionPreset; 1] = [ErosionPreset {
     density: 7800.0,
 }];
 
-/// The preset of a name, if there is one (ADR 0197 P2).
+/// The preset of a name, if there is one.
 pub fn erosion_preset(name: &str) -> Option<&'static ErosionPreset> {
     EROSION_PRESETS.iter().find(|p| p.name == name)
 }
 
 impl ErosionSpec {
-    /// Erosion on `patches` with the three constants of `preset` (ADR 0197). The preset values come from a third-party
+    /// Erosion on `patches` with the three constants of `preset`. The preset values come from a third-party
     /// copy of DNV RP O501 Rev 4.2-2007 that has not been checked against the maintainer's edition; a preset gives an
     /// indicative, not certified, erosion rate ([`PRESET_PROVENANCE`]).
     pub fn from_preset(patches: Vec<String>, preset: &ErosionPreset) -> ErosionSpec {

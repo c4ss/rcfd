@@ -1,5 +1,5 @@
-//! Aerodynamic damping and added mass of a mode by prescribed wall motion (the energy method). Declared by ADR 0440 (F-408,
-//! the scaffold of ADR 0311); filled by ADR 0446 (the registration of F-421; design stub ADR 0324).
+//! Aerodynamic damping and added mass of a mode by prescribed wall motion (the energy method). Declared (
+//! the scaffold); filled (the registration; design stub ADR 0324).
 //!
 //! The mode coordinate is prescribed as `q(t) = q0 sin(w t)` from `t = 0`; [`drive_mode`] moves the wall of a
 //! `cosim::Fluid` in a mode shape through an `InterfaceMap` and records the generalised force `Q` (the fluid's force on the
@@ -7,7 +7,7 @@
 //! sin(w t) + Q_q cos(w t)` by least squares; [`periodic_response`] fits every cycle and refuses a history whose first
 //! harmonic still changes from cycle to cycle. From the in-phase part `Q_p` and the quadrature part `Q_q`: the added mass
 //! `Q_p/(w^2 q0)`, the damping `-Q_q/(w q0)`, the work per cycle `pi q0 Q_q` and the damping ratio `-W/(2 pi w^2 q0^2 m)` of
-//! a mode of modal mass `m` (ADR 0446 D1).
+//! a mode of modal mass `m`.
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::cosim::{Fluid, InterfaceMap};
@@ -117,7 +117,7 @@ pub fn trapezoid_work(times: &[f64], values: &[f64], q0: f64, omega: f64, dt: f6
         .sum()
 }
 
-/// The periodic response of a mode: the fit of the last cycle and the derived quantities (ADR 0446 D1).
+/// The periodic response of a mode: the fit of the last cycle and the derived quantities.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PeriodicResponse {
     /// Amplitude `q0` of the mode coordinate.
@@ -269,7 +269,7 @@ impl ModeHistory {
     }
 }
 
-/// Moves the wall of `fluid` in the mode of `motion` through `map` (ADR 0446 D2). The fluid must start with its wall at
+/// Moves the wall of `fluid` in the mode of `motion` through `map`. The fluid must start with its wall at
 /// the reference position (`q(0) = 0`). Refuses a shape of the wrong length or non-finite, fewer than 8 steps per cycle or
 /// 2 cycles, a non-positive or non-finite amplitude or frequency; an error of the fluid or the map stops the run naming the
 /// step.

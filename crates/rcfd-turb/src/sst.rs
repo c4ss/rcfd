@@ -1,4 +1,4 @@
-//! k-omega SST eddy-viscosity model, Menter 2003 formulation (F-043).
+//! k-omega SST eddy-viscosity model, Menter 2003 formulation.
 //!
 //! Source: F. R. Menter, M. Kuntz and R. Langtry, "Ten years of industrial experience with the SST
 //! turbulence model", Turbulence, Heat and Mass Transfer 4 (2003) 625-632, as tabulated on the NASA
@@ -29,7 +29,7 @@
 //! the Spalding velocity gradient, and the production is the turbulent share of the wall shear
 //! stress times that gradient. `k` has zero gradient at walls.
 //!
-//! Transient form (F-286, ADR 0199 D1): after [`KOmegaSst::begin_step`] every sweep adds the time derivative of the momentum's
+//! Transient form: after [`KOmegaSst::begin_step`] every sweep adds the time derivative of the momentum's
 //! time scheme (`rcfd_fv::ddt::add_ddt`, old levels fixed for the step) in place of the implicit under-relaxation, and the eddy
 //! viscosity is not relaxed. The `pimple` solver makes one sweep at the start of every outer iteration. A model that never
 //! starts a step (the steady algorithms) runs the steady sweep unchanged.
@@ -55,7 +55,7 @@ const SIGMA_W: [f64; 2] = [0.5, 0.856];
 const BETA: [f64; 2] = [0.075, 0.0828];
 const GAMMA: [f64; 2] = [5.0 / 9.0, 0.44];
 
-/// Model variant (F-043, ADR 0015).
+/// Model variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SstVariant {
     /// Menter 2003 SST (the NASA TMR form), default.
@@ -65,7 +65,7 @@ pub enum SstVariant {
     Bsl,
 }
 
-/// Wall omega / wall-shear options (F-203 wall-omega options, ADR 0015).
+/// Wall omega / wall-shear options (F-203 wall-omega options).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SstWallMode {
     /// Spalding wall law for the shear and strain, cell omega fixed for `y+ > 5` (default, see the module docs).
@@ -138,7 +138,7 @@ pub fn wall_omega(nu: f64, y: f64) -> f64 {
     10.0 * 6.0 * nu / (BETA[0] * y * y)
 }
 
-/// Time levels of a transient run (F-286, ADR 0199 D1).
+/// Time levels of a transient run.
 struct SstTime {
     /// Time scheme of the step in progress.
     scheme: TimeScheme,
@@ -183,7 +183,7 @@ pub struct KOmegaSst {
     pub wall_mode: SstWallMode,
     /// Equivalent-sand-grain roughness of the wall patches (default smooth; `Automatic` mode only).
     pub roughness: Roughness,
-    /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (ADR 0204, case value
+    /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (case value
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
@@ -196,7 +196,7 @@ pub struct KOmegaSst {
     started: bool,
     /// `None` until the first transient step starts (the steady path never sets it).
     time: Option<SstTime>,
-    /// The periodic pairs when every pair takes one diffusivity (F-295, ADR 0205); `None`: each face its owner's value.
+    /// The periodic pairs when every pair takes one diffusivity; `None`: each face its owner's value.
     seam_pairs: Option<Vec<PeriodicPair>>,
 }
 
@@ -269,7 +269,7 @@ impl KOmegaSst {
         })
     }
 
-    /// Start a transient step of size `dt` with the time scheme `scheme` (F-286, ADR 0199 D1). The first call takes the
+    /// Start a transient step of size `dt` with the time scheme `scheme`. The first call takes the
     /// present k and omega as the old level; every later call pushes the fields at the end of the previous step with that
     /// step's size. Every [`KOmegaSst::update`] until the next call is a sweep of this step: the time derivative of `scheme`
     /// (Euler on the first step of either BDF2) replaces the implicit under-relaxation, and the eddy viscosity is not relaxed.
@@ -292,7 +292,7 @@ impl KOmegaSst {
         }
     }
 
-    /// Diffusivity of the faces of a periodic pair (F-295, ADR 0205 D2): with [`SeamDiffusivity::Pair`] both faces of every pair
+    /// Diffusivity of the faces of a periodic pair: with [`SeamDiffusivity::Pair`] both faces of every pair
     /// take `nu + w a_P + (1 - w) a_Q` in the momentum face viscosity and in the k and omega diffusivities of every sweep;
     /// [`SeamDiffusivity::Owner`] (the default) gives each face its own owner's value. An error when the periodic maps of the
     /// mesh are not a pairing (the model is then unchanged).
@@ -313,7 +313,7 @@ impl KOmegaSst {
         }
     }
 
-    /// `effective_viscosity` of the cell values `a`, with one value per periodic pair when it is set (ADR 0205 D1).
+    /// `effective_viscosity` of the cell values `a`, with one value per periodic pair when it is set.
     fn face_diffusivity(&self, a: &[f64], wall_nut: &[(usize, f64)]) -> Vec<f64> {
         let mut v = effective_viscosity(&self.geom, self.nu, a, wall_nut);
         if let Some(pairs) = &self.seam_pairs {
@@ -373,12 +373,12 @@ impl KOmegaSst {
     }
 
     /// Effective face viscosity `nu + nu_t` (wall faces from the wall law) for the momentum equation; with
-    /// [`SeamDiffusivity::Pair`] one value per periodic pair (ADR 0205).
+    /// [`SeamDiffusivity::Pair`] one value per periodic pair.
     pub fn nu_face(&self) -> Vec<f64> {
         self.face_diffusivity(&self.nut, &self.wall_nut)
     }
 
-    /// Tangential speed of the wall cell relative to the wall (ADR 0075: the cell velocity minus the face boundary velocity, so a
+    /// Tangential speed of the wall cell relative to the wall (the cell velocity minus the face boundary velocity, so a
     /// moving wall is treated in its own frame; a wall at rest has the boundary velocity 0 exactly and is unchanged).
     fn tangential_speed(&self, u: &VectorField, ub: &[vec3::Vec3], f: usize) -> f64 {
         let c = self.geom.mesh.owner()[f];
@@ -484,7 +484,7 @@ impl KOmegaSst {
         let nut_now: Vec<f64> = (0..n).map(|c| self.nut_of(kv[c], wv[c], s_mag[c], f2[c])).collect();
         let gam_k: Vec<f64> = (0..n).map(|c| mix(f1[c], c_sigma_k) * nut_now[c]).collect();
         let gam_w: Vec<f64> = (0..n).map(|c| mix(f1[c], c_sigma_w) * nut_now[c]).collect();
-        // ADR 0205 D2: one value per periodic pair when it is set
+        // one value per periodic pair when it is set
         let gk_f = self.face_diffusivity(&gam_k, &[]);
         let gw_f = self.face_diffusivity(&gam_w, &[]);
 
@@ -502,7 +502,7 @@ impl KOmegaSst {
             mk.a.diag[c] += BETA_STAR * wv[c] * vol[c];
         }
         match &self.time {
-            // ADR 0199 D1: the time derivative takes the place of the relaxation
+            // the time derivative takes the place of the relaxation
             Some(t) => mk = add_ddt(t.scheme, mk, &vol, t.dt, &t.k),
             None => mk.relax(self.relax_turb, &kv),
         }
@@ -544,7 +544,7 @@ impl KOmegaSst {
         let (kc, wcv) = (self.k.values.clone(), self.omega.values.clone());
         let cap = 1e5 * nu;
         let mut change: f64 = 0.0;
-        // ADR 0199 D1: a transient sweep takes the new eddy viscosity
+        // a transient sweep takes the new eddy viscosity
         let alpha = if self.started && self.time.is_none() {
             self.relax_nut
         } else {
@@ -630,7 +630,7 @@ mod tests {
         }
     }
 
-    // ---- Wave 33C (ADR 0070): term-by-term audit against the NASA TMR SST page, hand values computed independently.
+    // ---- Wave 33C: term-by-term audit against the NASA TMR SST page, hand values computed independently.
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() <= 1e-12 * b.abs().max(1e-300)

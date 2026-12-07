@@ -1,4 +1,4 @@
-//! Non-iterative fractional-step (projection) time advance for the transient solver (F-210, ADR 0037 D3).
+//! Non-iterative fractional-step (projection) time advance for the transient solver.
 //!
 //! One momentum predictor and ONE pressure Poisson solve per step; no outer or corrector iterations.
 //!
@@ -125,7 +125,7 @@ impl PimpleSolver {
             let cells: Vec<f64> = u_old.iter().map(|v| v[k]).collect();
             let mut bc = self.u.boundary_coeffs(&g, k);
             if extrap.is_some() && !bc_extrapolated.is_empty() {
-                // BDF2: the partner value of the periodic faces is extrapolated like the convected velocity (ADR 0043 D1),
+                // BDF2: the partner value of the periodic faces is extrapolated like the convected velocity,
                 // otherwise the explicit coupling across the periodic faces is only first order in time
                 for (i, c) in bc.iter_mut().enumerate() {
                     if g.coupled_face[i] {

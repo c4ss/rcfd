@@ -1,4 +1,4 @@
-//! Turbulence-model interface and registry (F-044, ADR 0014).
+//! Turbulence-model interface and registry.
 //!
 //! [`TurbulenceModel`] is what the solver layer needs from a RANS closure: one sweep per iteration on the current
 //! velocity and flux, the effective face viscosity, the eddy viscosity, the transported scalars, the wall `y+`, and the
@@ -74,7 +74,7 @@ pub struct ModelContext {
     pub relax_turb: f64,
     /// Eddy-viscosity under-relaxation.
     pub relax_nut: f64,
-    /// Van Driest wall damping of the algebraic models (`turbulence.wall_damping`, ADR 0026).
+    /// Van Driest wall damping of the algebraic models (`turbulence.wall_damping`).
     pub wall_damping: bool,
     /// Length scale `R` of the mixing length [m] (`turbulence.length_scale`).
     pub length_scale: f64,
@@ -84,7 +84,7 @@ pub struct ModelContext {
     pub time_accurate: bool,
 }
 
-/// The near-wall options of a case (F-203, F-043, ADR 0015): `turbulence.wall_function`, `roughness_height`,
+/// The near-wall options of a case: `turbulence.wall_function`, `roughness_height`,
 /// `roughness_constant`, `wall_omega`, `sst_variant`. The settings-tree reading lives in `rcfd-api`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WallOptions {
@@ -166,12 +166,12 @@ pub trait TurbulenceModel: Send {
     /// A transient step of size `dt` is about to start (called once per step before [`TurbulenceModel::update`] by the
     /// transient algorithms). Models with a time derivative store their old level here; the default does nothing.
     fn begin_step(&mut self, _dt: f64) {}
-    /// A transient step of size `dt` with the momentum's time scheme `scheme` is about to start (F-286, ADR 0199). The default
+    /// A transient step of size `dt` with the momentum's time scheme `scheme` is about to start. The default
     /// calls [`TurbulenceModel::begin_step`] and ignores the scheme, which is what every model did before.
     fn begin_time_step(&mut self, dt: f64, _scheme: TimeScheme) {
         self.begin_step(dt)
     }
-    /// Does the model make its transient sweep at the start of every outer iteration of `pimple` (F-286, ADR 0199 D2), with
+    /// Does the model make its transient sweep at the start of every outer iteration of `pimple`, with
     /// the momentum's time scheme? `false` (the default): one sweep per step before the flow step.
     fn updates_in_outer_iterations(&self) -> bool {
         false
@@ -181,12 +181,12 @@ pub trait TurbulenceModel: Send {
     fn set_option(&mut self, name: &str, _value: &str) -> std::result::Result<(), String> {
         Err(format!("the model '{}' has no option '{name}'", self.key()))
     }
-    /// Explicit momentum source (acceleration per cell, ADR 0032) that a closure adds beyond the eddy viscosity, for
+    /// Explicit momentum source (acceleration per cell) that a closure adds beyond the eddy viscosity, for
     /// example the divergence of the Reynolds stress of a stress-transport model; `None` for eddy-viscosity models.
     fn momentum_source(&self, _u: &VectorField) -> Option<Vec<[f64; 3]>> {
         None
     }
-    /// Gradient options of the explicit non-orthogonal flux of the model's transport equations (ADR 0204, case value
+    /// Gradient options of the explicit non-orthogonal flux of the model's transport equations (case value
     /// `solver.gradient_equations.turbulence`). `None` changes nothing. The default accepts `None` only: a model without a
     /// transport equation whose diffusion term takes the options (algebraic models, the Reynolds stress model, plugins) refuses
     /// `Some` with the reason.
@@ -255,7 +255,7 @@ impl TurbulenceModel for KEpsilonModel {
         apply_kepsilon(o, &mut self.m);
         Ok(())
     }
-    /// `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5); `wall_nut_law` = `standard` | `spalding` (F-300, ADR 0225
+    /// `periodic_diffusivity` = `owner` | `pair`; `wall_nut_law` = `standard` | `spalding` (ADR 0225
     /// D4: the law of the wall eddy viscosity of the standard wall function on a smooth wall, [`crate::kepsilon::WallNutLaw`];
     /// `spalding` is refused with another wall function or a rough wall, where it would do nothing). Any other option is refused
     /// as by every model.
@@ -415,7 +415,7 @@ impl TurbulenceModel for KEpsilonModel {
     fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
         self.m.begin_step(dt, scheme)
     }
-    /// F-294 (ADR 0210 D3): k and epsilon are updated at the start of every outer iteration of `pimple`.
+    /// k and epsilon are updated at the start of every outer iteration of `pimple`.
     fn updates_in_outer_iterations(&self) -> bool {
         true
     }
@@ -552,7 +552,7 @@ impl TurbulenceModel for SstModel {
     fn updates_in_outer_iterations(&self) -> bool {
         true
     }
-    /// `periodic_diffusivity` = `owner` | `pair` (F-295, ADR 0205 D3); any other option is refused as by every model.
+    /// `periodic_diffusivity` = `owner` | `pair`; any other option is refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));
@@ -754,8 +754,8 @@ impl TurbulenceModel for SpalartAllmaras {
     fn begin_step(&mut self, dt: f64) {
         SpalartAllmaras::begin_step(self, dt)
     }
-    /// F-294 (ADR 0210 D3): SA without DES starts a step of the momentum's scheme; SA-DES and SA-DDES keep their once-per-step
-    /// Euler term (ADR 0032).
+    /// SA without DES starts a step of the momentum's scheme; SA-DES and SA-DDES keep their once-per-step
+    /// Euler term.
     fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
         if self.des == DesMode::Off {
             SpalartAllmaras::begin_time_step(self, dt, scheme)
@@ -763,14 +763,14 @@ impl TurbulenceModel for SpalartAllmaras {
             SpalartAllmaras::begin_step(self, dt)
         }
     }
-    /// F-294 (ADR 0210 D3): SA without DES is updated at the start of every outer iteration of `pimple`; SA-DES and SA-DDES
+    /// SA without DES is updated at the start of every outer iteration of `pimple`; SA-DES and SA-DDES
     /// once per step before the flow step (ADR 0199 question 3).
     fn updates_in_outer_iterations(&self) -> bool {
         self.des == DesMode::Off
     }
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         if name == "periodic_diffusivity" {
-            // F-296 (ADR 0212 D5): one diffusivity per periodic seam pair
+            // one diffusivity per periodic seam pair
             let mode = crate::eddy::seam_mode(value)?;
             return self.set_periodic_diffusivity(mode).map_err(|e| e.to_string());
         }
@@ -795,7 +795,7 @@ impl TurbulenceModel for SpalartAllmaras {
     }
 }
 
-// ---------------------------------------------------------------- algebraic models (ADR 0026)
+// ---------------------------------------------------------------- algebraic models
 
 /// Coefficient list of the Smagorinsky model for the settings schema (defaults).
 pub fn smagorinsky_coefficient_table() -> Vec<CoefficientInfo> {
@@ -813,12 +813,12 @@ pub fn mixing_length_coefficient_table() -> Vec<CoefficientInfo> {
 }
 
 /// Is the built-in model `key` usable with a transient algorithm of the case tree (`turbulence.model = key` with
-/// `solver.algorithm = "piso"` or `"pimple"`)? (F-300, ADR 0225 D1.)
+/// `solver.algorithm = "piso"` or `"pimple"`)? (ADR 0225 D1.)
 ///
 /// * `k_epsilon`, `k_omega_sst` and `spalart_allmaras` run transient with `pimple`: one sweep with the time derivative of the
-///   momentum's time scheme at the start of every outer iteration (ADR 0199, ADR 0210); they are refused with `piso`.
+///   momentum's time scheme at the start of every outer iteration; they are refused with `piso`.
 ///   `spalart_allmaras` with `turbulence.sa.des = "des"` or `"ddes"` runs with `piso` and `pimple`, with its once-per-step Euler
-///   term (ADR 0032). The answer is per key, so it covers every DES mode.
+///   term. The answer is per key, so it covers every DES mode.
 /// * `smagorinsky`, `wale` ([`is_sgs_key`]) and `rsm` are transient only (`piso`, `pimple`).
 /// * `mixing_length` runs with the steady and the transient algorithms.
 /// * Any other key (a plug-in's) answers `false`; the case tree refuses `turbulence.model = "plugin"` with the transient

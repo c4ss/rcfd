@@ -1,4 +1,4 @@
-//! Particle state, the tracker and wall interaction (ADR 0028 D3, D5, D6; erosion and rough walls ADR 0194; dispersion
+//! Particle state, the tracker and wall interaction (D5, D6; erosion and rough walls ADR 0194; dispersion
 //! fields and the surface reaction ADR 0208; droplet evaporation and TAB breakup ADR 0224; their exchange ADR 0230).
 
 use crate::breakup::{normal_speed, oscillator, sauter_radius, Breakup, BreakupSpec, Oscillator};
@@ -36,9 +36,9 @@ pub enum WallAction {
     Stick,
     /// The particle leaves the domain.
     Escape,
-    /// The particle joins the wall film of the face (ADR 0192; set by [`Tracker::set_film`]).
+    /// The particle joins the wall film of the face (set by [`Tracker::set_film`]).
     Film,
-    /// Reflection with restitution `e` in `(0, 1]` about a randomly tilted virtual wall (ADR 0194; set by
+    /// Reflection with restitution `e` in `(0, 1]` about a randomly tilted virtual wall (set by
     /// [`Tracker::set_rough_wall`]).
     Rough(f64),
 }
@@ -54,9 +54,9 @@ pub enum State {
     Escaped = 2,
     /// Stopped after too many reflections in one step.
     Stuck = 3,
-    /// Absorbed into the wall film (ADR 0192); its mass is in the film.
+    /// Absorbed into the wall film; its mass is in the film.
     Film = 4,
-    /// Evaporated to the minimum diameter (ADR 0224 E6); its mass is in the vapour booking.
+    /// Evaporated to the minimum diameter; its mass is in the vapour booking.
     Evaporated = 5,
 }
 
@@ -138,11 +138,11 @@ struct Aux {
     eddy: Eddy,
     /// Particle temperature [K]; NaN = not yet set.
     tp: f64,
-    /// Reacting mass per real particle [kg] (ADR 0208 R2); NaN = not yet set.
+    /// Reacting mass per real particle [kg]; NaN = not yet set.
     m_r: f64,
-    /// Inert mass per real particle [kg] (ADR 0208 R2).
+    /// Inert mass per real particle [kg].
     m_i: f64,
-    /// TAB distortion `y` and its rate (ADR 0224 B2).
+    /// TAB distortion `y` and its rate.
     y: f64,
     yd: f64,
     /// Breakups of the parcel and its age at the last one (NaN = none).
@@ -178,7 +178,7 @@ struct Ctx<'a> {
     disp: Option<&'a mut DispCtx>,
     thermal: Option<&'a Thermal>,
     cpl: Option<&'a mut Coupling>,
-    /// Latent heat of the evaporation [J/kg] (for the heat and the vapour enthalpy of the record, ADR 0230 D3).
+    /// Latent heat of the evaporation [J/kg] (for the heat and the vapour enthalpy of the record).
     latent: f64,
     film: Option<&'a mut Film>,
     erosion: Option<&'a mut Erosion>,
@@ -209,7 +209,7 @@ pub struct Tracker {
     disp: Option<DispCtx>,
     thermal: Option<Thermal>,
     coupling: Option<Coupling>,
-    /// The record was started with the droplet terms (ADR 0230 D1).
+    /// The record was started with the droplet terms.
     droplet_exchange: bool,
     film: Option<Film>,
     erosion: Option<Erosion>,
@@ -289,7 +289,7 @@ impl Tracker {
         })
     }
 
-    /// Switch on turbulent dispersion by the discrete random walk with per-cell `k` and `eps` (ADR 0057 D2).
+    /// Switch on turbulent dispersion by the discrete random walk with per-cell `k` and `eps`.
     pub fn set_dispersion(&mut self, model: Dispersion, k: Vec<f64>, eps: Vec<f64>, seed: u64) -> Result<()> {
         let n = self.loc.mesh().n_cells();
         if k.len() != n || eps.len() != n {
@@ -307,7 +307,7 @@ impl Tracker {
         Ok(())
     }
 
-    /// Replace the per-cell `k` and `eps` of the random walk (ADR 0208 S1), for example with the turbulence model's fields of
+    /// Replace the per-cell `k` and `eps` of the random walk, for example with the turbulence model's fields of
     /// the current step. The generator, the model and the eddies the parcels hold are untouched. Refused without
     /// [`Tracker::set_dispersion`], for a length other than the cell count and for a value that is not finite.
     pub fn set_dispersion_fields(&mut self, k: &[f64], eps: &[f64]) -> Result<()> {
@@ -331,7 +331,7 @@ impl Tracker {
         self.disp.as_ref().map(|d| (d.k.as_slice(), d.eps.as_slice()))
     }
 
-    /// Switch on the surface reaction of ADR 0208 D4 with the oxidiser mass fraction `y_o` per cell. Refused when a
+    /// Switch on the surface reaction with the oxidiser mass fraction `y_o` per cell. Refused when a
     /// reaction is already set, with heat transfer or the exchange record on, and for an invalid spec or field.
     pub fn set_reaction(&mut self, spec: ReactionSpec, y_o: Vec<f64>) -> Result<()> {
         if self.reaction.is_some() {
@@ -444,12 +444,12 @@ impl Tracker {
         self.thermal.as_mut()
     }
 
-    /// The heat-transfer data, if on (read only; ADR 0348 D3).
+    /// The heat-transfer data, if on (read only).
     pub fn thermal(&self) -> Option<&Thermal> {
         self.thermal.as_ref()
     }
 
-    /// Start recording the exchange with the carrier (ADR 0057 D1). Observation only: the particles do not change.
+    /// Start recording the exchange with the carrier. Observation only: the particles do not change.
     /// `advance` refuses evaporation and breakup with this record (use [`Tracker::enable_droplet_exchange`]).
     pub fn enable_coupling(&mut self) {
         let n = self.loc.mesh().n_cells();
@@ -457,7 +457,7 @@ impl Tracker {
         self.droplet_exchange = false;
     }
 
-    /// Start recording the exchange with the carrier with the droplet terms (ADR 0230 D1): the record of
+    /// Start recording the exchange with the carrier with the droplet terms: the record of
     /// [`Tracker::enable_coupling`], and evaporation and breakup are accepted with it; the caller must then also give the
     /// carrier the vapour fields of the record ([`Coupling::droplet_sources`]). Observation only.
     pub fn enable_droplet_exchange(&mut self) {
@@ -476,7 +476,7 @@ impl Tracker {
         self.coupling.as_mut()
     }
 
-    /// Switch on the wall film on the patches of `spec` (ADR 0192): parcels that reach one of their faces are absorbed into
+    /// Switch on the wall film on the patches of `spec`: parcels that reach one of their faces are absorbed into
     /// it, and the film is advanced at the end of every [`Tracker::advance`]. Refused when a film is already set.
     pub fn set_film(&mut self, spec: FilmSpec) -> Result<()> {
         if self.film.is_some() {
@@ -505,7 +505,7 @@ impl Tracker {
         Ok(())
     }
 
-    /// Switch the gas drives of the wall film (ADR 0206). With a drive on, every [`Tracker::advance`] first gives the film
+    /// Switch the gas drives of the wall film. With a drive on, every [`Tracker::advance`] first gives the film
     /// the gas density `flow.rho` and, with the shear on, the carrier's wall shear from `flow.u` and `flow.mu`
     /// ([`Film::carrier_shear`]). Refused when no film is set.
     pub fn set_film_gas(&mut self, gas: FilmGas) -> Result<()> {
@@ -763,7 +763,7 @@ impl Tracker {
         if let Some(film) = self.film.as_mut() {
             let gas = film.gas();
             if gas != FilmGas::default() {
-                // ADR 0206 S1: the gas state of the step, before any parcel moves
+                // the gas state of the step, before any parcel moves
                 let tau = if gas.shear {
                     film.carrier_shear(flow.u, flow.mu)
                 } else {
@@ -912,7 +912,7 @@ fn react(rx: &mut SurfaceReaction, p: &mut Particle, aux: &mut Aux, cell: usize,
     }
 }
 
-/// The evaporation over a sub-step of length `h` that started in `cell`, with the rates of its start (ADR 0224 E6): the
+/// The evaporation over a sub-step of length `h` that started in `cell`, with the rates of its start: the
 /// temperature by one exponential Euler step, `d^2` linearly, the vapour booked in `cell`; with `complete` the parcel's whole
 /// liquid mass is booked and it becomes `Evaporated`. Updates `mass` (the parcel mass).
 #[allow(clippy::too_many_arguments)]
@@ -947,7 +947,7 @@ fn evaporate(
 }
 
 /// Book the vapour `dm` [kg] of a sub-step in `cell`: it leaves with the velocity `v1` and the temperature `t1` of the
-/// sub-step's end, the liquid enthalpy being `c_l T` (ADR 0230 D3, D4).
+/// sub-step's end, the liquid enthalpy being `c_l T` (D4).
 fn book_vapour(cpl: &mut Coupling, cell: usize, dm: f64, v1: Vec3, t1: f64, c_l: f64, latent: f64) {
     cpl.vapour_mass[cell] += dm;
     for k in 0..3 {
@@ -957,7 +957,7 @@ fn book_vapour(cpl: &mut Coupling, cell: usize, dm: f64, v1: Vec3, t1: f64, c_l:
     cpl.vapour_enthalpy[cell] += dm * (c_l * t1 + latent);
 }
 
-/// Book a wall reflection of a parcel of mass `m` from `v_hit` to `v_new` (ADR 0057 D1, ADR 0230 D6).
+/// Book a wall reflection of a parcel of mass `m` from `v_hit` to `v_new`.
 fn book_wall(cpl: &mut Coupling, m: f64, v_hit: Vec3, v_new: Vec3) {
     let dj = scale(sub(v_new, v_hit), m);
     for k in 0..3 {
@@ -967,7 +967,7 @@ fn book_wall(cpl: &mut Coupling, m: f64, v_hit: Vec3, v_new: Vec3) {
 }
 
 /// The TAB breakup at the end of a sub-step of length `s` (the breakup time) with the oscillator of its start and its
-/// relative velocity `w_rel` (ADR 0224 B4). Updates `mass`.
+/// relative velocity `w_rel`. Updates `mass`.
 fn break_up(bu: &mut Breakup, p: &mut Particle, aux: &mut Aux, o: &Oscillator, s: f64, w_rel: Vec3, mass: &mut f64) {
     let (_, yd_b) = o.advance(aux.y, aux.yd, s);
     let r = 0.5 * p.d;
@@ -1001,7 +1001,6 @@ fn book(cpl: &mut Coupling, cell: usize, m: f64, geff: Vec3, x0: Vec3, v0: Vec3,
     let wg = m * dot(geff, sub(x1, x0));
     cpl.energy_mech[cell] -= dke - wg;
     cpl.energy_heat[cell] -= dq;
-    // ADR 0230 D6
     for k in 0..3 {
         cpl.gravity_impulse[k] += m * geff[k] * h;
     }
@@ -1080,7 +1079,7 @@ fn advance_particle(
         if upr.is_some() && aux.eddy.t_left < h {
             h = aux.eddy.t_left;
         }
-        // ADR 0224 E6: the evaporation rates of the sub-step's start, the thermal limit and the completion
+        // the evaporation rates of the sub-step's start, the thermal limit and the completion
         let mut evap_rates = None;
         let mut completes = false;
         if let (Some(ev), Some(th)) = (ctx.evap.as_deref(), ctx.thermal) {
@@ -1096,7 +1095,7 @@ fn advance_particle(
             }
             evap_rates = Some(r);
         }
-        // ADR 0224 B3: the oscillator of the sub-step's start and the time to breakup
+        // the oscillator of the sub-step's start and the time to breakup
         let mut osc = None;
         let mut bu_due = false;
         if let Some(bu) = ctx.breakup.as_deref() {
@@ -1140,7 +1139,7 @@ fn advance_particle(
         match loc.walk(cell0, x0, x1) {
             Walk::Inside(c) => {
                 let mut dq = 0.0;
-                // ADR 0230 D2: the motion and the temperature step act on the mass of the sub-step's start
+                // the motion and the temperature step act on the mass of the sub-step's start
                 let m0 = mass;
                 let mut vapour = None;
                 if let (Some(ev), Some(r)) = (ctx.evap.as_deref_mut(), evap_rates.as_ref()) {
@@ -1177,7 +1176,7 @@ fn advance_particle(
                         let v_b = p.v;
                         break_up(bu, p, aux, &o, h, w_rel, &mut mass);
                         if let Some(cpl) = ctx.cpl.as_deref_mut() {
-                            // ADR 0230 D5: no carrier counterpart
+                            // no carrier counterpart
                             let dj = scale(sub(p.v, v_b), mass);
                             for k in 0..3 {
                                 cpl.breakup_impulse[k] += dj[k];

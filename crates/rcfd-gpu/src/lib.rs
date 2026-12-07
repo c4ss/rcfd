@@ -1,4 +1,4 @@
-//! CUDA device linear solvers for rcfd (ADR 0038, F-101).
+//! CUDA device linear solvers for rcfd.
 //!
 //! The crate is always buildable: without the cargo feature `cuda` it contains no CUDA code, `probe()` reports
 //! `Unavailable("built without feature cuda")` and `resolve` selects the CPU path. With the feature, the CUDA driver
@@ -19,7 +19,7 @@ pub use cuda::{device_free_bytes, init_seconds, ops, CudaBackend, DeviceSystem, 
 use rcfd_linalg::{BackendError, LinearBackend, LinearDevice};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Systems with fewer unknowns than this stay on the CPU when the device is `auto` (ADR 0038 D6; fixed before any
+/// Systems with fewer unknowns than this stay on the CPU when the device is `auto` (fixed before any
 /// measurement and not tuned from the benchmark).
 pub const AUTO_MIN_UNKNOWNS: usize = 100_000;
 

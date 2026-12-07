@@ -1,4 +1,4 @@
-//! Locating the CUDA toolkit libraries (NVRTC) at run time (ADR 0038 D4). Pure functions of an environment lookup and a
+//! Locating the CUDA toolkit libraries (NVRTC) at run time. Pure functions of an environment lookup and a
 //! list of install roots, so they are testable without a GPU.
 
 use std::path::{Path, PathBuf};

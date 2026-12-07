@@ -1,5 +1,5 @@
-//! Fill-reducing ordering, elimination tree and sparse `L D L^T` with inertia (F-431, ADR 0447). Declared by ADR 0440
-//! (F-408, the scaffold of ADR 0311); filled by ADR 0447 (the plan's ADR 0334).
+//! Fill-reducing ordering, elimination tree and sparse `L D L^T` with inertia. Declared by ADR 0440
+//! (the scaffold); filled (the plan's ADR 0334).
 //!
 //! - [`minimum_degree_order`]: approximate minimum degree on the quotient graph (Amestoy, Davis and Duff, SIAM J. Matrix
 //!   Anal. Appl. 17 (1996) 886; element absorption, mass elimination and supervariables after George and Liu, SIAM Review 31
@@ -7,7 +7,7 @@
 //! - [`elimination_tree`] and [`factor_count`]: the elimination tree and the column counts of `L` from the row subtrees
 //!   (Liu, ACM Trans. Math. Softw. 12 (1986) 127; SIAM J. Matrix Anal. Appl. 11 (1990) 134), ADR 0447 D2.
 //! - [`SparseLdlt`]: the up-looking `L D L^T` by rows (Davis, ACM Trans. Math. Softw. 31 (2005) 587), factor once and solve
-//!   many, the pivot test and the refusals of the envelope solver (ADR 0274 D4), the inertia, ADR 0447 D3.
+//!   many, the pivot test and the refusals of the envelope solver, the inertia, ADR 0447 D3.
 //!
 //! - [`nested_dissection_order`] and [`nested_dissection_order_with_points`]: nested dissection by level structures or by
 //!   coordinates (George, SIAM J. Numer. Anal. 10 (1973) 345; George and Liu, SIAM J. Numer. Anal. 15 (1978) 1053), ADR 0503
@@ -15,12 +15,12 @@
 //! - [`SupernodalLdlt`]: the multifrontal `L D L^T` by fundamental supernodes (Duff and Reid, ACM Trans. Math. Softw. 9
 //!   (1983) 302; Liu, SIAM Review 34 (1992) 82; Liu, Ng and Peyton, SIAM J. Matrix Anal. Appl. 14 (1993) 242), ADR 0503 D2
 //!   and D3.
-//! - [`ComplexSupernodalLdlt`]: the same kernel in complex symmetric arithmetic without conjugation (ADR 0509 D1, D2), for
+//! - [`ComplexSupernodalLdlt`]: the same kernel in complex symmetric arithmetic without conjugation (D2), for
 //!   the direct harmonic solve.
 //!
 //! Every operation of the orderings and of [`SparseLdlt`] is sequential in a fixed order, so the bits of the ordering, the
 //! factor and a solution do not depend on the number of threads. [`SupernodalLdlt`] splits only the update of a large
-//! front's later columns over the rayon pool, each entry with a fixed summation order (ADR 0503 D3), so its bits do not
+//! front's later columns over the rayon pool, each entry with a fixed summation order, so its bits do not
 //! depend on the number of threads either; nor do those of [`ComplexSupernodalLdlt`].
 
 use crate::complex::C64;
@@ -45,7 +45,7 @@ pub enum SparseOrdering {
     Natural,
     /// A given permutation: `order[i]` = original index eliminated at position `i`.
     Given(Vec<usize>),
-    /// Nested dissection by level structures ([`nested_dissection_order`], ADR 0503 D1).
+    /// Nested dissection by level structures ([`nested_dissection_order`]).
     NestedDissection,
 }
 
@@ -148,7 +148,7 @@ fn adjacency(a: &CsrMatrix) -> Vec<Vec<usize>> {
 }
 
 /// Approximate minimum degree order of the pattern of the square matrix `a` (both triangles are read): `order[i]` = original
-/// index eliminated at position `i` (ADR 0447 D1).
+/// index eliminated at position `i`.
 pub fn minimum_degree_order(a: &CsrMatrix) -> Vec<usize> {
     let n = a.n;
     let mut vars = adjacency(a);
@@ -351,8 +351,8 @@ fn permuted_lower(a: &CsrMatrix, order: &[usize]) -> Permuted {
     permuted_lower_parts(a.n, &a.row_ptr, &a.col, &a.val, order, 0.0)
 }
 
-/// [`permuted_lower`] of a square matrix given by its arrays, of either scalar (ADR 0509 D1), or of the indices of the
-/// stored entries (the value map of ADR 0566 D1): values are copied, `zero` where nothing is stored.
+/// [`permuted_lower`] of a square matrix given by its arrays, of either scalar, or of the indices of the
+/// stored entries (the value map): values are copied, `zero` where nothing is stored.
 fn permuted_lower_parts<T: Copy>(
     n: usize,
     row_ptr: &[usize],
@@ -451,7 +451,7 @@ fn order_of(a: &CsrMatrix, ordering: &SparseOrdering) -> Result<Vec<usize>, Skyl
 }
 
 /// The elimination tree of `P A P^T` (`order[i]` = original index at position `i`): `parent[j]` is the position of the
-/// least `k > j` with `l_kj != 0`, `None` for a root (ADR 0447 D2). The pattern of both triangles is used.
+/// least `k > j` with `l_kj != 0`, `None` for a root. The pattern of both triangles is used.
 ///
 /// # Panics
 /// If `order` is not a permutation of `0..a.n` or `a` is not square.
@@ -462,7 +462,7 @@ pub fn elimination_tree(a: &CsrMatrix, order: &[usize]) -> Vec<Option<usize>> {
     parent.into_iter().map(|p| (p != NONE).then_some(p)).collect()
 }
 
-/// The number of entries of the strict lower factor `L` of `P A P^T` (ADR 0447 D2), from the pattern only.
+/// The number of entries of the strict lower factor `L` of `P A P^T`, from the pattern only.
 ///
 /// # Panics
 /// If `order` is not a permutation of `0..a.n` or `a` is not square.
@@ -662,9 +662,9 @@ impl SparseLdlt {
     }
 }
 
-// ------------------------------------------------------------------------------------- nested dissection (ADR 0503 D1)
+// ------------------------------------------------------------------------------------- nested dissection
 
-/// Parts of at most this many vertices are leaves of the nested dissections, ordered by minimum degree (ADR 0503 D1).
+/// Parts of at most this many vertices are leaves of the nested dissections, ordered by minimum degree.
 pub const ND_LEAF: usize = 16;
 
 /// How a part is split (ADR 0503 D1 or D1b).
@@ -914,14 +914,14 @@ fn dissect(a: &CsrMatrix, splitter: Splitter<'_>) -> Vec<usize> {
 
 /// Nested dissection of the pattern of the square matrix `a` (both triangles are read) by level structures: each part is
 /// split by the level of least `|L_l| / (|below| |above|)` of a level structure rooted at a pseudo-peripheral vertex, the
-/// separator numbered last; parts of at most [`ND_LEAF`] vertices are ordered by minimum degree (ADR 0503 D1). `order[i]` =
+/// separator numbered last; parts of at most [`ND_LEAF`] vertices are ordered by minimum degree. `order[i]` =
 /// original index eliminated at position `i`.
 pub fn nested_dissection_order(a: &CsrMatrix) -> Vec<usize> {
     dissect(a, Splitter::Levels)
 }
 
 /// Nested dissection of the pattern of `a` by the coordinates `points[i]` of each unknown: each part is split at the median
-/// of its axis of largest extent, the smaller one-sided boundary is the separator (ADR 0503 D1b).
+/// of its axis of largest extent, the smaller one-sided boundary is the separator.
 ///
 /// # Panics
 /// If `points.len() != a.n` or a coordinate is not finite.
@@ -931,15 +931,15 @@ pub fn nested_dissection_order_with_points(a: &CsrMatrix, points: &[[f64; 3]]) -
     dissect(a, Splitter::Points(points))
 }
 
-// --------------------------------------------------------------------------------- supernodal (ADR 0503 D2, D3)
+// --------------------------------------------------------------------------------- supernodal (D3)
 
-/// Panel width of the supernodal partial factorisation (ADR 0503 D3).
+/// Panel width of the supernodal partial factorisation.
 const NB: usize = 32;
 
-/// The later-column update of a panel is split over the rayon pool from this many multiply-adds (ADR 0503 D3).
+/// The later-column update of a panel is split over the rayon pool from this many multiply-adds.
 const SPLIT_WORK: usize = 1 << 20;
 
-/// The scalar of the supernodal kernel (ADR 0509 D1): `f64` or [`C64`] (complex symmetric, no conjugation).
+/// The scalar of the supernodal kernel: `f64` or [`C64`] (complex symmetric, no conjugation).
 trait FrontScalar:
     Copy
     + Send
@@ -971,7 +971,7 @@ fn off(c: usize, m: usize) -> usize {
     c * (2 * m - c + 1) / 2
 }
 
-/// The dot product with the fixed summation order of ADR 0503 D3: four partial sums, `(s0 + s1) + (s2 + s3)`, the rest in
+/// The dot product with the fixed summation order: four partial sums, `(s0 + s1) + (s2 + s3)`, the rest in
 /// order.
 fn dot4<T: FrontScalar>(a: &[T], b: &[T]) -> T {
     let n4 = a.len() / 4 * 4;
@@ -989,7 +989,7 @@ fn dot4<T: FrontScalar>(a: &[T], b: &[T]) -> T {
     t
 }
 
-/// The elimination tree, the column counts and the row counts of `L` of the permuted matrix (ADR 0503 D2).
+/// The elimination tree, the column counts and the row counts of `L` of the permuted matrix.
 fn symbolic_rows<T>(c: &Permuted<T>) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
     let n = c.diag.len();
     let mut parent = vec![NONE; n];
@@ -1014,7 +1014,7 @@ fn symbolic_rows<T>(c: &Permuted<T>) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
     (parent, counts, rows)
 }
 
-/// The supernodes, fronts and values of a supernodal factor of either scalar (ADR 0503 D2, D3; ADR 0509 D1).
+/// The supernodes, fronts and values of a supernodal factor of either scalar (D3).
 #[derive(Debug, Clone, PartialEq)]
 struct Supernodal<T> {
     /// First column of each supernode, and `n` at the end.
@@ -1142,7 +1142,7 @@ fn partial_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     Ok(split)
 }
 
-/// The symbolic phase of the supernodal factor (ADR 0503 D2), from the pattern of the permuted matrix only (ADR 0566 D1):
+/// The symbolic phase of the supernodal factor, from the pattern of the permuted matrix only:
 /// the row counts, the column structure of the strict lower triangle, the fundamental supernodes, their children and the
 /// rows of each front.
 #[derive(Debug, Clone, PartialEq)]
@@ -1156,7 +1156,7 @@ struct Symbolic {
     rows: Vec<Vec<usize>>,
 }
 
-/// The supernodal factorisation of the permuted matrix `c` (ADR 0503 D2, D3) with the pivot test `test`; a refusal carries
+/// The supernodal factorisation of the permuted matrix `c` (D3) with the pivot test `test`; a refusal carries
 /// the elimination position of the refused pivot. The symbolic phase ([`analyse`]) then the numeric phase ([`numeric`]).
 fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     c: Permuted<T>,
@@ -1180,7 +1180,7 @@ fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     })
 }
 
-/// The symbolic phase of ADR 0503 D2 on the permuted matrix `c` whose strict lower triangle has the column structure
+/// The symbolic phase on the permuted matrix `c` whose strict lower triangle has the column structure
 /// `cols_ptr`, `cols_idx` ([`columns_of`]).
 fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Symbolic {
     let n = c.diag.len();
@@ -1257,7 +1257,7 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Sy
 /// The values, pivots, largest front, split fronts and peak front bytes of a numeric factorisation.
 type Numeric<T> = (Vec<Vec<T>>, Vec<T>, usize, usize, usize);
 
-/// The numeric phase of ADR 0503 D3 on the symbolic phase `sym`, with the diagonal `diag` of the permuted matrix and the
+/// The numeric phase on the symbolic phase `sym`, with the diagonal `diag` of the permuted matrix and the
 /// values `colval` of its strict lower triangle in the column structure of `sym`.
 fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     sym: &Symbolic,
@@ -1369,7 +1369,7 @@ impl<T: FrontScalar> Supernodal<T> {
         (&self.rows[s][q + 1..], &self.values[s][o + 1..o + (m - q)])
     }
 
-    /// Solve `A x = b` into `x` with the elimination order `order` (ADR 0503 D3, solve).
+    /// Solve `A x = b` into `x` with the elimination order `order` (solve).
     fn solve_into(&self, order: &[usize], b: &[T], x: &mut [T]) {
         let n = self.d.len();
         assert_eq!(b.len(), n, "right-hand side length");
@@ -1408,7 +1408,7 @@ impl<T: FrontScalar> Supernodal<T> {
     }
 }
 
-/// The nested dissection order and the symbolic phase of [`SupernodalLdlt`] for one pattern (ADR 0566 D1): made once by
+/// The nested dissection order and the symbolic phase of [`SupernodalLdlt`] for one pattern: made once by
 /// [`SupernodalAnalysis::nested_dissection`] and used by [`SupernodalLdlt::factor_analysed`] for every matrix of that
 /// pattern. The order and the symbolic phase read the pattern only, and the values are placed where
 /// [`SupernodalLdlt::factor`] places them, so the factor's bits are those of [`SupernodalLdlt::factor`].
@@ -1469,7 +1469,7 @@ impl SupernodalAnalysis {
     }
 }
 
-/// Supernodal multifrontal `L D L^T` of a symmetric matrix after a fill-reducing ordering (ADR 0503 D2, D3).
+/// Supernodal multifrontal `L D L^T` of a symmetric matrix after a fill-reducing ordering (D3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SupernodalLdlt {
     n: usize,
@@ -1491,14 +1491,14 @@ impl SupernodalLdlt {
     }
 
     /// Factorise `a` with the given options: validated as [`SparseLdlt::factor_with`]; the lower triangle is used, a missing
-    /// lower entry taken from the upper (ADR 0503 D2, D3).
+    /// lower entry taken from the upper (D3).
     pub fn factor_with(a: &CsrMatrix, opts: &SparseOptions) -> Result<SupernodalLdlt, SkylineError> {
         validate(a, opts.symmetry_tolerance)?;
         let n = a.n;
         let order = order_of(a, &opts.ordering)?;
         let c = permuted_lower(a, &order);
         let pivots = opts.pivots;
-        // the pivot test of ADR 0503 D3
+        // the pivot test D3
         let test = |akk: f64, dk: f64, w: usize| -> Option<(f64, f64)> {
             let theta = (w as f64 + 1.0) * f64::EPSILON * (akk.abs() + (akk - dk).abs());
             let refused = match pivots {
@@ -1518,7 +1518,7 @@ impl SupernodalLdlt {
         }
     }
 
-    /// [`SupernodalLdlt::factor`] of `a` with the order and the symbolic phase of `analysis` (ADR 0566 D1): `a` is validated
+    /// [`SupernodalLdlt::factor`] of `a` with the order and the symbolic phase of `analysis`: `a` is validated
     /// as by [`SupernodalLdlt::factor`] (square, finite, symmetric within 1e-12), its values placed through the analysis'
     /// value map, and the numeric phase run with positive pivots. The result and every refusal are bit for bit those of
     /// [`SupernodalLdlt::factor`].
@@ -1639,16 +1639,16 @@ impl SupernodalLdlt {
     }
 }
 
-// ------------------------------------------------------------------------- complex supernodal (ADR 0509 D2)
+// ------------------------------------------------------------------------- complex supernodal
 
-/// Options of [`ComplexSupernodalLdlt::factor_with`] (ADR 0509 D2).
+/// Options of [`ComplexSupernodalLdlt::factor_with`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComplexSupernodalOptions {
     /// Elimination order, computed on the pattern (default nested dissection by level structures).
     pub ordering: SparseOrdering,
     /// Relative symmetry tolerance `delta`: `|a_rc - a_cr| <= delta sqrt(|a_rr| |a_cc|)` (no conjugation). Default 1e-12.
     pub symmetry_tolerance: f64,
-    /// `tau`: a pivot with `|d_k| <= tau s_k` is refused besides the rounding test (default 0; ADR 0509 D2).
+    /// `tau`: a pivot with `|d_k| <= tau s_k` is refused besides the rounding test (default 0).
     pub min_relative_pivot: f64,
 }
 
@@ -1662,8 +1662,8 @@ impl Default for ComplexSupernodalOptions {
     }
 }
 
-/// Supernodal multifrontal `L D L^T` of a complex symmetric matrix (`A = A^T`, not Hermitian), no conjugation, no pivoting
-/// (ADR 0509 D2): the kernel of [`SupernodalLdlt`] in complex arithmetic. A pivot `d_k` is refused when `|d_k| <=
+/// Supernodal multifrontal `L D L^T` of a complex symmetric matrix (`A = A^T`, not Hermitian), no conjugation, no pivoting:
+/// the kernel of [`SupernodalLdlt`] in complex arithmetic. A pivot `d_k` is refused when `|d_k| <=
 /// max((w_k + 1) eps s_k, tau s_k)` or is not finite, `s_k = |a_kk| + |a_kk - d_k|`, `w_k` the row count of `L`. For a real
 /// matrix the real parts are those of [`SupernodalLdlt`] in the same order and every imaginary part is zero.
 #[derive(Debug, Clone, PartialEq)]

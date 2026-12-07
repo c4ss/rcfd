@@ -1,4 +1,4 @@
-//! Steady variable-density (ideal gas) SIMPLE/SIMPLEC on collocated meshes (ADR 0005).
+//! Steady variable-density (ideal gas) SIMPLE/SIMPLEC on collocated meshes.
 //!
 //! A separate solver next to the kinematic [`SimpleSolver`](crate::simple::SimpleSolver): absolute
 //! pressure, dynamic viscosity, mass flux. The unknowns are the velocity, the pressure, the
@@ -116,7 +116,7 @@ pub struct StagnationInlet {
     pub t0: f64,
 }
 
-/// Time marching of the transient variable-density solver (ADR 0009).
+/// Time marching of the transient variable-density solver.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TransientSettings {
     /// Euler or variable-step BDF2 (Crank-Nicolson is not supported).
@@ -177,7 +177,7 @@ pub struct VdSettings {
     pub mode: DensityMode,
     /// Gas.
     pub gas: IdealGas,
-    /// Real-gas model (ADR 0007). When set it replaces the ideal-gas equation of state and enthalpy; `gas.cp` must
+    /// Real-gas model. When set it replaces the ideal-gas equation of state and enthalpy; `gas.cp` must
     /// equal its `cp0` (used for the energy diffusivity `k/cp`) and `gas.r` its `R_u/M`. Compressible mode only.
     pub real: Option<RealGas>,
     /// Dynamic viscosity (Pa s).
@@ -206,7 +206,7 @@ pub struct VdSettings {
     pub p_ref: (usize, f64),
     /// H operator from the solved predictor.
     pub h_from_solution: bool,
-    /// Component-consistent diagonal (ADR 0010): where the component diagonals differ (a symmetry plane puts its
+    /// Component-consistent diagonal: where the component diagonals differ (a symmetry plane puts its
     /// Dirichlet term on the normal component only) the H operator of component `k` gets `(a_P - a_k) u_k`, with `a_P`
     /// the mean of the component diagonals. Off by default (earlier results stay bit-identical).
     pub component_diag_correction: bool,
@@ -944,7 +944,7 @@ impl VarDensitySolver {
         src
     }
 
-    /// Transient accumulation, pressure work, heat source and viscous heating of the energy equation (ADR 0009).
+    /// Transient accumulation, pressure work, heat source and viscous heating of the energy equation.
     /// `m` is the matrix of the energy variable (`h0` in compressible mode, `T` in low-Mach mode, the latter divided by
     /// `cp`).
     fn add_energy_terms(&self, m: &mut FvMatrix, compressible: bool) {
@@ -1014,7 +1014,7 @@ impl VarDensitySolver {
         }
     }
 
-    /// Advance one time step of size `dt` (ADR 0009): SIMPLE-inner iterations at the new time level until the
+    /// Advance one time step of size `dt`: SIMPLE-inner iterations at the new time level until the
     /// iterate stops changing (`TransientSettings::tol`) or `max_inner` is reached.
     pub fn advance(&mut self, dt: f64) -> Result<StepInfo> {
         let tr = self
@@ -1175,7 +1175,7 @@ impl VarDensitySolver {
         self.iteration += 1;
         let u_old = self.u.values.clone();
         let p_old = self.p.values.clone();
-        // transient step in progress: time-derivative coefficients and the converged old levels (ADR 0009)
+        // transient step in progress: time-derivative coefficients and the converged old levels
         let coef = self.coef;
         let levels: Vec<Level> = if coef.is_some() {
             self.levels.clone()
@@ -1326,7 +1326,7 @@ impl VarDensitySolver {
             h1[c] /= n_active;
         }
         if s.component_diag_correction {
-            // ADR 0010: make H consistent with the component-averaged diagonal a_P
+            // make H consistent with the component-averaged diagonal a_P
             let ks: Vec<usize> = (0..3).filter(|&k| g.active[k]).collect();
             for c in 0..n {
                 if ks
@@ -1429,7 +1429,7 @@ impl VarDensitySolver {
                 m_exp[f] = rho_b[i] * vb;
                 m_base[f] = m_exp[f];
                 if coef.is_some() && compressible && vb != 0.0 {
-                    // ADR 0009: a prescribed-velocity outflow face gets the same implicit upwind density linearisation as
+                    // a prescribed-velocity outflow face gets the same implicit upwind density linearisation as
                     // the interior faces. Lagged, the outflow of a cell with a flow Courant number above one makes the
                     // inner iteration diverge (found by the Couette check T6 with imposed end velocities).
                     phid[f] = self.psi_eos(p_bvals[i], tb[i]) * vb;

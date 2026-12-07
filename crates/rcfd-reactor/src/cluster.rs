@@ -1,4 +1,4 @@
-//! Clustering of similar cell states (roadmap F-223, ADR 0053 D3): leader clustering in the scaled max-norm; one representative per
+//! Clustering of similar cell states (roadmap F-223): leader clustering in the scaled max-norm; one representative per
 //! cluster is integrated and the members receive its increment.
 //!
 //! Similarity metric: `d(a, b) = max_k |a_k - b_k| / s_k` with the error scales `s`. A cell joins the first cluster (in creation

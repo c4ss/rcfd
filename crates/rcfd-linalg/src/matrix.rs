@@ -123,7 +123,7 @@ impl LduMatrix {
             val[fill[u]] = self.lower[f];
             fill[u] += 1;
         }
-        // sort each row by column (ADR 0943 D2b: a stable sort in one reused buffer, the order of before; a row already
+        // sort each row by column (a stable sort in one reused buffer, the order of before; a row already
         // sorted is left as it is, which the stable sort would also do)
         let mut row: Vec<(usize, f64)> = Vec::new();
         for i in 0..n {
@@ -270,7 +270,7 @@ impl CsrMatrix {
             }
             (counts, cols, vals)
         };
-        // ADR 0943 D2a: few blocks run on the calling thread; each block is computed alone and the blocks are joined in order
+        // few blocks run on the calling thread; each block is computed alone and the blocks are joined in order
         let blocks: Vec<(Vec<usize>, Vec<usize>, Vec<f64>)> = if run_serial(self.n) {
             (0..self.n.div_ceil(BLOCK)).map(block).collect()
         } else {
@@ -303,7 +303,7 @@ impl CsrMatrix {
     /// `y = A x`, parallel over fixed row chunks (each row is summed sequentially).
     pub fn matvec(&self, x: &[f64], y: &mut [f64]) {
         if run_serial(y.len()) {
-            // ADR 0943 D2a: the same row sums on the calling thread
+            // the same row sums on the calling thread
             for (i, yi) in y.iter_mut().enumerate() {
                 let mut s = 0.0;
                 for j in self.row_ptr[i]..self.row_ptr[i + 1] {

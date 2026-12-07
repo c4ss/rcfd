@@ -102,7 +102,7 @@ pub fn least_squares(geom: &FvGeometry, cells: &[f64], bvals: &[f64]) -> Vec<Vec
     least_squares_partner(geom, cells, bvals, &[])
 }
 
-/// The partner points of the coupled (periodic) boundary faces of `u` for [`least_squares_partner`] (ADR 0077 F-H0): per face
+/// The partner points of the coupled (periodic) boundary faces of `u` for [`least_squares_partner`]: per face
 /// `(f - n_internal, (x_f - x_o) + R (x_q - x_g), R values[q])` with o the owner, g the partner face, q its owner and R the rotation of the
 /// pair (identity for a translation); in boundary-face order.
 pub fn periodic_partner_points(
@@ -131,7 +131,7 @@ pub fn periodic_partner_points(
 
 /// [`least_squares`] that takes, on the boundary faces listed in `partner` as `(f - n_internal, displacement, value)`, the given point
 /// (the partner cell of a periodic face mapped into the owner's frame: displacement from the owner centre and its value) instead of the
-/// face centre and the boundary value (ADR 0077 F-H0: exact for linear fields also where the cells are not aligned across the seam).
+/// face centre and the boundary value (exact for linear fields also where the cells are not aligned across the seam).
 /// `partner` must be sorted by boundary face; an empty list gives [`least_squares`] bit for bit.
 pub fn least_squares_partner(
     geom: &FvGeometry,
@@ -171,8 +171,8 @@ pub fn least_squares_partner(
     (0..n).map(|c| solve_masked(mat[c], rhs[c], geom.active)).collect()
 }
 
-/// The weighted least-squares fit of [`least_squares`] applied to given increments instead of the differences of a cell field
-/// (ADR 0193 V2-c): `internal[f]` is the increment from the owner to the neighbour of internal face `f`, `boundary[f - n_internal]`
+/// The weighted least-squares fit of [`least_squares`] applied to given increments instead of the differences of a cell field:
+/// `internal[f]` is the increment from the owner to the neighbour of internal face `f`, `boundary[f - n_internal]`
 /// the increment from the owner centre to the boundary face centre (faces on empty patches are skipped). With the plain differences
 /// `cells[N] - cells[P]` and `bvals[i] - cells[P]` it gives [`least_squares`] bit for bit.
 pub fn least_squares_increments(geom: &FvGeometry, internal: &[f64], boundary: &[f64]) -> Vec<Vec3> {
@@ -335,7 +335,7 @@ pub enum Limiter {
     BarthJespersen,
     /// Venkatakrishnan with the smoothing constant `k`.
     Venkatakrishnan(f64),
-    /// Venkatakrishnan with `eps = k R`, R = max - min of the limited field over the cells (ADR 0115): eps has the field's units and is
+    /// Venkatakrishnan with `eps = k R`, R = max - min of the limited field over the cells: eps has the field's units and is
     /// the same on every member of a mesh family. A library diagnostic without a case key: it did not converge the FAN-01 empty passage.
     VenkatakrishnanRange(f64),
 }

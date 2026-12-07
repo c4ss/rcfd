@@ -76,7 +76,7 @@ impl FvMatrix {
         self.solve_amg_with(x, ctl, AmgSettings::default())
     }
 
-    /// [`FvMatrix::solve_amg`] with the given AMG settings (ADR 0743: the pressure solve passes
+    /// [`FvMatrix::solve_amg`] with the given AMG settings (the pressure solve passes
     /// `LinearOptions::amg_settings`, which can ask for the coarsest-solve order of before that ADR).
     pub fn solve_amg_with(&self, x: &mut [f64], ctl: &SolveControl, settings: AmgSettings) -> SolveStats {
         let amg = Amg::new(&self.a.to_csr(), settings);

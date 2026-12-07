@@ -1,5 +1,5 @@
 //! Structural validation of a GLB (glTF 2.0 binary) byte buffer against the container and accessor rules of the
-//! glTF 2.0 specification that matter for loading (F-117, ADR 0011 section 4, rules G1-G8).
+//! glTF 2.0 specification that matter for loading (ADR 0011 section 4, rules G1-G8).
 //!
 //! Every failure is a [`GlbError`] with a JSON pointer into the document (`/accessors/3/count`) or a byte offset
 //! (`@12`). The checker never panics and never allocates from counts declared in the file: all offsets use checked

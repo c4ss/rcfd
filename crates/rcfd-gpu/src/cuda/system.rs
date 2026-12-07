@@ -1,5 +1,5 @@
 //! Device-resident linear system and the CG / BiCGStab solvers that run entirely on the device; only scalars cross to
-//! the host (ADR 0038 D5).
+//! the host.
 
 use super::launch::{self, DeviceCsr, Scratch};
 use super::runtime::{de, rt, DeviceBuf, Runtime};

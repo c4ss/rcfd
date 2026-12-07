@@ -1,4 +1,4 @@
-//! Sweep, thin-volume and multizone hexahedral meshing (F-235, ADR 0047).
+//! Sweep, thin-volume and multizone hexahedral meshing.
 //!
 //! A [`BaseMesh`] (a quadrilateral surface mesh with named boundary edge groups) is swept along a [`Path`] (a straight line, a
 //! revolution about an axis, or a vertex-normal offset for thin volumes) in a prescribed number of layers with a prescribed

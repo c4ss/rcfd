@@ -1,6 +1,6 @@
 //! Surface-data input for the impermeable FW-H solver: the `rcfd-surface-series` v1 format (JSON geometry plus a
 //! pressure time series per face, inline or as a CSV table), a builder to a moving [`crate::fwh::Surface`], and an
-//! adapter from the post-processing surface sampling (ADR 0066).
+//! adapter from the post-processing surface sampling.
 //!
 //! ```json
 //! {"format": "rcfd-surface-series", "version": 1, "rho0": 1.2, "c0": 340.0, "t0": 0.0, "dt": 1e-4,
@@ -446,7 +446,7 @@ impl SeriesSpec {
 }
 
 impl SeriesSpec {
-    /// Serialise with the normal-velocity series of every face (F-480, ADR 1033 D2): the value of
+    /// Serialise with the normal-velocity series of every face: the value of
     /// [`SeriesSpec::to_json`] with `"un"` (the velocity component along the face normal `n`, on the pressure clock)
     /// inserted into each face. Refused when the number of series or a length differs.
     pub fn to_json_with_velocity(&self, un: &[Vec<f64>]) -> Res<Value> {
@@ -473,7 +473,7 @@ impl SeriesSpec {
     }
 }
 
-/// The optional normal-velocity series of a document (F-480, ADR 1033 D2): `None` when no face carries `"un"`, else
+/// The optional normal-velocity series of a document: `None` when no face carries `"un"`, else
 /// `un[face][sample]`, the velocity component along the face normal on the pressure clock of `spec` (the document's
 /// parsed pressure). Either every face carries it or none does; lengths equal the pressure's; values finite.
 pub fn normal_velocity_from_json(doc: &Value, spec: &SeriesSpec) -> Res<Option<Vec<Vec<f64>>>> {

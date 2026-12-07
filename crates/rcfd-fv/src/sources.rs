@@ -1,4 +1,4 @@
-//! Momentum sources of steady incompressible flow (F-031): porous resistance, rotating
+//! Momentum sources of steady incompressible flow: porous resistance, rotating
 //! reference frame and prescribed accelerations, each restricted to a cell zone.
 //!
 //! * Porous media use the superficial-velocity formulation (the transported velocity is the
@@ -111,7 +111,7 @@ impl RotatingFrame {
     }
 }
 
-/// Multiple-reference-frame (frozen rotor) zone in the absolute-velocity formulation (ADR 0008): the zone rotates with
+/// Multiple-reference-frame (frozen rotor) zone in the absolute-velocity formulation: the zone rotates with
 /// `omega` about the axis through `origin`; the solved velocity stays absolute, momentum is convected with the relative flux
 /// `phi - (Omega x r) . S` and the lagged acceleration `-Omega x u` is added.
 #[derive(Debug, Clone, Copy)]
@@ -122,7 +122,7 @@ pub struct MrfZone {
     pub axis: Vec3,
     /// Angular velocity (rad/s, right-handed about `axis`).
     pub omega: f64,
-    /// Give the frame flux also to the faces of a cyclic pair whose two owner cells are in the zone (ADR 0113): a seam pair is
+    /// Give the frame flux also to the faces of a cyclic pair whose two owner cells are in the zone: a seam pair is
     /// an internal face cut in two, with `F_g = -F_f` when the cyclic rotation is about this axis. `false` (default) leaves seams
     /// without frame flux, so the revolution check refuses them.
     pub cyclic_seams: bool,

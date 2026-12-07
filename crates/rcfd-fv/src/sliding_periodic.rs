@@ -1,25 +1,25 @@
-//! Step data of a planar or sector sliding interface with periodic seams for the incompressible PISO/PIMPLE path (F-304,
-//! ADR 0629 M5, M6).
+//! Step data of a planar or sector sliding interface with periodic seams for the incompressible PISO/PIMPLE path (
+//! M6).
 //!
 //! From the joined mesh `M0` at the old offset to `M1` at the new one ([`rcfd_mesh::sliding_periodic`]) the cells are the
 //! same, the faces off the interface keep their identity, and the direct interface faces and the wrap pairs (a rotor copy
 //! and a stator copy coupled as periodic faces) are new. [`periodic_sliding_step`] builds what the moving step needs on
-//! `M1`, as `sliding::sliding_step` (ADR 0216 M3, M4) with the wrap pairs as further edges of the interface graph: on a
+//! `M1`, as `sliding::sliding_step` (M4) with the wrap pairs as further edges of the interface graph: on a
 //! wrap pair the rotor copy carries `x` and the stator copy `-x`, so the pair is antisymmetric as the periodic coupling of
 //! the solver requires. `PimpleSolver::step_sliding_periodic` advances one step with it.
 //!
-//! A step between two meshes of `PeriodicSlidingInterface::mesh_turned` whose images differ by one is a re-imaging step
-//! (F-704, ADR 0634 R2): the old mesh is read in the new image, so the rotor's swept volumes are those of the motion from
+//! A step between two meshes of `PeriodicSlidingInterface::mesh_turned` whose images differ by one is a re-imaging step:
+//! the old mesh is read in the new image, so the rotor's swept volumes are those of the motion from
 //! the old offset less one period, the rotor cells' old vectors are turned back by one period for the interpolations on the
 //! new faces, and [`PeriodicSlidingStep::reimage`] tells the solver to turn its rotor state likewise.
 //!
 //! At an offset where rotor and stator nodes coincide the graph of direct faces and wrap pairs falls into parts;
-//! [`periodic_sliding_step_coupled`] (opt-in, F-721, ADR 0641) then couples the parts through the internal faces and the
-//! seam pairs between them, as `sliding::sliding_step` does on the full annulus (ADR 0638), so that the remapped old flux
+//! [`periodic_sliding_step_coupled`] (opt-in) then couples the parts through the internal faces and the
+//! seam pairs between them, as `sliding::sliding_step` does on the full annulus, so that the remapped old flux
 //! stays divergence-free for flows without the parts' symmetry; a part mean counts as beyond rounding against the term
-//! magnitudes of the targets (F-724, ADR 0659, `sliding::PartCoupling::FluxScale`).
+//! magnitudes of the targets (`sliding::PartCoupling::FluxScale`).
 //! [`periodic_rotor_wall_conditions`] gives the no-slip walls of a sector's rotor (and the stator faces of the same patches)
-//! their velocity and the fixed-flux pressure gradient of the step, in the rotor's current image (F-711, ADR 0646 P2).
+//! their velocity and the fixed-flux pressure gradient of the step, in the rotor's current image.
 
 use crate::bc::{FixedValue, Profile};
 use crate::convection::face_flux;
@@ -32,7 +32,7 @@ use rcfd_mesh::sliding_periodic::{PeriodicSlidingMesh, Periodicity, WRAP_A, WRAP
 use std::borrow::Cow;
 use std::sync::Arc;
 
-/// What `PimpleSolver::step_sliding_periodic` needs for one step from the old to the new joined mesh (ADR 0629 S2). Public
+/// What `PimpleSolver::step_sliding_periodic` needs for one step from the old to the new joined mesh. Public
 /// so that a caller can inspect or alter it.
 #[derive(Debug, Clone)]
 pub struct PeriodicSlidingStep {
@@ -59,14 +59,14 @@ pub struct PeriodicSlidingStep {
     pub gcl_residual: f64,
     /// `max_c abs(sum_f sigma_cf phi_old,f) / max_f abs(S_f)` of the remapped old flux.
     pub flux_residual: f64,
-    /// The image change of the step, `new.image - old.image` (`0`, or `1` on a re-imaging step; ADR 0634 R2).
+    /// The image change of the step, `new.image - old.image` (`0`, or `1` on a re-imaging step).
     pub images: i64,
     /// On a re-imaging step of a sector: the rotor cells and the rotation the solver turns their velocity and its history
-    /// by before the step (ADR 0634 R2). `None` otherwise (a translation turns no vector).
+    /// by before the step. `None` otherwise (a translation turns no vector).
     pub reimage: Option<Reimage>,
 }
 
-/// The re-imaging of the rotor's vectors on one step (F-704, ADR 0634 R2).
+/// The re-imaging of the rotor's vectors on one step.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Reimage {
     /// The rotor cells are the first `n_rotor_cells` cells.
@@ -86,7 +86,7 @@ impl PeriodicSlidingStep {
 /// and the cell velocity `u_old`) to the new joined mesh `new` of the same pair, for a step of size `dt` (ADR 0629 M4 to
 /// M6). Fails when the meshes are not of one pair, the sizes do not fit or the new mesh is not a valid geometry.
 ///
-/// When `new.image` is `old.image + 1` the step is a re-imaging step (F-704, ADR 0634 R2; `u_old` is then the velocity of
+/// When `new.image` is `old.image + 1` the step is a re-imaging step (`u_old` is then the velocity of
 /// the old image, as the solver holds it); any other image change is refused.
 pub fn periodic_sliding_step(
     old_geom: &FvGeometry,
@@ -99,13 +99,13 @@ pub fn periodic_sliding_step(
     step_impl(old_geom, old, new, phi_old, u_old, dt, PartCoupling::Off)
 }
 
-/// [`periodic_sliding_step`] with the parts of the interface graph coupled at coinciding nodes (F-721, ADR 0641 D1, D2): when
+/// [`periodic_sliding_step`] with the parts of the interface graph coupled at coinciding nodes (D2): when
 /// a connected part of the graph of direct faces and wrap pairs keeps a target mean beyond rounding (the GCL closure or the
 /// remap of the old flux), that solve is made on the graph together with the faces between the parts (internal faces and
 /// seam pairs), whose mapped values receive the correction, so that every cell's old flux is divergence-free also on the
 /// steps where rotor and stator nodes coincide. "Beyond rounding": above `1e-10` of the largest term magnitude of the
-/// targets over the graph's cells ([`PartCoupling::FluxScale`], F-724, ADR 0659 D1). On every other step the result is
-/// that of [`periodic_sliding_step`] bit for bit. Opt-in (ADR 0641 Q1).
+/// targets over the graph's cells ([`PartCoupling::FluxScale`]). On every other step the result is
+/// that of [`periodic_sliding_step`] bit for bit. Opt-in.
 pub fn periodic_sliding_step_coupled(
     old_geom: &FvGeometry,
     old: &PeriodicSlidingMesh,
@@ -117,8 +117,8 @@ pub fn periodic_sliding_step_coupled(
     step_impl(old_geom, old, new, phi_old, u_old, dt, PartCoupling::FluxScale)
 }
 
-/// [`periodic_sliding_step`] with the coupling rule `coupling` at coinciding nodes (ADR 0659 D2): `Off` is
-/// [`periodic_sliding_step`], `LargestTarget` the coupled step of F-721 (ADR 0641 D2, the threshold relative to the largest
+/// [`periodic_sliding_step`] with the coupling rule `coupling` at coinciding nodes: `Off` is
+/// [`periodic_sliding_step`], `LargestTarget` the coupled step (the threshold relative to the largest
 /// target), `FluxScale` [`periodic_sliding_step_coupled`].
 pub fn periodic_sliding_step_with(
     old_geom: &FvGeometry,
@@ -132,11 +132,11 @@ pub fn periodic_sliding_step_with(
     step_impl(old_geom, old, new, phi_old, u_old, dt, coupling)
 }
 
-/// Relative size of a connected part's target mean above which the parts are coupled: the value of ADR 0638 D3
+/// Relative size of a connected part's target mean above which the parts are coupled: the value D3
 /// (`sliding::PART_MEAN_TOL`).
 const PART_MEAN_TOL: f64 = 1e-10;
 
-/// The coupling edges of the periodic interface graph (ADR 0641 D1).
+/// The coupling edges of the periodic interface graph.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Coupling {
     /// Internal faces between two parts (not direct interface faces), edges `(owner, neighbour)`.
@@ -152,7 +152,7 @@ impl Coupling {
     }
 }
 
-/// ADR 0641 D1: the internal faces and the seam pairs whose cells are both cells of the graph `edges` and lie in different
+/// the internal faces and the seam pairs whose cells are both cells of the graph `edges` and lie in different
 /// connected parts of it; `is_new(f)` marks the direct interface faces and the wrap faces.
 fn coupling_edges(
     geom: &FvGeometry,
@@ -192,7 +192,7 @@ fn coupling_edges(
     Ok(Coupling { faces, seams })
 }
 
-/// ADR 0641 D2: when the base solve `base` of `target` on the graph `edges` removed a part mean above [`PART_MEAN_TOL`] times
+/// when the base solve `base` of `target` on the graph `edges` removed a part mean above [`PART_MEAN_TOL`] times
 /// the largest target over the graph's cells and coupling edges exist, the values of the solve on the edges "`edges`, the
 /// coupling faces, the seam pairs" (weights `weights`, then the face areas), in that order. `None` keeps the base solve. The
 /// coupling edges are found on first need and kept in `found`.
@@ -217,7 +217,7 @@ fn largest_on(edges: &[(usize, usize)], a: &[f64]) -> f64 {
         .fold(0.0f64, |m, c| m.max(a[c].abs()))
 }
 
-/// [`coupled_solve`] with the part-mean threshold `threshold` (ADR 0659 D2).
+/// [`coupled_solve`] with the part-mean threshold `threshold`.
 #[allow(clippy::too_many_arguments)]
 fn coupled_solve_above(
     geom: &FvGeometry,
@@ -250,7 +250,7 @@ fn coupled_solve_above(
     Ok(Some(graph_balance(&all, &w, target)?.values))
 }
 
-/// Adds the coupling-edge values `vals` (coupling faces, then seam pairs) to `x` (ADR 0641 D2).
+/// Adds the coupling-edge values `vals` (coupling faces, then seam pairs) to `x`.
 fn add_coupling(x: &mut [f64], cp: &Coupling, vals: &[f64]) {
     let nf = cp.faces.len();
     for (k, &f) in cp.faces.iter().enumerate() {
@@ -262,8 +262,8 @@ fn add_coupling(x: &mut [f64], cp: &Coupling, vals: &[f64]) {
     }
 }
 
-/// The body of [`periodic_sliding_step`] (`Off`: the base, F-304 and F-704), of [`periodic_sliding_step_coupled`]
-/// (`FluxScale`, ADR 0641, ADR 0659) and of [`periodic_sliding_step_with`].
+/// The body of [`periodic_sliding_step`] (`Off`: the base), of [`periodic_sliding_step_coupled`]
+/// (`FluxScale`) and of [`periodic_sliding_step_with`].
 fn step_impl(
     old_geom: &FvGeometry,
     old: &PeriodicSlidingMesh,
@@ -350,7 +350,7 @@ fn step_impl(
         PartCoupling::Off => None,
         PartCoupling::LargestTarget => coupled_solve(&geom, &edges, &weights, &t, &gcl, &is_new, &mut found)?,
         PartCoupling::FluxScale => {
-            // ADR 0659 D1: the term magnitudes of the GCL targets
+            // the term magnitudes of the GCL targets
             let mut a: Vec<f64> = (0..n).map(|c| (vol_new[c].abs() + vol_old[c].abs()) / dt).collect();
             for f in 0..nf {
                 if !is_new(f) {
@@ -366,7 +366,7 @@ fn step_impl(
     };
     match coupled_gcl {
         None => put(&mut m, &gcl.values),
-        // ADR 0641 D2: a part with a mean above rounding, coupled through the faces and seam pairs between the parts
+        // a part with a mean above rounding, coupled through the faces and seam pairs between the parts
         Some(values) => {
             put(&mut m, &values[..edges.len()]);
             let cp = found.as_ref().expect("coupling edges of a coupled solve");
@@ -382,7 +382,7 @@ fn step_impl(
     }
     let mean_v = vol_new.iter().sum::<f64>() / n as f64;
     let gcl_residual = (0..n).fold(0.0f64, |a, c| a.max((vol_new[c] - vol_old[c] - swept[c]).abs())) / mean_v;
-    // M6: old-level flux and defect; on a re-imaging step the rotor's vectors in the new image (ADR 0634 R2)
+    // M6: old-level flux and defect; on a re-imaging step the rotor's vectors in the new image
     let reimage = match new.periodicity() {
         Periodicity::Rotation { axis, angle, .. } if images != 0 => Some(Reimage {
             n_rotor_cells: new.n_rotor_cells(),
@@ -452,7 +452,7 @@ fn step_impl(
         PartCoupling::Off => None,
         PartCoupling::LargestTarget => coupled_solve(&geom, &edges, &weights, &e, &cor, &is_new, &mut found)?,
         PartCoupling::FluxScale => {
-            // ADR 0659 D1: the term magnitudes of the remap targets (mapped faces, then the new edges at both cells)
+            // the term magnitudes of the remap targets (mapped faces, then the new edges at both cells)
             let mut a = vec![0.0; n];
             for f in 0..nf {
                 if !is_new(f) {
@@ -475,7 +475,7 @@ fn step_impl(
             let vals: Vec<f64> = interp_edge.iter().zip(&cor.values).map(|(a, b)| a + b).collect();
             put(&mut phi, &vals);
         }
-        // ADR 0641 D2: as for the mesh flux; the defect of a coupling face stays its mapped one
+        // as for the mesh flux; the defect of a coupling face stays its mapped one
         Some(values) => {
             let vals: Vec<f64> = interp_edge.iter().zip(&values).map(|(a, b)| a + b).collect();
             put(&mut phi, &vals);
@@ -509,13 +509,13 @@ fn step_impl(
     })
 }
 
-/// The wall velocity of the listed patches of a sector pair for the step `step` to the joined mesh `new` (F-711, ADR 0646
-/// P2), as `sliding::rotor_wall_conditions` (ADR 0637 D4) on the periodic mesh: a rotor face (`new.is_rotor_face`) gets the
+/// The wall velocity of the listed patches of a sector pair for the step `step` to the joined mesh `new` (ADR 0646
+/// P2), as `sliding::rotor_wall_conditions` on the periodic mesh: a rotor face (`new.is_rotor_face`) gets the
 /// velocity of a wall turning at `omega_w` about the pair's axis, `(omega_w a x (x_f - o))_t + n_f m_f / |S_f|` at the face
 /// centre as `new` shows it (in the rotor's current image), a stator face that of a wall at rest (`0`, its mesh flux being
 /// zero); the result is the fixed-flux gradient `dp/dn = -n . (u_b,new - u_b,old) / dt` of every boundary face of the listed
 /// patches (NaN elsewhere). On a re-imaging step (`step.reimage` set) the old value of a rotor face is turned by
-/// `step.reimage.rotation` first (it was held in the old image, ADR 0634 R2). `old_geom` is the geometry the solver holds
+/// `step.reimage.rotation` first (it was held in the old image). `old_geom` is the geometry the solver holds
 /// (that of the old mesh), on which `u`'s current boundary values are the old ones. A planar pair is refused.
 pub fn periodic_rotor_wall_conditions(
     u: &mut VectorField,
@@ -581,7 +581,7 @@ pub fn periodic_rotor_wall_conditions(
     Ok(dpdn)
 }
 
-/// The wall velocity of the listed patches of a planar pair for the step `step` to the joined mesh `new` (F-729, ADR 1035
+/// The wall velocity of the listed patches of a planar pair for the step `step` to the joined mesh `new` (ADR 1035
 /// P2p): a slider face (`new.is_rotor_face`) gets the velocity of a wall translating at `speed_w` along the period vector,
 /// `(speed_w e)_t + n_f m_f / |S_f|` (the same vector in every image of the slider, a translation turning no vector), a
 /// stator face that of a wall at rest (`0`); the result is the fixed-flux gradient `dp/dn = -n . (u_b,new - u_b,old) / dt`
@@ -650,7 +650,7 @@ pub fn planar_slider_wall_conditions(
 
 #[cfg(test)]
 mod tests {
-    //! T1 of ADR 0641 (registered before this code ran).
+    //! T1 (registered before this code ran).
     use super::*;
     use rcfd_mesh::gen::{annulus_sector, Grading};
     use rcfd_mesh::sliding_periodic::PeriodicSlidingInterface;
@@ -725,7 +725,7 @@ mod tests {
 
 #[cfg(test)]
 mod tests_f711 {
-    //! W1p to W4p of ADR 0646 (registered before this code ran).
+    //! W1p to W4p (registered before this code ran).
     use super::*;
     use crate::sliding::{rotor_wall_conditions, sliding_step, SlidingStep};
     use rcfd_mesh::gen::{annulus_3d, annulus_3d_sector, rectilinear_2d, Grading};
@@ -739,7 +739,7 @@ mod tests_f711 {
         60f64.to_radians()
     }
 
-    /// The sector pair of the tree's set-ups (ADR 0646 SP) and the full annulus TP of ADR 0637.
+    /// The sector pair of the tree's set-ups and the full annulus TP.
     fn pairs() -> (PeriodicSlidingInterface, SlidingInterface) {
         let a = annulus_3d_sector(24, 8, 1, 1.0, 1.5, 0.1, pitch(), Grading::Uniform).unwrap();
         let b = annulus_3d_sector(20, 8, 1, 1.5, 2.0, 0.1, pitch(), Grading::Uniform).unwrap();

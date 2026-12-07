@@ -1,4 +1,4 @@
-//! Steady-RANS broadband noise SOURCE PROXIES (ADR 0066).
+//! Steady-RANS broadband noise SOURCE PROXIES.
 //!
 //! **These are not predictive of absolute sound levels.** They map quantities a steady RANS solution can supply
 //! (k, epsilon, wall shear, surface pressure statistics modelled from them) onto the scaling laws of three source

@@ -1,4 +1,4 @@
-//! Adaptive time stepping and convergence accelerators for the transient PISO/PIMPLE solver (F-209, ADR 0050).
+//! Adaptive time stepping and convergence accelerators for the transient PISO/PIMPLE solver.
 //!
 //! * Courant-number control with a MAX and/or a volume-weighted RMS criterion, safety factor, growth / shrink limits and
 //!   `min_dt` / `max_dt` ([`StepController`]).
@@ -275,11 +275,11 @@ impl StepController {
     }
 }
 
-/// A step may be stretched by this factor to land on a target instead of leaving a small remainder (ADR 0050 D3, revised).
+/// A step may be stretched by this factor to land on a target instead of leaving a small remainder (revised).
 pub const LAND_STRETCH: f64 = 1.05;
 
 /// Replace the velocity and the face flux of `s` by the linear extrapolation `x^n + (x^n - x^{n-1}) dt/dt_old` of their two
-/// previous time levels (the time-level history is untouched), as the initial iterate of the step `dt` (ADR 0050 D5). Nothing
+/// previous time levels (the time-level history is untouched), as the initial iterate of the step `dt`. Nothing
 /// happens before two levels exist.
 pub fn extrapolate_initial(s: &mut PimpleSolver, dt: f64) {
     let st = s.snapshot();
@@ -387,7 +387,7 @@ impl ControlledRun {
                 extrapolate_initial(s, dt);
             }
             if dt != dt_prop {
-                // ADR 0162 D2: a step landed on a target is not compared by the corrector count's dt trigger
+                // a step landed on a target is not compared by the corrector count's dt trigger
                 s.correctors.mark_landing_step();
             }
             let i = s.step(dt);

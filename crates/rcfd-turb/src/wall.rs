@@ -1,4 +1,4 @@
-//! Wall distance and standard wall functions (F-040).
+//! Wall distance and standard wall functions.
 //!
 //! Wall distance is the exact Euclidean distance from a cell centre to the
 //! nearest wall face (every face is split into a triangle fan). The wall
@@ -108,7 +108,7 @@ impl WallConstants {
         }
     }
 
-    /// k-based wall eddy viscosity from Spalding's law (F-300, ADR 0225 D4): `nu_t,w = nu (y* / u+ - 1)` with
+    /// k-based wall eddy viscosity from Spalding's law: `nu_t,w = nu (y* / u+ - 1)` with
     /// `y* = C_mu^(1/4) sqrt(k) y / nu` and `u+` the root of Spalding's law `y+(u+) = y*` with these `kappa` and `E`
     /// ([`SpaldingLaw::u_plus`]). [`WallConstants::nut_wall_from_k`] is the same expression with the two-branch law
     /// `u+ = min(y*, ln(E y*) / kappa)`, whose switch at `y*_lam` is a kink; Spalding's single formula has the same two limits and
@@ -157,7 +157,7 @@ impl SpaldingLaw {
         1.0 + self.kappa / self.e * (ku.exp() - 1.0 - ku - 0.5 * ku * ku)
     }
 
-    /// `u+` as a function of `y+`, the root of `y_plus(u+) = y+` (F-300, ADR 0225 D4). Bisection on `[0, y+]` (the law is
+    /// `u+` as a function of `y+`, the root of `y_plus(u+) = y+`. Bisection on `[0, y+]` (the law is
     /// increasing and `y+(u+) >= u+`) until the bracket is below `1e-3` of its upper end, then Newton's method from the upper end:
     /// the law is convex for `u+ >= 0`, so the iterates decrease monotonically to the root; it stops when a step is at most
     /// `1e-15 u+` (at most 50 steps). Zero for `y+ <= 0`.
@@ -214,7 +214,7 @@ impl SpaldingLaw {
     }
 }
 
-/// Equivalent-sand-grain roughness with a velocity-shift law (F-203, ADR 0015):
+/// Equivalent-sand-grain roughness with a velocity-shift law:
 /// `u+ = ln(E y+)/kappa - Delta B(k_s+)`, `k_s+ = k_s u_tau / nu` (`C_mu^(1/4) sqrt(k)` replaces `u_tau` in the
 /// k-based k-epsilon wall functions).
 ///
@@ -620,7 +620,7 @@ mod tests {
         assert_eq!(sp.u_tau(nu, 0.0, 0.01), 0.0);
     }
 
-    /// ADR 0015 C4: velocity-shift law of the equivalent sand grain.
+    /// velocity-shift law of the equivalent sand grain.
     #[test]
     fn roughness_shift_is_continuous_monotone_and_fully_rough_is_nikuradse() {
         let c = WallConstants::default();
@@ -653,7 +653,7 @@ mod tests {
         assert!(sp.u_tau_rough(nu, u, y, &r_big) > 1.2 * sp.u_tau(nu, u, y));
     }
 
-    /// ADR 0015 C4: scalable wall function and Kader blend limits.
+    /// scalable wall function and Kader blend limits.
     #[test]
     fn scalable_and_kader_limits() {
         let c = WallConstants::default();

@@ -1,4 +1,4 @@
-//! Grid-free chemistry of one CFD cell (ADR 0027, F-054): finite-rate kinetics, the Magnussen-Hjertager eddy-dissipation
+//! Grid-free chemistry of one CFD cell: finite-rate kinetics, the Magnussen-Hjertager eddy-dissipation
 //! rate and the Eddy Dissipation Concept scales, on a constant-density cell with an optional constant-`cp` energy balance.
 //!
 //! State vector `[T, Y_1 .. Y_n]` (as everywhere in this crate). The cell has a constant mass density `rho`; with heat

@@ -1,12 +1,12 @@
-//! One-way coupled Lagrangian particle tracking (F-056, ADR 0028).
+//! One-way coupled Lagrangian particle tracking.
 //!
 //! Point particles with Stokes or Schiller-Naumann drag, gravity with buoyancy, integrated by an analytic exponential
 //! scheme or Euler / midpoint / RK4, located and tracked across the faces of an unstructured polyhedral mesh, with wall
 //! reflection, trapping and escape, point and surface injection, constant and Rosin-Rammler diameters and VTK output;
-//! a wall film (ADR 0192) with optional gas buoyancy and gas shear (ADR 0206), erosion and rough-wall rebound (ADR 0194),
-//! random-walk dispersion on per-cell fields that a caller may replace every step and a surface reaction (ADR 0208),
-//! droplet evaporation with the d-squared law and TAB breakup (ADR 0224), their mass, heat and momentum in the exchange
-//! record (ADR 0230).
+//! a wall film with optional gas buoyancy and gas shear, erosion and rough-wall rebound,
+//! random-walk dispersion on per-cell fields that a caller may replace every step and a surface reaction,
+//! droplet evaporation with the d-squared law and TAB breakup, their mass, heat and momentum in the exchange
+//! record.
 //!
 //! The crate depends on `rcfd-mesh` only; the fluid velocity and its gradient are inputs ([`Flow`]).
 

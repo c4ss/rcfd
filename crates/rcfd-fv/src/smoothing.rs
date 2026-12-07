@@ -1,4 +1,4 @@
-//! Mesh smoothing by displacement diffusion (F-063, ADR 0033 D5): the boundary-driven deformation of the interior
+//! Mesh smoothing by displacement diffusion: the boundary-driven deformation of the interior
 //! mesh.
 //!
 //! The cell displacement `d` of every active direction solves `div(gamma grad d) = 0` (the existing FV Laplacian
@@ -42,7 +42,7 @@ pub enum SmoothingMethod {
     /// `gamma = 1/l^k`, `l` the distance to the nearest prescribed face (brute-force search).
     InverseDistance(f64),
     /// `gamma_f = 1/V_f^k`, `V_f` the mean volume of the two cells of the face (the owner's on boundary faces): small cells
-    /// are stiffer and deform less (F-230, ADR 0090 D4).
+    /// are stiffer and deform less.
     InverseVolume(f64),
 }
 

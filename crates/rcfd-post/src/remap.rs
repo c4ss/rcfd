@@ -1,4 +1,4 @@
-//! Cell-field transfer between meshes (F-115, wave 19C, ADR 0031 D2).
+//! Cell-field transfer between meshes (wave 19C).
 //!
 //! Methods ([`RemapMethod`]):
 //!

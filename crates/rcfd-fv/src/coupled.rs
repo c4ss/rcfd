@@ -1,4 +1,4 @@
-//! Block-coupled pressure-velocity solver for steady incompressible flow (F-032).
+//! Block-coupled pressure-velocity solver for steady incompressible flow.
 //!
 //! Instead of the segregated predictor/corrector of SIMPLE, every outer (Picard) iteration solves
 //! the momentum and continuity equations for `(u, v[, w], p)` in one linear system
@@ -18,11 +18,11 @@
 //!   `u_f` and `(rAU grad p)_f` are linear interpolations and everything is implicit in `u` and `p`,
 //!   so `D_k` holds the velocity part and `C` the (wide-stencil) pressure part;
 //! * boundary faces with a prescribed velocity carry the flux `u_b . S`; *open* faces (zero-gradient velocity, fixed
-//!   pressure `p_b`) carry `phi_b = u_P . S + (rAU grad p)_P . S - rAU_P |S|/dn (p_b - p_P)` (ADR 0029 D1). Without an
+//!   pressure `p_b`) carry `phi_b = u_P . S + (rAU grad p)_P . S - rAU_P |S|/dn (p_b - p_P)`. Without an
 //!   open face the pressure level is fixed by replacing the continuity row of the reference cell with `p = p_ref`;
-//! * an optional body force enters the momentum rows and, as a balanced-force term, the Rhie-Chow flux (ADR 0029 D2);
+//! * an optional body force enters the momentum rows and, as a balanced-force term, the Rhie-Chow flux;
 //! * an optional solid-cell mask removes solid cells from the system: their faces carry the constant flux zero, the
-//!   neighbouring fluid cells see a no-slip wall at the interface, and the solid rows are the identity (ADR 0029 D3).
+//!   neighbouring fluid cells see a no-slip wall at the interface, and the solid rows are the identity.
 //!
 //! Only the coefficients (`M_k`, `rAU`, the face flux used by convection and the deferred
 //! corrections) are lagged between outer iterations. The linear system is solved by right-preconditioned
@@ -80,7 +80,7 @@ impl CoupledSettings {
     }
 }
 
-/// Role of a face in the coupled system (ADR 0029 D1, D3).
+/// Role of a face in the coupled system (D3).
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum FaceClass {
     /// No flux and no coefficients (empty face, face between solids, boundary face of a solid cell).
@@ -226,10 +226,10 @@ pub struct CoupledSolver {
     pub nu_face: Option<Vec<f64>>,
     /// Total GMRES iterations so far.
     pub linear_iterations: usize,
-    /// Body force (acceleration) in the momentum equations; `None` = none (ADR 0029 D2).
+    /// Body force (acceleration) in the momentum equations; `None` = none.
     pub body_force: Option<BodyForce>,
     iteration: usize,
-    /// Solid cell mask (ADR 0029 D3); `None` = no solids.
+    /// Solid cell mask; `None` = no solids.
     solid: Option<Vec<bool>>,
     class: Vec<FaceClass>,
     /// Whether the reference cell fixes the pressure level (no open face).
@@ -251,7 +251,7 @@ impl CoupledSolver {
 
     /// Create a solver. The velocity must be prescribed (fixed flux) or open (zero-gradient velocity with a fixed
     /// pressure) on every boundary face of a fluid cell; periodic patches are not supported. `solid` marks cells that
-    /// are removed from the pressure-velocity system (ADR 0029 D3): `u = 0`, `p = 0` there and no-slip, zero-flux walls
+    /// are removed from the pressure-velocity system: `u = 0`, `p = 0` there and no-slip, zero-flux walls
     /// at the faces towards the fluid.
     pub fn with_solids(
         geom: Arc<FvGeometry>,
@@ -496,7 +496,7 @@ impl CoupledSolver {
         let is_solid = |c: usize| solid.as_ref().is_some_and(|m| m[c]);
 
         // known face pressures: fixed pressure on open faces, body-force extrapolated pressure on zero-flux faces.
-        // `pconst[ci][c]` is the explicit part of the pressure-gradient integral of cell c (ADR 0029 D1, D2)
+        // `pconst[ci][c]` is the explicit part of the pressure-gradient integral of cell c (D2)
         let pbc_coeffs = self.p.boundary_coeffs(&g);
         let open_pressure = |f: usize| pbc_coeffs[f - g.n_internal].b;
         let mut wall_nu: Vec<(usize, usize, f64)> = Vec::new(); // (face, cell, nu_f |S| / dn) of the solid-wall faces

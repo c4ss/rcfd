@@ -1,4 +1,4 @@
-//! Cartesian-core volume fill with a snapped hex-dominant layer shell (F-234, vertical slice, ADR 0047).
+//! Cartesian-core volume fill with a snapped hex-dominant layer shell (vertical slice).
 //!
 //! A 2:1 balanced octree over a box is filled into the fluid region of a closed triangulated surface. A leaf is kept when all of
 //! its corners are in the fluid at least `margin` away from the surface. Hanging nodes are put into every face loop that has a
@@ -290,7 +290,7 @@ fn bisect_log(f: impl Fn(f64) -> f64, target: f64, mut lo: f64, mut hi: f64) -> 
     Some((lo * hi).sqrt())
 }
 
-/// Heights of a column, from the wall outward, summing to `t` (rescaled at round-off level). Formulas in ADR 0047 D6.
+/// Heights of a column, from the wall outward, summing to `t` (rescaled at round-off level). Formulas.
 pub fn layer_heights(rule: LayerRule, t: f64, s: f64) -> Result<Vec<f64>> {
     if !(t > 0.0 && s > 0.0) {
         return bad("layer column needs a positive thickness and surface size");

@@ -1,4 +1,4 @@
-//! Iso-surfaces of a stored cell field (ADR 0738 P1, F-809 row E-809a).
+//! Iso-surfaces of a stored cell field (F-809 row E-809a).
 //!
 //! Marching tetrahedra (Doi and Koide 1991) on the decomposition [`crate::surfaces::cut_implicit`] uses (cell centre,
 //! face centre, two consecutive face points): unlike marching cubes (Lorensen and Cline 1987) it has no ambiguous case

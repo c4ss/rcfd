@@ -216,7 +216,7 @@ impl Profile {
     }
 }
 
-/// Tangential part `u - (u . S_f / |S_f|^2) S_f` of the wall velocity of every face (ADR 0072): the face flux `u . S_f` of the
+/// Tangential part `u - (u . S_f / |S_f|^2) S_f` of the wall velocity of every face: the face flux `u . S_f` of the
 /// result vanishes to round-off. The wall flux of a fixed-velocity face is `u_b . S_f`, so a wall that is a surface of revolution
 /// moving in itself, but is represented by flat or warped facets, carries a flux through every facet whose normal is not exactly
 /// perpendicular to its velocity; the projection restores the impermeability of the true wall. Valid only for a wall that is
@@ -299,7 +299,7 @@ pub enum SlipLaw {
 
 /// Impermeable boundary with a tangential law (specified shear, Navier slip, thermocapillary stress once the stress
 /// profile is filled in by the caller). The normal velocity component is zero; the cross coupling of the
-/// tangential projection is treated explicitly with the lagged cell value, like [`Symmetry`] (ADR 0016).
+/// tangential projection is treated explicitly with the lagged cell value, like [`Symmetry`].
 #[derive(Debug, Clone)]
 pub struct SlipWall {
     /// Tangential law.
@@ -341,7 +341,7 @@ impl SlipWall {
     }
 }
 
-/// Velocity condition with a prescribed flow direction (ADR 0022): the face-normal flux component is zero
+/// Velocity condition with a prescribed flow direction: the face-normal flux component is zero
 /// gradient, the direction of the face velocity is `dir` (the face normal when `None`) and a tangential velocity `t`
 /// (swirl) is added: `u_f = e (n.u_P)/(n.e) + t`. With `dir = None` this is `u_f = n (n.u_P)`, the usual
 /// "backflow normal to the boundary" condition. The cross coupling uses the lagged cell value, like [`Symmetry`].
@@ -367,7 +367,7 @@ impl Directed {
     }
 }
 
-/// Per-face choice between two conditions (ADR 0022: backflow handling). `mask[local_face]` true selects `on`.
+/// Per-face choice between two conditions (backflow handling). `mask[local_face]` true selects `on`.
 #[derive(Debug, Clone)]
 pub struct Switched {
     /// One flag per face of the patch.

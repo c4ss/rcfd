@@ -1,11 +1,11 @@
-//! Mixture model with an algebraic-slip (drift-flux) relative velocity (F-127, ADR 0056).
+//! Mixture model with an algebraic-slip (drift-flux) relative velocity.
 //!
 //! Formulation (volume-averaged velocity `j`, phase 1 fraction `alpha`, relative velocity `v_12 = u_1 - u_2`):
 //! `u_1 = j + (1 - alpha) v_12`, `u_2 = j - alpha v_12`; the phase-fraction flux is `alpha j + alpha (1 - alpha) v_12`; the mixture
 //! mass flux is `rho_m j + J` with the drift mass flux `J = alpha (1 - alpha)(rho_1 - rho_2) v_12`; the drift (diffusion) stress is
 //! `T = alpha (1 - alpha)[(1 - alpha) rho_1 + alpha rho_2] v_12 (x) v_12`.
 //!
-//! Closure (the form of Manninen, Taivassalo and Kallio 1996, derived in ADR 0056 B, gravity acceleration only): the dispersed
+//! Closure (the form of Manninen, Taivassalo and Kallio 1996, derived, gravity acceleration only): the dispersed
 //! phase `d` in the continuous phase `c` moves relative to the continuous phase with
 //! `v_dc = s sign(rho_d - rho_m) g/|g|`, `s f(Re(s)) = d_p^2 |rho_d - rho_m| |g|/(18 mu_c)`, `Re = rho_c s d_p/mu_c`, `f = 1`
 //! (Stokes) or `1 + 0.15 Re^0.687` (Schiller and Naumann 1935). With `rho_d - rho_m = (1 - alpha_d)(rho_d - rho_c)` this is the
