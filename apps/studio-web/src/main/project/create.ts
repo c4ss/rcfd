@@ -34,10 +34,10 @@ export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000)
       resolve(r);
     };
     const child = spawn(rcfd, initArgv(folder), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    child.stdout!.on('data', (d: Buffer) => {
+    child.stdout.on('data', (d: Buffer) => {
       out = (out + d.toString('utf8')).slice(-65_536);
     });
-    child.stderr!.on('data', (d: Buffer) => {
+    child.stderr.on('data', (d: Buffer) => {
       err = (err + d.toString('utf8')).slice(-4096);
     });
     child.once('error', (e) => finish({ ok: false, message: `${rcfd} could not be started (${e.message}); build it with cargo build --release -p rcfd-cli` }));

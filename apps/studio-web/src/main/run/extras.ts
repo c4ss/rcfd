@@ -161,13 +161,13 @@ export function budgetsOf(state: unknown, undo: boolean): RunnerBudgets {
   const o = obj(state);
   const values: Partial<Record<BudgetKey, number>> = {};
   const v = obj(o['values']);
-  for (const k of BUDGET_KEYS) if (typeof v[k] === 'number') values[k] = v[k] as number;
+  for (const k of BUDGET_KEYS) if (typeof v[k] === 'number') values[k] = v[k];
   const u = o['in_use'];
   let inUse: RunnerBudgets['inUse'] = null;
   if (typeof u === 'object' && u !== null) {
     const used: Partial<Record<BudgetKey, number>> = {};
     const c = obj(obj(u)['values']);
-    for (const k of BUDGET_KEYS) if (typeof c[k] === 'number') used[k] = c[k] as number;
+    for (const k of BUDGET_KEYS) if (typeof c[k] === 'number') used[k] = c[k];
     inUse = { values: used, source: str(obj(u)['source']), started: str(obj(u)['started']) };
   }
   return {

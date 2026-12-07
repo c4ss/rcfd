@@ -65,7 +65,7 @@ function Control<Id extends RunActionId>({
   variant?: 'primary' | 'default' | 'ghost';
   icon?: IconName;
   /** The accessible name when it differs from the label (a case's Run button names its case). */
-  name?: string;
+  name?: string | undefined;
   /** G22: the icon alone, the name its tooltip (a row's Run). An unavailable action still says its label and why. */
   iconOnly?: boolean;
 }) {
@@ -73,7 +73,7 @@ function Control<Id extends RunActionId>({
   if (!av.available) return <Unavailable label={label} reason={av.reason} />;
   if (iconOnly && icon) return <IconButton variant={variant ?? 'default'} icon={icon} label={name ?? label} onPress={onPress} isDisabled={busy} data-action={id} />;
   return (
-    <Button variant={variant ?? 'default'} icon={icon} onPress={onPress} isDisabled={busy} aria-label={name} data-action={id}>
+    <Button variant={variant ?? 'default'} icon={icon} onPress={onPress} isDisabled={busy} {...(name === undefined ? {} : { 'aria-label': name })} data-action={id}>
       {busy ? `${label}…` : label}
     </Button>
   );

@@ -277,7 +277,7 @@ export class LinePlot {
 
   private track(name: string, data: SeriesData, style: LineStyle): Track {
     const dashed = style.dash.length === 2;
-    const material = new Line2NodeMaterial({ color: new Color(roleHex(style.role)), worldUnits: false, dashed } as ConstructorParameters<typeof Line2NodeMaterial>[0]);
+    const material = new Line2NodeMaterial({ color: new Color(roleHex(style.role)), worldUnits: false, dashed });
     this.styleMaterial(material, style);
     const geometry = new LineSegmentsGeometry();
     const t: Track = {

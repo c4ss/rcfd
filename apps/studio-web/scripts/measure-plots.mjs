@@ -124,8 +124,8 @@ try {
   const page = await app.firstWindow();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'No project open');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900));
-  await page.waitForFunction(async () => (await window.studioService.state()).status === 'connected', null, { timeout: 15_000 });
-  const versions = await page.evaluate(() => window.studio.app.info());
+  await page.waitForFunction(async () => (await window.studio.request('service.state', {}).then((r) => r.result)).status === 'connected', null, { timeout: 15_000 });
+  const versions = await page.evaluate(() => window.studio.request('app.info', {}));
 
   // ---- the session: built and stepped in the main process (not timed)
   const t0 = Date.now();
@@ -141,7 +141,7 @@ try {
 
   // ---- P3 in the renderer: request to parsed object (the reply arrives packed: Float64Arrays, src/shared/monitors.ts)
   const p3 = await page.evaluate(async (q) => {
-    const all = await window.studioService.call('monitors.get', { session: q.session }, { timeoutMs: 120_000 });
+    const all = await window.studio.request('service.call', { method: 'monitors.get', params: { session: q.session }, ...{ timeoutMs: 120_000 } });
     if (!all.ok) throw new Error(all.error.message);
     const names = Object.keys(all.result.series).sort().slice(0, 4);
     const samples = names.map((n) => all.result.series[n].x.length);
@@ -150,7 +150,7 @@ try {
     let kinds = '';
     for (let i = 0; i < q.repeats; i++) {
       const t = performance.now();
-      const r = await window.studioService.call('monitors.get', { session: q.session, names }, { timeoutMs: 120_000 });
+      const r = await window.studio.request('service.call', { method: 'monitors.get', params: { session: q.session, names }, ...{ timeoutMs: 120_000 } });
       ms.push(performance.now() - t);
       if (!r.ok) throw new Error(r.error.message);
       parsed = Object.keys(r.result.series).length;
@@ -163,7 +163,7 @@ try {
     let counts = [];
     for (let i = 0; i < q.iWarm + q.iTimed; i++) {
       const t = performance.now();
-      const r = await window.studioService.call('monitors.get', { session: q.session, names, since });
+      const r = await window.studio.request('service.call', { method: 'monitors.get', params: { session: q.session, names, since } });
       const dt = performance.now() - t;
       if (!r.ok) throw new Error(r.error.message);
       if (i >= q.iWarm) ims.push(dt);
@@ -202,7 +202,7 @@ try {
 
   // ---- the renderer comparison: SVG polylines of the same four series, whole and after an append of 100 points
   const svg = await page.evaluate(async (q) => {
-    const r = await window.studioService.call('monitors.get', { session: q.session, names: q.names }, { timeoutMs: 120_000 });
+    const r = await window.studio.request('service.call', { method: 'monitors.get', params: { session: q.session, names: q.names }, ...{ timeoutMs: 120_000 } });
     const series = Object.values(r.result.series);
     const frame = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(undefined))));
     const NS = 'http://www.w3.org/2000/svg';

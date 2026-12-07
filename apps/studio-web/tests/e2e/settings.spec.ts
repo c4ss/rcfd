@@ -9,7 +9,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { schemaLeaves } from '../support/capabilities.js';
+import { schemaLeaves } from '../support/schema.js';
 import { addKey, FakeCaseService, testSchema } from '../support/fake-case-service.js';
 import { appRoot } from '../support/rcfd.js';
 import { launchStudio, type Studio } from '../support/studio.js';

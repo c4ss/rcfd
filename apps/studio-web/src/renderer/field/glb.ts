@@ -64,7 +64,7 @@ export function readGlb(buf: ArrayBuffer): Glb {
       for (const [k, i] of Object.entries(p.attributes)) attributes[k] = read(i);
       const idx = p.indices === undefined ? null : read(p.indices);
       if (idx && !(idx instanceof Uint32Array)) throw new Error('indices are not u32');
-      primitives.push({ mode: p.mode ?? 4, attributes, indices: idx as Uint32Array | null, extras: p.extras ?? {} });
+      primitives.push({ mode: p.mode ?? 4, attributes, indices: idx, extras: p.extras ?? {} });
     }
   return { extras: doc.asset?.extras ?? {}, primitives };
 }
@@ -103,7 +103,7 @@ export function cutOf(g: Glb): EngineCut {
     positions: (tri ? f32(tri, 'POSITION') : new Float32Array(0)) as Float32Array<ArrayBuffer>,
     source,
     arrows: lines ? (f32(lines, 'POSITION') as Float32Array<ArrayBuffer>) : null,
-    arrowCount: lines && typeof lines.extras['arrows'] === 'number' ? (lines.extras['arrows'] as number) : 0,
+    arrowCount: lines && typeof lines.extras['arrows'] === 'number' ? (lines.extras['arrows']) : 0,
   };
 }
 
@@ -118,7 +118,7 @@ export function isoOf(g: Glb): EngineIso {
   const p = g.primitives.find((q) => q.mode === 4);
   if (!p) return { positions: new Float32Array(0), values: new Float32Array(0), triangles: 0 };
   const pos = f32(p, 'POSITION');
-  const val = p.attributes['_VALUE'] instanceof Float32Array ? (p.attributes['_VALUE'] as Float32Array) : null;
+  const val = p.attributes['_VALUE'] instanceof Float32Array ? (p.attributes['_VALUE']) : null;
   const idx = p.indices ?? Uint32Array.from({ length: pos.length / 3 }, (_, i) => i);
   const positions = new Float32Array(3 * idx.length);
   const values = new Float32Array(idx.length);

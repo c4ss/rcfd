@@ -115,22 +115,12 @@ test.afterAll(async () => {
   await rm(dir, { recursive: true, force: true }).catch(() => undefined);
 });
 
-test('window.studioCase is the case port: its functions only, frozen, refusing a path outside cases/', async () => {
-  const shape = await page.evaluate(() => {
-    const c = window.studioCase as unknown as Record<string, unknown>;
-    return { keys: Object.keys(c).sort(), fns: Object.values(c).every((v) => typeof v === 'function'), frozen: Object.isFrozen(c) };
-  });
-  expect(shape).toEqual({
-    // restated for ADR 0737: pickFile and attachFile, a case file outside a project (tests/e2e/case-file-adr0737.spec.ts)
-    keys: ['attach', 'attachFile', 'check', 'conflict', 'create', 'duplicate', 'forget', 'pickFile', 'prepare', 'save', 'sources', 'state', 'status'],
-    fns: true,
-    frozen: true,
-  });
-  const outside = await page.evaluate(() => window.studioCase.prepare('rcfd-project.json'));
+test('the case part refuses a path outside cases/ and a request of the wrong shape', async () => {
+  const outside = await page.evaluate(() => window.studio.request('case.prepare', { path: 'rcfd-project.json' }));
   expect(outside).toMatchObject({ ok: false, error: { code: 'bad_request' } });
-  const up = await page.evaluate(() => window.studioCase.prepare('cases/../rcfd-project.json'));
+  const up = await page.evaluate(() => window.studio.request('case.prepare', { path: 'cases/../rcfd-project.json' }));
   expect(up).toMatchObject({ ok: false, error: { code: 'bad_request' } });
-  const odd = await page.evaluate(() => (window.studioCase.save as unknown as (a: unknown, b: unknown) => Promise<unknown>)('s1', 'force'));
+  const odd = await page.evaluate(() => window.studio.request('case.save', { session: 's1', onto: 'force' as never }));
   expect(odd).toMatchObject({ ok: false, error: { code: 'bad_request' } });
 });
 

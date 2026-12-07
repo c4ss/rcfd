@@ -78,7 +78,7 @@ export async function armGpuHold(page: Page, selector: string, minMs: number): P
       };
       (window as unknown as { __gpuHold: HoldState }).__gpuHold = state;
       const observer = new MutationObserver(() => {
-        if (document.querySelector(sel!) === null) return;
+        if (document.querySelector(sel) === null) return;
         observer.disconnect();
         state.seenAt = performance.now();
       });

@@ -123,7 +123,7 @@ export class LocalData {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject });
-      w.postMessage({ ...body, id } as WorkerTask);
+      w.postMessage({ ...body, id });
     });
   }
 }

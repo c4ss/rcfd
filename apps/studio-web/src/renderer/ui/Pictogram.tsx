@@ -11,8 +11,8 @@ export interface StatePictogramProps {
   /** One of DESIGN.md's five run states, or paused or cancelled (F-806, proposed for DESIGN.md). */
   state: MarkState;
   /** Rows that are not selected fade: the pictogram is half-filled (Fade by Colour). A failure never fades. */
-  faded?: boolean;
-  size?: number;
+  faded?: boolean | undefined;
+  size?: number | undefined;
   className?: string;
 }
 

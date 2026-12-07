@@ -224,7 +224,7 @@ export default function SettingsPage() {
       </div>
     );
   } else {
-    body = <SettingsSurface model={model} session={session!} address={service?.address ?? null} settingsEpoch={epochs.settings} stateEpoch={epochs.state} />;
+    body = <SettingsSurface model={model} session={session} address={service?.address ?? null} settingsEpoch={epochs.settings} stateEpoch={epochs.state} />;
   }
 
   return (
@@ -253,7 +253,7 @@ export default function SettingsPage() {
             </Button>
           )}
           {connected && known && (
-            <IconButton variant="ghost" icon="close" label="Close session" onPress={() => void askClose(session!)} />
+            <IconButton variant="ghost" icon="close" label="Close session" onPress={() => void askClose(session)} />
           )}
           {connected && <UndoControls scope={session} onRenamed={(_from, to) => choose(to)} />}
           {/* F-818: the Studio's settings (the theme among them), an icon with no word at rest (G22) */}

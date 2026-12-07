@@ -80,9 +80,9 @@ test.beforeAll(async () => {
     const values = new Float32Array(ref.buffer.slice(ref.byteOffset, ref.byteOffset + ref.byteLength));
     // the surface as the page gets it (data.surface's triangulation, read by R2)
     const s = await page.evaluate(async (p) => {
-      const r = await window.studioData.surface({ route: 'local', path: p });
+      const r = await window.studio.request('data.surface', { store: { path: p } });
       if (!r.ok) throw new Error(r.error.message);
-      return { cells: [...r.result.cells], triangles: [...r.result.triangles], points: [...r.result.points] };
+      return { cells: [...new Uint32Array(r.result.cells)], triangles: [...new Uint32Array(r.result.triangles)], points: [...new Float32Array(r.result.points)] };
     }, store);
     const cells = new Uint32Array(s.cells);
     let lo = Infinity;
@@ -105,7 +105,7 @@ async function show(size: string, extra = ''): Promise<void> {
   await page.evaluate(() => (location.hash = '#/dev/field'));
   await expect(page.locator('.fd-empty')).toBeVisible();
   await page.evaluate(
-    ([p, x, snap]) => (location.hash = `#/dev/field?route=local&path=${encodeURIComponent(p!)}&field=p&snapshot=${snap}${x}`),
+    ([p, x, snap]) => (location.hash = `#/dev/field?path=${encodeURIComponent(p!)}&field=p&snapshot=${snap}${x}`),
     [storeDir(root, size, 'raw'), extra, String(SNAPSHOT)],
   );
   await page.waitForFunction(() => performance.getEntriesByName('rcfd:field:first-picture').length > 0 && document.querySelector('.fv-frame[data-ready]') !== null, undefined, {
@@ -536,7 +536,7 @@ test('Q-A22-2: Alt used for an orbit drag does not open the menu bar when let go
   // Alt shows the bar and gives it the keyboard; Escape gives the keyboard back and hides it again (hiding it through
   // the window alone leaves the keyboard in the bar)
   const dismiss = async () => {
-    await send([{ type: 'rawKeyDown', keyCode: 'Escape' } as unknown as Input, { type: 'keyUp', keyCode: 'Escape' } as Input]);
+    await send([{ type: 'rawKeyDown', keyCode: 'Escape' } as unknown as Input, { type: 'keyUp', keyCode: 'Escape' }]);
     await expect.poll(menu).toBe(false);
   };
   const canvas = page.locator('.fv-frame canvas');
@@ -558,10 +558,10 @@ test('Q-A22-2: Alt used for an orbit drag does not open the menu bar when let go
     const held = ['alt', 'leftButtonDown'] as Input['modifiers'];
     await send([
       altDown,
-      { type: 'mouseMove', x, y, modifiers: ['alt'] } as Input,
-      { type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['alt'] } as Input,
+      { type: 'mouseMove', x, y, modifiers: ['alt'] },
+      { type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['alt'] },
       ...[1, 2, 3, 4].map((k) => ({ type: 'mouseMove', x: x + 15 * k, y: y + 5 * k, button: 'left', modifiers: held }) as Input),
-      { type: 'mouseUp', x: x + 60, y: y + 20, button: 'left', clickCount: 1, modifiers: ['alt'] } as Input,
+      { type: 'mouseUp', x: x + 60, y: y + 20, button: 'left', clickCount: 1, modifiers: ['alt'] },
       altUp,
     ]);
     await expect(canvas).toHaveAttribute('data-camera-alt-swallowed', after);

@@ -113,7 +113,7 @@ function join(at: string, name: string): string {
 
 function scalarSpec(node: SchemaNode): ScalarSpec {
   const type = node['type'];
-  const options = Array.isArray(node['enum']) && node['enum'].every((x) => typeof x === 'string') ? (node['enum'] as string[]) : undefined;
+  const options = Array.isArray(node['enum']) && node['enum'].every((x) => typeof x === 'string') ? (node['enum']) : undefined;
   const control: ScalarControl = options
     ? 'enum'
     : type === 'boolean'

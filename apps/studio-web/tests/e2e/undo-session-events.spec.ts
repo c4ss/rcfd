@@ -41,7 +41,7 @@ async function delayEvents(ms: number): Promise<void> {
     // the arguments are passed on as they came: the port refuses a transfer list that is not an array, undefined too
     proto.postMessage = function (this: unknown, ...a: unknown[]): void {
       const m = a[0];
-      if (typeof m === 'object' && m !== null && (m as { type?: unknown }).type === 'events') {
+      if (typeof m === 'object' && m !== null && (m as { push?: { kind?: unknown } }).push?.kind === 'service.events') {
         g.__f852Delayed = (g.__f852Delayed ?? 0) + 1;
         setTimeout(() => {
           try {

@@ -19,8 +19,8 @@ export type ButtonVariant = 'default' | 'primary' | 'ghost' | 'chip';
 
 export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'style' | 'children'> {
   variant?: ButtonVariant;
-  icon?: IconName;
-  className?: string;
+  icon?: IconName | undefined;
+  className?: string | undefined;
   children?: ReactNode;
 }
 
@@ -50,8 +50,8 @@ export function IconButton({ icon, label, className, ...rest }: IconButtonProps)
 }
 
 export interface ToggleProps extends Omit<AriaToggleButtonProps, 'className' | 'style' | 'children'> {
-  icon?: IconName;
-  className?: string;
+  icon?: IconName | undefined;
+  className?: string | undefined;
   children?: ReactNode;
 }
 

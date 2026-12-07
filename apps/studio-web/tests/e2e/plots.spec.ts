@@ -55,7 +55,7 @@ test.afterAll(async () => {
 async function call<T>(method: string, params: Record<string, unknown>, timeoutMs = 120_000): Promise<T> {
   const r = await page.evaluate(
     async ([m, p, t]) => {
-      const reply = await window.studioService.call(m as never, p as Record<string, unknown>, { timeoutMs: t as number });
+      const reply = await window.studio.request('service.call', { method: m as never, params: p, timeoutMs: t });
       // monitors.get arrives with Float64Arrays (src/shared/monitors.ts): plain arrays for the trip to the test
       if (reply.ok && m === 'monitors.get') {
         const doc = reply.result as { series: Record<string, { x: ArrayLike<number>; y: ArrayLike<number> }> };

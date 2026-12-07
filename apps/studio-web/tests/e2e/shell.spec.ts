@@ -10,7 +10,6 @@ import { APP_ENTRY, CSP_HEADER, CSP_META } from '../../src/main/security.js';
 import { launchArgs } from '../support/launch.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const ALLOWED_CHANNELS = ['app.closeAnswer', 'app.info', 'app.ready', 'runner.keep.get', 'runner.keep.set', 'theme.get', 'theme.set'];
 
 let app: ElectronApplication;
 let page: Page;
@@ -35,7 +34,9 @@ const mainView = () =>
 
 test('the page is the app at app://studio/, packaged, on the pinned Electron', async () => {
   expect(page.url()).toBe(APP_ENTRY);
-  const info = await page.evaluate(() => window.studio.app.info());
+  const reply = await page.evaluate(() => window.studio.request('app.info', {}));
+  if (!reply.ok) throw new Error(reply.error.message);
+  const info = reply.result;
   expect(info.name).toBe('rcfd Studio');
   expect(info.electron).toBe('45.3.3');
   expect(info.packaged).toBe(true);
@@ -101,70 +102,41 @@ test('the page has no Node: no require, process, module, Buffer or ipcRenderer',
   ]);
 });
 
-test('the bridge is the allow-list: window.studio.app.{info, ready, onCloseRequest, closeAnswer}, window.studio.runner.{getKeep, setKeep} (G7 as amended 2026-11-17), window.studio.theme.{get, set} (F-818) and nothing else', async () => {
+test('the bridge is window.studio.{request, onPush, offPush} and nothing else, frozen', async () => {
   const shape = await page.evaluate(() => {
-    const s = window.studio as unknown as Record<string, Record<string, unknown>>;
-    const app = s['app'] ?? {};
-    const theme = s['theme'] ?? {};
-    const runner = s['runner'] ?? {};
-    return {
-      top: Object.keys(s).sort(),
-      app: Object.keys(app).sort(),
-      runner: Object.keys(runner).sort(),
-      theme: Object.keys(theme).sort(),
-      types: [...Object.values(app), ...Object.values(runner), ...Object.values(theme)].map((v) => typeof v),
-      // A context-isolated bridge is a frozen copy: the page cannot add to it or replace a function.
-      frozen: Object.isFrozen(s) && Object.isFrozen(app) && Object.isFrozen(runner) && Object.isFrozen(theme),
-    };
+    const s = window.studio as unknown as Record<string, unknown>;
+    // A context-isolated bridge is a frozen copy: the page cannot add to it or replace a function.
+    return { keys: Object.keys(s).sort(), types: Object.values(s).map((v) => typeof v), frozen: Object.isFrozen(s) };
   });
-  expect(shape).toEqual({
-    top: ['app', 'runner', 'theme'],
-    app: ['closeAnswer', 'info', 'onCloseRequest', 'ready'],
-    runner: ['getKeep', 'setKeep'],
-    theme: ['get', 'set'],
-    types: ['function', 'function', 'function', 'function', 'function', 'function', 'function', 'function'],
-    frozen: true,
-  });
+  expect(shape).toEqual({ keys: ['offPush', 'onPush', 'request'], types: ['function', 'function', 'function'], frozen: true });
 });
 
-test('the main process handles exactly the allow-listed channels and refuses foreign senders', async () => {
-  const ipc = await app.evaluate(async ({ ipcMain }) => {
-    // Electron keeps ipcMain.handle's handlers in a private map; there is no public way to list them.
-    const handlers = (ipcMain as unknown as { _invokeHandlers?: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
-    // Electron registers its own handlers there too, named in capitals (IMPORT_SHARED_TEXTURE_..._RENDERER_TO_MAIN);
-    // they are reachable only through ipcRenderer, which the page does not have.
-    const names = handlers ? [...handlers.keys()].filter((n) => !/^[A-Z0-9_]+$/.test(n)).sort() : null;
-    const call = async (channel: string, url: string, args: unknown[]) => {
-      try {
-        await handlers?.get(channel)?.({ senderFrame: { url } }, ...args);
-        return 'ok';
-      } catch (e) {
-        return String(e);
-      }
-    };
+test('the main process has no IPC channel, and checks the shell’s own requests on the port', async () => {
+  const ipc = await app.evaluate(({ ipcMain }) => {
+    // Electron keeps ipcMain.handle's handlers in a private map; its own are named in capitals.
+    const handlers = (ipcMain as unknown as { _invokeHandlers?: Map<string, unknown> })._invokeHandlers;
     return {
-      names,
+      names: handlers ? [...handlers.keys()].filter((n) => !/^[A-Z0-9_]+$/.test(n)).sort() : null,
       // ipcMain.on listeners: none of ours (Electron adds an 'error' listener of its own).
       listeners: ipcMain.eventNames().map(String).filter((n) => n !== 'error'),
-      own: await call('app.info', 'app://studio/index.html', []),
-      foreign: await call('app.info', 'https://example.com/', []),
-      otherHost: await call('app.info', 'app://other/index.html', []),
-      withArgs: await call('app.info', 'app://studio/index.html', ['x']),
-      // F-837: a close answer is a request number and one of its words (CLOSE_ANSWERS); nothing else gets through
-      badAnswer: await call('app.closeAnswer', 'app://studio/index.html', [1, 'quit']),
-      noRequest: await call('app.closeAnswer', 'app://studio/index.html', ['1', 'close']),
-      unknownRequest: await call('app.closeAnswer', 'app://studio/index.html', [987654, 'close']),
     };
   });
-  expect(ipc.names).toEqual(ALLOWED_CHANNELS);
-  expect(ipc.listeners).toEqual([]);
-  expect(ipc.own).toBe('ok');
-  expect(ipc.foreign).toContain('refused');
-  expect(ipc.otherHost).toContain('refused');
-  expect(ipc.withArgs).toContain('takes no arguments');
-  expect(ipc.badAnswer).toContain('takes a request number');
-  expect(ipc.noRequest).toContain('takes a request number');
-  expect(ipc.unknownRequest).toBe('ok');
+  expect(ipc).toEqual({ names: [], listeners: [] });
+  const r = await page.evaluate(async () => {
+    const ask = (op: string, args: unknown) => window.studio.request(op as never, args as never);
+    return {
+      own: await ask('app.info', {}),
+      withArgs: await ask('app.info', { x: 1 }),
+      // F-837: a close answer is a request number and one of its words (CLOSE_ANSWERS); nothing else gets through
+      badAnswer: await ask('app.closeAnswer', { request: 1, answer: 'quit' }),
+      noRequest: await ask('app.closeAnswer', { request: '1', answer: 'close' }),
+      unknownRequest: await ask('app.closeAnswer', { request: 987654, answer: 'close' }),
+      unknownOp: await ask('app.quit', {}),
+    };
+  });
+  expect(r.own.ok).toBe(true);
+  for (const k of ['withArgs', 'badAnswer', 'noRequest', 'unknownOp'] as const) expect(r[k], k).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+  expect(r.unknownRequest).toEqual({ ok: true, result: null });
 });
 
 test('the Content Security Policy is sent as a header and repeated in a meta element', async () => {
@@ -294,7 +266,7 @@ test('permission requests and checks are denied', async () => {
     const states: string[] = [];
     for (const name of ['geolocation', 'notifications', 'camera', 'microphone'] as const) {
       try {
-        states.push(`${name}:${(await navigator.permissions.query({ name: name as PermissionName })).state}`);
+        states.push(`${name}:${(await navigator.permissions.query({ name: name })).state}`);
       } catch (e) {
         states.push(`${name}:${String(e)}`);
       }

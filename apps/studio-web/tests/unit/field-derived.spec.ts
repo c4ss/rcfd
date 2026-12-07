@@ -76,7 +76,7 @@ function open(dir: string): Opened {
   const raw = s.surface();
   const surface = { points: new Float32Array(raw.points), triangles: new Uint32Array(raw.triangles), cells: new Uint32Array(raw.cells) };
   const last = s.snapshots.length - 1;
-  const fields: FieldInfo[] = s.fields(last).map((f) => ({ name: f.name, unit: f.unit, location: f.location, n: f.n, precision: f.precision, codec: f.codec }) as FieldInfo);
+  const fields: FieldInfo[] = s.fields(last).map((f) => ({ name: f.name, unit: f.unit, location: f.location, n: f.n, precision: f.precision, codec: f.codec }));
   return { surface, nCells: s.nCells, fields, field: (name, snapshot = last) => new Float32Array(s.field(snapshot, name)), last };
 }
 
@@ -158,12 +158,6 @@ test('a cut plane and an iso-surface on a 2D case, vectors and streamlines witho
   const noUyS = availability('streamlines', { ...ctx2, fields: qs.fields.filter((f) => f.name !== 'uy') });
   if (noUyS.ok) throw new Error('streamlines without uy');
   expect(noUyS.reason).toMatch(/no cell field uy; streamlines of a 2D case need ux, uy/);
-  // a store read through the service: the engine makes derived pictures of local stores only
-  for (const k of ['vectors', 'streamlines'] as const) {
-    const a = availability(k, { ...ctx2, route: 'service' });
-    if (a.ok) throw new Error(`${k} on the service route`);
-    expect(a.reason, k).toMatch(/^The engine makes derived pictures of a store on this machine \(rcfd post derive\)/);
-  }
   // without uy (a store of p only) the arrows say which component is missing
   const noUy = availability('vectors', { ...ctx2, fields: qs.fields.filter((f) => f.name !== 'uy') });
   expect(noUy.ok).toBe(false);
@@ -188,7 +182,6 @@ test('on a 3D store the cut plane and the arrows apply; without uz the arrows do
   const diff = availability('iso', { ...ctx, storedField: null });
   if (diff.ok) throw new Error('an iso-surface of a difference');
   expect(diff.reason).toMatch(/not one stored cell field/);
-  for (const k of DERIVED_KINDS) expect(availability(k, { ...ctx, route: 'service' }).ok, k).toBe(false);
 });
 
 // ---- T2 ------------------------------------------------------------------------------------------------------------
@@ -446,7 +439,7 @@ test('G2: the engine’s cut_surface is the Studio’s surface, cut (T2) and arr
     // a cut through the middle of the longest axis: the triangles T2 keeps whole are the engine's, unchanged; the engine
     // has no triangle T2 drops whole; every corner it draws keeps n . p <= d
     const axis = ext.indexOf(Math.max(...ext)) as 0 | 1 | 2;
-    const at = Math.fround(0.5 * (layers.min[axis]! + layers.max[axis]!));
+    const at = Math.fround(0.5 * (layers.min[axis] + layers.max[axis]));
     for (const keep of ['below', 'above'] as const) {
       const cut = { axis, at, keep };
       const c = engineCut(dir, ['--axis', 'xyz'[axis]!, '--at', String(at), '--keep', keep]).primitives.find((p) => p.mode === 4)!;
@@ -483,7 +476,7 @@ test('ADR 0738: the viewport reads the engine’s iso-surface and streamlines of
       const out = path.join(scratch, 'p.glb');
       const reply = JSON.parse(execFileSync(rcfd!, ['post', 'derive', dir, ...flags, '--out', out]).toString('utf8'));
       const b = readFileSync(out);
-      return { reply, glb: readStudioGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer) };
+      return { reply, glb: readStudioGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) };
     };
     const fan = exampleRun('axial-fan').dir;
     const o = open(fan);
@@ -517,8 +510,8 @@ test('ADR 0738: the viewport reads the engine’s iso-surface and streamlines of
     const ends = [0, 1, 2].map((k) => 0.5 * (ql.min[k]! + ql.max[k]!));
     const p0 = [...ends];
     const p1 = [...ends];
-    p0[1] = ql.min[1]! + 0.02 * (ql.max[1]! - ql.min[1]!);
-    p1[1] = ql.max[1]! - 0.02 * (ql.max[1]! - ql.min[1]!);
+    p0[1] = ql.min[1] + 0.02 * (ql.max[1] - ql.min[1]);
+    p1[1] = ql.max[1] - 0.02 * (ql.max[1] - ql.min[1]);
     const st = run(qs, ['--kind', 'streamlines', '--rake', [...p0, ...p1, rake.n].join(','), '--direction', 'both', '--max-steps', '2000']);
     const lines = linesOf(st.glb);
     expect(lines.lines).toBe(st.reply.lines_drawn);

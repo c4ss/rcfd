@@ -255,7 +255,7 @@ test('E2, E2o, E2i, E5 (visits): each Canvas view live, read whole and masked', 
     await page.waitForFunction(canvasReady, id, { polling: 200, timeout: 120_000 });
     await settled(page, `[data-canvas-view="${id}"]`);
     const kinds = await page.evaluate((i) => Array.from(document.querySelectorAll(`[data-canvas-view="${i}"] [data-canvas-panel]`)).map((p) => p.getAttribute('data-canvas-kind') ?? ''), id);
-    const category = typeof shown['category'] === 'string' ? (shown['category'] as string) : undefined;
+    const category = typeof shown['category'] === 'string' ? (shown['category']) : undefined;
     await page.mouse.move(1439, 899);
     const png = path.join(OUT, `${tag}.png`);
     await page.screenshot({ path: png, scale: 'css' });

@@ -1,5 +1,5 @@
-// The renderer's one door to provenance (F-828, window.studioProvenance, src/shared/provenance.ts): the only renderer
-// code that names the bridge (tests/unit/provenance.spec.ts), as workspace/door.ts is for window.studioRunData. Every
+// The renderer's one door to provenance (F-828, src/shared/provenance.ts): the only renderer
+// code that asks the provenance part of window.studio (tests/unit/doors-static.spec.ts). Every
 // answer is the bridge's own `{ok, result}` or `{ok: false, error}`.
 //
 // The port is a main-process read through the open project's read-only project server (`read_project_file` of
@@ -9,20 +9,16 @@
 import type { ProvenanceReply, RunProvenance } from '../../shared/provenance.js';
 import { dispatch } from '../actions/index.js';
 
-const bridge = () => window.studioProvenance;
 
-const noBridge = <T>(): ProvenanceReply<T> => ({ ok: false, error: { code: 'no_port', message: 'this page has no provenance bridge (window.studioProvenance)' } });
 
 /** The provenance of a run of the open project, read again on every call (a run's record never changes; its checks do). */
 export function runProvenance(run: string): Promise<ProvenanceReply<RunProvenance>> {
-  const b = bridge();
-  return b ? b.run(run) : Promise.resolve(noBridge());
+  return window.studio.request('provenance.run', { run });
 }
 
 /** Puts text on the clipboard through the main process. */
 export function copyText(text: string): Promise<ProvenanceReply<{ readonly chars: number }>> {
-  const b = bridge();
-  return b ? b.copy(text) : Promise.resolve(noBridge());
+  return window.studio.request('provenance.copy', { text });
 }
 
 let serviceEngine: Promise<{ name: string; version: string } | null> | null = null;

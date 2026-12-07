@@ -7,22 +7,23 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
-import { DataPortBridge, parseDataRequest, type DataBackend, type DataPortLike } from '../../src/main/data/bridge.js';
+import { DataPortBridge, parseDataRequest, type DataBackend } from '../../src/main/data/bridge.js';
 import { DataFailure, SerialQueue, type Job } from '../../src/main/data/queue.js';
-import { splitAddress } from '../../src/main/data/remote.js';
 import { DataRoots, isInside, pathProblem } from '../../src/main/data/roots.js';
-import { MAX_DATA_PENDING, type DataPortMessage, type DataRequest, type DataWireResult } from '../../src/shared/data.js';
+import { MAX_DATA_PENDING, type DataRequest, type DataWireResult } from '../../src/shared/data.js';
 import { until } from '../support/fake-service.js';
+import type { PortLike } from '../../src/main/port.js';
+import type { PortMessage } from '../../src/shared/ipc.js';
 
 const abs = process.platform === 'win32' ? 'C:\\runs\\a\\fields' : '/runs/a/fields';
-const local = { route: 'local', path: abs };
+const local = { path: abs };
 
 test.describe('parseDataRequest', () => {
   test('accepts each operation in its exact shape', () => {
     expect(parseDataRequest({ op: 'open', id: 1, store: local })).toEqual({ ok: true, request: { op: 'open', id: 1, store: local } });
-    expect(parseDataRequest({ op: 'field', id: 2, store: { route: 'service', path: 'runs/a/fields' }, snapshot: 19, field: 'p', tag: 'scrub', timeoutMs: 500 })).toEqual({
+    expect(parseDataRequest({ op: 'field', id: 2, store: { path: 'runs/a/fields' }, snapshot: 19, field: 'p', tag: 'scrub', timeoutMs: 500 })).toEqual({
       ok: true,
-      request: { op: 'field', id: 2, store: { route: 'service', path: 'runs/a/fields' }, snapshot: 19, field: 'p', tag: 'scrub', timeoutMs: 500 },
+      request: { op: 'field', id: 2, store: { path: 'runs/a/fields' }, snapshot: 19, field: 'p', tag: 'scrub', timeoutMs: 500 },
     });
     expect(parseDataRequest({ op: 'surface', id: 3, store: local, tag: 7 })).toEqual({ ok: true, request: { op: 'surface', id: 3, store: local, tag: 7 } });
     expect(parseDataRequest({ op: 'cancel', id: 4, tag: 'scrub' })).toEqual({ ok: true, request: { op: 'cancel', id: 4, tag: 'scrub' } });
@@ -42,11 +43,11 @@ test.describe('parseDataRequest', () => {
       { op: 'open', id: 1, store: local, extra: 1 },
       { op: 'open', id: 1, store: { route: 'file', path: abs } },
       { op: 'open', id: 1, store: { route: 'local' } },
-      { op: 'open', id: 1, store: { route: 'local', path: abs, x: 1 } },
-      { op: 'open', id: 1, store: { route: 'local', path: 7 } },
-      { op: 'open', id: 1, store: { route: 'local', path: '' } },
-      { op: 'open', id: 1, store: { route: 'local', path: 'a'.repeat(4097) } },
-      { op: 'open', id: 1, store: { route: 'local', path: `${abs}\0x` } },
+      { op: 'open', id: 1, store: { path: abs, x: 1 } },
+      { op: 'open', id: 1, store: { path: 7 } },
+      { op: 'open', id: 1, store: { path: '' } },
+      { op: 'open', id: 1, store: { path: 'a'.repeat(4097) } },
+      { op: 'open', id: 1, store: { path: `${abs}\0x` } },
       { op: 'open', id: 1, store: Object.assign(Object.create({ route: 'local' }), { path: abs }) },
       { op: 'field', id: 1, store: local, snapshot: -1, field: 'p' },
       { op: 'field', id: 1, store: local, snapshot: 1.5, field: 'p' },
@@ -138,11 +139,6 @@ test.describe('data roots', () => {
     expect(r.list).toEqual([path.join(dir, 'a'), path.join(dir, 'b')]);
   });
 
-  test('the service address splits into host and port', () => {
-    expect(splitAddress('127.0.0.1:7878')).toEqual({ host: '127.0.0.1', port: 7878 });
-    expect(splitAddress('::1:7878')).toEqual({ host: '::1', port: 7878 });
-    expect(splitAddress('localhost')).toBeNull();
-  });
 });
 
 test.describe('SerialQueue', () => {
@@ -171,11 +167,11 @@ test.describe('SerialQueue', () => {
 // ---- the port: a scripted backend whose jobs the test settles by hand
 
 class Scripted implements DataBackend {
-  readonly runs: { request: Exclude<DataRequest, { op: 'cancel' }>; timeoutMs: number; resolve: (r: DataWireResult) => void; reject: (e: unknown) => void; cancelled: boolean }[] = [];
-  run(request: Exclude<DataRequest, { op: 'cancel' }>, timeoutMs: number): Job<DataWireResult> {
+  readonly runs: { request: Exclude<DataRequest, { op: 'cancel' }>; resolve: (r: DataWireResult) => void; reject: (e: unknown) => void; cancelled: boolean }[] = [];
+  run(request: Exclude<DataRequest, { op: 'cancel' }>): Job<DataWireResult> {
     let entry!: Scripted['runs'][number];
     const promise = new Promise<DataWireResult>((resolve, reject) => {
-      entry = { request, timeoutMs, resolve, reject, cancelled: false };
+      entry = { request, resolve, reject, cancelled: false };
     });
     this.runs.push(entry);
     return {
@@ -189,7 +185,7 @@ class Scripted implements DataBackend {
 
 function harness() {
   const { port1, port2 } = new MessageChannel();
-  const wrap = (p: MessagePort): DataPortLike => ({
+  const wrap = (p: MessagePort): PortLike => ({
     postMessage: (m) => p.postMessage(m),
     onMessage: (l) => p.on('message', l),
     onClose: (l) => p.on('close', l),
@@ -197,8 +193,8 @@ function harness() {
   });
   const backend = new Scripted();
   const bridge = new DataPortBridge(wrap(port1), backend);
-  const got: DataPortMessage[] = [];
-  port2.on('message', (m: DataPortMessage) => got.push(m));
+  const got: Extract<PortMessage, { type: 'reply' }>[] = [];
+  port2.on('message', (m: Extract<PortMessage, { type: 'reply' }>) => got.push(m));
   const reply = (id: number) => until(async () => got.find((m) => m.id === id) ?? null, 5000, `reply ${id}`);
   return { port2, bridge, backend, got, reply, close: () => port2.close() };
 }
@@ -209,13 +205,13 @@ test.describe('DataPortBridge', () => {
     h.port2.postMessage({ op: 'field', id: 1, store: local, snapshot: 3, field: 'p' });
     await until(async () => h.backend.runs[0] ?? null, 5000, 'the backend call');
     expect(h.backend.runs[0]!.request).toEqual({ op: 'field', id: 1, store: local, snapshot: 3, field: 'p' });
-    expect(h.backend.runs[0]!.timeoutMs).toBe(60_000);
     const values = new Float32Array([1, -0, Number.NaN, 3.5]).buffer;
     h.backend.runs[0]!.resolve({ kind: 'field', snapshot: 3, field: 'p', values });
     const m = await h.reply(1);
     expect(m.reply.ok).toBe(true);
-    if (m.reply.ok && m.reply.result.kind === 'field') {
-      expect([...new Uint32Array(m.reply.result.values)]).toEqual([...new Uint32Array(new Float32Array([1, -0, Number.NaN, 3.5]).buffer)]);
+    const result = m.reply.ok ? (m.reply.result as DataWireResult) : null;
+    if (result?.kind === 'field') {
+      expect([...new Uint32Array(result.values)]).toEqual([...new Uint32Array(new Float32Array([1, -0, Number.NaN, 3.5]).buffer)]);
     }
     h.close();
   });
@@ -251,7 +247,7 @@ test.describe('DataPortBridge', () => {
   test('a request past its time limit answers timeout and cancels its job; errors keep their codes', async () => {
     const h = harness();
     h.port2.postMessage({ op: 'surface', id: 1, store: local, timeoutMs: 50 });
-    h.port2.postMessage({ op: 'open', id: 2, store: { route: 'service', path: 'x' } });
+    h.port2.postMessage({ op: 'open', id: 2, store: { path: 'x' } });
     expect((await h.reply(1)).reply).toMatchObject({ ok: false, error: { code: 'timeout' } });
     expect(h.backend.runs[0]!.cancelled).toBe(true);
     await until(async () => h.backend.runs[1] ?? null, 5000, 'the second call');

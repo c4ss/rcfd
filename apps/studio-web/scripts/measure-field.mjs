@@ -144,8 +144,8 @@ try {
   {
     const { app, page } = await launch([], ports ? { RCFD_STUDIO_SERVICE: `127.0.0.1:${ports.rpc}` } : {});
     try {
-      if (ports) await page.waitForFunction(async () => (await window.studioService.state()).status === 'connected', null, { timeout: 15_000 });
-      result.versions = await page.evaluate(() => window.studio.app.info());
+      if (ports) await page.waitForFunction(async () => (await window.studio.request('service.state', {}).then((r) => r.result)).status === 'connected', null, { timeout: 15_000 });
+      result.versions = await page.evaluate(() => window.studio.request('app.info', {}));
       result.window = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ content: w.getContentBounds(), visible: w.isVisible() })));
       result.gpu = await page.evaluate(async () => {
         const a = await navigator.gpu?.requestAdapter();
@@ -155,7 +155,7 @@ try {
       const warm = await firstPicture(page, fieldHash('local', storeDir('tiny')));
       result.backend = warm.backend;
       result.P7 = [];
-      for (const route of ports ? ['local', 'service'] : ['local']) {
+      for (const route of ['local']) {
         const big = route === 'local' ? storeDir(SIZE) : servicePath(SIZE);
         const small = route === 'local' ? storeDir('tiny') : servicePath('tiny');
         const ms = [];

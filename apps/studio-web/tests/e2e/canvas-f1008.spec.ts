@@ -236,7 +236,7 @@ test('E1 to E6: a field panel of a live run with no snapshot follows its snapsho
     endMs = Date.now() - tEnd;
     // what E4's wait saw, panel 0 at L's last snapshot, is a sample of E2 (no earlier than the drawing; ADR 0859 amendment 2)
     const atEnd = await Promise.all([field(0), field(1), field(2)]);
-    samples.push({ at: Date.now(), f: [{ ...atEnd[0]!, ready: true, snapshot: String(last.index), step: String(last.step), range: last.range }, atEnd[1]!, atEnd[2]!] });
+    samples.push({ at: Date.now(), f: [{ ...atEnd[0], ready: true, snapshot: String(last.index), step: String(last.step), range: last.range }, atEnd[1], atEnd[2]] });
     // E5: panel 1 1.6 s after E4
     await page.waitForTimeout(LIMIT_MS);
     samples.push({ at: Date.now(), f: await Promise.all([field(0), field(1), field(2)]) });

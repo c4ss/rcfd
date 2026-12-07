@@ -257,7 +257,7 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
           {bShown ? (
             <FieldViewport
               key={b.row.id}
-              store={b.ref!}
+              store={b.ref}
               snapshot={bSnapshot}
               field={field}
               reopen={reopenB}

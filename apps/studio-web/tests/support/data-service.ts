@@ -1,3 +1,5 @@
+// Test support only: a client of the bulk data methods (`data.*`, rcfd-data/1) of the f447 bench server, the Rust
+// reference the Studio's own store reader (src/main/data/) is checked against in data-routes.spec.ts.
 // Route R1 in the main process (F-804): the opt-in `data.*` methods of the connected service (`rcfd-data/1`, protocol
 // 1.2; docs/service-protocol.md, Bulk data methods). The call goes on the service client's call connection; the bytes
 // come over one more TCP connection to the service's data port: write the ticket as 8 bytes little-endian, read per
@@ -8,9 +10,9 @@
 // ServiceState.instance) or a closed data connection starts over. The bytes are checked against the sections the call
 // announced (name, dtype, count, byte length) before they are handed on.
 import net from 'node:net';
-import type { DataWireResult, FieldInfo, StoreInfo } from '../../shared/data.js';
-import type { ServiceState } from '../../shared/service.js';
-import { DataFailure, SerialQueue, type Job } from './queue.js';
+import type { DataWireResult, FieldInfo, StoreInfo } from '../../src/shared/data.js';
+import type { ServiceState } from '../../src/shared/service.js';
+import { DataFailure, SerialQueue, type Job } from '../../src/main/data/queue.js';
 
 /** The part of ServiceClient this route uses. */
 export interface RemoteService {
@@ -182,10 +184,10 @@ function ticketReply(r: unknown, expect: readonly { name: string; dtype: string;
     if (!isObj(s) || s['name'] !== e.name || s['dtype'] !== e.dtype || !isCount(s['count']) || !isCount(s['bytes'])) {
       throw new DataFailure('protocol', `section ${i} is not '${e.name}' of ${e.dtype}`);
     }
-    if (s['bytes'] !== e.width * (s['count'] as number)) throw new DataFailure('protocol', `section '${e.name}' has a byte length that does not match its count`);
-    return { name: e.name, dtype: e.dtype, count: s['count'] as number, bytes: s['bytes'] as number };
+    if (s['bytes'] !== e.width * (s['count'])) throw new DataFailure('protocol', `section '${e.name}' has a byte length that does not match its count`);
+    return { name: e.name, dtype: e.dtype, count: s['count'], bytes: s['bytes'] };
   });
-  return { ticket: r['ticket'] as number, sections };
+  return { ticket: r['ticket'], sections };
 }
 
 function storeInfo(r: unknown, path: string): StoreInfo {
@@ -194,22 +196,22 @@ function storeInfo(r: unknown, path: string): StoreInfo {
   }
   const snapshots = (r['snapshots'] as unknown[]).map((s) => {
     if (!isObj(s) || !isCount(s['step']) || typeof s['time'] !== 'number') throw new DataFailure('protocol', 'a snapshot of data.open is not {step, time}');
-    return { step: s['step'] as number, time: s['time'] as number };
+    return { step: s['step'], time: s['time'] };
   });
   const fields = (r['fields'] as unknown[]).map((f): FieldInfo => {
     if (!isObj(f) || typeof f['name'] !== 'string' || typeof f['unit'] !== 'string' || !isCount(f['n'])) throw new DataFailure('protocol', 'a field of data.open is not {name, unit, n, ...}');
     return {
-      name: f['name'] as string,
-      unit: f['unit'] as string,
+      name: f['name'],
+      unit: f['unit'],
       location: f['location'] as FieldInfo['location'],
-      n: f['n'] as number,
+      n: f['n'],
       precision: f['precision'] as FieldInfo['precision'],
       codec: f['codec'] as FieldInfo['codec'],
     };
   });
   // ADR 0738 P5: the engine names the unit of the stored mesh's coordinates; an engine before it says none
   const lengthUnit = typeof r['length_unit'] === 'string' ? r['length_unit'] : null;
-  return { route: 'service', path, nCells: r['n_cells'] as number, nPoints: r['n_points'] as number, meshHash: r['mesh_hash'] as string, snapshots, fields, index: null, lengthUnit };
+  return { path, nCells: r['n_cells'], nPoints: r['n_points'], meshHash: r['mesh_hash'], snapshots, fields, index: null, lengthUnit };
 }
 
 export class RemoteData {
@@ -279,7 +281,7 @@ export class RemoteData {
     if (!isObj(info) || info['protocol'] !== 'rcfd-data/1' || !isCount(info['port'])) throw new DataFailure('protocol', 'data.info is not rcfd-data/1');
     const a = st.address ? splitAddress(st.address) : null;
     if (!a) throw new DataFailure('disconnected', 'the service has no address');
-    this.conn = await DataConnection.connect(a.host, info['port'] as number, this.connectTimeoutMs);
+    this.conn = await DataConnection.connect(a.host, info['port'], this.connectTimeoutMs);
     this.connInstance = this.service.state.instance;
     return this.conn;
   }

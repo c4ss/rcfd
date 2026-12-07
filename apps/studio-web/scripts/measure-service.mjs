@@ -3,7 +3,7 @@
 //
 // - P1: round trip of `service.info` and `run.status` (a ready session of the 1e5-cell box) from Node, in the Studio's
 //   main process through its ServiceClient (the control connection); 50 warm-up calls, then 1000 timed calls of each.
-//   Limit: p50 <= 0.5 ms, p99 <= 2 ms. The same calls from the renderer through window.studioService (two more IPC
+//   Limit: p50 <= 0.5 ms, p99 <= 2 ms. The same calls from the renderer through window.studio (two more IPC
 //   hops) are recorded beside it, not judged.
 // - P2: latency from the solver's `iteration` event to the renderer, the session running (`run.start`): the Studio's
 //   events.poll loop in the main process, the service port, the page's subscription. Limit: p99 <= 20 ms. The event log
@@ -134,9 +134,9 @@ let result;
 try {
   const page = await app.firstWindow();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'No project open');
-  await page.waitForFunction(async () => (await window.studioService.state()).status === 'connected', null, { timeout: 15_000 });
-  const versions = await page.evaluate(() => window.studio.app.info());
-  const service = await page.evaluate(() => window.studioService.state());
+  await page.waitForFunction(async () => (await window.studio.request('service.state', {}).then((r) => r.result)).status === 'connected', null, { timeout: 15_000 });
+  const versions = await page.evaluate(() => window.studio.request('app.info', {}));
+  const service = await page.evaluate(() => window.studio.request('service.state', {}).then((r) => r.result));
 
   // ---- P1 in the main process, through the Studio's ServiceClient
   const p1main = await app.evaluate(async (_electron, q) => {
@@ -161,18 +161,18 @@ try {
   }, { toml: boxToml(Q.box), warm: Q.warm, calls: Q.calls });
   const session = p1main.session;
 
-  // ---- P1 from the renderer (recorded): the same calls through window.studioService
+  // ---- P1 from the renderer (recorded): the same calls through window.studio
   const p1renderer = await page.evaluate(async (q) => {
     const out = {};
     for (const [method, params] of [
       ['service.info', {}],
       ['run.status', { session: q.session }],
     ]) {
-      for (let i = 0; i < q.warm; i++) await window.studioService.call(method, params);
+      for (let i = 0; i < q.warm; i++) await window.studio.request('service.call', { method: method, params: params });
       const ms = [];
       for (let i = 0; i < q.calls; i++) {
         const t = performance.now();
-        const r = await window.studioService.call(method, params);
+        const r = await window.studio.request('service.call', { method: method, params: params });
         ms.push(performance.now() - t);
         if (!r.ok) throw new Error(r.error.message);
       }
@@ -187,7 +187,7 @@ try {
       let best = { rtt: Infinity, offset: 0 };
       for (let i = 0; i < q.joins; i++) {
         const t0 = performance.now();
-        const r = await window.studioService.call('data.info');
+        const r = await window.studio.request('service.call', { method: 'data.info' });
         const t1 = performance.now();
         if (!r.ok) throw new Error(`data.info: ${r.error.message}`);
         if (t1 - t0 < best.rtt) best = { rtt: t1 - t0, offset: r.result.unix_ns / 1e6 - (t0 + t1) / 2 };
@@ -197,22 +197,21 @@ try {
     const before = await join();
     const received = [];
     let missed = 0;
-    const sub = await window.studioService.subscribe(
-      (b) => {
-        const t = performance.now();
-        missed += b.missed;
-        for (const e of b.events) if (e.kind === 'iteration') received.push([e.seq, t]);
-      },
-      { session: q.session },
-    );
+    window.studio.onPush((b) => {
+      if (b.kind !== 'service.events' || b.subscription !== 1) return;
+      const t = performance.now();
+      missed += b.missed;
+      for (const e of b.events) if (e.kind === 'iteration') received.push([e.seq, t]);
+    });
+    const sub = await window.studio.request('service.subscribe', { subscription: 1, session: q.session });
     if (!sub.ok) throw new Error(sub.error.message);
-    const start = await window.studioService.call('run.start', { session: q.session, max_steps: 1_000_000 });
+    const start = await window.studio.request('service.call', { method: 'run.start', params: { session: q.session, max_steps: 1_000_000 } });
     if (!start.ok) throw new Error(`run.start: ${start.error.message}`);
     const t0 = performance.now();
     while (received.length < q.events && performance.now() - t0 < q.maxS * 1000) await new Promise((r) => setTimeout(r, 50));
     const seconds = (performance.now() - t0) / 1000;
-    await window.studioService.call('run.stop', { session: q.session });
-    await window.studioService.unsubscribe(sub.result);
+    await window.studio.request('service.call', { method: 'run.stop', params: { session: q.session } });
+    await window.studio.request('service.unsubscribe', { subscription: 1 });
     const after = await join();
     return { before, after, received: received.slice(0, q.events), seconds, missed };
   }, { session, events: Q.events, joins: Q.joins, maxS: Q.maxS });

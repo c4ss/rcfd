@@ -22,6 +22,7 @@
 // (Keep them running, until Stop them is chosen), and the choices are Save and close, Close and lose them, and Cancel.
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { CaseBinding, SaveOutcome } from '../../shared/case.js';
+import type { CloseAnswer } from '../../shared/ipc.js';
 import { closeTitle, NO_PLAN, runLine, runnerNeedsAsk, type ActiveRun } from '../../shared/runner-lifetime.js';
 import { caseDoor } from './door.js';
 import { closeProjectWith, runnerPlan } from '../project/door.js';
@@ -149,19 +150,20 @@ export async function closeProject(): Promise<boolean> {
 
 /** The window's close requests (src/main/index.ts), answered through the shell's bridge. */
 function listenForWindowClose(): () => void {
-  const app = window.studio?.app;
-  if (!app?.onCloseRequest) return () => undefined;
-  app.onCloseRequest((request) => {
-    void app.closeAnswer(request, 'asking').catch(() => undefined);
+  const closeAnswer = (request: number, answer: CloseAnswer) => window.studio.request('app.closeAnswer', { request, answer });
+  const id = window.studio.onPush((p) => {
+    if (p.kind !== 'close') return;
+    const request = p.request;
+    void closeAnswer(request, 'asking');
     void confirmCloseDecision({ kind: 'window' })
       .catch((): CloseDecision => ({ outcome: 'clean', runs: null, done: nothing }))
       .then((d) => {
         const answer = d.outcome === 'cancel' ? 'cancel' : d.runs === 'stop' ? 'stop-runs' : d.runs === 'keep' ? 'keep-runs' : 'close';
-        return app.closeAnswer(request, answer);
+        return closeAnswer(request, answer);
       })
       .catch(() => undefined);
   });
-  return () => app.onCloseRequest(null);
+  return () => window.studio.offPush(id);
 }
 
 /** One save of the close: the editor's Save of that session onto the file as it was opened. */

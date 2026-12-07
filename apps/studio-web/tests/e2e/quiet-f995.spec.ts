@@ -376,7 +376,7 @@ test('E2 and E3 (visits): each Canvas view live, then exported and opened offlin
     await page.waitForFunction(canvasReady, id, { polling: 200, timeout: 120_000 });
     await settled(page, `[data-canvas-view="${id}"]`);
     const kinds = await page.evaluate((i) => Array.from(document.querySelectorAll(`[data-canvas-view="${i}"] [data-canvas-panel]`)).map((p) => p.getAttribute('data-canvas-kind') ?? ''), id);
-    const category = typeof shown['category'] === 'string' ? (shown['category'] as string) : undefined;
+    const category = typeof shown['category'] === 'string' ? (shown['category']) : undefined;
     await stop(page, 'canvas', tag, 'body', { kinds, ...(category ? { category } : {}) });
     // the picture kinds are shown in the Studio only (F-984): export_view refuses them
     if (!EXPORTED(tag)) continue;

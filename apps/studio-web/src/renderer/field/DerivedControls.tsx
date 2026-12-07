@@ -5,7 +5,7 @@
 // in the frame's top left corner sets its axis, its position (a value to act on) and the side that is kept.
 //
 // ADR 0738: the pictures are the engine's (useDerived): `rcfd post derive` of the shown snapshot through the data door
-// (window.studioDerived), the GLB read by ./glb.ts, with the view's tag so that a superseded request is cancelled (G21).
+// (data.derive), the GLB read by ./glb.ts, with the view's tag so that a superseded request is cancelled (G21).
 // The iso-surface's panel sets its level within the shown field's range; the streamlines' panel the axis their seed
 // line runs along and the number of seeds. useArrows (the Studio's own arrows, T3) is kept for the tests' reference.
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
@@ -162,7 +162,7 @@ export function useArrows(
   glyphsOf?: (surface: SurfaceData, components: readonly (Float32Array | null)[], layers: Layers, nCells: number) => Promise<Glyphs>,
 ): ArrowsState {
   const [state, setState] = useState<ArrowsState>({ kind: 'off' });
-  const storeKey = `${store.route}\u0000${store.path}`;
+  const storeKey = store.path;
   const need = useMemo(() => (layers ? vectorComponents(layers) : []), [layers]);
   useEffect(() => {
     if (!on || snapshot === null || !surface || !layers) {
@@ -226,7 +226,7 @@ export function pictureKey(storeKey: string, snapshot: number, args: DeriveArgs)
  */
 export function useDerived(store: StoreRef, snapshot: number | null, args: DeriveArgs | null, tagBase: string, what: string): DerivedPicture {
   const [state, setState] = useState<DerivedPicture>({ kind: 'off' });
-  const storeKey = `${store.route}\u0000${store.path}`;
+  const storeKey = store.path;
   const argsKey = args ? JSON.stringify(args) : '';
   useEffect(() => {
     if (!args || snapshot === null) {

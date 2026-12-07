@@ -162,7 +162,7 @@ export async function installA11y(page: Page): Promise<void> {
       list.flatMap((c) => (c.isConnected ? [look(c, null), look(c, '::before'), look(c, '::after')] : ['gone', 'gone', 'gone']));
     const onScreen = (c: Element): boolean => {
       const r = c.getBoundingClientRect();
-      const vis = (c as HTMLElement).checkVisibility?.({ visibilityProperty: true } as CheckVisibilityOptions) ?? true;
+      const vis = (c as HTMLElement).checkVisibility?.({ visibilityProperty: true }) ?? true;
       return vis && r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
     };
     const labelOf = (list: Element[], i: number, el: Element): string => {

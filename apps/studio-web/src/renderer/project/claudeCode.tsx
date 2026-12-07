@@ -1,5 +1,5 @@
 // Claude Code for the open project (ADR 0801 Addendum 23): the Studio embeds no Claude Code. This module is the page's
-// door to it (window.studioClaudeCode, over the project port): "Use with Claude Code" registers the engine's project
+// door to it (the project part of window.studio): "Use with Claude Code" registers the engine's project
 // server for this folder with Claude Code itself (or shows the command to run), "Open Claude Code here" opens a terminal
 // in the folder running `claude`, and one quiet line in the header names the latest change an MCP client (Claude Code)
 // made, as the engine's change feed reports it (the journal line's actor), with a link to what it changed. The view
@@ -15,25 +15,31 @@ import { activityOf, latestByClaude, registrationWords, whyOf, type ActivityTarg
 
 export { registrationWords } from './activity.js';
 
-const bridge = () => window.studioClaudeCode;
-
 // ---- the door
 
-const unreachable = (): ClaudeCodeStatus => ({
-  claude: { found: false, reason: 'This window has no way to the Studio’s main process.' },
+const unreachable = (message: string): ClaudeCodeStatus => ({
+  claude: { found: false, reason: `The request did not reach the Studio's main process: ${message}` },
   folder: null,
   command: null,
   registration: 'unknown',
   registeredAs: null,
-  detail: null,
+  detail: `The request did not reach the Studio's main process: ${message}`,
   readAt: new Date().toISOString(),
 });
 
+const status = async (what: 'status' | 'register' | 'copy'): Promise<ClaudeCodeStatus> => {
+  const r = await window.studio.request(`project.claudeCode.${what}`, {});
+  return r.ok ? r.result : unreachable(r.error.message);
+};
+
 export const claudeCodeActions = {
-  status: (): Promise<ClaudeCodeStatus> => bridge()?.status() ?? Promise.resolve(unreachable()),
-  register: (): Promise<ClaudeCodeStatus> => bridge()?.register() ?? Promise.resolve(unreachable()),
-  copy: (): Promise<ClaudeCodeStatus> => bridge()?.copy() ?? Promise.resolve(unreachable()),
-  open: (): Promise<ClaudeCodeOutcome> => bridge()?.open() ?? Promise.resolve({ ok: false, message: 'This window has no way to the Studio’s main process.' }),
+  status: () => status('status'),
+  register: () => status('register'),
+  copy: () => status('copy'),
+  open: async (): Promise<ClaudeCodeOutcome> => {
+    const r = await window.studio.request('project.claudeCode.open', {});
+    return r.ok ? r.result : { ok: false, message: `The request did not reach the Studio's main process: ${r.error.message}` };
+  },
 };
 
 function follow(t: ActivityTarget): void {

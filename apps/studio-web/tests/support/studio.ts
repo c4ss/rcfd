@@ -70,7 +70,12 @@ export function packagedBin(): string {
 
 const scratchState = (): string => mkdtempSync(path.join(tmpdir(), 'rcfd-studio-state-'));
 
-export const serviceState = (page: Page): Promise<ServiceState> => page.evaluate(() => window.studioService.state());
+export const serviceState = (page: Page): Promise<ServiceState> =>
+  page.evaluate(async () => {
+    const r = await window.studio.request('service.state', {});
+    if (!r.ok) throw new Error(r.error.message);
+    return r.result;
+  });
 
 /** Waits until the page's service state satisfies `ok`, and returns it. */
 export function untilState(page: Page, ok: (s: ServiceState) => boolean, timeoutMs = 15_000, what = 'the service state'): Promise<ServiceState> {
@@ -86,8 +91,12 @@ export async function recordInPage(page: Page, session?: string): Promise<void> 
     const w = window as unknown as { __states: unknown[]; __batches: unknown[] };
     w.__states = [];
     w.__batches = [];
-    window.studioService.onState((s) => w.__states.push(s));
-    return window.studioService.subscribe((b) => w.__batches.push(b), sess === undefined ? undefined : { session: sess });
+    const subscription = 1_000_000;
+    window.studio.onPush((p) => {
+      if (p.kind === 'service.state') w.__states.push(p.state);
+      if (p.kind === 'service.events' && p.subscription === subscription) w.__batches.push({ subscription: p.subscription, instance: p.instance, events: p.events, missed: p.missed });
+    });
+    return window.studio.request('service.subscribe', { subscription, ...(sess === undefined ? {} : { session: sess }) });
   }, session);
   if (!r.ok) throw new Error(`subscribe failed: ${r.error.message}`);
 }

@@ -9,9 +9,9 @@ For users: how to start the Studio from a checkout and use it, step by step, is 
 
 **State: F-801 hardened shell, F-802 design tokens and primitives, F-803 service client.** The window shows an empty
 project view inside the hardened shell of guardrail G10, with Playwright tests that drive the packaged app. The design
-tokens of `DESIGN.md` and the primitives (on React Aria Components) are in place, shown on a primitives gallery. The main
+tokens of `DESIGN.md` and the primitives (on React Aria Components) are in place. The main
 process is a client of the solver service (`rcfd-service/1`): it attaches to a running `rcfd serve` or starts its own,
-long-polls its events and reconnects when it restarts; the renderer reaches it only through `window.studioService` and
+long-polls its events and reconnects when it restarts; the renderer reaches it only through the service part of `window.studio` and
 an allow-list of methods. F-805 adds the project home: a project folder opened through the main process's folder
 dialog, read through the engine's project server, and kept live (below). Dependencies and layout: ADR 0801
 (accepted), addendum 1 (F-801) and addendum 2 (F-803); F-802 added no dependency.
@@ -23,8 +23,6 @@ dialog, read through the engine's project server, and kept live (below). Depende
     npm run test:unit         # the unit tests only (needs dist/ for the built index.html check)
     npm run package:dir       # package dist/ by hand into out/packaged/ (rcfd-studio.exe; resources/app; the engine in resources/bin)
     npm run tokens:css        # regenerate src/renderer/design/tokens.css from tokens.ts (a unit test fails when stale)
-    npm run capabilities      # F-824: inventory.json from the rcfd binaries, then docs/studio-coverage.md (-- --report-only: report only)
-    npm run gallery           # open the packaged app on the primitives gallery at 1440x900 (view-and-report)
     npm run bench:cold-start  # P10, 10 cold starts of the packaged copy; a heavy record, run by hand only
     npm run bench:service -- --bench-server=<f447_bench>   # P1 and P2 through the shell; heavy, by hand only
     npm run bench:data -- --bench-server=<f447_bench> --data=<folder> [--p12]   # P4 (and P12 at 1e6, 4e6); by hand only
@@ -147,7 +145,7 @@ unavailable with the reason. The switches and variables are only the override.
   (measured by `tests/e2e/project.spec.ts`: new case, new note, deleted note, new run folder). When the feed cannot be
   read or the server stops, the header says "Not live", a notice says why and what is shown, and Reconnect starts a new
   server.
-- The renderer reaches the home only through `window.studioProject` (`state`, `onState`, `offState`, `pick`, `open`,
+- The renderer reaches the home only through the project part of `window.studio` (`state`, `onState`, `offState`, `pick`, `open`,
   `forget`, `close`, `refresh`, `dismiss`, and F-835's `create`), from one module, `src/renderer/project/door.ts`. A second MessagePort on
   `studio.project-port`, like the service port; `src/main/project/bridge.ts` checks every message (exact fields, a path
   of at most 4096 characters). The page cannot name a folder: `open` takes only a folder of the recent list, and new
@@ -207,7 +205,7 @@ Decisions taken in building F-835 (options, the recommendation followed; each re
 
 ## Bulk field data (F-804)
 
-The page asks `window.studioData` (`src/shared/data.ts`) for a store's sizes and snapshots (`open`), one field of one
+The page asks the data part of `window.studio` (`src/shared/data.ts`) for a store's sizes and snapshots (`open`), one field of one
 snapshot as a `Float32Array` (`field`) or the boundary surface (`surface`), naming the store as `{route, path}`:
 
 | Route | What reads the store | `path` |
@@ -224,16 +222,15 @@ snapshot as a `Float32Array` (`field`) or the boundary surface (`surface`), nami
 - Nothing blocks (G21): local reads run in a worker thread, the service route is asynchronous, every request has a time
   limit and `cancel(tag)` answers waiting requests at once. Values cross from main to the renderer as one structured
   clone of an ArrayBuffer over a second MessagePort, then once more through `contextBridge` (ADR 0801 addendum 3).
-- F-819b: `window.studioSurfaceValues.field(store, snapshot, field)` (route `local`) gives a cell field on the boundary
+- F-819b: `data.surfaceField` gives a cell field on the boundary
   surface only, one value per triangle of `surface` (its owner cell's stored value, bit for bit), gathered in the
   reader's worker where the whole field was read (`src/shared/surface-values.ts`); the field viewport draws, ranges and
   reads out from it. The reader remembers, for the launch, each store file whose mesh checksum it verified (path,
   device, file index, size, modification, change and creation times, the mesh frame's length, checksum and hash) and
   verifies any other file, or the same file changed. Its FNV-1a 64 runs a WebAssembly loop assembled in
   `src/main/data/fnv.ts` for many bytes (the reference loop for few).
-- F-836: `window.studioMeshPreview.surface(store)` (route `local`) gives `surface` with the patch of each triangle (its
-  index in the stored mesh's patch table), for the case editor's mesh preview; `window.studioData` keeps its four
-  functions.
+- F-836: `data.patchSurface` gives `surface` with the patch of each triangle (its index in the stored mesh's patch
+  table), for the case editor's mesh preview.
 
 ## The run list and run state (F-806)
 
@@ -301,7 +298,7 @@ selected run here. Code: `src/renderer/workspace/` (`RunWorkspace.tsx`, `TimePan
   stops following, Follow live brings it back.
 - **The axis is iterations** (steps) for every run: the store's snapshots, `read_residuals` and `status.json` share it,
   and `read_residuals` gives no simulated time per sample.
-- **Through the engine only**: a fourth port, `window.studioRunData` (`src/shared/run.ts`; the one renderer module naming it
+- **Through the engine only**: a fourth port, the run part of `window.studio` (`src/shared/run.ts`; the one renderer module naming it
   is `workspace/door.ts`), asks the open project's read-only project server: `read_residuals` (every series on its own,
   at most `SERIES_POINTS` = 800 samples, so the reply stays under the engine's text budget and is never written to a
   file), `read_residuals {since_step}` for the exact values at the line when a series was decimated or the line is past
@@ -335,9 +332,8 @@ ADR 0801, addendum F-815 (C1 to C4), coded in `src/shared/compare.ts`. Code: `sr
   secondary ink; the list under the plot gives B's residuals at the line. B's band keeps its fill and gets a dashed ink
   underline.
 - **Metrics**: `compare_runs` of the two runs (the engine's metrics and its difference) in a table under the run's numbers.
-- Through the engine and the stores only: the difference is a new data-port request (`difference`, on its own bridge
-  `window.studioCompare` so that `window.studioData` keeps its four functions; local route only:
-  the service route has no field difference, see the addendum's missing entry points), and `compare` a new run-port
+- Through the engine and the stores only: the difference is a data request (`data.difference`; the engine's service
+  has no field difference, see the addendum's missing entry points), and `compare` a new run-port
   request (`compare_runs` through the read-only project server).
 - Tests: `tests/unit/compare.spec.ts` (the rules on the example projects' stores; the mesh rule read from rcfd-post's
   source; the difference through the reader worker against an independent f64 decode of the stored bytes,
@@ -388,7 +384,7 @@ fallback, a loss, is named above the canvas ("Drawn by WebGL 2 (fallback: <why>)
   (turns to the nearest axis of the view direction, a 2D case its thin axis, keeping the zoom and the point at the
   centre; palette `field.face_on`, O) and **Reset view** (an icon button in the top right once the view has moved: the
   starting orientation, the whole domain framed, the pivot at its centre; palette `field.reset_view`, Home).
-- **Data only through the door**: `src/renderer/data/door.ts` is the one renderer module that names `window.studioData`
+- **Data only through the door**: `src/renderer/data/door.ts` is the one renderer module that names the data part of `window.studio`
   (`tests/unit/data-door-static.spec.ts`). Every load carries the view's tag and a superseded or cancelled one is
   cancelled (G21); progress and errors are shown in the frame with Cancel or Try again.
 - Point fields are refused with the reason: `data.surface` does not say which mesh points the surface uses (ADR 0801, addendum F-808, F808-D3).
@@ -408,7 +404,7 @@ standing text.
 
 Every derived picture is the engine's (ADR 0738): main runs `rcfd post derive` (the library of the MCP tool
 `derive_picture`) on the shown snapshot of a local store inside a data root (`src/main/data/derive.ts`, the data port's
-`derive` operation, `window.studioDerived`), and the viewport draws the GLB it writes as it is (`src/renderer/field/glb.ts`).
+`derive` operation, the data part of `window.studio`), and the viewport draws the GLB it writes as it is (`src/renderer/field/glb.ts`).
 rcfd is `RCFD_STUDIO_RCFD`, else the one beside `RCFD_STUDIO_MCP`, else the engine the Studio ships with. A store read
 through the service has no derived pictures (said in the reason).
 
@@ -527,8 +523,8 @@ Decisions taken in building F-807 (options, the recommendation followed; each re
   (b) start a runner before every action; (c) add an engine query (needs Rust; not here). Taken: (a).
 - D5, confirmation: an inline strip in the run's panel (no dialog of `DESIGN.md` covers it yet), proposed for
   `DESIGN.md` with the pending-request note and the run bar.
-- D6, the window's door: `window.studioRuns` (`dispatch(action, params)`) over the project port's new `action`
-  operation; only `src/renderer/project/door.ts` names it, and `window.studioProject` keeps its methods.
+- D6, the window's door: the project part's `project.action` (`dispatch(action, params)`) over the project port's new `action`
+  operation; only `src/renderer/project/door.ts` names it, and the project part of `window.studio` keeps its methods.
 - Coverage: `start_run`, `pause_run`, `resume_run`, `cancel_run`, `rcfd-runner start|pause|resume|cancel|ensure`,
   `--project` and the start options `--priority`, `--threads`, `--mem-mb` and `--set` have UI paths.
 - Missing in the engine (no Rust change here): an MCP query of whether the project's runner is alive
@@ -569,7 +565,7 @@ discovery and fake stream.)
   nothing was typed. The Studio's own servers run `rcfd-mcp --client studio`; Claude Code's runs with the default
   client `mcp`. The home strip's activity line names the latest change of client `mcp` ("Claude Code made
   cases/a.toml", "started run r-...", "moved to the trash ...") with a link to it; the view never moves on its own.
-- The page sees `window.studioClaudeCode` (`status`, `register`, `copy`, `open`) over the project port; the main process
+- The page sees the data part of `window.studio` (`status`, `register`, `copy`, `open`) over the project port; the main process
   checks the request (`claudeCode` with exactly one of those four) and runs only `claude mcp get|add|remove` with the
   arguments above (`src/main/claudecode/`). The page cannot name a program, a flag or a path.
 - Tests: `tests/unit/claude-code.spec.ts` (lookup, `claude mcp get` read against the real CLI's output, the flows
@@ -588,37 +584,37 @@ discovery and fake stream.)
 | `src/preload/` | Preload script (CommonJS `.cts`, because a sandboxed preload cannot be an ES module): `window.studio`, the IPC allow-list | `tsc -p tsconfig.node.json` -> `dist/preload/` | F-801, F-803 |
 | `src/shared/ipc.ts` | The typed IPC contract shared by all three processes: channel names, arguments, replies | `tsc -p tsconfig.node.json` -> `dist/shared/` | F-801 |
 | `src/main/project/` | The project home (no Electron import, unit-tested in Node): `server.ts` (the engine's project server over MCP), `session.ts` (one open folder: lists, feed, liveness), `home.ts` (recent list, opening, failures), `listing.ts` (case and note names, D2), `recent.ts`, `config.ts`, `bridge.ts` (the checks on the project port) | `tsc -p tsconfig.node.json` -> `dist/main/` | F-805 |
-| `src/shared/project.ts` | The project port's contract: what the home shows, the port messages, `window.studioProject` | as above | F-805 |
+| `src/shared/project.ts` | The project port's contract: what the home shows, the port messages, the project part of `window.studio` | as above | F-805 |
 | `src/main/claudecode/` | Claude Code outside the Studio (ADR 0801 Addendum 23; no Electron import, unit-tested in Node): `register.ts` (`claude mcp get`, `add` and `remove` for the folder, read and run), `terminal.ts` (running claude, the terminal Open Claude Code here opens) | `tsc -p tsconfig.node.json` -> `dist/main/` | F-814 |
-| `src/shared/service.ts` | The service port's contract: the allow-list of service methods, the port messages, `window.studioService` | as above | F-803 |
+| `src/shared/service.ts` | The service port's contract: the allow-list of service methods, the port messages, the service part of `window.studio` | as above | F-803 |
 | `src/renderer/` | Renderer (browser code only, no Node types): React, three.js, React Aria Components | `vite build` -> `dist/renderer/` | F-802 onwards |
 | `src/renderer/design/` | `tokens.ts`, the one source of the `DESIGN.md` tokens (colour roles, type ramp, spacing, sizes, lines, focus, motion, pictogram grid); `tokens.css`, generated from it | as above | F-802 |
 | `src/renderer/ui/` | The primitives of `DESIGN.md` Components on React Aria Components: buttons, toggles and segmented toggles, text and number fields, select, switch, tabs (sub and project), table, slider, tooltip, state pictograms and icons; `primitives.css`; `onDemand.ts`, three.js drawn on demand (F-817b) | as above | F-802 |
-| `src/renderer/project/` | The project home (`ProjectHome.tsx`, `project.css`) and its one door to `window.studioProject` and `window.studioRuns` (`door.ts`) | as above | F-805, F-807 |
+| `src/renderer/project/` | The project home (`ProjectHome.tsx`, `project.css`) and its one door to the project part of `window.studio` and the project part's `project.action` (`door.ts`) | as above | F-805, F-807 |
 | `src/renderer/runs/` | The Runs view (`RunsView.tsx`, `runs.css`, F-806) and run control (`RunControls.tsx`, `control-model.ts`, `control.css`, F-807) | as above | F-806, F-807 |
 
-| `src/renderer/project/` | The project home (`ProjectHome.tsx`, `project.css`) and its one door to `window.studioProject` (`door.ts`) | as above | F-805 |
+| `src/renderer/project/` | The project home (`ProjectHome.tsx`, `project.css`) and its one door to the project part of `window.studio` (`door.ts`) | as above | F-805 |
 | `src/renderer/commands/` | The command palette (`CommandPalette.tsx`, `palette.css`, loaded on first use), its key listener (`PaletteHost.tsx`), what each command does (`run.ts`) and the surfaces' handlers (`host.ts`); `src/shared/commands/` holds the palette's model and the shortcut table | as above | F-831 |
-| `src/renderer/project/claudeCode.tsx`, `activity.ts` | Use with Claude Code (the panel and the header's two icons), the activity line, and their one door to `window.studioClaudeCode` | as above | F-814 |
-| `src/renderer/dev/` | The primitives gallery at `#/dev/primitives` (loaded on demand): every primitive and the tokens, with sample labels only | as above | F-802 |
+| `src/renderer/project/claudeCode.tsx`, `activity.ts` | Use with Claude Code (the panel and the header's two icons), the activity line, and their one door to the data part of `window.studio` | as above | F-814 |
+| `src/renderer/dev/` | The developer routes `#/dev/field` and `#/dev/plots` (loaded on demand), driven by the field and plot tests | as above | F-808, F-811 |
 | `src/renderer/settings/` | The case settings surface at `#/settings/<session>` (loaded on demand): `schema.ts` (the model of `settings.schema`, value encoding), `disclosure.ts` (learner-first tiers, search), the page, the surface, key rows and groups, `settings.css` | as above | F-825 |
 
 | `src/renderer/plots/` | The residual plot (log scale) and the monitor chart (F-811): `feed.ts` (one run's `monitors.get`, whole once, then increments), `series.ts`, `range.ts` (axes that hold every value drawn), `linePlot.ts` (the lines on three.js `WebGPURenderer`), `PlotFrame.tsx` and the two plots; `src/renderer/dev/PlotsDev.tsx` shows them at `#/dev/plots` | as above | F-811 |
 | `src/shared/monitors.ts` | The `monitors.get` reply packed into `Float64Array`s in main before it crosses the port (F-811) | `tsc -p tsconfig.node.json` | F-811 |
 
 | `src/renderer/field/` | The field viewport: `FieldViewport.tsx` (loading through the data door, legend, caption, readout), `FieldCanvas.tsx` (WebGPURenderer, the TSL material, pick, grid, keyboard, P8 bench), `colormap.ts`, `surface.ts`, `grid.worker.ts`, `Legend.tsx`, `field.css`; its development page is `src/renderer/dev/FieldDev.tsx` at `#/dev/field` | as above | F-808 |
-| `src/renderer/data/` | `door.ts`: the renderer's one door to `window.studioData` (F-804's bulk data) | as above | F-808 |
-| `src/renderer/workspace/` | The run workspace (`RunWorkspace.tsx`, `TimePanel.tsx`: run bands, scrubber, residual plot, monitor), `model.ts`, its one door to `window.studioRunData` (`door.ts`), `workspace.css` | as above | F-810 |
+| `src/renderer/data/` | `door.ts`: the renderer's one door to the data part of `window.studio` (F-804's bulk data) | as above | F-808 |
+| `src/renderer/workspace/` | The run workspace (`RunWorkspace.tsx`, `TimePanel.tsx`: run bands, scrubber, residual plot, monitor), `model.ts`, its one door to the run part of `window.studio` (`door.ts`), `workspace.css` | as above | F-810 |
 | `src/main/run/`, `src/shared/run.ts` | The run port: `bridge.ts` (the checks), `series.ts` (a run's residual and monitor series and their units through the project server) | `tsc -p tsconfig.node.json` | F-810 |
 | `src/shared/compare.ts`, `src/renderer/workspace/Compare.tsx` | Comparing two runs: the rules (same time, same mesh, difference, one range), the side-by-side and difference views, the metrics table (`compare-model.ts`, `compare.css`) | as above | F-815 |
 
 | `src/renderer/first/` | A learner's first path: `FirstPath.tsx` (the intro, the not-a-project section, the four steps), `model.ts` (the step from the engine's lists), `words.ts` (disclaimer, limits, help, precise terms), `target.ts` (the result link), `first.css`; its run action is `src/shared/actions/first.ts` | as above | F-813 |
 
-| `src/renderer/provenance/`, `src/main/provenance/`, `src/shared/provenance.ts` | The provenance inspector: the trigger and popover (`Provenance.tsx`), which number Show provenance opens (`registry.ts`), each number's facts (`sources.ts`), its one door to `window.studioProvenance` (`door.ts`), `provenance.css`; in main the port's checks (`bridge.ts`) and the run record read through the project server (`record.ts`); the reproduce command (`shared/provenance.ts`) | `vite build`, `tsc -p tsconfig.node.json` | F-828 |
+| `src/renderer/provenance/`, `src/main/provenance/`, `src/shared/provenance.ts` | The provenance inspector: the trigger and popover (`Provenance.tsx`), which number Show provenance opens (`registry.ts`), each number's facts (`sources.ts`), its one door to the provenance part of `window.studio` (`door.ts`), `provenance.css`; in main the port's checks (`bridge.ts`) and the run record read through the project server (`record.ts`); the reproduce command (`shared/provenance.ts`) | `vite build`, `tsc -p tsconfig.node.json` | F-828 |
 | `tests/unit/` | Pure tests of `security.ts` and the built `index.html` (F-801); tokens against `DESIGN.md`, the pictogram grid (F-802); the service client against a fake service (F-803) | run by Playwright (project `unit`) | F-801, F-802, F-803 |
 | `tests/e2e/` | The packaged shell driven by Playwright's `_electron.launch`; the primitives (F-802); the service port's allow-list against a fake service, and the client against the real `rcfd serve` (F-803) | run by Playwright (project `electron`) | F-801 onwards |
 | `tests/support/` | The fake service, finding and starting `rcfd`, launching the packaged Studio | imported by the tests | F-803 |
-| `scripts/` | `package-dir.mjs` (packaging by hand), `measure-cold-start.mjs` (P10), `measure-service.mjs` (P1, P2), `write-tokens-css.mjs`, `open-gallery.mjs`; `bench.mjs` (F-817: the G9 bench over the `measure-*.mjs` scripts) | run by Node | F-801, F-802, F-803, F-817 |
+| `scripts/` | `package-dir.mjs` (packaging by hand), `measure-cold-start.mjs` (P10), `measure-service.mjs` (P1, P2), `write-tokens-css.mjs`; `bench.mjs` (F-817: the G9 bench over the `measure-*.mjs` scripts) | run by Node | F-801, F-802, F-803, F-817 |
 
 `out/`, `dist/`, `test-results/`, `test-results-visual/` and `node_modules/` are build output and never committed.
 
@@ -630,23 +626,8 @@ discovery and fake stream.)
 - The product tokens equal `DESIGN.md`; where `DESIGN.md` is silent (text selection, scrollbar) they take the
   prototype's values (`apps/studio-prototype/src/styles.css`). Focus is DESIGN.md's 2px orange outline on every
   focusable element, inset on tabs, table rows and cells, list options and panels.
-- `tests/e2e/primitives.spec.ts` drives the gallery from the keyboard (focus visible, operable, role and name) and
-  checks that the page raised no CSP violation or console error, then writes screenshots at 1440x900 to
-  `test-results-visual/f802/` for the maintainer's view-and-report.
 - React Aria's `usePress` would inject a one-rule `<style>` element, which the CSP refuses; `main.tsx` puts a marker
   element with its id in the head and the rule lives in `base.css`.
-
-## Capability coverage (F-824, G15)
-
-- `capabilities/inventory.json` lists every capability the engine reports, with a stable id and its kind: the methods
-  of `service.info` and the keys of `settings.schema` (from `rcfd serve --stdio`), the MCP tools of `rcfd-mcp` with and
-  without `--project`, and the commands and options of the `--help` of `rcfd`, `rcfd-runner` and `rcfd-mcp`. It is
-  generated by `npm run capabilities` (`scripts/write-capabilities.mjs`, `tests/support/capabilities.ts`), never edited.
-- `capabilities/coverage.json` is kept by hand: each capability, by id or by a prefix for one case section or one
-  command's options, gets a UI path or a dated exemption naming the roadmap item expected to cover it.
-- `tests/unit/capabilities.spec.ts` fails on an unmapped capability, a malformed or unused rule, a stale
-  `docs/studio-coverage.md` (the generated report) and an inventory that differs from the engine; that last test needs
-  `rcfd` with `rcfd-runner` and `rcfd-mcp` next to it and is skipped, with the reason, when no `rcfd` is found.
 
 ## The action layer (F-827)
 
@@ -658,17 +639,14 @@ an availability predicate with the reason in words, and an undo hook for F-829. 
 the allow-list (24).
 
 - The dispatcher (`src/shared/actions/dispatcher.ts`) checks the parameters and the availability, makes the call, and
-  logs it: every change kept (up to 10 000), the latest 500 reads in a ring of their own. The log exports as a JSON
-  script (`rcfd-studio-actions` 1) that `replay` runs again, mapping the sessions it made, or as a POSIX shell script of
-  `rcfd call` commands.
-- In the renderer, `src/renderer/actions/index.ts` is the one module that touches `window.studioService`; surfaces
+  returns the reply with the entry the undo history records.
+- In the renderer, `src/renderer/actions/index.ts` is the one module that touches the service part of `window.studio`; surfaces
   call `dispatch('run.start', { session })` and `availability(...)` from there. `tests/unit/actions-static.spec.ts`
   fails when any other renderer file names the bridge or calls a service method by name.
 - Tests: `tests/unit/actions-registry.spec.ts` (every action has an engine equivalent, read from the engine's sources;
   every allow-listed method has an action; schemas, types, availability, equivalents), `actions-dispatch.spec.ts`
-  (dispatch, log, export and replay against the fake service through the port bridge), and
-  `tests/e2e/actions-rcfd.spec.ts` (the real `rcfd serve`: a recorded session replayed from JSON and from the shell gives
-  the same journal hash and run status; the undo hooks restore what was there).
+  (dispatch and refusals against the fake service through the port bridge), and
+  `tests/e2e/actions-rcfd.spec.ts` (the real `rcfd serve`: the undo hooks restore what was there).
 
 ## Case settings (F-825)
 
@@ -720,7 +698,7 @@ a service session made from the file, with the file named as a white tab in the 
 the head of the right column. Surface brief: `.impeccable/surfaces/apps-studio-web-src-renderer-case.md`.
 
 - Open: the main process reads the file's hash through the project server (`read_project_file`); the renderer dispatches
-  `session.create {path}` (an action, logged and replayable, so the engine parses and validates the file with its own
+  `session.create {path}` (an action, so the engine parses and validates the file with its own
   schema); the main process then binds the session to the file only when its journal names that file as its source and
   the hash is unchanged. A file the engine refuses opens nothing and shows the engine's diagnostics (key, problem) with
   the fix.
@@ -744,7 +722,7 @@ the head of the right column. Surface brief: `.impeccable/surfaces/apps-studio-w
   orthographic along its thin axis and pans and zooms (the field view's camera, ADR 0801 Addendum 22). It builds on open and
   500 ms after a settings change; a `[mesh.adapt]` case shows its starting mesh and offers the adapted one with its cost
   (the solves) said first; an estimate over 2 000 000 cells is refused with Build anyway.
-- The page reaches the case operations only through `window.studioCase` (`state`, `sources`, `prepare`, `attach`,
+- The page reaches the case operations only through the case part of `window.studio` (`state`, `sources`, `prepare`, `attach`,
   `status`, `conflict`, `save`, `create`, `duplicate`, `check`, `forget`), from one module, `src/renderer/case/door.ts`;
   a third MessagePort on `studio.case-port`, checked by `src/main/case/bridge.ts` (exact fields, paths `cases/<...>.toml`
   or `.json` without `..`). The ipcMain channels are `app.info`, `app.ready` and (F-837) `app.closeAnswer`.
@@ -785,7 +763,7 @@ Decisions taken in building F-812 (options, the recommendation followed; each ca
   and has an undo hook in the registry becomes a step of its session's history: `settings.set`, `settings.remove`, a
   named entry made from its first key (the settings surface gives the inverse, removing the entry it made, because the
   engine has no old value), and a new session made from the case settings page. Undo dispatches the registry's inverse
-  (origin `undo`), redo the step's own call (origin `redo`), so both are in the action log and replayable. Opening a
+  (origin `undo`), redo the step's own call (origin `redo`), so both go through the dispatcher. Opening a
   case file is not a step (`dispatch(..., { undo: false })`); Close the session is the way back.
 - Scope: one history per session. The case settings page (`#/settings/<id>`) and the case editor (`#/case/<id>`) show
   the history of the session they edit; a closed session takes its history with it; a restarted service clears every
@@ -896,7 +874,7 @@ Decisions taken in building F-831 (options, the recommendation followed; each re
 - D5, look: a floating overlay with the popover lift and an ink edge, no scrim; key caps as square silver hairline chips;
   proposed for `DESIGN.md` with the listing.
 - D6, coverage: the service-session run methods and `log.tail`, whose exemptions said no item plans a surface, now
-  have a UI path through the palette (`capabilities/coverage.json`); the methods a planned item will show
+  have a UI path through the palette; the methods a planned item will show
   (`field.stats` F-808, `reports.get` F-811, `service.info` and `journal.get` F-828, `panel.snapshot` F-810) keep their
   exemptions.
 - D7, a pointer path: "Commands Ctrl+K" in the project home's header band; the case editor's and settings' headers do
@@ -1053,7 +1031,7 @@ run shows the command that runs it again (G17). Code: `src/renderer/provenance/`
   `store.rts` that equals rcfd-tsstore's bit for bit), the engine version that made the run (`solver_version` of
   `run.json`) and, for the run, its record (`runs/<id>/run.json`, its hash, the settings verbatim, the case snapshot's
   hash). Copy puts the provenance as text on the clipboard; Copy command the command alone. The clipboard is written by
-  the main process (`window.studioProvenance.copy`; every permission stays denied in the page, G10).
+  the main process (`provenance.copy`; every permission stays denied in the page, G10).
 - **The reproduce command is the record's** (`reproduceCommand`): `rcfd-runner start <case> --project <folder> --threads
   <n> --priority <n> [--mem-mb <n>] [--set path=value]... [--continue-from <run>] [--max-steps <n>]`, with the case of `run.json` in the open folder and every
   setting of `run.json` in its order. Nothing comes from the Studio's own settings. It names the case whole (rcfd-runner
@@ -1065,7 +1043,7 @@ run shows the command that runs it again (G17). Code: `src/renderer/provenance/`
   ADR 0734), has no recorded hash or is outside the project (not checkable), a run whose engine version is not recorded or differs from
   the engine here (the project server's `serverInfo`, and the attached service's `service.info` when one answers). A
   design study's labels (study, variant, condition) do not change the result and are left out.
-- **Through the engine only**: a fifth port, `window.studioProvenance` (`src/shared/provenance.ts`; the one renderer
+- **Through the engine only**: a fifth port, the provenance part of `window.studio` (`src/shared/provenance.ts`; the one renderer
   module naming it is `provenance/door.ts`), asks the open project's read-only project server `read_project_file` for
   `runs/<id>/run.json`, `runs/<id>/case.snapshot`, the case file and `runs/<id>/output/monitors.json`. The Studio reads
   no file itself and writes none.
@@ -1520,18 +1498,15 @@ details are in ADR 0801, Addendum 24.
   with a test.
 - No remote content: requests to http, https, ws, wss, ftp and file are cancelled in the session; navigation away from
   `app://studio/` and every `window.open` are refused; `<webview>` cannot be attached; permission requests are denied.
-- IPC: the page sees only `window.studio` (`app.info()`, `app.ready()`, and F-837's `app.onCloseRequest(listener)` and
-  `app.closeAnswer(request, answer)`, the window's close round trip), one function per channel of
-  `src/shared/ipc.ts`. The main process registers exactly those channels and refuses calls from any frame that is not on
-  `app://studio/`. New channels are added to the contract, the preload and the main handlers together, and the e2e
-  test's allow-list.
-- The solver service: the page sees `window.studioService` (`info`, `call`, `state`, `onState`, `offState`,
-  `subscribe`, `unsubscribe`), not a port or a socket. The main process hands the preload script a MessagePort after
-  each load of an app page; the preload keeps it and forwards. The main process checks every message on it
-  (`src/main/service/bridge.ts`): the exact fields of each operation, a method on `SERVICE_METHODS`
-  (`src/shared/service.ts`) and parameters of plain JSON values; anything else is refused before the service. The
-  shell's ipcMain channels are `app.info`, `app.ready` and `app.closeAnswer`. A method is added to the list with a test.
-- The case editor (F-812): the page sees `window.studioCase`, a third MessagePort checked by `src/main/case/bridge.ts`;
+- IPC: the page sees only `window.studio` (`request(op, args, options?)`, `onPush`, `offPush`), not a port or a
+  socket. The main process registers no ipcMain channel; after each load of an app page it hands the preload script
+  one MessagePort (`src/main/port.ts`), which the preload keeps. Every request is `{ id, op, args }` with `op` a name of
+  `Ops` in `src/shared/ipc.ts` (`app.*`, `service.*`, `project.*`, `data.*`, `case.*`, `run.*`, `provenance.*`); the
+  main process checks the envelope and then the part checks the exact fields of its operation (for the service, a
+  method on `SERVICE_METHODS` and parameters of plain JSON values); anything else is refused. Every reply is
+  `{ ok: true, result }` or `{ ok: false, error }`. The main process pushes the service's state and events, the
+  project's state and F-837's close requests (answered with `app.closeAnswer`).
+- The case editor (F-812): the page sees the case part of `window.studio`, a third MessagePort checked by `src/main/case/bridge.ts`;
   the project server that writes is called only with the four tools of `CASE_TOOLS`.
 - `RCFD_STUDIO_STARTUP_REPORT=<file>` (measurement only): the main process writes the time the project view was ready
   to that file and quits. Unset, it does nothing.

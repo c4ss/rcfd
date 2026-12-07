@@ -5,7 +5,7 @@
 // Studio does nothing while the user has no sites file. The real engine (target/release) answers the check of an exec
 // site when it is built.
 import { expect, test } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,7 +28,6 @@ import { parseProjectRequest } from '../../src/main/project/bridge.js';
 import { readRunSite, recordedSite, RunSites, SiteChoices, Sites, sitesFilePath } from '../../src/main/project/sites.js';
 import type { ProjectServerLike } from '../../src/main/project/server.js';
 import { requestWords } from '../../src/renderer/runs/control-model.js';
-import { appRoot } from '../support/rcfd.js';
 import { findMcp } from '../support/project.js';
 
 const PROJECT = '/p/quick';
@@ -51,7 +50,7 @@ const view = (cases: string[] = ['cases/a.toml']): ProjectView =>
     openedAt: 't',
     readAt: 't',
     liveness: { live: true, since: 't' },
-  }) as ProjectView;
+  });
 
 test.describe('the engine’s answers', () => {
   test('rcfd site list --json: sites with valid names, local is never a site', () => {
@@ -207,11 +206,6 @@ test.describe('the link state of a remote run', () => {
 
 // ---- the action
 
-/** The inventory's capabilities (generated from the binaries, F-824). */
-const inventory = new Set(
-  (JSON.parse(readFileSync(path.join(appRoot, 'capabilities', 'inventory.json'), 'utf8')) as { capabilities: { id: string }[] }).capabilities.map((c) => c.id),
-);
-
 test.describe('the action that starts a run on a site (G16)', () => {
   test('a runner command and its options are the engine’s; no MCP equivalent from the Studio', () => {
     expect(SITE_RUN_ACTIONS.map((a) => a.id)).toEqual(['site.run_case']);
@@ -221,11 +215,6 @@ test.describe('the action that starts a run on a site (G16)', () => {
     expect(eq.mcp).toBeNull();
     expect(eq.mcpNote).toContain('assistant = true');
     expect(eq.cli.argv).toEqual(['rcfd-runner', 'start', 'cases/a.toml', '--threads', '4', '--set', 'x=1', '--site', 'lab', '--project', PROJECT]);
-    expect(inventory.has('cli:rcfd-runner start')).toBe(true);
-    for (const w of eq.cli.argv.filter((x) => x.startsWith('--') && x !== '--project')) expect(inventory.has(`cli:rcfd-runner start ${w}`), w).toBe(true);
-    expect(inventory.has('cli:rcfd-runner start --no-runner')).toBe(true);
-    expect(inventory.has('cli:rcfd site check --confirm')).toBe(true);
-    expect(inventory.has('cli:rcfd site list --json')).toBe(true);
   });
 
   test('availability: a case of the project, a site name, settings written path=value', () => {

@@ -1,13 +1,15 @@
 // The renderer's way to the service, rebuilt in Node for the action tests (F-827): the main process's ServiceClient
 // attached to a service (the fake or the real `rcfd serve`), its PortBridge with the allow-list checks, Node's
-// MessageChannel for Electron's, and on the far side the `call` of window.studioService as the preload script makes it.
+// MessageChannel for Electron's, and on the far side `service.call` of window.studio as the preload script makes it.
 // The dispatcher under test gets that `call`, so its requests cross the same checks as in the Studio.
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
-import type { ActionTransport } from '../../src/shared/actions/dispatcher.js';
-import { PortBridge, type PortLike } from '../../src/main/service/bridge.js';
+import { Dispatcher, type ActionTransport, type LogEntry } from '../../src/shared/actions/dispatcher.js';
+import { PortBridge } from '../../src/main/service/bridge.js';
 import { ServiceClient } from '../../src/main/service/client.js';
-import type { PortMessage, ServiceReply } from '../../src/shared/service.js';
+import type { ServiceReply } from '../../src/shared/service.js';
 import { until } from './fake-service.js';
+import type { PortLike } from '../../src/main/port.js';
+import type { PortMessage } from '../../src/shared/ipc.js';
 
 const adapt = (p: MessagePort): PortLike => ({
   postMessage: (m) => p.postMessage(m),
@@ -67,4 +69,15 @@ export async function portTransport(port: number): Promise<PortTransport> {
       await client.shutdown();
     },
   };
+}
+
+/** A dispatcher that keeps the entry of every action it dispatched (the tests read what undo and redo sent). */
+export class RecordingDispatcher extends Dispatcher {
+  readonly entries: LogEntry[] = [];
+
+  override async dispatchCall(...args: Parameters<Dispatcher['dispatchCall']>): ReturnType<Dispatcher['dispatchCall']> {
+    const r = await super.dispatchCall(...args);
+    this.entries.push(r.entry);
+    return r;
+  }
 }

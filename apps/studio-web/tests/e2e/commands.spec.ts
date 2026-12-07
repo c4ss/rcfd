@@ -314,7 +314,7 @@ test('no shortcut of the Studio takes a key of the running application menu', as
         walk(it.submenu ?? null);
       }
     };
-    walk(Menu.getApplicationMenu() as unknown as M | null);
+    walk(Menu.getApplicationMenu());
     return out;
   });
   expect(items.length, 'the Studio keeps Electron’s default menu (ADR 0801)').toBeGreaterThan(5);

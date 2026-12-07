@@ -9,9 +9,8 @@
 //
 // A fifth MessagePort (`studio.provenance-port`, after the service, project, case and run ports): the renderer asks for
 // a run by its id, or hands over text to copy; the main process checks every message (src/main/provenance/bridge.ts).
+import type { Reply } from './ipc.js';
 
-/** The one IPC channel main uses to hand the preload script the provenance port (main -> renderer only). */
-export const PROVENANCE_PORT_CHANNEL = 'studio.provenance-port';
 
 /** Largest run.json or case file the Studio reads for a run's provenance (the engine pages files at 32 000 bytes). */
 export const RECORD_MAX_BYTES = 1_000_000;
@@ -143,7 +142,7 @@ export interface ProvenanceError {
   readonly message: string;
 }
 
-export type ProvenanceReply<T = unknown> = { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: ProvenanceError };
+export type ProvenanceReply<T = unknown> = Reply<T>;
 
 /** Preload -> main. */
 export type ProvenanceRequest =
@@ -152,17 +151,6 @@ export type ProvenanceRequest =
 
 export type ProvenanceOp = ProvenanceRequest['op'];
 export const PROVENANCE_OPS = ['run', 'copy'] as const satisfies readonly ProvenanceOp[];
-
-/** Main -> preload. */
-export type ProvenancePortMessage = { readonly type: 'reply'; readonly id: number; readonly reply: ProvenanceReply };
-
-/** What the preload script puts on `window.studioProvenance`. Each function's arguments are checked again in main. */
-export interface ProvenanceBridge {
-  /** The provenance of a run of the open project: its record, the checks, the units and the reproduce command. */
-  run(run: string): Promise<ProvenanceReply<RunProvenance>>;
-  /** Puts text on the system clipboard (the main process's clipboard; the page has no clipboard permission, G10). */
-  copy(text: string): Promise<ProvenanceReply<{ readonly chars: number }>>;
-}
 
 // ---- the reproduce command
 
@@ -259,7 +247,7 @@ export function reproduceCommand(input: ReproduceInput): Reproduce {
     else gaps.push(`run.json settings.mem_mb is ${json(mem)}, not a size rcfd-runner start takes.`);
   }
   const set = s['set'] ?? [];
-  if (Array.isArray(set) && set.every((x) => typeof x === 'string')) for (const x of set as string[]) argv.push('--set', x);
+  if (Array.isArray(set) && set.every((x) => typeof x === 'string')) for (const x of set) argv.push('--set', x);
   else gaps.push(`run.json settings.set is ${json(set)}, not a list of path=value lines.`);
   // ADR 0734 P3: the launch settings of ADR 0200, options of rcfd-runner start since
   const from = s['continue_from'] ?? null;

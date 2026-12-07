@@ -1,7 +1,7 @@
 // The field viewport (F-808; DESIGN.md Field view; guardrails G3, G8, G9, G21): one field of one snapshot of a store,
 // drawn on the boundary surface of the stored mesh, with its legend, caption and the value under the cursor.
 //
-// Data comes only through the data door (../data/door.ts, F-804's window.studioData): open the store, its surface once
+// Data comes only through the data door (../data/door.ts, F-804's data part of window.studio): open the store, its surface once
 // per store, then the field. Every request carries this view's tag, and a superseded or cancelled load is cancelled
 // by it (G21). What is shown traces to the store: the colours come from the stored values through the table of
 // ./colormap.ts, the range is the min and max of the shown values (rcfd-studio's snapshot range), the readout is the
@@ -26,7 +26,7 @@ import { Button, IconButton, NumberField, Quiet, Toggle } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
 import { savePagePng } from '../workspace/door.js';
-import { rangeOf, shownRange } from './surface.js';
+import { rangeOf } from './surface.js';
 import { AXIS, cellsOutside, cellsOutsideOf, domainExtents, domainGlance, domainText, fixedRange, lengthUnitOf, pngName, scaleBar, type RangeMode } from './viewExtras.js';
 import { colourRange, f32Text, lutBytes, type ColourRange } from './colormap.js';
 import { FieldCanvas, type Backend, type FieldCanvasApi, type Pick } from './FieldCanvas.js';
@@ -70,7 +70,7 @@ export interface FieldViewportProps {
   /** F-810: called when the field of a snapshot is drawn, finished on the GPU and one animation frame has passed. */
   readonly onDrawn?: (snapshot: number) => void;
   /** F-815: the colour range to draw with (a comparison's one range); absent, the range of the shown values (F-808). */
-  readonly range?: ColourRange;
+  readonly range?: ColourRange | undefined;
   /** F-815: called in the render that shows new values, with their own F-808 range (a comparison unites two). */
   readonly onShown?: (shown: { readonly snapshot: number; readonly lo: number; readonly hi: number }) => void;
   /** F-815: the legend under the view (default on; a comparison draws one legend for both views). */
@@ -264,15 +264,15 @@ export function FieldViewport({
   shownCb.current = onShown;
   const loadRef = useRef(load);
   loadRef.current = load;
-  const storeKey = `${store.route}\u0000${store.path}`;
+  const storeKey = store.path;
   // F-832: the layers are made in the worker with the surface's arrays (F-809's meshLayers, unchanged)
   const layers = opened?.prepared.layers ?? null;
   const derivedCtx = useMemo(
     () =>
       opened && layers
-        ? { layers, fields: opened.info.fields, nCells: opened.info.nCells, route: store.route, storedField: load ? null : field }
+        ? { layers, fields: opened.info.fields, nCells: opened.info.nCells, storedField: load ? null : field }
         : null,
-    [opened?.info.fields, opened?.info.nCells, layers, store.route, load, field],
+    [opened?.info.fields, opened?.info.nCells, layers, load, field],
   );
   // a picture that does not apply to this store (another store was opened) is off
   const cut = derivedCtx && cutAsked && availability('cut', derivedCtx).ok ? cutAsked : null;
@@ -282,7 +282,7 @@ export function FieldViewport({
   // ADR 0738: what the engine is asked for, of the shown snapshot
   const cutArgs: DeriveArgs | null =
     cut || vectorsOn ? { kind: 'cut_surface', ...(cut ? { axis: cut.axis, at: cut.at, keep: cut.keep } : {}), ...(vectorsOn ? { vectors: true } : {}) } : null;
-  const isoArgs: DeriveArgs | null = isoOn ? { kind: 'iso', field, level: isoLevel! } : null;
+  const isoArgs: DeriveArgs | null = isoOn ? { kind: 'iso', field, level: isoLevel } : null;
   const streamArgs: DeriveArgs | null =
     rake && layers ? { kind: 'streamlines', rake: { ...rakeEnds(layers, rake), n: rake.n }, direction: 'both', maxSteps: 2000 } : null;
   const shownSnapshot = shown?.snapshot ?? null;
@@ -296,7 +296,7 @@ export function FieldViewport({
   }, [picture, layers]);
   // F-984: the engine's slice a picture names, of the shown snapshot
   const sliceArgs: DeriveArgs | null =
-    picture?.kind === 'slice' && derivedCtx && store.route === 'local' && !load ? { kind: 'slice', field, axis: picture.axis, at: picture.at } : null;
+    picture?.kind === 'slice' && derivedCtx && !load ? { kind: 'slice', field, axis: picture.axis, at: picture.at } : null;
   const cutPic = useDerived(store, shownSnapshot, cutArgs, `${tagBase}-cut`, cut ? 'The cut plane' : 'The arrows');
   const isoPic = useDerived(store, shownSnapshot, isoArgs, `${tagBase}-iso`, 'The iso-surface');
   const streamPic = useDerived(store, shownSnapshot, streamArgs, `${tagBase}-stream`, 'The streamlines');
@@ -428,7 +428,7 @@ export function FieldViewport({
       work.end();
       void cancelLoads(t);
     };
-    // the store is named by its key; a new object with the same route and path is the same store
+    // the store is named by its key; a new object with the same path is the same store
   }, [storeKey, tagBase, attempt]);
 
   // F-810: the store's snapshots again (a live run writes more); the surface stays while the stored mesh is the same
@@ -516,7 +516,7 @@ export function FieldViewport({
       cancelledCb.current?.(kept ? before.snapshot : null);
     };
     // F-819b: a local store's stored field comes as surface values (one per triangle); others whole, as before
-    const per: Shown['per'] = !loadRef.current && store.route === 'local' ? 'triangle' : 'cell';
+    const per: Shown['per'] = !loadRef.current ? 'triangle' : 'cell';
     void (async () => {
       const r =
         per === 'triangle'
@@ -590,10 +590,9 @@ export function FieldViewport({
     void (async () => {
       let lo = Number.POSITIVE_INFINITY;
       let hi = Number.NEGATIVE_INFINITY;
-      // F-819b: a local store's snapshots as surface values (the same values shownRange takes from the whole field)
-      const onSurface = store.route === 'local';
+      // F-819b: the store's snapshots as surface values (the same values shownRange takes from the whole field)
       for (let i = 0; i < n; i++) {
-        const r = onSurface ? await loadSurfaceField(store, i, field, { tag: t }) : await loadField(store, i, field, { tag: t });
+        const r = await loadSurfaceField(store, i, field, { tag: t });
         if (!live) return;
         if (work.cancelled) {
           setRangeMode('snapshot');
@@ -604,12 +603,12 @@ export function FieldViewport({
           setRunRangeError(`The whole run’s range was not found: snapshot ${i + 1} could not be read (${r.error.message}).`);
           return;
         }
-        if (onSurface && !('meshHash' in r.result && r.result.meshHash === opened.info.meshHash && r.result.values.length === opened.surface.cells.length)) {
+        if (!(r.result.meshHash === opened.info.meshHash && r.result.values.length === opened.surface.cells.length)) {
           work.end();
           setRunRangeError(`The whole run’s range was not found: the store’s mesh is not the one its surface was read from.`);
           return;
         }
-        const span = onSurface ? rangeOf(r.result.values) : shownRange(opened.surface.cells, r.result.values);
+        const span = rangeOf(r.result.values);
         if (span) {
           if (span.lo < lo) lo = span.lo;
           if (span.hi > hi) hi = span.hi;
@@ -928,7 +927,7 @@ export function FieldViewport({
           <div className="fv-panels">
             {cut && <CutPanel cut={cut} layers={layers} unit={length.unit} onCut={setCut} />}
             {isoOn && drawnRange && (
-              <IsoPanel level={isoLevel!} lo={drawnRange.lo} hi={drawnRange.hi} quantity={word} unit={unit} onLevel={(v) => setIsoLevel(Math.fround(v))} />
+              <IsoPanel level={isoLevel} lo={drawnRange.lo} hi={drawnRange.hi} quantity={word} unit={unit} onLevel={(v) => setIsoLevel(Math.fround(v))} />
             )}
             {rake && <StreamPanel rake={rake} layers={layers} onRake={setRake} />}
           </div>

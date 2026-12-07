@@ -58,7 +58,12 @@ export async function stubDialog(app: ElectronApplication, folder: string | null
   }, folder);
 }
 
-export const projectState = (page: Page): Promise<ProjectState> => page.evaluate(() => window.studioProject.state());
+export const projectState = (page: Page): Promise<ProjectState> =>
+  page.evaluate(async () => {
+    const r = await window.studio.request('project.state', {});
+    if (!r.ok) throw new Error(r.error.message);
+    return r.result;
+  });
 
 /** Every file below `root` with its size and a hash of its content (the folder as the Studio must leave it). */
 export async function snapshot(root: string): Promise<Record<string, string>> {

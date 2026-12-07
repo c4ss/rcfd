@@ -5,16 +5,10 @@
 // No Electron import: the port is any object with postMessage and message and close callbacks (the unit tests use
 // Node's MessageChannel; src/main/index.ts adapts Electron's MessagePortMain).
 import path from 'node:path';
-import { BUDGET_KEYS, PNG_NAME, RUN_ID, type BudgetKey, type PageRect, type RunError, type RunPortMessage, type RunReply, type RunRequest } from '../../shared/run.js';
+import { BUDGET_KEYS, PNG_NAME, RUN_ID, type BudgetKey, type PageRect, type RunError, type RunReply, type RunRequest } from '../../shared/run.js';
 import { readRunLog, reportFile, savePng, type PngDeps, type RunnerBudgetsEngine } from './extras.js';
 import { readComparison, readRunAt, readRunSeries, type Query } from './series.js';
-
-export interface RunPortLike {
-  postMessage(message: RunPortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
+import type { PartPort } from '../port.js';
 
 /** Where the bridge asks: the open project's query, or null when no project is open. */
 export interface RunSource {
@@ -122,7 +116,7 @@ export class RunPortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: RunPortLike,
+    private readonly port: PartPort,
     private readonly source: RunSource,
   ) {
     port.onMessage((data) => void this.onMessage(data));

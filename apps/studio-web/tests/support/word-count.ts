@@ -27,7 +27,7 @@ export function countWords(page: Page, s: SurfaceRoot): Promise<WordCount> {
       const isWord = (t: string) => /[\p{L}\p{N}]/u.test(t);
       const excluded = (e: Element) => exclude.some((sel) => e.closest(sel) !== null && e.closest(sel) !== el && el.contains(e.closest(sel)));
       const kind = (e: Element) => e.closest('[data-words]')?.getAttribute('data-words') ?? 'chrome';
-      const shown = (e: Element) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true } as CheckVisibilityOptions);
+      const shown = (e: Element) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
       const big = (rects: DOMRectList | DOMRect[]) => {
         const list = Array.from(rects);
         return list.length > 0 && list.some((r) => r.width >= 2 && r.height >= 2);

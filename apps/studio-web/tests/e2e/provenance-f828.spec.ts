@@ -224,7 +224,7 @@ const scan = (page: Page, root: string): Promise<Scan> =>
       const bare: string[] = [];
       const names = new Set<string>();
       const shown = (p: Element): boolean => {
-        if (!p.checkVisibility({ visibilityProperty: true, opacityProperty: true } as CheckVisibilityOptions)) return false;
+        if (!p.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
         for (let a: Element | null = p; a; a = a.parentElement) {
           const r = a.getBoundingClientRect();
           const cs = getComputedStyle(a);

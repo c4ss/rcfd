@@ -192,7 +192,7 @@ test.describe('the runs table', () => {
 class RunsServer implements ProjectServerLike {
   readonly info = { name: 'rcfd', version: 't' };
   exited = false;
-  calls: { tool: ProjectTool; args?: Record<string, unknown> }[] = [];
+  calls: { tool: ProjectTool; args?: Record<string, unknown> | undefined }[] = [];
   runs: { id: string; state: string; step: number }[] = [
     { id: 'r-done', state: 'finished', step: 278 },
     { id: 'r-live', state: 'running', step: 1 },

@@ -84,7 +84,7 @@ export function runnerCommand(exe: string, folder: string, args: readonly string
       clearTimeout(timer);
       resolve({ code, out });
     };
-    child.stdout!.on('data', (d: Buffer) => {
+    child.stdout.on('data', (d: Buffer) => {
       out += d.toString('utf8');
     });
     child.once('error', () => finish(null));

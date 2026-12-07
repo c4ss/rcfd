@@ -118,20 +118,20 @@ test.describe('the registry', () => {
     expect(ACTIONS.filter((a) => a.undo).map((a) => a.id)).toEqual(['session.create', 'session.close', 'settings.set', 'settings.remove', 'mesh.refine']);
     const refine = getAction('mesh.refine')!;
     const edits = { edits: [{ path: 'mesh.nx', before: 8, after: 16 }, { path: 'mesh.ny', before: 8, after: 16 }] };
-    expect(refine.undo!.inverse({ session: 's1', factor: 2, apply: true } as never, edits, null)).toEqual([
+    expect(refine.undo!.inverse({ session: 's1', factor: 2, apply: true }, edits, null)).toEqual([
       { action: 'settings.set', params: { session: 's1', path: 'mesh.nx', value: 8 } },
       { action: 'settings.set', params: { session: 's1', path: 'mesh.ny', value: 8 } },
     ]);
-    expect(refine.undo!.inverse({ session: 's1', factor: 2 } as never, edits, null)).toBeNull();
+    expect(refine.undo!.inverse({ session: 's1', factor: 2 }, edits, null)).toBeNull();
     const create = getAction('session.create')!;
-    expect(create.undo!.inverse({} as never, { session: 's7' }, null)).toEqual([{ action: 'session.close', params: { session: 's7' } }]);
+    expect(create.undo!.inverse({}, { session: 's7' }, null)).toEqual([{ action: 'session.close', params: { session: 's7' } }]);
     const set = getAction('settings.set')!;
     const p = { session: 's1', path: 'physics.nu', value: 0.02 };
     expect(set.undo!.before!(p as never)).toEqual({ action: 'settings.get', params: { session: 's1', path: 'physics.nu' } });
     expect(set.undo!.inverse(p as never, {}, { ok: true, result: { value: 0.01 } })).toEqual([{ action: 'settings.set', params: { session: 's1', path: 'physics.nu', value: 0.01 } }]);
     const remove = getAction('settings.remove')!;
     const entry = { velocity: 'fixed', velocity_value: [1, 0, 0], profile: { kind: 'parabolic', peak: 2 }, extra: {} };
-    expect(remove.undo!.inverse({ session: 's1', path: 'boundaries.lid' } as never, {}, { ok: true, result: { value: entry } })).toEqual(
+    expect(remove.undo!.inverse({ session: 's1', path: 'boundaries.lid' }, {}, { ok: true, result: { value: entry } })).toEqual(
       (
         [
           ['boundaries.lid.velocity', 'fixed'],
@@ -143,7 +143,7 @@ test.describe('the registry', () => {
       ).map(([path, value]) => ({ action: 'settings.set', params: { session: 's1', path, value } })),
     );
     expect(set.undo!.inverse(p as never, {}, { ok: false, error: { code: -32602, message: 'no such setting' } })).toBeNull();
-    expect(getAction('session.close')!.undo!.inverse({} as never, {}, null)).toBeNull();
+    expect(getAction('session.close')!.undo!.inverse({}, {}, null)).toBeNull();
   });
 });
 

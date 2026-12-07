@@ -1129,7 +1129,7 @@ function MeshCheckView({ check }: { check: { ok: boolean; cells: number | null; 
 }
 
 function FileCheckView({ check }: { check: FileCheck | { failed: string } | null }) {
-  const words = useMemo(() => ({ 0: 'ok', 3: 'invalid', 4: 'bad mesh' }) as Record<number, string>, []);
+  const words = useMemo((): Record<number, string> => ({ 0: 'ok', 3: 'invalid', 4: 'bad mesh' }), []);
   if (check === null) return null;
   if ('failed' in check) {
     return (

@@ -55,7 +55,7 @@ const lookup = (id: string): RegisteredRunAction | undefined => getRunAction(id)
 
 /** What the action is about, for messages: "run r-...", "cases/cavity.toml", "the project". */
 const target = (p: Readonly<Record<string, unknown>>): string =>
-  typeof p['run'] === 'string' ? `run ${p['run']}` : typeof p['case'] === 'string' ? (p['case'] as string) : 'the project';
+  typeof p['run'] === 'string' ? `run ${p['run']}` : typeof p['case'] === 'string' ? (p['case']) : 'the project';
 
 const VERB: Record<string, string> = {
   'project.run_case': 'start a run of',
@@ -271,7 +271,7 @@ export class RunControl {
       seq,
       action: a.id,
       params: p,
-      case: typeof p['case'] === 'string' ? (p['case'] as string) : null,
+      case: typeof p['case'] === 'string' ? (p['case']) : null,
       at,
       mcp: eq.mcp,
       cli: eq.cli,
@@ -282,7 +282,7 @@ export class RunControl {
       const request: RunRequest = { ...base, run, answeredAt, ms: answeredAt - t0, outcome: 'refused', state, settled: true, failure };
       return { ok: false, failure, request };
     };
-    const runId = typeof p['run'] === 'string' ? (p['run'] as string) : null;
+    const runId = typeof p['run'] === 'string' ? (p['run']) : null;
     const av = runAvailability(a, contextOf(view, p), p);
     if (!av.available) {
       return refused({ code: 'unavailable', problem: `${a.title}: not available for ${target(p)}.`, recovery: av.reason, engine: null }, runId, runId ? (runFacts(view, runId)?.state ?? null) : null);
@@ -292,7 +292,7 @@ export class RunControl {
       let cli = eq.cli;
       if (a.engine.kind === 'mcp') {
         const server = await this.controlServer();
-        result = obj(await server.call(a.engine.tool, eq.mcp!.arguments as Record<string, unknown>));
+        result = obj(await server.call(a.engine.tool, eq.mcp!.arguments));
       } else if (a.engine.command === 'start') {
         // F-848: a run on a site. The store plan's settings first (start_run's dry run writes nothing), so the run stores
         // what the Studio's Run stores locally (ADR 0737); then the remote start, then the runner that sends it.
@@ -303,7 +303,7 @@ export class RunControl {
         const own = Array.isArray(p['set']) ? (p['set'] as string[]) : [];
         const dry = obj(await server.call('start_run', { case: p['case'], store: 'plan', dry_run: true, ...(own.length ? { set: own } : {}) }));
         const set = Array.isArray(dry['set']) ? (dry['set'] as unknown[]).filter((x): x is string => typeof x === 'string') : own;
-        const argv = a.cli({ ...p, set } as never, this.folder).slice(1, -2);
+        const argv = a.cli({ ...p, set }, this.folder).slice(1, -2);
         cli = { argv: ['rcfd-runner', ...argv, '--project', this.folder], cwd: this.folder };
         const started = await this.deps.startOnSite(this.folder, argv);
         if (!started.ok) {
@@ -391,7 +391,7 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
     };
     // Q-RL-2: the runner it starts records this Studio as its starter
     const child = spawn(exe, ['ensure', '--project', folder], { cwd: folder, env: runnerStarterEnv(), stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
-    child.stderr!.on('data', (d: Buffer) => {
+    child.stderr.on('data', (d: Buffer) => {
       err = (err + d.toString('utf8')).slice(-4096);
     });
     child.once('error', (e) => finish({ ok: false, message: `${exe} could not be started (${e.message}); build it with cargo build --release -p rcfd-runner.` }));
@@ -403,7 +403,7 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
 }
 
 /** ADR 0737: start_run's `store` answer {applied, snapshots, estimated_bytes, note}, or null. */
-function storeOf(v: unknown): RunRequest['store'] {
+function storeOf(v: unknown): Exclude<RunRequest['store'], undefined> {
   const o = obj(v);
   if (typeof o['applied'] !== 'boolean') return null;
   const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);

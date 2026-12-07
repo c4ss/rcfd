@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { launchStudio, packagedBin, type Studio } from '../support/studio.js';
+import { launchStudio, packagedBin, serviceState, type Studio } from '../support/studio.js';
 import { appRoot, killIfRcfd } from '../support/rcfd.js';
 import { until } from '../support/fake-service.js';
 import { exe } from '../../src/main/engine/locate.js';
@@ -75,19 +75,19 @@ test('first start: no project open, the next step, and an empty recent list', as
   await shot(page, '01-no-project');
 });
 
-test('the bridge is window.studioProject with exactly its functions, and refuses a path that is not in the recent list', async () => {
+test('the bridge is window.studio with exactly its functions, and refuses a path that is not in the recent list', async () => {
   const { page } = studio!;
   const shape = await page.evaluate(() => {
-    const p = window.studioProject as unknown as Record<string, unknown>;
-    return { keys: Object.keys(p).sort(), fns: Object.values(p).every((v) => typeof v === 'function'), frozen: Object.isFrozen(p) };
+    const s = window.studio as unknown as Record<string, unknown>;
+    return { keys: Object.keys(s).sort(), fns: Object.values(s).every((v) => typeof v === 'function'), frozen: Object.isFrozen(s) };
   });
-  expect(shape).toEqual({ keys: ['close', 'create', 'dismiss', 'forget', 'offState', 'onState', 'open', 'pick', 'refresh', 'runnerPlan', 'state'], fns: true, frozen: true });
-  const r = await page.evaluate((f) => window.studioProject.open(f), quick);
+  expect(shape).toEqual({ keys: ['offPush', 'onPush', 'request'], fns: true, frozen: true });
+  const r = await page.evaluate((f) => window.studio.request('project.open', { path: f }), quick);
   expect(r).toEqual({ ok: false, error: { code: 'not_recent', message: expect.stringContaining('recent list') } });
-  const odd = await page.evaluate(() => (window.studioProject.open as unknown as (p: unknown) => Promise<unknown>)({ toString: () => 'C:\\' }));
+  const odd = await page.evaluate(() => window.studio.request('project.open', { path: { toString: () => 'C:\\' } as never }));
   expect(odd).toMatchObject({ ok: false, error: { code: 'bad_request' } });
   expect((await projectState(page)).project).toBeNull();
-  // the shell's own channels are unchanged
+  // the shell has no IPC channel of its own: everything goes over the one port
   const names = await studio!.app.evaluate(({ ipcMain }) => {
     const handlers = (ipcMain as unknown as { _invokeHandlers?: Map<string, unknown> })._invokeHandlers;
     return {
@@ -96,7 +96,7 @@ test('the bridge is window.studioProject with exactly its functions, and refuses
     };
   });
   // F-818 and F-837: the shell's channels are app.info, app.ready, the close answer and the theme's two
-  expect(names).toEqual({ handlers: ['app.closeAnswer', 'app.info', 'app.ready', 'runner.keep.get', 'runner.keep.set', 'theme.get', 'theme.set'], listeners: [] });
+  expect(names).toEqual({ handlers: [], listeners: [] });
 });
 
 test('opening a project lists its cases, meshes, runs and notes as the engine lists them, and writes nothing to it', async () => {
@@ -308,12 +308,12 @@ test('with no variable set: the engine packaged beside the Studio opens a projec
   let servicePid: number | null = null;
   try {
     expect((await projectState(page)).engine).toEqual({ configured: true, path: path.join(bin, exe('rcfd-mcp')), from: 'bundled' });
-    expect(await page.evaluate(() => window.studioService.state())).toMatchObject({ status: 'waiting', mode: 'spawn', pid: null });
+    expect(await serviceState(page)).toMatchObject({ status: 'waiting', mode: 'spawn', pid: null });
     await openByDialog(app, page, quick, /Quick start/);
     await expect(page.locator('.ph-group[data-group="runs"] tr[data-run]').first()).toBeVisible({ timeout: 20_000 });
     // the rcfd beside it is started by the first project, and is the packaged one
     const svc = await until(async () => {
-      const st = await page.evaluate(() => window.studioService.state());
+      const st = await serviceState(page);
       return st.status === 'connected' ? st : null;
     }, 20_000, 'the service to connect');
     servicePid = svc.pid;

@@ -82,12 +82,12 @@ export function addKey(schema: Obj, at: string, name: string, node: Obj): Obj {
 export function defaults(node: Obj): Json {
   if (isObj(node['properties'])) {
     const out: Obj = {};
-    for (const k of (node['required'] as string[]) ?? []) out[k] = defaults((node['properties'] as Obj)[k] as Obj);
+    for (const k of (node['required'] as string[]) ?? []) out[k] = defaults((node['properties'])[k] as Obj);
     return out;
   }
   if (isObj(node['additionalProperties'])) return {};
   if (node['type'] === 'array') return [];
-  return (node['default'] ?? null) as Json;
+  return (node['default'] ?? null);
 }
 
 function getAt(tree: Json, path: string): Json | undefined {
@@ -104,7 +104,7 @@ function setAt(tree: Obj, path: string, value: Json): void {
   let o = tree;
   for (const p of parts.slice(0, -1)) {
     if (!isObj(o[p])) o[p] = {};
-    o = o[p] as Obj;
+    o = o[p];
   }
   o[parts[parts.length - 1]!] = value;
 }
@@ -222,7 +222,7 @@ export class FakeCaseService {
     // ADR 0736 P2: a base_value the session no longer holds is refused with 1007 and the value now
     const stale = (tree: Json, path: string): boolean => {
       if (!('base_value' in p)) return false;
-      const now = (getAt(tree, path) ?? null) as Json;
+      const now = (getAt(tree, path) ?? null);
       if (JSON.stringify(now) === JSON.stringify(p['base_value'])) return false;
       fail(1007, `${path} changed since it was read; nothing was changed, read it again`, { path, current_value: now, current_hash: '0000000000000000' });
       return true;

@@ -17,12 +17,12 @@ export function IconToggle({
   label: string;
   isSelected: boolean;
   onChange: (v: boolean) => void;
-  className?: string;
-  isDisabled?: boolean;
+  className?: string | undefined;
+  isDisabled?: boolean | undefined;
 }) {
   return (
     <TooltipTrigger delay={600}>
-      <Toggle icon={icon} aria-label={label} isSelected={isSelected} onChange={onChange} className={className} isDisabled={isDisabled} />
+      <Toggle icon={icon} aria-label={label} isSelected={isSelected} onChange={onChange} className={className} isDisabled={isDisabled ?? false} />
       <Tooltip>{label}</Tooltip>
     </TooltipTrigger>
   );

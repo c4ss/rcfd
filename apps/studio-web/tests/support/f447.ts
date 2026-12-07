@@ -39,7 +39,7 @@ export function generate(bench: string, root: string, sizes: readonly string[], 
   return new Promise((resolve, reject) => {
     const child = spawn(bench, ['gen', root, ...sizes], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
     let err = '';
-    child.stderr!.on('data', (d: Buffer) => (err += d.toString('utf8')));
+    child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')));
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error(`f447_bench gen took longer than ${timeoutMs} ms: ${err}`));
@@ -70,8 +70,8 @@ export function startBenchServer(bench: string, root: string): Promise<BenchServ
     const child = spawn(bench, ['serve', root], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let out = '';
     let err = '';
-    child.stderr!.on('data', (d: Buffer) => (err += d.toString('utf8')));
-    child.stdout!.on('data', (d: Buffer) => {
+    child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')));
+    child.stdout.on('data', (d: Buffer) => {
       out += d.toString('utf8');
       const nl = out.indexOf('\n');
       if (nl < 0) return;
@@ -82,7 +82,7 @@ export function startBenchServer(bench: string, root: string): Promise<BenchServ
         data: p.data,
         root: p.root,
         stop: async () => {
-          child.stdin!.end();
+          child.stdin.end();
           const t = setTimeout(() => child.kill(), 5000);
           await stopChildGently(child);
           clearTimeout(t);

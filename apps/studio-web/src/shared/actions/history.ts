@@ -21,7 +21,7 @@
 // restore_trash, through the main process, never by the Studio touching a file (G12).
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
-import type { JsonObject, JsonValue } from './params.js';
+import type { JsonValue } from './params.js';
 import type { ActionReply, Dispatcher } from './dispatcher.js';
 import { getAction, SETTINGS_CONFLICT, type ActionCall } from './registry.js';
 import { lossOf, NO_INVERSE, statusFacts, type SessionFacts } from './loss.js';
@@ -143,7 +143,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  */
 export function withBase(c: ActionCall, expect: readonly Expectation[], force: boolean): ActionCall {
   if (c.action !== 'settings.set' && c.action !== 'settings.remove') return c;
-  const { base_value: _old, ...params } = c.params as JsonObject;
+  const { base_value: _old, ...params } = c.params;
   void _old;
   const x = force ? undefined : expect.find((e) => e.path === params['path']);
   return { action: c.action, params: x ? { ...params, base_value: x.value } : params };
@@ -419,10 +419,10 @@ export class History {
     for (const c of calls) {
       if (c.action === 'session.close') {
         // undoing session.create: the edits made here were undone before it (they wait on the redo side)
-        const words = NO_INVERSE['session.close'](c.params as JsonObject, { ...facts, edits: [] });
+        const words = NO_INVERSE['session.close'](c.params, { ...facts, edits: [] });
         return step.action === 'session.create' ? `${words} Redo makes a new session the same way (${stepTitle(step.forward)}), then offers the undone changes again.` : words;
       }
-      const words = lossOf(c.action, c.params as JsonObject, facts);
+      const words = lossOf(c.action, c.params, facts);
       if (words) return words;
     }
     return null;

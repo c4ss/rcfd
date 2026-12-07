@@ -7,7 +7,6 @@
 // through the engine's project server; ../project/door.ts): the runner owns the runs (G7) and the page keeps nothing of
 // them but the selection, the sort and the filter (G12).
 import { useMemo, useState, type ReactNode } from 'react';
-import type { SortDescriptor } from 'react-aria-components';
 import type { ProjectView } from '../../shared/project.js';
 import { Button, Cell, Column, Dash, EmptyMark, IconButton, Quiet, Row, Select, StateMark, StatePictogram, Table, TableBody, TableHeader, TextField, markWord } from '../ui/index.js';
 import type { MarkState } from '../ui/index.js';
@@ -50,7 +49,7 @@ export interface RunsViewProps {
   selected: string | null;
   onSelect: (id: string | null) => void;
   /** F-810: opens the run workspace on the selected run (absent: no such button). */
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: (() => void) | undefined;
 }
 
 export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsViewProps) {
@@ -125,7 +124,7 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
                 const k = [...keys][0];
                 onSelect(k === undefined ? null : String(k));
               }}
-              sortDescriptor={sort as SortDescriptor}
+              sortDescriptor={sort}
               onSortChange={(d) => setSort({ column: d.column as Sort['column'], direction: d.direction })}
             >
               <TableHeader>
@@ -285,7 +284,7 @@ function SelectedRun({
   onClear: () => void;
   view: ProjectView;
   onSelect: (id: string | null) => void;
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: (() => void) | undefined;
 }) {
   if (row === null) {
     return (

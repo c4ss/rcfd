@@ -565,8 +565,8 @@ export class CaseEditor {
     }
     const nc = tools.find((t) => (t as { name?: unknown })?.name === 'new_case') as { inputSchema?: { properties?: Record<string, { enum?: unknown; description?: unknown }> } } | undefined;
     const props = nc?.inputSchema?.properties ?? {};
-    const list = (k: string) => (Array.isArray(props[k]?.enum) ? (props[k]!.enum as unknown[]).filter((x): x is string => typeof x === 'string') : []);
-    const help = (k: string) => (typeof props[k]?.description === 'string' ? (props[k]!.description as string) : '');
+    const list = (k: string) => (Array.isArray(props[k]?.enum) ? (props[k].enum as unknown[]).filter((x): x is string => typeof x === 'string') : []);
+    const help = (k: string) => (typeof props[k]?.description === 'string' ? (props[k].description) : '');
     const sources: CaseSources = {
       templates: list('template'),
       examples: list('example'),
