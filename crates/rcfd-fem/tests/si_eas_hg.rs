@@ -796,13 +796,13 @@ fn r_ss1_ss2_ss3_small_strain_limit_stabilised() {
     };
     ch.at_most(
         "R-SS1 opted-in patch: nonlinear::tangent(0) against assemble::stiffness",
-        csr_rel_diff(&zero_tangent(&patch), &stiffness(&patch).unwrap()),
+        csr_rel_diff(&zero_tangent(&patch), &stiffness(&patch, None).unwrap()),
         1e-13,
     );
     let cant = small_cantilever(1.0);
     ch.at_most(
         "R-SS1 opted-in cantilever: nonlinear::tangent(0) against assemble::stiffness",
-        csr_rel_diff(&zero_tangent(&cant), &stiffness(&cant).unwrap()),
+        csr_rel_diff(&zero_tangent(&cant), &stiffness(&cant, None).unwrap()),
         1e-13,
     );
 

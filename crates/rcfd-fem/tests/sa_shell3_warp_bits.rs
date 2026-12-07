@@ -106,7 +106,7 @@ fn b1_shell3_defaults_and_messages_keep_their_bits() {
         ("Shell3 strip stiffness twist 15", 15.0),
         ("Shell3 strip stiffness twist 30", 30.0),
     ] {
-        got.push((name, digest(&stiffness(&strip_shell3(tw, prop())).unwrap().val)));
+        got.push((name, digest(&stiffness(&strip_shell3(tw, prop()), None).unwrap().val)));
     }
     let o = ModalOptions::new(6)
         .residual_test(ResidualTest::Backward)

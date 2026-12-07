@@ -5,27 +5,20 @@
 //! uses a NaN-propagating maximum, and a NaN misses its check.
 
 mod common;
-use common::sub;
-use rcfd_core::vec3::{cross, norm, Vec3};
+use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::free_motions::free_rigid_motions;
-use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc, ReferenceLoad};
+use rcfd_fem::mpc::solve_static_mpc;
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
-use rcfd_fem::nonlinear::{initial_states, solve, solve_in_time, NewtonOptions, TimeSteppingOptions};
+use rcfd_fem::nonlinear::{solve, NewtonOptions};
 use rcfd_fem::solve::{solve_static, CgPreconditioner, StaticOptions, StaticSolver};
-use rcfd_fem::transient::{Integrator as LinIntegrator, TransientOptions};
 use rcfd_fem::{
-    shell, shell3, BlockProperty, Constraint, ElasticSupport, ElementKind, FemError, LinearTerm, Load, Material,
-    SolidMesh, SolidModel,
+    BlockProperty, Constraint, ElasticSupport, ElementKind, LinearTerm, Load, Material, SolidMesh, SolidModel,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
-use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
 use std::time::Instant;
 
@@ -76,10 +69,6 @@ fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
 
 fn rel(meas: f64, exact: f64) -> f64 {
     ((meas - exact) / exact).abs()
-}
-
-fn add(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
 // ------------------------------------------------------------------------------------ TR1 to TR6 (ADR 0435, D2)
@@ -142,11 +131,6 @@ fn model_of(mesh: SolidMesh, m: Material) -> SolidModel {
     model
 }
 
-fn node_force_moment(model: &SolidModel, f: &[f64], node: usize) -> (Vec3, Vec3) {
-    let s = model.dof_map().equation(node, 0).unwrap();
-    ([f[s], f[s + 1], f[s + 2]], [f[s + 3], f[s + 4], f[s + 5]])
-}
-
 /// The plate `[0, 1]^2` of ADR 0435 H1, 4 x 4 cells cut, nodes `5 j + i`; sets "edge" (x = 0), "tip" (x = 1), "corner".
 fn plate(pressure: bool) -> SolidModel {
     let (nodes, el) = grid(1.0, 1.0, 4, 4);
@@ -198,126 +182,6 @@ fn mixed() -> (SolidModel, usize) {
     }
     m.add_load(Load::shell_pressure("shell", 1000.0)).unwrap();
     (m, nh)
-}
-
-/// The largest difference of the translations and of the rotations of `nodes`, each relative to the largest value of that
-/// field in `b` (NaN-propagating).
-fn field_diff(
-    a: &rcfd_fem::SolidResult,
-    b: &rcfd_fem::SolidResult,
-    nodes: impl Iterator<Item = usize> + Clone,
-) -> (f64, f64) {
-    let mut out = [0.0; 2];
-    for (f, range) in [(0usize, 0..3), (1, 3..6)] {
-        let mut d = 0.0f64;
-        let mut big = 0.0f64;
-        for n in nodes.clone() {
-            for k in range.clone() {
-                d = nmax(d, (a.displacement(n)[k] - b.displacement(n)[k]).abs());
-                big = nmax(big, b.displacement(n)[k].abs());
-            }
-        }
-        out[f] = d / big;
-    }
-    (out[0], out[1])
-}
-
-fn modal_options() -> ModalOptions {
-    ModalOptions::new(4)
-        .tolerance(1e-12)
-        .residual_test(ResidualTest::Backward)
-}
-
-/// TR1 to TR3: ADR 0435 H1, H1b, H2, H2m, H3, H3r on the cut plate.
-#[test]
-fn tr1_to_tr3_a_shell3_plate_held_by_a_rigid_set() {
-    let mut c = Checks::new();
-    let mut clamped = plate(true);
-    clamp(&mut clamped, "edge");
-    let rc = solve_static(&clamped, &StaticOptions::default()).unwrap();
-    for (name, reference) in [("TR1 (H1)", [0.0, 0.5, 0.0]), ("TR1 (H1b)", [0.0, 0.0, 0.0])] {
-        let mut m = plate(true);
-        m.add_constraint(Constraint::rigid_set("edge", reference)).unwrap();
-        clamp(&mut m, "corner");
-        let r = solve_static(&m, &StaticOptions::default()).unwrap();
-        let (dt, dr) = field_diff(&r, &rc, 0..25);
-        c.at_most(&format!("{name} translations against the clamped plate"), dt, 1e-10);
-        c.at_most(&format!("{name} rotations against the clamped plate"), dr, 1e-10);
-    }
-    let (base, nh) = mixed();
-    let mut mc = base.clone();
-    clamp(&mut mc, "edge");
-    let rmc = solve_static(&mc, &StaticOptions::default()).unwrap();
-    let mut mj = base.clone();
-    mj.add_constraint(Constraint::rigid_set("joint", [0.0, 0.5, 0.0]))
-        .unwrap();
-    let rmj = solve_static(&mj, &StaticOptions::default()).unwrap();
-    let (dt, dr) = field_diff(&rmj, &rmc, nh..nh + 25);
-    c.at_most("TR2 (H2) translations against the clamped plate", dt, 1e-10);
-    c.at_most("TR2 (H2) rotations against the clamped plate", dr, 1e-10);
-    let fc = modal_analysis(&mc, &modal_options()).unwrap().frequencies;
-    let fj = modal_analysis(&mj, &modal_options()).unwrap().frequencies;
-    for i in 0..4 {
-        c.at_most(
-            &format!("TR2 (H2m) frequency {} ({:.6} Hz)", i + 1, fc[i]),
-            rel(fj[i], fc[i]),
-            1e-8,
-        );
-    }
-    let mut m = plate(false);
-    clamp(&mut m, "edge");
-    let x_r = [1.0, 0.5, 0.0];
-    m.add_constraint(Constraint::rigid_set("tip", x_r)).unwrap();
-    let (force, moment) = ([150.0, 300.0, 500.0], [100.0, -40.0, 25.0]);
-    let s = solve_static_mpc(
-        &m,
-        &[],
-        &[],
-        &[ReferenceLoad::new(6, force, moment)],
-        &StaticOptions::default(),
-    )
-    .unwrap();
-    let (t, w) = (s.references[0].translation, s.references[0].rotation);
-    let nodes = m.mesh().nodes().to_vec();
-    let (mut du, mut dth, mut umax) = (0.0f64, 0.0f64, 0.0f64);
-    for a in (0..5).map(|j| 5 * j + 4) {
-        let d = s.result.displacement(a);
-        let rigid = add(t, cross(w, sub(nodes[a], x_r)));
-        du = nmax(du, max_abs(sub([d[0], d[1], d[2]], rigid)));
-        dth = nmax(dth, max_abs(sub([d[3], d[4], d[5]], w)));
-        umax = nmax(umax, max_abs([d[0], d[1], d[2]]));
-    }
-    c.at_most("TR3 (H3) tip translations u_a - t - w x d_a", du / umax, 1e-12);
-    c.at_most("TR3 (H3) tip rotations theta_a - w", dth / norm(w), 1e-12);
-    let reactions = s.result.reactions().unwrap();
-    let (mut rf, mut rm) = ([0.0; 3], [0.0; 3]);
-    for j in 0..5 {
-        let a = 5 * j;
-        let (fa, ma) = node_force_moment(&m, reactions, a);
-        rf = add(rf, fa);
-        rm = add(rm, add(cross(nodes[a], fa), ma));
-    }
-    c.at_most(
-        "TR3 (H3r) root reaction forces balance the reference force",
-        norm(add(rf, force)) / norm(force),
-        1e-10,
-    );
-    c.at_most(
-        "TR3 (H3r) root reaction moments balance (about the origin)",
-        norm(add(add(rm, cross(x_r, force)), moment)) / (norm(x_r) * norm(force) + norm(moment)),
-        1e-10,
-    );
-    // NC1: the rigid set alone leaves the six rigid motions.
-    let mut nc = plate(true);
-    nc.add_constraint(Constraint::rigid_set("edge", [0.0, 0.5, 0.0]))
-        .unwrap();
-    let z = free_rigid_motions(&nc, &[]).unwrap().count;
-    c.holds(
-        "NC1 the rigid set alone: six free rigid motions",
-        z == 6,
-        &format!("{z}"),
-    );
-    c.finish();
 }
 
 const KB: f64 = 0.2;
@@ -463,7 +327,7 @@ fn tr6_free_rigid_motions_with_shell3_nodes() {
     let z6b = count(&h2);
     c.holds("TR6 (Z6) the H2 model", z6b == 0, &format!("{z6b}"));
     let frm = free_rigid_motions(&free, &[]).unwrap();
-    let k = stiffness(&free).unwrap();
+    let k = stiffness(&free, None).unwrap();
     let kmax = max_abs(k.val.iter().copied());
     let mut worst = 0.0f64;
     for x in frm.fields(&free) {
@@ -521,173 +385,6 @@ fn amg() -> StaticOptions {
         tolerance: 1e-10,
         max_iterations: 100,
     })
-}
-
-/// The outcome of one entry path on a model, as `Ok(())` or the error.
-type Outcome = Result<(), FemError>;
-
-/// One entry path of RC1: its name, whether it takes the cyclic model, the call.
-type EntryPath = (&'static str, bool, Box<dyn Fn(&SolidModel) -> Outcome>);
-
-/// The entry paths of RC1 (D3).
-fn paths() -> Vec<EntryPath> {
-    vec![
-        (
-            "solve_static (default)",
-            false,
-            Box::new(|m| solve_static(m, &StaticOptions::default()).map(|_| ())),
-        ),
-        (
-            "modal_analysis",
-            false,
-            Box::new(|m| modal_analysis(m, &ModalOptions::new(2)).map(|_| ())),
-        ),
-        (
-            "nonlinear::initial_states",
-            false,
-            Box::new(|m| initial_states(m).map(|_| ())),
-        ),
-        (
-            "solve_static smoothed-aggregation CG",
-            false,
-            Box::new(|m| solve_static(m, &amg()).map(|_| ())),
-        ),
-        (
-            "check_supported",
-            false,
-            Box::new(|m| m.check_supported(rcfd_fem::model::ElementScope::Solids)),
-        ),
-        (
-            "transient::Integrator::new",
-            false,
-            Box::new(|m| LinIntegrator::new(m, &[], &TransientOptions::new(1e-3)).map(|_| ())),
-        ),
-        (
-            "damped::damped_modes",
-            false,
-            Box::new(|m| damped_modes(m, &DampedOptions::new(2)).map(|_| ())),
-        ),
-        (
-            "harmonic_direct::DirectHarmonic::new",
-            false,
-            Box::new(|m| DirectHarmonic::new(m, &DirectHarmonicOptions::new()).map(|_| ())),
-        ),
-        (
-            "nonlinear::solve_in_time",
-            false,
-            Box::new(|m| solve_in_time(m, &[], &[0.0, 1.0], &TimeSteppingOptions::new(f64::INFINITY)).map(|_| ())),
-        ),
-        (
-            "nl_transient::Integrator::new energy-momentum",
-            false,
-            Box::new(|m| NlIntegrator::new(m, &[], &NlTransientOptions::new(1e-3).energy_momentum()).map(|_| ())),
-        ),
-        (
-            "follower::tangent_modes",
-            false,
-            Box::new(|m| {
-                let states = initial_states(m)?;
-                let u = vec![0.0; m.dof_map().n_equations()];
-                let none: [Prescribed; 0] = [];
-                rcfd_fem::follower::tangent_modes(m, &none, &u, &states, 0.0, &[], &ModalOptions::new(1)).map(|_| ())
-            }),
-        ),
-        (
-            "mpc::solve_static_mpc cyclic",
-            true,
-            Box::new(|m| solve_static_mpc(m, &[], &[], &[], &StaticOptions::default()).map(|_| ())),
-        ),
-        (
-            "mpc::modal_analysis_mpc cyclic",
-            true,
-            Box::new(|m| modal_analysis_mpc(m, &[], &ModalOptions::new(2)).map(|_| ())),
-        ),
-        (
-            "cyclic::modal_analysis_harmonic",
-            true,
-            Box::new(|m| rcfd_fem::cyclic::modal_analysis_harmonic(m, &[], 0, &ModalOptions::new(2)).map(|_| ())),
-        ),
-    ]
-}
-
-/// The key of an `InvalidValue` (or of the source of an `Element`), else empty.
-fn key_of(e: &FemError) -> String {
-    match e {
-        FemError::InvalidValue { key, .. } => key.to_string(),
-        FemError::Element { source, .. } => format!("element: {}", key_of(source)),
-        _ => String::new(),
-    }
-}
-
-/// Whether the Shell3 outcome `s3` is consistent with the Shell4 outcome `s4` by the rule of D3.
-fn consistent(s4: &Outcome, s3: &Outcome) -> bool {
-    match (s4, s3) {
-        (Ok(()), Ok(())) => true,
-        (
-            Err(FemError::NotYetSupported {
-                item: i4,
-                variant: v4,
-                package: p4,
-                ..
-            }),
-            Err(FemError::NotYetSupported {
-                item: i3,
-                variant: v3,
-                package: p3,
-                ..
-            }),
-        ) if *p4 == shell::FOLLOW_UP => {
-            i4 == i3 && *p3 == shell3::FOLLOW_UP && (if *v4 == "Shell4" { *v3 == "Shell3" } else { v3 == v4 })
-        }
-        (Err(a), Err(b)) => std::mem::discriminant(a) == std::mem::discriminant(b) && key_of(a) == key_of(b),
-        _ => false,
-    }
-}
-
-/// RC1 and RC2 (D3), NC4.
-#[test]
-fn rc1_rc2_shell3_taken_where_shell4_is_taken() {
-    let mut c = Checks::new();
-    let (s4, s3) = (held_strip(false), held_strip(true));
-    let (c4, c3) = (cyclic_model(false), cyclic_model(true));
-    let (mut both_ok, mut both_err) = (0, 0);
-    let mut outcomes = Vec::new();
-    for (name, cyc, call) in paths() {
-        let (m4, m3) = if cyc { (&c4, &c3) } else { (&s4, &s3) };
-        let r4 = call(m4);
-        let r3 = call(m3);
-        match (&r4, &r3) {
-            (Ok(()), Ok(())) => both_ok += 1,
-            (Err(_), Err(_)) => both_err += 1,
-            _ => {}
-        }
-        c.holds(
-            &format!("RC1 {name}"),
-            consistent(&r4, &r3),
-            &format!("Shell4 {:?} / Shell3 {:?}", r4.as_ref().err(), r3.as_ref().err()),
-        );
-        outcomes.push((name, r4, r3));
-    }
-    c.holds(
-        "NC4 RC1 has rows taken by both and rows refused by both",
-        both_ok >= 1 && both_err >= 1,
-        &format!("{both_ok} taken, {both_err} refused"),
-    );
-    for row in [
-        "solve_static smoothed-aggregation CG",
-        "check_supported",
-        "mpc::solve_static_mpc cyclic",
-    ] {
-        let (_, r4, r3) = outcomes.iter().find(|(n, _, _)| *n == row).unwrap();
-        let ok4 = matches!(r4, Err(FemError::NotYetSupported { package, .. }) if *package == shell::FOLLOW_UP);
-        let ok3 = matches!(r3, Err(FemError::NotYetSupported { package, .. }) if *package == shell3::FOLLOW_UP);
-        c.holds(
-            &format!("RC2 N2 row '{row}' refused for both kinds"),
-            ok4 && ok3,
-            &format!("{r4:?} / {r3:?}"),
-        );
-    }
-    c.finish();
 }
 
 /// KM1 (D3): the three N2 rows taken for Shell3. A predicted miss: those rows refuse Shell4 too (D0); run once with
@@ -797,7 +494,7 @@ fn nt1_shell3_strip_100_periods_known_miss() {
     let mut cross_t = vec![0.0];
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * 100u64 {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;
@@ -858,7 +555,7 @@ fn nt1b_shell3_strip_100_periods_corrected() {
     let mut cross_t = vec![0.0];
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * 100u64 {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;

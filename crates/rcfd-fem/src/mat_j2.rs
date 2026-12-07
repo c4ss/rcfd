@@ -39,11 +39,6 @@ pub struct Update {
     pub plastic: bool,
 }
 
-/// The equivalent plastic strain `alpha` of a state.
-pub fn equivalent_plastic_strain(state: &[f64]) -> f64 {
-    state[12]
-}
-
 /// The weights of the tensor inner product in Voigt form (the shear components count twice).
 const W: [f64; 6] = [1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
 
@@ -154,7 +149,12 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64]) -> Result<U
             strain,
             state,
         ),
-        other => Err(invalid(
+        other @ (Material::IsotropicElastic { .. }
+        | Material::Orthotropic { .. }
+        | Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::Hyperelastic { .. }) => Err(invalid(
             "material",
             format!(
                 "a {} material: the return map of ADR 0475 takes a J2 material",

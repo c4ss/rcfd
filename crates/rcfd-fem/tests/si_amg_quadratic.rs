@@ -2,7 +2,7 @@
 //! checks DF, E1 to E5 and the negative control N1; the heavy record H1 (`#[ignore]`) carries the acceptance on the
 //! Tet10 cantilever of slenderness 20 and the default checks D5, D6. Set-ups copied from `si_amg.rs` (ADR 0305).
 
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::{prescribed_equations, reduce};
 use rcfd_fem::loads::nodal_load_vector;
@@ -71,7 +71,7 @@ struct Reduced {
 fn reduced(model: &SolidModel) -> Reduced {
     let dofs = model.dof_map();
     let fixed = prescribed_equations(model, &[]).unwrap();
-    let k = stiffness_with(model, None).unwrap();
+    let k = stiffness(model, None).unwrap();
     let f = nodal_load_vector(model, &[]).unwrap();
     let sys = reduce(&k, &f, &fixed).unwrap();
     Reduced {

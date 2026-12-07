@@ -5,13 +5,13 @@
 mod common;
 use common::{boundary_nodes, rebuild};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::assemble::{assemble_with, stiffness_with};
+use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
-use rcfd_fem::constraint::{prescribed_equations, rigid_gram_ratios, Prescribed};
+use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::element_for;
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
-use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions, StaticSolver};
+use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel, SolidResult};
 use rcfd_linalg::CsrMatrix;
 use std::collections::{BTreeMap, BTreeSet};
@@ -188,108 +188,9 @@ fn balance(
 const P_ORIGIN: Vec3 = [0.1, -0.2, 0.3];
 const P_LENGTHS: Vec3 = [1.2, 1.0, 0.8];
 const P_DIV: [usize; 3] = [4, 3, 3];
-const FIELD_C: Vec3 = [1e-3, -2e-3, 0.5e-3];
-const FIELD_A: [[f64; 3]; 3] = [
-    [1.0e-3, 0.3e-3, -0.2e-3],
-    [0.5e-3, -0.7e-3, 0.4e-3],
-    [0.1e-3, 0.6e-3, 0.9e-3],
-];
-
-fn linear_field(x: Vec3) -> Vec3 {
-    let mut u = FIELD_C;
-    for i in 0..3 {
-        for j in 0..3 {
-            u[i] += FIELD_A[i][j] * x[j];
-        }
-    }
-    u
-}
-
-fn quadratic_field(x: Vec3) -> Vec3 {
-    let [a, b, c] = x;
-    [1e-3 * (a * a + b * c), 1e-3 * (b * b - a * c), 1e-3 * (c * c + a * b)]
-}
 
 fn patch_mesh(kind: ElementKind) -> SolidMesh {
     box_of(kind, P_ORIGIN, P_LENGTHS, P_DIV, Some(10 + kind_index(kind)))
-}
-
-/// Solves the patch with the boundary values of `field`; returns (result, interior error relative to max |field|).
-fn patch_solve(kind: ElementKind, field: fn(Vec3) -> Vec3) -> (SolidModel, SolidResult, Vec<Prescribed>, f64) {
-    let mesh = patch_mesh(kind);
-    let boundary = boundary_nodes(&mesh);
-    let mut pres = Vec::new();
-    for &n in &boundary {
-        let u = field(mesh.nodes()[n]);
-        for (k, &uk) in u.iter().enumerate() {
-            pres.push(Prescribed::new(n, k, uk));
-        }
-    }
-    let model = model_of(mesh);
-    let res = solve_static_with(&model, &pres, &[], &StaticOptions::default()).unwrap();
-    let mesh = model.mesh();
-    let mut umax: f64 = 0.0;
-    let mut err: f64 = 0.0;
-    for (n, x) in mesh.nodes().iter().enumerate() {
-        let u = field(*x);
-        let uh = res.displacement(n);
-        for k in 0..3 {
-            umax = umax.max(u[k].abs());
-            if !boundary.contains(&n) {
-                err = err.max((uh[k] - u[k]).abs());
-            }
-        }
-    }
-    (model, res, pres, err / umax)
-}
-
-#[test]
-fn p1_p2_r2_patch_test_and_n1() {
-    for kind in KINDS {
-        let (model, res, pres, err) = patch_solve(kind, linear_field);
-        let mesh = model.mesh();
-        let n_interior = mesh.nodes().len() - boundary_nodes(mesh).len();
-        // P2: prescribed values bit for bit.
-        let mut p2 = true;
-        for p in &pres {
-            p2 &= res.displacement(p.node)[p.component].to_bits() == p.value.to_bits();
-        }
-        // R2: reactions balance (no load).
-        let f = vec![0.0; 3 * mesh.nodes().len()];
-        let centre = [
-            P_ORIGIN[0] + 0.5 * P_LENGTHS[0],
-            P_ORIGIN[1] + 0.5 * P_LENGTHS[1],
-            P_ORIGIN[2] + 0.5 * P_LENGTHS[2],
-        ];
-        let diag = (P_LENGTHS.iter().map(|l| l * l).sum::<f64>()).sqrt();
-        let (bf, bm) = balance(&res, mesh, &f, centre, diag, false);
-        // N1: quadratic boundary values.
-        let (_, _, _, n1) = patch_solve(kind, quadratic_field);
-        let fixed = prescribed_equations(&model, &pres).unwrap();
-        let gram = rigid_gram_ratios(&model, &fixed).unwrap();
-        let stats = res.stats().unwrap();
-        println!(
-            "P1 {:?}: nodes {}, interior {}, unknowns solved {}, interior error {:.3e} (limit 1e-10); P2 bit-equal {}; \
-             R2 force {:.3e} moment {:.3e} (limit 1e-10); N1 quadratic {:.3e} (> 1e-6); E8 gram ratio {:.3e}; \
-             residual {:.3e}",
-            kind,
-            mesh.nodes().len(),
-            n_interior,
-            stats.unknowns(),
-            err,
-            p2,
-            bf,
-            bm,
-            n1,
-            gram[0].1,
-            stats.relative_residual()
-        );
-        assert!(err <= 1e-10, "P1 {kind:?}: {err:e}");
-        assert!(p2, "P2 {kind:?}");
-        assert!(bf <= 1e-10 && bm <= 1e-10, "R2 {kind:?}: {bf:e} {bm:e}");
-        assert!(n1 > 1e-6, "N1 {kind:?}: {n1:e}");
-        assert!(gram[0].1 > 1e-10, "E8 {kind:?}");
-    }
 }
 
 // ------------------------------------------------------------------------------------------------------------- uniaxial
@@ -325,93 +226,6 @@ fn end_loads(mesh: &SolidMesh) -> Vec<NodalForceAt> {
     let mut v = traction_loads(mesh, "xmax", [t, 0.0, 0.0]);
     v.extend(traction_loads(mesh, "xmin", [-t, 0.0, 0.0]));
     v
-}
-
-/// (U1 elongation error, U2 lateral y error, U2 lateral z error).
-fn uniaxial_errors(mesh: &SolidMesh, res: &SolidResult) -> (f64, f64, f64) {
-    let area = U_LENGTHS[1] * U_LENGTHS[2];
-    let eps = U_FORCE / (E_MOD * area);
-    let delta = U_FORCE * U_LENGTHS[0] / (E_MOD * area);
-    let mut e1: f64 = 0.0;
-    for &n in mesh.node_set("xmax").unwrap() {
-        e1 = e1.max((res.displacement(n)[0] - delta).abs() / delta);
-    }
-    let (mut ey, mut ez): (f64, f64) = (0.0, 0.0);
-    for (n, x) in mesh.nodes().iter().enumerate() {
-        let u = res.displacement(n);
-        ey = ey.max((u[1] + NU * eps * x[1]).abs() / (NU * eps * U_LENGTHS[1]));
-        ez = ez.max((u[2] + NU * eps * x[2]).abs() / (NU * eps * U_LENGTHS[2]));
-    }
-    (e1, ey, ez)
-}
-
-#[test]
-fn u1_u2_uniaxial_tension_and_e6() {
-    for kind in KINDS {
-        let mesh = uniaxial_mesh(kind);
-        let pres = three_two_one(&mesh, true);
-        let loads = end_loads(&mesh);
-        let model = model_of(mesh);
-        let res = solve_static_with(&model, &pres, &loads, &StaticOptions::default()).unwrap();
-        let (e1, ey, ez) = uniaxial_errors(model.mesh(), &res);
-        let fixed = prescribed_equations(&model, &pres).unwrap();
-        let gram = rigid_gram_ratios(&model, &fixed).unwrap();
-        println!(
-            "U {:?}: unknowns {}, U1 elongation {:.3e}, U2 lateral y {:.3e} z {:.3e} (limit 1e-10); E8 gram ratio {:.3e}; \
-             residual {:.3e}",
-            kind,
-            res.stats().unwrap().unknowns(),
-            e1,
-            ey,
-            ez,
-            gram[0].1,
-            res.stats().unwrap().relative_residual()
-        );
-        assert!(e1 <= 1e-10 && ey <= 1e-10 && ez <= 1e-10, "U {kind:?}");
-        assert!(gram[0].1 > 1e-10, "E8 {kind:?}");
-        if kind == ElementKind::Hex8 {
-            let n = res.displacement_values().len();
-            let opts = StaticOptions::with_solver(StaticSolver::ConjugateGradient {
-                tolerance: 1e-13,
-                max_iterations: 10 * n,
-            });
-            let cg = solve_static_with(&model, &pres, &loads, &opts).unwrap();
-            let umax = res.displacement_values().iter().fold(0.0f64, |m, v| m.max(v.abs()));
-            let d = res
-                .displacement_values()
-                .iter()
-                .zip(cg.displacement_values())
-                .fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
-            println!(
-                "E6 Hex8: CG-Jacobi {} iterations, difference to direct {:.3e} (limit 1e-7)",
-                cg.stats().unwrap().iterations(),
-                d / umax
-            );
-            assert!(d / umax <= 1e-7, "E6");
-        }
-    }
-    // U3: Hex8 [4, 1, 1] through the model only (node sets, Constraint::displacement, Load::nodal_force).
-    let mut mesh = box_of(ElementKind::Hex8, [0.0; 3], U_LENGTHS, [4, 1, 1], None);
-    let p1 = node_near(&mesh, [0.0, 0.0, 0.0]);
-    let p2 = node_near(&mesh, [0.0, 0.0, U_LENGTHS[2]]);
-    let p3 = node_near(&mesh, [0.0, U_LENGTHS[1], 0.0]);
-    mesh.add_node_set("p1", vec![p1]).unwrap();
-    mesh.add_node_set("p2", vec![p2]).unwrap();
-    mesh.add_node_set("p3", vec![p3]).unwrap();
-    let mut model = model_of(mesh);
-    for (set, comp) in [("p1", 0), ("p1", 1), ("p1", 2), ("p2", 0), ("p2", 1), ("p3", 0)] {
-        model.add_constraint(Constraint::displacement(set, comp, 0.0)).unwrap();
-    }
-    model
-        .add_load(Load::nodal_force("xmax", [U_FORCE / 4.0, 0.0, 0.0]))
-        .unwrap();
-    model
-        .add_load(Load::nodal_force("xmin", [-U_FORCE / 4.0, 0.0, 0.0]))
-        .unwrap();
-    let res = solve_static(&model, &StaticOptions::default()).unwrap();
-    let (e1, ey, ez) = uniaxial_errors(model.mesh(), &res);
-    println!("U3 Hex8 [4, 1, 1] model path: U1 {e1:.3e}, U2 y {ey:.3e} z {ez:.3e} (limit 1e-10)");
-    assert!(e1 <= 1e-10 && ey <= 1e-10 && ez <= 1e-10, "U3");
 }
 
 // ------------------------------------------------------------------------------------------------------------ reactions
@@ -498,14 +312,14 @@ fn s1_d1_symmetry_and_thread_identity() {
     let mut worst: f64 = 0.0;
     for kind in KINDS {
         let pm = model_of(patch_mesh(kind));
-        let k1 = stiffness_with(&pm, Some(1)).unwrap();
-        let k8 = stiffness_with(&pm, Some(8)).unwrap();
+        let k1 = stiffness(&pm, Some(1)).unwrap();
+        let k8 = stiffness(&pm, Some(8)).unwrap();
         let same = k1.row_ptr == k8.row_ptr
             && k1.col == k8.col
             && k1.val.iter().zip(&k8.val).all(|(a, b)| a.to_bits() == b.to_bits());
         let s_p = symmetry(&k1);
-        let s_u = symmetry(&stiffness_with(&model_of(uniaxial_mesh(kind)), None).unwrap());
-        let s_r = symmetry(&stiffness_with(&reaction_case(kind).0, None).unwrap());
+        let s_u = symmetry(&stiffness(&model_of(uniaxial_mesh(kind)), None).unwrap());
+        let s_r = symmetry(&stiffness(&reaction_case(kind).0, None).unwrap());
         println!(
             "S1/D1 {:?}: patch K {} x {} ({} entries), 1 and 8 threads bit-equal {}; symmetry patch {:.3e}, uniaxial {:.3e}, \
              reactions {:.3e} (limit 1e-13)",

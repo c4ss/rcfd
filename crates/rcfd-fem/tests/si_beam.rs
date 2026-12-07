@@ -352,7 +352,7 @@ fn k1_k2_m1_element_matrices() {
     c.at_most("K2 max |K r| / (max |K| max |r|)", worst, 1e-12);
     // M1: mass properties of the seeded element.
     let model = beam_model(vec![x0, x1], &[[0, 1]], s, v, mat);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     let p = mass_properties(&model, &m).unwrap();
     let mass = RHO * s.area() * L1;
     c.at_most("M1 mass", rel(p.mass, mass), 1e-12);
@@ -753,7 +753,7 @@ fn s1_beam_node_shared_with_a_solid_is_refused() {
             names_node(&rm, node),
             &format!("node {node}"),
         );
-        let rk = stiffness(&m);
+        let rk = stiffness(&m, None);
         c.holds(
             &format!("S1 {name}: stiffness"),
             names_node(&rk, node),

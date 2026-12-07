@@ -135,7 +135,7 @@ fn spinning_bar(material: Material, options: &NlTransientOptions) -> NlIntegrato
         }
     }
     let spin = Centrifugal {
-        m: consistent(&svk).unwrap(),
+        m: consistent(&svk, None).unwrap(),
         offset,
         omega,
     };

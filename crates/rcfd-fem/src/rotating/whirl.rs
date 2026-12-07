@@ -6,7 +6,7 @@
 //! `kappa = Im(phi^H C phi) / phi^H M phi` gives the direction: forward (`kappa > 0`) or backward. The modes are solved on a
 //! modal subspace in [`crate::gyro`]; this module tracks them over the speeds by the complex-line assurance.
 
-use super::{cluster_spaces, subspace_mac, unit_axis, CampbellTable, Crossing, ModeTrack, RotatingPart};
+use super::{cluster_spaces, subspace_mac, unit_axis, CampbellTable, ModeTrack, RotatingPart};
 use crate::assemble::assemble_with;
 use crate::element::{element_for, ElementMatrix};
 use crate::error::Result;
@@ -14,7 +14,6 @@ use crate::mass::element_mass;
 use crate::model::SolidModel;
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::CsrMatrix;
-use std::f64::consts::PI;
 use std::fmt::Write as _;
 
 /// `|kappa|` at or below which a mode has no whirl direction.
@@ -144,7 +143,7 @@ pub struct WhirlModes {
 // ------------------------------------------------------------------------------------------------------------------------
 // The whole part.
 
-impl<'a> RotatingPart<'a> {
+impl RotatingPart<'_> {
     /// The Coriolis matrix per unit speed `C` of the part ([`coriolis_matrix`] about its axis; `G = 2 Omega C`).
     pub fn coriolis(&self) -> Result<CsrMatrix> {
         coriolis_matrix(self.model, self.axis, self.options.modal.threads)
@@ -178,6 +177,7 @@ pub struct WhirlCampbell {
 }
 
 /// The tracks under construction.
+#[allow(clippy::struct_field_names)] // the tracks of the modes, named after the physics
 struct Tracks {
     ns: usize,
     tracks: Vec<ModeTrack>,
@@ -249,7 +249,7 @@ pub(crate) fn track_whirl(speeds: &[f64], entries: &[WhirlModes], m: &CsrMatrix)
             track_used[t] = true;
             mode_used[i] = true;
             tk.put(t, j, &res.modes[i], &lines[i][0], Some(value), speeds[j] == 0.0);
-            last[t] = groups[i].clone();
+            last[t].clone_from(&groups[i]);
         }
     }
     WhirlCampbell {
@@ -264,57 +264,7 @@ pub(crate) fn track_whirl(speeds: &[f64], entries: &[WhirlModes], m: &CsrMatrix)
     }
 }
 
-/// The speeds, rad/s, at which a whirl branch `omega(Omega)` (rad/s, `None` where it has no value) given at increasing
-/// speeds crosses the engine-order line `omega = order Omega`: on each interval with values at both ends, `omega`
-/// linear in `Omega`, the root of `omega - order Omega`. Exact for `omega_0 -/+ Omega`.
-pub fn whirl_order_crossings(speeds: &[f64], omegas: &[Option<f64>], order: u32) -> Vec<f64> {
-    let k = f64::from(order);
-    let n = speeds.len().min(omegas.len());
-    let g = |j: usize| omegas[j].map(|w| w - k * speeds[j]);
-    let mut out = Vec::new();
-    for j in 0..n {
-        if g(j) == Some(0.0) {
-            out.push(speeds[j]);
-        }
-        if j + 1 < n {
-            if let (Some(ga), Some(gb)) = (g(j), g(j + 1)) {
-                if (ga < 0.0 && gb > 0.0) || (ga > 0.0 && gb < 0.0) {
-                    let (sa, sb) = (speeds[j], speeds[j + 1]);
-                    out.push(sa - ga * (sb - sa) / (gb - ga));
-                }
-            }
-        }
-    }
-    out
-}
-
 impl WhirlCampbell {
-    /// The rotating-frame frequency, rad/s, of track `t` at each speed (`sqrt` of the stored `omega^2`, which gives `omega`
-    /// back exactly).
-    pub fn omegas(&self, t: usize) -> Vec<Option<f64>> {
-        self.table.tracks[t]
-            .eigenvalues
-            .iter()
-            .map(|l| l.map(f64::sqrt))
-            .collect()
-    }
-
-    /// The crossings of every track with the engine order `order` by [`whirl_order_crossings`], track by track.
-    pub fn crossings(&self, order: u32) -> Vec<Crossing> {
-        let mut out = Vec::new();
-        for t in 0..self.table.tracks.len() {
-            for speed in whirl_order_crossings(&self.table.speeds, &self.omegas(t), order) {
-                out.push(Crossing {
-                    track: t,
-                    order,
-                    speed,
-                    frequency: f64::from(order) * speed / (2.0 * PI),
-                });
-            }
-        }
-        out
-    }
-
     /// The table as CSV: the columns of [`CampbellTable::to_csv`] followed by `track_t_dir` per track (`forward`,
     /// `backward`, `neutral`, empty where the track has no mode or at rest).
     pub fn to_csv(&self) -> String {
@@ -338,61 +288,6 @@ impl WhirlCampbell {
             }
             s.push('\n');
         }
-        s
-    }
-
-    /// The table as JSON: the speeds, each track's frequencies (Hz), MAC, whirl numbers and directions (`null` where it has
-    /// none), the losses of stiffness and the crossings ([`WhirlCampbell::crossings`]) with the given orders.
-    pub fn to_json(&self, orders: &[u32]) -> String {
-        fn opt(v: Option<f64>) -> String {
-            v.map_or_else(|| "null".to_string(), |x| format!("{x}"))
-        }
-        fn list(v: impl Iterator<Item = String>) -> String {
-            format!("[{}]", v.collect::<Vec<_>>().join(", "))
-        }
-        let mut s = String::from("{\n");
-        let _ = writeln!(
-            s,
-            "  \"speeds_rad_s\": {},",
-            list(self.table.speeds.iter().map(|w| format!("{w}")))
-        );
-        s.push_str("  \"tracks\": [\n");
-        let nt = self.table.tracks.len();
-        for (t, tr) in self.table.tracks.iter().enumerate() {
-            let _ = write!(
-                s,
-                "    {{\"track\": {t}, \"frequencies_hz\": {}, \"mac\": {}, \"whirl\": {}, \"direction\": {}}}",
-                list(tr.frequencies.iter().map(|&f| opt(f))),
-                list(tr.mac.iter().map(|&m| opt(m))),
-                list(self.whirl[t].iter().map(|&k| opt(k))),
-                list(
-                    self.directions[t]
-                        .iter()
-                        .map(|d| d.map_or_else(|| "null".to_string(), |d| format!("\"{}\"", d.name())))
-                )
-            );
-            s.push_str(if t + 1 < nt { ",\n" } else { "\n" });
-        }
-        s.push_str("  ],\n");
-        let _ = writeln!(
-            s,
-            "  \"losses_of_stiffness\": {},",
-            list(self.table.losses.iter().map(|l| format!(
-                "{{\"speed_rad_s\": {}, \"negative_eigenvalues\": {}}}",
-                l.speed,
-                l.negative.map_or_else(|| "null".to_string(), |n| n.to_string())
-            )))
-        );
-        let crossings: Vec<Crossing> = orders.iter().flat_map(|&k| self.crossings(k)).collect();
-        let _ = writeln!(
-            s,
-            "  \"crossings\": {}",
-            list(crossings.iter().map(|c| format!(
-                "{{\"track\": {}, \"order\": {}, \"speed_rad_s\": {}, \"frequency_hz\": {}}}",
-                c.track, c.order, c.speed, c.frequency
-            )))
-        );
-        s.push_str("}\n");
         s
     }
 }

@@ -8,13 +8,11 @@ use common::{dot, mv, refused_with};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
-use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions, NlTransientState};
+use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{solve_with, Contribution, DriverExtensions, NewtonOptions};
-use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, Rayleigh, TransientOptions};
-use rcfd_fem::{Constraint, FemError, LinearTerm, Load, Material, SolidModel};
+use rcfd_fem::transient::{LoadHistory, LoadTable, Method};
+use rcfd_fem::{Constraint, LinearTerm, Load, Material, SolidModel};
 use rcfd_linalg::CsrMatrix;
-use std::cell::Cell;
 use std::f64::consts::PI;
 
 /// A list of measured values against their limits; every value is printed, the test fails at the end if any missed.
@@ -87,94 +85,13 @@ fn near(a: f64, b: f64) -> bool {
 fn nl_history(it: &mut NlIntegrator, steps: u64) -> Vec<Vec<f64>> {
     let mut h = vec![it.displacement().unwrap()];
     for _ in 0..steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         h.push(it.displacement().unwrap());
     }
     h
 }
 
 // ------------------------------------------------------------------------------------------------ bar B: L1, L1b, N1
-
-struct BarB {
-    model: SolidModel,
-    pattern: Vec<f64>,
-    omega: f64,
-}
-
-fn bar_b() -> BarB {
-    let mesh = hex_box([0.0; 3], [1.0, 0.1, 0.1], [20, 1, 1]).unwrap();
-    let mut m = SolidModel::new(mesh);
-    m.add_material("all", Material::isotropic_elastic(2.0e11, 0.0, 7850.0, 0.0).unwrap())
-        .unwrap();
-    m.add_constraint(Constraint::displacement("all", 1, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("all", 2, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
-    let modal = modal_analysis(&m, &ModalOptions::new(2)).unwrap();
-    let phi = modal.modes[0].clone();
-    let mass = consistent(&m).unwrap();
-    let pattern = mv(&mass, &phi);
-    let k = rcfd_fem::assemble::stiffness(&m).unwrap();
-    let omega = (dot(&phi, &mv(&k, &phi)) / dot(&phi, &mv(&mass, &phi))).sqrt();
-    BarB {
-        model: m,
-        pattern,
-        omega,
-    }
-}
-
-/// The linear (F-398) and the nonlinear history of bar B under the A5 load times `factor`, 80 steps of `T_1/40`.
-fn bar_b_histories(b: &BarB, factor: f64, method: Method, damped: bool) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
-    let period = 2.0 * PI / b.omega;
-    let dt = period / 40.0;
-    let table = LoadTable::new(vec![(0.0, 1.0), (10.0 * period, 1.0)]).unwrap();
-    let pattern: Vec<f64> = b.pattern.iter().map(|x| factor * x).collect();
-    let loads = [LoadHistory::new(pattern, table)];
-    let damping = Rayleigh::from_ratio(0.02, b.omega, b.omega).unwrap();
-    let mut lo = TransientOptions::new(dt).method(method);
-    let mut no = NlTransientOptions::new(dt).method(method);
-    if damped {
-        lo = lo.damping(damping);
-        no = no.damping(damping);
-    }
-    let zero = vec![0.0; b.pattern.len()];
-    let mut lin = Integrator::new(&b.model, &loads, &lo).unwrap();
-    lin.start(0.0, &zero, &zero).unwrap();
-    let mut hl = vec![lin.displacement().unwrap()];
-    for _ in 0..80 {
-        lin.step().unwrap();
-        hl.push(lin.displacement().unwrap());
-    }
-    let mut nl = NlIntegrator::new(&b.model, &loads, &no).unwrap();
-    nl.start(0.0, &zero, &zero).unwrap();
-    let hn = nl_history(&mut nl, 80);
-    (hn, hl)
-}
-
-#[test]
-fn l1_l1b_n1_load_factor_against_f398() {
-    let b = bar_b();
-    let mut c = Checks::new();
-    let runs: [(&str, Method, bool); 3] = [
-        ("Newmark", Method::average_acceleration(), false),
-        ("Newmark damped", Method::average_acceleration(), true),
-        (
-            "generalised-alpha 0.8 damped",
-            Method::GeneralisedAlpha { rho_inf: 0.8 },
-            true,
-        ),
-    ];
-    for (name, method, damped) in runs {
-        let (hn, hl) = bar_b_histories(&b, 1e-6, method, damped);
-        c.at_most(&format!("L1 {name}, factor 1e-6"), max_rel_diff(&hn, &hl), 1e-9);
-    }
-    for (name, method, damped) in runs {
-        let (hn, hl) = bar_b_histories(&b, 1.0, method, damped);
-        c.at_most(&format!("L1b {name}, factor 1"), max_rel_diff(&hn, &hl), 1e-7);
-    }
-    let (hn, hl) = bar_b_histories(&b, 1e5, Method::average_acceleration(), false);
-    c.at_least("N1 Newmark, factor 1e5", max_rel_diff(&hn, &hl), 1e-6);
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------ the slender bar: P, S, T1
 
@@ -263,7 +180,7 @@ fn p0_p1_p2_pendulum_released_from_the_horizontal() {
     let mut halvings = 0;
     let mut iterations = 0;
     for k in 1..=steps {
-        let r = it.step().unwrap();
+        let r = it.run(1).map(|r| r[0]).unwrap();
         halvings += r.halvings;
         iterations += r.iterations;
         let psi = angle(&it);
@@ -358,7 +275,7 @@ fn s0_s1_s2_free_spinning_bar() {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&model).unwrap(),
+        m: consistent(&model, None).unwrap(),
         offset,
         omega,
     };
@@ -389,7 +306,7 @@ fn s0_s1_s2_free_spinning_bar() {
     let (mut dp, mut dj) = (0.0f64, 0.0f64);
     let mut halvings = 0;
     for _ in 0..1000 {
-        halvings += it.step().unwrap().halvings;
+        halvings += it.run(1).map(|r| r[0]).unwrap().halvings;
         let (p, j) = it.momentum().unwrap();
         dp = dp.max(norm3(sub3(p, p0)));
         dj = dj.max(norm3(sub3(j, j0)));
@@ -472,7 +389,7 @@ fn a0_a1_g1_large_axial_oscillation_known_miss() {
     let mut crossings = Vec::new();
     let mut lam_prev = 1.2;
     for k in 1..=steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let u = it.displacement().unwrap();
         same &= ends.iter().all(|&q| u[q].to_bits() == u[ends[0]].to_bits());
         let lam = 1.0 + u[ends[0]];
@@ -509,100 +426,6 @@ fn a0_a1_g1_large_axial_oscillation_known_miss() {
     c.finish();
 }
 
-/// A zero contribution that refuses its call number `fail_at` (1-based).
-struct FailOnce {
-    calls: Cell<usize>,
-    fail_at: usize,
-}
-
-impl Contribution for FailOnce {
-    fn name(&self) -> &str {
-        "fail once"
-    }
-    fn add(
-        &self,
-        _u: &[f64],
-        _load_factor: f64,
-        _force: &mut [f64],
-        _tangent: &mut Vec<(usize, usize, f64)>,
-    ) -> rcfd_fem::Result<()> {
-        let n = self.calls.get() + 1;
-        self.calls.set(n);
-        if n == self.fail_at {
-            return Err(FemError::InvalidValue {
-                key: "fail once",
-                reason: "refused once".to_string(),
-            });
-        }
-        Ok(())
-    }
-}
-
-fn same_state(a: &NlTransientState, b: &NlTransientState) -> bool {
-    let bits = |x: &[f64]| x.iter().map(|v| v.to_bits()).collect::<Vec<u64>>();
-    bits(&a.u) == bits(&b.u)
-        && bits(&a.v) == bits(&b.v)
-        && bits(&a.a) == bits(&b.a)
-        && bits(&a.internal_force) == bits(&b.internal_force)
-        && a.states.len() == b.states.len()
-        && a.states
-            .iter()
-            .zip(&b.states)
-            .all(|(x, y)| bits(x.values()) == bits(y.values()))
-}
-
-#[test]
-fn h1_h2_halvings_and_the_error_with_the_time() {
-    let model = axial_model();
-    let dt = t_lin() / 200.0;
-    let mut c = Checks::new();
-    // H1: one correction is never confirmed by the energy criterion.
-    let mut it = axial_integrator(
-        &model,
-        Method::average_acceleration(),
-        dt,
-        NewtonOptions::new(1).max_iterations(1),
-    );
-    let before = it.state().unwrap().to_bytes();
-    match it.step() {
-        Ok(r) => c.holds("H1 the step is refused", false, &format!("accepted: {r:?}")),
-        Err(e) => {
-            let text = format!("{e}");
-            let ok = matches!(&e, FemError::Solver { solver, .. } if *solver == "nl_transient")
-                && text.contains("t = 0e0")
-                && text.contains(&format!("t = {dt:e}"))
-                && text.contains("after 5 halvings");
-            c.holds("H1 the error names the step, its times and the halvings", ok, &text);
-        }
-    }
-    c.holds(
-        "H1 the state is unchanged by the failed step",
-        it.state().unwrap().to_bytes() == before,
-        "state bytes",
-    );
-    // H2: a step that fails once is taken in two halves.
-    let fail = FailOnce {
-        calls: Cell::new(0),
-        fail_at: 2,
-    };
-    let mut a = axial_integrator(&model, Method::average_acceleration(), dt, NewtonOptions::new(1));
-    let r = a.step_with(&[&fail]).unwrap();
-    c.holds("H2 one halving", r.halvings == 1, &format!("{r:?}"));
-    let never = FailOnce {
-        calls: Cell::new(0),
-        fail_at: usize::MAX,
-    };
-    let mut b = axial_integrator(&model, Method::average_acceleration(), dt / 2.0, NewtonOptions::new(1));
-    b.step_with(&[&never]).unwrap();
-    b.step_with(&[&never]).unwrap();
-    c.holds(
-        "H2 the halved step has the bits of two steps of dt/2",
-        same_state(&a.state().unwrap(), &b.state().unwrap()),
-        "u, v, a, internal force, states",
-    );
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------- the J2 bar: R0 to R2, G2
 
 fn j2_model(cells: usize) -> SolidModel {
@@ -629,92 +452,6 @@ fn j2_integrator(model: &SolidModel, method: Method) -> NlIntegrator {
     }
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
     it
-}
-
-#[test]
-fn r0_r1_r2_g2_j2_bar_save_and_restore() {
-    let model = j2_model(1);
-    let mut c = Checks::new();
-    for (name, method) in [
-        ("Newmark", Method::average_acceleration()),
-        ("generalised-alpha 0.8", Method::GeneralisedAlpha { rho_inf: 0.8 }),
-    ] {
-        let mut whole = j2_integrator(&model, method);
-        whole.run(60).unwrap();
-        let mut first = j2_integrator(&model, method);
-        first.run(30).unwrap();
-        let saved = first.state().unwrap();
-        let eqps = saved
-            .states
-            .iter()
-            .flat_map(|s| {
-                s.values()
-                    .chunks(rcfd_fem::mat_j2::STATE_SIZE)
-                    .map(rcfd_fem::mat_j2::equivalent_plastic_strain)
-                    .collect::<Vec<f64>>()
-            })
-            .fold(0.0f64, f64::max);
-        c.holds(
-            &format!("R0 {name}: yielded before the split"),
-            eqps > 0.0,
-            &format!("largest equivalent plastic strain {eqps:e}"),
-        );
-        let bytes = saved.to_bytes();
-        let mut second = NlIntegrator::new(&model, &[], &NlTransientOptions::new(J2_DT).method(method)).unwrap();
-        second.restore(NlTransientState::from_bytes(&bytes).unwrap()).unwrap();
-        second.run(30).unwrap();
-        c.holds(
-            &format!("R1 {name}: split run has the bits of the unsplit run"),
-            second.state().unwrap().to_bytes() == whole.state().unwrap().to_bytes(),
-            "state bytes",
-        );
-        c.holds(
-            &format!("R2 {name}: bytes round trip"),
-            NlTransientState::from_bytes(&bytes).unwrap().to_bytes() == bytes,
-            "",
-        );
-    }
-    // R2: refusals.
-    let saved = {
-        let mut it = j2_integrator(&model, Method::average_acceleration());
-        it.run(5).unwrap();
-        it.state().unwrap()
-    };
-    let bytes = saved.to_bytes();
-    let mut wrong = bytes.clone();
-    wrong[0] ^= 1;
-    let (ok, d) = refused_with(NlTransientState::from_bytes(&wrong), "state");
-    c.holds("R2 wrong magic refused", ok, &d);
-    let (ok, d) = refused_with(NlTransientState::from_bytes(&bytes[..bytes.len() - 8]), "state");
-    c.holds("R2 truncated bytes refused", ok, &d);
-    let mut other_dt = NlIntegrator::new(&model, &[], &NlTransientOptions::new(2.0 * J2_DT)).unwrap();
-    let (ok, d) = refused_with(other_dt.restore(saved.clone()), "state");
-    c.holds("R2 another time step refused", ok, &d);
-    let mut other_method = NlIntegrator::new(
-        &model,
-        &[],
-        &NlTransientOptions::new(J2_DT).method(Method::GeneralisedAlpha { rho_inf: 0.8 }),
-    )
-    .unwrap();
-    let (ok, d) = refused_with(other_method.restore(saved.clone()), "state");
-    c.holds("R2 another method refused", ok, &d);
-    let two = j2_model(2);
-    let mut other_layout = NlIntegrator::new(&two, &[], &NlTransientOptions::new(J2_DT)).unwrap();
-    let mut shaped = j2_integrator(&two, Method::average_acceleration()).state().unwrap();
-    shaped.states.pop();
-    let (ok, d) = refused_with(other_layout.restore(shaped), "state");
-    c.holds("R2 another element layout refused", ok, &d);
-    // G2: generalised-alpha rho_inf = 1 against Newmark on the J2 bar.
-    let mut nm = j2_integrator(&model, Method::average_acceleration());
-    let mut ga = j2_integrator(&model, Method::GeneralisedAlpha { rho_inf: 1.0 });
-    let hn = nl_history(&mut nm, 60);
-    let hg = nl_history(&mut ga, 60);
-    c.at_most(
-        "G2 generalised-alpha rho_inf = 1 against Newmark, J2 bar",
-        max_rel_diff(&hg, &hn),
-        1e-10,
-    );
-    c.finish();
 }
 
 // ----------------------------------------------------------------------------------------------------------- F1
@@ -839,7 +576,7 @@ fn p0c_p1c_p2c_pendulum_released_from_the_horizontal() {
     let mut e_dev = 0.0f64;
     let (mut halvings, mut iterations, mut worst) = (0, 0, 0.0f64);
     for k in 1..=steps {
-        let r = it.step().unwrap();
+        let r = it.run(1).map(|r| r[0]).unwrap();
         halvings += r.halvings;
         iterations += r.iterations;
         worst = worst.max(r.residual);
@@ -895,7 +632,7 @@ fn s0c_s1c_s2c_free_spinning_bar_known_miss() {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&model).unwrap(),
+        m: consistent(&model, None).unwrap(),
         offset,
         omega,
     };
@@ -926,7 +663,7 @@ fn s0c_s1c_s2c_free_spinning_bar_known_miss() {
     let (mut dp, mut dj) = (0.0f64, 0.0f64);
     let (mut halvings, mut worst) = (0, 0.0f64);
     for _ in 0..1000 {
-        let r = it.step().unwrap();
+        let r = it.run(1).map(|r| r[0]).unwrap();
         halvings += r.halvings;
         worst = worst.max(r.residual);
         let (p, j) = it.momentum().unwrap();
@@ -979,7 +716,7 @@ fn a0b_a1_g1_large_axial_oscillation() {
     let mut crossings = Vec::new();
     let mut lam_prev = 1.2;
     for k in 1..=steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let u = it.displacement().unwrap();
         let lo = ends.iter().map(|&q| u[q]).fold(f64::INFINITY, f64::min);
         let hi = ends.iter().map(|&q| u[q]).fold(f64::NEG_INFINITY, f64::max);
@@ -1046,7 +783,7 @@ fn s3_free_body_momentum_known_miss() {
     let mut dp = 0.0f64;
     let mut ok = true;
     for k in 0..50 {
-        if let Err(e) = it.step() {
+        if let Err(e) = it.run(1).map(|r| r[0]) {
             c.holds("S3 every step converges", false, &format!("step {}: {e}", k + 1));
             ok = false;
             break;

@@ -24,7 +24,7 @@
 use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
-use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
+use rcfd_fem::convert::{from_mesh, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
 use rcfd_mesh::Mesh;
@@ -974,7 +974,7 @@ fn d2(a: Vec3, b: Vec3) -> f64 {
 }
 
 /// Read a CalculiX input deck from its text into a finite-element mesh, C3D6 and C3D15 read as Wedge6 and Wedge15 (ADR
-/// 1087 D4): opt-in. The flow mesh of the parse is converted by `from_mesh_with` with prisms; with C3D15 elements (every 3D
+/// 1087 D4): opt-in. The flow mesh of the parse is converted by `from_mesh` with prisms; with C3D15 elements (every 3D
 /// element one) the Wedge6 mesh is upgraded to Wedge15 and each edge takes the element's mid-edge node nearest to its
 /// midpoint (ADR 0991 D4), the deck's order of the mid-edge nodes not used.
 pub fn read_str_with_prisms(text: &str) -> Result<(SolidMesh, CalculixReport)> {
@@ -995,7 +995,7 @@ pub fn read_str_with_prisms(text: &str) -> Result<(SolidMesh, CalculixReport)> {
             list.join(", ")
         )));
     }
-    let solid = from_mesh_with(&flow, &ConvertOptions::with_prisms()).map_err(fem)?;
+    let solid = from_mesh(&flow, &ConvertOptions::with_prisms()).map_err(fem)?;
     if n15 == 0 {
         return Ok((solid, report));
     }

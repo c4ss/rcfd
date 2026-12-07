@@ -6,6 +6,7 @@
 //! named `xmin, xmax, ymin, ymax, zmin, zmax` (the patch names of the `rcfd_mesh::gen` box).
 
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, FaceRef, SolidMesh, TET_EDGES};
 use rcfd_core::vec3::{cross, dot, sub, Vec3};
@@ -241,7 +242,7 @@ pub fn upgrade_to_tet10(mesh: &SolidMesh) -> Result<(SolidMesh, Vec<MidEdgeNode>
         out.add_block(ElementKind::Tet10, conn10)?;
     }
     for name in mesh.node_set_names() {
-        let set = mesh.node_set(name).expect("listed");
+        let set = mesh.node_set(name).or_broken("listed")?;
         let members: BTreeSet<usize> = set.iter().copied().collect();
         let mut v = set.to_vec();
         v.extend(
@@ -252,10 +253,10 @@ pub fn upgrade_to_tet10(mesh: &SolidMesh) -> Result<(SolidMesh, Vec<MidEdgeNode>
         out.add_node_set(name, v)?;
     }
     for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).expect("listed").to_vec())?;
+        out.add_element_set(name, mesh.element_set(name).or_broken("listed")?.to_vec())?;
     }
     for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).expect("listed").to_vec())?;
+        out.add_surface_set(name, mesh.surface_set(name).or_broken("listed")?.to_vec())?;
     }
     Ok((out, mids))
 }

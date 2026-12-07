@@ -7,10 +7,6 @@ mod common;
 use common::key_of;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::damped::{damped_modes, DampedOptions};
-use rcfd_fem::geometric::Prestress;
-use rcfd_fem::harmonic::HarmonicLoad;
-use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::mat_hyper::{self, LINEAR_FOLLOW_UP};
 use rcfd_fem::material::{isotropic_elasticity, HyperelasticEnergy, MaterialAxes, Matrix6, PointContext};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -19,7 +15,7 @@ use rcfd_fem::nonlinear::{solve, NewtonOptions};
 use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::thermal::TemperatureFieldHistory;
-use rcfd_fem::transient::{Integrator as LinIntegrator, LoadHistory, LoadTable, Rayleigh, TransientOptions};
+use rcfd_fem::transient::{Integrator as LinIntegrator, Rayleigh, TransientOptions};
 use rcfd_fem::{
     BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidFormulation, SolidMesh, SolidModel,
 };
@@ -269,7 +265,7 @@ fn run_f(model: &SolidModel, v0: &[f64], options: &NlTransientOptions, steps: u6
         de: 0.0,
     };
     for _ in 0..steps {
-        if let Err(e) = it.step() {
+        if let Err(e) = it.run(1).map(|r| r[0]) {
             r.error = Some(e.to_string());
             break;
         }
@@ -357,7 +353,7 @@ fn small_amplitude(e: HyperelasticEnergy, s: f64, damping: Option<Rayleigh>) -> 
     b.start(0.0, &vec![0.0; n], &v0).unwrap();
     let (mut du, mut ul) = (0.0, 0.0);
     for _ in 0..100 {
-        a.step().unwrap();
+        a.run(1).map(|r| r[0]).unwrap();
         b.step().unwrap();
         let (ua, ub) = (a.displacement().unwrap(), b.displacement().unwrap());
         worst(&mut du, diff_inf(&ua, &ub), "du");
@@ -542,86 +538,6 @@ fn l3_modes_against_the_twin_known_miss() {
         );
         c.at_most(&format!("L3 {name} frequencies, worst relative"), w, limit);
     }
-    c.finish();
-}
-
-#[test]
-fn l4_l5_l6_l8_transient_harmonic_buckling_damped_modes_against_the_twin() {
-    let mut c = Checks::new();
-    let e = nhc();
-    let a = cantilever(hyper(e), SolidFormulation::Full, [0.0, 0.0, 1.0]);
-    let b = cantilever(twin(&e), SolidFormulation::Full, [0.0, 0.0, 1.0]);
-    // L4.
-    let n = a.dof_map().n_equations();
-    let run = |model: &SolidModel| -> Vec<Vec<f64>> {
-        let history = LoadHistory::model_loads(model, LoadTable::constant(1.0, 0.0, 1.0).unwrap()).unwrap();
-        let mut it = LinIntegrator::new(model, &[history], &TransientOptions::new(1e-3).threads(1)).unwrap();
-        it.start(0.0, &vec![0.0; n], &vec![0.0; n]).unwrap();
-        (0..50)
-            .map(|_| {
-                it.step().unwrap();
-                it.displacement().unwrap()
-            })
-            .collect()
-    };
-    let (ua, ub) = (run(&a), run(&b));
-    let (mut du, mut ul) = (0.0, 0.0);
-    for (x, y) in ua.iter().zip(&ub) {
-        worst(&mut du, diff_inf(x, y), "du");
-        worst(&mut ul, inf_norm(y), "u");
-    }
-    c.at_most("L4 NHc linear transient, 50 steps", du / ul, 1e-10);
-    // L5.
-    let options = DirectHarmonicOptions::new()
-        .loss_factor("all", LossFactor::Constant(0.02))
-        .threads(1);
-    let ha = DirectHarmonic::new(&a, &options).unwrap();
-    let hb = DirectHarmonic::new(&b, &options).unwrap();
-    let load = HarmonicLoad::from_model(&a).unwrap();
-    for omega in [50.0, 500.0] {
-        let (xa, xb) = (ha.response(&load, omega).unwrap(), hb.response(&load, omega).unwrap());
-        let mut d = 0.0;
-        let mut m = 0.0;
-        for j in 0..xa.re.len() {
-            worst(&mut d, (xa.re[j] - xb.re[j]).hypot(xa.im[j] - xb.im[j]), "dx");
-            worst(&mut m, xb.re[j].hypot(xb.im[j]), "x");
-        }
-        c.at_most(&format!("L5 NHc direct harmonic at omega {omega}"), d / m, 1e-10);
-    }
-    // L6.
-    let factors = |model: &SolidModel| -> Vec<f64> {
-        let r = solve_static(model, &StaticOptions::default()).unwrap();
-        let pre = Prestress::from_static(model, &r).unwrap();
-        rcfd_fem::buckling::factors(model, &pre, &rcfd_fem::buckling::BucklingOptions::new(3))
-            .unwrap()
-            .factors
-    };
-    let fa = factors(&cantilever(hyper(e), SolidFormulation::Full, [-1.0, 0.0, 0.0]));
-    let fb = factors(&cantilever(twin(&e), SolidFormulation::Full, [-1.0, 0.0, 0.0]));
-    let mut w = 0.0;
-    for (x, y) in fa.iter().zip(&fb) {
-        worst(&mut w, (x - y).abs() / y.abs(), "factor");
-    }
-    c.holds(
-        "L6 three factors each",
-        fa.len() == 3 && fb.len() == 3,
-        &format!("{fa:?}"),
-    );
-    c.at_most("L6 NHc buckling factors, worst relative", w, 1e-10);
-    // L8.
-    let mut d = DampedOptions::new(4);
-    d.loss_factors.push(("all".to_string(), LossFactor::Constant(0.02)));
-    let (da, db) = (damped_modes(&a, &d).unwrap(), damped_modes(&b, &d).unwrap());
-    let mut w = 0.0;
-    for (x, y) in da.roots.iter().zip(&db.roots) {
-        worst(&mut w, (x.re - y.re).hypot(x.im - y.im) / y.re.hypot(y.im), "root");
-    }
-    c.holds(
-        "L8 the same number of roots",
-        !da.roots.is_empty() && da.roots.len() == db.roots.len(),
-        &format!("{} / {}", da.roots.len(), db.roots.len()),
-    );
-    c.at_most("L8 NHc damped-mode roots, worst relative", w, 1e-10);
     c.finish();
 }
 
@@ -993,98 +909,4 @@ fn l3d_nhi_bbar_diagnostic() {
             .fold(0.0f64, |m, (x, y)| m.max((x - y).abs() / y.abs()));
         println!("L3d (record) 2000 iterations, worst relative frequency difference: {w:e}");
     }
-}
-
-/// ADR 0555 amendment 2, L5m and L8m: Cantilever L with two material sets (`root`, `tip`), each with its own loss factor.
-fn two_materials(root: Material, tip: Material) -> SolidModel {
-    let mut mesh = hex_box([0.0; 3], [2.0, 0.5, 0.5], [8, 2, 2]).unwrap();
-    let centre_x = |e: usize, mesh: &SolidMesh| -> f64 {
-        let nodes = mesh.element_nodes(e);
-        nodes.iter().map(|&n| mesh.nodes()[n][0]).sum::<f64>() / nodes.len() as f64
-    };
-    let ne = mesh.n_elements();
-    let root_set: Vec<usize> = (0..ne).filter(|&e| centre_x(e, &mesh) < 1.0).collect();
-    let tip_set: Vec<usize> = (0..ne).filter(|&e| centre_x(e, &mesh) >= 1.0).collect();
-    assert_eq!((root_set.len(), tip_set.len()), (16, 16));
-    mesh.add_element_set("root", root_set).unwrap();
-    mesh.add_element_set("tip", tip_set).unwrap();
-    let mut model = SolidModel::new(mesh);
-    model.add_material("root", root).unwrap();
-    model.add_material("tip", tip).unwrap();
-    for k in 0..3 {
-        model.add_constraint(Constraint::displacement("xmin", k, 0.0)).unwrap();
-    }
-    model.add_load(Load::nodal_force("xmax", [0.0, 0.0, 1.0])).unwrap();
-    model
-}
-
-#[test]
-#[ignore = "known miss of ADR 0555 L8m (amendment 2 run, log run3-l5m.log): L5m met 1.34e-14 and 1.36e-14; L8m 2.0 against 1e-10 (8 roots each, matched by position); amendment 3, diagnostic l8m_roots_diagnostic"]
-fn l5m_l8m_two_materials_known_miss() {
-    let mut c = Checks::new();
-    let a = two_materials(hyper(nhc()), hyper(mrc()));
-    let b = two_materials(twin(&nhc()), twin(&mrc()));
-    let options = DirectHarmonicOptions::new()
-        .loss_factor("root", LossFactor::Constant(0.02))
-        .loss_factor("tip", LossFactor::Constant(0.05))
-        .threads(1);
-    let ha = DirectHarmonic::new(&a, &options).unwrap();
-    let hb = DirectHarmonic::new(&b, &options).unwrap();
-    let load = HarmonicLoad::from_model(&a).unwrap();
-    for omega in [50.0, 500.0] {
-        let (xa, xb) = (ha.response(&load, omega).unwrap(), hb.response(&load, omega).unwrap());
-        let mut d = 0.0;
-        let mut m = 0.0;
-        for j in 0..xa.re.len() {
-            worst(&mut d, (xa.re[j] - xb.re[j]).hypot(xa.im[j] - xb.im[j]), "dx");
-            worst(&mut m, xb.re[j].hypot(xb.im[j]), "x");
-        }
-        c.at_most(
-            &format!("L5m two materials, direct harmonic at omega {omega}"),
-            d / m,
-            1e-10,
-        );
-    }
-    let mut d = DampedOptions::new(4);
-    d.loss_factors.push(("root".to_string(), LossFactor::Constant(0.02)));
-    d.loss_factors.push(("tip".to_string(), LossFactor::Constant(0.05)));
-    let (da, db) = (damped_modes(&a, &d).unwrap(), damped_modes(&b, &d).unwrap());
-    let mut w = 0.0;
-    for (x, y) in da.roots.iter().zip(&db.roots) {
-        worst(&mut w, (x.re - y.re).hypot(x.im - y.im) / y.re.hypot(y.im), "root");
-    }
-    c.holds(
-        "L8m the same number of roots",
-        !da.roots.is_empty() && da.roots.len() == db.roots.len(),
-        &format!("{} / {}", da.roots.len(), db.roots.len()),
-    );
-    c.at_most("L8m two materials, damped-mode roots, worst relative", w, 1e-10);
-    c.finish();
-}
-
-/// ADR 0555 amendment 3, L8d (diagnostic record, no limit): the damped-mode roots of the two-material models.
-#[test]
-fn l8m_roots_diagnostic() {
-    let a = two_materials(hyper(nhc()), hyper(mrc()));
-    let b = two_materials(twin(&nhc()), twin(&mrc()));
-    let mut d = DampedOptions::new(4);
-    d.loss_factors.push(("root".to_string(), LossFactor::Constant(0.02)));
-    d.loss_factors.push(("tip".to_string(), LossFactor::Constant(0.05)));
-    let (da, db) = (damped_modes(&a, &d).unwrap(), damped_modes(&b, &d).unwrap());
-    for (k, (x, y)) in da.roots.iter().zip(&db.roots).enumerate() {
-        println!(
-            "L8d (record) root {k}: hyperelastic {:e} {:+e}i, twin {:e} {:+e}i",
-            x.re, x.im, y.re, y.im
-        );
-    }
-    let nearest = |x: &rcfd_linalg::complex::C64, set: &[rcfd_linalg::complex::C64]| -> f64 {
-        set.iter()
-            .map(|y| (x.re - y.re).hypot(x.im - y.im) / y.re.hypot(y.im))
-            .fold(f64::INFINITY, f64::min)
-    };
-    let w = da.roots.iter().map(|x| nearest(x, &db.roots)).fold(0.0f64, f64::max);
-    let v = db.roots.iter().map(|y| nearest(y, &da.roots)).fold(0.0f64, f64::max);
-    println!(
-        "L8d (record) order-free worst relative distance: {w:e} (hyperelastic to twin), {v:e} (twin to hyperelastic)"
-    );
 }

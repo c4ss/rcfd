@@ -15,7 +15,7 @@ fn cantilever_device(factor: DirectFactor) -> u64 {
     let (m, eq) = cantilever();
     let plain = nl_solve(&m, &[], &[], &NewtonOptions::new(2)).unwrap();
     let tau = 0.35 * plain.result.displacement_values()[eq];
-    let kick = 10.0 * rcfd_fem::assemble::stiffness(&m).unwrap().diag()[eq];
+    let kick = 10.0 * rcfd_fem::assemble::stiffness(&m, None).unwrap().diag()[eq];
     let dev = Spoiler {
         eq,
         tau,

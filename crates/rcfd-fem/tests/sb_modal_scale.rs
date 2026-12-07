@@ -148,7 +148,7 @@ fn bending_against(
 fn c1_c2_d0_tet10_cantilever_scale_aware() {
     let mut ch = Checks::new();
     let model = cantilever(ElementKind::Tet10, 40, 2);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
 
     // D0: the default test as in amendment 1, on this tree.
     let d = modal_analysis(&model, &ModalOptions::new(6).tolerance(AMEND_TOLERANCE)).unwrap();
@@ -202,7 +202,7 @@ fn c1_c2_d0_tet10_cantilever_scale_aware() {
 fn h1_hex8_cantilever_scale_aware() {
     let mut ch = Checks::new();
     let model = cantilever(ElementKind::Hex8, 40, 2);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     let opts = ModalOptions::new(6)
         .tolerance(TAU)
         .residual_test(ResidualTest::Backward);
@@ -234,7 +234,7 @@ fn h1_hex8_cantilever_scale_aware() {
 #[test]
 fn g1_noise_record() {
     let model = cantilever(ElementKind::Tet10, 40, 2);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     let mut runs: Vec<(String, ModalOptions)> = [1e-3, 1e-4, 1e-5, 1e-6]
         .iter()
         .map(|&t| (format!("default {t:e}"), ModalOptions::new(6).tolerance(t)))

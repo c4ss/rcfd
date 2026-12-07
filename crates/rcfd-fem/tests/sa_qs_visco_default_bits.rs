@@ -123,7 +123,7 @@ fn nl_run(model: &SolidModel, loads: &[LoadHistory], v0: &[f64], dt: f64, steps:
     it.start(0.0, &vec![0.0; n], v0).unwrap();
     let mut v = Vec::new();
     for _ in 0..steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let s = it.state().unwrap();
         v.extend_from_slice(&s.u);
         v.extend_from_slice(&s.v);

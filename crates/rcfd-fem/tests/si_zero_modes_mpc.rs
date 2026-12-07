@@ -339,7 +339,10 @@ fn caller_shift(c: &Case) -> f64 {
         let s = mpc::modal_analysis_mpc(&c.model, &c.extra, &ModalOptions::new(c.modes)).unwrap();
         1e-3 * rho_of(&s.reduced_stiffness, &s.reduced_mass)
     } else {
-        1e-3 * rho_of(&stiffness(&c.model).unwrap(), &consistent(&c.model).unwrap())
+        1e-3 * rho_of(
+            &stiffness(&c.model, None).unwrap(),
+            &consistent(&c.model, None).unwrap(),
+        )
     }
 }
 

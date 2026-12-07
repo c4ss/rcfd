@@ -44,8 +44,9 @@
 use crate::constraint::{prescribed_equations, reduce};
 use crate::element::{element_for, ElementState};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::material::PointContext;
 use crate::mesh::ElementKind;
 use crate::model::{Load, Material, SolidModel};
@@ -392,6 +393,7 @@ pub struct Integrator {
 
 /// Whether a failure of one driver attempt may be retried with a smaller step: the driver's own failure or a located
 /// inversion.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn retryable(e: &FemError) -> bool {
     match e {
         FemError::Solver { solver, .. } => *solver == "newton",
@@ -494,7 +496,7 @@ impl<'a> Kinematics<'a> {
 }
 
 impl Contribution for Inertia<'_> {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "inertia"
     }
 
@@ -573,6 +575,7 @@ impl Integrator {
     /// step"`), `beta = 0` (`"method"`), invalid damping (`"damping"`) and a load pattern of the wrong length or with a
     /// non-finite value (`"load pattern"`), and a creep material with the Arrhenius factor without a temperature option
     /// or with a constant temperature or history point that is not positive and finite (`"temperature"`).
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn new(model: &SolidModel, loads: &[LoadHistory], options: &NlTransientOptions) -> Result<Integrator> {
         let dt = options.time_step;
         if !(dt.is_finite() && dt > 0.0) {
@@ -687,7 +690,7 @@ impl Integrator {
         let n = dofs.n_equations();
         let fixed = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = dofs.node_component(eq).expect("existing equation");
+            let (node, component) = dofs.node_component(eq).or_broken("existing equation")?;
             return Err(invalid(
                 "constraint",
                 format!(
@@ -719,7 +722,7 @@ impl Integrator {
             table.push((l.pattern.clone(), l.table.clone()));
         }
         let threads = options.newton.threads;
-        let m = consistent_with(model, threads)?;
+        let m = consistent(model, threads)?;
         let initial = nonlinear::initial_states(model)?;
         // The stiffness part at the temperature (the constant one, or the history's first value).
         let c_temperature = match &options.temperature_history {
@@ -838,6 +841,7 @@ impl Integrator {
     }
 
     /// The load at `t` (the tables cover `t`), all equations.
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn load(&self, t: f64) -> Vec<f64> {
         let mut f = vec![0.0; self.m.n];
         for (pattern, table) in &self.loads {
@@ -851,6 +855,7 @@ impl Integrator {
 
     /// The temperature of the points at `t`: the history's value (the table covers `t`), else the constant temperature,
     /// else none.
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn temperature_at(&self, t: f64) -> Option<f64> {
         match &self.temperature_history {
             Some(table) => Some(table.value(t).expect("temperature coverage checked")),
@@ -872,7 +877,7 @@ impl Integrator {
                 return Ok(Some(Cow::Borrowed(c)));
             }
             let at = FieldAt::of(field, t, false);
-            let stored = self.c_field.as_deref().expect("formed at the field");
+            let stored = self.c_field.as_deref().or_broken("formed at the field")?;
             if at.nodal.iter().zip(stored).all(|(a, b)| a.to_bits() == b.to_bits()) {
                 return Ok(Some(Cow::Borrowed(c)));
             }
@@ -896,7 +901,7 @@ impl Integrator {
         if self.temperature_history.is_none() || self.damping.stiffness == 0.0 || self.hyper {
             return Ok(Some(Cow::Borrowed(c)));
         }
-        let temperature = self.temperature_at(t).expect("a history gives a temperature");
+        let temperature = self.temperature_at(t).or_broken("a history gives a temperature")?;
         if self.c_temperature.map(f64::to_bits) == Some(temperature.to_bits()) {
             return Ok(Some(Cow::Borrowed(c)));
         }
@@ -966,7 +971,7 @@ impl Integrator {
             _ if self.hyper => emc::internal_force(&self.model, u0, &PointContext::default(), self.stress)?,
             // The start at the field with its thermal strain.
             _ if self.temperature_field.is_some() => {
-                let field = FieldAt::of(self.temperature_field.as_ref().expect("checked"), t0, true);
+                let field = FieldAt::of(self.temperature_field.as_ref().or_broken("checked")?, t0, true);
                 nonlinear::internal_force_field(&self.model, u0, &states, &PointContext::default(), Some(&field))?
             }
             None => nonlinear::internal_force(&self.model, u0, &states)?,
@@ -1104,16 +1109,6 @@ impl Integrator {
         self.run_with(steps, &[])
     }
 
-    /// Advances one step.
-    pub fn step(&mut self) -> Result<StepReport> {
-        Ok(self.run_with(1, &[])?[0])
-    }
-
-    /// Advances one step with extra driver contributions in every Newton iteration (after the inertia).
-    pub fn step_with(&mut self, contributions: &[&dyn Contribution]) -> Result<StepReport> {
-        Ok(self.run_with(1, contributions)?[0])
-    }
-
     /// Advances `steps` steps with extra driver contributions; refuses (before any step) a table that does not cover the
     /// run. A step that does not converge after the halvings returns the error with its times and leaves the state of
     /// the last converged step.
@@ -1142,7 +1137,7 @@ impl Integrator {
 
     /// One step `n -> n+1` with the halvings.
     fn advance(&mut self, contributions: &[&dyn Contribution]) -> Result<StepReport> {
-        let committed = self.state.as_ref().expect("state checked");
+        let committed = self.state.as_ref().or_broken("state checked")?;
         let n = committed.step;
         let t_n = self.time_of(committed.t0, n);
         let t_end = self.time_of(committed.t0, n + 1);
@@ -1185,7 +1180,7 @@ impl Integrator {
                 }
             }
             if !failed {
-                let s = self.state.as_mut().expect("state checked");
+                let s = self.state.as_mut().or_broken("state checked")?;
                 s.u = u;
                 s.v = v;
                 s.a = a;
@@ -1264,7 +1259,7 @@ impl Integrator {
         let start: Cow<[f64]> = match self.temperature_field.as_ref().filter(|f| f.thermal_predictor()) {
             Some(f) => {
                 let old = FieldAt::of(f, t_a, true).nodal;
-                let new = field.as_ref().expect("field of the sub-step").nodal.clone();
+                let new = field.as_ref().or_broken("field of the sub-step")?.nodal.clone();
                 Cow::Owned(crate::thermal::free_expansion_start(
                     &self.model,
                     &[],
@@ -1290,7 +1285,7 @@ impl Integrator {
         let (a1, v1) = kin.of(&eq.u);
         Ok(Advanced {
             iterations: eq.residuals.len() - 1,
-            residual: *eq.residuals.last().expect("one residual at least"),
+            residual: *eq.residuals.last().or_broken("one residual at least")?,
             u: eq.u,
             v: v1,
             a: a1,
@@ -1386,12 +1381,11 @@ impl Integrator {
                 .into_iter()
                 .enumerate()
             {
-                let strain = match &opted {
-                    Some(s) => s[q],
-                    None => {
-                        let h = nonlinear::displacement_gradient(&ip.geometry.grad, &ue);
-                        nonlinear::green_lagrange(&h)
-                    }
+                let strain = if let Some(s) = &opted {
+                    s[q]
+                } else {
+                    let h = nonlinear::displacement_gradient(&ip.geometry.grad, &ue);
+                    nonlinear::green_lagrange(&h)
                 };
                 // The neo-Hookean energy of the energy-momentum step; F-425's energy with `MaterialDiscreteGradient`
                 // and on the Method step.
@@ -1491,7 +1485,7 @@ impl Integrator {
             let mut x = [0.0; 3];
             let mut pn = [0.0; 3];
             for c in 0..3 {
-                let q = dofs.equation(node, c).expect("a solid node has three components");
+                let q = dofs.equation(node, c).or_broken("a solid node has three components")?;
                 x[c] = x0[c] + s.u[q];
                 pn[c] = p[q];
                 lin[c] += p[q];
@@ -1510,6 +1504,7 @@ impl Integrator {
 }
 
 /// Factors a symmetric positive definite matrix; refuses a failed factorisation or a pivot `d_i <= PIVOT_TOLERANCE a_ii`.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn factor(a: &CsrMatrix, key: &'static str) -> Result<SkylineLdlt> {
     let diag = a.diag();
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {

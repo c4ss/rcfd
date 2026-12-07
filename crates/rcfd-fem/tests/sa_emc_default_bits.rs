@@ -150,7 +150,7 @@ fn spinning_bar(options: NlTransientOptions) -> NlIntegrator {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&model).unwrap(),
+        m: consistent(&model, None).unwrap(),
         offset,
         omega,
     };

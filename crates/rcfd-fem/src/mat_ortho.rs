@@ -203,7 +203,11 @@ fn axes_rule(m: &Material) -> Option<&MaterialAxes> {
     match m {
         Material::Orthotropic { axes, .. } => Some(axes),
         Material::Tabulated { base, .. } => axes_rule(base),
-        _ => None,
+        Material::IsotropicElastic { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => None,
     }
 }
 
@@ -225,7 +229,7 @@ fn resolve_axes(axes: &MaterialAxes, point: &PointContext) -> Result<Axes> {
     }
     match axes {
         MaterialAxes::Fixed(r) => Ok(*r),
-        _ => Err(invalid(
+        MaterialAxes::Cylindrical { .. } | MaterialAxes::PerElement(_) => Err(invalid(
             "axes",
             "cylindrical or per-element material axes need the axes of the point".to_string(),
         )),
@@ -251,10 +255,18 @@ pub fn thermal_strain(material: &Material, point: &PointContext, reference: f64,
                     let r = resolve_axes(axes, point)?;
                     Ok(global_thermal_strain(&r, m))
                 }
-                _ => Ok([m[0], m[0], m[0], 0.0, 0.0, 0.0]),
+                Material::IsotropicElastic { .. }
+                | Material::Tabulated { .. }
+                | Material::Viscoelastic { .. }
+                | Material::Creep { .. }
+                | Material::J2 { .. }
+                | Material::Hyperelastic { .. } => Ok([m[0], m[0], m[0], 0.0, 0.0, 0.0]),
             }
         }
-        _ => Err(FemError::NotYetSupported {
+        Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => Err(FemError::NotYetSupported {
             item: "material",
             variant: material.name(),
             location: "the thermal strain".to_string(),
@@ -562,7 +574,10 @@ pub(crate) fn without_expansion(material: &Material) -> Material {
             **base = without_expansion(base);
             columns.retain(|(name, _)| !name.starts_with("expansion"));
         }
-        _ => {}
+        Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => {}
     }
     out
 }

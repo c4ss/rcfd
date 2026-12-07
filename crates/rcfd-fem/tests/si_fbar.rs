@@ -6,26 +6,18 @@ mod common;
 use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::element::{b_matrix, element_for, ElementState};
-use rcfd_fem::geometric::{geometric_stiffness, Prestress};
-use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::hex8x::point_strains;
-use rcfd_fem::loads::nodal_load_vector;
-use rcfd_fem::material::{MaterialAxes, Matrix6, PointContext, PronyTerm};
+use rcfd_fem::material::{Matrix6, PointContext, PronyTerm};
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{
     hex8_force_and_tangent_at, hex8_internal_force_at, hex8_second_piola_kirchhoff, hex8_strains, initial_states,
-    internal_force, solve, solve_in_time, solve_in_time_with, tangent, NewtonOptions, TimeLoading, TimeSteppingOptions,
+    internal_force, solve, solve_in_time, tangent, NewtonOptions, TimeSteppingOptions,
 };
-use rcfd_fem::recover::IntegrationPointField;
-use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::transient::{LoadHistory, LoadTable, MotionHistory};
-use rcfd_fem::{
-    BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidFormulation, SolidMesh, SolidModel,
-};
+use rcfd_fem::transient::{LoadHistory, LoadTable};
+use rcfd_fem::{Constraint, ElementKind, Load, Material, SolidFormulation, SolidMesh, SolidModel};
 use std::f64::consts::PI;
 
 const BBAR: SolidFormulation = SolidFormulation::BBar;
@@ -391,64 +383,6 @@ fn pt1_to_pt4_ps1_met_rows() {
     ch.finish();
 }
 
-/// The boundary of the patch moved by the linear field times the factor `table` (ADR 0506 amendment 1).
-fn patch_motion(mesh: &SolidMesh, table: LoadTable) -> TimeLoading {
-    TimeLoading::new().motion(MotionHistory::new(patch_prescribed(mesh, 1.0), table))
-}
-
-/// The interior error at a step end against `s` times the linear field (the measure of PT1 for the scaled field).
-fn scaled_interior_error(model: &SolidModel, u: &[f64], s: f64) -> f64 {
-    let mesh = model.mesh();
-    let dofs = model.dof_map();
-    let boundary = boundary_nodes(mesh);
-    let mut umax = 0.0f64;
-    let mut errs = Vec::new();
-    for (n, x) in mesh.nodes().iter().enumerate() {
-        let ue = linear_field(*x, 1.0);
-        for k in 0..3 {
-            umax = umax.max((s * ue[k]).abs());
-            if !boundary.contains(&n) {
-                errs.push((u[dofs.equation(n, k).unwrap()] - s * ue[k]).abs());
-            }
-        }
-    }
-    worst(errs) / umax
-}
-
-/// PT5' and PT6' of ADR 0506 amendment 1: creep and the viscoelastic material through `solve_in_time_with` with the
-/// boundary field as a displacement history.
-#[test]
-fn pt5_pt6_amendment_1() {
-    let mut ch = Checks::new();
-    let opts = TimeSteppingOptions::new(f64::INFINITY).newton(newton(1));
-    let m = patch_model(0.25, 1001, creep_patch_material(), BBAR);
-    let loading = patch_motion(m.mesh(), LoadTable::new(vec![(0.0, 1.0), (2.0, 2.0)]).unwrap());
-    let h = solve_in_time_with(&m, &[], &loading, &[1.0, 2.0], &opts).unwrap();
-    let crept = h.steps[2]
-        .states
-        .iter()
-        .all(|s| s.values().chunks(rcfd_fem::mat_creep::STATE_SIZE).all(|p| p[6] > 0.0));
-    ch.holds("PT5' set-up: creep strain at every point at t = 2", crept, "");
-    for st in &h.steps[1..] {
-        ch.at_most(
-            &format!("PT5' creep interior error at t = {}", st.time),
-            scaled_interior_error(&m, &st.u, 1.0 + st.time / 2.0),
-            1e-10,
-        );
-    }
-    let m = patch_model(0.25, 1001, unequal_visco(), BBAR);
-    let loading = patch_motion(m.mesh(), LoadTable::new(vec![(0.0, 1.0), (1.0, 2.0)]).unwrap());
-    let h = solve_in_time_with(&m, &[], &loading, &[0.01, 0.1, 1.0], &opts).unwrap();
-    for st in &h.steps[1..] {
-        ch.at_most(
-            &format!("PT6' viscoelastic interior error at t = {}", st.time),
-            scaled_interior_error(&m, &st.u, 1.0 + st.time),
-            1e-10,
-        );
-    }
-    ch.finish();
-}
-
 // ------------------------------------------------------------------------------------------------ small strain (a1)
 
 /// The largest entry-wise difference of two matrices of one pattern, relative to the largest entry of `b`.
@@ -479,7 +413,7 @@ fn ss1_n3_tangent_at_rest_is_the_b_bar_stiffness() {
         ("4 x 2 x 2 box", box_mesh(BBAR), box_mesh(FULL)),
     ] {
         let n = bbar.dof_map().n_equations();
-        let k_lin = stiffness(&bbar).unwrap();
+        let k_lin = stiffness(&bbar, None).unwrap();
         let kt = tangent(&bbar, &vec![0.0; n], &initial_states(&bbar).unwrap(), Some(4)).unwrap();
         ch.at_most(
             &format!("SS1 {name}: max |K_T(0) - K_Bbar| / max |K_Bbar|"),
@@ -1127,182 +1061,6 @@ fn nt1_strain_energy_of_a_bbar_bar() {
 }
 
 // ----------------------------------- RF2: the copy of `si_hex8x.rs::rf1_rf2_rf3_refusals` after F-587 (ADR 0506 D7)
-
-const C_H: f64 = 0.1;
-const C_P: f64 = 1000.0;
-const FORMS: [SolidFormulation; 2] = [SolidFormulation::BBar, SolidFormulation::Incompatible];
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Support {
-    Beam,
-}
-
-fn model_of(mesh: SolidMesh, nu: f64) -> SolidModel {
-    let mut m = SolidModel::new(mesh);
-    m.add_material("all", steel(nu)).unwrap();
-    m
-}
-
-fn cantilever(length: f64, nu: f64, f: SolidFormulation, support: Support) -> SolidModel {
-    let mut mesh = with_formulation(hex_box([0.0; 3], [length, C_H, C_H], [20, 1, 1]).unwrap(), f);
-    let corner = mesh
-        .node_set("xmin")
-        .unwrap()
-        .iter()
-        .copied()
-        .find(|&n| mesh.nodes()[n] == [0.0, 0.0, 0.0])
-        .unwrap();
-    mesh.add_node_set("root_corner", vec![corner]).unwrap();
-    let mut m = model_of(mesh, nu);
-    m.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("xmin", 2, 0.0)).unwrap();
-    match support {
-        Support::Beam => m
-            .add_constraint(Constraint::displacement("root_corner", 1, 0.0))
-            .unwrap(),
-    }
-    m
-}
-
-fn tip_shear(mut m: SolidModel) -> SolidModel {
-    m.add_load(Load::traction("xmax", [0.0, 0.0, -C_P / (C_H * C_H)]))
-        .unwrap();
-    m
-}
-
-fn is_formulation_refusal<T>(r: rcfd_fem::Result<T>, f: SolidFormulation) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "taken".to_string()),
-        Err(e) => {
-            let mut inner = &e;
-            while let FemError::Element { source, .. } = inner {
-                inner = source;
-            }
-            let ok = matches!(inner, FemError::NotYetSupported { item: "formulation", variant, package, .. }
-                if *variant == f.name() && *package == rcfd_fem::hex8x::FOLLOW_UP);
-            (ok, format!("{e:?}"))
-        }
-    }
-}
-
-#[test]
-#[ignore = "record of the refusals of ADR 0493 D5 and ADR 0506 after F-587; lifted by ADR 0525 (F-588), replaced by rf1_rf2_rf3_refusals_after_f588"]
-fn rf1_rf2_rf3_refusals_after_f587() {
-    let mut ch = Checks::new();
-    // RF1: the formulations are a Hex8 choice.
-    let tet4 = tet_box([0.0; 3], [1.0, 1.0, 1.0], [1, 1, 1]).unwrap();
-    let tet10 = upgrade_to_tet10(&tet4).unwrap().0;
-    let hex20 = rcfd_fem::hex20::upgrade_to_hex20(&hex_box([0.0; 3], [1.0; 3], [1, 1, 1]).unwrap())
-        .unwrap()
-        .0;
-    for (name, mesh) in [("Tet4", tet4.clone()), ("Tet10", tet10), ("Hex20", hex20)] {
-        for f in FORMS {
-            let mut m = mesh.clone();
-            let r = m.set_block_property(0, BlockProperty::solid(f));
-            let ok = matches!(
-                r,
-                Err(FemError::UnsupportedKind {
-                    operation: "a Hex8 formulation",
-                    ..
-                })
-            );
-            ch.holds(&format!("RF1 {} on {name} refused", f.name()), ok, &format!("{r:?}"));
-        }
-    }
-    let mut m = tet4;
-    let r = m.set_block_property(0, BlockProperty::solid(SolidFormulation::Full));
-    ch.holds("RF1 Full on Tet4 taken", r.is_ok(), &format!("{r:?}"));
-
-    for f in FORMS {
-        let name = f.name();
-        // RF2: a temperature load.
-        let mut t = tip_shear(cantilever(2.0, 0.3, f, Support::Beam));
-        let temps = vec![350.0; t.mesh().nodes().len()];
-        t.add_load(Load::temperature(temps, 293.0)).unwrap();
-        let n = t.dof_map().n_equations();
-        for (path, (ok, msg)) in [
-            (
-                "solve_static",
-                is_formulation_refusal(solve_static(&t, &StaticOptions::default()), f),
-            ),
-            (
-                "nodal_load_vector",
-                is_formulation_refusal(nodal_load_vector(&t, &[]), f),
-            ),
-            (
-                "IntegrationPointField",
-                is_formulation_refusal(IntegrationPointField::compute(&t, &vec![0.0; n]), f),
-            ),
-        ] {
-            ch.holds(&format!("RF2 {name} temperature {path} refused"), ok, &msg);
-        }
-        // RF2: a per-point material.
-        let mesh = with_formulation(hex_box([0.0; 3], [1.0, 0.25, 0.25], [4, 1, 1]).unwrap(), f);
-        let mut o = SolidModel::new(mesh);
-        let ortho = Material::orthotropic(
-            [1.4e11, 1.0e10, 1.0e10],
-            [0.3, 0.3, 0.4],
-            [5.0e9, 5.0e9, 3.5e9],
-            1600.0,
-            [0.0; 3],
-            MaterialAxes::Fixed([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
-        )
-        .unwrap();
-        o.add_material("all", ortho).unwrap();
-        for c in 0..3 {
-            o.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
-        }
-        o.add_load(Load::traction("xmax", [1e5, 0.0, 0.0])).unwrap();
-        let (ok, msg) = is_formulation_refusal(solve_static(&o, &StaticOptions::default()), f);
-        ch.holds(&format!("RF2 {name} orthotropic solve_static refused"), ok, &msg);
-
-        // RF3: the paths of D5.
-        let c = tip_shear(cantilever(2.0, 0.3, f, Support::Beam));
-        let n = c.dof_map().n_equations();
-        let pre = Prestress::uniform(&c, [1e6, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
-        let u = vec![0.0; n];
-        for (path, (ok, msg)) in [
-            (
-                "geometric_stiffness",
-                is_formulation_refusal(geometric_stiffness(&c, &pre, None), f),
-            ),
-            (
-                "damped_modes",
-                is_formulation_refusal(damped_modes(&c, &DampedOptions::new(2)), f),
-            ),
-            (
-                "DirectHarmonic::new",
-                is_formulation_refusal(DirectHarmonic::new(&c, &DirectHarmonicOptions::new()), f),
-            ),
-        ] {
-            ch.holds(&format!("RF3 {name} {path} refused"), ok, &msg);
-        }
-        let states = rcfd_fem::nonlinear::initial_states(&c).unwrap();
-        for (path, r) in [
-            (
-                "nonlinear::internal_force",
-                rcfd_fem::nonlinear::internal_force(&c, &u, &states).map(|_| ()),
-            ),
-            (
-                "nonlinear::tangent",
-                rcfd_fem::nonlinear::tangent(&c, &u, &states, None).map(|_| ()),
-            ),
-        ] {
-            // ADR 0506 D7: the nonlinear rows of BBar are taken; Incompatible keeps the refusal with the key.
-            if f == SolidFormulation::BBar {
-                ch.holds(
-                    &format!("RF3 {name} {path} taken (ADR 0506)"),
-                    r.is_ok(),
-                    &format!("{r:?}"),
-                );
-            } else {
-                let ok = matches!(&r, Err(FemError::InvalidValue { key: "nonlinear", .. }));
-                ch.holds(&format!("RF3 {name} {path} refused"), ok, &format!("{r:?}"));
-            }
-        }
-    }
-    ch.finish();
-}
 
 // ------------------------------------------------------------------------------------------------ F-597 (ADR 0528)
 

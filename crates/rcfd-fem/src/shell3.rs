@@ -27,9 +27,7 @@ use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
 use crate::model::Material;
 use crate::shell::sub;
 use crate::shell::symmetrise;
-use crate::shell::{
-    homogeneous_section, SectionStiffness, ShearStiffness, ShellStresses, TransverseShear, DRILLING_FACTOR,
-};
+use crate::shell::{homogeneous_section, SectionStiffness, ShearStiffness, ShellStresses, DRILLING_FACTOR};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 
 /// The package named when a path that does not take shells is given a Shell3 model.
@@ -99,55 +97,6 @@ pub fn faces() -> &'static [&'static [usize]] {
 /// Derivatives of the shape functions with respect to the reference coordinates (none).
 pub fn shape_gradients(_xi: [f64; 3]) -> Vec<[f64; 3]> {
     Vec::new()
-}
-
-/// Options of the element matrices. The default is the element; the other values exist for the controls and are not
-/// reachable from a model.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[non_exhaustive]
-pub struct Shell3Options {
-    /// The transverse shear: the MITC3 edge tying (the element) or the displacement shear at the mid-edge points.
-    pub shear: TransverseShear,
-    /// The drilling factor `alpha_d`.
-    pub drilling: f64,
-    /// The shear stabilisation factor `alpha`.
-    pub stabilisation: f64,
-    /// The membrane; the ANDES membrane does not use `drilling`.
-    pub membrane: Shell3Membrane,
-}
-
-impl Default for Shell3Options {
-    fn default() -> Shell3Options {
-        Shell3Options {
-            shear: TransverseShear::AssumedStrain,
-            drilling: DRILLING_FACTOR,
-            stabilisation: SHEAR_STABILISATION,
-            membrane: Shell3Membrane::ConstantStrain,
-        }
-    }
-}
-
-impl Shell3Options {
-    /// The same options with a transverse shear treatment.
-    pub fn shear(mut self, shear: TransverseShear) -> Shell3Options {
-        self.shear = shear;
-        self
-    }
-    /// The same options with a drilling factor.
-    pub fn drilling(mut self, drilling: f64) -> Shell3Options {
-        self.drilling = drilling;
-        self
-    }
-    /// The same options with a shear stabilisation factor.
-    pub fn stabilisation(mut self, stabilisation: f64) -> Shell3Options {
-        self.stabilisation = stabilisation;
-        self
-    }
-    /// The same options with a membrane.
-    pub fn membrane(mut self, membrane: Shell3Membrane) -> Shell3Options {
-        self.membrane = membrane;
-        self
-    }
 }
 
 /// The facet of a Shell3 element.
@@ -324,7 +273,7 @@ fn mean_rows(f: &Facet3, nx: &[f64; 3], ny: &[f64; 3], alpha: f64) -> [[f64; 18]
             }
         }
     }
-    for row in m.iter_mut() {
+    for row in &mut m {
         for i in 0..3 {
             row[6 * i + 5] *= alpha;
         }
@@ -489,33 +438,12 @@ fn invert3(a: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     inv
 }
 
-/// The transverse shear rows `(gamma_x, gamma_y)` at local point `p` (the assumed strain) or at the mid-point of edge `e`
-/// (the displacement shear of the control).
-fn shear_rows(
-    p: [f64; 2],
-    e: usize,
-    shear: TransverseShear,
-    coef: &[[f64; 18]; 3],
-    nx: &[f64; 3],
-    ny: &[f64; 3],
-) -> [[f64; 18]; 2] {
+/// The transverse shear rows `(gamma_x, gamma_y)` at local point `p` (the assumed strain).
+fn shear_rows(p: [f64; 2], coef: &[[f64; 18]; 3]) -> [[f64; 18]; 2] {
     let mut out = [[0.0; 18]; 2];
-    match shear {
-        TransverseShear::AssumedStrain => {
-            for q in 0..18 {
-                out[0][q] = coef[0][q] - coef[2][q] * p[1];
-                out[1][q] = coef[1][q] + coef[2][q] * p[0];
-            }
-        }
-        TransverseShear::FullIntegration => {
-            let n = mid_edge_shapes(e);
-            for i in 0..3 {
-                out[0][6 * i + 2] = nx[i];
-                out[0][6 * i + 4] = n[i];
-                out[1][6 * i + 2] = ny[i];
-                out[1][6 * i + 3] = -n[i];
-            }
-        }
+    for q in 0..18 {
+        out[0][q] = coef[0][q] - coef[2][q] * p[1];
+        out[1][q] = coef[1][q] + coef[2][q] * p[0];
     }
     out
 }
@@ -564,7 +492,7 @@ fn transpose3(c: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
 
 /// The 18 x 18 local stiffness for a section (ADR 0454 arithmetic 2 to 5), unknowns `(u, v, w, theta_x, theta_y,
 /// theta_z)` node by node.
-pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, options: &Shell3Options) -> ElementMatrix {
+pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, membrane: Shell3Membrane) -> ElementMatrix {
     let (nx, ny) = derivatives(f);
     let bm = membrane_rows(&nx, &ny);
     let bb = bending_rows(&nx, &ny);
@@ -572,7 +500,7 @@ pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, options: 
     let mut k = ElementMatrix::zeros(18);
     let v = k.values_mut();
     // The membrane; the default is the constant-strain membrane as before.
-    let bc = match options.membrane {
+    let bc = match membrane {
         Shell3Membrane::ConstantStrain => {
             add_b1t_c_b2(v, &bm, &section.membrane, &bm, a);
             bm
@@ -597,15 +525,17 @@ pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, options: 
         add_b1t_c_b2(v, &bb, &transpose3(c), &bc, a);
     }
     let coef = tying_coefficients(f);
-    let h = stabilised_shear(f, section, options.stabilisation);
-    let dr = match options.membrane {
+    let h = stabilised_shear(f, section, SHEAR_STABILISATION);
+    let dr = match membrane {
         Shell3Membrane::AndesOpt => 0.0,
-        _ => options.drilling * section.drilling[0] * section.drilling[1],
+        Shell3Membrane::ConstantStrain | Shell3Membrane::Allman => {
+            DRILLING_FACTOR * section.drilling[0] * section.drilling[1]
+        }
     };
     let w = a / 3.0;
     for e in 0..3 {
         let p = mid_edge_point(f, e);
-        let s = shear_rows(p, e, options.shear, &coef, &nx, &ny);
+        let s = shear_rows(p, &coef);
         let n = mid_edge_shapes(e);
         let mut d = [0.0; 18];
         for i in 0..3 {
@@ -613,7 +543,7 @@ pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, options: 
             d[6 * i + 1] -= 0.5 * nx[i];
             d[6 * i] += 0.5 * ny[i];
         }
-        if options.membrane == Shell3Membrane::Allman {
+        if membrane == Shell3Membrane::Allman {
             // The penalty on theta_z - omega of Allman's field.
             let (_, om) = allman_rows(f, &nx, &ny, &n);
             for q in 0..18 {
@@ -804,30 +734,15 @@ fn to_global_vector(f: &Facet3, fl: &[f64; 18]) -> [f64; 18] {
     out
 }
 
-/// The global stiffness of a Shell3 element from its node coordinates, thickness and material (the element).
-pub fn element_stiffness(coords: &[Vec3], thickness: f64, material: &Material) -> Result<ElementMatrix> {
-    element_stiffness_with(coords, thickness, material, &Shell3Options::default())
-}
-
-/// The global stiffness with given options (the controls).
-pub fn element_stiffness_with(
-    coords: &[Vec3],
-    thickness: f64,
-    material: &Material,
-    options: &Shell3Options,
-) -> Result<ElementMatrix> {
-    element_stiffness_section(coords, &homogeneous_section(material, thickness), options)
-}
-
 /// The global stiffness for a given section.
 pub fn element_stiffness_section(
     coords: &[Vec3],
     section: &SectionStiffness,
-    options: &Shell3Options,
+    membrane: Shell3Membrane,
 ) -> Result<ElementMatrix> {
     let f = facet(coords)?;
     Ok(to_global(
-        &local_stiffness_section(&f, section, options),
+        &local_stiffness_section(&f, section, membrane),
         &transformation(&f),
     ))
 }
@@ -898,24 +813,6 @@ where
         }
     }
     Ok(out)
-}
-
-/// The consistent nodal load of the membrane thermal strain `alpha dT (1, 1, 0)`, uniform through the thickness, of the
-/// temperature changes of the three nodes: `A B_m^T A_m alpha dT_mean (1, 1, 0)`. Refuses other than three temperatures
-/// and a material without a finite expansion coefficient.
-pub fn thermal_load_vector(
-    coords: &[Vec3],
-    thickness: f64,
-    material: &Material,
-    delta_t_nodal: &[f64],
-) -> Result<[f64; 18]> {
-    thermal_load_vector_with(
-        coords,
-        thickness,
-        material,
-        delta_t_nodal,
-        Shell3Membrane::ConstantStrain,
-    )
 }
 
 /// The consistent membrane thermal load for a membrane: `A B^T A_m alpha dT_mean (1, 1, 0)` with `B` the rows of
@@ -1017,8 +914,7 @@ pub(crate) fn model_element_stiffness(
     material: &Material,
 ) -> Result<ElementMatrix> {
     let section = crate::shell::model_section(mesh, element, material)?;
-    let options = Shell3Options::default().membrane(model_membrane(mesh, element));
-    element_stiffness_section(coords, &section, &options)
+    element_stiffness_section(coords, &section, model_membrane(mesh, element))
 }
 
 /// The membrane of a Shell3 element of a model: its block's `Shell` property's membrane, the constant-strain membrane
@@ -1056,7 +952,13 @@ pub(crate) fn check_membrane_edges(mesh: &SolidMesh) -> Result<()> {
                 Shell3Membrane::Allman => "Allman's membrane",
                 Shell3Membrane::AndesOpt => "the ANDES membrane",
             }),
-            _ => None,
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => None,
         }
     };
     let linear = |c: &str| c.starts_with("a linear edge");

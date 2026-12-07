@@ -195,7 +195,13 @@ impl ElementKind {
                     4
                 }
             }
-            _ => self.face_corners(),
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Shell4
+            | ElementKind::Shell3 => self.face_corners(),
         }
     }
 
@@ -674,7 +680,9 @@ impl SolidMesh {
                     matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3),
                     "the property Shell",
                 ),
-                _ => (b.kind == ElementKind::Shell3, "a Shell3 membrane"),
+                crate::shell3::Shell3Membrane::Allman | crate::shell3::Shell3Membrane::AndesOpt => {
+                    (b.kind == ElementKind::Shell3, "a Shell3 membrane")
+                }
             },
             BlockProperty::Layup { .. } => (
                 matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3),
@@ -852,27 +860,27 @@ impl SolidMesh {
 
     /// A node set by name.
     pub fn node_set(&self, name: &str) -> Option<&[usize]> {
-        self.node_sets.get(name).map(|v| v.as_slice())
+        self.node_sets.get(name).map(std::vec::Vec::as_slice)
     }
     /// An element set by name.
     pub fn element_set(&self, name: &str) -> Option<&[usize]> {
-        self.element_sets.get(name).map(|v| v.as_slice())
+        self.element_sets.get(name).map(std::vec::Vec::as_slice)
     }
     /// A surface set by name.
     pub fn surface_set(&self, name: &str) -> Option<&[FaceRef]> {
-        self.surface_sets.get(name).map(|v| v.as_slice())
+        self.surface_sets.get(name).map(std::vec::Vec::as_slice)
     }
     /// Names of the node sets, sorted.
     pub fn node_set_names(&self) -> impl Iterator<Item = &str> {
-        self.node_sets.keys().map(|s| s.as_str())
+        self.node_sets.keys().map(std::string::String::as_str)
     }
     /// Names of the element sets, sorted.
     pub fn element_set_names(&self) -> impl Iterator<Item = &str> {
-        self.element_sets.keys().map(|s| s.as_str())
+        self.element_sets.keys().map(std::string::String::as_str)
     }
     /// Names of the surface sets, sorted.
     pub fn surface_set_names(&self) -> impl Iterator<Item = &str> {
-        self.surface_sets.keys().map(|s| s.as_str())
+        self.surface_sets.keys().map(std::string::String::as_str)
     }
 
     fn jacobian_at(&self, kind: ElementKind, conn: &[usize], xi: [f64; 3]) -> f64 {

@@ -55,6 +55,7 @@ use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce, 
 use crate::element::det3;
 use crate::element::{Element, ElementMatrix, ElementState, Hex8};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::geometric::element_geometric_stiffness;
 use crate::loads::{nodal_load_vector, NodalForceAt};
@@ -310,7 +311,11 @@ pub(crate) fn point_update(
             new_state.extend_from_slice(&u.state);
             (u.stress, u.tangent)
         }
-        _ => material.stress(strain, context, committed)?,
+        Material::IsotropicElastic { .. }
+        | Material::Orthotropic { .. }
+        | Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Hyperelastic { .. } => material.stress(strain, context, committed)?,
     })
 }
 
@@ -627,7 +632,7 @@ pub fn hex8_force_and_tangent_at(
     context: &PointContext,
 ) -> Result<(Vec<f64>, ElementMatrix)> {
     let ev = hex8_evaluate(formulation, coords, material, displacement, state, true, context)?;
-    Ok((ev.force, ev.tangent.expect("tangent requested")))
+    Ok((ev.force, ev.tangent.or_broken("tangent requested")?))
 }
 
 /// The internal force of a Hex8 of a formulation at the point context `context`.
@@ -700,27 +705,6 @@ fn is_incompatible(model: &SolidModel, e: usize) -> bool {
     crate::hex8x::opted(model.mesh(), e) == Some(SolidFormulation::Incompatible)
 }
 
-/// The second Piola-Kirchhoff stress (Voigt, tensor shear) at the points of the element's stiffness rule, in the rule's
-/// order, for the reference coordinates `coords` and the element displacement (node-major).
-pub fn element_second_piola_kirchhoff<E: Element + ?Sized>(
-    element: &E,
-    coords: &[Vec3],
-    material: &Material,
-    displacement: &[f64],
-    state: &ElementState,
-) -> Result<Vec<[f64; 6]>> {
-    Ok(evaluate(
-        element,
-        coords,
-        material,
-        displacement,
-        state,
-        false,
-        &PointContext::default(),
-    )?
-    .stress)
-}
-
 /// The total Lagrangian internal force `sum_q w_q det J_q B_NL^T S` of an element.
 pub fn element_internal_force<E: Element + ?Sized>(
     element: &E,
@@ -758,65 +742,7 @@ pub fn element_tangent<E: Element + ?Sized>(
         true,
         &PointContext::default(),
     )?;
-    Ok(ev.tangent.expect("tangent requested"))
-}
-
-/// The internal force and the tangent of an element in one evaluation.
-pub fn element_force_and_tangent<E: Element + ?Sized>(
-    element: &E,
-    coords: &[Vec3],
-    material: &Material,
-    displacement: &[f64],
-    state: &ElementState,
-) -> Result<(Vec<f64>, ElementMatrix)> {
-    let ev = evaluate(
-        element,
-        coords,
-        material,
-        displacement,
-        state,
-        true,
-        &PointContext::default(),
-    )?;
-    Ok((ev.force, ev.tangent.expect("tangent requested")))
-}
-
-/// [`element_force_and_tangent`] at the point context `context`: the material evaluations of the element get its time,
-/// time increment and temperature.
-pub fn element_force_and_tangent_at<E: Element + ?Sized>(
-    element: &E,
-    coords: &[Vec3],
-    material: &Material,
-    displacement: &[f64],
-    state: &ElementState,
-    context: &PointContext,
-) -> Result<(Vec<f64>, ElementMatrix)> {
-    let ev = evaluate(element, coords, material, displacement, state, true, context)?;
-    Ok((ev.force, ev.tangent.expect("tangent requested")))
-}
-
-/// The trial state of an element at `displacement` from the committed `state`: for a material with history (J2; the
-/// viscoelastic material at the default point context, an increment of zero length) the state after the update at every
-/// point of the stiffness rule; for the others the empty state.
-pub fn element_trial_state<E: Element + ?Sized>(
-    element: &E,
-    coords: &[Vec3],
-    material: &Material,
-    displacement: &[f64],
-    state: &ElementState,
-) -> Result<ElementState> {
-    Ok(ElementState::new(
-        evaluate(
-            element,
-            coords,
-            material,
-            displacement,
-            state,
-            false,
-            &PointContext::default(),
-        )?
-        .state,
-    ))
+    ev.tangent.or_broken("tangent requested")
 }
 
 /// The refusals step 1 that concern the model: a block that is not a solid of the `Full` formulation, the
@@ -835,7 +761,7 @@ fn check_model(model: &SolidModel) -> Result<()> {
             if block.kind().is_solid() {
                 match block.formulation() {
                     SolidFormulation::BBar | SolidFormulation::Incompatible => continue,
-                    _ => {}
+                    SolidFormulation::Full => {}
                 }
             }
             return Err(invalid("nonlinear", format!(
@@ -950,20 +876,6 @@ pub fn internal_force_with_field(
 ) -> Result<Vec<f64>> {
     let field = checked_field(model, temperatures, reference)?;
     internal_force_field(model, u, states, context, Some(&field))
-}
-
-/// [`tangent_at`] with a nodal temperature field and its thermal strain, refused as [`internal_force_with_field`].
-pub fn tangent_with_field(
-    model: &SolidModel,
-    u: &[f64],
-    states: &[ElementState],
-    threads: Option<usize>,
-    context: &PointContext,
-    temperatures: &[f64],
-    reference: f64,
-) -> Result<CsrMatrix> {
-    let field = checked_field(model, temperatures, reference)?;
-    Ok(force_and_tangent(model, u, states, threads, context, Some(&field))?.1)
 }
 
 /// One nodal field checked against the model, with the expansion acting.
@@ -1089,6 +1001,7 @@ pub(crate) fn tangent_field(
 /// The internal force and the tangent in one pass: element matrices by [`assemble_with`], element forces stored per
 /// element and added in element order; with them the trial states of the elements (empty for a material without
 /// history).
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
 fn force_and_tangent(
     model: &SolidModel,
     u: &[f64],
@@ -1145,13 +1058,13 @@ fn force_and_tangent(
                 thermal,
             )?
         };
-        *forces[ctx.element].lock().expect("element force slot") = ev.force;
-        *trial[ctx.element].lock().expect("element state slot") = ev.state;
-        Ok(ev.tangent.expect("tangent requested"))
+        *forces[ctx.element].lock().or_broken("element force slot")? = ev.force;
+        *trial[ctx.element].lock().or_broken("element state slot")? = ev.state;
+        ev.tangent.or_broken("tangent requested")
     })?;
     let mut out = vec![0.0; u.len()];
     for (e, slot) in forces.into_iter().enumerate() {
-        let f = slot.into_inner().expect("element force slot");
+        let f = slot.into_inner().or_broken("element force slot")?;
         let d = element_dofs(&dofs, mesh.element_nodes(e));
         for (&q, v) in d.iter().zip(&f) {
             out[q] += v;
@@ -1619,22 +1532,6 @@ impl StateLayout {
     pub fn values_per_point(&self, e: usize) -> usize {
         self.per_point[e]
     }
-    /// The offset of element `e` in one array of all states (element-major, then point-major).
-    pub fn offset(&self, e: usize) -> usize {
-        self.offsets[e]
-    }
-    /// The number of state values of the model.
-    pub fn total(&self) -> usize {
-        *self.offsets.last().expect("one offset at least")
-    }
-    /// Zero states of every element.
-    pub fn empty_states(&self) -> Vec<ElementState> {
-        self.points
-            .iter()
-            .zip(&self.per_point)
-            .map(|(n, k)| ElementState::new(vec![0.0; n * k]))
-            .collect()
-    }
 }
 
 /// What the driver works with.
@@ -1655,6 +1552,7 @@ struct Problem<'a> {
 
 impl Problem<'_> {
     /// One attempt from the committed `(u_c, lc, states_c)` to the load factor `lt` (ADR 0404 D5 step 4).
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn attempt(
         &self,
         u_c: &[f64],
@@ -1821,7 +1719,7 @@ impl Problem<'_> {
                             Failure::Other(m) | Failure::SingularTangent(m) => {
                                 Failure::Other(format!("without the curvature part: {m}"))
                             }
-                            other => other,
+                            other @ Failure::Inverted(_) => other,
                         })?
                     }
                     Err(e) => return Err(e),
@@ -1888,22 +1786,14 @@ impl FactorReuse {
     pub fn new() -> FactorReuse {
         FactorReuse::default()
     }
-
-    /// The analyses made (one per new pattern).
-    pub fn analyses(&self) -> usize {
-        self.analyses.get()
-    }
-
-    /// The supernodal factorisations made.
-    pub fn factorisations(&self) -> usize {
-        self.factorisations.get()
-    }
 }
 
 /// The envelope `L D L^T` solve of the reduced tangent with the pivot test of the static solve, or with `factor`
 /// [`DirectFactor::SupernodalNestedDissection`] the supernodal one with the same tests and texts, its order and
 /// symbolic analysis taken from `reuse` while the pattern is unchanged.
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn factor_solve(
     a: &CsrMatrix,
     b: &[f64],
@@ -1915,7 +1805,7 @@ fn factor_solve(
 ) -> std::result::Result<Vec<f64>, Failure> {
     let diag = a.diag();
     let at = |row: usize| {
-        let (n, c) = dofs.node_component(free[row]).expect("free equation exists");
+        let (n, c) = dofs.node_component_of(free[row]);
         format!("node {n} component {c}")
     };
     if indefinite {
@@ -1973,6 +1863,7 @@ fn factor_solve(
 /// The solve of [`factor_solve`] with the `L D L^T` of non-zero pivots (the same orders: reverse Cuthill-McKee for the
 /// envelope, nested dissection for the supernodal factor, made without the analysis cache) and the pivot test of the
 /// arc-length correction, `|d| <= PIVOT_TOLERANCE |a_ii|` refused, with the texts of [`factor_solve`].
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn factor_solve_indefinite(
     a: &CsrMatrix,
     b: &[f64],
@@ -2042,6 +1933,7 @@ fn retrying(
 
 /// The failure of a retry after the refused factor `first`, with that cause at the end of its own (the reason of a
 /// located inversion, or the text).
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn retried_failure(failure: Failure, first: &str) -> Failure {
     let note = format!("; retried with the indefinite tangent (ADR 0719 D1) after: {first}");
     match failure {
@@ -2053,7 +1945,7 @@ fn retried_failure(failure: Failure, first: &str) -> Failure {
                 other => other,
             }),
         }),
-        other => other,
+        other @ Failure::Inverted(_) => other,
     }
 }
 
@@ -2101,6 +1993,8 @@ pub fn solve(
 /// [`solve`] with the extension points: the contributions are added to the internal force and the tangent at every
 /// iteration (and to the reactions), and the step-control hook sets the target of each attempt. With an empty list and
 /// no hook it is [`solve`].
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn solve_with(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -2235,7 +2129,7 @@ pub fn solve_with(
                         Some(_) => problem.inertia_at(&a.u, &states),
                     };
                     iterations += a.residuals.len() - 1;
-                    last_residual = *a.residuals.last().expect("one residual at least");
+                    last_residual = *a.residuals.last().or_broken("one residual at least")?;
                     u = a.u;
                     states = a.states;
                     lambda = lt;
@@ -2249,7 +2143,7 @@ pub fn solve_with(
                         retried,
                     });
                     if let Some(hook) = step_control.as_mut() {
-                        hook.converged(records.last().expect("just pushed"));
+                        hook.converged(records.last().or_broken("just pushed")?);
                     }
                 }
                 Err(failure) => {
@@ -2461,34 +2355,6 @@ pub fn solve_from_at(
         contributions,
         context,
         None,
-    )
-}
-
-/// [`solve_from`] with the analysis of the supernodal factor kept in `reuse`: a sequence of attempts given the same
-/// `reuse` analyses each pattern of the reduced tangent once while it is unchanged. The result is bit for bit that of
-/// [`solve_from`]; with the envelope factor `reuse` is not used.
-#[allow(clippy::too_many_arguments)]
-pub fn solve_from_reusing(
-    model: &SolidModel,
-    prescribed: &[Prescribed],
-    load: &[f64],
-    start: &[f64],
-    states: &[ElementState],
-    options: &NewtonOptions,
-    contributions: &[&dyn Contribution],
-    reuse: &FactorReuse,
-) -> Result<Equilibrium> {
-    solve_from_field_reusing(
-        model,
-        prescribed,
-        load,
-        start,
-        states,
-        options,
-        contributions,
-        &PointContext::default(),
-        None,
-        reuse,
     )
 }
 
@@ -2748,22 +2614,7 @@ pub struct TimeLoading {
     pub motions: Vec<MotionHistory>,
 }
 
-impl TimeLoading {
-    /// No history.
-    pub fn new() -> TimeLoading {
-        TimeLoading::default()
-    }
-    /// With one more load history.
-    pub fn load(mut self, history: LoadHistory) -> TimeLoading {
-        self.loads.push(history);
-        self
-    }
-    /// With one more displacement history.
-    pub fn motion(mut self, history: MotionHistory) -> TimeLoading {
-        self.motions.push(history);
-        self
-    }
-}
+impl TimeLoading {}
 
 /// The quasi-static time-stepping driver: the model's dead loads and its prescribed displacements and `prescribed`,
 /// constant in time, applied at `t = 0` by one attempt of [`solve_from_at`] (the instantaneous response, the first
@@ -2794,6 +2645,7 @@ pub fn solve_in_time(
 /// a motion of an equation already prescribed by the model, by `prescribed` or by an earlier motion (key `"motion
 /// history"`), a temperature together with a temperature history (key `"temperature"`), a temperature field not
 /// covering `[0, t_last]` or together with either, and the models.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn solve_in_time_with(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -2890,7 +2742,7 @@ pub fn solve_in_time_with(
         let c = PointContext::new().with_time(t, h)?;
         // The temperature history at the end time of the attempt.
         if let Some(table) = &options.temperature_history {
-            return c.with_temperature(table.value(t).expect("temperature coverage checked"));
+            return c.with_temperature(table.value(t).or_broken("temperature coverage checked")?);
         }
         match options.temperature {
             None => Ok(c),
@@ -2996,9 +2848,9 @@ fn thermal_start<'b>(
     let Some(field) = options.temperature_field.as_ref().filter(|f| f.thermal_predictor()) else {
         return Ok(Cow::Borrowed(start));
     };
-    let new = field.value(to).expect("temperature field coverage checked");
+    let new = field.value(to).or_broken("temperature field coverage checked")?;
     let old = match from {
-        Some(t) => field.value(t).expect("temperature field coverage checked"),
+        Some(t) => field.value(t).or_broken("temperature field coverage checked")?,
         None => vec![field.reference(); new.len()],
     };
     crate::thermal::free_expansion_start(model, prescribed, start, &old, &new, field.reference()).map(Cow::Owned)
@@ -3088,6 +2940,7 @@ impl<'a> Histories<'a> {
 
     /// The load vector, the prescribed list and the start displacement of an attempt to the time `t` from the committed
     /// displacement `u`; without histories the inputs themselves (the operations).
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn at<'b>(&self, t: f64, load: &'b [f64], prescribed: &'b [Prescribed], u: &'b [f64]) -> AttemptInputs<'b> {
         let f = if self.loads.is_empty() {
             Cow::Borrowed(load)

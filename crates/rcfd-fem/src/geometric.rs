@@ -6,7 +6,7 @@
 //!   [`crate::element::Element::geometric_stiffness`].
 //! * [`Prestress`]: the stress per element and rule point, from a static result ([`Prestress::from_static`], the stress of
 //!   [`crate::recover::IntegrationPointField`]) or uniform.
-//! * [`geometric_stiffness`]: the assembled matrix on the pattern of [`crate::assemble::stiffness_with`], bit-identical
+//! * [`geometric_stiffness`]: the assembled matrix on the pattern of [`crate::assemble::stiffness`], bit-identical
 //!   for any thread count.
 //! * [`prestressed_modes`]: `(K + K_sigma) phi = omega^2 M phi` by the steps of [`crate::modal::modal_analysis_with`].
 //!
@@ -16,8 +16,9 @@ use crate::assemble::{assemble_with, point_stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
 use crate::element::{element_for, Element, ElementMatrix};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{SolidModel, SolidResult};
 use crate::recover::IntegrationPointField;
@@ -123,7 +124,7 @@ impl Prestress {
             let n = element_for(mesh.element_kind(e)).stiffness_rule().len();
             offsets.push(offsets[e] + n);
         }
-        let total = *offsets.last().expect("one offset at least");
+        let total = *offsets.last().or_broken("one offset at least")?;
         Ok(Prestress::from_parts(offsets, vec![stress; total]))
     }
 
@@ -137,38 +138,6 @@ impl Prestress {
             beam_wagner: [0.0; 2],
             shell_rotation: false,
         }
-    }
-
-    /// The pre-stress times `factor`.
-    pub fn scaled(&self, factor: f64) -> Prestress {
-        Prestress {
-            offsets: self.offsets.clone(),
-            stress: self.stress.iter().map(|s| s.map(|v| factor * v)).collect(),
-            beam_forces: self
-                .beam_forces
-                .as_ref()
-                .map(|f| f.iter().map(|r| r.map(|v| factor * v)).collect()),
-            beam_wagner: self.beam_wagner,
-            shell_rotation: self.shell_rotation,
-        }
-    }
-
-    /// The same pre-stress with the moment, shear-force and Wagner terms of the beam geometric stiffness: the local end
-    /// forces of every Beam2 element for the displacement `displacement` (one value per unknown of `model.dof_map`, the
-    /// static result the pre-stress comes from) and the Wagner coefficients `wagner = (beta_y, beta_z)` of the beam
-    /// sections (zero for sections with two axes of symmetry). Opt-in: a pre-stress without it has the geometric
-    /// stiffness.
-    pub fn with_beam_resultants(
-        &self,
-        model: &SolidModel,
-        displacement: &[f64],
-        wagner: [f64; 2],
-    ) -> Result<Prestress> {
-        let forces = crate::geometric_struct::beam_end_forces(model, displacement)?;
-        let mut out = self.clone();
-        out.beam_forces = Some(forces);
-        out.beam_wagner = wagner;
-        Ok(out)
     }
 
     /// The same pre-stress with the `t^2/12` rotation terms of the Shell4 and Shell3 geometric stiffness. Opt-in.
@@ -262,10 +231,10 @@ impl Prestress {
                 });
             }
         }
-        if *self.offsets.last().expect("one offset at least") != self.stress.len() {
+        if *self.offsets.last().or_broken("one offset at least")? != self.stress.len() {
             return Err(FemError::FieldLength {
                 key: "prestress",
-                expected: *self.offsets.last().expect("one offset at least"),
+                expected: *self.offsets.last().or_broken("one offset at least")?,
                 found: self.stress.len(),
             });
         }
@@ -345,7 +314,7 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     let dofs = model.dof_map();
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-        let (node, component) = dofs.node_component(eq).expect("existing equation");
+        let (node, component) = dofs.node_component_of(eq);
         return Err(invalid(
             "constraint",
             format!(
@@ -360,7 +329,7 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     };
     let kg = assemble_geometric(model, prestress, options.threads)?;
     let k = add_on_pattern(&point_stiffness(model, options.threads)?, &kg);
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let zero = vec![0.0; k.n];
     let kr = reduce(&k, &zero, &fixed)?;
     let mr = reduce(&m, &zero, &fixed)?;
@@ -377,7 +346,7 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
-            let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
+            let (node, component) = dofs.node_component_of(free[i]);
             return Err(invalid(
                 "density",
                 format!("node {node} component {component} has no mass (diagonal {d:e})"),
@@ -436,7 +405,7 @@ fn prestressed_modes_on_transformation(
     crate::mpc::add_supports(&mut k, model)?;
     let kg = assemble_geometric(model, prestress, options.threads)?;
     let a = add_on_pattern(&k, &kg);
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let zero = vec![0.0; tr.n_unknowns()];
     let (ar, _) = tr.reduce(&a, &zero)?;
     let (mr, _) = tr.reduce(&m, &zero)?;

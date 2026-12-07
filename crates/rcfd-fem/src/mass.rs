@@ -57,15 +57,10 @@ pub fn element_mass_with_rule(
     Ok(m)
 }
 
-/// The consistent mass matrix of a model, with the available parallelism.
-pub fn consistent(model: &SolidModel) -> Result<CsrMatrix> {
-    consistent_with(model, None)
-}
-
 /// The consistent mass matrix with `threads` workers (`None`: the available parallelism); bit-identical for any value.
 /// A Beam2 element gives [`crate::beam::element_mass`], a Shell4 element [`crate::shell::element_mass`], a Shell3
 /// element [`crate::shell3::element_mass`].
-pub fn consistent_with(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
+pub fn consistent(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
     assemble_with(model, threads, |ctx| {
         if ctx.kind == crate::mesh::ElementKind::Beam2 {
             return crate::beam::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);
@@ -88,7 +83,7 @@ pub fn rigid_motions(model: &SolidModel, about: Vec3) -> [Vec<f64>; 6] {
     let nodes = model.mesh().nodes();
     let n = dofs.n_equations();
     let mut r: [Vec<f64>; 6] = Default::default();
-    for v in r.iter_mut() {
+    for v in &mut r {
         *v = vec![0.0; n];
     }
     for (a, p) in nodes.iter().enumerate() {
@@ -96,14 +91,14 @@ pub fn rigid_motions(model: &SolidModel, about: Vec3) -> [Vec<f64>; 6] {
         // e_x x y = (0, -y_z, y_y), e_y x y = (y_z, 0, -y_x), e_z x y = (-y_y, y_x, 0)
         let rot = [[0.0, -y[2], y[1]], [y[2], 0.0, -y[0]], [-y[1], y[0], 0.0]];
         for c in 0..dofs.components(a).min(3) {
-            let eq = dofs.equation(a, c).expect("component of an existing node");
+            let eq = dofs.equation_of(a, c);
             r[c][eq] = 1.0;
             for k in 0..3 {
                 r[3 + k][eq] = rot[k][c];
             }
         }
         for c in 3..dofs.components(a).min(6) {
-            let eq = dofs.equation(a, c).expect("component of an existing node");
+            let eq = dofs.equation_of(a, c);
             r[c][eq] = 1.0;
         }
     }

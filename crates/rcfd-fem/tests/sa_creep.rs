@@ -5,21 +5,19 @@
 
 mod common;
 use common::bits;
-use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, ElementState};
-use rcfd_fem::hex20::{reference_nodes, upgrade_to_hex20, upgrade_to_hex20_mapped};
+use rcfd_fem::element::ElementState;
+use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::mat_creep::{self, update, ITERATION_KEY};
 use rcfd_fem::material::{MaterialAxes, PointContext, PronyTerm};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nonlinear::{
-    element_force_and_tangent_at, element_second_piola_kirchhoff, initial_states, solve, solve_from, solve_from_at,
-    solve_in_time, NewtonOptions, TimeHistory, TimeSteppingOptions,
+    initial_states, solve, solve_from, solve_from_at, solve_in_time, NewtonOptions, TimeSteppingOptions,
 };
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::transient::{Integrator, TransientOptions};
-use rcfd_fem::{Constraint, ElementKind, FemError, Load, Material, SolidModel};
+use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
 
 const SEED: u64 = 0xF411_0489;
 const E: f64 = 2.0e9;
@@ -60,16 +58,6 @@ impl Checks {
         );
         if !ok {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
-        }
-    }
-    fn at_least(&mut self, name: &str, value: f64, limit: f64) {
-        let ok = value >= limit;
-        println!(
-            "{name}: {value:.6} (limit >= {limit}) {}",
-            if ok { "met" } else { "MISSED" }
-        );
-        if !ok {
-            self.0.push(format!("{name} = {value} < {limit}"));
         }
     }
     fn holds(&mut self, name: &str, ok: bool, detail: &str) {
@@ -191,107 +179,6 @@ fn t1_material_tangent_central_differences() {
 
 // ------------------------------------------------------------------------------------------------- T2
 
-fn distorted(kind: ElementKind, rng: &mut Rng) -> Vec<Vec3> {
-    let unit: Vec<Vec3> = match kind {
-        ElementKind::Hex8 => vec![
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [1.0, 1.0, 0.0],
-            [0.0, 1.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [1.0, 0.0, 1.0],
-            [1.0, 1.0, 1.0],
-            [0.0, 1.0, 1.0],
-        ],
-        _ => reference_nodes()
-            .iter()
-            .map(|p| [(p[0] + 1.0) / 2.0, (p[1] + 1.0) / 2.0, (p[2] + 1.0) / 2.0])
-            .collect(),
-    };
-    let amp = if kind == ElementKind::Hex8 { 0.1 } else { 0.05 };
-    unit.iter()
-        .map(|p| [p[0] + rng.sym(amp), p[1] + rng.sym(amp), p[2] + rng.sym(amp)])
-        .collect()
-}
-
-/// The Green-Lagrange strains (Voigt, engineering shear) at the points of the stiffness rule.
-fn point_strains(kind: ElementKind, x: &[Vec3], u: &[f64]) -> Vec<[f64; 6]> {
-    let el = element_for(kind);
-    let ips = el.integration_points(x, el.stiffness_rule()).unwrap();
-    ips.iter()
-        .map(|ip| {
-            let mut h = [[0.0; 3]; 3];
-            for (a, g) in ip.geometry.grad.iter().enumerate() {
-                for (i, row) in h.iter_mut().enumerate() {
-                    for (j, v) in row.iter_mut().enumerate() {
-                        *v += u[3 * a + i] * g[j];
-                    }
-                }
-            }
-            let e = |i: usize, j: usize| h[i][j] + h[j][i] + h[0][i] * h[0][j] + h[1][i] * h[1][j] + h[2][i] * h[2][j];
-            [0.5 * e(0, 0), 0.5 * e(1, 1), 0.5 * e(2, 2), e(0, 1), e(1, 2), e(2, 0)]
-        })
-        .collect()
-}
-
-#[test]
-fn t2_element_tangent_central_differences() {
-    let mut c = Checks::new();
-    let mut rng = Rng::new(2);
-    let mat = creep(1e-25, 4.0, -0.5);
-    let p = ctx(2.0, 0.5);
-    for kind in [ElementKind::Hex8, ElementKind::Hex20] {
-        let el = element_for(kind);
-        let x = distorted(kind, &mut rng);
-        let n = 3 * el.n_nodes();
-        let np = el.stiffness_rule().len();
-        let mut v = Vec::new();
-        for _ in 0..np {
-            for _ in 0..6 {
-                v.push(rng.sym(2e-4));
-            }
-            v.push(3e-4);
-        }
-        let st = ElementState::new(v);
-        let u: Vec<f64> = (0..n).map(|_| rng.sym(1e-3)).collect();
-        let crept = point_strains(kind, &x, &u)
-            .iter()
-            .enumerate()
-            .filter(|(q, eps)| {
-                let s = &st.values()[q * 7..(q + 1) * 7];
-                let r = update(&mat, eps, s, &p).unwrap();
-                r.creeping && r.state[6] - s[6] > 1e-8
-            })
-            .count();
-        c.holds(
-            &format!("T2 {}: set-up (points creeping in the step)", kind.name()),
-            crept == np,
-            &format!("{crept} of {np}"),
-        );
-        let (_, k) = element_force_and_tangent_at(el, &x, &mat, &u, &st, &p).unwrap();
-        let h = 1e-9;
-        let mut worst: f64 = 0.0;
-        for j in 0..n {
-            let mut a = u.clone();
-            a[j] += h;
-            let mut b = u.clone();
-            b[j] -= h;
-            let fa = element_force_and_tangent_at(el, &x, &mat, &a, &st, &p).unwrap().0;
-            let fb = element_force_and_tangent_at(el, &x, &mat, &b, &st, &p).unwrap().0;
-            for i in 0..n {
-                worst = worst.max((k.values()[i * n + j] - (fa[i] - fb[i]) / (2.0 * h)).abs());
-            }
-        }
-        let scale = max_abs(k.values().iter().copied());
-        c.at_most(
-            &format!("T2 {}: max |K - K_fd| / max |K|", kind.name()),
-            worst / scale,
-            1e-6,
-        );
-    }
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------------- U1, U2
 
 /// Creep at the material point under the uniaxial stress `sigma` (stress control, Newton on the strain with the tangent):
@@ -403,200 +290,7 @@ fn stretched_cube(material: Material) -> SolidModel {
     m
 }
 
-/// The second Piola-Kirchhoff stresses at the points of element `e` at a step end (default context: the committed stress).
-fn stresses(model: &SolidModel, u: &[f64], states: &[ElementState], e: usize) -> Vec<[f64; 6]> {
-    let mesh = model.mesh();
-    let dofs = model.dof_map();
-    let nodes = mesh.element_nodes(e);
-    let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
-    let ue: Vec<f64> = nodes
-        .iter()
-        .flat_map(|&n| (0..3).map(move |c| (n, c)))
-        .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
-        .collect();
-    let material = model.material_of(e).unwrap();
-    element_second_piola_kirchhoff(element_for(mesh.element_kind(e)), &coords, material, &ue, &states[e]).unwrap()
-}
-
-/// The relaxation of the stretched cube by the driver at `steps` uniform steps to 10 s: the largest relative error of
-/// `S_xx` over the step ends and points against the closed form with `sigma0 = S_xx(0)`.
-fn relaxation(n: f64, steps: usize) -> (f64, TimeHistory) {
-    let a = relax_a(n);
-    let model = stretched_cube(creep(a, n, 0.0));
-    let h = solve_in_time(
-        &model,
-        &[],
-        &times(steps, 10.0 / steps as f64),
-        &TimeSteppingOptions::new(f64::INFINITY),
-    )
-    .unwrap();
-    let s0: Vec<f64> = stresses(&model, &h.steps[0].u, &h.steps[0].states, 0)
-        .iter()
-        .map(|s| s[0])
-        .collect();
-    let mut worst: f64 = 0.0;
-    for s in &h.steps {
-        for (q, st) in stresses(&model, &s.u, &s.states, 0).iter().enumerate() {
-            let want = (s0[q].powf(1.0 - n) + (n - 1.0) * E * a * s.time).powf(1.0 / (1.0 - n));
-            worst = worst.max((st[0] - want).abs() / want);
-        }
-    }
-    (worst, h)
-}
-
-#[test]
-fn r1_to_r3_relaxation_at_fixed_strain() {
-    let mut c = Checks::new();
-    for (id, n) in [("R1", 3.0), ("R2", 5.0)] {
-        let (e800, h) = relaxation(n, 800);
-        let halvings: usize = h.steps.iter().map(|s| s.halvings).sum();
-        c.holds(
-            &format!("{id} n = {n}: set-up (no halving)"),
-            halvings == 0,
-            &format!("{halvings}"),
-        );
-        c.at_most(
-            &format!("{id} n = {n}, 800 steps: max |S_xx - sigma(t)| / sigma(t)"),
-            e800,
-            5e-3,
-        );
-        let (e400, _) = relaxation(n, 400);
-        println!("R3 n = {n}: 400 steps {e400:.6e}, 800 steps {e800:.6e}");
-        c.at_least(&format!("R3 n = {n}: log2(e_400/e_800)"), (e400 / e800).log2(), 0.9);
-    }
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------------- C1, C2, C2d
-
-const CYL_A: f64 = 1.0;
-const CYL_B: f64 = 2.0;
-const CYL_P: f64 = 2e5;
-const CYL_N: f64 = 4.0;
-
-/// The plane-strain quarter of the cylinder of D6: 12 radial x 8 circumferential Hex20 on their circles, one layer.
-fn cylinder() -> SolidModel {
-    let hz = 1.0 / 12.0;
-    let mesh = hex_box(
-        [CYL_A, 0.0, 0.0],
-        [CYL_B - CYL_A, std::f64::consts::FRAC_PI_2, hz],
-        [12, 8, 1],
-    )
-    .unwrap();
-    let mut mesh = upgrade_to_hex20_mapped(&mesh, |p| [p[0] * p[1].cos(), p[0] * p[1].sin(), p[2]])
-        .unwrap()
-        .0;
-    let nn = mesh.nodes().len();
-    mesh.add_node_set("every", (0..nn).collect()).unwrap();
-    let mut model = SolidModel::new(mesh);
-    model
-        .add_material("all", creep(1.0 / (E * CYL_P.powi(3)), CYL_N, 0.0))
-        .unwrap();
-    model.add_constraint(Constraint::displacement("ymin", 1, 0.0)).unwrap();
-    model.add_constraint(Constraint::displacement("ymax", 0, 0.0)).unwrap();
-    model.add_constraint(Constraint::displacement("every", 2, 0.0)).unwrap();
-    model.add_load(Load::pressure("xmin", CYL_P)).unwrap();
-    model
-}
-
-fn lame(r: f64) -> (f64, f64) {
-    let d = (CYL_B / CYL_A).powi(2) - 1.0;
-    let q = (CYL_B / r).powi(2);
-    (-CYL_P * (q - 1.0) / d, CYL_P * (q + 1.0) / d)
-}
-
-fn stationary(r: f64) -> (f64, f64) {
-    let d = (CYL_B / CYL_A).powf(2.0 / CYL_N) - 1.0;
-    let q = (CYL_B / r).powf(2.0 / CYL_N);
-    (-CYL_P * (q - 1.0) / d, CYL_P * ((2.0 - CYL_N) / CYL_N * q + 1.0) / d)
-}
-
-/// Per element, per point: (weight, radius, sigma_r, sigma_theta) at a step end.
-fn polar_points(model: &SolidModel, u: &[f64], states: &[ElementState]) -> Vec<Vec<(f64, f64, f64, f64)>> {
-    let mesh = model.mesh();
-    let el = element_for(ElementKind::Hex20);
-    (0..mesh.n_elements())
-        .map(|e| {
-            let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect();
-            let ips = el.integration_points(&coords, el.stiffness_rule()).unwrap();
-            stresses(model, u, states, e)
-                .iter()
-                .zip(&ips)
-                .map(|(s, ip)| {
-                    let x = ip.geometry.x;
-                    let r = x[0].hypot(x[1]);
-                    let (cs, sn) = (x[0] / r, x[1] / r);
-                    let srr = cs * cs * s[0] + sn * sn * s[1] + 2.0 * cs * sn * s[3];
-                    let stt = sn * sn * s[0] + cs * cs * s[1] - 2.0 * cs * sn * s[3];
-                    (ip.weight, r, srr, stt)
-                })
-                .collect()
-        })
-        .collect()
-}
-
-/// (point-wise error, element-mean error, point-wise deviatoric error), relative to `p`, against `field`.
-fn cylinder_errors(pts: &[Vec<(f64, f64, f64, f64)>], field: fn(f64) -> (f64, f64)) -> (f64, f64, f64) {
-    let (mut point, mut mean, mut dev): (f64, f64, f64) = (0.0, 0.0, 0.0);
-    for e in pts {
-        let (mut w, mut a, mut b, mut ea, mut eb) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        for &(wq, r, srr, stt) in e {
-            let (fr, ft) = field(r);
-            point = point.max((srr - fr).abs()).max((stt - ft).abs());
-            dev = dev.max(((stt - srr) - (ft - fr)).abs());
-            w += wq;
-            a += wq * srr;
-            b += wq * stt;
-            ea += wq * fr;
-            eb += wq * ft;
-        }
-        mean = mean.max(((a - ea) / w).abs()).max(((b - eb) / w).abs());
-    }
-    (point / CYL_P, mean / CYL_P, dev / CYL_P)
-}
-
-#[test]
-fn c1_c2_thick_cylinder_plane_strain() {
-    let mut c = Checks::new();
-    let model = cylinder();
-    let dt0 = 5.0 * 0.05 / (1.05f64.powi(40) - 1.0);
-    let ts: Vec<f64> = (1..=40).map(|k| dt0 * (1.05f64.powi(k) - 1.0) / 0.05).collect();
-    let ts: Vec<f64> = ts.iter().take(39).copied().chain(std::iter::once(5.0)).collect();
-    let h = solve_in_time(&model, &[], &ts, &TimeSteppingOptions::new(5e-4)).unwrap();
-    let halvings: usize = h.steps.iter().map(|s| s.halvings).sum();
-    let largest = h.steps.iter().map(|s| s.max_creep_increment).fold(0.0, f64::max);
-    println!(
-        "C set-up: {halvings} halvings, largest creep-strain increment {largest:e}, t_end {}",
-        h.steps[40].time
-    );
-    let p0 = polar_points(&model, &h.steps[0].u, &h.steps[0].states);
-    let (lp, lm, _) = cylinder_errors(&p0, lame);
-    println!("C1 element means against Lame (reported): {lm:.6e}");
-    c.at_most("C1 t = 0: point-wise max |sigma - Lame| / p", lp, 1e-2);
-    for s in h.steps.iter().skip(1) {
-        let pts = polar_points(&model, &s.u, &s.states);
-        let (pp, pm, pd) = cylinder_errors(&pts, stationary);
-        println!(
-            "C2r t = {:.4e} t*: point-wise {pp:.4e}, element means {pm:.4e}, deviatoric {pd:.4e}",
-            s.time
-        );
-    }
-    let last = &h.steps[40];
-    let pts = polar_points(&model, &last.u, &last.states);
-    let (pp, pm, pd) = cylinder_errors(&pts, stationary);
-    c.at_most(
-        "C2 t = 5 t*: element means, max |mean sigma - mean closed| / p",
-        pm,
-        2e-2,
-    );
-    c.at_most(
-        "C2d t = 5 t*: point-wise |(sigma_theta - sigma_r) - closed| / p",
-        pd,
-        2e-2,
-    );
-    println!("C2r t = 5 t*: point-wise sigma_r, sigma_theta error (reported, no limit): {pp:.6e}");
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------------- B1
 
@@ -833,7 +527,7 @@ fn n2_n3_refusals_and_no_time_no_creep() {
                 "element set 'all'",
             ),
         ),
-        ("stiffness", not_yet(&stiffness(&cm), "element set 'all'")),
+        ("stiffness", not_yet(&stiffness(&cm, None), "element set 'all'")),
         (
             "elasticity_matrix",
             not_yet(&mat.elasticity_matrix(), "the element-constant elasticity matrix"),

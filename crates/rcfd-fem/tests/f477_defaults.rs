@@ -2,7 +2,7 @@
 //! on fast cases: count, level orders and an FNV-1a hash of the displacement bits, printed; run on this branch and on main
 //! ee776d4d and compared line by line. Uses only API that exists on main.
 
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::{prescribed_equations, reduce};
 use rcfd_fem::loads::nodal_load_vector;
@@ -68,7 +68,7 @@ fn d1_default_and_quadratic_route_hashes() {
         ] {
             let dofs = m.dof_map();
             let fixed = prescribed_equations(&m, &[]).unwrap();
-            let k = stiffness_with(&m, None).unwrap();
+            let k = stiffness(&m, None).unwrap();
             let f = nodal_load_vector(&m, &[]).unwrap();
             let sys = reduce(&k, &f, &fixed).unwrap();
             let amg = smoothed_aggregation(&sys.matrix, sys.free(), &dofs, m.mesh().nodes(), &settings).unwrap();

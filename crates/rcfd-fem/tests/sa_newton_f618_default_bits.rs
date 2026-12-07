@@ -98,7 +98,7 @@ fn g1() -> Vec<f64> {
     let (m, eq) = cantilever();
     let o = NewtonOptions::new(2);
     let plain = solve(&m, &[], &[], &o).unwrap();
-    let k = rcfd_fem::assemble::stiffness(&m).unwrap().diag()[eq];
+    let k = rcfd_fem::assemble::stiffness(&m, None).unwrap().diag()[eq];
     let dev = Spoiler {
         eq,
         tau: 0.35 * plain.result.displacement_values()[eq],

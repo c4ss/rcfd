@@ -118,7 +118,7 @@ fn b0_default_bits() {
         "Shell4 plate load vector",
         digest(&nodal_load_vector(&p4, &[]).unwrap()),
     ));
-    got.push(("Shell4 plate mass", digest(&consistent(&p4).unwrap().val)));
+    got.push(("Shell4 plate mass", digest(&consistent(&p4, None).unwrap().val)));
     let free = plate(ElementKind::Shell4, false);
     let r = modal_analysis(&free, &ModalOptions::new(4)).unwrap();
     got.push(("Shell4 plate frequencies", digest(&r.frequencies)));

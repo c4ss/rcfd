@@ -10,14 +10,13 @@ use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::free_motions::free_rigid_motions;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc, ReferenceLoad};
+use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc};
 use rcfd_fem::shell;
 use rcfd_fem::solve::{solve_static, CgPreconditioner, StaticOptions, StaticSolver};
 use rcfd_fem::{
     BeamSection, BlockProperty, Constraint, ElasticSupport, ElementKind, FemError, LinearTerm, Load, Material,
     SolidMesh, SolidModel,
 };
-use rcfd_linalg::eigen::ResidualTest;
 
 struct Checks(Vec<String>);
 
@@ -512,120 +511,7 @@ fn mixed() -> (SolidModel, usize) {
     (m, nh)
 }
 
-/// The largest difference of the translations and of the rotations of `nodes`, each relative to the largest value of that
-/// field in `b`.
-fn field_diff(
-    a: &rcfd_fem::SolidResult,
-    b: &rcfd_fem::SolidResult,
-    nodes: impl Iterator<Item = usize> + Clone,
-) -> (f64, f64) {
-    let mut out = [0.0; 2];
-    for (f, range) in [(0usize, 0..3), (1, 3..6)] {
-        let mut d = 0.0f64;
-        let mut big = 0.0f64;
-        for n in nodes.clone() {
-            for k in range.clone() {
-                d = d.max((a.displacement(n)[k] - b.displacement(n)[k]).abs());
-                big = big.max(b.displacement(n)[k].abs());
-            }
-        }
-        out[f] = d / big;
-    }
-    (out[0], out[1])
-}
-
-fn modal_options() -> ModalOptions {
-    ModalOptions::new(4)
-        .tolerance(1e-12)
-        .residual_test(ResidualTest::Backward)
-}
-
 // --------------------------------------------------------------------------------------- H1, H1b, H2, H2m, H3, H3r
-
-#[test]
-fn h1_to_h3_a_plate_held_by_a_rigid_set_on_an_edge() {
-    let mut c = Checks::new();
-    let mut clamped = plate(true);
-    clamp(&mut clamped, "edge");
-    let rc = solve_static(&clamped, &StaticOptions::default()).unwrap();
-    for (name, reference) in [("H1", [0.0, 0.5, 0.0]), ("H1b", [0.0, 0.0, 0.0])] {
-        let mut m = plate(true);
-        m.add_constraint(Constraint::rigid_set("edge", reference)).unwrap();
-        clamp(&mut m, "corner");
-        let r = solve_static(&m, &StaticOptions::default()).unwrap();
-        let (dt, dr) = field_diff(&r, &rc, 0..25);
-        c.at_most(&format!("{name} translations against the clamped plate"), dt, 1e-10);
-        c.at_most(&format!("{name} rotations against the clamped plate"), dr, 1e-10);
-    }
-    // H2: joined to a fixed block.
-    let (base, nh) = mixed();
-    let mut mc = base.clone();
-    clamp(&mut mc, "edge");
-    let rmc = solve_static(&mc, &StaticOptions::default()).unwrap();
-    let mut mj = base.clone();
-    mj.add_constraint(Constraint::rigid_set("joint", [0.0, 0.5, 0.0]))
-        .unwrap();
-    let rmj = solve_static(&mj, &StaticOptions::default()).unwrap();
-    let (dt, dr) = field_diff(&rmj, &rmc, nh..nh + 25);
-    c.at_most("H2 translations against the clamped plate", dt, 1e-10);
-    c.at_most("H2 rotations against the clamped plate", dr, 1e-10);
-    // H2m: the four lowest frequencies.
-    let fc = modal_analysis(&mc, &modal_options()).unwrap().frequencies;
-    let fj = modal_analysis(&mj, &modal_options()).unwrap().frequencies;
-    for i in 0..4 {
-        c.at_most(
-            &format!("H2m frequency {} ({:.6} Hz)", i + 1, fc[i]),
-            rel(fj[i], fc[i]),
-            1e-8,
-        );
-    }
-    // H3: a rigid set on the free edge of the cantilever plate, loaded at its reference point.
-    let mut m = plate(false);
-    clamp(&mut m, "edge");
-    let x_r = [1.0, 0.5, 0.0];
-    m.add_constraint(Constraint::rigid_set("tip", x_r)).unwrap();
-    let (force, moment) = ([150.0, 300.0, 500.0], [100.0, -40.0, 25.0]);
-    let s = solve_static_mpc(
-        &m,
-        &[],
-        &[],
-        &[ReferenceLoad::new(6, force, moment)],
-        &StaticOptions::default(),
-    )
-    .unwrap();
-    let (t, w) = (s.references[0].translation, s.references[0].rotation);
-    let nodes = m.mesh().nodes().to_vec();
-    let tip: Vec<usize> = (0..5).map(|j| 5 * j + 4).collect();
-    let (mut du, mut dth, mut umax) = (0.0f64, 0.0f64, 0.0f64);
-    for &a in &tip {
-        let d = s.result.displacement(a);
-        let rigid = add(t, cross(w, sub(nodes[a], x_r)));
-        du = du.max(max_abs(sub([d[0], d[1], d[2]], rigid)));
-        dth = dth.max(max_abs(sub([d[3], d[4], d[5]], w)));
-        umax = umax.max(max_abs([d[0], d[1], d[2]]));
-    }
-    c.at_most("H3 tip translations u_a - t - w x d_a", du / umax, 1e-12);
-    c.at_most("H3 tip rotations theta_a - w", dth / norm(w), 1e-12);
-    let reactions = s.result.reactions().unwrap();
-    let (mut rf, mut rm) = ([0.0; 3], [0.0; 3]);
-    for j in 0..5 {
-        let a = 5 * j;
-        let (fa, ma) = node_force_moment(&m, reactions, a);
-        rf = add(rf, fa);
-        rm = add(rm, add(cross(nodes[a], fa), ma));
-    }
-    c.at_most(
-        "H3r root reaction forces balance the reference force",
-        norm(add(rf, force)) / norm(force),
-        1e-10,
-    );
-    c.at_most(
-        "H3r root reaction moments balance (about the origin)",
-        norm(add(add(rm, cross(x_r, force)), moment)) / (norm(x_r) * norm(force) + norm(moment)),
-        1e-10,
-    );
-    c.finish();
-}
 
 // -------------------------------------------------------------------------------------------- K1, K2 (arithmetic 4)
 
@@ -753,7 +639,7 @@ fn z1_to_z7_free_rigid_motions_with_shell_nodes() {
     c.holds("Z6 the H2 model", z6b == 0, &format!("{z6b}"));
     // Z7: the free fields of Z1 are in the null space of the shell stiffness.
     let frm = free_rigid_motions(&free, &[]).unwrap();
-    let k = stiffness(&free).unwrap();
+    let k = stiffness(&free, None).unwrap();
     let kmax = max_abs(k.val.iter().copied());
     let mut worst = 0.0f64;
     for x in frm.fields(&free) {

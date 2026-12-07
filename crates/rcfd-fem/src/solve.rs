@@ -1,7 +1,7 @@
 //! The linear static solve (solver choice: ADR 0282).
 //!
 //! Steps: the load vector ([`crate::loads::nodal_load_vector`]), the prescribed equations and the check of free
-//! rigid-body motions ([`crate::constraint`]), the stiffness ([`crate::assemble::stiffness_with`]), the symmetric
+//! rigid-body motions ([`crate::constraint`]), the stiffness ([`crate::assemble::stiffness`]), the symmetric
 //! elimination ([`crate::constraint::reduce`]), the solve of `K_FF u_F = f_F - K_FP g` by the envelope `L D L^T`
 //! (default) or by CG with Jacobi, and the reactions `K u - f`. A pivot `d_i <= 1e-10 a_ii` of the direct solve is
 //! refused as a singular stiffness (a mechanism the constraint check cannot see).
@@ -197,6 +197,7 @@ pub fn solve_static_with(
 }
 
 /// As [`solve_static_with`], also returning what the solver did (iterations, restarts, shift and breakdowns).
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn solve_static_report(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -377,7 +378,7 @@ pub fn smoothed_aggregation(
     let (points, components): (Vec<[f64; 3]>, Vec<usize>) = free
         .iter()
         .map(|&q| {
-            let (n, c) = dofs.node_component(q).expect("free equation exists");
+            let (n, c) = dofs.node_component_of(q);
             (nodes[n], c)
         })
         .unzip();
@@ -405,7 +406,7 @@ pub fn structural_rigid_body_modes(points: &[[f64; 3]], components: &[usize]) ->
         }
     }
     if n > 0 {
-        for v in x0.iter_mut() {
+        for v in &mut x0 {
             *v /= n as f64;
         }
     }
@@ -438,7 +439,7 @@ pub fn smoothed_aggregation_structural(
     let (points, components): (Vec<[f64; 3]>, Vec<usize>) = free
         .iter()
         .map(|&q| {
-            let (n, c) = dofs.node_component(q).expect("free equation exists");
+            let (n, c) = dofs.node_component_of(q);
             (nodes[n], c)
         })
         .unzip();
@@ -451,6 +452,7 @@ pub fn smoothed_aggregation_structural(
     ElasticAmg::new(a, &node_blocks(free, dofs), &modes, settings)
 }
 
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum of rcfd-linalg
 fn precond_reason(e: &PrecondError, free: &[usize], dofs: &DofMap) -> String {
     let at = |row: usize| match free.get(row).and_then(|&q| dofs.node_component(q)) {
         Some((n, c)) => format!(" (node {n} component {c})"),
@@ -468,6 +470,7 @@ fn precond_reason(e: &PrecondError, free: &[usize], dofs: &DofMap) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 fn preconditioned_cg(
     a: &CsrMatrix,
     b: &[f64],
@@ -503,7 +506,7 @@ fn preconditioned_cg(
                 .breakdowns()
                 .iter()
                 .map(|bd| {
-                    let (n, c) = dofs.node_component(free[bd.row]).expect("free equation exists");
+                    let (n, c) = dofs.node_component_of(free[bd.row]);
                     (n, c, *bd)
                 })
                 .collect();
@@ -524,7 +527,7 @@ fn preconditioned_cg(
             // Rows of the factor are mapped to free equations through the ordering.
             let order = match ordering {
                 IcOrdering::NodeReverseCuthillMcKee => Some(block_rcm_order(a, &node_blocks(free, dofs))),
-                _ => None,
+                IcOrdering::Natural => None,
             };
             let free_p: Vec<usize> = match &order {
                 Some(o) => o.iter().map(|&r| free[r]).collect(),
@@ -543,7 +546,7 @@ fn preconditioned_cg(
                 .breakdowns()
                 .iter()
                 .map(|bd| {
-                    let (n, c) = dofs.node_component(free_p[bd.row]).expect("free equation exists");
+                    let (n, c) = dofs.node_component_of(free_p[bd.row]);
                     (n, c, *bd)
                 })
                 .collect();
@@ -668,9 +671,10 @@ fn direct(a: &CsrMatrix, b: &[f64], free: &[usize], dofs: &crate::model::DofMap)
 }
 
 /// The `L D L^T` factor of the direct solve with its pivot checks.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn direct_factor(a: &CsrMatrix, free: &[usize], dofs: &crate::model::DofMap) -> Result<SkylineLdlt> {
     let diag = a.diag();
-    let at = |reduced: usize| dofs.node_component(free[reduced]).expect("free equation exists");
+    let at = |reduced: usize| dofs.node_component_of(free[reduced]);
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
         SkylineError::Pivot { row, pivot, .. } => {
             let (node, component) = at(row);
@@ -704,9 +708,10 @@ fn direct_factor(a: &CsrMatrix, free: &[usize], dofs: &crate::model::DofMap) -> 
 pub const SPARSE_NAME: &str = "sparse-ldlt";
 
 /// The sparse `L D L^T` solve with the pivot checks of [`direct_factor`].
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn sparse_direct(a: &CsrMatrix, b: &[f64], free: &[usize], dofs: &DofMap) -> Result<(Vec<f64>, DirectFactor)> {
     let diag = a.diag();
-    let at = |reduced: usize| dofs.node_component(free[reduced]).expect("free equation exists");
+    let at = |reduced: usize| dofs.node_component_of(free[reduced]);
     let ldlt = SparseLdlt::factor(a).map_err(|e| match e {
         SkylineError::Pivot { row, pivot, .. } => {
             let (node, component) = at(row);
@@ -741,6 +746,7 @@ pub const SUPERNODAL_NAME: &str = "sparse-ldlt-supernodal";
 
 /// The supernodal `L D L^T` solve after nested dissection by the coordinates of each free equation's node, with the
 /// pivot checks of [`direct_factor`].
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn supernodal_direct(
     a: &CsrMatrix,
     b: &[f64],
@@ -749,7 +755,7 @@ fn supernodal_direct(
     nodes: &[rcfd_core::vec3::Vec3],
 ) -> Result<(Vec<f64>, DirectFactor)> {
     let diag = a.diag();
-    let at = |reduced: usize| dofs.node_component(free[reduced]).expect("free equation exists");
+    let at = |reduced: usize| dofs.node_component_of(free[reduced]);
     let points: Vec<[f64; 3]> = (0..a.n).map(|r| nodes[at(r).0]).collect();
     let options = SparseOptions {
         ordering: SparseOrdering::Given(nested_dissection_order_with_points(a, &points)),

@@ -20,11 +20,12 @@
 
 use crate::element::ElementMatrix;
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel};
-use crate::shell::{SectionStiffness, Shell4Membrane, ShellOptions};
-use crate::shell3::{Shell3Membrane, Shell3Options};
+use crate::shell::{SectionStiffness, Shell4Membrane};
+use crate::shell3::Shell3Membrane;
 use rcfd_core::vec3::Vec3;
 
 /// Below this value of `t^2` the Rodrigues coefficients take their Taylor series.
@@ -156,8 +157,9 @@ impl Hd {
     }
     /// The polynomial `sum_k c_k self^k` by Horner's rule.
     fn polynomial(&self, c: &[f64]) -> Hd {
-        let mut acc = Hd::constant(self.n(), *c.last().expect("one coefficient at least"));
-        for &ck in c.iter().rev().skip(1) {
+        let (&last, rest) = c.split_last().unwrap_or((&0.0, &[]));
+        let mut acc = Hd::constant(self.n(), last);
+        for &ck in rest.iter().rev() {
             acc = acc.mul(self).add_f(ck);
         }
         acc
@@ -249,20 +251,15 @@ fn rodrigues(theta: &V3) -> M3 {
         [theta[2].clone(), zero.clone(), theta[0].scale(-1.0)],
         [theta[1].scale(-1.0), theta[0].clone(), zero],
     ];
-    let mut r: Vec<[Hd; 3]> = Vec::with_capacity(3);
-    for i in 0..3 {
-        let row: Vec<Hd> = (0..3)
-            .map(|j| {
-                let mut x = a.mul(&skew[i][j]).add(&b.mul(&theta[i].mul(&theta[j])));
-                if i == j {
-                    x = x.add(&diag);
-                }
-                x
-            })
-            .collect();
-        r.push(row.try_into().expect("three columns"));
-    }
-    r.try_into().expect("three rows")
+    std::array::from_fn(|i| {
+        std::array::from_fn(|j| {
+            let mut x = a.mul(&skew[i][j]).add(&b.mul(&theta[i].mul(&theta[j])));
+            if i == j {
+                x = x.add(&diag);
+            }
+            x
+        })
+    })
 }
 
 /// `log R` for a rotation of less than 90 degrees: `(t / sin t) v`, `v` the axial vector of the skew part (D2 step 3).
@@ -379,12 +376,11 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
         ElementKind::Shell4 => {
             let f = crate::shell::facet(coords)?;
             let membrane = crate::shell::model_membrane(mesh, element);
-            let options = ShellOptions::default().membrane(membrane);
             let green = membrane == Shell4Membrane::Bilinear;
             let k = if green {
-                crate::shell::local_stiffness_section(&f, &without_membrane(&section), &options)
+                crate::shell::local_stiffness_section(&f, &without_membrane(&section), membrane)
             } else {
-                crate::shell::local_stiffness_section(&f, &section, &options)
+                crate::shell::local_stiffness_section(&f, &section, membrane)
             };
             let e3 = f.axes[2];
             Ok(Corotated {
@@ -399,12 +395,11 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
         ElementKind::Shell3 => {
             let f = crate::shell3::facet(coords)?;
             let membrane = crate::shell3::model_membrane(mesh, element);
-            let options = Shell3Options::default().membrane(membrane);
             let green = membrane == Shell3Membrane::ConstantStrain;
             let k = if green {
-                crate::shell3::local_stiffness_section(&f, &without_membrane(&section), &options)
+                crate::shell3::local_stiffness_section(&f, &without_membrane(&section), membrane)
             } else {
-                crate::shell3::local_stiffness_section(&f, &section, &options)
+                crate::shell3::local_stiffness_section(&f, &section, membrane)
             };
             Ok(Corotated {
                 reference: coords.to_vec(),
@@ -415,7 +410,13 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
                 membrane: green.then(|| (section.membrane, triangle_point(&f.local, f.area))),
             })
         }
-        other => Err(invalid(
+        other @ (ElementKind::Tet4
+        | ElementKind::Hex8
+        | ElementKind::Tet10
+        | ElementKind::Hex20
+        | ElementKind::Beam2
+        | ElementKind::Wedge6
+        | ElementKind::Wedge15) => Err(invalid(
             "element kind",
             format!(
                 "the corotated shell takes Shell4 and Shell3 elements, not {}",
@@ -447,6 +448,7 @@ enum Evaluated {
     Energy(f64),
 }
 
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     let want_tangent = want == Want::Tangent;
     let nn = c.reference.len();
@@ -495,7 +497,7 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
                 x
             })
             .collect();
-        w.push(wa.try_into().expect("three components"));
+        w.push(wa.try_into().or_broken("three components")?);
         rot.push(r);
     }
     // The positions relative to the first projected point, each a difference of displacements plus a difference of
@@ -503,13 +505,10 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     let w_rel: Vec<V3> = w.iter().map(|wa| v_sub(wa, &w[0])).collect();
     let p: Vec<V3> = (0..nn)
         .map(|a| {
-            let pa: Vec<Hd> = (0..3)
-                .map(|i| {
-                    let dx = (c.reference[a][i] - c.reference[0][i]) + (c.links[a][i] - c.links[0][i]);
-                    w_rel[a][i].add_f(dx)
-                })
-                .collect();
-            pa.try_into().expect("three components")
+            std::array::from_fn(|i| {
+                let dx = (c.reference[a][i] - c.reference[0][i]) + (c.links[a][i] - c.links[0][i]);
+                w_rel[a][i].add_f(dx)
+            })
         })
         .collect();
     // The current frame (D2 step 2).
@@ -530,7 +529,7 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
             centre[k].axpy(1.0 / nn as f64, &pa[k]);
         }
     }
-    let centre: V3 = centre.try_into().expect("three components");
+    let centre: V3 = centre.try_into().or_broken("three components")?;
     // The local deformational unknowns (D2 step 3).
     let mut d: Vec<Hd> = Vec::with_capacity(m);
     for a in 0..nn {
@@ -544,23 +543,20 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
         let mut rdef: Vec<[Hd; 3]> = Vec::with_capacity(3);
         let mcols: Vec<V3> = (0..3)
             .map(|jj| {
-                let col: Vec<Hd> = (0..3)
-                    .map(|i| {
-                        let mut x = Hd::constant(nd, 0.0);
-                        for l in 0..3 {
-                            x.axpy(c.axes0[jj][l], &r[i][l]);
-                        }
-                        x
-                    })
-                    .collect();
-                col.try_into().expect("three components")
+                std::array::from_fn(|i| {
+                    let mut x = Hd::constant(nd, 0.0);
+                    for l in 0..3 {
+                        x.axpy(c.axes0[jj][l], &r[i][l]);
+                    }
+                    x
+                })
             })
             .collect();
         for ek in &frame {
             let row: Vec<Hd> = mcols.iter().map(|col| v_dot(ek, col)).collect();
-            rdef.push(row.try_into().expect("three columns"));
+            rdef.push(row.try_into().or_broken("three columns")?);
         }
-        let rdef: M3 = rdef.try_into().expect("three rows");
+        let rdef: M3 = rdef.try_into().or_broken("three rows")?;
         let phi = logarithm(&rdef)?;
         d.extend(phi);
     }
@@ -587,8 +583,8 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
                     hy[k].axpy(pt.ny[b], &wb[k]);
                 }
             }
-            let hx: V3 = hx.try_into().expect("three components");
-            let hy: V3 = hy.try_into().expect("three components");
+            let hx: V3 = hx.try_into().or_broken("three components")?;
+            let hy: V3 = hy.try_into().or_broken("three components")?;
             let along = |e: &Vec3, h: &V3| {
                 let mut x = Hd::constant(nd, 0.0);
                 for k in 0..3 {
@@ -652,16 +648,6 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     Ok(Evaluated::Derivatives(force, Some(k)))
 }
 
-fn locate(element: usize) -> impl Fn(FemError) -> FemError {
-    move |source| match source {
-        e @ FemError::Element { .. } => e,
-        other => FemError::Element {
-            element,
-            source: Box::new(other),
-        },
-    }
-}
-
 /// The internal force and the tangent of the shell element `element` of a mesh with the node coordinates `coords` and
 /// its material, at the element unknowns `ue` (node-major, six per node).
 pub fn model_force_and_tangent(
@@ -675,7 +661,7 @@ pub fn model_force_and_tangent(
     let (f, k) = evaluate(&c, ue, true)?;
     let n = f.len();
     let mut out = ElementMatrix::zeros(n);
-    out.values_mut().copy_from_slice(&k.expect("tangent requested"));
+    out.values_mut().copy_from_slice(&k.or_broken("tangent requested")?);
     Ok((f, out))
 }
 
@@ -705,22 +691,6 @@ pub fn model_strain_energy(
         Evaluated::Energy(e) => Ok(e),
         Evaluated::Derivatives(..) => unreachable!("energy asked"),
     }
-}
-
-/// The internal force and the tangent of the shell element `element` of `model` at the element unknowns `ue`; errors are
-/// located (`FemError::Element`).
-pub fn element_force_and_tangent(model: &SolidModel, element: usize, ue: &[f64]) -> Result<(Vec<f64>, ElementMatrix)> {
-    let mesh = model.mesh();
-    if element >= mesh.n_elements() {
-        return Err(invalid(
-            "element",
-            format!("element {element} of {}", mesh.n_elements()),
-        ));
-    }
-    let materials = model.material_indices()?;
-    let coords: Vec<Vec3> = mesh.element_nodes(element).iter().map(|&n| mesh.nodes()[n]).collect();
-    model_force_and_tangent(mesh, element, &coords, &model.materials()[materials[element]].1, ue)
-        .map_err(locate(element))
 }
 
 /// The refusals of the Newton driver for a model with shells: the shell checks of the linear path

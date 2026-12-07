@@ -1,8 +1,8 @@
 //! Modal analysis.
 //!
 //! The lowest natural frequencies and mass-normalised mode shapes of `K phi = lambda M phi`, `lambda = omega^2`, of a
-//! model at rest: the stiffness ([`crate::assemble::stiffness_with`]) and the consistent mass
-//! ([`crate::mass::consistent_with`]) are reduced by the symmetric elimination of the model's zero prescribed
+//! model at rest: the stiffness ([`crate::assemble::stiffness`]) and the consistent mass
+//! ([`crate::mass::consistent`]) are reduced by the symmetric elimination of the model's zero prescribed
 //! displacements ([`crate::constraint::reduce`]), and the lowest pairs come from the subspace iteration of
 //! [`rcfd_linalg::eigen::lowest_eigenpairs`], verified by its Sturm count. The shift is `sigma = 0` when the
 //! constraints hold every rigid motion, and `Shift::Auto` otherwise (a free or partly free body). Loads are ignored.
@@ -15,7 +15,7 @@ use crate::assemble::stiffness_with_materials;
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce, Prescribed};
 use crate::error::invalid;
 use crate::error::{FemError, Result};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::model::{DofMap, SolidModel};
 use rcfd_linalg::eigen::{lowest_eigenpairs, Factorisation, ResidualTest, Shift, SturmCheck, SubspaceOptions};
 
@@ -166,7 +166,7 @@ pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &M
     let dofs = model.dof_map();
     let fixed = prescribed_equations(model, extra)?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-        let (node, component) = dofs.node_component(eq).expect("existing equation");
+        let (node, component) = dofs.node_component_of(eq);
         return Err(invalid(
             "constraint",
             format!(
@@ -180,7 +180,7 @@ pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &M
         Err(e) => return Err(e),
     };
     let k = stiffness_with_materials(model, options.threads)?;
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let zero = vec![0.0; k.n];
     let kr = reduce(&k, &zero, &fixed)?;
     let mr = reduce(&m, &zero, &fixed)?;
@@ -197,7 +197,7 @@ pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &M
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
-            let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
+            let (node, component) = dofs.node_component_of(free[i]);
             return Err(invalid(
                 "density",
                 format!("node {node} component {component} has no mass (diagonal {d:e})"),

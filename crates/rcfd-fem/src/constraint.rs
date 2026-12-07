@@ -82,7 +82,7 @@ pub fn prescribed_equations(model: &SolidModel, extra: &[Prescribed]) -> Result<
         if let Some(&(last, first)) = out.last() {
             if last == eq {
                 if first.to_bits() != v.to_bits() {
-                    let (node, component) = dofs.node_component(eq).expect("existing equation");
+                    let (node, component) = dofs.node_component_of(eq);
                     return Err(FemError::ConflictingConstraint {
                         node,
                         component,
@@ -160,7 +160,7 @@ pub fn check_rigid_body_motions(model: &SolidModel, prescribed: &[(usize, f64)])
     for (node, p) in part_of.iter().enumerate() {
         if p.is_none() {
             for component in 0..dofs.components(node) {
-                if !fixed[dofs.equation(node, component).expect("component")] {
+                if !fixed[dofs.equation_of(node, component)] {
                     return Err(FemError::FreeNode { node, component });
                 }
             }
@@ -209,33 +209,6 @@ pub fn check_rigid_body_motions(model: &SolidModel, prescribed: &[(usize, f64)])
     Ok(())
 }
 
-/// The ratio `lambda_min / lambda_max` of the rigid-motion Gram matrix of each part (smallest node, ratio), for records.
-pub fn rigid_gram_ratios(model: &SolidModel, prescribed: &[(usize, f64)]) -> Result<Vec<(usize, f64)>> {
-    let dofs = model.dof_map();
-    let nodes = model.mesh().nodes();
-    let part_of = parts(model);
-    let mut fixed = vec![false; dofs.n_equations()];
-    for &(eq, _) in prescribed {
-        fixed[eq] = true;
-    }
-    let mut roots: Vec<usize> = part_of.iter().flatten().copied().collect();
-    roots.sort_unstable();
-    roots.dedup();
-    let mut out = Vec::new();
-    for root in roots {
-        let members: Vec<usize> = (0..nodes.len()).filter(|&a| part_of[a] == Some(root)).collect();
-        let (c, l) = centre_and_radius(nodes, &members);
-        let g = gram(&dofs, nodes, &members, &fixed, c, l);
-        let eig = symmetric_eigen(&g, 6).map_err(|e| FemError::Solver {
-            solver: "symmetric_eigen",
-            reason: e.to_string(),
-        })?;
-        let lmax = eig.values[5];
-        out.push((root, if lmax > 0.0 { eig.values[0] / lmax } else { 0.0 }));
-    }
-    Ok(out)
-}
-
 fn centre_and_radius(nodes: &[[f64; 3]], members: &[usize]) -> ([f64; 3], f64) {
     let m = members.len() as f64;
     let mut c = [0.0; 3];
@@ -244,7 +217,7 @@ fn centre_and_radius(nodes: &[[f64; 3]], members: &[usize]) -> ([f64; 3], f64) {
             c[k] += nodes[a][k];
         }
     }
-    for ck in c.iter_mut() {
+    for ck in &mut c {
         *ck /= m;
     }
     let mut l: f64 = 0.0;
@@ -264,7 +237,7 @@ fn gram(dofs: &DofMap, nodes: &[[f64; 3]], members: &[usize], fixed: &[bool], c:
             (nodes[a][2] - c[2]) / l,
         ];
         for comp in 0..dofs.components(a) {
-            if !fixed[dofs.equation(a, comp).expect("component")] {
+            if !fixed[dofs.equation_of(a, comp)] {
                 continue;
             }
             let phi = rigid_row(comp, y);

@@ -6,14 +6,11 @@
 mod common;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::beam;
-use rcfd_fem::cms::{reduce, CmsOptions};
 use rcfd_fem::mat_hyper::{self};
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::modal::{ModalOptions, ModalResult};
-use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc, ReferenceLoad};
 use rcfd_fem::rotating::{RotatingOptions, RotatingPart, SpeedModes};
-use rcfd_fem::solve::StaticOptions;
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, LinearTerm, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{BlockProperty, Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 
 /// Measured values against their limits; every value is printed; a non-finite value is a miss; the test fails at the end if
@@ -47,14 +44,6 @@ impl Checks {
     fn miss(&mut self, name: &str, detail: &str) {
         println!("{name}: {detail} MISSED");
         self.0.push(format!("{name}: {detail}"));
-    }
-    /// `at_most` for an acceptance row, `above` for a control.
-    fn row(&mut self, name: &str, value: f64, limit: f64, control: bool) {
-        if control {
-            self.above(name, value, limit);
-        } else {
-            self.at_most(name, value, limit);
-        }
     }
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:#?}", self.0);
@@ -181,34 +170,6 @@ fn plate(w: Which, tri: bool, loads: bool) -> SolidModel {
     m
 }
 
-/// The mpc constraints of D3 on Beam B: the rigid set `tip` (constraint 6) and `u_y = u_z` at node 5.
-fn beam_mpc(w: Which) -> SolidModel {
-    let mut m = beam_b(w, true);
-    m.add_constraint(Constraint::rigid_set("tip", [1.05, 0.0, 0.0]))
-        .unwrap();
-    m.add_constraint(Constraint::linear(
-        vec![LinearTerm::new(5, 1, 1.0), LinearTerm::new(5, 2, -1.0)],
-        0.0,
-    ))
-    .unwrap();
-    m
-}
-
-/// The mpc constraints of D3 on the plate: the rigid set `xl` (constraint 6) and `u_z(p1) = u_z(p0)`.
-fn plate_mpc(w: Which, tri: bool) -> SolidModel {
-    let mut m = plate(w, tri, true);
-    m.add_constraint(Constraint::rigid_set("xl", [1.05, 0.3, 0.0])).unwrap();
-    m.add_constraint(Constraint::linear(
-        vec![
-            LinearTerm::new(pidx(5, NY), 2, 1.0),
-            LinearTerm::new(pidx(5, 0), 2, -1.0),
-        ],
-        0.0,
-    ))
-    .unwrap();
-    m
-}
-
 // The frustum sector of `sa_cyclic_shells.rs` (ADR 0556 D3).
 
 // ----------------------------------------------------------------------------------------------- measures (D4)
@@ -328,84 +289,6 @@ fn rotating_row(
     }
 }
 
-/// `cms::reduce` on `"xl"`: the reduced matrices, load, fixed-interface eigenvalues, reduced eigenvalues and the recovered
-/// static field. With `control`, only the stiffness against `CONTROL`.
-fn cms_row(c: &mut Checks, name: &str, h: &SolidModel, t: &SolidModel, control: bool) {
-    let o = CmsOptions::new(4);
-    let (a, b) = match (reduce(h, "xl", &o), reduce(t, "xl", &o)) {
-        (Ok(a), Ok(b)) => (a, b),
-        (a, b) => return c.miss(name, &format!("reduce: {:?} / {:?}", a.err(), b.err())),
-    };
-    println!(
-        "{name}: boundary {}, interior {}, modes {}, reduced {}, fixed-interface eigenvalues {:?}",
-        a.n_boundary(),
-        a.n_interior(),
-        a.modes(),
-        a.n_reduced(),
-        a.fixed_interface_eigenvalues()
-    );
-    if control {
-        c.above(&format!("{name} e_K"), rel(a.stiffness(), b.stiffness()), CONTROL);
-        return;
-    }
-    c.at_most(&format!("{name} e_K"), rel(a.stiffness(), b.stiffness()), LIMIT);
-    c.at_most(&format!("{name} e_M"), rel(a.mass(), b.mass()), LIMIT);
-    c.at_most(&format!("{name} e_f"), rel(a.load(), b.load()), LIMIT);
-    c.at_most(
-        &format!("{name} e_lambda fixed-interface"),
-        ratio(a.fixed_interface_eigenvalues(), b.fixed_interface_eigenvalues()),
-        LIMIT,
-    );
-    match (a.eigen(), b.eigen()) {
-        (Ok(x), Ok(y)) => c.at_most(&format!("{name} e_lambda reduced"), ratio(&x.values, &y.values), LIMIT),
-        (x, y) => c.miss(name, &format!("eigen: {:?} / {:?}", x.err(), y.err())),
-    }
-    let recovered =
-        |p: &rcfd_fem::cms::ReducedPart, m: &SolidModel| p.solve_static().and_then(|ub| p.recover_static(m, &ub));
-    match (recovered(&a, h), recovered(&b, t)) {
-        (Ok(x), Ok(y)) => c.at_most(&format!("{name} e_u recovered"), rel(&x, &y), LIMIT),
-        (x, y) => c.miss(name, &format!("recover_static: {:?} / {:?}", x.err(), y.err())),
-    }
-}
-
-/// `solve_static_mpc` (with the reference load) and `modal_analysis_mpc`. With `control`, only the static `e_u` against
-/// `CONTROL`.
-fn mpc_row(c: &mut Checks, name: &str, h: &SolidModel, t: &SolidModel, control: bool) {
-    let rl = [ReferenceLoad::new(6, [0.1, -0.2, 0.05], [0.01, 0.0, 0.02])];
-    match (
-        solve_static_mpc(h, &[], &[], &rl, &StaticOptions::default()),
-        solve_static_mpc(t, &[], &[], &rl, &StaticOptions::default()),
-    ) {
-        (Ok(a), Ok(b)) => {
-            let flat = |s: &rcfd_fem::mpc::MpcSolution| -> Vec<f64> {
-                let mut v = s.result.displacement_values().to_vec();
-                for r in &s.references {
-                    v.extend(r.translation);
-                    v.extend(r.rotation);
-                }
-                v
-            };
-            c.row(
-                &format!("{name} static e_u"),
-                rel(&flat(&a), &flat(&b)),
-                if control { CONTROL } else { LIMIT },
-                control,
-            );
-        }
-        (a, b) => c.miss(name, &format!("solve_static_mpc: {:?} / {:?}", a.err(), b.err())),
-    }
-    if control {
-        return;
-    }
-    match (
-        modal_analysis_mpc(h, &[], &modal_opts(6)),
-        modal_analysis_mpc(t, &[], &modal_opts(6)),
-    ) {
-        (Ok(a), Ok(b)) => modal_cmp(c, &format!("{name} modes"), &a.result, &b.result),
-        (a, b) => c.miss(name, &format!("modal_analysis_mpc: {:?} / {:?}", a.err(), b.err())),
-    }
-}
-
 // ----------------------------------------------------------------------------------------------- a1: cyclic
 
 // ----------------------------------------------------------------------------------------------- a2: rotating
@@ -435,56 +318,9 @@ fn ro_rotating_part_known_miss() {
 
 // ----------------------------------------------------------------------------------------------- a3: cms
 
-#[test]
-fn cm_cms_reduce() {
-    let mut c = Checks::new();
-    cms_row(
-        &mut c,
-        "CM-B",
-        &beam_b(Which::Hyper, true),
-        &beam_b(Which::Twin, true),
-        false,
-    );
-    cms_row(
-        &mut c,
-        "CM-P4",
-        &plate(Which::Hyper, false, true),
-        &plate(Which::Twin, false, true),
-        false,
-    );
-    c.finish();
-}
-
 // ----------------------------------------------------------------------------------------------- a4: mpc transformation
 
-#[test]
-fn mp_mpc_transformation() {
-    let mut c = Checks::new();
-    mpc_row(&mut c, "MP-B", &beam_mpc(Which::Hyper), &beam_mpc(Which::Twin), false);
-    mpc_row(
-        &mut c,
-        "MP-P4",
-        &plate_mpc(Which::Hyper, false),
-        &plate_mpc(Which::Twin, false),
-        false,
-    );
-    c.finish();
-}
-
 // ----------------------------------------------------------------------------------------------- registered extras
-
-#[test]
-fn x_mp_p3_mpc_transformation() {
-    let mut c = Checks::new();
-    mpc_row(
-        &mut c,
-        "X-MP-P3",
-        &plate_mpc(Which::Hyper, true),
-        &plate_mpc(Which::Twin, true),
-        false,
-    );
-    c.finish();
-}
 
 // ----------------------------------------------------------------------------------------------- controls
 

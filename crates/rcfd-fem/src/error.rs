@@ -270,6 +270,11 @@ pub enum FemError {
         /// Why.
         reason: String,
     },
+    /// An internal invariant does not hold (a defect of this crate, never a property of the input).
+    Invariant {
+        /// The invariant.
+        what: &'static str,
+    },
     /// A load variant the static solve does not support yet.
     UnsupportedLoad {
         /// The variant.
@@ -312,8 +317,16 @@ pub enum FemError {
 }
 
 impl fmt::Display for FemError {
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use FemError::*;
+        use FemError::{
+            BeamSolidNode, ComponentOutOfRange, ConflictingConstraint, ConnectivityLength, DuplicateSet,
+            DuplicateSetMember, Element, EmptyBlock, EmptySet, EmptySetName, FaceOutOfRange, FieldLength, FreeNode,
+            InvalidMaterial, InvalidValue, Invariant, InvertedElement, MaterialOverlap, MaterialUnassigned,
+            MissingComponent, MissingNode, NodeOutOfRange, NonFiniteNode, NotYetSupported, RepeatedNode,
+            RigidBodyMotionFree, SetMemberOutOfRange, SingularStiffness, Solver, TieGap, UnknownSet, UnsupportedCell,
+            UnsupportedKind, UnsupportedLoad,
+        };
         match self {
             NonFiniteNode { node } => write!(f, "node {node}: coordinate is not finite"),
             EmptyBlock { block } => write!(f, "block {block}: has no element"),
@@ -437,6 +450,7 @@ impl fmt::Display for FemError {
                 pivot / diagonal
             ),
             Solver { solver, reason } => write!(f, "solver {solver}: {reason}"),
+            Invariant { what } => write!(f, "internal invariant broken: {what}"),
             UnsupportedLoad { load, package } => write!(
                 f,
                 "load {load} is not supported by the static solve yet (it is added by {package})"
@@ -467,6 +481,7 @@ impl fmt::Display for FemError {
 impl std::error::Error for FemError {}
 
 impl From<FemError> for rcfd_core::Error {
+    #[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
     fn from(e: FemError) -> Self {
         match &e {
             FemError::InvalidMaterial { key, .. }
@@ -481,6 +496,24 @@ impl From<FemError> for rcfd_core::Error {
 }
 
 /// The refusal of a value: [`FemError::InvalidValue`].
+/// Turns a value that an invariant guarantees into a [`FemError::Invariant`] when the invariant does not hold.
+pub(crate) trait OrBroken<T> {
+    /// The value, or the error naming the invariant.
+    fn or_broken(self, what: &'static str) -> Result<T>;
+}
+
+impl<T> OrBroken<T> for Option<T> {
+    fn or_broken(self, what: &'static str) -> Result<T> {
+        self.ok_or(FemError::Invariant { what })
+    }
+}
+
+impl<T, E> OrBroken<T> for std::result::Result<T, E> {
+    fn or_broken(self, what: &'static str) -> Result<T> {
+        self.map_err(|_| FemError::Invariant { what })
+    }
+}
+
 pub(crate) fn invalid(key: &'static str, reason: String) -> FemError {
     FemError::InvalidValue { key, reason }
 }

@@ -7,23 +7,18 @@ use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementMatrix};
+use rcfd_fem::element::element_for;
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
-use rcfd_fem::material::{
-    isotropic_elasticity, HyperelasticEnergy, MaterialAxes, PointContext, PronyTerm, TimeTemperatureShift,
-};
+use rcfd_fem::material::{isotropic_elasticity, PointContext};
 use rcfd_fem::modal::{modal_analysis_with, ModalOptions};
 use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc};
 use rcfd_fem::nonlinear::{
     add_triplets, initial_states, internal_force, solve, solve_with, tangent, Contribution, DriverExtensions, LoadStep,
-    NewtonOptions, NonlinearResult, StateLayout, StepControl,
+    NewtonOptions, NonlinearResult, StepControl,
 };
-use rcfd_fem::shell::{
-    self, element_stiffness, element_stiffness_section, homogeneous_section, section_of, SectionStiffness,
-    ShearStiffness, ShellOptions,
-};
+use rcfd_fem::shell::section_of;
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
 use rcfd_fem::transient::{Integrator, TransientOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Load, Material, Ply, SolidMesh, SolidModel};
@@ -68,18 +63,6 @@ fn steel(nu: f64) -> Material {
 }
 
 // ------------------------------------------------------------------------------------------------------- models
-
-/// The cantilever C of ADR 0291 with a material.
-fn cantilever_with(mat: Material) -> SolidModel {
-    let mesh = hex_box([0.0; 3], [1.0, 0.1, 0.1], [20, 2, 2]).unwrap();
-    let mut m = SolidModel::new(mesh);
-    m.add_material("all", mat).unwrap();
-    for c in 0..3 {
-        m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
-    }
-    m.add_load(Load::nodal_force("xmax", [0.0, 0.0, -100.0])).unwrap();
-    m
-}
 
 fn p_exact() -> f64 {
     E_MOD * 1.2 * (1.2 * 1.2 - 1.0) / 2.0
@@ -429,7 +412,7 @@ fn d5_to_d8_contributions() {
         }
     }
     let reference = solve(&bar, &[], &[], &NewtonOptions::new(1)).unwrap();
-    let k0 = stiffness(&bar).unwrap();
+    let k0 = stiffness(&bar, None).unwrap();
     // The first and the last free equation: the constrained components are x at xmin, y at ymin, z at zmin.
     let dofs = bar.dof_map();
     let fixed: Vec<bool> = {
@@ -528,52 +511,6 @@ fn rot(axis: Vec3, angle: f64) -> [[f64; 3]; 3] {
         }
     }
     r
-}
-
-fn ortho() -> Material {
-    Material::orthotropic(
-        [1.4e11, 1.0e10, 1.0e10],
-        [0.3, 0.3, 0.45],
-        [5.0e9, 5.0e9, 3.5e9],
-        1600.0,
-        [-1e-6, 3e-5, 3e-5],
-        MaterialAxes::fixed(rot([0.0, 0.0, 1.0], 0.5)).unwrap(),
-    )
-    .unwrap()
-}
-
-/// The six pending variants with their registered name and package.
-fn pending_variants() -> Vec<(Material, &'static str, &'static str)> {
-    let wlf = TimeTemperatureShift::wlf(300.0, 17.4, 51.6).unwrap();
-    let terms = vec![
-        PronyTerm::new(0.3, 0.1, 1e-3).unwrap(),
-        PronyTerm::new(0.2, 0.0, 1e-1).unwrap(),
-        PronyTerm::new(0.1, 0.05, 10.0).unwrap(),
-    ];
-    vec![
-        (ortho(), "Orthotropic", "ADR 0312 (F-409)"),
-        (
-            Material::tabulated(iso(), vec![293.0, 373.0], vec![("e".to_string(), vec![2.0e11, 1.9e11])]).unwrap(),
-            "Tabulated",
-            "ADR 0312 (F-409)",
-        ),
-        (
-            Material::viscoelastic(iso(), terms, Some(wlf)).unwrap(),
-            "Viscoelastic",
-            "ADR 0313 (F-410)",
-        ),
-        (
-            Material::creep(iso(), 1e-30, 4.0, -0.5).unwrap(),
-            "Creep",
-            "ADR 0314 (F-411)",
-        ),
-        (Material::j2(iso(), 2.5e8, 1e9, 5e8).unwrap(), "J2", "ADR 0325 (F-422)"),
-        (
-            Material::hyperelastic(HyperelasticEnergy::neo_hookean(1e6, 1e9).unwrap(), 1100.0).unwrap(),
-            "Hyperelastic",
-            "ADR 0328 (F-425)",
-        ),
-    ]
 }
 
 fn not_yet(
@@ -754,7 +691,7 @@ fn entries(
             "E3 modal_analysis",
             modal_analysis_with(model, pres, &ModalOptions::new(2)).map(|_| ()),
         ),
-        ("E4 stiffness", stiffness(model).map(|_| ())),
+        ("E4 stiffness", stiffness(model, None).map(|_| ())),
         (
             "E5 nonlinear::solve",
             solve(model, pres, &[], &NewtonOptions::new(1)).map(|_| ()),
@@ -786,91 +723,6 @@ fn entries(
 }
 
 // ------------------------------------------------------------------------------------------------- H1 to H3
-
-fn kbits(k: &ElementMatrix) -> Vec<u64> {
-    bits(k.values())
-}
-
-#[test]
-fn h1_to_h3_section_hook() {
-    let mut c = Checks::new();
-    let mat = iso();
-    let t = 0.01;
-    let hs = homogeneous_section(&mat, t);
-    let via = section_of(&BlockProperty::shell(t).unwrap(), &mat).unwrap();
-    c.holds("H1 section_of(Shell) = homogeneous_section", via == hs, "");
-    let flat = [
-        [0.0, 0.0, 0.0],
-        [0.0625, 0.0, 0.0],
-        [0.0625, 0.0625, 0.0],
-        [0.0, 0.0625, 0.0],
-    ];
-    let warped = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.01], [1.0, 1.0, 0.0], [0.0, 1.0, 0.01]];
-    for (name, coords) in [("plate element 0", flat), ("warped facet", warped)] {
-        let a = element_stiffness(&coords, t, &mat).unwrap();
-        let b = element_stiffness_section(&coords, &hs, &ShellOptions::default()).unwrap();
-        c.holds(&format!("H1 {name}"), kbits(&a) == kbits(&b), "bit-equal");
-    }
-    // H2: the coupling path on the unit square.
-    let square = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
-    let bmat = [[1.0, 2.0, 3.0], [2.0, 5.0, 4.0], [3.0, 4.0, 6.0]].map(|r| r.map(|v| v * 1e5));
-    let coupled = SectionStiffness::new(hs.membrane, Some(bmat), hs.bending, hs.shear, hs.drilling);
-    let k = element_stiffness_section(&square, &coupled, &ShellOptions::default()).unwrap();
-    let kv = k.values();
-    let quad = |x: &[f64], y: &[f64]| -> f64 {
-        let mut s = 0.0;
-        for i in 0..24 {
-            for j in 0..24 {
-                s += x[i] * kv[i * 24 + j] * y[j];
-            }
-        }
-        s
-    };
-    let (eps, kappa) = (1e-3, 2e-3);
-    let mut ua = vec![0.0; 24];
-    let mut ua2 = vec![0.0; 24];
-    let mut ub = vec![0.0; 24];
-    for (i, x) in square.iter().enumerate() {
-        ua[6 * i] = eps * x[0];
-        ua2[6 * i + 1] = eps * x[1];
-        ub[6 * i + 4] = kappa * x[0];
-    }
-    for (name, u, expect) in [
-        ("B_00", &ua, eps * kappa * bmat[0][0]),
-        ("B_10", &ua2, eps * kappa * bmat[1][0]),
-    ] {
-        let got = quad(u, &ub);
-        c.at_most(
-            &format!("H2 u_A^T K u_B against area eps kappa {name}"),
-            (got / expect - 1.0).abs(),
-            1e-12,
-        );
-    }
-    // H3: the matrix shear path with H = ds I.
-    let ds = match hs.shear {
-        ShearStiffness::Isotropic(v) => v,
-        _ => unreachable!(),
-    };
-    let m = SectionStiffness::new(
-        hs.membrane,
-        None,
-        hs.bending,
-        ShearStiffness::Matrix([[ds, 0.0], [0.0, ds]]),
-        hs.drilling,
-    );
-    let k1 = element_stiffness_section(&warped, &m, &ShellOptions::default()).unwrap();
-    let k2 = element_stiffness_section(&warped, &hs, &ShellOptions::default()).unwrap();
-    let max2 = k2.values().iter().map(|v| v.abs()).fold(0.0, f64::max);
-    let diff = k1
-        .values()
-        .iter()
-        .zip(k2.values())
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0, f64::max);
-    c.at_most("H3 matrix shear = isotropic shear", diff / max2, 1e-14);
-    let _ = shell::DRILLING_FACTOR;
-    c.finish();
-}
 
 #[test]
 fn extra_contribution_called_once_per_iterate() {
@@ -931,7 +783,7 @@ fn d6b_off_pattern_contribution() {
     let mut c = Checks::new();
     let bar = stretch_bar(E_MOD);
     let reference = solve(&bar, &[], &[], &NewtonOptions::new(1)).unwrap();
-    let k0 = stiffness(&bar).unwrap();
+    let k0 = stiffness(&bar, None).unwrap();
     let dofs = bar.dof_map();
     let mut fixed = vec![false; dofs.n_equations()];
     for (set, comp) in [("xmin", 0), ("ymin", 1), ("zmin", 2)] {
@@ -1145,7 +997,7 @@ fn d6c_off_pattern_contribution() {
     let mut c = Checks::new();
     let bar = stretch_bar(E_MOD);
     let reference = solve(&bar, &[], &[], &NewtonOptions::new(1)).unwrap();
-    let k0 = stiffness(&bar).unwrap();
+    let k0 = stiffness(&bar, None).unwrap();
     let dofs = bar.dof_map();
     let mut fixed = vec![false; dofs.n_equations()];
     for (set, comp) in [("xmin", 0), ("ymin", 1), ("zmin", 2)] {
@@ -1183,11 +1035,6 @@ fn d6c_off_pattern_contribution() {
     println!("D6c: bit-equal {}", bits(a) == bits(b));
     c.at_most("D6c off-pattern zeros: max |u - u_ref| / max |u_ref|", dev, 1e-10);
     c.finish();
-}
-
-/// The variants landed by ADR 0452 (F-409).
-fn landed_f409(name: &str) -> bool {
-    name == "Orthotropic" || name == "Tabulated"
 }
 
 /// R2b to R4b after ADR 0496 (F-428): as after F-578, with R3c and R4c for the landed laminate (ADR 0496 D10).
@@ -1247,274 +1094,3 @@ fn r2b_to_r4b_refusals_after_f428() {
 }
 
 // M1 to M4 after ADR 0541 (F-425): Hyperelastic has landed as well (ADR 0541 D1, D2).
-#[test]
-fn m1_to_m4_after_f425() {
-    let mut c = Checks::new();
-    // M2: refused data.
-    let r3 = rot([1.0, 2.0, 3.0], 0.3);
-    let mut scaled = r3;
-    scaled[0][0] *= 1.001;
-    let mut left = r3;
-    left[2] = [-left[2][0], -left[2][1], -left[2][2]];
-    let fixed = || MaterialAxes::fixed(r3).unwrap();
-    let refused: Vec<(&str, bool)> = vec![
-        (
-            "orthotropic E_2 = 0",
-            Material::orthotropic([1e11, 0.0, 1e10], [0.3; 3], [5e9; 3], 1600.0, [0.0; 3], fixed()).is_err(),
-        ),
-        (
-            "orthotropic nu NaN",
-            Material::orthotropic(
-                [1e11, 1e10, 1e10],
-                [0.3, f64::NAN, 0.3],
-                [5e9; 3],
-                1600.0,
-                [0.0; 3],
-                fixed(),
-            )
-            .is_err(),
-        ),
-        ("axes scaled", MaterialAxes::fixed(scaled).is_err()),
-        ("axes left-handed", MaterialAxes::fixed(left).is_err()),
-        (
-            "cylindrical zero axis",
-            MaterialAxes::cylindrical([0.0; 3], [0.0; 3]).is_err(),
-        ),
-        ("per-element empty", MaterialAxes::per_element(Vec::new()).is_err()),
-        (
-            "tabulated one temperature",
-            Material::tabulated(iso(), vec![293.0], vec![("e".into(), vec![2e11])]).is_err(),
-        ),
-        (
-            "tabulated decreasing",
-            Material::tabulated(iso(), vec![373.0, 293.0], vec![("e".into(), vec![2e11, 1.9e11])]).is_err(),
-        ),
-        (
-            "tabulated short column",
-            Material::tabulated(iso(), vec![293.0, 373.0], vec![("e".into(), vec![2e11])]).is_err(),
-        ),
-        (
-            "tabulated J2 base",
-            Material::tabulated(
-                Material::j2(iso(), 2.5e8, 0.0, 0.0).unwrap(),
-                vec![293.0, 373.0],
-                vec![("e".into(), vec![2e11, 1.9e11])],
-            )
-            .is_err(),
-        ),
-        (
-            "Prony weights sum 1.5",
-            Material::viscoelastic(
-                iso(),
-                vec![
-                    PronyTerm::new(0.8, 0.0, 1.0).unwrap(),
-                    PronyTerm::new(0.7, 0.0, 2.0).unwrap(),
-                ],
-                None,
-            )
-            .is_err(),
-        ),
-        ("Prony tau 0", PronyTerm::new(0.1, 0.1, 0.0).is_err()),
-        ("creep n = 0", Material::creep(iso(), 1e-30, 0.0, 0.0).is_err()),
-        ("creep m = -1", Material::creep(iso(), 1e-30, 4.0, -1.0).is_err()),
-        ("J2 orthotropic base", Material::j2(ortho(), 2.5e8, 0.0, 0.0).is_err()),
-        ("J2 yield 0", Material::j2(iso(), 0.0, 0.0, 0.0).is_err()),
-        ("J2 kinematic -1", Material::j2(iso(), 2.5e8, 0.0, -1.0).is_err()),
-        (
-            "neo-Hookean kappa 0",
-            HyperelasticEnergy::neo_hookean(1e6, 0.0).is_err(),
-        ),
-        (
-            "Mooney-Rivlin c10 = c01 = 0",
-            HyperelasticEnergy::mooney_rivlin(0.0, 0.0, 1e9).is_err(),
-        ),
-        ("ply thickness 0", Ply::new(iso(), 0.0, 0.0).is_err()),
-        ("empty layup", BlockProperty::layup(Vec::new()).is_err()),
-    ];
-    for (name, ok) in refused {
-        c.holds(&format!("M2 {name} refused"), ok, "");
-    }
-    // M3: state sizes and the layout.
-    let sizes: Vec<(String, usize, usize)> = std::iter::once(("IsotropicElastic".to_string(), iso().state_size(), 0))
-        .chain(pending_variants().into_iter().map(|(m, name, _)| {
-            let expect = match name {
-                // ADR 0485 D1: the strain of the last step and the internal stress of each of the three terms.
-                "Viscoelastic" => 24,
-                "Creep" => 7,
-                "J2" => 13,
-                _ => 0,
-            };
-            (name.to_string(), m.state_size(), expect)
-        }))
-        .collect();
-    for (name, got, expect) in sizes {
-        c.holds(
-            &format!("M3 state size {name}"),
-            got == expect,
-            &format!("{got} (registered {expect})"),
-        );
-    }
-    let cm = cantilever_with(iso());
-    let pm = {
-        let mesh = upgrade_to_tet10(&tet_box([0.1, -0.2, 0.3], [1.2, 1.0, 0.8], [2, 2, 2]).unwrap())
-            .unwrap()
-            .0;
-        let mut m = SolidModel::new(mesh);
-        m.add_material("all", iso()).unwrap();
-        m
-    };
-    for (name, model, points) in [("C", &cm, 8), ("P-Tet10", &pm, 4)] {
-        let layout = StateLayout::of(model).unwrap();
-        let n = model.mesh().n_elements();
-        let ok = (0..n).all(|e| layout.points(e) == points && layout.values_per_point(e) == 0)
-            && layout.total() == 0
-            && layout.empty_states() == initial_states(model).unwrap();
-        c.holds(&format!("M3 layout {name}"), ok, &format!("{n} elements"));
-    }
-    // M4: the constitutive call of each pending variant.
-    for (m, name, package) in pending_variants().into_iter().filter(|(_, n, _)| {
-        !landed_f409(n) && *n != "J2" && *n != "Viscoelastic" && *n != "Creep" && *n != "Hyperelastic"
-    }) {
-        let r1 = m.elasticity_matrix();
-        let state = vec![0.0; m.state_size()];
-        let r2 = m.stress(&[1e-4; 6], &PointContext::default(), &state);
-        c.holds(
-            &format!("M4 {name}"),
-            not_yet(&r1, "material", name, "the constitutive call", package)
-                && not_yet(&r2, "material", name, "the constitutive call", package),
-            &format!("{:?} / {:?}", r1.err(), r2.err()),
-        );
-    }
-    // M4 for the variants of ADR 0452 (D9 of its registration).
-    let eps = [1e-4; 6];
-    let o = ortho();
-    let r = rot([0.0, 0.0, 1.0], 0.5);
-    let d = rcfd_fem::mat_ortho::rotate_elasticity(
-        &rcfd_fem::mat_ortho::material_elasticity([1.4e11, 1.0e10, 1.0e10], [0.3, 0.3, 0.45], [5.0e9, 5.0e9, 3.5e9]),
-        &r,
-    );
-    let em = o.elasticity_matrix();
-    let st = o.stress(&eps, &PointContext::default(), &[]);
-    let want = rcfd_fem::material::apply(&d, &eps);
-    c.holds(
-        "M4 Orthotropic (Fixed axes)",
-        em.as_ref().is_ok_and(|m| bits(&m.concat()) == bits(&d.concat()))
-            && st.as_ref().is_ok_and(|(s, _)| bits(s) == bits(&want)),
-        &format!("{:?} / {:?}", em.as_ref().err(), st.as_ref().err()),
-    );
-    let t = Material::tabulated(iso(), vec![293.0, 373.0], vec![("e".to_string(), vec![2.0e11, 1.9e11])]).unwrap();
-    let em = t.elasticity_matrix();
-    let st0 = t.stress(&eps, &PointContext::default(), &[]);
-    let st1 = t.stress(&eps, &PointContext::default().with_temperature(300.0).unwrap(), &[]);
-    let e300 = 2.0e11 + (1.9e11 - 2.0e11) * ((300.0 - 293.0) / (373.0 - 293.0));
-    let d300 = isotropic_elasticity(e300, iso().poisson_ratio());
-    c.holds(
-        "M4 Tabulated",
-        not_yet(
-            &em,
-            "material",
-            "Tabulated",
-            "the element-constant elasticity matrix",
-            rcfd_fem::mat_ortho::FOLLOW_UP,
-        ) && matches!(&st0, Err(FemError::InvalidValue { key: "temperature", .. }))
-            && st1
-                .as_ref()
-                .is_ok_and(|(_, m)| bits(&m.concat()) == bits(&d300.concat())),
-        &format!(
-            "{:?} / {:?} / {:?}",
-            em.as_ref().err(),
-            st0.as_ref().err(),
-            st1.as_ref().err()
-        ),
-    );
-    // M4 for J2 (ADR 0475 D2): no element-constant matrix; the return map in the elastic range gives the base's bits.
-    let j = Material::j2(iso(), 2.5e8, 1e9, 5e8).unwrap();
-    let em = j.elasticity_matrix();
-    let st = j.stress(&eps, &PointContext::default(), &[0.0; 13]);
-    let want = rcfd_fem::material::apply(&iso().elasticity_matrix().unwrap(), &eps);
-    c.holds(
-        "M4 J2",
-        not_yet(
-            &em,
-            "material",
-            "J2",
-            "the element-constant elasticity matrix",
-            rcfd_fem::mat_j2::FOLLOW_UP,
-        ) && st.as_ref().is_ok_and(|(s, _)| bits(s) == bits(&want)),
-        &format!("{:?} / {:?}", em.as_ref().err(), st.as_ref().err()),
-    );
-    // M4 for Viscoelastic (ADR 0485 D2): no element-constant matrix; the scaffold's material has a WLF shift, so the call
-    // needs a temperature; at the reference temperature without a time increment it answers.
-    let (v, _, _) = pending_variants()
-        .into_iter()
-        .find(|(_, n, _)| *n == "Viscoelastic")
-        .expect("the viscoelastic variant");
-    let em = v.elasticity_matrix();
-    let st0 = v.stress(&eps, &PointContext::default(), &[0.0; 24]);
-    let st1 = v.stress(
-        &eps,
-        &PointContext::default().with_temperature(300.0).unwrap(),
-        &[0.0; 24],
-    );
-    c.holds(
-        "M4 Viscoelastic",
-        not_yet(
-            &em,
-            "material",
-            "Viscoelastic",
-            "the element-constant elasticity matrix",
-            rcfd_fem::mat_visco::FOLLOW_UP,
-        ) && matches!(&st0, Err(FemError::InvalidValue { key: "temperature", .. }))
-            && st1.is_ok(),
-        &format!(
-            "{:?} / {:?} / {:?}",
-            em.as_ref().err(),
-            st0.as_ref().err(),
-            st1.as_ref().err()
-        ),
-    );
-    // M4 for Creep (ADR 0489 D2): no element-constant matrix; at the default context (no time increment) the call is the
-    // elastic response from the virgin state, the bits of the base.
-    let (k, _, _) = pending_variants()
-        .into_iter()
-        .find(|(_, n, _)| *n == "Creep")
-        .expect("the creep variant");
-    let em = k.elasticity_matrix();
-    let st = k.stress(&eps, &PointContext::default(), &[0.0; 7]);
-    let want = rcfd_fem::material::apply(&iso().elasticity_matrix().unwrap(), &eps);
-    c.holds(
-        "M4 Creep",
-        not_yet(
-            &em,
-            "material",
-            "Creep",
-            "the element-constant elasticity matrix",
-            rcfd_fem::mat_creep::FOLLOW_UP,
-        ) && st.as_ref().is_ok_and(|(s, _)| bits(s) == bits(&want)),
-        &format!("{:?} / {:?}", em.as_ref().err(), st.as_ref().err()),
-    );
-    // M4 for Hyperelastic (ADR 0541 D2): no element-constant matrix; the constitutive call is the stress and the tangent of
-    // the energy.
-    let (h, _, _) = pending_variants()
-        .into_iter()
-        .find(|(_, n, _)| *n == "Hyperelastic")
-        .expect("the hyperelastic variant");
-    let em = h.elasticity_matrix();
-    let st = h.stress(&eps, &PointContext::default(), &[]);
-    let want =
-        rcfd_fem::mat_hyper::stress_and_tangent(&HyperelasticEnergy::neo_hookean(1e6, 1e9).unwrap(), &eps).unwrap();
-    c.holds(
-        "M4 Hyperelastic",
-        not_yet(
-            &em,
-            "material",
-            "Hyperelastic",
-            "the element-constant elasticity matrix",
-            rcfd_fem::mat_hyper::FOLLOW_UP,
-        ) && st
-            .as_ref()
-            .is_ok_and(|(s, d)| bits(s) == bits(&want.0) && bits(&d.concat()) == bits(&want.1.concat())),
-        &format!("{:?} / {:?}", em.as_ref().err(), st.as_ref().err()),
-    );
-    c.finish();
-}

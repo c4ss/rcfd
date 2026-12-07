@@ -13,8 +13,6 @@
 //! doubled block-diagonally for a pair.
 
 use crate::cyclic::{doubled_matrix, HarmonicModes};
-use crate::damped::project;
-use crate::damped::REAL_TOLERANCE;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::{Constraint, SolidModel};
@@ -126,7 +124,9 @@ pub fn split_modes_dense(m: &[f64], c: &[f64], omega: f64, k: &[f64], n: usize) 
     let kt: Vec<f64> = ks.iter().map(|v| v / (tau * tau)).collect();
     let q = quadratic_eigen_with(&ms, &gs, &kt, None, n, &GeneralEigenOptions::default()).map_err(|e| match e {
         GeneralEigenError::MassNotPositiveDefinite { .. } => invalid("mass", e.to_string()),
-        other => FemError::Solver {
+        other @ (GeneralEigenError::DimensionMismatch { .. }
+        | GeneralEigenError::NonFinite { .. }
+        | GeneralEigenError::NotConverged { .. }) => FemError::Solver {
             solver: "quadratic_eigen",
             reason: other.to_string(),
         },
@@ -389,7 +389,7 @@ fn split_mode_of(phi: &[Vec<f64>], dm: &DenseSplitMode) -> SplitMode {
     }
 }
 
-impl<'a> RotatingPart<'a> {
+impl RotatingPart<'_> {
     /// The split modes at the speed `omega`, rad/s. With `options.coriolis` the roots of the gyroscopic problem on the
     /// modal subspace (the speed basis, or the rest basis at a loss of stiffness) with the stability flag; without it
     /// the F-396 modes at the speed as real modes. Refuses a negative or non-finite speed (`"speed"`) and a model with
@@ -621,16 +621,6 @@ impl SectorSplitCampbell {
     }
 }
 
-fn harmonic_refused(harmonic: usize, sectors: usize) -> FemError {
-    invalid(
-        "harmonic",
-        format!(
-            "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
-            sectors / 2
-        ),
-    )
-}
-
 /// The wave sense `tau = 2 (a_r^T M b_i - a_i^T M b_r) / (|a|_M^2 + |b|_M^2)` of a pair mode.
 fn wave_sense(m: &CsrMatrix, re: &[f64], im: &[f64]) -> f64 {
     let n = m.n;
@@ -660,76 +650,7 @@ fn sector_basis(h: &HarmonicModes) -> Vec<Vec<f64>> {
         .collect()
 }
 
-impl<'a> RotatingSector<'a> {
-    /// The split modes of harmonic index `harmonic` at the speed `omega`, rad/s. With `options.coriolis` the gyroscopic
-    /// problem on the F-396 harmonic modes of the index (the speed basis [`RotatingSector::modes`], or the rest basis
-    /// at a loss of stiffness of the index), with `K_eff`, `M` and the Coriolis matrix doubled for a pair; without it
-    /// the F-396 modes of the index as real split modes. A sector exists only for materials whose axes pass the check.
-    /// Refuses a harmonic above `N / 2` (`"harmonic"`) and a negative or non-finite speed (`"speed"`).
-    pub fn split_modes(&self, harmonic: usize, omega: f64) -> Result<HarmonicSplitModes> {
-        check_speed(omega)?;
-        if 2 * harmonic > self.sectors() {
-            return Err(harmonic_refused(harmonic, self.sectors()));
-        }
-        if !self.part().options().coriolis {
-            return self.sector_split_without(harmonic, omega);
-        }
-        let c = self.part().coriolis()?;
-        self.sector_split_at(harmonic, omega, &c)
-    }
-
-    fn sector_split_without(&self, harmonic: usize, omega: f64) -> Result<HarmonicSplitModes> {
-        let multiplicity = if harmonic == 0 || 2 * harmonic == self.sectors() {
-            1
-        } else {
-            2
-        };
-        let (modes, loss) = match self.modes(harmonic, omega)? {
-            HarmonicSpeedModes::Modes(h) => {
-                let basis = sector_basis(&h);
-                let modes: Vec<SplitMode> = basis
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, re)| {
-                        let l = h.eigenvalues[i];
-                        SplitMode {
-                            omega: l.signum() * l.abs().sqrt(),
-                            eigenvalue: l,
-                            frequency: crate::modal::frequency(l),
-                            growth: 0.0,
-                            im: vec![0.0; re.len()],
-                            re,
-                            whirl: 0.0,
-                            direction: Whirl::Neutral,
-                            residual: h.residuals[i],
-                        }
-                    })
-                    .collect();
-                (modes, None)
-            }
-            HarmonicSpeedModes::LossOfStiffness(l) => (Vec::new(), Some(l.loss)),
-        };
-        let waves = vec![if multiplicity == 2 { Some(0.0) } else { None }; modes.len()];
-        let count = modes.len();
-        Ok(HarmonicSplitModes {
-            harmonic,
-            multiplicity,
-            modes: SplitModes {
-                speed: omega,
-                modes,
-                roots: Vec::new(),
-                real_roots: Vec::new(),
-                stability: None,
-                basis: None,
-                loss,
-                asymmetry: 0.0,
-                skew_defect: 0.0,
-                basis_size: count,
-            },
-            waves,
-        })
-    }
-
+impl RotatingSector<'_> {
     fn sector_split_at(&self, harmonic: usize, omega: f64, c: &CsrMatrix) -> Result<HarmonicSplitModes> {
         let (basis, loss, h) = match self.modes(harmonic, omega)? {
             HarmonicSpeedModes::Modes(h) => (Basis::Speed, None, h),
@@ -787,6 +708,7 @@ impl<'a> RotatingSector<'a> {
     /// table of [`RotatingSector::campbell`] itself; with it the split modes of every index and speed
     /// ([`RotatingSector::split_modes`]) tracked per index by the complex-line tracker, with the growth per track and
     /// the stability per speed.
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn split_campbell(&self, harmonics: &[usize], speeds: &[f64]) -> Result<SectorSplitCampbell> {
         check_harmonics(harmonics, self.sectors())?;
         check_speeds(speeds)?;
@@ -902,4 +824,62 @@ impl<'a> RotatingSector<'a> {
             families,
         })
     }
+}
+
+// ------------------------------------------------------------------------------------------- projections
+
+/// `|Im lambda| <= REAL_TOLERANCE |lambda|` is a real (non-oscillating) root.
+pub const REAL_TOLERANCE: f64 = 1e-6;
+
+/// A residual vector whose M-norm after the orthogonalisation is at most `RESIDUAL_DROP` times its own is dropped.
+pub const RESIDUAL_DROP: f64 = 1e-8;
+
+/// `Phi^T A Phi` (dense `m x m`, row-major).
+pub(crate) fn project(a: &CsrMatrix, phi: &[Vec<f64>]) -> Vec<f64> {
+    let m = phi.len();
+    let mut out = vec![0.0; m * m];
+    let mut y = vec![0.0; a.n];
+    for j in 0..m {
+        a.matvec(&phi[j], &mut y);
+        for i in 0..m {
+            out[i * m + j] = phi[i].iter().zip(&y).map(|(p, q)| p * q).sum();
+        }
+    }
+    out
+}
+
+/// `sqrt(x^T M x)`, with `y` as work space.
+fn m_norm(mass: &CsrMatrix, x: &[f64], y: &mut [f64]) -> f64 {
+    mass.matvec(x, y);
+    x.iter().zip(y.iter()).map(|(a, b)| a * b).sum::<f64>().sqrt()
+}
+
+/// `r` M-orthogonalised against `basis` (classical Gram-Schmidt in the inner product `x^T M y`, made twice) and
+/// M-normalised (ADR 0464 D1 step 3, shared with the residual vectors). `false` (the vector dropped) when its M-norm
+/// before is zero or not finite, or after is at most [`RESIDUAL_DROP`] times before. `y` is work space of `r`'s size.
+pub(crate) fn m_orthonormalise(mass: &CsrMatrix, r: &mut [f64], basis: &[&[f64]], y: &mut [f64]) -> bool {
+    let own = m_norm(mass, r, y);
+    if own == 0.0 || !own.is_finite() {
+        return false;
+    }
+    for _pass in 0..2 {
+        mass.matvec(r, y);
+        let coefs: Vec<f64> = basis
+            .iter()
+            .map(|p| p.iter().zip(y.iter()).map(|(a, b)| a * b).sum())
+            .collect();
+        for (p, a) in basis.iter().zip(coefs) {
+            for (ri, pi) in r.iter_mut().zip(p.iter()) {
+                *ri -= a * pi;
+            }
+        }
+    }
+    let after = m_norm(mass, r, y);
+    if after <= RESIDUAL_DROP * own {
+        return false;
+    }
+    for v in r.iter_mut() {
+        *v /= after;
+    }
+    true
 }

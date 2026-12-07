@@ -459,7 +459,7 @@ fn c1_c4_open_column() {
 /// `phi^T M phi` with the consistent mass of the bar, `phi = sin(k x)/sin(k L_s)` on the `x` unknowns.
 fn modal_mass(p: &Params) -> f64 {
     let model = bar(p);
-    let m = rcfd_fem::mass::consistent(&model).unwrap();
+    let m = rcfd_fem::mass::consistent(&model, None).unwrap();
     let dofs = model.dof_map();
     let k = p.kl / L_S;
     let mut phi = vec![0.0; m.n];

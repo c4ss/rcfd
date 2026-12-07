@@ -110,10 +110,6 @@ pub struct ElementState {
 }
 
 impl ElementState {
-    /// A state with no history.
-    pub fn empty() -> ElementState {
-        ElementState { values: Vec::new() }
-    }
     /// A state with the given history values.
     pub fn new(values: Vec<f64>) -> ElementState {
         ElementState { values }
@@ -338,10 +334,6 @@ impl Pending {
     /// The placeholder of `kind`, added by `package`.
     pub const fn new(kind: ElementKind, package: &'static str) -> Pending {
         Pending { kind, package }
-    }
-    /// The work package that adds the kind.
-    pub fn package(&self) -> &'static str {
-        self.package
     }
 }
 

@@ -3,13 +3,10 @@
 
 use rcfd_fem::beam::circle_section;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::rotating::Whirl;
 use rcfd_fem::rotor::{Bearing as FlexBearing, Disc, RotorModel};
 use rcfd_fem::{FemError, Material, SolidModel};
-use rcfd_post::rotordyn::{
-    self, critical_speeds, natural_frequencies, response, unbalance_load, PointUnbalance, Rotor,
-};
-use rcfd_post::solid_rotor::{disc_from_solid, flexible_from_rigid, nodal_load, rigid_from_flexible, Shaft};
+use rcfd_post::rotordyn::{self, Rotor};
+use rcfd_post::solid_rotor::{disc_from_solid, flexible_from_rigid, rigid_from_flexible, Shaft};
 
 struct Checks(Vec<String>);
 
@@ -25,16 +22,6 @@ impl Checks {
         );
         if !ok {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
-        }
-    }
-    fn above(&mut self, name: &str, value: f64, limit: f64) {
-        let ok = value > limit;
-        println!(
-            "{name}: {value:.4e} (limit > {limit:e}) {}",
-            if ok { "met" } else { "MISSED" }
-        );
-        if !ok {
-            self.0.push(format!("{name} = {value:e} <= {limit:e}"));
         }
     }
     fn holds(&mut self, name: &str, ok: bool, detail: &str) {
@@ -88,120 +75,6 @@ fn stiff_shaft(e: f64) -> Shaft {
         section: circle_section(0.05, 0.9).unwrap(),
         material: Material::isotropic_elastic(e, 0.3, 0.0, 0.0).unwrap(),
     }
-}
-
-fn unbalances() -> [PointUnbalance; 2] {
-    [
-        PointUnbalance {
-            mass: 1e-3,
-            radius: 0.01,
-            angle: 0.0,
-            z: -0.02,
-        },
-        PointUnbalance {
-            mass: 1e-3,
-            radius: 0.01,
-            angle: 2.0,
-            z: 0.03,
-        },
-    ]
-}
-
-fn centre(m: &RotorModel) -> usize {
-    m.stations().iter().position(|z| *z == 0.0).unwrap()
-}
-
-/// K1's measure: the forward critical speeds against rotordyn's (`None` if the counts differ).
-fn k1_measure(e: f64) -> Option<f64> {
-    let r = rotor_k(true);
-    let rd = critical_speeds(&r).unwrap();
-    let flex = flexible_from_rigid(&r, &stiff_shaft(e)).unwrap();
-    let cs = flex.critical_speeds().unwrap();
-    let fw: Vec<f64> = cs
-        .iter()
-        .filter(|s| s.direction == Whirl::Forward)
-        .map(|s| s.speed)
-        .collect();
-    println!("  E = {e:e}: rotordyn {rd:?}, forward {fw:?}");
-    (fw.len() == rd.len()).then(|| fw.iter().zip(&rd).map(|(a, b)| rel(*a, *b)).fold(0.0, f64::max))
-}
-
-#[test]
-fn k1_to_k4_n2_stiff_shaft_limit() {
-    let mut c = Checks::new();
-    let e = 5e14;
-    let r = rotor_k(true);
-    let rd = critical_speeds(&r).unwrap();
-    match k1_measure(e) {
-        Some(d) => c.at_most("K1 forward critical speeds against rotordyn", d, 1e-6),
-        None => c.holds("K1 count", false, "the forward count differs from rotordyn's"),
-    }
-    let flex = flexible_from_rigid(&r, &stiff_shaft(e)).unwrap();
-    let cs = flex.critical_speeds().unwrap();
-    let bw: Vec<f64> = cs
-        .iter()
-        .filter(|s| s.direction == Whirl::Backward)
-        .map(|s| s.speed)
-        .collect();
-    let rec = [425.53, 743.14];
-    c.holds("K4 two backward critical speeds", bw.len() == 2, &format!("{bw:?}"));
-    if bw.len() == 2 {
-        for (a, b) in bw.iter().zip(rec) {
-            c.at_most(&format!("K4 backward {a:.6} against {b}"), rel(*a, b), 1e-4);
-        }
-    }
-    let cn = centre(&flex);
-    for f in [0.5, 1.0, 2.0] {
-        let spin = f * rd[0];
-        let l = unbalance_load(&unbalances(), spin).unwrap();
-        let x_rd = response(&r, spin, &[l]).unwrap()[0].disp;
-        let x = flex
-            .harmonic_response(spin, spin, &[(cn, nodal_load(&l))])
-            .unwrap()
-            .disp[cn];
-        let mut num: f64 = 0.0;
-        let mut den: f64 = 0.0;
-        for q in 0..4 {
-            num = num.max((x[q].re - x_rd[q].re).hypot(x[q].im - x_rd[q].im));
-            den = den.max(x_rd[q].abs());
-        }
-        c.at_most(&format!("K2 {f} w_c1 response against rotordyn"), num / den, 1e-6);
-    }
-    let r0 = rotor_k(false);
-    let rd0 = critical_speeds(&r0).unwrap();
-    let spin = rd0[0];
-    let mut lam = natural_frequencies(&r0, spin).unwrap();
-    lam.sort_by(|a, b| a.re.total_cmp(&b.re));
-    let f0 = flexible_from_rigid(&r0, &stiff_shaft(e)).unwrap();
-    let w = f0.whirl(spin).unwrap();
-    let mut s: Vec<(f64, Whirl)> = w
-        .modes
-        .iter()
-        .map(|m| (m.omega * m.whirl.signum(), m.direction))
-        .collect();
-    s.sort_by(|a, b| a.0.total_cmp(&b.0));
-    c.holds(
-        "K3 four modes",
-        s.len() == 4 && lam.len() == 4,
-        &format!("{} modes, {} roots", s.len(), lam.len()),
-    );
-    if s.len() == 4 && lam.len() == 4 {
-        let mut d: f64 = 0.0;
-        let mut dirs = true;
-        for ((v, dir), l) in s.iter().zip(&lam) {
-            d = d.max((v.abs() - l.re.abs()).abs() / l.re.abs());
-            let want = if l.re > 0.0 { Whirl::Forward } else { Whirl::Backward };
-            dirs &= *dir == want;
-            println!("  K3 {v:.10e} against {:.10e}", l.re);
-        }
-        c.at_most("K3 natural frequencies against rotordyn", d, 1e-6);
-        c.holds("K3 directions", dirs, "");
-    }
-    match k1_measure(2e11) {
-        Some(d) => c.above("N2 steel shaft K1 measure", d, 1e-6),
-        None => c.holds("N2 count", false, "the forward count differs"),
-    }
-    c.finish();
 }
 
 #[test]

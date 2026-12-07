@@ -237,7 +237,7 @@ fn n1_mesh_node_sets_and_content_hash() {
 #[test]
 fn c1_convert_passes_node_sets_on() {
     let m = read_exo("exodus_cantilever_hex8.exo");
-    let s = rcfd_fem::convert::from_mesh(&m).unwrap();
+    let s = rcfd_fem::convert::from_mesh(&m, &rcfd_fem::convert::ConvertOptions::default()).unwrap();
     let mut equal = true;
     for name in ["root_n0", "root_n1"] {
         let mine = m.node_set(name).map(|z| z.ids.clone());
@@ -247,7 +247,7 @@ fn c1_convert_passes_node_sets_on() {
     }
     let mut clash = m.clone();
     clash.add_node_set("xmin", vec![0]).unwrap();
-    let msg = match rcfd_fem::convert::from_mesh(&clash) {
+    let msg = match rcfd_fem::convert::from_mesh(&clash, &rcfd_fem::convert::ConvertOptions::default()) {
         Ok(_) => "converted, not refused".to_string(),
         Err(e) => e.to_string(),
     };

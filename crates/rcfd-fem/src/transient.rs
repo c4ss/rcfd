@@ -1,7 +1,7 @@
 //! Linear transient dynamics: Newmark and generalised-alpha integration, damping, load histories, integrator state.
 //!
 //! `M a + C v + K u = f(t)` on the system reduced by the model's zero prescribed displacements
-//! ([`crate::constraint::reduce`] of [`crate::assemble::stiffness_with`] and [`crate::mass::consistent_with`]), `C =
+//! ([`crate::constraint::reduce`] of [`crate::assemble::stiffness`] and [`crate::mass::consistent`]), `C =
 //! alpha_R M + beta_R K` (Rayleigh) and `f(t) = sum_j table_j(t) pattern_j` ([`LoadHistory`]). The methods: Newmark
 //! (1959) with `beta`, `gamma` (average acceleration `1/4, 1/2` by default) and the generalised-alpha method of Chung
 //! and Hulbert (1993) with the high-frequency spectral radius `rho_inf`: `alpha_m = (2 rho - 1)/(rho + 1)`, `alpha_f =
@@ -27,9 +27,10 @@
 use crate::assemble::point_stiffness;
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::{add_supports, transformation, Transformation};
 use crate::solve::PIVOT_TOLERANCE;
@@ -106,24 +107,6 @@ pub struct Rayleigh {
 }
 
 impl Rayleigh {
-    /// The coefficients giving the damping ratio `zeta` at the two circular frequencies `omega_1` and `omega_2`:
-    /// `alpha_R = 2 zeta w1 w2/(w1 + w2)`, `beta_R = 2 zeta/(w1 + w2)`; with `w1 = w2 = w`, `zeta w` and `zeta/w`.
-    pub fn from_ratio(zeta: f64, omega_1: f64, omega_2: f64) -> Result<Rayleigh> {
-        if !(zeta.is_finite() && zeta >= 0.0 && omega_1 > 0.0 && omega_2 > 0.0 && (omega_1 + omega_2).is_finite()) {
-            return Err(invalid(
-                "damping",
-                format!(
-                    "ratio {zeta:e} must be finite and >= 0, frequencies {omega_1:e} and {omega_2:e} finite and > 0"
-                ),
-            ));
-        }
-        let s = omega_1 + omega_2;
-        Ok(Rayleigh {
-            mass: 2.0 * zeta * omega_1 * omega_2 / s,
-            stiffness: 2.0 * zeta / s,
-        })
-    }
-
     fn check(&self) -> Result<()> {
         let ok = |x: f64| x.is_finite() && x >= 0.0;
         if !(ok(self.mass) && ok(self.stiffness)) {
@@ -239,12 +222,7 @@ pub struct MotionHistory {
     pub table: LoadTable,
 }
 
-impl MotionHistory {
-    /// Node components with amplitudes scaled by a table.
-    pub fn new(prescribed: Vec<Prescribed>, table: LoadTable) -> MotionHistory {
-        MotionHistory { prescribed, table }
-    }
-}
+impl MotionHistory {}
 
 /// One motion history on the transformation: `g_j` (all `N` unknowns) and the reduced patterns `T^T K g_j`, `T^T M g_j`,
 /// `T^T C g_j`.
@@ -272,6 +250,7 @@ fn motion_error(reason: String) -> FemError {
 }
 
 /// `(s(t), s'(t), s''(t))` of a motion table by central differences with the step (the table covers `[t - dt, t + dt]`).
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
 fn motion_factors(table: &LoadTable, t: f64, dt: f64) -> (f64, f64, f64) {
     let s_minus = table.value(t - dt).expect("motion coverage checked");
     let s = table.value(t).expect("motion coverage checked");
@@ -372,41 +351,6 @@ impl TransientState {
         }
         b
     }
-
-    /// The state from [`TransientState::to_bytes`]; refuses a wrong magic or a wrong length.
-    pub fn from_bytes(bytes: &[u8]) -> Result<TransientState> {
-        if bytes.len() < 24 || &bytes[..8] != MAGIC {
-            return Err(state_error(
-                "not a saved transient state (magic RCFDTRS1 missing)".to_string(),
-            ));
-        }
-        let word = |i: usize| -> u64 {
-            let mut w = [0u8; 8];
-            w.copy_from_slice(&bytes[8 * i..8 * i + 8]);
-            u64::from_le_bytes(w)
-        };
-        let n = word(1);
-        let expected = (n as u128) * 24 + 72;
-        if bytes.len() as u128 != expected {
-            return Err(state_error(format!(
-                "{} bytes for a state of {n} unknowns (expected {expected})",
-                bytes.len()
-            )));
-        }
-        let n = n as usize;
-        let step = word(2);
-        let f = |i: usize| f64::from_bits(word(i));
-        let vec_at = |start: usize| (0..n).map(|k| f(start + k)).collect::<Vec<f64>>();
-        Ok(TransientState {
-            t0: f(3),
-            dt: f(4),
-            parameters: [f(5), f(6), f(7), f(8)],
-            step,
-            u: vec_at(9),
-            v: vec_at(9 + n),
-            a: vec_at(9 + 2 * n),
-        })
-    }
 }
 
 /// The time integrator of a linear model.
@@ -481,6 +425,7 @@ impl Integrator {
         Integrator::on_transformation(model, loads, motions, options)
     }
 
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn on_transformation(
         model: &SolidModel,
         loads: &[LoadHistory],
@@ -500,7 +445,7 @@ impl Integrator {
         let dofs = model.dof_map();
         let own = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = own.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = dofs.node_component(eq).expect("existing equation");
+            let (node, component) = dofs.node_component(eq).or_broken("existing equation")?;
             return Err(invalid(
                 "constraint",
                 format!(
@@ -578,7 +523,7 @@ impl Integrator {
         let nn = tr.n_unknowns();
         let mut k = point_stiffness(model, options.threads)?;
         add_supports(&mut k, model)?;
-        let m = consistent_with(model, options.threads)?;
+        let m = consistent(model, options.threads)?;
         let zero = vec![0.0; nn];
         let (kr, _) = tr.reduce(&k, &zero)?;
         let (mr, _) = tr.reduce(&m, &zero)?;
@@ -649,7 +594,7 @@ impl Integrator {
         let dofs = model.dof_map();
         let fixed = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = dofs.node_component(eq).expect("existing equation");
+            let (node, component) = dofs.node_component(eq).or_broken("existing equation")?;
             return Err(invalid(
                 "constraint",
                 format!(
@@ -659,31 +604,12 @@ impl Integrator {
             ));
         }
         let k = point_stiffness(model, options.threads)?;
-        let m = consistent_with(model, options.threads)?;
+        let m = consistent(model, options.threads)?;
         let zero = vec![0.0; k.n];
         let kr = reduce(&k, &zero, &fixed)?;
         let mr = reduce(&m, &zero, &fixed)?;
         let free = kr.free().to_vec();
         Integrator::build(kr.matrix, mr.matrix, free, k.n, Some(dofs), loads, options)
-    }
-
-    /// The integrator of given symmetric matrices `K` and `M` without constraints (patterns of the matrix size).
-    pub fn from_matrices(
-        k: CsrMatrix,
-        m: CsrMatrix,
-        loads: &[LoadHistory],
-        options: &TransientOptions,
-    ) -> Result<Integrator> {
-        check_time_step(options.time_step)?;
-        if k.n != k.ncols || m.n != m.ncols || k.n != m.n {
-            return Err(FemError::FieldLength {
-                key: "mass matrix",
-                expected: k.n,
-                found: m.n,
-            });
-        }
-        let n = k.n;
-        Integrator::build(k, m, (0..n).collect(), n, None, loads, options)
     }
 
     fn build(
@@ -826,6 +752,7 @@ impl Integrator {
     }
 
     /// The reduced load at `t` (the tables cover `t`), with the terms of the motion histories.
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn load(&self, t: f64) -> Vec<f64> {
         let mut f = vec![0.0; self.free.len()];
         for (pattern, table) in &self.loads {
@@ -947,31 +874,6 @@ impl Integrator {
             }
         };
         self.begin(t0, u, v)
-    }
-
-    /// Starts at `t0` from the reduced displacement and velocity (one value per entry of [`Integrator::free`]); the
-    /// acceleration solves `M a0 = f(t0) - C v0 - K u0`.
-    pub fn start_reduced(&mut self, t0: f64, q0: &[f64], qdot0: &[f64]) -> Result<()> {
-        if !t0.is_finite() {
-            return Err(invalid("initial state", format!("start time {t0:e} is not finite")));
-        }
-        let n = self.free.len();
-        for (key, x) in [("initial displacement", q0), ("initial velocity", qdot0)] {
-            if x.len() != n {
-                return Err(FemError::FieldLength {
-                    key,
-                    expected: n,
-                    found: x.len(),
-                });
-            }
-            if let Some(e) = x.iter().position(|v| !v.is_finite()) {
-                return Err(invalid(
-                    "initial state",
-                    format!("{key} {:e} at reduced unknown {e} is not finite", x[e]),
-                ));
-            }
-        }
-        self.begin(t0, q0.to_vec(), qdot0.to_vec())
     }
 
     fn begin(&mut self, t0: f64, u: Vec<f64>, v: Vec<f64>) -> Result<()> {
@@ -1117,6 +1019,7 @@ impl Integrator {
         })
     }
 
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn advance_with(&mut self, extra: Option<&[f64]>) {
         let [am, af, beta, gamma] = self.parameters;
         let dt = self.dt;
@@ -1227,6 +1130,7 @@ pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// Factors a symmetric positive definite matrix; refuses a failed factorisation or a pivot `d_i <= PIVOT_TOLERANCE a_ii`.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn factor(a: &CsrMatrix, key: &'static str, free: &[usize], dofs: Option<&DofMap>) -> Result<SkylineLdlt> {
     let diag = a.diag();
     let at = |row: usize| match dofs.and_then(|d| d.node_component(free[row])) {

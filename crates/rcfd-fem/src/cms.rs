@@ -47,16 +47,16 @@ use crate::assemble::stiffness_with_materials;
 use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::model::{Constraint, SolidModel};
 use crate::mpc::{add_supports, refuse_nonzero_values, transformation, Transformation};
 use rcfd_core::vec3::Vec3;
-use rcfd_linalg::complex::C64;
 use rcfd_linalg::eigen::{
     generalized_eigen_dense, lowest_eigenpairs, DenseEigen, ResidualTest, Shift, SubspaceOptions,
 };
 use rcfd_linalg::skyline::SkylineLdlt;
 use rcfd_linalg::CsrMatrix;
+use std::fmt::Write as _;
 use std::path::Path;
 
 pub mod superelement;
@@ -185,13 +185,6 @@ pub struct ReducedPart {
     asymmetry: f64,
     n_residual: usize,
     residual: Vec<f64>,
-}
-
-/// Static condensation of `model` to the interface node set `interface` ([`reduce`] with no mode).
-pub fn condense(model: &SolidModel, interface: &str, threads: Option<usize>) -> Result<ReducedPart> {
-    let mut o = CmsOptions::new(0);
-    o.threads = threads;
-    reduce(model, interface, &o)
 }
 
 /// Rows `rows` and columns `cols` of `a` as a CSR matrix (`cols` ascending).
@@ -476,6 +469,7 @@ fn modes_below(kii: &CsrMatrix, mii: &CsrMatrix, ni: usize, c2: f64, dense_limit
 /// patterns and of the interface enrichment. Refuses an unknown or empty interface, an interface without a free
 /// unknown, `modes` above the interior size, an interior that the interface and the constraints do not hold, a non-zero
 /// constraint value, a cyclic constraint, a cutoff that is not finite and positive, and a cutoff with a mode count.
+#[allow(clippy::cognitive_complexity, clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Result<ReducedPart> {
     check_model(model)?;
     let cutoff2 = match options.cutoff {
@@ -520,7 +514,7 @@ pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Resu
     }
     let mut k = stiffness_with_materials(model, options.threads)?;
     add_supports(&mut k, model)?;
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let mut f = nodal_load_vector(model, &[])?;
     f.resize(nn, 0.0);
     let (kq, fq) = tr.reduce(&k, &f)?;
@@ -629,7 +623,7 @@ pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Resu
     for mut r in candidates {
         let mut y = vec![0.0; ni];
         let basis: Vec<&[f64]> = phi_cols.iter().chain(residual_cols.iter()).map(Vec::as_slice).collect();
-        if crate::damped::m_orthonormalise(&mii, &mut r, &basis, &mut y) {
+        if crate::gyro::m_orthonormalise(&mii, &mut r, &basis, &mut y) {
             residual_cols.push(r);
         }
     }
@@ -645,7 +639,7 @@ pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Resu
                 let mut r = fac.solve(g);
                 let mut y = vec![0.0; ni];
                 let basis: Vec<&[f64]> = phi_cols.iter().chain(residual_cols.iter()).map(Vec::as_slice).collect();
-                if crate::damped::m_orthonormalise(&mii, &mut r, &basis, &mut y) {
+                if crate::gyro::m_orthonormalise(&mii, &mut r, &basis, &mut y) {
                     residual_cols.push(r);
                 }
             }
@@ -863,118 +857,6 @@ impl ReducedPart {
         Ok(cholesky_solve(&l, nb, &self.load[..nb]))
     }
 
-    /// Checks that `model` is the model of this part (its unknown counts and boundary positions); returns its transformation.
-    fn transformation_of(&self, model: &SolidModel) -> Result<Transformation> {
-        let tr = transformation(model, &[])?;
-        let nq = tr.independent().len();
-        let mesh = model.mesh();
-        let same = tr.n_mesh() == self.n_mesh
-            && nq == self.n_q
-            && self
-                .boundary
-                .iter()
-                .all(|b| b.node < mesh.nodes().len() && mesh.nodes()[b.node] == b.position);
-        if !same {
-            return Err(invalid(
-                "model",
-                format!(
-                    "the model does not match the reduced part ({} mesh and {} reduced unknowns, or the boundary positions \
-                     differ)",
-                    self.n_mesh, self.n_q
-                ),
-            ));
-        }
-        Ok(tr)
-    }
-
-    fn expand_with(&self, model: &SolidModel, ub: &[f64], interior: &[f64]) -> Result<Vec<f64>> {
-        let tr = self.transformation_of(model)?;
-        let nb = self.n_boundary();
-        let mut q = vec![0.0; self.n_q];
-        for (a, &qq) in self.boundary_q.iter().enumerate() {
-            q[qq] = ub[a];
-        }
-        let psi_ub = a_b(&self.psi, ub, self.n_interior(), nb, 1);
-        for (a, &qq) in self.interior_q.iter().enumerate() {
-            q[qq] = psi_ub[a] + interior[a];
-        }
-        let x = tr.expand(&q);
-        Ok(x[..self.n_mesh].to_vec())
-    }
-
-    /// The static recovery of the mesh displacements from the boundary displacements `u_b`: `u_i = Psi u_b + K_ii^{-1} f_i`
-    /// (exact), then `x = T q`.
-    pub fn recover_static(&self, model: &SolidModel, ub: &[f64]) -> Result<Vec<f64>> {
-        if ub.len() != self.n_boundary() {
-            return Err(FemError::FieldLength {
-                key: "boundary displacements",
-                expected: self.n_boundary(),
-                found: ub.len(),
-            });
-        }
-        self.expand_with(model, ub, &self.static_interior)
-    }
-
-    /// The reduced load `[p_b + Psi^T p_i; Phi^T p_i; R^T p_i]` of a load vector `pattern` over the mesh equations of
-    /// `model`; for the model's own load vector it is [`ReducedPart::load`]. Refuses a model that is not the part's, a
-    /// pattern of another length and a non-finite entry.
-    pub fn reduce_load(&self, model: &SolidModel, pattern: &[f64]) -> Result<Vec<f64>> {
-        let tr = self.transformation_of(model)?;
-        if pattern.len() != self.n_mesh {
-            return Err(FemError::FieldLength {
-                key: "load pattern",
-                expected: self.n_mesh,
-                found: pattern.len(),
-            });
-        }
-        if let Some(e) = pattern.iter().position(|v| !v.is_finite()) {
-            return Err(invalid(
-                "load_patterns",
-                format!("the load pattern has a non-finite entry at equation {e}"),
-            ));
-        }
-        let mut padded = pattern.to_vec();
-        padded.resize(tr.n_unknowns(), 0.0);
-        let pq = tr.transpose_times(&padded);
-        let nb = self.n_boundary();
-        let ni = self.n_interior();
-        let pb: Vec<f64> = self.boundary_q.iter().map(|&q| pq[q]).collect();
-        let pi: Vec<f64> = self.interior_q.iter().map(|&q| pq[q]).collect();
-        let psit_pi = at_b(&self.psi, &pi, ni, nb, 1);
-        let phit_pi = at_b(&self.phi, &pi, ni, self.modes, 1);
-        let mut load = pb;
-        for (a, v) in load.iter_mut().zip(&psit_pi) {
-            *a += v;
-        }
-        load.extend_from_slice(&phit_pi);
-        if self.n_residual > 0 {
-            load.extend(at_b(&self.residual, &pi, ni, self.n_residual, 1));
-        }
-        Ok(load)
-    }
-
-    /// The mesh displacements of reduced coordinates `(u_b, eta, rho)`: `u_i = Psi u_b + Phi eta + R rho`, then `x = T q`.
-    pub fn expand(&self, model: &SolidModel, coordinates: &[f64]) -> Result<Vec<f64>> {
-        if coordinates.len() != self.n_reduced() {
-            return Err(FemError::FieldLength {
-                key: "reduced coordinates",
-                expected: self.n_reduced(),
-                found: coordinates.len(),
-            });
-        }
-        let nb = self.n_boundary();
-        let ni = self.n_interior();
-        let o = nb + self.modes;
-        let mut interior = a_b(&self.phi, &coordinates[nb..o], ni, self.modes, 1);
-        if self.n_residual > 0 {
-            let r_rho = a_b(&self.residual, &coordinates[o..], ni, self.n_residual, 1);
-            for (a, v) in interior.iter_mut().zip(&r_rho) {
-                *a += v;
-            }
-        }
-        self.expand_with(model, &coordinates[..nb], &interior)
-    }
-
     /// The part as text: header [`FILE_HEADER`], then one line per section, every float as the 16 hexadecimal digits of
     /// its bits. A part with residual vectors has header [`FILE_HEADER_2`], four sizes (the fourth the count of
     /// residual vectors) and a section `residual` after `phi`.
@@ -995,7 +877,7 @@ impl ReducedPart {
             out.push_str(&v.len().to_string());
             for x in v {
                 out.push(' ');
-                out.push_str(&format!("{:016x}", x.to_bits()));
+                let _ = write!(out, "{:016x}", x.to_bits());
             }
             out.push('\n');
         }
@@ -1043,6 +925,7 @@ impl ReducedPart {
 
     /// The part from the text of [`ReducedPart::to_text`] (either header); refuses another header, a missing, short or long
     /// section and a malformed number.
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn from_text(text: &str) -> Result<ReducedPart> {
         let bad = |reason: String| invalid("part file", reason);
         let mut lines = text.split('\n');
@@ -1067,7 +950,7 @@ impl ReducedPart {
                 .next()
                 .and_then(|c| c.parse().ok())
                 .ok_or_else(|| bad(format!("section '{name}' has no count")))?;
-            let v: Vec<String> = it.map(|s| s.to_string()).collect();
+            let v: Vec<String> = it.map(std::string::ToString::to_string).collect();
             if v.len() != count {
                 return Err(bad(format!(
                     "section '{name}' has {} values, {count} expected",
@@ -1190,238 +1073,5 @@ impl ReducedPart {
         let text =
             std::fs::read_to_string(path).map_err(|e| invalid("part file", format!("{}: {e}", path.display())))?;
         ReducedPart::from_text(&text)
-    }
-}
-
-/// Reduced parts joined at their boundary unknowns: the unknowns are the distinct boundary unknowns (matched by
-/// position within [`MATCH_TOLERANCE`] of the largest interface extent and by component), in the order met, then the
-/// interior coordinates of each part in order (its modal coordinates, then its residual-vector coordinates).
-#[derive(Debug, Clone, PartialEq)]
-pub struct Assembly {
-    parts: Vec<ReducedPart>,
-    unknowns: Vec<(Vec3, usize)>,
-    maps: Vec<Vec<usize>>,
-    n: usize,
-    stiffness: Vec<f64>,
-    mass: Vec<f64>,
-    load: Vec<f64>,
-}
-
-impl Assembly {
-    /// Joins `parts`. Refuses no part, and two boundary unknowns of one part that match one unknown of the assembly.
-    pub fn new(parts: Vec<ReducedPart>) -> Result<Assembly> {
-        if parts.is_empty() {
-            return Err(invalid("parts", "an assembly needs at least one part".into()));
-        }
-        let mut lo = [f64::INFINITY; 3];
-        let mut hi = [f64::NEG_INFINITY; 3];
-        for p in &parts {
-            for b in &p.boundary {
-                for c in 0..3 {
-                    lo[c] = lo[c].min(b.position[c]);
-                    hi[c] = hi[c].max(b.position[c]);
-                }
-            }
-        }
-        let extent = (0..3).map(|c| hi[c] - lo[c]).fold(0.0f64, f64::max);
-        let tol = MATCH_TOLERANCE * extent.max(f64::MIN_POSITIVE);
-        let mut unknowns: Vec<(Vec3, usize)> = Vec::new();
-        let mut maps = Vec::with_capacity(parts.len());
-        for (pi, p) in parts.iter().enumerate() {
-            let mut map = Vec::with_capacity(p.n_reduced());
-            for b in &p.boundary {
-                let found = unknowns
-                    .iter()
-                    .position(|(x, c)| *c == b.component && (0..3).all(|k| (x[k] - b.position[k]).abs() <= tol));
-                let g = match found {
-                    Some(g) => {
-                        if map.contains(&g) {
-                            return Err(invalid(
-                                "parts",
-                                format!(
-                                    "part {pi}: two boundary unknowns match one unknown of the assembly (node {} \
-                                     component {})",
-                                    b.node, b.component
-                                ),
-                            ));
-                        }
-                        g
-                    }
-                    None => {
-                        unknowns.push((b.position, b.component));
-                        unknowns.len() - 1
-                    }
-                };
-                map.push(g);
-            }
-            maps.push(map);
-        }
-        let nbg = unknowns.len();
-        let mut n = nbg;
-        for (p, map) in parts.iter().zip(maps.iter_mut()) {
-            for _ in p.n_boundary()..p.n_reduced() {
-                map.push(n);
-                n += 1;
-            }
-        }
-        let mut stiffness = vec![0.0; n * n];
-        let mut mass = vec![0.0; n * n];
-        let mut load = vec![0.0; n];
-        for (p, map) in parts.iter().zip(&maps) {
-            let nr = p.n_reduced();
-            for a in 0..nr {
-                load[map[a]] += p.load[a];
-                for c in 0..nr {
-                    stiffness[map[a] * n + map[c]] += p.stiffness[a * nr + c];
-                    mass[map[a] * n + map[c]] += p.mass[a * nr + c];
-                }
-            }
-        }
-        Ok(Assembly {
-            parts,
-            unknowns,
-            maps,
-            n,
-            stiffness,
-            mass,
-            load,
-        })
-    }
-    /// The parts.
-    pub fn parts(&self) -> &[ReducedPart] {
-        &self.parts
-    }
-    /// The number of unknowns.
-    pub fn n_unknowns(&self) -> usize {
-        self.n
-    }
-    /// The boundary unknowns of the assembly (position, component).
-    pub fn boundary_unknowns(&self) -> &[(Vec3, usize)] {
-        &self.unknowns
-    }
-    /// The assembly unknown of each reduced unknown of part `p`.
-    pub fn map(&self, p: usize) -> &[usize] {
-        &self.maps[p]
-    }
-    /// The stiffness, row-major.
-    pub fn stiffness(&self) -> &[f64] {
-        &self.stiffness
-    }
-    /// The mass, row-major.
-    pub fn mass(&self) -> &[f64] {
-        &self.mass
-    }
-    /// The load (the sum of the parts' reduced loads).
-    pub fn load(&self) -> &[f64] {
-        &self.load
-    }
-    /// The dense eigen-solution `K x = lambda M x`.
-    pub fn eigen(&self) -> Result<DenseEigen> {
-        generalized_eigen_dense(&self.stiffness, &self.mass, self.n).map_err(|e| FemError::Solver {
-            solver: "generalized_eigen_dense",
-            reason: format!("assembly: {e}"),
-        })
-    }
-    /// The coordinates of part `p` in an assembly vector `x`.
-    pub fn part_coordinates(&self, p: usize, x: &[f64]) -> Vec<f64> {
-        self.maps[p].iter().map(|&g| x[g]).collect()
-    }
-    /// The steady harmonic response `((1 + i eta) K - omega^2 M) X = F` of the assembly's load, as `(Re X, Im X)` (dense
-    /// Gaussian elimination with partial pivoting). Refuses a non-finite or negative input and a singular matrix.
-    pub fn harmonic(&self, omega: f64, loss: f64) -> Result<(Vec<f64>, Vec<f64>)> {
-        self.harmonic_with_load(omega, loss, &self.load)
-    }
-    /// The assembly load of one reduced load per part (for example [`ReducedPart::reduce_load`] of a pattern): part
-    /// `p`'s entries go to its map; an empty vector adds nothing. Refuses a count of loads other than the parts' and a
-    /// load of the wrong length.
-    pub fn load_from(&self, part_loads: &[Vec<f64>]) -> Result<Vec<f64>> {
-        if part_loads.len() != self.parts.len() {
-            return Err(FemError::FieldLength {
-                key: "part loads",
-                expected: self.parts.len(),
-                found: part_loads.len(),
-            });
-        }
-        let mut load = vec![0.0; self.n];
-        for ((p, map), l) in self.parts.iter().zip(&self.maps).zip(part_loads) {
-            if l.is_empty() {
-                continue;
-            }
-            if l.len() != p.n_reduced() {
-                return Err(FemError::FieldLength {
-                    key: "part load",
-                    expected: p.n_reduced(),
-                    found: l.len(),
-                });
-            }
-            for (a, v) in l.iter().enumerate() {
-                load[map[a]] += v;
-            }
-        }
-        Ok(load)
-    }
-    /// [`Assembly::harmonic`] for the assembly load `load`, `n_unknowns` entries.
-    pub fn harmonic_with_load(&self, omega: f64, loss: f64, load: &[f64]) -> Result<(Vec<f64>, Vec<f64>)> {
-        if load.len() != self.n {
-            return Err(FemError::FieldLength {
-                key: "assembly load",
-                expected: self.n,
-                found: load.len(),
-            });
-        }
-        if !omega.is_finite() || omega < 0.0 || !loss.is_finite() || loss < 0.0 {
-            return Err(invalid(
-                "harmonic",
-                format!("omega {omega:e} and loss factor {loss:e} must be finite and not negative"),
-            ));
-        }
-        let n = self.n;
-        let w2 = omega * omega;
-        let mut a: Vec<C64> = (0..n * n)
-            .map(|p| C64::new(self.stiffness[p] - w2 * self.mass[p], loss * self.stiffness[p]))
-            .collect();
-        let mut b: Vec<C64> = load.iter().map(|&v| C64::from_real(v)).collect();
-        let scale = a.iter().fold(0.0f64, |s, v| s.max(v.abs()));
-        for col in 0..n {
-            let mut piv = col;
-            for r in col + 1..n {
-                if a[r * n + col].abs() > a[piv * n + col].abs() {
-                    piv = r;
-                }
-            }
-            if a[piv * n + col].abs() <= f64::EPSILON * scale {
-                return Err(invalid(
-                    "harmonic",
-                    format!("the matrix of the assembly is singular at omega {omega:e} (column {col})"),
-                ));
-            }
-            if piv != col {
-                for c in 0..n {
-                    a.swap(col * n + c, piv * n + c);
-                }
-                b.swap(col, piv);
-            }
-            let d = a[col * n + col];
-            for r in col + 1..n {
-                let factor = a[r * n + col] / d;
-                if factor.abs() != 0.0 {
-                    for c in col..n {
-                        let v = a[col * n + c];
-                        a[r * n + c] -= factor * v;
-                    }
-                    let v = b[col];
-                    b[r] -= factor * v;
-                }
-            }
-        }
-        let mut x = vec![C64::ZERO; n];
-        for r in (0..n).rev() {
-            let mut s = b[r];
-            for c in r + 1..n {
-                s -= a[r * n + c] * x[c];
-            }
-            x[r] = s / a[r * n + r];
-        }
-        Ok((x.iter().map(|v| v.re).collect(), x.iter().map(|v| v.im).collect()))
     }
 }

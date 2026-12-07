@@ -146,7 +146,7 @@ impl NeoHookean {
     pub(super) fn of(energy: &HyperelasticEnergy) -> Result<NeoHookean> {
         match energy {
             HyperelasticEnergy::NeoHookean { mu, kappa } => Ok(NeoHookean { mu: *mu, kappa: *kappa }),
-            other => Err(invalid(
+            other @ HyperelasticEnergy::MooneyRivlin { .. } => Err(invalid(
                 "nl_transient",
                 format!(
                     "hyperelastic energy {other:?}: the energy-momentum step takes the neo-Hookean energy only ({ADR})"
@@ -325,6 +325,7 @@ pub(super) fn material_stress(
 /// replaced by the isotropic elastic material of its small-strain moduli; `None` without a hyperelastic material; a
 /// Mooney-Rivlin material refused (key `"nl_transient"`) unless the stress is `MaterialDiscreteGradient`, which takes
 /// either energy through `mat_hyper::small_strain_moduli`.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 pub(super) fn surrogate(model: &SolidModel, mode: AlgorithmicStress) -> Result<Option<SolidModel>> {
     if !model
         .materials()
@@ -354,7 +355,12 @@ pub(super) fn surrogate(model: &SolidModel, mode: AlgorithmicStress) -> Result<O
                 let nu = (3.0 * kappa - 2.0 * mu) / (2.0 * (3.0 * kappa + mu));
                 Material::isotropic_elastic(e, nu, *density, 0.0)?
             }
-            other => other.clone(),
+            other @ (Material::IsotropicElastic { .. }
+            | Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }) => other.clone(),
         };
         materials.push((set.clone(), replaced));
     }
@@ -388,7 +394,7 @@ mod tests {
         }
         fn strain(&mut self, scale: f64) -> [f64; 6] {
             let mut e = [0.0; 6];
-            for x in e.iter_mut() {
+            for x in &mut e {
                 *x = scale * self.next();
             }
             e
@@ -616,7 +622,7 @@ mod tests_adr0544 {
         }
         fn strain(&mut self, scale: f64) -> [f64; 6] {
             let mut e = [0.0; 6];
-            for x in e.iter_mut() {
+            for x in &mut e {
                 *x = scale * self.next();
             }
             e

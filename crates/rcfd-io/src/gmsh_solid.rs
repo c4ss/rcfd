@@ -26,7 +26,7 @@ use crate::gmsh::{self, classify, Class, Elem, Raw};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_fem::builders::upgrade_to_tet10;
-use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
+use rcfd_fem::convert::{from_mesh, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
@@ -70,7 +70,7 @@ pub fn read_file(path: impl AsRef<Path>, options: &SolidImportOptions) -> Result
 
 /// Reads a `.msh` file held in memory into a solid mesh (ADR 0991).
 pub fn read_bytes(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
-    read(data, options, &ConvertOptions::default())
+    read(data, options, &rcfd_fem::convert::ConvertOptions::default())
 }
 
 /// [`read_file`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
@@ -110,7 +110,7 @@ fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> 
             strip(&raw, &shell_tags)
         };
         let (flow, _, point_tag) = gmsh::assemble_tagged(copy)?;
-        let mesh = from_mesh_with(&flow, convert).map_err(fem)?;
+        let mesh = from_mesh(&flow, convert).map_err(fem)?;
         for (i, &t) in point_tag.iter().enumerate() {
             tag_node.insert(t, i);
         }

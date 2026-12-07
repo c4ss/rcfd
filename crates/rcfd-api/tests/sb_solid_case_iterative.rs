@@ -106,7 +106,7 @@ fn cg_text(base: &str, key: &str) -> String {
 
 /// `(||K||_inf, ||u||_2, ||b||_2)` of a static run (ADR 0443 arithmetic 2).
 fn norms(r: &SolidRun) -> (f64, f64, f64) {
-    let k = stiffness(&r.setup.model).unwrap();
+    let k = stiffness(&r.setup.model, None).unwrap();
     let kn = (0..k.n)
         .map(|i| {
             k.val[k.row_ptr[i]..k.row_ptr[i + 1]]

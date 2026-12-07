@@ -43,14 +43,14 @@
 //! unchanged), `A_r Q = T^T (F - A_ext G)`, and returns the reference unknowns of the rigid sets with the response
 //! ([`DirectHarmonicSolution`]). [`DirectHarmonic::response_with_base`] keeps refusing base motion on that path.
 
-use crate::assemble::{assemble_with, stiffness_with};
-use crate::constraint::{prescribed_equations, Prescribed};
-use crate::element::ElementState;
+use crate::assemble::{assemble_with, stiffness};
+use crate::constraint::prescribed_equations;
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::harmonic::{HarmonicLoad, HarmonicResponse, HarmonicStress};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::mat_visco::{bulk_matrix, shear_matrix};
 use crate::material::{isotropic_elasticity, Matrix6};
 use crate::model::Constraint;
@@ -136,7 +136,7 @@ impl ModulusTable {
         }
         let k = (0..n - 1)
             .find(|&k| f <= self.frequencies[k + 1])
-            .expect("inside the table");
+            .or_broken("inside the table")?;
         let t = (f - self.frequencies[k]) / (self.frequencies[k + 1] - self.frequencies[k]);
         let lerp = |v: &[f64]| v[k] + t * (v[k + 1] - v[k]);
         Ok((lerp(&self.storage), lerp(&self.loss)))
@@ -161,32 +161,7 @@ pub struct Dashpot {
     c: f64,
 }
 
-impl Dashpot {
-    /// A dashpot `c` (N s/m) from `node`, `component`, to the ground: `c` on the diagonal.
-    pub fn ground(node: usize, component: usize, c: f64) -> Dashpot {
-        Dashpot {
-            node,
-            other: None,
-            component,
-            c,
-        }
-    }
-
-    /// A dashpot `c` between `a` and `b` along `component`: `c [1 -1; -1 1]`.
-    pub fn between(a: usize, b: usize, component: usize, c: f64) -> Dashpot {
-        Dashpot {
-            node: a,
-            other: Some(b),
-            component,
-            c,
-        }
-    }
-
-    /// `(node, other, component, c)`, for the damped modes.
-    pub(crate) fn parts(&self) -> (usize, Option<usize>, usize, f64) {
-        (self.node, self.other, self.component, self.c)
-    }
-}
+impl Dashpot {}
 
 /// Harmonic displacements `G` of prescribed equations (the base motion), by node and component.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -200,51 +175,10 @@ impl BaseMotion {
         BaseMotion::default()
     }
 
-    /// The amplitude of `node`, `component`.
-    pub fn add(&mut self, node: usize, component: usize, amplitude: C64) {
-        self.entries.push((node, component, amplitude));
-    }
-
-    /// The same amplitude on every node of a node set of the model's mesh.
-    pub fn add_set(&mut self, model: &SolidModel, set: &str, component: usize, amplitude: C64) -> Result<()> {
-        let nodes = model
-            .mesh()
-            .node_set(set)
-            .ok_or_else(|| invalid("base motion", format!("no node set '{set}'")))?;
-        for &a in nodes {
-            self.add(a, component, amplitude);
-        }
-        Ok(())
-    }
-
     /// The entries `(node, component, amplitude)` in the order added.
     pub fn entries(&self) -> &[(usize, usize, C64)] {
         &self.entries
     }
-}
-
-/// The harmonic motion of the reference point of one rigid set: the translation (x, y, z) then the small rotation (x,
-/// y, z), real and imaginary parts.
-#[derive(Debug, Clone, PartialEq)]
-#[non_exhaustive]
-pub struct HarmonicReference {
-    /// Index of the rigid set in [`SolidModel::constraints`].
-    pub constraint: usize,
-    /// The real parts of the six reference unknowns.
-    pub re: [f64; 6],
-    /// The imaginary parts.
-    pub im: [f64; 6],
-}
-
-/// A response of [`DirectHarmonic::response_with_references`]: the mesh response and, on the transformation path, the
-/// reference unknowns of every rigid set in the order of the constraints (none on the plain path).
-#[derive(Debug, Clone, PartialEq)]
-#[non_exhaustive]
-pub struct DirectHarmonicSolution {
-    /// The mesh response (absolute displacements; the base values at their equations).
-    pub response: HarmonicResponse,
-    /// The reference unknowns of the rigid sets.
-    pub references: Vec<HarmonicReference>,
 }
 
 /// Options of a [`DirectHarmonic`] solver.
@@ -398,8 +332,6 @@ struct Transformed {
     ext: ExtendedMatrices,
     /// Whether each mesh equation is prescribed.
     prescribed: Vec<bool>,
-    /// The model, for the elimination with the base values.
-    model: Box<SolidModel>,
 }
 
 /// The real matrices of the transformation path on the extended mesh pattern.
@@ -576,6 +508,7 @@ impl DirectHarmonic {
     /// Assembles the stiffness per material, the consistent mass and the dashpots of a model (solid elements, zero
     /// prescribed displacements) and checks the options. A model with linear constraints, rigid sets or elastic
     /// supports is reduced on the transformation `x = T q` (zero values, no cyclic constraint, the envelope factor).
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn new(model: &SolidModel, options: &DirectHarmonicOptions) -> Result<DirectHarmonic> {
         model.validate()?;
         // The direct solve takes the formulations; Incompatible with a viscoelastic material is refused.
@@ -617,7 +550,7 @@ impl DirectHarmonic {
         }
         let fixed = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = model.dof_map().node_component(eq).expect("existing equation");
+            let (node, component) = model.dof_map().node_component_of(eq);
             return Err(invalid(
                 "constraint",
                 format!(
@@ -680,7 +613,12 @@ impl DirectHarmonic {
                 }
                 LossFactor::Table(t) => match &materials[m].1 {
                     Material::IsotropicElastic { e, .. } => Damping::Table(t.clone(), *e),
-                    _ => {
+                    Material::Orthotropic { .. }
+                    | Material::Tabulated { .. }
+                    | Material::Viscoelastic { .. }
+                    | Material::Creep { .. }
+                    | Material::J2 { .. }
+                    | Material::Hyperelastic { .. } => {
                         return Err(invalid(
                             "loss factor",
                             format!(
@@ -696,12 +634,12 @@ impl DirectHarmonic {
         // matrices on the mesh pattern
         let (k_total_m, mass_m, k_parts, k_total) = if visco {
             let (k_total_m, k_parts) = viscoelastic_parts(model, &damping, options)?;
-            let mass_m = consistent_with(model, options.threads)?;
+            let mass_m = consistent(model, options.threads)?;
             let k_total = k_total_m.val.clone();
             (k_total_m, mass_m, k_parts, k_total)
         } else {
-            let k_total_m = stiffness_with(model, options.threads)?;
-            let mass_m = consistent_with(model, options.threads)?;
+            let k_total_m = stiffness(model, options.threads)?;
+            let mass_m = consistent(model, options.threads)?;
             let k_parts: Vec<(Vec<f64>, Damping)> = if materials.len() == 1 {
                 vec![(k_total_m.val.clone(), damping[0].clone())]
             } else {
@@ -770,129 +708,11 @@ impl DirectHarmonic {
         )
     }
 
-    /// The direct harmonic solver about a nonlinear state: `A(omega) = K_T - omega^2 M + i omega (alpha M + beta K_T +
-    /// C_d)`, `K_T` the tangent of the driver at the displacement `u` and the element `states`
-    /// ([`crate::nonlinear::tangent`]), `M` the consistent mass, the Rayleigh damping and the dashpots of `options`.
-    /// The model check is the driver's (the transformation path and temperature loads are refused); the prescribed
-    /// equations of the model and of `prescribed` are held with zero increments (their values are not used; a
-    /// [`BaseMotion`] gives a harmonic increment there). Refused: a loss factor (key `"loss factor"`), a pre-stress
-    /// (key `"prestress"`: the state's stress is in `K_T`), a temperature (key `"temperature"`), a viscoelastic
-    /// material (key `"material"`), a tangent off the mass pattern (key `"pattern"`). [`DirectHarmonic::stress`] of
-    /// this solver is refused. At `u = 0` with the initial states the operator is that of [`DirectHarmonic::new`]
-    /// without a pre-stress.
-    pub fn about_state(
-        model: &SolidModel,
-        prescribed: &[Prescribed],
-        u: &[f64],
-        states: &[ElementState],
-        options: &DirectHarmonicOptions,
-    ) -> Result<DirectHarmonic> {
-        Self::about_state_with(model, prescribed, u, states, 0.0, &[], options)
-    }
-
-    /// [`DirectHarmonic::about_state`] with the driver's contributions: `K = K_T + K_c(u, lambda)`, the contributions'
-    /// tangents at the displacement `u` and `load_factor` (the triplets of [`crate::nonlinear::Contribution::add`], for
-    /// a [`crate::follower::FollowerPressure`] the symmetric part of its load stiffness) added to the driver's tangent
-    /// before the pattern test, in `A(omega)` and in the Rayleigh stiffness `beta K`. The factor is symmetric: where
-    /// the antisymmetric part of a follower load couples free unknowns the response is that of the symmetric
-    /// approximation. Contribution errors are keyed `"contribution"`. With no contribution it is
-    /// [`DirectHarmonic::about_state`] (the same operations).
-    pub fn about_state_with(
-        model: &SolidModel,
-        prescribed: &[Prescribed],
-        u: &[f64],
-        states: &[ElementState],
-        load_factor: f64,
-        contributions: &[&dyn crate::nonlinear::Contribution],
-        options: &DirectHarmonicOptions,
-    ) -> Result<DirectHarmonic> {
-        model.validate()?;
-        model.check_supported(crate::model::ElementScope::Nonlinear)?;
-        crate::nonlinear::check_driver_model(model)?;
-        if let Some((set, _)) = options.loss_factors.first() {
-            return Err(invalid(
-                "loss factor",
-                format!(
-                    "element set '{set}': the direct harmonic solve about a nonlinear state takes no loss factor \
-                     (ADR 0590 D2)"
-                ),
-            ));
-        }
-        if options.prestress.is_some() {
-            return Err(invalid(
-                "prestress",
-                "the direct harmonic solve about a nonlinear state takes the state's stress in its tangent; no \
-                 pre-stress is added (ADR 0590 D2)"
-                    .to_string(),
-            ));
-        }
-        if let Some(t) = options.temperature {
-            return Err(invalid(
-                "temperature",
-                format!(
-                    "temperature {t:e}: not read by the direct harmonic solve about a nonlinear state (ADR 0590 D2)"
-                ),
-            ));
-        }
-        if let Some((set, m)) = model.materials().iter().find(|(_, m)| is_viscoelastic(m)) {
-            return Err(invalid(
-                "material",
-                format!(
-                    "element set '{set}' carries a {} material: the direct harmonic solve about a nonlinear state takes \
-                     no complex modulus (ADR 0590 D2)",
-                    m.name()
-                ),
-            ));
-        }
-        finite_nonneg("damping", "resonance pivot threshold", options.resonance_pivot)?;
-        if !matches!(
-            options.factor,
-            DirectFactor::Envelope | DirectFactor::SupernodalNestedDissection
-        ) {
-            return Err(invalid(
-                "solver",
-                format!(
-                    "factor {:?}: the direct harmonic solve takes the envelope or the supernodal factor (ADR 0509)",
-                    options.factor
-                ),
-            ));
-        }
-        let rayleigh = options.rayleigh.unwrap_or((0.0, 0.0));
-        finite_nonneg("damping", "Rayleigh mass coefficient", rayleigh.0)?;
-        finite_nonneg("damping", "Rayleigh stiffness coefficient", rayleigh.1)?;
-        let fixed: Vec<(usize, f64)> = prescribed_equations(model, prescribed)?
-            .into_iter()
-            .map(|(eq, _)| (eq, 0.0))
-            .collect();
-        let mut k_total_m = crate::nonlinear::tangent(model, u, states, options.threads)?;
-        if !contributions.is_empty() {
-            // The contributions' tangents at the state.
-            let mut triplets = Vec::new();
-            let mut scratch = vec![0.0; u.len()];
-            for c in contributions {
-                c.add(u, load_factor, &mut scratch, &mut triplets)
-                    .map_err(|e| invalid("contribution", format!("contribution '{}': {e}", c.name())))?;
-            }
-            crate::nonlinear::add_triplets(&mut k_total_m, &triplets);
-        }
-        let mass_m = consistent_with(model, options.threads)?;
-        if mass_m.col != k_total_m.col || mass_m.row_ptr != k_total_m.row_ptr {
-            return Err(invalid(
-                "pattern",
-                "the tangent and the mass on different patterns".to_string(),
-            ));
-        }
-        let k_total = k_total_m.val.clone();
-        let k_parts: StiffnessParts = vec![(k_total_m.val.clone(), Damping::None)];
-        Self::finish(
-            model, options, rayleigh, &fixed, k_total_m, mass_m, k_parts, k_total, None, false, true,
-        )
-    }
-
     /// The dashpots, the transformation branch, the free rows and the nested-dissection order of a solver whose
     /// matrices are assembled (the code of [`DirectHarmonic::new`] after its assembly, moved unchanged; `about_state`
     /// marks a solver of [`DirectHarmonic::about_state`]).
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::needless_pass_by_value, clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn finish(
         model: &SolidModel,
         options: &DirectHarmonicOptions,
@@ -991,28 +811,32 @@ impl DirectHarmonic {
             while p < pat.end || q < extra.len() {
                 let cp = if p < pat.end { k_total_m.col[p] } else { usize::MAX };
                 let cq = if q < extra.len() { extra[q].0 } else { usize::MAX };
-                if cp == cq {
-                    merged.push(Entry {
-                        col: cp,
-                        p: Some(p),
-                        cd: extra[q].1,
-                    });
-                    p += 1;
-                    q += 1;
-                } else if cp < cq {
-                    merged.push(Entry {
-                        col: cp,
-                        p: Some(p),
-                        cd: 0.0,
-                    });
-                    p += 1;
-                } else {
-                    merged.push(Entry {
-                        col: cq,
-                        p: None,
-                        cd: extra[q].1,
-                    });
-                    q += 1;
+                match cp.cmp(&cq) {
+                    std::cmp::Ordering::Equal => {
+                        merged.push(Entry {
+                            col: cp,
+                            p: Some(p),
+                            cd: extra[q].1,
+                        });
+                        p += 1;
+                        q += 1;
+                    }
+                    std::cmp::Ordering::Less => {
+                        merged.push(Entry {
+                            col: cp,
+                            p: Some(p),
+                            cd: 0.0,
+                        });
+                        p += 1;
+                    }
+                    std::cmp::Ordering::Greater => {
+                        merged.push(Entry {
+                            col: cq,
+                            p: None,
+                            cd: extra[q].1,
+                        });
+                        q += 1;
+                    }
                 }
             }
             let (f_part, x_part): (Vec<Entry>, Vec<Entry>) = merged.into_iter().partition(|e| !is_fixed[e.col]);
@@ -1037,10 +861,7 @@ impl DirectHarmonic {
                 col,
             };
             let nodes = model.mesh().nodes();
-            let points: Vec<[f64; 3]> = free
-                .iter()
-                .map(|&e| nodes[dofs.node_component(e).expect("free equation exists").0])
-                .collect();
+            let points: Vec<[f64; 3]> = free.iter().map(|&e| nodes[dofs.node_component_of(e).0]).collect();
             Some(nested_dissection_order_with_points(&pattern, &points))
         } else {
             None
@@ -1130,12 +951,6 @@ impl DirectHarmonic {
     /// The steady response at `omega` (finite, `>= 0`) to `load`, without base motion.
     pub fn response(&self, load: &HarmonicLoad, omega: f64) -> Result<HarmonicResponse> {
         self.solve(load, &BaseMotion::new(), omega)
-    }
-
-    /// The steady response at `omega` to `load` and the base motion `base` (absolute displacements; the base values at
-    /// their equations).
-    pub fn response_with_base(&self, load: &HarmonicLoad, base: &BaseMotion, omega: f64) -> Result<HarmonicResponse> {
-        self.solve(load, base, omega)
     }
 
     /// The responses at several frequencies, each bit-equal to [`DirectHarmonic::response`] at its frequency.
@@ -1254,6 +1069,8 @@ impl DirectHarmonic {
         Ok(st)
     }
 
+    #[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn solve(&self, load: &HarmonicLoad, base: &BaseMotion, omega: f64) -> Result<HarmonicResponse> {
         if !(omega.is_finite() && omega >= 0.0) {
             return Err(invalid("frequency", format!("{omega:e} (must be finite and >= 0)")));
@@ -1384,6 +1201,8 @@ impl DirectHarmonic {
 
 /// The reduced matrices of the transformation path: the extended pattern (the mesh pattern of `k_mesh`, the dashpot
 /// entries `cd` and the support triplets), each real matrix put on it and reduced, `T^T X T`.
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 fn transformed(
     model: &SolidModel,
     k_mesh: &CsrMatrix,
@@ -1483,7 +1302,7 @@ fn transformed(
     let beta = reduce(beta)?;
     let mass = reduce(ext_mass.clone())?;
     let dashpots = reduce(c_d)?;
-    let (r_ptr, r_col) = pattern.expect("one matrix reduced at least");
+    let (r_ptr, r_col) = pattern.or_broken("one matrix reduced at least")?;
     Ok(Transformed {
         tr,
         row_ptr: r_ptr,
@@ -1503,7 +1322,6 @@ fn transformed(
             dashpots: ext_dashpots,
         },
         prescribed: vec![false; n],
-        model: Box::new(model.clone()),
     })
 }
 
@@ -1557,6 +1375,8 @@ impl DirectHarmonic {
     /// The solve on the transformation path with an optional base constant `G = (re, im)` over all `N` unknowns:
     /// `A_r(omega) Q = T^T (F - A_ext G)` (`T^T F` without one), the solution `x = T Q + G` over all `N` unknowns;
     /// returns the mesh response and the real and imaginary parts of `x`.
+    #[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn solve_transformed_full(
         &self,
         t: &Transformed,
@@ -1675,104 +1495,5 @@ impl DirectHarmonic {
         let re = x_re[..self.n].to_vec();
         let im = x_im[..self.n].to_vec();
         Ok((HarmonicResponse { omega, re, im }, x_re, x_im))
-    }
-
-    /// The constant `G` of `x = T q + G` for the base motion `base` at prescribed equations: the elimination of the
-    /// model's constraints with the real and with the imaginary base values.
-    fn base_constant(&self, t: &Transformed, base: &BaseMotion) -> Result<(Vec<f64>, Vec<f64>)> {
-        let (mut v_re, mut v_im) = (BTreeMap::new(), BTreeMap::new());
-        for &(node, component, amp) in base.entries() {
-            let eq = self.dofs.equation(node, component).ok_or_else(|| {
-                invalid(
-                    "base motion",
-                    format!("node {node} component {component} is not an unknown of the model"),
-                )
-            })?;
-            if !t.prescribed[eq] {
-                return Err(invalid(
-                    "base motion",
-                    format!(
-                        "node {node} component {component} is not a prescribed equation of the model: base motion is \
-                         given at prescribed equations (ADR 0565 D2)"
-                    ),
-                ));
-            }
-            if v_re.contains_key(&eq) {
-                return Err(invalid(
-                    "base motion",
-                    format!("node {node} component {component} given twice"),
-                ));
-            }
-            if !amp.is_finite() {
-                return Err(invalid(
-                    "base motion",
-                    format!("amplitude {amp} at node {node} component {component} is not finite"),
-                ));
-            }
-            v_re.insert(eq, amp.re);
-            v_im.insert(eq, amp.im);
-        }
-        let mut parts = Vec::with_capacity(2);
-        for values in [&v_re, &v_im] {
-            let tv = crate::mpc::transformation_with_values(&t.model, values)?;
-            if tv.t() != t.tr.t() || tv.independent() != t.tr.independent() {
-                return Err(invalid(
-                    "base motion",
-                    "the elimination with the base values gives another transformation (internal; ADR 0565 D1)"
-                        .to_string(),
-                ));
-            }
-            parts.push(tv.g().to_vec());
-        }
-        let g_im = parts.pop().expect("two eliminations");
-        let g_re = parts.pop().expect("two eliminations");
-        Ok((g_re, g_im))
-    }
-
-    /// The steady response at `omega` to `load` and the base motion `base` with the reference unknowns of the rigid
-    /// sets. On the transformation path a base motion at the model's prescribed equations enters `x = T q + G`, `A_r Q
-    /// = T^T (F - A_ext G)`; the response is the mesh part of `x`, the references its reference unknowns. On the plain
-    /// path the response of [`DirectHarmonic::response_with_base`] and no references.
-    pub fn response_with_references(
-        &self,
-        load: &HarmonicLoad,
-        base: &BaseMotion,
-        omega: f64,
-    ) -> Result<DirectHarmonicSolution> {
-        let Some(t) = &self.transformed else {
-            let response = self.solve(load, base, omega)?;
-            return Ok(DirectHarmonicSolution {
-                response,
-                references: Vec::new(),
-            });
-        };
-        if !(omega.is_finite() && omega >= 0.0) {
-            return Err(invalid("frequency", format!("{omega:e} (must be finite and >= 0)")));
-        }
-        if load.re().len() != self.n {
-            return Err(FemError::FieldLength {
-                key: "harmonic load",
-                expected: self.n,
-                found: load.re().len(),
-            });
-        }
-        let g = if base.entries().is_empty() {
-            None
-        } else {
-            Some(self.base_constant(t, base)?)
-        };
-        let (response, x_re, x_im) = self.solve_transformed_full(t, load, g.as_ref(), omega)?;
-        let references =
-            t.tr.references()
-                .iter()
-                .map(|&(constraint, r0)| {
-                    let mut re = [0.0; 6];
-                    let mut im = [0.0; 6];
-                    re.copy_from_slice(&x_re[r0..r0 + 6]);
-                    im.copy_from_slice(&x_im[r0..r0 + 6]);
-                    HarmonicReference { constraint, re, im }
-                })
-                .collect();
-        Ok(DirectHarmonicSolution { response, references })
     }
 }

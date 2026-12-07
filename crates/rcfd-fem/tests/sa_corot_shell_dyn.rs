@@ -145,7 +145,7 @@ fn vibrate(name: &str, tri: bool, periods: u64) -> Vibration {
     let mut it = Integrator::new(&m, &[], &NlTransientOptions::new(h)).unwrap();
     it.start(0.0, &u0, &vec![0.0; n]).unwrap();
     // EZ: the energy at the start against the linear quadratic form.
-    let k = stiffness(&m).unwrap();
+    let k = stiffness(&m, None).unwrap();
     let mut ku = vec![0.0; n];
     k.matvec(&u0, &mut ku);
     let quad = 0.5 * u0.iter().zip(&ku).map(|(x, y)| x * y).sum::<f64>();
@@ -157,7 +157,7 @@ fn vibrate(name: &str, tri: bool, periods: u64) -> Vibration {
     let mut cross = Vec::new();
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * periods {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;
@@ -263,7 +263,7 @@ fn ez_at_equilibrium(tri: bool) -> f64 {
     let mut it = Integrator::new(&m, &[], &NlTransientOptions::new(1.0)).unwrap();
     it.start(0.0, &us, &vec![0.0; n]).unwrap();
     let pi = it.strain_energy().unwrap();
-    let k = stiffness(&m).unwrap();
+    let k = stiffness(&m, None).unwrap();
     let mut ku = vec![0.0; n];
     k.matvec(&us, &mut ku);
     let quad = 0.5 * us.iter().zip(&ku).map(|(x, y)| x * y).sum::<f64>();
@@ -302,7 +302,7 @@ fn vibrate_corrected(name: &str, tri: bool, periods: u64) -> Vibration {
     let mut cross = vec![0.0];
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * periods {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;
@@ -386,7 +386,7 @@ fn vibrate_corrected2(name: &str, tri: bool, periods: u64) -> Vibration {
     let mut cross = vec![0.0];
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * periods {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;

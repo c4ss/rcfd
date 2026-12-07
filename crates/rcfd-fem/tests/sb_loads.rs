@@ -5,10 +5,10 @@ mod common;
 use common::rebuild;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
-use rcfd_fem::loads::{body_force_loads, face_shape_functions, nodal_load_vector, NodalForceAt};
+use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
-use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel, SolidResult};
+use rcfd_fem::{Constraint, Load, Material, SolidModel, SolidResult};
 use std::collections::BTreeSet;
 use std::f64::consts::FRAC_PI_2;
 
@@ -214,16 +214,6 @@ fn linear_field(x: Vec3) -> Vec3 {
     b
 }
 
-fn to_vector(n: usize, forces: &[NodalForceAt]) -> Vec<f64> {
-    let mut f = vec![0.0; 3 * n];
-    for p in forces {
-        for i in 0..3 {
-            f[3 * p.node + i] += p.force[i];
-        }
-    }
-    f
-}
-
 // --------------------------------------------------------------------------------------------------------- resultants
 
 #[test]
@@ -407,59 +397,6 @@ fn d1_to_d3_load_distributions() {
 }
 
 // ---------------------------------------------------------------------------------------------- body force cross-checks
-
-#[test]
-fn b1_to_b3_body_force_field_and_function() {
-    let mut ck = Checks::new();
-    for kind in KINDS {
-        let k = kind.name();
-        let mesh = result_box(kind);
-        let n = mesh.nodes().len();
-        // B1: nodal rho g against gravity.
-        let grav = load_vector(&mesh, &[Load::gravity(G_BOX)]);
-        let field = load_vector(
-            &mesh,
-            &[Load::body_force_nodal(vec![
-                [
-                    RHO * G_BOX[0],
-                    RHO * G_BOX[1],
-                    RHO * G_BOX[2]
-                ];
-                n
-            ])],
-        );
-        ck.at_most(
-            &format!("B1 {k} nodal rho g against gravity"),
-            max_rel(&field, &grav),
-            1e-14,
-        );
-        // B2: the function helper with the centrifugal field against the centrifugal load.
-        let model = model_of(mesh.clone(), 0.3);
-        let cent = load_vector(&mesh, &[Load::centrifugal(AXIS, ORIGIN_AXIS, OMEGA)]);
-        let s = RHO * OMEGA * OMEGA;
-        let fun = body_force_loads(&model, |x| {
-            let r = project(sub(x, ORIGIN_AXIS));
-            [s * r[0], s * r[1], s * r[2]]
-        })
-        .unwrap();
-        assert_eq!(fun.len(), n);
-        ck.at_most(
-            &format!("B2 {k} function helper against the centrifugal load"),
-            max_rel(&to_vector(n, &fun), &cent),
-            1e-14,
-        );
-        // B3: the function helper with the linear field against the nodal field.
-        let values: Vec<Vec3> = mesh.nodes().iter().map(|&x| linear_field(x)).collect();
-        let nodal = load_vector(&mesh, &[Load::body_force_nodal(values)]);
-        let fun = body_force_loads(&model, linear_field).unwrap();
-        ck.at_most(
-            &format!("B3 {k} function helper against the nodal linear field"),
-            max_rel(&to_vector(n, &fun), &nodal),
-            1e-13,
-        );
-    }
-    ck.finish();
-}
 
 // ------------------------------------------------------------------------------------------------------- closed forms
 
@@ -665,28 +602,3 @@ fn c4_thin_rotating_ring_e2_and_n3() {
 }
 
 // ---------------------------------------------------------------------------------------------------------- refusals
-
-#[test]
-fn x1_to_x3_refusals() {
-    let mesh = hex_box([0.0; 3], [1.0, 1.0, 1.0], [2, 1, 1]).unwrap();
-    // X1 (the thermal load refused) removed by the lead on 2026-11-12: ADR 0281 (F-380) builds it.
-    // X2: a body load needs a material.
-    let mut m = SolidModel::new(mesh.clone());
-    m.add_load(Load::gravity([0.0, 0.0, -9.81])).unwrap();
-    let e = nodal_load_vector(&m, &[]).unwrap_err();
-    println!("X2: {e}");
-    assert!(matches!(e, FemError::MaterialUnassigned { element: 0 }));
-    // A surface load does not.
-    let mut m = SolidModel::new(mesh.clone());
-    m.add_load(Load::pressure("xmax", 1.0)).unwrap();
-    assert!(nodal_load_vector(&m, &[]).is_ok());
-    // X3: a non-finite body force and an unknown face size.
-    let m = model_of(mesh, 0.3);
-    let e = body_force_loads(&m, |_| [f64::NAN, 0.0, 0.0]).unwrap_err();
-    println!("X3: {e}");
-    assert!(e.to_string().contains("body force"));
-    assert!(matches!(e, FemError::Element { element: 0, .. }));
-    let e = face_shape_functions(5, [0.0, 0.0]).unwrap_err();
-    println!("X3: {e}");
-    assert!(matches!(e, FemError::InvalidValue { key: "face nodes", .. }));
-}

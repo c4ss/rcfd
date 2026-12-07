@@ -18,6 +18,7 @@
 use crate::builders::MidEdgeNode;
 use crate::element::{Element, ElementMatrix};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::quadrature::{self, QuadratureRule};
@@ -194,7 +195,13 @@ pub fn volume(kind: ElementKind, jacobian_at: &dyn Fn([f64; 3]) -> f64) -> f64 {
     let rule = match kind {
         ElementKind::Wedge6 => quadrature::wedge_2(),
         ElementKind::Wedge15 => quadrature::wedge_3(),
-        _ => return f64::NAN,
+        ElementKind::Tet4
+        | ElementKind::Hex8
+        | ElementKind::Tet10
+        | ElementKind::Hex20
+        | ElementKind::Beam2
+        | ElementKind::Shell4
+        | ElementKind::Shell3 => return f64::NAN,
     };
     rule.points()
         .iter()
@@ -311,7 +318,7 @@ where
         out.add_block(ElementKind::Wedge15, conn15)?;
     }
     for name in mesh.node_set_names() {
-        let set = mesh.node_set(name).expect("listed");
+        let set = mesh.node_set(name).or_broken("listed")?;
         let members: BTreeSet<usize> = set.iter().copied().collect();
         let mut v = set.to_vec();
         v.extend(
@@ -322,10 +329,10 @@ where
         out.add_node_set(name, v)?;
     }
     for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).expect("listed").to_vec())?;
+        out.add_element_set(name, mesh.element_set(name).or_broken("listed")?.to_vec())?;
     }
     for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).expect("listed").to_vec())?;
+        out.add_surface_set(name, mesh.surface_set(name).or_broken("listed")?.to_vec())?;
     }
     Ok((out, mids))
 }
