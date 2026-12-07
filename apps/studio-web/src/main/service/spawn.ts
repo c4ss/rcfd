@@ -16,6 +16,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { obj, str } from '../../shared/json.js';
+import { errorCode } from '../errors.js';
 
 /** The line `rcfd serve` prints once it listens (crates/rcfd-cli, cmd_serve). */
 const LISTENING = /rcfd service listening on (\S+)/;
@@ -40,7 +42,7 @@ interface ServiceRecord {
 export function parseListening(text: string): { host: string; port: number } | null {
   const m = LISTENING.exec(text);
   if (!m) return null;
-  const addr = m[1]!;
+  const [, addr = ''] = m;
   const i = addr.lastIndexOf(':');
   if (i < 0) return null;
   const port = Number(addr.slice(i + 1));
@@ -66,7 +68,7 @@ export function processAlive(pid: number): boolean {
     return true;
   } catch (e) {
     // EPERM: it exists but belongs to someone else
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
+    return errorCode(e) === 'EPERM';
   }
 }
 
@@ -74,9 +76,9 @@ const recordFile = (stateDir: string) => path.join(stateDir, 'service.json');
 
 export async function readRecord(stateDir: string): Promise<ServiceRecord | null> {
   try {
-    const r = JSON.parse(await readFile(recordFile(stateDir), 'utf8')) as Partial<ServiceRecord>;
-    if (typeof r.host !== 'string' || typeof r.port !== 'number' || typeof r.pid !== 'number' || typeof r.rcfd !== 'string') return null;
-    return { host: r.host, port: r.port, pid: r.pid, rcfd: r.rcfd, startedAt: String(r.startedAt ?? '') };
+    const { host, port, pid, rcfd, startedAt } = obj(JSON.parse(await readFile(recordFile(stateDir), 'utf8')));
+    if (typeof host !== 'string' || typeof port !== 'number' || typeof pid !== 'number' || typeof rcfd !== 'string') return null;
+    return { host, port, pid, rcfd, startedAt: str(startedAt) };
   } catch {
     return null;
   }

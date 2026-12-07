@@ -36,14 +36,23 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 export function parseLoopbackAddress(text: string): { host: string; port: number } | { error: string } {
   const m = /^(\[[^\]]+\]|[^:]+):(\d{1,5})$/.exec(text.trim());
   if (!m) return { error: `'${text}' is not host:port` };
-  const host = m[1]!;
-  const port = Number(m[2]);
-  if (!(port >= 1 && port <= 65535)) return { error: `port ${m[2]} is out of range` };
+  const [, host = '', portText = ''] = m;
+  const port = Number(portText);
+  if (!(port >= 1 && port <= 65535)) return { error: `port ${portText} is out of range` };
   if (!LOOPBACK.has(host.toLowerCase())) {
     return { error: `'${host}' is not a loopback address: the Studio only talks to a service on this machine` };
   }
   return { host: host === '[::1]' ? '::1' : host, port };
 }
+
+/** Attaching to the service at `text`, given by `from`. */
+function attachConfig(text: string, from: string): ServiceConfig {
+  const a = parseLoopbackAddress(text);
+  return 'error' in a ? { mode: 'invalid', reason: `${from}: ${a.error}` } : { mode: 'attach', host: a.host, port: a.port };
+}
+
+/** A variable's value, trimmed; empty when it is not set. */
+const envText = (env: Readonly<Record<string, string | undefined>>, name: string): string => env[name]?.trim() ?? '';
 
 export function serviceConfig(
   env: Readonly<Record<string, string | undefined>>,
@@ -52,36 +61,34 @@ export function serviceConfig(
   attachSwitch: string | null = null,
   isFile: (p: string) => boolean = () => false,
 ): ServiceConfig {
-  if (attachSwitch) {
-    const a = parseLoopbackAddress(attachSwitch);
-    if ('error' in a) return { mode: 'invalid', reason: `--service: ${a.error}` };
-    return { mode: 'attach', host: a.host, port: a.port };
-  }
-  const attach = env['RCFD_STUDIO_SERVICE']?.trim() ?? '';
-  const rcfd = choice.from === 'variables' ? (env['RCFD_STUDIO_RCFD']?.trim() ?? '') : '';
+  if (attachSwitch) return attachConfig(attachSwitch, '--service');
+  const attach = envText(env, 'RCFD_STUDIO_SERVICE');
+  const rcfd = choice.from === 'variables' ? envText(env, 'RCFD_STUDIO_RCFD') : '';
   if (attach && rcfd) {
     return { mode: 'invalid', reason: 'RCFD_STUDIO_SERVICE and RCFD_STUDIO_RCFD are both set: give one of them' };
   }
-  if (attach) {
-    const a = parseLoopbackAddress(attach);
-    if ('error' in a) return { mode: 'invalid', reason: `RCFD_STUDIO_SERVICE: ${a.error}` };
-    return { mode: 'attach', host: a.host, port: a.port };
-  }
-  const root = env['RCFD_STUDIO_SERVICE_ROOT']?.trim() || null;
-  const stateDir = env['RCFD_STUDIO_STATE_DIR']?.trim() || defaultStateDir;
-  if (choice.from === 'variables') {
-    if (rcfd) return { mode: 'spawn', rcfd, root, stateDir, start: 'launch' };
-    const mcp = env['RCFD_STUDIO_MCP']?.trim() ?? '';
-    const beside = path.join(path.dirname(mcp), exe('rcfd'));
-    if (isFile(beside)) return { mode: 'spawn', rcfd: beside, root, stateDir, start: 'project' };
-    return {
-      mode: 'off',
-      reason: `RCFD_STUDIO_MCP names ${mcp}, but there is no ${exe('rcfd')} beside it (build it with: ${buildCommand([{ name: 'rcfd', pkg: 'rcfd-cli' }])}).`,
-    };
-  }
+  if (attach) return attachConfig(attach, 'RCFD_STUDIO_SERVICE');
+  const root = envText(env, 'RCFD_STUDIO_SERVICE_ROOT') || null;
+  const stateDir = envText(env, 'RCFD_STUDIO_STATE_DIR') || defaultStateDir;
+  const rcfdPath = choice.from === 'variables' ? variablesRcfd(env, rcfd, isFile) : ownRcfd(choice);
+  return 'reason' in rcfdPath ? { mode: 'off', reason: rcfdPath.reason } : { mode: 'spawn', rcfd: rcfdPath.rcfd, root, stateDir, start: rcfdPath.start };
+}
+
+type RcfdFound = { readonly rcfd: string; readonly start: 'launch' | 'project' } | { readonly reason: string };
+
+/** The rcfd the variables name: RCFD_STUDIO_RCFD (started at launch), else the one beside RCFD_STUDIO_MCP. */
+function variablesRcfd(env: Readonly<Record<string, string | undefined>>, rcfd: string, isFile: (p: string) => boolean): RcfdFound {
+  if (rcfd) return { rcfd, start: 'launch' };
+  const mcp = envText(env, 'RCFD_STUDIO_MCP');
+  const beside = path.join(path.dirname(mcp), exe('rcfd'));
+  if (isFile(beside)) return { rcfd: beside, start: 'project' };
+  return { reason: `RCFD_STUDIO_MCP names ${mcp}, but there is no ${exe('rcfd')} beside it (build it with: ${buildCommand([{ name: 'rcfd', pkg: 'rcfd-cli' }])}).` };
+}
+
+/** The rcfd of the engine the Studio found itself. */
+function ownRcfd(choice: EngineChoice): RcfdFound {
   const own = partPath(choice, 'rcfd');
-  if (own) return { mode: 'spawn', rcfd: own, root, stateDir, start: 'project' };
-  return { mode: 'off', reason: missingReason(choice) ?? 'No engine.' };
+  return own ? { rcfd: own, start: 'project' } : { reason: missingReason(choice) ?? 'No engine.' };
 }
 
 /** Delay before reconnection attempt `attempt` (0 = the first retry): 100 ms, doubling, at most 5 s. */
