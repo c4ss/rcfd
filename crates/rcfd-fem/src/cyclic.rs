@@ -1,55 +1,32 @@
-//! Cyclic symmetry: sector constraints ([`crate::model::Constraint::Cyclic`]), modes by harmonic index, expansion to the
-//! full rotor. Declared by ADR 0291; filled by ADR 0386 (the registration of F-394; plan ADR 0297).
+//! Cyclic symmetry: sector constraints ([`crate::model::Constraint::Cyclic`]), modes by harmonic index, expansion to
+//! the full rotor.
 //!
-//! A rotor of `N` identical sectors is solved on one sector. The high boundary of the sector is its low boundary rotated by
-//! `alpha = 2 pi / N` about the axis (right-hand sense): [`boundary`] matches the two node for node within
-//! [`MATCH_TOLERANCE`] and refuses the first unmatched node. With the cosine part `a` and the sine part `b` of the complex
-//! sector amplitude of harmonic index `k` (`theta = k alpha`) the condition between the sectors is the real pair of rows
-//! `a_H = R (cos theta a_L - sin theta b_L)`, `b_H = R (sin theta a_L + cos theta b_L)` (ADR 0386, derived there). They are
-//! rows of the transformation `x = T q` of ADR 0296: for `k = 0` the rows `u_H = R u_L` are part of
-//! [`crate::mpc::transformation`] (statics with a load that repeats in every sector, and the `k = 0` modes); for `0 < 2 k <
-//! N` the problem over `(a, b)` has twice the size and every eigenvalue twice (a pair of full modes); for `2 k = N` the rows
-//! `a_H = -R a_L` act on `a` alone ([`crate::mpc::harmonic_transformation`], [`modal_analysis_harmonic`]). [`full_rotor`]
-//! copies the sector mesh to the full rotor and [`FullRotor::expand`] expands a sector mode to it, M-orthonormal.
+//! A rotor of `N` identical sectors is solved on one sector. The high boundary of the sector is its low boundary
+//! rotated by `alpha = 2 pi / N` about the axis (right-hand sense): [`boundary`] matches the two node for node within
+//! [`MATCH_TOLERANCE`] and refuses the first unmatched node. With the cosine part `a` and the sine part `b` of the
+//! complex sector amplitude of harmonic index `k` (`theta = k alpha`) the condition between the sectors is the real
+//! pair of rows `a_H = R (cos theta a_L - sin theta b_L)`, `b_H = R (sin theta a_L + cos theta b_L)` (derived there).
+//! They are rows of the transformation `x = T q`: for `k = 0` the rows `u_H = R u_L` are part of
+//! [`crate::mpc::transformation`] (statics with a load that repeats in every sector, and the `k = 0` modes); for `0 < 2
+//! k < N` the problem over `(a, b)` has twice the size and every eigenvalue twice (a pair of full modes); for `2 k = N`
+//! the rows `a_H = -R a_L` act on `a` alone ([`crate::mpc::harmonic_transformation`], [`modal_analysis_harmonic`]).
+//! [`full_rotor`] copies the sector mesh to the full rotor and [`FullRotor::expand`] expands a sector mode to it,
+//! M-orthonormal.
 //!
-//! ADR 0395 (F-489): a static load of harmonic index `k` (a cosine and a sine part per sector) is solved on the sector by the
-//! same rows ([`solve_static_harmonic`]; [`FullRotor::expand_load`] and [`FullRotor::expand_field`] give the full load and
-//! the full solution), and a rigid set acts at `k > 0` with its six reference unknowns doubled (one block per part).
+//! A static load of harmonic index `k` (a cosine and a sine part per sector) is solved on the sector by the same rows
+//! ([`solve_static_harmonic`]; [`FullRotor::expand_load`] and [`FullRotor::expand_field`] give the full load and the
+//! full solution), and a rigid set acts at `k > 0` with its six reference unknowns doubled (one block per part).
 //!
-//! ADR 0462 (F-544): the modal and the static harmonic paths take the orthotropic and the tabulated material of ADR 0452 when
-//! every material with its own axes has cylindrical axes about the cyclic axis and origin (the material is then the same in
-//! every sector); other axes are refused by name ([`crate::mat_ortho::check_cyclic_axes`]).
-//!
-//! ADR 0556 (F-628): with [`crate::model::CyclicOptions::shells`] the boundaries are node sets, the static and the modal
-//! paths (on the transformation and harmonic) take Shell4 and Shell3, and the rotation unknowns of the matched six-unknown
-//! nodes are rotated by `R` as the translations.
-//!
-//! ADR 0561 (F-647): with the same option [`full_rotor`] copies Shell4 and Shell3 blocks, and [`FullRotor::expand`],
-//! [`FullRotor::expand_field`] and [`FullRotor::expand_load`] expand the rotations of a six-unknown node by the same `R^j` as
-//! its translations; the rotating sector's whirl paths take the shells' Coriolis matrix ([`crate::rotating`]).
-//!
-//! ADR 0575 (F-648): with [`crate::model::CyclicOptions::shell_extensions`] as well, the shells option takes the extensions of
-//! ADR 0456 D4: interpolated high nodes follow the low shell edges rotated by `R` (node to edge, linear weights), and the
-//! rotation unknowns of interpolated and axis nodes get the rows of the translations.
-//!
-//! ADR 0583 (F-662): on such a boundary the low nodes the high ties leave undetermined (the support of the null space of
-//! the weight matrix) follow the high shell edges rotated back by `R^T`, and the high nodes whose weights lie wholly on them
-//! are released as masters ([`CyclicBoundary::two_sided`]): where the low side is the finer, it is the dependent side.
-//!
-//! ADR 0595 (F-672), ADR 0744: with the shells option the static and the modal paths take Beam2 elements (the rows of ADR
-//! 0556 D2 on their six-unknown nodes; the sector stands for the ring of its beams rotated by `R^j`, orientation vectors
-//! included); a beam end on an interpolated boundary or on the axis stays refused.
-//!
-//! ADR 0601 (F-674): [`full_rotor`] takes Beam2 blocks: each becomes `N` consecutive blocks of the full mesh, copy `j` with
-//! the orientation `R^j v` ([`FullRotor::block`]). ADR 0799: the whirl paths (the beam Coriolis route of ADR 0598) and
-//! [`full_rotor`] take Beam2 with the shells option.
-
+//! The modal and the static harmonic paths take the orthotropic and the tabulated material when every material with its
+//! own axes has cylindrical axes about the cyclic axis and origin (the material is then the same in every sector);
+//! other axes are refused by name ([`crate::mat_ortho::check_cyclic_axes`]).
 use crate::assemble::{point_stiffness, stiffness_with};
 use crate::constraint::Prescribed;
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::NodalForceAt;
 use crate::mass::consistent_with;
-use crate::mesh::{BlockProperty, ElementKind, FaceRef, SolidMesh};
+use crate::mesh::{FaceRef, SolidMesh};
 use crate::modal::{frequency, ModalOptions};
 use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::{self, ReferenceLoad, ReferenceMotion, Transformation, REFERENCE_UNKNOWNS};
@@ -60,8 +37,8 @@ use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
-/// Relative tolerance of the boundary match (ADR 0386 D1): the image of a low node must lie within `MATCH_TOLERANCE L` of a
-/// high node, `L` the largest distance of a node of the two boundaries from the axis.
+/// Relative tolerance of the boundary match: the image of a low node must lie within `MATCH_TOLERANCE L` of a high
+/// node, `L` the largest distance of a node of the two boundaries from the axis.
 pub const MATCH_TOLERANCE: f64 = 1e-8;
 
 /// A 3 x 3 matrix, rows first.
@@ -94,12 +71,12 @@ fn rotate_point(r: &Mat3, origin: Vec3, x: Vec3) -> Vec3 {
     [origin[0] + y[0], origin[1] + y[1], origin[2] + y[2]]
 }
 
-fn distance(a: Vec3, b: Vec3) -> f64 {
+pub(crate) fn distance(a: Vec3, b: Vec3) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
 fn cyclic_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "cyclic", reason }
+    invalid("cyclic", reason)
 }
 
 /// The matched boundaries of a cyclic constraint.
@@ -113,14 +90,7 @@ pub struct CyclicBoundary {
     pairs: Vec<(usize, usize)>,
     length: f64,
     tolerance: f64,
-    axis_nodes: Vec<usize>,
-    interpolated: Vec<(usize, Vec<(usize, f64)>)>,
-    two_sided: Vec<TwoSidedNode>,
 }
-
-/// A low node of the two-sided shell tie of ADR 0583 D2: the node, its weights over low nodes (taken as they are) and over
-/// released high nodes (taken through `e^{-i theta} R^T`).
-pub type TwoSidedNode = (usize, Vec<(usize, f64)>, Vec<(usize, f64)>);
 
 impl CyclicBoundary {
     /// Index of the constraint in [`SolidModel::constraints`].
@@ -155,55 +125,6 @@ impl CyclicBoundary {
     pub fn tolerance(&self) -> f64 {
         self.tolerance
     }
-    /// The nodes on the axis (on both boundaries; ADR 0456 D4), ascending; empty without the option.
-    pub fn axis_nodes(&self) -> &[usize] {
-        &self.axis_nodes
-    }
-    /// The interpolated high nodes with their weights over low nodes (ADR 0456 D4), ascending in the high node; empty
-    /// without the option (then [`CyclicBoundary::pairs`] holds the match).
-    pub fn interpolated(&self) -> &[(usize, Vec<(usize, f64)>)] {
-        &self.interpolated
-    }
-    /// The low nodes of an interpolated shell boundary that the high ties leave undetermined, tied to the high shell edges
-    /// rotated back (ADR 0583 D2), ascending in the low node; empty unless such nodes exist.
-    pub fn two_sided(&self) -> &[TwoSidedNode] {
-        &self.two_sided
-    }
-    /// Whether the boundary uses an extension of ADR 0456.
-    pub fn is_extended(&self) -> bool {
-        !self.axis_nodes.is_empty() || !self.interpolated.is_empty() || !self.two_sided.is_empty()
-    }
-}
-
-/// Whether a model has a cyclic constraint with the shells option of ADR 0556 D1.
-pub(crate) fn shells_opted_in(model: &SolidModel) -> bool {
-    model.constraints().iter().any(|c| {
-        matches!(
-            c,
-            Constraint::Cyclic {
-                options: crate::model::CyclicOptions { shells: true, .. },
-                ..
-            }
-        )
-    })
-}
-
-/// ADR 0744 D2: Beam2 is taken by a cyclic constraint with the shells option, not with interpolated boundaries or nodes on the axis. A no-op for a model without a Beam2 block.
-pub(crate) fn check_cyclic_beam_boundaries(model: &SolidModel) -> Result<()> {
-    if !model.mesh().blocks().iter().any(|b| b.kind() == ElementKind::Beam2) {
-        return Ok(());
-    }
-    for (i, c) in model.constraints().iter().enumerate() {
-        if let Constraint::Cyclic { options, .. } = c {
-            if options.shells && (options.interpolation.is_some() || options.axis_nodes) {
-                return Err(cyclic_error(format!(
-                    "constraint {i}: Beam2 in the cyclic constraint (ADR 0595, by default since ADR 0744) is not taken \
-                     with interpolated boundaries or nodes on the axis"
-                )));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// The index of the one cyclic constraint of a model; none or more than one is refused.
@@ -224,10 +145,10 @@ pub fn the_cyclic_constraint(model: &SolidModel) -> Result<usize> {
     }
 }
 
-/// Matches the boundaries of cyclic constraint `constraint` (ADR 0386 D1): each low node's image under the rotation by `2 pi
-/// / N` must lie within `MATCH_TOLERANCE L` of exactly one high node, and every high node must be such an image. Refuses a
-/// node on both boundaries, the first low node without a partner (naming it, its image and the nearest high node), a high
-/// node taken twice and the first high node left without a partner.
+/// Matches the boundaries of cyclic constraint `constraint`: each low node's image under the rotation by `2 pi / N`
+/// must lie within `MATCH_TOLERANCE L` of exactly one high node, and every high node must be such an image. Refuses a
+/// node on both boundaries, the first low node without a partner (naming it, its image and the nearest high node), a
+/// high node taken twice and the first high node left without a partner.
 pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary> {
     let Some(Constraint::Cyclic {
         low,
@@ -235,7 +156,6 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         axis,
         origin,
         sectors,
-        options,
     }) = model.constraints().get(constraint)
     else {
         return Err(cyclic_error(format!(
@@ -243,45 +163,14 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         )));
     };
     if *sectors < 2 {
-        return Err(FemError::InvalidValue {
-            key: "sectors",
-            reason: format!("{sectors} sectors: a cyclic rotor has at least 2"),
-        });
+        return Err(invalid(
+            "sectors",
+            format!("{sectors} sectors: a cyclic rotor has at least 2"),
+        ));
     }
     let mesh = model.mesh();
-    // ADR 0556 D1: with shells the boundaries are node sets, and the extensions of ADR 0456 are not taken.
-    let (lows, highs) = if options.shells {
-        if (options.interpolation.is_some() || options.axis_nodes) && !options.shell_extensions {
-            return Err(cyclic_error(format!(
-                "constraint {constraint}: shells in the cyclic constraint (ADR 0556) are not taken with interpolated \
-                 boundaries or nodes on the axis (ADR 0456 D4; a follow-up of ADR 0556)"
-            )));
-        }
-        let nodes_of = |name: &str| -> Result<Vec<usize>> {
-            let set = mesh.node_set(name).ok_or_else(|| FemError::UnknownSet {
-                kind: SetKind::Node,
-                name: name.to_string(),
-            })?;
-            let mut v = set.to_vec();
-            v.sort_unstable();
-            v.dedup();
-            Ok(v)
-        };
-        (nodes_of(low)?, nodes_of(high)?)
-    } else {
-        if options.shell_extensions {
-            return Err(cyclic_error(format!(
-                "constraint {constraint}: shell_extensions qualifies the shells option of the cyclic constraint (ADR 0575)"
-            )));
-        }
-        (mesh.surface_set_nodes(low)?, mesh.surface_set_nodes(high)?)
-    };
-    let both: Vec<usize> = lows
-        .iter()
-        .copied()
-        .filter(|p| highs.binary_search(p).is_ok())
-        .collect();
-    if let (Some(&p), false) = (both.first(), options.axis_nodes) {
+    let (lows, highs) = (mesh.surface_set_nodes(low)?, mesh.surface_set_nodes(high)?);
+    if let Some(&p) = lows.iter().find(|p| highs.binary_search(p).is_ok()) {
         return Err(cyclic_error(format!(
             "node {p} is on both boundaries '{low}' and '{high}' (a node on the axis or a set given twice)"
         )));
@@ -302,88 +191,15 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         )));
     }
     let tolerance = MATCH_TOLERANCE * length;
-    // ADR 0456 D4: the nodes on both boundaries must lie on the axis.
-    for &p in &both {
-        let d = [x[p][0] - origin[0], x[p][1] - origin[1], x[p][2] - origin[2]];
-        let along = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
-        let off =
-            ((d[0] - along * n[0]).powi(2) + (d[1] - along * n[1]).powi(2) + (d[2] - along * n[2]).powi(2)).sqrt();
-        if off > tolerance {
-            return Err(cyclic_error(format!(
-                "node {p} is on both boundaries '{low}' and '{high}' but {off:e} from the axis (tolerance {tolerance:e})"
-            )));
-        }
-    }
-    let axis_nodes = both;
-    if let Some(interp) = options.interpolation {
-        // ADR 0456 D4: each high node follows the low faces rotated into the high position.
-        let rotation = rotation_matrix(n, 2.0 * PI / *sectors as f64);
-        let o = *origin;
-        let map = |p: Vec3| rotate_point(&rotation, o, p);
-        let interpolated = if options.shells {
-            // ADR 0575 D3: a shell has no faces; the high nodes follow the low shell edges.
-            if interp.method == crate::tie::TieMethod::Mortar {
-                return Err(cyclic_error(format!(
-                    "constraint {constraint}: the mortar method is not taken for shell edges (ADR 0575; node to edge only)"
-                )));
-            }
-            let slaves: Vec<usize> = highs
-                .iter()
-                .copied()
-                .filter(|h| axis_nodes.binary_search(h).is_err())
-                .collect();
-            let weights = shell_edge_weights(mesh, constraint, "low", &lows, &slaves, &map, &interp)?;
-            // ADR 0583 D2: the low nodes these ties leave undetermined follow the high edges rotated back.
-            two_sided_ties(
-                model,
-                constraint,
-                &lows,
-                &highs,
-                &axis_nodes,
-                weights,
-                &rotation,
-                o,
-                &interp,
-            )?
-        } else {
-            let exclude: std::collections::BTreeSet<usize> = axis_nodes.iter().copied().collect();
-            let w = crate::tie::weights(mesh, high, low, &map, &interp, &Default::default(), &exclude)?;
-            (
-                w.rows.into_iter().filter(|r| r.1 == 0).map(|r| (r.0, r.2)).collect(),
-                Vec::new(),
-            )
-        };
-        let (interpolated, two_sided) = interpolated;
-        return Ok(CyclicBoundary {
-            constraint,
-            sectors: *sectors,
-            axis: n,
-            origin: *origin,
-            rotation,
-            pairs: Vec::new(),
-            length,
-            tolerance,
-            axis_nodes,
-            interpolated,
-            two_sided,
-        });
-    }
     let window = tolerance;
     let accept = |d: f64| d <= tolerance;
     let rotation = rotation_matrix(n, 2.0 * PI / *sectors as f64);
     // The high nodes sorted by their first coordinate, for a window search.
-    let mut sorted: Vec<(f64, usize)> = highs
-        .iter()
-        .filter(|h| axis_nodes.binary_search(h).is_err())
-        .map(|&h| (x[h][0], h))
-        .collect();
+    let mut sorted: Vec<(f64, usize)> = highs.iter().map(|&h| (x[h][0], h)).collect();
     sorted.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let mut partner_of_high: Vec<Option<usize>> = vec![None; x.len()];
     let mut pairs = Vec::with_capacity(lows.len());
     for &l in &lows {
-        if axis_nodes.binary_search(&l).is_ok() {
-            continue;
-        }
         let y = rotate_point(&rotation, *origin, x[l]);
         let start = sorted.partition_point(|e| e.0 < y[0] - window);
         let mut best: Option<(usize, f64)> = None;
@@ -418,10 +234,7 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         partner_of_high[found] = Some(l);
         pairs.push((l, found));
     }
-    if let Some(&h) = highs
-        .iter()
-        .find(|&&h| partner_of_high[h].is_none() && axis_nodes.binary_search(&h).is_err())
-    {
+    if let Some(&h) = highs.iter().find(|&&h| partner_of_high[h].is_none()) {
         return Err(cyclic_error(format!(
             "high node {h} at {:?} of '{high}' is the image of no node of the low boundary '{low}' (tolerance {tolerance:e})",
             x[h]
@@ -436,302 +249,7 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         pairs,
         length,
         tolerance,
-        axis_nodes,
-        interpolated: Vec::new(),
-        two_sided: Vec::new(),
     })
-}
-
-/// One interpolated high node with its weights over low nodes.
-type InterpolatedNode = (usize, Vec<(usize, f64)>);
-
-/// The node-to-edge weights of ADR 0575 D3: each slave node on the nearest shell edge of the master set `lows` (the low set,
-/// or the high set for the two-sided tie of ADR 0583) mapped by `map`, weights
-/// `(A, 1 - t), (B, t)` at the projection parameter `t` (a zero weight dropped); above the tolerance (that of `options`, else
-/// [`crate::tie::GAP_FACTOR`] times the mean mapped edge length) refused with [`FemError::TieGap`].
-fn shell_edge_weights(
-    mesh: &SolidMesh,
-    constraint: usize,
-    side: &str,
-    lows: &[usize],
-    slaves: &[usize],
-    map: &dyn Fn(Vec3) -> Vec3,
-    options: &crate::tie::TieOptions,
-) -> Result<Vec<InterpolatedNode>> {
-    let in_low = |p: usize| lows.binary_search(&p).is_ok();
-    let mut edges = std::collections::BTreeSet::new();
-    for block in mesh.blocks() {
-        let k = match block.kind() {
-            ElementKind::Shell4 => 4,
-            ElementKind::Shell3 => 3,
-            _ => continue,
-        };
-        for e in block.connectivity().chunks_exact(k) {
-            for i in 0..k {
-                let (a, b) = (e[i], e[(i + 1) % k]);
-                if a != b && in_low(a) && in_low(b) {
-                    edges.insert((a.min(b), a.max(b)));
-                }
-            }
-        }
-    }
-    if edges.is_empty() {
-        return Err(cyclic_error(format!(
-            "constraint {constraint}: the {side} node set has no shell edge (ADR 0575: interpolated shell boundaries)"
-        )));
-    }
-    let x = mesh.nodes();
-    let segments: Vec<(usize, usize, Vec3, Vec3)> =
-        edges.into_iter().map(|(a, b)| (a, b, map(x[a]), map(x[b]))).collect();
-    let mean = segments.iter().map(|s| distance(s.2, s.3)).sum::<f64>() / segments.len() as f64;
-    let tolerance = match options.tolerance {
-        Some(t) => t,
-        None => crate::tie::GAP_FACTOR * mean,
-    };
-    let mut out = Vec::with_capacity(slaves.len());
-    for &p in slaves {
-        let y = x[p];
-        let mut best: Option<(bool, f64, usize, f64)> = None;
-        for (k, &(_, _, a, b)) in segments.iter().enumerate() {
-            let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            let ay = [y[0] - a[0], y[1] - a[1], y[2] - a[2]];
-            let l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-            let raw = (ay[0] * ab[0] + ay[1] * ab[1] + ay[2] * ab[2]) / l2;
-            let inside = (0.0..=1.0).contains(&raw);
-            let t = raw.clamp(0.0, 1.0);
-            let d = distance(y, [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]]);
-            let better = match best {
-                None => true,
-                Some((bi, bd, _, _)) => (inside && !bi) || (inside == bi && d < bd),
-            };
-            if better {
-                best = Some((inside, d, k, t));
-            }
-        }
-        let (_, d, k, t) = best.expect("a segment");
-        if d > tolerance {
-            return Err(FemError::TieGap {
-                node: p,
-                distance: d,
-                tolerance,
-            });
-        }
-        let (a, b, _, _) = segments[k];
-        let w: Vec<(usize, f64)> = [(a, 1.0 - t), (b, t)].into_iter().filter(|&(_, w)| w != 0.0).collect();
-        out.push((p, w));
-    }
-    Ok(out)
-}
-
-/// Weights and null-space components at most this size count as zero in the selection of ADR 0583 D2 and D3 (rounding of the
-/// projections; the weights are at most 1).
-const TWO_SIDED_TAU: f64 = 1e-10;
-
-/// The two-sided shell tie of ADR 0583 D2, D3: from the ADR 0575 high ties `weights`, the low nodes they leave undetermined
-/// (the support `F` of the null space of the weight matrix), the high nodes released (their weights wholly on `F`) and, for
-/// each node of `F`, its weights over low nodes and released high nodes after the kept high ties are substituted and the
-/// coupling within `F` solved. With `F` empty the high ties are returned as they came and the list is empty.
-#[allow(clippy::too_many_arguments)]
-fn two_sided_ties(
-    model: &SolidModel,
-    constraint: usize,
-    lows: &[usize],
-    highs: &[usize],
-    axis_nodes: &[usize],
-    weights: Vec<InterpolatedNode>,
-    rotation: &Mat3,
-    origin: Vec3,
-    options: &crate::tie::TieOptions,
-) -> Result<(Vec<InterpolatedNode>, Vec<TwoSidedNode>)> {
-    use std::collections::BTreeMap;
-    let tau = TWO_SIDED_TAU;
-    let nl = lows.len();
-    let column = |p: usize| lows.binary_search(&p).expect("a master of a high tie is a low node");
-    // D3: the reduced row echelon form of W (rows the high slaves, columns the low nodes), partial pivoting by columns.
-    let mut w = vec![vec![0.0f64; nl]; weights.len()];
-    for (r, (_, ws)) in weights.iter().enumerate() {
-        for &(l, x) in ws {
-            w[r][column(l)] += x;
-        }
-    }
-    let mut pivots: Vec<(usize, usize)> = Vec::new();
-    let mut is_pivot = vec![false; nl];
-    let mut r0 = 0;
-    for j in 0..nl {
-        if r0 == w.len() {
-            break;
-        }
-        let (imax, vmax) = (r0..w.len())
-            .map(|i| (i, w[i][j].abs()))
-            .fold((r0, -1.0f64), |b, c| if c.1 > b.1 { c } else { b });
-        if vmax <= tau {
-            continue;
-        }
-        w.swap(r0, imax);
-        let p = w[r0][j];
-        for v in w[r0].iter_mut() {
-            *v /= p;
-        }
-        let pivot_row = w[r0].clone();
-        for (i, row) in w.iter_mut().enumerate() {
-            if i != r0 {
-                let f = row[j];
-                if f != 0.0 {
-                    for (v, &q) in row.iter_mut().zip(&pivot_row) {
-                        *v -= f * q;
-                    }
-                }
-            }
-        }
-        pivots.push((r0, j));
-        is_pivot[j] = true;
-        r0 += 1;
-    }
-    // F: the support of the null vectors e_j - sum_r w[r][j] e_{p(r)} of the free columns j; axis nodes excluded.
-    let mut in_f = vec![false; nl];
-    for j in (0..nl).filter(|&j| !is_pivot[j]) {
-        in_f[j] = true;
-        for &(r, p) in &pivots {
-            if w[r][j].abs() > tau {
-                in_f[p] = true;
-            }
-        }
-    }
-    for (j, &p) in lows.iter().enumerate() {
-        if axis_nodes.binary_search(&p).is_ok() {
-            in_f[j] = false;
-        }
-    }
-    if !in_f.iter().any(|&b| b) {
-        return Ok((weights, Vec::new()));
-    }
-    // D4 (iii): the unknown counts of the high ties (the check of ADR 0575 D1.4, before the low ties are built).
-    let dofs = model.dof_map();
-    for (high, ws) in &weights {
-        let nh = dofs.components(*high);
-        if let Some(&(low, _)) = ws.iter().find(|&&(low, _)| dofs.components(low) != nh) {
-            let nl = dofs.components(low);
-            return Err(cyclic_error(format!(
-                "constraint {constraint}: interpolated high node {high} has {nh} unknowns and its low node {low} has {nl} \
-                 (ADR 0575: an interpolated node has the unknowns of its low nodes)"
-            )));
-        }
-    }
-    // D2.2: the released high nodes (every weight above tau on a node of F).
-    let in_f_node = |p: usize| lows.binary_search(&p).is_ok_and(|j| in_f[j]);
-    let mut kept: Vec<InterpolatedNode> = Vec::new();
-    let mut released: Vec<usize> = Vec::new();
-    for (h, ws) in weights {
-        if ws.iter().all(|&(l, x)| x.abs() <= tau || in_f_node(l)) {
-            released.push(h);
-        } else {
-            kept.push((h, ws));
-        }
-    }
-    // D2.3: the nodes of F on the high shell edges rotated back by R^T.
-    let fs: Vec<usize> = lows.iter().copied().filter(|&p| in_f_node(p)).collect();
-    let mut rt = [[0.0f64; 3]; 3];
-    for (i, row) in rt.iter_mut().enumerate() {
-        for (j, v) in row.iter_mut().enumerate() {
-            *v = rotation[j][i];
-        }
-    }
-    let back = |p: Vec3| rotate_point(&rt, origin, p);
-    let low_weights = shell_edge_weights(model.mesh(), constraint, "high", highs, &fs, &back, options)?;
-    // D2.4: substitute the kept high ties (P^{-1} U_b = sum w U_l) and the axis nodes (P^{-1} U_p = U_p); collect A, B_C, B_D.
-    let nf = fs.len();
-    let mut cols: Vec<(bool, usize)> = Vec::new(); // (a released high node, node)
-    let mut col_of: BTreeMap<(bool, usize), usize> = BTreeMap::new();
-    let mut a = vec![vec![0.0f64; nf]; nf];
-    let mut rhs: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); nf];
-    let mut add = |row: &mut BTreeMap<usize, f64>, key: (bool, usize), x: f64| {
-        let c = *col_of.entry(key).or_insert_with(|| {
-            cols.push(key);
-            cols.len() - 1
-        });
-        *row.entry(c).or_insert(0.0) += x;
-    };
-    for (i, (_, vs)) in low_weights.iter().enumerate() {
-        for &(b, v) in vs {
-            if axis_nodes.binary_search(&b).is_ok() {
-                add(&mut rhs[i], (false, b), v);
-            } else if released.contains(&b) {
-                add(&mut rhs[i], (true, b), v);
-            } else {
-                let (_, ws) = kept
-                    .iter()
-                    .find(|k| k.0 == b)
-                    .expect("a high node is kept, released or on the axis");
-                for &(l, x) in ws {
-                    match fs.binary_search(&l) {
-                        Ok(g) => a[i][g] += v * x,
-                        Err(_) => add(&mut rhs[i], (false, l), v * x),
-                    }
-                }
-            }
-        }
-    }
-    // (I - A) G = [B_C | B_D], Gauss-Jordan with partial pivoting.
-    let nc = col_of.len();
-    let mut m: Vec<Vec<f64>> = (0..nf)
-        .map(|i| {
-            let mut row = vec![0.0f64; nf + nc];
-            for (g, v) in row.iter_mut().enumerate().take(nf) {
-                *v = if i == g { 1.0 } else { 0.0 } - a[i][g];
-            }
-            for (&c, &x) in &rhs[i] {
-                row[nf + c] = x;
-            }
-            row
-        })
-        .collect();
-    for k in 0..nf {
-        let (imax, vmax) = (k..nf)
-            .map(|i| (i, m[i][k].abs()))
-            .fold((k, -1.0f64), |b, c| if c.1 > b.1 { c } else { b });
-        if vmax <= tau {
-            return Err(cyclic_error(format!(
-                "constraint {constraint}: the two-sided tie of the low nodes {fs:?} is singular at low node {} (ADR 0583 D2: \
-                 undetermined low nodes that follow only each other)",
-                fs[k]
-            )));
-        }
-        m.swap(k, imax);
-        let p = m[k][k];
-        for v in m[k].iter_mut() {
-            *v /= p;
-        }
-        let pivot_row = m[k].clone();
-        for (i, row) in m.iter_mut().enumerate() {
-            if i != k {
-                let f = row[k];
-                if f != 0.0 {
-                    for (v, &q) in row.iter_mut().zip(&pivot_row) {
-                        *v -= f * q;
-                    }
-                }
-            }
-        }
-    }
-    let mut out = Vec::with_capacity(nf);
-    for (i, &f) in fs.iter().enumerate() {
-        let mut gl: Vec<(usize, f64)> = Vec::new();
-        let mut gh: Vec<(usize, f64)> = Vec::new();
-        for (c, &(is_high, node)) in cols.iter().enumerate() {
-            let g = m[i][nf + c];
-            if g != 0.0 {
-                if is_high {
-                    gh.push((node, g));
-                } else {
-                    gl.push((node, g));
-                }
-            }
-        }
-        gl.sort_by_key(|e| e.0);
-        gh.sort_by_key(|e| e.0);
-        out.push((f, gl, gh));
-    }
-    Ok((kept, out))
 }
 
 /// One mode of the real sector problem: the cosine part `a` and the sine part `b` (zero for a single harmonic), each over
@@ -744,7 +262,7 @@ pub struct SectorMode {
     pub sin: Vec<f64>,
 }
 
-/// The modes of one harmonic index of a sector (ADR 0386 D1).
+/// The modes of one harmonic index of a sector.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct HarmonicModes {
@@ -808,27 +326,21 @@ fn number_of_sectors(model: &SolidModel, ci: usize) -> usize {
     }
 }
 
-/// The entry check of the cyclic harmonic paths: for a model with the orthotropic or the tabulated material (ADR 0462 D2)
-/// the checks of a path that takes them on solid elements and [`crate::mat_ortho::check_cyclic_axes`], else
+/// The entry check of the cyclic harmonic paths: for a model with the orthotropic or the tabulated material the checks
+/// of a path that takes them on solid elements and [`crate::mat_ortho::check_cyclic_axes`], else
 /// [`SolidModel::check_supported`] as before. Returns whether the model has either material.
 fn check_cyclic_model(model: &SolidModel) -> Result<bool> {
     if crate::mat_ortho::uses_point_materials(model) {
-        model.check_supported_solids_with_materials()?;
+        model.check_supported(crate::model::ElementScope::SolidsMaterials)?;
         crate::mat_ortho::check_cyclic_axes(model)?;
         Ok(true)
-    } else if shells_opted_in(model) {
-        // ADR 0556 D1: Shell4 and Shell3 are taken (a shell node shared with a solid stays refused). ADR 0595 D1, ADR 0744
-        // D1: and Beam2, on matched boundaries (ADR 0744 D2).
-        model.check_supported_with_structures()?;
-        check_cyclic_beam_boundaries(model)?;
-        Ok(false)
     } else {
-        model.check_supported()?;
+        model.check_supported(crate::model::ElementScope::Solids)?;
         Ok(false)
     }
 }
 
-/// The sector stiffness: the per-point stiffness for a model with either material (ADR 0462 D2), else [`stiffness_with`].
+/// The sector stiffness: the per-point stiffness for a model with either material, else [`stiffness_with`].
 fn cyclic_stiffness(model: &SolidModel, points: bool, threads: Option<usize>) -> Result<CsrMatrix> {
     if points {
         point_stiffness(model, threads)
@@ -837,12 +349,12 @@ fn cyclic_stiffness(model: &SolidModel, points: bool, threads: Option<usize>) ->
     }
 }
 
-/// The modal analysis of harmonic index `harmonic` of a sector with one cyclic constraint (ADR 0386 D1): `options.modes`
-/// sector frequencies (a pair counted once), with the per-node prescribed values `extra` (all zero). `k = 0` runs
-/// [`mpc::modal_analysis_mpc`] (its rows are in the transformation); `0 < 2 k < N` the doubled real problem over the cosine and
-/// sine parts, `2 k = N` the single one ([`mpc::harmonic_transformation`]; a rigid set with its reference unknowns doubled,
-/// ADR 0395). Refuses a harmonic index above `N / 2`, a model without exactly one cyclic constraint and a non-zero
-/// constraint value.
+/// The modal analysis of harmonic index `harmonic` of a sector with one cyclic constraint: `options.modes` sector
+/// frequencies (a pair counted once), with the per-node prescribed values `extra` (all zero). `k = 0` runs
+/// [`mpc::modal_analysis_mpc`] (its rows are in the transformation); `0 < 2 k < N` the doubled real problem over the
+/// cosine and sine parts, `2 k = N` the single one ([`mpc::harmonic_transformation`]; a rigid set with its reference
+/// unknowns doubled). Refuses a harmonic index above `N / 2`, a model without exactly one cyclic constraint and a
+/// non-zero constraint value.
 pub fn modal_analysis_harmonic(
     model: &SolidModel,
     extra: &[Prescribed],
@@ -854,13 +366,13 @@ pub fn modal_analysis_harmonic(
     let ci = the_cyclic_constraint(model)?;
     let sectors = number_of_sectors(model, ci);
     if 2 * harmonic > sectors {
-        return Err(FemError::InvalidValue {
-            key: "harmonic",
-            reason: format!(
+        return Err(invalid(
+            "harmonic",
+            format!(
                 "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
                 sectors / 2
             ),
-        });
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -911,22 +423,22 @@ pub fn modal_analysis_harmonic(
     let nq = kr.n;
     let count = options.modes * multiplicity;
     if options.modes == 0 || count >= nq {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes ({count} eigenvalues of the real problem) requested of harmonic {harmonic} with {nq} free \
                  unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (a, d) in mr.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
             let i = tr.independent()[a];
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
-            });
+            return Err(invalid(
+                "density",
+                format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
+            ));
         }
     }
     let opts = SubspaceOptions {
@@ -998,8 +510,8 @@ pub fn modal_analysis_harmonic(
     })
 }
 
-/// The full rotor built from a sector mesh (ADR 0386 D1): `N` rotated copies, each high node of sector `j` the low node of
-/// sector `j + 1`.
+/// The full rotor built from a sector mesh: `N` rotated copies, each high node of sector `j` the low node of sector `j +
+/// 1`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FullRotor {
     mesh: SolidMesh,
@@ -1024,16 +536,16 @@ impl FullRotor {
         self.node_of[sector][node]
     }
     /// The block of the full mesh that holds copy `sector` of block `block` of the sector mesh: `block` itself, except
-    /// where a Beam2 block was split into one block per copy (ADR 0601 D2).
+    /// where a Beam2 block was split into one block per copy.
     pub fn block(&self, sector: usize, block: usize) -> usize {
         self.block_of[sector][block]
     }
 
-    /// The full mode of a sector mode of harmonic index `harmonic` (ADR 0386): at node `p` of sector `j`, `s R^j (cos(j
-    /// theta) a_p - sin(j theta) b_p)`, `theta = 2 pi k / N`, `s = sqrt(2 / N)` for a pair and `sqrt(1 / N)` for a single
-    /// harmonic, so that an M-orthonormal sector mode gives an M-orthonormal full mode. `sector_dofs` and `full_dofs` are the
+    /// The full mode of a sector mode of harmonic index `harmonic`: at node `p` of sector `j`, `s R^j (cos(j theta) a_p -
+    /// sin(j theta) b_p)`, `theta = 2 pi k / N`, `s = sqrt(2 / N)` for a pair and `sqrt(1 / N)` for a single harmonic,
+    /// so that an M-orthonormal sector mode gives an M-orthonormal full mode. `sector_dofs` and `full_dofs` are the
     /// numberings of the sector model and of the full model (three components per node; a six-unknown node also its
-    /// rotations by `R^j`, ADR 0561).
+    /// rotations by `R^j`).
     pub fn expand(&self, sector_dofs: &DofMap, full_dofs: &DofMap, harmonic: usize, mode: &SectorMode) -> Vec<f64> {
         let nsec = self.sectors;
         let single = harmonic % nsec == 0 || 2 * (harmonic % nsec) == nsec;
@@ -1058,7 +570,7 @@ impl FullRotor {
                 if self.is_high[p] {
                     continue;
                 }
-                // ADR 0561 D1: a six-unknown node also takes its rotations by the same R^j.
+                // A six-unknown node also takes its rotations by the same R^j.
                 for base in triplets(sector_dofs, p) {
                     let mut v = [0.0; 3];
                     for (i, vi) in v.iter_mut().enumerate() {
@@ -1090,8 +602,8 @@ impl FullRotor {
         }
     }
 
-    /// The full field of a harmonic static solution (ADR 0395): at node `p` of sector `j`, `R^j (cos(j theta) a_p - sin(j
-    /// theta) b_p)`, scale 1, each full node written once from the sector in which it is not a high node.
+    /// The full field of a harmonic static solution: at node `p` of sector `j`, `R^j (cos(j theta) a_p - sin(j theta)
+    /// b_p)`, scale 1, each full node written once from the sector in which it is not a high node.
     pub fn expand_field(
         &self,
         sector_dofs: &DofMap,
@@ -1125,8 +637,8 @@ impl FullRotor {
         out
     }
 
-    /// The expanded load of a harmonic load (ADR 0395): the assembly over the sectors of `R^j (cos(j theta) f_a - sin(j
-    /// theta) f_b)` at every node of sector `j` (high nodes included: a shared node sums the contributions of its two
+    /// The expanded load of a harmonic load: the assembly over the sectors of `R^j (cos(j theta) f_a - sin(j theta)
+    /// f_b)` at every node of sector `j` (high nodes included: a shared node sums the contributions of its two
     /// sectors).
     pub fn expand_load(
         &self,
@@ -1169,31 +681,17 @@ fn triplets(dofs: &DofMap, p: usize) -> &'static [usize] {
     }
 }
 
-/// The full rotor of a sector model with one cyclic constraint (ADR 0386 D1): the sector mesh copied `N` times (copy `j`
-/// rotated by `j 2 pi / N`), the low nodes of copy `j >= 1` identified with the matched high nodes of copy `j - 1` and the
-/// high nodes of copy `N - 1` with the low nodes of copy 0. Blocks keep their index, kind and property (copy `j` of element
-/// `e` of block `b` is element `start_b + j n_b + (e - start_b^sector)`); node, element and surface sets are the unions of
-/// their copies. Refuses a block of a structural kind; with [`crate::model::CyclicOptions::shells`] Shell4 and Shell3 blocks
-/// are copied as the solid blocks are (ADR 0561 D1), and a Beam2 block becomes `N` consecutive blocks, copy `j` with the
-/// orientation `R^j v` (ADR 0601 D2: the element numbering is unchanged, the block indices after a split block shift;
-/// [`FullRotor::block`]). Since ADR 0799 the shells option takes Beam2 here; without it Beam2 stays
-/// refused.
+/// The full rotor of a sector model with one cyclic constraint: the sector mesh copied `N` times (copy `j` rotated by
+/// `j 2 pi / N`), the low nodes of copy `j >= 1` identified with the matched high nodes of copy `j - 1` and the high
+/// nodes of copy `N - 1` with the low nodes of copy 0. Blocks keep their index, kind and property (copy `j` of element
+/// `e` of block `b` is element `start_b + j n_b + (e - start_b^sector)`); node, element and surface sets are the unions
+/// of their copies. Refuses a block of a structural kind.
 pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     let ci = the_cyclic_constraint(model)?;
     let bd = boundary(model, ci)?;
-    if bd.is_extended() {
-        return Err(cyclic_error(format!(
-            "constraint {ci}: the full rotor of a boundary with nodes on the axis or interpolated nodes is not built (ADR              0456 D4)"
-        )));
-    }
     let mesh = model.mesh();
-    let shells = shells_opted_in(model);
-    // ADR 0799 D2: with the shells option Beam2 blocks are taken and split.
-    let split_beams = shells;
     for (b, block) in mesh.blocks().iter().enumerate() {
-        let shell = matches!(block.kind(), ElementKind::Shell4 | ElementKind::Shell3);
-        let beam = split_beams && block.kind() == ElementKind::Beam2;
-        if !block.kind().is_solid() && !(shells && shell) && !beam {
+        if !block.kind().is_solid() {
             return Err(FemError::UnsupportedKind {
                 block: b,
                 kind: block.kind().name(),
@@ -1235,34 +733,16 @@ pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     let mut block_of = vec![vec![usize::MAX; mesh.blocks().len()]; nsec];
     for (b, block) in mesh.blocks().iter().enumerate() {
         let npe = block.kind().nodes_per_element();
-        if split_beams && block.kind() == ElementKind::Beam2 {
-            // ADR 0601 D2: one block per copy, copy j with the orientation R^j v (copy 0 the sector's property, cloned).
-            for (j, map) in node_of.iter().enumerate() {
-                let conn: Vec<usize> = block.connectivity().iter().map(|&p| map[p]).collect();
-                let fb = full.add_block(block.kind(), conn)?;
-                block_of[j][b] = fb;
-                match block.property() {
-                    Some(BlockProperty::Beam { section, orientation }) if j >= 1 => {
-                        let r = rotation_matrix(bd.axis(), 2.0 * PI * j as f64 / nsec as f64);
-                        full.set_block_property(fb, BlockProperty::beam(*section, apply(&r, *orientation))?)?;
-                    }
-                    Some(prop) => full.set_block_property(fb, prop.clone())?,
-                    None => {}
-                }
-            }
-        } else {
-            let mut conn = Vec::with_capacity(block.connectivity().len() * nsec);
-            for map in &node_of {
-                conn.extend(block.connectivity().iter().map(|&p| map[p]));
-            }
-            let fb = full.add_block(block.kind(), conn)?;
-            debug_assert!(split_beams || fb == b);
-            for row in block_of.iter_mut() {
-                row[b] = fb;
-            }
-            if let Some(prop) = block.property() {
-                full.set_block_property(fb, prop.clone())?;
-            }
+        let mut conn = Vec::with_capacity(block.connectivity().len() * nsec);
+        for map in &node_of {
+            conn.extend(block.connectivity().iter().map(|&p| map[p]));
+        }
+        let fb = full.add_block(block.kind(), conn)?;
+        for row in block_of.iter_mut() {
+            row[b] = fb;
+        }
+        if let Some(prop) = block.property() {
+            full.set_block_property(fb, prop.clone())?;
         }
         sector_start.push(s0);
         full_start.push(f0);
@@ -1317,8 +797,8 @@ pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     })
 }
 
-/// A static load of harmonic index `harmonic` on a sector (ADR 0395): the cosine part `cos` and the sine part `sin`, each a
-/// load vector over the model's [`DofMap`]; the load of sector `j` in its own components is `cos(j theta) f_a - sin(j theta)
+/// A static load of harmonic index `harmonic` on a sector: the cosine part `cos` and the sine part `sin`, each a load
+/// vector over the model's [`DofMap`]; the load of sector `j` in its own components is `cos(j theta) f_a - sin(j theta)
 /// f_b`. Reference loads on rigid sets likewise, one list per part.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -1354,7 +834,7 @@ impl HarmonicLoad {
     }
 }
 
-/// The solution of a harmonic static load on a sector (ADR 0395).
+/// The solution of a harmonic static load on a sector.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct HarmonicStatic {
@@ -1381,10 +861,7 @@ pub struct HarmonicStatic {
 }
 
 fn harmonic_load_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "harmonic load",
-        reason,
-    }
+    invalid("harmonic load", reason)
 }
 
 /// The name of unknown `i` of a (harmonic) transformation: "node 4 component 1", "node 4 component 1 (sine part)" or "the
@@ -1416,15 +893,15 @@ pub(crate) fn unknown_label(tr: &Transformation, model: &SolidModel, i: usize) -
     format!("the reference {what} of constraint {constraint} (RigidSet{part})")
 }
 
-/// The static solve of a harmonic load on a sector with one cyclic constraint (ADR 0395): `k = 0` on
-/// [`mpc::transformation`] (any prescribed values), `0 < 2 k < N` on the doubled problem over the cosine and sine parts and
-/// `2 k = N` on the single one ([`mpc::harmonic_transformation`], zero values only), rigid sets with their reference
-/// unknowns per part; the direct solver only. The full solution is [`FullRotor::expand_field`] of the result under the load
-/// [`FullRotor::expand_load`]. ADR 0462 D2: the temperature field of a model with a `Tabulated` material gives the table's
-/// stiffness and no thermal load (add [`crate::loads::nodal_load_vector`] of the model to the cosine part at `k = 0`).
-/// Refuses a harmonic above `N / 2`, a model with its own loads (give the parts as vectors), a
-/// part of the wrong length, a non-finite entry, a non-zero sine part at `k = 0` or `2 k = N`, a reference load on a
-/// constraint that is not a rigid set and a solver other than `Direct`.
+/// The static solve of a harmonic load on a sector with one cyclic constraint: `k = 0` on [`mpc::transformation`] (any
+/// prescribed values), `0 < 2 k < N` on the doubled problem over the cosine and sine parts and `2 k = N` on the single
+/// one ([`mpc::harmonic_transformation`], zero values only), rigid sets with their reference unknowns per part; the
+/// direct solver only. The full solution is [`FullRotor::expand_field`] of the result under the load
+/// [`FullRotor::expand_load`]. The temperature field of a model with a `Tabulated` material gives the table's stiffness
+/// and no thermal load (add [`crate::loads::nodal_load_vector`] of the model to the cosine part at `k = 0`). Refuses a
+/// harmonic above `N / 2`, a model with its own loads (give the parts as vectors), a part of the wrong length, a
+/// non-finite entry, a non-zero sine part at `k = 0` or `2 k = N`, a reference load on a constraint that is not a rigid
+/// set and a solver other than `Direct`.
 pub fn solve_static_harmonic(
     model: &SolidModel,
     extra: &[Prescribed],
@@ -1437,21 +914,21 @@ pub fn solve_static_harmonic(
     let sectors = number_of_sectors(model, ci);
     let harmonic = load.harmonic;
     if 2 * harmonic > sectors {
-        return Err(FemError::InvalidValue {
-            key: "harmonic",
-            reason: format!(
+        return Err(invalid(
+            "harmonic",
+            format!(
                 "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
                 sectors / 2
             ),
-        });
+        ));
     }
     if !matches!(options.solver, StaticSolver::Direct) {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason: "a harmonic static solve takes the Direct solver only (ADR 0395)".into(),
-        });
+        return Err(invalid(
+            "solver",
+            "a harmonic static solve takes the Direct solver only (ADR 0395)".into(),
+        ));
     }
-    // ADR 0462 D2: the temperature field of a model with a Tabulated material is the table's state, not a load.
+    // The temperature field of a model with a Tabulated material is the table's state, not a load.
     let table = points
         && model
             .materials()
@@ -1463,13 +940,13 @@ pub fn solve_static_harmonic(
         .filter(|l| !(table && matches!(l, crate::model::Load::Temperature { .. })))
         .count();
     if own > 0 {
-        return Err(FemError::InvalidValue {
-            key: "loads",
-            reason: format!(
+        return Err(invalid(
+            "loads",
+            format!(
                 "the model has {own} loads of its own; a harmonic static solve takes its load as the cosine and sine \
                  vectors (loads::nodal_load_vector of a model with the loads builds them)"
             ),
-        });
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -1529,15 +1006,17 @@ pub fn solve_static_harmonic(
                 .filter(|&&(c, _)| c == l.constraint)
                 .nth(part)
                 .map(|&(_, o)| o)
-                .ok_or_else(|| FemError::InvalidValue {
-                    key: "reference load",
-                    reason: format!("constraint {} is not a rigid set", l.constraint),
+                .ok_or_else(|| {
+                    invalid(
+                        "reference load",
+                        format!("constraint {} is not a rigid set", l.constraint),
+                    )
                 })?;
             if l.force.iter().chain(&l.moment).any(|v| !v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "reference load",
-                    reason: format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
-                });
+                return Err(invalid(
+                    "reference load",
+                    format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
+                ));
             }
             for i in 0..3 {
                 f[r0 + i] += l.force[i];
@@ -1622,7 +1101,7 @@ pub fn solve_static_harmonic(
 }
 
 /// A load vector over `dofs` as nodal forces (one per node with a non-zero force, ascending), for
-/// [`mpc::solve_static_mpc`] of the full model under an expanded load (ADR 0395).
+/// [`mpc::solve_static_mpc`] of the full model under an expanded load.
 pub fn nodal_forces_of(dofs: &DofMap, f: &[f64]) -> Vec<NodalForceAt> {
     let mut out = Vec::new();
     for node in 0..dofs.n_nodes() {

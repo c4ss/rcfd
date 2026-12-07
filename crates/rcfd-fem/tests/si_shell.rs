@@ -820,7 +820,7 @@ fn s1_n2_n3_refusals() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     let mut m = base.clone();
     m.add_load(Load::gravity([0.0, 0.0, -9.81])).unwrap();
@@ -943,7 +943,7 @@ fn s1_n2_n3_refusals_after_landed() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // R2 (ADR 0435, amendment 1): gravity on a shell is taken; the reactions balance gravity and the base's tip forces.
     let g = [0.0, 0.0, -9.81];
@@ -1086,7 +1086,7 @@ fn s1_n2_n3_refusals_f525_after_landed() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // R2 (ADR 0435, amendment 1): gravity on a shell is taken; the reactions balance gravity and the base's tip forces.
     let g = [0.0, 0.0, -9.81];
@@ -1242,7 +1242,7 @@ fn s1_n2_n3_refusals_f525_after_landed_after_f578() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // R2 (ADR 0435, amendment 1): gravity on a shell is taken; the reactions balance gravity and the base's tip forces.
     let g = [0.0, 0.0, -9.81];

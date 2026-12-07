@@ -1,8 +1,7 @@
-//! J2 plasticity with isotropic and kinematic hardening. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by
-//! ADR 0475 (F-422, the registration of ADR 0325).
+//! J2 plasticity with isotropic and kinematic hardening.
 //!
-//! Small-strain von Mises plasticity with linear isotropic and linear kinematic hardening, integrated by the radial return
-//! (backward Euler, closed form for linear hardening) with its consistent tangent (ADR 0475 arithmetic 1, 2):
+//! Small-strain von Mises plasticity with linear isotropic and linear kinematic hardening, integrated by the radial
+//! return (backward Euler, closed form for linear hardening) with its consistent tangent (2):
 //!
 //! * trial `sigma_tr = D (eps - eps_p)`, `xi_tr = dev sigma_tr - beta`, `f = |xi_tr| - sqrt(2/3) (sigma_y + H_iso alpha)`;
 //! * if `f > 0`: `dg = f / (2 mu + (2/3)(H_iso + H_kin))`, `n = xi_tr / |xi_tr|`, `sigma = sigma_tr - 2 mu dg n`,
@@ -12,18 +11,19 @@
 //!
 //! Voigt order xx, yy, zz, xy, yz, zx; strains (and the plastic strain) with engineering shear, stresses (and the back
 //! stress) with tensor shear. On the total Lagrangian driver the law acts on the Green-Lagrange strain and the second
-//! Piola-Kirchhoff stress (large rotation, small strain; ADR 0475 arithmetic 6). Only the nonlinear static solve takes the
-//! material; every other path refuses it naming [`FOLLOW_UP`] (ADR 0475 D2).
+//! Piola-Kirchhoff stress (large rotation, small strain). Only the nonlinear static solve takes the material; every
+//! other path refuses it naming [`FOLLOW_UP`].
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::{apply, isotropic_elasticity, Matrix6};
 use crate::model::Material;
 
-/// The package named where a path that does not take the J2 material is given one (ADR 0475 D2).
+/// The package named where a path that does not take the J2 material is given one.
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0475";
 
-/// The declared state per integration point (ADR 0440 D3): the plastic strain (six), the back stress (six) and the
-/// equivalent plastic strain.
+/// The declared state per integration point: the plastic strain (six), the back stress (six) and the equivalent plastic
+/// strain.
 pub const STATE_SIZE: usize = 13;
 
 /// The result of one return map.
@@ -47,9 +47,9 @@ pub fn equivalent_plastic_strain(state: &[f64]) -> f64 {
 /// The weights of the tensor inner product in Voigt form (the shear components count twice).
 const W: [f64; 6] = [1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
 
-/// The return map of a J2 material at the strain `strain` from the committed state `state` (ADR 0475 D1). The elastic
-/// branch computes `apply(&isotropic_elasticity(e, nu), &(strain - eps_p))`, the bits of the elastic base when nothing has
-/// yielded. A state of the wrong length or with a non-finite value is refused (key `"state"`).
+/// The return map of a J2 material at the strain `strain` from the committed state `state`. The elastic branch computes
+/// `apply(&isotropic_elasticity(e, nu), &(strain - eps_p))`, the bits of the elastic base when nothing has yielded. A
+/// state of the wrong length or with a non-finite value is refused (key `"state"`).
 pub fn return_map(
     e: f64,
     nu: f64,
@@ -67,10 +67,7 @@ pub fn return_map(
         });
     }
     if let Some(i) = state.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "state",
-            reason: format!("J2 state value {i} is not finite"),
-        });
+        return Err(invalid("state", format!("J2 state value {i} is not finite")));
     }
     let mut ee = [0.0; 6];
     for (k, v) in ee.iter_mut().enumerate() {
@@ -157,12 +154,12 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64]) -> Result<U
             strain,
             state,
         ),
-        other => Err(FemError::InvalidValue {
-            key: "material",
-            reason: format!(
+        other => Err(invalid(
+            "material",
+            format!(
                 "a {} material: the return map of ADR 0475 takes a J2 material",
                 other.name()
             ),
-        }),
+        )),
     }
 }

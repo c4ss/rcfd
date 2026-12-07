@@ -8,7 +8,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::modal::ModalOptions;
-use rcfd_fem::rotating::{RotatingOptions, RotatingPart, SpeedModes, Stability};
+use rcfd_fem::rotating::{RotatingOptions, RotatingPart, SpeedModes};
 use rcfd_fem::{Constraint, ElasticSupport, Material, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 
@@ -48,7 +48,7 @@ fn beam() -> SolidModel {
     m
 }
 
-fn digests() -> [u64; 8] {
+fn digests() -> [u64; 5] {
     let cb = cube(1.0);
     let speeds: Vec<f64> = (0..=12).map(|j| 0.07 * j as f64 * W0).collect();
     let part = RotatingPart::new(&cb, AXIS, ORIGIN, &RotatingOptions::new(3)).unwrap();
@@ -61,25 +61,6 @@ fn digests() -> [u64; 8] {
         fr.extend(opt_bits(&t.frequencies));
         mac.extend(opt_bits(&t.mac));
     }
-    let on = RotatingPart::new(&cb, AXIS, ORIGIN, &RotatingOptions::new(3).coriolis(true)).unwrap();
-    let wc = on.whirl_campbell(&speeds).unwrap();
-    let mut wev = Vec::new();
-    let mut wk = Vec::new();
-    for (t, k) in wc.table.tracks.iter().zip(&wc.whirl) {
-        wev.extend(opt_bits(&t.eigenvalues));
-        wk.extend(opt_bits(k));
-    }
-    let cba = cube(2.25);
-    let pa = RotatingPart::new(&cba, AXIS, ORIGIN, &RotatingOptions::new(3).coriolis(true)).unwrap();
-    let st = pa.whirl_stability(&[0.0, 0.5 * W0, 1.2 * W0, 1.8 * W0]).unwrap();
-    let growth: Vec<u64> = st
-        .results
-        .iter()
-        .map(|r| match r.stability {
-            Stability::Stable => 0,
-            Stability::Unstable { growth } => growth.to_bits(),
-        })
-        .collect();
     let f = beam();
     let fo = RotatingOptions::new(14).modal(
         ModalOptions::new(14)
@@ -100,9 +81,6 @@ fn digests() -> [u64; 8] {
         fnv(ev),
         fnv(fr),
         fnv(mac),
-        fnv(wev),
-        fnv(wk),
-        fnv(growth),
         fnv(r.eigenvalues.iter().map(|x| x.to_bits())),
         fnv(r.modes[0].iter().map(|x| x.to_bits())),
     ]
@@ -118,13 +96,10 @@ fn print_base_digests() {
 }
 
 /// The digests printed at main 4abff5fe (ADR 0472 B2).
-const BASE: [u64; 8] = [
+const BASE: [u64; 5] = [
     0x0c67_04e7_07f1_6bc4,
     0x4199_4df0_8b96_64f9,
     0x9a73_a278_b290_f286,
-    0xf221_6a84_5948_85bf,
-    0xac73_ee7d_8eb9_9bc7,
-    0xc895_ec42_dc69_e489,
     0xc6cb_5ca8_4a66_edbe,
     0x3d13_0109_0675_d0a7,
 ];
@@ -136,9 +111,6 @@ fn b2_default_rotating_paths_unchanged() {
         "CB campbell eigenvalues",
         "CB campbell frequencies",
         "CB campbell MAC",
-        "CB whirl_campbell eigenvalues",
-        "CB whirl_campbell whirl numbers",
-        "CBA whirl_stability growth",
         "F modes(Omega_F) eigenvalues",
         "F modes(Omega_F) first mode",
     ];

@@ -1,8 +1,7 @@
-//! Geometric stiffness of beams and shells. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by ADR 0473 (F-420,
-//! the package of ADR 0323).
+//! Geometric stiffness of beams and shells.
 //!
-//! The stress stiffening of Beam2, Shell4 and Shell3 elements on the paths of [`crate::geometric`] (pre-stressed modes, the
-//! assembled geometric stiffness), [`crate::buckling`] and [`crate::rotating`] (ADR 0473 D6), with no parallel path:
+//! The stress stiffening of Beam2, Shell4 and Shell3 elements on the paths of [`crate::geometric`] (pre-stressed modes,
+//! the assembled geometric stiffness), [`crate::buckling`] and [`crate::rotating`], with no parallel path:
 //!
 //! * The pre-stress of a structural element is one point of [`crate::geometric::Prestress`] holding a stress (global Voigt,
 //!   tensor shear; D4): a beam's is `(N/A) e_1 e_1^T`, `N` the element-average axial force; a shell's is the membrane
@@ -19,11 +18,11 @@
 //!
 //! A model with both solid and structural elements takes the same pre-stress: each solid element the stress of
 //! [`crate::recover::IntegrationPointField`] at the points of its stiffness rule, each structural element its one point
-//! ([`prestress_from_static`], ADR 0486, F-557, which lifts the refusal RF1 of ADR 0473); the parts are joined by the linear
+//! ([`prestress_from_static`], ADR 0486, F-557, which lifts the refusal RF1); the parts are joined by the linear
 //! constraints of [`crate::tie`].
 //!
-//! A Shell4 element of a Layup block (ADR 0502 D2, D3) takes the same pre-stress and geometric stiffness with its total
-//! thickness (`shell::membrane_thickness`) and the spin-softening mass of its mass moments.
+//! A Shell4 element of a Layup block takes the same pre-stress and geometric stiffness with its total thickness
+//! (`shell::membrane_thickness`) and the spin-softening mass of its mass moments.
 //!
 //! The centrifugal load on a beam is [`crate::beam::centrifugal_load_vector`] (D5). The trait method
 //! [`crate::element::Element::geometric_stiffness`] of the placeholders of Beam2, Shell4 and Shell3 still refuses: the
@@ -31,13 +30,14 @@
 
 use crate::assemble::element_dofs;
 use crate::element::ElementMatrix;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel, SolidResult};
 use rcfd_core::vec3::Vec3;
 
-/// The package named by the refusals of this module (ADR 0473 D4; the refusal of a mixed model is lifted by ADR 0486).
+/// The package named by the refusals of this module (the refusal of a mixed model is lifted).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0473";
 
 /// Whether elements of `kind` take the structural geometric stiffness of this module (Beam2, Shell4, Shell3).
@@ -58,15 +58,15 @@ fn tensor(s: &[f64; 6]) -> [[f64; 3]; 3] {
     [[s[0], s[3], s[5]], [s[3], s[1], s[4]], [s[5], s[4], s[2]]]
 }
 
-/// The membrane resultant `t (Lambda S Lambda^T)_{alpha beta}`, `alpha, beta = 1, 2`, of the stress `stress` (global Voigt,
-/// tensor shear) on a facet with the axes `axes` (rows `e_1, e_2, e_3`), N/m (ADR 0473 D2). A non-finite stress is refused (key
-/// `"stress"`).
+/// The membrane resultant `t (Lambda S Lambda^T)_{alpha beta}`, `alpha, beta = 1, 2`, of the stress `stress` (global
+/// Voigt, tensor shear) on a facet with the axes `axes` (rows `e_1, e_2, e_3`), N/m. A non-finite stress is refused
+/// (key `"stress"`).
 pub fn membrane_resultant(axes: &[Vec3; 3], thickness: f64, stress: &[f64; 6]) -> Result<[[f64; 2]; 2]> {
     if stress.iter().any(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "stress",
-            reason: format!("the stress {stress:?} of a shell element is not finite"),
-        });
+        return Err(invalid(
+            "stress",
+            format!("the stress {stress:?} of a shell element is not finite"),
+        ));
     }
     let t = tensor(stress);
     let mut n = [[0.0; 2]; 2];
@@ -84,8 +84,8 @@ pub fn membrane_resultant(axes: &[Vec3; 3], thickness: f64, stress: &[f64; 6]) -
     Ok(n)
 }
 
-/// The stress of a shell element from its membrane resultant `(N_xx, N_yy, N_xy)` in the facet axes `axes`: `(1/t) sum N_{alpha
-/// beta} e_alpha e_beta^T` in global Voigt (ADR 0473 D4).
+/// The stress of a shell element from its membrane resultant `(N_xx, N_yy, N_xy)` in the facet axes `axes`: `(1/t) sum
+/// N_{alpha beta} e_alpha e_beta^T` in global Voigt.
 fn shell_stress(axes: &[Vec3; 3], thickness: f64, membrane: [f64; 3]) -> [f64; 6] {
     let n = [[membrane[0], membrane[2]], [membrane[2], membrane[1]]];
     let mut t = [[0.0; 3]; 3];
@@ -104,20 +104,22 @@ fn shell_stress(axes: &[Vec3; 3], thickness: f64, membrane: [f64; 3]) -> [f64; 6
 }
 
 fn beam_property_or_error(mesh: &SolidMesh, element: usize) -> Result<(crate::mesh::BeamSection, Vec3)> {
-    crate::beam::beam_property(mesh, element).ok_or_else(|| FemError::InvalidValue {
-        key: "property",
-        reason: format!(
-            "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
-            mesh.block_of(element)
-        ),
+    crate::beam::beam_property(mesh, element).ok_or_else(|| {
+        invalid(
+            "property",
+            format!(
+                "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
+                mesh.block_of(element)
+            ),
+        )
     })
 }
 
-/// The pre-stress of a static result of a model of beams and shells (ADR 0473 D4): per Beam2 element the stress `(N/A) e_1
-/// e_1^T` of its average axial force ([`crate::beam::axial_force`]), per Shell4 or Shell3 element `(1/t) sum N_{alpha beta}
-/// e_alpha e_beta^T` of the membrane resultants of [`crate::shell::stresses`] at its centre. A solid element of a model that
-/// also has solid elements takes the stress of [`crate::recover::IntegrationPointField::compute`] at the points of its
-/// stiffness rule, `D (eps - eps_th)`, as in a model of solid elements only (ADR 0486 D1: the refusal RF1 of ADR 0473 lifted).
+/// The pre-stress of a static result of a model of beams and shells: per Beam2 element the stress `(N/A) e_1 e_1^T` of
+/// its average axial force ([`crate::beam::axial_force`]), per Shell4 or Shell3 element `(1/t) sum N_{alpha beta}
+/// e_alpha e_beta^T` of the membrane resultants of [`crate::shell::stresses`] at its centre. A solid element of a model
+/// that also has solid elements takes the stress of [`crate::recover::IntegrationPointField::compute`] at the points of
+/// its stiffness rule, `D (eps - eps_th)`, as in a model of solid elements only (the refusal RF1 lifted).
 pub fn prestress_from_static(model: &SolidModel, result: &SolidResult) -> Result<Prestress> {
     prestress_from_displacement(model, result.displacement_values())
 }
@@ -133,8 +135,8 @@ pub fn prestress_from_displacement(model: &SolidModel, displacement: &[f64]) -> 
             found: displacement.len(),
         });
     }
-    // ADR 0486 D1: the solid elements of a model with both solid and structural elements take the stress of
-    // `IntegrationPointField::compute` at the points of their stiffness rules (the refusal RF1 of ADR 0473 lifted).
+    // The solid elements of a model with both solid and structural elements take the stress of
+    // `IntegrationPointField::compute` at the points of their stiffness rules (the refusal RF1 lifted).
     let solids = if mesh.blocks().iter().any(|b| b.kind().is_solid() && !b.is_empty()) {
         Some(crate::recover::IntegrationPointField::compute_solids(
             model,
@@ -189,7 +191,7 @@ pub fn prestress_from_displacement(model: &SolidModel, displacement: &[f64]) -> 
                 ]
             }
             ElementKind::Shell4 | ElementKind::Shell3 => {
-                // ADR 0502 D2: a layup's resultant over its total thickness.
+                // A layup's resultant over its total thickness.
                 let t = crate::shell::membrane_thickness(mesh, e).map_err(located)?;
                 let st = shells[e].as_ref().expect("a shell element has its stresses");
                 shell_stress(&st.axes, t, st.membrane)
@@ -213,10 +215,10 @@ fn one_point(stress: &[[f64; 6]]) -> Result<&[f64; 6]> {
     Ok(&stress[0])
 }
 
-/// The geometric stiffness of a Beam2, Shell4 or Shell3 element `element` of `mesh` for the stress of its one pre-stress point
-/// (ADR 0473 D1, D2): [`crate::beam::element_geometric_stiffness`] with the block's section and orientation,
-/// [`crate::shell::element_geometric_stiffness`] or [`crate::shell3::element_geometric_stiffness`] with the block's thickness.
-/// Another kind is refused (`InvalidValue`, key `"element kind"`).
+/// The geometric stiffness of a Beam2, Shell4 or Shell3 element `element` of `mesh` for the stress of its one
+/// pre-stress point: [`crate::beam::element_geometric_stiffness`] with the block's section and orientation,
+/// [`crate::shell::element_geometric_stiffness`] or [`crate::shell3::element_geometric_stiffness`] with the block's
+/// thickness. Another kind is refused (`InvalidValue`, key `"element kind"`).
 pub fn element_geometric_stiffness(
     mesh: &SolidMesh,
     element: usize,
@@ -238,15 +240,15 @@ pub fn element_geometric_stiffness(
             let t = crate::shell::thickness_or_error(mesh, element)?;
             crate::shell3::element_geometric_stiffness(coords, t, s)
         }
-        other => Err(FemError::InvalidValue {
-            key: "element kind",
-            reason: format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
-        }),
+        other => Err(invalid(
+            "element kind",
+            format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
+        )),
     }
 }
 
-/// The local end forces of every Beam2 element (zeros for the other kinds) of the displacement `displacement` (ADR 0508 D3):
-/// `K_loc u_loc` per element ([`crate::beam::local_end_forces`]).
+/// The local end forces of every Beam2 element (zeros for the other kinds) of the displacement `displacement`: `K_loc
+/// u_loc` per element ([`crate::beam::local_end_forces`]).
 pub fn beam_end_forces(model: &SolidModel, displacement: &[f64]) -> Result<Vec<[f64; 12]>> {
     let mesh = model.mesh();
     let dofs = model.dof_map();
@@ -277,9 +279,10 @@ pub fn beam_end_forces(model: &SolidModel, displacement: &[f64]) -> Result<Vec<[
     Ok(out)
 }
 
-/// [`element_geometric_stiffness`] with the opt-in terms of `prestress` (ADR 0508): the base matrix plus, for a Beam2 element,
-/// the moment, shear-force and Wagner terms of its end forces ([`crate::beam::element_resultant_geometric_stiffness`]), for a
-/// Shell4 or Shell3 element the `t^2/12` rotation terms. An option that is not set adds nothing (the base matrix itself).
+/// [`element_geometric_stiffness`] with the opt-in terms of `prestress`: the base matrix plus, for a Beam2 element, the
+/// moment, shear-force and Wagner terms of its end forces ([`crate::beam::element_resultant_geometric_stiffness`]), for
+/// a Shell4 or Shell3 element the `t^2/12` rotation terms. An option that is not set adds nothing (the base matrix
+/// itself).
 pub fn element_geometric_stiffness_with(
     mesh: &SolidMesh,
     element: usize,
@@ -318,8 +321,8 @@ pub fn element_geometric_stiffness_with(
     Ok(k)
 }
 
-/// The spin-softening mass of a Beam2, Shell4 or Shell3 element for a rotation about the unit `axis` (ADR 0473 D3). Another
-/// kind is refused (`InvalidValue`, key `"element kind"`).
+/// The spin-softening mass of a Beam2, Shell4 or Shell3 element for a rotation about the unit `axis`. Another kind is
+/// refused (`InvalidValue`, key `"element kind"`).
 pub fn element_spin_softening_mass(
     mesh: &SolidMesh,
     element: usize,
@@ -337,9 +340,9 @@ pub fn element_spin_softening_mass(
             let t = crate::shell::thickness_or_error(mesh, element)?;
             crate::shell3::element_spin_softening_mass(coords, t, material.density(), axis)
         }
-        other => Err(FemError::InvalidValue {
-            key: "element kind",
-            reason: format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
-        }),
+        other => Err(invalid(
+            "element kind",
+            format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
+        )),
     }
 }

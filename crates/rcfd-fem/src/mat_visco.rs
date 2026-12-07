@@ -1,39 +1,39 @@
-//! Linear viscoelasticity: Prony series, time-temperature shift, complex modulus. Declared by ADR 0440 (F-408, the scaffold of
-//! ADR 0311); filled by ADR 0485 (F-410, the registration of ADR 0313).
+//! Linear viscoelasticity: Prony series, time-temperature shift, complex modulus.
 //!
-//! The generalised Maxwell solid on an isotropic instantaneous base (ADR 0485 arithmetic 1): `sigma_0(eps) = 2 G_0 dev eps +
-//! K_0 tr eps 1`; branch `i` has the relative shear and bulk weights `g_i`, `k_i` and the relaxation time `tau_i`, and carries
-//! the internal stress `h_i`; the stress is `sigma = (1 - sum g_i) dev sigma_0 + (1 - sum k_i) (tr sigma_0/3) 1 + sum h_i`.
+//! The generalised Maxwell solid on an isotropic instantaneous base: `sigma_0(eps) = 2 G_0 dev eps + K_0 tr eps 1`;
+//! branch `i` has the relative shear and bulk weights `g_i`, `k_i` and the relaxation time `tau_i`, and carries the
+//! internal stress `h_i`; the stress is `sigma = (1 - sum g_i) dev sigma_0 + (1 - sum k_i) (tr sigma_0/3) 1 + sum h_i`.
 //! The update over a step of reduced length `dxi = dt / a_T`, exact for a strain linear in the step:
 //!
 //! * `x_i = dxi / tau_i`, `e_i = exp(-x_i)`, `gamma_i = (1 - e_i)/x_i` (`-expm1(-x_i)/x_i`; 1 at `x_i = 0`);
 //! * `h_i^{n+1} = e_i h_i^n + gamma_i P_i (sigma_0(eps^{n+1}) - sigma_0(eps^n))`, `P_i s = g_i dev s + k_i (tr s/3) 1`;
 //! * tangent `2 G_t I_dev + K_t 1 (x) 1`, `G_t = G_0 (1 - sum g_i (1 - gamma_i))`, `K_t = K_0 (1 - sum k_i (1 - gamma_i))`.
 //!
-//! The state of a point is `[eps^n (6, engineering shear), h_1 (6, tensor shear), ..., h_N]`, `6 (N + 1)` values, none for a
-//! material without branches (which gives the bits of its base). The time increment and the temperature come from the point
-//! context: no increment is an increment of zero length (the instantaneous response from the committed state); a material
-//! with a shift needs a temperature. On the total Lagrangian driver the law acts on the Green-Lagrange strain and the second
-//! Piola-Kirchhoff stress (ADR 0485 Limits). The nonlinear driver at a point context ([`crate::nonlinear::solve_from_at`])
-//! and the nonlinear transient integrator take the material, and the direct harmonic solve takes it by its complex shear
-//! and bulk moduli at each frequency ([`crate::harmonic_direct`], ADR 0491); the damped modes take it at one reference
-//! frequency ([`crate::damped`], ADR 0495), or each root at its own frequency on the storage basis of that one (ADR 0520);
-//! every other path refuses it naming [`FOLLOW_UP`].
+//! The state of a point is `[eps^n (6, engineering shear), h_1 (6, tensor shear),..., h_N]`, `6 (N + 1)` values, none
+//! for a material without branches (which gives the bits of its base). The time increment and the temperature come from
+//! the point context: no increment is an increment of zero length (the instantaneous response from the committed
+//! state); a material with a shift needs a temperature. On the total Lagrangian driver the law acts on the
+//! Green-Lagrange strain and the second Piola-Kirchhoff stress (ADR 0485 Limits). The nonlinear driver at a point
+//! context ([`crate::nonlinear::solve_from_at`]) and the nonlinear transient integrator take the material, and the
+//! direct harmonic solve takes it by its complex shear and bulk moduli at each frequency ([`crate::harmonic_direct`]);
+//! the damped modes take it at one reference frequency ([`crate::damped`]), or each root at its own frequency on the
+//! storage basis of that one; every other path refuses it naming [`FOLLOW_UP`].
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::harmonic_direct::ModulusTable;
 use crate::material::{apply, isotropic_elasticity, Matrix6, PointContext, PronyTerm, TimeTemperatureShift};
 use crate::model::Material;
 use rcfd_linalg::complex::C64;
 
-/// The package named where a path that does not take the viscoelastic material is given one (ADR 0485 D2).
+/// The package named where a path that does not take the viscoelastic material is given one.
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0485";
 
 /// The universal gas constant, J/(mol K) (CODATA 2018: the product of the defined Avogadro and Boltzmann constants).
 pub const GAS_CONSTANT: f64 = 8.314_462_618;
 
-/// The state per integration point (ADR 0485 D1): the strain of the last committed step (six values) and the internal
-/// stress (six values) of each Prony term; none without terms.
+/// The state per integration point: the strain of the last committed step (six values) and the internal stress (six
+/// values) of each Prony term; none without terms.
 pub fn state_size(terms: usize) -> usize {
     if terms == 0 {
         0
@@ -53,8 +53,7 @@ pub struct Update {
     pub state: Vec<f64>,
 }
 
-/// The complex moduli at one circular frequency (ADR 0485 arithmetic 2): storage modulus in the real part, loss modulus in
-/// the imaginary part.
+/// The complex moduli at one circular frequency: storage modulus in the real part, loss modulus in the imaginary part.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ComplexModuli {
     /// `G*(omega)`, Pa.
@@ -66,15 +65,12 @@ pub struct ComplexModuli {
 }
 
 fn temperature_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "temperature",
-        reason,
-    }
+    invalid("temperature", reason)
 }
 
-/// The shift factor `a_T` (ADR 0485 arithmetic 4): WLF `log10 a_T = -c1 (T - T_ref)/(c2 + T - T_ref)` (refused for `c2 + T -
-/// T_ref <= 0`), Arrhenius `ln a_T = (E_a/R)(1/T - 1/T_ref)` (refused for `T <= 0` or `T_ref <= 0`); a non-finite temperature
-/// or result is refused (key `"temperature"`).
+/// The shift factor `a_T`: WLF `log10 a_T = -c1 (T - T_ref)/(c2 + T - T_ref)` (refused for `c2 + T - T_ref <= 0`),
+/// Arrhenius `ln a_T = (E_a/R)(1/T - 1/T_ref)` (refused for `T <= 0` or `T_ref <= 0`); a non-finite temperature or
+/// result is refused (key `"temperature"`).
 pub fn shift_factor(shift: &TimeTemperatureShift, temperature: f64) -> Result<f64> {
     if !temperature.is_finite() {
         return Err(temperature_error(format!("{temperature:e} K is not finite")));
@@ -130,13 +126,13 @@ fn parts(material: &Material) -> Result<Parts<'_>> {
                 package: FOLLOW_UP,
             }),
         },
-        other => Err(FemError::InvalidValue {
-            key: "material",
-            reason: format!(
+        other => Err(invalid(
+            "material",
+            format!(
                 "a {} material: the Prony update of ADR 0485 takes a Viscoelastic material",
                 other.name()
             ),
-        }),
+        )),
     }
 }
 
@@ -156,8 +152,8 @@ fn point_shift(shift: Option<&TimeTemperatureShift>, point: &PointContext) -> Re
     }
 }
 
-/// The base of a viscoelastic material for the direct harmonic solve (ADR 0491 D1): `(E, nu, G_0, K_0, equal)`, `G_0` and
-/// `K_0` computed as in [`complex_moduli`], `equal` when every term has equal shear and bulk weights (or there is no term).
+/// The base of a viscoelastic material for the direct harmonic solve: `(E, nu, G_0, K_0, equal)`, `G_0` and `K_0`
+/// computed as in [`complex_moduli`], `equal` when every term has equal shear and bulk weights (or there is no term).
 /// The refusals of [`update`] for another material and an orthotropic base.
 pub(crate) fn harmonic_base(material: &Material) -> Result<(f64, f64, f64, f64, bool)> {
     let p = parts(material)?;
@@ -181,9 +177,9 @@ fn split(g0: f64, k0: f64, eps: &[f64; 6]) -> ([f64; 6], f64) {
 }
 
 /// The Prony update of `material` (a viscoelastic material) at the strain `strain` from the committed `state`, over the
-/// step of the point context (ADR 0485 D1). A material without branches returns `apply(&isotropic_elasticity(e, nu),
-/// strain)`, the bits of its base. Refuses another material (key `"material"`), an orthotropic base (`NotYetSupported`), a
-/// state of the wrong length or with a non-finite value (key `"state"`) and a shifted material without a temperature (key
+/// step of the point context. A material without branches returns `apply(&isotropic_elasticity(e, nu), strain)`, the
+/// bits of its base. Refuses another material (key `"material"`), an orthotropic base (`NotYetSupported`), a state of
+/// the wrong length or with a non-finite value (key `"state"`) and a shifted material without a temperature (key
 /// `"temperature"`).
 pub fn update(material: &Material, strain: &[f64; 6], state: &[f64], point: &PointContext) -> Result<Update> {
     let p = parts(material)?;
@@ -197,10 +193,7 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64], point: &Poi
         });
     }
     if let Some(i) = state.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "state",
-            reason: format!("viscoelastic state value {i} is not finite"),
-        });
+        return Err(invalid("state", format!("viscoelastic state value {i} is not finite")));
     }
     let d0 = isotropic_elasticity(p.e, p.nu);
     if n == 0 {
@@ -266,17 +259,17 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64], point: &Poi
     })
 }
 
-/// The complex shear, bulk and Young's moduli of a viscoelastic material at the circular frequency `omega` (rad/s), at the
-/// temperature `temperature` for a shifted material (ADR 0485 arithmetic 2): `G*(omega) = G_0 (g_inf + sum g_i i x_i/(1 + i
-/// x_i))`, `x_i = omega a_T tau_i`, `K*` alike, `E* = 9 K* G*/(3 K* + G*)`. Refuses `omega` negative or not finite (key
-/// `"frequency"`) and the refusals of [`update`].
+/// The complex shear, bulk and Young's moduli of a viscoelastic material at the circular frequency `omega` (rad/s), at
+/// the temperature `temperature` for a shifted material: `G*(omega) = G_0 (g_inf + sum g_i i x_i/(1 + i x_i))`, `x_i =
+/// omega a_T tau_i`, `K*` alike, `E* = 9 K* G*/(3 K* + G*)`. Refuses `omega` negative or not finite (key `"frequency"`)
+/// and the refusals of [`update`].
 pub fn complex_moduli(material: &Material, omega: f64, temperature: Option<f64>) -> Result<ComplexModuli> {
     let p = parts(material)?;
     if !(omega.is_finite() && omega >= 0.0) {
-        return Err(FemError::InvalidValue {
-            key: "frequency",
-            reason: format!("{omega:e} rad/s (must be finite and >= 0)"),
-        });
+        return Err(invalid(
+            "frequency",
+            format!("{omega:e} rad/s (must be finite and >= 0)"),
+        ));
     }
     let mut point = PointContext::new();
     if let Some(t) = temperature {
@@ -301,20 +294,17 @@ pub fn complex_moduli(material: &Material, omega: f64, temperature: Option<f64>)
 }
 
 /// The table of the storage modulus `E'` and the loss factor `E''/E'` of a viscoelastic material at the frequencies
-/// `frequencies` in Hz, for the direct harmonic solve with the base material (`LossFactor::Table`, ADR 0485 D7). Only for
-/// equal shear and bulk weights in every term (the table scales the whole elasticity matrix; refused otherwise, key
+/// `frequencies` in Hz, for the direct harmonic solve with the base material (`LossFactor::Table`). Only for equal
+/// shear and bulk weights in every term (the table scales the whole elasticity matrix; refused otherwise, key
 /// `"terms"`); the refusals of [`complex_moduli`] and of [`ModulusTable::new`].
 pub fn modulus_table(material: &Material, frequencies: &[f64], temperature: Option<f64>) -> Result<ModulusTable> {
     let p = parts(material)?;
     if let Some(i) = p.terms.iter().position(|t| t.shear != t.bulk) {
-        return Err(FemError::InvalidValue {
-            key: "terms",
-            reason: format!(
+        return Err(invalid("terms", format!(
                 "term {i} has the shear weight {:e} and the bulk weight {:e}: the modulus table scales the whole elasticity \
                  matrix and needs equal weights",
                 p.terms[i].shear, p.terms[i].bulk
-            ),
-        });
+            )));
     }
     let mut storage = Vec::with_capacity(frequencies.len());
     let mut loss = Vec::with_capacity(frequencies.len());
@@ -324,4 +314,29 @@ pub fn modulus_table(material: &Material, frequencies: &[f64], temperature: Opti
         loss.push(y.im / y.re);
     }
     ModulusTable::new(frequencies.to_vec(), storage, loss)
+}
+
+/// `2 G I_dev` in Voigt form with engineering shear strain (the shear part of an isotropic stiffness of shear modulus `g`).
+pub(crate) fn shear_matrix(g: f64) -> Matrix6 {
+    let mut d = [[0.0; 6]; 6];
+    for (i, row) in d.iter_mut().enumerate().take(3) {
+        for (j, v) in row.iter_mut().enumerate().take(3) {
+            *v = 2.0 * g * (if i == j { 1.0 } else { 0.0 } - 1.0 / 3.0);
+        }
+    }
+    for (k, row) in d.iter_mut().enumerate().skip(3) {
+        row[k] = g;
+    }
+    d
+}
+
+/// `K 1 (x) 1` in Voigt form.
+pub(crate) fn bulk_matrix(k: f64) -> Matrix6 {
+    let mut d = [[0.0; 6]; 6];
+    for row in d.iter_mut().take(3) {
+        for v in row.iter_mut().take(3) {
+            *v = k;
+        }
+    }
+    d
 }

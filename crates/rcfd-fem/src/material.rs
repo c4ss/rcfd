@@ -1,11 +1,10 @@
-//! Constitutive matrices and the constitutive call of the materials (ADR 0273 D5). Declared by ADR 0271; filled by ADR
-//! 0273.
-//! ADR 0440 (F-408) adds the point context, the sub-data of the advanced-tier material variants and the declared state
-//! layout.
+//! Constitutive matrices and the constitutive call of the materials. ADR 0440 adds the point context, the sub-data of
+//! the advanced-tier material variants and the declared state layout.
 //!
-//! Voigt order xx, yy, zz, xy, yz, zx with engineering shear strains (ADR 0270 section 2.2), so the strain energy density
-//! is `eps^T D eps / 2`.
+//! Voigt order xx, yy, zz, xy, yz, zx with engineering shear strains (ADR 0270 section 2.2), so the strain energy
+//! density is `eps^T D eps / 2`.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::Material;
 use rcfd_core::vec3::Vec3;
@@ -40,8 +39,8 @@ pub fn apply(d: &Matrix6, v: &[f64; 6]) -> [f64; 6] {
     s
 }
 
-/// The tolerance of the orthonormality and handedness tests of a set of material axes (ADR 0440 D2): every entry of
-/// `R R^T - I` and `det R - 1` within it.
+/// The tolerance of the orthonormality and handedness tests of a set of material axes: every entry of `R R^T - I` and
+/// `det R - 1` within it.
 pub const AXES_TOLERANCE: f64 = 1e-12;
 
 /// Material axes at a point: the rows are the three axes in global components.
@@ -49,7 +48,7 @@ pub type Axes = [[f64; 3]; 3];
 
 /// Refuses axes that are not finite, orthonormal and right-handed within [`AXES_TOLERANCE`] (key `"axes"`).
 pub fn check_axes(axes: &Axes) -> Result<()> {
-    let bad = |reason: String| FemError::InvalidValue { key: "axes", reason };
+    let bad = |reason: String| invalid("axes", reason);
     if !axes.iter().flatten().all(|v| v.is_finite()) {
         return Err(bad(format!("{axes:?} must be finite")));
     }
@@ -71,10 +70,10 @@ pub fn check_axes(axes: &Axes) -> Result<()> {
     Ok(())
 }
 
-/// What the constitutive call knows about the point it is evaluated at (ADR 0310 section 2.3, ADR 0440 D3): the
-/// temperature, the time and time increment, and the material axes. The default (every field `None`) means no
-/// temperature, no time increment and the global axes; strain and stress are always in global axes, the axes are for an
-/// anisotropic material to rotate into. The isotropic elastic material does not read the context.
+/// What the constitutive call knows about the point it is evaluated at (ADR 0310 section 2.3): the temperature, the
+/// time and time increment, and the material axes. The default (every field `None`) means no temperature, no time
+/// increment and the global axes; strain and stress are always in global axes, the axes are for an anisotropic material
+/// to rotate into. The isotropic elastic material does not read the context.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct PointContext {
@@ -96,10 +95,7 @@ impl PointContext {
     /// The same context with a temperature; refuses a non-finite value.
     pub fn with_temperature(mut self, temperature: f64) -> Result<PointContext> {
         if !temperature.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason: format!("{temperature} must be finite"),
-            });
+            return Err(invalid("temperature", format!("{temperature} must be finite")));
         }
         self.temperature = Some(temperature);
         Ok(self)
@@ -108,16 +104,13 @@ impl PointContext {
     /// or not finite.
     pub fn with_time(mut self, time: f64, increment: f64) -> Result<PointContext> {
         if !time.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "time",
-                reason: format!("{time} must be finite"),
-            });
+            return Err(invalid("time", format!("{time} must be finite")));
         }
         if !(increment >= 0.0 && increment.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "time_increment",
-                reason: format!("{increment} must be non-negative and finite"),
-            });
+            return Err(invalid(
+                "time_increment",
+                format!("{increment} must be non-negative and finite"),
+            ));
         }
         self.time = Some(time);
         self.time_increment = Some(increment);
@@ -162,20 +155,20 @@ impl MaterialAxes {
     /// Cylindrical axes; refuses a non-finite origin and a zero or non-finite axis.
     pub fn cylindrical(origin: Vec3, axis: Vec3) -> Result<MaterialAxes> {
         if !origin.iter().chain(&axis).all(|v| v.is_finite()) || axis.iter().all(|&v| v == 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "axes",
-                reason: format!("origin {origin:?} and axis {axis:?} must be finite and the axis non-zero"),
-            });
+            return Err(invalid(
+                "axes",
+                format!("origin {origin:?} and axis {axis:?} must be finite and the axis non-zero"),
+            ));
         }
         Ok(MaterialAxes::Cylindrical { origin, axis })
     }
     /// One triad per element; refuses an empty list and any triad that fails [`check_axes`].
     pub fn per_element(axes: Vec<Axes>) -> Result<MaterialAxes> {
         if axes.is_empty() {
-            return Err(FemError::InvalidValue {
-                key: "axes",
-                reason: "a list of per-element axes needs at least one triad".to_string(),
-            });
+            return Err(invalid(
+                "axes",
+                "a list of per-element axes needs at least one triad".to_string(),
+            ));
         }
         for a in &axes {
             check_axes(a)?;
@@ -184,7 +177,7 @@ impl MaterialAxes {
     }
 }
 
-/// One term of a Prony series (ADR 0313): relative shear and bulk weights in [0, 1] and the relaxation time, s.
+/// One term of a Prony series: relative shear and bulk weights in [0, 1] and the relaxation time, s.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct PronyTerm {
@@ -197,8 +190,8 @@ pub struct PronyTerm {
 }
 
 impl PronyTerm {
-    /// A term; refuses a weight outside [0, 1], both weights 0 (a branch without modulus, key `"shear"`, ADR 0485
-    /// arithmetic 8) and a relaxation time that is not positive and finite.
+    /// A term; refuses a weight outside [0, 1], both weights 0 (a branch without modulus, key `"shear"`) and a
+    /// relaxation time that is not positive and finite.
     pub fn new(shear: f64, bulk: f64, tau: f64) -> Result<PronyTerm> {
         for (key, v) in [("shear", shear), ("bulk", bulk)] {
             if !(0.0..=1.0).contains(&v) {
@@ -221,7 +214,7 @@ impl PronyTerm {
     }
 }
 
-/// A time-temperature shift (ADR 0313). Plain data.
+/// A time-temperature shift. Plain data.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum TimeTemperatureShift {
@@ -261,7 +254,7 @@ impl TimeTemperatureShift {
     }
 }
 
-/// The strain energy of a hyperelastic material (ADR 0328). Plain data.
+/// The strain energy of a hyperelastic material. Plain data.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum HyperelasticEnergy {
@@ -333,8 +326,8 @@ pub(crate) fn positive_material(key: &'static str, v: f64) -> Result<()> {
 }
 
 impl Material {
-    /// The elasticity matrix of a linear elastic material. A variant whose package has not landed is refused naming it. An
-    /// orthotropic material with `Fixed` axes gives its global matrix (ADR 0452 D3); the other cases of `Orthotropic` and
+    /// The elasticity matrix of a linear elastic material. A variant whose package has not landed is refused naming it.
+    /// An orthotropic material with `Fixed` axes gives its global matrix; the other cases of `Orthotropic` and
     /// `Tabulated` vary by point and are refused naming [`crate::mat_ortho::FOLLOW_UP`].
     pub fn elasticity_matrix(&self) -> Result<Matrix6> {
         match self {
@@ -349,28 +342,28 @@ impl Material {
                 location: "the element-constant elasticity matrix".to_string(),
                 package: crate::mat_ortho::FOLLOW_UP,
             }),
-            // ADR 0475 D2: J2 has no element-constant matrix; only the nonlinear static solve takes it.
+            // J2 has no element-constant matrix; only the nonlinear static solve takes it.
             Material::J2 { .. } => Err(FemError::NotYetSupported {
                 item: "material",
                 variant: self.name(),
                 location: "the element-constant elasticity matrix".to_string(),
                 package: crate::mat_j2::FOLLOW_UP,
             }),
-            // ADR 0485 D2: nor has the viscoelastic material; only the nonlinear driver at a point context takes it.
+            // Nor has the viscoelastic material; only the nonlinear driver at a point context takes it.
             Material::Viscoelastic { .. } => Err(FemError::NotYetSupported {
                 item: "material",
                 variant: self.name(),
                 location: "the element-constant elasticity matrix".to_string(),
                 package: crate::mat_visco::FOLLOW_UP,
             }),
-            // ADR 0489 D2: nor has the creep material.
+            // Nor has the creep material.
             Material::Creep { .. } => Err(FemError::NotYetSupported {
                 item: "material",
                 variant: self.name(),
                 location: "the element-constant elasticity matrix".to_string(),
                 package: crate::mat_creep::FOLLOW_UP,
             }),
-            // ADR 0541 D2: nor has the hyperelastic material; only the nonlinear driver takes it.
+            // Nor has the hyperelastic material; only the nonlinear driver takes it.
             Material::Hyperelastic { .. } => Err(FemError::NotYetSupported {
                 item: "material",
                 variant: self.name(),
@@ -380,8 +373,8 @@ impl Material {
         }
     }
 
-    /// The elasticity matrix at a point (ADR 0452 D3): isotropic `isotropic_elasticity(e, nu)`; orthotropic the material
-    /// stiffness rotated to the point's axes (`point.axes`, else the `Fixed` triad; cylindrical and per-element axes without
+    /// The elasticity matrix at a point: isotropic `isotropic_elasticity(e, nu)`; orthotropic the material stiffness
+    /// rotated to the point's axes (`point.axes`, else the `Fixed` triad; cylindrical and per-element axes without
     /// `point.axes` are refused, key `"axes"`); tabulated the base's at `point.temperature` (refused without one, key
     /// `"temperature"`, and outside the table). Other variants as [`Material::elasticity_matrix`].
     pub fn elasticity_at(&self, point: &PointContext) -> Result<Matrix6> {
@@ -405,8 +398,8 @@ impl Material {
         }
     }
 
-    /// Number of state values per integration point (ADR 0440 D3): 0 for the elastic and hyperelastic variants, the
-    /// base's for `Tabulated`, the declared layouts of [`crate::mat_visco`], [`crate::mat_creep`] and [`crate::mat_j2`].
+    /// Number of state values per integration point: 0 for the elastic and hyperelastic variants, the base's for
+    /// `Tabulated`, the declared layouts of [`crate::mat_visco`], [`crate::mat_creep`] and [`crate::mat_j2`].
     pub fn state_size(&self) -> usize {
         match self {
             Material::IsotropicElastic { .. } => 0,
@@ -419,13 +412,12 @@ impl Material {
     }
 
     /// The constitutive call: stress and tangent for a strain (Voigt, engineering shear) at a point with its state
-    /// (`state_size()` values). For linear elasticity the stress is `D eps` and the tangent `D`; the isotropic material
+    /// (`state_size` values). For linear elasticity the stress is `D eps` and the tangent `D`; the isotropic material
     /// does not read the point context. For J2 the return map of [`crate::mat_j2::return_map`] from the committed state
-    /// `state` (ADR 0475 D2); for the viscoelastic material the Prony update of [`crate::mat_visco::update`] from the
-    /// committed state over the step of `point` (ADR 0485 D2); for the creep material the return of
-    /// [`crate::mat_creep::update`] from the committed state over the step of `point` (ADR 0489 D2); for the hyperelastic
-    /// material [`crate::mat_hyper::stress_and_tangent`] (ADR 0541 D2). A variant whose package has not landed is refused
-    /// naming it.
+    /// `state`; for the viscoelastic material the Prony update of [`crate::mat_visco::update`] from the committed state
+    /// over the step of `point`; for the creep material the return of [`crate::mat_creep::update`] from the committed
+    /// state over the step of `point`; for the hyperelastic material [`crate::mat_hyper::stress_and_tangent`]. A
+    /// variant whose package has not landed is refused naming it.
     pub fn stress(&self, strain: &[f64; 6], point: &PointContext, state: &[f64]) -> Result<([f64; 6], Matrix6)> {
         let _ = point;
         if state.len() != self.state_size() {
@@ -436,33 +428,33 @@ impl Material {
             });
         }
         if let Material::J2 { .. } = self {
-            // ADR 0475 D2: the return map from the committed state (the state itself is not changed here).
+            // The return map from the committed state (the state itself is not changed here).
             let u = crate::mat_j2::update(self, strain, state)?;
             return Ok((u.stress, u.tangent));
         }
         if let Material::Viscoelastic { .. } = self {
-            // ADR 0485 D2: the Prony update from the committed state over the step of the point context.
+            // The Prony update from the committed state over the step of the point context.
             let u = crate::mat_visco::update(self, strain, state, point)?;
             return Ok((u.stress, u.tangent));
         }
         if let Material::Creep { .. } = self {
-            // ADR 0489 D2: the creep return from the committed state over the step of the point context.
+            // The creep return from the committed state over the step of the point context.
             let u = crate::mat_creep::update(self, strain, state, point)?;
             return Ok((u.stress, u.tangent));
         }
         if let Material::Hyperelastic { energy, .. } = self {
-            // ADR 0541 D2: the stress and the tangent of the energy (no state, the point context not read).
+            // The stress and the tangent of the energy (no state, the point context not read).
             return crate::mat_hyper::stress_and_tangent(energy, strain);
         }
         let d = match self {
-            // ADR 0452 D3: the two per-point variants read the point.
+            // The two per-point variants read the point.
             Material::Orthotropic { .. } | Material::Tabulated { .. } => self.elasticity_at(point)?,
             _ => self.elasticity_matrix()?,
         };
         Ok((apply(&d, strain), d))
     }
 
-    /// The elasticity matrix of the linear paths (ADR 0555 D1): the linearised material of a hyperelastic one, the isotropic
+    /// The elasticity matrix of the linear paths: the linearised material of a hyperelastic one, the isotropic
     /// elasticity of its small-strain moduli ([`crate::mat_hyper::linearised_elasticity`]); for every other variant
     /// [`Material::elasticity_matrix`].
     pub fn linear_elasticity_matrix(&self) -> Result<Matrix6> {
@@ -472,7 +464,7 @@ impl Material {
         }
     }
 
-    /// The elasticity at a point of the linear paths (ADR 0555 D1): the linearised material of a hyperelastic one, as
+    /// The elasticity at a point of the linear paths: the linearised material of a hyperelastic one, as
     /// [`Material::linear_elasticity_matrix`]; for every other variant [`Material::elasticity_at`].
     pub fn linear_elasticity_at(&self, point: &PointContext) -> Result<Matrix6> {
         match self {
@@ -481,9 +473,8 @@ impl Material {
         }
     }
 
-    /// The constitutive call of the linear paths (ADR 0555 D1): for a hyperelastic material `(D eps, D)` with `D` its
-    /// linearised elasticity (after the state-length check of [`Material::stress`]); for every other variant
-    /// [`Material::stress`].
+    /// The constitutive call of the linear paths: for a hyperelastic material `(D eps, D)` with `D` its linearised
+    /// elasticity (after the state-length check of [`Material::stress`]); for every other variant [`Material::stress`].
     pub fn linear_stress(&self, strain: &[f64; 6], point: &PointContext, state: &[f64]) -> Result<([f64; 6], Matrix6)> {
         match self {
             Material::Hyperelastic { energy, .. } => {
@@ -501,8 +492,8 @@ impl Material {
         }
     }
 
-    /// The Young modulus and Poisson ratio read by the Beam2, Shell4 and Shell3 elements (ADR 0584 D2): for a hyperelastic
-    /// material the small-strain values of its energy ([`crate::mat_hyper::small_strain_young_poisson`]); for every other
+    /// The Young modulus and Poisson ratio read by the Beam2, Shell4 and Shell3 elements: for a hyperelastic material
+    /// the small-strain values of its energy ([`crate::mat_hyper::small_strain_young_poisson`]); for every other
     /// variant [`Material::youngs_modulus`] and [`Material::poisson_ratio`].
     pub(crate) fn structural_young_poisson(&self) -> (f64, f64) {
         match self {

@@ -978,7 +978,7 @@ fn s1_n2_n3_refusals() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // N2: a cyclic constraint on a model with a Hex8 box and a separate Shell3 element.
     let hex = hex_box([0.0; 3], [1.0, 1.0, 1.0], [1, 1, 1]).unwrap();
@@ -1115,7 +1115,7 @@ fn s1_n2_n3_refusals_after_f578() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // N2: a cyclic constraint on a model with a Hex8 box and a separate Shell3 element.
     let hex = hex_box([0.0; 3], [1.0, 1.0, 1.0], [1, 1, 1]).unwrap();

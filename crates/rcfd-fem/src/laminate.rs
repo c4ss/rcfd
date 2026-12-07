@@ -1,37 +1,37 @@
-//! Laminated shell: layup stiffness, ply stresses, failure indices. Declared by ADR 0440 (F-408, the scaffold of ADR 0311);
-//! filled by ADR 0496 (F-428, the package of ADR 0331).
+//! Laminated shell: layup stiffness, ply stresses, failure indices.
 //!
 //! A [`crate::BlockProperty::Layup`] lists its plies bottom first (the `-e_3` side). Each ply has a material
-//! (`IsotropicElastic` or `Orthotropic`), a thickness and the angle of its material axis 1 from the element's first axis
-//! `e_1` about the normal (ADR 0496 D1). Classical lamination theory gives the membrane, coupling and bending stiffness `A`,
-//! `B`, `D`, the transverse shear stiffness `H` (factor 5/6), the thermal resultants of a temperature uniform through the
-//! thickness and the mass moments ([`laminate`], ADR 0496 D2). [`section_stiffness`] is the laminate's side of the
-//! section-stiffness hook of the shell ([`crate::shell::section_of`]); one isotropic ply takes the homogeneous section, so
-//! that it gives the bits of a `Shell` block of that material and thickness (ADR 0496 D3). [`ply_stresses_at`] and
+//! (`IsotropicElastic` or `Orthotropic`), a thickness and the angle of its material axis 1 from the element's first
+//! axis `e_1` about the normal. Classical lamination theory gives the membrane, coupling and bending stiffness `A`,
+//! `B`, `D`, the transverse shear stiffness `H` (factor 5/6), the thermal resultants of a temperature uniform through
+//! the thickness and the mass moments ([`laminate`]). [`section_stiffness`] is the laminate's side of the
+//! section-stiffness hook of the shell ([`crate::shell::section_of`]); one isotropic ply takes the homogeneous section,
+//! so that it gives the bits of a `Shell` block of that material and thickness. [`ply_stresses_at`] and
 //! [`layup_response`] give the strains and stresses at the bottom and top of each ply in its material axes, and
-//! [`failure_index`] the maximum-stress, maximum-strain, Tsai-Hill and Tsai-Wu indices with their reserve factors (D6).
+//! [`failure_index`] the maximum-stress, maximum-strain, Tsai-Hill and Tsai-Wu indices with their reserve factors.
 //!
-//! ADR 0502 (F-591): a layup also takes the body loads (gravity and the centrifugal load with the mass moments `m0`, `m1`;
-//! the nodal body force over the total thickness), the pre-stress and geometric stiffness of its membrane resultants
-//! (buckling, pre-stressed modes) and the spin-softening mass of its mass moments (the rotating part); one isotropic ply
-//! takes the calls of its `Shell` twin on each. The corotated Newton path still refuses a layup naming [`FOLLOW_UP`].
+//! A layup also takes the body loads (gravity and the centrifugal load with the mass moments `m0`, `m1`; the nodal body
+//! force over the total thickness), the pre-stress and geometric stiffness of its membrane resultants (buckling,
+//! pre-stressed modes) and the spin-softening mass of its mass moments (the rotating part); one isotropic ply takes the
+//! calls of its `Shell` twin on each. The corotated Newton path still refuses a layup naming [`FOLLOW_UP`].
 //!
-//! ADR 0937 (F-1038): a block with an orientation reference ([`crate::SolidMesh::set_shell_orientation`]) measures the ply
-//! angles from the projection of the reference onto each facet; the element takes its plies with every angle increased by
-//! the angle `phi` of that projection from `e_1` ([`crate::shell::reference_angle`]). Without a reference nothing changes.
+//! A block with an orientation reference ([`crate::SolidMesh::set_shell_orientation`]) measures the ply angles from the
+//! projection of the reference onto each facet; the element takes its plies with every angle increased by the angle
+//! `phi` of that projection from `e_1` ([`crate::shell::reference_angle`]). Without a reference nothing changes.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, Ply};
 use crate::model::{Material, SolidModel};
 use crate::shell::{homogeneous_section, SectionStiffness, ShearStiffness, SHEAR_FACTOR};
 
-/// The package named when a path that does not take a layup is given one (ADR 0496 D7).
+/// The package named when a path that does not take a layup is given one.
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0496";
 
 /// A 3 x 3 matrix, rows.
 pub type Matrix3 = [[f64; 3]; 3];
 
-/// The in-plane constants of a ply in its material axes (ADR 0496 D1).
+/// The in-plane constants of a ply in its material axes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct PlyConstants {
@@ -48,10 +48,7 @@ pub struct PlyConstants {
 }
 
 fn ply_error(k: usize, reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "ply",
-        reason: format!("ply {k}: {reason}"),
-    }
+    invalid("ply", format!("ply {k}: {reason}"))
 }
 
 /// The constants of ply `k` (its index for the refusal), or the refusal of a material that is not a ply material.
@@ -100,15 +97,12 @@ pub fn ply_constants(ply: &Ply, k: usize) -> Result<PlyConstants> {
     })
 }
 
-/// The refusals of a list of plies (ADR 0496 D1): an empty list; for each ply in order a thickness that is not positive and
-/// finite, an angle that is not finite, a material that is not `IsotropicElastic` or `Orthotropic`. The error is
-/// `InvalidValue { key: "ply" }` naming the ply.
+/// The refusals of a list of plies: an empty list; for each ply in order a thickness that is not positive and finite,
+/// an angle that is not finite, a material that is not `IsotropicElastic` or `Orthotropic`. The error is `InvalidValue
+/// { key: "ply" }` naming the ply.
 pub fn check_plies(plies: &[Ply]) -> Result<()> {
     if plies.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "plies",
-            reason: "a layup needs at least one ply".to_string(),
-        });
+        return Err(invalid("plies", "a layup needs at least one ply".to_string()));
     }
     for (k, ply) in plies.iter().enumerate() {
         if !(ply.thickness > 0.0 && ply.thickness.is_finite()) {
@@ -125,7 +119,7 @@ pub fn check_plies(plies: &[Ply]) -> Result<()> {
     Ok(())
 }
 
-/// `T_s(theta)`: the stress in material axes from element axes, `sigma_m = T_s sigma_e` (ADR 0496 D1).
+/// `T_s(theta)`: the stress in material axes from element axes, `sigma_m = T_s sigma_e`.
 pub fn stress_rotation(theta: f64) -> Matrix3 {
     let (s, c) = theta.sin_cos();
     [
@@ -135,7 +129,7 @@ pub fn stress_rotation(theta: f64) -> Matrix3 {
     ]
 }
 
-/// `T_e(theta)`: the engineering strain in material axes from element axes, `eps_m = T_e eps_e` (ADR 0496 D1).
+/// `T_e(theta)`: the engineering strain in material axes from element axes, `eps_m = T_e eps_e`.
 pub fn strain_rotation(theta: f64) -> Matrix3 {
     let (s, c) = theta.sin_cos();
     [
@@ -163,17 +157,17 @@ fn mul3(a: &Matrix3, v: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-/// `Qbar = T_s(-theta) Q T_e(theta)`, the ply stiffness in element axes (ADR 0496 D1).
+/// `Qbar = T_s(-theta) Q T_e(theta)`, the ply stiffness in element axes.
 pub fn rotated_stiffness(q: &Matrix3, theta: f64) -> Matrix3 {
     mat3(&stress_rotation(-theta), &mat3(q, &strain_rotation(theta)))
 }
 
-/// `alphabar = T_e(-theta) (alpha1, alpha2, 0)`, the expansion in element axes, engineering shear (ADR 0496 D1).
+/// `alphabar = T_e(-theta) (alpha1, alpha2, 0)`, the expansion in element axes, engineering shear.
 pub fn rotated_expansion(alpha: [f64; 2], theta: f64) -> [f64; 3] {
     mul3(&strain_rotation(-theta), [alpha[0], alpha[1], 0.0])
 }
 
-/// `Hbar = R^T diag(G13, G23) R`, `R = [[c, s], [-s, c]]` (ADR 0496 D1).
+/// `Hbar = R^T diag(G13, G23) R`, `R = [[c, s], [-s, c]]`.
 pub fn rotated_shear(g13: f64, g23: f64, theta: f64) -> [[f64; 2]; 2] {
     let (s, c) = theta.sin_cos();
     [
@@ -182,7 +176,7 @@ pub fn rotated_shear(g13: f64, g23: f64, theta: f64) -> [[f64; 2]; 2] {
     ]
 }
 
-/// The stiffness, thermal resultants and mass moments of a layup by classical lamination theory (ADR 0496 D2).
+/// The stiffness, thermal resultants and mass moments of a layup by classical lamination theory.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Laminate {
@@ -197,10 +191,10 @@ pub struct Laminate {
     /// `N_th = sum Qbar_k alphabar_k t_k`, per kelvin, N/(m K).
     pub n_th: [f64; 3],
     /// `M_th = sum Qbar_k alphabar_k t_k zbar_k`, per kelvin, N/K. Also the membrane force per unit through-thickness
-    /// gradient `dT/dz` (ADR 0626 arithmetic 1).
+    /// gradient `dT/dz`.
     pub m_th: [f64; 3],
-    /// `P_th = sum Qbar_k alphabar_k (t_k zbar_k^2 + t_k^3/12)`, the moment per unit through-thickness gradient `dT/dz`,
-    /// N m/K (ADR 0626 D1).
+    /// `P_th = sum Qbar_k alphabar_k (t_k zbar_k^2 + t_k^3/12)`, the moment per unit through-thickness gradient
+    /// `dT/dz`, N m/K.
     pub p_th: [f64; 3],
     /// The total thickness, m.
     pub thickness: f64,
@@ -210,7 +204,7 @@ pub struct Laminate {
     pub z: Vec<f64>,
 }
 
-/// The laminate of a list of plies by the general sums (ADR 0496 D2), after [`check_plies`].
+/// The laminate of a list of plies by the general sums, after [`check_plies`].
 pub fn laminate(plies: &[Ply]) -> Result<Laminate> {
     check_plies(plies)?;
     let t: f64 = plies.iter().map(|p| p.thickness).sum();
@@ -261,8 +255,8 @@ pub fn laminate(plies: &[Ply]) -> Result<Laminate> {
     Ok(out)
 }
 
-/// `Some((material, thickness))` for a layup of one `IsotropicElastic` ply: the route of ADR 0496 D3 to the homogeneous
-/// functions of the shell.
+/// `Some((material, thickness))` for a layup of one `IsotropicElastic` ply: the route to the homogeneous functions of
+/// the shell.
 pub fn single_isotropic(plies: &[Ply]) -> Option<(&Material, f64)> {
     match plies {
         [ply] if matches!(ply.material, Material::IsotropicElastic { .. }) => Some((&ply.material, ply.thickness)),
@@ -270,9 +264,8 @@ pub fn single_isotropic(plies: &[Ply]) -> Option<(&Material, f64)> {
     }
 }
 
-/// The section stiffness of a layup (ADR 0496 D2, D3): one isotropic ply gives [`homogeneous_section`] of its material and
-/// thickness; any other layup `A`, `Some(B)`, `D`, `Matrix(H)` and the drilling pair `(A66/t, t)`. Refuses as
-/// [`check_plies`].
+/// The section stiffness of a layup: one isotropic ply gives [`homogeneous_section`] of its material and thickness; any
+/// other layup `A`, `Some(B)`, `D`, `Matrix(H)` and the drilling pair `(A66/t, t)`. Refuses as [`check_plies`].
 pub fn section_stiffness(plies: &[Ply]) -> Result<SectionStiffness> {
     check_plies(plies)?;
     if let Some((material, t)) = single_isotropic(plies) {
@@ -288,7 +281,7 @@ pub fn section_stiffness(plies: &[Ply]) -> Result<SectionStiffness> {
     ))
 }
 
-/// The strains and stresses at the bottom and top of a ply in its material axes (ADR 0496 D6).
+/// The strains and stresses at the bottom and top of a ply in its material axes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct PlyStress {
@@ -303,7 +296,7 @@ pub struct PlyStress {
 }
 
 /// The ply strains and stresses of a layup at the mid-plane strain `eps0`, curvature `kappa` (element axes, engineering
-/// shear) and a temperature change `dt` uniform through the thickness (ADR 0496 D6).
+/// shear) and a temperature change `dt` uniform through the thickness.
 pub fn ply_stresses_at(plies: &[Ply], eps0: [f64; 3], kappa: [f64; 3], dt: f64) -> Result<Vec<PlyStress>> {
     let l = laminate(plies)?;
     let mut out = Vec::with_capacity(plies.len());
@@ -333,8 +326,8 @@ pub fn ply_stresses_at(plies: &[Ply], eps0: [f64; 3], kappa: [f64; 3], dt: f64) 
     Ok(out)
 }
 
-/// The ply strains and stresses of a layup as [`ply_stresses_at`] with a through-thickness gradient `g` (K/m along `e_3`)
-/// at the centre: the free strain `alphabar (dt + z g)` (ADR 0626 D1).
+/// The ply strains and stresses of a layup as [`ply_stresses_at`] with a through-thickness gradient `g` (K/m along
+/// `e_3`) at the centre: the free strain `alphabar (dt + z g)`.
 pub fn ply_stresses_with_gradient(
     plies: &[Ply],
     eps0: [f64; 3],
@@ -371,7 +364,7 @@ pub fn ply_stresses_with_gradient(
     Ok(out)
 }
 
-/// The response of a Shell4 element of a Layup block at its centre (ADR 0496 D6).
+/// The response of a Shell4 element of a Layup block at its centre.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct LayupResponse {
@@ -383,14 +376,14 @@ pub struct LayupResponse {
     pub curvature: [f64; 3],
     /// The temperature change at the centre, K (0 without a temperature field).
     pub delta_t: f64,
-    /// The through-thickness gradient at the centre, K/m (0 without a gradient load; ADR 0626 D1).
+    /// The through-thickness gradient at the centre, K/m (0 without a gradient load).
     pub gradient: f64,
     /// The plies' strains and stresses.
     pub plies: Vec<PlyStress>,
 }
 
-/// The centre strains, curvatures and ply stresses of every Shell4 element of a Layup block of a model for a displacement
-/// vector (one value per unknown of `model.dof_map()`), in element order (ADR 0496 D6).
+/// The centre strains, curvatures and ply stresses of every Shell4 element of a Layup block of a model for a
+/// displacement vector (one value per unknown of `model.dof_map`), in element order.
 pub fn layup_response(model: &SolidModel, displacement: &[f64]) -> Result<Vec<LayupResponse>> {
     let mesh = model.mesh();
     let mut out = Vec::new();
@@ -401,10 +394,10 @@ pub fn layup_response(model: &SolidModel, displacement: &[f64]) -> Result<Vec<La
         let Some(BlockProperty::Layup { plies }) = mesh.blocks()[mesh.block_of(e)].property() else {
             continue;
         };
-        // ADR 0937 D2: the plies turned by the angle of the block's orientation reference, if any.
+        // The plies turned by the angle of the block's orientation reference, if any.
         let plies = crate::shell::oriented_plies(mesh, e, plies)?;
         let plies = &plies[..];
-        // ADR 0626 D1: with a gradient load the ply stresses take its free strain.
+        // With a gradient load the ply stresses take its free strain.
         let plies_out = match gc {
             Some(g) => ply_stresses_with_gradient(plies, eps, kappa, dt, g),
             None => ply_stresses_at(plies, eps, kappa, dt),
@@ -425,7 +418,7 @@ pub fn layup_response(model: &SolidModel, displacement: &[f64]) -> Result<Vec<La
     Ok(out)
 }
 
-/// The strengths of a ply in its material axes, Pa, the compressive ones as magnitudes (ADR 0496 D6).
+/// The strengths of a ply in its material axes, Pa, the compressive ones as magnitudes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct PlyStrengths {
@@ -446,17 +439,14 @@ impl PlyStrengths {
     pub fn new(xt: f64, xc: f64, yt: f64, yc: f64, s: f64) -> Result<PlyStrengths> {
         for (name, v) in [("xt", xt), ("xc", xc), ("yt", yt), ("yc", yc), ("s", s)] {
             if !(v > 0.0 && v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "strength",
-                    reason: format!("{name} = {v} must be positive and finite"),
-                });
+                return Err(invalid("strength", format!("{name} = {v} must be positive and finite")));
             }
         }
         Ok(PlyStrengths { xt, xc, yt, yc, s })
     }
 }
 
-/// A failure criterion (ADR 0496 D6).
+/// A failure criterion.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Criterion {
@@ -482,16 +472,16 @@ impl Criterion {
     /// Tsai-Wu with a given `f12_star`; refuses one outside `(-1, 1)` (key `"f12_star"`).
     pub fn tsai_wu_with(f12_star: f64) -> Result<Criterion> {
         if !(f12_star > -1.0 && f12_star < 1.0) {
-            return Err(FemError::InvalidValue {
-                key: "f12_star",
-                reason: format!("{f12_star} must lie in (-1, 1) for a closed failure surface"),
-            });
+            return Err(invalid(
+                "f12_star",
+                format!("{f12_star} must lie in (-1, 1) for a closed failure surface"),
+            ));
         }
         Ok(Criterion::TsaiWu { f12_star })
     }
 }
 
-/// The value of a criterion at a ply's stress (failure at 1) and the reserve factor on that stress at failure (ADR 0496 D6).
+/// The value of a criterion at a ply's stress (failure at 1) and the reserve factor on that stress at failure.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct FailureIndex {
@@ -509,8 +499,8 @@ fn signed(v: f64, t: f64, c: f64) -> f64 {
     }
 }
 
-/// The failure index of a criterion for the stress `(sigma1, sigma2, tau12)` and mechanical strain `(eps1, eps2, gamma12)` of
-/// a ply in its material axes (ADR 0496 D6). `constants` gives the moduli of the maximum-strain allowables.
+/// The failure index of a criterion for the stress `(sigma1, sigma2, tau12)` and mechanical strain `(eps1, eps2,
+/// gamma12)` of a ply in its material axes. `constants` gives the moduli of the maximum-strain allowables.
 pub fn failure_index(
     criterion: Criterion,
     strengths: &PlyStrengths,

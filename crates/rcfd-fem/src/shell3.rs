@@ -1,75 +1,77 @@
-//! Three-node shell (Shell3): flat facet with an assumed transverse shear strain, for triangulated surfaces. Declared by ADR
-//! 0440 (F-408, the scaffold of ADR 0311); filled by ADR 0454 (F-419, the package of ADR 0322).
+//! Three-node shell (Shell3): flat facet with an assumed transverse shear strain, for triangulated surfaces.
 //!
-//! A Shell3 element joins three nodes with six unknowns each, `(u_x, u_y, u_z, theta_x, theta_y, theta_z)` in global axes, on
-//! the conventions of Shell4 ([`crate::shell`], ADR 0432). Its facet ([`facet`], ADR 0454 arithmetic 1): `e_3` along `(x_1 -
-//! x_0) x (x_2 - x_0)`, `e_1` along the first edge, `e_2 = e_3 x e_1`, local coordinates about the centroid; a triangle with an
-//! angle below [`MIN_ANGLE_DEGREES`] is refused. In local axes: the constant-strain membrane, Reissner-Mindlin bending with
-//! linear `w, theta_x, theta_y` and the transverse shear of MITC3 (the tangential shear of each edge tied at its mid-point, the
-//! field in the lowest-order edge space; arithmetic 4) with the shear stabilisation `t^2 / (t^2 + alpha h^2)` of Lyly, Stenberg
-//! and Vihinen ([`SHEAR_STABILISATION`], `h` the longest edge), and the drilling penalty of Shell4 tying `theta_z` to the
-//! membrane rotation ([`crate::shell::DRILLING_FACTOR`]), all by the three mid-edge points (exact). The consistent mass
-//! carries the rotary inertia `rho t^3 / 12` on the three rotations; the pressure, body and thermal loads and the resultants
-//! at the centroid follow Shell4 (arithmetic 6 to 8). A triangle is flat, so the global matrices are `T^T A T` with the plain
-//! rotation.
+//! A Shell3 element joins three nodes with six unknowns each, `(u_x, u_y, u_z, theta_x, theta_y, theta_z)` in global
+//! axes, on the conventions of Shell4 ([`crate::shell`]). Its facet ([`facet`]): `e_3` along `(x_1 - x_0) x (x_2 -
+//! x_0)`, `e_1` along the first edge, `e_2 = e_3 x e_1`, local coordinates about the centroid; a triangle with an angle
+//! below [`MIN_ANGLE_DEGREES`] is refused. In local axes: the constant-strain membrane, Reissner-Mindlin bending with
+//! linear `w, theta_x, theta_y` and the transverse shear of MITC3 (the tangential shear of each edge tied at its
+//! mid-point, the field in the lowest-order edge space; arithmetic 4) with the shear stabilisation `t^2 / (t^2 + alpha
+//! h^2)` of Lyly, Stenberg and Vihinen ([`SHEAR_STABILISATION`], `h` the longest edge), and the drilling penalty of
+//! Shell4 tying `theta_z` to the membrane rotation ([`crate::shell::DRILLING_FACTOR`]), all by the three mid-edge
+//! points (exact). The consistent mass carries the rotary inertia `rho t^3 / 12` on the three rotations; the pressure,
+//! body and thermal loads and the resultants at the centroid follow Shell4 (arithmetic 6 to 8). A triangle is flat, so
+//! the global matrices are `T^T A T` with the plain rotation.
 //!
 //! The solid-element routines of the [`Element`] trait do not apply: [`element`] is a placeholder that refuses naming
-//! [`SOLID_ROUTINES`]. The assembly, the mass, the loads, the thermal load and [`crate::shell::stresses`] call this module for
-//! Shell3 (ADR 0454 D2).
+//! [`SOLID_ROUTINES`]. The assembly, the mass, the loads, the thermal load and [`crate::shell::stresses`] call this
+//! module for Shell3.
 //!
-//! A block may choose a drilling-unknown membrane in place of the constant-strain one ([`Shell3Membrane`], ADR 0466): the
-//! ANDES optimal membrane triangle or Allman's triangle, through [`crate::BlockProperty::shell_with_membrane`]. Opt-in; a
+//! A block may choose a drilling-unknown membrane in place of the constant-strain one ([`Shell3Membrane`]): the ANDES
+//! optimal membrane triangle or Allman's triangle, through [`crate::BlockProperty::shell_with_membrane`]. Opt-in; a
 //! model whose Shell3 blocks keep the default gives the former results bit for bit.
 
 use crate::element::{Element, ElementMatrix, Pending};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
 use crate::model::Material;
+use crate::shell::sub;
+use crate::shell::symmetrise;
 use crate::shell::{
     homogeneous_section, SectionStiffness, ShearStiffness, ShellStresses, TransverseShear, DRILLING_FACTOR,
 };
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 
-/// The package named when a path that does not take shells is given a Shell3 model (ADR 0454 D3).
+/// The package named when a path that does not take shells is given a Shell3 model.
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0454";
 
 /// The package named by the solid-element routines of Shell3.
 pub const SOLID_ROUTINES: &str =
     "a follow-up of ADR 0454 (the solid-element routines of Shell3; its matrices are in rcfd_fem::shell3)";
 
-/// A triangle whose smallest interior angle is below this many degrees is refused (ADR 0454 arithmetic 1: the sliver angle
-/// of the surface check of `rcfd_mesh::surface`).
+/// A triangle whose smallest interior angle is below this many degrees is refused (the sliver angle of the surface
+/// check of `rcfd_mesh::surface`).
 pub const MIN_ANGLE_DEGREES: f64 = 1.0;
 
-/// The factor `alpha` of the shear stabilisation `t^2 / (t^2 + alpha h^2)`, `h` the longest edge (ADR 0454 arithmetic 4).
+/// The factor `alpha` of the shear stabilisation `t^2 / (t^2 + alpha h^2)`, `h` the longest edge.
 pub const SHEAR_STABILISATION: f64 = 0.1;
 
-/// The membrane of a Shell3 element (ADR 0466): the default constant-strain triangle with Shell4's drilling penalty, Allman's
+/// The membrane of a Shell3 element: the default constant-strain triangle with Shell4's drilling penalty, Allman's
 /// triangle with vertex rotations, or the ANDES optimal membrane triangle. Chosen per block by
 /// [`crate::BlockProperty::shell_with_membrane`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum Shell3Membrane {
-    /// The constant-strain membrane with the drilling penalty tying `theta_z` to the membrane rotation (ADR 0454).
+    /// The constant-strain membrane with the drilling penalty tying `theta_z` to the membrane rotation.
     #[default]
     ConstantStrain,
-    /// Allman's 1984 triangle: the edge-normal displacement quadratic, its mid-edge excess `l (theta_j - theta_i) / 8`, with
-    /// the drilling penalty suppressing the equal-rotation mode (ADR 0466 arithmetic 1, 2). Stiff in in-plane bending on
-    /// coarse meshes; kept for comparison.
+    /// Allman's 1984 triangle: the edge-normal displacement quadratic, its mid-edge excess `l (theta_j - theta_i) / 8`,
+    /// with the drilling penalty suppressing the equal-rotation mode (2). Stiff in in-plane bending on coarse meshes;
+    /// kept for comparison.
     Allman,
     /// The ANDES optimal membrane (OPT): the basic stiffness of a constant stress on Allman's edge field scaled by
-    /// [`ANDES_ALPHA_B`] plus the higher-order stiffness of the deviatoric corner rotations (ADR 0466 arithmetic 4); no
-    /// drilling penalty. Exact in in-plane pure bending of rectangles cut into two triangles.
+    /// [`ANDES_ALPHA_B`] plus the higher-order stiffness of the deviatoric corner rotations; no drilling penalty. Exact
+    /// in in-plane pure bending of rectangles cut into two triangles.
     AndesOpt,
 }
 
-/// The factor `alpha_b` of the edge excess in the basic stiffness of the ANDES membrane (ADR 0466 arithmetic 4).
+/// The factor `alpha_b` of the edge excess in the basic stiffness of the ANDES membrane.
 pub const ANDES_ALPHA_B: f64 = 1.5;
 
-/// The parameters `beta_1 .. beta_9` of the higher-order stiffness of the ANDES membrane (ADR 0466 arithmetic 4).
+/// The parameters `beta_1.. beta_9` of the higher-order stiffness of the ANDES membrane.
 pub const ANDES_BETA: [f64; 9] = [1.0, 2.0, 1.0, 0.0, 1.0, -1.0, -1.0, -1.0, -2.0];
 
-/// The lower bound of `beta_0 = (1 - 4 nu^2) / 2` of the ANDES membrane (ADR 0466 arithmetic 4).
+/// The lower bound of `beta_0 = (1 - 4 nu^2) / 2` of the ANDES membrane.
 pub const ANDES_BETA0_MIN: f64 = 0.01;
 
 /// The scale `beta_0 = max((1 - 4 nu^2) / 2, ANDES_BETA0_MIN)` of the higher-order stiffness of the ANDES membrane.
@@ -99,8 +101,8 @@ pub fn shape_gradients(_xi: [f64; 3]) -> Vec<[f64; 3]> {
     Vec::new()
 }
 
-/// Options of the element matrices. The default is the element; the other values exist for the controls of ADR 0454 and
-/// are not reachable from a model.
+/// Options of the element matrices. The default is the element; the other values exist for the controls and are not
+/// reachable from a model.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Shell3Options {
@@ -110,7 +112,7 @@ pub struct Shell3Options {
     pub drilling: f64,
     /// The shear stabilisation factor `alpha`.
     pub stabilisation: f64,
-    /// The membrane (ADR 0466); the ANDES membrane does not use `drilling`.
+    /// The membrane; the ANDES membrane does not use `drilling`.
     pub membrane: Shell3Membrane,
 }
 
@@ -141,14 +143,14 @@ impl Shell3Options {
         self.stabilisation = stabilisation;
         self
     }
-    /// The same options with a membrane (ADR 0466).
+    /// The same options with a membrane.
     pub fn membrane(mut self, membrane: Shell3Membrane) -> Shell3Options {
         self.membrane = membrane;
         self
     }
 }
 
-/// The facet of a Shell3 element (ADR 0454 arithmetic 1).
+/// The facet of a Shell3 element.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Facet3 {
     /// `[e_1, e_2, e_3]`, the rows of the rotation to local axes.
@@ -165,13 +167,9 @@ pub struct Facet3 {
     pub longest_edge: f64,
 }
 
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-/// The facet of three node coordinates (ADR 0454 arithmetic 1). Refuses other than three coordinates, a degenerate triangle
-/// (`InvalidValue { key: "geometry" }`) and a smallest angle below [`MIN_ANGLE_DEGREES`] (`InvalidValue { key: "angle" }`; the
-/// model checks name the element).
+/// The facet of three node coordinates. Refuses other than three coordinates, a degenerate triangle (`InvalidValue {
+/// key: "geometry" }`) and a smallest angle below [`MIN_ANGLE_DEGREES`] (`InvalidValue { key: "angle" }`; the model
+/// checks name the element).
 pub fn facet(coords: &[Vec3]) -> Result<Facet3> {
     if coords.len() != 3 {
         return Err(FemError::FieldLength {
@@ -186,10 +184,10 @@ pub fn facet(coords: &[Vec3]) -> Result<Facet3> {
     let nn = norm(n);
     let l1 = norm(d1);
     if !(nn > 0.0 && nn.is_finite() && l1 > 0.0) {
-        return Err(FemError::InvalidValue {
-            key: "geometry",
-            reason: format!("the triangle {coords:?} is degenerate (|d_1 x d_2| = {nn:e})"),
-        });
+        return Err(invalid(
+            "geometry",
+            format!("the triangle {coords:?} is degenerate (|d_1 x d_2| = {nn:e})"),
+        ));
     }
     let e3 = [n[0] / nn, n[1] / nn, n[2] / nn];
     let e1 = [d1[0] / l1, d1[1] / l1, d1[2] / l1];
@@ -219,12 +217,9 @@ pub fn facet(coords: &[Vec3]) -> Result<Facet3> {
         longest_edge = longest_edge.max((a[0] * a[0] + a[1] * a[1]).sqrt());
     }
     if min_angle.is_nan() || min_angle < MIN_ANGLE_DEGREES {
-        return Err(FemError::InvalidValue {
-            key: "angle",
-            reason: format!(
+        return Err(invalid("angle", format!(
                 "the smallest angle of the triangle is {min_angle:.4} deg, below the limit {MIN_ANGLE_DEGREES} deg (ADR 0454)"
-            ),
-        });
+            )));
     }
     let area = 0.5
         * ((local[1][0] - local[0][0]) * (local[2][1] - local[0][1])
@@ -239,7 +234,7 @@ pub fn facet(coords: &[Vec3]) -> Result<Facet3> {
     })
 }
 
-/// The Cartesian derivatives `(N_i,X, N_i,Y)` of the linear shape functions (ADR 0454 arithmetic 2).
+/// The Cartesian derivatives `(N_i,X, N_i,Y)` of the linear shape functions.
 fn derivatives(f: &Facet3) -> ([f64; 3], [f64; 3]) {
     let l = &f.local;
     let a2 = 2.0 * f.area;
@@ -278,7 +273,7 @@ fn membrane_rows(nx: &[f64; 3], ny: &[f64; 3]) -> [[f64; 18]; 3] {
     b
 }
 
-/// Curvature rows with `beta_x = theta_y`, `beta_y = -theta_x` (ADR 0432 arithmetic 3).
+/// Curvature rows with `beta_x = theta_y`, `beta_y = -theta_x`.
 fn bending_rows(nx: &[f64; 3], ny: &[f64; 3]) -> [[f64; 18]; 3] {
     let mut b = [[0.0; 18]; 3];
     for i in 0..3 {
@@ -290,9 +285,9 @@ fn bending_rows(nx: &[f64; 3], ny: &[f64; 3]) -> [[f64; 18]; 3] {
     b
 }
 
-/// Allman's membrane strain rows `(eps_xx, eps_yy, gamma_xy)` and rotation row `omega = (v_X - u_Y) / 2` over the 18 local
-/// unknowns at the point of shape values `n` (ADR 0466 arithmetic 1): `u = sum N_i u_i + sum_e (N_i N_j / 2)(theta_j -
-/// theta_i)(d_Y, -d_X)`, `d = x_j - x_i` on edge `e` from node `i = e` to `j = e + 1`.
+/// Allman's membrane strain rows `(eps_xx, eps_yy, gamma_xy)` and rotation row `omega = (v_X - u_Y) / 2` over the 18
+/// local unknowns at the point of shape values `n`: `u = sum N_i u_i + sum_e (N_i N_j / 2)(theta_j - theta_i)(d_Y,
+/// -d_X)`, `d = x_j - x_i` on edge `e` from node `i = e` to `j = e + 1`.
 fn allman_rows(f: &Facet3, nx: &[f64; 3], ny: &[f64; 3], n: &[f64; 3]) -> ([[f64; 18]; 3], [f64; 18]) {
     let mut b = membrane_rows(nx, ny);
     let mut om = [0.0; 18];
@@ -317,8 +312,8 @@ fn allman_rows(f: &Facet3, nx: &[f64; 3], ny: &[f64; 3], n: &[f64; 3]) -> ([[f64
     (b, om)
 }
 
-/// The mean over the element of Allman's strain rows with the rotation columns times `alpha` (ADR 0466 arithmetic 4: the
-/// boundary lumping of a constant stress with the edge excess times `alpha`).
+/// The mean over the element of Allman's strain rows with the rotation columns times `alpha` (the boundary lumping of a
+/// constant stress with the edge excess times `alpha`).
 fn mean_rows(f: &Facet3, nx: &[f64; 3], ny: &[f64; 3], alpha: f64) -> [[f64; 18]; 3] {
     let mut m = [[0.0; 18]; 3];
     for e in 0..3 {
@@ -338,7 +333,7 @@ fn mean_rows(f: &Facet3, nx: &[f64; 3], ny: &[f64; 3], alpha: f64) -> [[f64; 18]
 }
 
 /// The membrane rows of the strain at the centroid for a membrane: the constant-strain rows, Allman's mean rows, or the
-/// ANDES basic rows (ADR 0466 arithmetic 4: the higher-order strain of the ANDES membrane averages to zero).
+/// ANDES basic rows (the higher-order strain of the ANDES membrane averages to zero).
 fn centroid_membrane_rows(f: &Facet3, nx: &[f64; 3], ny: &[f64; 3], membrane: Shell3Membrane) -> [[f64; 18]; 3] {
     match membrane {
         Shell3Membrane::ConstantStrain => membrane_rows(nx, ny),
@@ -357,9 +352,9 @@ fn mul33(a: &[[f64; 3]; 3], b: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     c
 }
 
-/// `K += T^T K_theta T`, the higher-order stiffness of the ANDES membrane (ADR 0466 arithmetic 4): `T` the deviatoric corner
-/// rotations `theta_i - omega_0`, the natural strains along the sides `21, 32, 13` at the corners `Q_1, Q_2, Q_3` (cyclic),
-/// `K_theta = (3/4) beta_0 A sum Q_m^T E_nat Q_m` over the mid-sides, `E_nat = T_e^T A_m T_e`.
+/// `K += T^T K_theta T`, the higher-order stiffness of the ANDES membrane: `T` the deviatoric corner rotations `theta_i -
+/// omega_0`, the natural strains along the sides `21, 32, 13` at the corners `Q_1, Q_2, Q_3` (cyclic), `K_theta = (3/4)
+/// beta_0 A sum Q_m^T E_nat Q_m` over the mid-sides, `E_nat = T_e^T A_m T_e`.
 fn add_andes_higher_order(k: &mut [f64], f: &Facet3, nx: &[f64; 3], ny: &[f64; 3], am: &[[f64; 3]; 3]) {
     let a = f.area;
     let beta0 = andes_beta0(am[0][1] / am[0][0]);
@@ -412,8 +407,8 @@ fn add_andes_higher_order(k: &mut [f64], f: &Facet3, nx: &[f64; 3], ny: &[f64; 3
     add_b1t_c_b2(k, &t, &kt, &t, 1.0);
 }
 
-/// The ANDES OPT membrane of a counter-clockwise triangle of local points `local` for the membrane matrix `am` (ADR 0470
-/// D1, the triangles of the Shell4 drilling membrane): the 9 x 9 stiffness on `(u, v, theta_z)` node by node (row-major), its
+/// The ANDES OPT membrane of a counter-clockwise triangle of local points `local` for the membrane matrix `am` (the
+/// triangles of the Shell4 drilling membrane): the 9 x 9 stiffness on `(u, v, theta_z)` node by node (row-major), its
 /// basic rows `Bbar(alpha_b)` over the same unknowns, and its area. The arithmetic of the ANDES Shell3 membrane.
 pub(crate) fn andes_membrane(local: &[[f64; 2]; 3], am: &[[f64; 3]; 3]) -> ([f64; 81], [[f64; 9]; 3], f64) {
     let area = 0.5
@@ -451,8 +446,8 @@ pub(crate) fn andes_membrane(local: &[[f64; 2]; 3], am: &[[f64; 3]; 3]) -> ([f64
     (out, rows, area)
 }
 
-/// The coefficients `(a_1, a_2, b)` of the assumed shear `gamma = (a_1 - b Y, a_2 + b X)` as rows over the 18 local unknowns:
-/// `gamma(m_e) . t_e = g_e`, `g_e = (w_j - w_i) / l_e + (beta_i + beta_j) / 2 . t_e` on each edge (ADR 0454 arithmetic 4).
+/// The coefficients `(a_1, a_2, b)` of the assumed shear `gamma = (a_1 - b Y, a_2 + b X)` as rows over the 18 local
+/// unknowns: `gamma(m_e). t_e = g_e`, `g_e = (w_j - w_i) / l_e + (beta_i + beta_j) / 2. t_e` on each edge.
 fn tying_coefficients(f: &Facet3) -> [[f64; 18]; 3] {
     let mut g = [[0.0; 3]; 3];
     let mut rhs = [[0.0; 18]; 3];
@@ -525,7 +520,7 @@ fn shear_rows(
     out
 }
 
-/// The stabilised shear stiffness `H t^2 / (t^2 + alpha h^2)` of the element (ADR 0454 arithmetic 4).
+/// The stabilised shear stiffness `H t^2 / (t^2 + alpha h^2)` of the element.
 fn stabilised_shear(f: &Facet3, section: &SectionStiffness, alpha: f64) -> ShearStiffness {
     let t = section.drilling[1];
     let h = f.longest_edge;
@@ -567,8 +562,8 @@ fn transpose3(c: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     ]
 }
 
-/// The 18 x 18 local stiffness for a section (ADR 0454 arithmetic 2 to 5), unknowns `(u, v, w, theta_x, theta_y, theta_z)`
-/// node by node.
+/// The 18 x 18 local stiffness for a section (ADR 0454 arithmetic 2 to 5), unknowns `(u, v, w, theta_x, theta_y,
+/// theta_z)` node by node.
 pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, options: &Shell3Options) -> ElementMatrix {
     let (nx, ny) = derivatives(f);
     let bm = membrane_rows(&nx, &ny);
@@ -576,7 +571,7 @@ pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, options: 
     let a = f.area;
     let mut k = ElementMatrix::zeros(18);
     let v = k.values_mut();
-    // ADR 0466 D1: the membrane; the default is the constant-strain membrane as before.
+    // The membrane; the default is the constant-strain membrane as before.
     let bc = match options.membrane {
         Shell3Membrane::ConstantStrain => {
             add_b1t_c_b2(v, &bm, &section.membrane, &bm, a);
@@ -619,7 +614,7 @@ pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, options: 
             d[6 * i] += 0.5 * ny[i];
         }
         if options.membrane == Shell3Membrane::Allman {
-            // ADR 0466 arithmetic 2: the penalty on theta_z - omega of Allman's field.
+            // The penalty on theta_z - omega of Allman's field.
             let (_, om) = allman_rows(f, &nx, &ny, &n);
             for q in 0..18 {
                 d[q] = -om[q];
@@ -647,7 +642,7 @@ pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, options: 
     k
 }
 
-/// The 18 x 18 consistent mass in local axes (ADR 0454 arithmetic 6).
+/// The 18 x 18 consistent mass in local axes.
 pub fn local_mass(f: &Facet3, thickness: f64, density: f64) -> ElementMatrix {
     let t = thickness;
     let (mt, mr) = (density * t, density * t * t * t / 12.0);
@@ -665,8 +660,8 @@ pub fn local_mass(f: &Facet3, thickness: f64, density: f64) -> ElementMatrix {
     m
 }
 
-/// The 18 x 18 geometric stiffness in local axes of the membrane resultant `n` (N/m, the facet's in-plane axes; ADR 0473 D2):
-/// `A grad N_a . n grad N_b` on `u, v, w` with the linear functions; the rotations take no term.
+/// The 18 x 18 geometric stiffness in local axes of the membrane resultant `n` (N/m, the facet's in-plane axes): `A
+/// grad N_a. n grad N_b` on `u, v, w` with the linear functions; the rotations take no term.
 pub fn local_geometric_stiffness(f: &Facet3, n: [[f64; 2]; 2]) -> ElementMatrix {
     let (nx, ny) = derivatives(f);
     let mut k = ElementMatrix::zeros(18);
@@ -684,15 +679,15 @@ pub fn local_geometric_stiffness(f: &Facet3, n: [[f64; 2]; 2]) -> ElementMatrix 
     k
 }
 
-/// The global geometric stiffness of a Shell3 element for the stress of its one pre-stress point (ADR 0473 D2, D4).
+/// The global geometric stiffness of a Shell3 element for the stress of its one pre-stress point.
 pub fn element_geometric_stiffness(coords: &[Vec3], thickness: f64, stress: &[f64; 6]) -> Result<ElementMatrix> {
     let f = facet(coords)?;
     let n = crate::geometric_struct::membrane_resultant(&f.axes, thickness, stress)?;
     Ok(to_global(&local_geometric_stiffness(&f, n), &transformation(&f)))
 }
 
-/// The 18 x 18 `t^2/12` rotation terms of the geometric stiffness in local axes (ADR 0508 D2): `(t^2/12) A grad N_a . n grad N_b`
-/// on `theta_x, theta_y` with the linear functions.
+/// The 18 x 18 `t^2/12` rotation terms of the geometric stiffness in local axes: `(t^2/12) A grad N_a. n grad N_b` on
+/// `theta_x, theta_y` with the linear functions.
 pub fn local_rotation_geometric_stiffness(f: &Facet3, thickness: f64, n: [[f64; 2]; 2]) -> ElementMatrix {
     let c2 = thickness * thickness / 12.0;
     let (nx, ny) = derivatives(f);
@@ -712,7 +707,7 @@ pub fn local_rotation_geometric_stiffness(f: &Facet3, thickness: f64, n: [[f64; 
     k
 }
 
-/// The global `t^2/12` rotation terms of a Shell3 element for the stress of its one pre-stress point (ADR 0508 D2).
+/// The global `t^2/12` rotation terms of a Shell3 element for the stress of its one pre-stress point.
 pub fn element_rotation_geometric_stiffness(
     coords: &[Vec3],
     thickness: f64,
@@ -726,7 +721,7 @@ pub fn element_rotation_geometric_stiffness(
     ))
 }
 
-/// The 18 x 18 spin-softening mass in local axes for the unit axis `a` in local components (ADR 0473 D3), with the scalars of
+/// The 18 x 18 spin-softening mass in local axes for the unit axis `a` in local components, with the scalars of
 /// [`local_mass`]; the drilling rotation takes no term.
 pub fn local_spin_softening_mass(f: &Facet3, thickness: f64, density: f64, a: Vec3) -> ElementMatrix {
     let t = thickness;
@@ -749,7 +744,7 @@ pub fn local_spin_softening_mass(f: &Facet3, thickness: f64, density: f64, a: Ve
     m
 }
 
-/// The global spin-softening mass of a Shell3 element for a rotation about the unit `axis` (ADR 0473 D3).
+/// The global spin-softening mass of a Shell3 element for a rotation about the unit `axis`.
 pub fn element_spin_softening_mass(coords: &[Vec3], thickness: f64, density: f64, axis: Vec3) -> Result<ElementMatrix> {
     let f = facet(coords)?;
     let al = [dot(f.axes[0], axis), dot(f.axes[1], axis), dot(f.axes[2], axis)];
@@ -757,51 +752,6 @@ pub fn element_spin_softening_mass(coords: &[Vec3], thickness: f64, density: f64
         &local_spin_softening_mass(&f, thickness, density, al),
         &transformation(&f),
     ))
-}
-
-/// The 18 x 18 Coriolis matrix per unit speed in facet axes for the unit axis `a` in facet components (ADR 0561 D2): `rho t [a
-/// x]` on the translations and `rho t^3/12 W^T [a x] W` on the rotations with the scalars of [`local_mass`] (a homogeneous
-/// section: no coupling); the drilling rotation takes no term.
-pub fn local_coriolis(f: &Facet3, thickness: f64, density: f64, a: Vec3) -> ElementMatrix {
-    let t = thickness;
-    let (mt, mr) = (density * t, density * t * t * t / 12.0);
-    let [x, _, _, wxw] = crate::shell::coriolis_factors(a);
-    let mut m = ElementMatrix::zeros(18);
-    let v = m.values_mut();
-    for i in 0..3 {
-        for j in 0..3 {
-            let s = f.area * if i == j { 2.0 } else { 1.0 } / 12.0;
-            for c in 0..3 {
-                for d in 0..3 {
-                    v[(6 * i + c) * 18 + 6 * j + d] = mt * s * x[c][d];
-                    v[(6 * i + 3 + c) * 18 + 6 * j + 3 + d] = mr * s * wxw[c][d];
-                }
-            }
-        }
-    }
-    m
-}
-
-/// The global Coriolis matrix per unit speed of a Shell3 element for a rotation about the unit `axis` (ADR 0561 D2), skew in
-/// floating point.
-pub fn element_coriolis(coords: &[Vec3], thickness: f64, density: f64, axis: Vec3) -> Result<ElementMatrix> {
-    let f = facet(coords)?;
-    let al = [dot(f.axes[0], axis), dot(f.axes[1], axis), dot(f.axes[2], axis)];
-    let mut c = to_global_general(&local_coriolis(&f, thickness, density, al), &transformation(&f));
-    crate::shell::skew(&mut c);
-    Ok(c)
-}
-
-fn symmetrise(a: &mut ElementMatrix) {
-    let n = a.size();
-    let v = a.values_mut();
-    for i in 0..n {
-        for j in 0..i {
-            let s = 0.5 * (v[i * n + j] + v[j * n + i]);
-            v[i * n + j] = s;
-            v[j * n + i] = s;
-        }
-    }
 }
 
 /// The rotation `T` (18 x 18, row-major) from the global to the local unknowns: per node `diag(Lambda, Lambda)`.
@@ -816,34 +766,6 @@ pub fn transformation(f: &Facet3) -> Vec<f64> {
         }
     }
     t
-}
-
-/// `T^T A T`, exactly symmetric.
-/// `T^T A T` without symmetrising (ADR 0561 amendment 2: the skew Coriolis matrix; [`to_global`] symmetrises).
-fn to_global_general(a: &ElementMatrix, t: &[f64]) -> ElementMatrix {
-    let av = a.values();
-    let mut at = vec![0.0; 18 * 18];
-    for i in 0..18 {
-        for j in 0..18 {
-            let mut s = 0.0;
-            for k in 0..18 {
-                s += av[i * 18 + k] * t[k * 18 + j];
-            }
-            at[i * 18 + j] = s;
-        }
-    }
-    let mut out = ElementMatrix::zeros(18);
-    let ov = out.values_mut();
-    for i in 0..18 {
-        for j in 0..18 {
-            let mut s = 0.0;
-            for k in 0..18 {
-                s += t[k * 18 + i] * at[k * 18 + j];
-            }
-            ov[i * 18 + j] = s;
-        }
-    }
-    out
 }
 
 fn to_global(a: &ElementMatrix, t: &[f64]) -> ElementMatrix {
@@ -887,7 +809,7 @@ pub fn element_stiffness(coords: &[Vec3], thickness: f64, material: &Material) -
     element_stiffness_with(coords, thickness, material, &Shell3Options::default())
 }
 
-/// The global stiffness with given options (the controls of ADR 0454).
+/// The global stiffness with given options (the controls).
 pub fn element_stiffness_with(
     coords: &[Vec3],
     thickness: f64,
@@ -897,7 +819,7 @@ pub fn element_stiffness_with(
     element_stiffness_section(coords, &homogeneous_section(material, thickness), options)
 }
 
-/// The global stiffness for a given section (ADR 0440 D6).
+/// The global stiffness for a given section.
 pub fn element_stiffness_section(
     coords: &[Vec3],
     section: &SectionStiffness,
@@ -919,8 +841,8 @@ pub fn element_mass(coords: &[Vec3], thickness: f64, material: &Material) -> Res
     ))
 }
 
-/// The consistent nodal load (global axes, the element's unknown order) of a uniform pressure `p` along `e_3`: `p A / 3 e_3`
-/// at each node (ADR 0454 arithmetic 7).
+/// The consistent nodal load (global axes, the element's unknown order) of a uniform pressure `p` along `e_3`: `p A / 3
+/// e_3` at each node.
 pub fn pressure_load_vector(coords: &[Vec3], p: f64) -> Result<[f64; 18]> {
     let f = facet(coords)?;
     let mut fl = [0.0; 18];
@@ -930,10 +852,10 @@ pub fn pressure_load_vector(coords: &[Vec3], p: f64) -> Result<[f64; 18]> {
     Ok(to_global_vector(&f, &fl))
 }
 
-/// The nodal load (global axes, the element's unknown order) of a uniform pressure `p` along `e_3` split by the interior
-/// angles: `p A theta_i / (theta_0 + theta_1 + theta_2) e_3` at node `i`, no moments (ADR 0461 D1). The element's force `p A
-/// e_3` is that of [`pressure_load_vector`]; only its share among the nodes differs, so that a rectangle cut along either
-/// diagonal gives `A / 4` to each of its four corners (ADR 0461 design 1).
+/// The nodal load (global axes, the element's unknown order) of a uniform pressure `p` along `e_3` split by the
+/// interior angles: `p A theta_i / (theta_0 + theta_1 + theta_2) e_3` at node `i`, no moments. The element's force `p A
+/// e_3` is that of [`pressure_load_vector`]; only its share among the nodes differs, so that a rectangle cut along
+/// either diagonal gives `A / 4` to each of its four corners (ADR 0461 design 1).
 pub fn pressure_load_vector_angle_weighted(coords: &[Vec3], p: f64) -> Result<[f64; 18]> {
     let f = facet(coords)?;
     let mut theta = [0.0; 3];
@@ -950,9 +872,9 @@ pub fn pressure_load_vector_angle_weighted(coords: &[Vec3], p: f64) -> Result<[f
     Ok(to_global_vector(&f, &fl))
 }
 
-/// The consistent nodal load of a body force per unit volume over the thickness, `F_i = t int N_i b dA` by the mid-edge rule
-/// (exact for a `b` linear in `x`), the body force given by the shape values at the point and the point (ADR 0454
-/// arithmetic 7). The moments are zero.
+/// The consistent nodal load of a body force per unit volume over the thickness, `F_i = t int N_i b dA` by the mid-edge
+/// rule (exact for a `b` linear in `x`), the body force given by the shape values at the point and the point. The
+/// moments are zero.
 pub fn body_load_vector_at<B>(coords: &[Vec3], thickness: f64, b: B) -> Result<[f64; 18]>
 where
     B: Fn(&[f64; 3], Vec3) -> Result<Vec3>,
@@ -979,8 +901,8 @@ where
 }
 
 /// The consistent nodal load of the membrane thermal strain `alpha dT (1, 1, 0)`, uniform through the thickness, of the
-/// temperature changes of the three nodes: `A B_m^T A_m alpha dT_mean (1, 1, 0)` (ADR 0454 arithmetic 7). Refuses other than
-/// three temperatures and a material without a finite expansion coefficient.
+/// temperature changes of the three nodes: `A B_m^T A_m alpha dT_mean (1, 1, 0)`. Refuses other than three temperatures
+/// and a material without a finite expansion coefficient.
 pub fn thermal_load_vector(
     coords: &[Vec3],
     thickness: f64,
@@ -997,8 +919,8 @@ pub fn thermal_load_vector(
 }
 
 /// The consistent membrane thermal load for a membrane: `A B^T A_m alpha dT_mean (1, 1, 0)` with `B` the rows of
-/// [`thermal_load_vector`] for the constant-strain membrane and the mean (basic) rows for Allman's and the ANDES membrane, so
-/// that the free expansion is the discrete solution (ADR 0466 arithmetic 9).
+/// [`thermal_load_vector`] for the constant-strain membrane and the mean (basic) rows for Allman's and the ANDES
+/// membrane, so that the free expansion is the discrete solution.
 pub fn thermal_load_vector_with(
     coords: &[Vec3],
     thickness: f64,
@@ -1015,13 +937,13 @@ pub fn thermal_load_vector_with(
     }
     let alpha = material.expansion();
     if !alpha.is_finite() {
-        return Err(FemError::InvalidValue {
-            key: "expansion",
-            reason: format!(
+        return Err(invalid(
+            "expansion",
+            format!(
                 "a {} material has no single expansion coefficient for a shell thermal load",
                 material.name()
             ),
-        });
+        ));
     }
     let f = facet(coords)?;
     let a = homogeneous_section(material, thickness).membrane;
@@ -1037,10 +959,10 @@ pub fn thermal_load_vector_with(
     Ok(to_global_vector(&f, &fl))
 }
 
-/// The consistent nodal load of a through-thickness temperature gradient (ADR 0626 D2, arithmetic 3): `g_i` the gradients
-/// `dT/dz` of the three nodes, K/m, `z` along `e_3`; the constant curvature rows give `A B_b^T D alpha g_mean (1, 1, 0)`, exact
-/// for a linear gradient, whatever the membrane. Refuses other than three gradients and a material without a finite
-/// expansion coefficient.
+/// The consistent nodal load of a through-thickness temperature gradient: `g_i` the gradients `dT/dz` of the three
+/// nodes, K/m, `z` along `e_3`; the constant curvature rows give `A B_b^T D alpha g_mean (1, 1, 0)`, exact for a linear
+/// gradient, whatever the membrane. Refuses other than three gradients and a material without a finite expansion
+/// coefficient.
 pub fn thermal_gradient_load_vector(
     coords: &[Vec3],
     thickness: f64,
@@ -1056,13 +978,13 @@ pub fn thermal_gradient_load_vector(
     }
     let alpha = material.expansion();
     if !alpha.is_finite() {
-        return Err(FemError::InvalidValue {
-            key: "expansion",
-            reason: format!(
+        return Err(invalid(
+            "expansion",
+            format!(
                 "a {} material has no single expansion coefficient for a shell thermal load",
                 material.name()
             ),
-        });
+        ));
     }
     let f = facet(coords)?;
     let d = homogeneous_section(material, thickness).bending;
@@ -1100,7 +1022,7 @@ pub(crate) fn model_element_stiffness(
 }
 
 /// The membrane of a Shell3 element of a model: its block's `Shell` property's membrane, the constant-strain membrane
-/// otherwise (ADR 0466 D2).
+/// otherwise.
 pub(crate) fn model_membrane(mesh: &SolidMesh, element: usize) -> Shell3Membrane {
     match mesh.blocks()[mesh.block_of(element)].property() {
         Some(BlockProperty::Shell { membrane, .. }) if mesh.element_kind(element) == ElementKind::Shell3 => *membrane,
@@ -1109,10 +1031,10 @@ pub(crate) fn model_membrane(mesh: &SolidMesh, element: usize) -> Shell3Membrane
 }
 
 /// Refuses an edge shared by shell elements of different membrane classes (linear edges: Shell4 and the constant-strain
-/// Shell3; Allman's; the ANDES membrane), naming the later element (ADR 0466 D3): a constant stress leaves the drilling
-/// moments `alpha t l^2 sigma_nn / 12` of a drilling membrane's edge unbalanced there (arithmetic 8). A Shell4 with the ANDES
-/// membrane of ADR 0470 has the ANDES edge and shares edges with the ANDES Shell3. Does nothing for a model without a Shell3
-/// block with a drilling membrane or a Shell4 block with a membrane other than the bilinear one.
+/// Shell3; Allman's; the ANDES membrane), naming the later element: a constant stress leaves the drilling moments
+/// `alpha t l^2 sigma_nn / 12` of a drilling membrane's edge unbalanced there. A Shell4 with the ANDES membrane has the
+/// ANDES edge and shares edges with the ANDES Shell3. Does nothing for a model without a Shell3 block with a drilling
+/// membrane or a Shell4 block with a membrane other than the bilinear one.
 pub(crate) fn check_membrane_edges(mesh: &SolidMesh) -> Result<()> {
     let drilling = mesh.blocks().iter().any(|b| {
         (b.kind() == ElementKind::Shell3
@@ -1149,15 +1071,12 @@ pub(crate) fn check_membrane_edges(mesh: &SolidMesh) -> Result<()> {
                 Some(&(other, oc)) if oc != class && !(linear(oc) && linear(class)) => {
                     return Err(FemError::Element {
                         element: e,
-                        source: Box::new(FemError::InvalidValue {
-                            key: "membrane",
-                            reason: format!(
+                        source: Box::new(invalid("membrane", format!(
                                 "element {e} ({class}) shares the edge of nodes {} and {} with element {other} ({oc}): a \
                                  drilling membrane next to an element of another membrane fails the membrane patch test \
                                  (ADR 0466 arithmetic 8)",
                                 key.0, key.1
-                            ),
-                        }),
+                            ))),
                     });
                 }
                 Some(_) => {}
@@ -1181,10 +1100,10 @@ pub(crate) fn model_element_mass(
     element_mass(coords, t, material)
 }
 
-/// The resultants and surface stresses of a Shell3 element at its centroid from its global unknowns (ADR 0454 arithmetic 8):
-/// `thermal` is the membrane thermal strain `alpha dT_mean` subtracted from `eps_xx` and `eps_yy`; the membrane strain is that
-/// of the centroid of the membrane (ADR 0466 D1); `thermal_curvature` (with a gradient load, ADR 0626 D3) the thermal
-/// curvature `alpha g_mean` subtracted from `kappa_xx` and `kappa_yy`.
+/// The resultants and surface stresses of a Shell3 element at its centroid from its global unknowns: `thermal` is the
+/// membrane thermal strain `alpha dT_mean` subtracted from `eps_xx` and `eps_yy`; the membrane strain is that of the
+/// centroid of the membrane; `thermal_curvature` (with a gradient load) the thermal curvature `alpha g_mean` subtracted
+/// from `kappa_xx` and `kappa_yy`.
 pub(crate) fn element_stresses(
     f: &Facet3,
     ue: &[f64],

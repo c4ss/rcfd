@@ -1,15 +1,16 @@
-//! Mass matrices. Declared by ADR 0271; filled by ADR 0284.
+//! Mass matrices.
 //!
-//! The consistent mass matrix is the kinetic energy of the interpolated velocity: `M_{(a,i),(b,j)} = delta_ij int rho N_a
-//! N_b dV`, summed over the points of each element's mass rule (ADR 0273 D3: `tet_4` for Tet4, `gauss_3` for Hex8, `tet_14`
-//! for Tet10; exact on straight tetrahedra and on every trilinear hexahedron). It is assembled with
+//! The consistent mass matrix is the kinetic energy of the interpolated velocity: `M_{(a,i),(b,j)} = delta_ij int rho
+//! N_a N_b dV`, summed over the points of each element's mass rule (`tet_4` for Tet4, `gauss_3` for Hex8, `tet_14` for
+//! Tet10; exact on straight tetrahedra and on every trilinear hexahedron). It is assembled with
 //! [`crate::assemble::assemble_with`], on the stiffness pattern and bit-identical for any thread count.
 //!
-//! Rigid motions `t + w x (x - p)` are in every element space, so `R^T M S` of two of them is the exact integral of `rho r .
-//! s`; [`mass_properties`] reads the mass, the centre of mass and the inertia tensor from it (ADR 0284 D1).
+//! Rigid motions `t + w x (x - p)` are in every element space, so `R^T M S` of two of them is the exact integral of
+//! `rho r. s`; [`mass_properties`] reads the mass, the centre of mass and the inertia tensor from it.
 
 use crate::assemble::assemble_with;
 use crate::element::{element_for, Element, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::SolidModel;
 use crate::quadrature::QuadratureRule;
@@ -61,9 +62,9 @@ pub fn consistent(model: &SolidModel) -> Result<CsrMatrix> {
     consistent_with(model, None)
 }
 
-/// The consistent mass matrix with `threads` workers (`None`: the available parallelism); bit-identical for any value. A
-/// Beam2 element gives [`crate::beam::element_mass`] (ADR 0417 D6), a Shell4 element [`crate::shell::element_mass`] (ADR
-/// 0432 D6), a Shell3 element [`crate::shell3::element_mass`] (ADR 0454 D2).
+/// The consistent mass matrix with `threads` workers (`None`: the available parallelism); bit-identical for any value.
+/// A Beam2 element gives [`crate::beam::element_mass`], a Shell4 element [`crate::shell::element_mass`], a Shell3
+/// element [`crate::shell3::element_mass`].
 pub fn consistent_with(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
     assemble_with(model, threads, |ctx| {
         if ctx.kind == crate::mesh::ElementKind::Beam2 {
@@ -79,9 +80,9 @@ pub fn consistent_with(model: &SolidModel, threads: Option<usize>) -> Result<Csr
     })
 }
 
-/// The six rigid motions of a model as nodal vectors (one value per equation of its `DofMap`): the unit translations along
-/// x, y, z, then the unit rotations about the axes x, y, z through `about`, `e_k x (x - about)`; at a node with rotations
-/// (ADR 0417) the rotation `k` also has the value 1 at its rotation component `3 + k`.
+/// The six rigid motions of a model as nodal vectors (one value per equation of its `DofMap`): the unit translations
+/// along x, y, z, then the unit rotations about the axes x, y, z through `about`, `e_k x (x - about)`; at a node with
+/// rotations the rotation `k` also has the value 1 at its rotation component `3 + k`.
 pub fn rigid_motions(model: &SolidModel, about: Vec3) -> [Vec<f64>; 6] {
     let dofs = model.dof_map();
     let nodes = model.mesh().nodes();
@@ -126,8 +127,8 @@ fn m_dot(m: &CsrMatrix, a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(&mb).map(|(x, y)| x * y).sum()
 }
 
-/// The mass properties `r^T M r` of the rigid motions (ADR 0284 D1): the mass from a translation, the centre of mass from
-/// the translations against the rotations about the origin, and the inertia from the rotations about that centre.
+/// The mass properties `r^T M r` of the rigid motions: the mass from a translation, the centre of mass from the
+/// translations against the rotations about the origin, and the inertia from the rotations about that centre.
 pub fn mass_properties(model: &SolidModel, m: &CsrMatrix) -> Result<MassProperties> {
     let n = model.dof_map().n_equations();
     if m.n != n || m.ncols != n {
@@ -140,10 +141,7 @@ pub fn mass_properties(model: &SolidModel, m: &CsrMatrix) -> Result<MassProperti
     let r0 = rigid_motions(model, [0.0; 3]);
     let mass = m_dot(m, &r0[0], &r0[0]);
     if !(mass > 0.0 && mass.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "density",
-            reason: format!("total mass {mass:e} is not positive"),
-        });
+        return Err(invalid("density", format!("total mass {mass:e} is not positive")));
     }
     // Translation against rotation about the origin: int rho e_i . (e_k x x) = m e_i . (e_k x x_c), and
     // e_y . (e_z x x) = x, e_z . (e_x x x) = y, e_x . (e_y x x) = z.
@@ -165,11 +163,11 @@ pub fn mass_properties(model: &SolidModel, m: &CsrMatrix) -> Result<MassProperti
 }
 
 // ------------------------------------------------------------------------------------------------------------------------
-// F-1068 (ADR 1028 D1): the mass properties of the elements of an element set, by the element quadrature.
+// F-1068: the mass properties of the elements of an element set, by the element quadrature.
 
-/// The mass, centre of mass and inertia tensor (about the centre) of the elements of the element set `set`, each with its
-/// material's density, integrated with each element's mass rule (ADR 1028 D1, A3: exact for Tet4, Hex8 and straight-edged
-/// Tet10 and Hex20). Two passes over the same points in the set's element order: the mass and the first moment, then the
+/// The mass, centre of mass and inertia tensor (about the centre) of the elements of the element set `set`, each with
+/// its material's density, integrated with each element's mass rule (A3: exact for Tet4, Hex8 and straight-edged Tet10
+/// and Hex20). Two passes over the same points in the set's element order: the mass and the first moment, then the
 /// tensor about the centre. Refuses an unknown or empty set, an element that is not a solid kind (Tet4, Tet10, Hex8,
 /// Hex20), and a density that is not finite and positive, naming the material's element set.
 pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperties> {
@@ -181,10 +179,7 @@ pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperti
         name: set.to_string(),
     })?;
     if elements.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "element set",
-            reason: format!("element set '{set}' is empty"),
-        });
+        return Err(invalid("element set", format!("element set '{set}' is empty")));
     }
     for &e in elements {
         let kind = mesh.element_kind(e);
@@ -192,14 +187,14 @@ pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperti
             kind,
             ElementKind::Tet4 | ElementKind::Tet10 | ElementKind::Hex8 | ElementKind::Hex20
         ) {
-            return Err(FemError::InvalidValue {
-                key: "element set",
-                reason: format!(
+            return Err(invalid(
+                "element set",
+                format!(
                     "element {e} of element set '{set}' is a {} element; the mass properties take Tet4, Tet10, Hex8 \
                      and Hex20 elements",
                     kind.name()
                 ),
-            });
+            ));
         }
     }
     let materials = model.material_indices()?;
@@ -207,13 +202,10 @@ pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperti
         let (on, material) = &model.materials()[materials[e]];
         let rho = material.density();
         if !(rho.is_finite() && rho > 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!(
+            return Err(invalid("density", format!(
                     "the material on element set '{on}' has density {rho:e}; the mass properties of element set '{set}' \
                      need a positive density"
-                ),
-            });
+                )));
         }
     }
     // Pass 1: the points of every element with their weights `rho w det J`.
@@ -258,23 +250,20 @@ pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperti
 
 impl MassProperties {
     /// The moment of inertia about the axis `axis` (any finite non-zero length) through `origin`, by the parallel-axis
-    /// rule (ADR 1028 A4): `n^T I_c n + m (|d|^2 - (d . n)^2)` with `n` the unit axis and `d = centre - origin`.
+    /// rule (ADR 1028 A4): `n^T I_c n + m (|d|^2 - (d. n)^2)` with `n` the unit axis and `d = centre - origin`.
     pub fn inertia_about(&self, axis: Vec3, origin: Vec3) -> Result<f64> {
         let len = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
         if !(len.is_finite() && len > 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "axis",
-                reason: format!(
+            return Err(invalid(
+                "axis",
+                format!(
                     "the axis ({}, {}, {}) must be finite and not zero",
                     axis[0], axis[1], axis[2]
                 ),
-            });
+            ));
         }
         if origin.iter().any(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "origin",
-                reason: "the origin must be finite".into(),
-            });
+            return Err(invalid("origin", "the origin must be finite".into()));
         }
         let n = [axis[0] / len, axis[1] / len, axis[2] / len];
         let mut about_centre = 0.0;

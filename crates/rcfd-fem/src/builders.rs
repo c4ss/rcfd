@@ -1,10 +1,11 @@
-//! Structured builders (ADR 0271 D4): a box of hexahedra, the same box in six tetrahedra per hexahedron (the Kuhn split
-//! along the diagonal from the lowest to the highest corner, conforming), and the upgrade of linear to quadratic
-//! tetrahedra by mid-edge nodes.
+//! Structured builders: a box of hexahedra, the same box in six tetrahedra per hexahedron (the Kuhn split along the
+//! diagonal from the lowest to the highest corner, conforming), and the upgrade of linear to quadratic tetrahedra by
+//! mid-edge nodes.
 //!
 //! The boxes have the element set `all`, the node set `all`, and for each face of the box a node set and a surface set
 //! named `xmin, xmax, ymin, ymax, zmin, zmax` (the patch names of the `rcfd_mesh::gen` box).
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, FaceRef, SolidMesh, TET_EDGES};
 use rcfd_core::vec3::{cross, dot, sub, Vec3};
@@ -43,22 +44,13 @@ impl Grid {
 
 fn box_nodes(origin: Vec3, lengths: Vec3, divisions: [usize; 3]) -> Result<(Grid, Vec<Vec3>)> {
     if origin.iter().any(|c| !c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "origin",
-            reason: format!("{origin:?} is not finite"),
-        });
+        return Err(invalid("origin", format!("{origin:?} is not finite")));
     }
     if lengths.iter().any(|&l| !(l > 0.0 && l.is_finite())) {
-        return Err(FemError::InvalidValue {
-            key: "lengths",
-            reason: format!("{lengths:?}: each must be positive"),
-        });
+        return Err(invalid("lengths", format!("{lengths:?}: each must be positive")));
     }
     if divisions.contains(&0) {
-        return Err(FemError::InvalidValue {
-            key: "divisions",
-            reason: format!("{divisions:?}: each must be >= 1"),
-        });
+        return Err(invalid("divisions", format!("{divisions:?}: each must be >= 1")));
     }
     let g = Grid { n: divisions };
     let [nx, ny, nz] = divisions;
@@ -112,8 +104,8 @@ pub fn hex_box(origin: Vec3, lengths: Vec3, divisions: [usize; 3]) -> Result<Sol
     let ne = mesh.n_elements();
     mesh.add_element_set("all", (0..ne).collect())?;
     add_box_node_sets(&mut mesh, &g)?;
-    // Local face of the hexahedron on each box face (ADR 0271 D2): xi -1 -> 5, xi +1 -> 3, eta -1 -> 2, eta +1 -> 4,
-    // zeta -1 -> 0, zeta +1 -> 1.
+    // Local face of the hexahedron on each box face: xi -1 -> 5, xi +1 -> 3, eta -1 -> 2, eta +1 -> 4, zeta -1 -> 0,
+    // zeta +1 -> 1.
     let local = [5, 3, 2, 4, 0, 1];
     for (f, name) in BOX_FACES.iter().enumerate() {
         let mut faces = Vec::new();
@@ -269,13 +261,10 @@ pub fn upgrade_to_tet10(mesh: &SolidMesh) -> Result<(SolidMesh, Vec<MidEdgeNode>
 }
 
 fn blade_error(key: &'static str, reason: impl Into<String>) -> FemError {
-    FemError::InvalidValue {
-        key,
-        reason: reason.into(),
-    }
+    invalid(key, reason.into())
 }
 
-/// The structured mesh of one fan blade in linear tetrahedra (ADR 0505, the construction of ADR 0500 D1).
+/// The structured mesh of one fan blade in linear tetrahedra (the construction).
 ///
 /// `divisions = [n_c, n_t, n_s]` are the cells along the chord (cosine spaced, `n_c >= 2`), through the thickness and along
 /// the span. The point `(i, k, j)` lies on the cylinder of radius `r_hub + L j / n_s`, between the suction (`k = 0`) and the

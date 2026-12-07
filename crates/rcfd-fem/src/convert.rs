@@ -1,17 +1,14 @@
-//! Conversion of the repository's meshes to a [`SolidMesh`] (ADR 0272, registered and filled by ADR 0413): a finite-volume
-//! [`rcfd_mesh::Mesh`] whose cells are all tetrahedra or all hexahedra ([`from_mesh`], the node order of each element
-//! recovered from the face lists), the tetrahedral mesher's [`TetMesh`] ([`from_tet_mesh`]), the split of hexahedra into
-//! tetrahedra ([`split_hexahedra`]) and the projection of mid-edge nodes onto a curved surface ([`project_mid_edge_nodes`],
-//! [`onto_cylinder`]).
+//! Conversion of the repository's meshes to a [`SolidMesh`] (registered and
 //!
-//! The conversion lives in `rcfd-fem` because `rcfd-fem` depends on `rcfd-mesh` and not the converse (the crate graph stays
-//! acyclic). Boundary patches become surface sets (normals out of the solid) and node sets of the patch's name; cell zones
-//! become element sets; every converted mesh has the element set `all` and the node set `all`. Prisms, pyramids and general
-//! polyhedra are refused naming the cell ([`FemError::UnsupportedCell`]), never split or approximated. On the opt-in entry
-//! [`from_mesh_with`] with [`ConvertOptions::prisms`] a mesh of prisms gives one Wedge6 block, and pyramids are refused
-//! together with their ids and count (ADR 1000 D6, F-1042).
+//! The conversion lives in `rcfd-fem` because `rcfd-fem` depends on `rcfd-mesh` and not the converse (the crate graph
+//! stays acyclic). Boundary patches become surface sets (normals out of the solid) and node sets of the patch's name;
+//! cell zones become element sets; every converted mesh has the element set `all` and the node set `all`. Prisms,
+//! pyramids and general polyhedra are refused naming the cell ([`FemError::UnsupportedCell`]), never split or
+//! approximated. On the opt-in entry [`from_mesh_with`] with [`ConvertOptions::prisms`] a mesh of prisms gives one
+//! Wedge6 block, and pyramids are refused together with their ids and count.
 
 use crate::builders::MidEdgeNode;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, FaceRef, SolidMesh};
 use rcfd_core::vec3::{add, dot, norm, scale, sub, Vec3};
@@ -26,7 +23,7 @@ enum Shape {
     Wedge,
 }
 
-/// What the caller asks of [`from_mesh_with`] (ADR 1000 D6). The default is [`from_mesh`] exactly.
+/// What the caller asks of [`from_mesh_with`]. The default is [`from_mesh`] exactly.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ConvertOptions {
@@ -57,7 +54,7 @@ fn sorted(v: &[usize]) -> Vec<usize> {
     k
 }
 
-// Hex8 node order from six outward quadrilateral loops (ADR 0413 D2), or None if they do not form a hexahedron.
+// Hex8 node order from six outward quadrilateral loops, or None if they do not form a hexahedron.
 fn hex_nodes(loops: &[Vec<usize>]) -> Option<Vec<usize>> {
     let b = &loops[0];
     // Local face 0 of Hex8 is [0, 3, 2, 1], outward.
@@ -118,8 +115,8 @@ fn loop_edges(loops: &[Vec<usize>]) -> BTreeSet<(usize, usize)> {
     edges
 }
 
-// Wedge6 node order from two outward triangular and three outward quadrilateral loops (ADR 1000 D6), or None if they do
-// not form a prism.
+// Wedge6 node order from two outward triangular and three outward quadrilateral loops, or None if they do not form a
+// prism.
 fn wedge_nodes(loops: &[Vec<usize>]) -> Option<Vec<usize>> {
     let b = loops.iter().find(|l| l.len() == 3)?;
     // Local face 0 of Wedge6 is [0, 2, 1], outward: the bottom triangle is the loop reversed.
@@ -162,7 +159,7 @@ fn wedge_nodes(loops: &[Vec<usize>]) -> Option<Vec<usize>> {
     (want == have).then_some(n)
 }
 
-// Shape and element node order of cell `c` (ADR 0413 D2; prisms on the opt-in path, ADR 1000 D6).
+// Shape and element node order of cell `c` (prisms on the opt-in path).
 fn cell_nodes(mesh: &Mesh, c: usize, options: &ConvertOptions) -> Result<(Shape, Vec<usize>)> {
     let faces = mesh.cell_faces(c);
     let nf = faces.len();
@@ -204,22 +201,22 @@ fn add_all_sets(out: &mut SolidMesh) -> Result<()> {
 fn boundary_face(inc: &BTreeMap<Vec<usize>, Vec<FaceRef>>, key: &[usize], what: &str) -> Result<FaceRef> {
     match inc.get(key) {
         Some(m) if m.len() == 1 => Ok(m[0]),
-        other => Err(FemError::InvalidValue {
-            key: "patch",
-            reason: format!(
+        other => Err(invalid(
+            "patch",
+            format!(
                 "{what} (nodes {key:?}) is not the face of exactly one element ({} elements)",
                 other.map_or(0, |m| m.len())
             ),
-        }),
+        )),
     }
 }
 
-/// A [`SolidMesh`] from a finite-volume mesh whose cells are all tetrahedra or all hexahedra (ADR 0413 D2). Node `i` is
-/// point `i` (same coordinates), element `i` is cell `i`, in one Tet4 or Hex8 block; the node order of each element is
-/// recovered from the cell's face loops (topologically: warped cells are recovered as well; an element the order makes
-/// inverted is refused by [`SolidMesh::add_block`]). Each patch with at least one face gives a surface set and a node set of
-/// its name; each cell zone with at least one cell an element set of its name; each node set of the mesh a node set of
-/// its name (ADR 0951 D7); plus the sets `all`.
+/// A [`SolidMesh`] from a finite-volume mesh whose cells are all tetrahedra or all hexahedra. Node `i` is point `i`
+/// (same coordinates), element `i` is cell `i`, in one Tet4 or Hex8 block; the node order of each element is recovered
+/// from the cell's face loops (topologically: warped cells are recovered as well; an element the order makes inverted
+/// is refused by [`SolidMesh::add_block`]). Each patch with at least one face gives a surface set and a node set of its
+/// name; each cell zone with at least one cell an element set of its name; each node set of the mesh a node set of its
+/// name; plus the sets `all`.
 ///
 /// Refused: a prism, a pyramid or any other polyhedron, and a cell of the other shape than cell 0
 /// ([`FemError::UnsupportedCell`] naming the cell); a mesh without cells; a patch or zone named `all` (a duplicate set).
@@ -243,32 +240,29 @@ fn pyramid_cells(mesh: &Mesh) -> Vec<usize> {
         .collect()
 }
 
-/// [`from_mesh`] with options (ADR 1000 D6). With the default options it is [`from_mesh`] (the same code path). With
+/// [`from_mesh`] with options. With the default options it is [`from_mesh`] (the same code path). With
 /// [`ConvertOptions::prisms`] a mesh whose cells are all prisms gives one Wedge6 block (the bottom triangle the first
-/// triangular face loop reversed, each top node the neighbour of its bottom corner off the bottom triangle); a mesh with
-/// pyramids is refused before any cell is converted, naming every pyramid cell and their count; a mixed mesh is refused as
-/// by [`from_mesh`] (the shape of cell 0 decides).
+/// triangular face loop reversed, each top node the neighbour of its bottom corner off the bottom triangle); a mesh
+/// with pyramids is refused before any cell is converted, naming every pyramid cell and their count; a mixed mesh is
+/// refused as by [`from_mesh`] (the shape of cell 0 decides).
 pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh> {
     let nc = mesh.n_cells();
     if options.prisms {
         let pyramids = pyramid_cells(mesh);
         if !pyramids.is_empty() {
             let ids: Vec<String> = pyramids.iter().map(|c| c.to_string()).collect();
-            return Err(FemError::InvalidValue {
-                key: "mesh",
-                reason: format!(
+            return Err(invalid(
+                "mesh",
+                format!(
                     "{} pyramid cells (cells {}): pyramids are refused (ADR 1000)",
                     pyramids.len(),
                     ids.join(", ")
                 ),
-            });
+            ));
         }
     }
     if nc == 0 {
-        return Err(FemError::InvalidValue {
-            key: "mesh",
-            reason: "the mesh has no cell".into(),
-        });
+        return Err(invalid("mesh", "the mesh has no cell".into()));
     }
     let mut conn = Vec::new();
     let mut first = None;
@@ -326,17 +320,17 @@ pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh
             out.add_element_set(&z.name, z.ids.clone())?;
         }
     }
-    // F-1036 (ADR 0951 D7): the mesh's own node sets, by name; a name already taken is refused, not merged.
+    // The mesh's own node sets, by name; a name already taken is refused, not merged.
     for s in mesh.node_sets() {
         out.add_node_set(&s.name, s.ids.clone())?;
     }
     Ok(out)
 }
 
-/// A [`SolidMesh`] of Tet4 from the tetrahedral mesher's output (ADR 0413 D3): nodes `tm.points`, element `i` the cell `i`
-/// (positively oriented as `TetMesh` stores it, the Tet4 convention). The boundary triangles give a surface set and a node set
-/// per tag, named `names[tag]` or, as [`TetMesh::to_mesh`] names its patches, `wall` for tag 0 and `wall<k>` for tag `k`; plus
-/// the sets `all`.
+/// A [`SolidMesh`] of Tet4 from the tetrahedral mesher's output: nodes `tm.points`, element `i` the cell `i`
+/// (positively oriented as `TetMesh` stores it, the Tet4 convention). The boundary triangles give a surface set and a
+/// node set per tag, named `names[tag]` or, as [`TetMesh::to_mesh`] names its patches, `wall` for tag 0 and `wall<k>`
+/// for tag `k`; plus the sets `all`.
 pub fn from_tet_mesh(tm: &TetMesh, names: &BTreeMap<u32, String>) -> Result<SolidMesh> {
     let mut out = SolidMesh::new(tm.points.clone())?;
     out.add_block(ElementKind::Tet4, tm.cells.iter().flatten().copied().collect())?;
@@ -365,11 +359,7 @@ pub fn from_tet_mesh(tm: &TetMesh, names: &BTreeMap<u32, String>) -> Result<Soli
 
 const PERMUTATIONS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
-fn det3(a: Vec3, b: Vec3, c: Vec3) -> f64 {
-    a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
-}
-
-// The six Kuhn tetrahedra of a Hex8 (local node indices) along the diagonal from local corner `m` (ADR 0413 D4).
+// The six Kuhn tetrahedra of a Hex8 (local node indices) along the diagonal from local corner `m`.
 fn kuhn_local(m: usize) -> [[usize; 4]; 6] {
     let r = ElementKind::Hex8.reference_nodes();
     let index = |x: Vec3| r.iter().position(|y| *y == x).expect("a corner of the reference cube");
@@ -381,7 +371,7 @@ fn kuhn_local(m: usize) -> [[usize; 4]; 6] {
         v[2] = v[1];
         v[2][p[1]] = -v[2][p[1]];
         v[3] = [-s[0], -s[1], -s[2]];
-        if det3(sub(v[1], v[0]), sub(v[2], v[0]), sub(v[3], v[0])) < 0.0 {
+        if crate::element::det3(&[sub(v[1], v[0]), sub(v[2], v[0]), sub(v[3], v[0])]) < 0.0 {
             v.swap(1, 2);
         }
         out[t] = [index(v[0]), index(v[1]), index(v[2]), index(v[3])];
@@ -389,10 +379,10 @@ fn kuhn_local(m: usize) -> [[usize; 4]; 6] {
     out
 }
 
-/// Splits every Hex8 into six Tet4 (ADR 0413 D4): element `e` becomes elements `6 e .. 6 e + 5`, the Kuhn split along the
-/// diagonal from the corner of smallest global node index to its opposite corner. Nodes and node sets are kept; element sets
-/// map `e` to its six tetrahedra; a surface face of `e` becomes the two faces of its tetrahedra lying on it. Block properties
-/// are not carried (a Hex8 formulation has no meaning for Tet4).
+/// Splits every Hex8 into six Tet4: element `e` becomes elements `6 e.. 6 e + 5`, the Kuhn split along the diagonal
+/// from the corner of smallest global node index to its opposite corner. Nodes and node sets are kept; element sets map
+/// `e` to its six tetrahedra; a surface face of `e` becomes the two faces of its tetrahedra lying on it. Block
+/// properties are not carried (a Hex8 formulation has no meaning for Tet4).
 ///
 /// Two neighbours cut their common face along the same diagonal when its smallest node lies on the diagonal the split
 /// chooses (true for the lexicographic numbering of the structured generators); the result is checked and a non-conforming
@@ -419,8 +409,8 @@ pub fn split_hexahedra(mesh: &SolidMesh) -> Result<SolidMesh> {
         }
         out.add_block(ElementKind::Tet4, conn)?;
     }
-    // Conformity (ADR 0413 D4): no face of three elements, and every unmatched tetrahedron face on a boundary face of its
-    // own hexahedron.
+    // Conformity: no face of three elements, and every unmatched tetrahedron face on a boundary face of its own
+    // hexahedron.
     let mut boundary: BTreeMap<usize, Vec<Vec<usize>>> = BTreeMap::new();
     let mut n_boundary = 0;
     for (key, m) in mesh.face_incidence() {
@@ -438,21 +428,21 @@ pub fn split_hexahedra(mesh: &SolidMesh) -> Result<SolidMesh> {
                 .is_some_and(|qs| qs.iter().any(|q| key.iter().all(|v| q.contains(v))))
         };
         if m.len() > 2 || (m.len() == 1 && !on_boundary()) {
-            return Err(FemError::InvalidValue {
-                key: "split_hexahedra",
-                reason: format!(
+            return Err(invalid(
+                "split_hexahedra",
+                format!(
                     "element {hex}: its split does not conform with its neighbour at the face through nodes {key:?} \
                      (the face's smallest node is off the diagonal the split chooses)"
                 ),
-            });
+            ));
         }
         n_free += usize::from(m.len() == 1);
     }
     if n_free != 2 * n_boundary {
-        return Err(FemError::InvalidValue {
-            key: "split_hexahedra",
-            reason: format!("{n_free} boundary triangles for {n_boundary} boundary quadrilaterals"),
-        });
+        return Err(invalid(
+            "split_hexahedra",
+            format!("{n_free} boundary triangles for {n_boundary} boundary quadrilaterals"),
+        ));
     }
     for name in mesh.node_set_names() {
         out.add_node_set(name, mesh.node_set(name).expect("listed").to_vec())?;
@@ -475,15 +465,15 @@ pub fn split_hexahedra(mesh: &SolidMesh) -> Result<SolidMesh> {
                 }
             }
             if faces.len() - before != 2 {
-                return Err(FemError::InvalidValue {
-                    key: "split_hexahedra",
-                    reason: format!(
+                return Err(invalid(
+                    "split_hexahedra",
+                    format!(
                         "surface set '{name}': face {} of element {} is covered by {} triangles",
                         f.face,
                         f.element,
                         faces.len() - before
                     ),
-                });
+                ));
             }
         }
         out.add_surface_set(name, faces)?;
@@ -491,12 +481,12 @@ pub fn split_hexahedra(mesh: &SolidMesh) -> Result<SolidMesh> {
     Ok(out)
 }
 
-/// Moves mid-edge nodes (ADR 0413 D5): for each `m` of `mids` (as [`crate::builders::upgrade_to_tet10`] or
-/// [`crate::hex20::upgrade_to_hex20`] return them), `project(&m, x)` with `x` the node's position gives its new position, or
-/// `None` to leave it. The mesh is rebuilt through [`SolidMesh::new`] and [`SolidMesh::add_block`] (ADR 0271), so `det J` is
-/// checked again at every node: an element the projection inverts is refused ([`FemError::InvertedElement`]), not repaired,
-/// and a non-finite position is refused ([`FemError::NonFiniteNode`]). Block properties and every set are kept. A node index
-/// out of range is refused.
+/// Moves mid-edge nodes: for each `m` of `mids` (as [`crate::builders::upgrade_to_tet10`] or
+/// [`crate::hex20::upgrade_to_hex20`] return them), `project(&m, x)` with `x` the node's position gives its new
+/// position, or `None` to leave it. The mesh is rebuilt through [`SolidMesh::new`] and [`SolidMesh::add_block`], so
+/// `det J` is checked again at every node: an element the projection inverts is refused
+/// ([`FemError::InvertedElement`]), not repaired, and a non-finite position is refused ([`FemError::NonFiniteNode`]).
+/// Block properties and every set are kept. A node index out of range is refused.
 pub fn project_mid_edge_nodes<F>(mesh: &SolidMesh, mids: &[MidEdgeNode], mut project: F) -> Result<SolidMesh>
 where
     F: FnMut(&MidEdgeNode, Vec3) -> Option<Vec3>,
@@ -504,10 +494,10 @@ where
     let mut nodes = mesh.nodes().to_vec();
     for m in mids {
         if m.node >= nodes.len() {
-            return Err(FemError::InvalidValue {
-                key: "mids",
-                reason: format!("node {} does not exist (the mesh has {} nodes)", m.node, nodes.len()),
-            });
+            return Err(invalid(
+                "mids",
+                format!("node {} does not exist (the mesh has {} nodes)", m.node, nodes.len()),
+            ));
         }
         if let Some(q) = project(m, nodes[m.node]) {
             nodes[m.node] = q;

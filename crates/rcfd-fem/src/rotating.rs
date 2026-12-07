@@ -1,76 +1,31 @@
-//! Modes of a rotating part: spin softening, modes over speed, mode tracking, Campbell table. Declared by ADR 0291; filled
-//! by ADR 0403 (the registration of ADR 0299, F-396).
+//! Modes of a rotating part: spin softening, modes over speed, mode tracking, Campbell table.
 //!
-//! A part rotating at the constant speed `Omega` about the unit axis `a` is analysed in the frame that rotates with it
-//! (ADR 0403 D1). The kinetic energy `1/2 int rho |u_t + Omega a x (X - p + u)|^2` gives, beside the mass and the centrifugal
-//! body force, the term `1/2 Omega^2 int rho |a x u|^2`, a negative stiffness, the spin softening `-Omega^2 M_perp` with
-//! `M_perp[(a, i), (b, j)] = m_ab (delta_ij - a_i a_j)` ([`spin_softening_mass`]). The centrifugal pre-stress is linear in
-//! `Omega^2`: one static solve at 1 rad/s gives `K_sigma,1` ([`crate::geometric`]), and
+//! A part rotating at the constant speed `Omega` about the unit axis `a` is analysed in the frame that rotates with it.
+//! The kinetic energy `1/2 int rho |u_t + Omega a x (X - p + u)|^2` gives, beside the mass and the centrifugal body
+//! force, the term `1/2 Omega^2 int rho |a x u|^2`, a negative stiffness, the spin softening `-Omega^2 M_perp` with
+//! `M_perp[(a, i), (b, j)] = m_ab (delta_ij - a_i a_j)` ([`spin_softening_mass`]). The centrifugal pre-stress is linear
+//! in `Omega^2`: one static solve at 1 rad/s gives `K_sigma,1` ([`crate::geometric`]), and
 //!
 //! `K_eff(Omega) phi = omega^2 M phi`, `K_eff = K + Omega^2 (K_sigma,1 - M_perp)`.
 //!
-//! The Coriolis (gyroscopic) term is neglected (ADR 0403 D6). At `Omega = 0` the result is that of
-//! [`crate::modal::modal_analysis`] itself. At `Omega > 0` the reduced `K_eff` is tested by its inertia first: a speed at
-//! which it is not positive definite is reported as [`SpeedModes::LossOfStiffness`] with the speed (D3), never as a
-//! frequency. [`RotatingPart::campbell`] solves a list of speeds, tracks the modes by the mass-weighted modal assurance (D4)
-//! and finds the crossings with the engine orders by interpolation linear in `Omega^2` ([`engine_order_crossings`]); the
-//! table is written as CSV and JSON.
-//!
-//! ADR 0411 (F-499): the Coriolis (gyroscopic) matrix `G = 2 Omega int rho N_a N_b [a x]` ([`coriolis_matrix`]) and the
-//! whirl modes of `(K_eff - omega^2 M + i omega G) phi = 0` by a symmetric linearisation ([`RotatingPart::whirl_modes`],
-//! [`RotatingSector::whirl_modes`]), forward and backward whirl, the Campbell table with directions. Opt-in by
-//! [`RotatingOptions::coriolis`]; nothing above reads it.
-//!
-//! ADR 0416 (F-505): at any speed, also above the loss of stiffness, the whirl problem by the eigenvalues of its state
-//! matrix (Hessenberg reduction and the Francis QR algorithm), each speed flagged stable or unstable with its growth rate
-//! ([`RotatingPart::whirl_state`], [`RotatingPart::whirl_stability`]); the functions above are not changed.
-//!
-//! ADR 0420 (F-511): the same on a cyclic sector, per harmonic index on its real cos/sin problem, with the flag and the growth
-//! rate per index and the rotor's flag from them ([`RotatingSector::whirl_state`], [`RotatingSector::whirl_stability`]).
-//!
-//! ADR 0427 (F-506): the lowest whirl modes of a large part by a shift-invert Lanczos process on the state form of ADR 0411
-//! with a sparse factor of `K_eff` ([`gyroscopic_eigen_sparse`]), without the dense cap; opt-in by
-//! [`RotatingOptions::whirl_solver`] (default [`WhirlSolver::Dense`], the solver of ADR 0411).
-//!
-//! ADR 0428 (F-519): the whirl state above the loss of stiffness of a large part or sector index by an isotropic shift-invert
-//! Arnoldi process on `(C^2 + sigma)^-1` of the state matrix, one indefinite skyline factor of the real form of `Q(i
-//! sqrt(sigma))` (diagonal blocks `K_eff - sigma M`), the eigenvalues nearest the shift with ADR 0416's flag on them
-//! ([`RotatingPart::whirl_state_sparse`], [`RotatingSector::whirl_state_sparse`], [`gyroscopic_state_eigen_sparse`]);
-//! opt-in by calling them.
-//!
-//! ADR 0459 (F-542): a part of the orthotropic or the tabulated material of ADR 0452 (solid elements) takes the per-point
-//! stiffness, the stiffness of a table at the model's temperature field, also in the static solve of the pre-stress at 1
-//! rad/s, which has no thermal strain; a sector or a cyclic constraint with either material is refused.
-//!
-//! ADR 0462 (F-544): a sector or a cyclic constraint with either material is taken when every material with its own axes has
-//! cylindrical axes about the cyclic axis and origin ([`crate::mat_ortho::check_cyclic_axes`]); other axes stay refused.
-//!
-//! ADR 0472 (F-415): the Coriolis term on the modal subspace of the F-396 modes, solved by the quadratic eigensolver of ADR
-//! 0450, with the split Campbell table and the stability flag, is [`RotatingPart::split_modes`] and
-//! [`RotatingPart::split_campbell`] in [`crate::gyro`]; nothing here is changed by it.
-//!
-//! ADR 0561 (F-647): Shell4 and Shell3 on the whirl paths, through the Coriolis matrix of the shell director
-//! ([`coriolis_matrix_with_shells`]): on a sector whose cyclic constraint has [`crate::model::CyclicOptions::shells`], and on a
-//! part with [`RotatingOptions::shells`]; without either a shell is refused there as before.
-//!
-//! ADR 0598 (F-675): Beam2 on the whirl paths, through the Coriolis matrix of the beam section
-//! ([`crate::beam::element_coriolis`]): on a sector whose cyclic constraint has [`crate::model::CyclicOptions::shells`], and on a
-//! part with [`RotatingOptions::beams`]; without either a beam is refused there as before. The modes paths took the beams of
-//! such a sector without a change.
-//!
-//! ADR 0606 (F-680): the index-0 centrifugal pre-stress of a free sector, whose static solve is singular by the two rigid
-//! motions the cyclic constraint leaves (the axial translation and the rotation about the axis), with both removed by two
-//! reaction-free gauge constraints ([`free_sector_unit_static`]); opt-in by [`RotatingOptions::free_sector_prestress`] on
-//! [`RotatingSector::new`].
+//! At `Omega = 0` the result is that of [`crate::modal::modal_analysis`] itself. At `Omega > 0` the reduced `K_eff` is
+//! tested by its inertia first: a speed at which it is not positive definite is reported as
+//! [`SpeedModes::LossOfStiffness`], never as a frequency. [`RotatingPart::campbell`] solves a list of speeds, tracks the
+//! modes by the mass-weighted modal assurance and finds the crossings with the engine orders by interpolation linear in
+//! `Omega^2` ([`engine_order_crossings`]); the table is written as CSV and JSON. The Coriolis term is taken on the modal
+//! subspace in [`crate::gyro`] (opt-in by [`RotatingOptions::coriolis`]). Orthotropic and tabulated materials take the
+//! per-point stiffness; on a sector their axes must be cylindrical about the cyclic axis
+//! ([`crate::mat_ortho::check_cyclic_axes`]).
 
 use crate::assemble::{assemble_with, point_stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
 use crate::element::{element_for, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::{assemble_geometric, Prestress};
 use crate::mass::{consistent_with, element_mass};
 use crate::modal::{modal_analysis, ModalOptions, ModalResult};
-use crate::model::{Load, SolidModel, SolidResult};
+use crate::model::{Load, SolidModel};
 use crate::mpc::Transformation;
 use crate::solve::{solve_static, StaticOptions};
 use rcfd_core::vec3::{norm, Vec3};
@@ -81,35 +36,24 @@ use std::f64::consts::PI;
 use std::fmt::Write as _;
 
 mod whirl;
+pub(crate) use whirl::track_whirl;
 pub use whirl::{
-    coriolis_matrix, coriolis_matrix_with_shells, gyroscopic_eigen_dense, stationary_frequency, whirl_order_crossings,
-    CyclicWhirlCampbell, DenseWhirl, HarmonicWhirlSpeedModes, Whirl, WhirlCampbell, WhirlMode, WhirlModes,
-    WhirlSpeedModes, MAX_WHIRL_UNKNOWNS, WHIRL_TOLERANCE,
+    coriolis_matrix, whirl_order_crossings, Stability, Whirl, WhirlCampbell, WhirlMode, WhirlModes,
+    STABILITY_TOLERANCE, WHIRL_TOLERANCE,
 };
-pub use whirl::{gyroscopic_eigen_sparse, gyroscopic_eigen_sparse_with, LanczosOptions, SparseWhirl, WhirlSolver};
-pub use whirl::{
-    gyroscopic_state_eigen_dense, DenseStateWhirl, Stability, StateWhirl, StateWhirlMode, WhirlStability,
-    STABILITY_TOLERANCE,
-};
-pub use whirl::{gyroscopic_state_eigen_sparse, SparseStateEigen, SparseStateOptions, SparseStateWhirl};
-pub(crate) use whirl::{track_whirl, Entry};
-pub use whirl::{CyclicWhirlStability, HarmonicStateWhirl};
 
 fn unit_axis(axis: Vec3) -> Result<Vec3> {
     let len = norm(axis);
     if !(len.is_finite() && len > 0.0) || axis.iter().any(|c| !c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "axis",
-            reason: format!("{axis:?} is not a finite non-zero direction"),
-        });
+        return Err(invalid("axis", format!("{axis:?} is not a finite non-zero direction")));
     }
     Ok([axis[0] / len, axis[1] / len, axis[2] / len])
 }
 
-/// The spin-softening mass `M_perp[(a, i), (b, j)] = m_ab (delta_ij - a_i a_j)` of a rotation about `axis` (ADR 0403 D1),
-/// `m_ab = int rho N_a N_b` with each element's mass rule (the scalar of [`crate::mass::consistent`]), on the stiffness
-/// pattern, with `threads` workers (`None`: the available parallelism); bit-identical for any value. A zero or non-finite
-/// axis is refused (key `"axis"`).
+/// The spin-softening mass `M_perp[(a, i), (b, j)] = m_ab (delta_ij - a_i a_j)` of a rotation about `axis`, `m_ab = int
+/// rho N_a N_b` with each element's mass rule (the scalar of [`crate::mass::consistent`]), on the stiffness pattern,
+/// with `threads` workers (`None`: the available parallelism); bit-identical for any value. A zero or non-finite axis
+/// is refused (key `"axis"`).
 pub fn spin_softening_mass(model: &SolidModel, axis: Vec3, threads: Option<usize>) -> Result<CsrMatrix> {
     let a = unit_axis(axis)?;
     let mut p = [[0.0; 3]; 3];
@@ -119,7 +63,7 @@ pub fn spin_softening_mass(model: &SolidModel, axis: Vec3, threads: Option<usize
         }
     }
     assemble_with(model, threads, |ctx| {
-        // ADR 0473 D3: a Beam2, Shell4 or Shell3 element takes its own kinematics.
+        // A Beam2, Shell4 or Shell3 element takes its own kinematics.
         if crate::geometric_struct::is_structural(ctx.kind) {
             return crate::geometric_struct::element_spin_softening_mass(
                 model.mesh(),
@@ -149,21 +93,6 @@ pub fn spin_softening_mass(model: &SolidModel, axis: Vec3, threads: Option<usize
     })
 }
 
-/// How [`RotatingSector::split_modes`] computes the Ritz error `schur_eta` of the corrected sector split modes (ADR 0527 D3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum SplitSchur {
-    /// The condensed problem frozen at the Ritz value, one complement solve per basis vector and one dense quadratic solve per
-    /// split mode (ADR 0492 D2; the default).
-    Dense,
-    /// One complement solve per split mode and the second-order perturbation sum over the other Ritz pairs (ADR 0527 D1).
-    Perturbation,
-    /// [`SplitSchur::Perturbation`] with the series-ratio indicator checked: a split mode whose `|delta_2 / delta_1|` exceeds
-    /// [`crate::gyro::SPLIT_SCHUR_RATIO_LIMIT`], is undefined or whose estimate is refused takes the dense computation of ADR
-    /// 0492 instead (ADR 0535 D2).
-    PerturbationChecked,
-}
-
 /// Options of a rotating modal analysis.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -177,33 +106,9 @@ pub struct RotatingOptions {
     pub spin_softening: bool,
     /// The options of the static solve of the pre-stress at 1 rad/s.
     pub static_options: StaticOptions,
-    /// Whether the whirl analyses ([`RotatingPart::whirl_modes`] and the like) include the Coriolis matrix (default false;
-    /// ADR 0411). [`RotatingPart::modes`] and [`RotatingPart::campbell`] never include it.
+    /// Whether the split modes ([`RotatingPart::split_modes`] and the like) include the Coriolis matrix (default false).
+    /// [`RotatingPart::modes`] and [`RotatingPart::campbell`] never include it.
     pub coriolis: bool,
-    /// The eigensolver of the whirl analyses at speeds above zero (default [`WhirlSolver::Dense`], ADR 0411; ADR 0427).
-    pub whirl_solver: WhirlSolver,
-    /// Whether the sector split modes ([`RotatingSector::split_modes`], [`RotatingSector::split_campbell`]) with
-    /// [`RotatingOptions::coriolis`] add the static correction vectors `K_eff^-1 C phi_i` of the harmonic modes of each index to
-    /// the basis and report the Ritz error `eta` of every split mode (default false; ADR 0482). No effect elsewhere.
-    pub split_correction: bool,
-    /// How `schur_eta` of the corrected sector split modes is computed (default [`SplitSchur::Dense`], ADR 0492; ADR 0527).
-    pub split_schur: SplitSchur,
-    /// Whether the corrected sector split modes report the corrected frequency `theta'` beside `schur_eta` (default false; ADR
-    /// 0527 D2).
-    pub corrected_frequency: bool,
-    /// Whether the whirl analyses of a part take Shell4 and Shell3 (the Coriolis matrix of the shell director, ADR 0561 D1,
-    /// D2; default false: a shell is refused there as before). A sector whose cyclic constraint has
-    /// [`crate::model::CyclicOptions::shells`] takes them without it.
-    pub shells: bool,
-    /// Whether the whirl analyses of a part take Beam2 (the Coriolis matrix of the beam section, ADR 0598 D1, D2; default
-    /// false: a beam is refused there as before). A sector whose cyclic constraint has [`crate::model::CyclicOptions::shells`]
-    /// takes them without it (ADR 0799). Shell elements keep [`RotatingOptions::shells`].
-    pub beams: bool,
-    /// Whether [`RotatingSector::new`] with [`RotatingOptions::stress_stiffening`] solves the index-0 centrifugal static
-    /// problem of a free sector (no support, no constraint but its cyclic one) with its two rigid motions, the axial
-    /// translation and the rotation about the axis, removed by two reaction-free gauge constraints ([`free_sector_unit_static`],
-    /// ADR 0606 D1 to D3; default false: such a sector is refused by the static solve as before). No effect elsewhere.
-    pub free_sector_prestress: bool,
 }
 
 impl RotatingOptions {
@@ -215,13 +120,6 @@ impl RotatingOptions {
             spin_softening: true,
             static_options: StaticOptions::default(),
             coriolis: false,
-            whirl_solver: WhirlSolver::Dense,
-            split_correction: false,
-            split_schur: SplitSchur::Dense,
-            corrected_frequency: false,
-            shells: false,
-            beams: false,
-            free_sector_prestress: false,
         }
     }
     /// The same options with other modal options.
@@ -239,49 +137,14 @@ impl RotatingOptions {
         self.spin_softening = on;
         self
     }
-    /// The same options with the Coriolis matrix of the whirl analyses switched on or off (ADR 0411).
+    /// The same options with the Coriolis matrix of the split modes switched on or off.
     pub fn coriolis(mut self, on: bool) -> RotatingOptions {
         self.coriolis = on;
         self
     }
-    /// The same options with another eigensolver of the whirl analyses (ADR 0427).
-    pub fn whirl_solver(mut self, solver: WhirlSolver) -> RotatingOptions {
-        self.whirl_solver = solver;
-        self
-    }
-    /// The same options with the static correction vectors of the sector split modes switched on or off (ADR 0482).
-    pub fn split_correction(mut self, on: bool) -> RotatingOptions {
-        self.split_correction = on;
-        self
-    }
-    /// The same options with another computation of `schur_eta` of the corrected sector split modes (ADR 0527).
-    pub fn split_schur(mut self, how: SplitSchur) -> RotatingOptions {
-        self.split_schur = how;
-        self
-    }
-    /// The same options with the corrected frequency `theta'` of the corrected sector split modes reported or not (ADR 0527).
-    pub fn corrected_frequency(mut self, on: bool) -> RotatingOptions {
-        self.corrected_frequency = on;
-        self
-    }
-    /// The same options with the shells of the whirl analyses taken or not (ADR 0561 D1).
-    pub fn shells(mut self, on: bool) -> RotatingOptions {
-        self.shells = on;
-        self
-    }
-    /// The same options with the Beam2 elements of the whirl analyses taken or not (ADR 0598 D1).
-    pub fn beams(mut self, on: bool) -> RotatingOptions {
-        self.beams = on;
-        self
-    }
-    /// The same options with the free-sector pre-stress of [`RotatingSector::new`] switched on or off (ADR 0606 D3).
-    pub fn free_sector_prestress(mut self, on: bool) -> RotatingOptions {
-        self.free_sector_prestress = on;
-        self
-    }
 }
 
-/// A speed at which the reduced `K_eff` is not positive definite (ADR 0403 D3).
+/// A speed at which the reduced `K_eff` is not positive definite.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LossOfStiffness {
     /// The speed, rad/s.
@@ -322,8 +185,8 @@ enum Path {
     Transformation(Box<Transformation>),
 }
 
-/// A model prepared for modal analyses at any speed about one axis: the pre-stress at 1 rad/s and the matrices `K` (with
-/// the supports on the transformation path), `K_sigma,1`, `M` and `M_perp`, assembled once (ADR 0403 D1, D5).
+/// A model prepared for modal analyses at any speed about one axis: the pre-stress at 1 rad/s and the matrices `K`
+/// (with the supports on the transformation path), `K_sigma,1`, `M` and `M_perp`, assembled once.
 pub struct RotatingPart<'a> {
     model: &'a SolidModel,
     options: RotatingOptions,
@@ -333,22 +196,22 @@ pub struct RotatingPart<'a> {
     m: CsrMatrix,
     m_perp: CsrMatrix,
     path: Path,
-    /// The unit axis (ADR 0411).
+    /// The unit axis.
     axis: Vec3,
 }
 
-/// A copy of `model` whose only load is the centrifugal load at 1 rad/s. With an orthotropic or tabulated material (ADR 0459
-/// D2) the copy also has the model's temperature field, for the stiffness of a table, and every material without its thermal
+/// A copy of `model` whose only load is the centrifugal load at 1 rad/s. With an orthotropic or tabulated material the
+/// copy also has the model's temperature field, for the stiffness of a table, and every material without its thermal
 /// expansion: the pre-stress has no thermal strain.
 fn unit_centrifugal_model(model: &SolidModel, axis: Vec3, origin: Vec3) -> Result<SolidModel> {
     let mut copy = SolidModel::new(model.mesh().clone());
-    // ADR 0614 D4: and the stabilisation of the Incompatible Hex8 (default false, the copy of before); ADR 0630 D4: its rule.
+    // And the stabilisation of the Incompatible Hex8 (default false, the copy of before); Its rule.
     copy.set_incompatible_stabilisation(model.incompatible_stabilisation_rule());
-    // ADR 0655 D1: and the backtracking of its modes (default false, the copy of before).
+    // And the backtracking of its modes (default false, the copy of before).
     copy.set_incompatible_mode_backtracking(model.incompatible_mode_backtracking());
-    // ADR 0658 D1: and its decrease test (default false, the copy of before).
+    // And its decrease test (default false, the copy of before).
     copy.set_incompatible_mode_decrease(model.incompatible_mode_decrease());
-    // ADR 0660 D1, D2: and its warm start and trust-region step (default false, the copy of before).
+    // And its warm start and trust-region step (default false, the copy of before).
     copy.set_incompatible_mode_warm_start(model.incompatible_mode_warm_start());
     copy.set_incompatible_mode_trust_region(model.incompatible_mode_trust_region());
     let points = crate::mat_ortho::uses_point_materials(model);
@@ -404,7 +267,7 @@ impl<'a> RotatingPart<'a> {
         check_model(model)?;
         prestress.check_fits(model)?;
         let threads = options.modal.threads;
-        // ADR 0459 D1: the per-point stiffness (the orthotropic and the tabulated material at each point).
+        // The per-point stiffness (the orthotropic and the tabulated material at each point).
         let mut k = point_stiffness(model, threads)?;
         let path = if crate::mpc::uses_transformation(model) {
             crate::mpc::add_supports(&mut k, model)?;
@@ -447,12 +310,12 @@ impl<'a> RotatingPart<'a> {
         &self.kg1
     }
 
-    /// The model of the part (ADR 0472).
+    /// The model of the part.
     pub(crate) fn model(&self) -> &'a SolidModel {
         self.model
     }
 
-    /// The options of the part (ADR 0472).
+    /// The options of the part.
     pub(crate) fn options(&self) -> &RotatingOptions {
         &self.options
     }
@@ -482,14 +345,11 @@ impl<'a> RotatingPart<'a> {
         (s * quad(&self.kg1, phi) - c * quad(&self.m_perp, phi)) / quad(&self.m, phi)
     }
 
-    /// The modes at the speed `omega`, rad/s (ADR 0403 D1 to D3). At `omega = 0` the result of
-    /// [`crate::modal::modal_analysis`] with the modal options. A negative or non-finite speed is refused (`"speed"`).
+    /// The modes at the speed `omega`, rad/s. At `omega = 0` the result of [`crate::modal::modal_analysis`] with the
+    /// modal options. A negative or non-finite speed is refused (`"speed"`).
     pub fn modes(&self, omega: f64) -> Result<SpeedModes> {
         if !(omega.is_finite() && omega >= 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "speed",
-                reason: format!("{omega} rad/s is not a finite speed >= 0"),
-            });
+            return Err(invalid("speed", format!("{omega} rad/s is not a finite speed >= 0")));
         }
         if omega == 0.0 {
             return modal_analysis(self.model, &self.options.modal).map(SpeedModes::Modes);
@@ -515,13 +375,13 @@ impl<'a> RotatingPart<'a> {
         };
         let nf = kr.n;
         if opts.modes == 0 || opts.modes >= nf {
-            return Err(FemError::InvalidValue {
-                key: "modes",
-                reason: format!(
+            return Err(invalid(
+                "modes",
+                format!(
                     "{} modes requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                     opts.modes
                 ),
-            });
+            ));
         }
         for (i, d) in mr.diag().iter().enumerate() {
             if d.is_nan() || *d <= 0.0 {
@@ -533,10 +393,7 @@ impl<'a> RotatingPart<'a> {
                     (Path::Transformation(tr), _) => crate::mpc::unknown_name(tr, self.model, tr.independent()[i]),
                     _ => unreachable!("the elimination path has its free list"),
                 };
-                return Err(FemError::InvalidValue {
-                    key: "density",
-                    reason: format!("{what} has no mass (diagonal {d:e})"),
-                });
+                return Err(invalid("density", format!("{what} has no mass (diagonal {d:e})")));
             }
         }
         // D3: the inertia of the reduced K_eff.
@@ -593,7 +450,7 @@ impl<'a> RotatingPart<'a> {
     }
 
     /// The modes over a list of speeds, rad/s (finite, `>= 0`, strictly increasing; refused otherwise, key `"speeds"`),
-    /// tracked by the mass-weighted modal assurance (ADR 0403 D4).
+    /// tracked by the mass-weighted modal assurance.
     pub fn campbell(&self, speeds: &[f64]) -> Result<CampbellTable> {
         check_speeds(speeds)?;
         let mut results = Vec::with_capacity(speeds.len());
@@ -607,19 +464,16 @@ impl<'a> RotatingPart<'a> {
 fn check_frame(axis: Vec3, origin: Vec3) -> Result<()> {
     unit_axis(axis)?;
     if origin.iter().any(|c| !c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "origin",
-            reason: format!("{origin:?} is not finite"),
-        });
+        return Err(invalid("origin", format!("{origin:?} is not finite")));
     }
     Ok(())
 }
 
 fn check_model(model: &SolidModel) -> Result<()> {
     model.validate()?;
-    // ADR 0459 D1: solid elements, also of the orthotropic and the tabulated material; ADR 0462 D2: with a cyclic constraint
-    // only with cylindrical axes about its axis and origin. ADR 0473 D6: also beams and shells.
-    model.check_supported_with_materials()?;
+    // Solid elements, also of the orthotropic and the tabulated material; With a cyclic constraint only with
+    // cylindrical axes about its axis and origin. Also beams and shells.
+    model.check_supported(crate::model::ElementScope::Materials)?;
     crate::mat_ortho::check_cyclic_axes(model)?;
     if crate::mpc::uses_transformation(model) {
         return crate::mpc::refuse_nonzero_values(model, "a rotating modal analysis");
@@ -628,12 +482,12 @@ fn check_model(model: &SolidModel) -> Result<()> {
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
         let (node, component) = dofs.node_component(eq).expect("existing equation");
-        return Err(FemError::InvalidValue {
-            key: "constraint",
-            reason: format!(
+        return Err(invalid(
+            "constraint",
+            format!(
                 "prescribed value {v:e} at node {node} component {component}: a modal analysis takes zero values only"
             ),
-        });
+        ));
     }
     // A free body is allowed: at a speed above zero it is reported as a loss of stiffness.
     match check_rigid_body_motions(model, &fixed) {
@@ -644,27 +498,24 @@ fn check_model(model: &SolidModel) -> Result<()> {
 
 pub(crate) fn check_speeds(speeds: &[f64]) -> Result<()> {
     if speeds.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "speeds",
-            reason: "the list of speeds is empty".to_string(),
-        });
+        return Err(invalid("speeds", "the list of speeds is empty".to_string()));
     }
     for (i, &w) in speeds.iter().enumerate() {
         if !(w.is_finite() && w >= 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "speeds",
-                reason: format!("speed {i} ({w} rad/s) is not a finite speed >= 0"),
-            });
+            return Err(invalid(
+                "speeds",
+                format!("speed {i} ({w} rad/s) is not a finite speed >= 0"),
+            ));
         }
         if i > 0 && w <= speeds[i - 1] {
-            return Err(FemError::InvalidValue {
-                key: "speeds",
-                reason: format!(
+            return Err(invalid(
+                "speeds",
+                format!(
                     "speed {i} ({w} rad/s) does not exceed speed {} ({} rad/s): the list must increase",
                     i - 1,
                     speeds[i - 1]
                 ),
-            });
+            ));
         }
     }
     Ok(())
@@ -682,15 +533,15 @@ fn bilinear(a: &CsrMatrix, x: &[f64], z: &[f64]) -> f64 {
     x.iter().zip(&y).map(|(p, q)| p * q).sum()
 }
 
-/// The mass-weighted modal assurance `(phi^T M psi)^2 / ((phi^T M phi)(psi^T M psi))` (ADR 0403 D4).
+/// The mass-weighted modal assurance `(phi^T M psi)^2 / ((phi^T M phi)(psi^T M psi))`.
 pub fn mac(m: &CsrMatrix, phi: &[f64], psi: &[f64]) -> f64 {
     let c = bilinear(m, phi, psi);
     c * c / (quad(m, phi) * quad(m, psi))
 }
 
-/// The speeds, rad/s, at which a branch `lambda(Omega)` given at increasing speeds (`None` where it has no value) crosses the
-/// engine-order line `omega = order Omega`: on each interval with values at both ends, `lambda` linear in `Omega^2`, the root
-/// of `lambda - order^2 Omega^2` (ADR 0403 D4). Exact for `lambda = omega_0^2 + S Omega^2`.
+/// The speeds, rad/s, at which a branch `lambda(Omega)` given at increasing speeds (`None` where it has no value)
+/// crosses the engine-order line `omega = order Omega`: on each interval with values at both ends, `lambda` linear in
+/// `Omega^2`, the root of `lambda - order^2 Omega^2`. Exact for `lambda = omega_0^2 + S Omega^2`.
 pub fn engine_order_crossings(speeds: &[f64], eigenvalues: &[Option<f64>], order: u32) -> Vec<f64> {
     let k2 = f64::from(order) * f64::from(order);
     let g = |j: usize| eigenvalues[j].map(|l| (speeds[j] * speeds[j], l - k2 * speeds[j] * speeds[j]));
@@ -741,7 +592,7 @@ pub struct Crossing {
     pub frequency: f64,
 }
 
-/// The table of a Campbell diagram: the tracked modes over increasing speeds (ADR 0403 D4).
+/// The table of a Campbell diagram: the tracked modes over increasing speeds.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct CampbellTable {
@@ -918,9 +769,9 @@ impl CampbellTable {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------
-// ADR 0407 (F-500): rotating modes of a cyclic sector at a harmonic index.
+// ADR 0407: rotating modes of a cyclic sector at a harmonic index.
 
-/// A loss of stiffness of one harmonic index of a sector (ADR 0407 D2).
+/// A loss of stiffness of one harmonic index of a sector.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HarmonicLoss {
     /// The harmonic index `k`.
@@ -931,7 +782,7 @@ pub struct HarmonicLoss {
     pub loss: LossOfStiffness,
 }
 
-/// The result of one harmonic index of a sector at one speed (ADR 0407 D3).
+/// The result of one harmonic index of a sector at one speed.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HarmonicSpeedModes {
     /// The modes of the index, as [`crate::cyclic::modal_analysis_harmonic`] packs them, with `reduced_stiffness` the reduced
@@ -958,131 +809,9 @@ impl HarmonicSpeedModes {
     }
 }
 
-/// The index-0 centrifugal static solution at 1 rad/s of a free sector (ADR 0606), from [`free_sector_unit_static`].
-#[derive(Debug, Clone)]
-#[non_exhaustive]
-pub struct FreeSectorStatic {
-    /// The static result of the copy with the gauge constraints, on the model's equations.
-    pub result: SolidResult,
-    /// The gauge node `g`: the node whose axial and tangential translations are held (ADR 0606 D3).
-    pub gauge_node: usize,
-    /// The pre-stress of the result.
-    pub prestress: Prestress,
-}
-
-/// The index-0 static solve of the centrifugal load at 1 rad/s of a free sector (ADR 0606 D1 to D3). Of the rigid motions,
-/// the cyclic constraint leaves the axial translation `r_1 = (a, 0)` and the rotation about the axis `r_2 = (a x (x - O), a)`
-/// (D1); the load is orthogonal to both (D2), so two linear constraints `t_g . u_g = 0` and `a . u_g = 0` at one gauge node
-/// `g`, `t_g = a x (x_g - O) / rho_g`, carry no reaction and give a solution of the free problem, whose stress does not depend
-/// on the gauge. The gauge node is the node of an element, on none of the cyclic boundary's lists and with three
-/// translations, farthest from the axis (the first on equal distances). Refuses (`"free_sector_prestress"`) a model with a
-/// support or a constraint other than its one cyclic constraint, and one without a gauge node off the axis; otherwise what
-/// [`RotatingSector::new`] and [`solve_static`] refuse.
-pub fn free_sector_unit_static(model: &SolidModel, options: &RotatingOptions) -> Result<FreeSectorStatic> {
-    crate::mat_ortho::check_cyclic_axes(model)?;
-    model.validate()?;
-    let ci = crate::cyclic::the_cyclic_constraint(model)?;
-    let bd = crate::cyclic::boundary(model, ci)?;
-    let (axis, origin) = (bd.axis(), bd.origin());
-    check_frame(axis, origin)?;
-    check_model(model)?;
-    let refuse = |reason: String| FemError::InvalidValue {
-        key: "free_sector_prestress",
-        reason,
-    };
-    if !model.supports().is_empty() {
-        return Err(refuse(format!(
-            "{} elastic support(s): the free-sector pre-stress takes a sector without supports",
-            model.supports().len()
-        )));
-    }
-    if model.constraints().len() != 1 {
-        return Err(refuse(format!(
-            "{} constraints: the free-sector pre-stress takes a sector with its cyclic constraint only",
-            model.constraints().len()
-        )));
-    }
-    let a = unit_axis(axis)?;
-    let mesh = model.mesh();
-    let dofs = model.dof_map();
-    let n_nodes = mesh.nodes().len();
-    let mut on_boundary = vec![false; n_nodes];
-    let mut mark = |n: usize| {
-        if let Some(b) = on_boundary.get_mut(n) {
-            *b = true;
-        }
-    };
-    for &(l, h) in bd.pairs() {
-        mark(l);
-        mark(h);
-    }
-    for &n in bd.axis_nodes() {
-        mark(n);
-    }
-    for (h, w) in bd.interpolated() {
-        mark(*h);
-        for &(l, _) in w {
-            mark(l);
-        }
-    }
-    for (l, wl, wh) in bd.two_sided() {
-        mark(*l);
-        for &(n, _) in wl.iter().chain(wh) {
-            mark(n);
-        }
-    }
-    let mut in_element = vec![false; n_nodes];
-    for e in 0..mesh.n_elements() {
-        for &n in mesh.element_nodes(e) {
-            in_element[n] = true;
-        }
-    }
-    let radial = |n: usize| -> Vec3 {
-        let x = mesh.nodes()[n];
-        let d = [x[0] - origin[0], x[1] - origin[1], x[2] - origin[2]];
-        let s = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
-        [d[0] - s * a[0], d[1] - s * a[1], d[2] - s * a[2]]
-    };
-    let mut gauge: Option<(usize, f64)> = None;
-    for n in 0..n_nodes {
-        if on_boundary[n] || !in_element[n] || (0..3).any(|c| dofs.equation(n, c).is_none()) {
-            continue;
-        }
-        let rho = norm(radial(n));
-        if gauge.map_or(true, |(_, best)| rho > best) {
-            gauge = Some((n, rho));
-        }
-    }
-    let Some((g, rho)) = gauge.filter(|&(_, rho)| rho > bd.tolerance()) else {
-        return Err(refuse(
-            "no node off the cyclic boundary and off the axis to hold the rigid motions".into(),
-        ));
-    };
-    let d = radial(g);
-    let t = [
-        (a[1] * d[2] - a[2] * d[1]) / rho,
-        (a[2] * d[0] - a[0] * d[2]) / rho,
-        (a[0] * d[1] - a[1] * d[0]) / rho,
-    ];
-    let mut copy = unit_centrifugal_model(model, axis, origin)?;
-    for c in [t, a] {
-        copy.add_constraint(crate::model::Constraint::linear(
-            (0..3).map(|k| crate::model::LinearTerm::new(g, k, c[k])).collect(),
-            0.0,
-        ))?;
-    }
-    let result = solve_static(&copy, &options.static_options)?;
-    let prestress = Prestress::from_static(&copy, &result)?;
-    Ok(FreeSectorStatic {
-        result,
-        gauge_node: g,
-        prestress,
-    })
-}
-
-/// A sector with one cyclic constraint rotating about the constraint's axis, prepared for the modes of any harmonic index at
-/// any speed (ADR 0407): the [`RotatingPart`] of the sector (the pre-stress of the index-0 static solve at 1 rad/s and the
-/// matrices `K`, `K_sigma,1`, `M`, `M_perp`), applied at index `k` on the real cos/sin pair of ADR 0386.
+/// A sector with one cyclic constraint rotating about the constraint's axis, prepared for the modes of any harmonic
+/// index at any speed: the [`RotatingPart`] of the sector (the pre-stress of the index-0 static solve at 1 rad/s and
+/// the matrices `K`, `K_sigma,1`, `M`, `M_perp`), applied at index `k` on the real cos/sin pair.
 pub struct RotatingSector<'a> {
     part: RotatingPart<'a>,
     sectors: usize,
@@ -1098,12 +827,12 @@ pub struct HarmonicCampbell {
     pub harmonic: usize,
     /// 1 for `k = 0` and `2 k = N`, 2 otherwise (each track is a pair of full modes).
     pub multiplicity: usize,
-    /// The tracks of the family; a track's mode is the first vector `(a, b)` of its group, concatenated, its eigenvalue the
-    /// pair's mean, its MAC the subspace assurance (ADR 0407 D3).
+    /// The tracks of the family; a track's mode is the first vector `(a, b)` of its group, concatenated, its eigenvalue
+    /// the pair's mean, its MAC the subspace assurance.
     pub table: CampbellTable,
 }
 
-/// A crossing of a family's track with an engine order (ADR 0407 D3).
+/// A crossing of a family's track with an engine order.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FamilyCrossing {
     /// The harmonic index of the family.
@@ -1114,7 +843,7 @@ pub struct FamilyCrossing {
     pub excited: bool,
 }
 
-/// The Campbell diagram of a cyclic sector: one family of tracks per harmonic index (ADR 0407 D3).
+/// The Campbell diagram of a cyclic sector: one family of tracks per harmonic index.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct CyclicCampbell {
@@ -1124,8 +853,8 @@ pub struct CyclicCampbell {
     pub families: Vec<HarmonicCampbell>,
 }
 
-/// Whether engine order `order` excites harmonic index `harmonic` of a rotor of `sectors` sectors: `order mod N` is `k` or
-/// `N - k` (ADR 0407 D3; the projection of the sector phases `e^{i E j alpha}` on index `k`).
+/// Whether engine order `order` excites harmonic index `harmonic` of a rotor of `sectors` sectors: `order mod N` is `k`
+/// or `N - k` (the projection of the sector phases `e^{i E j alpha}` on index `k`).
 pub fn engine_order_excites(order: u32, harmonic: usize, sectors: usize) -> bool {
     if sectors == 0 {
         return false;
@@ -1181,10 +910,10 @@ fn small_inverse(g: &[Vec<f64>]) -> Vec<Vec<f64>> {
     inv
 }
 
-/// The subspace assurance `tr(G_V^-1 C G_W^-1 C^T) / min(d_V, d_W)` of two groups of vectors, `C = V^T M_2 W`, `G_V = V^T M_2
-/// V`, `G_W = W^T M_2 W`, `M_2` the mass `m` block-diagonal over the vectors' length (ADR 0407 D3 and amendment 1): the share
-/// of the smaller space inside the larger (1 when one contains the other), independent of the basis in either group; the
-/// mass-weighted MAC for two single vectors. 0 for an empty group.
+/// The subspace assurance `tr(G_V^-1 C G_W^-1 C^T) / min(d_V, d_W)` of two groups of vectors, `C = V^T M_2 W`, `G_V =
+/// V^T M_2 V`, `G_W = W^T M_2 W`, `M_2` the mass `m` block-diagonal over the vectors' length: the share of the smaller
+/// space inside the larger (1 when one contains the other), independent of the basis in either group; the mass-weighted
+/// MAC for two single vectors. 0 for an empty group.
 pub fn subspace_mac(m: &CsrMatrix, v: &[Vec<f64>], w: &[Vec<f64>]) -> f64 {
     let (dv, dw) = (v.len(), w.len());
     if dv == 0 || dw == 0 {
@@ -1212,27 +941,27 @@ pub fn subspace_mac(m: &CsrMatrix, v: &[Vec<f64>], w: &[Vec<f64>]) -> f64 {
 
 pub(crate) fn check_harmonics(harmonics: &[usize], sectors: usize) -> Result<()> {
     if harmonics.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "harmonics",
-            reason: "the list of harmonic indices is empty".to_string(),
-        });
+        return Err(invalid(
+            "harmonics",
+            "the list of harmonic indices is empty".to_string(),
+        ));
     }
     for (i, &k) in harmonics.iter().enumerate() {
         if 2 * k > sectors {
-            return Err(FemError::InvalidValue {
-                key: "harmonics",
-                reason: format!("index {i} (harmonic {k}) is above N/2 for a rotor of {sectors} sectors"),
-            });
+            return Err(invalid(
+                "harmonics",
+                format!("index {i} (harmonic {k}) is above N/2 for a rotor of {sectors} sectors"),
+            ));
         }
         if i > 0 && k <= harmonics[i - 1] {
-            return Err(FemError::InvalidValue {
-                key: "harmonics",
-                reason: format!(
+            return Err(invalid(
+                "harmonics",
+                format!(
                     "index {i} (harmonic {k}) does not exceed index {} (harmonic {}): the list must increase",
                     i - 1,
                     harmonics[i - 1]
                 ),
-            });
+            ));
         }
     }
     Ok(())
@@ -1243,16 +972,10 @@ impl<'a> RotatingSector<'a> {
     /// [`RotatingPart::new`] of the sector (one static solve of the centrifugal load at 1 rad/s under the index-0 rows).
     /// Refuses a model without exactly one cyclic constraint and whatever [`RotatingPart::new`] refuses.
     pub fn new(model: &'a SolidModel, options: &RotatingOptions) -> Result<RotatingSector<'a>> {
-        // ADR 0459 D3, ADR 0462 D2: a sector of either material with other axes is refused before its frame.
+        // A sector of either material with other axes is refused before its frame.
         crate::mat_ortho::check_cyclic_axes(model)?;
         let (sectors, axis, origin) = Self::frame(model)?;
-        let part = if options.stress_stiffening && options.free_sector_prestress {
-            // ADR 0606 D3: the index-0 pre-stress of a free sector with its two rigid motions removed.
-            let prestress = free_sector_unit_static(model, options)?.prestress;
-            RotatingPart::with_unit_prestress(model, axis, origin, prestress, options)?
-        } else {
-            RotatingPart::new(model, axis, origin, options)?
-        };
+        let part = RotatingPart::new(model, axis, origin, options)?;
         Ok(RotatingSector {
             part,
             sectors,
@@ -1261,7 +984,7 @@ impl<'a> RotatingSector<'a> {
         })
     }
 
-    /// As [`RotatingSector::new`] with a pre-stress at 1 rad/s the caller computed (of index 0; ADR 0407 D1).
+    /// As [`RotatingSector::new`] with a pre-stress at 1 rad/s the caller computed (of index 0).
     pub fn with_unit_prestress(
         model: &'a SolidModel,
         prestress: Prestress,
@@ -1302,26 +1025,23 @@ impl<'a> RotatingSector<'a> {
         self.origin
     }
 
-    /// The modes of harmonic index `harmonic` at the speed `omega`, rad/s (ADR 0407 D1 to D3). At `omega = 0` the result of
-    /// [`crate::cyclic::modal_analysis_harmonic`] with the modal options. Refuses a harmonic above `N / 2` (`"harmonic"`) and a
-    /// negative or non-finite speed (`"speed"`).
+    /// The modes of harmonic index `harmonic` at the speed `omega`, rad/s. At `omega = 0` the result of
+    /// [`crate::cyclic::modal_analysis_harmonic`] with the modal options. Refuses a harmonic above `N / 2`
+    /// (`"harmonic"`) and a negative or non-finite speed (`"speed"`).
     pub fn modes(&self, harmonic: usize, omega: f64) -> Result<HarmonicSpeedModes> {
         use crate::cyclic::{doubled_matrix, unknown_label, HarmonicModes, SectorMode};
         if !(omega.is_finite() && omega >= 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "speed",
-                reason: format!("{omega} rad/s is not a finite speed >= 0"),
-            });
+            return Err(invalid("speed", format!("{omega} rad/s is not a finite speed >= 0")));
         }
         let sectors = self.sectors;
         if 2 * harmonic > sectors {
-            return Err(FemError::InvalidValue {
-                key: "harmonic",
-                reason: format!(
+            return Err(invalid(
+                "harmonic",
+                format!(
                     "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
                     sectors / 2
                 ),
-            });
+            ));
         }
         let model = self.part.model;
         let options = &self.part.options.modal;
@@ -1348,22 +1068,19 @@ impl<'a> RotatingSector<'a> {
         let nq = kr.n;
         let count = options.modes * multiplicity;
         if options.modes == 0 || count >= nq {
-            return Err(FemError::InvalidValue {
-                key: "modes",
-                reason: format!(
+            return Err(invalid("modes", format!(
                     "{} modes ({count} eigenvalues of the real problem) requested of harmonic {harmonic} with {nq} free \
                      unknowns (at least 1 and fewer than the unknowns)",
                     options.modes
-                ),
-            });
+                )));
         }
         for (a, d) in mr.diag().iter().enumerate() {
             if d.is_nan() || *d <= 0.0 {
                 let i = tr.independent()[a];
-                return Err(FemError::InvalidValue {
-                    key: "density",
-                    reason: format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
-                });
+                return Err(invalid(
+                    "density",
+                    format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
+                ));
             }
         }
         // D2: the inertia of the reduced K_eff of the index.
@@ -1454,9 +1171,9 @@ impl<'a> RotatingSector<'a> {
         })))
     }
 
-    /// The Campbell diagram over the harmonic indices `harmonics` (non-empty, strictly increasing, each at most `N / 2`; key
-    /// `"harmonics"`) and the speeds `speeds` (as [`RotatingPart::campbell`]; key `"speeds"`): one family of tracks per index,
-    /// tracked by the subspace assurance of each sector frequency's group (ADR 0407 D3).
+    /// The Campbell diagram over the harmonic indices `harmonics` (non-empty, strictly increasing, each at most `N /
+    /// 2`; key `"harmonics"`) and the speeds `speeds` (as [`RotatingPart::campbell`]; key `"speeds"`): one family of
+    /// tracks per index, tracked by the subspace assurance of each sector frequency's group.
     pub fn campbell(&self, harmonics: &[usize], speeds: &[f64]) -> Result<CyclicCampbell> {
         check_harmonics(harmonics, self.sectors)?;
         check_speeds(speeds)?;
@@ -1495,11 +1212,11 @@ fn groups_of(res: &crate::cyclic::HarmonicModes, multiplicity: usize) -> Vec<Vec
         .collect()
 }
 
-/// Relative distance of two sector frequencies' eigenvalues within which they are one cluster (ADR 0407 amendment 1).
+/// Relative distance of two sector frequencies' eigenvalues within which they are one cluster.
 pub const CLUSTER_TOLERANCE: f64 = 1e-8;
 
 /// The subspace of each sector frequency: the vectors of every frequency of its cluster (consecutive values within
-/// [`CLUSTER_TOLERANCE`] relative), its own first (ADR 0407 amendment 1).
+/// [`CLUSTER_TOLERANCE`] relative), its own first.
 fn cluster_spaces(values: &[f64], groups: &[Vec<Vec<f64>>]) -> Vec<Vec<Vec<f64>>> {
     let n = values.len().min(groups.len());
     let mut start = vec![0usize; n];

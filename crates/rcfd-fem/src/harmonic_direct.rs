@@ -1,8 +1,7 @@
-//! Direct harmonic solve: loss factors per material, Rayleigh and discrete viscous dampers, base motion (F-412, ADR 0448;
-//! declared by ADR 0440, design stub ADR 0315).
+//! Direct harmonic solve: loss factors per material, Rayleigh and discrete viscous dampers, base motion (declared).
 //!
-//! The steady response `x(t) = Re(X e^{i omega t})` (the convention of [`crate::harmonic`], ADR 0391) of the model reduced
-//! by its zero prescribed displacements, from one complex factorisation per frequency (ADR 0448 D2):
+//! The steady response `x(t) = Re(X e^{i omega t})` (the convention of [`crate::harmonic`]) of the model reduced by its
+//! zero prescribed displacements, from one complex factorisation per frequency:
 //!
 //! `A(omega) = sum_m s_m (1 + i eta_m) K_m - omega^2 M + i omega (alpha M + beta K + C_d)`,
 //! `A_FF X_F = F_F - A_FP G_P`,
@@ -15,52 +14,51 @@
 //! damping of any kind) a relative pivot `<= RESONANCE_PIVOT` is refused as a resonance without damping, with the frequency.
 //! The assembly takes the thread count; the factor and the solve are sequential, so the result is bit-identical for any.
 //!
-//! ADR 0491 (F-577): a [`Material::Viscoelastic`] material is taken directly, by its complex moduli at each frequency
+//! A [`Material::Viscoelastic`] material is taken directly, by its complex moduli at each frequency
 //! ([`crate::mat_visco::complex_moduli`]). With equal shear and bulk weights in every term it is one part, the base's
 //! stiffness times `E*(omega)/E`; otherwise two parts, the stiffness of `2 G_0 I_dev` times `G*(omega)/G_0` and that of
 //! `K_0 1 (x) 1` times `K*(omega)/K_0` (the stiffness is linear in the elasticity matrix, so this is exact). A shifted
 //! material takes [`DirectHarmonicOptions::temperature`]. The Rayleigh term `beta K` takes its instantaneous base
-//! stiffness; a loss factor on its set is refused. A model without the material takes the code of ADR 0448 as it was.
-//! ADR 0494 (F-583): [`DirectHarmonic::stress`] of a viscoelastic material is `(G*/G_0) dev sigma_0 + (K*/K_0) vol
-//! sigma_0` at each integration point, `sigma_0` the elastic stress of the base (`E*/E_0 sigma_0` for equal weights).
+//! stiffness; a loss factor on its set is refused. A model without the material takes the code as it was. ADR 0494:
+//! [`DirectHarmonic::stress`] of a viscoelastic material is `(G*/G_0) dev sigma_0 + (K*/K_0) vol sigma_0` at each
+//! integration point, `sigma_0` the elastic stress of the base (`E*/E_0 sigma_0` for equal weights).
 //!
-//! ADR 0543 (F-528): a model with linear constraints, rigid sets or elastic supports is solved on the transformation `x = T q`
-//! of ADR 0296: every real matrix of `A(omega)` (the stiffness parts, the supports `K_s`, the pre-stress `K_sigma`, the mass,
-//! the Rayleigh stiffness `K_0 + K_s + K_sigma`, the dashpots) is reduced once, `T^T X T`, on one extended pattern; at each
-//! frequency `A_r Q = T^T F` and the response is the mesh part of `T Q`. A cyclic constraint, a non-zero constraint value,
-//! base motion and the supernodal factor are refused there. [`DirectHarmonicOptions::prestress`] adds `K_sigma` (ADR 0390)
-//! on both paths, real and undamped, and in the Rayleigh stiffness. A model without these and without a pre-stress takes the
-//! code of ADR 0448 as it was.
+//! A model with linear constraints, rigid sets or elastic supports is solved on the transformation `x = T q`: every
+//! real matrix of `A(omega)` (the stiffness parts, the supports `K_s`, the pre-stress `K_sigma`, the mass, the Rayleigh
+//! stiffness `K_0 + K_s + K_sigma`, the dashpots) is reduced once, `T^T X T`, on one extended pattern; at each
+//! frequency `A_r Q = T^T F` and the response is the mesh part of `T Q`. A cyclic constraint, a non-zero constraint
+//! value, base motion and the supernodal factor are refused there. [`DirectHarmonicOptions::prestress`] adds `K_sigma`
+//! on both paths, real and undamped, and in the Rayleigh stiffness. A model without these and without a pre-stress
+//! takes the code as it was.
 //!
-//! ADR 0590 (F-669): [`DirectHarmonic::about_state`] takes the tangent of the nonlinear driver at a state in place of the
-//! stiffness at rest (one undamped part; Rayleigh damping and dashpots as above; no loss factor, pre-stress or viscoelastic
+//! [`DirectHarmonic::about_state`] takes the tangent of the nonlinear driver at a state in place of the stiffness at
+//! rest (one undamped part; Rayleigh damping and dashpots as above; no loss factor, pre-stress or viscoelastic
 //! material; the plain path). The code after the assembly is shared with [`DirectHarmonic::new`], moved unchanged.
 //!
-//! ADR 0596 (F-671): [`DirectHarmonic::about_state_with`] adds the tangents of the driver's contributions (a follower
-//! pressure, by its symmetric part) at the state to `K_T`, in the operator and in the Rayleigh stiffness.
+//! [`DirectHarmonic::about_state_with`] adds the tangents of the driver's contributions (a follower pressure, by its
+//! symmetric part) at the state to `K_T`, in the operator and in the Rayleigh stiffness.
 //!
-//! ADR 0565 (F-619): [`DirectHarmonic::response_with_references`] takes a [`BaseMotion`] at the prescribed equations of a
-//! model on the transformation path, `x = T q + G` with `G` the constant of the elimination for the complex base values
-//! (`T` unchanged), `A_r Q = T^T (F - A_ext G)`, and returns the reference unknowns of the rigid sets with the response
+//! [`DirectHarmonic::response_with_references`] takes a [`BaseMotion`] at the prescribed equations of a model on the
+//! transformation path, `x = T q + G` with `G` the constant of the elimination for the complex base values (`T`
+//! unchanged), `A_r Q = T^T (F - A_ext G)`, and returns the reference unknowns of the rigid sets with the response
 //! ([`DirectHarmonicSolution`]). [`DirectHarmonic::response_with_base`] keeps refusing base motion on that path.
-//!
-//! ADR 0798 (F-630): with [`DirectHarmonicOptions::shells`] Shell4 and Shell3 on both paths (not with a viscoelastic
-//! material); without it they are refused.
 
 use crate::assemble::{assemble_with, stiffness_with};
 use crate::constraint::{prescribed_equations, Prescribed};
 use crate::element::ElementState;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::harmonic::{HarmonicLoad, HarmonicResponse, HarmonicStress};
 use crate::mass::consistent_with;
+use crate::mat_visco::{bulk_matrix, shear_matrix};
 use crate::material::{isotropic_elasticity, Matrix6};
 use crate::model::Constraint;
 use crate::model::{DofMap, Material, SolidModel};
 use crate::recover::IntegrationPointField;
 use rcfd_linalg::complex::C64;
 use rcfd_linalg::cskyline::{ComplexCsr, ComplexSkylineError, ComplexSkylineLdlt, ComplexSkylineOptions};
-// ADR 0509 (F-594): the complex supernodal factor after nested dissection by the node coordinates.
+// The complex supernodal factor after nested dissection by the node coordinates.
 use crate::solve::DirectFactor;
 use rcfd_linalg::sparse_chol::{
     nested_dissection_order_with_points, ComplexSupernodalLdlt, ComplexSupernodalOptions, SparseOrdering,
@@ -70,12 +68,8 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 /// Without damping, a pivot with `|d| <= RESONANCE_PIVOT s` (`s` the scale of the pivot test of
-/// [`rcfd_linalg::cskyline`]) is refused as a resonance (ADR 0448 D2, estimate from the 1-D chain).
+/// [`rcfd_linalg::cskyline`]) is refused as a resonance (estimate from the 1-D chain).
 pub const RESONANCE_PIVOT: f64 = 1e-8;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 // ------------------------------------------------------------------------------------------------------ damping data
 
@@ -188,7 +182,7 @@ impl Dashpot {
         }
     }
 
-    /// `(node, other, component, c)`, for the damped modes of ADR 0450 (F-414).
+    /// `(node, other, component, c)`, for the damped modes.
     pub(crate) fn parts(&self) -> (usize, Option<usize>, usize, f64) {
         (self.node, self.other, self.component, self.c)
     }
@@ -229,8 +223,8 @@ impl BaseMotion {
     }
 }
 
-/// The harmonic motion of the reference point of one rigid set (ADR 0565 D3): the translation (x, y, z) then the small
-/// rotation (x, y, z), real and imaginary parts.
+/// The harmonic motion of the reference point of one rigid set: the translation (x, y, z) then the small rotation (x,
+/// y, z), real and imaginary parts.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct HarmonicReference {
@@ -242,8 +236,8 @@ pub struct HarmonicReference {
     pub im: [f64; 6],
 }
 
-/// A response of [`DirectHarmonic::response_with_references`] (ADR 0565 D3): the mesh response and, on the transformation
-/// path, the reference unknowns of every rigid set in the order of the constraints (none on the plain path).
+/// A response of [`DirectHarmonic::response_with_references`]: the mesh response and, on the transformation path, the
+/// reference unknowns of every rigid set in the order of the constraints (none on the plain path).
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct DirectHarmonicSolution {
@@ -267,18 +261,16 @@ pub struct DirectHarmonicOptions {
     pub threads: Option<usize>,
     /// The relative pivot below which an undamped solve is refused as a resonance (default [`RESONANCE_PIVOT`]).
     pub resonance_pivot: f64,
-    /// The temperature, K, of a viscoelastic material with a time-temperature shift (ADR 0491; default none). Read only
-    /// by a viscoelastic material.
+    /// The temperature, K, of a viscoelastic material with a time-temperature shift (default none). Read only by a
+    /// viscoelastic material.
     pub temperature: Option<f64>,
-    /// The factor of each frequency (ADR 0509 D4): [`DirectFactor::Envelope`] (the default, ADR 0448) or
+    /// The factor of each frequency: [`DirectFactor::Envelope`] (the default) or
     /// [`DirectFactor::SupernodalNestedDissection`] (the complex supernodal factor after nested dissection of the node
     /// coordinates, the order computed once); the minimum-degree factor is refused.
     pub factor: DirectFactor,
-    /// A pre-stress whose geometric stiffness `K_sigma` (ADR 0390) is added, real and undamped, to the stiffness and to the
-    /// Rayleigh stiffness (ADR 0543 D5; default none).
+    /// A pre-stress whose geometric stiffness `K_sigma` is added, real and undamped, to the stiffness and to the
+    /// Rayleigh stiffness (default none).
     pub prestress: Option<Prestress>,
-    /// Take Shell4 and Shell3 blocks (ADR 0798 D1; default `false`: refused as before).
-    pub shells: bool,
 }
 
 impl Default for DirectHarmonicOptions {
@@ -292,7 +284,6 @@ impl Default for DirectHarmonicOptions {
             temperature: None,
             factor: DirectFactor::Envelope,
             prestress: None,
-            shells: false,
         }
     }
 }
@@ -306,12 +297,6 @@ impl DirectHarmonicOptions {
     /// The loss factor of the material on element set `set`.
     pub fn loss_factor(mut self, set: &str, loss: LossFactor) -> DirectHarmonicOptions {
         self.loss_factors.push((set.to_string(), loss));
-        self
-    }
-
-    /// The same options with Shell4 and Shell3 blocks taken (ADR 0798 D1).
-    pub fn shells(mut self, on: bool) -> DirectHarmonicOptions {
-        self.shells = on;
         self
     }
 
@@ -339,19 +324,19 @@ impl DirectHarmonicOptions {
         self
     }
 
-    /// The temperature of a shifted viscoelastic material (ADR 0491).
+    /// The temperature of a shifted viscoelastic material.
     pub fn temperature(mut self, temperature: f64) -> DirectHarmonicOptions {
         self.temperature = Some(temperature);
         self
     }
 
-    /// The factor of each frequency (ADR 0509 D4).
+    /// The factor of each frequency.
     pub fn factor(mut self, factor: DirectFactor) -> DirectHarmonicOptions {
         self.factor = factor;
         self
     }
 
-    /// The pre-stress of the geometric stiffness (ADR 0543 D5).
+    /// The pre-stress of the geometric stiffness.
     pub fn prestress(mut self, prestress: Prestress) -> DirectHarmonicOptions {
         self.prestress = Some(prestress);
         self
@@ -385,17 +370,17 @@ pub struct DirectHarmonic {
     rows_free: Vec<Vec<Entry>>,
     rows_fixed: Vec<Vec<Entry>>,
     resonance_pivot: f64,
-    /// The elimination order of the supernodal factor (ADR 0509 D4); `None`: the envelope.
+    /// The elimination order of the supernodal factor; `None`: the envelope.
     order: Option<Vec<usize>>,
-    /// ADR 0543 D5: `K_sigma` on the mesh pattern of the plain path; `None` without a pre-stress.
+    /// `K_sigma` on the mesh pattern of the plain path; `None` without a pre-stress.
     geometric: Option<Vec<f64>>,
-    /// ADR 0543 D1: the reduced matrices of the transformation path; `None` on the plain path.
+    /// The reduced matrices of the transformation path; `None` on the plain path.
     transformed: Option<Box<Transformed>>,
-    /// ADR 0590 D2: a solver of [`DirectHarmonic::about_state`] (its stress is refused).
+    /// A solver of [`DirectHarmonic::about_state`] (its stress is refused).
     about_state: bool,
 }
 
-/// The real matrices of the transformation path reduced once, `T^T X T`, on one reduced pattern (ADR 0543 D1, D3).
+/// The real matrices of the transformation path reduced once, `T^T X T`, on one reduced pattern.
 #[derive(Debug, Clone)]
 struct Transformed {
     tr: crate::mpc::Transformation,
@@ -409,15 +394,15 @@ struct Transformed {
     beta: Vec<f64>,
     mass: Vec<f64>,
     dashpots: Vec<f64>,
-    /// ADR 0565 D1: the same real matrices on the extended mesh pattern (`n x n`), for `A_ext G`.
+    /// The same real matrices on the extended mesh pattern (`n x n`), for `A_ext G`.
     ext: ExtendedMatrices,
-    /// ADR 0565 D2: whether each mesh equation is prescribed.
+    /// Whether each mesh equation is prescribed.
     prescribed: Vec<bool>,
-    /// ADR 0565 D1: the model, for the elimination with the base values.
+    /// The model, for the elimination with the base values.
     model: Box<SolidModel>,
 }
 
-/// The real matrices of the transformation path on the extended mesh pattern (ADR 0565 D1).
+/// The real matrices of the transformation path on the extended mesh pattern.
 #[derive(Debug, Clone)]
 struct ExtendedMatrices {
     row_ptr: Vec<usize>,
@@ -429,7 +414,7 @@ struct ExtendedMatrices {
     dashpots: Vec<f64>,
 }
 
-/// One entry of `A(omega)` from the real matrices of the transformation path at position `p` (ADR 0543 D1).
+/// One entry of `A(omega)` from the real matrices of the transformation path at position `p`.
 #[allow(clippy::too_many_arguments)]
 fn dynamic_entry(
     parts: &[Vec<f64>],
@@ -459,7 +444,7 @@ enum Damping {
     None,
     Constant(f64),
     Table(ModulusTable, f64),
-    /// A part of a viscoelastic material (ADR 0491 D1): the coefficient is its complex modulus over `modulus`.
+    /// A part of a viscoelastic material: the coefficient is its complex modulus over `modulus`.
     Viscoelastic {
         material: Box<Material>,
         part: ViscoPart,
@@ -468,7 +453,7 @@ enum Damping {
     },
 }
 
-/// The part of a viscoelastic material's stiffness (ADR 0491 D1).
+/// The part of a viscoelastic material's stiffness.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ViscoPart {
     /// Equal weights: the whole base stiffness, `E*/E`.
@@ -479,39 +464,14 @@ enum ViscoPart {
     Bulk,
 }
 
-/// `2 G_0 I_dev` in Voigt form with engineering shear strain.
-fn shear_matrix(g0: f64) -> Matrix6 {
-    let mut d = [[0.0; 6]; 6];
-    for (i, row) in d.iter_mut().enumerate().take(3) {
-        for (j, v) in row.iter_mut().enumerate().take(3) {
-            *v = 2.0 * g0 * (if i == j { 1.0 } else { 0.0 } - 1.0 / 3.0);
-        }
-    }
-    for (k, row) in d.iter_mut().enumerate().skip(3) {
-        row[k] = g0;
-    }
-    d
-}
-
-/// `K_0 1 (x) 1` in Voigt form.
-fn bulk_matrix(k0: f64) -> Matrix6 {
-    let mut d = [[0.0; 6]; 6];
-    for row in d.iter_mut().take(3) {
-        for v in row.iter_mut().take(3) {
-            *v = k0;
-        }
-    }
-    d
-}
-
 fn is_viscoelastic(m: &Material) -> bool {
     matches!(m, Material::Viscoelastic { .. })
 }
 
-/// The model check of the viscoelastic route (ADR 0491 D1): the element checks with the history flag (which lets the
-/// viscoelastic material through) and the supports, then J2 refused as [`SolidModel::check_supported`] refuses it.
+/// The model check of the viscoelastic route: the element checks with the history flag (which lets the viscoelastic
+/// material through) and the supports, then J2 refused as [`SolidModel::check_supported`] refuses it.
 fn check_viscoelastic_model(model: &SolidModel) -> Result<()> {
-    model.check_supported_nonlinear()?;
+    model.check_supported(crate::model::ElementScope::Nonlinear)?;
     for (i, (set, m)) in model.materials().iter().enumerate() {
         if matches!(m, Material::J2 { .. }) {
             return Err(FemError::NotYetSupported {
@@ -528,9 +488,9 @@ fn check_viscoelastic_model(model: &SolidModel) -> Result<()> {
 /// The values of each stiffness part on the mesh pattern and its damping.
 type StiffnessParts = Vec<(Vec<f64>, Damping)>;
 
-/// The stiffness parts of a model with a viscoelastic material (ADR 0491 D1): per material one part (two for a
-/// viscoelastic material with unequal weights), each assembled over the elements of its material, and the sum of the parts
-/// (the total stiffness on the mesh pattern).
+/// The stiffness parts of a model with a viscoelastic material: per material one part (two for a viscoelastic material
+/// with unequal weights), each assembled over the elements of its material, and the sum of the parts (the total
+/// stiffness on the mesh pattern).
 fn viscoelastic_parts(
     model: &SolidModel,
     damping: &[Damping],
@@ -601,7 +561,7 @@ fn finite_nonneg(key: &'static str, what: &str, v: f64) -> Result<()> {
     Ok(())
 }
 
-/// Whether the element set holds an element of a Layup block (ADR 0798 D4).
+/// Whether the element set holds an element of a Layup block.
 fn has_layup(model: &SolidModel, set: &str) -> bool {
     let mesh = model.mesh();
     mesh.element_set(set).unwrap_or(&[]).iter().any(|&e| {
@@ -614,23 +574,20 @@ fn has_layup(model: &SolidModel, set: &str) -> bool {
 
 impl DirectHarmonic {
     /// Assembles the stiffness per material, the consistent mass and the dashpots of a model (solid elements, zero
-    /// prescribed displacements) and checks the options. A model with linear constraints, rigid sets or elastic supports is
-    /// reduced on the transformation `x = T q` (ADR 0543 D1 to D4; zero values, no cyclic constraint, the envelope factor).
+    /// prescribed displacements) and checks the options. A model with linear constraints, rigid sets or elastic
+    /// supports is reduced on the transformation `x = T q` (zero values, no cyclic constraint, the envelope factor).
     pub fn new(model: &SolidModel, options: &DirectHarmonicOptions) -> Result<DirectHarmonic> {
         model.validate()?;
-        // ADR 0525 D2: the direct solve takes the formulations; Incompatible with a viscoelastic material is refused.
+        // The direct solve takes the formulations; Incompatible with a viscoelastic material is refused.
         crate::hex8x::refuse_incompatible_viscoelastic(model, "the direct harmonic solve")?;
         let visco = model.materials().iter().any(|(_, m)| is_viscoelastic(m));
         if visco {
-            // ADR 0798 D5: shells stay refused beside a viscoelastic material.
+            // Shells stay refused beside a viscoelastic material.
             check_viscoelastic_model(model)?;
-        } else if options.shells {
-            // ADR 0798 D1
-            model.check_supported_shells()?;
         } else {
-            model.check_supported()?;
+            model.check_supported(crate::model::ElementScope::Solids)?;
         }
-        // ADR 0543 D4: the transformation path takes linear constraints, rigid sets and elastic supports with zero values.
+        // The transformation path takes linear constraints, rigid sets and elastic supports with zero values.
         let on_transformation = crate::mpc::uses_transformation(model);
         if on_transformation {
             if let Some(i) = model
@@ -670,7 +627,7 @@ impl DirectHarmonic {
             ));
         }
         finite_nonneg("damping", "resonance pivot threshold", options.resonance_pivot)?;
-        // ADR 0509 D4: the envelope or the supernodal factor.
+        // The envelope or the supernodal factor.
         if !matches!(
             options.factor,
             DirectFactor::Envelope | DirectFactor::SupernodalNestedDissection
@@ -714,7 +671,7 @@ impl DirectHarmonic {
                     finite_nonneg("loss factor", &format!("loss factor of set '{set}'"), *eta)?;
                     Damping::Constant(*eta)
                 }
-                // ADR 0798 D4: the moduli of a layup are those of its plies.
+                // The moduli of a layup are those of its plies.
                 LossFactor::Table(_) if has_layup(model, set) => {
                     let reason = format!(
                         "a modulus table on set '{set}', which holds an element of a Layup block: E'/E refers to the material of the set, not to those of the plies (ADR 0798 D4)"
@@ -783,7 +740,7 @@ impl DirectHarmonic {
                 "stiffness and mass on different patterns".to_string(),
             ));
         }
-        // ADR 0543 D5: the geometric stiffness of the pre-stress on the same pattern.
+        // The geometric stiffness of the pre-stress on the same pattern.
         let geometric = match &options.prestress {
             None => None,
             Some(p) => {
@@ -813,15 +770,16 @@ impl DirectHarmonic {
         )
     }
 
-    /// The direct harmonic solver about a nonlinear state (ADR 0590 D2): `A(omega) = K_T - omega^2 M + i omega (alpha M + beta
-    /// K_T + C_d)`, `K_T` the tangent of the driver at the displacement `u` and the element `states`
-    /// ([`crate::nonlinear::tangent`]), `M` the consistent mass, the Rayleigh damping and the dashpots of `options`. The model
-    /// check is the driver's (the transformation path and temperature loads are refused); the prescribed equations of the
-    /// model and of `prescribed` are held with zero increments (their values are not used; a [`BaseMotion`] gives a harmonic
-    /// increment there). Refused: a loss factor (key `"loss factor"`), a pre-stress (key `"prestress"`: the state's stress is
-    /// in `K_T`), a temperature (key `"temperature"`), a viscoelastic material (key `"material"`), a tangent off the mass
-    /// pattern (key `"pattern"`). [`DirectHarmonic::stress`] of this solver is refused. At `u = 0` with the initial states the
-    /// operator is that of [`DirectHarmonic::new`] without a pre-stress.
+    /// The direct harmonic solver about a nonlinear state: `A(omega) = K_T - omega^2 M + i omega (alpha M + beta K_T +
+    /// C_d)`, `K_T` the tangent of the driver at the displacement `u` and the element `states`
+    /// ([`crate::nonlinear::tangent`]), `M` the consistent mass, the Rayleigh damping and the dashpots of `options`.
+    /// The model check is the driver's (the transformation path and temperature loads are refused); the prescribed
+    /// equations of the model and of `prescribed` are held with zero increments (their values are not used; a
+    /// [`BaseMotion`] gives a harmonic increment there). Refused: a loss factor (key `"loss factor"`), a pre-stress
+    /// (key `"prestress"`: the state's stress is in `K_T`), a temperature (key `"temperature"`), a viscoelastic
+    /// material (key `"material"`), a tangent off the mass pattern (key `"pattern"`). [`DirectHarmonic::stress`] of
+    /// this solver is refused. At `u = 0` with the initial states the operator is that of [`DirectHarmonic::new`]
+    /// without a pre-stress.
     pub fn about_state(
         model: &SolidModel,
         prescribed: &[Prescribed],
@@ -832,12 +790,12 @@ impl DirectHarmonic {
         Self::about_state_with(model, prescribed, u, states, 0.0, &[], options)
     }
 
-    /// [`DirectHarmonic::about_state`] with the driver's contributions (ADR 0596 D2, F-671): `K = K_T + K_c(u, lambda)`, the
-    /// contributions' tangents at the displacement `u` and `load_factor` (the triplets of
-    /// [`crate::nonlinear::Contribution::add`], for a [`crate::follower::FollowerPressure`] the symmetric part of its load
-    /// stiffness) added to the driver's tangent before the pattern test, in `A(omega)` and in the Rayleigh stiffness `beta
-    /// K`. The factor is symmetric: where the antisymmetric part of a follower load couples free unknowns the response is
-    /// that of the symmetric approximation. Contribution errors are keyed `"contribution"`. With no contribution it is
+    /// [`DirectHarmonic::about_state`] with the driver's contributions: `K = K_T + K_c(u, lambda)`, the contributions'
+    /// tangents at the displacement `u` and `load_factor` (the triplets of [`crate::nonlinear::Contribution::add`], for
+    /// a [`crate::follower::FollowerPressure`] the symmetric part of its load stiffness) added to the driver's tangent
+    /// before the pattern test, in `A(omega)` and in the Rayleigh stiffness `beta K`. The factor is symmetric: where
+    /// the antisymmetric part of a follower load couples free unknowns the response is that of the symmetric
+    /// approximation. Contribution errors are keyed `"contribution"`. With no contribution it is
     /// [`DirectHarmonic::about_state`] (the same operations).
     pub fn about_state_with(
         model: &SolidModel,
@@ -849,7 +807,7 @@ impl DirectHarmonic {
         options: &DirectHarmonicOptions,
     ) -> Result<DirectHarmonic> {
         model.validate()?;
-        model.check_supported_nonlinear()?;
+        model.check_supported(crate::model::ElementScope::Nonlinear)?;
         crate::nonlinear::check_driver_model(model)?;
         if let Some((set, _)) = options.loss_factors.first() {
             return Err(invalid(
@@ -908,7 +866,7 @@ impl DirectHarmonic {
             .collect();
         let mut k_total_m = crate::nonlinear::tangent(model, u, states, options.threads)?;
         if !contributions.is_empty() {
-            // ADR 0596 D2: the contributions' tangents at the state.
+            // The contributions' tangents at the state.
             let mut triplets = Vec::new();
             let mut scratch = vec![0.0; u.len()];
             for c in contributions {
@@ -931,9 +889,9 @@ impl DirectHarmonic {
         )
     }
 
-    /// The dashpots, the transformation branch, the free rows and the nested-dissection order of a solver whose matrices are
-    /// assembled (ADR 0590 D2: the code of [`DirectHarmonic::new`] after its assembly, moved unchanged; `about_state` marks a
-    /// solver of [`DirectHarmonic::about_state`]).
+    /// The dashpots, the transformation branch, the free rows and the nested-dissection order of a solver whose
+    /// matrices are assembled (the code of [`DirectHarmonic::new`] after its assembly, moved unchanged; `about_state`
+    /// marks a solver of [`DirectHarmonic::about_state`]).
     #[allow(clippy::too_many_arguments)]
     fn finish(
         model: &SolidModel,
@@ -1061,7 +1019,7 @@ impl DirectHarmonic {
             rows_free.push(f_part);
             rows_fixed.push(x_part);
         }
-        // ADR 0509 D4: the nested dissection of the free-free pattern by the coordinates of each free equation's node
+        // The nested dissection of the free-free pattern by the coordinates of each free equation's node
         let order = if options.factor == DirectFactor::SupernodalNestedDissection {
             let nf = free.len();
             let mut row_ptr = Vec::with_capacity(nf + 1);
@@ -1107,8 +1065,8 @@ impl DirectHarmonic {
         })
     }
 
-    /// The free equations, ascending (reduced index `r` is full equation `free()[r]`). On the transformation path (ADR 0543
-    /// D6) the independent unknowns of `T`, ascending (a reference unknown of a rigid set is `>=` the number of equations).
+    /// The free equations, ascending (reduced index `r` is full equation `free[r]`). On the transformation path the
+    /// independent unknowns of `T`, ascending (a reference unknown of a rigid set is `>=` the number of equations).
     pub fn free(&self) -> &[usize] {
         &self.free
     }
@@ -1152,7 +1110,7 @@ impl DirectHarmonic {
             for ((k, _), c) in self.k_parts.iter().zip(coef) {
                 v += c.scale(k[p]);
             }
-            // ADR 0543 D5: the pre-stress, real, and in the Rayleigh stiffness.
+            // The pre-stress, real, and in the Rayleigh stiffness.
             let kb = match &self.geometric {
                 Some(g) => {
                     v += C64::from_real(g[p]);
@@ -1186,10 +1144,10 @@ impl DirectHarmonic {
     }
 
     /// The stress of a response of this solver at the integration points: the elastic stress of
-    /// [`HarmonicResponse::stress`] times the coefficient `s_m (1 + i eta_m)` of each element's material at the response's
-    /// frequency, so that a loss factor gives the stress `E* eps` of the complex modulus (ADR 0448 amendment 2).
+    /// [`HarmonicResponse::stress`] times the coefficient `s_m (1 + i eta_m)` of each element's material at the
+    /// response's frequency, so that a loss factor gives the stress `E* eps` of the complex modulus.
     pub fn stress(&self, model: &SolidModel, response: &HarmonicResponse) -> Result<HarmonicStress> {
-        // ADR 0590 D2: the recovered stress is that of the material at rest, not the state's increment.
+        // The recovered stress is that of the material at rest, not the state's increment.
         if self.about_state {
             return Err(invalid(
                 "stress",
@@ -1197,7 +1155,7 @@ impl DirectHarmonic {
                     .to_string(),
             ));
         }
-        // ADR 0494 D1: a viscoelastic part takes the split stress of the elastic base.
+        // A viscoelastic part takes the split stress of the elastic base.
         if self
             .k_parts
             .iter()
@@ -1226,9 +1184,9 @@ impl DirectHarmonic {
         Ok(st)
     }
 
-    /// The stress of a response of a solver with a viscoelastic part (ADR 0494 D1): `sigma_0` of the model with every
-    /// viscoelastic material replaced by its elastic base, then per element `(G*/G_0) dev sigma_0 + (K*/K_0) vol sigma_0`
-    /// for unequal weights and `(E*/E_0) sigma_0` (as the other materials) otherwise.
+    /// The stress of a response of a solver with a viscoelastic part: `sigma_0` of the model with every viscoelastic
+    /// material replaced by its elastic base, then per element `(G*/G_0) dev sigma_0 + (K*/K_0) vol sigma_0` for
+    /// unequal weights and `(E*/E_0) sigma_0` (as the other materials) otherwise.
     fn stress_viscoelastic(&self, model: &SolidModel, response: &HarmonicResponse) -> Result<HarmonicStress> {
         let coef = self.coefficients(response.omega)?;
         // the coefficient pair of each material, walking the parts in the order the matrices were built
@@ -1400,7 +1358,7 @@ impl DirectHarmonic {
         };
         let x = match &self.order {
             None => ComplexSkylineLdlt::factor_with(&a, &opts).map_err(refusal)?.solve(&rhs),
-            // ADR 0509 D4: the supernodal factor in the order of `new`, the same pivot rule
+            // The supernodal factor in the order of `new`, the same pivot rule
             Some(order) => {
                 let sopts = ComplexSupernodalOptions {
                     ordering: SparseOrdering::Given(order.clone()),
@@ -1424,8 +1382,8 @@ impl DirectHarmonic {
 
 // ---------------------------------------------------------------------------------------- the transformation path
 
-/// The reduced matrices of the transformation path (ADR 0543 D1 to D3): the extended pattern (the mesh pattern of
-/// `k_mesh`, the dashpot entries `cd` and the support triplets), each real matrix put on it and reduced, `T^T X T`.
+/// The reduced matrices of the transformation path: the extended pattern (the mesh pattern of `k_mesh`, the dashpot
+/// entries `cd` and the support triplets), each real matrix put on it and reduced, `T^T X T`.
 fn transformed(
     model: &SolidModel,
     k_mesh: &CsrMatrix,
@@ -1575,7 +1533,7 @@ impl DirectHarmonic {
         }
     }
 
-    /// The solve on the transformation path (ADR 0543 D1): `A_r(omega) Q = T^T F`, the response the mesh part of `T Q`.
+    /// The solve on the transformation path: `A_r(omega) Q = T^T F`, the response the mesh part of `T Q`.
     fn solve_transformed(
         &self,
         t: &Transformed,
@@ -1596,9 +1554,9 @@ impl DirectHarmonic {
         Ok(response)
     }
 
-    /// The solve on the transformation path with an optional base constant `G = (re, im)` over all `N` unknowns (ADR 0543
-    /// D1, ADR 0565 D1): `A_r(omega) Q = T^T (F - A_ext G)` (`T^T F` without one), the solution `x = T Q + G` over all `N`
-    /// unknowns; returns the mesh response and the real and imaginary parts of `x`.
+    /// The solve on the transformation path with an optional base constant `G = (re, im)` over all `N` unknowns:
+    /// `A_r(omega) Q = T^T (F - A_ext G)` (`T^T F` without one), the solution `x = T Q + G` over all `N` unknowns;
+    /// returns the mesh response and the real and imaginary parts of `x`.
     fn solve_transformed_full(
         &self,
         t: &Transformed,
@@ -1639,7 +1597,7 @@ impl DirectHarmonic {
                 t.tr.transpose_times(&extend(load.im())),
             ),
             Some((g_re, g_im)) => {
-                // ADR 0565 D1: F - A_ext G on the mesh rows (the reference rows of A_ext are zero)
+                // F - A_ext G on the mesh rows (the reference rows of A_ext are zero)
                 let e = &t.ext;
                 let (mut y_re, mut y_im) = (extend(load.re()), extend(load.im()));
                 for i in 0..self.n {
@@ -1719,8 +1677,8 @@ impl DirectHarmonic {
         Ok((HarmonicResponse { omega, re, im }, x_re, x_im))
     }
 
-    /// The constant `G` of `x = T q + G` for the base motion `base` at prescribed equations (ADR 0565 D1, D2): the
-    /// elimination of the model's constraints with the real and with the imaginary base values.
+    /// The constant `G` of `x = T q + G` for the base motion `base` at prescribed equations: the elimination of the
+    /// model's constraints with the real and with the imaginary base values.
     fn base_constant(&self, t: &Transformed, base: &BaseMotion) -> Result<(Vec<f64>, Vec<f64>)> {
         let (mut v_re, mut v_im) = (BTreeMap::new(), BTreeMap::new());
         for &(node, component, amp) in base.entries() {
@@ -1771,9 +1729,9 @@ impl DirectHarmonic {
         Ok((g_re, g_im))
     }
 
-    /// The steady response at `omega` to `load` and the base motion `base` with the reference unknowns of the rigid sets
-    /// (ADR 0565). On the transformation path a base motion at the model's prescribed equations enters `x = T q + G`,
-    /// `A_r Q = T^T (F - A_ext G)`; the response is the mesh part of `x`, the references its reference unknowns. On the plain
+    /// The steady response at `omega` to `load` and the base motion `base` with the reference unknowns of the rigid
+    /// sets. On the transformation path a base motion at the model's prescribed equations enters `x = T q + G`, `A_r Q
+    /// = T^T (F - A_ext G)`; the response is the mesh part of `x`, the references its reference unknowns. On the plain
     /// path the response of [`DirectHarmonic::response_with_base`] and no references.
     pub fn response_with_references(
         &self,

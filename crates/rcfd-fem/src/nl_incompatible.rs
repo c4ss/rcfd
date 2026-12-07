@@ -1,37 +1,38 @@
-//! The incompatible-modes Hex8 at finite strain (ADR 0608, F-596): an enhanced deformation gradient with the internal modes
-//! condensed in the Newton loop.
+//! The incompatible-modes Hex8 at finite strain: an enhanced deformation gradient with the internal modes condensed in
+//! the Newton loop.
 //!
-//! * Kinematics (ADR 0608 arithmetic 1; the enhanced deformation gradient of Simo and Armero, Int. J. Numer. Meth. Engng 33
+//! * Kinematics (the enhanced deformation gradient of Simo and Armero, Int. J. Numer. Meth. Engng 33
 //!   (1992) 1413, with the incompatible modes of Wilson et al. and Taylor's correction, cited from memory and derived in the
 //!   ADR): `F = I + sum_a u_a (x) g_a + sum_k alpha_k (x) G_k` with the nine modes `alpha` of [`crate::hex8x`] (order `3 k +
 //!   c`) and their gradients `G_k = (det J_0 / det J) J_0^{-T} dP_k/dxi`, which integrate to zero over any element; the
 //!   material at the Green-Lagrange strain of that `F` from the committed state of the point (the driver's material update).
-//!   Over the 33 unknowns `(u, alpha)` the element is the total Lagrangian element of ADR 0404 over eleven gradients
+//!   Over the 33 unknowns `(u, alpha)` the element is the total Lagrangian element over eleven gradients
 //!   ([`enhanced_force_and_tangent`]).
-//! * Condensation (arithmetic 2): at every evaluation the modes solve `R_a(u, alpha) = 0` by a local Newton iteration from
+//! * Condensation: at every evaluation the modes solve `R_a(u, alpha) = 0` by a local Newton iteration from
 //!   `alpha = 0` ([`LOCAL_TOLERANCE`], [`LOCAL_ITERATIONS`]); the element gives the condensed force `f_u - K_ua K_aa^{-1}
 //!   R_a` and tangent `K_uu - K_ua K_aa^{-1} K_au` at the converged modes, the exact derivative of its force. The element is
 //!   a function of `u` and the committed material state: no state is added. A singular `K_aa` and a local iteration that
 //!   does not converge are refused (key [`ITERATION_KEY`]).
-//! * At `u = 0` the tangent is the condensed stiffness of [`crate::hex8x::element_stiffness`] (arithmetic 3); a homogeneous
+//! * At `u = 0` the tangent is the condensed stiffness of [`crate::hex8x::element_stiffness`]; a homogeneous
 //!   deformation gives `alpha = 0` and the Full element's force (arithmetic 4, the patch test).
 //!
-//! * Stabilisation (ADR 0614, F-685, opt-in per model by [`crate::model::SolidModel::set_incompatible_stabilisation`]): the
+//! * Stabilisation (opt-in per model by [`crate::model::SolidModel::set_incompatible_stabilisation`]): the
 //!   element energy gains `Pi_s = (c(u)/2) sum_q w_q |F_enh,q|^2` with `F_enh = sum_k alpha_k (x) G_k` and the coefficient
-//!   `c = (s : s) / G0`, `s = D0 : e0`, `e0 = (C0 - C0^{-1})/4` of the compatible gradient `F0` at the element centre, `D0`
+//!   `c = (s: s) / G0`, `s = D0: e0`, `e0 = (C0 - C0^{-1})/4` of the compatible gradient `F0` at the element centre, `D0`
 //!   the rest elasticity of the material and `G0` its mean shear modulus ([`stabilisation_coefficient`]): zero with its first
 //!   derivative at rest and on every rigid motion, and with `alpha = 0` on every homogeneous state, so the element at rest and
-//!   its patch test are those of ADR 0608; it removes the spurious hourglass mode of the element under large homogeneous
-//!   compression (ADR 0614 arithmetic 1 to 4). Force and tangent are the exact derivatives of `Pi_s` (ADR 0614 arithmetic 5).
-//! * Rules of the coefficient (ADR 0630, F-703; [`IncompatibleStabilisation`], opt-in per model by the same setter): besides
-//!   the coefficient above (`RestStress`), `Deviatoric` `c = (dev s : dev s) / G0` (for an isotropic material `4 G0 |dev
-//!   e0|^2`, without the bulk modulus) and `LinearStress` `c = (s : s) / (G0 + |s|)` (equal to the coefficient above to
-//!   second order at rest, linear in the stress at large stress: the order of the pressure-driven need of ADR 0630
+//!   its patch test are those; it removes the spurious hourglass mode of the element under large homogeneous
+//!   compression (ADR 0614 arithmetic 1 to 4). Force and tangent are the exact derivatives of `Pi_s`.
+//! * Rules of the coefficient ([`IncompatibleStabilisation`], opt-in per model by the same setter): besides
+//!   the coefficient above (`RestStress`), `Deviatoric` `c = (dev s: dev s) / G0` (for an isotropic material `4 G0 |dev
+//!   e0|^2`, without the bulk modulus) and `LinearStress` `c = (s: s) / (G0 + |s|)` (equal to the coefficient above to
+//!   second order at rest, linear in the stress at large stress: the order of the pressure-driven need
 //!   arithmetic 2). Both keep the properties at rest and on homogeneous states, and are at most the coefficient above.
 //!
 //! The nonlinear driver ([`crate::nonlinear`]) evaluates a Hex8 of a block of the `Incompatible` formulation by this module.
 
 use crate::element::{Element, ElementMatrix, ElementState, Hex8};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::hex8x::{mode_points, ModePoint};
 use crate::material::{Matrix6, PointContext};
@@ -41,11 +42,11 @@ use crate::nonlinear::{
 };
 use rcfd_core::vec3::Vec3;
 
-/// The local iteration stops when every mode residual is at most this fraction of the largest sum of the magnitudes of the
-/// terms it is made of (ADR 0608 arithmetic 2).
+/// The local iteration stops when every mode residual is at most this fraction of the largest sum of the magnitudes of
+/// the terms it is made of.
 pub const LOCAL_TOLERANCE: f64 = 1e-12;
 
-/// The most local Newton iterations of the modes before the evaluation is refused (ADR 0608 D2).
+/// The most local Newton iterations of the modes before the evaluation is refused.
 pub const LOCAL_ITERATIONS: usize = 25;
 
 /// The key of the refusal of a singular mode matrix or a local iteration that does not converge.
@@ -83,19 +84,19 @@ fn check_state(material: &Material, state: &ElementState, points: usize) -> Resu
     Ok(ns)
 }
 
-/// The rule of the coefficient of the stabilisation of the modes of an Incompatible Hex8 (ADR 0614 D1, ADR 0630 D1). `Off`
-/// is the element of ADR 0608; `true` converts to `RestStress` (the coefficient of ADR 0614), `false` to `Off`.
+/// The rule of the coefficient of the stabilisation of the modes of an Incompatible Hex8. `Off` is the element; `true`
+/// converts to `RestStress` (the coefficient), `false` to `Off`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum IncompatibleStabilisation {
-    /// No stabilisation (ADR 0608 D2; the default).
+    /// No stabilisation (the default).
     #[default]
     Off,
-    /// `c = (s : s) / G0`, `s = D0 : (C0 - C0^{-1})/4` (ADR 0614 D1).
+    /// `c = (s: s) / G0`, `s = D0: (C0 - C0^{-1})/4`.
     RestStress,
-    /// `c = (dev s : dev s) / G0` (ADR 0630 arithmetic 3, rule D).
+    /// `c = (dev s: dev s) / G0` (rule D).
     Deviatoric,
-    /// `c = (s : s) / (G0 + |s|)` (ADR 0630 arithmetic 3, rule L).
+    /// `c = (s: s) / (G0 + |s|)` (rule L).
     LinearStress,
 }
 
@@ -109,22 +110,22 @@ impl From<bool> for IncompatibleStabilisation {
     }
 }
 
-/// The local update of the modes of an Incompatible Hex8 (ADR 0658 D1): `Plain` is the local Newton iteration of ADR 0608
-/// D2 (the default); `Backtracking` halves a step whose iterate inverts a point (ADR 0655 D1); `BacktrackingWithDecrease`
-/// also halves a step whose iterate does not decrease the mode residual sufficiently (ADR 0658 arithmetic 4,
-/// [`DECREASE_FRACTION`]). `false` converts to `Plain`, `true` to `Backtracking`.
+/// The local update of the modes of an Incompatible Hex8: `Plain` is the local Newton iteration (the default);
+/// `Backtracking` halves a step whose iterate inverts a point; `BacktrackingWithDecrease` also halves a step whose
+/// iterate does not decrease the mode residual sufficiently ([`DECREASE_FRACTION`]). `false` converts to `Plain`,
+/// `true` to `Backtracking`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum IncompatibleModeUpdate {
-    /// The full Newton step (ADR 0608 D2; the default).
+    /// The full Newton step (the default).
     #[default]
     Plain,
-    /// An inverted iterate halves the step, at most [`MODE_HALVINGS`] times (ADR 0655 D1).
+    /// An inverted iterate halves the step, at most [`MODE_HALVINGS`] times.
     Backtracking,
-    /// As `Backtracking`, and a trial with `|r(t)|_2^2 > (1 - 2 c t) |r_j|_2^2`, `c =` [`DECREASE_FRACTION`], is halved as
-    /// well, in the same sequence (ADR 0658 D1).
+    /// As `Backtracking`, and a trial with `|r(t)|_2^2 > (1 - 2 c t) |r_j|_2^2`, `c =` [`DECREASE_FRACTION`], is halved
+    /// as well, in the same sequence.
     BacktrackingWithDecrease,
-    /// The Levenberg-Marquardt step of ADR 0660 D2 (a trust region on the mode step): `d` minimises `|r - J d|_2^2 + mu
+    /// The Levenberg-Marquardt step (a trust region on the mode step): `d` minimises `|r - J d|_2^2 + mu
     /// |d|_2^2`, accepted on the gain ratio of the merit `|r|_2^2 / 2` ([`TRUST_REGION_ACCEPT`]).
     TrustRegion,
 }
@@ -139,27 +140,27 @@ impl From<bool> for IncompatibleModeUpdate {
     }
 }
 
-/// The constant `c` of the sufficient-decrease test of the mode update (ADR 0658 arithmetic 4: the Armijo condition of the
-/// backtracking line search for nonlinear equations, Dennis and Schnabel 1983, cited from memory).
+/// The constant `c` of the sufficient-decrease test of the mode update (the Armijo condition of the backtracking line
+/// search for nonlinear equations, Dennis and Schnabel 1983, cited from memory).
 pub const DECREASE_FRACTION: f64 = 1e-4;
 
-/// The initial scale-free damping `lambda_0` of the trust-region mode step, `mu = lambda max_i (J^T J)_ii` (ADR 0660
-/// arithmetic 5: a direction of singular value at least `1e-3` of the largest stays within one per cent of the Newton step).
+/// The initial scale-free damping `lambda_0` of the trust-region mode step, `mu = lambda max_i (J^T J)_ii` (a direction
+/// of singular value at least `1e-3` of the largest stays within one per cent of the Newton step).
 pub const TRUST_REGION_DAMPING: f64 = 1e-8;
 
-/// The smallest damping `lambda` of the trust-region mode step (ADR 0660 arithmetic 5).
+/// The smallest damping `lambda` of the trust-region mode step.
 pub const TRUST_REGION_DAMPING_FLOOR: f64 = 1e-16;
 
-/// The gain ratio above which a trial of the trust-region mode step is accepted (ADR 0660 arithmetic 5, `eta`).
+/// The gain ratio above which a trial of the trust-region mode step is accepted (`eta`).
 pub const TRUST_REGION_ACCEPT: f64 = 1e-4;
 
-/// The deviatoric part of a Voigt stress (the mean of the normal components removed; ADR 0630 D1).
+/// The deviatoric part of a Voigt stress (the mean of the normal components removed).
 fn deviatoric(s: [f64; 6]) -> [f64; 6] {
     let m = (s[0] + s[1] + s[2]) / 3.0;
     [s[0] - m, s[1] - m, s[2] - m, s[3], s[4], s[5]]
 }
 
-/// The coefficient of a rule at the (for `Deviatoric` projected) rest stress `s` (ADR 0614 D1, ADR 0630 arithmetic 3).
+/// The coefficient of a rule at the (for `Deviatoric` projected) rest stress `s`.
 fn rule_coefficient(rule: IncompatibleStabilisation, s: &[f64; 6], g0: f64) -> f64 {
     match rule {
         IncompatibleStabilisation::Off => 0.0,
@@ -171,8 +172,8 @@ fn rule_coefficient(rule: IncompatibleStabilisation, s: &[f64; 6], g0: f64) -> f
     }
 }
 
-/// The stabilisation of ADR 0614 D1 at a nodal displacement: the coefficient `c`, its gradient and Hessian over the 24
-/// nodal unknowns (row-major), and the matrix `M` of `P(alpha) = alpha^T M alpha = sum_q w_q |F_enh,q|^2`.
+/// The stabilisation at a nodal displacement: the coefficient `c`, its gradient and Hessian over the 24 nodal unknowns
+/// (row-major), and the matrix `M` of `P(alpha) = alpha^T M alpha = sum_q w_q |F_enh,q|^2`.
 struct Penalty {
     c: f64,
     dc: Vec<f64>,
@@ -212,8 +213,8 @@ fn inner(a: &[f64; 6], b: &[f64; 6]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + 2.0 * (a[3] * b[3] + a[4] * b[4] + a[5] * b[5])
 }
 
-/// The rest elasticity and the mean shear modulus of the stabilisation (ADR 0614 D1): of the material, or of its elastic
-/// base for J2, creep and viscoelastic materials (ADR 0614 Limits).
+/// The rest elasticity and the mean shear modulus of the stabilisation: of the material, or of its elastic base for J2,
+/// creep and viscoelastic materials (ADR 0614 Limits).
 fn rest_moduli(material: &Material, context: &PointContext) -> Result<(Matrix6, f64)> {
     let elastic = match material {
         Material::J2 { .. } | Material::Creep { .. } | Material::Viscoelastic { .. } => {
@@ -224,12 +225,9 @@ fn rest_moduli(material: &Material, context: &PointContext) -> Result<(Matrix6, 
     let d0 = elastic.linear_elasticity_at(context)?;
     let g0 = (d0[3][3] + d0[4][4] + d0[5][5]) / 3.0;
     if g0.is_nan() || g0 <= 0.0 || g0.is_infinite() {
-        return Err(FemError::InvalidValue {
-            key: ITERATION_KEY,
-            reason: format!(
+        return Err(invalid(ITERATION_KEY, format!(
                 "the stabilisation of an Incompatible Hex8 needs a positive rest shear modulus, found {g0:e} (ADR 0614 D1)"
-            ),
-        });
+            )));
     }
     Ok((d0, g0))
 }
@@ -259,7 +257,7 @@ fn mean_strain(f0: &M3) -> (M3, M3, M3) {
     (e, c, ci)
 }
 
-/// The penalty of ADR 0614 D1 and arithmetic 5 for one element at its nodal displacement.
+/// The penalty for one element at its nodal displacement.
 fn penalty(
     coords: &[Vec3],
     points: &[ModePoint],
@@ -271,7 +269,7 @@ fn penalty(
     let (d0, g0) = rest_moduli(material, context)?;
     let (f0, g) = centre_gradient(coords, displacement)?;
     let (e, _, ci) = mean_strain(&f0);
-    // ADR 0630 D1: rule D takes the deviatoric part of the rest stress and of its derivatives (linear in the stress).
+    // Rule D takes the deviatoric part of the rest stress and of its derivatives (linear in the stress).
     let project = |v: [f64; 6]| {
         if rule == IncompatibleStabilisation::Deviatoric {
             deviatoric(v)
@@ -281,7 +279,7 @@ fn penalty(
     };
     let s = project(rest_stress(&d0, &e));
     let c = rule_coefficient(rule, &s, g0);
-    // ADR 0630 arithmetic 3, rule L: dc = a s : ds, d2c = a (ds : ds + s : d2s) + b (s : ds)(s : ds).
+    // ADR 0630 arithmetic 3, rule L: dc = a s: ds, d2c = a (ds: ds + s: d2s) + b (s: ds)(s: ds).
     let soft = if rule == IncompatibleStabilisation::LinearStress {
         let r = inner(&s, &s).sqrt();
         let gr = g0 + r;
@@ -390,7 +388,7 @@ fn penalty(
     Ok(Penalty { c, dc, d2c, m })
 }
 
-/// The penalty of a stabilised element, `None` without the stabilisation (ADR 0614 D1, ADR 0630 D1).
+/// The penalty of a stabilised element, `None` without the stabilisation.
 fn penalty_if(
     stabilised: IncompatibleStabilisation,
     coords: &[Vec3],
@@ -413,7 +411,7 @@ fn penalty_if(
     }
 }
 
-/// The extended element of arithmetic 1 at the unknowns `v = (u, alpha)`; with `pen` the penalty of ADR 0614 D1 added.
+/// The extended element of arithmetic 1 at the unknowns `v = (u, alpha)`; with `pen` the penalty added.
 fn extended(
     points: &[ModePoint],
     material: &Material,
@@ -439,10 +437,10 @@ fn extended(
         }
         let det_f = det3(&f);
         if det_f.is_nan() || det_f <= 0.0 || det_f.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: INVERSION_KEY,
-                reason: format!("det F = {det_f:e} at point {q} of an Incompatible Hex8 element (inverted)"),
-            });
+            return Err(invalid(
+                INVERSION_KEY,
+                format!("det F = {det_f:e} at point {q} of an Incompatible Hex8 element (inverted)"),
+            ));
         }
         let e = green_lagrange(&h);
         let committed = &state.values()[q * ns..(q + 1) * ns];
@@ -498,7 +496,7 @@ fn extended(
         strain.push(e);
     }
     if let Some(p) = pen {
-        // ADR 0614 arithmetic 5: the exact derivatives of (c/2) alpha^T M alpha.
+        // The exact derivatives of (c/2) alpha^T M alpha.
         let alpha = &v[NODES..];
         let ma: [f64; MODES] = std::array::from_fn(|r| (0..MODES).map(|j| p.m[r][j] * alpha[j]).sum());
         let pa: f64 = (0..MODES).map(|r| alpha[r] * ma[r]).sum();
@@ -553,12 +551,9 @@ impl ModeFactor {
                 .expect("a row");
             let pivot = lu[p][c];
             if pivot.is_nan() || pivot.abs() <= 1e-14 * amax || !pivot.is_finite() {
-                return Err(FemError::InvalidValue {
-                    key: ITERATION_KEY,
-                    reason: format!(
+                return Err(invalid(ITERATION_KEY, format!(
                         "the mode matrix of an Incompatible Hex8 is singular (pivot {pivot:e} at column {c}, largest entry {amax:e})"
-                    ),
-                });
+                    )));
             }
             lu.swap(c, p);
             perm.swap(c, p);
@@ -594,8 +589,8 @@ fn mode_residual(ext: &Extended) -> [f64; MODES] {
     std::array::from_fn(|k| ext.force[NODES + k])
 }
 
-/// One accepted iterate of the local iteration of the modes (ADR 0658 D1, for checks): the 2-norm and the largest magnitude
-/// of the mode residual, the scale of its terms, and the halvings of the step that led to it (0 at `alpha = 0`).
+/// One accepted iterate of the local iteration of the modes (for checks): the 2-norm and the largest magnitude of the
+/// mode residual, the scale of its terms, and the halvings of the step that led to it (0 at `alpha = 0`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ModeIterate {
     /// `|r|_2` of the mode residual at the iterate.
@@ -613,9 +608,9 @@ fn norm2(r: &[f64; MODES]) -> f64 {
 }
 
 /// The local iteration of arithmetic 2 from `alpha = 0`: the converged modes and the extended element there. With
-/// `Backtracking` (ADR 0655 D1, opt-in) a step whose iterate inverts a point is halved, at most [`MODE_HALVINGS`] times;
-/// with `BacktrackingWithDecrease` (ADR 0658 D1) also a step without sufficient decrease. With `record` the accepted
-/// iterates are pushed to it (for checks; no value depends on it).
+/// `Backtracking` (opt-in) a step whose iterate inverts a point is halved, at most [`MODE_HALVINGS`] times; with
+/// `BacktrackingWithDecrease` also a step without sufficient decrease. With `record` the accepted iterates are pushed
+/// to it (for checks; no value depends on it).
 #[allow(clippy::too_many_arguments)]
 fn converged(
     points: &[ModePoint],
@@ -629,7 +624,7 @@ fn converged(
     mut record: Option<&mut Vec<ModeIterate>>,
 ) -> Result<([f64; MODES], Extended)> {
     if update == IncompatibleModeUpdate::TrustRegion {
-        // ADR 0660 D2: a separate iteration; its iterates recorded as ModeIterate (halvings = rejections).
+        // A separate iteration; its iterates recorded as ModeIterate (halvings = rejections).
         let mut trec = record.as_ref().map(|_| Vec::new());
         let out = trust_region(
             points,
@@ -653,11 +648,11 @@ fn converged(
     }
     let mut v = vec![0.0; ALL];
     v[..NODES].copy_from_slice(displacement);
-    // ADR 0660 D1: the warm start from the given modes (None: alpha = 0, the iteration of ADR 0608 D2).
+    // The warm start from the given modes (None: alpha = 0, the iteration).
     let mut alpha = start.unwrap_or([0.0; MODES]);
     let mut last = f64::NAN;
-    // ADR 0655 D1: the iterate before the last step and the step, for the backtracking; ADR 0658 D1: with the 2-norm of
-    // the residual there (NaN without the decrease test).
+    // The iterate before the last step and the step, for the backtracking; With the 2-norm of the residual there (NaN
+    // without the decrease test).
     let mut step: Option<([f64; MODES], [f64; MODES], f64)> = None;
     let backtracking = update != IncompatibleModeUpdate::Plain;
     let decrease = update == IncompatibleModeUpdate::BacktrackingWithDecrease;
@@ -689,10 +684,10 @@ fn converged(
             });
         }
         if !rmax.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: ITERATION_KEY,
-                reason: format!("the mode residual of an Incompatible Hex8 is not finite at local iteration {it}"),
-            });
+            return Err(invalid(
+                ITERATION_KEY,
+                format!("the mode residual of an Incompatible Hex8 is not finite at local iteration {it}"),
+            ));
         }
         if rmax <= LOCAL_TOLERANCE * ext.mode_scale {
             return Ok((alpha, ext));
@@ -709,16 +704,13 @@ fn converged(
             *a -= d;
         }
     }
-    Err(FemError::InvalidValue {
-        key: ITERATION_KEY,
-        reason: format!(
+    Err(invalid(ITERATION_KEY, format!(
             "the modes of an Incompatible Hex8 did not converge in {LOCAL_ITERATIONS} local iterations (relative mode residual {last:e}, ADR 0608 D2)"
-        ),
-    })
+        )))
 }
 
-/// One accepted iterate of the trust-region iteration of the modes (ADR 0660 D2, for checks): as [`ModeIterate`], with the
-/// rejected trials of the step that led to it, the damping `lambda` and the gain ratio `rho` of that step (NaN at the start).
+/// One accepted iterate of the trust-region iteration of the modes (for checks): as [`ModeIterate`], with the rejected
+/// trials of the step that led to it, the damping `lambda` and the gain ratio `rho` of that step (NaN at the start).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrustRegionIterate {
     /// `|r|_2` of the mode residual at the iterate.
@@ -740,8 +732,8 @@ fn mode_block(k: &[f64]) -> [[f64; MODES]; MODES] {
     std::array::from_fn(|i| std::array::from_fn(|c| k[(NODES + i) * ALL + NODES + c]))
 }
 
-/// ADR 0660 arithmetic 5: the damped least-squares step `d = argmin |[J; sqrt(mu) I] d - [r; 0]|_2` by Householder QR of
-/// the 18 x 9 stacked matrix; `None` if it is rank deficient or not finite.
+/// The damped least-squares step `d = argmin |[J; sqrt(mu) I] d - [r; 0]|_2` by Householder QR of the 18 x 9 stacked
+/// matrix; `None` if it is rank deficient or not finite.
 fn damped_step(j: &[[f64; MODES]; MODES], r: &[f64; MODES], mu: f64) -> Option<[f64; MODES]> {
     const ROWS: usize = 2 * MODES;
     let mut a = [[0.0; MODES]; ROWS];
@@ -793,12 +785,12 @@ fn damped_step(j: &[[f64; MODES]; MODES], r: &[f64; MODES], mu: f64) -> Option<[
     }
 }
 
-/// ADR 0660 D2: the local iteration of the modes with the Levenberg-Marquardt step from `start` (`None`: `alpha = 0`). A
-/// trial `alpha_j - d` is accepted when its gain ratio `rho = (f(0) - f(trial)) / pred` exceeds [`TRUST_REGION_ACCEPT`],
-/// `f = |r|_2^2 / 2`, `pred = (|r|^2 - |r - J d|^2) / 2`; an inverted or non-finite trial is rejected. After a rejection or
-/// `rho < 1/4` the damping is multiplied by 4, after `rho > 3/4` divided by 4 (not below [`TRUST_REGION_DAMPING_FLOOR`]).
-/// At most [`MODE_HALVINGS`] rejections per step and [`LOCAL_ITERATIONS`] accepted steps; the convergence test of ADR 0608
-/// D2.
+/// The local iteration of the modes with the Levenberg-Marquardt step from `start` (`None`: `alpha = 0`). A trial
+/// `alpha_j - d` is accepted when its gain ratio `rho = (f(0) - f(trial)) / pred` exceeds [`TRUST_REGION_ACCEPT`], `f =
+/// |r|_2^2 / 2`, `pred = (|r|^2 - |r - J d|^2) / 2`; an inverted or non-finite trial is rejected. After a rejection or
+/// `rho < 1/4` the damping is multiplied by 4, after `rho > 3/4` divided by 4 (not below
+/// [`TRUST_REGION_DAMPING_FLOOR`]). At most [`MODE_HALVINGS`] rejections per step and [`LOCAL_ITERATIONS`] accepted
+/// steps; the convergence test.
 #[allow(clippy::too_many_arguments)]
 fn trust_region(
     points: &[ModePoint],
@@ -833,10 +825,10 @@ fn trust_region(
             });
         }
         if !rmax.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: ITERATION_KEY,
-                reason: format!("the mode residual of an Incompatible Hex8 is not finite at local iteration {it}"),
-            });
+            return Err(invalid(
+                ITERATION_KEY,
+                format!("the mode residual of an Incompatible Hex8 is not finite at local iteration {it}"),
+            ));
         }
         if rmax <= LOCAL_TOLERANCE * ext.mode_scale {
             return Ok((alpha, ext));
@@ -894,13 +886,10 @@ fn trust_region(
                 }
                 None => {
                     if rejections >= MODE_HALVINGS {
-                        return Err(FemError::InvalidValue {
-                            key: ITERATION_KEY,
-                            reason: format!(
+                        return Err(invalid(ITERATION_KEY, format!(
                                 "the trust-region step of the modes of an Incompatible Hex8 was rejected {} times at local iteration {it} (|r|_2 {rn:e}, ADR 0660 D2)",
                                 MODE_HALVINGS + 1
-                            ),
-                        });
+                            )));
                     }
                     rejections += 1;
                     lambda *= 4.0;
@@ -908,22 +897,19 @@ fn trust_region(
             }
         }
     }
-    Err(FemError::InvalidValue {
-        key: ITERATION_KEY,
-        reason: format!(
+    Err(invalid(ITERATION_KEY, format!(
             "the modes of an Incompatible Hex8 did not converge in {LOCAL_ITERATIONS} local iterations (relative mode residual {last:e}, ADR 0608 D2)"
-        ),
-    })
+        )))
 }
 
-/// The most halvings of one local step of the modes with the backtracking (ADR 0655 D1, arithmetic 3).
+/// The most halvings of one local step of the modes with the backtracking.
 pub const MODE_HALVINGS: usize = 20;
 
-/// ADR 0655 D1: the extended element at the iterate `alpha` (in `v`); if a point inverts, the last step `(alpha_j, delta)` is
-/// halved, `alpha = alpha_j - 2^-m delta`, `m = 1 ..= MODE_HALVINGS`, until it does not. Without a last step (at `alpha =
-/// 0`), after the halvings, or on any other error, the error is returned. ADR 0658 D1: with `decrease` a trial is accepted
-/// only if also `|r|_2^2 <= (1 - 2 c t) |r_j|_2^2` (`c =` [`DECREASE_FRACTION`], `t = 2^-m`); after the halvings without
-/// it the iteration error is returned. Returns the element and the halvings `m`.
+/// The extended element at the iterate `alpha` (in `v`); if a point inverts, the last step `(alpha_j, delta)` is
+/// halved, `alpha = alpha_j - 2^-m delta`, `m = 1..= MODE_HALVINGS`, until it does not. Without a last step (at `alpha
+/// = 0`), after the halvings, or on any other error, the error is returned. With `decrease` a trial is accepted only if
+/// also `|r|_2^2 <= (1 - 2 c t) |r_j|_2^2` (`c =` [`DECREASE_FRACTION`], `t = 2^-m`); after the halvings without it the
+/// iteration error is returned. Returns the element and the halvings `m`.
 #[allow(clippy::too_many_arguments)]
 fn backtracked(
     points: &[ModePoint],
@@ -943,19 +929,16 @@ fn backtracked(
                 let Some((base, delta, r0)) = step.filter(|_| decrease) else {
                     return Ok((ext, m));
                 };
-                // ADR 0658 D1: the sufficient decrease of the mode residual.
+                // The sufficient decrease of the mode residual.
                 let t = 0.5f64.powi(m as i32);
                 let rn = norm2(&mode_residual(&ext));
                 if rn * rn <= (1.0 - 2.0 * DECREASE_FRACTION * t) * r0 * r0 {
                     return Ok((ext, m));
                 }
                 if m >= MODE_HALVINGS {
-                    return Err(FemError::InvalidValue {
-                        key: ITERATION_KEY,
-                        reason: format!(
+                    return Err(invalid(ITERATION_KEY, format!(
                             "the mode residual of an Incompatible Hex8 did not decrease sufficiently in {MODE_HALVINGS} halvings of a local step (|r|_2 {rn:e} against {r0:e}, ADR 0658 D1)"
-                        ),
-                    });
+                        )));
                 }
                 m += 1;
                 let t = 0.5f64.powi(m as i32);
@@ -978,9 +961,8 @@ fn backtracked(
     }
 }
 
-/// The condensed element of ADR 0608 D2 for the driver; with a rule other than `Off` the element of ADR 0614 D1 with the
-/// coefficient of the rule (ADR 0630 D1); with an `update` other than `Plain` the local iteration of ADR 0655 D1 or ADR 0658
-/// D1.
+/// The condensed element for the driver; with a rule other than `Off` the element with the coefficient of the rule;
+/// with an `update` other than `Plain` the local iteration or ADR 0658 D1.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn evaluate(
     coords: &[Vec3],
@@ -995,7 +977,7 @@ pub(crate) fn evaluate(
 ) -> Result<Evaluation> {
     check_hex8_fields(coords, displacement)?;
     let points = mode_points(coords)?;
-    // ADR 0660 D1: with the warm start, the state may carry the committed modes after the material state.
+    // With the warm start, the state may carry the committed modes after the material state.
     let split = if warm {
         Some(warm_state(material, state, points.len())?)
     } else {
@@ -1032,7 +1014,7 @@ pub(crate) fn evaluate(
             });
             match first {
                 Some(Ok(found)) => found,
-                // ADR 0660 D1: no committed modes, or the warm iteration failed: the iteration from alpha = 0.
+                // No committed modes, or the warm iteration failed: the iteration from alpha = 0.
                 _ => converged(
                     &points,
                     material,
@@ -1079,7 +1061,7 @@ pub(crate) fn evaluate(
     };
     let mut trial_state = ext.state;
     if warm {
-        // ADR 0660 D1: the converged modes after the material trial state.
+        // The converged modes after the material trial state.
         trial_state.extend_from_slice(&alpha);
     }
     Ok(Evaluation {
@@ -1090,8 +1072,8 @@ pub(crate) fn evaluate(
     })
 }
 
-/// ADR 0660 D1: the material part of a warm element state and the committed modes, if present (a state of `points x
-/// state_size` values, or of nine more).
+/// The material part of a warm element state and the committed modes, if present (a state of `points x state_size`
+/// values, or of nine more).
 fn warm_state(
     material: &Material,
     state: &ElementState,
@@ -1118,16 +1100,16 @@ fn warm_state(
 /// The points of the stiffness rule of the element (2 x 2 x 2, the points of `mode_points`).
 const POINTS: usize = 8;
 
-/// ADR 0729 D1: whether a state given to a public entry point is a warm state, the material layout (`8 x state_size`
-/// values) followed by the nine committed modes (ADR 0660 D1). A state of the material layout is not one and takes the path
-/// it took before; a state of any other length is refused as before.
+/// Whether a state given to a public entry point is a warm state, the material layout (`8 x state_size` values)
+/// followed by the nine committed modes. A state of the material layout is not one and takes the path it took before; a
+/// state of any other length is refused as before.
 pub(crate) fn given_warm(material: &Material, state: &ElementState) -> bool {
     state.values().len() == POINTS * material.state_size() + MODES
 }
 
 /// The converged modes (order `3 k + c`) and the Green-Lagrange strain at the points of the stiffness rule (Voigt,
-/// engineering shear) of an Incompatible Hex8 for its displacement (24 values, node-major), from the committed `state`, at
-/// the point context `context` (ADR 0608 D2).
+/// engineering shear) of an Incompatible Hex8 for its displacement (24 values, node-major), from the committed `state`,
+/// at the point context `context`.
 pub fn modes_and_strains(
     coords: &[Vec3],
     material: &Material,
@@ -1138,12 +1120,11 @@ pub fn modes_and_strains(
     modes_and_strains_with(coords, material, displacement, state, context, false)
 }
 
-/// [`modes_and_strains`] of the element with (`stabilised`, ADR 0614 D1; a rule of ADR 0630 D1) or without the
-/// stabilisation.
+/// [`modes_and_strains`] of the element with (`stabilised`, ADR 0614 D1; a rule) or without the stabilisation.
 ///
-/// ADR 0729 D1, D2: `state` is the material state, or the material state followed by the nine committed modes of the warm
-/// start (ADR 0660 D1, a committed state of the driver with the warm start); the local iteration then starts from those
-/// modes and, if it fails, runs from `alpha = 0`.
+/// `state` is the material state, or the material state followed by the nine committed modes of the warm start (a
+/// committed state of the driver with the warm start); the local iteration then starts from those modes and, if it
+/// fails, runs from `alpha = 0`.
 pub fn modes_and_strains_with(
     coords: &[Vec3],
     material: &Material,
@@ -1166,8 +1147,8 @@ pub fn modes_and_strains_with(
     modes_and_strains_opt(coords, material, displacement, state, context, stabilised.into(), false)
 }
 
-/// [`modes_and_strains_with`] with the local update of the model's opt-in (`update`: ADR 0655 D1, ADR 0658 D1; `false` is
-/// `Plain`).
+/// [`modes_and_strains_with`] with the local update of the model's opt-in (`update`: ADR 0655 D1, ADR 0658 D1; `false`
+/// is `Plain`).
 pub(crate) fn modes_and_strains_opt(
     coords: &[Vec3],
     material: &Material,
@@ -1194,9 +1175,9 @@ pub(crate) fn modes_and_strains_opt(
     Ok((alpha, ext.strain))
 }
 
-/// [`modes_and_strains_opt`] from the committed modes (ADR 0666 D2, the energy record of the transient path with the warm
-/// start): `state` the material state, optionally followed by the nine committed modes; the local iteration starts from them
-/// and, if there are none or that iteration fails, runs from `alpha = 0` (the start rule of ADR 0660 D1).
+/// [`modes_and_strains_opt`] from the committed modes (the energy record of the transient path with the warm start):
+/// `state` the material state, optionally followed by the nine committed modes; the local iteration starts from them
+/// and, if there are none or that iteration fails, runs from `alpha = 0` (the start rule).
 pub(crate) fn modes_and_strains_warm(
     coords: &[Vec3],
     material: &Material,
@@ -1241,10 +1222,10 @@ pub(crate) fn modes_and_strains_warm(
     Ok((alpha, ext.strain))
 }
 
-/// The condensed force (24 values), tangent (24 x 24) and second Piola-Kirchhoff stress at the points of an Incompatible
-/// Hex8, with (`stabilised`, ADR 0614 D1; a rule of ADR 0630 D1) or without (ADR 0608 D2) the stabilisation, from the
-/// committed `state` at the point context `context`. `state` may carry the nine committed modes of the warm start after the
-/// material state (ADR 0729 D1, D2): the evaluation is then the driver's warm evaluation of ADR 0660 D1.
+/// The condensed force (24 values), tangent (24 x 24) and second Piola-Kirchhoff stress at the points of an
+/// Incompatible Hex8, with (`stabilised`, ADR 0614 D1; a rule) or without the stabilisation, from the committed `state`
+/// at the point context `context`. `state` may carry the nine committed modes of the warm start after the material
+/// state: the evaluation is then the driver's warm evaluation.
 pub fn condensed_force_and_tangent(
     coords: &[Vec3],
     material: &Material,
@@ -1267,7 +1248,7 @@ pub fn condensed_force_and_tangent(
     Ok((ev.force, ev.tangent.expect("tangent requested"), ev.stress))
 }
 
-/// [`condensed_force_and_tangent`] with the backtracking of the mode update of ADR 0655 D1 (for checks).
+/// [`condensed_force_and_tangent`] with the backtracking of the mode update (for checks).
 pub fn condensed_force_and_tangent_backtracked(
     coords: &[Vec3],
     material: &Material,
@@ -1290,7 +1271,7 @@ pub fn condensed_force_and_tangent_backtracked(
     Ok((ev.force, ev.tangent.expect("tangent requested"), ev.stress))
 }
 
-/// [`condensed_force_and_tangent`] with the local update `update` of the modes (ADR 0655 D1, ADR 0658 D1; for checks).
+/// [`condensed_force_and_tangent`] with the local update `update` of the modes (for checks).
 pub fn condensed_force_and_tangent_update(
     coords: &[Vec3],
     material: &Material,
@@ -1314,13 +1295,13 @@ pub fn condensed_force_and_tangent_update(
     Ok((ev.force, ev.tangent.expect("tangent requested"), ev.stress))
 }
 
-/// The modes and the accepted iterates of a local iteration (ADR 0658 D1).
+/// The modes and the accepted iterates of a local iteration.
 pub type ModeRecord = (Vec<ModeIterate>, Result<[f64; MODES]>);
 
-/// The accepted iterates of the local iteration of the modes of an Incompatible Hex8 with the local update `update` (ADR
-/// 0658 D1, for checks), from the same iteration as the driver's evaluation, and its outcome: the converged modes or the
-/// error. With a warm `state` (ADR 0729 D2: the material state followed by the nine committed modes) the iteration from those
-/// modes, or, if its outcome is an error, the iteration from `alpha = 0` (the start rule of ADR 0660 D1).
+/// The accepted iterates of the local iteration of the modes of an Incompatible Hex8 with the local update `update`
+/// (for checks), from the same iteration as the driver's evaluation, and its outcome: the converged modes or the error.
+/// With a warm `state` (the material state followed by the nine committed modes) the iteration from those modes, or, if
+/// its outcome is an error, the iteration from `alpha = 0` (the start rule).
 pub fn mode_iteration_record(
     coords: &[Vec3],
     material: &Material,
@@ -1342,9 +1323,9 @@ pub fn mode_iteration_record(
     )
 }
 
-/// [`mode_iteration_record`] from the modes `start` (ADR 0660 D1, for checks; `None`: from `alpha = 0`, or from the committed
-/// modes of a warm `state` as [`mode_iteration_record`]; a given `start` is used as given, ADR 0729 D2). With `TrustRegion`
-/// the iterates of [`trust_region_record`] (halvings: the rejected trials).
+/// [`mode_iteration_record`] from the modes `start` (for checks; `None`: from `alpha = 0`, or from the committed modes
+/// of a warm `state` as [`mode_iteration_record`]; a given `start` is used as given). With `TrustRegion` the iterates
+/// of [`trust_region_record`] (halvings: the rejected trials).
 #[allow(clippy::too_many_arguments)]
 pub fn mode_iteration_record_from(
     coords: &[Vec3],
@@ -1368,8 +1349,8 @@ pub fn mode_iteration_record_from(
     )
 }
 
-/// ADR 0729 D1: the material state of a state given to an entry point if it is a warm state, and its committed modes (a
-/// state of the material layout is checked as before and used as given).
+/// The material state of a state given to an entry point if it is a warm state, and its committed modes (a state of the
+/// material layout is checked as before and used as given).
 type GivenState = (Option<ElementState>, Option<[f64; MODES]>);
 
 fn given_state(material: &Material, state: &ElementState, points: usize) -> Result<GivenState> {
@@ -1382,8 +1363,8 @@ fn given_state(material: &Material, state: &ElementState, points: usize) -> Resu
     }
 }
 
-/// ADR 0729 D2: the iteration `run` from the given `start`; without one, from the committed modes and, if its outcome is
-/// an error, from `alpha = 0`; without either, from `alpha = 0`.
+/// The iteration `run` from the given `start`; without one, from the committed modes and, if its outcome is an error,
+/// from `alpha = 0`; without either, from `alpha = 0`.
 type Run<T> = (Vec<T>, Result<[f64; MODES]>);
 
 fn record_with_start<T>(
@@ -1440,12 +1421,12 @@ fn mode_record(
     }))
 }
 
-/// The modes and the accepted iterates of a trust-region iteration (ADR 0660 D2).
+/// The modes and the accepted iterates of a trust-region iteration.
 pub type TrustRegionRecord = (Vec<TrustRegionIterate>, Result<[f64; MODES]>);
 
-/// The accepted iterates of the trust-region iteration of the modes of an Incompatible Hex8 (ADR 0660 D2, for checks) from
-/// `start` (`None`: `alpha = 0`, or the committed modes of a warm `state` and, if that iteration fails, `alpha = 0`, ADR
-/// 0729 D2), from the same iteration as the driver's evaluation, and its outcome.
+/// The accepted iterates of the trust-region iteration of the modes of an Incompatible Hex8 (for checks) from `start`
+/// (`None`: `alpha = 0`, or the committed modes of a warm `state` and, if that iteration fails, `alpha = 0`), from the
+/// same iteration as the driver's evaluation, and its outcome.
 pub fn trust_region_record(
     coords: &[Vec3],
     material: &Material,
@@ -1477,12 +1458,12 @@ pub fn trust_region_record(
     }))
 }
 
-/// The condensed force, tangent and stress of the driver's warm evaluation (ADR 0660 D1) and its trial state (the material
-/// trial state, then the nine converged modes).
+/// The condensed force, tangent and stress of the driver's warm evaluation and its trial state (the material trial
+/// state, then the nine converged modes).
 pub type WarmEvaluation = (Vec<f64>, ElementMatrix, Vec<[f64; 6]>, Vec<f64>);
 
-/// [`condensed_force_and_tangent_update`] with the warm start of ADR 0660 D1 (for checks): `state` the material state,
-/// optionally followed by the nine committed modes the iteration starts from.
+/// [`condensed_force_and_tangent_update`] with the warm start (for checks): `state` the material state, optionally
+/// followed by the nine committed modes the iteration starts from.
 pub fn condensed_force_and_tangent_warm(
     coords: &[Vec3],
     material: &Material,
@@ -1509,9 +1490,9 @@ pub fn condensed_force_and_tangent_warm(
 /// The compatible displacement gradient `H_c` and the mode part `F_m` at a point (ADR 0655 reading c2).
 pub type PointGradients = ([[f64; 3]; 3], [[f64; 3]; 3]);
 
-/// Per point of the stiffness rule of an Incompatible Hex8 (ADR 0608 D1), the compatible displacement gradient `H_c = sum_a
-/// u_a (x) g_a` and the mode part `F_m = sum_k alpha_k (x) G_k` at the displacement and the modes, so that `F = I + H_c +
-/// F_m` (ADR 0655 reading c2; for checks).
+/// Per point of the stiffness rule of an Incompatible Hex8, the compatible displacement gradient `H_c = sum_a u_a (x)
+/// g_a` and the mode part `F_m = sum_k alpha_k (x) G_k` at the displacement and the modes, so that `F = I + H_c + F_m`
+/// (ADR 0655 reading c2; for checks).
 pub fn point_gradients(coords: &[Vec3], displacement: &[f64], modes: &[f64; MODES]) -> Result<Vec<PointGradients>> {
     check_hex8_fields(coords, displacement)?;
     let points = mode_points(coords)?;
@@ -1526,7 +1507,7 @@ pub fn point_gradients(coords: &[Vec3], displacement: &[f64], modes: &[f64; MODE
         .collect())
 }
 
-/// The coefficient `c` (Pa) of the stabilisation of ADR 0614 D1 of an element at its displacement.
+/// The coefficient `c` (Pa) of the stabilisation of an element at its displacement.
 pub fn stabilisation_coefficient(
     coords: &[Vec3],
     material: &Material,
@@ -1542,7 +1523,7 @@ pub fn stabilisation_coefficient(
     )
 }
 
-/// The coefficient `c` (Pa) of the stabilisation of an element at its displacement by a rule (ADR 0630 D2; 0 for `Off`).
+/// The coefficient `c` (Pa) of the stabilisation of an element at its displacement by a rule (0 for `Off`).
 pub fn stabilisation_coefficient_with(
     coords: &[Vec3],
     material: &Material,
@@ -1565,7 +1546,7 @@ pub fn stabilisation_coefficient_with(
     Ok(rule_coefficient(rule, &s, g0))
 }
 
-/// The energy `Pi_s = (c/2) sum_q w_q |F_enh,q|^2` of the stabilisation of ADR 0614 D1 at the displacement and the modes.
+/// The energy `Pi_s = (c/2) sum_q w_q |F_enh,q|^2` of the stabilisation at the displacement and the modes.
 pub fn stabilisation_energy(
     coords: &[Vec3],
     material: &Material,
@@ -1583,7 +1564,7 @@ pub fn stabilisation_energy(
     )
 }
 
-/// The energy `Pi_s` of the stabilisation by a rule (ADR 0630 D2; 0 for `Off`).
+/// The energy `Pi_s` of the stabilisation by a rule (0 for `Off`).
 pub fn stabilisation_energy_with(
     coords: &[Vec3],
     material: &Material,
@@ -1607,9 +1588,9 @@ pub fn stabilisation_energy_with(
     Ok(0.5 * p.c * pa)
 }
 
-/// The force (33 values: the 24 nodal unknowns, then the nine modes) and the tangent (33 x 33) of the extended Incompatible
-/// Hex8 at the displacement and the given modes, without condensation (ADR 0608 D1; for checks). Of a warm `state` (ADR 0729
-/// D2) the material part is used and the committed modes are ignored.
+/// The force (33 values: the 24 nodal unknowns, then the nine modes) and the tangent (33 x 33) of the extended
+/// Incompatible Hex8 at the displacement and the given modes, without condensation (for checks). Of a warm `state` the
+/// material part is used and the committed modes are ignored.
 pub fn enhanced_force_and_tangent(
     coords: &[Vec3],
     material: &Material,
@@ -1621,7 +1602,7 @@ pub fn enhanced_force_and_tangent(
     enhanced_force_and_tangent_with(coords, material, displacement, modes, state, context, false)
 }
 
-/// [`enhanced_force_and_tangent`] with (`stabilised`, ADR 0614 D1; a rule of ADR 0630 D1) or without the stabilisation.
+/// [`enhanced_force_and_tangent`] with (`stabilised`, ADR 0614 D1; a rule) or without the stabilisation.
 pub fn enhanced_force_and_tangent_with(
     coords: &[Vec3],
     material: &Material,
@@ -1634,13 +1615,10 @@ pub fn enhanced_force_and_tangent_with(
     let stabilised = stabilised.into();
     check_hex8_fields(coords, displacement)?;
     if let Some(i) = modes.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: ITERATION_KEY,
-            reason: format!("mode {i} is not finite"),
-        });
+        return Err(invalid(ITERATION_KEY, format!("mode {i} is not finite")));
     }
     let points = mode_points(coords)?;
-    // ADR 0729 D2: of a warm state the material part; the committed modes are not read (the modes are given).
+    // Of a warm state the material part; the committed modes are not read (the modes are given).
     let cut = if given_warm(material, state) {
         Some(warm_state(material, state, points.len())?.0)
     } else {

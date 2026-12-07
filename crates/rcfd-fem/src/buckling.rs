@@ -1,20 +1,19 @@
-//! Linear buckling factors from the geometric stiffness. Declared by ADR 0291; filled by ADR 0390 (the registration of
-//! ADR 0298, F-395).
+//! Linear buckling factors from the geometric stiffness.
 //!
-//! The lowest positive factors `lambda` of `(K + lambda K_sigma) x = 0` (ADR 0390 D6), `K_sigma` the geometric stiffness of
-//! the pre-stress of a reference load ([`crate::geometric::Prestress`]): the load `lambda` times the reference one buckles
-//! the model. Both matrices are reduced by the elimination of the model's zero prescribed displacements, which must hold
-//! every rigid motion and every mechanism (`K` positive definite; a reduced `K_FF` with a zero-shift pivot ratio below
-//! `1e-8` is refused, ADR 0402), and the factors come from
-//! [`rcfd_linalg::eigen::lowest_buckling_factors`], verified by its Sturm count of `K + s K_sigma`. A pre-stress with no
-//! direction of compression gives no factor, and the result says below which value there is none
-//! ([`BucklingResult::exhausted`]).
+//! The lowest positive factors `lambda` of `(K + lambda K_sigma) x = 0`, `K_sigma` the geometric stiffness of the
+//! pre-stress of a reference load ([`crate::geometric::Prestress`]): the load `lambda` times the reference one buckles
+//! the model. Both matrices are reduced by the elimination of the model's zero prescribed displacements, which must
+//! hold every rigid motion and every mechanism (`K` positive definite; a reduced `K_FF` with a zero-shift pivot ratio
+//! below `1e-8` is refused), and the factors come from [`rcfd_linalg::eigen::lowest_buckling_factors`], verified by its
+//! Sturm count of `K + s K_sigma`. A pre-stress with no direction of compression gives no factor, and the result says
+//! below which value there is none ([`BucklingResult::exhausted`]).
 //!
-//! ADR 0459 (F-542): the orthotropic and the tabulated material of ADR 0452 on solid elements, both paths, through the
-//! per-point stiffness (a table at the model's temperature field); not with a cyclic constraint.
+//! The orthotropic and the tabulated material on solid elements, both paths, through the per-point stiffness (a table
+//! at the model's temperature field); not with a cyclic constraint.
 
 use crate::assemble::point_stiffness;
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::{assemble_geometric, Prestress};
 use crate::model::{DofMap, SolidModel};
@@ -28,7 +27,7 @@ pub struct BucklingOptions {
     pub factors: usize,
     /// Residual tolerance of each pair.
     pub tolerance: f64,
-    /// Residual measure (default [`ResidualTest::Backward`], whose floor does not grow with the slenderness; ADR 0354).
+    /// Residual measure (default [`ResidualTest::Backward`], whose floor does not grow with the slenderness).
     pub residual_test: ResidualTest,
     /// Iteration cap of the subspace iteration.
     pub max_iterations: usize,
@@ -36,12 +35,12 @@ pub struct BucklingOptions {
     pub subspace_size: Option<usize>,
     /// Worker threads of the assembly (`None`: the available parallelism); the result does not depend on it.
     pub threads: Option<usize>,
-    /// The factorisation of the eigensolver (default [`Factorisation::Envelope`]; ADR 0447).
+    /// The factorisation of the eigensolver (default [`Factorisation::Envelope`]).
     pub factorisation: Factorisation,
 }
 
 impl BucklingOptions {
-    /// The lowest `factors` factors with the backward-error test at 1e-10 and a cap of 200 iterations (ADR 0390 D6).
+    /// The lowest `factors` factors with the backward-error test at 1e-10 and a cap of 200 iterations.
     pub fn new(factors: usize) -> BucklingOptions {
         BucklingOptions {
             factors,
@@ -73,7 +72,7 @@ impl BucklingOptions {
         self.threads = Some(threads);
         self
     }
-    /// The same options with a factorisation of the eigensolver (ADR 0447).
+    /// The same options with a factorisation of the eigensolver.
     pub fn factorisation(mut self, factorisation: Factorisation) -> BucklingOptions {
         self.factorisation = factorisation;
         self
@@ -107,8 +106,8 @@ impl BucklingResult {
         &self.dofs
     }
 
-    /// A result from the eigensolver's output and the expanded modes (ADR 0590 amendment 1: the buckling factors about a
-    /// nonlinear state of [`crate::follower::tangent_buckling_factors`]).
+    /// A result from the eigensolver's output and the expanded modes (the buckling factors about a nonlinear state of
+    /// [`crate::follower::tangent_buckling_factors`]).
     pub(crate) fn from_parts(
         eig: rcfd_linalg::eigen::BucklingEigen,
         modes: Vec<Vec<f64>>,
@@ -128,22 +127,22 @@ impl BucklingResult {
     }
 }
 
-/// The lowest positive buckling factors of `model` for the pre-stress of its reference load (ADR 0390 D6).
+/// The lowest positive buckling factors of `model` for the pre-stress of its reference load.
 ///
-/// A model with linear constraints, rigid sets or elastic supports is solved on the transformation `x = T q` (ADR 0398):
-/// `(T^T K_ext T + lambda T^T K_sigma T) q = 0`, `K_ext` with the supports, zero constraint values only, each mode expanded,
-/// `x = T q`; a motion the constraints and supports leave free, rigid or not, is refused by the zero-shift pivot-ratio rule
-/// of ADR 0384 on `T^T K_ext T` (a pivot `d_i < 1e-8 a_ii`; ADR 0401), `FemError::Solver` naming the unknown of the failing
-/// pivot. A spring so soft that its pivot ratio is below the rule is refused too. On the prescribed-displacement path the
-/// same rule is applied to `K_FF` after the rigid-motion test (ADR 0402): a mechanism that is not rigid, such as two parts
-/// joined by a hinge line, is refused with `FemError::Solver` naming the unknown of the failing pivot.
+/// A model with linear constraints, rigid sets or elastic supports is solved on the transformation `x = T q`: `(T^T
+/// K_ext T + lambda T^T K_sigma T) q = 0`, `K_ext` with the supports, zero constraint values only, each mode expanded,
+/// `x = T q`; a motion the constraints and supports leave free, rigid or not, is refused by the zero-shift pivot-ratio
+/// rule on `T^T K_ext T` (a pivot `d_i < 1e-8 a_ii`), `FemError::Solver` naming the unknown of the failing pivot. A
+/// spring so soft that its pivot ratio is below the rule is refused too. On the prescribed-displacement path the same
+/// rule is applied to `K_FF` after the rigid-motion test: a mechanism that is not rigid, such as two parts joined by a
+/// hinge line, is refused with `FemError::Solver` naming the unknown of the failing pivot.
 pub fn factors(model: &SolidModel, prestress: &Prestress, options: &BucklingOptions) -> Result<BucklingResult> {
     factors_with(model, prestress, &[], options)
 }
 
-/// [`factors`] with `extra` triplets added to `K_sigma` after its assembly (ADR 0480 D3: the negative symmetric load
-/// stiffness of a follower pressure); with none it executes the operations of [`factors`]. A non-empty `extra` is refused on
-/// the transformation path (key `"load stiffness"`).
+/// [`factors`] with `extra` triplets added to `K_sigma` after its assembly (the negative symmetric load stiffness of a
+/// follower pressure); with none it executes the operations of [`factors`]. A non-empty `extra` is refused on the
+/// transformation path (key `"load stiffness"`).
 pub(crate) fn factors_with(
     model: &SolidModel,
     prestress: &Prestress,
@@ -151,18 +150,18 @@ pub(crate) fn factors_with(
     options: &BucklingOptions,
 ) -> Result<BucklingResult> {
     model.validate()?;
-    // ADR 0459 D1, D3: solid elements, also of the orthotropic and the tabulated material (the per-point stiffness); not
-    // with a cyclic constraint. ADR 0473 D6: also beams and shells.
-    model.check_supported_with_materials()?;
+    // Solid elements, also of the orthotropic and the tabulated material (the per-point stiffness); not with a cyclic
+    // constraint. Also beams and shells.
+    model.check_supported(crate::model::ElementScope::Materials)?;
     crate::mat_ortho::refuse_with_cyclic(model)?;
     if crate::mpc::uses_transformation(model) {
         if !extra.is_empty() {
-            return Err(FemError::InvalidValue {
-                key: "load stiffness",
-                reason: "a load stiffness is not offered on the transformation path (linear constraints, rigid sets, \
+            return Err(invalid(
+                "load stiffness",
+                "a load stiffness is not offered on the transformation path (linear constraints, rigid sets, \
                          cyclic constraints, elastic supports; ADR 0480 D3)"
                     .to_string(),
-            });
+            ));
         }
         return factors_on_transformation(model, prestress, options);
     }
@@ -170,12 +169,9 @@ pub(crate) fn factors_with(
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
         let (node, component) = dofs.node_component(eq).expect("existing equation");
-        return Err(FemError::InvalidValue {
-            key: "constraint",
-            reason: format!(
+        return Err(invalid("constraint", format!(
                 "prescribed value {v:e} at node {node} component {component}: a buckling analysis takes zero values only"
-            ),
-        });
+            )));
     }
     check_rigid_body_motions(model, &fixed)?;
     let mut kg = assemble_geometric(model, prestress, options.threads)?;
@@ -189,13 +185,13 @@ pub(crate) fn factors_with(
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.factors == 0 || options.factors >= nf {
-        return Err(FemError::InvalidValue {
-            key: "factors",
-            reason: format!(
+        return Err(invalid(
+            "factors",
+            format!(
                 "{} factors requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.factors
             ),
-        });
+        ));
     }
     if let Ok(Some((row, ratio))) = crate::mpc::zero_shift_failing_pivot(&kr.matrix) {
         let (node, component) = dofs.node_component(free[row]).expect("free equation");
@@ -255,7 +251,7 @@ fn eigen_options(options: &BucklingOptions) -> BucklingEigenOptions {
     }
 }
 
-/// [`factors`] on the transformation (ADR 0398 D2).
+/// [`factors`] on the transformation.
 fn factors_on_transformation(
     model: &SolidModel,
     prestress: &Prestress,
@@ -273,13 +269,13 @@ fn factors_on_transformation(
     let (gr, _) = tr.reduce(&kg, &zero)?;
     let nq = kr.n;
     if options.factors == 0 || options.factors >= nq {
-        return Err(FemError::InvalidValue {
-            key: "factors",
-            reason: format!(
+        return Err(invalid(
+            "factors",
+            format!(
                 "{} factors requested of a model with {nq} free unknowns (at least 1 and fewer than the unknowns)",
                 options.factors
             ),
-        });
+        ));
     }
     if let Some((row, ratio)) = crate::mpc::zero_shift_failing_pivot(&kr)? {
         let name = crate::mpc::unknown_name(&tr, model, tr.independent()[row]);

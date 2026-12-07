@@ -1,15 +1,15 @@
-//! Element library: shape functions, strain-displacement matrices and element matrices of Tet4, Hex8, Tet10 (ADR 0273
-//! D1, D2, D4). Declared by ADR 0271; filled by ADR 0273.
+//! Element library: shape functions, strain-displacement matrices and element matrices of Tet4, Hex8, Tet10.
 //!
-//! Reference coordinates and node orders are those of [`crate::mesh`] (ADR 0271 D2). Element unknowns are node-major,
-//! `(u_x, u_y, u_z)` of node 0, then node 1, and so on; strains are in the Voigt order xx, yy, zz, xy, yz, zx with
-//! engineering shear (ADR 0270 section 2.2).
+//! Reference coordinates and node orders are those of [`crate::mesh`]. Element unknowns are node-major, `(u_x, u_y,
+//! u_z)` of node 0, then node 1, and so on; strains are in the Voigt order xx, yy, zz, xy, yz, zx with engineering
+//! shear (ADR 0270 section 2.2).
 //!
-//! The trait leaves room for the later packages without an edit of this file: the mass matrix (ADR 0284) and body loads
-//! (ADR 0276) are sums over [`Element::integration_points`] with [`Element::mass_rule`] or the stiffness rule; stresses at
-//! the integration points (ADR 0277) come from [`Element::strain_at`] at the rule's points. The intermediate tier adds
-//! provided methods that refuse by default (ADR 0291).
+//! The trait leaves room for the later packages without an edit of this file: the mass matrix and body loads are sums
+//! over [`Element::integration_points`] with [`Element::mass_rule`] or the stiffness rule; stresses at the integration
+//! points come from [`Element::strain_at`] at the rule's points. The intermediate tier adds provided methods that
+//! refuse by default.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::Matrix6;
 use crate::mesh::{ElementKind, TET_EDGES};
@@ -83,13 +83,13 @@ impl ElementMatrix {
     }
 }
 
-fn det3(j: &[[f64; 3]; 3]) -> f64 {
+pub(crate) fn det3(j: &[[f64; 3]; 3]) -> f64 {
     j[0][0] * (j[1][1] * j[2][2] - j[1][2] * j[2][1]) - j[0][1] * (j[1][0] * j[2][2] - j[1][2] * j[2][0])
         + j[0][2] * (j[1][0] * j[2][1] - j[1][1] * j[2][0])
 }
 
 /// Inverse of a 3 x 3 matrix by the adjugate, given its determinant.
-fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
+pub(crate) fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
     let mut inv = [[0.0; 3]; 3];
     for (r, row) in inv.iter_mut().enumerate() {
         for (c, v) in row.iter_mut().enumerate() {
@@ -102,8 +102,8 @@ fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
     inv
 }
 
-/// The history of an element for the nonlinear entry points (ADR 0291 D4; ADR 0300 gives it its layout): plain values,
-/// committed or rolled back per load step by the Newton driver.
+/// The history of an element for the nonlinear entry points (ADR 0300 gives it its layout): plain values, committed or
+/// rolled back per load step by the Newton driver.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ElementState {
     values: Vec<f64>,
@@ -133,7 +133,7 @@ fn entry_point_refusal(kind: ElementKind, entry: &'static str, package: &'static
     }
 }
 
-/// The strain-displacement matrix (6 x 3n, row-major) from physical gradients (ADR 0273 D2).
+/// The strain-displacement matrix (6 x 3n, row-major) from physical gradients.
 pub fn b_matrix(grad: &[[f64; 3]]) -> Vec<f64> {
     let cols = 3 * grad.len();
     let mut b = vec![0.0; 6 * cols];
@@ -195,16 +195,16 @@ pub trait Element: Sync {
         }
         let det_j = det3(&jac);
         if det_j.is_nan() || det_j <= 0.0 || det_j.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: "jacobian",
-                reason: format!(
+            return Err(invalid(
+                "jacobian",
+                format!(
                     "det J = {det_j:e} at the point ({}, {}, {}) of a {} element",
                     xi[0],
                     xi[1],
                     xi[2],
                     self.kind().name()
                 ),
-            });
+            ));
         }
         let inv = inverse3(&jac, det_j);
         // dN/dx_k = sum_j (J^{-1})_{jk} dN/dxi_j, i.e. grad N = J^{-T} dN/dxi.
@@ -295,15 +295,14 @@ pub trait Element: Sync {
         Ok(eps)
     }
 
-    /// The geometric (initial-stress) stiffness for the stress at the points of the stiffness rule (ADR 0298). Refuses by
-    /// default (ADR 0291 D4).
+    /// The geometric (initial-stress) stiffness for the stress at the points of the stiffness rule. Refuses by default.
     fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
         let _ = (coords, stress);
         Err(entry_point_refusal(self.kind(), "geometric_stiffness", "ADR 0298"))
     }
 
-    /// The internal force of the element for a displacement and a state (total Lagrangian, ADR 0300; filled by ADR 0404:
-    /// [`crate::nonlinear::element_internal_force`]). A placeholder kind refuses through [`Element::point`].
+    /// The internal force of the element for a displacement and a state (total Lagrangian, ADR 0300; A placeholder kind
+    /// refuses through [`Element::point`].
     fn internal_force(
         &self,
         coords: &[Vec3],
@@ -314,8 +313,8 @@ pub trait Element: Sync {
         crate::nonlinear::element_internal_force(self, coords, material, displacement, state)
     }
 
-    /// The tangent stiffness of the element for a displacement and a state (ADR 0300; filled by ADR 0404:
-    /// [`crate::nonlinear::element_tangent`]). A placeholder kind refuses through [`Element::point`].
+    /// The tangent stiffness of the element for a displacement and a state (A placeholder kind refuses through
+    /// [`Element::point`].
     fn tangent(
         &self,
         coords: &[Vec3],
@@ -327,7 +326,7 @@ pub trait Element: Sync {
     }
 }
 
-/// The placeholder element of a kind whose work package has not landed (ADR 0291 D4): it has no shape functions, and its
+/// The placeholder element of a kind whose work package has not landed: it has no shape functions, and its
 /// [`Element::point`], through which every fallible entry point goes, refuses naming the kind and the package.
 #[derive(Debug, Clone, Copy)]
 pub struct Pending {

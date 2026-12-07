@@ -14,7 +14,7 @@ use rcfd_fem::geometric::Prestress;
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::modal::{modal_analysis_with, ModalOptions};
-use rcfd_fem::rotating::{HarmonicSpeedModes, HarmonicWhirlSpeedModes, RotatingOptions, RotatingSector};
+use rcfd_fem::rotating::{HarmonicSpeedModes, RotatingOptions, RotatingSector};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
@@ -147,24 +147,6 @@ fn all_digests() -> Vec<(String, u64)> {
         HarmonicSpeedModes::Modes(h) => harmonic_digests("rotating sector caller prestress 1 300", &h, &mut out),
         HarmonicSpeedModes::LossOfStiffness(l) => panic!("caller prestress: unexpected loss of stiffness {l:?}"),
     }
-    // The dense whirl modes of a sector (6 sectors, Hex20 2 x 1 x 1).
-    let w = sector(6, [2, 1, 1]);
-    let ws = RotatingSector::new(&w, &RotatingOptions::new(3).modal(opts(3)).coriolis(true)).unwrap();
-    for k in [0, 1, 3] {
-        match ws.whirl_modes(k, 300.0).unwrap() {
-            HarmonicWhirlSpeedModes::Modes { modes, .. } => out.push((
-                format!("sector whirl {k} 300"),
-                digest(
-                    modes
-                        .modes
-                        .iter()
-                        .flat_map(|x| [x.omega, x.whirl])
-                        .chain(modes.frequencies_all.iter().copied()),
-                ),
-            )),
-            HarmonicWhirlSpeedModes::LossOfStiffness(l) => panic!("whirl {k}: unexpected loss of stiffness {l:?}"),
-        }
-    }
     out
 }
 
@@ -190,9 +172,6 @@ const BASE: Option<&[(&str, u64)]> = Some(&[
     ("rotating sector 6 300 modes", 0xb2b4c92c7373bc3d),
     ("rotating sector caller prestress 1 300 eigenvalues", 0x1ba66e9864d0480f),
     ("rotating sector caller prestress 1 300 modes", 0xde1142b80e83d2af),
-    ("sector whirl 0 300", 0x8fcdb420e136208b),
-    ("sector whirl 1 300", 0xac449ac1b5421297),
-    ("sector whirl 3 300", 0xdabea8e352966790),
 ]);
 
 #[test]

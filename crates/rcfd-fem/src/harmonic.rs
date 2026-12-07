@@ -1,32 +1,29 @@
-//! Harmonic response by mode superposition: modal damping, static correction, effective mass, force harmonics. Declared
-//! by ADR 0291; filled by ADR 0391 (the registration of F-399; design stub ADR 0302).
+//! Harmonic response by mode superposition: modal damping, static correction, effective mass, force harmonics.
 //!
-//! The steady response `x(t) = Re(X e^{i omega t})` to a load `Re(F e^{i omega t})` of the system reduced by the model's zero
-//! prescribed displacements, from M-orthonormal modes `phi_r` ([`ModalBasis`]) with modal damping ([`ModalDamping`]; ADR 0391
-//! D1):
+//! The steady response `x(t) = Re(X e^{i omega t})` to a load `Re(F e^{i omega t})` of the system reduced by the
+//! model's zero prescribed displacements, from M-orthonormal modes `phi_r` ([`ModalBasis`]) with modal damping
+//! ([`ModalDamping`]):
 //!
 //! `X = sum_r phi_r H_r(omega) phi_r^T F + (K^{-1} F - sum_r phi_r phi_r^T F / lambda_r)`,
 //! `H_r = 1 / (lambda_r - omega^2 + i c_r omega)`, `c_r = 2 zeta_r omega_r`,
 //!
 //! the bracket being the static correction of the truncated modes (residual flexibility, from the spectral expansion
-//! `K^{-1} = sum_{all r} phi_r phi_r^T / lambda_r`; ADR 0391 D2), optional and on by default. At equation `j` the amplitude
-//! is `|X_j|` and the phase `arg X_j` (`x_j(t) = |X_j| cos(omega t + arg X_j)`).
+//! `K^{-1} = sum_{all r} phi_r phi_r^T / lambda_r`), optional and on by default. At equation `j` the amplitude is
+//! `|X_j|` and the phase `arg X_j` (`x_j(t) = |X_j| cos(omega t + arg X_j)`).
 //!
 //! Also: participation factors `Gamma_r = phi_r^T M r_d` and effective masses `Gamma_r^2` of a rigid translation `r_d`
 //! ([`participation`], D4), and the Fourier harmonics of a uniformly sampled record of a whole number of periods
 //! ([`force_harmonics`], D5), each with its [`ForceHarmonic::complex`] amplitude.
 //!
-//! ADR 0400 (F-491) extends the static correction: for a free body (free rigid motions counted by
-//! [`crate::free_motions::free_rigid_motions`]) by inertia relief, the elastic residual flexibility `P^T K_c^{-1} P F` with
-//! `P = I - M R R^T` and `K_c` the stiffness on a statically determinate support (D1); on the transformation path by the
-//! reduced solve `T K_r^{-1} T^T F` (D2); and with a pre-stressed basis by the stiffness `K + K_sigma` the modes were
-//! computed with ([`HarmonicOptions::prestress`], D3). Models without these features take the code of ADR 0391 unchanged.
-//!
-//! ADR 0798 (F-630): [`ModalBasis::all_modes_with_shells`] and, for the static correction, [`HarmonicOptions::shells`] take
-//! Shell4 and Shell3; without them they are refused.
+//! ADR 0400 extends the static correction: for a free body (free rigid motions counted by
+//! [`crate::free_motions::free_rigid_motions`]) by inertia relief, the elastic residual flexibility `P^T K_c^{-1} P F`
+//! with `P = I - M R R^T` and `K_c` the stiffness on a statically determinate support; on the transformation path by
+//! the reduced solve `T K_r^{-1} T^T F`; and with a pre-stressed basis by the stiffness `K + K_sigma` the modes were
+//! computed with ([`HarmonicOptions::prestress`], D3). Models without these features take the code unchanged.
 
 use crate::assemble::stiffness_with;
 use crate::constraint::{prescribed_equations, reduce};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::free_motions::free_rigid_motions;
 use crate::geometric::{add_on_pattern, geometric_stiffness, Prestress};
@@ -37,6 +34,7 @@ use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::Transformation;
 use crate::recover::IntegrationPointField;
 use crate::solve::PIVOT_TOLERANCE;
+use crate::transient::{dot, matvec};
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::eigen::generalized_eigen_dense;
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
@@ -49,40 +47,17 @@ pub const MAX_DENSE_UNKNOWNS: usize = 600;
 /// An undamped mode with `|lambda_r - omega^2| <= RESONANCE_TOLERANCE lambda_r` is a resonance without damping (refused).
 pub const RESONANCE_TOLERANCE: f64 = 1e-12;
 
-/// Inertia relief (ADR 0400 D1): a basis mode with rigid weight `|R^T M phi|^2 > 1 - RIGID_SEPARATION` is a rigid mode, one
-/// below `RIGID_SEPARATION` an elastic mode; a mode in between is refused.
+/// Inertia relief: a basis mode with rigid weight `|R^T M phi|^2 > 1 - RIGID_SEPARATION` is a rigid mode, one below
+/// `RIGID_SEPARATION` an elastic mode; a mode in between is refused.
 pub const RIGID_SEPARATION: f64 = 1e-6;
 
 /// A record spans a whole number `P` of periods when `|N dt / T - P| <= WHOLE_PERIOD_TOLERANCE max(1, P)`.
 pub const WHOLE_PERIOD_TOLERANCE: f64 = 1e-9;
 
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
-/// The model check of the dense basis and of the static correction (ADR 0798 D1: shells by the option).
-fn check_entry(model: &SolidModel, shells: bool) -> Result<()> {
-    if shells {
-        model.check_supported_shells()
-    } else {
-        model.check_supported()
-    }
-}
-
 /// The zero prescribed equations of a model not on the transformation path; `key` names the refusal.
-fn zero_prescribed(model: &SolidModel, key: &'static str, what: &str, shells: bool) -> Result<Vec<(usize, f64)>> {
+fn zero_prescribed(model: &SolidModel, key: &'static str, what: &str) -> Result<Vec<(usize, f64)>> {
     model.validate()?;
-    check_entry(model, shells)?;
+    model.check_supported(crate::model::ElementScope::Solids)?;
     if crate::mpc::uses_transformation(model) {
         return Err(invalid(
             key,
@@ -163,17 +138,7 @@ impl ModalBasis {
     /// `K` and `M` (Cholesky of `M` and Jacobi, `rcfd_linalg::eigen::generalized_eigen_dense`); a free body is taken (its
     /// rigid modes are in the basis). Zero prescribed values only; the transformation path is refused.
     pub fn all_modes(model: &SolidModel, threads: Option<usize>) -> Result<ModalBasis> {
-        ModalBasis::every_mode(model, threads, false)
-    }
-
-    /// [`ModalBasis::all_modes`] with Shell4 and Shell3 blocks taken (ADR 0798 D1); the drilling rotations are unknowns like
-    /// the others.
-    pub fn all_modes_with_shells(model: &SolidModel, threads: Option<usize>) -> Result<ModalBasis> {
-        ModalBasis::every_mode(model, threads, true)
-    }
-
-    fn every_mode(model: &SolidModel, threads: Option<usize>, shells: bool) -> Result<ModalBasis> {
-        let fixed = zero_prescribed(model, "constraint", "the dense modal basis", shells)?;
+        let fixed = zero_prescribed(model, "constraint", "the dense modal basis")?;
         let dofs = model.dof_map();
         let n = dofs.n_equations();
         let free_count = n - {
@@ -277,7 +242,7 @@ impl ModalBasis {
 
 // --------------------------------------------------------------------------------------------------------- damping
 
-/// Modal damping (ADR 0391 D1): the term `c_r = 2 zeta_r omega_r` of each mode.
+/// Modal damping: the term `c_r = 2 zeta_r omega_r` of each mode.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum ModalDamping {
@@ -472,10 +437,8 @@ pub struct HarmonicOptions {
     /// Worker threads of the assembly (`None`: the available parallelism); the result does not depend on it.
     pub threads: Option<usize>,
     /// The pre-stress the basis was computed with ([`crate::geometric::prestressed_modes`]); the static correction then
-    /// uses `K + K_sigma` (ADR 0400 D3). Default `None` (the elastic `K`). Not used without the static correction.
+    /// uses `K + K_sigma`. Default `None` (the elastic `K`). Not used without the static correction.
     pub prestress: Option<Prestress>,
-    /// Take Shell4 and Shell3 blocks in the static correction (ADR 0798 D1; default `false`: refused as before).
-    pub shells: bool,
 }
 
 impl Default for HarmonicOptions {
@@ -485,7 +448,6 @@ impl Default for HarmonicOptions {
             static_correction: true,
             threads: None,
             prestress: None,
-            shells: false,
         }
     }
 }
@@ -508,12 +470,7 @@ impl HarmonicOptions {
         self.threads = Some(threads);
         self
     }
-    /// The same options with Shell4 and Shell3 blocks taken in the static correction (ADR 0798 D1).
-    pub fn shells(mut self, on: bool) -> HarmonicOptions {
-        self.shells = on;
-        self
-    }
-    /// The same options with the pre-stress of the basis for the static correction (ADR 0400 D3).
+    /// The same options with the pre-stress of the basis for the static correction.
     pub fn prestress(mut self, prestress: Prestress) -> HarmonicOptions {
         self.prestress = Some(prestress);
         self
@@ -522,9 +479,9 @@ impl HarmonicOptions {
 
 #[derive(Debug, Clone)]
 enum StaticCorrection {
-    /// ADR 0391 D2: the reduced `K` (prescribed equations removed).
+    /// The reduced `K` (prescribed equations removed).
     Plain { ldlt: SkylineLdlt, free: Vec<usize> },
-    /// ADR 0400 D1: inertia relief of a free body.
+    /// Inertia relief of a free body.
     Relief {
         /// The factor of `K_c` (prescribed and support equations removed).
         ldlt: SkylineLdlt,
@@ -537,7 +494,7 @@ enum StaticCorrection {
         /// Whether each basis mode is elastic (subtracted) or rigid (skipped).
         elastic: Vec<bool>,
     },
-    /// ADR 0400 D2: the reduced `K_r = T^T K_ext T`.
+    /// The reduced `K_r = T^T K_ext T`.
     Transformation { ldlt: SkylineLdlt, tr: Transformation },
 }
 
@@ -548,7 +505,7 @@ struct Prepared {
     residual: Option<(Vec<f64>, Vec<f64>)>,
 }
 
-/// Mode superposition of a model's steady harmonic response (ADR 0391 D1 to D3).
+/// Mode superposition of a model's steady harmonic response.
 #[derive(Debug, Clone)]
 pub struct HarmonicSolver {
     basis: ModalBasis,
@@ -557,10 +514,10 @@ pub struct HarmonicSolver {
 }
 
 impl HarmonicSolver {
-    /// The solver of a model from a basis of its modes. With the static correction the reduced `K` is factored (refused for
-    /// a non-zero prescribed value and for a basis with an eigenvalue `<= 0`; key `"static correction"`). Since ADR 0400 a
-    /// free body takes inertia relief (its rigid modes must be in the basis), a model on the transformation path the
-    /// reduced `T^T K_ext T` (a free rigid motion and cyclic constraints refused there), and
+    /// The solver of a model from a basis of its modes. With the static correction the reduced `K` is factored (refused
+    /// for a non-zero prescribed value and for a basis with an eigenvalue `<= 0`; key `"static correction"`). Since ADR
+    /// 0400 a free body takes inertia relief (its rigid modes must be in the basis), a model on the transformation path
+    /// the reduced `T^T K_ext T` (a free rigid motion and cyclic constraints refused there), and
     /// [`HarmonicOptions::prestress`] adds `K_sigma` to the stiffness of the correction.
     pub fn new(model: &SolidModel, basis: ModalBasis, options: &HarmonicOptions) -> Result<HarmonicSolver> {
         basis.check_model(model)?;
@@ -569,7 +526,7 @@ impl HarmonicSolver {
             if crate::mpc::uses_transformation(model) {
                 Some(transformation_correction(model, &basis, options)?)
             } else {
-                let fixed = zero_prescribed(model, "static correction", "the static correction", options.shells)?;
+                let fixed = zero_prescribed(model, "static correction", "the static correction")?;
                 let free_motions = free_rigid_motions(model, &[]).map_or(0, |f| f.count);
                 if free_motions > 0 {
                     Some(relief_correction(model, &basis, options, &fixed)?)
@@ -749,8 +706,8 @@ impl HarmonicSolver {
         omegas.iter().map(|&w| self.evaluate(&p, w)).collect()
     }
 
-    /// The modal forces `phi_r^T f` of a real load (one value per equation) and, with the static correction, its residual
-    /// `x_s`: the response is `sum_r phi_r H_r(omega) phi_r^T f + x_s` (ADR 0477 D7, for the random response of
+    /// The modal forces `phi_r^T f` of a real load (one value per equation) and, with the static correction, its
+    /// residual `x_s`: the response is `sum_r phi_r H_r(omega) phi_r^T f + x_s` (for the random response of
     /// [`crate::random`]).
     pub fn modal_decomposition(&self, load: &[f64]) -> Result<(Vec<f64>, Option<Vec<f64>>)> {
         let p = self.prepare(&HarmonicLoad::real(load.to_vec())?)?;
@@ -797,8 +754,8 @@ fn factor_named(a: &CsrMatrix, at: impl Fn(usize) -> String) -> Result<SkylineLd
     Ok(ldlt)
 }
 
-/// The inertia-relief residual flexibility of one load part (ADR 0400 D1), before the subtraction of the elastic basis
-/// modes: `P^T K_c^{-1} P f`, `P = I - M R R^T`.
+/// The inertia-relief residual flexibility of one load part, before the subtraction of the elastic basis modes: `P^T
+/// K_c^{-1} P f`, `P = I - M R R^T`.
 fn relief_part(
     ldlt: &SkylineLdlt,
     kept: &[usize],
@@ -829,7 +786,7 @@ fn relief_part(
     y
 }
 
-/// The inertia relief of a free body on the plain path (ADR 0400 D1).
+/// The inertia relief of a free body on the plain path.
 fn relief_correction(
     model: &SolidModel,
     basis: &ModalBasis,
@@ -962,7 +919,7 @@ fn relief_correction(
     })
 }
 
-/// The static correction on the transformation path (ADR 0400 D2): `K_r = T^T (K_ext + K_sigma) T` factored.
+/// The static correction on the transformation path: `K_r = T^T (K_ext + K_sigma) T` factored.
 fn transformation_correction(
     model: &SolidModel,
     basis: &ModalBasis,
@@ -970,7 +927,7 @@ fn transformation_correction(
 ) -> Result<StaticCorrection> {
     let key = "static correction";
     model.validate()?;
-    check_entry(model, options.shells)?;
+    model.check_supported(crate::model::ElementScope::Solids)?;
     if let Some(i) = model
         .constraints()
         .iter()
@@ -1022,7 +979,7 @@ fn transformation_correction(
 
 // --------------------------------------------------------------------------------------------------- participation
 
-/// Participation factors and effective masses of a rigid translation (ADR 0391 D4).
+/// Participation factors and effective masses of a rigid translation.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Participation {
@@ -1122,9 +1079,8 @@ pub fn wrap_phase(x: f64) -> f64 {
 }
 
 /// The mean and the harmonics of orders 1 to `orders` of the record `samples[j] = f(t0 + j dt)` of a signal of period
-/// `period` (ADR 0391 D5). The record must span a whole number `P` of periods (`N dt = P T` within
-/// [`WHOLE_PERIOD_TOLERANCE`]) and each order must lie below the Nyquist bin (`2 h P < N`); refused with key `"force
-/// record"` otherwise.
+/// `period`. The record must span a whole number `P` of periods (`N dt = P T` within [`WHOLE_PERIOD_TOLERANCE`]) and
+/// each order must lie below the Nyquist bin (`2 h P < N`); refused with key `"force record"` otherwise.
 pub fn force_harmonics(samples: &[f64], t0: f64, dt: f64, period: f64, orders: usize) -> Result<ForceSpectrum> {
     let key = "force record";
     let n = samples.len();

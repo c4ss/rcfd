@@ -162,19 +162,6 @@ fn all_digests() -> Vec<(String, u64)> {
     )
     .unwrap();
     speed_digests("hex20 rotating no stiffening 150", soft.modes(150.0).unwrap(), &mut out);
-    // Dense whirl modes of the cantilever.
-    let whirl = RotatingPart::new(&m, AXIS, ORIGIN, &RotatingOptions::new(3).modal(opts(3)).coriolis(true)).unwrap();
-    let w = whirl.whirl_modes(150.0).unwrap();
-    let wm = w.modes().expect("whirl modes at 150 rad/s");
-    out.push((
-        "hex20 whirl 150".into(),
-        digest(
-            wm.modes
-                .iter()
-                .flat_map(|x| [x.omega, x.whirl])
-                .chain(wm.modes.iter().flat_map(|x| x.re.clone())),
-        ),
-    ));
     // Rotating modes on the transformation path.
     let t = hex8_transformation();
     let tpart = RotatingPart::new(&t, AXIS, ORIGIN, &RotatingOptions::new(3).modal(opts(3))).unwrap();
@@ -223,7 +210,6 @@ const BASE: Option<&[(&str, u64)]> = Some(&[
     ("hex20 rotating 150 modes", 0xd72d2a1759500e8f),
     ("hex20 rotating no stiffening 150 eigenvalues", 0xbb63ca67747dd239),
     ("hex20 rotating no stiffening 150 modes", 0xa87231d7ba4f638a),
-    ("hex20 whirl 150", 0x24448c214c32d57d),
     ("hex8 mpc rotating 100 eigenvalues", 0xdb4d62acc87d31fb),
     ("hex8 mpc rotating 100 modes", 0x4dd7c03fae08684e),
     ("sector rotating 1 200 eigenvalues", 0x57e377576baf684e),

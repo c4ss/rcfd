@@ -395,14 +395,12 @@ fn f780_fast() {
     let states8 = initial_states(&m8).unwrap();
     let zero8 = vec![0.0; m8.dof_map().n_equations()];
 
-    // RF: the eight refusals.
+    // RF: the seven refusals.
     let retry1 = || NewtonOptions::new(1).indefinite_retry(true);
     let mut rows: Vec<(&str, Option<&'static str>, String)> = Vec::new();
     let mut push = |tag: &'static str, key: Option<&'static str>, text: String| rows.push((tag, key, text));
     let r = solve(&m8, &[], &[], &retry1().indefinite_tangent(true));
     push("with indefinite_tangent", key_of(&r), format!("{:?}", r.err()));
-    let r = solve(&m8, &[], &[], &retry1().unsymmetric(true));
-    push("with unsymmetric", key_of(&r), format!("{:?}", r.err()));
     let nothing = Nothing;
     let r = solve_with(
         &m8,

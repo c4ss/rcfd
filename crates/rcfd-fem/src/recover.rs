@@ -1,20 +1,22 @@
-//! Strain and stress recovery, invariants, strain energy (ADR 0277). Declared by ADR 0271; filled by ADR 0277.
+//! Strain and stress recovery, invariants, strain energy.
 //!
 //! * [`IntegrationPointField`]: strain `B u` and stress `D eps` at every point of each element's stiffness rule, with the
-//!   point's position and weight `w det J`, element by element in element order (D1); element means and the strain energy
-//!   `sum w det J eps . sigma / 2` (D2); [`attach`] stores strain and stress in a [`SolidResult`]. With a temperature field
-//!   (ADR 0281) the stress is `D (eps - eps_th)`, the thermal strain is kept per point and the energy is the elastic one.
-//! * Nodal values (D3): per element by extrapolation from the points with a polynomial fitted to them
+//!   point's position and weight `w det J`, element by element in element order; element means and the strain energy
+//!   `sum w det J eps. sigma / 2`; [`attach`] stores strain and stress in a [`SolidResult`]. With a temperature field
+//!   the stress is `D (eps - eps_th)`, the thermal strain is kept per point and the energy is the elastic one.
+//! * Nodal values: per element by extrapolation from the points with a polynomial fitted to them
 //!   ([`extrapolation_matrix`], [`element_nodal_values`]), then averaged over the elements of a region weighted by element
 //!   volume ([`nodal_average`]); averaging across a material interface is refused.
-//! * Invariants of a Voigt stress (D4): [`tensor_norm`], [`von_mises`], [`principal`] (values descending with orthonormal
+//! * Invariants of a Voigt stress: [`tensor_norm`], [`von_mises`], [`principal`] (values descending with orthonormal
 //!   directions) and the bare closed trigonometric form [`principal_values_trigonometric`].
 //!
-//! Voigt order xx, yy, zz, xy, yz, zx; strains carry engineering shear, stresses tensor shear (ADR 0270 section 2.2). Every
-//! loop is sequential in a fixed order: the results do not depend on threads.
+//! Voigt order xx, yy, zz, xy, yz, zx; strains carry engineering shear, stresses tensor shear (ADR 0270 section 2.2).
+//! Every loop is sequential in a fixed order: the results do not depend on threads.
 
 use crate::assemble::element_dofs;
+use crate::element::det3;
 use crate::element::element_for;
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::material::PointContext;
 use crate::mesh::ElementKind;
@@ -42,8 +44,8 @@ impl IntegrationPointField {
         IntegrationPointField::compute_with(model, displacement, false)
     }
 
-    /// [`IntegrationPointField::compute`] with the Beam2, Shell4 and Shell3 elements given no points (ADR 0486 D1): the field
-    /// of the solid elements of a model with both solid and structural elements, the arithmetic of each solid element that of
+    /// [`IntegrationPointField::compute`] with the Beam2, Shell4 and Shell3 elements given no points: the field of the
+    /// solid elements of a model with both solid and structural elements, the arithmetic of each solid element that of
     /// `compute`.
     pub(crate) fn compute_solids(model: &SolidModel, displacement: &[f64]) -> Result<IntegrationPointField> {
         IntegrationPointField::compute_with(model, displacement, true)
@@ -75,14 +77,14 @@ impl IntegrationPointField {
         let delta_t: Option<Vec<f64>> =
             temperature.map(|(nodal, reference)| nodal.iter().map(|t| t - reference).collect());
         let mut thermal_strains: Vec<[f64; 6]> = Vec::new();
-        // ADR 0452 D5: the per-point data, only for a model with an orthotropic or tabulated material.
+        // The per-point data, only for a model with an orthotropic or tabulated material.
         let points = if crate::mat_ortho::uses_point_materials(model) {
             Some(crate::mat_ortho::MaterialPoints::new(model)?)
         } else {
             None
         };
         for e in 0..ne {
-            // ADR 0486 D1: a structural element has no points in the field of the solid elements.
+            // A structural element has no points in the field of the solid elements.
             if solids_only && crate::geometric_struct::is_structural(mesh.element_kind(e)) {
                 field.offsets.push(field.weights.len());
                 continue;
@@ -101,7 +103,7 @@ impl IntegrationPointField {
             let point_material = points
                 .as_ref()
                 .filter(|_| crate::mat_ortho::is_point_material(material));
-            // ADR 0493 D3: the strains of a Hex8 element of a BBar or Incompatible block.
+            // The strains of a Hex8 element of a BBar or Incompatible block.
             let opted = match crate::hex8x::opted(mesh, e) {
                 Some(f) => {
                     let (ds, eths) = crate::hex8x::element_data(material, points.as_ref(), e, &coords, dte.as_deref())
@@ -121,7 +123,7 @@ impl IntegrationPointField {
                     None => element.strain_at(&coords, &ue, ip.geometry.xi).map_err(located)?,
                 };
                 if let Some(points) = point_material {
-                    // ADR 0452 D5: the context and the thermal strain of the point.
+                    // The context and the thermal strain of the point.
                     let (point, dt) = points
                         .context(e, material, ip.geometry.x, &ip.geometry.n)
                         .map_err(located)?;
@@ -189,7 +191,7 @@ impl IntegrationPointField {
     pub fn stress(&self) -> &[[f64; 6]] {
         &self.stress
     }
-    /// Thermal strain at every point (ADR 0281), `None` when the model has no temperature field.
+    /// Thermal strain at every point, `None` when the model has no temperature field.
     pub fn thermal_strain(&self) -> Option<&[[f64; 6]]> {
         self.thermal.as_deref()
     }
@@ -240,8 +242,8 @@ impl IntegrationPointField {
             .collect())
     }
 
-    /// Strain energy of each element, `sum w det J eps . sigma / 2`; with a temperature field the elastic energy `sum w det
-    /// J (eps - eps_th) . sigma / 2` (ADR 0281 D3).
+    /// Strain energy of each element, `sum w det J eps. sigma / 2`; with a temperature field the elastic energy `sum w
+    /// det J (eps - eps_th). sigma / 2`.
     pub fn element_strain_energy(&self) -> Vec<f64> {
         match &self.thermal {
             None => (0..self.n_elements())
@@ -284,7 +286,7 @@ pub fn attach(result: SolidResult, field: &IntegrationPointField) -> Result<Soli
 
 // ------------------------------------------------------------------------------------------------------------ nodal values
 
-/// The fitted polynomial space of a kind, as many functions as its stiffness rule has points (ADR 0277 arithmetic 10).
+/// The fitted polynomial space of a kind, as many functions as its stiffness rule has points.
 fn fit_basis(kind: ElementKind, xi: [f64; 3]) -> Vec<f64> {
     let [x, y, z] = xi;
     match kind {
@@ -292,7 +294,7 @@ fn fit_basis(kind: ElementKind, xi: [f64; 3]) -> Vec<f64> {
         ElementKind::Tet10 => vec![1.0, x, y, z],
         ElementKind::Hex8 => vec![1.0, x, y, z, x * y, y * z, z * x, x * y * z],
         ElementKind::Hex20 => crate::hex20::fit_basis(xi),
-        // ADR 1000 D5: a wedge's strain and stress are recovered at its quadrature points only; no nodal fit.
+        // A wedge's strain and stress are recovered at its quadrature points only; no nodal fit.
         ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 | ElementKind::Wedge6 | ElementKind::Wedge15 => {
             Vec::new()
         }
@@ -356,14 +358,14 @@ pub fn extrapolation_matrix(kind: ElementKind) -> &'static [Vec<f64>] {
     static HEX8: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
     static TET10: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
     static HEX20: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
-    // A structural kind has no solid stress (ADR 0291).
+    // A structural kind has no solid stress.
     let cell = match kind {
         ElementKind::Tet4 => &TET4,
         ElementKind::Hex8 => &HEX8,
         ElementKind::Tet10 => &TET10,
         ElementKind::Hex20 => &HEX20,
         ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => return &[],
-        // ADR 1000 D5: no nodal extrapolation of a wedge.
+        // No nodal extrapolation of a wedge.
         ElementKind::Wedge6 | ElementKind::Wedge15 => return &[],
     };
     cell.get_or_init(|| build_extrapolation(kind))
@@ -461,15 +463,15 @@ pub fn nodal_average(
             match first[node] {
                 None => first[node] = Some(m),
                 Some(f) if model.materials()[f].1 != model.materials()[m].1 => {
-                    return Err(FemError::InvalidValue {
-                        key: "nodal average",
-                        reason: format!(
+                    return Err(invalid(
+                        "nodal average",
+                        format!(
                             "node {node} joins elements of the material sets '{}' and '{}' with different materials; \
                              average over one element set at a time",
                             model.materials()[f].0,
                             model.materials()[m].0
                         ),
-                    });
+                    ));
                 }
                 Some(_) => {}
             }
@@ -516,7 +518,7 @@ pub struct Principal {
 const AXES: [Vec3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// The scaled, shifted form of a Voigt tensor: `m` (largest modulus), `q` (mean of the scaled diagonal), `p` and the
-/// trace-free `C = (S/m - q I) / p` as a 3 x 3 matrix (ADR 0277 arithmetic 1). `None` for the zero tensor or `p = 0`.
+/// trace-free `C = (S/m - q I) / p` as a 3 x 3 matrix. `None` for the zero tensor or `p = 0`.
 struct Shifted {
     m: f64,
     q: f64,
@@ -555,12 +557,7 @@ fn shifted(s: &[f64; 6]) -> Form {
     Form::General(Shifted { m, q, p, c })
 }
 
-fn det3(c: &[[f64; 3]; 3]) -> f64 {
-    c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0])
-        + c[0][2] * (c[1][0] * c[2][1] - c[1][1] * c[2][0])
-}
-
-/// The roots `b1 >= b2 >= b3` of `l^3 - 3 l - det C` by the triple-angle identity (ADR 0277 arithmetic 1).
+/// The roots `b1 >= b2 >= b3` of `l^3 - 3 l - det C` by the triple-angle identity.
 fn trigonometric_roots(c: &[[f64; 3]; 3]) -> [f64; 3] {
     let r = (det3(c) / 2.0).clamp(-1.0, 1.0);
     let phi = r.acos() / 3.0;
@@ -569,8 +566,8 @@ fn trigonometric_roots(c: &[[f64; 3]; 3]) -> [f64; 3] {
     [b1, -b1 - b3, b3]
 }
 
-/// Principal values by the bare closed trigonometric form (Smith 1961), descending. Loses accuracy near a repeated root
-/// (ADR 0277 arithmetic 2); [`principal`] is the accurate routine.
+/// Principal values by the bare closed trigonometric form (Smith 1961), descending. Loses accuracy near a repeated
+/// root; [`principal`] is the accurate routine.
 pub fn principal_values_trigonometric(s: &[f64; 6]) -> [f64; 3] {
     match shifted(s) {
         Form::NonFinite => [f64::NAN; 3],
@@ -603,11 +600,11 @@ fn sign_normalised(v: Vec3) -> Vec3 {
     }
 }
 
-/// Principal values (descending) and orthonormal directions of a Voigt stress (ADR 0277 D4): the closed trigonometric
-/// form gives the root farthest from the middle one, its direction comes from the largest cross product of two rows of
-/// `C - b I`, and the other two roots and directions from one exact Jacobi rotation of the 2 x 2 restriction to the plane
-/// orthogonal to it, so the result is accurate and orthonormal also for repeated or close roots. The zero tensor and an
-/// isotropic one give the coordinate axes; a non-finite entry gives NaN values and directions.
+/// Principal values (descending) and orthonormal directions of a Voigt stress: the closed trigonometric form gives the
+/// root farthest from the middle one, its direction comes from the largest cross product of two rows of `C - b I`, and
+/// the other two roots and directions from one exact Jacobi rotation of the 2 x 2 restriction to the plane orthogonal
+/// to it, so the result is accurate and orthonormal also for repeated or close roots. The zero tensor and an isotropic
+/// one give the coordinate axes; a non-finite entry gives NaN values and directions.
 pub fn principal(s: &[f64; 6]) -> Principal {
     let t = match shifted(s) {
         Form::NonFinite => {

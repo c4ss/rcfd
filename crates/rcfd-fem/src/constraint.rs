@@ -1,22 +1,23 @@
-//! Displacement constraints and the reduction of the system (ADR 0275 D3, D5). Declared by ADR 0271; filled by ADR 0275.
+//! Displacement constraints and the reduction of the system.
 //!
 //! Prescribed displacements come from the model's [`Constraint::Displacement`] (one value on every node of a node set)
 //! and from per-node [`Prescribed`] values. They are imposed by symmetric elimination: the prescribed unknowns are
-//! removed, `K_FF u_F = f_F - K_FP g`, and the reactions are `K u - f` at the prescribed unknowns. [`reduce`] is the one
-//! function a transformation method `u = T q + g` replaces (ADR 0296).
-//! Linear constraints and rigid sets give no prescribed equation here: [`crate::mpc`] handles them (and the elastic
-//! supports) by the transformation, and [`crate::solve::solve_static_report`] dispatches to it.
+//! removed, `K_FF u_F = f_F - K_FP g`, and the reactions are `K u - f` at the prescribed unknowns. [`reduce`] is the
+//! one function a transformation method `u = T q + g` replaces. Linear constraints and rigid sets give no prescribed
+//! equation here: [`crate::mpc`] handles them (and the elastic supports) by the transformation, and
+//! [`crate::solve::solve_static_report`] dispatches to it.
 //!
 //! Before any factorisation, [`check_rigid_body_motions`] refuses a constraint set that leaves a rigid-body motion of a
 //! connected part free: the six rigid motions `a + w x (x - c)` restricted to the prescribed components must have full
 //! rank (ADR 0275 arithmetic 1 to 3).
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::{Constraint, DofMap, SolidModel};
 use rcfd_linalg::eigen::symmetric_eigen;
 use rcfd_linalg::CsrMatrix;
 
-/// Relative eigenvalue threshold of the rigid-motion Gram matrix (ADR 0275 arithmetic 2).
+/// Relative eigenvalue threshold of the rigid-motion Gram matrix.
 pub const RIGID_TOLERANCE: f64 = 1e-10;
 
 /// A prescribed value of one component of the displacement at one node.
@@ -67,10 +68,10 @@ pub fn prescribed_equations(model: &SolidModel, extra: &[Prescribed]) -> Result<
             });
         }
         if !p.value.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "value",
-                reason: format!("prescribed value {} at node {} is not finite", p.value, p.node),
-            });
+            return Err(invalid(
+                "value",
+                format!("prescribed value {} at node {} is not finite", p.value, p.node),
+            ));
         }
         list.push((locate(&dofs, "constraint", p.node, p.component)?, p.value));
     }
@@ -145,8 +146,8 @@ pub fn parts(model: &SolidModel) -> Vec<Option<usize>> {
         .collect()
 }
 
-/// Refuses a set of prescribed equations that leaves a rigid-body motion of a connected part, or a component of a node of
-/// no element, free (ADR 0275 D5).
+/// Refuses a set of prescribed equations that leaves a rigid-body motion of a connected part, or a component of a node
+/// of no element, free.
 pub fn check_rigid_body_motions(model: &SolidModel, prescribed: &[(usize, f64)]) -> Result<()> {
     let dofs = model.dof_map();
     let nodes = model.mesh().nodes();
@@ -282,8 +283,8 @@ fn gram(dofs: &DofMap, nodes: &[[f64; 3]], members: &[usize], fixed: &[bool], c:
     g
 }
 
-/// The value of component `comp` of the rigid motion `q = (a, L w)` at the scaled position `y` (ADR 0275 arithmetic 1):
-/// translations for components 0 to 2, the rotation itself for components 3 to 5 (none in the basic tier).
+/// The value of component `comp` of the rigid motion `q = (a, L w)` at the scaled position `y`: translations for
+/// components 0 to 2, the rotation itself for components 3 to 5 (none in the basic tier).
 fn rigid_row(comp: usize, y: [f64; 3]) -> [f64; 6] {
     match comp {
         0 => [1.0, 0.0, 0.0, 0.0, y[2], -y[1]],
@@ -334,8 +335,8 @@ impl ReducedSystem {
     }
 }
 
-/// Symmetric elimination of the prescribed unknowns from `K u = f`: `K_FF u_F = f_F - K_FP g` (ADR 0275 D3).
-/// `prescribed` is sorted by equation, without repeats (as [`prescribed_equations`] returns it).
+/// Symmetric elimination of the prescribed unknowns from `K u = f`: `K_FF u_F = f_F - K_FP g`. `prescribed` is sorted
+/// by equation, without repeats (as [`prescribed_equations`] returns it).
 pub fn reduce(k: &CsrMatrix, f: &[f64], prescribed: &[(usize, f64)]) -> Result<ReducedSystem> {
     let n = k.n;
     if f.len() != n {

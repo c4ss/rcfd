@@ -1,61 +1,61 @@
-//! Linear multi-point constraints by the transformation `u = T q + g`, rigid sets with a reference point, elastic supports
-//! ([`crate::model::Constraint::Linear`], [`crate::model::Constraint::RigidSet`], [`crate::model::ElasticSupport`]).
-//! Declared by ADR 0291; filled by ADR 0296.
+//! Linear multi-point constraints by the transformation `u = T q + g`, rigid sets with a reference point, elastic
+//! supports ([`crate::model::Constraint::Linear`], [`crate::model::Constraint::RigidSet`],
+//! [`crate::model::ElasticSupport`]).
 //!
-//! The unknowns are `x = (u, r)`: the mesh unknowns of the model's [`crate::model::DofMap`] and six auxiliary unknowns per
-//! rigid set (the translation `t` and the small rotation `w` of its reference point), numbered after the mesh's in the order
-//! of the constraints. Every constraint is a linear row `c . x = b`: a prescribed displacement `u_i = g_i`, a linear
-//! constraint `sum a_k u_k = b`, and for each node `a` of a rigid set and each component `u_a - t - w x (x_a - x_R) = 0`.
-//! The rows are eliminated in a fixed order with designated dependents (the unknown of a prescribed row, the first term of
-//! a linear constraint, the node component of a rigid-set row) by Gauss-Jordan substitution, so that every dependent is an
-//! expression `x_d = sum e_dk x_k + h_d` of independent unknowns only; then `x = T q + g` with `q` the independent unknowns
-//! (ascending), and the potential energy restricted to admissible `x` gives `K_r q = f_r`, `K_r = T^T K_ext T`, `f_r = T^T
-//! (f_ext - K_ext g)` (master-slave elimination as a congruence transformation; ADR 0296, derivation there). A row implied by
-//! earlier ones is dropped and reported (redundant) or refused (contradictory); a row whose dependent appears in the
-//! expression of another dependent of the row closes a chain on itself and is refused. The constraint force `rho = K_ext x -
-//! f_ext` satisfies `T^T rho = K_r q - f_r`: it does no work on admissible motions.
+//! The unknowns are `x = (u, r)`: the mesh unknowns of the model's [`crate::model::DofMap`] and six auxiliary unknowns
+//! per rigid set (the translation `t` and the small rotation `w` of its reference point), numbered after the mesh's in
+//! the order of the constraints. Every constraint is a linear row `c. x = b`: a prescribed displacement `u_i = g_i`, a
+//! linear constraint `sum a_k u_k = b`, and for each node `a` of a rigid set and each component `u_a - t - w x (x_a -
+//! x_R) = 0`. The rows are eliminated in a fixed order with designated dependents (the unknown of a prescribed row, the
+//! first term of a linear constraint, the node component of a rigid-set row) by Gauss-Jordan substitution, so that
+//! every dependent is an expression `x_d = sum e_dk x_k + h_d` of independent unknowns only; then `x = T q + g` with
+//! `q` the independent unknowns (ascending), and the potential energy restricted to admissible `x` gives `K_r q = f_r`,
+//! `K_r = T^T K_ext T`, `f_r = T^T (f_ext - K_ext g)` (master-slave elimination as a congruence transformation; ADR
+//! 0296, derivation there). A row implied by earlier ones is dropped and reported (redundant) or refused
+//! (contradictory); a row whose dependent appears in the expression of another dependent of the row closes a chain on
+//! itself and is refused. The constraint force `rho = K_ext x - f_ext` satisfies `T^T rho = K_r q - f_r`: it does no
+//! work on admissible motions.
 //!
 //! Elastic supports are stiffness, added to `K` before the transformation: a nodal spring on the diagonal, a foundation as
 //! the consistent `int k_f N_a N_b n n^T dA` over the faces of a surface set (the face functions and rule of
 //! [`crate::loads`]). A model with prescribed displacements only never comes here: [`crate::solve::solve_static_report`]
 //! dispatches on [`uses_transformation`].
 //!
-//! Beams (ADR 0426): a node of a rigid set with six unknowns also turns with the set, `theta_a - w = 0`; nodal springs, linear
-//! constraints and prescribed values act on rotational unknowns as on any other. The static solve and the modal analysis take
-//! beam models (a beam node shared with a solid stays refused; a beam model with a cyclic constraint is refused).
-//!
-//! Shells (ADR 0435): Shell4 nodes have six unknowns and are treated as beam nodes are; the static solve and the modal
-//! analysis take shell models (a shell node shared with a solid stays refused; a shell model with a cyclic constraint is
+//! Beams: a node of a rigid set with six unknowns also turns with the set, `theta_a - w = 0`; nodal springs, linear
+//! constraints and prescribed values act on rotational unknowns as on any other. The static solve and the modal
+//! analysis take beam models (a beam node shared with a solid stays refused; a beam model with a cyclic constraint is
 //! refused).
 //!
-//! Shells in the cyclic constraint (ADR 0556): with [`crate::model::CyclicOptions::shells`] the boundaries are node sets,
-//! Shell4 and Shell3 models are taken, and the rotation unknowns of a pair of six-unknown nodes take the rows of the
-//! translations, `theta_H = R (c theta_L - s phi_L)` (the rotation vector turns with the sector as the translation).
-
+//! Shells: Shell4 nodes have six unknowns and are treated as beam nodes are; the static solve and the modal analysis
+//! take shell models (a shell node shared with a solid stays refused; a shell model with a cyclic constraint is
+//! refused).
 use crate::constraint::{prescribed_equations, Prescribed};
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
 use crate::mass::consistent_with;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{Constraint, ElasticSupport, SolidModel, SolidResult, SolverStats};
+use crate::solve::conjugate_gradient;
+use crate::solve::residual_norm;
 use crate::solve::{DirectFactor, SolveReport, StaticOptions, StaticSolver, PIVOT_TOLERANCE, SUPERNODAL_NAME};
-// ADR 0509 (F-594): the supernodal L D L^T on the transformation path.
+// The supernodal L D L^T on the transformation path.
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_linalg::eigen::{lowest_eigenpairs, Shift, SubspaceOptions};
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt, SkylineOptions};
 use rcfd_linalg::sparse_chol::SupernodalLdlt;
-use rcfd_linalg::{cg, CsrMatrix, Jacobi, SolveControl};
+use rcfd_linalg::CsrMatrix;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Relative threshold of the dependence decision (ADR 0296): a substituted coefficient `|c| <= tau s` is a rounding residue,
-/// and a row implied by earlier ones is redundant if `|b'| <= tau s_b`, contradictory otherwise.
+/// Relative threshold of the dependence decision: a substituted coefficient `|c| <= tau s` is a rounding residue, and a
+/// row implied by earlier ones is redundant if `|b'| <= tau s_b`, contradictory otherwise.
 pub const DEPENDENCE_TOLERANCE: f64 = 1e-10;
 
 /// Unknowns of one reference point: the translation (0, 1, 2) and the small rotation (3, 4, 5).
 pub const REFERENCE_UNKNOWNS: usize = 6;
 
-/// Whether a model needs the transformation: it has a linear constraint, a rigid set, a cyclic constraint (ADR 0386) or an
-/// elastic support.
+/// Whether a model needs the transformation: it has a linear constraint, a rigid set, a cyclic constraint or an elastic
+/// support.
 pub fn uses_transformation(model: &SolidModel) -> bool {
     !model.supports().is_empty()
         || model.constraints().iter().any(|c| {
@@ -91,7 +91,7 @@ pub enum RowOrigin {
         /// Component.
         component: usize,
     },
-    /// One row of a cyclic constraint (ADR 0386): one component of one node of its high boundary.
+    /// One row of a cyclic constraint: one component of one node of its high boundary.
     Cyclic {
         /// Index in [`SolidModel::constraints`].
         constraint: usize,
@@ -208,7 +208,7 @@ struct Row {
     designated: usize,
 }
 
-/// The transformation `x = T q + g` of a model's constraints (ADR 0296).
+/// The transformation `x = T q + g` of a model's constraints.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Transformation {
     t: CsrMatrix,
@@ -374,10 +374,7 @@ impl Transformation {
 }
 
 fn constraint_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "constraint",
-        reason,
-    }
+    invalid("constraint", reason)
 }
 
 fn describe_list(model: &SolidModel, origins: &BTreeSet<RowOrigin>, except: RowOrigin) -> String {
@@ -402,7 +399,7 @@ fn describe_list(model: &SolidModel, origins: &BTreeSet<RowOrigin>, except: RowO
 struct Elimination<'a> {
     model: &'a SolidModel,
     n_mesh: usize,
-    // The sine part of a doubled harmonic problem (ADR 0386): unknowns `n_mesh .. 2 n_mesh` are named as mesh unknowns.
+    // The sine part of a doubled harmonic problem: unknowns `n_mesh.. 2 n_mesh` are named as mesh unknowns.
     sine: bool,
     deps: BTreeMap<usize, Expr>,
     users: BTreeMap<usize, BTreeSet<usize>>,
@@ -423,7 +420,7 @@ impl Elimination<'_> {
                 .expect("mesh unknown");
             format!("node {node} component {component} (sine part)")
         } else {
-            // The reference unknowns follow the sine part in a doubled harmonic problem (ADR 0395).
+            // The reference unknowns follow the sine part in a doubled harmonic problem.
             let base = if self.sine { 2 * self.n_mesh } else { self.n_mesh };
             format!("reference unknown {}", i - base)
         }
@@ -543,15 +540,15 @@ impl Elimination<'_> {
     }
 }
 
-/// The transformation of a model's constraints and of the per-node prescribed values `prescribed` (ADR 0296; the `k = 0`
-/// rows `u_H = R u_L` of a cyclic constraint, ADR 0386). Refuses a contradictory row and a row that closes a chain on
-/// itself, naming the constraints; drops and lists a redundant row.
+/// The transformation of a model's constraints and of the per-node prescribed values `prescribed` (the `k = 0` rows
+/// `u_H = R u_L` of a cyclic constraint). Refuses a contradictory row and a row that closes a chain on itself, naming
+/// the constraints; drops and lists a redundant row.
 pub fn transformation(model: &SolidModel, prescribed: &[Prescribed]) -> Result<Transformation> {
     transformation_body(model, prescribed, None)
 }
 
-/// The transformation of a model's constraints with the value of each prescribed row at an equation listed in `values` taken
-/// from there (ADR 0565 D1: the elimination reads the values only for the constants `g` and the redundant / contradictory
+/// The transformation of a model's constraints with the value of each prescribed row at an equation listed in `values`
+/// taken from there (the elimination reads the values only for the constants `g` and the redundant / contradictory
 /// decision, so `T` is that of [`transformation`] and `g` is linear in the values).
 pub(crate) fn transformation_with_values(model: &SolidModel, values: &BTreeMap<usize, f64>) -> Result<Transformation> {
     transformation_body(model, &[], Some(values))
@@ -658,7 +655,7 @@ fn transformation_body(
                             designated: eq,
                         });
                     }
-                    // ADR 0426 D1: a node with rotations turns with the set, theta_c - w_c = 0.
+                    // A node with rotations turns with the set, theta_c - w_c = 0.
                     if dofs.components(node) == 6 {
                         for comp in 0..3 {
                             let eq = dofs.equation(node, 3 + comp).expect("rotation unknown");
@@ -676,7 +673,7 @@ fn transformation_body(
                     }
                 }
             }
-            // The k = 0 rows u_H - R u_L = 0 of a cyclic constraint (ADR 0386).
+            // The k = 0 rows u_H - R u_L = 0 of a cyclic constraint.
             Constraint::Cyclic { .. } => {
                 let bd = crate::cyclic::boundary(model, i)?;
                 rows.extend(cyclic_rows(model, i, &bd, 1.0, 0.0, None)?);
@@ -688,8 +685,8 @@ fn transformation_body(
     eliminate(model, n, nn, n, references, rows, false)
 }
 
-/// The rows of a cyclic constraint for the phase `(c, s) = (cos theta, sin theta)`: for each matched pair and component,
-/// `a_H - R (c a_L - s b_L) = 0` and, with a sine part at offset `sine`, `b_H - R (s a_L + c b_L) = 0` (ADR 0386).
+/// The rows of a cyclic constraint for the phase `(c, s) = (cos theta, sin theta)`: for each matched pair and
+/// component, `a_H - R (c a_L - s b_L) = 0` and, with a sine part at offset `sine`, `b_H - R (s a_L + c b_L) = 0`.
 fn cyclic_rows(
     model: &SolidModel,
     constraint: usize,
@@ -708,35 +705,9 @@ fn cyclic_rows(
         })
     };
     let r = bd.rotation();
-    // ADR 0556 D1, D2: with the shells option the rotation unknowns of a pair of six-unknown nodes take the rows of the
-    // translations; a pair of nodes with different numbers of unknowns is refused.
-    let shells = matches!(
-        model.constraints().get(constraint),
-        Some(Constraint::Cyclic { options, .. }) if options.shells
-    );
     let mut rows = Vec::new();
     for &(low, high) in bd.pairs() {
-        let bases: &[usize] = if shells {
-            let (nl, nh) = (dofs.components(low), dofs.components(high));
-            if nl != nh {
-                return Err(FemError::InvalidValue {
-                    key: "cyclic",
-                    reason: format!(
-                        "constraint {constraint}: low node {low} has {nl} unknowns and its high partner {high} has {nh} \
-                         (ADR 0556: a pair of the cyclic constraint has the same unknowns on both sides)"
-                    ),
-                });
-            }
-            if nl == 6 {
-                &[0, 3]
-            } else {
-                &[0]
-            }
-        } else {
-            &[0]
-        };
-        for comp in bases.iter().flat_map(|&b| b..b + 3) {
-            let base = comp - comp % 3;
+        for comp in 0..3 {
             let origin = RowOrigin::Cyclic {
                 constraint,
                 node: high,
@@ -744,8 +715,8 @@ fn cyclic_rows(
             };
             let h = eq(high, comp)?;
             let mut terms = vec![(h, 1.0)];
-            for (j, &rj) in r[comp - base].iter().enumerate() {
-                let l = eq(low, base + j)?;
+            for (j, &rj) in r[comp].iter().enumerate() {
+                let l = eq(low, j)?;
                 if rj != 0.0 {
                     if c != 0.0 {
                         terms.push((l, -c * rj));
@@ -763,8 +734,8 @@ fn cyclic_rows(
             });
             if let Some(off) = sine {
                 let mut terms = vec![(off + h, 1.0)];
-                for (j, &rj) in r[comp - base].iter().enumerate() {
-                    let l = eq(low, base + j)?;
+                for (j, &rj) in r[comp].iter().enumerate() {
+                    let l = eq(low, j)?;
                     if rj != 0.0 {
                         if s != 0.0 {
                             terms.push((l, -s * rj));
@@ -783,255 +754,15 @@ fn cyclic_rows(
             }
         }
     }
-    // ADR 0456 D4: the interpolated high nodes, `a_H - R (c sum w a_L - s sum w b_L) = 0` and the sine pair.
-    // ADR 0575 D1.4: with the shells option a six-unknown high node and its six-unknown low nodes also take the rows of the
-    // rotations; different unknown counts are refused.
-    for (high, weights) in bd.interpolated() {
-        let high = *high;
-        let bases: &[usize] = if shells {
-            let nh = dofs.components(high);
-            if let Some(&(low, _)) = weights.iter().find(|&&(low, _)| dofs.components(low) != nh) {
-                let nl = dofs.components(low);
-                return Err(FemError::InvalidValue {
-                    key: "cyclic",
-                    reason: format!(
-                        "constraint {constraint}: interpolated high node {high} has {nh} unknowns and its low node {low} \
-                         has {nl} (ADR 0575: an interpolated node has the unknowns of its low nodes)"
-                    ),
-                });
-            }
-            if nh == 6 {
-                &[0, 3]
-            } else {
-                &[0]
-            }
-        } else {
-            &[0]
-        };
-        for comp in bases.iter().flat_map(|&b| b..b + 3) {
-            let base = comp - comp % 3;
-            let origin = RowOrigin::Cyclic {
-                constraint,
-                node: high,
-                component: comp,
-            };
-            let h = eq(high, comp)?;
-            let mut terms = vec![(h, 1.0)];
-            let mut sine_terms = sine.map(|off| vec![(off + h, 1.0)]);
-            for &(low, w) in weights {
-                for (j, &rj) in r[comp - base].iter().enumerate() {
-                    if rj == 0.0 {
-                        continue;
-                    }
-                    let l = eq(low, base + j)?;
-                    if c != 0.0 {
-                        terms.push((l, -c * w * rj));
-                    }
-                    if let Some(off) = sine {
-                        if s != 0.0 {
-                            terms.push((off + l, s * w * rj));
-                        }
-                        let st = sine_terms.as_mut().expect("sine part");
-                        if s != 0.0 {
-                            st.push((l, -s * w * rj));
-                        }
-                        if c != 0.0 {
-                            st.push((off + l, -c * w * rj));
-                        }
-                    }
-                }
-            }
-            rows.push(Row {
-                origin,
-                terms,
-                value: 0.0,
-                designated: h,
-            });
-            if let (Some(off), Some(st)) = (sine, sine_terms) {
-                rows.push(Row {
-                    origin,
-                    terms: st,
-                    value: 0.0,
-                    designated: off + h,
-                });
-            }
-        }
-    }
-    // ADR 0583 D2.4: the low nodes of the two-sided shell tie, `a_f - sum G a_g - sum G R^T (c a_d + s b_d) = 0` and the sine
-    // pair `b_f - sum G b_g - sum G R^T (-s a_d + c b_d) = 0`, on the rotations as on the translations.
-    for (f, lows, highs) in bd.two_sided() {
-        let f = *f;
-        let nf = dofs.components(f);
-        if let Some(&(p, _)) = lows.iter().chain(highs).find(|&&(p, _)| dofs.components(p) != nf) {
-            let np = dofs.components(p);
-            return Err(FemError::InvalidValue {
-                key: "cyclic",
-                reason: format!(
-                    "constraint {constraint}: low node {f} of the two-sided tie has {nf} unknowns and node {p} of its row \
-                     has {np} (ADR 0583: a tied node has the unknowns of its partners)"
-                ),
-            });
-        }
-        let bases: &[usize] = if nf == 6 { &[0, 3] } else { &[0] };
-        for comp in bases.iter().flat_map(|&b| b..b + 3) {
-            let base = comp - comp % 3;
-            let i = comp - base;
-            let origin = RowOrigin::Cyclic {
-                constraint,
-                node: f,
-                component: comp,
-            };
-            let a = eq(f, comp)?;
-            let mut terms = vec![(a, 1.0)];
-            let mut sine_terms = sine.map(|off| vec![(off + a, 1.0)]);
-            for &(g, x) in lows {
-                let e = eq(g, comp)?;
-                terms.push((e, -x));
-                if let (Some(off), Some(st)) = (sine, sine_terms.as_mut()) {
-                    st.push((off + e, -x));
-                }
-            }
-            for &(d, x) in highs {
-                for (j, rj) in r.iter().enumerate() {
-                    let rji = rj[i];
-                    if rji == 0.0 {
-                        continue;
-                    }
-                    let e = eq(d, base + j)?;
-                    if c != 0.0 {
-                        terms.push((e, -x * c * rji));
-                    }
-                    if let Some(off) = sine {
-                        if s != 0.0 {
-                            terms.push((off + e, -x * s * rji));
-                        }
-                        let st = sine_terms.as_mut().expect("sine part");
-                        if s != 0.0 {
-                            st.push((e, x * s * rji));
-                        }
-                        if c != 0.0 {
-                            st.push((off + e, -x * c * rji));
-                        }
-                    }
-                }
-            }
-            rows.push(Row {
-                origin,
-                terms,
-                value: 0.0,
-                designated: a,
-            });
-            if let (Some(off), Some(st)) = (sine, sine_terms) {
-                rows.push(Row {
-                    origin,
-                    terms: st,
-                    value: 0.0,
-                    designated: off + a,
-                });
-            }
-        }
-    }
-    // ADR 0456 D4 and arithmetic 5: a node on the axis, the null space of its own rows in solved form.
-    for &p in bd.axis_nodes() {
-        let m = if sine.is_some() { 6 } else { 3 };
-        // C = I - P, P the phase rotation: [[c R, -s R], [s R, c R]] (doubled) or c R.
-        let mut cm = vec![0.0f64; m * m];
-        for i in 0..m {
-            cm[i * m + i] = 1.0;
-        }
-        for i in 0..3 {
-            for j in 0..3 {
-                cm[i * m + j] -= c * r[i][j];
-                if m == 6 {
-                    cm[i * m + 3 + j] += s * r[i][j];
-                    cm[(3 + i) * m + j] -= s * r[i][j];
-                    cm[(3 + i) * m + 3 + j] -= c * r[i][j];
-                }
-            }
-        }
-        let mut ctc = vec![0.0f64; m * m];
-        for i in 0..m {
-            for j in 0..m {
-                ctc[i * m + j] = (0..m).map(|k| cm[k * m + i] * cm[k * m + j]).sum();
-            }
-        }
-        let eig = rcfd_linalg::eigen::symmetric_eigen(&ctc, m).map_err(|e| FemError::Solver {
-            solver: "symmetric_eigen",
-            reason: e.to_string(),
-        })?;
-        let lmax = eig.values[m - 1].max(f64::MIN_POSITIVE);
-        let mut basis: Vec<Vec<f64>> = (0..m)
-            .filter(|&k| eig.values[k] <= DEPENDENCE_TOLERANCE * lmax)
-            .map(|k| eig.vectors[k].clone())
-            .collect();
-        // Gauss-Jordan on the basis rows: pivot columns are the free unknowns.
-        let mut free: Vec<usize> = Vec::new();
-        for i in 0..basis.len() {
-            let piv = (0..m)
-                .filter(|q| !free.contains(q))
-                .max_by(|&a, &b| basis[i][a].abs().total_cmp(&basis[i][b].abs()))
-                .expect("a column");
-            let pv = basis[i][piv];
-            for v in basis[i].iter_mut() {
-                *v /= pv;
-            }
-            for k in 0..basis.len() {
-                if k != i {
-                    let f = basis[k][piv];
-                    if f != 0.0 {
-                        for q in 0..m {
-                            basis[k][q] -= f * basis[i][q];
-                        }
-                    }
-                }
-            }
-            free.push(piv);
-        }
-        // ADR 0575 D1.5: with the shells option the rotations of a six-unknown axis node take the same rows (the same C).
-        let bases: &[usize] = if shells && dofs.components(p) == 6 {
-            &[0, 3]
-        } else {
-            &[0]
-        };
-        for &base in bases {
-            let unknown = |q: usize| -> Result<usize> {
-                let e = eq(p, base + q % 3)?;
-                Ok(if q < 3 { e } else { sine.expect("sine part") + e })
-            };
-            for d in 0..m {
-                if free.contains(&d) {
-                    continue;
-                }
-                let ud = unknown(d)?;
-                let mut terms = vec![(ud, 1.0)];
-                for (i, &f) in free.iter().enumerate() {
-                    let v = basis[i][d];
-                    if v.abs() > 1e-12 {
-                        terms.push((unknown(f)?, -v));
-                    }
-                }
-                rows.push(Row {
-                    origin: RowOrigin::Cyclic {
-                        constraint,
-                        node: p,
-                        component: base + d % 3,
-                    },
-                    terms,
-                    value: 0.0,
-                    designated: ud,
-                });
-            }
-        }
-    }
     Ok(rows)
 }
 
-/// The transformation of the rows of harmonic index `harmonic` of a model's cyclic constraint (ADR 0386): the real
-/// cos/sin pair `a_H = R (cos theta a_L - sin theta b_L)`, `b_H = R (sin theta a_L + cos theta b_L)`, `theta = 2 pi k / N`,
-/// over the unknowns `x = (a, b)` (the sine part `b` at offset `n`, the number of mesh unknowns) for `0 < 2 k < N`, and
-/// `a_H = -R a_L` over `a` alone for `2 k = N`. The prescribed rows and the linear constraints act on both parts (the same
-/// constraint in every sector); every value must be zero. A rigid set acts on each part with its own six reference unknowns
-/// (ADR 0395): after the (doubled) mesh unknowns, per rigid set in constraint order six for the cosine part and, for a
+/// The transformation of the rows of harmonic index `harmonic` of a model's cyclic constraint: the real cos/sin pair
+/// `a_H = R (cos theta a_L - sin theta b_L)`, `b_H = R (sin theta a_L + cos theta b_L)`, `theta = 2 pi k / N`, over the
+/// unknowns `x = (a, b)` (the sine part `b` at offset `n`, the number of mesh unknowns) for `0 < 2 k < N`, and `a_H =
+/// -R a_L` over `a` alone for `2 k = N`. The prescribed rows and the linear constraints act on both parts (the same
+/// constraint in every sector); every value must be zero. A rigid set acts on each part with its own six reference
+/// unknowns: after the (doubled) mesh unknowns, per rigid set in constraint order six for the cosine part and, for a
 /// doubled harmonic, six for the sine part; [`Transformation::references`] lists the set once per part, the cosine part
 /// first. `harmonic = 0` and a harmonic above `N / 2` are refused (`k = 0` is [`transformation`]).
 /// [`Transformation::n_mesh`] is the length of the (doubled) mesh part of `x`.
@@ -1047,14 +778,11 @@ pub fn harmonic_transformation(
     let bd = crate::cyclic::boundary(model, ci)?;
     let sectors = bd.sectors();
     if harmonic == 0 || 2 * harmonic > sectors {
-        return Err(FemError::InvalidValue {
-            key: "harmonic",
-            reason: format!(
+        return Err(invalid("harmonic", format!(
                 "harmonic index {harmonic} of a rotor of {sectors} sectors: the harmonic transformation takes 1 to {} (0 is \
                  the transformation of the static rows)",
                 sectors / 2
-            ),
-        });
+            )));
     }
     let doubled = 2 * harmonic < sectors;
     let (c, s) = if doubled {
@@ -1065,7 +793,7 @@ pub fn harmonic_transformation(
     };
     let copies: &[usize] = if doubled { &[0, n] } else { &[0] };
     let n_mesh = n * copies.len();
-    // The reference unknowns of the rigid sets, one block of six per part (ADR 0395).
+    // The reference unknowns of the rigid sets, one block of six per part.
     let mut references = Vec::new();
     let mut nn = n_mesh;
     for (i, con) in model.constraints().iter().enumerate() {
@@ -1144,9 +872,8 @@ pub fn harmonic_transformation(
     eliminate(model, n, nn, n_mesh, references, rows, doubled)
 }
 
-/// The rows `u_c - t_c - (w x d)_c = 0` of rigid set `constraint` (the rows of [`transformation`], ADR 0296) on the mesh
-/// unknowns at offset `mesh_offset` and the reference unknowns from `reference_offset` (one part of a harmonic problem, ADR
-/// 0395).
+/// The rows `u_c - t_c - (w x d)_c = 0` of rigid set `constraint` (the rows of [`transformation`]) on the mesh unknowns
+/// at offset `mesh_offset` and the reference unknowns from `reference_offset` (one part of a harmonic problem).
 fn rigid_set_rows(
     model: &SolidModel,
     constraint: usize,
@@ -1196,9 +923,9 @@ fn rigid_set_rows(
     Ok(rows)
 }
 
-/// Gauss-Jordan elimination of `rows` over `nn` unknowns (`n` mesh unknowns named by the model, the sine part of a doubled
-/// harmonic problem after them when `sine`), giving `x = T q + g` with `n_mesh` the length of the mesh part (ADR 0296; the
-/// tail of [`transformation`]).
+/// Gauss-Jordan elimination of `rows` over `nn` unknowns (`n` mesh unknowns named by the model, the sine part of a
+/// doubled harmonic problem after them when `sine`), giving `x = T q + g` with `n_mesh` the length of the mesh part
+/// (the tail of [`transformation`]).
 fn eliminate(
     model: &SolidModel,
     n: usize,
@@ -1256,8 +983,8 @@ fn eliminate(
     })
 }
 
-/// The stiffness of the model's elastic supports as triplets (row, column, value) over the mesh unknowns, in the order of
-/// the supports, then the nodes or faces, then the entries (ADR 0296 D4).
+/// The stiffness of the model's elastic supports as triplets (row, column, value) over the mesh unknowns, in the order
+/// of the supports, then the nodes or faces, then the entries.
 pub fn support_triplets(model: &SolidModel) -> Result<Vec<(usize, usize, f64)>> {
     let dofs = model.dof_map();
     let mesh = model.mesh();
@@ -1339,36 +1066,28 @@ pub fn support_triplets(model: &SolidModel) -> Result<Vec<(usize, usize, f64)>> 
 pub fn add_supports(k: &mut CsrMatrix, model: &SolidModel) -> Result<()> {
     for (i, j, v) in support_triplets(model)? {
         let row = &k.col[k.row_ptr[i]..k.row_ptr[i + 1]];
-        let pos = row.binary_search(&j).map_err(|_| FemError::InvalidValue {
-            key: "support",
-            reason: format!("entry ({i}, {j}) is outside the stiffness pattern"),
-        })?;
+        let pos = row
+            .binary_search(&j)
+            .map_err(|_| invalid("support", format!("entry ({i}, {j}) is outside the stiffness pattern")))?;
         k.val[k.row_ptr[i] + pos] += v;
     }
     Ok(())
 }
 
-/// The entry check of the static solve and the modal analysis on the transformation (ADR 0426 D2, ADR 0435 D1): the checks
-/// of a path that takes beams and shells ([`SolidModel::check_supported_with_structures`]: a beam node shared with a solid
-/// is refused with [`FemError::BeamSolidNode`], a shell node shared with a solid naming the node), and a model with Beam2
-/// or Shell4 and a cyclic constraint refused naming [`crate::beam::FOLLOW_UP`] or [`crate::shell::FOLLOW_UP`] (the cyclic
-/// rows rotate translations only). ADR 0556 D1: with the shells option of the cyclic constraint Shell4 and Shell3 are taken;
-/// ADR 0595 D1, ADR 0744 D1: and Beam2, on matched boundaries (ADR 0744 D2).
+/// The entry check of the static solve and the modal analysis on the transformation: the checks of a path that takes
+/// beams and shells ([`SolidModel::check_supported_with_structures`]: a beam node shared with a solid is refused with
+/// [`FemError::BeamSolidNode`], a shell node shared with a solid naming the node), and a model with Beam2 or Shell4 and
+/// a cyclic constraint refused naming [`crate::beam::FOLLOW_UP`] or [`crate::shell::FOLLOW_UP`] (the cyclic rows rotate
+/// translations only).
 pub(crate) fn check_transformation_model(model: &SolidModel) -> Result<()> {
-    // ADR 0457 D2: also the orthotropic and the tabulated material on solid elements (ADR 0452 D6).
-    model.check_supported_with_materials()?;
-    // ADR 0457 D3, ADR 0462 D2: the cyclic rows rotate translations; a material with its own axes is taken with them only
-    // with cylindrical axes about the constraint's axis and origin.
+    // Also the orthotropic and the tabulated material on solid elements.
+    model.check_supported(crate::model::ElementScope::Materials)?;
+    // The cyclic rows rotate translations; a material with its own axes is taken with them only with cylindrical axes
+    // about the constraint's axis and origin.
     crate::mat_ortho::check_cyclic_axes(model)?;
     let has = |kind: crate::mesh::ElementKind| model.mesh().blocks().iter().any(|b| b.kind() == kind);
-    // ADR 0556 D1: with the shells option of the cyclic constraint, Shell4 and Shell3 are taken, and Beam2 (ADR 0595 D1;
-    // ADR 0744 D1). Without the shells option Beam2 stays refused.
-    crate::cyclic::check_cyclic_beam_boundaries(model)?;
-    let shells = crate::cyclic::shells_opted_in(model);
-    let refusal = if has(crate::mesh::ElementKind::Beam2) && !shells {
+    let refusal = if has(crate::mesh::ElementKind::Beam2) {
         Some(("Beam2", crate::beam::FOLLOW_UP))
-    } else if shells {
-        None
     } else if has(crate::mesh::ElementKind::Shell4) {
         Some(("Shell4", crate::shell::FOLLOW_UP))
     } else if has(crate::mesh::ElementKind::Shell3) {
@@ -1415,9 +1134,9 @@ pub struct MpcSolution {
     pub dropped: Vec<DroppedRow>,
 }
 
-/// The static solve on the transformation `u = T q + g` (ADR 0296), with per-node prescribed values and forces and forces
-/// and moments at the reference points of rigid sets. Direct, supernodal (ADR 0509) and Jacobi-CG solvers; the sparse
-/// minimum-degree factor and the preconditioned CG are refused.
+/// The static solve on the transformation `u = T q + g`, with per-node prescribed values and forces and forces and
+/// moments at the reference points of rigid sets. Direct, supernodal and Jacobi-CG solvers; the sparse minimum-degree
+/// factor and the preconditioned CG are refused.
 pub fn solve_static_mpc(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -1427,24 +1146,23 @@ pub fn solve_static_mpc(
 ) -> Result<MpcSolution> {
     model.validate()?;
     check_transformation_model(model)?;
-    // ADR 0447 D5: the sparse L D L^T is not taken on the transformation path (it would otherwise fall to the envelope).
+    // The sparse L D L^T is not taken on the transformation path (it would otherwise fall to the envelope).
     if let StaticSolver::SparseDirect = options.solver {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason:
-                "the sparse L D L^T (ADR 0447) is not available on the transformation path (ADR 0296): use Direct or \
-                     ConjugateGradient"
-                    .into(),
-        });
-    }
-    // ADR 0509 D5: the supernodal L D L^T is taken (ADR 0503 D5 refused it).
-    if let StaticSolver::PreconditionedCg { .. } = options.solver {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason: "the preconditioned CG is not available on the transformation path (ADR 0296): use Direct or \
+        return Err(invalid(
+            "solver",
+            "the sparse L D L^T (ADR 0447) is not available on the transformation path (ADR 0296): use Direct or \
                      ConjugateGradient"
                 .into(),
-        });
+        ));
+    }
+    // The supernodal L D L^T is taken (ADR 0503 D5 refused it).
+    if let StaticSolver::PreconditionedCg { .. } = options.solver {
+        return Err(invalid(
+            "solver",
+            "the preconditioned CG is not available on the transformation path (ADR 0296): use Direct or \
+                     ConjugateGradient"
+                .into(),
+        ));
     }
     let dofs = model.dof_map();
     let tr = transformation(model, prescribed)?;
@@ -1453,17 +1171,17 @@ pub fn solve_static_mpc(
     let mut f = nodal_load_vector(model, forces)?;
     f.resize(nn, 0.0);
     for l in reference_loads {
-        let r0 = tr
-            .reference_offset(l.constraint)
-            .ok_or_else(|| FemError::InvalidValue {
-                key: "reference load",
-                reason: format!("constraint {} is not a rigid set", l.constraint),
-            })?;
+        let r0 = tr.reference_offset(l.constraint).ok_or_else(|| {
+            invalid(
+                "reference load",
+                format!("constraint {} is not a rigid set", l.constraint),
+            )
+        })?;
         if l.force.iter().chain(&l.moment).any(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "reference load",
-                reason: format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
-            });
+            return Err(invalid(
+                "reference load",
+                format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
+            ));
         }
         for i in 0..3 {
             f[r0 + i] += l.force[i];
@@ -1522,8 +1240,7 @@ pub fn solve_static_mpc(
         relative_residual,
         shift: None,
         breakdowns: Vec::new(),
-        // ADR 0503 D5: the direct solve of the transformation path builds the envelope factor; ADR 0509 D5: or the
-        // supernodal one.
+        // The direct solve of the transformation path builds the envelope factor; Or the supernodal one.
         factor: if nq > 0 && solver == "skyline-ldlt" {
             Some(DirectFactor::Envelope)
         } else if nq > 0 && solver == SUPERNODAL_NAME {
@@ -1608,8 +1325,7 @@ fn direct(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> 
     Ok(ldlt.solve(b))
 }
 
-/// The supernodal `L D L^T` of `K_r` after nested dissection by level structures, with the pivot checks of [`direct`]
-/// (ADR 0509 D5).
+/// The supernodal `L D L^T` of `K_r` after nested dissection by level structures, with the pivot checks of [`direct`].
 fn supernodal(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> Result<Vec<f64>> {
     let diag = a.diag();
     let ldlt = SupernodalLdlt::factor(a).map_err(|e| match e {
@@ -1627,38 +1343,7 @@ fn supernodal(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel)
     Ok(ldlt.solve(b))
 }
 
-fn conjugate_gradient(a: &CsrMatrix, b: &[f64], tolerance: f64, max_iterations: usize) -> Result<(Vec<f64>, usize)> {
-    let mut x = vec![0.0; b.len()];
-    let m = Jacobi::new(&a.diag());
-    let control = SolveControl {
-        tol_abs: 0.0,
-        tol_rel: tolerance,
-        max_iter: max_iterations,
-    };
-    let s = cg(a, b, &mut x, &m, &control);
-    if !s.converged {
-        return Err(FemError::Solver {
-            solver: "cg-jacobi",
-            reason: format!(
-                "not converged in {} iterations (residual {:e} from {:e}, tolerance {tolerance:e} relative)",
-                s.iterations, s.final_residual, s.initial_residual
-            ),
-        });
-    }
-    Ok((x, s.iterations))
-}
-
-fn residual_norm(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
-    let bn = b.iter().map(|v| v * v).sum::<f64>().sqrt();
-    if bn == 0.0 || x.is_empty() {
-        return 0.0;
-    }
-    let mut r = vec![0.0; b.len()];
-    a.residual(b, x, &mut r);
-    r.iter().map(|v| v * v).sum::<f64>().sqrt() / bn
-}
-
-/// The result of a modal analysis on the transformation (ADR 0384).
+/// The result of a modal analysis on the transformation.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct MpcModes {
@@ -1717,9 +1402,9 @@ pub(crate) fn zero_shift_refused(k: &CsrMatrix) -> bool {
     }
 }
 
-/// The first pivot of the factor of `k` at zero shift (the factor of [`zero_shift_refused`]) whose ratio `d_i / a_ii` is
-/// below the rule of `Shift::Auto` (or NaN), or the pivot the factorisation refuses: its row of `k` and the ratio; `None`
-/// if every pivot passes (ADR 0401). A factorisation refused for another reason is returned as `FemError::Solver`.
+/// The first pivot of the factor of `k` at zero shift (the factor of [`zero_shift_refused`]) whose ratio `d_i / a_ii`
+/// is below the rule of `Shift::Auto` (or NaN), or the pivot the factorisation refuses: its row of `k` and the ratio;
+/// `None` if every pivot passes. A factorisation refused for another reason is returned as `FemError::Solver`.
 pub(crate) fn zero_shift_failing_pivot(k: &CsrMatrix) -> Result<Option<(usize, f64)>> {
     let d = k.diag();
     match SkylineLdlt::factor_with(k, &SkylineOptions::default()) {
@@ -1739,11 +1424,11 @@ fn zero_values_only(what: String, v: f64) -> FemError {
     constraint_error(format!("{what}: value {v:e}; a modal analysis takes zero values only"))
 }
 
-/// The modal analysis on the transformation `x = T q` (ADR 0384): `K_r q = lambda M_r q` with `K_r = T^T K_ext T` (the
-/// supports added) and `M_r = T^T M_ext T` (the reference unknowns carry no mass of their own), solved by
+/// The modal analysis on the transformation `x = T q`: `K_r q = lambda M_r q` with `K_r = T^T K_ext T` (the supports
+/// added) and `M_r = T^T M_ext T` (the reference unknowns carry no mass of their own), solved by
 /// [`rcfd_linalg::eigen::lowest_eigenpairs`]; each mode is expanded, `x = T q`. Every constraint value must be zero (a
-/// non-zero value is refused naming its row). The default shift is `Shift::Auto`, whose first candidate is zero: a model
-/// whose constraints and supports hold every motion is solved at zero shift, a free motion moves it.
+/// non-zero value is refused naming its row). The default shift is `Shift::Auto`, whose first candidate is zero: a
+/// model whose constraints and supports hold every motion is solved at zero shift, a free motion moves it.
 pub fn modal_analysis_mpc(model: &SolidModel, extra: &[Prescribed], options: &ModalOptions) -> Result<MpcModes> {
     model.validate()?;
     check_transformation_model(model)?;
@@ -1777,23 +1462,23 @@ pub fn modal_analysis_mpc(model: &SolidModel, extra: &[Prescribed], options: &Mo
     let (mr, _) = tr.reduce(&m, &zero)?;
     let nq = kr.n;
     if options.modes == 0 || options.modes >= nq {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes requested of a model with {nq} free unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (a, d) in mr.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!(
+            return Err(invalid(
+                "density",
+                format!(
                     "{} has no mass (diagonal {d:e})",
                     unknown_name(&tr, model, tr.independent()[a])
                 ),
-            });
+            ));
         }
     }
     let opts = SubspaceOptions {
@@ -1825,8 +1510,8 @@ pub fn modal_analysis_mpc(model: &SolidModel, extra: &[Prescribed], options: &Mo
     })
 }
 
-/// Refuses a non-zero constraint value for an analysis on the transformation that takes zero values only (ADR 0398 D3):
-/// the prescribed rows first, then the `Linear` values; the reason names the row and says "{analysis} takes zero values
+/// Refuses a non-zero constraint value for an analysis on the transformation that takes zero values only: the
+/// prescribed rows first, then the `Linear` values; the reason names the row and says "{analysis} takes zero values
 /// only".
 pub(crate) fn refuse_nonzero_values(model: &SolidModel, analysis: &str) -> Result<()> {
     let dofs = model.dof_map();

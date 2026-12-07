@@ -7,10 +7,10 @@ use common::matvec;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::full_rotor;
-use rcfd_fem::gyro::{gyroscopic_matrix, split_modes_dense, Basis, SplitMode, SplitModes};
+use rcfd_fem::gyro::{split_modes_dense, Basis, SplitMode, SplitModes};
 use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::modal::{ModalOptions, ModalResult};
-use rcfd_fem::rotating::{RotatingOptions, RotatingPart, SpeedModes, Stability, Whirl};
+use rcfd_fem::rotating::{coriolis_matrix, RotatingOptions, RotatingPart, SpeedModes, Stability, Whirl};
 use rcfd_fem::{Constraint, ElasticSupport, FemError, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::CsrMatrix;
@@ -132,7 +132,10 @@ fn quad_ratio(g: &CsrMatrix, x: &[f64]) -> f64 {
 
 /// G1, G2, G3 on one model at one speed.
 fn g_checks(ck: &mut Checks, what: &str, model: &SolidModel, omega: f64, s: &SplitModes) {
-    let g = gyroscopic_matrix(model, AXIS, omega, None).unwrap();
+    let mut g = coriolis_matrix(model, AXIS, None).unwrap();
+    for v in &mut g.val {
+        *v *= 2.0 * omega;
+    }
     ck.le(&format!("G1 {what} skew defect of G"), skew_defect(&g), 1e-13);
     let mut worst: f64 = 0.0;
     for seed in 1..=3 {
