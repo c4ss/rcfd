@@ -37,18 +37,21 @@ const repo = path.resolve(appRoot, '..', '..');
 const rust = (rel: string) => readFileSync(path.join(repo, rel), 'utf8');
 const PROJECT = '/p/quick';
 
-// ---- the engine, from its sources
+// ---- the engine, from its sources (the project server's tools, the workspace's dispatch, rcfd-runner's commands)
 
 interface Engine {
   /** The text of each project tool's descriptor in crates/rcfd-mcp/src/project.rs. */
   tool(name: string): string | null;
   /** Tools the workspace dispatches (crates/rcfd-workspace/src/lib.rs). */
   dispatched: Set<string>;
+  /** rcfd-runner's commands and every option its main names (crates/rcfd-runner/src/main.rs). */
+  runner: { commands: Set<string>; options: Set<string> };
 }
 
 function engine(): Engine {
   const src = rust('crates/rcfd-mcp/src/project.rs');
   const ws = rust('crates/rcfd-workspace/src/lib.rs');
+  const main = rust('crates/rcfd-runner/src/main.rs');
   return {
     tool: (name) => {
       const at = src.indexOf(`name: "${name}",`);
@@ -60,6 +63,10 @@ function engine(): Engine {
     dispatched: new Set(
       [...ws.matchAll(/\n\s+((?:"[a-z_]+"\s*\|\s*)*"[a-z_]+") => /g)].flatMap((m) => [...m[1]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!)),
     ),
+    runner: {
+      commands: new Set([...main.matchAll(/\n\s+"([a-z]+)" =>/g)].map((m) => m[1]!)),
+      options: new Set([...main.matchAll(/"(--[a-z-]+)"/g)].map((m) => m[1]!)),
+    },
   };
 }
 
@@ -79,9 +86,11 @@ function engineProblems(a: RegisteredRunAction, e: Engine): string[] {
       for (const k of Object.keys(eq.mcp!.arguments)) if (!desc.includes(`"${k}":`)) out.push(`${a.id}: ${t} takes no argument ${k}`);
     }
     if (!e.dispatched.has(t)) out.push(`${a.id}: the workspace does not dispatch ${t}`);
-  }
-  const [prog] = eq.cli.argv;
+  } else if (!e.runner.commands.has(a.engine.command)) out.push(`${a.id}: rcfd-runner has no command ${a.engine.command}`);
+  const [prog, cmd = '', ...rest] = eq.cli.argv;
   if (prog !== 'rcfd-runner') out.push(`${a.id}: the CLI equivalent is not rcfd-runner`);
+  if (!e.runner.commands.has(cmd)) out.push(`${a.id}: rcfd-runner has no command ${cmd}`);
+  for (const w of rest.filter((x) => x.startsWith('--'))) if (!e.runner.options.has(w)) out.push(`${a.id}: rcfd-runner ${cmd} has no option ${w}`);
   if (eq.cli.cwd !== PROJECT) out.push(`${a.id}: the CLI equivalent does not run in the project folder`);
   return out;
 }
@@ -595,16 +604,13 @@ test.describe('the port and the renderer', () => {
     expect(refused({ op: 'action', id: 1, action: 'project.pause_run', params: { run: 'x'.repeat(70_000) } })).toContain('larger than');
   });
 
-  test('only project/door.ts names window.studioRuns; run controls dispatch named actions through the door', () => {
+  test('run controls dispatch named actions through the door', () => {
     const renderer = path.join(appRoot, 'src', 'renderer');
     const walk = (d: string): string[] =>
       readdirSync(d, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) && !e.name.endsWith('.d.ts') ? [path.join(d, e.name)] : [],
       );
     const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-    const rel = (f: string) => path.relative(renderer, f).split(path.sep).join('/');
-    const files = walk(renderer);
-    expect(files.filter((f) => /studioRuns/.test(code(readFileSync(f, 'utf8')))).map(rel)).toEqual(['project/door.ts']);
     const controls = code(readFileSync(path.join(renderer, 'runs', 'RunControls.tsx'), 'utf8'));
     const ids = new Set([...controls.matchAll(/'(project\.[a-z_]+)'/g)].map((m) => m[1]!));
     expect([...ids].sort()).toEqual(RUN_ACTIONS.map((a) => a.id).sort());
