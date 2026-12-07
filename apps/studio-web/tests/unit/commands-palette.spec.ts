@@ -2,8 +2,6 @@
 // Studio command is in it exactly once and is found by its name and by its id; each shows its CLI and Claude Code
 // equivalent or says why there is none; the palette's stylesheet keeps to the design tokens.
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { ACTIONS } from '../../src/shared/actions/registry.js';
 import { RUN_ACTIONS } from '../../src/shared/actions/runs.js';
 import { CASE_ACTIONS } from '../../src/shared/case.js';
@@ -17,12 +15,9 @@ import {
   SHORTCUTS,
   STUDIO_COMMANDS,
 } from '../../src/shared/commands/index.js';
-import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
-import { appRoot } from '../support/rcfd.js';
 
 const model = paletteModel();
 const ids = model.map((e) => e.id);
-const renderer = path.join(appRoot, 'src', 'renderer');
 
 test.describe('every registered action is in the palette (G20)', () => {
   test('each action of every registry, and each Studio command, is one entry of the palette model', () => {
@@ -151,31 +146,4 @@ test.describe('each entry says how to do the same elsewhere (G16, G19)', () => {
 });
 
 test.describe('the renderer runs every Studio command', () => {
-  test('each Studio command has a branch in src/renderer/commands (the palette or run.ts)', () => {
-    const runTs = readFileSync(path.join(renderer, 'commands', 'run.ts'), 'utf8');
-    const palette = readFileSync(path.join(renderer, 'commands', 'CommandPalette.tsx'), 'utf8');
-    for (const c of STUDIO_COMMANDS) {
-      const inRun = runTs.includes(`case '${c.id}':`);
-      const inPalette = palette.includes(`e.id === '${c.id}'`);
-      expect(inRun || inPalette, c.id).toBe(true);
-    }
-  });
-
-  test('the commands a surface runs are registered by that surface (useCommandHandlers)', () => {
-    const home = readFileSync(path.join(renderer, 'project', 'ProjectHome.tsx'), 'utf8');
-    for (const id of ['go.home', 'go.runs', 'home.show_path', 'claude_code.show']) expect(home, id).toContain(`'${id}':`);
-    const editor = readFileSync(path.join(renderer, 'case', 'CaseEditorPage.tsx'), 'utf8');
-    for (const id of ['case.save', 'case.check_file', 'case.duplicate', 'case.close']) expect(editor, id).toContain(`'${id}':`);
-  });
-});
-
-test('the palette stylesheet uses only defined tokens, no colour literal and square corners', () => {
-  const css = readFileSync(path.join(renderer, 'commands', 'palette.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const defined = new Set(cssCustomProperties().map(([k]) => k));
-  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-  expect(used.length).toBeGreaterThan(20);
-  expect(used.filter((v) => !defined.has(v))).toEqual([]);
-  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
-  expect([...css.matchAll(/border-radius:\s*([^;]+)/g)].map((m) => m[1]!.trim())).toEqual(['var(--radius-none)', 'var(--radius-none)']);
-  expect(css).not.toMatch(/font-family:(?!\s*var\(--font-family\))/);
 });

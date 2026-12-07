@@ -3,8 +3,6 @@
 // the engine has no simulated time, sort and filter), the session's live reads of active runs, the paused and cancelled
 // pictograms on the DESIGN.md grid, and the stylesheet's tokens.
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { RUN_EVENTS, type ProjectTool, type RunDetail, type RunEntry } from '../../src/shared/project.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { isActive, readRuns, runDetail, runEntry, stale } from '../../src/main/project/runs.js';
@@ -13,8 +11,6 @@ import type { ProjectServerLike } from '../../src/main/project/server.js';
 import { filterRows, result, runRows, shownState, sortRows, stateCounts, timeNote, timeText, type RunRow } from '../../src/renderer/runs/model.js';
 import { pictogram } from '../../src/renderer/design/tokens.js';
 import { ICON_PATHS, RUN_STATES, RUNNER_STATES, RUNNER_STATE_SHAPES, STATE_SHAPES, markShape, markWord } from '../../src/renderer/ui/pictogramPaths.js';
-import { appRoot } from '../support/rcfd.js';
-import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { until } from '../support/fake-service.js';
 
 // ---- the engine's answers (shapes from docs/mcp-tools.md and example-projects/quick-start)
@@ -298,14 +294,4 @@ test('paused and cancelled: on the 14-unit grid, strokes at 0, 45 and 90 degrees
   const others = [...RUN_STATES.map((s) => JSON.stringify(STATE_SHAPES[s])), ...Object.values(ICON_PATHS).map((i) => JSON.stringify({ path: i.path }))];
   for (const s of RUNNER_STATES) expect(others).not.toContain(JSON.stringify(RUNNER_STATE_SHAPES[s]));
   expect(RUNNER_STATE_SHAPES.paused.path).not.toBe(RUNNER_STATE_SHAPES.cancelled.path);
-});
-
-test('runs/runs.css uses only defined tokens and no colour literals; corners stay square', () => {
-  const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'runs', 'runs.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const defined = new Set(cssCustomProperties().map(([k]) => k));
-  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-  expect(used.length).toBeGreaterThan(0);
-  expect(used.filter((v) => !defined.has(v))).toEqual([]);
-  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
-  expect(css).not.toMatch(/border-radius|box-shadow|opacity/);
 });

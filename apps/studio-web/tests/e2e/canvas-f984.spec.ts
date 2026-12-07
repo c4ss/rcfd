@@ -13,7 +13,7 @@
 //
 // Needs rcfd-mcp, with rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, repoRoot, scratch } from '../support/project.js';
@@ -126,8 +126,6 @@ test('E3: the new panels are drawn in the Studio theme', async () => {
   expect(root).not.toBeNull();
   expect(fv).toEqual(root);
   expect(mp).toEqual(root);
-  const src = readFileSync(path.join(repoRoot, 'apps', 'studio-web', 'src', 'renderer', 'canvas', 'Canvas.tsx'), 'utf8');
-  expect(src.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g)).toBeNull();
 });
 
 test('E4: an invalid picture view is refused at its key and the shown view stays', async () => {

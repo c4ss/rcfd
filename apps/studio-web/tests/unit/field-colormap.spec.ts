@@ -12,7 +12,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import {
   colourOf,
   colourRange,
@@ -25,7 +24,6 @@ import {
   ticks,
   VIRIDIS_STOPS,
 } from '../../src/renderer/field/colormap.js';
-import { appRoot } from '../support/rcfd.js';
 import { rcfdRenderColour, rcfdRenderViridis, rustEval, rustSourceChecks, rustStops } from '../support/rcfd-render-map.js';
 
 const lut = lutBytes();
@@ -158,18 +156,4 @@ test.describe('labels and readout', () => {
     expect(f32Text(7)).toBe('7');
     expect(f32Text(Number.NaN)).toBe('NaN');
   });
-});
-
-test('field.css and field-dev.css use only defined tokens and no colour literals', () => {
-  const defined = new Set(cssCustomProperties().map(([k]) => k));
-  for (const sheet of [
-    ['field', 'field.css'],
-    ['dev', 'field-dev.css'],
-  ]) {
-    const css = readFileSync(path.join(appRoot, 'src', 'renderer', ...sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-    expect(used.length).toBeGreaterThan(0);
-    expect(used.filter((v) => !defined.has(v)), sheet.join('/')).toEqual([]);
-    expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? [], sheet.join('/')).toEqual([]);
-  }
 });

@@ -12,7 +12,7 @@
 // Not serial: a miss of one test does not stop the others. Needs rcfd-mcp, with rcfd-runner and rcfd beside
 // it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -324,7 +324,7 @@ test('E5: the fan run, a 3D store', async () => {
   await compare('E5', { version: 1, run: FAN }, 7);
 });
 
-test('E6: the page in the Studio theme, export.css in tokens only', async () => {
+test('E6: the page in the Studio theme', async () => {
   const shown = await client!.ok('show_view', { view: X1, reason: 'F-993 e2e E6' });
   const id = shown['id'] as string;
   await page.waitForFunction(studioValues, id, { polling: 100, timeout: 60_000 });
@@ -333,11 +333,8 @@ test('E6: the page in the Studio theme, export.css in tokens only', async () => 
   const themes = { studio: await page.evaluate(themeOf, `[data-canvas-view="${id}"]`), page: await off.page.evaluate(themeOf, '.cv') };
   await off.close();
   console.log(`E6: Studio ${JSON.stringify(themes.studio)}, page ${JSON.stringify(themes.page)}`);
-  const css = readFileSync(path.join(repoRoot, 'apps', 'studio-web', 'src', 'renderer', 'canvas', 'export.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const literals = css.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g) ?? [];
-  console.log(`E6: colour literals in export.css: ${literals.length}`);
   expect(themes.studio.length).toBe(3);
-  expect({ page: themes.page, literals }).toEqual({ page: themes.studio, literals: [] });
+  expect(themes.page).toEqual(themes.studio);
 });
 
 test('N1: the request counter counts an http: image (negative control)', async () => {

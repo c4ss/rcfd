@@ -195,7 +195,7 @@
   color-scheme: light;
 }
 
-/* A dark system before data-theme is set. */
+/*: a dark system before data-theme is set. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --color-ink: #dce6f2;

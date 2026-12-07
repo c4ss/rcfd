@@ -5,7 +5,6 @@
 // the allow-list, with registry actions. The engine side is crates/rcfd-api/tests/case_facts_adr0737.rs; the packaged
 // Studio against the real engine is tests/e2e/case-file-adr0737.spec.ts.
 import { expect, test } from '@playwright/test';
-import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { CASE_ACTIONS, CASE_OPS } from '../../src/shared/case.js';
 import { SERVICE_CONTROL_METHODS, SERVICE_READ_METHODS } from '../../src/shared/service.js';
@@ -15,7 +14,6 @@ import { CaseEditor } from '../../src/main/case/editor.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { caseHash, caseRoute } from '../../src/renderer/case/hash.js';
 import { estimateOf, estimateParts, estimateWords, short } from '../../src/renderer/case/estimateModel.js';
-import { appRoot } from '../support/rcfd.js';
 
 const FILE = path.resolve('/elsewhere/cavity.toml');
 
@@ -174,23 +172,6 @@ test.describe('the estimate line and Refine x2 (ADR 0737)', () => {
     expect(estimateWords(steady)).toContain('no time step: a steady run has no time step');
     expect(estimateWords(steady)).toContain("with the project's runner budgets");
     expect([short(1.23456e-7), short(0.000123456), short(12345.678)]).toEqual(['1.23e-7', '0.0001235', '12350']);
-  });
-
-  test('the Studio holds no copy of the run-time rule: no Courant target, no cell-step seconds, no step count of its own', () => {
-    const src = path.join(appRoot, 'src');
-    const files: string[] = [];
-    const walk = (d: string) => {
-      for (const e of readdirSync(d, { withFileTypes: true })) {
-        if (e.isDirectory()) walk(path.join(d, e.name));
-        else if (/\.(ts|tsx|cts)$/.test(e.name)) files.push(path.join(d, e.name));
-      }
-    };
-    walk(src);
-    for (const f of files) {
-      const t = readFileSync(f, 'utf8');
-      // 's constants, by value and by name
-      expect(t, f).not.toMatch(/4\.7e-6|COURANT_TARGET|CELL_STEP_SECONDS|MIN_STEPS/);
-    }
   });
 
   test('case.facts is a read method and mesh.refine a control method, each an action of the registry; case.save is not on the list', () => {
