@@ -1,0 +1,34 @@
+// ESLint flat config of the Studio: typescript-eslint strict-type-checked plus a few size and safety rules.
+// Run with `npm run lint`. Not part of CI yet: the existing code still has many findings to fix first.
+// typescript-eslint does not support TypeScript 7 yet, so ESLint, typescript-eslint and TypeScript 6 live in their own
+// package, lint/ (installed by `npm run lint:install`), and are loaded from there.
+import { createRequire } from "node:module";
+
+const require = createRequire(new URL("./lint/package.json", import.meta.url));
+const tseslint = require("typescript-eslint");
+
+export default tseslint.config(
+  {
+    ignores: ["dist/**", "out/**", "node_modules/**", "lint/**", "test-results*/**", "playwright-report/**", "**/*.mjs", "**/*.js", "vite.config.ts"],
+  },
+  {
+    files: ["src/**/*.{ts,tsx}", "tests/**/*.ts", "playwright.config.ts"],
+    extends: [...tseslint.configs.strictTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        project: ["./tsconfig.json", "./tsconfig.node.json", "./tsconfig.test.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/switch-exhaustiveness-check": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
+      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
+      "@typescript-eslint/no-unnecessary-condition": "error",
+      "@typescript-eslint/prefer-readonly": "error",
+      complexity: ["error", 15],
+      "max-depth": ["error", 4],
+      "max-lines-per-function": ["error", 80],
+    },
+  },
+);

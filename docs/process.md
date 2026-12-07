@@ -20,7 +20,8 @@ cargo test --workspace --release --lib --bins          # what CI runs on every p
 cargo test --release -p <crate>                        # integration tests of each crate you changed
 ```
 
-For a Studio change also run `npm run typecheck` and `npm test` in `apps/studio-web`.
+For a Studio change also run `npm run typecheck` and `npm test` in `apps/studio-web`. `npm run lint:install` then `npm run lint`
+runs ESLint (typescript-eslint strict-type-checked); it is not clean yet and not in CI.
 
 CI (`.github/workflows/ci.yml`) runs fmt, clippy, the unit tests, a type check on the oldest supported toolchain, cargo deny,
 the script self-tests and the Studio's Playwright suite. The full gate (`.github/workflows/gate.yml`) runs daily on main: fmt,
