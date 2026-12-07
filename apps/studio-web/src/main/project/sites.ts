@@ -25,7 +25,7 @@ import {
   type SitesState,
 } from '../../shared/sites.js';
 import { TERMINAL_STATES } from './runs.js';
-import { isObj, obj } from '../../shared/json.js';
+import { isObj, obj, str, type Obj } from '../../shared/json.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -145,16 +145,11 @@ export class SiteChoices {
   async set(folder: string, site: string): Promise<void> {
     const all = await this.load();
     const key = folderKey(folder);
-    if (site === LOCAL) {
-      if (!(key in all)) return;
-      delete all[key];
-    } else {
-      if (!isSiteName(site) || all[key] === site) return;
-      all[key] = site;
-    }
+    if (site === LOCAL ? !(key in all) : !isSiteName(site) || all[key] === site) return;
+    const projects = site === LOCAL ? Object.fromEntries(Object.entries(all).filter(([k]) => k !== key)) : { ...all, [key]: site };
     await mkdir(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify({ format: CHOICES_FORMAT, version: 1, projects: all }, null, 2) + '\n');
+    await writeFile(tmp, JSON.stringify({ format: CHOICES_FORMAT, version: 1, projects }, null, 2) + '\n');
     await rename(tmp, this.file);
   }
 }
@@ -208,7 +203,7 @@ export class Sites {
     const a = await engineCommand(this.deps.rcfd, ['site', 'check', name, ...(confirm ? ['--confirm'] : [])], undefined, this.deps.checkTimeoutMs ?? 120_000);
     if (a.code === 0 || a.code === 1) {
       try {
-        const v = JSON.parse(a.out) as unknown;
+        const v: unknown = JSON.parse(a.out);
         if (typeof v === 'object' && v !== null) return { ok: true, check: parseSiteCheck(v) };
       } catch {
         // no report: the engine's message
@@ -275,13 +270,13 @@ async function tail(file: string, bytes: number): Promise<string | null> {
   }
 }
 
-const lines = (text: string | null): Record<string, unknown>[] => {
-  const out: Record<string, unknown>[] = [];
+const lines = (text: string | null): Obj[] => {
+  const out: Obj[] = [];
   for (const l of (text ?? '').split(/\r?\n/)) {
     if (!l.trim()) continue;
     try {
-      const v = JSON.parse(l) as unknown;
-      if (typeof v === 'object' && v !== null && !Array.isArray(v)) out.push(v as Record<string, unknown>);
+      const v: unknown = JSON.parse(l);
+      if (isObj(v)) out.push(v);
     } catch {
       // a line being written
     }
@@ -289,10 +284,10 @@ const lines = (text: string | null): Record<string, unknown>[] => {
   return out;
 };
 
-const readJson = async (file: string): Promise<Record<string, unknown> | null> => {
+const readJson = async (file: string): Promise<Obj | null> => {
   try {
-    const v = JSON.parse(await readFile(file, 'utf8')) as unknown;
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+    const v: unknown = JSON.parse(await readFile(file, 'utf8'));
+    return isObj(v) ? v : null;
   } catch {
     return null;
   }
@@ -313,8 +308,8 @@ export async function readRunSite(folder: string, run: string, site: string): Pr
     tail(path.join(dir, 'events.jsonl'), EVENTS_TAIL),
     readJson(path.join(dir, 'status.json')),
   ]);
-  const endedOnSite = lines(events).some((e) => (e['kind'] ?? e['event']) === 'state' && TERMINAL_STATES.has(String(e['to'] ?? e['state'] ?? '')));
-  const endedHere = TERMINAL_STATES.has(String(status?.['state'] ?? ''));
+  const endedOnSite = lines(events).some((e) => (e['kind'] ?? e['event']) === 'state' && TERMINAL_STATES.has(str(e['to'] ?? e['state'])));
+  const endedHere = TERMINAL_STATES.has(str(status?.['state']));
   return runSiteOf({ site, siteJson, events: lines(siteLog), endedOnSite, endedHere });
 }
 
