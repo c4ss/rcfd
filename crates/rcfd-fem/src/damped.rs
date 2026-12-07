@@ -278,7 +278,7 @@ fn finite_nonneg(key: &'static str, what: &str, v: f64) -> Result<()> {
 }
 
 /// `Phi^T A Phi` (dense `m x m`, row-major).
-fn project(a: &CsrMatrix, phi: &[Vec<f64>]) -> Vec<f64> {
+pub(crate) fn project(a: &CsrMatrix, phi: &[Vec<f64>]) -> Vec<f64> {
     let m = phi.len();
     let mut out = vec![0.0; m * m];
     let mut y = vec![0.0; a.n];

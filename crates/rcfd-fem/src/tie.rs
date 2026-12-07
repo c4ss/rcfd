@@ -21,11 +21,13 @@
 //! consistent nodal forces of a linear traction; a shell edge through its interpolation) or rigidly
 //! ([`JointCoupling::Rigid`]).
 
+use crate::cyclic::distance;
 use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::face_shape_functions;
 use crate::mesh::{FaceRef, SolidMesh};
 use crate::model::{Constraint, LinearTerm, SolidModel};
+use crate::shell::sub;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -252,14 +254,6 @@ impl Face {
         }
         Ok(a)
     }
-}
-
-fn distance(a: Vec3, b: Vec3) -> f64 {
-    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn unit(a: Vec3) -> Vec3 {

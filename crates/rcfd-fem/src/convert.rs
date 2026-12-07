@@ -359,10 +359,6 @@ pub fn from_tet_mesh(tm: &TetMesh, names: &BTreeMap<u32, String>) -> Result<Soli
 
 const PERMUTATIONS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
-fn det3(a: Vec3, b: Vec3, c: Vec3) -> f64 {
-    a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
-}
-
 // The six Kuhn tetrahedra of a Hex8 (local node indices) along the diagonal from local corner `m`.
 fn kuhn_local(m: usize) -> [[usize; 4]; 6] {
     let r = ElementKind::Hex8.reference_nodes();
@@ -375,7 +371,7 @@ fn kuhn_local(m: usize) -> [[usize; 4]; 6] {
         v[2] = v[1];
         v[2][p[1]] = -v[2][p[1]];
         v[3] = [-s[0], -s[1], -s[2]];
-        if det3(sub(v[1], v[0]), sub(v[2], v[0]), sub(v[3], v[0])) < 0.0 {
+        if crate::element::det3(&[sub(v[1], v[0]), sub(v[2], v[0]), sub(v[3], v[0])]) < 0.0 {
             v.swap(1, 2);
         }
         out[t] = [index(v[0]), index(v[1]), index(v[2]), index(v[3])];

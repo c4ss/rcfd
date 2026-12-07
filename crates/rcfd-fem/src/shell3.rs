@@ -25,6 +25,8 @@ use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
 use crate::model::Material;
+use crate::shell::sub;
+use crate::shell::symmetrise;
 use crate::shell::{
     homogeneous_section, SectionStiffness, ShearStiffness, ShellStresses, TransverseShear, DRILLING_FACTOR,
 };
@@ -163,10 +165,6 @@ pub struct Facet3 {
     pub min_angle: f64,
     /// The longest edge.
     pub longest_edge: f64,
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 /// The facet of three node coordinates. Refuses other than three coordinates, a degenerate triangle (`InvalidValue {
@@ -754,18 +752,6 @@ pub fn element_spin_softening_mass(coords: &[Vec3], thickness: f64, density: f64
         &local_spin_softening_mass(&f, thickness, density, al),
         &transformation(&f),
     ))
-}
-
-fn symmetrise(a: &mut ElementMatrix) {
-    let n = a.size();
-    let v = a.values_mut();
-    for i in 0..n {
-        for j in 0..i {
-            let s = 0.5 * (v[i * n + j] + v[j * n + i]);
-            v[i * n + j] = s;
-            v[j * n + i] = s;
-        }
-    }
 }
 
 /// The rotation `T` (18 x 18, row-major) from the global to the local unknowns: per node `diag(Lambda, Lambda)`.

@@ -36,13 +36,15 @@ use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForc
 use crate::mass::consistent_with;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{Constraint, ElasticSupport, SolidModel, SolidResult, SolverStats};
+use crate::solve::conjugate_gradient;
+use crate::solve::residual_norm;
 use crate::solve::{DirectFactor, SolveReport, StaticOptions, StaticSolver, PIVOT_TOLERANCE, SUPERNODAL_NAME};
 // The supernodal L D L^T on the transformation path.
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_linalg::eigen::{lowest_eigenpairs, Shift, SubspaceOptions};
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt, SkylineOptions};
 use rcfd_linalg::sparse_chol::SupernodalLdlt;
-use rcfd_linalg::{cg, CsrMatrix, Jacobi, SolveControl};
+use rcfd_linalg::CsrMatrix;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Relative threshold of the dependence decision: a substituted coefficient `|c| <= tau s` is a rounding residue, and a
@@ -1339,37 +1341,6 @@ fn supernodal(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel)
         }
     }
     Ok(ldlt.solve(b))
-}
-
-fn conjugate_gradient(a: &CsrMatrix, b: &[f64], tolerance: f64, max_iterations: usize) -> Result<(Vec<f64>, usize)> {
-    let mut x = vec![0.0; b.len()];
-    let m = Jacobi::new(&a.diag());
-    let control = SolveControl {
-        tol_abs: 0.0,
-        tol_rel: tolerance,
-        max_iter: max_iterations,
-    };
-    let s = cg(a, b, &mut x, &m, &control);
-    if !s.converged {
-        return Err(FemError::Solver {
-            solver: "cg-jacobi",
-            reason: format!(
-                "not converged in {} iterations (residual {:e} from {:e}, tolerance {tolerance:e} relative)",
-                s.iterations, s.final_residual, s.initial_residual
-            ),
-        });
-    }
-    Ok((x, s.iterations))
-}
-
-fn residual_norm(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
-    let bn = b.iter().map(|v| v * v).sum::<f64>().sqrt();
-    if bn == 0.0 || x.is_empty() {
-        return 0.0;
-    }
-    let mut r = vec![0.0; b.len()];
-    a.residual(b, x, &mut r);
-    r.iter().map(|v| v * v).sum::<f64>().sqrt() / bn
 }
 
 /// The result of a modal analysis on the transformation.

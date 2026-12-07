@@ -14,6 +14,7 @@
 //! Every loop is sequential in a fixed order: the results do not depend on threads.
 
 use crate::assemble::element_dofs;
+use crate::element::det3;
 use crate::element::element_for;
 use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
@@ -554,11 +555,6 @@ fn shifted(s: &[f64; 6]) -> Form {
     }
     let c = b.map(|row| row.map(|v| v / p));
     Form::General(Shifted { m, q, p, c })
-}
-
-fn det3(c: &[[f64; 3]; 3]) -> f64 {
-    c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0])
-        + c[0][2] * (c[1][0] * c[2][1] - c[1][1] * c[2][0])
 }
 
 /// The roots `b1 >= b2 >= b3` of `l^3 - 3 l - det C` by the triple-angle identity.

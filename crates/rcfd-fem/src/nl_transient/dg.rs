@@ -16,6 +16,7 @@
 //! and `Average` (equal to F-425's neo-Hookean within rounding, ADR 0544 E1).
 
 use super::invalid;
+use crate::element::det3;
 use crate::error::{FemError, Result};
 use crate::mat_hyper;
 use crate::material::{HyperelasticEnergy, Matrix6, PointContext};
@@ -91,11 +92,6 @@ fn tensor(e: &[f64; 6]) -> [[f64; 3]; 3] {
 
 /// The Voigt pairs of the driver's order `[00, 11, 22, 01, 12, 20]`.
 const PAIRS: [(usize, usize); 6] = [(0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0)];
-
-fn det3(a: &[[f64; 3]; 3]) -> f64 {
-    a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
-        + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
-}
 
 fn kin(strain: &[f64; 6]) -> Result<Kin> {
     let e = tensor(strain);

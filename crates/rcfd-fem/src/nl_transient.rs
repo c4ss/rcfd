@@ -52,6 +52,9 @@ use crate::model::{Load, Material, SolidModel};
 use crate::nonlinear::{self, Contribution, NewtonOptions};
 use crate::solve::PIVOT_TOLERANCE;
 use crate::thermal::{FieldAt, TemperatureFieldHistory};
+use crate::transient::combine;
+use crate::transient::state_error;
+use crate::transient::{dot, matvec};
 use crate::transient::{LoadHistory, LoadTable, Method, Rayleigh};
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
@@ -227,10 +230,6 @@ pub struct NlTransientState {
     kind: StepKind,
 }
 
-fn state_error(reason: String) -> FemError {
-    invalid("state", reason)
-}
-
 impl NlTransientState {
     /// The time step the state was made with.
     pub fn time_step(&self) -> f64 {
@@ -389,29 +388,6 @@ pub struct Integrator {
     /// The reference of the relative residual.
     residual_reference: ResidualReference,
     state: Option<NlTransientState>,
-}
-
-/// `a M + b K` on the union of the patterns.
-fn combine(a: f64, m: &CsrMatrix, b: f64, k: &CsrMatrix) -> CsrMatrix {
-    let mut t = Vec::with_capacity(m.nnz() + k.nnz());
-    for (c, x) in [(a, m), (b, k)] {
-        for r in 0..x.n {
-            for p in x.row_ptr[r]..x.row_ptr[r + 1] {
-                t.push((r, x.col[p], c * x.val[p]));
-            }
-        }
-    }
-    CsrMatrix::from_triplets(m.n, t)
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 /// Whether a failure of one driver attempt may be retried with a smaller step: the driver's own failure or a located

@@ -71,7 +71,7 @@ fn rotate_point(r: &Mat3, origin: Vec3, x: Vec3) -> Vec3 {
     [origin[0] + y[0], origin[1] + y[1], origin[2] + y[2]]
 }
 
-fn distance(a: Vec3, b: Vec3) -> f64 {
+pub(crate) fn distance(a: Vec3, b: Vec3) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 

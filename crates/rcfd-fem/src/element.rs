@@ -83,13 +83,13 @@ impl ElementMatrix {
     }
 }
 
-fn det3(j: &[[f64; 3]; 3]) -> f64 {
+pub(crate) fn det3(j: &[[f64; 3]; 3]) -> f64 {
     j[0][0] * (j[1][1] * j[2][2] - j[1][2] * j[2][1]) - j[0][1] * (j[1][0] * j[2][2] - j[1][2] * j[2][0])
         + j[0][2] * (j[1][0] * j[2][1] - j[1][1] * j[2][0])
 }
 
 /// Inverse of a 3 x 3 matrix by the adjugate, given its determinant.
-fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
+pub(crate) fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
     let mut inv = [[0.0; 3]; 3];
     for (r, row) in inv.iter_mut().enumerate() {
         for (c, v) in row.iter_mut().enumerate() {

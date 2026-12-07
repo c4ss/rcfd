@@ -34,6 +34,7 @@ use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::Transformation;
 use crate::recover::IntegrationPointField;
 use crate::solve::PIVOT_TOLERANCE;
+use crate::transient::{dot, matvec};
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::eigen::generalized_eigen_dense;
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
@@ -52,16 +53,6 @@ pub const RIGID_SEPARATION: f64 = 1e-6;
 
 /// A record spans a whole number `P` of periods when `|N dt / T - P| <= WHOLE_PERIOD_TOLERANCE max(1, P)`.
 pub const WHOLE_PERIOD_TOLERANCE: f64 = 1e-9;
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
 
 /// The zero prescribed equations of a model not on the transformation path; `key` names the refusal.
 fn zero_prescribed(model: &SolidModel, key: &'static str, what: &str) -> Result<Vec<(usize, f64)>> {

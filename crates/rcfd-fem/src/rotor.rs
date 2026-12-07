@@ -21,6 +21,7 @@ use crate::beam::{plane_mass, plane_stiffness};
 use crate::damped::REAL_TOLERANCE;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
+use crate::gyro::check_speed;
 use crate::gyro::{SplitCampbell, SplitSpeed};
 use crate::mesh::BeamSection;
 use crate::model::Material;
@@ -38,14 +39,6 @@ const JACOBI_TOLERANCE: f64 = 1e-15;
 
 /// Sweeps of the Hermitian Jacobi method before the solve is refused.
 const JACOBI_SWEEPS: usize = 100;
-
-fn check_spin(omega: f64) -> Result<()> {
-    if omega.is_finite() && omega >= 0.0 {
-        Ok(())
-    } else {
-        Err(invalid("speed", format!("{omega} rad/s is not a finite speed >= 0")))
-    }
-}
 
 /// A rigid disc at a station.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -598,7 +591,7 @@ impl RotorModel {
     /// The whirl modes at the spin `omega`, rad/s. Refuses a negative or non-finite speed (`"speed"`), a singular block
     /// of massless unknowns (`"stiffness"`) and a mass that is not positive definite after the condensation (`"mass"`).
     pub fn whirl(&self, omega: f64) -> Result<RotorWhirl> {
-        check_spin(omega)?;
+        check_speed(omega)?;
         let mats = self.matrices_at(omega);
         let free = self.free();
         let sense = sense_matrix(&mats);
@@ -972,7 +965,7 @@ impl RotorModel {
     /// positive and finite (`"frequency"`), a non-finite load (`"load"`) and a singular dynamic stiffness
     /// (`"singular"`).
     pub fn harmonic_response(&self, spin: f64, omega: f64, loads: &[(usize, [C64; 4])]) -> Result<RotorResponse> {
-        check_spin(spin)?;
+        check_speed(spin)?;
         if !(omega.is_finite() && omega > 0.0) {
             return Err(invalid(
                 "frequency",

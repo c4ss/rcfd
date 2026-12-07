@@ -13,6 +13,7 @@
 //! doubled block-diagonally for a pair.
 
 use crate::cyclic::{doubled_matrix, HarmonicModes};
+use crate::damped::project;
 use crate::damped::REAL_TOLERANCE;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
@@ -27,7 +28,7 @@ use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
-fn check_speed(omega: f64) -> Result<()> {
+pub(crate) fn check_speed(omega: f64) -> Result<()> {
     if omega.is_finite() && omega >= 0.0 {
         Ok(())
     } else {
@@ -318,20 +319,6 @@ fn check_not_cyclic(model: &SolidModel) -> Result<()> {
         ));
     }
     Ok(())
-}
-
-/// `Phi^T A Phi`, row-major `m x m`, not symmetrised.
-fn project(a: &CsrMatrix, phi: &[Vec<f64>]) -> Vec<f64> {
-    let m = phi.len();
-    let mut out = vec![0.0; m * m];
-    let mut y = vec![0.0; a.n];
-    for j in 0..m {
-        a.matvec(&phi[j], &mut y);
-        for i in 0..m {
-            out[i * m + j] = phi[i].iter().zip(&y).map(|(p, q)| p * q).sum();
-        }
-    }
-    out
 }
 
 /// `max |a_ij - s a_ji| / max |a|` (0 for a zero matrix).

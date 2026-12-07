@@ -355,7 +355,7 @@ pub fn facet(coords: &[Vec3]) -> Result<Facet> {
     })
 }
 
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
+pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
@@ -931,7 +931,7 @@ pub(crate) fn model_spin_softening_mass(
     element_spin_softening_mass(coords, t, material.density(), axis)
 }
 
-fn symmetrise(a: &mut ElementMatrix) {
+pub(crate) fn symmetrise(a: &mut ElementMatrix) {
     let n = a.size();
     let v = a.values_mut();
     for i in 0..n {

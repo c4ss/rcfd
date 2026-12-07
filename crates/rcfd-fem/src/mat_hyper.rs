@@ -17,6 +17,7 @@
 //!   [`small_strain_young_poisson`] (by default); the element-constant
 //!   matrix ([`crate::model::Material::elasticity_matrix`]) stays refused naming [`FOLLOW_UP`].
 
+use crate::element::det3;
 use crate::error::invalid;
 use crate::error::Result;
 use crate::material::{HyperelasticEnergy, Matrix6};
@@ -89,11 +90,6 @@ struct Kin {
     j: f64,
     /// `J - 1`.
     jm1: f64,
-}
-
-fn det3(a: &[[f64; 3]; 3]) -> f64 {
-    a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
-        + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
 }
 
 fn kin(strain: &[f64; 6]) -> Result<Kin> {

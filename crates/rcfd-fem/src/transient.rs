@@ -343,7 +343,7 @@ pub struct TransientState {
 
 const MAGIC: &[u8; 8] = b"RCFDTRS1";
 
-fn state_error(reason: String) -> FemError {
+pub(crate) fn state_error(reason: String) -> FemError {
     invalid("state", reason)
 }
 
@@ -440,7 +440,7 @@ fn check_time_step(dt: f64) -> Result<()> {
 }
 
 /// `a M + b K` on the union of the patterns.
-fn combine(a: f64, m: &CsrMatrix, b: f64, k: &CsrMatrix) -> CsrMatrix {
+pub(crate) fn combine(a: f64, m: &CsrMatrix, b: f64, k: &CsrMatrix) -> CsrMatrix {
     let mut t = Vec::with_capacity(m.nnz() + k.nnz());
     for (c, x) in [(a, m), (b, k)] {
         for r in 0..x.n {
@@ -452,7 +452,7 @@ fn combine(a: f64, m: &CsrMatrix, b: f64, k: &CsrMatrix) -> CsrMatrix {
     CsrMatrix::from_triplets(m.n, t)
 }
 
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
+pub(crate) fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; a.n];
     a.matvec(x, &mut y);
     y
@@ -1222,7 +1222,7 @@ impl Integrator {
     }
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
+pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 

@@ -52,6 +52,7 @@
 
 use crate::assemble::{assemble_with, element_dofs};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce, Prescribed};
+use crate::element::det3;
 use crate::element::{Element, ElementMatrix, ElementState, Hex8};
 use crate::error::invalid;
 use crate::error::{FemError, Result};
@@ -107,11 +108,6 @@ fn deformation_gradient(h: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
         row[i] += 1.0;
     }
     f
-}
-
-fn det3(f: &[[f64; 3]; 3]) -> f64 {
-    f[0][0] * (f[1][1] * f[2][2] - f[1][2] * f[2][1]) - f[0][1] * (f[1][0] * f[2][2] - f[1][2] * f[2][0])
-        + f[0][2] * (f[1][0] * f[2][1] - f[1][1] * f[2][0])
 }
 
 /// The Green-Lagrange strain `(F^T F - I) / 2 = (H + H^T + H^T H) / 2` in Voigt order with engineering shear, from `H`
@@ -1370,7 +1366,7 @@ struct Attempt {
     fint: Vec<f64>,
 }
 
-fn norm(v: impl Iterator<Item = f64>) -> f64 {
+pub(crate) fn norm(v: impl Iterator<Item = f64>) -> f64 {
     v.map(|x| x * x).sum::<f64>().sqrt()
 }
 

@@ -16,12 +16,15 @@ use super::dg::{self, AlgorithmicStress};
 use super::{factor, invalid, Advanced, Integrator};
 use crate::assemble::{assemble_with, element_dofs};
 use crate::constraint::reduce;
+use crate::element::det3;
 use crate::element::{element_for, Element, ElementMatrix, ElementState};
 use crate::error::{FemError, Result};
 use crate::geometric::element_geometric_stiffness;
 use crate::material::PointContext;
 use crate::mesh::SolidFormulation;
 use crate::model::{Material, SolidModel};
+use crate::nonlinear::b_nonlinear;
+use crate::nonlinear::norm;
 use crate::nonlinear::{self, displacement_gradient, green_lagrange};
 use rcfd_core::vec3::Vec3;
 use std::sync::Mutex;
@@ -58,30 +61,6 @@ pub(super) fn check_model(model: &SolidModel) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn det3(f: &[[f64; 3]; 3]) -> f64 {
-    f[0][0] * (f[1][1] * f[2][2] - f[1][2] * f[2][1]) - f[0][1] * (f[1][0] * f[2][2] - f[1][2] * f[2][0])
-        + f[0][2] * (f[1][0] * f[2][1] - f[1][1] * f[2][0])
-}
-
-/// `B_NL` (6 x 3n, row-major) of the deformation gradient `f`: `delta E = B_NL delta u`.
-fn b_nonlinear(grad: &[[f64; 3]], f: &[[f64; 3]; 3]) -> Vec<f64> {
-    let cols = 3 * grad.len();
-    let mut b = vec![0.0; 6 * cols];
-    for (a, g) in grad.iter().enumerate() {
-        for k in 0..3 {
-            let c = 3 * a + k;
-            let fk = &f[k];
-            b[c] = fk[0] * g[0];
-            b[cols + c] = fk[1] * g[1];
-            b[2 * cols + c] = fk[2] * g[2];
-            b[3 * cols + c] = fk[0] * g[1] + fk[1] * g[0];
-            b[4 * cols + c] = fk[1] * g[2] + fk[2] * g[1];
-            b[5 * cols + c] = fk[2] * g[0] + fk[0] * g[2];
-        }
-    }
-    b
 }
 
 fn inverted(det: f64, q: usize, which: &str, element: &dyn Element) -> Option<FemError> {
@@ -286,10 +265,6 @@ pub(super) fn internal_force(
         }
     }
     Ok(out)
-}
-
-fn norm(v: impl Iterator<Item = f64>) -> f64 {
-    v.map(|x| x * x).sum::<f64>().sqrt()
 }
 
 fn newton_failure(reason: String) -> FemError {

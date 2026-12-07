@@ -784,7 +784,12 @@ fn supernodal_direct(
     Ok((ldlt.solve(b), DirectFactor::SupernodalNestedDissection))
 }
 
-fn conjugate_gradient(a: &CsrMatrix, b: &[f64], tolerance: f64, max_iterations: usize) -> Result<(Vec<f64>, usize)> {
+pub(crate) fn conjugate_gradient(
+    a: &CsrMatrix,
+    b: &[f64],
+    tolerance: f64,
+    max_iterations: usize,
+) -> Result<(Vec<f64>, usize)> {
     let mut x = vec![0.0; b.len()];
     let m = Jacobi::new(&a.diag());
     let control = SolveControl {
@@ -805,7 +810,7 @@ fn conjugate_gradient(a: &CsrMatrix, b: &[f64], tolerance: f64, max_iterations: 
     Ok((x, s.iterations))
 }
 
-fn residual_norm(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
+pub(crate) fn residual_norm(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
     let bn = b.iter().map(|v| v * v).sum::<f64>().sqrt();
     if bn == 0.0 || x.is_empty() {
         return 0.0;
