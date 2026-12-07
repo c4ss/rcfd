@@ -1,4 +1,4 @@
-//! Transfer of cell-centred fields from one mesh to another (F-115).
+//! Transfer of cell-centred fields from one mesh to another.
 //!
 //! Each target cell takes the nearest source cell centre (bucket search) and extrapolates with
 //! the least-squares gradient of that source cell, `phi = phi_c + grad(phi)_c . (x - x_c)`; the

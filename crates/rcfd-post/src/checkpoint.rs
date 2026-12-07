@@ -1,4 +1,4 @@
-//! Checkpoint / restart of steady SIMPLE runs (F-030).
+//! Checkpoint / restart of steady SIMPLE runs.
 //!
 //! A checkpoint stores velocity, pressure and face flux bit-exactly in the
 //! versioned, checksummed `rcfd-io` container together with the iteration

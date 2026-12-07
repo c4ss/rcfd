@@ -1,5 +1,5 @@
 //! One-way structural load export: wall pressure (face field) and temperature (cell field) mapped onto a structural mesh and
-//! written as a finite-element load deck (F-237, ADR 0051 D9).
+//! written as a finite-element load deck.
 //!
 //! * Pressure: [`overlap_weights`] gives conservative overlap weights between two tensor-product surface parametrisations
 //!   (`(x, y)` for planes, `(theta, z)` for cylinders; the area element is constant in these parameters), [`map_face_field`]
@@ -9,7 +9,7 @@
 //! * [`fluid_force_moment`] and [`deck_force_moment`] give the resultant force and moment about a point for the check of the
 //!   transfer.
 //!
-//! Sign convention (unverified against a solver, ADR 0051 D8): shell elements are oriented with their normal pointing TOWARD the
+//! Sign convention (unverified against a solver): shell elements are oriented with their normal pointing TOWARD the
 //! fluid side; a positive `PLOAD4` value then presses on the structure along the fluid-outward face normal, i.e. the force is
 //! `-p A n_shell`.
 
@@ -285,7 +285,7 @@ pub fn temperature_deck(structure: &Mesh, node_t: &[f64], sid: i64) -> Result<De
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// Heat-rate loads (F-237, ADR 0244): wall heat flux of the fluid mapped onto shell elements and written as `RCFDQ` cards.
+// Heat-rate loads: wall heat flux of the fluid mapped onto shell elements and written as `RCFDQ` cards.
 // ---------------------------------------------------------------------------------------------------------------------------
 
 /// Heat flux leaving the fluid through each face of `patch` [W/m^2], `q_f = -k dT/dn` with `dT/dn` the outward normal gradient
@@ -324,7 +324,7 @@ fn param_area(r: &ParamRect) -> f64 {
     (r.u[1] - r.u[0]) * (r.v[1] - r.v[0])
 }
 
-/// Conservative mapping of a face heat flux (ADR 0244 D4): the heat rate `q_s A_s` of each source face is split over the
+/// Conservative mapping of a face heat flux: the heat rate `q_s A_s` of each source face is split over the
 /// targets in the proportion `|s cap t| / |s| = w_ts |t| / |s|` (`w_ts` the target-normalised weights of [`overlap_weights`]),
 /// and `q_t = Q_t / A_t`. The total heat rate is conserved when the target surface covers every source face.
 pub fn map_heat_flux_conservative(

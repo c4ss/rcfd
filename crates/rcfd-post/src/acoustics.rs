@@ -1,5 +1,5 @@
 //! Acoustic metrics: SPL, OASPL, A-weighting, power spectra, 1/3-octave band synthesis, sound power from an observer
-//! sphere, and CSV/JSON writers of spectra (ADR 0066; formulas in `docs/acoustics.md`).
+//! sphere, and CSV/JSON writers of spectra (formulas in `docs/acoustics.md`).
 //!
 //! References: A-weighting constants as printed on the Wikipedia A-weighting page and metricgate.com (IEC 61672-1 itself
 //! was not read); base-10 1/3-octave bands as in IEC 61260-1 (not read).

@@ -1,4 +1,4 @@
-//! Format registry with a conformance case per supported format (F-237, ADR 0051 D7).
+//! Format registry with a conformance case per supported format.
 //!
 //! Every [`Status::Supported`] entry has a conformance case: a tiny mesh plus fields is written (or an embedded sample is read)
 //! and validated against an in-registry parser or the crate's own reader. The cases check internal consistency of each

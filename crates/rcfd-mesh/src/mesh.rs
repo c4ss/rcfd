@@ -159,7 +159,7 @@ pub struct Mesh {
     cell_volumes: Vec<f64>,
     cell_face_offsets: Vec<usize>,
     cell_faces: Vec<usize>,
-    /// Named node sets of an imported mesh (F-1036, ADR 0951 D6): empty unless a reader or caller adds them; not part of
+    /// Named node sets of an imported mesh: empty unless a reader or caller adds them; not part of
     /// the topology, so a mesh rebuilt through [`Mesh::from_topology`] has none.
     node_sets: Vec<Zone>,
 }
@@ -756,7 +756,7 @@ impl Mesh {
     pub fn cell_zone(&self, name: &str) -> Option<&Zone> {
         self.topo.cell_zones.iter().find(|z| z.name == name)
     }
-    /// Named node sets (point indices, sorted), in the order they were added (F-1036, ADR 0951 D6).
+    /// Named node sets (point indices, sorted), in the order they were added.
     pub fn node_sets(&self) -> &[Zone] {
         &self.node_sets
     }
@@ -811,7 +811,7 @@ impl Mesh {
                 h.write_u64(*i as u64);
             }
         }
-        // ADR 0951 D6: node sets only when there are any, so a mesh without them hashes as before.
+        // Node sets only when there are any, so a mesh without them hashes as before.
         if !self.node_sets.is_empty() {
             h.write(b"node_sets");
             for z in &self.node_sets {

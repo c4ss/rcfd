@@ -1,4 +1,4 @@
-//! Body-fitted periodic single-passage hexahedral mesh of an [`AxialFan`] (wave 32A, ADR 0065).
+//! Body-fitted periodic single-passage hexahedral mesh of an [`AxialFan`].
 //!
 //! One structured index space `(i, j, k)` = (axial column, pitchwise, radial). Every radial node layer is a 2-D grid in the
 //! unrolled plane `(z, s)`: columns are `z = const` lines; the seams follow the camber line inside the chord range and are

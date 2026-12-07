@@ -1,4 +1,4 @@
-//! Surface and point post-objects (F-238, ADR 0048 D3): implicit and quadric cuts, iso-clip, offset, instance transforms,
+//! Surface and point post-objects: implicit and quadric cuts, iso-clip, offset, instance transforms,
 //! rakes and point clouds.
 //!
 //! A [`Surface`] is a welded triangle mesh. Cuts are extracted by marching tetrahedra over a decomposition of every cell
@@ -226,7 +226,7 @@ pub fn cut_implicit(mesh: &Mesh, g: impl Fn(Vec3) -> f64) -> Result<Surface> {
 /// Where a cut's vertex lies: on the tet edge `(a, b)` at `t` (see [`cut_values_edges`]).
 pub type TetEdge = (usize, usize, f64);
 
-/// ADR 0738 P1: the marching-tetrahedra core of [`cut_implicit`] on given values at the tet vertices (`n_points` point
+/// The marching-tetrahedra core of [`cut_implicit`] on given values at the tet vertices (`n_points` point
 /// values, then `n_faces` face-centre values, then `n_cells` cell-centre values): the surface `gv = 0`. `cut_implicit`
 /// is this function on its function's values, with the same arithmetic in the same order.
 pub fn cut_values(mesh: &Mesh, gv: &[f64]) -> Result<Surface> {

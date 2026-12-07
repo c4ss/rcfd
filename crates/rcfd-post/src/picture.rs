@@ -1,8 +1,8 @@
-//! Derived pictures of a stored field as geometry (ADR 0738 P3, P4; F-809): the boundary surface of a stored mesh as the
+//! Derived pictures of a stored field as geometry (P4): the boundary surface of a stored mesh as the
 //! data channel hands it over, the Studio's cut of it by an axis plane, the vector arrows on it, a slice of the cells, and
 //! the GLB (glTF 2.0 binary) file these are written to.
 //!
-//! The rules were the Studio's (ADR 0801 Addendum 7, T1 to T3) and are the engine's now; the Studio draws this output:
+//! The rules were the Studio's (T1 to T3) and are the engine's now; the Studio draws this output:
 //!
 //! - **T1**, [`mesh_layers`]: a store is 2D when every cell owns a surface triangle with all three corners on the low bound
 //!   of the thinnest direction and one on its high bound (corners compared as the stored `f32`).
@@ -38,7 +38,7 @@ pub const VECTOR_HEAD_SIDE: f64 = 0.5;
 /// The side of the thinnest direction the Studio's fitted view looks from (the camera along (1, -1.6, 1.1)).
 pub const FRONT_SIGN: [f64; 3] = [1.0, -1.0, 1.0];
 
-/// The boundary surface of a stored mesh as `data.surface` hands it over (F-447): the boundary faces cut into triangles,
+/// The boundary surface of a stored mesh as `data.surface` hands it over: the boundary faces cut into triangles,
 /// a fan per face, points in first-use order and rounded to `f32`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StoreSurface {
@@ -437,7 +437,7 @@ pub fn clip_segments(g: &Glyphs, cut: Option<&Cut>) -> Segments {
     out
 }
 
-/// A slice of the cells (ADR 0738 P3): the exact plane cut `p[axis] = at` of the mesh (`cut_plane`), each triangle with
+/// A slice of the cells: the exact plane cut `p[axis] = at` of the mesh (`cut_plane`), each triangle with
 /// its cell (the values are piecewise constant, as `render_scalar` colours a cell).
 pub fn slice(mesh: &Mesh, axis: usize, at: f64) -> Result<Triangles> {
     if axis > 2 {

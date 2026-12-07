@@ -1,4 +1,4 @@
-//! Tecplot ASCII data files (F-119, ADR 0011 section 2.2).
+//! Tecplot ASCII data files.
 //!
 //! Written from the public description of the Tecplot ASCII data format: `TITLE`, `VARIABLES`, then `ZONE` records
 //! with `ZONETYPE` ORDERED / FETRIANGLE / FEQUADRILATERAL / FETETRAHEDRON / FEBRICK, `NODES`, `ELEMENTS` (`I`, `J`,

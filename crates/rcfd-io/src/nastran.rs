@@ -1,5 +1,5 @@
 //! Finite-element load deck in a Nastran-style bulk data subset, free field (comma separated), full double precision
-//! (F-237, ADR 0051 D8).
+//! .
 //!
 //! Cards: `GRID, ID, , X, Y, Z`; `CTRIA3, EID, PID, G1, G2, G3`; `CQUAD4, EID, PID, G1..G4`; `CHEXA, EID, PID, G1..G6` with a
 //! continuation line `, G7, G8`; `PLOAD4, SID, EID, P1, P2, P3, P4` (blank `P2..P4` = uniform `P1`);
@@ -350,7 +350,7 @@ fn err(line: usize, msg: &str) -> Error {
     Error::Io(format!("load deck: line {line}: {msg}"))
 }
 
-/// Shell heat-flux load of the repository's own card `RCFDQ,SID,EID,Q` (F-237, ADR 0244 D2): heat flux `q` per unit area
+/// Shell heat-flux load of the repository's own card `RCFDQ,SID,EID,Q`: heat flux `q` per unit area
 /// [W/m^2], uniform over the `CQUAD4` or `CTRIA3` element `eid`, positive from the fluid into the structure. It is not a
 /// vendor card; no third-party solver reads it.
 #[derive(Debug, Clone, Copy, PartialEq)]

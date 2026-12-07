@@ -1,4 +1,4 @@
-//! Benchmark and validation case registry (F-006).
+//! Benchmark and validation case registry.
 //!
 //! Each case lives in `cases/<id>/case.json` next to its `reference/` data.
 //! The registry lists cases, resolves their reference files and can build the
@@ -22,13 +22,13 @@ pub struct MeshRecipe {
     /// Free-form note.
     #[serde(default)]
     pub note: Option<String>,
-    /// A built mesh file instead of a generator (F-1098, ADR 1020 D5): a native mesh file (`.rcfdmesh`), or one per
+    /// A built mesh file instead of a generator: a native mesh file (`.rcfdmesh`), or one per
     /// resolution, relative to the case directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<MeshFiles>,
 }
 
-/// The built mesh file of a case, or one per resolution (F-1098).
+/// The built mesh file of a case, or one per resolution.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum MeshFiles {
@@ -178,7 +178,7 @@ impl CaseDef {
         }
     }
 
-    /// The mesh of the built file `mesh.file` names for `level` (F-1098, ADR 1020 D5).
+    /// The mesh of the built file `mesh.file` names for `level`.
     fn built_mesh(&self, files: &MeshFiles, level: usize) -> Result<Mesh> {
         if let Some(g) = &self.mesh.generator {
             return Err(Error::Mesh(format!(

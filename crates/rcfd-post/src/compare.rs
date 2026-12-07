@@ -1,4 +1,4 @@
-//! Case comparison and difference fields (F-238, ADR 0048 D4).
+//! Case comparison and difference fields.
 //!
 //! `difference(reference, field, ...)` is `field - remap(reference)` on the mesh of `field`. The transfer is
 //! [`crate::remap::Remapper`], so identical meshes (equal content hash) are copied bit for bit and the difference of

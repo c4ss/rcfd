@@ -1,5 +1,5 @@
 //! Rotor tonal noise: Gutin-type steady-loading harmonics of a rotating compact force (closed form) and the Bessel
-//! functions it needs (ADR 0066, derivation in `docs/acoustics.md`).
+//! functions it needs (derivation in `docs/acoustics.md`).
 //!
 //! The formula is derived from the far field of a moving point force, not copied from Gutin (1936) or Lowson (1965),
 //! whose papers were not read. It is an independent check of the time-domain FW-H code, not a design tool by itself.
@@ -57,7 +57,7 @@ pub fn bessel_j(n: usize, x: f64) -> Result<f64, RotorError> {
     Ok(result / norm)
 }
 
-/// Geometry and loading of a rotor for the Gutin-type formula. Conventions (ADR 0066): `theta` is measured from the
+/// Geometry and loading of a rotor for the Gutin-type formula. Conventions: `theta` is measured from the
 /// rotor axis towards the direction in which the thrust force acts on the fluid; `thrust` is the total axial force on
 /// the fluid, `torque` the magnitude of the total torque, i.e. the total tangential force on the fluid (in the direction
 /// of rotation) times `r_tip`; the loading is a compact force acting at radius `r_tip`.
@@ -117,7 +117,7 @@ impl Rotor {
     }
 
     /// Signed form of [`Rotor::harmonic_amplitude`], `(m B Omega/(2 pi c r)) J_{mB}(...) (T cos theta + Q c/(Omega R_t^2))`:
-    /// the contributions of rings at different radii that share one blade azimuth add with these signs (ADR 0119).
+    /// the contributions of rings at different radii that share one blade azimuth add with these signs.
     pub fn harmonic_pressure(&self, m: usize, r: f64, theta: f64) -> Result<f64, RotorError> {
         self.check()?;
         if m == 0 {

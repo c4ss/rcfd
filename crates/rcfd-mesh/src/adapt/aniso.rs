@@ -1,11 +1,11 @@
-//! Anisotropic (directional) refinement of box meshes: a lattice with one refinement level per axis (F-348, ADR 0267).
+//! Anisotropic (directional) refinement of box meshes: a lattice with one refinement level per axis.
 //!
 //! * [`AnisoMesh`]: a tiling of a tensor box by dyadic boxes ([`AxisLeaf`]); a leaf is split along any set of axes
 //!   ([`AxisMark`]). [`AnisoMesh::to_mesh`] builds the polyhedral [`Mesh`]: the face between two leaves is the intersection of
 //!   their sides, and every face loop contains all lattice vertices on its edges, so every cell is closed for any tiling.
 //! * [`AnisoMesh::adapt`] refines and coarsens, with an optional balance per axis (face neighbours differ by at most one level
 //!   along every refined axis), and returns the [`Transfer`] of the isotropic lattice, used by [`super::transfer_field`].
-//! * [`AnisoMesh::adapt_with`] with [`Coarsening::Box`] (F-439, ADR 0341) coarsens by box merges, which return any state,
+//! * [`AnisoMesh::adapt_with`] with [`Coarsening::Box`] coarsens by box merges, which return any state,
 //!   in three dimensions as well, to the base under repeated all-axes coarsening; [`AnisoMesh::adapt`] keeps the pair rule.
 //!
 //! [`super::AmrMesh`] is not changed by this module; on isotropic states both types build the same mesh bit for bit.
@@ -65,10 +65,10 @@ impl AxisMark {
 /// Coarsening rule of [`AnisoMesh::adapt_with`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Coarsening {
-    /// Merge a leaf with its buddy along one axis (the rule of [`AnisoMesh::adapt`], ADR 0267 D3).
+    /// Merge a leaf with its buddy along one axis (the rule of [`AnisoMesh::adapt`]).
     #[default]
     Pair,
-    /// Merge all leaves that exactly tile the smallest admissible dyadic ancestor box of a marked leaf (ADR 0341).
+    /// Merge all leaves that exactly tile the smallest admissible dyadic ancestor box of a marked leaf.
     Box,
 }
 
@@ -375,7 +375,7 @@ impl AnisoMesh {
     }
 
     /// As [`AnisoMesh::adapt`], with the coarsening rule chosen: [`Coarsening::Pair`] is the rule of `adapt`;
-    /// [`Coarsening::Box`] (F-439, ADR 0341) merges, for each cell marked `coarsen` along axes `C`, the smallest dyadic
+    /// [`Coarsening::Box`] merges, for each cell marked `coarsen` along axes `C`, the smallest dyadic
     /// ancestor box (levels lowered only along `C`) that is exactly tiled by leaves of this mesh which all agree (each is
     /// marked `coarsen` along every axis on which it is coarsened) and, with `balance`, stays within one level of its face
     /// neighbours. Repeated all-axes box coarsening without balance returns any state to the base.
@@ -495,7 +495,7 @@ impl AnisoMesh {
         Ok((next, Transfer { sources }, rep))
     }
 
-    /// The box merges of [`Coarsening::Box`] (ADR 0341 D2), applied to `cur` after the refinement.
+    /// The box merges of [`Coarsening::Box`], applied to `cur` after the refinement.
     fn box_merges(&self, marks: &[AxisMark], balance: bool, mut cur: LeafSet, rep: &mut AdaptReport) -> LeafSet {
         for (l, m) in self.leaves.iter().zip(marks) {
             if m.refine.contains(&true) || !cur.contains(l) {
@@ -560,7 +560,7 @@ impl AnisoMesh {
         cur
     }
 
-    /// The pair merges of [`Coarsening::Pair`] (ADR 0267 D3), applied to `cur` after the refinement.
+    /// The pair merges of [`Coarsening::Pair`], applied to `cur` after the refinement.
     fn pair_merges(&self, marks: &[AxisMark], balance: bool, mut cur: LeafSet, rep: &mut AdaptReport) -> LeafSet {
         // coarsening: pairs of buddies along one axis
         let mut used: HashSet<AxisLeaf> = HashSet::new();

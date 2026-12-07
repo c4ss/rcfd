@@ -1,4 +1,4 @@
-//! Rigid transforms of a mesh's points (ADR 0155): a rotation about an axis parallel to z.
+//! Rigid transforms of a mesh's points: a rotation about an axis parallel to z.
 //!
 //! The rotation turns x and y of every point about the axis through `origin`; z is copied unchanged, so the planes of a
 //! 2D mesh (its `Empty` patches, normal to z) stay exactly where they were. Positive angles turn counter-clockwise seen

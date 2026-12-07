@@ -1,11 +1,11 @@
-//! Parametric axial-fan blade geometry and a closed blade surface triangulation (wave 32A, ADR 0065).
+//! Parametric axial-fan blade geometry and a closed blade surface triangulation.
 //!
 //! Sections lie on cylinders and are described in the unrolled plane `(z, s)` with `s = r theta`. The chord frame of a
 //! station with stagger `g` is `e_c = (cos g, -sin g)` (leading to trailing edge) and `e_v = (-sin g, -cos g)` (`v > 0` is
 //! the suction side, at smaller `theta`). A positive stagger therefore turns the trailing edge toward `-theta`: the blade
 //! pushes fluid along `+z` when the rotor turns about `+z`.
 //!
-//! Section families (published forms, ADR 0065): NACA 4-digit (thickness with the closed-trailing-edge coefficient
+//! Section families (published forms): NACA 4-digit (thickness with the closed-trailing-edge coefficient
 //! `-0.1036`, two-piece parabolic camber, normal offset by `theta = atan(yc')`) and a double circular arc (circular camber
 //! arc, circular thickness arc, same normal offset).
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -527,7 +527,7 @@ impl BladeSurface {
             .sum()
     }
 
-    /// Centroid of the enclosed solid (first moment of the tetrahedra on the origin over the volume; ADR 0118).
+    /// Centroid of the enclosed solid (first moment of the tetrahedra on the origin over the volume).
     pub fn centroid(&self) -> Vec3 {
         let mut m = [0.0; 3];
         for t in &self.triangles {

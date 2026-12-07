@@ -1,4 +1,4 @@
-//! Native region-annotated mesh file `.rcfdmesh` (F-1087, ADR 0944).
+//! Native region-annotated mesh file `.rcfdmesh`.
 //!
 //! The file is the F-015 container of [`crate::container`] (magic `RCFDCASE`, container version 1) with the sections
 //!
@@ -17,7 +17,7 @@
 //! Every section but `meta` is optional; a file holds `fv/mesh` or `solid` or both. Every `f64` is stored as its raw
 //! IEEE-754 bits (in JSON as the integer `f64::to_bits`), so a round trip is bit-exact. Sections this build does not know
 //! are kept and written back. A file of a newer major version and a truncated file are refused with a message that names
-//! the file and the byte or section (ADR 0944 D5).
+//! the file and the byte or section.
 
 use crate::container::{mesh_from_bytes, mesh_to_bytes, Container, MAGIC, VERSION};
 use rcfd_core::{Error, Result};
@@ -87,7 +87,7 @@ pub struct InterfaceBlocks {
     pub b_patch: String,
 }
 
-/// The structures a build records for the features that need more than the mesh (ADR 0942 A3).
+/// The structures a build records for the features that need more than the mesh.
 #[derive(Debug, Clone, Default)]
 pub struct Provided {
     /// The base lattice (adaptation).
@@ -261,7 +261,7 @@ impl<'a> Cur<'a> {
     }
 }
 
-/// Index lists (ADR 0944 D2): a JSON header of names and sizes, then the members.
+/// Index lists: a JSON header of names and sizes, then the members.
 fn put_lists(out: &mut Vec<u8>, sets: &BTreeMap<String, Vec<usize>>) {
     let head: Vec<Named> = sets
         .iter()
@@ -565,7 +565,7 @@ pub fn to_bytes(nm: &NativeMesh) -> Result<Vec<u8>> {
     Ok(c.to_bytes())
 }
 
-/// Walk the container frame and refuse a short file with the byte where it ends (ADR 0944 D5).
+/// Walk the container frame and refuse a short file with the byte where it ends.
 fn check_frame(b: &[u8], origin: &str) -> Result<()> {
     let len = b.len();
     let short = |what: String, need: usize, at: usize| -> Result<()> {
@@ -752,7 +752,7 @@ fn vec3s(v: &[[f64; 3]]) -> Vec<f64> {
 
 /// Every named difference between two finite-volume meshes, empty when they are equal bit for bit: content hash,
 /// coordinates, faces, owners, neighbours, each patch (name, kind, start, size, periodic partner, the bits of its
-/// rotation), zones and the derived geometry (ADR 0944 D7).
+/// rotation), zones and the derived geometry.
 pub fn mesh_differences(a: &Mesh, b: &Mesh) -> Vec<String> {
     let mut out = Vec::new();
     if a.content_hash() != b.content_hash() {
@@ -831,7 +831,7 @@ pub fn mesh_differences(a: &Mesh, b: &Mesh) -> Vec<String> {
 
 /// Every named difference between two solid meshes, empty when they are equal bit for bit: node coordinates, blocks
 /// (kind, connectivity, property, orientation), node, element and surface sets, and the derived geometry (element
-/// volumes, `det J` at the nodes, the area vectors of the surface-set faces) (ADR 0944 D7).
+/// volumes, `det J` at the nodes, the area vectors of the surface-set faces).
 pub fn solid_differences(a: &SolidMesh, b: &SolidMesh) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(i) = first_diff_bits(&vec3s(a.nodes()), &vec3s(b.nodes())) {

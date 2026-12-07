@@ -1,5 +1,5 @@
 //! Hard-walled duct modes, modal decomposition of a sampled section, axial split into the two directions and the
-//! `rcfd-duct-modes` JSON export (F-333, ADR 0351 DR5 to DR8).
+//! `rcfd-duct-modes` JSON export.
 //!
 //! Rectangular duct `0 <= y <= a`, `0 <= z <= b`: `psi_mn = sqrt(eps_m eps_n) cos(m pi y/a) cos(n pi z/b)`,
 //! `k_mn^2 = (m pi/a)^2 + (n pi/b)^2`. Circular duct of radius `R` (section coordinates relative to the axis):
@@ -9,7 +9,7 @@
 //! wave towards `+x` is `A e^{-i k_z x}`.
 //!
 //! Bessel functions from Bessel's integral by the trapezoidal rule (exponentially convergent for the periodic
-//! integrand); zeros by a scan and bisection (ADR 0351 DR6). Library only.
+//! integrand); zeros by a scan and bisection. Library only.
 
 use rcfd_core::{Error, Result};
 use serde_json::{json, Map, Value};
@@ -120,7 +120,7 @@ fn positive(path: &str, v: f64) -> Result<()> {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// `J_m(x)` for an integer order, from Bessel's integral `(1/2 pi) int_0^{2 pi} cos(m tau - x sin tau) d tau` by the
-/// trapezoidal rule on `2 (ceil(|x|) + |m| + 32)` points (ADR 0351 DR6).
+/// trapezoidal rule on `2 (ceil(|x|) + |m| + 32)` points.
 pub fn bessel_j(m: i32, x: f64) -> f64 {
     let n = 2 * (x.abs().ceil() as usize + m.unsigned_abs() as usize + 32);
     let mf = m as f64;
@@ -439,7 +439,7 @@ pub struct SectionFit {
 }
 
 /// The weighted least-squares modal amplitudes of the complex field `values` at the section points `points` with the
-/// weights `weights` (the cell areas) on `basis` (ADR 0351 DR7).
+/// weights `weights` (the cell areas) on `basis`.
 pub fn decompose_section(
     basis: &ModeBasis,
     points: &[[f64; 2]],
@@ -586,7 +586,7 @@ fn axial_ls(xs: &[f64], amps: &[C64], kz: C64, x_ref: f64) -> Result<(C64, C64, 
     Ok((s[0], s[1], (r / xs.len() as f64).sqrt()))
 }
 
-/// The axial split of one mode's station amplitudes `amps` at `xs` with a given wavenumber (ADR 0351 DR8).
+/// The axial split of one mode's station amplitudes `amps` at `xs` with a given wavenumber.
 pub fn split_axial(xs: &[f64], amps: &[C64], kz: C64, x_ref: f64) -> Result<AxialFit> {
     if xs.len() != amps.len() || xs.len() < 2 {
         return invalid(
@@ -642,7 +642,7 @@ pub struct ModeRecord {
     pub values: ModeValues,
 }
 
-/// A modal export, format `rcfd-duct-modes` version 1 (ADR 0351 DR8).
+/// A modal export, format `rcfd-duct-modes` version 1.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModalExport {
     /// The duct.
@@ -938,7 +938,7 @@ mod tests {
         (1..=n).map(|k| k as f64).product()
     }
 
-    /// B1 (ADR 0351): Bessel's integral against the power series, m = 0..5, x in [0, 8], within 1e-12.
+    /// B1: Bessel's integral against the power series, m = 0..5, x in [0, 8], within 1e-12.
     #[test]
     fn b1_bessel_integral_against_series() {
         let mut worst: f64 = 0.0;
@@ -960,7 +960,7 @@ mod tests {
         assert!(worst <= 1e-12, "B1: {worst:e}");
     }
 
-    /// B2 (ADR 0351): zeros of J'_m, m = 0..6, n <= 4: |J'_m(j)| <= 1e-12, increasing, Bessel's equation holds there.
+    /// B2: zeros of J'_m, m = 0..6, n <= 4: |J'_m(j)| <= 1e-12, increasing, Bessel's equation holds there.
     #[test]
     fn b2_derivative_zeros() {
         let mut worst_jp: f64 = 0.0;
@@ -993,7 +993,7 @@ mod tests {
         assert!(worst_ode <= 1e-6, "B2 (difference quotient): {worst_ode:e}");
     }
 
-    /// B3 (ADR 0351): the area mean of |psi|^2 is 1 within 1e-5 by quadrature, rectangular and circular modes.
+    /// B3: the area mean of |psi|^2 is 1 within 1e-5 by quadrature, rectangular and circular modes.
     #[test]
     fn b3_normalisation_by_quadrature() {
         let rect = ModeBasis::new(
@@ -1042,7 +1042,7 @@ mod tests {
         assert!(worst <= 1e-5, "B3: {worst:e}");
     }
 
-    /// J1 (ADR 0351): read(write(e)) == e for both kinds; malformed inputs name the field.
+    /// J1: read(write(e)) == e for both kinds; malformed inputs name the field.
     #[test]
     fn j1_json_round_trip_and_errors() {
         let basis = ModeBasis::below(DuctShape::Circular { radius: 0.06 }, 4.5 / 0.06).unwrap();

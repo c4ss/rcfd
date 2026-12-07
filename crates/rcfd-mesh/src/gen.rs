@@ -1,4 +1,4 @@
-//! Structured/block mesh generators for simple geometries (F-012): box,
+//! Structured/block mesh generators for simple geometries: box,
 //! channel, backward-facing step and cylinder O-grid. All produce hexahedral
 //! cells in a canonical [`Mesh`] with named patches.
 
@@ -16,7 +16,7 @@ pub enum Grading {
     /// Cells clustered at both ends: mirrored geometric progression where the
     /// ratio is (largest, central cell size) / (smallest, end cell size).
     Symmetric(f64),
-    /// Prismatic wall layers (F-108): `layers` cells of height `first * growth^i` starting at
+    /// Prismatic wall layers: `layers` cells of height `first * growth^i` starting at
     /// coordinate 0 (and mirrored at `len` when `both`), followed by bulk cells whose sizes grow
     /// geometrically from the last layer to fill the rest of the axis (see
     /// [`crate::layers::wall_segment_sizes`]). `both` needs an even cell count.
@@ -317,7 +317,7 @@ pub fn box_2d_graded(
     Ok(m)
 }
 
-/// [`box_2d`] on given coordinates (ADR 0218 D5): the tensor mesh of the strictly increasing lines `xs` and `ys` (at least two
+/// [`box_2d`] on given coordinates: the tensor mesh of the strictly increasing lines `xs` and `ys` (at least two
 /// each), one cell of thickness `dz` in z, patches `xmin, xmax, ymin, ymax` (walls) and `frontAndBack` (empty). Cell `i + nx j`
 /// lies between `xs[i], xs[i + 1]` and `ys[j], ys[j + 1]`.
 pub fn box_2d_coords(xs: &[f64], ys: &[f64], dz: f64) -> Result<Mesh> {
@@ -354,7 +354,7 @@ pub fn box_2d_coords(xs: &[f64], ys: &[f64], dz: f64) -> Result<Mesh> {
 }
 
 /// 2D rectilinear grid (one cell in z, `empty` front/back) through the node coordinates `xs` and `ys` (strictly
-/// increasing, at least two each) with the depth `depth` (z from 0), F-134 (ADR 0219 S1). Patches `xmin`, `xmax`, `ymin`,
+/// increasing, at least two each) with the depth `depth` (z from 0), F-134. Patches `xmin`, `xmax`, `ymin`,
 /// `ymax` (walls) and `frontAndBack` (empty), as [`box_2d`].
 pub fn rectilinear_2d(xs: &[f64], ys: &[f64], depth: f64) -> Result<Mesh> {
     let increasing = |v: &[f64]| v.len() >= 2 && v.windows(2).all(|w| w[1] > w[0]) && v.iter().all(|x| x.is_finite());
@@ -682,7 +682,7 @@ pub fn annulus_3d(
     Mesh::from_cell_faces(points, &cells, &specs)
 }
 
-/// 3-D annular sector `r_in <= r <= r_out`, `0 <= theta <= angle`, `0 <= z <= height` about the z axis (ADR 0116): the
+/// 3-D annular sector `r_in <= r <= r_out`, `0 <= theta <= angle`, `0 <= z <= height` about the z axis: the
 /// hexahedra of [`annulus_3d`] (axes radial, theta, z) over `n_theta` chords of `angle / n_theta`, cut open at theta = 0 and
 /// theta = angle. Every face is planar (chord rectangles on the walls), so an MRF zone's frame flux closes per cell to
 /// round-off. Patches: `inner`, `outer`, `zmin`, `zmax` (walls) and `theta_min` / `theta_max`, a rotationally cyclic pair
@@ -972,7 +972,7 @@ pub fn warp(mesh: &Mesh, map: impl Fn(Vec3) -> Vec3) -> Result<Mesh> {
     Mesh::from_topology(topo)
 }
 
-/// O-grid ("butterfly") mesh of a circular duct of radius `radius` along `z`, `0 <= z <= length` (F-453, ADR 0366 D1):
+/// O-grid ("butterfly") mesh of a circular duct of radius `radius` along `z`, `0 <= z <= length`:
 /// a Cartesian core square `[-a, a]^2`, `a = core * radius`, of `n x n` cells and four ring blocks of `n` (around) x `n_r`
 /// (radial) cells between the core's boundary and the circle, extruded in `n_z` uniform layers. The `4 n` points of the
 /// core's boundary, counter-clockwise from the corner `(a, -a)`, are joined by straight lines to the points of the circle at
@@ -1119,7 +1119,7 @@ mod tests {
         }
     }
 
-    /// ADR 0116 G1: volume and patch areas of `annulus_3d_sector` against the closed forms of the polygonal (chord) sector,
+    /// Volume and patch areas of `annulus_3d_sector` against the closed forms of the polygonal (chord) sector,
     /// relative error <= 1e-12 each, uniform and radially graded.
     #[test]
     fn annulus_3d_sector_g1_polygonal_volume_and_areas() {

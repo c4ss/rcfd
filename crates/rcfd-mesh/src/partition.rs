@@ -1,4 +1,4 @@
-//! Mesh partitioning and halo (ghost-cell) structures (F-016).
+//! Mesh partitioning and halo (ghost-cell) structures.
 //!
 //! The [`Partitioner`] trait is the seam for wrapping an external graph
 //! partitioner (METIS-like) later; the built-in implementation is weighted
@@ -223,7 +223,7 @@ impl Decomposition {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Partitioning strategies (F-236): weighted and rotated bisection variants, radial and
+// Partitioning strategies: weighted and rotated bisection variants, radial and
 // circumferential sectors, a refinement-based graph partitioner, partition smoothing.
 // ---------------------------------------------------------------------------------------------
 

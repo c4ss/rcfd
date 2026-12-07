@@ -1,5 +1,5 @@
 //! Monitor time series (residuals, forces, probes) with a documented JSON
-//! format, CSV export and a self-contained HTML report (F-074).
+//! format, CSV export and a self-contained HTML report.
 //!
 //! JSON format (version 1, [`monitor_json_schema`] returns its JSON Schema):
 //!
@@ -114,7 +114,7 @@ impl MonitorStore {
     }
 
     /// The document of [`MonitorStore::to_json`] restricted to the series in `names` (all when `None`) and, when `since` is
-    /// given, to the samples with `x > since` of each (as [`MonitorStore::since`]). Only the kept samples are copied (F-456).
+    /// given, to the samples with `x > since` of each (as [`MonitorStore::since`]). Only the kept samples are copied.
     pub fn to_json_filtered(&self, names: Option<&[&str]>, since: Option<f64>) -> Value {
         let mut m = serde_json::Map::new();
         for (k, unit, x, y) in self.selected(names, since) {
@@ -123,7 +123,7 @@ impl MonitorStore {
         json!({"format": "rcfd-monitors", "version": 1, "x_label": self.x_label, "series": m})
     }
 
-    /// The text of `to_json_filtered(names, since).to_string()` written into `out` without building the `Value` (F-456).
+    /// The text of `to_json_filtered(names, since).to_string()` written into `out` without building the `Value`.
     /// Keys are in sorted order, numbers as `serde_json` formats them (a non-finite number as `null`).
     pub fn write_json_filtered(&self, out: &mut Vec<u8>, names: Option<&[&str]>, since: Option<f64>) {
         // writing into a Vec cannot fail and a string or a slice of numbers always serialises

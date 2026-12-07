@@ -1,4 +1,4 @@
-//! Streamlines of a stored velocity field (ADR 0738 P2, F-809 row E-809b).
+//! Streamlines of a stored velocity field (F-809 row E-809b).
 //!
 //! - Velocity at a point (ADR 0738 Q4 (a)): linear (barycentric) over the tetrahedron of the decomposition of
 //!   [`crate::surfaces`] (cell centre, face centre, two consecutive face points) that holds the point, from the values at

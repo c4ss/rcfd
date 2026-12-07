@@ -1,4 +1,4 @@
-//! Mesh editing and repair operations (F-231, ADR 0018 part B).
+//! Mesh editing and repair operations.
 //!
 //! * affine transforms (translate, rotate, scale, mirror) with automatic handedness repair of
 //!   mirrors ([`transform_mesh`]);
@@ -10,7 +10,7 @@
 //! * merging boundary patches and separating a patch into connected components
 //!   ([`merge_patches`], [`separate_patch`]).
 //!
-//! Not provided (ADR 0018 B1): slit/baffle creation, cell-zone merge or split, face zones through
+//! Not provided: slit/baffle creation, cell-zone merge or split, face zones through
 //! merge and extrude (dropped), repair of owner/neighbour or face ordering.
 
 use crate::mesh::{BoundarySpec, Mesh, MeshTopology, Patch, PatchKind, Zone};

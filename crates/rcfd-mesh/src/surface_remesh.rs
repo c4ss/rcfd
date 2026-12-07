@@ -1,4 +1,4 @@
-//! Size fields and isotropic surface remeshing (F-131, ADR 0030 part B).
+//! Size fields and isotropic surface remeshing.
 //!
 //! Incremental remeshing by edge split, collapse, flip and tangential smoothing with projection back onto the input
 //! surface, in the manner of the published incremental isotropic remeshing scheme (from memory, unverified). Feature edges
@@ -10,7 +10,7 @@ use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::BTreeSet;
 
-/// A target edge-length field (ADR 0030 B1).
+/// A target edge-length field.
 #[derive(Debug, Clone)]
 pub enum SizeField {
     /// Constant size.

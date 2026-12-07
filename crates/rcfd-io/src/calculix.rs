@@ -1002,7 +1002,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    /// ADR 0954 U1: each face of the ccx manual's table (C3D8 6, C3D4 4) is, as a node set, one face of
+    /// Each face of the ccx manual's table (C3D8 6, C3D4 4) is, as a node set, one face of
     /// `cell_face_template`, one to one.
     #[test]
     fn face_table_is_the_cell_faces() {
@@ -1035,7 +1035,7 @@ mod tests {
         assert_eq!(matched, 10);
     }
 
-    /// ADR 0961 U2: `face_type` reads S3, CPS3, S4 and CPS4 and no other 2D type of the ccx manual's section 7.49.
+    /// `face_type` reads S3, CPS3, S4 and CPS4 and no other 2D type of the ccx manual's section 7.49.
     #[test]
     fn face_types_are_the_four() {
         let read = [("S3", 3), ("CPS3", 3), ("S4", 4), ("CPS4", 4)];

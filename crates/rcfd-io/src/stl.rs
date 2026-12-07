@@ -1,4 +1,4 @@
-//! STL surface files, ASCII and binary (F-119, ADR 0011 section 2.1).
+//! STL surface files, ASCII and binary.
 //!
 //! Written from the public STL description: ASCII `solid name` / `facet normal` / `outer loop` / three `vertex`
 //! lines / `endloop` / `endfacet` / `endsolid`; binary = 80 byte header, little-endian `u32` triangle count, then per

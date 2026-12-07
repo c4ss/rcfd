@@ -1,4 +1,4 @@
-//! Body-fitted C-grid periodic single-passage hexahedral mesh of an [`AxialFan`] (wave 33A, ADR 0068 with its amendments).
+//! Body-fitted C-grid periodic single-passage hexahedral mesh of an [`AxialFan`] (ADR 0068 with its amendments).
 //!
 //! Every radial node layer carries the same 2-D multi-block grid in the unrolled plane `(z, s = r theta)`:
 //!
@@ -152,7 +152,7 @@ pub struct CGridMesh {
     /// Per mesh cell: `(block, a, b, k)` with block 0 = C block `(i, j)`, 1 = F block `(a, b)`, 2 = core block `(m, t)`, and the
     /// radial cell layer `k` (the trailing-edge wedge of the core carries the tag of its first part).
     pub cell_tags: Vec<(u8, usize, usize, usize)>,
-    /// Step of the construction chain that built the mesh (ADR 0072): 0 for the 33A construction and for the full smoothing; with
+    /// Step of the construction chain that built the mesh: 0 for the 33A construction and for the full smoothing; with
     /// smoothing 1 = one-dimensional controls, 2 = first quarter of the outer rows kept algebraic, 3 / 4 / 5 = smoothing displacement
     /// scaled by 0.5 / 0.25 / 0.
     pub construction_step: usize,
@@ -379,7 +379,7 @@ fn offsets(len: f64, h: &[f64]) -> Vec<f64> {
     x
 }
 
-/// ADR 0181 M-W: `n + 1` offsets `0 .. len` of cells `first rho^m` with one ratio solved to fill the length (no cap). When `n`
+/// `n + 1` offsets `0 .. len` of cells `first rho^m` with one ratio solved to fill the length (no cap). When `n`
 /// cells of size `first` already fill the length the cells are uniform.
 fn geometric_cells(len: f64, n: usize, first: f64) -> Result<Vec<f64>, String> {
     if n == 0 || !(len > 0.0) || !(first > 0.0) {
@@ -396,7 +396,7 @@ fn geometric_cells(len: f64, n: usize, first: f64) -> Result<Vec<f64>, String> {
     Ok(offsets(len, &h))
 }
 
-/// ADR 0181 M-R: `n + 1` offsets `0 .. len` of cells `h1 rho^min(m, n - 1 - m)` (symmetric, first and last cell `h1`) with one
+/// `n + 1` offsets `0 .. len` of cells `h1 rho^min(m, n - 1 - m)` (symmetric, first and last cell `h1`) with one
 /// ratio solved to fill the length: for a given count and end cell, the distribution with the smallest largest neighbour ratio.
 fn geometric_two_sided(len: f64, n: usize, h1: f64) -> Result<Vec<f64>, String> {
     if n == 0 || !(len > 0.0) || !(h1 > 0.0) {
@@ -422,22 +422,22 @@ fn geometric_two_sided(len: f64, n: usize, h1: f64) -> Result<Vec<f64>, String> 
 /// Largest cell as a multiple of the mean cell in the outer parts of a line (see [`capped_cells`]).
 const CAP_FACTOR: f64 = 1.5;
 
-/// The exact controls of the algebraic grid fade out over 1 / EXACT_DIV of the outer cells of a line (ADR 0072).
+/// The exact controls of the algebraic grid fade out over 1 / EXACT_DIV of the outer cells of a line.
 const EXACT_DIV: usize = 4;
 
-/// Pass cap of the local untangling that precedes the smoothing (ADR 0072).
+/// Pass cap of the local untangling that precedes the smoothing.
 const UNTANGLE_PASSES: usize = 500;
 
-/// Laplace passes of the start grid of the last camber-seam fallback steps (ADR 0079 part 3).
+/// Laplace passes of the start grid of the last camber-seam fallback steps.
 const LAPLACE_PASSES: usize = 400;
 
-/// Iteration cap of the in-plane smoothing (ADR 0072).
+/// Iteration cap of the in-plane smoothing.
 const SMOOTH_ITER: usize = 4000;
 
 /// Target aspect ratio of the wake stack rows (axial spacing over the first height).
 const WAKE_ASPECT: f64 = 300.0;
 
-/// Chord samples of the camber line that carries the camber seam (ADR 0079).
+/// Chord samples of the camber line that carries the camber seam.
 const CAMBER_SAMPLES: usize = 256;
 
 /// Union of faces that share edges (each shared edge is traversed in opposite directions): the outline polygon.
@@ -544,7 +544,7 @@ impl CGridOptions {
 /// Reference to a node of the smoothing graph: canonical id and the pitchwise offset of this copy.
 type NodeRef = (usize, f64);
 
-/// Elliptic (Winslow) smoothing of a layer grid in place (ADR 0072). Equations (Thompson, Warsi & Mastin, Numerical Grid
+/// Elliptic (Winslow) smoothing of a layer grid in place. Equations (Thompson, Warsi & Mastin, Numerical Grid
 /// Generation, 1985, ch. on elliptic systems; recalled, UNVERIFIED): `alpha (x_xixi + phi x_xi) - 2 beta x_xieta + gamma
 /// (x_etaeta + psi x_eta) = 0` with `alpha = |x_eta|^2`, `beta = x_xi . x_eta`, `gamma = |x_xi|^2`; the control functions
 /// `phi = -(x_xi . x_xixi)/|x_xi|^2`, `psi = -(x_eta . x_etaeta)/|x_eta|^2` are taken pointwise from the algebraic grid so that
@@ -749,7 +749,7 @@ fn smooth_layer(
             })
             .collect()
     };
-    // ADR 0079 part 3: the last steps of the camber-seam fallback chain start from a Laplace-smoothed grid (every free node at the
+    // The last steps of the camber-seam fallback chain start from a Laplace-smoothed grid (every free node at the
     // mean of its four neighbours, Jacobi) instead of the algebraic one, which folds at high stagger beyond what the local
     // untangling below repairs
     for _ in 0..laplace_passes {
@@ -1039,7 +1039,7 @@ fn build_layer(
             ),
         )
     };
-    // ADR 0079: with `camber_seam` the check is made below, once it is known whether the seams follow the centre line
+    // With `camber_seam` the check is made below, once it is known whether the seams follow the centre line
     if !opts.camber_seam() && !(s_wmin - s_lo > 0.0 && s_hi - s_wmax > 0.0) {
         return Err(straight_misfit());
     }
@@ -1057,7 +1057,7 @@ fn build_layer(
     let lam_w = 0.2 * chord;
     let s_wake = |z: f64| s_te + sigma0 * lam_w * (1.0 - (-(z - z_te) / lam_w).exp());
     let s_inf = s_te + sigma0 * lam_w;
-    // passage centre line of the camber seam (ADR 0079): camber line inside the chord (sampled, linear in z), the wake curve
+    // passage centre line of the camber seam: camber line inside the chord (sampled, linear in z), the wake curve
     // downstream, the leading-edge camber slope turning axial over `lam_w` upstream
     let cam: Vec<(f64, f64)> = if opts.camber_seam() {
         (0..=CAMBER_SAMPLES)
@@ -1216,7 +1216,7 @@ fn build_layer(
         }
     }
     if opts.camber_seam_h() {
-        // ADR 0083 H3: wall-normal stack thickness h1 g^q in every layer (C5 of ADR 0079 with the wake factor faded)
+        // Wall-normal stack thickness h1 g^q in every layer (C5 of ADR 0079 with the wake factor faded)
         let cos_lean = |i: usize| -> f64 {
             let (x, side) = if i <= h {
                 (xs[nc - (i - nd)], Side::Suction)
@@ -1450,7 +1450,7 @@ fn fade(t: f64) -> f64 {
     1.0 - t * t * (3.0 - 2.0 * t)
 }
 
-/// Remapped radii of the span layers (ADR 0072 W1): increments `Delta r_k min(1, Delta r_k / mean)` scaled to span the blade; the
+/// Remapped radii of the span layers: increments `Delta r_k min(1, Delta r_k / mean)` scaled to span the blade; the
 /// tip-gap layers stay at the tip radius.
 fn remapped_radii(radii: &[f64], n_span: usize) -> Vec<f64> {
     let (r0, r1) = (radii[0], radii[n_span]);
@@ -1543,7 +1543,7 @@ fn write_layer(lay: &Layout, k: usize, rk: f64, a: &Layer2d, b: Option<&Layer2d>
     }
 }
 
-/// Radial filter of the in-plane node positions (ADR 0079 part 1, F3): every layer is smoothed in the plane independently, and a
+/// Radial filter of the in-plane node positions (F3): every layer is smoothed in the plane independently, and a
 /// discrete step of the smoothing (how many untangling passes a layer needs) can move a far node of one layer by several layer
 /// thicknesses against its neighbours. Two Jacobi passes move every interior layer's `(z, theta)` half-way towards the linear
 /// interpolation of its two neighbours in `r`. Untouched: the hub and shroud layers, the wall and stack nodes, the outlet lines and the
@@ -1691,7 +1691,7 @@ pub fn control_range_problems(spec: &CGridSpec) -> Vec<FanError> {
     e
 }
 
-/// Build the periodic single-passage C-grid mesh with the given construction options (ADR 0072).
+/// Build the periodic single-passage C-grid mesh with the given construction options.
 pub fn build_cgrid_mesh(fan: &AxialFan, spec: &CGridSpec, opts: &CGridOptions) -> Result<CGridMesh, Vec<FanError>> {
     let mut errs = fan.validate();
     let mut bad = |p: &str, m: String| errs.push(FanError::new(p, m));
@@ -1765,7 +1765,7 @@ pub fn build_cgrid_mesh(fan: &AxialFan, spec: &CGridSpec, opts: &CGridOptions) -
         graded_two_sided(fan.r_tip - fan.r_hub, spec.n_span, h1, g, nb)
     }
     .map_err(|e| one(e, "n_span"))?;
-    // ADR 0079: with `gap_fit` the gap stacks start at the largest height for which both stacks and a middle of continuous growth fit
+    // With `gap_fit` the gap stacks start at the largest height for which both stacks and a middle of continuous growth fit
     let h_gap = if opts.camber_seam() && spec.n_gap >= 2 * nb {
         let stack: f64 = (0..nb).map(|q| g.powi(q as i32)).sum();
         h1.min(fan.tip_clearance / (2.0 * stack + (spec.n_gap - 2 * nb) as f64 * g.powi(nb as i32)))

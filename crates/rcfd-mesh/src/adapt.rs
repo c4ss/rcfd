@@ -1,4 +1,4 @@
-//! Solution-adaptive refinement and coarsening of box meshes with hanging-node polyhedra (F-102, ADR 0054).
+//! Solution-adaptive refinement and coarsening of box meshes with hanging-node polyhedra.
 //!
 //! * [`AmrMesh`]: a forest of octrees (quadtrees when an axis is not refined) over a tensor box with arbitrary monotone base
 //!   coordinates; [`AmrMesh::to_mesh`] builds the polyhedral [`Mesh`]. A leaf face next to finer leaves is replaced by the finer
@@ -7,7 +7,7 @@
 //! * Criteria on a cell field: [`gradient_indicator`], [`hessian_indicator`], [`zz_indicator`], [`region_indicator`]; marks
 //!   with a dead band and level limits from [`MarkSpec`]; [`combine_marks`].
 //! * [`AmrMesh::adapt`] refines/coarsens and returns a [`Transfer`]; [`transfer_field`] moves a cell field conservatively.
-//! * [`aniso::AnisoMesh`] (F-348, ADR 0267): a second lattice with one level per axis, for directional refinement.
+//! * [`aniso::AnisoMesh`]: a second lattice with one level per axis, for directional refinement.
 
 pub mod aniso;
 

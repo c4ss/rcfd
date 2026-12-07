@@ -1,4 +1,4 @@
-//! Extended mesh-quality measure catalogue (F-233, ADR 0018).
+//! Extended mesh-quality measure catalogue.
 //!
 //! Adds face warp, face angles, ortho-skew, inverse orthogonal quality, per-cell size change and
 //! face edge-length ratio to the existing measures of [`crate::quality`]. The definitions are the

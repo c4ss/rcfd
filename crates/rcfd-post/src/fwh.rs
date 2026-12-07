@@ -495,7 +495,7 @@ impl Surface {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Wave 32B (ADR 0066): impermeable surfaces, uniform mean flow through the medium frame, moving observers.
+// Impermeable surfaces, uniform mean flow through the medium frame, moving observers.
 // Everything above this line is unchanged from ADR 0013.
 // ---------------------------------------------------------------------------------------------------------------
 

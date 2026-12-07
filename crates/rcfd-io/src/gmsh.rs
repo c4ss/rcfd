@@ -5,7 +5,7 @@
 //! boundary (or interior) surfaces. Physical group names become patch / zone
 //! names. Format 4.0 is rejected with a clear error.
 //!
-//! A `$Periodic` section (F-1025, ADR 0936) is read by the layout of the Gmsh reference manual, chapter 10 (section 10.1
+//! A `$Periodic` section is read by the layout of the Gmsh reference manual, chapter 10 (section 10.1
 //! for format 4.1, section 10.3.1 for format 2): each surface link whose node map covers two named patches becomes a
 //! translational or rotational periodic pair; a link that cannot be mapped is listed in [`GmshReport::notes`] and left
 //! unpaired. A file without the section reads exactly as before.
@@ -217,7 +217,7 @@ pub struct PeriodicPairMade {
     pub faces: Vec<(usize, usize)>,
 }
 
-/// What the reader reports beside the mesh (F-1025, ADR 0936): notes (empty for a file without `$Periodic`) and the
+/// What the reader reports beside the mesh: notes (empty for a file without `$Periodic`) and the
 /// periodic pairs made.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GmshReport {
@@ -374,7 +374,7 @@ fn read_entities(r: &mut Reader, raw: &mut Raw) -> Result<()> {
 }
 
 /// A `$Periodic` section. Format 4.x: the typed layout of the manual's section 10.1 (binary by the declared types). Format
-/// 2.x: ASCII tokens, also in a binary file (Gmsh writes the section as text there; ADR 0936), with an optional `Affine`
+/// 2.x: ASCII tokens, also in a binary file (Gmsh writes the section as text there), with an optional `Affine`
 /// line.
 fn read_periodic(r: &mut Reader, version: f64) -> Result<Vec<Link>> {
     let mut links = Vec::new();
@@ -595,7 +595,7 @@ fn assemble(raw: Raw) -> Result<(Mesh, GmshReport)> {
     assemble_tagged(raw).map(|(m, r, _)| (m, r))
 }
 
-/// [`assemble`], also giving the node tag of each point of the mesh (ADR 0991 D2).
+/// [`assemble`], also giving the node tag of each point of the mesh.
 pub(crate) fn assemble_tagged(raw: Raw) -> Result<(Mesh, GmshReport, Vec<usize>)> {
     let index: HashMap<usize, usize> = raw.nodes.iter().enumerate().map(|(i, (t, _))| (*t, i)).collect();
     if index.len() != raw.nodes.len() {
@@ -679,7 +679,7 @@ pub(crate) fn assemble_tagged(raw: Raw) -> Result<(Mesh, GmshReport, Vec<usize>)
 /// discrete problem by two routes").
 const EPS: f64 = 1e-8;
 
-/// Recover a translation or a rotation from a 4x4 affine matrix by row (master point to slave point), ADR 0936 D4.
+/// Recover a translation or a rotation from a 4x4 affine matrix by row (master point to slave point).
 /// `l_ref` is the length scale of the mesh. The error says why the matrix is neither.
 pub(crate) fn recover_transform(a: &[f64], l_ref: f64) -> std::result::Result<PeriodicTransform, String> {
     if a.len() != 16 {
@@ -752,7 +752,7 @@ fn apply_affine(a: &[f64], p: Vec3) -> Vec3 {
     [0, 1, 2].map(|i| a[4 * i] * p[0] + a[4 * i + 1] * p[1] + a[4 * i + 2] * p[2] + a[4 * i + 3])
 }
 
-/// The patch name of surface entity `tag` (ADR 0936 D2), or why it has none.
+/// The patch name of surface entity `tag`, or why it has none.
 fn entity_patch(raw: &Raw, mesh: &Mesh, tag: i64) -> std::result::Result<String, String> {
     let mut phys: BTreeSet<i64> = BTreeSet::new();
     let mut any = false;
@@ -794,7 +794,7 @@ struct PairInput<'a> {
     l_ref: f64,
 }
 
-/// Make the periodic pairs of the surface links (ADR 0936 D2 to D7).
+/// Make the periodic pairs of the surface links.
 fn make_pairs(
     mesh: &mut Mesh,
     raw: &Raw,

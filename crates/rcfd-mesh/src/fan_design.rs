@@ -1,4 +1,4 @@
-//! Computer-fan parameter schema, pre-meshing constraint checker and manufacturing perturbations (wave 46A, ADR 0118).
+//! Computer-fan parameter schema, pre-meshing constraint checker and manufacturing perturbations.
 //!
 //! [`ComputerFan`] is one serialisable description of an axial computer fan (40 to 140 mm): rotor, blade control points,
 //! motor hub, frame and material, plus an optional [`Deviation`] that carries the manufacturing errors of one physical
@@ -99,7 +99,7 @@ pub struct Deviation {
     pub blades: Vec<BladeDeviation>,
 }
 
-/// Parametric axial computer fan (ADR 0118).
+/// Parametric axial computer fan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ComputerFan {
@@ -143,7 +143,7 @@ pub struct ParamSpec {
     pub max: f64,
     /// Default of [`ComputerFan::default`] (`None` for list entries, which differ per entry).
     pub default: Option<f64>,
-    /// Whether the existing sector generators (ADR 0065, 0068) realise the parameter.
+    /// Whether the existing sector generators (0068) realise the parameter.
     pub meshed: bool,
 }
 
@@ -165,7 +165,7 @@ const fn p(
     }
 }
 
-/// The schema: every scalar of [`ComputerFan`] (ADR 0118 table; the bounds are the 40-140 mm computer-fan envelope).
+/// The schema: every scalar of [`ComputerFan`] (the bounds are the 40-140 mm computer-fan envelope).
 pub const PARAMS: &[ParamSpec] = &[
     p("n_blades", "count", 3.0, 15.0, Some(7.0), true),
     p("r_hub", "m", 0.004, 0.05, Some(0.0215), true),

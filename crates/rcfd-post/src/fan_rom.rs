@@ -1,8 +1,8 @@
-//! Reduced-order axial-fan performance (wave 46B, ADR 0119): blade-element strip theory with a stated low-Reynolds section
+//! Reduced-order axial-fan performance: blade-element strip theory with a stated low-Reynolds section
 //! model and loss terms, the fan curve, the operating point against a system curve, fan laws, and the steady-loading
 //! (Gutin-type) tonal harmonics of the strip loads. No CFD. It is a stated proxy, not a validated prediction.
 //!
-//! Model (ADR 0119, derivations there):
+//! Model (derivations there):
 //! * Strips: `n_strips` equal radial strips between `r_hub` and `r_tip`, midpoint rule; each strip is an independent 2-D cascade
 //!   (no radial velocity, no radial equilibrium coupling). Axial velocity `c_x = Q / (pi (r_tip^2 - r_hub^2))`, uniform; no inlet
 //!   swirl. Vector-mean relative velocity `w_inf = U - dc/2`, `beta_inf = atan(w_inf / c_x)` from the axis, effective incidence

@@ -1,5 +1,5 @@
 //! Probes, volume and surface integrals, force/moment coefficients and flux
-//! reports (F-071).
+//! reports.
 //!
 //! Conventions: all fields are kinematic (pressure divided by density); the
 //! `rho` arguments convert to dynamic quantities. Face area vectors point out
@@ -11,10 +11,10 @@
 //!   parts from the cell gradient);
 //! * a flux is positive when it leaves the domain.
 //!
-//! Second-order wall force (opt-in, F-966, ADR 1024). [`wall_force_and_moment`] takes the wall-face pressure of the
+//! Second-order wall force (opt-in). [`wall_force_and_moment`] takes the wall-face pressure of the
 //! pressure condition (on a no-slip wall the wall-cell value) and the wall-normal derivative `(u_w - u_P)/d` of the
 //! velocity condition: both are first order in the wall distance, and on the cylinder sequence of ADR 0763 they hold the
-//! observed order of the mean drag at 1.39 (ADR 0771). [`wall_force_and_moment_second_order`] takes instead, per wall
+//! observed order of the mean drag at 1.39. [`wall_force_and_moment_second_order`] takes instead, per wall
 //! face, the pressure extrapolated linearly to the wall from the wall cell P and the next cell Q across the face of P
 //! opposite the wall, and the wall-normal derivative of the quadratic through the wall value, P and Q (exact for a
 //! linear pressure and a quadratic velocity in the wall distance). It is used only where called; every other path keeps
@@ -113,7 +113,7 @@ pub fn wall_force_and_moment(
 /// [`wall_force_and_moment`] with the viscous stress of every face taken with its own kinematic viscosity `nu_face[f]`
 /// (indexed by global face) instead of one molecular value: with the face viscosity of the momentum equation of a RANS
 /// model (molecular plus eddy viscosity, and on wall faces the wall-function value) the viscous part is the wall shear the
-/// momentum equation applies (ADR 0164).
+/// momentum equation applies.
 pub fn wall_force_and_moment_face_viscosity(
     geom: &FvGeometry,
     patch: &str,
@@ -199,7 +199,7 @@ fn force_and_moment(
     ))
 }
 
-/// The second-order wall terms of one face of a patch (F-966, ADR 1024).
+/// The second-order wall terms of one face of a patch.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SecondOrderWallFace {
     /// Global face index.
@@ -229,7 +229,7 @@ fn linear_wall_pressure(p_p: f64, p_q: f64, s_p: f64, s_q: f64) -> f64 {
     p_p - (p_q - p_p) * s_p / (s_q - s_p)
 }
 
-/// The second-order wall terms of every face of `patch` (F-966, ADR 1024), from the velocity `u` (its boundary
+/// The second-order wall terms of every face of `patch`, from the velocity `u` (its boundary
 /// condition gives the wall value) and the cell values `p` of the kinematic pressure. The second cell Q of a face is the
 /// cell across the internal face of the wall cell P whose area vector, oriented out of P, has the least dot product with
 /// the face's outward normal; an error where P has no such face pointing away from the wall or where the distances are
@@ -299,7 +299,7 @@ pub fn second_order_wall_terms(
         .collect()
 }
 
-/// [`wall_force_and_moment`] with second-order wall terms (opt-in, F-966, ADR 1024): the pressure of each wall face is
+/// [`wall_force_and_moment`] with second-order wall terms (opt-in): the pressure of each wall face is
 /// extrapolated linearly from the wall cell and the next cell (`p` are the cell values, kinematic), and the wall-normal
 /// derivative of the velocity is that of the quadratic through the wall value and the two cells
 /// ([`second_order_wall_terms`]). The tangential parts of the stress come from the least-squares cell gradients, as in
@@ -517,7 +517,7 @@ mod tests {
         let cd = force_coefficient(f.viscous, [1.0, 0.0, 0.0], rho, uw, a);
         assert!((cd - f.viscous[0] / (0.5 * rho * uw * uw * a)).abs() < 1e-14);
 
-        // ADR 0164: a uniform face viscosity equal to nu gives the same bits; a doubled wall-face value doubles the
+        // A uniform face viscosity equal to nu gives the same bits; a doubled wall-face value doubles the
         // viscous part and leaves the pressure part alone
         let mut nuf = vec![nu; g.mesh.n_faces()];
         let (fe, me) = wall_force_and_moment_face_viscosity(&g, "walls", &u, &pf, &nuf, rho, vec3::ZERO).unwrap();

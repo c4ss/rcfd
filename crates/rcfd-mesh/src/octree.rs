@@ -1,4 +1,4 @@
-//! Cartesian-core volume fill with a snapped hex-dominant layer shell (F-234, vertical slice, ADR 0047).
+//! Cartesian-core volume fill with a snapped hex-dominant layer shell (vertical slice).
 //!
 //! A 2:1 balanced octree over a box is filled into the fluid region of a closed triangulated surface. A leaf is kept when all of
 //! its corners are in the fluid at least `margin` away from the surface. Hanging nodes are put into every face loop that has a
