@@ -12,7 +12,7 @@ use common::{element_coords, nodes_where, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
 use rcfd_fem::nl_incompatible::{
     condensed_force_and_tangent, enhanced_force_and_tangent_with, modes_and_strains_with, IncompatibleStabilisation,
@@ -596,7 +596,7 @@ fn laplacian_sparse(m: &SolidModel, free: &[usize]) -> CsrMatrix {
     for (i, &e) in free.iter().enumerate() {
         pos[e] = i;
     }
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let dofs = m.dof_map();
     let mut t = Vec::new();
     for e in 0..m.mesh().n_elements() {

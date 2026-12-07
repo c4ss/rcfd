@@ -3,7 +3,7 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::nonlinear::{
     element_internal_force, element_tangent, initial_states, internal_force, solve, tangent, NewtonOptions,
@@ -156,7 +156,7 @@ fn a2_n1_c4_rigid_rotation_and_entry_points() {
         [0, 1, 2].map(|i| r[i] - x[i] + t[i])
     };
     for (tag, kind) in KINDS.iter().enumerate() {
-        let el = element_for(*kind);
+        let el = *kind;
         let mut rng = Rng::new(tag as u64);
         let coords = distorted(*kind, &mut rng);
         let u = flatten(&coords.iter().map(rigid).collect::<Vec<_>>());
@@ -179,7 +179,7 @@ fn a2_n1_c4_rigid_rotation_and_entry_points() {
             "Element::internal_force and Element::tangent equal the nonlinear functions bit for bit",
         );
     }
-    let beam = element_for(ElementKind::Beam2);
+    let beam = ElementKind::Beam2;
     let r = beam.internal_force(&[[0.0; 3], [1.0, 0.0, 0.0]], &mat, &[0.0; 6], &state);
     c.holds(
         "C4 Beam2",
@@ -209,7 +209,7 @@ fn a2_n1_c4_rigid_rotation_and_entry_points_after_beam_landed() {
         [0, 1, 2].map(|i| r[i] - x[i] + t[i])
     };
     for (tag, kind) in KINDS.iter().enumerate() {
-        let el = element_for(*kind);
+        let el = *kind;
         let mut rng = Rng::new(tag as u64);
         let coords = distorted(*kind, &mut rng);
         let u = flatten(&coords.iter().map(rigid).collect::<Vec<_>>());
@@ -232,7 +232,7 @@ fn a2_n1_c4_rigid_rotation_and_entry_points_after_beam_landed() {
             "Element::internal_force and Element::tangent equal the nonlinear functions bit for bit",
         );
     }
-    let beam = element_for(ElementKind::Beam2);
+    let beam = ElementKind::Beam2;
     let r = beam.internal_force(&[[0.0; 3], [1.0, 0.0, 0.0]], &mat, &[0.0; 6], &state);
     c.holds(
         "C4 Beam2",
@@ -624,7 +624,7 @@ fn c5_c6_refusals_and_threads() {
         matches!(&r, Err(FemError::InvalidValue { key, .. }) if *key == "steps"),
         &format!("{r:?}"),
     );
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let coords = ElementKind::Hex8.reference_nodes().to_vec();
     let r = element_internal_force(
         el,

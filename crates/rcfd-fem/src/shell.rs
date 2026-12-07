@@ -12,7 +12,7 @@
 //! ([`crate::model::Load::ShellPressure`]) has the consistent load [`pressure_load_vector`]; [`stresses`] gives the
 //! resultants and surface stresses at the element centres.
 //!
-//! The solid-element routines of the [`Element`] trait do not apply: [`element`] is a placeholder that refuses naming
+//! The solid-element routines of [`crate::ElementKind`] do not apply: they refuse the kind naming
 //! [`SOLID_ROUTINES`], so the solid stress recovery refuses a shell. Gravity and the centrifugal load take the
 //! consistent load [`body_load_vector`] instead, a nodal body-force field that of [`body_load_vector_at`] and a nodal
 //! temperature field the membrane thermal load [`thermal_load_vector`] (uniform through the thickness), whose thermal
@@ -28,7 +28,7 @@
 //! results bit for bit.
 
 use crate::assemble::element_dofs;
-use crate::element::{Element, ElementMatrix, Pending};
+use crate::element::ElementMatrix;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
@@ -117,26 +117,9 @@ pub(crate) fn oriented_plies<'a>(
     ))
 }
 
-static ELEMENT: Pending = Pending::new(ElementKind::Shell4, SOLID_ROUTINES);
-
-/// The element of the kind for the solid-element routines: a placeholder that refuses.
-pub fn element() -> &'static dyn Element {
-    &ELEMENT
-}
-
-/// Reference coordinates of the nodes (none: a shell has no isoparametric volume map).
-pub fn reference_nodes() -> &'static [[f64; 3]] {
-    &[]
-}
-
 /// The local faces (none: no surface set names a shell face).
 pub fn faces() -> &'static [&'static [usize]] {
     &[]
-}
-
-/// Derivatives of the shape functions with respect to the reference coordinates (none).
-pub fn shape_gradients(_xi: [f64; 3]) -> Vec<[f64; 3]> {
-    Vec::new()
 }
 
 /// The membrane of a Shell4 element: the default bilinear membrane with the drilling penalty, or the ANDES membrane of

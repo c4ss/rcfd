@@ -17,12 +17,12 @@ use super::{factor, invalid, Advanced, Integrator};
 use crate::assemble::{assemble_with, element_dofs};
 use crate::constraint::reduce;
 use crate::element::det3;
-use crate::element::{element_for, Element, ElementMatrix, ElementState};
+use crate::element::{ElementMatrix, ElementState};
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::geometric::element_geometric_stiffness;
 use crate::material::PointContext;
-use crate::mesh::SolidFormulation;
+use crate::mesh::{ElementKind, SolidFormulation};
 use crate::model::{Material, SolidModel};
 use crate::nonlinear::b_nonlinear;
 use crate::nonlinear::norm;
@@ -64,13 +64,13 @@ pub(super) fn check_model(model: &SolidModel) -> Result<()> {
     Ok(())
 }
 
-fn inverted(det: f64, q: usize, which: &str, element: &dyn Element) -> Option<FemError> {
+fn inverted(det: f64, q: usize, which: &str, element: ElementKind) -> Option<FemError> {
     if det.is_nan() || det <= 0.0 || det.is_infinite() {
         Some(invalid(
             nonlinear::INVERSION_KEY,
             format!(
                 "det F = {det:e} ({which}) at point {q} of a {} element (inverted)",
-                element.kind().name()
+                element.name()
             ),
         ))
     } else {
@@ -113,7 +113,7 @@ fn algorithmic_stress(
 /// tangent with respect to `u1` (D2).
 #[allow(clippy::too_many_arguments)]
 fn element_step(
-    element: &dyn Element,
+    element: ElementKind,
     coords: &[Vec3],
     material: &Material,
     u0: &[f64],
@@ -122,7 +122,7 @@ fn element_step(
     mode: AlgorithmicStress,
     want_tangent: bool,
 ) -> Result<(Vec<f64>, Option<ElementMatrix>)> {
-    let size = 3 * element.n_nodes();
+    let size = 3 * element.nodes_per_element();
     let mut force = vec![0.0; size];
     let mut k = if want_tangent {
         Some(ElementMatrix::zeros(size))
@@ -211,7 +211,7 @@ fn force_and_tangent(
         let d = element_dofs(&dofs, ctx.nodes);
         let ue0: Vec<f64> = d.iter().map(|&q| u0[q]).collect();
         let ue1: Vec<f64> = d.iter().map(|&q| u1[q]).collect();
-        let el = element_for(ctx.kind);
+        let el = ctx.kind;
         let (f, k) = element_step(el, ctx.coords, ctx.material, &ue0, &ue1, context, mode, true).map_err(|source| {
             FemError::Element {
                 element: ctx.element,
@@ -255,7 +255,7 @@ pub(super) fn internal_force(
         let coords: Vec<Vec3> = nodes.iter().map(|&nd| mesh.nodes()[nd]).collect();
         let d = element_dofs(&dofs, nodes);
         let ue: Vec<f64> = d.iter().map(|&q| u[q]).collect();
-        let el = element_for(mesh.element_kind(e));
+        let el = mesh.element_kind(e);
         let material = &model.materials()[materials[e]].1;
         let (f, _) = element_step(el, &coords, material, &ue, &ue, context, mode, false).map_err(|source| {
             FemError::Element {

@@ -8,7 +8,6 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
 use rcfd_fem::material::{isotropic_elasticity, Matrix6};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
@@ -334,7 +333,7 @@ fn relative_errors(field: &Poly, model: &SolidModel, result: &SolidResult) -> (f
     let mesh = model.mesh();
     let d = d_matrix();
     let rule = error_rule();
-    let element = element_for(ElementKind::Hex8);
+    let element = ElementKind::Hex8;
     let mut acc = [0.0; 4];
     for e in 0..mesh.n_elements() {
         let nodes = mesh.element_nodes(e);

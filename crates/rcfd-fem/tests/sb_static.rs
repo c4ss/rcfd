@@ -8,7 +8,6 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
@@ -499,7 +498,7 @@ fn e1_to_e4_free_node_conflicts_loads_element_errors() {
                 reason: "forced failure".into(),
             })
         } else {
-            element_for(ctx.kind).stiffness(ctx.coords, &ctx.material.elasticity_matrix()?)
+            ctx.kind.stiffness(ctx.coords, &ctx.material.elasticity_matrix()?)
         }
     })
     .unwrap_err();

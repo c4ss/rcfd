@@ -12,7 +12,7 @@
 //! body and thermal loads and the resultants at the centroid follow Shell4 (arithmetic 6 to 8). A triangle is flat, so
 //! the global matrices are `T^T A T` with the plain rotation.
 //!
-//! The solid-element routines of the [`Element`] trait do not apply: [`element`] is a placeholder that refuses naming
+//! The solid-element routines of [`crate::ElementKind`] do not apply: they refuse the kind naming
 //! [`SOLID_ROUTINES`]. The assembly, the mass, the loads, the thermal load and [`crate::shell::stresses`] call this
 //! module for Shell3.
 //!
@@ -20,7 +20,7 @@
 //! optimal membrane triangle or Allman's triangle, through [`crate::BlockProperty::shell_with_membrane`]. Opt-in; a
 //! model whose Shell3 blocks keep the default gives the former results bit for bit.
 
-use crate::element::{Element, ElementMatrix, Pending};
+use crate::element::ElementMatrix;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
@@ -77,26 +77,9 @@ pub fn andes_beta0(nu: f64) -> f64 {
     (0.5 * (1.0 - 4.0 * nu * nu)).max(ANDES_BETA0_MIN)
 }
 
-static ELEMENT: Pending = Pending::new(ElementKind::Shell3, SOLID_ROUTINES);
-
-/// The element of the kind for the solid-element routines: a placeholder that refuses.
-pub fn element() -> &'static dyn Element {
-    &ELEMENT
-}
-
-/// Reference coordinates of the nodes (none: a shell has no isoparametric volume map).
-pub fn reference_nodes() -> &'static [[f64; 3]] {
-    &[]
-}
-
 /// The local faces (none).
 pub fn faces() -> &'static [&'static [usize]] {
     &[]
-}
-
-/// Derivatives of the shape functions with respect to the reference coordinates (none).
-pub fn shape_gradients(_xi: [f64; 3]) -> Vec<[f64; 3]> {
-    Vec::new()
 }
 
 /// The facet of a Shell3 element.

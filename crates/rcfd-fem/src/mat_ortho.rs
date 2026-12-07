@@ -6,7 +6,7 @@
 //! xx, yy, zz, xy, yz, zx (material 11, 22, 33, 12, 23, 31) with engineering shear strains.
 
 use crate::assemble::ElementContext;
-use crate::element::{b_matrix, element_for, ElementMatrix};
+use crate::element::{b_matrix, ElementMatrix};
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::{apply, Axes, MaterialAxes, Matrix6, PointContext};
@@ -347,10 +347,10 @@ impl<'a> MaterialPoints<'a> {
 }
 
 /// The element stiffness with the elasticity evaluated at each point of the kind's stiffness rule: the loops of
-/// [`crate::element::Element::stiffness_with_rule`] with `D_q`.
+/// [`crate::mesh::ElementKind::stiffness_with_rule`] with `D_q`.
 pub fn element_stiffness(points: &MaterialPoints, ctx: &ElementContext) -> Result<ElementMatrix> {
-    let element = element_for(ctx.kind);
-    let size = 3 * element.n_nodes();
+    let element = ctx.kind;
+    let size = 3 * element.nodes_per_element();
     let mut k = ElementMatrix::zeros(size);
     let mut db = vec![0.0; 6 * size];
     for ip in element.integration_points(ctx.coords, element.stiffness_rule())? {
@@ -395,8 +395,8 @@ pub fn element_thermal_load(
             "a thermal load needs the model's temperature field".to_string(),
         )
     })?;
-    let element = element_for(kind);
-    let size = 3 * element.n_nodes();
+    let element = kind;
+    let size = 3 * element.nodes_per_element();
     let mut fe = vec![0.0; size];
     for ip in element.integration_points(coords, element.stiffness_rule())? {
         let (point, dt) = points.context(e, material, ip.geometry.x, &ip.geometry.n)?;

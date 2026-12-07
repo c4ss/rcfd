@@ -31,11 +31,12 @@
 //!
 //! The nonlinear driver ([`crate::nonlinear`]) evaluates a Hex8 of a block of the `Incompatible` formulation by this module.
 
-use crate::element::{Element, ElementMatrix, ElementState, Hex8};
+use crate::element::{ElementMatrix, ElementState};
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::hex8x::{mode_points, ModePoint};
 use crate::material::{Matrix6, PointContext};
+use crate::mesh::ElementKind;
 use crate::model::Material;
 use crate::nonlinear::{
     b_nonlinear, check_hex8_fields, displacement_gradient, green_lagrange, point_update, Evaluation, INVERSION_KEY,
@@ -234,7 +235,7 @@ fn rest_moduli(material: &Material, context: &PointContext) -> Result<(Matrix6, 
 
 /// The compatible gradient at the element centre and the shape gradients there.
 fn centre_gradient(coords: &[Vec3], displacement: &[f64]) -> Result<(M3, Vec<[f64; 3]>)> {
-    let g = Hex8.point(coords, [0.0; 3])?.grad;
+    let g = ElementKind::Hex8.point(coords, [0.0; 3])?.grad;
     let mut f = [[0.0; 3]; 3];
     for (a, ga) in g.iter().enumerate() {
         for (i, row) in f.iter_mut().enumerate() {

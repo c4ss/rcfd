@@ -12,7 +12,7 @@
 //! nodes): no dependence on threads.
 
 use crate::constraint::{prescribed_equations, Prescribed};
-use crate::element::{b_matrix, element_for};
+use crate::element::b_matrix;
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
@@ -156,16 +156,16 @@ pub fn element_thermal_load(
             package: crate::mat_ortho::FOLLOW_UP,
         });
     }
-    let element = element_for(kind);
-    if delta_t_nodal.len() != element.n_nodes() {
+    let element = kind;
+    if delta_t_nodal.len() != element.nodes_per_element() {
         return Err(FemError::FieldLength {
             key: "temperature",
-            expected: element.n_nodes(),
+            expected: element.nodes_per_element(),
             found: delta_t_nodal.len(),
         });
     }
     let d = material.elasticity_matrix()?;
-    let size = 3 * element.n_nodes();
+    let size = 3 * element.nodes_per_element();
     let mut fe = vec![0.0; size];
     for ip in element.integration_points(coords, element.stiffness_rule())? {
         let dt = point_temperature_change(&ip.geometry.n, delta_t_nodal);

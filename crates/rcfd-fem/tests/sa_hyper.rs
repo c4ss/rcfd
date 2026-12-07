@@ -6,7 +6,7 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{Element, ElementState, Hex8};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::mat_hyper::{self, energy_parts, small_strain_moduli, stress_and_tangent, FOLLOW_UP};
 use rcfd_fem::material::{HyperelasticEnergy, Matrix6, PointContext};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -548,7 +548,9 @@ fn empty() -> ElementState {
 
 /// The element energy `sum_q w_q W(E_q)` (the F-bar strain for BBar).
 fn element_energy(f: SolidFormulation, coords: &[Vec3], en: &HyperelasticEnergy, u: &[f64]) -> f64 {
-    let ips = Hex8.integration_points(coords, Hex8.stiffness_rule()).unwrap();
+    let ips = ElementKind::Hex8
+        .integration_points(coords, ElementKind::Hex8.stiffness_rule())
+        .unwrap();
     let es = hex8_strains(f, coords, u).unwrap();
     ips.iter()
         .zip(&es)
@@ -615,7 +617,9 @@ fn t2_r2_r3_md1_the_element() {
                 c.at_most(&format!("R2 {tag}: element energy of Q x against x"), r2, 1e-10);
                 c.at_most(&format!("R3 {tag}: max |f(Q x) - Q f(x)| / max |f|"), r3, 1e-10);
                 if f == BBAR {
-                    let ips = Hex8.integration_points(&coords, Hex8.stiffness_rule()).unwrap();
+                    let ips = ElementKind::Hex8
+                        .integration_points(&coords, ElementKind::Hex8.stiffness_rule())
+                        .unwrap();
                     let ef = hex8_strains(FULL, &coords, &u).unwrap();
                     let v: f64 = ips.iter().map(|ip| ip.weight).sum();
                     let mut iso = 0.0;

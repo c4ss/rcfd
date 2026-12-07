@@ -10,7 +10,6 @@ use common::{boundary_nodes, rebuild, sub};
 use rcfd_core::vec3::{cross, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
 use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mass::{consistent, element_mass, mass_properties};
@@ -247,7 +246,7 @@ fn rank(k: &rcfd_fem::element::ElementMatrix) -> (usize, f64, f64) {
 }
 
 fn stiffness_checks(ch: &mut Checks, tag: &str, coords: &[Vec3], d: &Matrix6) {
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let k = el.stiffness(coords, d).unwrap();
     let n = k.size();
     let kmax = max_abs(k.values().iter().copied());
@@ -294,11 +293,8 @@ fn stiffness_checks(ch: &mut Checks, tag: &str, coords: &[Vec3], d: &Matrix6) {
 #[test]
 fn e0_node_order_and_faces() {
     let mut ch = Checks::new();
-    ch.holds(
-        "E0 element kind",
-        element_for(ElementKind::Hex20).kind() == ElementKind::Hex20,
-        "Hex20",
-    );
+    let el = ElementKind::Hex20;
+    ch.holds("E0 element kind", el == ElementKind::Hex20, "Hex20");
     let r = ElementKind::Hex20.reference_nodes();
     ch.holds("E0 20 reference nodes", r.len() == 20, &format!("{}", r.len()));
     let hex8 = ElementKind::Hex8.reference_nodes();
@@ -360,7 +356,7 @@ fn e0_node_order_and_faces() {
 #[test]
 fn e1_to_e6_functions_derivatives_rule_stiffness() {
     let mut ch = Checks::new();
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let refs = ElementKind::Hex20.reference_nodes().to_vec();
     let gauss = quadrature::gauss_3().points().to_vec();
     let random = random_points();
@@ -495,7 +491,7 @@ fn shear(x: Vec3) -> Vec3 {
 #[test]
 fn e7_e8_volume_and_mass() {
     let mut ch = Checks::new();
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let g125 = gauss_125();
     let reference = single(ElementKind::Hex20.reference_nodes().to_vec());
     ch.at_most(
@@ -1092,7 +1088,7 @@ fn mms_level(n: usize, case_t: bool, lambda_sign: f64) -> (f64, f64) {
     }
     let res = solve_static_with(&model, &pres, &forces, &StaticOptions::default()).unwrap();
     let d = isotropic_elasticity(MMS_E, NU);
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let rule = gauss_125();
     let (mut l2, mut en) = (0.0, 0.0);
     for e in 0..mesh.n_elements() {

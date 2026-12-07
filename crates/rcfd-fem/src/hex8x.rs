@@ -22,7 +22,7 @@
 //! deformation gradient ([`crate::nl_incompatible`]: the modes of this module added to `F`, condensed by a local Newton
 //! iteration at every evaluation, the condensed stiffness of this module at `u = 0`).
 
-use crate::element::{b_matrix, element_for, Element, ElementMatrix, Hex8, PointGeometry};
+use crate::element::{b_matrix, ElementMatrix, PointGeometry};
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::Matrix6;
@@ -97,7 +97,7 @@ pub(crate) fn element_stiffness_for(
 ) -> Result<ElementMatrix> {
     match opted(mesh, element) {
         Some(f) => element_stiffness(f, coords, d),
-        None => element_for(kind).stiffness(coords, d),
+        None => kind.stiffness(coords, d),
     }
 }
 
@@ -161,7 +161,7 @@ fn check_coords(coords: &[Vec3]) -> Result<()> {
 /// The points of the stiffness rule mapped to the element (geometry and weight `w det J`).
 fn points(coords: &[Vec3]) -> Result<Vec<(PointGeometry, f64)>> {
     check_coords(coords)?;
-    Ok(Hex8
+    Ok(ElementKind::Hex8
         .integration_points(coords, quadrature::gauss_2())?
         .into_iter()
         .map(|ip| (ip.geometry, ip.weight))
@@ -169,7 +169,7 @@ fn points(coords: &[Vec3]) -> Result<Vec<(PointGeometry, f64)>> {
 }
 
 /// `k += w B1^T D B2` for row-major `6 x n1` and `6 x n2` matrices into an `n1 x n2` row-major `k`, in the loop order of
-/// `Element::stiffness_with_rule`.
+/// `ElementKind::stiffness_with_rule`.
 fn add_btdb(k: &mut [f64], b1: &[f64], n1: usize, d: &Matrix6, b2: &[f64], n2: usize, w: f64) {
     let mut db = vec![0.0; 6 * n2];
     for r in 0..6 {
@@ -266,7 +266,7 @@ fn mode_gradients(j0inv: &[[f64; 3]; 3], det0: f64, xi: &[f64; 3], det_j: f64) -
 
 fn modes(coords: &[Vec3]) -> Result<Modes> {
     let pts = points(coords)?;
-    let centre = Hex8.point(coords, [0.0; 3])?;
+    let centre = ElementKind::Hex8.point(coords, [0.0; 3])?;
     let j0inv = inverse3(&centre.jacobian, centre.det_j);
     let mut out = Modes {
         b: Vec::with_capacity(8),
@@ -294,7 +294,7 @@ pub(crate) struct ModePoint {
 /// The [`ModePoint`]s of a Hex8 in the order of the stiffness rule.
 pub(crate) fn mode_points(coords: &[Vec3]) -> Result<Vec<ModePoint>> {
     let pts = points(coords)?;
-    let centre = Hex8.point(coords, [0.0; 3])?;
+    let centre = ElementKind::Hex8.point(coords, [0.0; 3])?;
     let j0inv = inverse3(&centre.jacobian, centre.det_j);
     Ok(pts
         .into_iter()
@@ -443,12 +443,12 @@ fn mode_load(m: &Modes, ds: &[Matrix6], eth: &[[f64; 6]]) -> [f64; MODES] {
 }
 
 /// The element stiffness of a Hex8 with a formulation: `Full` is the element of the basic tier
-/// (`element_for(Hex8).stiffness`, the same bits), `BBar` the mean-dilatation element, `Incompatible` the condensed
+/// (`ElementKind::Hex8.stiffness`, the same bits), `BBar` the mean-dilatation element, `Incompatible` the condensed
 /// element with the nine modes, symmetric bit for bit. Refuses a coordinate list that is not of eight nodes and a point
 /// with `det J <= 0`.
 pub fn element_stiffness(formulation: SolidFormulation, coords: &[Vec3], d: &Matrix6) -> Result<ElementMatrix> {
     match formulation {
-        SolidFormulation::Full => element_for(ElementKind::Hex8).stiffness(coords, d),
+        SolidFormulation::Full => ElementKind::Hex8.stiffness(coords, d),
         f => element_stiffness_at(f, coords, &[*d; 8]),
     }
 }
@@ -573,7 +573,7 @@ pub fn internal_modes_at(coords: &[Vec3], ds: &[Matrix6], eth: Option<&[[f64; 6]
 }
 
 /// The strain (Voigt, engineering shear) at the eight points of the stiffness rule, in the rule's order, of a Hex8 with
-/// a formulation for its displacement: `Full` `Element::strain_at` (the recovery's call), `BBar` `Bbar_q u`,
+/// a formulation for its displacement: `Full` `ElementKind::strain_at` (the recovery's call), `BBar` `Bbar_q u`,
 /// `Incompatible` `B_q u + B_alpha,q alpha` with the recovered modes.
 pub fn point_strains(formulation: SolidFormulation, coords: &[Vec3], d: &Matrix6, u: &[f64]) -> Result<Vec<[f64; 6]>> {
     point_strains_at(formulation, coords, &[*d; 8], None, u)
@@ -593,7 +593,7 @@ pub fn point_strains_at(
     check_eth(eth)?;
     match formulation {
         SolidFormulation::Full => {
-            let el = element_for(ElementKind::Hex8);
+            let el = ElementKind::Hex8;
             quadrature::gauss_2()
                 .points()
                 .iter()
@@ -619,7 +619,7 @@ pub fn point_strains_at(
 }
 
 /// The strain at any point `xi` of the reference cube of a Hex8 with a formulation, constant elasticity `d`, no thermal
-/// strain (the patch recovery): `Full` `Element::strain_at`, `BBar` the B-bar matrix at `xi` (element means of the
+/// strain (the patch recovery): `Full` `ElementKind::strain_at`, `BBar` the B-bar matrix at `xi` (element means of the
 /// rule, the point's own gradients), `Incompatible` `B(xi) u + B_alpha(xi) alpha` with the modes of the rule.
 pub fn strain_at(
     formulation: SolidFormulation,
@@ -631,17 +631,17 @@ pub fn strain_at(
     check_u(u)?;
     check_coords(coords)?;
     match formulation {
-        SolidFormulation::Full => element_for(ElementKind::Hex8).strain_at(coords, u, xi),
+        SolidFormulation::Full => ElementKind::Hex8.strain_at(coords, u, xi),
         SolidFormulation::BBar => {
             let mean = mean_gradients(&points(coords)?);
-            let g = Hex8.point(coords, xi)?;
+            let g = ElementKind::Hex8.point(coords, xi)?;
             Ok(mul(&bbar_at(&g.grad, &mean), SIZE, u))
         }
         SolidFormulation::Incompatible => {
             let alpha = internal_modes(coords, d, u)?;
-            let centre = Hex8.point(coords, [0.0; 3])?;
+            let centre = ElementKind::Hex8.point(coords, [0.0; 3])?;
             let j0inv = inverse3(&centre.jacobian, centre.det_j);
-            let g = Hex8.point(coords, xi)?;
+            let g = ElementKind::Hex8.point(coords, xi)?;
             let grads = mode_gradients(&j0inv, centre.det_j, &xi, g.det_j);
             let a = mul(&b_matrix(&g.grad), SIZE, u);
             let b = mul(&b_matrix(&grads), MODES, &alpha);

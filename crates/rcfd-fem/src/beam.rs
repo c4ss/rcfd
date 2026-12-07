@@ -10,8 +10,8 @@
 //! the same interpolation with rotary inertia `rho I` in bending and `rho (I_y + I_z)` in torsion. The global matrices
 //! are `T^T K_l T`, `T` four copies of the rotation with rows `e_1, e_2, e_3`.
 //!
-//! The solid-element routines of the [`Element`] trait (an isoparametric volume map, a 6 x 6 elasticity matrix) do not
-//! apply: [`element`] is a placeholder that refuses naming [`SOLID_ROUTINES`], so the solid body loads, the thermal
+//! The solid-element routines of [`crate::ElementKind`] (an isoparametric volume map, a 6 x 6 elasticity matrix) do not
+//! apply: they refuse Beam2 naming [`SOLID_ROUTINES`], so the solid body loads, the thermal
 //! load and stress recovery refuse a beam. The assembly calls [`element_stiffness`] and [`element_mass`] for Beam2.
 //! Uniform line loads and gravity on beams have the consistent load [`line_load_vector`], the centrifugal load that of
 //! [`centrifugal_load_vector`]; a nodal body force and the thermal load still refuse.
@@ -21,7 +21,7 @@
 //! spin-softening mass of the section's kinematics ([`local_spin_softening_mass`]).
 
 use crate::assemble::element_dofs;
-use crate::element::{Element, ElementMatrix, Pending};
+use crate::element::ElementMatrix;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BeamSection, BlockProperty, ElementKind, SolidMesh};
@@ -38,26 +38,9 @@ pub const SOLID_ROUTINES: &str =
 /// An orientation vector within this angle (rad) of the beam axis is refused.
 pub const PARALLEL_TOLERANCE: f64 = 1e-6;
 
-static ELEMENT: Pending = Pending::new(ElementKind::Beam2, SOLID_ROUTINES);
-
-/// The element of the kind for the solid-element routines: a placeholder that refuses.
-pub fn element() -> &'static dyn Element {
-    &ELEMENT
-}
-
-/// Reference coordinates of the nodes (none: a beam has no isoparametric volume map).
-pub fn reference_nodes() -> &'static [[f64; 3]] {
-    &[]
-}
-
 /// The local faces (none).
 pub fn faces() -> &'static [&'static [usize]] {
     &[]
-}
-
-/// Derivatives of the shape functions with respect to the reference coordinates (none).
-pub fn shape_gradients(_xi: [f64; 3]) -> Vec<[f64; 3]> {
-    Vec::new()
 }
 
 /// A rectangular section of width `b` along the section axis y and height `h` along z: `A = b h`, `I_y = b h^3 / 12`,

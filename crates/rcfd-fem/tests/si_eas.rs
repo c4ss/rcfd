@@ -10,7 +10,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::hex8x::{element_stiffness, internal_modes};
 use rcfd_fem::material::{HyperelasticEnergy, Matrix6, PointContext};
@@ -645,7 +645,7 @@ fn t1_t2_t3_t4_x1_consistency() {
         }
         // X1: the strain against the test's own enhanced deformation gradient.
         if name.starts_with("(b)") {
-            let el = element_for(ElementKind::Hex8);
+            let el = ElementKind::Hex8;
             let centre = el.point(&x, [0.0; 3]).unwrap();
             let j0inv = inverse3(&centre.jacobian);
             let mut errs = Vec::new();
@@ -991,7 +991,7 @@ fn nt1_strain_energy_of_an_incompatible_bar() {
     let w = it.strain_energy().unwrap();
     let u = it.displacement().unwrap();
     let d = mat.elasticity_matrix().unwrap();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let mut w_ref = 0.0;
     for e in 0..m.mesh().n_elements() {
         let coords = element_coords(m.mesh(), e);

@@ -3,7 +3,7 @@
 //! * [`element_geometric_stiffness`]: `K_sigma[(a, i), (b, j)] = delta_ij sum_q w_q det J_q (g_a. S_q g_b)`, the second
 //!   variation of the Green-Lagrange strain energy at the fixed stress `S`, with the stress at the points of
 //!   the element's stiffness rule; the elements of [`crate::element`] and [`crate::hex20`] call it from
-//!   [`crate::element::Element::geometric_stiffness`].
+//!   [`crate::mesh::ElementKind::geometric_stiffness`].
 //! * [`Prestress`]: the stress per element and rule point, from a static result ([`Prestress::from_static`], the stress of
 //!   [`crate::recover::IntegrationPointField`]) or uniform.
 //! * [`geometric_stiffness`]: the assembled matrix on the pattern of [`crate::assemble::stiffness`], bit-identical
@@ -14,11 +14,12 @@
 
 use crate::assemble::{assemble_with, point_stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
-use crate::element::{element_for, Element, ElementMatrix};
+use crate::element::ElementMatrix;
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mass::consistent;
+use crate::mesh::ElementKind;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{SolidModel, SolidResult};
 use crate::recover::IntegrationPointField;
@@ -29,8 +30,8 @@ use rcfd_linalg::CsrMatrix;
 /// The geometric stiffness of one element for the Voigt stresses `[xx, yy, zz, xy, yz, zx]` (tensor shear) at the
 /// points of its stiffness rule, in the rule's order. Both triangles are computed. A stress list of the wrong length
 /// (`FieldLength`, key `"stress"`) and a non-finite stress (`InvalidValue`, key `"stress"`) are refused.
-pub fn element_geometric_stiffness<E: Element + ?Sized>(
-    element: &E,
+pub fn element_geometric_stiffness(
+    element: ElementKind,
     coords: &[Vec3],
     stress: &[[f64; 6]],
 ) -> Result<ElementMatrix> {
@@ -45,13 +46,10 @@ pub fn element_geometric_stiffness<E: Element + ?Sized>(
     if let Some(q) = stress.iter().position(|s| s.iter().any(|v| !v.is_finite())) {
         return Err(invalid(
             "stress",
-            format!(
-                "the stress at point {q} of a {} element is not finite",
-                element.kind().name()
-            ),
+            format!("the stress at point {q} of a {} element is not finite", element.name()),
         ));
     }
-    let nn = element.n_nodes();
+    let nn = element.nodes_per_element();
     let size = 3 * nn;
     let mut k = ElementMatrix::zeros(size);
     for (ip, s) in element.integration_points(coords, rule)?.iter().zip(stress) {
@@ -121,7 +119,7 @@ impl Prestress {
         let mut offsets = Vec::with_capacity(mesh.n_elements() + 1);
         offsets.push(0);
         for e in 0..mesh.n_elements() {
-            let n = element_for(mesh.element_kind(e)).stiffness_rule().len();
+            let n = mesh.element_kind(e).stiffness_rule().len();
             offsets.push(offsets[e] + n);
         }
         let total = *offsets.last().or_broken("one offset at least")?;
@@ -232,7 +230,7 @@ impl Prestress {
             });
         }
         for e in 0..ne {
-            let n = element_for(mesh.element_kind(e)).stiffness_rule().len();
+            let n = mesh.element_kind(e).stiffness_rule().len();
             let found = self.offsets[e + 1].saturating_sub(self.offsets[e]);
             if found != n {
                 return Err(FemError::Element {
@@ -293,7 +291,8 @@ pub(crate) fn assemble_geometric(
                 prestress.of_element(ctx.element),
             );
         }
-        element_for(ctx.kind).geometric_stiffness(ctx.coords, prestress.of_element(ctx.element))
+        ctx.kind
+            .geometric_stiffness(ctx.coords, prestress.of_element(ctx.element))
     })
 }
 

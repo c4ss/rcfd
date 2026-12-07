@@ -10,7 +10,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{b_matrix, element_for, ElementState};
+use rcfd_fem::element::{b_matrix, ElementState};
 use rcfd_fem::hex8x::point_strains;
 use rcfd_fem::material::{Matrix6, PointContext, PronyTerm};
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
@@ -510,7 +510,7 @@ fn distorted() -> Vec<Vec3> {
 
 /// The F-390 B-bar matrices (6 x 24) and weights at the points of the rule, test-side (ADR 0493 D1).
 fn bbar_matrices(x: &[Vec3]) -> Vec<(Vec<f64>, f64)> {
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let ips = el.integration_points(x, el.stiffness_rule()).unwrap();
     let volume: f64 = ips.iter().map(|ip| ip.weight).sum();
     let mut mean = [[0.0; 3]; 8];
@@ -790,7 +790,7 @@ struct PolarPoint {
 fn polar_points(model: &SolidModel, f: SolidFormulation, u: &[f64], states: &[ElementState]) -> Vec<PolarPoint> {
     let mesh = model.mesh();
     let material = &model.materials()[0].1;
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let ns = material.state_size();
     let mut out = Vec::new();
     for e in 0..mesh.n_elements() {
@@ -1096,7 +1096,7 @@ fn nt1_strain_energy_of_a_bbar_bar() {
     let w = it.strain_energy().unwrap();
     let u = it.displacement().unwrap();
     let d = mat.elasticity_matrix().unwrap();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let mut w_ref = 0.0;
     for e in 0..m.mesh().n_elements() {
         let coords = element_coords(m.mesh(), e);

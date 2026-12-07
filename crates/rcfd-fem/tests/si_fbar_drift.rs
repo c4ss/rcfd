@@ -8,7 +8,7 @@
 mod common;
 use common::{element_coords, rebuild, with_formulation};
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::nonlinear::{hex8_second_piola_kirchhoff, solve_in_time, NewtonOptions, TimeSteppingOptions};
 use rcfd_fem::{Constraint, ElementKind, Load, Material, SolidFormulation, SolidModel};
 use std::f64::consts::PI;
@@ -127,7 +127,7 @@ struct PolarPoint {
 fn polar_points(model: &SolidModel, f: SolidFormulation, u: &[f64], states: &[ElementState]) -> Vec<PolarPoint> {
     let mesh = model.mesh();
     let material = &model.materials()[0].1;
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let ns = material.state_size();
     let mut out = Vec::new();
     for e in 0..mesh.n_elements() {

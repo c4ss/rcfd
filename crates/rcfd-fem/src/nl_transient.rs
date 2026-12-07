@@ -42,7 +42,7 @@
 //! of the corotated element; [`Integrator::momentum`] gives the translational momenta only.
 
 use crate::constraint::{prescribed_equations, reduce};
-use crate::element::{element_for, ElementState};
+use crate::element::ElementState;
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
@@ -1355,7 +1355,7 @@ impl Integrator {
                 w += crate::shell_corot::model_strain_energy(mesh, e, &coords, material, &ue)?;
                 continue;
             }
-            let el = element_for(mesh.element_kind(e));
+            let el = mesh.element_kind(e);
             // An opted Hex8 takes the strain of its formulation (the F-bar strain of a BBar block); The enhanced strain
             // of an Incompatible block at its condensed modes. A stabilised model's element at its stabilised modes,
             // with the energy of the stabilisation.

@@ -224,16 +224,15 @@ impl ElementKind {
             ElementKind::Hex8 => &HEX_REF,
             ElementKind::Tet10 => &TET_REF,
             ElementKind::Hex20 => crate::hex20::reference_nodes(),
-            ElementKind::Beam2 => crate::beam::reference_nodes(),
-            ElementKind::Shell4 => crate::shell::reference_nodes(),
-            ElementKind::Shell3 => crate::shell3::reference_nodes(),
+            // No volume map.
+            ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => &[],
             ElementKind::Wedge6 => crate::wedge::reference_nodes6(),
             ElementKind::Wedge15 => crate::wedge::reference_nodes15(),
         }
     }
 
     /// Derivatives of the shape functions with respect to the reference coordinates at `xi`.
-    pub fn shape_gradients(self, xi: [f64; 3]) -> Vec<[f64; 3]> {
+    pub fn shape_derivatives(self, xi: [f64; 3]) -> Vec<[f64; 3]> {
         match self {
             ElementKind::Hex8 => HEX_REF
                 .iter()
@@ -265,11 +264,10 @@ impl ElementKind {
                 g
             }
             ElementKind::Hex20 => crate::hex20::shape_gradients(xi),
-            ElementKind::Beam2 => crate::beam::shape_gradients(xi),
-            ElementKind::Shell4 => crate::shell::shape_gradients(xi),
-            ElementKind::Shell3 => crate::shell3::shape_gradients(xi),
             ElementKind::Wedge6 => crate::wedge::shape_gradients6(xi),
             ElementKind::Wedge15 => crate::wedge::shape_gradients15(xi),
+            // No volume map.
+            ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => Vec::new(),
         }
     }
 }
@@ -884,7 +882,7 @@ impl SolidMesh {
     }
 
     fn jacobian_at(&self, kind: ElementKind, conn: &[usize], xi: [f64; 3]) -> f64 {
-        let g = kind.shape_gradients(xi);
+        let g = kind.shape_derivatives(xi);
         let mut c = [[0.0; 3]; 3]; // c[j] = dx/dxi_j
         for (a, &n) in conn.iter().enumerate() {
             let x = self.nodes[n];

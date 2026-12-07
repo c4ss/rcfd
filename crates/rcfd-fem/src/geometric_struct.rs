@@ -24,8 +24,8 @@
 //! A Shell4 element of a Layup block takes the same pre-stress and geometric stiffness with its total thickness
 //! (`shell::membrane_thickness`) and the spin-softening mass of its mass moments.
 //!
-//! The centrifugal load on a beam is [`crate::beam::centrifugal_load_vector`] (D5). The trait method
-//! [`crate::element::Element::geometric_stiffness`] of the placeholders of Beam2, Shell4 and Shell3 still refuses: the
+//! The centrifugal load on a beam is [`crate::beam::centrifugal_load_vector`] (D5). The method
+//! [`crate::mesh::ElementKind::geometric_stiffness`] still refuses Beam2, Shell4 and Shell3: the
 //! assembly calls this module for them.
 
 use crate::assemble::element_dofs;
