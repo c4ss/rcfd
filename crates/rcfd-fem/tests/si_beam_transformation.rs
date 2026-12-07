@@ -3,6 +3,7 @@
 //! tests).
 
 mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::beam::{self, rectangle_section};
@@ -34,6 +35,16 @@ impl Checks {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
         }
     }
+    fn above(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value > limit;
+        println!(
+            "{name}: {value:.4e} (limit > {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.0.push(format!("{name} = {value:e} <= {limit:e}"));
+        }
+    }
     fn holds(&mut self, name: &str, ok: bool, detail: &str) {
         println!("{name}: {detail} {}", if ok { "met" } else { "MISSED" });
         if !ok {
@@ -51,6 +62,10 @@ fn add(a: Vec3, b: Vec3) -> Vec3 {
 
 fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
     v.into_iter().fold(0.0f64, |m, x| m.max(x.abs()))
+}
+
+fn vdiff(a: Vec3, b: Vec3) -> f64 {
+    max_abs(sub(a, b))
 }
 
 fn rel(meas: f64, exact: f64) -> f64 {
@@ -77,6 +92,25 @@ fn mat1() -> Material {
 
 fn g1() -> f64 {
     E1 / (2.0 * (1.0 + NU))
+}
+
+/// The cantilever closed form of ADR 0417 arithmetic 6 in the global axes (local = global for the orientation `(0, 1, 0)`
+/// along `x`): tip translation and rotation under the tip force `F_TIP` and torque `M_TIP[0]`.
+fn cantilever() -> (Vec3, Vec3) {
+    let (a, iy, iz, j) = (0.012, 3.0e-6, 5.0e-6, 4.0e-6);
+    let g = g1();
+    let f = F_TIP;
+    let u = [
+        f[0] * L / (E1 * a),
+        f[1] * (L.powi(3) / (3.0 * E1 * iz) + L / (0.85 * g * a)),
+        f[2] * (L.powi(3) / (3.0 * E1 * iy) + L / (0.75 * g * a)),
+    ];
+    let t = [
+        M_TIP[0] * L / (g * j),
+        -f[2] * L * L / (2.0 * E1 * iy),
+        f[1] * L * L / (2.0 * E1 * iz),
+    ];
+    (u, t)
 }
 
 /// A Hex8 box and a chain of Beam2 elements through `beam_nodes` (none of them a box node), in one mesh: the box nodes
@@ -149,11 +183,115 @@ fn joined(reference: Vec3, clamp: bool) -> (SolidModel, usize, usize, usize) {
     (m, root, tip, ci)
 }
 
+fn split6(d: &[f64]) -> (Vec3, Vec3) {
+    assert_eq!(d.len(), 6);
+    ([d[0], d[1], d[2]], [d[3], d[4], d[5]])
+}
+
 fn mpc(m: &SolidModel, loads: &[ReferenceLoad]) -> MpcSolution {
     solve_static_mpc(m, &[], &[], loads, &StaticOptions::default()).unwrap()
 }
 
 // ------------------------------------------------------------------------------------------------ J1 to J4, N1
+
+#[test]
+fn j1_to_j4_n1_beam_joined_to_a_block_by_a_rigid_set() {
+    let mut c = Checks::new();
+    let (model, _root, tip, ci) = joined(X_ROOT, true);
+    let joint = mpc(&model, &[]);
+    let (ut, rt) = split6(joint.result.displacement(tip));
+    // The block's compliance, independently: the solid-only block with the same rigid set, loaded by the root force and
+    // moment.
+    let mut solid = SolidModel::new(block_mesh());
+    solid.add_material("all", block_mat()).unwrap();
+    for comp in 0..3 {
+        solid
+            .add_constraint(Constraint::displacement("xmin", comp, 0.0))
+            .unwrap();
+    }
+    solid.add_constraint(Constraint::rigid_set("xmax", X_ROOT)).unwrap();
+    let x_tip = [0.2 + L, 0.0, 0.0];
+    let m_root = add(M_TIP, cross(sub(x_tip, X_ROOT), F_TIP));
+    let alone = mpc(
+        &solid,
+        &[ReferenceLoad {
+            constraint: 3,
+            force: F_TIP,
+            moment: m_root,
+        }],
+    );
+    let (t, w) = (alone.references[0].translation, alone.references[0].rotation);
+    let (u_cant, th_cant) = cantilever();
+    let u_pred = add(add(t, cross(w, sub(x_tip, X_ROOT))), u_cant);
+    let th_pred = add(w, th_cant);
+    println!("tip: joined u {ut:?} theta {rt:?}");
+    println!("tip: predicted u {u_pred:?} theta {th_pred:?}; block t {t:?} w {w:?}");
+    c.at_most(
+        "J1 tip translation against beam + block compliance",
+        vdiff(ut, u_pred) / max_abs(ut),
+        1e-8,
+    );
+    c.at_most(
+        "J1 tip rotation against beam + block compliance",
+        vdiff(rt, th_pred) / max_abs(rt),
+        1e-8,
+    );
+    // J2: the block's nodes and the reference motion.
+    let nh = block_mesh().nodes().len();
+    let mut d = 0.0f64;
+    let mut big = 0.0f64;
+    for a in 0..nh {
+        let (x, y) = (joint.result.displacement(a), alone.result.displacement(a));
+        assert_eq!((x.len(), y.len()), (3, 3));
+        for k in 0..3 {
+            d = d.max((x[k] - y[k]).abs());
+            big = big.max(y[k].abs());
+        }
+    }
+    c.at_most("J2 block nodes, joined against solid-only", d / big, 1e-8);
+    let rj = joint.references.iter().find(|r| r.constraint == ci).copied().unwrap();
+    c.at_most("J2 reference translation", vdiff(rj.translation, t) / max_abs(t), 1e-8);
+    c.at_most("J2 reference rotation", vdiff(rj.rotation, w) / max_abs(w), 1e-8);
+    // J3: the reference point at a corner of the face.
+    let (m3, _, tip3, _) = joined([0.2, 0.1, 0.1], true);
+    let s3 = mpc(&m3, &[]);
+    let (u3, r3) = split6(s3.result.displacement(tip3));
+    c.at_most(
+        "J3 reference at the corner: tip translation",
+        vdiff(u3, ut) / max_abs(ut),
+        1e-8,
+    );
+    c.at_most(
+        "J3 reference at the corner: tip rotation",
+        vdiff(r3, rt) / max_abs(rt),
+        1e-8,
+    );
+    // J4: the reactions at xmin balance the tip loads.
+    let reactions = joint.result.reactions().unwrap();
+    let dofs = model.dof_map();
+    let mut rf = [0.0; 3];
+    let mut rm = [0.0; 3];
+    for &a in model.mesh().node_set("xmin").unwrap() {
+        let e = dofs.equation(a, 0).unwrap();
+        let ra = [reactions[e], reactions[e + 1], reactions[e + 2]];
+        rf = add(rf, ra);
+        rm = add(rm, cross(model.mesh().nodes()[a], ra));
+    }
+    let fmax = max_abs(F_TIP);
+    c.at_most("J4 reaction forces balance", norm(add(rf, F_TIP)) / fmax, 1e-10);
+    c.at_most(
+        "J4 reaction moments balance (about the origin)",
+        norm(add(add(rm, cross(x_tip, F_TIP)), M_TIP)) / (norm(x_tip) * fmax),
+        1e-10,
+    );
+    // N1: the beam's closed form alone misses the block's share.
+    c.above(
+        "N1 tip translation against the cantilever alone",
+        vdiff(ut, u_cant) / max_abs(ut),
+        0.1,
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------ K1, K2, L1 to L3
 

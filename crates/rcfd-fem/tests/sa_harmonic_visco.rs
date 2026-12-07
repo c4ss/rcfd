@@ -5,12 +5,14 @@
 
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicResponse};
-use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
+use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::mat_visco::shift_factor;
 use rcfd_fem::material::{PronyTerm, TimeTemperatureShift};
 use rcfd_fem::{Constraint, Material, SolidModel};
 use rcfd_linalg::complex::C64;
 use std::f64::consts::PI;
+mod common;
+use common::modulus_table;
 
 /// A list of measured values against their limits; every value is printed, the test fails at the end if any missed. A
 /// value that is not finite is a miss.
@@ -110,20 +112,6 @@ fn base(nu: f64) -> Material {
 /// The standard solid on the base `nu`: one term with the weights `g`, `k` and the time `tau`.
 fn standard(nu: f64, g: f64, k: f64, tau: f64, shift: Option<TimeTemperatureShift>) -> Material {
     Material::viscoelastic(base(nu), vec![PronyTerm::new(g, k, tau).unwrap()], shift).unwrap()
-}
-
-/// The branch factor `i x/(1 + i x)`, `x = omega tau`.
-fn branch(w: f64, tau: f64) -> C64 {
-    let ix = C64::new(0.0, w * tau);
-    ix / (C64::ONE + ix)
-}
-
-/// `G*(omega)`, `K*(omega)` of the standard solid, from the formulas (arithmetic 3).
-fn star(nu: f64, g: f64, k: f64, tau: f64, w: f64) -> (C64, C64) {
-    let r = branch(w, tau);
-    let gs = (C64::from_real(1.0 - g) + r.scale(g)).scale(g0(nu));
-    let ks = (C64::from_real(1.0 - k) + r.scale(k)).scale(k0(nu));
-    (gs, ks)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -417,6 +405,37 @@ fn ha_hb_hc_hd_nc1_rods_against_the_closed_form_and_the_chain() {
     c.finish();
 }
 
+#[test]
+fn e1_equal_weights_against_the_table_route() {
+    let mut c = Checks::new();
+    let rod = rod_a();
+    let material = rod.material();
+    let omegas = rod.omegas();
+    let freqs: Vec<f64> = omegas.iter().map(|w| w / (2.0 * PI)).collect();
+    let table = modulus_table(&material, &freqs, None).unwrap();
+    let visco = rod_model(40, Kind::Axial, material);
+    let elastic = rod_model(40, Kind::Axial, base(0.0));
+    let sv = DirectHarmonic::new(&visco, &DirectHarmonicOptions::new()).unwrap();
+    let st = DirectHarmonic::new(
+        &elastic,
+        &DirectHarmonicOptions::new().loss_factor("all", LossFactor::Table(table)),
+    )
+    .unwrap();
+    let load = tip_load(&visco, 0);
+    let mut e = Vec::new();
+    for &w in &omegas {
+        let xv = sv.response(&load, w).unwrap();
+        let xt = st.response(&load, w).unwrap();
+        e.push(vector_rel(&xv, &xt));
+    }
+    println!(
+        "  per frequency: {}",
+        e.iter().map(|x| format!("{x:.3e}")).collect::<Vec<_>>().join(" ")
+    );
+    c.at_most("E1 viscoelastic route against the table route", worst(&e), 1e-12);
+    c.finish();
+}
+
 const T_REF: f64 = 373.0;
 const T_RUN: f64 = 383.0;
 
@@ -478,4 +497,18 @@ fn z1_t1_c0_p1_zero_frequency_shift_no_terms_threads() {
         && r1.im.iter().zip(&r4.im).all(|(a, b)| a.to_bits() == b.to_bits());
     c.holds("P1 threads 1 and 4", same, "bits equal");
     c.finish();
+}
+
+/// `G*(omega)`, `K*(omega)` of the standard solid, from the formulas (arithmetic 3).
+fn star(nu: f64, g: f64, k: f64, tau: f64, w: f64) -> (C64, C64) {
+    let r = branch(w, tau);
+    let gs = (C64::from_real(1.0 - g) + r.scale(g)).scale(g0(nu));
+    let ks = (C64::from_real(1.0 - k) + r.scale(k)).scale(k0(nu));
+    (gs, ks)
+}
+
+/// The branch factor `i x/(1 + i x)`, `x = omega tau`.
+fn branch(w: f64, tau: f64) -> C64 {
+    let ix = C64::new(0.0, w * tau);
+    ix / (C64::ONE + ix)
 }

@@ -6,11 +6,13 @@
 
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::nodal_load_vector;
+use rcfd_fem::mat_creep::{arrhenius_factor, update};
+use rcfd_fem::material::PointContext;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
-use rcfd_fem::nonlinear::NewtonOptions;
+use rcfd_fem::nonlinear::{solve_in_time_with, NewtonOptions, TimeLoading, TimeSteppingOptions};
 use rcfd_fem::transient::{LoadHistory, LoadTable, Method, Rayleigh};
-use rcfd_fem::{Constraint, Load, Material, SolidModel};
+use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
 use std::f64::consts::PI;
 
 const E: f64 = 2.0e9;
@@ -48,8 +50,34 @@ impl Checks {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
         }
     }
+    fn holds(&mut self, name: &str, ok: bool, detail: &str) {
+        println!("{name}: {} {detail}", if ok { "met" } else { "MISSED" });
+        if !ok {
+            self.0.push(format!("{name}: {detail}"));
+        }
+    }
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
+    }
+}
+
+fn key_of(e: &FemError) -> Option<&'static str> {
+    match e {
+        FemError::InvalidValue { key, .. }
+        | FemError::FieldLength { key, .. }
+        | FemError::InvalidMaterial { key, .. } => Some(key),
+        _ => None,
+    }
+}
+
+/// Refused with `InvalidValue` and the key `"temperature"` at the top level.
+fn top_temperature<T>(r: &rcfd_fem::Result<T>) -> (bool, String) {
+    match r {
+        Ok(_) => (false, "accepted".to_string()),
+        Err(e) => (
+            matches!(e, FemError::InvalidValue { key: "temperature", .. }),
+            format!("{e}"),
+        ),
     }
 }
 
@@ -86,7 +114,154 @@ fn tight() -> NewtonOptions {
     newton
 }
 
+/// The registered non-positive temperatures of NP1 (arithmetic 2).
+const S: [f64; 18] = [
+    0.0,
+    -0.0,
+    -5e-324,
+    -f64::MIN_POSITIVE,
+    -1e-300,
+    -1e-3,
+    -1.0,
+    -33.0,
+    -34.0,
+    -35.0,
+    -100.0,
+    -700.0,
+    -1e3,
+    -1e5,
+    -1e10,
+    -1e100,
+    -1e300,
+    -f64::MAX,
+];
+
+/// The non-positive temperatures of NP2 and NP3.
+const S_D: [f64; 7] = [0.0, -0.0, -5e-324, -1.0, -34.0, -1e10, -f64::MAX];
+
 // ------------------------------------------------------------------------------------------------- NP1 to NP3, NI1, PC1
+
+#[test]
+fn np1_np2_np3_ni1_pc1_refusals_at_every_non_positive_temperature() {
+    let mut c = Checks::new();
+    let factor = || Material::creep_arrhenius(base(), 1e-26, N, 0.0, Q).unwrap();
+    let plain = || Material::creep(base(), 1e-26, N, 0.0).unwrap();
+    let eps = [7.1e-4, -2.3e-4, -3.9e-4, 1.7e-4, -0.8e-4, 2.6e-4];
+    let st = [1.1e-4, -0.4e-4, -0.7e-4, 0.3e-4, 0.5e-4, -0.2e-4, 3.0e-4];
+
+    // NP1: the factor and the point update.
+    let fm = factor();
+    for t in S {
+        let r = arrhenius_factor(Q, t);
+        c.holds(
+            &format!("NP1 arrhenius_factor at T = {t:e} K: key temperature"),
+            r.as_ref().err().and_then(key_of) == Some("temperature"),
+            &format!("{r:?}"),
+        );
+        let p = PointContext::new()
+            .with_time(2.0, 0.5)
+            .unwrap()
+            .with_temperature(t)
+            .unwrap();
+        let r = update(&fm, &eps, &st, &p);
+        c.holds(
+            &format!("NP1 update at T = {t:e} K: key temperature"),
+            r.as_ref().err().and_then(key_of) == Some("temperature"),
+            &format!("{:?}", r.err()),
+        );
+    }
+    let r = arrhenius_factor(Q, f64::NEG_INFINITY);
+    c.holds(
+        "NP1 arrhenius_factor at T = -inf: key temperature",
+        r.as_ref().err().and_then(key_of) == Some("temperature"),
+        &format!("{r:?}"),
+    );
+    let r = PointContext::new()
+        .with_time(2.0, 0.5)
+        .unwrap()
+        .with_temperature(f64::NEG_INFINITY);
+    c.holds(
+        "NP1 with_temperature(-inf): key temperature",
+        r.as_ref().err().and_then(key_of) == Some("temperature"),
+        &format!("{:?}", r.err()),
+    );
+
+    // NP2 and NP3: the drivers with a constant temperature and with a history point.
+    let fc = pulled(factor());
+    let loads = [step_load(10.0)];
+    let loading = TimeLoading::default();
+    for t in S_D {
+        let history = LoadTable::new(vec![(0.0, 700.0), (1.0, 700.0), (2.0, t)]).unwrap();
+        for (what, nl, ts) in [
+            (
+                "temperature",
+                NlTransientOptions::new(1e-3).temperature(t),
+                TimeSteppingOptions::new(f64::INFINITY).temperature(t),
+            ),
+            (
+                "history",
+                NlTransientOptions::new(1e-3).temperature_history(history.clone()),
+                TimeSteppingOptions::new(f64::INFINITY).temperature_history(history.clone()),
+            ),
+        ] {
+            let (ok, d) = top_temperature(&NlIntegrator::new(&cube(factor()), &loads, &nl));
+            c.holds(&format!("NP2 Integrator::new, {what} at {t:e} K"), ok, &d);
+            let (ok, d) = top_temperature(&solve_in_time_with(&fc, &[], &loading, &[0.1, 0.2], &ts));
+            c.holds(&format!("NP3 solve_in_time_with, {what} at {t:e} K"), ok, &d);
+        }
+    }
+
+    // NI1: no temperature option.
+    let (ok, d) = top_temperature(&NlIntegrator::new(
+        &cube(factor()),
+        &loads,
+        &NlTransientOptions::new(1e-3),
+    ));
+    c.holds("NI1 Integrator::new without a temperature option", ok, &d);
+
+    // PC1: the positive side.
+    let accepted = |r: rcfd_fem::Result<NlIntegrator>| match r {
+        Ok(_) => (true, "accepted".to_string()),
+        Err(e) => (false, format!("{e}")),
+    };
+    let (ok, d) = accepted(NlIntegrator::new(
+        &cube(factor()),
+        &loads,
+        &NlTransientOptions::new(1e-3).temperature(700.0),
+    ));
+    c.holds("PC1 Integrator::new, factor material at 700 K", ok, &d);
+    let (ok, d) = accepted(NlIntegrator::new(
+        &cube(factor()),
+        &loads,
+        &NlTransientOptions::new(1e-3).temperature_history(LoadTable::new(vec![(0.0, 700.0), (2.0, 750.0)]).unwrap()),
+    ));
+    c.holds("PC1 Integrator::new, factor material with a positive history", ok, &d);
+    for (name, o) in [
+        ("no temperature", NlTransientOptions::new(1e-3)),
+        ("-1 K", NlTransientOptions::new(1e-3).temperature(-1.0)),
+    ] {
+        let (ok, d) = accepted(NlIntegrator::new(&cube(plain()), &loads, &o));
+        c.holds(&format!("PC1 Integrator::new, plain creep, {name}"), ok, &d);
+    }
+    for (name, o) in [
+        ("no temperature", TimeSteppingOptions::new(f64::INFINITY)),
+        ("-1 K", TimeSteppingOptions::new(f64::INFINITY).temperature(-1.0)),
+    ] {
+        let r = solve_in_time_with(&pulled(plain()), &[], &loading, &[0.1, 0.2], &o);
+        c.holds(
+            &format!("PC1 solve_in_time_with, plain creep, {name}"),
+            r.is_ok(),
+            &format!("{:?}", r.err()),
+        );
+    }
+    let r = arrhenius_factor(Q, 700.0);
+    c.holds(
+        "PC1 arrhenius_factor at 700 K positive and finite",
+        matches!(r, Ok(x) if x > 0.0 && x.is_finite()),
+        &format!("{r:?}"),
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- CR1, CR2, DV, CRr
 

@@ -9,10 +9,12 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
-use rcfd_fem::material::MaterialAxes;
+use rcfd_fem::mat_ortho::FOLLOW_UP;
+use rcfd_fem::material::{Axes, MaterialAxes};
 use rcfd_fem::modal::ModalOptions;
+use rcfd_fem::model::{ElasticSupport, LinearTerm};
 use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
 
@@ -35,15 +37,19 @@ impl Checks {
     }
 }
 
+const I3: Axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 const AXIS: Vec3 = [0.0, 0.0, 1.0];
 const ORIGIN: Vec3 = [0.0; 3];
 const E_O: [f64; 3] = [1.4e11, 1.0e10, 1.0e10];
 const NU_O: [f64; 3] = [0.3, 0.3, 0.45];
 const G_O: [f64; 3] = [5.0e9, 5.0e9, 3.5e9];
 const RHO_O: f64 = 1600.0;
+const TABLE_T: [f64; 2] = [200.0, 600.0];
 const T_REF: f64 = 293.0;
 /// The number of sectors of the disc D.
 const N: usize = 12;
+/// The index of the cyclic constraint in the sector model (after the three clamps).
+const J: usize = 3;
 /// The speed of the centrifugal pre-stress `CEN` (arithmetic 4), rad/s.
 const OMEGA: f64 = 680.0;
 
@@ -60,6 +66,18 @@ fn ortho(axes: MaterialAxes) -> Material {
 /// `ORTHO_C` of D8.
 fn ortho_c() -> Material {
     ortho(cyl(ORIGIN, AXIS))
+}
+
+fn o_columns() -> Vec<(String, Vec<f64>)> {
+    vec![
+        ("e_1".to_string(), vec![1.4e11, 1.0e11]),
+        ("g_12".to_string(), vec![5.0e9, 4.0e9]),
+    ]
+}
+
+/// `TAB_F` of D8.
+fn tab_f() -> Material {
+    Material::tabulated(ortho(MaterialAxes::fixed(I3).unwrap()), TABLE_T.to_vec(), o_columns()).unwrap()
 }
 
 // ------------------------------------------------------------------------------------------------------------ models
@@ -155,5 +173,94 @@ fn a1_a2_axes_variants_inside_the_test() {
 }
 
 // --------------------------------------------------------------------------------------------------- R1, R2
+
+fn cyclic_refusal(r: &rcfd_fem::Result<()>, variant: &str) -> bool {
+    let want = format!("material 0, element set 'all', with the cyclic constraint {J}");
+    matches!(r, Err(FemError::NotYetSupported { item: "material", variant: v, location: l, package: p })
+        if *v == variant && *l == want && *p == FOLLOW_UP)
+}
+
+/// The transformation block TRB of D8 (no cyclic constraint), with the field `T = 293 + 250 x` if `field`.
+fn trb(mat: Material, field: bool) -> SolidModel {
+    let mut mesh = hex_box([0.0; 3], [1.0, 0.4, 0.25], [5, 2, 1]).unwrap();
+    let root: Vec<usize> = mesh.node_set("xmin").unwrap().to_vec();
+    let tip: Vec<usize> = mesh.node_set("xmax").unwrap().to_vec();
+    mesh.add_node_set("tip", tip).unwrap();
+    let t: Vec<f64> = mesh.nodes().iter().map(|x| T_REF + 250.0 * x[0]).collect();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", mat).unwrap();
+    m.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
+    m.add_constraint(Constraint::displacement("xmin", 1, 0.0)).unwrap();
+    for &n in &root {
+        m.add_constraint(Constraint::linear(vec![LinearTerm::new(n, 2, 1.0)], 0.0))
+            .unwrap();
+    }
+    m.add_support(ElasticSupport::nodal_spring("tip", 2, 5.0e7)).unwrap();
+    if field {
+        m.add_load(Load::temperature(t, T_REF)).unwrap();
+    }
+    m
+}
+
+#[test]
+fn r1_r2_refusals_and_models_without_a_cyclic_constraint() {
+    let mut ch = Checks::new();
+    let cases: Vec<(&str, Material, bool, &str)> = vec![
+        (
+            "Fixed(I)",
+            ortho(MaterialAxes::fixed(I3).unwrap()),
+            false,
+            "Orthotropic",
+        ),
+        (
+            "tilted (0, 0.1, 1)",
+            ortho(cyl(ORIGIN, [0.0, 0.1, 1.0])),
+            false,
+            "Orthotropic",
+        ),
+        (
+            "tilted (0, 1e-9, 1)",
+            ortho(cyl(ORIGIN, [0.0, 1e-9, 1.0])),
+            false,
+            "Orthotropic",
+        ),
+        (
+            "origin (0.05, 0, 0)",
+            ortho(cyl([0.05, 0.0, 0.0], AXIS)),
+            false,
+            "Orthotropic",
+        ),
+        (
+            "PerElement",
+            ortho(MaterialAxes::PerElement(vec![I3; 6])),
+            false,
+            "Orthotropic",
+        ),
+        ("Tabulated on Fixed(I)", tab_f(), true, "Tabulated"),
+    ];
+    for (name, mat, field, variant) in cases {
+        let m = sector(mat, field);
+        let r = prestressed_modes(&m, &Prestress::uniform(&m, [0.0; 6]).unwrap(), &ModalOptions::new(2)).map(|_| ());
+        ch.holds(
+            &format!("R1 {name}: prestressed_modes refused"),
+            cyclic_refusal(&r, variant),
+            &format!("{:?}", r.err()),
+        );
+    }
+    for (name, mat, field) in [
+        ("ORTHO Fixed(I)", ortho(MaterialAxes::fixed(I3).unwrap()), false),
+        ("TAB_F with its field", tab_f(), true),
+    ] {
+        let b = trb(mat, field);
+        let p = Prestress::uniform(&b, [2.0e8, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
+        let r = prestressed_modes(&b, &p, &ModalOptions::new(3));
+        ch.holds(
+            &format!("R2 TRB {name}: prestressed_modes solves"),
+            r.is_ok(),
+            &format!("{:?}", r.err()),
+        );
+    }
+    ch.finish();
+}
 
 // --------------------------------------------------------------------------------------------------- NC0

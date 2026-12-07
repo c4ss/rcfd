@@ -5,10 +5,14 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::element::{element_for, ElementState};
 use rcfd_fem::hex20::upgrade_to_hex20;
-use rcfd_fem::nonlinear::{element_internal_force, initial_states, solve, tangent, NewtonOptions, NonlinearResult};
+use rcfd_fem::nonlinear::{
+    element_internal_force, element_tangent, initial_states, internal_force, solve, tangent, NewtonOptions,
+    NonlinearResult,
+};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{Constraint, ElementKind, FemError, LinearTerm, Load, Material, SolidMesh, SolidModel};
 
+const SEED: u64 = 0xF397_0404;
 const E_MOD: f64 = 2.0e11;
 const RHO: f64 = 7850.0;
 const KINDS: [ElementKind; 4] = [
@@ -17,6 +21,25 @@ const KINDS: [ElementKind; 4] = [
     ElementKind::Tet10,
     ElementKind::Hex20,
 ];
+
+/// SplitMix64, a deterministic source only (as in si_hex20.rs).
+struct Rng(u64);
+
+impl Rng {
+    fn new(tag: u64) -> Rng {
+        Rng(SEED.wrapping_add(tag))
+    }
+    fn uniform(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
+    }
+    fn sym(&mut self, r: f64) -> f64 {
+        r * (2.0 * self.uniform() - 1.0)
+    }
+}
 
 /// Measured values against their limits; every value is printed, the test fails at the end if any missed.
 struct Checks(Vec<String>);
@@ -64,9 +87,166 @@ fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
     v.into_iter().fold(0.0, |m: f64, x| m.max(x.abs()))
 }
 
+fn mat_vec(a: &[[f64; 3]; 3], v: Vec3) -> Vec3 {
+    [
+        a[0][0] * v[0] + a[0][1] * v[1] + a[0][2] * v[2],
+        a[1][0] * v[0] + a[1][1] * v[1] + a[1][2] * v[2],
+        a[2][0] * v[0] + a[2][1] * v[1] + a[2][2] * v[2],
+    ]
+}
+
+/// The rotation by 90 degrees about `(1, 2, 3) / sqrt(14)`: `R = [n]x + n n^T` (Rodrigues with cos = 0, sin = 1).
+fn rotation_90() -> [[f64; 3]; 3] {
+    let s = 14f64.sqrt();
+    let n = [1.0 / s, 2.0 / s, 3.0 / s];
+    let cross = [[0.0, -n[2], n[1]], [n[2], 0.0, -n[0]], [-n[1], n[0], 0.0]];
+    let mut r = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            r[i][j] = cross[i][j] + n[i] * n[j];
+        }
+    }
+    r
+}
+
+/// A distorted element of size `l = 1` (ADR 0404 D8): tetrahedra on the unit reference, hexahedra on `[-1, 1]^3 / 2`, every
+/// coordinate moved by `sym(0.05)`.
+fn distorted(kind: ElementKind, rng: &mut Rng) -> Vec<Vec3> {
+    let scale = match kind {
+        ElementKind::Tet4 | ElementKind::Tet10 => 1.0,
+        _ => 0.5,
+    };
+    kind.reference_nodes()
+        .iter()
+        .map(|p| {
+            let mut q = [0.0; 3];
+            for i in 0..3 {
+                q[i] = scale * p[i] + rng.sym(0.05);
+            }
+            q
+        })
+        .collect()
+}
+
+fn flatten(u: &[Vec3]) -> Vec<f64> {
+    u.iter().flat_map(|v| v.iter().copied()).collect()
+}
+
 // ------------------------------------------------------------------------------------------------- A1, C1, C2, N2
 
 // ------------------------------------------------------------------------------------------------- A2, N1, C4
+
+fn hex_box_model(nu: f64) -> SolidModel {
+    let mut m = SolidModel::new(hex_box([0.0; 3], [2.0, 1.0, 1.0], [2, 1, 1]).unwrap());
+    m.add_material("all", material(nu)).unwrap();
+    m
+}
+
+#[test]
+#[ignore = "record of ADR 0404 before ADR 0417 (F-391, Beam2) retired the C4 Beam2 row (refusal naming ADR 0294); superseded by the _after_beam_landed copy below (maintainer standing decision, 2026-11-13)"]
+fn a2_n1_c4_rigid_rotation_and_entry_points() {
+    let mut c = Checks::new();
+    let mat = material(0.3);
+    let d = mat.elasticity_matrix().unwrap();
+    let state = ElementState::default();
+    let q = rotation_90();
+    let t = [0.3, -0.2, 0.5];
+    let rigid = |x: &Vec3| {
+        let r = mat_vec(&q, *x);
+        [0, 1, 2].map(|i| r[i] - x[i] + t[i])
+    };
+    for (tag, kind) in KINDS.iter().enumerate() {
+        let el = element_for(*kind);
+        let mut rng = Rng::new(tag as u64);
+        let coords = distorted(*kind, &mut rng);
+        let u = flatten(&coords.iter().map(rigid).collect::<Vec<_>>());
+        let name = kind.name();
+        let f = element_internal_force(el, &coords, &mat, &u, &state).unwrap();
+        c.at_most(
+            &format!("A2 {name}: max |f_int| / (E l^2)"),
+            max_abs(f.iter().copied()) / E_MOD,
+            1e-10,
+        );
+        let ku = el.stiffness(&coords, &d).unwrap().matvec(&u);
+        c.at_least(&format!("N1 {name}: max |K u| / (E l^2)"), max_abs(ku) / E_MOD, 1e-2);
+        // C4: the trait entry points are the functions of the module, bit for bit.
+        let f_trait = el.internal_force(&coords, &mat, &u, &state).unwrap();
+        let k_trait = el.tangent(&coords, &mat, &u, &state).unwrap();
+        let k_fn = element_tangent(el, &coords, &mat, &u, &state).unwrap();
+        c.holds(
+            &format!("C4 {name}"),
+            f_trait == f && k_trait == k_fn,
+            "Element::internal_force and Element::tangent equal the nonlinear functions bit for bit",
+        );
+    }
+    let beam = element_for(ElementKind::Beam2);
+    let r = beam.internal_force(&[[0.0; 3], [1.0, 0.0, 0.0]], &mat, &[0.0; 6], &state);
+    c.holds(
+        "C4 Beam2",
+        matches!(&r, Err(FemError::NotYetSupported { package, .. }) if *package == "ADR 0294"),
+        &format!("still refuses naming ADR 0294: {r:?}"),
+    );
+    // The assembled Hex8 box.
+    let model = hex_box_model(0.3);
+    let u = flatten(&model.mesh().nodes().iter().map(rigid).collect::<Vec<_>>());
+    let states = initial_states(&model).unwrap();
+    let f = internal_force(&model, &u, &states).unwrap();
+    c.at_most("A2 Hex8 box: max |f_int| / (E l^2)", max_abs(f) / E_MOD, 1e-10);
+    c.finish();
+}
+
+/// A2, N1, C4 after ADR 0417 (F-391): the C4 Beam2 row refuses naming `beam::SOLID_ROUTINES`; every other row as registered.
+#[test]
+fn a2_n1_c4_rigid_rotation_and_entry_points_after_beam_landed() {
+    let mut c = Checks::new();
+    let mat = material(0.3);
+    let d = mat.elasticity_matrix().unwrap();
+    let state = ElementState::default();
+    let q = rotation_90();
+    let t = [0.3, -0.2, 0.5];
+    let rigid = |x: &Vec3| {
+        let r = mat_vec(&q, *x);
+        [0, 1, 2].map(|i| r[i] - x[i] + t[i])
+    };
+    for (tag, kind) in KINDS.iter().enumerate() {
+        let el = element_for(*kind);
+        let mut rng = Rng::new(tag as u64);
+        let coords = distorted(*kind, &mut rng);
+        let u = flatten(&coords.iter().map(rigid).collect::<Vec<_>>());
+        let name = kind.name();
+        let f = element_internal_force(el, &coords, &mat, &u, &state).unwrap();
+        c.at_most(
+            &format!("A2 {name}: max |f_int| / (E l^2)"),
+            max_abs(f.iter().copied()) / E_MOD,
+            1e-10,
+        );
+        let ku = el.stiffness(&coords, &d).unwrap().matvec(&u);
+        c.at_least(&format!("N1 {name}: max |K u| / (E l^2)"), max_abs(ku) / E_MOD, 1e-2);
+        // C4: the trait entry points are the functions of the module, bit for bit.
+        let f_trait = el.internal_force(&coords, &mat, &u, &state).unwrap();
+        let k_trait = el.tangent(&coords, &mat, &u, &state).unwrap();
+        let k_fn = element_tangent(el, &coords, &mat, &u, &state).unwrap();
+        c.holds(
+            &format!("C4 {name}"),
+            f_trait == f && k_trait == k_fn,
+            "Element::internal_force and Element::tangent equal the nonlinear functions bit for bit",
+        );
+    }
+    let beam = element_for(ElementKind::Beam2);
+    let r = beam.internal_force(&[[0.0; 3], [1.0, 0.0, 0.0]], &mat, &[0.0; 6], &state);
+    c.holds(
+        "C4 Beam2",
+        matches!(&r, Err(FemError::NotYetSupported { package, .. }) if *package == rcfd_fem::beam::SOLID_ROUTINES),
+        &format!("refuses naming beam::SOLID_ROUTINES (ADR 0417 D7): {r:?}"),
+    );
+    // The assembled Hex8 box.
+    let model = hex_box_model(0.3);
+    let u = flatten(&model.mesh().nodes().iter().map(rigid).collect::<Vec<_>>());
+    let states = initial_states(&model).unwrap();
+    let f = internal_force(&model, &u, &states).unwrap();
+    c.at_most("A2 Hex8 box: max |f_int| / (E l^2)", max_abs(f) / E_MOD, 1e-10);
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- A3, A4, C7
 

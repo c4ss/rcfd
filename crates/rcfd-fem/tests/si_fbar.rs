@@ -3,6 +3,8 @@
 //! registration (B0 is in `si_fbar_default_bits.rs`). Every aggregated error is required finite before it is compared.
 
 mod common;
+use common::motion_history;
+use common::Loading;
 use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
@@ -14,7 +16,7 @@ use rcfd_fem::material::{Matrix6, PointContext, PronyTerm};
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{
     hex8_force_and_tangent_at, hex8_internal_force_at, hex8_second_piola_kirchhoff, hex8_strains, initial_states,
-    internal_force, solve, solve_in_time, tangent, NewtonOptions, TimeSteppingOptions,
+    internal_force, solve, solve_in_time, solve_in_time_with, tangent, NewtonOptions, TimeLoading, TimeSteppingOptions,
 };
 use rcfd_fem::transient::{LoadHistory, LoadTable};
 use rcfd_fem::{Constraint, ElementKind, Load, Material, SolidFormulation, SolidMesh, SolidModel};
@@ -380,6 +382,64 @@ fn pt1_to_pt4_ps1_met_rows() {
         interior_error(&m, r.result.displacement_values(), 1.0),
         1e-10,
     );
+    ch.finish();
+}
+
+/// The boundary of the patch moved by the linear field times the factor `table` (ADR 0506 amendment 1).
+fn patch_motion(mesh: &SolidMesh, table: LoadTable) -> TimeLoading {
+    TimeLoading::default().motion(motion_history(patch_prescribed(mesh, 1.0), table))
+}
+
+/// The interior error at a step end against `s` times the linear field (the measure of PT1 for the scaled field).
+fn scaled_interior_error(model: &SolidModel, u: &[f64], s: f64) -> f64 {
+    let mesh = model.mesh();
+    let dofs = model.dof_map();
+    let boundary = boundary_nodes(mesh);
+    let mut umax = 0.0f64;
+    let mut errs = Vec::new();
+    for (n, x) in mesh.nodes().iter().enumerate() {
+        let ue = linear_field(*x, 1.0);
+        for k in 0..3 {
+            umax = umax.max((s * ue[k]).abs());
+            if !boundary.contains(&n) {
+                errs.push((u[dofs.equation(n, k).unwrap()] - s * ue[k]).abs());
+            }
+        }
+    }
+    worst(errs) / umax
+}
+
+/// PT5' and PT6' of ADR 0506 amendment 1: creep and the viscoelastic material through `solve_in_time_with` with the
+/// boundary field as a displacement history.
+#[test]
+fn pt5_pt6_amendment_1() {
+    let mut ch = Checks::new();
+    let opts = TimeSteppingOptions::new(f64::INFINITY).newton(newton(1));
+    let m = patch_model(0.25, 1001, creep_patch_material(), BBAR);
+    let loading = patch_motion(m.mesh(), LoadTable::new(vec![(0.0, 1.0), (2.0, 2.0)]).unwrap());
+    let h = solve_in_time_with(&m, &[], &loading, &[1.0, 2.0], &opts).unwrap();
+    let crept = h.steps[2]
+        .states
+        .iter()
+        .all(|s| s.values().chunks(rcfd_fem::mat_creep::STATE_SIZE).all(|p| p[6] > 0.0));
+    ch.holds("PT5' set-up: creep strain at every point at t = 2", crept, "");
+    for st in &h.steps[1..] {
+        ch.at_most(
+            &format!("PT5' creep interior error at t = {}", st.time),
+            scaled_interior_error(&m, &st.u, 1.0 + st.time / 2.0),
+            1e-10,
+        );
+    }
+    let m = patch_model(0.25, 1001, unequal_visco(), BBAR);
+    let loading = patch_motion(m.mesh(), LoadTable::new(vec![(0.0, 1.0), (1.0, 2.0)]).unwrap());
+    let h = solve_in_time_with(&m, &[], &loading, &[0.01, 0.1, 1.0], &opts).unwrap();
+    for st in &h.steps[1..] {
+        ch.at_most(
+            &format!("PT6' viscoelastic interior error at t = {}", st.time),
+            scaled_interior_error(&m, &st.u, 1.0 + st.time),
+            1e-10,
+        );
+    }
     ch.finish();
 }
 

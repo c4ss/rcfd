@@ -2,20 +2,23 @@
 //! and the negative controls N1, N2, N4 of the registration.
 
 mod common;
+use common::pressure_loads;
 use common::rebuild;
+use common::traction_loads;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
+use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::mat_ortho::{compliance, cylindrical_axes, material_elasticity, rotate_elasticity, FOLLOW_UP};
 use rcfd_fem::material::{isotropic_elasticity, MaterialAxes, Matrix6, PointContext};
 use rcfd_fem::modal::{modal_analysis_with, ModalOptions};
 use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc};
 use rcfd_fem::nonlinear::{solve, NewtonOptions};
-use rcfd_fem::recover::IntegrationPointField;
+use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
 use rcfd_fem::transient::{Integrator, TransientOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel, SolidResult};
@@ -43,6 +46,16 @@ impl Checks {
         );
         if !ok {
             self.failed.push(format!("{name} = {value:e} > {limit:e}"));
+        }
+    }
+    fn above(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value > limit;
+        println!(
+            "{name}: {value:.4e} (expected > {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.failed.push(format!("{name} = {value:e} <= {limit:e}"));
         }
     }
     fn finish(self) {
@@ -170,6 +183,20 @@ fn to_material(r: &Axes, t: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     o
 }
 
+/// `R^T t R` (to global axes).
+fn to_global(r: &Axes, t: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let mut o = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            o[i][j] = (0..3)
+                .flat_map(|a| (0..3).map(move |b| (a, b)))
+                .map(|(a, b)| r[a][i] * t[a][b] * r[b][j])
+                .sum();
+        }
+    }
+    o
+}
+
 fn voigt_strain(t: &[[f64; 3]; 3]) -> [f64; 6] {
     std::array::from_fn(|k| {
         let (i, j) = PAIRS[k];
@@ -186,6 +213,16 @@ fn voigt_stress(t: &[[f64; 3]; 3]) -> [f64; 6] {
         let (i, j) = PAIRS[k];
         t[i][j]
     })
+}
+
+/// The global strain of a unit `sigma_xx` by the test's own tensor rotation of the material compliance.
+fn strain_of_unit_sigma_xx(e: [f64; 3], nu: [f64; 3], g: [f64; 3], r: &Axes) -> [f64; 6] {
+    let mut sg = [[0.0; 3]; 3];
+    sg[0][0] = 1.0;
+    let sm = voigt_stress(&to_material(r, &sg));
+    let s = test_compliance(e, nu, g);
+    let em: [f64; 6] = std::array::from_fn(|i| (0..6).map(|j| s[i][j] * sm[j]).sum());
+    voigt_strain(&to_global(r, &tensor_of_strain(&em)))
 }
 
 fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
@@ -232,6 +269,18 @@ fn three_two_one(m: &mut SolidModel) {
 fn field_of(m: &SolidModel, r: &SolidResult) -> IntegrationPointField {
     IntegrationPointField::compute(m, r.displacement_values()).unwrap()
 }
+
+/// O4's block: the cube with `+-sigma` on `xmax`/`xmin` and the three-two-one support.
+fn off_axis_block(mat: Material) -> SolidModel {
+    let mut m = SolidModel::new(cube());
+    m.add_material("all", mat).unwrap();
+    three_two_one(&mut m);
+    m.add_load(Load::traction("xmax", [SIGMA, 0.0, 0.0])).unwrap();
+    m.add_load(Load::traction("xmin", [-SIGMA, 0.0, 0.0])).unwrap();
+    m
+}
+
+const SIGMA: f64 = 1e6;
 
 // ------------------------------------------------------------------------------------------------- O1 to O3
 
@@ -299,6 +348,81 @@ fn o1_to_o3_constants() {
 
 // ------------------------------------------------------------------------------------------------- O4, N4, P1
 
+#[test]
+fn o4_n4_p1_off_axis_tension() {
+    let mut c = Checks::new();
+    for deg in [15.0, 30.0, 45.0, 60.0] {
+        let r = about_z(deg);
+        let m = off_axis_block(ortho(fixed(r)));
+        let res = solve_static(&m, &StaticOptions::default()).unwrap();
+        let field = field_of(&m, &res);
+        let (s, co) = (deg * PI / 180.0).sin_cos();
+        let inv_ex =
+            co.powi(4) / E_O[0] + s.powi(4) / E_O[1] + (1.0 / G_O[0] - 2.0 * NU_O[0] / E_O[0]) * s * s * co * co;
+        let (s11, s22, s12, s66) = (1.0 / E_O[0], 1.0 / E_O[1], -NU_O[0] / E_O[0], 1.0 / G_O[0]);
+        let s16 = (2.0 * s11 - 2.0 * s12 - s66) * s * co.powi(3) - (2.0 * s22 - 2.0 * s12 - s66) * s.powi(3) * co;
+        let eta = s16 / inv_ex;
+        let col = strain_of_unit_sigma_xx(E_O, NU_O, G_O, &r);
+        let (mut ea, mut ee, mut ec): (f64, f64, f64) = (0.0, 0.0, 0.0);
+        for eps in field.strain() {
+            ea = ea.max((eps[0] / (SIGMA * inv_ex) - 1.0).abs());
+            ee = ee.max((eps[3] / eps[0] - eta).abs() / eta.abs());
+            ec = ec.max(max_abs((0..6).map(|k| eps[k] - SIGMA * col[k])) / eps[0].abs());
+        }
+        println!("O4 {deg} deg: eta = {eta:.6}, {} points", field.n_points());
+        c.at_most(&format!("O4 {deg} deg axial strain sigma/E_x"), ea, 1e-10);
+        c.at_most(&format!("O4 {deg} deg shear-extension ratio"), ee, 1e-10);
+        c.at_most(
+            &format!("O4 {deg} deg six strains against the rotated compliance"),
+            ec,
+            1e-10,
+        );
+    }
+    // N4: isotropic constants at 30 degrees, no shear-extension coupling.
+    let (e, nu) = (2.0e11, 0.3);
+    let iso = Material::orthotropic(
+        [e; 3],
+        [nu; 3],
+        [e / (2.0 * (1.0 + nu)); 3],
+        RHO,
+        [0.0; 3],
+        fixed(about_z(30.0)),
+    )
+    .unwrap();
+    let m = off_axis_block(iso);
+    let res = solve_static(&m, &StaticOptions::default()).unwrap();
+    let field = field_of(&m, &res);
+    c.at_most(
+        "N4 isotropic constants |gamma_xy/eps_xx|",
+        max_abs(field.strain().iter().map(|e| e[3] / e[0])),
+        1e-10,
+    );
+    // P1.
+    let r = about_z(30.0);
+    let a = solve_static(&off_axis_block(ortho(fixed(r))), &StaticOptions::default()).unwrap();
+    let b = solve_static(
+        &off_axis_block(ortho(MaterialAxes::PerElement(vec![r]))),
+        &StaticOptions::default(),
+    )
+    .unwrap();
+    let same = a
+        .displacement_values()
+        .iter()
+        .zip(b.displacement_values())
+        .all(|(x, y)| x.to_bits() == y.to_bits());
+    c.holds("P1 PerElement([R]) bits of Fixed(R)", same, "");
+    let two = solve_static(
+        &off_axis_block(ortho(MaterialAxes::PerElement(vec![r, r]))),
+        &StaticOptions::default(),
+    );
+    c.holds(
+        "P1 two triads for one element refused (axes)",
+        matches!(&two, Err(FemError::InvalidValue { key: "axes", .. })),
+        &format!("{:?}", two.as_ref().err()),
+    );
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------------- O5
 
 fn apply3(q: &Axes, x: Vec3) -> Vec3 {
@@ -361,6 +485,70 @@ fn o5_rotation_invariance() {
 
 // ------------------------------------------------------------------------------------------------- O6, N1
 
+const C_L: f64 = 2.0;
+const C_H: f64 = 0.1;
+const C_P: f64 = 1000.0;
+const E_C: [f64; 3] = [1.4e11, 1.4e10, 1.4e10];
+const NU_C: [f64; 3] = [0.3, 0.3, 0.4];
+const G_C: [f64; 3] = [7.0e9, 7.0e9, 5.0e9];
+
+/// The Hex20 cantilever of ADR 0385 D1 (support of beam theory) with an orthotropic material: `delta / delta_T`.
+fn cantilever_ratio(r: Axes, tag: &str) -> f64 {
+    let base = hex_box([0.0; 3], [C_L, C_H, C_H], [10, 1, 1]).unwrap();
+    let mut mesh = upgrade_to_hex20(&base).unwrap().0;
+    let root: Vec<usize> = mesh.node_set("xmin").unwrap().to_vec();
+    let mut neutral: Vec<usize> = root
+        .iter()
+        .copied()
+        .filter(|&n| (mesh.nodes()[n][2] - 0.5 * C_H).abs() <= 1e-12)
+        .collect();
+    neutral.sort_by(|&a, &b| mesh.nodes()[a][1].total_cmp(&mesh.nodes()[b][1]));
+    assert_eq!(neutral.len(), 2);
+    let loads = traction_loads(&mesh, "xmax", [0.0, 0.0, -C_P / (C_H * C_H)]).unwrap();
+    mesh.add_node_set("root_neutral", neutral.clone()).unwrap();
+    mesh.add_node_set("root_neutral_y", vec![neutral[0]]).unwrap();
+    let mut model = SolidModel::new(mesh);
+    model
+        .add_material(
+            "all",
+            Material::orthotropic(E_C, NU_C, G_C, RHO, [0.0; 3], fixed(r)).unwrap(),
+        )
+        .unwrap();
+    model.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
+    model
+        .add_constraint(Constraint::displacement("root_neutral", 2, 0.0))
+        .unwrap();
+    model
+        .add_constraint(Constraint::displacement("root_neutral_y", 1, 0.0))
+        .unwrap();
+    let res = solve_static_with(&model, &[], &loads, &StaticOptions::default()).unwrap();
+    let delta: f64 = loads
+        .iter()
+        .map(|f| f.force[2] * res.displacement(f.node)[2])
+        .sum::<f64>()
+        / C_P;
+    let i = C_H.powi(4) / 12.0;
+    let a = C_H * C_H;
+    let kappa = 5.0 / 6.0;
+    let delta_t = C_P * C_L.powi(3) / (3.0 * E_C[0] * i) + C_P * C_L / (kappa * G_C[1] * a);
+    println!(
+        "{tag}: delta {delta:.6e} m, delta_T {delta_t:.6e} m, ratio {:.6}",
+        delta / delta_t
+    );
+    delta / delta_t
+}
+
+#[test]
+fn o6_n1_orthotropic_cantilever() {
+    let mut c = Checks::new();
+    let r = cantilever_ratio(about_z(0.0), "O6");
+    c.at_most("O6 |delta/delta_T - 1|", (r - 1.0).abs(), 0.01);
+    let turned = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    let r90 = cantilever_ratio(turned, "N1");
+    c.above("N1 axes turned 90 degrees: delta/delta_T", r90, 5.0);
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------------- O7, O8
 
 #[test]
@@ -408,6 +596,70 @@ fn o7_o8_free_heating_and_full_restraint() {
 }
 
 // ------------------------------------------------------------------------------------------------- O9, N2, K1, R3
+
+/// The quarter tube of ADR 0385 on `n_r x n_t x 1` Hex20 with cylindrical axes: (max bore hoop error against `s_c`, max
+/// bore radial displacement error against `u_c`).
+fn tube(n_r: usize, n_t: usize, e: [f64; 3], s_c: f64, u_c: f64, tag: &str) -> (f64, f64) {
+    let (a, b, p) = (1.0, 2.0, 1e7);
+    let param = hex_box([a, 0.0, 0.0], [b - a, PI / 2.0, 0.2], [n_r, n_t, 1]).unwrap();
+    let (mesh, _) = upgrade_to_hex20_mapped(&param, |q| [q[0] * q[1].cos(), q[0] * q[1].sin(), q[2]]).unwrap();
+    let bore: Vec<usize> = mesh.node_set("xmin").unwrap().to_vec();
+    let loads = pressure_loads(&mesh, "xmin", p).unwrap();
+    let mut model = SolidModel::new(mesh);
+    let axes = MaterialAxes::cylindrical([0.0; 3], [0.0, 0.0, 1.0]).unwrap();
+    model
+        .add_material(
+            "all",
+            Material::orthotropic(e, [0.1, 0.0, 0.0], [5e9; 3], RHO, [0.0; 3], axes).unwrap(),
+        )
+        .unwrap();
+    for (set, comp) in [("zmin", 2), ("zmax", 2), ("ymin", 1), ("ymax", 0)] {
+        model.add_constraint(Constraint::displacement(set, comp, 0.0)).unwrap();
+    }
+    let res = solve_static_with(&model, &[], &loads, &StaticOptions::default()).unwrap();
+    let field = field_of(&model, &res);
+    let nodal = nodal_average(&model, &field, field.stress(), None).unwrap();
+    let mesh = model.mesh();
+    let (mut es, mut eu): (f64, f64) = (0.0, 0.0);
+    for &n in &bore {
+        let x = mesh.nodes()[n];
+        let rr = (x[0] * x[0] + x[1] * x[1]).sqrt();
+        let (co, s) = (x[0] / rr, x[1] / rr);
+        let u = res.displacement(n);
+        eu = eu.max(((u[0] * co + u[1] * s) / u_c - 1.0).abs());
+        let sg = nodal[n].unwrap();
+        let hoop = s * s * sg[0] + co * co * sg[1] - 2.0 * s * co * sg[3];
+        es = es.max((hoop / (s_c * p) - 1.0).abs());
+    }
+    println!(
+        "{tag}: {n_r} x {n_t}, {} nodes, {} bore nodes, hoop {s_c:.6} p, u_r(a) {u_c:.6e}",
+        mesh.nodes().len(),
+        bore.len()
+    );
+    (es, eu)
+}
+
+#[test]
+fn o9_n2_polar_orthotropic_tube() {
+    let mut c = Checks::new();
+    let (a, b, p) = (1.0f64, 2.0f64, 1e7);
+    let e: [f64; 3] = [1e10, 4e10, 1e10];
+    let k = (e[1] / e[0]).sqrt();
+    let s_c = k * (a.powf(2.0 * k) + b.powf(2.0 * k)) / (b.powf(2.0 * k) - a.powf(2.0 * k));
+    c.at_most("O9 closed form 34/15", (s_c - 34.0 / 15.0).abs(), 1e-15);
+    let u_c = a * (0.1 * p / e[0] + s_c * p / e[1]);
+    let (es, eu) = tube(16, 8, e, s_c, u_c, "O9");
+    c.at_most("O9 bore hoop stress (16 x 8)", es, 0.01);
+    c.at_most("O9b bore radial displacement (16 x 8)", eu, 2e-3);
+    // N2: k = 1 gives Lame.
+    let lame = (a * a + b * b) / (b * b - a * a);
+    let e1 = [1e10; 3];
+    let u1 = a * (0.1 * p / e1[0] + lame * p / e1[1]);
+    let (es1, _) = tube(16, 8, e1, lame, u1, "N2");
+    c.at_most("N2 k = 1 against Lame", es1, 0.01);
+    c.above("N2 Lame against the k = 2 value", (lame / s_c - 1.0).abs(), 0.2);
+    c.finish();
+}
 
 #[test]
 fn k1_r3_cylindrical_axes() {

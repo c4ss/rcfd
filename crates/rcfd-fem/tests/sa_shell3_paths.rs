@@ -5,13 +5,14 @@
 //! uses a NaN-propagating maximum, and a NaN misses its check.
 
 mod common;
-use rcfd_core::vec3::Vec3;
+use common::sub;
+use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::free_motions::free_rigid_motions;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::mpc::solve_static_mpc;
+use rcfd_fem::mpc::{solve_static_mpc, ReferenceLoad};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{solve, NewtonOptions};
 use rcfd_fem::solve::{solve_static, CgPreconditioner, StaticOptions, StaticSolver};
@@ -19,6 +20,7 @@ use rcfd_fem::{
     BlockProperty, Constraint, ElasticSupport, ElementKind, LinearTerm, Load, Material, SolidMesh, SolidModel,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
+use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
 use std::time::Instant;
 
@@ -69,6 +71,10 @@ fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
 
 fn rel(meas: f64, exact: f64) -> f64 {
     ((meas - exact) / exact).abs()
+}
+
+fn add(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
 // ------------------------------------------------------------------------------------ TR1 to TR6 (ADR 0435, D2)
@@ -131,6 +137,11 @@ fn model_of(mesh: SolidMesh, m: Material) -> SolidModel {
     model
 }
 
+fn node_force_moment(model: &SolidModel, f: &[f64], node: usize) -> (Vec3, Vec3) {
+    let s = model.dof_map().equation(node, 0).unwrap();
+    ([f[s], f[s + 1], f[s + 2]], [f[s + 3], f[s + 4], f[s + 5]])
+}
+
 /// The plate `[0, 1]^2` of ADR 0435 H1, 4 x 4 cells cut, nodes `5 j + i`; sets "edge" (x = 0), "tip" (x = 1), "corner".
 fn plate(pressure: bool) -> SolidModel {
     let (nodes, el) = grid(1.0, 1.0, 4, 4);
@@ -182,6 +193,130 @@ fn mixed() -> (SolidModel, usize) {
     }
     m.add_load(Load::shell_pressure("shell", 1000.0)).unwrap();
     (m, nh)
+}
+
+/// The largest difference of the translations and of the rotations of `nodes`, each relative to the largest value of that
+/// field in `b` (NaN-propagating).
+fn field_diff(
+    a: &rcfd_fem::SolidResult,
+    b: &rcfd_fem::SolidResult,
+    nodes: impl Iterator<Item = usize> + Clone,
+) -> (f64, f64) {
+    let mut out = [0.0; 2];
+    for (f, range) in [(0usize, 0..3), (1, 3..6)] {
+        let mut d = 0.0f64;
+        let mut big = 0.0f64;
+        for n in nodes.clone() {
+            for k in range.clone() {
+                d = nmax(d, (a.displacement(n)[k] - b.displacement(n)[k]).abs());
+                big = nmax(big, b.displacement(n)[k].abs());
+            }
+        }
+        out[f] = d / big;
+    }
+    (out[0], out[1])
+}
+
+fn modal_options() -> ModalOptions {
+    ModalOptions::new(4)
+        .tolerance(1e-12)
+        .residual_test(ResidualTest::Backward)
+}
+
+/// TR1 to TR3: ADR 0435 H1, H1b, H2, H2m, H3, H3r on the cut plate.
+#[test]
+fn tr1_to_tr3_a_shell3_plate_held_by_a_rigid_set() {
+    let mut c = Checks::new();
+    let mut clamped = plate(true);
+    clamp(&mut clamped, "edge");
+    let rc = solve_static(&clamped, &StaticOptions::default()).unwrap();
+    for (name, reference) in [("TR1 (H1)", [0.0, 0.5, 0.0]), ("TR1 (H1b)", [0.0, 0.0, 0.0])] {
+        let mut m = plate(true);
+        m.add_constraint(Constraint::rigid_set("edge", reference)).unwrap();
+        clamp(&mut m, "corner");
+        let r = solve_static(&m, &StaticOptions::default()).unwrap();
+        let (dt, dr) = field_diff(&r, &rc, 0..25);
+        c.at_most(&format!("{name} translations against the clamped plate"), dt, 1e-10);
+        c.at_most(&format!("{name} rotations against the clamped plate"), dr, 1e-10);
+    }
+    let (base, nh) = mixed();
+    let mut mc = base.clone();
+    clamp(&mut mc, "edge");
+    let rmc = solve_static(&mc, &StaticOptions::default()).unwrap();
+    let mut mj = base.clone();
+    mj.add_constraint(Constraint::rigid_set("joint", [0.0, 0.5, 0.0]))
+        .unwrap();
+    let rmj = solve_static(&mj, &StaticOptions::default()).unwrap();
+    let (dt, dr) = field_diff(&rmj, &rmc, nh..nh + 25);
+    c.at_most("TR2 (H2) translations against the clamped plate", dt, 1e-10);
+    c.at_most("TR2 (H2) rotations against the clamped plate", dr, 1e-10);
+    let fc = modal_analysis(&mc, &modal_options()).unwrap().frequencies;
+    let fj = modal_analysis(&mj, &modal_options()).unwrap().frequencies;
+    for i in 0..4 {
+        c.at_most(
+            &format!("TR2 (H2m) frequency {} ({:.6} Hz)", i + 1, fc[i]),
+            rel(fj[i], fc[i]),
+            1e-8,
+        );
+    }
+    let mut m = plate(false);
+    clamp(&mut m, "edge");
+    let x_r = [1.0, 0.5, 0.0];
+    m.add_constraint(Constraint::rigid_set("tip", x_r)).unwrap();
+    let (force, moment) = ([150.0, 300.0, 500.0], [100.0, -40.0, 25.0]);
+    let s = solve_static_mpc(
+        &m,
+        &[],
+        &[],
+        &[ReferenceLoad {
+            constraint: 6,
+            force,
+            moment,
+        }],
+        &StaticOptions::default(),
+    )
+    .unwrap();
+    let (t, w) = (s.references[0].translation, s.references[0].rotation);
+    let nodes = m.mesh().nodes().to_vec();
+    let (mut du, mut dth, mut umax) = (0.0f64, 0.0f64, 0.0f64);
+    for a in (0..5).map(|j| 5 * j + 4) {
+        let d = s.result.displacement(a);
+        let rigid = add(t, cross(w, sub(nodes[a], x_r)));
+        du = nmax(du, max_abs(sub([d[0], d[1], d[2]], rigid)));
+        dth = nmax(dth, max_abs(sub([d[3], d[4], d[5]], w)));
+        umax = nmax(umax, max_abs([d[0], d[1], d[2]]));
+    }
+    c.at_most("TR3 (H3) tip translations u_a - t - w x d_a", du / umax, 1e-12);
+    c.at_most("TR3 (H3) tip rotations theta_a - w", dth / norm(w), 1e-12);
+    let reactions = s.result.reactions().unwrap();
+    let (mut rf, mut rm) = ([0.0; 3], [0.0; 3]);
+    for j in 0..5 {
+        let a = 5 * j;
+        let (fa, ma) = node_force_moment(&m, reactions, a);
+        rf = add(rf, fa);
+        rm = add(rm, add(cross(nodes[a], fa), ma));
+    }
+    c.at_most(
+        "TR3 (H3r) root reaction forces balance the reference force",
+        norm(add(rf, force)) / norm(force),
+        1e-10,
+    );
+    c.at_most(
+        "TR3 (H3r) root reaction moments balance (about the origin)",
+        norm(add(add(rm, cross(x_r, force)), moment)) / (norm(x_r) * norm(force) + norm(moment)),
+        1e-10,
+    );
+    // NC1: the rigid set alone leaves the six rigid motions.
+    let mut nc = plate(true);
+    nc.add_constraint(Constraint::rigid_set("edge", [0.0, 0.5, 0.0]))
+        .unwrap();
+    let z = free_rigid_motions(&nc, &[]).unwrap().count;
+    c.holds(
+        "NC1 the rigid set alone: six free rigid motions",
+        z == 6,
+        &format!("{z}"),
+    );
+    c.finish();
 }
 
 const KB: f64 = 0.2;
