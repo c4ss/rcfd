@@ -1,7 +1,5 @@
-//! Wave 45C (ADR 0117): D-b and D-d. The case key `solver.cyclic_partner_in_h1` missed F-a and was removed (rule b); these tests now
-//! check the test-only route `SimpleSolver::cyclic_partner_in_h1_test_only` (D-b) and that the removed key is refused (D-d'). Their
-//! registered versions passed on the key code (ADR 0117 addendum). The FAN-01 runs and D-a are in `fan01_stall_w43c.rs` (ADR 0117
-//! block); R1 / N1 in `rcfd-fv/tests/rotating_seam_h1_w45c.rs`.
+//! Wave 45C (ADR 0117): D-d. The case key `solver.cyclic_partner_in_h1` missed F-a and was removed (rule b); these tests check
+//! that the removed key is refused (D-d'). R1 / N1 are in `rcfd-fv/tests/rotating_seam_h1_w45c.rs`.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;

@@ -548,8 +548,7 @@ pub struct SimpleSolver {
     pub gradient_momentum: Option<GradientOptions>,
     /// Gradient options of the explicit non-orthogonal flux of the pressure equation, of the flux correction's internal faces and of
     /// the SIMPLEC non-orthogonal compensation (ADR 0204, `solver.gradient_equations.pressure`); `None` (default) leaves them
-    /// unchanged. They act only with `non_orth_correctors > 0`, and not on the implicit solve of `implicit_non_orth_pressure`
-    /// (ADR 0198, not set by the API), which keeps its own operator.
+    /// unchanged. They act only with `non_orth_correctors > 0`.
     pub gradient_pressure: Option<GradientOptions>,
     /// Relaxed jump per face consistent with the relaxed pressure (face-jump hook state).
     jump_state: Vec<f64>,

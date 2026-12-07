@@ -1086,15 +1086,6 @@ fn w44a_g1_upwind() {
     rule_g("G1 B3", &a);
 }
 
-// ==================================================================================================================================
-// ADR 0117 (wave 45C) block, appended: the ADR 0113 F1 (`coupled_offdiag_in_h1`) on the `rotating_frame` FAN-01 path. Nothing above
-// this line is changed by ADR 0117. `step()` sets the flag every step, so a plain switch would be undone; the case key
-// `solver.cyclic_partner_in_h1` missed F-a and was removed (rule b), and these tests keep F1 on through the test-only route
-// `SimpleSolver::cyclic_partner_in_h1_test_only` (ADR 0117 amendment 2), set by the switch before iteration 1.
-// ==================================================================================================================================
-
-// ================================================================================================================ end of ADR 0117 block
-
 // ================================================================ ADR 0115 (wave 45A): the range-scaled Venkatakrishnan limiter
 // Everything below this line belongs to ADR 0115 (registered there before the registered runs).
 
