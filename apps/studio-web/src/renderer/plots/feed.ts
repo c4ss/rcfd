@@ -99,7 +99,11 @@ export class MonitorFeed {
   private again = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastStart = -Infinity;
-  private disposed = false;
+  private disposedNow = false;
+  /** A method, not a field: it changes while a fetch awaits. */
+  private disposed(): boolean {
+    return this.disposedNow;
+  }
   private readonly minIntervalMs: number;
   private readonly now: () => number;
 
@@ -137,7 +141,7 @@ export class MonitorFeed {
    * poll runs collapse into one poll after it. Never blocks and never throws.
    */
   refresh(): void {
-    if (this.disposed) return;
+    if (this.disposed()) return;
     if (this.running) {
       this.again = true;
       return;
@@ -153,11 +157,11 @@ export class MonitorFeed {
   /** Runs one poll now (after the one in flight, if any) and resolves when its replies are applied. */
   async poll(): Promise<void> {
     while (this.running) await this.running;
-    if (this.disposed) return;
+    if (this.disposed()) return;
     this.lastStart = this.now();
     this.running = this.pollOnce().finally(() => {
       this.running = null;
-      if (this.again && !this.disposed) {
+      if (this.again && !this.disposed()) {
         this.again = false;
         this.refresh();
       }
@@ -166,7 +170,7 @@ export class MonitorFeed {
   }
 
   dispose(): void {
-    this.disposed = true;
+    this.disposedNow = true;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.listeners.clear();
@@ -189,7 +193,7 @@ export class MonitorFeed {
         this.lastError = null;
       }
     } catch (e) {
-      if (this.disposed) return;
+      if (this.disposed()) return;
       const why = e instanceof FeedError ? e.message : `the monitor histories could not be read: ${String(e)}`;
       if (this.status === 'ready') this.lastError = why;
       else {
@@ -197,7 +201,7 @@ export class MonitorFeed {
         this.message = why;
       }
     }
-    if (this.disposed) return;
+    if (this.disposed()) return;
     this.stats = { ...this.stats, lastPollMs: this.now() - t0, lastAdded: added };
     this.changed();
   }
@@ -217,7 +221,7 @@ export class MonitorFeed {
     const t0 = this.now();
     const got = await this.fetch('full', { session: this.run.session });
     this.stats = { ...this.stats, firstFetchMs: this.now() - t0 };
-    if (this.disposed) return 0;
+    if (this.disposed()) return 0;
     let added = 0;
     for (const [name, s] of got) {
       this.take(name).replace(s.unit, s.x, s.y);
@@ -257,7 +261,7 @@ export class MonitorFeed {
       // the usual case: one cursor for every series, so one request without names also lists new series
       const [since, names] = [...groups][0]!;
       const got = await this.fetch('increments', { session: this.run.session, since });
-      if (this.disposed) return 0;
+      if (this.disposed()) return 0;
       for (const name of names) {
         const s = got.get(name);
         if (s) added += this.extend(name, since, s, whole);
@@ -267,7 +271,7 @@ export class MonitorFeed {
     } else {
       for (const [since, names] of groups) {
         const got = await this.fetch('increments', { session: this.run.session, names, since });
-        if (this.disposed) return 0;
+        if (this.disposed()) return 0;
         for (const name of names) {
           const s = got.get(name);
           if (s) added += this.extend(name, since, s, whole);
@@ -275,13 +279,13 @@ export class MonitorFeed {
         }
       }
       const listed = await this.fetch('discovery', { session: this.run.session, since: NAMES_ONLY_SINCE });
-      if (this.disposed) return 0;
+      if (this.disposed()) return 0;
       for (const name of listed.keys()) if (!this.series.has(name)) unknown.add(name);
     }
     const fetchWhole = [...whole, ...unknown];
     if (fetchWhole.length > 0) {
       const got = await this.fetch('full', { session: this.run.session, names: fetchWhole });
-      if (this.disposed) return 0;
+      if (this.disposed()) return 0;
       for (const name of fetchWhole) {
         const s = got.get(name);
         if (s) {

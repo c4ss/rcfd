@@ -145,7 +145,6 @@ const MAX_STEPS = 200;
 export function withBase(c: ActionCall, expect: readonly Expectation[], force: boolean): ActionCall {
   if (c.action !== 'settings.set' && c.action !== 'settings.remove') return c;
   const { base_value: _old, ...params } = c.params;
-  _old;
   const x = force ? undefined : expect.find((e) => e.path === params['path']);
   return { action: c.action, params: x ? { ...params, base_value: x.value } : params };
 }

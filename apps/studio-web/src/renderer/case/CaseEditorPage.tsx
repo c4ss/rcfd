@@ -31,6 +31,8 @@ import { confirmClose } from './closeGuard.js';
 import { MeshPreview } from './MeshPreview.js';
 import '../settings/settings.css';
 import './case.css';
+import { lifetime } from '../../shared/lifetime.js';
+import { numOrNull, obj, str } from '../../shared/json.js';
 
 /** Keys of a pending save listed by name; the rest are counted. */
 const LISTED_KEYS = 12;
@@ -68,9 +70,9 @@ function useEngine(): { service: ServiceState | null; model: CaseModel | null; s
   const instance = service?.instance ?? 0;
   useEffect(() => {
     if (!connected) return;
-    let live = true;
+    const life = lifetime();
     void dispatch('settings.schema', { ui: true }).then((r) => {
-      if (!live) return;
+      if (!life.alive()) return;
       if (!r.ok) { setSchemaError(r.error.message); return; }
       try {
         setModel(caseModel(r.result));
@@ -80,7 +82,7 @@ function useEngine(): { service: ServiceState | null; model: CaseModel | null; s
       }
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [connected, instance]);
   return { service, model, schemaError };
@@ -486,7 +488,7 @@ function EditorView({ session, engine, project, setTitle, setStateWord }: Editor
   useEffect(() => {
     if (!connected) return;
     let stop: (() => void) | null = null;
-    let live = true;
+    const life = lifetime();
     void watchEvents((batch) => {
       let settings = batch.missed > 0;
       let state = batch.missed > 0;
@@ -498,11 +500,11 @@ function EditorView({ session, engine, project, setTitle, setStateWord }: Editor
       if (settings || state) setEpochs((x) => ({ settings: x.settings + (settings ? 1 : 0), state: x.state + (state ? 1 : 0) }));
     }, session).then((r) => {
       if (!r.ok) return;
-      if (live) stop = r.result;
+      if (life.alive()) stop = r.result;
       else r.result();
     });
     return () => {
-      live = false;
+      life.end();
       stop?.();
     };
   }, [connected, service?.instance, session]);
@@ -563,7 +565,7 @@ function EditorView({ session, engine, project, setTitle, setStateWord }: Editor
     <SettingsSurface
       model={model}
       session={session}
-      address={service?.address ?? null}
+      address={service.address}
       settingsEpoch={epochs.settings}
       stateEpoch={epochs.state}
       aside={<CasePanel status={status} refresh={refresh} settingsEpoch={epochs.settings} />}
@@ -755,14 +757,16 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
     }
     setBusy(null);
     if (!r.ok) { setMeshCheck({ failed: r.error.message }); return; }
-    const x = r.result as { ok?: unknown; patches?: { name?: unknown }[]; report?: { n_cells?: unknown; errors?: unknown; warnings?: unknown } };
+    const x = obj(r.result);
+    const report = obj(x['report']);
+    const patches = x['patches'];
     const strings = (v: unknown) => (Array.isArray(v) ? v.map((s) => (typeof s === 'string' ? s : JSON.stringify(s))) : []);
     setMeshCheck({
-      ok: x.ok === true,
-      cells: typeof x.report?.n_cells === 'number' ? x.report.n_cells : null,
-      patches: Array.isArray(x.patches) ? x.patches.map((p) => String(p?.name ?? '')) : [],
-      errors: strings(x.report?.errors),
-      warnings: strings(x.report?.warnings),
+      ok: x['ok'] === true,
+      cells: numOrNull(report['n_cells']),
+      patches: Array.isArray(patches) ? patches.map((p) => str(obj(p)['name'])) : [],
+      errors: strings(report['errors']),
+      warnings: strings(report['warnings']),
     });
   };
 

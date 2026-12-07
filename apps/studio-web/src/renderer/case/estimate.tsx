@@ -11,19 +11,20 @@ import { EngineRecovery } from '../help/Recovery.js';
 import { StatePictogram } from '../ui/index.js';
 import { estimateOf, estimateParts, estimateWords, type Estimate } from './estimateModel.js';
 import { numOrNull as num, obj } from '../../shared/json.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 
 /** The estimate line: asked again whenever the session's changes change. */
 export function RunEstimate({ session, changes }: { session: string; changes: number }) {
   const [est, setEst] = useState<Estimate | { failed: string; code: unknown } | null>(null);
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     void dispatch('case.facts', { session }).then((r) => {
-      if (!live) return;
+      if (!life.alive()) return;
       setEst(r.ok ? estimateOf(r.result) : { failed: r.error.message, code: r.error.code });
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [session, changes]);
   if (est === null) return null;

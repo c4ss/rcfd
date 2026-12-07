@@ -43,6 +43,7 @@ import { FieldPrep, type PreparedSurface } from './prepare.js';
 import { beginWork } from '../work/work.js';
 import { WorkProgress } from '../work/WorkProgress.js';
 import './field.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 
 /**
@@ -312,7 +313,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
 
   // the store: open it and read its surface (once per store)
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     const t = `${tagBase}-store-${attempt}`;
     tag.current = t;
     performance.clearMarks('rcfd:field:open');
@@ -334,10 +335,15 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
     const cancelled = () => {
       setPhase({ kind: 'error', message: 'Opening was cancelled.', hint: 'Nothing was drawn; try again to open the store.' });
     };
+    /** The effect was left, or its work cancelled (then said so): stop here. */
+    const gone = (): boolean => {
+      if (!life.alive()) return true;
+      if (work.cancelled) cancelled();
+      return work.cancelled;
+    };
     void (async () => {
       const info = await openStore(store, { tag: t });
-      if (!live) return;
-      if (work.cancelled) { cancelled(); return; }
+      if (gone()) return;
       if (!info.ok) {
         work.end();
         setPhase({ kind: 'error', message: `The store could not be opened: ${info.error.message}`, hint: 'Check the folder holds store.rts and is inside a data root, then try again.' });
@@ -345,8 +351,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       }
       setPhase({ kind: 'loading', what: `Reading the boundary surface of ${info.result.nCells} cells` });
       const surface = await loadSurface(store, { tag: t });
-      if (!live) return;
-      if (work.cancelled) { cancelled(); return; }
+      if (gone()) return;
       if (!surface.ok) {
         work.end();
         setPhase({ kind: 'error', message: `The surface could not be read: ${surface.error.message}`, hint: 'The stored mesh may be damaged; the store’s run can be checked with rcfd.' });
@@ -356,18 +361,17 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       try {
         prepared = await prep.surface(surface.result, info.result.nCells);
       } catch (e) {
-        if (!live) return;
+        if (!life.alive()) return;
         work.end();
         setPhase({ kind: 'error', message: `The surface could not be prepared: ${e instanceof Error ? e.message : String(e)}`, hint: 'Try again to open the store.' });
         return;
       }
-      if (!live) return;
-      if (work.cancelled) { cancelled(); return; }
+      if (gone()) return;
       work.end();
       setOpened({ key: storeKey, info: info.result, surface: surface.result, prepared });
     })();
     return () => {
-      live = false;
+      life.end();
       work.end();
       void cancelLoads(t);
     };
@@ -381,12 +385,12 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       reopened.current = reopen;
       return;
     }
-    let live = true;
+    const life = lifetime();
     const t = `${tagBase}-reopen-${reopen}`;
     reopening.current = true;
     void (async () => {
       const info = await openStore(store, { tag: t });
-      if (!live) return;
+      if (!life.alive()) return;
       reopening.current = false;
       reopened.current = reopen;
       if (!info.ok) {
@@ -398,7 +402,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       else setOpened((o) => (o && o.key === storeKey ? { ...o, info: info.result } : o));
     })();
     return () => {
-      live = false;
+      life.end();
       reopening.current = false;
       void cancelLoads(t);
     };
@@ -408,7 +412,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
   // the field of the snapshot
   useEffect(() => {
     if (!opened || opened.key !== storeKey) return;
-    let live = true;
+    const life = lifetime();
     const t = `${tagBase}-field-${snapshot}-${field}-${attempt}`;
     tag.current = t;
     const { info, surface } = opened;
@@ -458,6 +462,12 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       else setPhase({ kind: 'error', message: 'Loading was cancelled.', hint: 'Nothing was drawn; try again to load it.' });
       cancelledCb.current?.(kept ? before.snapshot : null);
     };
+    /** The effect was left, or its work cancelled (then said so): stop here. */
+    const gone = (): boolean => {
+      if (!life.alive()) return true;
+      if (work.cancelled) cancelled();
+      return work.cancelled;
+    };
     // A local store's stored field comes as surface values (one per triangle); others whole, as before
     const per: Shown['per'] = !loadRef.current ? 'triangle' : 'cell';
     void (async () => {
@@ -465,8 +475,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
         per === 'triangle'
           ? await loadSurfaceField(store, snapshot, field, { tag: t })
           : await (loadRef.current ? loadRef.current(snapshot, field, { tag: t }) : loadField(store, snapshot, field, { tag: t }));
-      if (!live) return;
-      if (work.cancelled) { cancelled(); return; }
+      if (gone()) return;
       if (!r.ok) {
         work.end();
         setPhase({
@@ -490,13 +499,12 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       try {
         made = per === 'triangle' ? await prep.surfaceField(opened.prepared, r.result.values) : await prep.field(opened.prepared, r.result.values);
       } catch (e) {
-        if (!live) return;
+        if (!life.alive()) return;
         work.end();
         setPhase({ kind: 'error', message: `The field could not be prepared: ${e instanceof Error ? e.message : String(e)}`, hint: 'Try again to load it.' });
         return;
       }
-      if (!live) return;
-      if (work.cancelled) { cancelled(); return; }
+      if (gone()) return;
       work.end();
       const span = made.range;
       if (!span) {
@@ -509,7 +517,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       setPhase({ kind: 'ready' });
     })();
     return () => {
-      live = false;
+      life.end();
       work.end();
       void cancelLoads(t);
     };
@@ -525,7 +533,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
     if (!ranged || rangeMode !== 'run' || !opened || opened.key !== storeKey || runRange?.key === runKey) return;
     const fi = opened.info.fields.find((f) => f.name === field);
     if (!fi || fi.location !== 'cell') return;
-    let live = true;
+    const life = lifetime();
     const n = opened.info.snapshots.length;
     const t = `${tagBase}-range-${field}-${n}`;
     setRunRangeError(null);
@@ -536,7 +544,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       // The store's snapshots as surface values (the same values shownRange takes from the whole field)
       for (let i = 0; i < n; i++) {
         const r = await loadSurfaceField(store, i, field, { tag: t });
-        if (!live) return;
+        if (!life.alive()) return;
         if (work.cancelled) {
           setRangeMode('snapshot');
           return;
@@ -562,7 +570,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       else setRunRangeError('The whole run’s range was not found: no snapshot has a value on the surface.');
     })();
     return () => {
-      live = false;
+      life.end();
       work.end();
       void cancelLoads(t);
     };
@@ -693,7 +701,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
     ranged && rangeMode === 'fixed' && shown && !('problem' in fixed)
       ? (shown.per === 'triangle' ? cellsOutsideOf : cellsOutside)(shown.surface.cells, shown.values, fixed.lo, fixed.hi)
       : null;
-  const bar = twoD && layers && scale && scale.axis === layers.thin ? scaleBar(scale.perPixel, scale.widthPx) : null;
+  const bar = layers?.twoD && scale && scale.axis === layers.thin ? scaleBar(scale.perPixel, scale.widthPx) : null;
   const rangeWords = rangeProp
     ? 'viridis, one range for both runs'
     : rangeMode === 'run'
@@ -743,7 +751,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
         <IconButton
           variant="ghost"
           icon="face-on"
-          label={twoD && layers ? `View face on (along ${AXIS_NAMES[layers.thin]})` : 'View face on (the nearest axis)'}
+          label={layers?.twoD ? `View face on (along ${AXIS_NAMES[layers.thin]})` : 'View face on (the nearest axis)'}
           onPress={faceOn}
           isDisabled={!shown}
           className="fv-face-on"
@@ -811,7 +819,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
           onPictureDrawn={setPictureDrawn}
           prepared={opened?.prepared ?? null}
           scalars={shown?.scalars ?? null}
-          thin={twoD && layers ? layers.thin : null}
+          thin={layers?.twoD ? layers.thin : null}
           shared={camera}
         />
         {(cut || isoOn || rake) && layers && shown && (

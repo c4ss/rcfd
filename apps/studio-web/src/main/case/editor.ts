@@ -21,7 +21,7 @@ import {
   type ConflictRow,
   type ConflictView,
   type CreatedCase,
-  type Diagnostic,
+  diagnosticsOf,
   type FileCheck,
   type FileNow,
   type NewCaseSource,
@@ -96,16 +96,6 @@ export function caseRelPath(p: string): string | null {
   if (parts.some((x) => x === '' || x === '.' || x === '..' || x.includes(':'))) return null;
   if (!/\.(toml|json)$/i.test(parts[parts.length - 1]!)) return null;
   return parts.join('/');
-}
-
-function diagnostics(data: unknown): Diagnostic[] {
-  const d = obj(data)['diagnostics'];
-  if (!Array.isArray(d)) return [];
-  return d.map(obj).map((x) => ({
-    path: str(x['path']),
-    line: typeof x['line'] === 'number' ? x['line'] : null,
-    message: typeof x['message'] === 'string' ? x['message'] : String(x['message'] ?? ''),
-  }));
 }
 
 /** An engine failure as the port's error: the engine's code and message unchanged. */
@@ -330,7 +320,7 @@ export class CaseEditor {
     try {
       tmp = strOrNull(obj(await this.deps.service.call('session.create', { path: file }))['session']);
     } catch (e) {
-      const d = e instanceof RpcError ? diagnostics(e.data) : [];
+      const d = e instanceof RpcError ? diagnosticsOf(e.data) : [];
       error = d.length ? d.map((x) => `${x.path}: ${x.message}`).join('; ') : message(e);
     }
     try {
@@ -449,7 +439,7 @@ export class CaseEditor {
           const cur = (x.data as { current_hash?: unknown } | undefined)?.current_hash;
           return { kind: 'conflict', currentHash: typeof cur === 'string' ? cur : null, message: x.message };
         }
-        if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnostics(x.data) };
+        if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnosticsOf(x.data) };
         throw x;
       }
       const newHash = typeof r.new_hash === 'string' ? r.new_hash : '';
@@ -539,7 +529,7 @@ export class CaseEditor {
         const cur = (x.data as { current_hash?: unknown } | undefined)?.current_hash;
         return { kind: 'conflict', currentHash: typeof cur === 'string' ? cur : null, message: x.message };
       }
-      if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnostics(x.data) };
+      if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnosticsOf(x.data) };
       throw x;
     }
     const newHash = typeof r.new_hash === 'string' ? r.new_hash : '';
@@ -639,7 +629,7 @@ export class CaseEditor {
       path: rel,
       ok: r['ok'] === true,
       exitCode: typeof r['exit_code'] === 'number' ? r['exit_code'] : null,
-      diagnostics: diagnostics(ev),
+      diagnostics: diagnosticsOf(ev),
       cells: typeof ev['cells'] === 'number' ? ev['cells'] : null,
       meshErrors: strings(mesh['errors']),
       meshWarnings: strings(mesh['warnings']),

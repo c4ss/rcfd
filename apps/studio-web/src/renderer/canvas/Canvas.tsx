@@ -102,6 +102,7 @@ import { whyOf } from '../project/activity.js';
 // the mesh preview's own styles, as the case editor loads them
 import '../case/case.css';
 import './canvas.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 const noop = () => undefined;
 
@@ -175,15 +176,15 @@ function MeshFilePanel({ folder, mesh }: { folder: string; mesh: string }) {
   const [session, setSession] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
-    let alive = true;
+    const life = lifetime();
     let made: string | null = null;
     void dispatch('session.create', { settings: { mesh: { source: 'file', file: mesh } }, base_dir: folder }, { undo: false }).then((r) => {
       const s = r.ok ? (r.result as { session?: unknown }).session : null;
       if (typeof s !== 'string') {
-        if (alive) setFailure(r.ok ? 'session.create answered without a session' : r.error.message);
+        if (life.alive()) setFailure(r.ok ? 'session.create answered without a session' : r.error.message);
         return;
       }
-      if (!alive) {
+      if (!life.alive()) {
         void dispatch('session.close', { session: s }, { undo: false });
         return;
       }
@@ -191,7 +192,7 @@ function MeshFilePanel({ folder, mesh }: { folder: string; mesh: string }) {
       setSession(s);
     });
     return () => {
-      alive = false;
+      life.end();
       if (made) void dispatch('session.close', { session: made }, { undo: false });
     };
   }, [folder, mesh]);
@@ -234,13 +235,13 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
         const actor = s.actor?.client;
         const pid = s.actor?.pid ?? null;
         const why = whyOf(s.reason);
-        const opened = open === s.i && s.opens !== null;
+        const opened = open === s.i ? s.opens : null;
         const facts = stepFacts(s);
         const line = s.source === 'journal' || ((typeof actor === 'string' || !!s.reason) && s.step !== 'state');
         const shownAudit = audit.has(s.i);
         return (
           <li key={s.i} className="cv-step" data-step={s.i} data-step-kind={s.step} data-phase={s.phase} data-source={s.source} data-seq={s.source === 'journal' ? s.seq : undefined} data-run={s.run} data-t={s.t ?? undefined}>
-            <button type="button" className="cv-step-pick" aria-expanded={opened} disabled={s.opens === null} onClick={() => setOpen(open === s.i ? null : s.i)} data-words="data">
+            <button type="button" className="cv-step-pick" aria-expanded={opened !== null} disabled={s.opens === null} onClick={() => setOpen(open === s.i ? null : s.i)} data-words="data">
               <span className="cv-step-phase">{s.phase}</span> {runIdParts(s.text).map((part, k) => (part.hidden ? <Quiet key={k}>{part.text}</Quiet> : part.text))}
             </button>
             {holdsRunId(s.text) && <SlotProvenance facts={{ text: s.text }} />}
@@ -281,9 +282,9 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
                 {f}
               </p>
             ))}
-            {opened && s.opens && (
-              <div className="cv-opened" data-opened-step={s.i} data-panels={s.opens.panels.length}>
-                {s.opens.panels.map((p, j) => (
+            {opened && (
+              <div className="cv-opened" data-opened-step={s.i} data-panels={opened.panels.length}>
+                {opened.panels.map((p, j) => (
                   <div key={`${canvas.id}-${s.i}-${j}`} className="cv-panel" data-opened-panel={j} data-canvas-kind={p.kind}>
                     <Panel view={view} panel={p} index={-1} canvas={canvas} />
                   </div>
@@ -302,12 +303,12 @@ function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string;
   const store = useMemo<StoreRef>(() => ({ path: storePath(folder, run) }), [folder, run]);
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
-    let alive = true;
+    const life = lifetime();
     void openStore(store, { tag: `canvas-${run}` }).then((r) => {
-      if (alive && r.ok) setCount(r.result.snapshots.length);
+      if (life.alive() && r.ok) setCount(r.result.snapshots.length);
     });
     return () => {
-      alive = false;
+      life.end();
     };
   }, [store, run]);
   if (count === null || count === 0) return null;
@@ -328,11 +329,11 @@ function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnT
   const [got, setGot] = useState<{ run: string; info: StoreInfo } | null>(null);
   useEffect(() => {
     if (run === null || store === null) return;
-    let alive = true;
+    const life = lifetime();
     let again: ReturnType<typeof setTimeout> | undefined;
     const tag = `canvas-follow-${run}-${live}-${tick}`;
     void openStore(store, { tag }).then((r) => {
-      if (!alive) return;
+      if (!life.alive()) return;
       if (r.ok) {
         setGot((g) => {
           // the same store as before (no new snapshot): kept, so nothing below renders again
@@ -343,7 +344,7 @@ function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnT
       if (active) again = setTimeout(() => setTick((n) => n + 1), LIVE_STORE_MS);
     });
     return () => {
-      alive = false;
+      life.end();
       clearTimeout(again);
       void cancelLoads(tag);
     };
@@ -505,14 +506,14 @@ function CaseMeshPanel({ view, panel, kase }: { view: ProjectView; panel: Canvas
   const [failure, setFailure] = useState<string | null>(null);
   const current = useRef<string | null>(null);
   useEffect(() => {
-    let alive = true;
+    const life = lifetime();
     void dispatch('session.create', { path: caseFile(view.folder, kase) }, { undo: false }).then((r) => {
       const s = r.ok ? (r.result as { session?: unknown }).session : null;
       if (typeof s !== 'string') {
-        if (alive) setFailure(r.ok ? 'session.create answered without a session' : r.error.message);
+        if (life.alive()) setFailure(r.ok ? 'session.create answered without a session' : r.error.message);
         return;
       }
-      if (!alive) {
+      if (!life.alive()) {
         void dispatch('session.close', { session: s }, { undo: false });
         return;
       }
@@ -523,7 +524,7 @@ function CaseMeshPanel({ view, panel, kase }: { view: ProjectView; panel: Canvas
       if (old) void dispatch('session.close', { session: old }, { undo: false });
     });
     return () => {
-      alive = false;
+      life.end();
     };
   }, [view.folder, kase, build]);
   useEffect(
@@ -587,12 +588,12 @@ function SeriesPanel({ view, panel }: { view: ProjectView; panel: Extract<Canvas
   const [got, setGot] = useState<{ run: string; series: RunSeries | null; version: number }>({ run: '', series: null, version: 0 });
   useEffect(() => {
     if (run === null || row?.state === 'queued') return;
-    let alive = true;
+    const life = lifetime();
     void runSeries(run).then((r) => {
-      if (alive && r.ok) setGot((g) => ({ run, series: r.result, version: g.version + 1 }));
+      if (life.alive() && r.ok) setGot((g) => ({ run, series: r.result, version: g.version + 1 }));
     });
     return () => {
-      alive = false;
+      life.end();
     };
     // the run is named by its id; `live` changes with its state and step
   }, [run, live]);

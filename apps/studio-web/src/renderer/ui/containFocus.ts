@@ -9,7 +9,7 @@ const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:
 export function containTab(e: KeyboardEvent<HTMLElement>): void {
   if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
   const root = e.currentTarget;
-  const list = Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter((el) => el.checkVisibility?.() ?? true);
+  const list = Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter((el) => el.checkVisibility());
   if (list.length === 0) {
     e.preventDefault();
     return;

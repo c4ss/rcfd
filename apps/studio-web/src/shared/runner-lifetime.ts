@@ -106,8 +106,7 @@ export interface RunnerPlan {
 export const NO_PLAN: RunnerPlan = { owned: false, kept: null, runs: [] };
 
 /** The user's answer for the runs: stop them, keep them running, or not asked (no prompt was possible or needed). */
-const RUNNER_CHOICES = ['stop', 'keep', 'unasked'] as const;
-export type RunnerChoice = (typeof RUNNER_CHOICES)[number];
+export type RunnerChoice = 'stop' | 'keep' | 'unasked';
 
 /** What the close does to the runner. */
 export type RunnerStep = 'leave' | 'shutdown' | 'stop-then-shutdown';

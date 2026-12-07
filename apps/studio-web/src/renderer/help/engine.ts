@@ -5,6 +5,7 @@
 // unavailable and the surfaces say so in place of the text (they never fall back to words of their own).
 import { useEffect, useState } from 'react';
 import { dispatch, watchServiceState } from '../actions/index.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 export interface CatalogueEntry {
   /** `service`, `workspace`, `mcp`, `cli_exit`, `runner_exit`, `mcp_exit` or `mcp_hook_exit`. */
@@ -77,12 +78,12 @@ function useLoaded<T>(load: () => Promise<Loaded<T>>): Loaded<T> | null {
   );
   useEffect(() => {
     if (seen < 0) return;
-    let live = true;
+    const life = lifetime();
     void load().then((r) => {
-      if (live) setV(r);
+      if (life.alive()) setV(r);
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [seen, load]);
   return v;

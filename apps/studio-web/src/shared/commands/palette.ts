@@ -55,9 +55,9 @@ function paramOf(name: string, s: ParamSpec, choice?: ParamKind): PaletteParam {
     kind,
     optional: s.optional === true,
     description: s.description,
-    ...('minimum' in s && s.minimum !== undefined ? { minimum: s.minimum } : {}),
-    ...('maximum' in s && s.maximum !== undefined ? { maximum: s.maximum } : {}),
-    ...('enum' in s && s.enum !== undefined ? { enum: s.enum } : {}),
+    ...('minimum' in s ? { minimum: s.minimum } : {}),
+    ...('maximum' in s ? { maximum: s.maximum } : {}),
+    ...('enum' in s ? { enum: s.enum } : {}),
   };
 }
 

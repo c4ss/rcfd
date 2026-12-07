@@ -26,6 +26,7 @@ import { CompareControls, CompareFields, CompareMetrics, useComparison, type Com
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
 import { REDUCED_PLAY_MS, usePrefersReducedMotion } from '../ui/motion.js';
 import './workspace.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 /** The scope of the workspace's own works (opening a run) in the work tracker. */
 const WORK_SCOPE = 'workspace';
@@ -68,11 +69,11 @@ function useStore(folder: string, row: RunRow | null): { ref: StoreRef | null; i
   const running = row?.state === 'running';
   useEffect(() => {
     if (!row || !ref || row.state === 'queued') return;
-    let alive = true;
+    const life = lifetime();
     let again: ReturnType<typeof setTimeout> | undefined;
     const tag = `ws-store-${row.id}-${live}-${tick}`;
     void openStore(ref, { tag }).then((r) => {
-      if (!alive) return;
+      if (!life.alive()) return;
       setGot((g) => {
         // the same store as before (no new snapshot): keep it, so nothing below renders again
         const same = g && g.run === row.id && g.info && r.ok && g.info.meshHash === r.result.meshHash && g.info.snapshots.length === r.result.snapshots.length;
@@ -81,7 +82,7 @@ function useStore(folder: string, row: RunRow | null): { ref: StoreRef | null; i
       if (running) again = setTimeout(() => setTick((n) => n + 1), LIVE_STORE_MS);
     });
     return () => {
-      alive = false;
+      life.end();
       clearTimeout(again);
       void cancelLoads(tag);
     };
@@ -97,9 +98,9 @@ function useSeries(row: RunRow | null): { series: RunSeries | null; error: strin
   const live = row ? `${row.state}/${row.step}` : '';
   useEffect(() => {
     if (!row || row.state === 'queued') return;
-    let alive = true;
+    const life = lifetime();
     void runSeries(row.id).then((r) => {
-      if (!alive) return;
+      if (!life.alive()) return;
       setGot((g) => {
         const version = (g?.version ?? 0) + 1;
         // a failed read keeps what was read before for this run, with the reason
@@ -108,7 +109,7 @@ function useSeries(row: RunRow | null): { series: RunSeries | null; error: strin
       });
     });
     return () => {
-      alive = false;
+      life.end();
     };
     // the run is named by its id; `live` changes with its state and step
   }, [row?.id, live]);
@@ -129,14 +130,14 @@ function useCursorValues(run: string | null, series: RunSeries | null, step: num
   const key = `${run}/${step}/${series?.readAt}`;
   useEffect(() => {
     if (!needEngine || run === null || step === null) return;
-    let alive = true;
+    const life = lifetime();
     const t = setTimeout(() => {
       void runValuesAt(run, step).then((r) => {
-        if (alive) setAsked({ key, values: r.ok ? r.result.values : null, error: r.ok ? null : r.error.message });
+        if (life.alive()) setAsked({ key, values: r.ok ? r.result.values : null, error: r.ok ? null : r.error.message });
       });
     }, 30);
     return () => {
-      alive = false;
+      life.end();
       clearTimeout(t);
     };
   }, [needEngine, run, step, key]);

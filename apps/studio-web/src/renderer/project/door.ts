@@ -13,6 +13,7 @@ import type { Availability } from '../../shared/actions/params.js';
 
 import { NO_PLAN, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { NO_SITES, SITE_RUN_CASE, type SiteCheckResult, type SitesState } from '../../shared/sites.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 const NOT_REACHED = 'The request did not reach the Studio’s main process';
 
@@ -35,15 +36,15 @@ async function dispatchRun(action: string, params: Readonly<Record<string, unkno
 
 /** Follows the main process's project state; returns the function that stops following. */
 export function watchProjectState(listener: (s: ProjectState) => void): () => void {
-  let live = true;
+  const life = lifetime();
   const id = window.studio.onPush((p) => {
-    if (live && p.kind === 'project.state') listener(p.state);
+    if (life.alive() && p.kind === 'project.state') listener(p.state);
   });
   void window.studio.request('project.state', {}).then((r) => {
-    if (live && r.ok) listener(r.result);
+    if (life.alive() && r.ok) listener(r.result);
   });
   return () => {
-    live = false;
+    life.end();
     window.studio.offPush(id);
   };
 }

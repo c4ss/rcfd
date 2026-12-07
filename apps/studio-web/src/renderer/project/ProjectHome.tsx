@@ -360,7 +360,12 @@ function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }
   // for the palette to offer first
   useCommandFact('selectedRun', run);
   useCommandHandlers({
-    'go.home': { run: () => (setTab('home'), focusLater('.ph-views [role="tab"][aria-selected="true"]')) },
+    'go.home': {
+      run: () => {
+        setTab('home');
+        focusLater('.ph-views [role="tab"][aria-selected="true"]');
+      },
+    },
     'go.runs': {
       run: (a) => {
         if (typeof a['run'] === 'string') setRun(a['run']);

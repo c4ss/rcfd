@@ -252,7 +252,7 @@ export class ServiceClient {
       const info = obj(await control.request('service.info', {}, this.connectTimeoutMs));
       const protocol = info['protocol'];
       if (protocol !== SERVICE_PROTOCOL) {
-        throw new RpcError('protocol', `the service at ${target.host}:${target.port} speaks ${JSON.stringify(protocol) ?? 'nothing'}, not ${SERVICE_PROTOCOL}`);
+        throw new RpcError('protocol', `the service at ${target.host}:${target.port} speaks ${protocol === undefined ? 'nothing' : JSON.stringify(protocol)}, not ${SERVICE_PROTOCOL}`);
       }
       const newInstance = await this.resolveCursor(events);
       if (this.stopped() || epoch !== this.epoch) throw new Error('superseded');

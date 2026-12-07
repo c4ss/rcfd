@@ -149,17 +149,14 @@ export function engineFailure(a: RegisteredRunAction, params: Readonly<Record<st
  * the engine refused, and a started runner, are settled at once. Returns `requests` itself when nothing changed.
  */
 export function settle(requests: readonly RunRequest[], view: ProjectView, nowMs: number): readonly RunRequest[] {
-  let changed = false;
   const out = requests.map((r) => {
     if (r.settled) return r;
     const a = findAction(r.action, 'run');
     const done = r.outcome === 'refused' || a === undefined || reached(a.expect, r.run ? runFacts(view, r.run) : null);
     const slow = !done && nowMs - r.answeredAt >= RUN_SLOW_MS;
-    if (done === r.settled && slow === r.slow) return r;
-    changed = true;
-    return { ...r, settled: done, slow };
+    return done === r.settled && slow === r.slow ? r : { ...r, settled: done, slow };
   });
-  return changed ? out : requests;
+  return out.every((r, i) => r === requests[i]) ? requests : out;
 }
 
 /** Whether the run list shows what the action asked for (`f`: the run as listed, null when it is not). */

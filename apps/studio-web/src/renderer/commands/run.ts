@@ -248,7 +248,7 @@ export type Outcome =
 const REPLY_CHARS = 6000;
 
 function replyText(v: unknown): string {
-  const s = JSON.stringify(v, null, 2) ?? 'null';
+  const s = v === undefined ? 'null' : JSON.stringify(v, null, 2);
   return s.length > REPLY_CHARS ? `${s.slice(0, REPLY_CHARS)}\n… (${s.length - REPLY_CHARS} more characters; the CLI command prints all of it)` : s;
 }
 
