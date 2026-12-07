@@ -39,16 +39,6 @@ pub struct Update {
     pub plastic: bool,
 }
 
-/// The plastic strain of a state (Voigt, engineering shear).
-pub fn plastic_strain(state: &[f64]) -> [f64; 6] {
-    [state[0], state[1], state[2], state[3], state[4], state[5]]
-}
-
-/// The back stress of a state (Voigt, tensor shear).
-pub fn back_stress(state: &[f64]) -> [f64; 6] {
-    [state[6], state[7], state[8], state[9], state[10], state[11]]
-}
-
 /// The equivalent plastic strain `alpha` of a state.
 pub fn equivalent_plastic_strain(state: &[f64]) -> f64 {
     state[12]

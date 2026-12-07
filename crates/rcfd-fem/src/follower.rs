@@ -1107,11 +1107,6 @@ impl FollowerTipForce {
         })
     }
 
-    /// The force of the reference load (load factor 1) on each node.
-    pub fn force_vector(&self) -> Vec3 {
-        self.force
-    }
-
     /// A name for messages.
     pub fn name(&self) -> &str {
         &self.name

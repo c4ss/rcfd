@@ -236,11 +236,6 @@ impl Moments {
         Ok(spectral_rate(self.m0, self.m2)?.1)
     }
 
-    /// The rate of peaks `sqrt(m_4/m_2)`, Hz (`None` for `m_2 <= 0`).
-    pub fn peak_rate(&self) -> Option<f64> {
-        (self.m2 > 0.0).then(|| (self.m4 / self.m2).sqrt())
-    }
-
     /// The broadband (Dirlik) damage rate on the curve `N = c S^-m` from `m0, m1, m2, m4` as they are (ADR 0497), by
     /// [`crate::fatigue::broadband_damage_rate`].
     pub fn broadband_damage_rate(&self, m: f64, c: f64) -> Result<f64> {

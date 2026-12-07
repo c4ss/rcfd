@@ -14,7 +14,7 @@
 //!
 //! Also: participation factors `Gamma_r = phi_r^T M r_d` and effective masses `Gamma_r^2` of a rigid translation `r_d`
 //! ([`participation`], D4), and the Fourier harmonics of a uniformly sampled record of a whole number of periods
-//! ([`force_harmonics`], D5), whose [`ForceHarmonic::complex`] amplitude scales a load pattern ([`HarmonicLoad::from_harmonic`]).
+//! ([`force_harmonics`], D5), each with its [`ForceHarmonic::complex`] amplitude.
 //!
 //! ADR 0400 (F-491) extends the static correction: for a free body (free rigid motions counted by
 //! [`crate::free_motions::free_rigid_motions`]) by inertia relief, the elastic residual flexibility `P^T K_c^{-1} P F` with
@@ -381,15 +381,6 @@ impl HarmonicLoad {
         HarmonicLoad::real(nodal_load_vector(model, &[])?)
     }
 
-    /// A pattern scaled by a force harmonic: `pattern A e^{i phi}`.
-    pub fn from_harmonic(pattern: &[f64], harmonic: &ForceHarmonic) -> Result<HarmonicLoad> {
-        let (c, s) = harmonic.complex();
-        HarmonicLoad::new(
-            pattern.iter().map(|p| p * c).collect(),
-            pattern.iter().map(|p| p * s).collect(),
-        )
-    }
-
     /// The real part.
     pub fn re(&self) -> &[f64] {
         &self.re
@@ -619,11 +610,6 @@ impl HarmonicSolver {
     /// The damping terms `c_r = 2 zeta_r omega_r`.
     pub fn damping_coefficients(&self) -> &[f64] {
         &self.coefficients
-    }
-
-    /// Whether the static correction is added.
-    pub fn has_static_correction(&self) -> bool {
-        self.correction.is_some()
     }
 
     fn prepare(&self, load: &HarmonicLoad) -> Result<Prepared> {

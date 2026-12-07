@@ -10,7 +10,7 @@ use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::element::{b_matrix, element_for, ElementState};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
-use rcfd_fem::hex8x::{point_strains, NONLINEAR_FOLLOW_UP};
+use rcfd_fem::hex8x::point_strains;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::material::{MaterialAxes, Matrix6, PointContext, PronyTerm};
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
@@ -1160,85 +1160,6 @@ fn nt1_strain_energy_of_a_bbar_bar() {
         (w - w_ref).abs() / w_ref,
         1e-12,
     );
-    ch.finish();
-}
-
-// ------------------------------------------------------------------------------------------------ refusals (b2)
-
-fn is_incompatible_refusal<T: std::fmt::Debug>(r: &rcfd_fem::Result<T>) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "taken".to_string()),
-        Err(e) => {
-            let mut inner = e;
-            while let FemError::Element { source, .. } = inner {
-                inner = source;
-            }
-            let ok = matches!(inner, FemError::InvalidValue { key: "nonlinear", reason }
-                if reason.contains("ADR 0506") && reason.contains(NONLINEAR_FOLLOW_UP));
-            (ok, format!("{e}"))
-        }
-    }
-}
-
-#[test]
-#[ignore = "record of ADR 0506 RF1: the refusal of the Incompatible formulation by the nonlinear driver, retired by ADR 0608 (F-596); copy in si_eas.rs (rf1_incompatible_taken_after_f596)"]
-fn rf1_incompatible_refused_by_the_nonlinear_driver() {
-    let mut ch = Checks::new();
-    let inc = SolidFormulation::Incompatible;
-    let mut m = SolidModel::new(with_formulation(
-        hex_box([0.0; 3], [2.0, 1.0, 1.0], [2, 1, 1]).unwrap(),
-        inc,
-    ));
-    m.add_material("all", steel(0.3)).unwrap();
-    for c in 0..3 {
-        m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
-    }
-    m.add_load(Load::traction("xmax", [0.0, 1e6, 0.0])).unwrap();
-    let n = m.dof_map().n_equations();
-    let u = vec![0.0; n];
-    let states = initial_states(&m).unwrap();
-    let x = distorted();
-    let rows: Vec<(&str, (bool, String))> = vec![
-        (
-            "solve",
-            is_incompatible_refusal(&solve(&m, &[], &[], &newton(1)).map(|_| ())),
-        ),
-        (
-            "solve_in_time",
-            is_incompatible_refusal(
-                &solve_in_time(&m, &[], &[1.0], &TimeSteppingOptions::new(f64::INFINITY)).map(|_| ()),
-            ),
-        ),
-        (
-            "internal_force",
-            is_incompatible_refusal(&internal_force(&m, &u, &states).map(|_| ())),
-        ),
-        (
-            "tangent",
-            is_incompatible_refusal(&tangent(&m, &u, &states, None).map(|_| ())),
-        ),
-        (
-            "nl_transient::Integrator::new",
-            is_incompatible_refusal(&Integrator::new(&m, &[], &NlTransientOptions::new(1e-3)).map(|_| ())),
-        ),
-        (
-            "hex8_force_and_tangent_at",
-            is_incompatible_refusal(
-                &hex8_force_and_tangent_at(
-                    inc,
-                    &x,
-                    &steel(0.3),
-                    &[0.0; 24],
-                    &ElementState::new(Vec::new()),
-                    &PointContext::default(),
-                )
-                .map(|_| ()),
-            ),
-        ),
-    ];
-    for (path, (ok, msg)) in rows {
-        ch.holds(&format!("RF1 Incompatible {path} refused"), ok, &msg);
-    }
     ch.finish();
 }
 
