@@ -1179,7 +1179,7 @@ fn h1_to_h3_section_hook() {
 #[ignore = "record of ADR 0440: ADR 0448 (F-412) landed harmonic_direct and cskyline and ADR 0447 (F-431) landed sparse_chol (PENDING None), retiring their rows; continued in x1_modules_and_pending_after_landed (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "ADR 0312 (F-409)"),
         ("mat_table", f::mat_table::PENDING, "ADR 0312 (F-409)"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1195,15 +1195,11 @@ fn x1_modules_and_pending() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "ADR 0329 (F-426)"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "ADR 0333 (F-430)"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "ADR 0315 (F-412)"),
@@ -1223,7 +1219,7 @@ fn x1_modules_and_pending() {
 #[ignore = "record of ADR 0448 and ADR 0447: ADR 0450 (F-414) landed damped and eigen_general and ADR 0449 (F-413) landed fatigue (PENDING None), retiring their rows; continued in x1_modules_and_pending_after_f413_f414 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_landed() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "ADR 0312 (F-409)"),
         ("mat_table", f::mat_table::PENDING, "ADR 0312 (F-409)"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1239,15 +1235,11 @@ fn x1_modules_and_pending_after_landed() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "ADR 0329 (F-426)"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "ADR 0333 (F-430)"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1269,7 +1261,7 @@ fn x1_modules_and_pending_after_landed() {
 #[ignore = "record of ADR 0450 and ADR 0449: ADR 0452 (F-409) landed mat_ortho and mat_table (PENDING None), retiring their rows; continued in x1_modules_and_pending_after_f409 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f413_f414() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "ADR 0312 (F-409)"),
         ("mat_table", f::mat_table::PENDING, "ADR 0312 (F-409)"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1285,15 +1277,11 @@ fn x1_modules_and_pending_after_f413_f414() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "ADR 0329 (F-426)"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "ADR 0333 (F-430)"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1315,7 +1303,7 @@ fn x1_modules_and_pending_after_f413_f414() {
 #[ignore = "record of ADR 0454: ADR 0456 (F-426) landed tie (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f419_f426 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f419() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1331,15 +1319,11 @@ fn x1_modules_and_pending_after_f419() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "ADR 0329 (F-426)"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "ADR 0333 (F-430)"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1674,7 +1658,7 @@ fn d6c_off_pattern_contribution() {
 #[ignore = "record of ADR 0452: ADR 0454 (F-419) landed shell3 and ADR 0456 (F-426) landed tie (PENDING None), retiring their rows; continued in x1_modules_and_pending_after_f419 (on main) and now x1_modules_and_pending_after_f419_f426 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f409() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1690,15 +1674,11 @@ fn x1_modules_and_pending_after_f409() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "ADR 0329 (F-426)"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "ADR 0333 (F-430)"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1720,7 +1700,7 @@ fn x1_modules_and_pending_after_f409() {
 #[ignore = "record of ADR 0456: ADR 0469 (F-430) landed cms (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f430 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f419_f426() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1736,15 +1716,11 @@ fn x1_modules_and_pending_after_f419_f426() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "ADR 0333 (F-430)"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1766,7 +1742,7 @@ fn x1_modules_and_pending_after_f419_f426() {
 #[ignore = "record of ADR 0469: ADR 0472 (F-415) landed gyro (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f430() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1782,15 +1758,11 @@ fn x1_modules_and_pending_after_f430() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1812,7 +1784,7 @@ fn x1_modules_and_pending_after_f430() {
 #[ignore = "record of ADR 0472: ADR 0473 (F-420) landed geometric_struct (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1828,15 +1800,11 @@ fn x1_modules_and_pending_after_f415() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1858,7 +1826,7 @@ fn x1_modules_and_pending_after_f415() {
 #[ignore = "record of ADR 0473: ADR 0475 (F-422) landed mat_j2 (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1874,15 +1842,11 @@ fn x1_modules_and_pending_after_f415_f420() {
         ("mat_j2", f::mat_j2::PENDING, "ADR 0325 (F-422)"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1904,7 +1868,7 @@ fn x1_modules_and_pending_after_f415_f420() {
 #[ignore = "record: ADR 0476 (F-416) landed rotor (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1920,15 +1884,11 @@ fn x1_modules_and_pending_after_f415_f420_f422() {
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1950,7 +1910,7 @@ fn x1_modules_and_pending_after_f415_f420_f422() {
 #[ignore = "record: ADR 0477 (F-417) landed random (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -1966,15 +1926,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416() {
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -1996,7 +1952,7 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416() {
 #[ignore = "record: ADR 0478 (F-432) landed estimate (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -2012,15 +1968,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417() {
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "ADR 0335 (F-432)"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -2042,7 +1994,7 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417() {
 #[ignore = "record: ADR 0479 (F-423) landed nl_transient (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -2058,15 +2010,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432() {
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "ADR 0326 (F-423)"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -2088,7 +2036,7 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432() {
 #[ignore = "record: ADR 0480 (F-424) landed follower and arclength (PENDING None), retiring their rows; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -2104,15 +2052,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423() {
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "landed"),
         ("follower", f::follower::PENDING, "ADR 0327 (F-424)"),
-        ("arclength", f::arclength::PENDING, "ADR 0327 (F-424)"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -2134,7 +2078,7 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423() {
 #[ignore = "record: ADR 0485 (F-410) landed mat_visco (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "ADR 0313 (F-410)"),
@@ -2150,15 +2094,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424() {
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "landed"),
         ("follower", f::follower::PENDING, "landed"),
-        ("arclength", f::arclength::PENDING, "landed"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -2180,7 +2120,7 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424() {
 #[ignore = "record: ADR 0489 (F-411) landed mat_creep (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "landed"),
@@ -2196,15 +2136,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410() {
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "landed"),
         ("follower", f::follower::PENDING, "landed"),
-        ("arclength", f::arclength::PENDING, "landed"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -2226,7 +2162,7 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410() {
 #[ignore = "record: ADR 0496 (F-428) landed laminate (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "landed"),
@@ -2242,15 +2178,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f41
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "landed"),
         ("follower", f::follower::PENDING, "landed"),
-        ("arclength", f::arclength::PENDING, "landed"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "ADR 0331 (F-428)"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -3275,7 +3207,7 @@ fn r2b_to_r4b_refusals_after_f428() {
 #[ignore = "record: ADR 0507 (F-427) landed contact (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428_f427 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "landed"),
@@ -3291,15 +3223,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f41
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "landed"),
         ("follower", f::follower::PENDING, "landed"),
-        ("arclength", f::arclength::PENDING, "landed"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "ADR 0330 (F-427)"),
         ("laminate", f::laminate::PENDING, "landed"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -3321,7 +3249,7 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f41
 #[ignore = "record: ADR 0541 (F-425) landed mat_hyper and nonlinear_md (PENDING None), retiring their rows; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428_f427_f425 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428_f427() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "landed"),
@@ -3337,15 +3265,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f41
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "landed"),
         ("follower", f::follower::PENDING, "landed"),
-        ("arclength", f::arclength::PENDING, "landed"),
         ("mat_hyper", f::mat_hyper::PENDING, "ADR 0328 (F-425)"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "ADR 0328 (F-425)"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "landed"),
         ("laminate", f::laminate::PENDING, "landed"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -3664,7 +3588,7 @@ fn m1_to_m4_after_f425() {
 #[ignore = "record: ADR 0547 (F-429) landed fracture (PENDING None), retiring its row; continued in x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428_f427_f425_f429 (ADR 0291 pattern, maintainer standing decision)"]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428_f427_f425() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "landed"),
@@ -3680,15 +3604,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f41
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "landed"),
         ("follower", f::follower::PENDING, "landed"),
-        ("arclength", f::arclength::PENDING, "landed"),
         ("mat_hyper", f::mat_hyper::PENDING, "landed"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "landed"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "landed"),
         ("laminate", f::laminate::PENDING, "landed"),
-        ("fracture", f::fracture::PENDING, "ADR 0332 (F-429)"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),
@@ -3709,7 +3629,7 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f41
 #[test]
 fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f411_f428_f427_f425_f429() {
     use rcfd_fem as f;
-    let fem: [(&str, Option<&str>, &str); 24] = [
+    let fem: [(&str, Option<&str>, &str); 20] = [
         ("mat_ortho", f::mat_ortho::PENDING, "landed"),
         ("mat_table", f::mat_table::PENDING, "landed"),
         ("mat_visco", f::mat_visco::PENDING, "landed"),
@@ -3725,15 +3645,11 @@ fn x1_modules_and_pending_after_f415_f420_f422_f416_f417_f432_f423_f424_f410_f41
         ("mat_j2", f::mat_j2::PENDING, "landed"),
         ("nl_transient", f::nl_transient::PENDING, "landed"),
         ("follower", f::follower::PENDING, "landed"),
-        ("arclength", f::arclength::PENDING, "landed"),
         ("mat_hyper", f::mat_hyper::PENDING, "landed"),
         ("nonlinear_md", f::nonlinear_md::PENDING, "landed"),
         ("tie", f::tie::PENDING, "landed"),
-        ("contact", f::contact::PENDING, "landed"),
         ("laminate", f::laminate::PENDING, "landed"),
-        ("fracture", f::fracture::PENDING, "landed"),
         ("cms", f::cms::PENDING, "landed"),
-        ("estimate", f::estimate::PENDING, "landed"),
     ];
     let linalg: [(&str, Option<&str>, &str); 3] = [
         ("cskyline", rcfd_linalg::cskyline::PENDING, "landed"),

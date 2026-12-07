@@ -10,7 +10,6 @@ use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::element::{element_for, ElementState};
-use rcfd_fem::estimate::{recover as patch_recover, PatchOptions};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
@@ -1426,16 +1425,6 @@ fn rf1_rf2_rf3_refusals_after_f596() {
             {
                 let r = DirectHarmonic::new(&c, &DirectHarmonicOptions::new());
                 ("DirectHarmonic::new", r.is_ok(), format!("{:?}", r.err()))
-            },
-            {
-                // ADR 0525 amendment 2: a box with interior nodes (the strip has none).
-                let b = model_with(
-                    with_formulation(hex_box([0.0; 3], [1.0, 0.5, 0.5], [4, 2, 2]).unwrap(), f),
-                    steel(0.3),
-                );
-                let nb = b.dof_map().n_equations();
-                let r = patch_recover(&b, &vec![0.0; nb], &PatchOptions::new());
-                ("estimate::recover", r.is_ok(), format!("{:?}", r.err()))
             },
         ];
         for (path, ok, msg) in rows {

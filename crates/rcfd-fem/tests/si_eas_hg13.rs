@@ -10,7 +10,6 @@
 //! (existing tests are not edited). Every aggregated value is required finite before it is compared.
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::arclength::{trace, ArcLengthOptions};
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::constraint::{prescribed_equations, reduce};
 use rcfd_fem::element::{element_for, ElementState};
@@ -1572,12 +1571,6 @@ fn fast_rows(full: bool) {
     ch.holds(
         &format!("RF unsymmetric: {:?}", rf1.as_ref().err()),
         key_of(&rf1) == Some("predictor_damping"),
-    );
-    let ao = ArcLengthOptions::new(0.1).newton(NewtonOptions::new(1).predictor_damping(true));
-    let rf2 = trace(&m8, &[], &[], &ao, &[], &mut |_| true);
-    ch.holds(
-        &format!("RF arc length: {:?}", rf2.as_ref().err()),
-        key_of(&rf2) == Some("predictor_damping"),
     );
     let log = RefCell::new(Log::default());
     let obs = Observer { log: &log };

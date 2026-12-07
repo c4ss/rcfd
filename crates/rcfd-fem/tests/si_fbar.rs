@@ -8,7 +8,6 @@ use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::element::{b_matrix, element_for, ElementState};
-use rcfd_fem::estimate::{recover as patch_recover, PatchOptions};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::hex8x::{point_strains, NONLINEAR_FOLLOW_UP};
@@ -1390,10 +1389,6 @@ fn rf1_rf2_rf3_refusals_after_f587() {
             (
                 "DirectHarmonic::new",
                 is_formulation_refusal(DirectHarmonic::new(&c, &DirectHarmonicOptions::new()), f),
-            ),
-            (
-                "estimate::recover",
-                is_formulation_refusal(patch_recover(&c, &u, &PatchOptions::new()), f),
             ),
         ] {
             ch.holds(&format!("RF3 {name} {path} refused"), ok, &msg);

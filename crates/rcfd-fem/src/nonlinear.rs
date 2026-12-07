@@ -64,7 +64,7 @@ use crate::solve::{DirectFactor, PIVOT_TOLERANCE};
 use crate::thermal::{FieldAt, TemperatureFieldHistory};
 use crate::transient::{LoadHistory, LoadTable, MotionHistory};
 use rcfd_core::vec3::Vec3;
-use rcfd_linalg::skyline::{PivotRule, SkylineError, SkylineLdlt, SkylineOptions, SkylineOrdering};
+use rcfd_linalg::skyline::{PivotRule, SkylineError, SkylineLdlt, SkylineOptions};
 use rcfd_linalg::skyline_lu::EnvelopeLu;
 use rcfd_linalg::sparse_chol::{SparseOptions, SparseOrdering, SupernodalAnalysis, SupernodalLdlt};
 use rcfd_linalg::CsrMatrix;
@@ -1856,7 +1856,8 @@ struct Problem<'a> {
 }
 
 impl Problem<'_> {
-    /// [`Problem::attempt_with`] without a load-factor control.
+    /// One attempt from the committed `(u_c, lc, states_c)` to the load factor `lt` (ADR 0404 D5 step 4). ADR 0694 D3: a
+    /// failed attempt whose predictor was backtracked names its step length at the end of its cause.
     fn attempt(
         &self,
         u_c: &[f64],
@@ -1864,22 +1865,8 @@ impl Problem<'_> {
         lt: f64,
         states_c: &[ElementState],
     ) -> std::result::Result<Attempt, Failure> {
-        self.attempt_with(u_c, lc, lt, states_c, None)
-    }
-
-    /// One attempt from the committed `(u_c, lc, states_c)` to the load factor `lt` (ADR 0404 D5 step 4). With a control
-    /// (ADR 0480 D4) the load factor starts at `lt` and changes at every iteration by the control's correction. ADR 0694 D3:
-    /// a failed attempt whose predictor was backtracked names its step length at the end of its cause.
-    fn attempt_with(
-        &self,
-        u_c: &[f64],
-        lc: f64,
-        lt: f64,
-        states_c: &[ElementState],
-        control: Option<&mut dyn LoadFactorControl>,
-    ) -> std::result::Result<Attempt, Failure> {
         let backtracked = Cell::new(None);
-        match self.iterate(u_c, lc, lt, states_c, control, &backtracked) {
+        match self.iterate(u_c, lc, lt, states_c, &backtracked) {
             Err(failure) => match backtracked.get() {
                 Some(beta) => Err(backtracked_failure(failure, beta)),
                 None => Err(failure),
@@ -1888,7 +1875,7 @@ impl Problem<'_> {
         }
     }
 
-    /// The iteration of [`Problem::attempt_with`]; `backtracked` receives the step length of a backtracked predictor (ADR
+    /// The iteration of [`Problem::attempt`]; `backtracked` receives the step length of a backtracked predictor (ADR
     /// 0694 D3) when it is below 1.
     fn iterate(
         &self,
@@ -1896,20 +1883,18 @@ impl Problem<'_> {
         lc: f64,
         lt: f64,
         states_c: &[ElementState],
-        mut control: Option<&mut dyn LoadFactorControl>,
         backtracked: &Cell<Option<f64>>,
     ) -> std::result::Result<Attempt, Failure> {
         let o = self.options;
-        let mut lt = lt;
         let mut u = u_c.to_vec();
         let mut residuals = Vec::new();
         let mut energies = Vec::new();
         let (mut yielded, mut set_changed) = (Vec::new(), Vec::new());
         let mut step_lengths = Vec::new();
         // ADR 0607 D1: the line search, decided once per attempt.
-        let search = o.line_search && control.is_none() && !o.unsymmetric;
+        let search = o.line_search && !o.unsymmetric;
         // ADR 0688 D3: the damping of the predictor, decided once per attempt; refused with a contribution.
-        let damp = o.predictor_damping && control.is_none() && !o.unsymmetric;
+        let damp = o.predictor_damping && !o.unsymmetric;
         if o.predictor_damping && !self.contributions.is_empty() {
             return Err(Failure::Other(
                 "predictor_damping with a contribution: the trial tangent would need the contributions' tangents (ADR \
@@ -1918,7 +1903,7 @@ impl Problem<'_> {
             ));
         }
         // ADR 0694 D3: the backtracking of the predictor, decided once per attempt; refused with a contribution.
-        let back = o.predictor_backtracking && control.is_none() && !o.unsymmetric;
+        let back = o.predictor_backtracking && !o.unsymmetric;
         if o.predictor_backtracking && !self.contributions.is_empty() {
             return Err(Failure::Other(
                 "predictor_backtracking with a contribution: the trial tangent would need the contributions' tangents \
@@ -1932,8 +1917,7 @@ impl Problem<'_> {
         // ADR 0534 amendment 1: with a field whose expansion acts, the thermal force f_int(0) at the empty states enters the
         // reference of the residual.
         // ADR 0570 D2: a contribution with a tangent without its curvature part makes the attempt keep the element tangent.
-        let fallback =
-            control.is_none() && !o.unsymmetric && self.contributions.iter().any(|c| c.has_fallback_tangent());
+        let fallback = !o.unsymmetric && self.contributions.iter().any(|c| c.has_fallback_tangent());
         let thermal_reference = match self.field {
             Some(field) if field.expansion => {
                 let empty = initial_states(self.model).map_err(classify)?;
@@ -1945,8 +1929,6 @@ impl Problem<'_> {
         };
         // ADR 0619 D1: the residual of each iterate and whether it was within the rounding bound (only with the opt-in).
         let mut floor: Vec<(f64, bool)> = Vec::new();
-        // ADR 0726 D1: a control with the prescribed values scaled by its load factor (read once per attempt).
-        let prescribed_load = control.as_deref().is_some_and(|c| c.prescribed_load());
         for k in 0..=o.max_iterations {
             // The trial states: a material with history updates them, always from the committed states (ADR 0475 D3);
             // the linear material has none (D5).
@@ -2060,58 +2042,37 @@ impl Problem<'_> {
                 .map(|&(eq, v)| (eq, if k == 0 { (lt - lc) * v } else { 0.0 }))
                 .collect();
             let mut sys = reduce(&kt, &rfull, &increment).map_err(|e| Failure::Other(e.to_string()))?;
-            // ADR 0480 D4: with a control the correction carries the change of the load factor.
-            let mut rhs_control = None;
-            let du = match control.as_deref_mut() {
-                None => {
-                    if sys.free().is_empty() {
-                        Vec::new()
-                    } else if o.unsymmetric {
-                        factor_solve_unsymmetric(&sys.matrix, &sys.rhs, sys.free(), &dofs)?
-                    } else if let Some((ke, per)) = &split {
-                        let exact = factor_solve(
-                            &sys.matrix,
-                            &sys.rhs,
-                            sys.free(),
-                            &dofs,
-                            o.factor,
-                            self.reuse,
-                            o.indefinite_tangent,
-                        );
-                        match exact {
-                            Ok(du) => du,
-                            // ADR 0570 D2: the exact tangent failed the pivot test; this iteration takes the contributions'
-                            // tangents without their curvature part.
-                            Err(Failure::Other(m)) if m.starts_with("singular tangent") => {
-                                let mut trip = Vec::new();
-                                for (c, t) in self.contributions.iter().zip(per) {
-                                    if c.has_fallback_tangent() {
-                                        c.add_fallback_tangent(&u, lt, &mut trip)
-                                            .map_err(|e| Failure::Other(format!("contribution '{}': {e}", c.name())))?;
-                                    } else {
-                                        trip.extend_from_slice(t);
-                                    }
-                                }
-                                let mut kf = ke.clone();
-                                add_triplets(&mut kf, &trip);
-                                sys = reduce(&kf, &rfull, &increment).map_err(|e| Failure::Other(e.to_string()))?;
-                                factor_solve(
-                                    &sys.matrix,
-                                    &sys.rhs,
-                                    sys.free(),
-                                    &dofs,
-                                    o.factor,
-                                    self.reuse,
-                                    o.indefinite_tangent,
-                                )
-                                .map_err(|f| match f {
-                                    Failure::Other(m) => Failure::Other(format!("without the curvature part: {m}")),
-                                    other => other,
-                                })?
+            let du = if sys.free().is_empty() {
+                Vec::new()
+            } else if o.unsymmetric {
+                factor_solve_unsymmetric(&sys.matrix, &sys.rhs, sys.free(), &dofs)?
+            } else if let Some((ke, per)) = &split {
+                let exact = factor_solve(
+                    &sys.matrix,
+                    &sys.rhs,
+                    sys.free(),
+                    &dofs,
+                    o.factor,
+                    self.reuse,
+                    o.indefinite_tangent,
+                );
+                match exact {
+                    Ok(du) => du,
+                    // ADR 0570 D2: the exact tangent failed the pivot test; this iteration takes the contributions'
+                    // tangents without their curvature part.
+                    Err(Failure::Other(m)) if m.starts_with("singular tangent") => {
+                        let mut trip = Vec::new();
+                        for (c, t) in self.contributions.iter().zip(per) {
+                            if c.has_fallback_tangent() {
+                                c.add_fallback_tangent(&u, lt, &mut trip)
+                                    .map_err(|e| Failure::Other(format!("contribution '{}': {e}", c.name())))?;
+                            } else {
+                                trip.extend_from_slice(t);
                             }
-                            Err(e) => return Err(e),
                         }
-                    } else {
+                        let mut kf = ke.clone();
+                        add_triplets(&mut kf, &trip);
+                        sys = reduce(&kf, &rfull, &increment).map_err(|e| Failure::Other(e.to_string()))?;
                         factor_solve(
                             &sys.matrix,
                             &sys.rhs,
@@ -2120,39 +2081,29 @@ impl Problem<'_> {
                             o.factor,
                             self.reuse,
                             o.indefinite_tangent,
-                        )?
+                        )
+                        .map_err(|f| match f {
+                            Failure::Other(m) => Failure::Other(format!("without the curvature part: {m}")),
+                            other => other,
+                        })?
                     }
+                    Err(e) => return Err(e),
                 }
-                Some(c) => {
-                    // ADR 0560 D3: the load direction with the contributions' derivatives, at the iterate.
-                    let f_lambda = if c.contribution_load() {
-                        Some(load_direction(&self.f, self.contributions, &u, lt).map_err(Failure::Other)?)
-                    } else {
-                        None
-                    };
-                    let f = f_lambda.as_deref().unwrap_or(&self.f);
-                    // ADR 0726 D1: with the prescribed values scaled by the load factor, their column `-K_Fp v`.
-                    let column = if prescribed_load {
-                        Some(prescribed_load_column(&kt, f, &self.fixed))
-                    } else {
-                        None
-                    };
-                    let f = column.as_deref().unwrap_or(f);
-                    let (du, rhs, dl) = controlled_correction(&sys, f, k, &dofs, c, o.unsymmetric)?;
-                    lt += dl;
-                    rhs_control = Some(rhs);
-                    du
-                }
+            } else {
+                factor_solve(
+                    &sys.matrix,
+                    &sys.rhs,
+                    sys.free(),
+                    &dofs,
+                    o.factor,
+                    self.reuse,
+                    o.indefinite_tangent,
+                )?
             };
             if du.iter().any(|v| !v.is_finite()) {
                 return Err(Failure::Other(format!("non-finite correction at iteration {k}")));
             }
-            let e = du
-                .iter()
-                .zip(rhs_control.as_deref().unwrap_or(&sys.rhs))
-                .map(|(a, b)| a * b)
-                .sum::<f64>()
-                .abs();
+            let e = du.iter().zip(&sys.rhs).map(|(a, b)| a * b).sum::<f64>().abs();
             if k == 0 {
                 e_first = e;
             }
@@ -2193,8 +2144,7 @@ impl Problem<'_> {
                     u[q] += d;
                 }
             }
-            // ADR 0726 D1: with the prescribed values scaled by the control's load factor, after every iteration.
-            if k == 0 || prescribed_load {
+            if k == 0 {
                 for &(eq, v) in &self.fixed {
                     u[eq] = lt * v;
                 }
@@ -2670,189 +2620,6 @@ fn factor_solve_unsymmetric(
         }
     }
     Ok(lu.solve(b))
-}
-
-/// The load direction of the arc-length iteration with the contributions (ADR 0560 D3): `f - sum_c d g_c / d lambda` at
-/// `(u, lambda)`, one value per equation.
-pub(crate) fn load_direction(
-    f: &[f64],
-    contributions: &[&dyn Contribution],
-    u: &[f64],
-    lambda: f64,
-) -> std::result::Result<Vec<f64>, String> {
-    let mut d = vec![0.0; f.len()];
-    for c in contributions {
-        c.add_load_factor_derivative(u, lambda, &mut d)
-            .map_err(|e| format!("contribution '{}': {e}", c.name()))?;
-    }
-    Ok(f.iter().zip(&d).map(|(a, b)| a - b).collect())
-}
-
-/// A correction of the load factor at every iteration of an attempt (ADR 0480 D4: arc-length): given the solutions of
-/// `K_T du_r = R` and `K_T du_f = f` on the free equations (in the order of the reduced system) and the number of negative
-/// pivots of `K_T`, the change `d lambda` of the load factor; the correction of the iteration is `du_r + d lambda du_f`. An
-/// error ends the attempt as failed.
-pub(crate) trait LoadFactorControl {
-    /// The change of the load factor at iteration `k` (0: from the committed state).
-    fn correct(
-        &mut self,
-        k: usize,
-        du_residual: &[f64],
-        du_load: &[f64],
-        negative_pivots: usize,
-    ) -> std::result::Result<f64, String>;
-    /// Whether the load direction `du_load` is that of the contributions too (ADR 0560 D3); `false`: the dead loads.
-    fn contribution_load(&self) -> bool {
-        false
-    }
-    /// Whether the prescribed values are those at load 1 scaled by the control's load factor (ADR 0726 D1): the load
-    /// direction then carries their column `-K_Fp v` and the prescribed equations follow the load factor after every
-    /// iteration; `false`: they stay at their values after iteration 0.
-    fn prescribed_load(&self) -> bool {
-        false
-    }
-}
-
-/// The load column of the controlled correction with the prescribed values `fixed` (`(eq, v)`, `v` at load 1) scaled by
-/// the load factor (ADR 0726 D1): `f_i - sum_{j fixed} k_ij v_j` on the free rows, formed as [`reduce`] forms its
-/// right-hand side; the prescribed rows keep `f`.
-fn prescribed_load_column(kt: &CsrMatrix, f: &[f64], fixed: &[(usize, f64)]) -> Vec<f64> {
-    let n = f.len();
-    let mut g = vec![0.0; n];
-    let mut is_fixed = vec![false; n];
-    for &(eq, v) in fixed {
-        is_fixed[eq] = true;
-        g[eq] = v;
-    }
-    let mut q = f.to_vec();
-    for i in (0..n).filter(|&i| !is_fixed[i]) {
-        let mut b = f[i];
-        for p in kt.row_ptr[i]..kt.row_ptr[i + 1] {
-            let j = kt.col[p];
-            if is_fixed[j] {
-                b -= kt.val[p] * g[j];
-            }
-        }
-        q[i] = b;
-    }
-    q
-}
-
-/// The controlled correction (ADR 0480 D4): the reduced tangent factored as indefinite (a pivot `|d| <= PIVOT_TOLERANCE
-/// |a_ii|` refused), `du_r`, `du_f`, the control's `d lambda`; returns `du_r + d lambda du_f`, its right-hand side `R + d
-/// lambda f` (for the energy) and `d lambda`.
-fn controlled_correction(
-    sys: &crate::constraint::ReducedSystem,
-    f: &[f64],
-    k: usize,
-    dofs: &crate::model::DofMap,
-    control: &mut dyn LoadFactorControl,
-    unsymmetric: bool,
-) -> std::result::Result<(Vec<f64>, Vec<f64>, f64), Failure> {
-    let free = sys.free();
-    if free.is_empty() {
-        return Err(Failure::Other("no free equation".to_string()));
-    }
-    let a = &sys.matrix;
-    let diag = a.diag();
-    let at = |row: usize| {
-        let (n, c) = dofs.node_component(free[row]).expect("free equation exists");
-        format!("node {n} component {c}")
-    };
-    let pivot_error = |e: SkylineError| match e {
-        SkylineError::Pivot { row, pivot, .. } => Failure::Other(format!(
-            "singular tangent: pivot {pivot:e} at {} (diagonal {:e})",
-            at(row),
-            diag[row]
-        )),
-        other => Failure::Other(format!("tangent factorisation: {other}")),
-    };
-    let check_pivots = |order: &[usize], pivots: &[f64]| -> std::result::Result<(), Failure> {
-        for (&row, &d) in order.iter().zip(pivots) {
-            if d.is_nan() || d.abs() <= PIVOT_TOLERANCE * diag[row].abs() {
-                return Err(Failure::Other(format!(
-                    "singular tangent: pivot {d:e} at {} (diagonal {:e})",
-                    at(row),
-                    diag[row]
-                )));
-            }
-        }
-        Ok(())
-    };
-    let ff: Vec<f64> = free.iter().map(|&q| f[q]).collect();
-    // ADR 0560 D4: the unsymmetric envelope factor with the same pivot test; its negative pivots are not an inertia.
-    let (du_r, du_f, negative) = if unsymmetric {
-        let lu = EnvelopeLu::factor_with(a, &SkylineOrdering::Rcm, PivotRule::NonZero).map_err(pivot_error)?;
-        check_pivots(lu.order(), lu.pivots())?;
-        (lu.solve(&sys.rhs), lu.solve(&ff), lu.negative_pivots())
-    } else {
-        let options = SkylineOptions {
-            pivots: PivotRule::NonZero,
-            ..SkylineOptions::default()
-        };
-        let ldlt = SkylineLdlt::factor_with(a, &options).map_err(pivot_error)?;
-        check_pivots(ldlt.order(), ldlt.pivots())?;
-        (ldlt.solve(&sys.rhs), ldlt.solve(&ff), ldlt.inertia().0)
-    };
-    let dl = control.correct(k, &du_r, &du_f, negative).map_err(Failure::Other)?;
-    let du = du_r.iter().zip(&du_f).map(|(a, b)| a + dl * b).collect();
-    let rhs = sys.rhs.iter().zip(&ff).map(|(a, b)| a + dl * b).collect();
-    Ok((du, rhs, dl))
-}
-
-/// One converged attempt of [`controlled_attempt`]: the displacement, the trial states (to be committed), the residuals and
-/// the energies of the iterations.
-pub(crate) struct ControlledAttempt {
-    pub(crate) u: Vec<f64>,
-    pub(crate) states: Vec<ElementState>,
-    pub(crate) residuals: Vec<f64>,
-    pub(crate) energies: Vec<f64>,
-}
-
-/// One attempt of the driver with a load-factor control (ADR 0480 D4) from the committed `(u_c, lambda_c, states_c)`: the
-/// load `lambda f`, the prescribed equations `fixed` (held at `lambda` times their values), the contributions at the current
-/// load factor, the iteration and the criteria of `options`. The load factor starts at `lambda_c`; the control follows it.
-/// A failure is described.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn controlled_attempt(
-    model: &SolidModel,
-    f: &[f64],
-    fixed: &[(usize, f64)],
-    options: &NewtonOptions,
-    contributions: &[&dyn Contribution],
-    u_c: &[f64],
-    lambda_c: f64,
-    states_c: &[ElementState],
-    control: &mut dyn LoadFactorControl,
-) -> std::result::Result<ControlledAttempt, String> {
-    let n = f.len();
-    let mut is_fixed = vec![false; n];
-    for &(eq, _) in fixed {
-        is_fixed[eq] = true;
-    }
-    let reuse = FactorReuse::new();
-    let problem = Problem {
-        model,
-        f: f.to_vec(),
-        fixed: fixed.to_vec(),
-        free: (0..n).filter(|&i| !is_fixed[i]).collect(),
-        options,
-        contributions,
-        reuse: &reuse,
-        // ADR 0485 D3: the arc-length step of ADR 0480 is static, at the default point context.
-        context: PointContext::default(),
-        field: None,
-    };
-    match problem.attempt_with(u_c, lambda_c, lambda_c, states_c, Some(control)) {
-        Ok(a) => Ok(ControlledAttempt {
-            u: a.u,
-            states: a.states,
-            residuals: a.residuals,
-            energies: a.energies,
-        }),
-        Err(Failure::Inverted(e)) => Err(e.to_string()),
-        Err(Failure::Other(cause)) => Err(cause),
-    }
 }
 
 /// The nonlinear static solve (ADR 0404 D5): total Lagrangian solids, the model's dead loads and `forces` times the load

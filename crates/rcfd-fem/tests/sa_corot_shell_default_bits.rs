@@ -5,7 +5,6 @@
 //! pressure and a nodal moment. Uses only API that existed at e90c2350; the expected digests were printed by this file run on
 //! the unchanged base e90c2350 (`f578-scratch/n1-base.log`) and written into `EXPECTED` before any library code of F-578.
 
-use rcfd_fem::arclength::{trace, ArcLengthOptions, PathPoint};
 use rcfd_fem::builders::{hex_box, upgrade_to_tet10};
 use rcfd_fem::follower::FollowerPressure;
 use rcfd_fem::hex20::upgrade_to_hex20;
@@ -16,16 +15,15 @@ use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
 
 /// Digests of e90c2350 in the order of the run, from the base run (`f578-scratch/n1-base.log`).
-const EXPECTED: Option<[(&str, u64); 9]> = Some([
+const EXPECTED: Option<[(&str, u64); 8]> = Some([
     ("Hex8 cantilever solve", 0x28bf_09e0_afd4_510b),
     ("Tet10 force and tangent", 0x3179_822d_4c9a_e4ea),
     ("Hex20 force and tangent", 0x047e_a775_eb1e_4a40),
     ("Hex8 column follower solve_with", 0x55ec_cb90_7957_b863),
     ("J2 bar solve", 0xe58a_d8f6_a71a_ef08),
-    ("Hex8 column arc length", 0xeb5e_5948_2059_0e0f),
     ("Shell4 plate static", 0xc8ae_5211_6d43_07ad),
     ("Shell3 plate static", 0x49f8_55ee_e8a4_6c6c),
-    ("count", 0x0000_0000_0000_0008),
+    ("count", 0x0000_0000_0000_0007),
 ]);
 
 /// FNV-1a 64 over the little-endian bytes of the bits of each value.
@@ -152,22 +150,6 @@ fn n1_default_bits() {
     bar.add_constraint(Constraint::displacement("xmax", 0, 4.0e-3)).unwrap();
     let r = solve(&bar, &[], &[], &NewtonOptions::new(4)).unwrap();
     got.push(("J2 bar solve", digest(&nonlinear_values(&r))));
-    // The arc-length trace of the Hex8 column under an end force, three points.
-    let mut col = column();
-    col.add_load(Load::traction("top", [1.0e6, 0.0, -1.0e7])).unwrap();
-    let mut count = 0;
-    let mut stop = |_: &PathPoint| {
-        count += 1;
-        count >= 3
-    };
-    let path = trace(&col, &[], &[], &ArcLengthOptions::new(1e-3), &[], &mut stop).unwrap();
-    let mut v = Vec::new();
-    for p in &path.points {
-        v.push(p.load_factor);
-        v.extend_from_slice(&p.displacement);
-        v.extend_from_slice(&p.residuals);
-    }
-    got.push(("Hex8 column arc length", digest(&v)));
     // Linear statics of shell plates under a shell pressure and a nodal moment.
     for (name, kind) in [
         ("Shell4 plate static", ElementKind::Shell4),

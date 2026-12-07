@@ -7,10 +7,8 @@
 //! are not edited). Every aggregated value is required finite before it is compared.
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::arclength::{trace, ArcLengthOptions};
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
-use rcfd_fem::contact::{self, ContactOptions};
 use rcfd_fem::element::ElementState;
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
@@ -456,23 +454,12 @@ fn f780_fast() {
         },
     );
     push("solve_with with a contribution", key_of(&r), format!("{:?}", r.err()));
-    let r = trace(
-        &m8,
-        &[],
-        &[],
-        &ArcLengthOptions::new(0.1).newton(retry1()),
-        &[],
-        &mut |_| true,
-    );
-    push("trace", key_of(&r), format!("{:?}", r.err()));
     let r = solve_increment(&m8, &[], &zero8, &zero8, &states8, 0.0, 0.1, &retry1(), &[]);
     push("solve_increment", key_of(&r), format!("{:?}", r.err()));
     let r = solve_from(&m8, &[], &zero8, &zero8, &states8, &retry1(), &[]);
     push("solve_from", key_of(&r), format!("{:?}", r.err()));
     let r = solve_in_time(&m8, &[], &[1.0], &TimeSteppingOptions::new(1.0).newton(retry1()));
     push("solve_in_time", key_of(&r), format!("{:?}", r.err()));
-    let r = contact::solve_with(&m8, &[], &[], &[], &ContactOptions::new(1, 1e-3).newton(retry1()), &[]);
-    push("contact::solve_with", key_of(&r), format!("{:?}", r.err()));
     for (tag, key, text) in &rows {
         ch.holds(&format!("RF {tag}: {text}"), *key == Some("indefinite_retry"));
     }

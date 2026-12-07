@@ -8,32 +8,27 @@
 //! are declared by ADR 0291; what they add is refused with [`FemError::NotYetSupported`] until their package lands. The
 //! modules of the advanced tier (ADR 0310 section 2.2: the materials [`mat_ortho`], [`mat_table`], [`mat_visco`],
 //! [`mat_creep`], [`mat_j2`], [`mat_hyper`]; [`shell3`], [`laminate`], [`geometric_struct`], [`nonlinear_md`],
-//! [`nl_transient`], [`follower`], [`arclength`], [`tie`], [`contact`], [`harmonic_direct`], [`damped`], [`gyro`],
-//! [`rotor`], [`random`], [`fatigue`], [`fracture`], [`cms`], [`estimate`]) are declared by ADR 0440 (F-408), each with
+//! [`nl_transient`], [`follower`], [`tie`], [`harmonic_direct`], [`damped`], [`gyro`], [`rotor`], [`random`], [`fatigue`],
+//! [`cms`]) are declared by ADR 0440 (F-408), each with
 //! its `PENDING` package; the new material variants, `Shell3` and the layup are refused the same way.
 //!
 //! Conventions (ADR 0270 section 2.2): SI units, global Cartesian axes; unknowns are numbered through
 //! [`model::DofMap`]; symmetric tensors are six numbers in the order xx, yy, zz, xy, yz, zx, strains with engineering
 //! shear; a surface set's normal points out of the solid; every refusal is an error naming the element, node, set or key.
 
-pub mod arclength;
 pub mod assemble;
 pub mod beam;
-pub mod beam_warping;
 pub mod buckling;
 pub mod builders;
 pub mod cms;
 pub mod constraint;
-pub mod contact;
 pub mod convert;
 pub mod cyclic;
 pub mod damped;
 pub mod element;
 pub mod error;
-pub mod estimate;
 pub mod fatigue;
 pub mod follower;
-pub mod fracture;
 pub mod free_motions;
 pub mod geometric;
 pub mod geometric_struct;

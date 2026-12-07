@@ -9,7 +9,6 @@
 //! the eigen tool at 500 iterations in both branches. Every aggregated value is required finite before it is compared.
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::arclength::{trace, ArcLengthOptions};
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
 use rcfd_fem::element::{element_for, ElementState};
@@ -1728,21 +1727,6 @@ fn fast(corrected: bool) {
     ];
     for (tag, r, key) in &key_rows {
         ch.holds(&format!("RF2 {tag}: {:?}", r.as_ref().err()), key_of(r) == Some(*key));
-    }
-    for (tag, o, key) in [
-        (
-            "arc length, indefinite",
-            NewtonOptions::new(1).indefinite_tangent(true),
-            "indefinite_tangent",
-        ),
-        (
-            "arc length, backtracking",
-            NewtonOptions::new(1).predictor_backtracking(true),
-            "predictor_backtracking",
-        ),
-    ] {
-        let r = trace(&m8, &[], &[], &ArcLengthOptions::new(0.1).newton(o), &[], &mut |_| true);
-        ch.holds(&format!("RF2 {tag}: {:?}", r.as_ref().err()), key_of(&r) == Some(key));
     }
     let log = RefCell::new(Log::default());
     let obs = Observer { log: &log };

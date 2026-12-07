@@ -7,24 +7,15 @@
 //! and written into `EXPECTED` before any library line of F-620.
 
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::damped::{damped_modes, DampedOptions};
-use rcfd_fem::estimate::{recover, PatchOptions};
-use rcfd_fem::geometric::Prestress;
-use rcfd_fem::harmonic::HarmonicLoad;
-use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::material::{HyperelasticEnergy, PronyTerm};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nl_transient::{AlgorithmicStress, Integrator as NlIntegrator, NlTransientOptions};
 use rcfd_fem::nonlinear::NewtonOptions;
-use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, TransientOptions};
 use rcfd_fem::{BlockProperty, Constraint, Load, Material, SolidFormulation, SolidModel};
 
 /// Digests of 89bdd903 in the order of the run, from the base run (`f620-scratch/b0-base.log`).
-const EXPECTED: Option<[(&str, u64); 4]> = Some([
-    ("linear paths Full", 0x682f_5829_6f6a_1ab9),
-    ("linear paths BBar", 0xe6ff_9692_f7be_0120),
+const EXPECTED: Option<[(&str, u64); 2]> = Some([
     (
         "nl_transient Method step and energy-momentum DiscreteGradient",
         0x4fa6_f056_fe32_0fdf,
@@ -76,51 +67,6 @@ fn cantilever(material: Material, formulation: SolidFormulation, force: [f64; 3]
     }
     model.add_load(Load::nodal_force("xmax", force)).unwrap();
     model
-}
-
-fn linear_paths(formulation: SolidFormulation) -> u64 {
-    let mut out = Vec::new();
-    let model = cantilever(twin(), formulation, [0.0, 0.0, 1.0]);
-    let r = solve_static(&model, &StaticOptions::default()).unwrap();
-    push_f64(&mut out, r.displacement_values());
-    let field = IntegrationPointField::from_result(&model, &r).unwrap();
-    push_f64(&mut out, &field.stress().concat());
-    let rec = recover(&model, r.displacement_values(), &PatchOptions::new().threads(Some(1))).unwrap();
-    for s in rec.nodal().iter().flatten() {
-        push_f64(&mut out, s);
-    }
-    let modal = modal_analysis(&model, &ModalOptions::new(6)).unwrap();
-    push_f64(&mut out, &modal.frequencies);
-    push_f64(&mut out, &modal.modes[0]);
-    let mut d = DampedOptions::new(4);
-    d.loss_factors.push(("all".to_string(), LossFactor::Constant(0.02)));
-    let dm = damped_modes(&model, &d).unwrap();
-    for root in &dm.roots {
-        push_f64(&mut out, &[root.re, root.im]);
-    }
-    let dh = DirectHarmonic::new(
-        &model,
-        &DirectHarmonicOptions::new()
-            .loss_factor("all", LossFactor::Constant(0.02))
-            .threads(1),
-    )
-    .unwrap();
-    let load = HarmonicLoad::from_model(&model).unwrap();
-    let x = dh.response(&load, 50.0).unwrap();
-    push_f64(&mut out, &x.re);
-    push_f64(&mut out, &x.im);
-    let n = model.dof_map().n_equations();
-    let history = LoadHistory::model_loads(&model, LoadTable::constant(1.0, 0.0, 1.0).unwrap()).unwrap();
-    let mut it = Integrator::new(&model, &[history], &TransientOptions::new(1e-3).threads(1)).unwrap();
-    it.start(0.0, &vec![0.0; n], &vec![0.0; n]).unwrap();
-    it.run(20).unwrap();
-    push_f64(&mut out, &it.displacement().unwrap());
-    let axial = cantilever(twin(), formulation, [-1.0, 0.0, 0.0]);
-    let ra = solve_static(&axial, &StaticOptions::default()).unwrap();
-    let pre = Prestress::from_static(&axial, &ra).unwrap();
-    let b = rcfd_fem::buckling::factors(&axial, &pre, &rcfd_fem::buckling::BucklingOptions::new(3)).unwrap();
-    push_f64(&mut out, &b.factors);
-    digest_bytes(out)
 }
 
 /// Cube F of ADR 0555 D7 with a material.
@@ -196,8 +142,6 @@ fn refusals() -> u64 {
 #[test]
 fn b0_default_paths_bits() {
     let got = [
-        ("linear paths Full", linear_paths(SolidFormulation::Full)),
-        ("linear paths BBar", linear_paths(SolidFormulation::BBar)),
         (
             "nl_transient Method step and energy-momentum DiscreteGradient",
             transient_steps(),
