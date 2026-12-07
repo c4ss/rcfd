@@ -14,6 +14,7 @@ import { pictogramOf } from '../plots/words.js';
 import { Button, Select, STATE_WORD, StateMark, StatePictogram, TextField } from '../ui/index.js';
 import './plots-dev.css';
 import { lifetime } from '../../shared/lifetime.js';
+import { arr, obj, str } from '../../shared/json.js';
 
 interface SessionRow {
   readonly session: string;
@@ -26,34 +27,13 @@ function query(): URLSearchParams {
   return new URLSearchParams(q >= 0 ? h.slice(q + 1) : '');
 }
 
-export default function PlotsDev() {
-  const [service, setService] = useState<ServiceState | null>(null);
+/** The service's sessions, listed again on every event but iterations. */
+function useSessions(connected: boolean, instance: number) {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [selected, setSelected] = useState<string | null>(() => query().get('session'));
-  const [casePath, setCasePath] = useState(() => query().get('case') ?? 'cases/cavity-re100.toml');
-  const [message, setMessage] = useState<string | null>(null);
-
-  useEffect(() => watchServiceState(setService), []);
-  // a new ?session= in the address opens that session
-  useEffect(() => {
-    const onHash = () => {
-      const q = query().get('session');
-      if (q) setSelected(q);
-    };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
-
   const listSessions = useCallback(async () => {
     const r = await dispatch('session.list', {});
-    if (r.ok) {
-      const rows = (r.result as { sessions?: SessionRow[] }).sessions ?? [];
-      setSessions(rows);
-    }
+    if (r.ok) setSessions(arr(obj(r.result)['sessions']).map(obj).map((x) => ({ session: str(x['session']), state: str(x['state']) })));
   }, []);
-
-  const connected = service?.status === 'connected';
-  const instance = service?.instance ?? 0;
   useEffect(() => {
     if (!connected) return;
     void listSessions();
@@ -70,25 +50,62 @@ export default function PlotsDev() {
       stop?.();
     };
   }, [connected, instance, listSessions]);
+  return { sessions, listSessions };
+}
+
+/** The session chosen: ?session= at first, and a new ?session= in the address opens that session. */
+function useSelected() {
+  const [selected, setSelected] = useState<string | null>(() => query().get('session'));
+  useEffect(() => {
+    const onHash = () => {
+      const q = query().get('session');
+      if (q) setSelected(q);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  return [selected, setSelected] as const;
+}
+
+type Reply = Awaited<ReturnType<typeof dispatch>>;
+
+const RUN_BUTTONS: readonly (readonly [string, string, (session: string) => Promise<Reply>])[] = [
+  ['Initialize', 'Initialize', (session) => dispatch('run.initialize', { session })],
+  ['Step', 'Step 20', (session) => dispatch('run.step', { session, count: 20 })],
+  ['Start', 'Start', (session) => dispatch('run.start', { session })],
+  ['Stop', 'Stop', (session) => dispatch('run.stop', { session })],
+];
+
+export default function PlotsDev() {
+  const [service, setService] = useState<ServiceState | null>(null);
+  useEffect(() => watchServiceState(setService), []);
+  const connected = service?.status === 'connected';
+  const instance = service?.instance ?? 0;
+  const { sessions, listSessions } = useSessions(connected, instance);
+  const [selected, setSelected] = useSelected();
+  const [casePath, setCasePath] = useState(() => query().get('case') ?? 'cases/cavity-re100.toml');
+  const [message, setMessage] = useState<string | null>(null);
 
   const run: RunRef | null = useMemo(() => (connected && selected ? { instance, session: selected } : null), [connected, instance, selected]);
-  const view = useRunFeed(run);
 
-  const act = async (what: string, call: () => Promise<{ ok: boolean; error?: { message: string } }>) => {
+  const act = (what: string, call: () => Promise<Reply>) => {
     setMessage(null);
-    const r = await call();
-    if (!r.ok) setMessage(`${what} failed: ${r.error?.message ?? 'no reason given'}`);
-    void listSessions();
+    void call().then((r) => {
+      if (!r.ok) setMessage(`${what} failed: ${r.error.message}`);
+      void listSessions();
+    });
   };
-
   const create = () =>
     act('New session', async () => {
       const r = await dispatch('session.create', { path: casePath });
-      if (r.ok) setSelected((r.result as { session: string }).session);
+      const id = r.ok ? obj(r.result)['session'] : undefined;
+      if (typeof id === 'string') setSelected(id);
       return r;
     });
+  const onSession = (what: string, call: (session: string) => Promise<Reply>) => () => {
+    if (selected) act(what, () => call(selected));
+  };
 
-  const s = selected;
   return (
     <main className="plots-dev" aria-labelledby="plots-dev-title">
       <header className="plots-dev-head">
@@ -105,7 +122,7 @@ export default function PlotsDev() {
           className="plots-dev-session"
           placeholder={sessions.length ? 'Pick a session' : 'No sessions'}
           options={sessions.map((r) => ({ id: r.session, label: `${r.session} · ${r.state}`, lead: <StatePictogram state={pictogramOf({ session: r.session, state: r.state })} size={12} /> }))}
-          selected={s}
+          selected={selected}
           onChange={setSelected}
           isDisabled={!connected}
         />
@@ -113,18 +130,11 @@ export default function PlotsDev() {
         <Button variant="primary" icon="plus" onPress={create} isDisabled={!connected}>
           New session
         </Button>
-        <Button onPress={() => s && act('Initialize', () => dispatch('run.initialize', { session: s }))} isDisabled={!s}>
-          Initialize
-        </Button>
-        <Button onPress={() => s && act('Step', () => dispatch('run.step', { session: s, count: 20 }))} isDisabled={!s}>
-          Step 20
-        </Button>
-        <Button onPress={() => s && act('Start', () => dispatch('run.start', { session: s }))} isDisabled={!s}>
-          Start
-        </Button>
-        <Button onPress={() => s && act('Stop', () => dispatch('run.stop', { session: s }))} isDisabled={!s}>
-          Stop
-        </Button>
+        {RUN_BUTTONS.map(([what, label, call]) => (
+          <Button key={what} onPress={onSession(what, call)} isDisabled={!selected}>
+            {label}
+          </Button>
+        ))}
       </section>
       {message && (
         <p className="plots-dev-message" role="alert">
@@ -132,31 +142,8 @@ export default function PlotsDev() {
         </p>
       )}
 
-      {s && run ? (
-        <section className="plots-dev-panel" aria-label={`Plots of session ${s}`} data-run={runKey(run)}>
-          <div className="plots-dev-state">
-            <StateMark state={pictogramOf(view.status)} label={`${STATE_WORD[pictogramOf(view.status)]} · ${view.status?.state ?? 'reading'}`} />
-            {view.status?.simulation?.iteration !== undefined && (
-              <span>
-                iteration{' '}
-                {view.status.simulation.iteration}
-              </span>
-            )}
-            {view.status?.state === 'failed' && view.status.error && <span className="plots-dev-fail">{view.status.error}</span>}
-            {view.statusError && <span>run.status failed: {view.statusError}</span>}
-          </div>
-          <div className="plots-dev-plots">
-            <ResidualPlot key={`r-${runKey(run)}`} session={s} feed={view.feed} status={view.status} height={150} />
-            <MonitorPlot key={`m-${runKey(run)}`} session={s} feed={view.feed} status={view.status} height={64} />
-          </div>
-          {view.feed && (
-            <p className="plots-dev-stats" data-testid="feed-stats" data-full={view.feed.stats.full} data-increments={view.feed.stats.increments} data-resyncs={view.feed.stats.resyncs} data-first-fetch-ms={view.feed.stats.firstFetchMs ?? ''}>
-              monitors.get: {view.feed.stats.full} whole, {view.feed.stats.increments} increments, {view.feed.stats.discovery} name lists, {view.feed.stats.resyncs} resyncs
-              {view.feed.stats.firstFetchMs !== null && ` · first fetch ${view.feed.stats.firstFetchMs.toFixed(1)} ms`}
-              {view.feed.stats.lastPollMs !== null && ` · last poll ${view.feed.stats.lastPollMs.toFixed(1)} ms, ${view.feed.stats.lastAdded} samples added`}
-            </p>
-          )}
-        </section>
+      {selected && run ? (
+        <SessionPlots session={selected} run={run} />
       ) : (
         <p className="plots-dev-none">{connected ? 'Pick a session, or make one from a case file of the service’s sandbox.' : 'No service connected: the plots need a running rcfd serve (the Studio starts its engine’s with the first project; --service attaches to another).'}</p>
       )}
@@ -166,3 +153,28 @@ export default function PlotsDev() {
   );
 }
 
+function SessionPlots({ session: s, run }: { session: string; run: RunRef }) {
+  const view = useRunFeed(run);
+  const stats = view.feed?.stats;
+  return (
+    <section className="plots-dev-panel" aria-label={`Plots of session ${s}`} data-run={runKey(run)}>
+      <div className="plots-dev-state">
+        <StateMark state={pictogramOf(view.status)} label={`${STATE_WORD[pictogramOf(view.status)]} · ${view.status?.state ?? 'reading'}`} />
+        {view.status?.simulation?.iteration !== undefined && <span>iteration {view.status.simulation.iteration}</span>}
+        {view.status?.state === 'failed' && view.status.error && <span className="plots-dev-fail">{view.status.error}</span>}
+        {view.statusError && <span>run.status failed: {view.statusError}</span>}
+      </div>
+      <div className="plots-dev-plots">
+        <ResidualPlot key={`r-${runKey(run)}`} session={s} feed={view.feed} status={view.status} height={150} />
+        <MonitorPlot key={`m-${runKey(run)}`} session={s} feed={view.feed} status={view.status} height={64} />
+      </div>
+      {stats && (
+        <p className="plots-dev-stats" data-testid="feed-stats" data-full={stats.full} data-increments={stats.increments} data-resyncs={stats.resyncs} data-first-fetch-ms={stats.firstFetchMs ?? ''}>
+          monitors.get: {stats.full} whole, {stats.increments} increments, {stats.discovery} name lists, {stats.resyncs} resyncs
+          {stats.firstFetchMs !== null && ` · first fetch ${stats.firstFetchMs.toFixed(1)} ms`}
+          {stats.lastPollMs !== null && ` · last poll ${stats.lastPollMs.toFixed(1)} ms, ${stats.lastAdded} samples added`}
+        </p>
+      )}
+    </section>
+  );
+}

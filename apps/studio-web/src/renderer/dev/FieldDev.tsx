@@ -104,8 +104,8 @@ export default function FieldDev({ hash }: { hash: string }) {
 function BenchP8({ uncapped }: { uncapped: boolean }) {
   const soup = useMemo(() => benchSoup(), []);
   const range = useMemo(() => {
-    const r = finiteRange(soup.values)!;
-    return colourRange(r.lo, r.hi);
+    const r = finiteRange(soup.values);
+    return colourRange(r?.lo ?? 0, r?.hi ?? 1);
   }, [soup]);
   const api = useRef<FieldCanvasApi>(null);
   const [backend, setBackend] = useState<Backend | null>(null);
