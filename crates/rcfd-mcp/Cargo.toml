@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 rcfd-api.workspace = true
 rcfd-io.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 # Project tools behind --project (ADR 0135 W48-12 (a)): their commands and queries are the project workspace's (ADR 0173
 # W2, ADR 0185 E3); this crate keeps their MCP descriptors.

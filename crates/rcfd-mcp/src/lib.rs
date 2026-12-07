@@ -17,6 +17,7 @@ mod solid;
 
 use policy::{Access, Policy, ToolCall};
 use rcfd_api::service::{RpcError, Service};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -657,6 +658,90 @@ pub fn validate_args(schema: &Value, value: &Value, path: &str) -> Result<(), St
     Ok(())
 }
 
+/// Arguments that go to a service method as they are: checked against the tool's schema before they are read.
+type Args = Map<String, Value>;
+
+/// A call of a tool of [`tools`] (the session tools, the design and solid tools, `create_project`): its name and its
+/// arguments, read after they passed the tool's schema. Each variant is handled in `McpServer::run`.
+#[derive(Deserialize)]
+#[serde(tag = "name", content = "arguments", rename_all = "snake_case")]
+enum Command {
+    ListCases {
+        dir: Option<String>,
+    },
+    CreateCase {
+        template: Option<String>,
+        toml: Option<Value>,
+        settings: Option<Value>,
+        path: Option<Value>,
+    },
+    SetSetting(Args),
+    GetSetting(Args),
+    LoadMesh {
+        session: Option<String>,
+        path: String,
+        scale: Option<Value>,
+    },
+    CheckMesh(Args),
+    Run {
+        session: Option<String>,
+        max_steps: Option<u64>,
+        wait_seconds: Option<f64>,
+    },
+    Status(Args),
+    GetResiduals(Args),
+    GetFieldStats(Args),
+    ExportVtk(Args),
+    ListWorkflowTasks(Args),
+    CreateWorkflow(Args),
+    EditWorkflow(WorkflowEdit),
+    RunWorkflowTask(Args),
+    CheckCaseHeadless {
+        session: Option<String>,
+        path: Option<String>,
+    },
+    RunHeadless(Args),
+    ReadStatusStream(Args),
+    DesignCreateStudy(Args),
+    DesignCreateVariant(Args),
+    DesignRunOperatingMap(Args),
+    DesignRunStudy(Args),
+    DesignEvaluate(Args),
+    DesignRecord(Args),
+    DesignGetMetrics(Args),
+    DesignCompareVariants(Args),
+    DesignPropose(Args),
+    DesignListStudy(Args),
+    DesignLedgerAppend(Args),
+    DesignLedgerQuery(Args),
+    DesignLedgerExport(Args),
+    DesignLedgerRerunCheck(Args),
+    DesignUq(Value),
+    DesignSobol(Value),
+    SolidCheck(Value),
+    SolidRun(Value),
+    CreateProject {
+        path: String,
+        name: Option<String>,
+    },
+    RenderImage(Args),
+}
+
+/// The two actions of `edit_workflow`.
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum WorkflowEdit {
+    Insert {
+        session: Option<String>,
+        task: Option<Value>,
+        after: Option<Value>,
+    },
+    Delete {
+        session: Option<String>,
+        id: Option<Value>,
+    },
+}
+
 /// MCP server state.
 pub struct McpServer {
     svc: Arc<Service>,
@@ -764,19 +849,15 @@ impl McpServer {
         json!({"tools": list})
     }
 
-    fn session_id(&self, args: &Value) -> Result<String, RpcError> {
-        if let Some(s) = args.get("session").and_then(Value::as_str) {
+    fn session_id(&self, given: Option<&str>) -> Result<String, RpcError> {
+        if let Some(s) = given {
             return Ok(s.to_string());
         }
-        self.current
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .ok_or_else(|| RpcError {
-                code: 1001,
-                message: "no session yet; call create_case first".into(),
-                data: None,
-            })
+        self.current_session().ok_or_else(|| RpcError {
+            code: 1001,
+            message: "no session yet; call create_case first".into(),
+            data: None,
+        })
     }
 
     /// Execute a tool; the `Err` side is a JSON-RPC level error.
@@ -814,19 +895,36 @@ impl McpServer {
         if let Some(r) = self.project.as_ref().and_then(|p| p.call(name, args)) {
             return r;
         }
+        let cmd = serde_json::from_value(json!({"name": name, "arguments": args})).map_err(|e| RpcError {
+            code: -32601,
+            message: format!("tool '{name}' has no handler ({e})"),
+            data: None,
+        })?;
+        self.run(cmd)
+    }
+
+    /// Send `args` to the service method `method` with the session added (the given one or the current one).
+    fn forward(&self, method: &str, mut args: Args) -> Result<Value, RpcError> {
+        let id = self.session_id(args.get("session").and_then(Value::as_str))?;
+        args.insert("session".into(), json!(id));
+        self.svc.call(method, &Value::Object(args))
+    }
+
+    /// A `design.*` method. In project mode a study's candidates and a map's points are evaluated on the project's runner
+    /// (ADR 0189 S1, ADR 0200 S8), and what the design tools store has its journal lines (ADR 0794).
+    fn design(&self, method: &str, args: Args) -> Result<Value, RpcError> {
+        let p = Value::Object(args);
+        match self.project.as_ref().filter(|_| rcfd_workspace::design::JOURNALED.contains(&method)) {
+            Some(proj) => proj.workspace().design_call(&self.svc, method, &p),
+            None => self.svc.call(method, &p),
+        }
+    }
+
+    fn run(&self, cmd: Command) -> Result<Value, RpcError> {
         let svc = &self.svc;
-        let with = |extra: Value| -> Result<Value, RpcError> {
-            let mut m = extra.as_object().cloned().unwrap_or_default();
-            m.insert("session".into(), json!(self.session_id(args)?));
-            Ok(Value::Object(m))
-        };
-        match name {
-            "list_cases" => {
-                let dir = args
-                    .get("dir")
-                    .and_then(Value::as_str)
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| self.cases_dir.clone());
+        let v = match cmd {
+            Command::ListCases { dir } => {
+                let dir = dir.map(PathBuf::from).unwrap_or_else(|| self.cases_dir.clone());
                 let dir = svc.sandbox_path(&dir.display().to_string())?;
                 let cases = rcfd_io::cases::Registry::load(&dir)
                     .map(|r| {
@@ -837,11 +935,16 @@ impl McpServer {
                     })
                     .unwrap_or_default();
                 let templates: Vec<&str> = TEMPLATES.iter().map(|t| t.0).collect();
-                Ok(ok_result(json!({"cases": cases, "templates": templates})))
+                json!({"cases": cases, "templates": templates})
             }
-            "create_case" => {
+            Command::CreateCase {
+                template,
+                toml,
+                settings,
+                path,
+            } => {
                 let mut p = Map::new();
-                if let Some(t) = args.get("template").and_then(Value::as_str) {
+                if let Some(t) = template {
                     let Some((_, text)) = TEMPLATES.iter().find(|x| x.0 == t) else {
                         return Err(RpcError {
                             code: -32602,
@@ -851,227 +954,126 @@ impl McpServer {
                     };
                     p.insert("toml".into(), json!(text));
                 }
-                for k in ["toml", "settings", "path"] {
-                    if let Some(v) = args.get(k) {
-                        p.insert(k.into(), v.clone());
+                for (k, v) in [("toml", toml), ("settings", settings), ("path", path)] {
+                    if let Some(v) = v {
+                        p.insert(k.into(), v);
                     }
                 }
                 let r = svc.call("session.create", &Value::Object(p))?;
                 let id = r["session"].as_str().unwrap_or_default().to_string();
-                *self.current.lock().unwrap_or_else(|e| e.into_inner()) = Some(id.clone());
-                Ok(ok_result(json!({"session": id})))
+                self.set_current_session(Some(id.clone()));
+                json!({"session": id})
             }
-            "set_setting" => {
-                let p = with(json!({"path": args["path"], "value": args["value"]}))?;
-                Ok(ok_result(svc.call("settings.set", &p)?))
-            }
-            "get_setting" => {
-                let p = with(json!({"path": args.get("path").cloned().unwrap_or(Value::Null)}))?;
-                Ok(ok_result(svc.call("settings.get", &p)?))
-            }
-            "load_mesh" => {
-                let path = args["path"].as_str().unwrap_or_default();
-                svc.sandbox_path(path)?;
+            Command::SetSetting(a) => self.forward("settings.set", a)?,
+            Command::GetSetting(a) => self.forward("settings.get", a)?,
+            Command::LoadMesh { session, path, scale } => {
+                svc.sandbox_path(&path)?;
+                let id = self.session_id(session.as_deref())?;
                 for (k, v) in [("mesh.source", json!("file")), ("mesh.file", json!(path))]
                     .into_iter()
-                    .chain(args.get("scale").map(|s| ("mesh.scale", s.clone())))
+                    .chain(scale.map(|s| ("mesh.scale", s)))
                 {
-                    svc.call("settings.set", &with(json!({"path": k, "value": v}))?)?;
+                    svc.call("settings.set", &json!({"path": k, "value": v, "session": id}))?;
                 }
-                let chk = svc.call("mesh.check", &with(json!({}))?)?;
-                Ok(ok_result(chk))
+                svc.call("mesh.check", &json!({"session": id}))?
             }
-            "check_mesh" => Ok(ok_result(svc.call("mesh.check", &with(json!({}))?)?)),
-            "run" => {
-                let mut p = json!({});
-                if let Some(m) = args.get("max_steps") {
-                    p["max_steps"] = m.clone();
+            Command::CheckMesh(a) => self.forward("mesh.check", a)?,
+            Command::Run {
+                session,
+                max_steps,
+                wait_seconds,
+            } => {
+                let id = self.session_id(session.as_deref())?;
+                let mut p = json!({"session": id});
+                if let Some(m) = max_steps {
+                    p["max_steps"] = json!(m);
                 }
-                let p = with(p)?;
                 svc.call("run.start", &p)?;
-                let wait = args.get("wait_seconds").and_then(Value::as_f64).unwrap_or(30.0);
-                let st = svc.call("run.wait", &with(json!({"timeout_ms": (wait * 1000.0) as u64}))?)?;
-                Ok(ok_result(st))
+                let wait = wait_seconds.unwrap_or(30.0);
+                svc.call("run.wait", &json!({"session": id, "timeout_ms": (wait * 1000.0) as u64}))?
             }
-            "status" => {
-                let mut st = svc.call("run.status", &with(json!({}))?)?;
-                if let Ok(r) = svc.call("reports.get", &with(json!({}))?) {
+            Command::Status(a) => {
+                let mut st = self.forward("run.status", a.clone())?;
+                if let Ok(r) = self.forward("reports.get", a) {
                     st["reports"] = r["reports"].clone();
                 }
-                Ok(ok_result(st))
+                st
             }
-            "get_residuals" => {
-                let mut p = Map::new();
-                for k in ["names", "since"] {
-                    if let Some(v) = args.get(k) {
-                        p.insert(k.into(), v.clone());
-                    }
+            Command::GetResiduals(a) => self.forward("monitors.get", a)?,
+            Command::GetFieldStats(a) => self.forward("field.stats", a)?,
+            Command::ExportVtk(a) => self.forward("field.export_vtk", a)?,
+            Command::ListWorkflowTasks(a) => self.forward("workflow.list", a)?,
+            Command::CreateWorkflow(a) if a.contains_key("path") => self.forward("workflow.load", a)?,
+            Command::CreateWorkflow(a) => self.forward("workflow.create", a)?,
+            Command::EditWorkflow(WorkflowEdit::Insert { session, task, after }) => {
+                let mut p = json!({"session": self.session_id(session.as_deref())?});
+                if let Some(t) = task {
+                    p["task"] = t;
                 }
-                Ok(ok_result(svc.call("monitors.get", &with(Value::Object(p))?)?))
+                if let Some(a) = after {
+                    p["after"] = a;
+                }
+                svc.call("workflow.insert", &p)?
             }
-            "get_field_stats" => Ok(ok_result(
-                svc.call("field.stats", &with(json!({"name": args["name"]}))?)?,
-            )),
-            "export_vtk" => {
-                let mut p = Map::new();
-                for k in ["dir", "name"] {
-                    if let Some(v) = args.get(k) {
-                        p.insert(k.into(), v.clone());
-                    }
-                }
-                Ok(ok_result(svc.call("field.export_vtk", &with(Value::Object(p))?)?))
-            }
-            "list_workflow_tasks" => Ok(ok_result(svc.call("workflow.list", &with(json!({}))?)?)),
-            "create_workflow" => {
-                if let Some(path) = args.get("path") {
-                    return Ok(ok_result(svc.call("workflow.load", &with(json!({"path": path}))?)?));
-                }
-                let mut p = Map::new();
-                for k in ["template", "workflow", "name"] {
-                    if let Some(v) = args.get(k) {
-                        p.insert(k.into(), v.clone());
-                    }
-                }
-                Ok(ok_result(svc.call("workflow.create", &with(Value::Object(p))?)?))
-            }
-            "edit_workflow" => match args["action"].as_str() {
-                Some("insert") => {
-                    let mut p = Map::new();
-                    for k in ["task", "after"] {
-                        if let Some(v) = args.get(k) {
-                            p.insert(k.into(), v.clone());
-                        }
-                    }
-                    Ok(ok_result(svc.call("workflow.insert", &with(Value::Object(p))?)?))
-                }
-                Some("delete") => Ok(ok_result(svc.call(
-                    "workflow.delete",
-                    &with(json!({"id": args.get("id").cloned().unwrap_or(Value::Null)}))?,
-                )?)),
-                _ => Err(RpcError {
-                    code: -32602,
-                    message: "action must be insert or delete".into(),
-                    data: None,
-                }),
-            },
-            "run_workflow_task" => {
-                let mut p = Map::new();
-                for k in ["task", "with_prerequisites", "max_steps"] {
-                    if let Some(v) = args.get(k) {
-                        p.insert(k.into(), v.clone());
-                    }
-                }
-                Ok(ok_result(svc.call("workflow.run", &with(Value::Object(p))?)?))
-            }
-            "check_case_headless" => {
-                let p = match args.get("path") {
+            Command::EditWorkflow(WorkflowEdit::Delete { session, id }) => svc.call(
+                "workflow.delete",
+                &json!({"session": self.session_id(session.as_deref())?, "id": id.unwrap_or(Value::Null)}),
+            )?,
+            Command::RunWorkflowTask(a) => self.forward("workflow.run", a)?,
+            Command::CheckCaseHeadless { session, path } => {
+                let p = match path {
                     Some(path) => json!({"path": path}),
-                    None => with(json!({}))?,
+                    None => json!({"session": self.session_id(session.as_deref())?}),
                 };
-                Ok(ok_result(svc.call("run.check", &p)?))
+                svc.call("run.check", &p)?
             }
-            "run_headless" => {
-                let mut p = Map::new();
-                for k in [
-                    "max_steps",
-                    "max_elapsed_s",
-                    "stop_file",
-                    "continue_from",
-                    "interpolate_case",
-                    "interpolate_checkpoint",
-                    "interpolate_mode",
-                    "checkpoint",
-                    "checkpoint_every",
-                    "status_path",
-                    "status_every",
-                    "out_dir",
-                ] {
-                    if let Some(v) = args.get(k) {
-                        p.insert(k.into(), v.clone());
-                    }
-                }
-                Ok(ok_result(svc.call("run.headless", &with(Value::Object(p))?)?))
-            }
-            "read_status_stream" => Ok(ok_result(svc.call("status.read", &json!({"path": args["path"]}))?)),
-            "design_create_study"
-            | "design_create_variant"
-            | "design_run_operating_map"
-            | "design_run_study"
-            | "design_evaluate"
-            | "design_record"
-            | "design_get_metrics"
-            | "design_compare_variants"
-            | "design_propose"
-            | "design_list_study"
-            // wave 46D (ADR 0121)
-            | "design_ledger_append"
-            | "design_ledger_query"
-            | "design_ledger_export"
-            | "design_ledger_rerun_check" => {
-                let method = match name {
-                    "design_create_study" => "design.create_study",
-                    "design_create_variant" => "design.create_variant",
-                    "design_run_operating_map" => "design.run_map",
-                    "design_run_study" => "design.run_study",
-                    "design_evaluate" => "design.evaluate",
-                    "design_record" => "design.record",
-                    "design_get_metrics" => "design.get_metrics",
-                    "design_compare_variants" => "design.compare",
-                    "design_propose" => "design.propose",
-                    "design_ledger_append" => "design.ledger_append",
-                    "design_ledger_query" => "design.ledger_query",
-                    "design_ledger_export" => "design.ledger_export",
-                    "design_ledger_rerun_check" => "design.ledger_rerun_check",
-                    _ => "design.list_study",
-                };
-                let mut p = args.clone();
+            Command::RunHeadless(a) => self.forward("run.headless", a)?,
+            Command::ReadStatusStream(a) => svc.call("status.read", &Value::Object(a))?,
+            Command::DesignCreateStudy(mut a) => {
                 // a study can be made from the settings of the current session
-                if name == "design_create_study" && args.get("base").is_none() && args.get("session").is_none() {
+                if !a.contains_key("base") && !a.contains_key("session") {
                     if let Some(id) = self.current_session() {
-                        p["session"] = json!(id);
+                        a.insert("session".into(), json!(id));
                     }
                 }
-                // ADR 0189 S1, ADR 0200 S8: in project mode a study's candidates and a map's points are evaluated on the
-                // project's runner; ADR 0794: what the design tools store has its journal lines
-                if let Some(proj) = self.project.as_ref().filter(|_| rcfd_workspace::design::JOURNALED.contains(&method)) {
-                    return Ok(ok_result(proj.workspace().design_call(svc, method, &p)?));
-                }
-                Ok(ok_result(svc.call(method, &p)?))
+                self.design("design.create_study", a)?
             }
-            // F-339 (ADR 0784): the two studies of a named evaluator are functions of the design tools, not service methods
-            "solid_check" => Ok(ok_result(solid::check(svc, args)?)),
-            "solid_run" => Ok(ok_result(solid::run(svc, args)?)),
-            "design_uq" => Ok(ok_result(rcfd_api::design::tools::uq_study(svc, args)?)),
-            "design_sobol" => Ok(ok_result(rcfd_api::design::tools::sobol_study(svc, args)?)),
-            "create_project" => {
-                let dir = svc.sandbox_path(args["path"].as_str().unwrap_or_default())?;
-                let name = args.get("name").and_then(Value::as_str);
-                Ok(ok_result(rcfd_workspace::create_project(&dir, name)?))
+            Command::DesignCreateVariant(a) => self.design("design.create_variant", a)?,
+            Command::DesignRunOperatingMap(a) => self.design("design.run_map", a)?,
+            Command::DesignRunStudy(a) => self.design("design.run_study", a)?,
+            Command::DesignEvaluate(a) => self.design("design.evaluate", a)?,
+            Command::DesignRecord(a) => self.design("design.record", a)?,
+            Command::DesignGetMetrics(a) => self.design("design.get_metrics", a)?,
+            Command::DesignCompareVariants(a) => self.design("design.compare", a)?,
+            Command::DesignPropose(a) => self.design("design.propose", a)?,
+            Command::DesignListStudy(a) => self.design("design.list_study", a)?,
+            Command::DesignLedgerAppend(a) => self.design("design.ledger_append", a)?,
+            Command::DesignLedgerQuery(a) => self.design("design.ledger_query", a)?,
+            Command::DesignLedgerExport(a) => self.design("design.ledger_export", a)?,
+            Command::DesignLedgerRerunCheck(a) => self.design("design.ledger_rerun_check", a)?,
+            // F-339 (ADR 0784), ADR 0873 D4: library functions, not service methods
+            Command::DesignUq(a) => rcfd_api::design::tools::uq_study(svc, &a)?,
+            Command::DesignSobol(a) => rcfd_api::design::tools::sobol_study(svc, &a)?,
+            Command::SolidCheck(a) => solid::check(svc, &a)?,
+            Command::SolidRun(a) => solid::run(svc, &a)?,
+            Command::CreateProject { path, name } => {
+                let dir = svc.sandbox_path(&path)?;
+                rcfd_workspace::create_project(&dir, name.as_deref())?
             }
-            "render_image" => {
-                let mut p = Map::new();
-                for k in ["field", "width", "vectors"] {
-                    if let Some(v) = args.get(k) {
-                        p.insert(k.into(), v.clone());
-                    }
-                }
-                let r = svc.call("render.png", &with(Value::Object(p))?)?;
+            Command::RenderImage(a) => {
+                let r = self.forward("render.png", a)?;
                 let meta = json!({"field": r["field"], "min": r["min"], "max": r["max"], "width": r["width"], "height": r["height"]});
-                Ok(json!({
+                return Ok(json!({
                     "content": [
                         json!({"type": "image", "data": r["data_base64"], "mimeType": "image/png"}),
                         {"type": "text", "text": meta.to_string()}
                     ],
                     "structuredContent": meta,
                     "isError": false
-                }))
+                }));
             }
-            other => Err(RpcError {
-                code: -32601,
-                message: format!("tool '{other}' has no handler"),
-                data: None,
-            }),
-        }
+        };
+        Ok(ok_result(v))
     }
 
     /// Handle one JSON-RPC message; `None` for notifications.
