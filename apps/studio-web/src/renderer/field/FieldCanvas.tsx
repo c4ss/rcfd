@@ -145,18 +145,21 @@ function raw(hex: string): THREE.Color {
 
 const nextFrame = () => new Promise<number>((done) => requestAnimationFrame(done));
 
-/** The renderer's GPU queue on the WebGPU back end (three does not type it). */
-function gpuQueue(r: THREE.WebGPURenderer): { onSubmittedWorkDone(): Promise<void> } | null {
-  const b = r.backend as unknown as { isWebGPUBackend?: boolean; device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
-  return b.isWebGPUBackend && b.device ? b.device.queue : null;
-}
-
 /** Resolves when the GPU has finished the work submitted so far: the queue on WebGPU, a fence polled per frame on WebGL 2. */
 async function finished(r: THREE.WebGPURenderer): Promise<void> {
-  const q = gpuQueue(r);
-  if (q) return q.onSubmittedWorkDone();
-  const gl = (r.backend as unknown as { gl?: WebGL2RenderingContext }).gl;
-  if (!gl) return;
+  const b = r.backend;
+  // three types neither the WebGPU back end's device nor the WebGL one's context: both are checked here (GPUDevice
+  // exists only where WebGPU does, so it is looked at only on the WebGPU back end)
+  if (b instanceof THREE.WebGPUBackend) {
+    const device: unknown = Reflect.get(b, 'device');
+    if (device instanceof GPUDevice) await device.queue.onSubmittedWorkDone();
+    return;
+  }
+  const gl: unknown = Reflect.get(b, 'gl');
+  if (gl instanceof WebGL2RenderingContext) await fenceDone(gl);
+}
+
+async function fenceDone(gl: WebGL2RenderingContext): Promise<void> {
   const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   if (!sync) return;
   gl.flush();
@@ -171,6 +174,21 @@ async function finished(r: THREE.WebGPURenderer): Promise<void> {
   }
 }
 
+/** Draws now and calls `done` once the GPU has finished it and one animation frame has passed; the result cancels that. */
+function drawThen(renderer: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.Camera, invalidate: () => void, done: () => void): () => void {
+  const life = lifetime();
+  renderer.render(scene, cam);
+  void finished(renderer)
+    .then(nextFrame)
+    .then(() => {
+      if (life.alive()) done();
+    });
+  invalidate();
+  return () => {
+    life.end();
+  };
+}
+
 /** The table as a 256 x 1 texture: raw bytes, nearest sampling, no colour space, no mipmaps. */
 function lutTexture(): THREE.DataTexture {
   const tex = new THREE.DataTexture(lutBytes(), LUT_SIZE, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -183,40 +201,22 @@ function lutTexture(): THREE.DataTexture {
   return tex;
 }
 
-interface Material {
-  readonly material: THREE.MeshBasicNodeMaterial;
-  readonly lo: { value: number };
-  readonly inv: { value: number };
-}
-
-/** Rcfd-render's cut plane as uniforms shared by every material: `on`, the normal `n` and `d`. */
-interface Clip {
-  readonly on: { value: number };
-  readonly n: { value: THREE.Vector3 };
-  readonly d: { value: number };
-  /** The mask: true where a fragment is kept (`n . p <= d`, or no cut). */
-  readonly mask: ReturnType<typeof dot>;
-}
-
-function clipUniforms(): Clip {
+/** Rcfd-render's cut plane as uniforms shared by every material: `on`, the normal `n` and `d`, and the mask. */
+function clipUniforms() {
   const on = uniform(0);
   const n = uniform(new THREE.Vector3(1, 0, 0));
   const d = uniform(0);
-  // rcfd-render's shader discards where `dot(u.clip.xyz, v.world) > u.clip.w`; this keeps the rest
+  // rcfd-render's shader discards where `dot(u.clip.xyz, v.world) > u.clip.w`; this keeps the rest: the mask is true
+  // where a fragment is kept (`n . p <= d`, or no cut)
   const mask = on.lessThan(float(0.5)).or(dot(vec3(n), positionWorld).lessThanEqual(d));
-  return {
-    on: on,
-    n: n,
-    d: d,
-    mask: mask as unknown as ReturnType<typeof dot>,
-  };
+  return { on, n, d, mask };
 }
 
 /**
  * The TSL material: in the vertex stage k = floor(clamp((scalar - lo) * inv, 0, 1) * 255 + 0.5), passed flat (every
  * corner of a triangle has its cell's value), then the texel at k. `lutIndex` of ./colormap.ts is the same arithmetic.
  */
-function fieldMaterial(lut: THREE.DataTexture): Material {
+function fieldMaterial(lut: THREE.DataTexture) {
   const lo = uniform(0);
   const inv = uniform(1);
   const k = floor(attribute('scalar', 'float').sub(lo).mul(inv).clamp(0, 1).mul(LUT_SIZE - 1).add(0.5));
@@ -228,90 +228,748 @@ function fieldMaterial(lut: THREE.DataTexture): Material {
   material.polygonOffset = true;
   material.polygonOffsetFactor = 1;
   material.polygonOffsetUnits = 1;
-  return { material, lo: lo, inv: inv };
+  return { material, lo, inv };
+}
+
+function hiddenLines(material: THREE.LineBasicNodeMaterial): THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicNodeMaterial> {
+  const l = new THREE.LineSegments(new THREE.BufferGeometry(), material);
+  l.visible = false;
+  return l;
+}
+
+/** The three.js objects of the canvas, made once. */
+function sceneObjects() {
+  const lut = lutTexture();
+  const clip = clipUniforms();
+  // The surface is not masked: a cut surface is the engine's (engineCut), drawn in its place
+  const mat = fieldMaterial(lut);
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat.material);
+  // The overlays drawn on the field (mesh grid, arrows) keep DESIGN.md's light values in every theme: they sit
+  // on the colour map, which is the same in every theme, not on the theme's ground
+  const gridMaterial = new THREE.LineBasicNodeMaterial({ color: raw(palette.white), transparent: true, opacity: 0.38, depthWrite: false });
+  gridMaterial.maskNode = clip.mask;
+  // The vector arrows, deep ink like the other annotations of the field (DESIGN.md Field view), opaque
+  const arrowMaterial = new THREE.LineBasicNodeMaterial({ color: raw(palette.ink) });
+  arrowMaterial.maskNode = clip.mask;
+  // The engine's pictures, unmasked (the engine cut them): its cut surface and iso-surface in the field's
+  // table, its arrows in deep ink, its streamlines in deep ink drawn over the surface (they run inside it)
+  const engineMat = fieldMaterial(lut);
+  const cutMesh = new THREE.Mesh(new THREE.BufferGeometry(), engineMat.material);
+  cutMesh.visible = false;
+  const isoMesh = new THREE.Mesh(new THREE.BufferGeometry(), engineMat.material);
+  isoMesh.visible = false;
+  const streamLines = hiddenLines(new THREE.LineBasicNodeMaterial({ color: raw(palette.ink), depthTest: false }));
+  streamLines.renderOrder = 2;
+  return {
+    lut,
+    clip,
+    mat,
+    mesh,
+    lines: hiddenLines(gridMaterial),
+    arrowLines: hiddenLines(arrowMaterial),
+    engineMat,
+    cutMesh,
+    isoMesh,
+    engineArrowLines: hiddenLines(new THREE.LineBasicNodeMaterial({ color: raw(palette.ink) })),
+    streamLines,
+  };
+}
+
+type Objects = ReturnType<typeof sceneObjects>;
+type Cam = THREE.PerspectiveCamera | THREE.OrthographicCamera;
+
+function replaceGeometry(o: THREE.Mesh | THREE.LineSegments, g: THREE.BufferGeometry): void {
+  const old = o.geometry;
+  o.geometry = g;
+  old.dispose();
+}
+
+function lineGeometry(seg: Float32Array<ArrayBuffer> | null): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  if (seg && seg.length > 0) g.setAttribute('position', new THREE.BufferAttribute(seg, 3));
+  return g;
+}
+
+/** Line segments onto `l`, shown when there are any and `show`. */
+function setLines(l: THREE.LineSegments, seg: Float32Array<ArrayBuffer> | null, show: boolean): void {
+  replaceGeometry(l, lineGeometry(seg));
+  l.visible = show && seg !== null && seg.length > 0;
+}
+
+/** The engine's cut surface: each corner takes the scalar of its source triangle in `from`, the surface's corner scalars. */
+function cutGeometry(ec: EngineCut, from: Float32Array | null): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(ec.positions, 3));
+  const sc = new Float32Array(3 * ec.source.length);
+  if (from) for (const [i, t] of ec.source.entries()) sc.fill(from[3 * t] ?? 0, 3 * i, 3 * i + 3);
+  g.setAttribute('scalar', new THREE.BufferAttribute(sc, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+function isoGeometry(iso: EngineIso): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(iso.positions, 3));
+  g.setAttribute('scalar', new THREE.BufferAttribute(iso.values, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+interface EnginePictures {
+  readonly engineCut: EngineCut | null;
+  readonly engineArrows: Float32Array<ArrayBuffer> | null;
+  readonly iso: EngineIso | null;
+  readonly streamlines: Float32Array<ArrayBuffer> | null;
+}
+
+/**
+ * The engine's pictures onto the objects when `drawable`. The cut surface's corners take the scalar of their source
+ * triangle (`scalar`, the surface's), so it is coloured as the surface it was cut from; the iso-surface's corners take
+ * the engine's value (its level) through the same range.
+ */
+function showEngine(o: Objects, p: EnginePictures, drawable: boolean, scalar: Float32Array | null): void {
+  const { engineCut, iso } = p;
+  if (engineCut && drawable) replaceGeometry(o.cutMesh, cutGeometry(engineCut, scalar));
+  o.cutMesh.visible = engineCut !== null && drawable && !iso;
+  if (iso && drawable) replaceGeometry(o.isoMesh, isoGeometry(iso));
+  o.isoMesh.visible = iso !== null && drawable;
+  setLines(o.engineArrowLines, p.engineArrows, drawable);
+  setLines(o.streamLines, p.streamlines, drawable);
+}
+
+/** The controller's state onto a three.js camera. */
+function applyCamera(c: Cam, view: ViewCamera): void {
+  c.position.set(...view.eye);
+  c.quaternion.set(...view.rot);
+  const { near, far } = view.clip;
+  c.near = near;
+  c.far = far;
+  if (c instanceof THREE.OrthographicCamera) {
+    const h = view.height / 2;
+    c.left = -h * view.aspect;
+    c.right = h * view.aspect;
+    c.top = h;
+    c.bottom = -h;
+    c.zoom = 1;
+  } else {
+    c.fov = view.fov;
+    c.aspect = view.aspect;
+  }
+  c.updateProjectionMatrix();
+  c.updateMatrixWorld();
+}
+
+/** What the input, the handle and the effects share: the view, and what follows a change of it. */
+interface ViewControl {
+  readonly view: ViewCamera;
+  /** Whether the user has moved the view since it was fitted (a resize refits an unmoved view). */
+  moved: boolean;
+  /** The view has a domain (its moves are shared from then on). */
+  framed: boolean;
+  /** The P8 bench drives the camera itself: no input meanwhile. */
+  benching: boolean;
+  /** Marks the view moved by the user (true) or reset (false), and reports it. */
+  setMoved(m: boolean): void;
+  /** The controller's state onto the three.js camera, its data attributes on the canvas, and a new frame. */
+  apply(): void;
+  /** The user's move or reset of this view, to the views sharing its camera (once it has a domain). */
+  share(): void;
+  /**
+   * The point of the drawn picture under a point of the view (normalised device coordinates), or null: the engine's cut
+   * surface or iso-surface where one stands in for the surface, else the surface.
+   */
+  hitAt(x: number, y: number): Vec3 | null;
+}
+
+/** What the control reads of the latest render. */
+interface Latest {
+  readonly cam: Cam;
+  readonly invalidate: () => void;
+  readonly onMoved: (moved: boolean) => void;
+  readonly onView: (() => void) | undefined;
+  readonly shared: SharedCamera | null;
+}
+
+function viewControl(view: ViewCamera, renderer: THREE.WebGPURenderer, o: Objects, latest: { readonly current: Latest }): ViewControl {
+  const ctl: ViewControl = {
+    view,
+    moved: false,
+    framed: false,
+    benching: false,
+    setMoved(m) {
+      ctl.moved = m;
+      latest.current.onMoved(m);
+    },
+    apply() {
+      applyCamera(latest.current.cam, view);
+      Object.assign(renderer.domElement.dataset, cameraAttributes(view, ctl.moved));
+      latest.current.invalidate();
+      latest.current.onView?.();
+    },
+    share() {
+      if (ctl.framed) latest.current.shared?.publish(view, ctl.moved);
+    },
+    hitAt(x, y) {
+      const rc = new THREE.Raycaster();
+      rc.setFromCamera(new THREE.Vector2(x, y), latest.current.cam);
+      const hit = rc.intersectObjects([o.cutMesh, o.isoMesh, o.mesh].filter((m) => m.visible), false)[0];
+      return hit ? [hit.point.x, hit.point.y, hit.point.z] : null;
+    },
+  };
+  return ctl;
+}
+
+/** A change the user made: marked moved, applied and shared. */
+function userChanged(ctl: ViewControl): void {
+  if (!ctl.moved) ctl.setMoved(true);
+  ctl.apply();
+  ctl.share();
+}
+
+function listen<K extends keyof HTMLElementEventMap>(el: HTMLElement, type: K, fn: (e: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions): () => void {
+  el.addEventListener(type, fn, options);
+  return () => {
+    el.removeEventListener(type, fn, options);
+  };
+}
+
+/** W A S D, Q and E fly while the right button looks (Shift faster): `start` listens, `stop` ends the flight. */
+function flyKeys(view: ViewCamera, changed: () => void) {
+  const held = new Set<string>();
+  let fast = false;
+  let raf = 0;
+  let last = 0;
+  const loop = (t: number) => {
+    raf = 0;
+    if (held.size === 0) return;
+    const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
+    last = t;
+    if (view.fly(flyMove(held), dt, fast)) changed();
+    raf = requestAnimationFrame(loop);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    fast = e.shiftKey;
+    if (!FLY_KEYS.has(e.code)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'keyup') held.delete(e.code);
+    else if (!held.has(e.code)) {
+      held.add(e.code);
+      if (!raf) {
+        last = performance.now();
+        raf = requestAnimationFrame(loop);
+      }
+    }
+  };
+  return {
+    start() {
+      window.addEventListener('keydown', onKey, true);
+      window.addEventListener('keyup', onKey, true);
+    },
+    stop() {
+      held.clear();
+      cancelAnimationFrame(raf);
+      raf = 0;
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKey, true);
+    },
+  };
+}
+
+/**
+ * Alt used for an orbit drag does not also move the focus to the window's menu bar when it is let go. Electron toggles
+ * the menu bar on an Alt key-up the page did not handle, so the page handles (prevents) that one key-up; a plain Alt
+ * press and release still reaches the menu.
+ */
+function altSwallow(el: HTMLElement) {
+  let dragged = false;
+  const onAlt = (e: KeyboardEvent) => {
+    if (e.key !== 'Alt') return;
+    if (e.type === 'keydown') {
+      if (!e.repeat) dragged = false;
+    } else if (dragged) {
+      dragged = false;
+      e.preventDefault();
+      el.dataset['cameraAltSwallowed'] = String(Number(el.dataset['cameraAltSwallowed'] ?? '0') + 1);
+    }
+  };
+  window.addEventListener('keydown', onAlt, true);
+  window.addEventListener('keyup', onAlt, true);
+  return {
+    orbitStarted() {
+      dragged = true;
+    },
+    detach() {
+      window.removeEventListener('keydown', onAlt, true);
+      window.removeEventListener('keyup', onAlt, true);
+    },
+  };
+}
+
+type DragMode = 'look' | 'pan' | 'orbit';
+
+/** A 2D case pans with the middle or right button; 3D looks with the right, pans with the middle, orbits with Alt and left. */
+function dragModeOf(e: PointerEvent, ortho: boolean): DragMode | null {
+  if (ortho) return e.button === 1 || e.button === 2 ? 'pan' : null;
+  if (e.button === 2) return 'look';
+  if (e.button === 1) return 'pan';
+  return e.button === 0 && e.altKey ? 'orbit' : null;
+}
+
+/** Pixels per wheel delta unit, by `deltaMode` (pixel, line, page). */
+const WHEEL_PX = [1, 16, 100] as const;
+
+/**
+ * The pointer and the fly keys (Unity's scene view). Hold the right button: look, and W A S D, Q and E fly
+ * (Shift faster); the middle button pans; Alt and the left button orbit about the point under the cursor (else the
+ * pivot); the wheel dollies toward the point under the cursor; a double-click puts the pivot there. A 2D case pans with
+ * the middle or right button and zooms with the wheel. The plain left button is the readout's (FieldViewport).
+ */
+function attachCameraInput(el: HTMLCanvasElement, ctl: ViewControl): () => void {
+  const { view } = ctl;
+  let drag: { mode: DragMode; id: number; x: number; y: number } | null = null;
+  const fly = flyKeys(view, () => userChanged(ctl));
+  const alt = altSwallow(el);
+  const ndc = (e: { clientX: number; clientY: number }): [number, number] => {
+    const r = el.getBoundingClientRect();
+    return [((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -(((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1)];
+  };
+  const onDown = (e: PointerEvent) => {
+    const mode = ctl.benching || drag ? null : dragModeOf(e, view.ortho);
+    if (!mode) return;
+    e.preventDefault();
+    if (mode === 'orbit') {
+      alt.orbitStarted();
+      const p = ctl.hitAt(...ndc(e));
+      if (p) view.setPivot(p);
+    }
+    drag = { mode, id: e.pointerId, x: e.clientX, y: e.clientY };
+    el.setPointerCapture(e.pointerId);
+    el.dataset['cameraDrag'] = mode;
+    if (mode === 'look') fly.start();
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (dx === 0 && dy === 0) return;
+    if (drag.mode === 'look') view.look(dx, dy);
+    else if (drag.mode === 'orbit') view.orbit(dx, dy);
+    else view.pan(dx, dy, el.clientHeight);
+    userChanged(ctl);
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    if (drag.mode === 'look') fly.stop();
+    drag = null;
+    delete el.dataset['cameraDrag'];
+  };
+  const onWheel = (e: WheelEvent) => {
+    if (ctl.benching) return;
+    e.preventDefault();
+    const [x, y] = ndc(e);
+    view.wheel(e.deltaY * (WHEEL_PX[e.deltaMode] ?? 1), x, y, ctl.hitAt(x, y));
+    userChanged(ctl);
+  };
+  const onDouble = (e: MouseEvent) => {
+    const p = ctl.benching || e.button !== 0 ? null : ctl.hitAt(...ndc(e));
+    if (!p) return;
+    view.setPivot(p);
+    ctl.apply();
+    ctl.share();
+  };
+  const off = [
+    listen(el, 'pointerdown', onDown),
+    listen(el, 'pointermove', onMove),
+    listen(el, 'pointerup', onUp),
+    listen(el, 'pointercancel', onUp),
+    listen(el, 'wheel', onWheel, { passive: false }),
+    listen(el, 'dblclick', onDouble),
+    listen(el, 'contextmenu', (e) => e.preventDefault()),
+    // the middle button's autoscroll is the browser's default of its mousedown
+    listen(el, 'mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
+    }),
+  ];
+  return () => {
+    fly.stop();
+    alt.detach();
+    for (const f of off) f();
+  };
+}
+
+/** What the handle reads of the scene. */
+interface ApiScene {
+  readonly ctl: ViewControl;
+  readonly cam: Cam;
+  readonly renderer: THREE.WebGPURenderer;
+  readonly scene: THREE.Scene;
+  readonly o: Objects;
+  readonly surface: SurfaceData | null;
+  readonly values: Float32Array | null;
+  readonly valuesPer: 'cell' | 'triangle';
+  readonly engineCut: () => EngineCut | null;
+}
+
+/** The surface triangle under NDC x, y and the hit, on the engine's cut surface (its source triangle) or the surface. */
+function hitTriangle(a: ApiScene, x: number, y: number): { triangle: number; hit: THREE.Intersection } | null {
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(new THREE.Vector2(x, y), a.cam);
+  const ec = a.engineCut();
+  const onCut = ec !== null && a.o.cutMesh.visible;
+  if (!onCut && !a.o.mesh.visible) return null;
+  const hit = raycaster.intersectObject(onCut ? a.o.cutMesh : a.o.mesh, false)[0];
+  if (hit?.faceIndex == null) return null;
+  // the readout names the surface triangle the hit piece of the engine's cut surface was cut from
+  const triangle = onCut ? ec.source[hit.faceIndex] : hit.faceIndex;
+  return triangle === undefined ? null : { triangle, hit };
+}
+
+function pickNdc(a: ApiScene, x: number, y: number): Pick | null {
+  const { surface, values } = a;
+  const h = surface && values ? hitTriangle(a, x, y) : null;
+  if (!h || !surface || !values) return null;
+  const cell = surface.cells[h.triangle];
+  if (cell === undefined) return null;
+  // Surface values are the owner cell's value at the triangle's index
+  const value = a.valuesPer === 'triangle' ? values[h.triangle] : values[cell];
+  if (value === undefined) return null;
+  return { triangle: h.triangle, cell, value, point: [h.hit.point.x, h.hit.point.y, h.hit.point.z] };
+}
+
+/** P8: the bench drives the perspective camera itself (z up), with the input off; then the view is reset. */
+async function bench(a: ApiScene, { warm, frames, uncapped }: { warm: number; frames: number; uncapped: boolean }, reset: () => void): Promise<BenchResult> {
+  const { cam, renderer, scene } = a;
+  a.ctl.benching = true;
+  const target = new THREE.Vector3(...a.ctl.view.pivot);
+  const start = cam.position.clone().sub(target);
+  cam.up.set(0, 0, 1);
+  const radius = Math.hypot(start.x, start.y);
+  const height = start.z;
+  const empty: number[] = [];
+  let last = await nextFrame();
+  for (let i = 0; i < 240; i++) {
+    const t = await nextFrame();
+    empty.push(t - last);
+    last = t;
+  }
+  const out: number[] = [];
+  const work: number[] = [];
+  let prev = 0;
+  for (let f = 0; f < warm + frames + 1; f++) {
+    const stamp = await nextFrame();
+    const angle = (2 * Math.PI * f) / 600;
+    cam.position.set(target.x + radius * Math.cos(angle), target.y + radius * Math.sin(angle), target.z + height);
+    cam.lookAt(target);
+    const t0 = performance.now();
+    renderer.render(scene, cam);
+    if (uncapped) {
+      await finished(renderer);
+      if (f > warm) work.push(performance.now() - t0);
+    }
+    if (f > warm) out.push(stamp - prev);
+    prev = stamp;
+  }
+  await finished(renderer);
+  a.ctl.benching = false;
+  reset();
+  return { triangles: a.surface ? a.surface.cells.length : 0, uncapped, frameMs: out, workMs: work, emptyFrameMs: empty };
+}
+
+/** The keyboard's arrows: a 2D case pans (a twentieth of the view's height a key); 3D orbits ORBIT_KEY_RAD. */
+const ARROW_KEYS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+
+function makeApi(a: ApiScene): FieldCanvasApi {
+  const { ctl, renderer } = a;
+  const { view } = ctl;
+  const changed = () => userChanged(ctl);
+  const reset = () => {
+    if (!a.surface) return;
+    view.reset();
+    ctl.setMoved(false);
+    ctl.apply();
+    ctl.share();
+  };
+  const moves: Readonly<Record<string, () => void>> = {
+    '+': () => view.zoom(1 / ZOOM_KEY),
+    '=': () => view.zoom(1 / ZOOM_KEY),
+    '-': () => view.zoom(ZOOM_KEY),
+    F: () => view.frame(),
+    O: () => view.faceOn(),
+  };
+  const arrow = ([dx, dy]: readonly [number, number]) => {
+    const el = renderer.domElement;
+    const step = el.clientHeight / 20;
+    if (view.ortho) view.pan(dx * step, dy * step, el.clientHeight);
+    else view.orbit(-dx, dy, ORBIT_KEY_RAD);
+  };
+  return {
+    reset,
+    frame() {
+      if (!a.surface) return;
+      view.frame();
+      changed();
+    },
+    faceOn() {
+      if (!a.surface) return;
+      view.faceOn();
+      changed();
+    },
+    faceScale() {
+      const el = renderer.domElement;
+      const f = view.faceScale(el.clientHeight);
+      return f ? { ...f, widthPx: el.clientWidth } : null;
+    },
+    pickAt(clientX, clientY) {
+      const r = renderer.domElement.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return null;
+      return pickNdc(a, ((clientX - r.left) / r.width) * 2 - 1, -(((clientY - r.top) / r.height) * 2 - 1));
+    },
+    pickCentre: () => pickNdc(a, 0, 0),
+    key(key) {
+      if (!a.surface) return false;
+      // a letter as the shortcut table spells it (upper case)
+      const k = key.length === 1 ? key.toUpperCase() : key;
+      if (k === 'Home' || k === '0') {
+        reset();
+        return true;
+      }
+      const d = ARROW_KEYS[k];
+      const move = moves[k];
+      if (d) arrow(d);
+      else if (move) move();
+      else return false;
+      changed();
+      return true;
+    },
+    bench: (options) => bench(a, options, reset),
+  };
 }
 
 interface SceneProps extends Omit<FieldCanvasProps, 'forceWebGL' | 'onBackend'> {
   readonly apiRef: Ref<FieldCanvasApi>;
+  readonly renderer: THREE.WebGPURenderer;
 }
 
 let gridIds = 0;
 
-function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onView, onDrawn, onGridState, cut = null, arrows = null, apiRef, prepared, scalars, engineCut = null, engineArrows = null, iso = null, streamlines = null, onPictureDrawn, thin = null, shared = null }: SceneProps) {
-  // The arrays made off the main thread, when they belong to this surface
-  const prep = prepared && prepared.surface === surface ? prepared : null;
-  const box = prep ? { min: prep.min, max: prep.max } : undefined;
-  const boxRef = useRef(box);
-  boxRef.current = box;
-  const { gl, camera, scene, invalidate, size, set } = useThree();
-  const renderer = gl as unknown as THREE.WebGPURenderer;
-  // The canvas's own perspective camera (3D), and an orthographic one for a 2D case; both follow the
-  // controller of ./camera.ts (`view`), which owns the eye, orientation, pivot and projection
-  const [persp] = useState(() => camera as THREE.PerspectiveCamera);
-  const ortho = useMemo(() => {
-    const o = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
-    // react-three-fiber leaves a manual camera's projection alone on a resize (this file sets it)
-    (o as unknown as { manual: boolean }).manual = true;
-    return o;
-  }, []);
-  const cam: THREE.PerspectiveCamera | THREE.OrthographicCamera = thin !== null ? ortho : persp;
-  const view = useMemo(() => new ViewCamera(persp.fov), [persp]);
+/** The mesh grid's segments of `surface`, computed in a worker (here where there is none); `show` gets them. */
+function computeGrid(surface: SurfaceData, show: (segments: Float32Array) => void): () => void {
+  let worker: Worker | null = null;
+  try {
+    worker = new Worker(new URL('./grid.worker.ts', import.meta.url), { type: 'module' });
+  } catch {
+    worker = null;
+  }
+  const id = ++gridIds;
+  if (!worker) {
+    show(gridEdges(surface));
+    return () => undefined;
+  }
+  const w = worker;
+  w.onmessage = (e: MessageEvent<{ id: number; segments: Float32Array }>) => {
+    if (e.data.id === id) show(e.data.segments);
+    w.terminate();
+  };
+  w.onerror = () => {
+    w.terminate();
+    show(gridEdges(surface));
+  };
+  // copies: the surface stays with the page
+  w.postMessage({ id, points: surface.points.slice(), triangles: surface.triangles.slice(), cells: surface.cells.slice() });
+  return () => {
+    w.terminate();
+  };
+}
+
+/** The mesh grid: computed once per surface, in a worker. */
+function useMeshGrid(lines: THREE.LineSegments, grid: boolean, surface: SurfaceData | null, invalidate: () => void, onGridState: SceneProps['onGridState']) {
+  const gridFor = useRef<SurfaceData | null>(null);
+  const report = useRef(onGridState);
+  report.current = onGridState;
+  useEffect(() => {
+    gridFor.current = null;
+  }, [surface]);
+  useEffect(() => {
+    if (!grid || !surface || gridFor.current === surface) {
+      lines.visible = grid && surface !== null;
+      report.current?.(lines.visible ? 'on' : 'off');
+      invalidate();
+      return;
+    }
+    const life = lifetime();
+    report.current?.('computing');
+    const stop = computeGrid(surface, (segments) => {
+      if (!life.alive()) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(segments, 3));
+      replaceGeometry(lines, g);
+      lines.visible = true;
+      gridFor.current = surface;
+      report.current?.('on');
+      invalidate();
+    });
+    return () => {
+      life.end();
+      stop();
+    };
+  }, [grid, surface, lines, invalidate]);
+}
+
+/** What the surface's effects share: its corner scalars, whether its values are in, whether an engine picture hides it. */
+interface SurfaceState {
+  scalar: { readonly attr: THREE.BufferAttribute; readonly array: Float32Array<ArrayBuffer> } | null;
+  ready: boolean;
+  hidden: boolean;
+}
+
+/** The surface's geometry: positions, an empty scalar per corner, and its bounds (made off the main thread or here). */
+function surfaceGeometry(surface: SurfaceData, prep: PreparedSurface | null): { geometry: THREE.BufferGeometry; scalar: NonNullable<SurfaceState['scalar']> } {
+  const g = new THREE.BufferGeometry();
+  const array = new Float32Array(surface.triangles.length);
+  const attr = new THREE.BufferAttribute(array, 1);
+  g.setAttribute('position', new THREE.BufferAttribute(prep ? prep.positions : cornerPositions(surface), 3));
+  g.setAttribute('scalar', attr);
+  if (prep) {
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...prep.centre), prep.radius);
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(...prep.min), new THREE.Vector3(...prep.max));
+  } else {
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+  }
+  return { geometry: g, scalar: { attr, array } };
+}
+
+/** The canvas's perspective camera (3D) and an orthographic one for a 2D case, both following ./camera.ts's controller. */
+function useCameras(thin: Axis | null) {
+  const { camera, set } = useThree();
+  const [persp] = useState(() => (camera instanceof THREE.PerspectiveCamera ? camera : new THREE.PerspectiveCamera(30, 1, 0.01, 1000)));
+  // react-three-fiber leaves a manual camera's projection alone on a resize (this file sets it)
+  const ortho = useMemo(() => Object.assign(new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100), { manual: true }), []);
+  const cam: Cam = thin !== null ? ortho : persp;
+  const [view] = useState(() => new ViewCamera(persp.fov));
   useEffect(() => {
     set({ camera: cam });
   }, [cam, set]);
-  const lut = useMemo(lutTexture, []);
-  const clip = useMemo(clipUniforms, []);
-  // The surface is not masked: a cut surface is the engine's (engineCut), drawn in its place
-  const mat = useMemo(() => fieldMaterial(lut), [lut]);
-  const mesh = useMemo(() => new THREE.Mesh(new THREE.BufferGeometry(), mat.material), [mat]);
-  // The overlays drawn on the field (mesh grid, arrows) keep DESIGN.md's light values in every theme: they sit
-  // on the colour map, which is the same in every theme, not on the theme's ground
-  const lines = useMemo(() => {
-    const m = new THREE.LineBasicNodeMaterial({ color: raw(palette.white), transparent: true, opacity: 0.38, depthWrite: false });
-    m.maskNode = clip.mask;
-    const l = new THREE.LineSegments(new THREE.BufferGeometry(), m);
-    l.visible = false;
-    return l;
-  }, [clip]);
-  // The vector arrows, deep ink like the other annotations of the field (DESIGN.md Field view), opaque
-  const arrowLines = useMemo(() => {
-    const m = new THREE.LineBasicNodeMaterial({ color: raw(palette.ink) });
-    m.maskNode = clip.mask;
-    const l = new THREE.LineSegments(new THREE.BufferGeometry(), m);
-    l.visible = false;
-    return l;
-  }, [clip]);
-  // The engine's pictures, unmasked (the engine cut them): its cut surface and iso-surface in the field's
-  // table, its arrows in deep ink, its streamlines in deep ink drawn over the surface (they run inside it)
-  const engineMat = useMemo(() => fieldMaterial(lut), [lut]);
-  const cutMesh = useMemo(() => {
-    const m = new THREE.Mesh(new THREE.BufferGeometry(), engineMat.material);
-    m.visible = false;
-    return m;
-  }, [engineMat]);
-  const isoMesh = useMemo(() => {
-    const m = new THREE.Mesh(new THREE.BufferGeometry(), engineMat.material);
-    m.visible = false;
-    return m;
-  }, [engineMat]);
-  const engineArrowLines = useMemo(() => {
-    const l = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicNodeMaterial({ color: raw(palette.ink) }));
-    l.visible = false;
-    return l;
-  }, []);
-  const streamLines = useMemo(() => {
-    const l = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicNodeMaterial({ color: raw(palette.ink), depthTest: false }));
-    l.renderOrder = 2;
-    l.visible = false;
-    return l;
-  }, []);
-  // the stored surface is hidden while the engine's cut or iso-surface stands in for it
-  const surfaceHidden = useRef(false);
-  surfaceHidden.current = !!engineCut || !!iso;
-  // the surface's values are in (set by the values effect, cleared by a new surface)
-  const surfaceReady = useRef(false);
-  const engineCutRef = useRef(engineCut);
-  engineCutRef.current = engineCut;
+  return { cam, view };
+}
+
+interface Drawing {
+  readonly o: Objects;
+  readonly ctl: ViewControl;
+  readonly st: SurfaceState;
+  readonly renderer: THREE.WebGPURenderer;
+  readonly cam: Cam;
+  readonly latest: { readonly current: Latest };
+}
+
+/** The surface: new geometry and a fitted view; then its values and range, and the first picture of them. */
+function useSurface(d: Drawing, p: SceneProps, prep: PreparedSurface | null, aspect: number) {
+  const { o, ctl, st, renderer, cam, latest } = d;
+  const { surface, values, range, scalars, valuesPer = 'cell', thin = null } = p;
+  const { scene, invalidate } = useThree();
+  const prepRef = useRef(prep);
+  prepRef.current = prep;
+  const aspectRef = useRef(aspect);
+  aspectRef.current = aspect;
+  useEffect(() => {
+    o.lines.visible = false;
+    o.mesh.visible = false; // until its values are in
+    st.ready = false;
+    if (!surface) {
+      ctl.framed = false;
+      invalidate();
+      return;
+    }
+    const { geometry, scalar } = surfaceGeometry(surface, prepRef.current);
+    replaceGeometry(o.mesh, geometry);
+    st.scalar = scalar;
+    replaceGeometry(o.lines, new THREE.BufferGeometry());
+    ctl.view.aspect = aspectRef.current;
+    ctl.view.setDomain(prepRef.current ?? bounds(surface.points), thin);
+    ctl.framed = true;
+    // The pose the user left the views sharing this camera in, if any (else framed, as before)
+    ctl.setMoved(latest.current.shared?.adopt(ctl.view) === true);
+    ctl.apply();
+    // `prep` is made from `surface` (a new surface comes with its own); a 2D case's thin axis comes with its surface
+  }, [surface, thin, o, ctl, st, latest, invalidate]);
+
+  const onDrawn = useRef(p.onDrawn);
+  onDrawn.current = p.onDrawn;
+  useEffect(() => {
+    const sc = st.scalar;
+    if (!surface || !values || !range || !sc) return;
+    if (scalars && scalars.length === sc.array.length) sc.array.set(scalars);
+    else if (valuesPer === 'triangle') cornerScalarsOf(values, sc.array);
+    else cornerScalars(surface.cells, values, sc.array);
+    sc.attr.needsUpdate = true;
+    o.mat.lo.value = range.loF32;
+    o.mat.inv.value = range.invF32;
+    st.ready = true;
+    o.mesh.visible = !st.hidden;
+    // onDrawn is read when the picture is done; a new callback alone does not redraw
+    return drawThen(renderer, scene, cam, invalidate, () => onDrawn.current?.(values));
+  }, [surface, values, valuesPer, scalars, range, o, st, renderer, scene, cam, invalidate]);
+}
+
+/** The engine's pictures in place of the surface or over it, then the report that they are drawn. */
+function useEnginePictures(d: Drawing, p: SceneProps) {
+  const { o, st, renderer, cam } = d;
+  const { surface, values, range, scalars, engineCut = null, engineArrows = null, iso = null, streamlines = null } = p;
+  const { scene, invalidate } = useThree();
+  const onPictureDrawn = useRef(p.onPictureDrawn);
+  onPictureDrawn.current = p.onPictureDrawn;
+  useEffect(() => {
+    const drawable = surface !== null && values !== null && range !== null;
+    if (range) {
+      o.engineMat.lo.value = range.loF32;
+      o.engineMat.inv.value = range.invF32;
+    }
+    showEngine(o, { engineCut, engineArrows, iso, streamlines }, drawable, st.scalar?.array ?? null);
+    // the surface goes while the engine's picture stands in for it (it is shown once its values are in)
+    o.mesh.visible = st.ready && !st.hidden;
+    const picture = engineCut ?? iso ?? engineArrows ?? streamlines;
+    return drawThen(renderer, scene, cam, invalidate, () => onPictureDrawn.current?.(drawable ? picture : null));
+    // `values` and `scalars` change the cut surface's colours
+  }, [engineCut, engineArrows, iso, streamlines, surface, values, scalars, range, o, st, renderer, scene, cam, invalidate]);
+}
+
+/** The cut plane's uniforms (rcfd-render's (n, d)) and the vector arrows. */
+function useOverlays(o: Objects, cut: Cut | null, arrows: Float32Array<ArrayBuffer> | null) {
+  const { invalidate } = useThree();
+  useEffect(() => {
+    if (cut) {
+      const { n, d } = clipPlane(cut);
+      o.clip.n.value.set(n[0], n[1], n[2]);
+      o.clip.d.value = d;
+      o.clip.on.value = 1;
+    } else o.clip.on.value = 0;
+    invalidate();
+  }, [cut, o, invalidate]);
+  useEffect(() => {
+    setLines(o.arrowLines, arrows, true);
+    invalidate();
+  }, [arrows, o, invalidate]);
+}
+
+/** The objects in the scene while the canvas lives, and the ground in the theme's colour. */
+function useSceneSetup(o: Objects, renderer: THREE.WebGPURenderer) {
+  const { scene, invalidate } = useThree();
+  useEffect(() => {
+    const all = [o.mesh, o.lines, o.arrowLines, o.cutMesh, o.isoMesh, o.engineArrowLines, o.streamLines];
+    scene.add(...all);
+    return () => {
+      scene.remove(...all);
+      for (const x of all) {
+        x.geometry.dispose();
+        x.material.dispose();
+      }
+      o.lut.dispose();
+    };
+  }, [scene, o]);
   // The viewport's ground follows the theme, drawn again at once
   useEffect(
     () =>
@@ -321,623 +979,63 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
       }),
     [renderer, invalidate],
   );
-  const report = useRef(onMoved);
-  report.current = onMoved;
-  const viewCb = useRef(onView);
-  viewCb.current = onView;
-  const viewed = () => viewCb.current?.();
-  // whether the user has moved the view since it was fitted (a resize refits an unmoved view)
-  const userMoved = useRef(false);
-  const moved = useRef((m: boolean) => {
-    userMoved.current = m;
-    report.current(m);
-  });
-  const camRef = useRef(cam);
-  camRef.current = cam;
-  /** The P8 bench drives the camera itself: no input meanwhile. */
-  const benching = useRef(false);
-  /** The controller's state onto the three.js camera, its data attributes on the canvas, and a new frame. */
-  const apply = useRef(() => {});
-  apply.current = () => {
-    const c = camRef.current;
-    c.position.set(...view.eye);
-    c.quaternion.set(...view.rot);
-    const { near, far } = view.clip;
-    c.near = near;
-    c.far = far;
-    if (c instanceof THREE.OrthographicCamera) {
-      const h = view.height / 2;
-      c.left = -h * view.aspect;
-      c.right = h * view.aspect;
-      c.top = h;
-      c.bottom = -h;
-      c.zoom = 1;
-    } else {
-      c.fov = view.fov;
-      c.aspect = view.aspect;
-    }
-    c.updateProjectionMatrix();
-    c.updateMatrixWorld();
-    Object.assign(renderer.domElement.dataset, cameraAttributes(view, userMoved.current));
-    invalidate();
-    viewed();
-  };
-  // The user's move or reset of this view, to the views sharing its camera (once it has a domain)
-  const framed = useRef(false);
-  const sharedRef = useRef(shared);
-  sharedRef.current = shared;
-  const share = useRef(() => {
-    if (framed.current) sharedRef.current?.publish(view, userMoved.current);
-  });
-  const aspect = size.width / Math.max(1, size.height);
-  const aspectRef = useRef(aspect);
-  aspectRef.current = aspect;
-  const gridFor = useRef<SurfaceData | null>(null);
+}
 
-  useEffect(() => {
-    scene.add(cutMesh, isoMesh, engineArrowLines, streamLines);
-    return () => {
-      scene.remove(cutMesh, isoMesh, engineArrowLines, streamLines);
-      for (const o of [cutMesh, isoMesh, engineArrowLines, streamLines]) o.geometry.dispose();
-      engineMat.material.dispose();
-      engineArrowLines.material.dispose();
-      streamLines.material.dispose();
-    };
-  }, [scene, cutMesh, isoMesh, engineArrowLines, streamLines, engineMat]);
-
-  useEffect(() => {
-    scene.add(mesh, lines, arrowLines);
-    return () => {
-      scene.remove(mesh, lines, arrowLines);
-      mesh.geometry.dispose();
-      lines.geometry.dispose();
-      arrowLines.geometry.dispose();
-      mat.material.dispose();
-      lut.dispose();
-    };
-  }, [scene, mesh, lines, arrowLines, mat, lut]);
-
-  // The cut plane's uniforms (rcfd-render's (n, d))
-  useEffect(() => {
-    if (cut) {
-      const { n, d } = clipPlane(cut);
-      clip.n.value.set(n[0], n[1], n[2]);
-      clip.d.value = d;
-      clip.on.value = 1;
-    } else clip.on.value = 0;
-    invalidate();
-  }, [cut, clip, invalidate]);
-
-  // The vector arrows
-  useEffect(() => {
-    arrowLines.geometry.dispose();
-    const g = new THREE.BufferGeometry();
-    if (arrows && arrows.length > 0) g.setAttribute('position', new THREE.BufferAttribute(arrows, 3));
-    arrowLines.geometry = g;
-    arrowLines.visible = !!arrows && arrows.length > 0;
-    invalidate();
-  }, [arrows, arrowLines, invalidate]);
-
-  // The point of the drawn picture under a point of the view (normalised device coordinates), or null: the
-  // engine's cut surface or iso-surface where one stands in for the surface, else the surface
-  const hitAt = useRef<(x: number, y: number) => Vec3 | null>(() => null);
-  hitAt.current = (x, y) => {
-    const rc = new THREE.Raycaster();
-    rc.setFromCamera(new THREE.Vector2(x, y), camRef.current);
-    const shown = [cutMesh, isoMesh, mesh].filter((o) => o.visible);
-    const hit = rc.intersectObjects(shown, false)[0];
-    return hit ? [hit.point.x, hit.point.y, hit.point.z] : null;
-  };
-
-  // The pointer and the fly keys (Unity's scene view). Hold the right button: look, and W A S D, Q and E fly
-  // (Shift faster); the middle button pans; Alt and the left button orbit about the point under the cursor (else the
-  // pivot); the wheel dollies toward the point under the cursor; a double-click puts the pivot there. A 2D case pans with
-  // the middle or right button and zooms with the wheel. The plain left button is the readout's (FieldViewport).
-  useEffect(() => {
-    const el = renderer.domElement;
-    let drag: { mode: 'look' | 'pan' | 'orbit'; id: number; x: number; y: number } | null = null;
-    const held = new Set<string>();
-    let fast = false;
-    let raf = 0;
-    let last = 0;
-    const ndc = (e: { clientX: number; clientY: number }): [number, number] => {
-      const r = el.getBoundingClientRect();
-      return [((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -(((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1)];
-    };
-    const changed = () => {
-      if (!userMoved.current) moved.current(true);
-      apply.current();
-      share.current();
-    };
-    const loop = (t: number) => {
-      raf = 0;
-      if (!drag || drag.mode !== 'look' || held.size === 0) return;
-      const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
-      last = t;
-      if (view.fly(flyMove(held), dt, fast)) changed();
-      raf = requestAnimationFrame(loop);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      fast = e.shiftKey;
-      if (!FLY_KEYS.has(e.code)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!held.has(e.code)) {
-        held.add(e.code);
-        if (!raf) {
-          last = performance.now();
-          raf = requestAnimationFrame(loop);
-        }
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      fast = e.shiftKey;
-      if (!FLY_KEYS.has(e.code)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      held.delete(e.code);
-    };
-    // Alt used for an orbit drag does not also move the focus to the window's menu
-    // bar when it is let go. Electron toggles the menu bar on an Alt key-up the page did not handle, so the page handles
-    // (prevents) that one key-up; a plain Alt press and release still reaches the menu.
-    let altDragged = false;
-    const onAlt = (e: KeyboardEvent) => {
-      if (e.key !== 'Alt') return;
-      if (e.type === 'keydown') {
-        if (!e.repeat) altDragged = false;
-      } else if (altDragged) {
-        altDragged = false;
-        e.preventDefault();
-        el.dataset['cameraAltSwallowed'] = String(Number(el.dataset['cameraAltSwallowed'] ?? '0') + 1);
-      }
-    };
-    const endFly = () => {
-      held.clear();
-      cancelAnimationFrame(raf);
-      raf = 0;
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('keyup', onKeyUp, true);
-    };
-    const onDown = (e: PointerEvent) => {
-      if (benching.current || drag) return;
-      let mode: 'look' | 'pan' | 'orbit' | null = null;
-      if (view.ortho) mode = e.button === 1 || e.button === 2 ? 'pan' : null;
-      else if (e.button === 2) mode = 'look';
-      else if (e.button === 1) mode = 'pan';
-      else if (e.button === 0 && e.altKey) mode = 'orbit';
-      if (!mode) return;
-      e.preventDefault();
-      if (mode === 'orbit') {
-        altDragged = true;
-        const p = hitAt.current(...ndc(e));
-        if (p) view.setPivot(p);
-      }
-      drag = { mode, id: e.pointerId, x: e.clientX, y: e.clientY };
-      el.setPointerCapture(e.pointerId);
-      el.dataset['cameraDrag'] = mode;
-      if (mode === 'look') {
-        window.addEventListener('keydown', onKeyDown, true);
-        window.addEventListener('keyup', onKeyUp, true);
-      }
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const dx = e.clientX - drag.x;
-      const dy = e.clientY - drag.y;
-      drag.x = e.clientX;
-      drag.y = e.clientY;
-      if (dx === 0 && dy === 0) return;
-      if (drag.mode === 'look') view.look(dx, dy);
-      else if (drag.mode === 'orbit') view.orbit(dx, dy);
-      else view.pan(dx, dy, el.clientHeight);
-      changed();
-    };
-    const onUp = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-      if (drag.mode === 'look') endFly();
-      drag = null;
-      delete el.dataset['cameraDrag'];
-    };
-    const onWheel = (e: WheelEvent) => {
-      if (benching.current) return;
-      e.preventDefault();
-      const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
-      const [x, y] = ndc(e);
-      view.wheel(px, x, y, hitAt.current(x, y));
-      changed();
-    };
-    const onDouble = (e: MouseEvent) => {
-      if (benching.current || e.button !== 0) return;
-      const p = hitAt.current(...ndc(e));
-      if (!p) return;
-      view.setPivot(p);
-      apply.current();
-      share.current();
-    };
-    const noMenu = (e: Event) => e.preventDefault();
-    // the middle button's autoscroll is the browser's default of its mousedown
-    const noAutoscroll = (e: MouseEvent) => {
-      if (e.button === 1) e.preventDefault();
-    };
-    el.addEventListener('pointerdown', onDown);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
-    el.addEventListener('wheel', onWheel, { passive: false });
-    el.addEventListener('dblclick', onDouble);
-    el.addEventListener('contextmenu', noMenu);
-    el.addEventListener('mousedown', noAutoscroll);
-    window.addEventListener('keydown', onAlt, true);
-    window.addEventListener('keyup', onAlt, true);
-    return () => {
-      endFly();
-      window.removeEventListener('keydown', onAlt, true);
-      window.removeEventListener('keyup', onAlt, true);
-      el.removeEventListener('pointerdown', onDown);
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerup', onUp);
-      el.removeEventListener('pointercancel', onUp);
-      el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('dblclick', onDouble);
-      el.removeEventListener('contextmenu', noMenu);
-      el.removeEventListener('mousedown', noAutoscroll);
-    };
-  }, [renderer, view]);
-
-  // the surface: new geometry, fitted view
-  useEffect(() => {
-    lines.visible = false;
-    gridFor.current = null;
-    if (!surface) {
-      mesh.visible = false;
-      surfaceReady.current = false;
-      framed.current = false;
-      invalidate();
-      return;
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(prep ? prep.positions : cornerPositions(surface), 3));
-    g.setAttribute('scalar', new THREE.BufferAttribute(new Float32Array(surface.triangles.length), 1));
-    if (prep) {
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...prep.centre), prep.radius);
-      g.boundingBox = new THREE.Box3(new THREE.Vector3(...prep.min), new THREE.Vector3(...prep.max));
-    } else {
-      g.computeBoundingSphere();
-      g.computeBoundingBox();
-    }
-    const old = mesh.geometry;
-    mesh.geometry = g;
-    old.dispose();
-    lines.geometry.dispose();
-    lines.geometry = new THREE.BufferGeometry();
-    mesh.visible = false; // until its values are in
-    surfaceReady.current = false;
-    view.aspect = aspectRef.current;
-    view.setDomain(boxRef.current ?? bounds(surface.points), thin);
-    framed.current = true;
-    // The pose the user left the views sharing this camera in, if any (else framed, as before)
-    moved.current(sharedRef.current?.adopt(view) === true);
-    apply.current();
-    // `prep` is made from `surface` (a new surface comes with its own); it is read when the surface is set; a 2D
-    // case's thin axis comes with its surface
-  }, [surface, thin, mesh, lines, invalidate]);
-
-  // the values and the range, then the first picture of them
-  useEffect(() => {
-    if (!surface || !values || !range) return;
-    const a = mesh.geometry.getAttribute('scalar') as THREE.BufferAttribute;
-    if (scalars && scalars.length === a.array.length) (a.array as Float32Array).set(scalars);
-    else if (valuesPer === 'triangle') cornerScalarsOf(values, a.array as Float32Array<ArrayBuffer>);
-    else cornerScalars(surface.cells, values, a.array as Float32Array<ArrayBuffer>);
-    a.needsUpdate = true;
-    mat.lo.value = range.loF32;
-    mat.inv.value = range.invF32;
-    surfaceReady.current = true;
-    mesh.visible = !surfaceHidden.current;
-    const life = lifetime();
-    renderer.render(scene, cam);
-    void finished(renderer)
-      .then(nextFrame)
-      .then(() => {
-        if (life.alive()) onDrawn?.(values);
-      });
-    invalidate();
-    return () => {
-      life.end();
-    };
-    // onDrawn is read when the picture is done; a new callback alone does not redraw
-  }, [surface, values, valuesPer, scalars, range, mesh, mat, renderer, scene, cam, invalidate]);
-
-  // The engine's pictures. The cut surface's corners take the scalar of their source triangle (the values
-  // effect above wrote the surface's), so it is coloured as the surface it was cut from; the iso-surface's corners take
-  // the engine's value (its level) through the same range.
-  useEffect(() => {
-    const replace = (o: THREE.Mesh | THREE.LineSegments, g: THREE.BufferGeometry) => {
-      const old = o.geometry;
-      o.geometry = g;
-      old.dispose();
-    };
-    const drawable = !!surface && !!values && !!range;
-    if (range) {
-      engineMat.lo.value = range.loF32;
-      engineMat.inv.value = range.invF32;
-    }
-    if (engineCut && drawable) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(engineCut.positions, 3));
-      const main = mesh.geometry.getAttribute('scalar') as THREE.BufferAttribute | undefined;
-      const sc = new Float32Array(3 * engineCut.source.length);
-      if (main) {
-        const from = main.array as Float32Array;
-        for (let i = 0; i < engineCut.source.length; i++) sc.fill(from[3 * engineCut.source[i]!]!, 3 * i, 3 * i + 3);
-      }
-      g.setAttribute('scalar', new THREE.BufferAttribute(sc, 1));
-      g.computeBoundingSphere();
-      replace(cutMesh, g);
-    }
-    cutMesh.visible = !!engineCut && drawable && !iso;
-    if (iso && drawable) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(iso.positions, 3));
-      g.setAttribute('scalar', new THREE.BufferAttribute(iso.values, 1));
-      g.computeBoundingSphere();
-      replace(isoMesh, g);
-    }
-    isoMesh.visible = !!iso && drawable;
-    const lineGeometry = (seg: Float32Array<ArrayBuffer> | null) => {
-      const g = new THREE.BufferGeometry();
-      if (seg && seg.length > 0) g.setAttribute('position', new THREE.BufferAttribute(seg, 3));
-      return g;
-    };
-    replace(engineArrowLines, lineGeometry(engineArrows));
-    engineArrowLines.visible = !!engineArrows && engineArrows.length > 0 && drawable;
-    replace(streamLines, lineGeometry(streamlines));
-    streamLines.visible = !!streamlines && streamlines.length > 0 && drawable;
-    // the surface goes while the engine's picture stands in for it (it is shown once its values are in)
-    mesh.visible = surfaceReady.current && !surfaceHidden.current;
-    const picture = engineCut ?? iso ?? engineArrows ?? streamlines;
-    const life = lifetime();
-    renderer.render(scene, cam);
-    void finished(renderer)
-      .then(nextFrame)
-      .then(() => {
-        if (life.alive()) onPictureDrawn?.(drawable ? picture : null);
-      });
-    invalidate();
-    return () => {
-      life.end();
-    };
-    // onPictureDrawn is read when the picture is done; `values` and `scalars` change the cut surface's colours
-  }, [engineCut, engineArrows, iso, streamlines, surface, values, scalars, range, mesh, cutMesh, isoMesh, engineArrowLines, streamLines, engineMat, renderer, scene, cam, invalidate]);
-
-  // the mesh grid: computed once per surface, in a worker
-  useEffect(() => {
-    if (!grid || !surface) {
-      lines.visible = false;
-      onGridState?.('off');
-      invalidate();
-      return;
-    }
-    if (gridFor.current === surface) {
-      lines.visible = true;
-      onGridState?.('on');
-      invalidate();
-      return;
-    }
-    const life = lifetime();
-    onGridState?.('computing');
-    const show = (segments: Float32Array) => {
-      if (!life.alive()) return;
-      lines.geometry.dispose();
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(segments, 3));
-      lines.geometry = g;
-      lines.visible = true;
-      gridFor.current = surface;
-      onGridState?.('on');
-      invalidate();
-    };
-    let worker: Worker | null = null;
-    try {
-      worker = new Worker(new URL('./grid.worker.ts', import.meta.url), { type: 'module' });
-    } catch {
-      worker = null;
-    }
-    const id = ++gridIds;
-    if (worker) {
-      const w = worker;
-      w.onmessage = (e: MessageEvent<{ id: number; segments: Float32Array }>) => {
-        if (e.data.id === id) show(e.data.segments);
-        w.terminate();
-      };
-      w.onerror = () => {
-        w.terminate();
-        show(gridEdges(surface));
-      };
-      // copies: the surface stays with the page
-      worker.postMessage({ id, points: surface.points.slice(), triangles: surface.triangles.slice(), cells: surface.cells.slice() });
-    } else show(gridEdges(surface));
-    return () => {
-      life.end();
-      worker?.terminate();
-    };
-    // onGridState is a reporter only, not a reason to compute again
-  }, [grid, surface, lines, invalidate]);
-
-  // Another view's move or reset of the shared camera, onto this one
+/** Another view's move or reset of the shared camera, onto this one; a resize frames an unmoved view again. */
+function useViewFollow(ctl: ViewControl, shared: SharedCamera | null, aspect: number, cam: Cam, surface: SurfaceData | null) {
+  const { view } = ctl;
   useEffect(() => {
     if (!shared) return;
     return shared.follow((from) => {
       if (from === view) return;
       if (shared.adopt(view)) {
-        if (!userMoved.current) moved.current(true);
+        if (!ctl.moved) ctl.setMoved(true);
       } else {
         view.reset();
-        if (userMoved.current) moved.current(false);
+        if (ctl.moved) ctl.setMoved(false);
       }
-      apply.current();
+      ctl.apply();
     });
-  }, [shared, view]);
-
+  }, [shared, view, ctl]);
   useEffect(() => {
     view.aspect = aspect;
-    // a resize frames an unmoved view again
-    if (surface && !userMoved.current) view.reset();
-    apply.current();
-  }, [aspect, cam, view, surface]);
+    if (surface && !ctl.moved) view.reset();
+    ctl.apply();
+  }, [aspect, cam, view, ctl, surface]);
+}
 
+function Scene(p: SceneProps) {
+  const { surface, values, renderer, shared = null, thin = null } = p;
+  // The arrays made off the main thread, when they belong to this surface
+  const prep = p.prepared?.surface === surface ? p.prepared : null;
+  const { invalidate, size } = useThree();
+  const { cam, view } = useCameras(thin);
+  const [o] = useState(sceneObjects);
+  const latest = useRef<Latest>({ cam, onMoved: p.onMoved, onView: p.onView, shared, invalidate });
+  latest.current = { cam, onMoved: p.onMoved, onView: p.onView, shared, invalidate };
+  const [ctl] = useState(() => viewControl(view, renderer, o, latest));
+  const [st] = useState<SurfaceState>(() => ({ scalar: null, ready: false, hidden: false }));
+  // the stored surface is hidden while the engine's cut or iso-surface stands in for it
+  st.hidden = p.engineCut != null || p.iso != null;
+  const engineCut = useRef(p.engineCut ?? null);
+  engineCut.current = p.engineCut ?? null;
+  const aspect = size.width / Math.max(1, size.height);
+  const d: Drawing = { o, ctl, st, renderer, cam, latest };
+
+  useSceneSetup(o, renderer);
+  useOverlays(o, p.cut ?? null, p.arrows ?? null);
+  useEffect(() => attachCameraInput(renderer.domElement, ctl), [renderer, ctl]);
+  useSurface(d, p, prep, aspect);
+  useEnginePictures(d, p);
+  useMeshGrid(o.lines, p.grid, surface, invalidate, p.onGridState);
+  useViewFollow(ctl, shared, aspect, cam, surface);
+  const valuesPer = p.valuesPer ?? 'cell';
+  const { scene } = useThree();
   useImperativeHandle(
-    apiRef,
-    (): FieldCanvasApi => {
-      const raycaster = new THREE.Raycaster();
-      const pickNdc = (x: number, y: number): Pick | null => {
-        if (!surface || !values) return null;
-        raycaster.setFromCamera(new THREE.Vector2(x, y), cam);
-        let triangle: number;
-        let hit: THREE.Intersection | undefined;
-        const ec = engineCutRef.current;
-        if (ec && cutMesh.visible) {
-          // The engine's cut surface; the readout names the surface triangle the hit piece was cut from
-          hit = raycaster.intersectObject(cutMesh, false)[0];
-          if (!hit || hit.faceIndex == null) return null;
-          const t = ec.source[hit.faceIndex];
-          if (t === undefined) return null;
-          triangle = t;
-        } else {
-          if (!mesh.visible) return null;
-          hit = raycaster.intersectObject(mesh, false)[0];
-          if (!hit || hit.faceIndex == null) return null;
-          triangle = hit.faceIndex;
-        }
-        const cell = surface.cells[triangle];
-        if (cell === undefined) return null;
-        // Surface values are the owner cell's value at the triangle's index
-        return { triangle, cell, value: (valuesPer === 'triangle' ? values[triangle] : values[cell])!, point: [hit.point.x, hit.point.y, hit.point.z] };
-      };
-      const changed = () => {
-        if (!userMoved.current) moved.current(true);
-        apply.current();
-        share.current();
-      };
-      const reset = () => {
-        if (!surface) return;
-        view.reset();
-        moved.current(false);
-        apply.current();
-        share.current();
-      };
-      return {
-        reset,
-        frame() {
-          if (!surface) return;
-          view.frame();
-          changed();
-        },
-        faceOn() {
-          if (!surface) return;
-          view.faceOn();
-          changed();
-        },
-        faceScale() {
-          const el = renderer.domElement;
-          const f = view.faceScale(el.clientHeight);
-          return f ? { ...f, widthPx: el.clientWidth } : null;
-        },
-        pickAt(clientX, clientY) {
-          const r = renderer.domElement.getBoundingClientRect();
-          if (r.width === 0 || r.height === 0) return null;
-          return pickNdc(((clientX - r.left) / r.width) * 2 - 1, -(((clientY - r.top) / r.height) * 2 - 1));
-        },
-        pickCentre: () => pickNdc(0, 0),
-        key(key) {
-          if (!surface) return false;
-          // a 2D case pans with the arrows (a twentieth of the view's height a key); 3D orbits ORBIT_KEY_RAD
-          const el = renderer.domElement;
-          const step = el.clientHeight / 20;
-          const arrow = (dx: number, dy: number) => {
-            if (view.ortho) view.pan(dx * step, dy * step, el.clientHeight);
-            else view.orbit(-dx, dy, ORBIT_KEY_RAD);
-            changed();
-            return true;
-          };
-          // a letter as the shortcut table spells it (upper case)
-          switch (key.length === 1 ? key.toUpperCase() : key) {
-            case 'ArrowLeft':
-              return arrow(1, 0);
-            case 'ArrowRight':
-              return arrow(-1, 0);
-            case 'ArrowUp':
-              return arrow(0, 1);
-            case 'ArrowDown':
-              return arrow(0, -1);
-            case '+':
-            case '=':
-              view.zoom(1 / ZOOM_KEY);
-              changed();
-              return true;
-            case '-':
-              view.zoom(ZOOM_KEY);
-              changed();
-              return true;
-            case 'F':
-              view.frame();
-              changed();
-              return true;
-            case 'O':
-              view.faceOn();
-              changed();
-              return true;
-            case 'Home':
-            case '0':
-              reset();
-              return true;
-            default:
-              return false;
-          }
-        },
-        async bench({ warm, frames, uncapped }) {
-          // the bench drives the perspective camera itself (z up), with the input off; then the view is reset
-          benching.current = true;
-          const target = new THREE.Vector3(...view.pivot);
-          const start = cam.position.clone().sub(target);
-          cam.up.set(0, 0, 1);
-          const radius = Math.hypot(start.x, start.y);
-          const height = start.z;
-          const empty: number[] = [];
-          let last = await nextFrame();
-          for (let i = 0; i < 240; i++) {
-            const t = await nextFrame();
-            empty.push(t - last);
-            last = t;
-          }
-          const out: number[] = [];
-          const work: number[] = [];
-          let prev = 0;
-          for (let f = 0; f < warm + frames + 1; f++) {
-            const stamp = await nextFrame();
-            const a = (2 * Math.PI * f) / 600;
-            cam.position.set(target.x + radius * Math.cos(a), target.y + radius * Math.sin(a), target.z + height);
-            cam.lookAt(target);
-            const t0 = performance.now();
-            renderer.render(scene, cam);
-            if (uncapped) {
-              await finished(renderer);
-              if (f > warm) work.push(performance.now() - t0);
-            }
-            if (f > warm) out.push(stamp - prev);
-            prev = stamp;
-          }
-          await finished(renderer);
-          benching.current = false;
-          reset();
-          return { triangles: surface ? surface.cells.length : 0, uncapped, frameMs: out, workMs: work, emptyFrameMs: empty };
-        },
-      };
-    },
-    [cam, view, mesh, cutMesh, surface, values, valuesPer, renderer, scene],
+    p.apiRef,
+    () => makeApi({ ctl, cam, renderer, scene, o, surface, values, valuesPer, engineCut: () => engineCut.current }),
+    [ctl, cam, renderer, scene, o, surface, values, valuesPer],
   );
-
   return null;
 }
 
@@ -945,6 +1043,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
 export const FieldCanvas = forwardRef(function FieldCanvas({ forceWebGL, onBackend, ...rest }: FieldCanvasProps, ref: Ref<FieldCanvasApi>) {
   const backend = useRef(onBackend);
   backend.current = onBackend;
+  const [renderer, setRenderer] = useState<THREE.WebGPURenderer | null>(null);
   return (
     <Canvas
       flat
@@ -952,25 +1051,25 @@ export const FieldCanvas = forwardRef(function FieldCanvas({ forceWebGL, onBacke
       frameloop="demand"
       camera={{ fov: 30, near: 0.01, far: 1000, position: [0, 0, 5] }}
       gl={async (defaults) => {
-        const renderer = new THREE.WebGPURenderer({ canvas: defaults.canvas as HTMLCanvasElement, antialias: false, alpha: false, forceWebGL });
-        await renderer.init();
-        drawOnDemand(renderer); // No frames asked for at rest (frameloop="demand" draws; three's own loop stops)
-        renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-        renderer.toneMapping = THREE.NoToneMapping;
-        renderer.setClearColor(raw(themeHex('silver-wash')), 1);
-        const isWebGPU = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+        const r = new THREE.WebGPURenderer({ ...(defaults.canvas instanceof HTMLCanvasElement && { canvas: defaults.canvas }), antialias: false, alpha: false, forceWebGL });
+        await r.init();
+        drawOnDemand(r); // No frames asked for at rest (frameloop="demand" draws; three's own loop stops)
+        r.outputColorSpace = THREE.LinearSRGBColorSpace;
+        r.toneMapping = THREE.NoToneMapping;
+        r.setClearColor(raw(themeHex('silver-wash')), 1);
         backend.current(
-          isWebGPU
+          r.backend instanceof THREE.WebGPUBackend
             ? { kind: 'webgpu' }
             : {
                 kind: 'webgl2',
                 reason: forceWebGL ? 'asked for by the view' : 'gpu' in navigator ? 'no WebGPU adapter or device' : 'this window has no WebGPU',
               },
         );
-        return renderer;
+        setRenderer(r);
+        return r;
       }}
     >
-      <Scene {...rest} apiRef={ref} />
+      {renderer && <Scene {...rest} apiRef={ref} renderer={renderer} />}
     </Canvas>
   );
 });
