@@ -4,7 +4,7 @@
 // in the folder running `claude`, and one quiet line in the header names the latest change an MCP client (Claude Code)
 // made, as the engine's change feed reports it (the journal line's actor), with a link to what it changed. The view
 // never moves on its own: only the link does, when pressed.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { ClaudeCodeOutcome, ClaudeCodeStatus, ProjectView } from '../../shared/project.js';
 import { Button, IconButton } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
@@ -65,6 +65,7 @@ export function ClaudeActivity({ view }: { view: ProjectView }) {
   const c = latestByClaude(view.changes);
   if (!c) return null;
   const a = activityOf(c);
+  const target = a.target;
   // Who (the actor), what (verb and thing) and why, the reason only as text (D3)
   const why = whyOf(c.reason);
   return (
@@ -72,12 +73,12 @@ export function ClaudeActivity({ view }: { view: ProjectView }) {
     <span className="ph-activity" role="status" title={c.text} data-words="data" data-actor={c.actor?.client} data-pid={c.actor?.pid ?? undefined}>
       <span className="ph-activity-text">
         Claude Code {a.verb}{' '}
-        {a.target && a.thing ? (
-          <button type="button" className="ph-activity-link" data-words="data" onClick={() => follow(a.target!)}>
+        {target && a.thing ? (
+          <button type="button" className="ph-activity-link" data-words="data" onClick={() => follow(target)}>
             {a.thing}
           </button>
-        ) : a.target ? (
-          <button type="button" className="ph-activity-link" onClick={() => follow(a.target!)}>
+        ) : target ? (
+          <button type="button" className="ph-activity-link" onClick={() => follow(target)}>
             Runs
           </button>
         ) : (
@@ -114,11 +115,10 @@ export function ClaudeCodeIcons({ open, onOpenChange }: { open: boolean; onOpenC
   );
 }
 
-/** The registration of this folder with Claude Code: its state, the command to run, Copy, and Register. */
-export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: () => void }) {
+/** The registration's state, read when the panel opens and again after Register or Copy. */
+function useRegistration(folder: string, ref: RefObject<HTMLElement | null>) {
   const [s, setS] = useState<ClaudeCodeStatus | null>(null);
   const [busy, setBusy] = useState<'status' | 'register' | 'copy' | null>('status');
-  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const life = lifetime();
     setBusy('status');
@@ -131,7 +131,6 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
       life.end();
     };
   }, [folder]);
-  useEffect(() => ref.current?.focus(), []);
   const act = (what: 'register' | 'copy') => {
     setBusy(what);
     void claudeCodeActions[what]().then((r) => {
@@ -144,8 +143,14 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
       });
     });
   };
-  const state = s?.registration;
-  const canRegister = s !== null && s.claude.found && s.command !== null && state !== 'registered' && state !== 'none';
+  return { s, busy, act };
+}
+
+/** The registration of this folder with Claude Code: its state, the command to run, Copy, and Register. */
+export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: () => void }) {
+  const ref = useRef<HTMLElement>(null);
+  const { s, busy, act } = useRegistration(folder, ref);
+  useEffect(() => ref.current?.focus(), []);
   return (
     <section
       className="ph-claude"
@@ -165,6 +170,25 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
         </h2>
         <IconButton variant="ghost" icon="close" label="Close Use with Claude Code" onPress={onClose} />
       </div>
+      <RegistrationState s={s} />
+      {s?.command && (
+        <div className="ph-claude-command">
+          <code data-words="data">{s.command}</code>
+          <Button onPress={() => act('copy')} isDisabled={busy !== null}>
+            Copy
+          </Button>
+        </div>
+      )}
+      <p className="st-small">Run in the project folder. Claude Code asks before each tool.</p>
+      <RegisterRow s={s} busy={busy} onRegister={() => act('register')} />
+    </section>
+  );
+}
+
+function RegistrationState({ s }: { s: ClaudeCodeStatus | null }) {
+  const state = s?.registration;
+  return (
+    <>
       <p className="ph-claude-state" role="status" data-state={state ?? 'reading'} data-words={state === 'registered' || state === undefined ? undefined : 'exception'}>
         {s === null ? 'Reading the registration…' : registrationWords(s)}
         {s?.registeredAs && (
@@ -179,25 +203,23 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
           {s.claude.reason}
         </p>
       )}
-      {s?.command && (
-        <div className="ph-claude-command">
-          <code data-words="data">{s.command}</code>
-          <Button onPress={() => act('copy')} isDisabled={busy !== null}>
-            Copy
-          </Button>
-        </div>
+    </>
+  );
+}
+
+function RegisterRow({ s, busy, onRegister }: { s: ClaudeCodeStatus | null; busy: string | null; onRegister: () => void }) {
+  const state = s?.registration;
+  const canRegister = s !== null && s.claude.found && s.command !== null && state !== 'registered' && state !== 'none';
+  return (
+    <div className="ph-claude-actions">
+      <Button variant="primary" onPress={onRegister} isDisabled={!canRegister || busy !== null}>
+        {busy === 'register' ? 'Registering…' : state === 'other' ? 'Re-register' : 'Register'}
+      </Button>
+      {s?.detail && s.claude.found && (
+        <span className="ph-claude-detail" role="status" data-words="data">
+          {s.detail}
+        </span>
       )}
-      <p className="st-small">Run in the project folder. Claude Code asks before each tool.</p>
-      <div className="ph-claude-actions">
-        <Button variant="primary" onPress={() => act('register')} isDisabled={!canRegister || busy !== null}>
-          {busy === 'register' ? 'Registering…' : state === 'other' ? 'Re-register' : 'Register'}
-        </Button>
-        {s?.detail && s.claude.found && (
-          <span className="ph-claude-detail" role="status" data-words="data">
-            {s.detail}
-          </span>
-        )}
-      </div>
-    </section>
+    </div>
   );
 }

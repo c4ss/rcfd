@@ -70,12 +70,15 @@ export function DataFiles({ files, changed }: { files: readonly { path: string }
   return (
     <section className="ph-datafiles" aria-label="Data files in cases/ (not case files: no Edit or Run)">
       <ul data-words="data">
-        {files.map((f) => (
-          <li key={f.path} data-path={f.path} data-data-file="">
-            <span className="ph-name-cell">{inFolder(f.path, 'cases')}</span>
-            {changed.get(f.path) && <span className="ph-changed">{clock(changed.get(f.path)!)}</span>}
-          </li>
-        ))}
+        {files.map((f) => {
+          const when = changed.get(f.path);
+          return (
+            <li key={f.path} data-path={f.path} data-data-file="">
+              <span className="ph-name-cell">{inFolder(f.path, 'cases')}</span>
+              {when && <span className="ph-changed">{clock(when)}</span>}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
