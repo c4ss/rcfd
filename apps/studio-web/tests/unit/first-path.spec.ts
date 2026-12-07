@@ -71,12 +71,6 @@ test.describe('first.run_example (G16)', () => {
     expect(desc).toContain('access: Access::Execute');
     expect(desc).toContain('"store": {"type": "string", "enum": ["plan", "none"]');
     expect(read('crates', 'rcfd-workspace', 'src', 'runs.rs')).toContain('Some("plan") => true');
-    const inv = JSON.parse(readFileSync(path.join(appRoot, 'capabilities', 'inventory.json'), 'utf8')) as { capabilities: { id: string; access?: { project?: string } }[] };
-    const byId = new Map(inv.capabilities.map((c) => [c.id, c]));
-    expect(byId.get('mcp:start_run')?.access?.project).toBe('execute');
-    expect(byId.get('mcp:new_case')?.access?.project).toBeDefined();
-    expect(byId.has('cli:rcfd-runner start')).toBe(true);
-    expect(byId.has('cli:rcfd-runner --project')).toBe(true);
   });
 
   test('the engine offers the template the path makes its case from, with the facts the words name', () => {

@@ -9,7 +9,7 @@ For users: how to start the Studio from a checkout and use it, step by step, is 
 
 **State: F-801 hardened shell, F-802 design tokens and primitives, F-803 service client.** The window shows an empty
 project view inside the hardened shell of guardrail G10, with Playwright tests that drive the packaged app. The design
-tokens of `DESIGN.md` and the primitives (on React Aria Components) are in place, shown on a primitives gallery. The main
+tokens of `DESIGN.md` and the primitives (on React Aria Components) are in place. The main
 process is a client of the solver service (`rcfd-service/1`): it attaches to a running `rcfd serve` or starts its own,
 long-polls its events and reconnects when it restarts; the renderer reaches it only through `window.studioService` and
 an allow-list of methods. F-805 adds the project home: a project folder opened through the main process's folder
@@ -23,8 +23,6 @@ dialog, read through the engine's project server, and kept live (below). Depende
     npm run test:unit         # the unit tests only (needs dist/ for the built index.html check)
     npm run package:dir       # package dist/ by hand into out/packaged/ (rcfd-studio.exe; resources/app; the engine in resources/bin)
     npm run tokens:css        # regenerate src/renderer/design/tokens.css from tokens.ts (a unit test fails when stale)
-    npm run capabilities      # F-824: inventory.json from the rcfd binaries, then docs/studio-coverage.md (-- --report-only: report only)
-    npm run gallery           # open the packaged app on the primitives gallery at 1440x900 (view-and-report)
     npm run bench:cold-start  # P10, 10 cold starts of the packaged copy; a heavy record, run by hand only
     npm run bench:service -- --bench-server=<f447_bench>   # P1 and P2 through the shell; heavy, by hand only
     npm run bench:data -- --bench-server=<f447_bench> --data=<folder> [--p12]   # P4 (and P12 at 1e6, 4e6); by hand only
@@ -600,7 +598,7 @@ discovery and fake stream.)
 | `src/renderer/project/` | The project home (`ProjectHome.tsx`, `project.css`) and its one door to `window.studioProject` (`door.ts`) | as above | F-805 |
 | `src/renderer/commands/` | The command palette (`CommandPalette.tsx`, `palette.css`, loaded on first use), its key listener (`PaletteHost.tsx`), what each command does (`run.ts`) and the surfaces' handlers (`host.ts`); `src/shared/commands/` holds the palette's model and the shortcut table | as above | F-831 |
 | `src/renderer/project/claudeCode.tsx`, `activity.ts` | Use with Claude Code (the panel and the header's two icons), the activity line, and their one door to `window.studioClaudeCode` | as above | F-814 |
-| `src/renderer/dev/` | The primitives gallery at `#/dev/primitives` (loaded on demand): every primitive and the tokens, with sample labels only | as above | F-802 |
+| `src/renderer/dev/` | The developer routes `#/dev/field` and `#/dev/plots` (loaded on demand), driven by the field and plot tests | as above | F-808, F-811 |
 | `src/renderer/settings/` | The case settings surface at `#/settings/<session>` (loaded on demand): `schema.ts` (the model of `settings.schema`, value encoding), `disclosure.ts` (learner-first tiers, search), the page, the surface, key rows and groups, `settings.css` | as above | F-825 |
 
 | `src/renderer/plots/` | The residual plot (log scale) and the monitor chart (F-811): `feed.ts` (one run's `monitors.get`, whole once, then increments), `series.ts`, `range.ts` (axes that hold every value drawn), `linePlot.ts` (the lines on three.js `WebGPURenderer`), `PlotFrame.tsx` and the two plots; `src/renderer/dev/PlotsDev.tsx` shows them at `#/dev/plots` | as above | F-811 |
@@ -618,7 +616,7 @@ discovery and fake stream.)
 | `tests/unit/` | Pure tests of `security.ts` and the built `index.html` (F-801); tokens against `DESIGN.md`, the pictogram grid (F-802); the service client against a fake service (F-803) | run by Playwright (project `unit`) | F-801, F-802, F-803 |
 | `tests/e2e/` | The packaged shell driven by Playwright's `_electron.launch`; the primitives (F-802); the service port's allow-list against a fake service, and the client against the real `rcfd serve` (F-803) | run by Playwright (project `electron`) | F-801 onwards |
 | `tests/support/` | The fake service, finding and starting `rcfd`, launching the packaged Studio | imported by the tests | F-803 |
-| `scripts/` | `package-dir.mjs` (packaging by hand), `measure-cold-start.mjs` (P10), `measure-service.mjs` (P1, P2), `write-tokens-css.mjs`, `open-gallery.mjs`; `bench.mjs` (F-817: the G9 bench over the `measure-*.mjs` scripts) | run by Node | F-801, F-802, F-803, F-817 |
+| `scripts/` | `package-dir.mjs` (packaging by hand), `measure-cold-start.mjs` (P10), `measure-service.mjs` (P1, P2), `write-tokens-css.mjs`; `bench.mjs` (F-817: the G9 bench over the `measure-*.mjs` scripts) | run by Node | F-801, F-802, F-803, F-817 |
 
 `out/`, `dist/`, `test-results/`, `test-results-visual/` and `node_modules/` are build output and never committed.
 
@@ -630,23 +628,8 @@ discovery and fake stream.)
 - The product tokens equal `DESIGN.md`; where `DESIGN.md` is silent (text selection, scrollbar) they take the
   prototype's values (`apps/studio-prototype/src/styles.css`). Focus is DESIGN.md's 2px orange outline on every
   focusable element, inset on tabs, table rows and cells, list options and panels.
-- `tests/e2e/primitives.spec.ts` drives the gallery from the keyboard (focus visible, operable, role and name) and
-  checks that the page raised no CSP violation or console error, then writes screenshots at 1440x900 to
-  `test-results-visual/f802/` for the maintainer's view-and-report.
 - React Aria's `usePress` would inject a one-rule `<style>` element, which the CSP refuses; `main.tsx` puts a marker
   element with its id in the head and the rule lives in `base.css`.
-
-## Capability coverage (F-824, G15)
-
-- `capabilities/inventory.json` lists every capability the engine reports, with a stable id and its kind: the methods
-  of `service.info` and the keys of `settings.schema` (from `rcfd serve --stdio`), the MCP tools of `rcfd-mcp` with and
-  without `--project`, and the commands and options of the `--help` of `rcfd`, `rcfd-runner` and `rcfd-mcp`. It is
-  generated by `npm run capabilities` (`scripts/write-capabilities.mjs`, `tests/support/capabilities.ts`), never edited.
-- `capabilities/coverage.json` is kept by hand: each capability, by id or by a prefix for one case section or one
-  command's options, gets a UI path or a dated exemption naming the roadmap item expected to cover it.
-- `tests/unit/capabilities.spec.ts` fails on an unmapped capability, a malformed or unused rule, a stale
-  `docs/studio-coverage.md` (the generated report) and an inventory that differs from the engine; that last test needs
-  `rcfd` with `rcfd-runner` and `rcfd-mcp` next to it and is skipped, with the reason, when no `rcfd` is found.
 
 ## The action layer (F-827)
 
@@ -896,7 +879,7 @@ Decisions taken in building F-831 (options, the recommendation followed; each re
 - D5, look: a floating overlay with the popover lift and an ink edge, no scrim; key caps as square silver hairline chips;
   proposed for `DESIGN.md` with the listing.
 - D6, coverage: the service-session run methods and `log.tail`, whose exemptions said no item plans a surface, now
-  have a UI path through the palette (`capabilities/coverage.json`); the methods a planned item will show
+  have a UI path through the palette; the methods a planned item will show
   (`field.stats` F-808, `reports.get` F-811, `service.info` and `journal.get` F-828, `panel.snapshot` F-810) keep their
   exemptions.
 - D7, a pointer path: "Commands Ctrl+K" in the project home's header band; the case editor's and settings' headers do

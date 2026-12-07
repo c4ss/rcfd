@@ -100,7 +100,6 @@ test.describe('tokens.css and tokens.ts', () => {
   const sheets = [
     ['base.css'],
     ['ui', 'primitives.css'],
-    ['dev', 'gallery.css'],
   ] as const;
   // Set by React Aria on the popover (the width of the select button).
   const external = new Set(['--trigger-width']);

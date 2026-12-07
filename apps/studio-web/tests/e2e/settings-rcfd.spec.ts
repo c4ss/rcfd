@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { RpcConnection } from '../../src/main/service/rpc.js';
 import { caseModel, entrySeed, type CaseModel, type SettingNode } from '../../src/renderer/settings/schema.js';
-import { schemaLeaves } from '../support/capabilities.js';
+import { schemaLeaves } from '../support/schema.js';
 import { appRoot, findRcfd, killIfRcfd, NO_RCFD, startRcfd, type RunningRcfd } from '../support/rcfd.js';
 import { launchStudio, type Studio } from '../support/studio.js';
 

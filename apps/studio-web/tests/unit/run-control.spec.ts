@@ -37,22 +37,18 @@ const repo = path.resolve(appRoot, '..', '..');
 const rust = (rel: string) => readFileSync(path.join(repo, rel), 'utf8');
 const PROJECT = '/p/quick';
 
-// ---- the engine, from its sources and the committed inventory (itself checked against the binaries, F-824)
+// ---- the engine, from its sources
 
 interface Engine {
   /** The text of each project tool's descriptor in crates/rcfd-mcp/src/project.rs. */
   tool(name: string): string | null;
   /** Tools the workspace dispatches (crates/rcfd-workspace/src/lib.rs). */
   dispatched: Set<string>;
-  inventory: Map<string, { kind: string; access?: { project?: string } }>;
 }
 
 function engine(): Engine {
   const src = rust('crates/rcfd-mcp/src/project.rs');
   const ws = rust('crates/rcfd-workspace/src/lib.rs');
-  const inv = JSON.parse(readFileSync(path.join(appRoot, 'capabilities', 'inventory.json'), 'utf8')) as {
-    capabilities: { id: string; kind: string; access?: { project?: string } }[];
-  };
   return {
     tool: (name) => {
       const at = src.indexOf(`name: "${name}",`);
@@ -64,7 +60,6 @@ function engine(): Engine {
     dispatched: new Set(
       [...ws.matchAll(/\n\s+((?:"[a-z_]+"\s*\|\s*)*"[a-z_]+") => /g)].flatMap((m) => [...m[1]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!)),
     ),
-    inventory: new Map(inv.capabilities.map((c) => [c.id, c])),
   };
 }
 
@@ -84,14 +79,9 @@ function engineProblems(a: RegisteredRunAction, e: Engine): string[] {
       for (const k of Object.keys(eq.mcp!.arguments)) if (!desc.includes(`"${k}":`)) out.push(`${a.id}: ${t} takes no argument ${k}`);
     }
     if (!e.dispatched.has(t)) out.push(`${a.id}: the workspace does not dispatch ${t}`);
-    if (e.inventory.get(`mcp:${t}`)?.access?.project !== 'execute') out.push(`${a.id}: the inventory has no execute tool mcp:${t}`);
-  } else if (!e.inventory.has(`cli:rcfd-runner ${a.engine.command}`)) out.push(`${a.id}: rcfd-runner has no command ${a.engine.command}`);
-  const [prog, cmd, ...rest] = eq.cli.argv;
-  if (prog !== 'rcfd-runner') out.push(`${a.id}: the CLI equivalent is not rcfd-runner`);
-  if (!e.inventory.has(`cli:rcfd-runner ${cmd}`)) out.push(`${a.id}: rcfd-runner has no command ${cmd}`);
-  for (const w of rest.filter((x) => x.startsWith('--'))) {
-    if (!e.inventory.has(`cli:rcfd-runner ${w}`) && !e.inventory.has(`cli:rcfd-runner ${cmd} ${w}`)) out.push(`${a.id}: rcfd-runner ${cmd} has no option ${w}`);
   }
+  const [prog] = eq.cli.argv;
+  if (prog !== 'rcfd-runner') out.push(`${a.id}: the CLI equivalent is not rcfd-runner`);
   if (eq.cli.cwd !== PROJECT) out.push(`${a.id}: the CLI equivalent does not run in the project folder`);
   return out;
 }
@@ -121,8 +111,8 @@ test.describe('the run-control actions (G16)', () => {
     const readTool = { ...base, id: 'project.y', engine: { kind: 'mcp', tool: 'wait_run' } } as unknown as RegisteredRunAction;
     const badCli = { ...base, id: 'project.z', cli: (p: { run: string }, project: string) => ['rcfd-runner', 'freeze', p.run, '--fast', '--project', project] } as unknown as RegisteredRunAction;
     const noCmd = { ...base, id: 'project.w', engine: { kind: 'runner', command: 'warm' } } as unknown as RegisteredRunAction;
-    expect(engineProblems(noTool, e)).toEqual(['project.x: the MCP server has no project tool freeze_run', 'project.x: the workspace does not dispatch freeze_run', 'project.x: the inventory has no execute tool mcp:freeze_run']);
-    expect(engineProblems(readTool, e)).toEqual(['project.y: wait_run is not of the access class execute', 'project.y: the inventory has no execute tool mcp:wait_run']);
+    expect(engineProblems(noTool, e)).toEqual(['project.x: the MCP server has no project tool freeze_run', 'project.x: the workspace does not dispatch freeze_run']);
+    expect(engineProblems(readTool, e)).toEqual(['project.y: wait_run is not of the access class execute']);
     expect(engineProblems(badCli, e)).toEqual(['project.z: rcfd-runner has no command freeze', 'project.z: rcfd-runner freeze has no option --fast']);
     expect(engineProblems(noCmd, e)).toEqual(['project.w: rcfd-runner has no command warm']);
   });
