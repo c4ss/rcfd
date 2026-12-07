@@ -3,8 +3,7 @@
 // project, opens a run of 1e5 cells in the run workspace, scrubs through its 20 snapshots (one stop at a time, each
 // drawn, then a held key), changes the field, and loads fields of the same store on the field viewport's own page.
 // It fails on any task over
-// LONG_TASK_LIMIT_MS and any frame over LONG_FRAME_LIMIT_MS (src/shared/work.ts; registered in README.md and ADR 0801,
-// addendum 9 (F-832), before this test was written). The entries, their phases and the machine's load go to
+// LONG_TASK_LIMIT_MS and any frame over LONG_FRAME_LIMIT_MS (src/shared/work.ts). The entries, their phases and the machine's load go to
 // test-results-visual/f832/long-tasks.json.
 //
 // A probe first: a deliberate 130 ms task in the page must be recorded, so the recorder cannot pass by seeing nothing.
