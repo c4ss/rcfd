@@ -34,8 +34,8 @@ export function runClaude(exe: string, args: readonly string[], cwd: string, exe
         c.args,
         { cwd, timeout: CLAUDE_RUN_TIMEOUT_MS, windowsHide: true, maxBuffer: 1024 * 1024, env: c.node ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env },
         (error, stdout, stderr) => {
-          const code = error ? (typeof (error as { code?: unknown }).code === 'number' ? ((error as { code: number }).code) : null) : 0;
-          resolve({ code, stdout: String(stdout), stderr: String(stderr) || (error && code === null ? error.message : '') });
+          const code = error ? (typeof error.code === 'number' ? error.code : null) : 0;
+          resolve({ code, stdout, stderr: stderr || (error && code === null ? error.message : '') });
         },
       );
     } catch (e) {
@@ -45,7 +45,7 @@ export function runClaude(exe: string, args: readonly string[], cwd: string, exe
 }
 
 /** The terminal launch for this platform: the program, its arguments and the working folder; or why there is none. */
-type LaunchPlan = { readonly argv: readonly string[]; readonly cwd: string; readonly what: string } | { readonly argv: null; readonly message: string };
+type LaunchPlan = { readonly argv: readonly [string, ...string[]]; readonly cwd: string; readonly what: string } | { readonly argv: null; readonly message: string };
 
 export function launchPlan(
   claude: string,
@@ -89,7 +89,7 @@ export function launchTerminal(claude: string, folder: string, o: LaunchOptions)
   }
   return new Promise((resolve) => {
     try {
-      const child = spawn(plan.argv[0]!, plan.argv.slice(1), { cwd: plan.cwd, detached: true, stdio: 'ignore', windowsHide: false });
+      const child = spawn(plan.argv[0], plan.argv.slice(1), { cwd: plan.cwd, detached: true, stdio: 'ignore', windowsHide: false });
       child.once('error', (e) => resolve({ ok: false, message: `${plan.what} could not be opened: ${e.message}` }));
       child.once('spawn', () => {
         child.unref();

@@ -67,7 +67,7 @@ export function parseGet(r: RunResult): GetAnswer | null {
   if (r.code !== 0) return null;
   const line = (key: string): string | null => {
     const m = new RegExp(`^\\s*${key}:[ \\t]*(.*)$`, 'mi').exec(r.stdout);
-    return m ? m[1]!.trim() : null;
+    return m ? (m[1] ?? '').trim() : null;
   };
   const command = line('Command');
   if (command === null) return null;
@@ -89,7 +89,7 @@ export function registrationOf(a: GetAnswer, engine: string, folder: string, pla
   if (a.scope !== null && !/^local/i.test(a.scope)) return 'not_registered';
   const args = (a.args ?? '').trim();
   const m = /^--project\s+(.+)$/.exec(args);
-  return a.command !== null && samePath(a.command, engine, platform) && m !== null && samePath(m[1]!, folder, platform) ? 'registered' : 'other';
+  return a.command !== null && samePath(a.command, engine, platform) && m?.[1] !== undefined && samePath(m[1], folder, platform) ? 'registered' : 'other';
 }
 
 export class ClaudeCode {
