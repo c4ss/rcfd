@@ -20,12 +20,12 @@ import {
   type RegisteredRunAction,
 } from '../../shared/actions/runs.js';
 import { findAction } from '../../shared/actions/all.js';
-import type { JsonObject } from '../../shared/actions/params.js';
+import { jsonMembers, type JsonObject } from '../../shared/actions/params.js';
 import { BUDGETS_WRITE_TOOL, RUN_SLOW_MS, type ProjectView, type RunActionFailure, type RunActionResult, type RunRequest, type TrashWriteTool } from '../../shared/project.js';
 import { RpcError } from '../service/rpc.js';
 import { StartFailure, type ProjectServerLike } from './server.js';
 import { runnerStarterEnv } from './runner-lifetime.js';
-import { obj, strOrNull, type Obj } from '../../shared/json.js';
+import { arr, obj, str, strOrNull, type Obj } from '../../shared/json.js';
 
 export interface ControlDeps {
   /** Starts the folder's run-control server: rcfd-mcp --project <folder>, not read-only. */
@@ -39,7 +39,7 @@ export interface ControlDeps {
   startOnSite?(folder: string, argv: readonly string[]): Promise<{ readonly ok: true; readonly run: string } | { readonly ok: false; readonly message: string }>;
   now(): string;
   /** ms since the epoch, fractional (default performance.timeOrigin + performance.now()). */
-  clock?(): number;
+  readonly clock?: () => number;
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -176,6 +176,23 @@ function reached(expect: RegisteredRunAction['expect'], f: ReturnType<typeof run
 }
 
 /** The run-control half of an open project: the not-read-only server, and the actions made through it. */
+/** An action on its way to the engine: the action, its parameters, the request so far and how it is refused. */
+interface Sending {
+  readonly a: RegisteredRunAction;
+  readonly p: JsonObject;
+  /** The run-control tool's arguments (an action the server answers). */
+  readonly mcpArgs: JsonObject;
+  readonly base: Omit<RunRequest, 'run' | 'answeredAt' | 'ms' | 'outcome' | 'state' | 'settled' | 'failure'>;
+  readonly t0: number;
+  readonly refused: (failure: RunActionFailure, run: string | null) => RunActionResult;
+}
+
+/** What sending an action gave: the engine's result and the command it stands for, or the refusal. */
+type Sent = { readonly result: Obj; readonly cli: RunRequest['cli'] } | { readonly refusal: RunActionResult };
+
+/** The strings of a JSON value that should be a list of strings. */
+const strings = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === 'string');
+
 export class RunControl {
   private server: ProjectServerLike | null = null;
   private starting: Promise<ProjectServerLike> | null = null;
@@ -252,88 +269,24 @@ export class RunControl {
     if (bad) {
       return { ok: false, request: null, failure: { code: 'bad_request', problem: `${a.title}: ${bad}.`, recovery: 'Nothing was sent; give the parameters the action describes.', engine: null } };
     }
-    const p = JSON.parse(JSON.stringify(params)) as JsonObject;
+    const p = jsonMembers(params);
     const eq = runEquivalents(a, p, this.folder);
-    const seq = ++this.seq;
-    const at = this.deps.now();
     const t0 = this.clock();
-    const base = {
-      seq,
-      action: a.id,
-      params: p,
-      case: typeof p['case'] === 'string' ? (p['case']) : null,
-      at,
-      mcp: eq.mcp,
-      cli: eq.cli,
-      slow: false,
-    };
+    const base: Sending['base'] = { seq: ++this.seq, action: a.id, params: p, case: strOrNull(p['case']), at: this.deps.now(), mcp: eq.mcp, cli: eq.cli, slow: false };
     const refused = (failure: RunActionFailure, run: string | null, state: string | null = null): RunActionResult => {
       const answeredAt = this.clock();
       const request: RunRequest = { ...base, run, answeredAt, ms: answeredAt - t0, outcome: 'refused', state, settled: true, failure };
       return { ok: false, failure, request };
     };
-    const runId = typeof p['run'] === 'string' ? (p['run']) : null;
+    const runId = strOrNull(p['run']);
     const av = runAvailability(a, contextOf(view, p), p);
     if (!av.available) {
       return refused({ code: 'unavailable', problem: `${a.title}: not available for ${target(p)}.`, recovery: av.reason, engine: null }, runId, runId ? (runFacts(view, runId)?.state ?? null) : null);
     }
     try {
-      let result: Obj;
-      let cli = eq.cli;
-      if (a.engine.kind === 'mcp') {
-        const server = await this.controlServer();
-        result = obj(await server.call(a.engine.tool, eq.mcp!.arguments));
-      } else if (a.engine.command === 'start') {
-        // A run on a site. The store plan's settings first (start_run's dry run writes nothing), so the run stores
-        // what the Studio's Run stores locally; then the remote start, then the runner that sends it.
-        if (!this.deps.startOnSite) {
-          return refused({ code: 'engine', problem: `${a.title}: this Studio has no way to start a run on a site.`, recovery: 'Run it here, or start it with rcfd-runner start --site.', engine: null }, null);
-        }
-        const server = await this.controlServer();
-        const own = Array.isArray(p['set']) ? (p['set'] as string[]) : [];
-        const dry = obj(await server.call('start_run', { case: p['case'], store: 'plan', dry_run: true, ...(own.length ? { set: own } : {}) }));
-        const set = Array.isArray(dry['set']) ? (dry['set'] as unknown[]).filter((x): x is string => typeof x === 'string') : own;
-        const argv = a.cli({ ...p, set }, this.folder).slice(1, -2);
-        cli = { argv: ['rcfd-runner', ...argv, '--project', this.folder], cwd: this.folder };
-        const started = await this.deps.startOnSite(this.folder, argv);
-        if (!started.ok) {
-          const request: RunRequest = { ...base, cli, run: null, answeredAt: this.clock(), ms: this.clock() - t0, outcome: 'refused', state: null, settled: true, failure: null };
-          const failure: RunActionFailure = {
-            code: 'bad_state',
-            problem: `The engine refused to start a run of ${target(p)} on site ${String(p['site'])}: ${started.message}`,
-            recovery: 'Nothing was sent to the site. Fix what the engine names (the sites file, the site’s confirmation, or the case), or run it here.',
-            engine: null,
-          };
-          return { ok: false, failure, request: { ...request, failure } };
-        }
-        const r = await this.deps.ensureRunner(this.folder);
-        if (!r.ok) {
-          return refused(
-            {
-              code: 'runner',
-              problem: `Run ${started.run} is queued for site ${String(p['site'])}, but the runner of the project did not start: ${r.message}`,
-              recovery: `Run ${started.run} waits for a runner to send it. Fix what the runner says (its log is .rcfd/runner.log in the project folder), then Start the runner.`,
-              engine: null,
-            },
-            started.run,
-          );
-        }
-        result = { run: started.run, state: 'queued', site: p['site'] ?? null };
-      } else {
-        const r = await this.deps.ensureRunner(this.folder);
-        if (!r.ok) {
-          return refused(
-            {
-              code: 'runner',
-              problem: `The runner of the project did not start: ${r.message}`,
-              recovery: 'Fix what the runner says (its log is .rcfd/runner.log in the project folder), then Start the runner again.',
-              engine: null,
-            },
-            null,
-          );
-        }
-        result = { started: true };
-      }
+      const sent = await this.send({ a, p, mcpArgs: eq.mcp?.arguments ?? p, base, t0, refused });
+      if ('refusal' in sent) return sent.refusal;
+      const { result, cli } = sent;
       const answeredAt = this.clock();
       const request: RunRequest = {
         ...base,
@@ -353,6 +306,74 @@ export class RunControl {
       const queued = e instanceof RpcError ? strOrNull(obj(e.data)['run']) : null;
       return refused(failure, queued ?? runId);
     }
+  }
+
+  /** Sends a checked action: through the run-control server, to a site, or as a runner start. */
+  private async send(x: Sending): Promise<Sent> {
+    const { a } = x;
+    if (a.engine.kind === 'mcp') {
+      const server = await this.controlServer();
+      return { result: obj(await server.call(a.engine.tool, x.mcpArgs)), cli: x.base.cli };
+    }
+    if (a.engine.command === 'start') return this.startOnSite(x);
+    const r = await this.deps.ensureRunner(this.folder);
+    if (!r.ok) {
+      return {
+        refusal: x.refused(
+          {
+            code: 'runner',
+            problem: `The runner of the project did not start: ${r.message}`,
+            recovery: 'Fix what the runner says (its log is .rcfd/runner.log in the project folder), then Start the runner again.',
+            engine: null,
+          },
+          null,
+        ),
+      };
+    }
+    return { result: { started: true }, cli: x.base.cli };
+  }
+
+  /**
+   * A run on a site. The store plan's settings first (start_run's dry run writes nothing), so the run stores what the
+   * Studio's Run stores locally; then the remote start, then the runner that sends it.
+   */
+  private async startOnSite({ a, p, base, t0, refused }: Sending): Promise<Sent> {
+    if (!this.deps.startOnSite) {
+      return { refusal: refused({ code: 'engine', problem: `${a.title}: this Studio has no way to start a run on a site.`, recovery: 'Run it here, or start it with rcfd-runner start --site.', engine: null }, null) };
+    }
+    const server = await this.controlServer();
+    const own = strings(p['set']);
+    const dry = obj(await server.call('start_run', { case: p['case'], store: 'plan', dry_run: true, ...(own.length ? { set: own } : {}) }));
+    const set = Array.isArray(dry['set']) ? strings(dry['set']) : own;
+    const argv = a.cli({ ...p, set }, this.folder).slice(1, -2);
+    const cli = { argv: ['rcfd-runner', ...argv, '--project', this.folder], cwd: this.folder };
+    const started = await this.deps.startOnSite(this.folder, argv);
+    const site = str(p['site']);
+    if (!started.ok) {
+      const failure: RunActionFailure = {
+        code: 'bad_state',
+        problem: `The engine refused to start a run of ${target(p)} on site ${site}: ${started.message}`,
+        recovery: 'Nothing was sent to the site. Fix what the engine names (the sites file, the site’s confirmation, or the case), or run it here.',
+        engine: null,
+      };
+      const request: RunRequest = { ...base, cli, run: null, answeredAt: this.clock(), ms: this.clock() - t0, outcome: 'refused', state: null, settled: true, failure };
+      return { refusal: { ok: false, failure, request } };
+    }
+    const r = await this.deps.ensureRunner(this.folder);
+    if (!r.ok) {
+      return {
+        refusal: refused(
+          {
+            code: 'runner',
+            problem: `Run ${started.run} is queued for site ${site}, but the runner of the project did not start: ${r.message}`,
+            recovery: `Run ${started.run} waits for a runner to send it. Fix what the runner says (its log is .rcfd/runner.log in the project folder), then Start the runner.`,
+            engine: null,
+          },
+          started.run,
+        ),
+      };
+    }
+    return { result: { run: started.run, state: 'queued', site: p['site'] ?? null }, cli };
   }
 
   async close(): Promise<void> {
