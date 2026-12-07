@@ -1,8 +1,9 @@
-// The reason (why) of a change shown with who and what, read from the feed, in the header's activity
-// line and in the process view's rows on Claude's canvas. The packaged Studio has a copy of the quick-start project
-// open; the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and makes
+// The reason (why) of a change shown with who and what, read from the feed, in the header's activity line (Home tab)
+// and in the process view's rows on Claude's canvas. The packaged Studio has a copy of the quick-start project open; the
+// test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and makes changes with reasons;
+// A4 and A5 append journal lines by hand (a reason of 600 code points, a reason that is a number).
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
@@ -18,6 +19,7 @@ const LIMIT_MS = 4 * FEED_POLL_MS;
 const CASE = 'cases/why-cavity.toml';
 const VIEW = { version: 1, title: 'Why of the cavity', panels: [{ kind: 'process', case: CASE }] };
 const MARKUP = '<b>bold</b> & "q" <i>';
+const LONG = 'why '.repeat(150);
 
 type Json = Record<string, unknown>;
 
@@ -106,6 +108,16 @@ async function rowsShow(t0: number, n: number): Promise<number> {
   return Date.now() - t0;
 }
 
+/** Appends a journal line by hand, as the server's actor would write it, with the given reason. */
+function appendLine(reason: unknown): number {
+  const lines = journal();
+  const last = [...lines].reverse().find((l) => (l['actor'] as Json | undefined)?.['client'] === 'mcp')!;
+  const seq = Math.max(...lines.map((l) => Number(l['seq'] ?? 0))) + 1;
+  const t = new Date().toISOString().replace(/\.(\d{3})Z$/, '.$1000000Z');
+  appendFileSync(path.join(quick, '.rcfd', 'edits.jsonl'), `${JSON.stringify({ kind: 'edit', t, seq, path: CASE, who: 'edit_case', actor: last['actor'], reason })}\n`);
+  return Date.now();
+}
+
 test.beforeAll(async () => {
   dir = await scratch('reason-f273');
   quick = await copyExample('quick-start', dir);
@@ -150,3 +162,29 @@ test('A2, A3: every journaled step of the case shows who and why in the process 
   expect(times['A2']).toBeLessThanOrEqual(LIMIT_MS);
 });
 
+test('A4, A5: a reason over 500 code points is cut, a reason that is not a string reads "not given"', async () => {
+  test.setTimeout(120_000);
+  const shown = await client!.ok('show_view', { view: VIEW, reason: 'F-273 e2e A4, A5' });
+  expect(shown['studios']).toBe(1);
+  await rowsShow(Date.now(), journal().filter((l) => l['path'] === CASE || l['case'] === CASE).length);
+  const before = (await rowLines(page)).length;
+  const cut = `${[...LONG].slice(0, 500).join('')}…`;
+  // (a)
+  let t0 = appendLine(LONG);
+  times['S5-row'] = await rowsShow(t0, before + 1);
+  expect((await rowLines(page)).at(-1)!.cut).toBe('true');
+  // (b)
+  t0 = Date.now();
+  await page.getByRole('tab', { name: 'Home' }).click();
+  times['S5-line'] = await activityShows(t0, `changed ${CASE}`, cut, true);
+  expect(await page.locator('.ph-activity-why').getAttribute('data-reason-cut')).toBe('true');
+  // (c)
+  t0 = appendLine(42);
+  times['S6-line'] = await activityShows(t0, `changed ${CASE}`, 'not given', false);
+  // (d)
+  t0 = Date.now();
+  await page.getByRole('tab', { name: 'Canvas' }).click();
+  times['S6-row'] = await rowsShow(t0, before + 2);
+  expect((await rowLines(page)).at(-1)!.why).toBe('none');
+  for (const k of ['S5-row', 'S5-line', 'S6-line', 'S6-row']) expect(times[k], k).toBeLessThanOrEqual(LIMIT_MS);
+});
