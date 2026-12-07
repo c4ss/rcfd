@@ -992,7 +992,7 @@ fn falling_block_terminal_velocity(spt: usize, settings: &PimpleSettings) {
 
 fn consistent() -> PimpleSettings {
     let mut s = fb_settings();
-    s.consistent_correctors = true;
+    s.consistent.enabled = true;
     s
 }
 
@@ -1144,7 +1144,7 @@ fn s0b_s1b_steady_state_of_the_consistent_correctors_is_the_default_one() {
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     // branch B: the consistent correctors from the same state
     flow.restore(&s0).unwrap();
-    flow.settings.consistent_correctors = true;
+    flow.settings.consistent.enabled = true;
     let (mut du_b, mut dp_b): (f64, f64) = (0.0, 0.0);
     for _ in 0..50 {
         flow.step(dt);
@@ -1226,7 +1226,7 @@ fn s0_s1_steady_state_of_the_consistent_correctors_is_the_default_one_defective_
     let hi = p_s0.iter().fold(f64::NEG_INFINITY, |m, x| m.max(*x));
     let lo = p_s0.iter().fold(f64::INFINITY, |m, x| m.min(*x));
     let range = hi - lo;
-    flow.settings.consistent_correctors = true;
+    flow.settings.consistent.enabled = true;
     let (mut du, mut dp): (f64, f64) = (0.0, 0.0);
     for _ in 0..50 {
         flow.step(dt);
@@ -1321,7 +1321,7 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
 fn r1_refusals_of_the_consistent_correctors() {
     let on = || {
         let mut s = PimpleSettings::piso(0.01);
-        s.consistent_correctors = true;
+        s.consistent.enabled = true;
         s
     };
     let mut cases: Vec<(&str, PimpleSolver, bool)> = Vec::new();
@@ -1376,6 +1376,6 @@ fn r1_refusals_of_the_consistent_correctors() {
 /// ADR 0214 N1: the consistent correctors are off by default.
 #[test]
 fn n1_the_consistent_correctors_are_off_by_default() {
-    assert!(!PimpleSettings::piso(0.01).consistent_correctors);
-    assert!(!PimpleSettings::pimple(0.01, 3).consistent_correctors);
+    assert!(!PimpleSettings::piso(0.01).consistent.enabled);
+    assert!(!PimpleSettings::pimple(0.01, 3).consistent.enabled);
 }

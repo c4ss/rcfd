@@ -44,9 +44,6 @@ fn channel_mesh() -> String {
 /// The steady case SW on S (without its mesh section): ADR 1008's `ANNULAR` with a solid-body swirl at `zmin`.
 const SW: &str = "[physics]\nnu = 0.01\nrho = 1.0\n[initial]\nvelocity = [0.0, 0.0, 1.0]\n[boundaries.zmin]\nvelocity = \"fixed\"\nvelocity_expression_x = \"-1 [1/s] * y\"\nvelocity_expression_y = \"1 [1/s] * x\"\nvelocity_expression_z = \"1 [m/s]\"\n[boundaries.zmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\npressure_value = 0.0\n[boundaries.inner]\nvelocity = \"fixed\"\n[boundaries.outer]\nvelocity = \"fixed\"\n[solver]\nalgorithm = \"simplec\"\nconvection = \"upwind\"\n";
 
-/// The transient case SWt: SW with piso.
-const SWT: &str = "[physics]\nnu = 0.01\nrho = 1.0\n[initial]\nvelocity = [0.0, 0.0, 1.0]\n[boundaries.zmin]\nvelocity = \"fixed\"\nvelocity_expression_x = \"-1 [1/s] * y\"\nvelocity_expression_y = \"1 [1/s] * x\"\nvelocity_expression_z = \"1 [m/s]\"\n[boundaries.zmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\npressure_value = 0.0\n[boundaries.inner]\nvelocity = \"fixed\"\n[boundaries.outer]\nvelocity = \"fixed\"\n[solver]\nalgorithm = \"piso\"\nconvection = \"upwind\"\ndt = 0.01\nend_time = 1.0\n";
-
 /// The steady case CH on T (without its mesh section).
 const CH: &str = "[physics]\nnu = 0.1\nrho = 1.0\nbody_force = [1.0, 0.0, 0.0]\n[initial]\nvelocity = [0.0, 0.0, 0.0]\n[boundaries.ymin]\nvelocity = \"fixed\"\n[boundaries.ymax]\nvelocity = \"fixed\"\n[solver]\nalgorithm = \"simplec\"\nconvection = \"upwind\"\n";
 
@@ -575,57 +572,6 @@ fn s2_steady_laminar_run_on_the_paired_channel_file() {
         &file_case(&f, &format!("{}{CH}", shift(1.0))),
     );
     assert!(report("S2", &rows));
-}
-
-/// SWt on `text` with `rotational_periodic_implicit = on`, 5 steps.
-fn transient(text: &str, on: bool) -> Vec<Vec<f64>> {
-    let mut sim = Simulation::new(&parse(text)).unwrap_or_else(|d| panic!("{d:?}"));
-    sim.pimple_solver_mut()
-        .expect("a piso case")
-        .settings
-        .rotational_periodic_implicit = on;
-    for _ in 0..5 {
-        sim.step();
-    }
-    fields(&sim)
-}
-
-#[test]
-fn f1_implicit_rotational_mode_on_key_pairs() {
-    let dir = folder("f1");
-    let f = sector_file(&dir);
-    let gen = format!("{}{SWT}", sector_mesh(40.0));
-    let key = file_case(&f, &format!("{}{SWT}", seam(40.0)));
-    let (a, b, off) = (transient(&gen, true), transient(&key, true), transient(&key, false));
-    let mut rows = Vec::new();
-    for (k, n) in NAMES.iter().enumerate() {
-        let r = rel(&b[k], &a[k]);
-        rows.push((
-            format!("{n}: implicit on, key against generator, relative {r:.3e} (limit 1e-12)"),
-            r <= 1e-12,
-        ));
-    }
-    let ctrl = NAMES
-        .iter()
-        .enumerate()
-        .map(|(k, _)| rel(&off[k], &b[k]))
-        .fold(0.0f64, f64::max);
-    let differ = b
-        .iter()
-        .flatten()
-        .zip(off.iter().flatten())
-        .any(|(x, y)| x.to_bits() != y.to_bits());
-    rows.push((
-        format!("control: the key mesh with the setting off differs from on (largest relative {ctrl:.3e})"),
-        differ,
-    ));
-    println!(
-        "hashes: generator on {:016x}, key on {:016x}, key off {:016x}",
-        fnv1a(&a),
-        fnv1a(&b),
-        fnv1a(&off)
-    );
-    assert!(report("F1", &rows));
 }
 
 #[test]

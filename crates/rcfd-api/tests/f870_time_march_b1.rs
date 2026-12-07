@@ -7,16 +7,9 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // a NaN must fail the checks
 
-use rcfd_api::case::Case;
-use rcfd_api::sim::Simulation;
-use rcfd_core::vec3::Vec3;
-use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
-const N_BLADES: f64 = 9.0;
 const R_HUB: f64 = 0.124;
 const R_DUCT: f64 = 0.250;
 const RPM: f64 = 1486.0;
@@ -40,7 +33,6 @@ const U_X: f64 = 0.4901;
 /// The step of check H (ADR 0766: `T_c / 100`) and its steps for six flow-through times (ADR 0183 D5).
 const H_DT: f64 = 4.605e-5;
 const H_STEPS: usize = 5498;
-const CELLS: usize = 38184;
 /// The settled rule (ADR 0827 section 4, answer 1): half range over mean, and the two steps' means [-].
 const SETTLE: f64 = 0.01;
 const STEP_AGREE: f64 = 0.01;
@@ -51,21 +43,15 @@ const SAMPLE_DT: [usize; 5] = [4582, 4811, 5040, 5269, 5498];
 /// The casing ring [m]: in the wall-adjacent cell (ADR 0831 section 1).
 const R_CASING_RING: f64 = 0.2495;
 
-const N_THETA: usize = 360;
-const PITCH: f64 = 2.0 * PI / 9.0;
-const FLUID_TOL: f64 = 1.0e-4;
-const X_ROOT_LE_MM: f64 = 21.45;
 const X_DOWN: f64 = 90.0;
 const X_DOWN_LO: f64 = 88.7;
 const X_DOWN_HI: f64 = 91.3;
-const PLANES: [f64; 3] = [X_DOWN_LO, X_DOWN, X_DOWN_HI];
 const FS: f64 = 1.25;
 const CELLS_B1: f64 = 38184.0;
 const CELLS_B2: f64 = 13627.0;
 
 /// The tolerance of a held value (H, SR) [-] and the steps of the short run.
 const REC_TOL: f64 = 1e-6;
-const SHORT: usize = 20;
 
 fn omega() -> f64 {
     RPM * 2.0 * PI / 60.0
@@ -81,141 +67,6 @@ fn t_ft() -> f64 {
 
 // ---------------------------------------------------------------- the case (f885_kept_gradient_lag.rs, ADR 0824; B1 counts)
 
-/// The 16 registered FAN-01 sections (ADR 0075 amendment 1).
-fn sections() -> Vec<Vec<f64>> {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../validation-data/reference/w34d_fan01_cad_sections.csv");
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let rows: Vec<Vec<f64>> = text
-        .lines()
-        .filter(|l| !l.starts_with('#') && !l.starts_with("r_mm"))
-        .map(|l| {
-            l.split(',')
-                .take(8)
-                .map(|v| v.trim().parse::<f64>().unwrap())
-                .collect::<Vec<f64>>()
-        })
-        .filter(|r| r[0] != 247.0)
-        .collect();
-    assert_eq!(rows.len(), 16);
-    rows
-}
-
-fn list(rows: &[Vec<f64>], f: impl Fn(&[f64]) -> f64) -> String {
-    let v: Vec<String> = rows.iter().map(|s| format!("{:?}", f(s))).collect();
-    format!("[{}]", v.join(", "))
-}
-
-/// The case text of the march (ADR 0831 section 1): check H's text, as `h_text` of `f879_fan01_check_h.rs` (ADR 0766: the ADR 0086 bladed B2 case with the solver of
-/// ADR 0183 D5, the seam diffusivity `pair` of D-1 and the six reports of D-4).
-fn m_text(dt: f64) -> String {
-    let rows = sections();
-    let (x0, t0) = (rows[0][6], rows[0][7]);
-    let ref_speed = (Q_DESIGN / annulus_area()).hypot(omega() * 0.186);
-    // B1 of ADR 0086 (ADR 0831: the only change against check H)
-    let (n_up, n_chord, n_down, n_side, n_nose, n_span, n_gap) = (12, 24, 12, 15, 6, 21, 10);
-    let mesh = format!(
-        "[mesh]\ngenerator = \"axial_fan_sector\"\n[mesh.fan]\nn_blades = 9\nr_hub = 0.124\nr_tip = 0.2475\ntip_clearance = 0.0025\naxial_extent = 0.4\nz_le_root = 0.1\nfamily = \"naca4\"\n\
-station_radius = {}\nstation_chord = {}\nstation_stagger = {}\nstation_camber = {}\nstation_camber_pos = {}\nstation_thickness = {}\nstation_sweep = {}\nstation_lean = {}\n\
-topology = \"c_grid\"\nc_grid_construction = \"camber_seam_h\"\nn_up = {n_up}\nn_chord = {n_chord}\nn_down = {n_down}\nn_side = {n_side}\nn_nose = {n_nose}\nn_core = 1\nfront_gap = 0.3\nn_span = {n_span}\nn_gap = {n_gap}\nn_bl = 2\ngrowth = 1.2\n\
-first_cell_height = 0.0\ny_plus = 30.0\nref_speed = {ref_speed:?}\nnu = 1.5e-5\n",
-        list(&rows, |s| s[0] * 1e-3),
-        list(&rows, |s| s[1] * 1e-3),
-        list(&rows, |s| s[2]),
-        list(&rows, |s| s[3]),
-        list(&rows, |s| s[4]),
-        list(&rows, |s| s[5]),
-        list(&rows, |s| (s[6] - x0) * 1e-3),
-        list(&rows, |s| s[0] * 1e-3 * (s[7] - t0).to_radians()),
-    );
-    let w = omega();
-    let u_in = Q_DESIGN / annulus_area();
-    let k = 1.5 * (0.01 * u_in) * (0.01 * u_in);
-    let om = k.sqrt() / (0.09f64.powf(0.25) * 0.0176);
-    let casing = format!(
-        "velocity = \"moving_wall\"\nwall_rotation_rate = {:?}\nwall_velocity_projection = \"tangential\"\nturbulence = \"wall\"\n",
-        -w
-    );
-    let rel = format!("velocity_expression_x = \"{w:?} [1/s] * y\"\nvelocity_expression_y = \"-{w:?} [1/s] * x\"\n");
-    format!(
-        r#"{mesh}
-[physics]
-nu = 1.5e-5
-rho = {RHO:?}
-[turbulence]
-model = "k_omega_sst"
-[turbulence.periodic_seam]
-diffusivity = "pair"
-[initial]
-velocity = [0.0, 0.0, {u_in:?}]
-{rel}[boundaries.inlet]
-velocity = "fixed"
-velocity_value = [0.0, 0.0, {u_in:?}]
-{rel}turbulence = "inlet"
-turbulence_spec = "values"
-k_value = {k:?}
-omega_value = {om:?}
-[boundaries.outlet]
-velocity = "zero_gradient"
-pressure = "fixed"
-[boundaries.hub]
-velocity = "fixed"
-[boundaries.shroud]
-{casing}[sources.frame]
-type = "rotating_frame"
-rotation_axis = [0.0, 0.0, 1.0]
-angular_velocity = {w:?}
-centrifugal = true
-[boundaries.blade]
-velocity = "fixed"
-[solver]
-algorithm = "pimple"
-n_outer = 5
-time_scheme = "bdf2"
-dt = {dt:?}
-end_time = 0.2532
-convection = "linear_upwind"
-linear_upwind_limiter = "barth_jespersen"
-[reports.m_blade]
-type = "moment"
-patch = "blade"
-direction = [0.0, 0.0, 1.0]
-[reports.m_hub]
-type = "moment"
-patch = "hub"
-direction = [0.0, 0.0, 1.0]
-[reports.m_in]
-type = "mass_flow"
-patch = "inlet"
-[reports.m_out]
-type = "mass_flow"
-patch = "outlet"
-[reports.p_in]
-type = "area_average"
-patch = "inlet"
-field = "p"
-[reports.p_out]
-type = "area_average"
-patch = "outlet"
-field = "p"
-"#
-    )
-}
-
-fn sim_of(text: &str) -> Simulation {
-    let case = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}"));
-    let errs = case.semantic_errors();
-    assert!(errs.is_empty(), "{errs:?}");
-    Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"))
-}
-
-/// Route B: the largest Euclidean norm over the cells of `b - a`, formed in the test.
-fn change(a: &[Vec3], b: &[Vec3]) -> f64 {
-    a.iter().zip(b).fold(0.0f64, |m, (x, y)| {
-        m.max(((y[0] - x[0]).powi(2) + (y[1] - x[1]).powi(2) + (y[2] - x[2]).powi(2)).sqrt())
-    })
-}
-
 fn rel(a: f64, b: f64) -> f64 {
     if a == b {
         0.0
@@ -226,113 +77,9 @@ fn rel(a: f64, b: f64) -> f64 {
 
 // ---------------------------------------------------------------- the sampler and the recorded B1/B2 state (f878_fan01_lda_profiles.rs, ADR 0765; copied)
 
-/// The mesh coordinate z [m] of the plane at `x_mm` of the record.
-fn z_of(x_mm: f64) -> f64 {
-    0.1 + (x_mm - X_ROOT_LE_MM) * 1e-3
-}
-
 /// The 26 measured radii [m].
 fn radii() -> Vec<f64> {
     RADIUS_NORM.iter().map(|v| v * R_DUCT).collect()
-}
-
-/// Per cell: its faces as (centre, outward unit normal), and bounds of the radius and of z over the convex hull of its points. The
-/// lower bound of the radius is the least radius of a point times the cosine of half the angle the points span about the axis: a chord
-/// between two points of one radius comes nearer to the axis than its ends.
-struct CellGeo {
-    faces: Vec<([f64; 3], [f64; 3])>,
-    r: (f64, f64),
-    z: (f64, f64),
-}
-
-/// Locates points of a ring in the sector mesh (ADR 0765, "The circumferential average of the solve").
-struct Locator {
-    cells: Vec<CellGeo>,
-    centres: Vec<[f64; 3]>,
-}
-
-impl Locator {
-    fn new(mesh: &Mesh) -> Self {
-        let (cf, sf, own, pts) = (
-            mesh.face_centres(),
-            mesh.face_area_vectors(),
-            mesh.owner(),
-            mesh.points(),
-        );
-        let cells = (0..mesh.n_cells())
-            .map(|c| {
-                let mut g = CellGeo {
-                    faces: Vec::new(),
-                    r: (f64::INFINITY, f64::NEG_INFINITY),
-                    z: (f64::INFINITY, f64::NEG_INFINITY),
-                };
-                let xc = mesh.cell_centres()[c];
-                let mut half_angle = 0.0f64;
-                for &f in mesh.cell_faces(c) {
-                    let s = sf[f];
-                    let a = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
-                    let sign = if own[f] == c { 1.0 } else { -1.0 };
-                    g.faces
-                        .push((cf[f], [sign * s[0] / a, sign * s[1] / a, sign * s[2] / a]));
-                    for &p in mesh.face_points(f) {
-                        let x = pts[p];
-                        let r = x[0].hypot(x[1]);
-                        g.r = (g.r.0.min(r), g.r.1.max(r));
-                        g.z = (g.z.0.min(x[2]), g.z.1.max(x[2]));
-                        // the angle about the axis between the point and the cell centre
-                        let (cross, dot) = (xc[0] * x[1] - xc[1] * x[0], xc[0] * x[0] + xc[1] * x[1]);
-                        half_angle = half_angle.max(cross.atan2(dot).abs());
-                    }
-                }
-                g.r.0 *= half_angle.cos();
-                g
-            })
-            .collect();
-        Locator {
-            cells,
-            centres: mesh.cell_centres().to_vec(),
-        }
-    }
-
-    /// For each of the `N_THETA` points of the ring (r, z): the cell that holds it, or `None` if the point is not in the fluid. A point
-    /// is turned by each of the nine multiples of the pitch; the cell is the one with the smallest largest signed distance of the point
-    /// from the planes of its faces, and the point is in the fluid iff that distance is at most `FLUID_TOL`.
-    fn ring(&self, r: f64, z: f64) -> Vec<Option<usize>> {
-        // a cell whose points do not reach the ring within 1 mm in radius and in z cannot hold a point of it
-        let m = 1.0e-3;
-        let cand: Vec<usize> = (0..self.cells.len())
-            .filter(|&c| {
-                let g = &self.cells[c];
-                r >= g.r.0 - m && r <= g.r.1 + m && z >= g.z.0 - m && z <= g.z.1 + m
-            })
-            .collect();
-        (0..N_THETA)
-            .map(|k| {
-                let theta = (k as f64 + 0.5) * PITCH / N_THETA as f64;
-                let mut best = (f64::INFINITY, usize::MAX);
-                for j in 0..9 {
-                    let t = theta + j as f64 * PITCH;
-                    let p = [r * t.cos(), r * t.sin(), z];
-                    for &c in &cand {
-                        let d = self.cells[c]
-                            .faces
-                            .iter()
-                            .map(|(x, n)| (p[0] - x[0]) * n[0] + (p[1] - x[1]) * n[1] + (p[2] - x[2]) * n[2])
-                            .fold(f64::NEG_INFINITY, f64::max);
-                        if d < best.0 {
-                            best = (d, c);
-                        }
-                    }
-                }
-                (best.0 <= FLUID_TOL).then_some(best.1)
-            })
-            .collect()
-    }
-
-    /// The rings of the radii `r` on the plane at `x_mm`.
-    fn plane(&self, x_mm: f64, r: &[f64]) -> Vec<Vec<Option<usize>>> {
-        r.iter().map(|&ri| self.ring(ri, z_of(x_mm))).collect()
-    }
 }
 
 /// Circumferential means on one ring, in the frame at rest: the velocity components [m/s], the mean of `c_x c_t`, of
@@ -347,46 +94,6 @@ struct Ring {
     cxct: f64,
     ke: f64,
     pcx: f64,
-}
-
-/// The circumferential mean over the points of a ring that are in the fluid. `w` is the relative velocity of the solve; the value at a
-/// point is the absolute velocity of its cell, `w + omega e_z x x_c`, in cylindrical components formed at the cell centre (ADR 0765,
-/// amendment 1).
-fn ring_mean(loc: &Locator, cells: &[Option<usize>], r: f64, w: &[[f64; 3]], p: &[f64]) -> Ring {
-    let mut m = Ring { r, ..Ring::default() };
-    let mut n = 0.0;
-    for &c in cells.iter().flatten() {
-        let x = loc.centres[c];
-        let rc = x[0].hypot(x[1]);
-        let (wr, wt) = (
-            (x[0] * w[c][0] + x[1] * w[c][1]) / rc,
-            (-x[1] * w[c][0] + x[0] * w[c][1]) / rc,
-        );
-        let (cx, ct, cr) = (w[c][2], wt + omega() * rc, wr);
-        n += 1.0;
-        m.cx += cx;
-        m.ct += ct;
-        m.cr += cr;
-        m.cxct += cx * ct;
-        m.ke += 0.5 * cx * (cx * cx + ct * ct + cr * cr);
-        m.pcx += p[c] * cx;
-    }
-    if n > 0.0 {
-        for v in [&mut m.cx, &mut m.ct, &mut m.cr, &mut m.cxct, &mut m.ke, &mut m.pcx] {
-            *v /= n;
-        }
-    }
-    m.fluid = n / cells.len() as f64;
-    m
-}
-
-fn plane_means(loc: &Locator, plane: &[Vec<Option<usize>>], r: &[f64], sim: &Simulation) -> Vec<Ring> {
-    let (w, p) = (&sim.velocity().values, &sim.pressure().values);
-    plane
-        .iter()
-        .zip(r)
-        .map(|(cells, &ri)| ring_mean(loc, cells, ri, w, p))
-        .collect()
 }
 
 /// `int f 2 pi r dr` by the trapezoid rule on the radii `r`.
@@ -605,16 +312,7 @@ fn measured90() -> (Head, Head) {
     )
 }
 
-/// The mean pressure (kinematic) over the points of a ring in the fluid.
-fn ring_p(cells: &[Option<usize>], p: &[f64]) -> f64 {
-    let v: Vec<f64> = cells.iter().flatten().map(|&c| p[c]).collect();
-    v.iter().sum::<f64>() / v.len() as f64
-}
-
 // ---------------------------------------------------------------- the records
-
-const STEP_HEADER: &str = "step,t,torque,dp_ts,res_u,continuity,d1,d2,d3,d4,d5,du_step";
-const RING_HEADER: &str = "step,t,p_in,plane_mm,ring,r,fluid,cx,ct,cr,cxct,ke,pcx,p";
 
 /// One step of a march.
 #[derive(Debug, Clone, Copy)]
@@ -623,57 +321,18 @@ struct Row {
     t: f64,
     torque: f64,
     dp: f64,
-    res_u: f64,
-    continuity: f64,
     dv: [f64; 5],
-    du_step: f64,
 }
 
 /// One ring of one sample: rings 0 to 25 are the measured radii, ring 26 the casing ring.
 #[derive(Debug, Clone, Copy)]
 struct RingRow {
     step: usize,
-    t: f64,
     p_in: f64,
     plane: f64,
     ring: usize,
     m: Ring,
     p: f64,
-}
-
-fn write_records(dir: &Path, label: &str, dt: f64, rows: &[Row], rings: &[RingRow], failed: &Option<String>) {
-    std::fs::create_dir_all(dir).unwrap();
-    let mut out = format!(
-        "# ADR 0831 (F-870), the march {label} on B1: dt = {dt:?} s, {} steps registered, {} made, failed {failed:?}; one row per step\n{STEP_HEADER}\n",
-        if dt == H_DT { H_STEPS } else { 2 * H_STEPS },
-        rows.len()
-    );
-    for r in rows {
-        write!(out, "{},{:.9e}", r.step, r.t).unwrap();
-        for v in [r.torque, r.dp, r.res_u, r.continuity]
-            .iter()
-            .chain(r.dv.iter())
-            .chain([&r.du_step])
-        {
-            write!(out, ",{v:.9e}").unwrap();
-        }
-        out.push('\n');
-    }
-    std::fs::write(dir.join(format!("{label}.csv")), out).unwrap();
-    let mut out = format!(
-        "# ADR 0831 (F-870), the march {label} on B1: circumferential means (ADR 0765) at the sampled steps; ring 26 is the casing ring\n{RING_HEADER}\n"
-    );
-    for g in rings {
-        let m = &g.m;
-        write!(
-            out,
-            "{},{:.9e},{:.9e},{},{},{:.9e},{:.9e},{:.9e},{:.9e},{:.9e},{:.9e},{:.9e},{:.9e},{:.9e}",
-            g.step, g.t, g.p_in, g.plane, g.ring, m.r, m.fluid, m.cx, m.ct, m.cr, m.cxct, m.ke, m.pcx, g.p
-        )
-        .unwrap();
-        out.push('\n');
-    }
-    std::fs::write(dir.join(format!("{label}_rings.csv")), out).unwrap();
 }
 
 fn records_dir() -> PathBuf {
@@ -696,10 +355,7 @@ fn read_rows(path: &Path) -> Vec<Row> {
             t: c[1],
             torque: c[2],
             dp: c[3],
-            res_u: c[4],
-            continuity: c[5],
             dv: [c[6], c[7], c[8], c[9], c[10]],
-            du_step: c[11],
         })
         .collect()
 }
@@ -709,7 +365,6 @@ fn read_rings(path: &Path) -> Vec<RingRow> {
         .iter()
         .map(|c| RingRow {
             step: c[0] as usize,
-            t: c[1],
             p_in: c[2],
             plane: c[3],
             ring: c[4] as usize,
@@ -729,118 +384,6 @@ fn read_rings(path: &Path) -> Vec<RingRow> {
 }
 
 // ---------------------------------------------------------------- the march (ADR 0831 section 1; `run_h` of ADR 0824, copied)
-
-/// The one path of every solving test of this file: `steps` steps of the march at `dt` with the four opt-ins of ADR 0824 and both
-/// outer records; the rings sampled at `samples`. No wall-clock stop; a failure or a non-finite value ends the run.
-fn run_march(label: &str, dt: f64, steps: usize, samples: &[usize]) -> (Vec<Row>, Vec<RingRow>, Option<String>) {
-    let mut sim = sim_of(&m_text(dt));
-    assert_eq!(sim.geom.mesh.n_cells(), CELLS);
-    {
-        let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
-        s.outer_pressure_tolerance = Some(-1.0);
-        s.outer_velocity_record = true;
-        s.alpha_free_face_flux = true;
-        s.outer_frozen_limiter = true;
-        s.outer_frozen_convection_gradient = true;
-        s.outer_frozen_convection_gradient_extrapolated_boundary = true;
-    }
-    let mut r = radii();
-    r.push(R_CASING_RING);
-    let sampler = (!samples.is_empty()).then(|| {
-        let loc = Locator::new(&sim.geom.mesh);
-        let planes: Vec<Vec<Vec<Option<usize>>>> = PLANES.iter().map(|&x| loc.plane(x, &r)).collect();
-        for (x, pl) in PLANES.iter().zip(&planes) {
-            let out: Vec<usize> = pl.iter().map(|g| g.iter().filter(|c| c.is_none()).count()).collect();
-            println!("F870TM {label} points not in the fluid at x = {x} mm, per ring: {out:?}");
-        }
-        (loc, planes)
-    });
-    let u_in = Q_DESIGN / annulus_area();
-    let (mut rows, mut rings, mut failed) = (Vec::with_capacity(steps), Vec::new(), None);
-    let mut prev: Vec<Vec3> = sim.velocity().values.clone();
-    let t0 = Instant::now();
-    for k in 1..=steps {
-        let st = sim.step();
-        let t = k as f64 * dt;
-        let du_step = change(&prev, &sim.velocity().values);
-        prev.clone_from(&sim.velocity().values);
-        let mon = |name: &str| sim.monitors.last(name).unwrap_or(f64::NAN);
-        let torque = -N_BLADES * (mon("m_blade") + mon("m_hub"));
-        let dp = RHO * (mon("p_out") - (mon("p_in") + 0.5 * u_in * u_in));
-        let ps = sim.pimple_solver();
-        if let Some(rec) = ps.and_then(|s| s.outer_record.last()) {
-            assert_eq!((rec.step, rec.used, rec.met), (k, 5, false), "outer record of step {k}");
-        }
-        let dv = match ps.and_then(|s| s.outer_velocity.last()) {
-            Some(v) => {
-                assert_eq!((v.step, v.change.len()), (k, 5), "velocity record of step {k}");
-                [v.change[0], v.change[1], v.change[2], v.change[3], v.change[4]]
-            }
-            None => [f64::NAN; 5],
-        };
-        rows.push(Row {
-            step: k,
-            t,
-            torque,
-            dp,
-            res_u: st.res_u,
-            continuity: st.continuity,
-            dv,
-            du_step,
-        });
-        if let (Some((loc, planes)), true) = (&sampler, samples.contains(&k)) {
-            let p_in = mon("p_in");
-            for (x, pl) in PLANES.iter().zip(planes) {
-                let means = plane_means(loc, pl, &r, &sim);
-                for (i, m) in means.into_iter().enumerate() {
-                    let p = ring_p(&pl[i], &sim.pressure().values);
-                    rings.push(RingRow {
-                        step: k,
-                        t,
-                        p_in,
-                        plane: *x,
-                        ring: i,
-                        m,
-                        p,
-                    });
-                }
-            }
-        }
-        if k % 250 == 0 || k <= 2 || k == steps {
-            println!(
-                "F870TM {label} step {k}: t {t:.5e} s, res_u {:.3e}, continuity {:.3e}, d5/d1 {:.3e}, torque {torque:.6} N m, dp_ts {dp:.4} Pa, {:.3} s per step, {:.1} min",
-                st.res_u,
-                st.continuity,
-                dv[4] / dv[0],
-                t0.elapsed().as_secs_f64() / k as f64,
-                t0.elapsed().as_secs_f64() / 60.0
-            );
-        }
-        if let Some(f) = sim.failure() {
-            failed = Some(format!("failure at step {k}: {f}"));
-            break;
-        }
-        if !(torque.is_finite() && dp.is_finite() && st.res_u.is_finite()) {
-            failed = Some(format!("non-finite value at step {k}"));
-            break;
-        }
-    }
-    println!(
-        "F870TM {label} END: {} of {steps} steps, failed {failed:?}, {:.3} s per step ({:.1} min)",
-        rows.len(),
-        t0.elapsed().as_secs_f64() / rows.len().max(1) as f64,
-        t0.elapsed().as_secs_f64() / 60.0
-    );
-    (rows, rings, failed)
-}
-
-fn heavy(label: &str, dt: f64, steps: usize, samples: &[usize]) {
-    let dir = PathBuf::from(std::env::var("F870_TM_OUT").expect("F870_TM_OUT: the folder of the records"));
-    let (rows, rings, failed) = run_march(label, dt, steps, samples);
-    write_records(&dir, label, dt, &rows, &rings, &failed);
-    assert!(failed.is_none(), "{failed:?}");
-    assert_eq!((rows.len(), rings.len()), (steps, 5 * 3 * 27));
-}
 
 // ---------------------------------------------------------------- the rows (ADR 0831 table of checks), from the records
 
@@ -1408,40 +951,4 @@ fn f870_tm_acceptance_known_miss() {
         .filter(|k| !o.met(k))
         .collect();
     assert!(missed.is_empty(), "F-870 acceptance missed: {missed:?}");
-}
-
-#[test]
-fn f870_tm_short_run_holds_the_record() {
-    let (rows, _, failed) = run_march("SR", H_DT, SHORT, &[]);
-    assert!(failed.is_none(), "{failed:?}");
-    let rec = read_rows(&records_dir().join("M_dt.csv"));
-    for (a, b) in rows.iter().zip(&rec[..SHORT]) {
-        let pairs = [
-            (a.torque, b.torque),
-            (a.dp, b.dp),
-            (a.res_u, b.res_u),
-            (a.dv[0], b.dv[0]),
-            (a.dv[4], b.dv[4]),
-        ];
-        for (x, y) in pairs {
-            assert!(rel(x, y) <= REC_TOL, "SR step {}: {x} against {y}", a.step);
-        }
-    }
-    println!(
-        "F870TM SR: 20 steps equal to the record within {REC_TOL:e}; step 20 torque {:.9}",
-        rows[SHORT - 1].torque
-    );
-}
-
-#[test]
-#[ignore = "heavy record, ADR 0831: M(dt) on B1, 5 498 steps (hours): F870_TM_OUT=<folder> cargo test --release -p rcfd-api --test f870_time_march_b1 f870_tm_march_dt_record -- --ignored --nocapture"]
-fn f870_tm_march_dt_record() {
-    heavy("M_dt", H_DT, H_STEPS, &SAMPLE_DT);
-}
-
-#[test]
-#[ignore = "heavy record, ADR 0831: M(dt/2) on B1, 10 996 steps (hours): F870_TM_OUT=<folder> cargo test --release -p rcfd-api --test f870_time_march_b1 f870_tm_march_dt2_record -- --ignored --nocapture"]
-fn f870_tm_march_dt2_record() {
-    let s: Vec<usize> = SAMPLE_DT.iter().map(|k| 2 * k).collect();
-    heavy("M_dt2", 0.5 * H_DT, 2 * H_STEPS, &s);
 }

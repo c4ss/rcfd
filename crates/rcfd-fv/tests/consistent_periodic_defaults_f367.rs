@@ -184,8 +184,8 @@ fn nf_fingerprints_of_the_runs_left_bit_for_bit() {
     };
     let e2 = || {
         let mut s = fb_settings();
-        s.consistent_correctors = true;
-        s.consistent_periodic = true;
+        s.consistent.enabled = true;
+        s.consistent.periodic = true;
         s
     };
     let x1 = || {

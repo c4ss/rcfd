@@ -2219,9 +2219,9 @@ impl Simulation {
             }
             // ADR 0223 E5: the consistent correctors with their periodic and body-force extensions (validated below)
             if get_b(case, "solver.consistent_correctors.enabled") {
-                s.consistent_correctors = true;
-                s.consistent_periodic = true;
-                s.consistent_body_force = true;
+                s.consistent.enabled = true;
+                s.consistent.periodic = true;
+                s.consistent.body_force = true;
             }
             // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");

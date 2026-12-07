@@ -796,7 +796,7 @@ fn e1_refused_settings() {
     s.convection = ConvScheme::LinearUpwind;
     cases.push(("linear upwind", s));
     let mut s = settings(0.01);
-    s.consistent_correctors = true;
+    s.consistent.enabled = true;
     cases.push(("consistent correctors", s));
     let mut c = Checks::new();
     for (what, st) in cases {

@@ -643,45 +643,6 @@ fn n4_default_does_not_stop_from_the_state_of_step_2900() {
     assert!(r.courant_diff >= 1, "N4a: every Courant number equals H1's");
 }
 
-/// T with the bounded forcing restored from H1's state of step 2950, with the IC repeat of ADR 0363 amendment 1 on.
-fn step_2951_with_fallback(old: bool) -> (Option<String>, Vec<(usize, usize, usize)>, usize) {
-    let dir = f466_dir();
-    let (geom, _, mut s) = solver(MeshId::T, Forcing::Bounded);
-    s.settings.pressure_ic_fallback = true;
-    if old {
-        old_order(&mut s);
-    }
-    s.restore(&read_state(&dir.join("state_2950.bin"))).unwrap();
-    s.step(1e-3);
-    let stop = s.diverged.as_ref().map(|d| d.message(Some(geom.mesh.cell_centres())));
-    println!(
-        "step 2951 with the IC repeat ({}): stop {stop:?}; repeats {:?}",
-        if old { "old order" } else { "default" },
-        s.pressure_fallbacks
-    );
-    (stop, s.pressure_fallbacks.clone(), nonfinite(&s.p.values))
-}
-
-/// ADR 0743 O2 (ADR 0363 H3a under the old order): one IC repeat, at corrector 1 of step 2951.
-#[test]
-#[ignore = "needs the files of ADR 0363 H1 (ADR 0743 O2, seconds); run in release with --ignored and F466_DIR set"]
-fn o2_old_order_repeats_once_at_step_2951() {
-    let (stop, repeats, bad) = step_2951_with_fallback(true);
-    assert!(stop.is_none(), "O2: stopped: {stop:?}");
-    assert_eq!(repeats, vec![(2951, 0, 1)], "O2: repeats");
-    assert_eq!(bad, 0, "O2: pressure");
-}
-
-/// ADR 0743 N5 (ADR 0363 H3a under the new default): no IC repeat.
-#[test]
-#[ignore = "needs the files of ADR 0363 H1 (ADR 0743 N5, seconds); run in release with --ignored and F466_DIR set"]
-fn n5_default_needs_no_repeat_at_step_2951() {
-    let (stop, repeats, bad) = step_2951_with_fallback(false);
-    assert!(stop.is_none(), "N5: stopped: {stop:?}");
-    assert!(repeats.is_empty(), "N5: repeats {repeats:?}");
-    assert_eq!(bad, 0, "N5: pressure");
-}
-
 /// ADR 0743 O3 (ADR 0369 H0, H1 and H5): the stopping system rebuilt from the state of step 2940 under the old order has
 /// the registered breakdown; the default hierarchy solves the same system.
 #[test]
