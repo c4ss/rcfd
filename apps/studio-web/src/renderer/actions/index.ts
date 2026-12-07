@@ -14,10 +14,9 @@
 import type { ServiceEventBatch, ServiceReply, ServiceState } from '../../shared/service.js';
 import { Dispatcher, type ActionReply, type ActionTransport, type DispatchOptions } from '../../shared/actions/dispatcher.js';
 import { History, type RecordOptions } from '../../shared/actions/history.js';
-import type { ActionContext, ActionId, ActionParams, Availability } from '../../shared/actions/registry.js';
+import { availability as registryAvailability, type ActionContext, type ActionId, type ActionParams, type Availability, type RegisteredAction } from '../../shared/actions/registry.js';
 
-let dispatcher: Dispatcher | null = null;
-let undoHistory: History | null = null;
+let made: { readonly dispatcher: Dispatcher; readonly history: History } | null = null;
 let state: ServiceState | null = null;
 
 /** dispatch's options: the dispatcher's, and how the edit enters the undo history. */
@@ -25,40 +24,53 @@ interface StudioDispatchOptions extends DispatchOptions {
   readonly undo?: RecordOptions | false;
 }
 
-/** The renderer's dispatcher, made on first use (the action log lives as long as the page). */
-export function actions(): Dispatcher {
-  if (!dispatcher) {
-    dispatcher = new Dispatcher({ call: serviceCall }, { context: () => ({ service: state }) });
-    const made = new History(dispatcher);
-    undoHistory = made;
-    onServiceState((s) => {
-      // a restarted service holds none of the sessions the histories are about
-      if (state && s.instance !== state.instance) made.clear();
-      state = s;
-    });
-    void serviceState().then((s) => {
-      if (s) state ??= s;
-    });
-  }
-  return dispatcher;
+/** The renderer's dispatcher and undo history, made on first use (the action log lives as long as the page). */
+function setup(): { readonly dispatcher: Dispatcher; readonly history: History } {
+  if (made) return made;
+  const dispatcher = new Dispatcher({ call: serviceCall }, { context: () => ({ service: state }) });
+  const history = new History(dispatcher);
+  made = { dispatcher, history };
+  onServiceState((s) => {
+    // a restarted service holds none of the sessions the histories are about
+    if (state && s.instance !== state.instance) history.clear();
+    state = s;
+  });
+  void serviceState().then((s) => {
+    if (s) state ??= s;
+  });
+  return made;
 }
+
+/** The renderer's dispatcher. */
+export const actions = (): Dispatcher => setup().dispatcher;
+
+/** The undo history of the page's edits, one per session. */
+export const history = (): History => setup().history;
 
 /** Dispatches one action: parameters checked, availability checked, the engine call made and logged. */
 export async function dispatch<Id extends ActionId>(id: Id, params: ActionParams<Id>, options?: StudioDispatchOptions): Promise<ActionReply> {
-  const r = await actions().dispatch(id, params, options);
-  if (options?.undo !== false) history().record(r, options?.undo ?? {});
-  return r;
+  return record(await actions().dispatch(id, params, options), options);
 }
 
-/** The undo history of the page's edits, one per session. */
-export function history(): History {
-  actions();
-  return undoHistory!;
+/** Dispatches an action named at run time with parameters of unknown shape (the palette); the dispatcher checks them. */
+export async function dispatchNamed(action: string, params: Readonly<Record<string, unknown>>): Promise<ActionReply> {
+  return record(await actions().dispatchCall({ action, params }), {});
+}
+
+function record(r: ActionReply, options: StudioDispatchOptions | undefined): ActionReply {
+  if (options?.undo !== false) history().record(r, options?.undo ?? {});
+  return r;
 }
 
 /** Whether an action is available now, and why not. */
 export function availability<Id extends ActionId>(id: Id, params: Partial<ActionParams<Id>> = {}, context: ActionContext = {}): Availability {
   return actions().availability(id, params, context);
+}
+
+/** availability of an action found at run time (the palette), with parameters of unknown shape. */
+export function availabilityOf(a: RegisteredAction, params: Readonly<Record<string, unknown>> = {}, context: ActionContext = {}): Availability {
+  setup();
+  return registryAvailability(a, { service: state, ...context }, params);
 }
 
 /** The engine call of an action: one service method on the page's port. */

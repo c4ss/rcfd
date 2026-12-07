@@ -16,7 +16,7 @@ interface CommandHandler {
   /** Why it cannot run now, with the way out; null when it can. */
   unavailable?(): string | null;
   /** Runs it with the values the palette asked for. */
-  run(args: Readonly<Record<string, unknown>>): void | Promise<unknown>;
+  run(args: Readonly<Record<string, unknown>>): unknown;
 }
 
 /** Handlers by command id; the latest registered wins (a surface mounted over another). */
@@ -57,7 +57,7 @@ function registerCommand(id: string, h: CommandHandler): () => void {
 /** The handler a mounted surface registered for `id`, or null. */
 export function commandHandler(id: string): CommandHandler | null {
   const l = handlers.get(id);
-  return l && l.length > 0 ? l[l.length - 1]! : null;
+  return l?.at(-1) ?? null;
 }
 
 /**
@@ -113,8 +113,8 @@ export function useCommandHandlers(map: Readonly<Record<string, CommandHandler>>
 }
 
 /** A fact a surface knows while it is mounted (the run selected in Runs), for the palette to offer first. */
-export function commandFact<T>(key: string): T | undefined {
-  return facts.get(key) as T | undefined;
+export function commandFact(key: string): unknown {
+  return facts.get(key);
 }
 
 export function useCommandFact(key: string, value: unknown): void {

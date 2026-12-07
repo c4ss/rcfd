@@ -94,17 +94,22 @@ export async function runAction<Id extends RunActionId>(id: Id, params: RunActio
   return dispatchRun(id, params);
 }
 
+/** runAction for an action named at run time with parameters of unknown shape (the palette); the main process checks them. */
+export const runActionNamed = (id: RunActionId, params: Readonly<Record<string, unknown>>): Promise<RunActionResult> => dispatchRun(id, params);
+
+const NOT_A_RUN_ACTION = (id: string): Availability => ({ available: false, reason: `${id} is not a run action.` });
+
 /** Whether a run-control action is available on this view, and why not. */
-export function runActionAvailability<Id extends RunActionId>(id: Id, params: Partial<RunActionParams<Id>>, view: ProjectView | null): Availability {
-  const a = findAction(id, 'run')!;
-  const p = params as Record<string, unknown>;
-  return runAvailability(a, view ? contextOf(view, p) : { project: false }, p);
+export function runActionAvailability(id: RunActionId, params: Readonly<Record<string, unknown>>, view: ProjectView | null): Availability {
+  const a = findAction(id, 'run');
+  if (!a) return NOT_A_RUN_ACTION(id);
+  return runAvailability(a, view ? contextOf(view, params) : { project: false }, params);
 }
 
 /** The words of the confirmation the action asks for, or null. */
-export function runActionConfirmation<Id extends RunActionId>(id: Id, params: RunActionParams<Id>, view: ProjectView): Confirmation | null {
-  const p = params as Record<string, unknown>;
-  return runConfirmation(findAction(id, 'run')!, contextOf(view, p), p);
+export function runActionConfirmation(id: RunActionId, params: Readonly<Record<string, unknown>>, view: ProjectView): Confirmation | null {
+  const a = findAction(id, 'run');
+  return a ? runConfirmation(a, contextOf(view, params), params) : null;
 }
 
 /**
