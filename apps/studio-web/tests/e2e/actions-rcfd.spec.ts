@@ -33,7 +33,7 @@ test.describe('actions on the real service', () => {
     const info = (await c.request('service.info')) as { methods: string[] };
     c.close();
     await s.stop();
-    expect(ACTIONS.map((a) => a.engine.service).filter((m) => !info.methods.includes(m))).toEqual(['data.info']);
+    expect(ACTIONS.map((a) => a.id).filter((m) => !info.methods.includes(m))).toEqual(['data.info']);
   });
 
   test('undo hooks: the inverse of settings.set and settings.remove restores the old value; of session.create closes it (G18)', async () => {

@@ -197,7 +197,7 @@ test.describe('the estimate line and Refine x2 (ADR 0737)', () => {
     expect(SERVICE_READ_METHODS).toContain('case.facts');
     expect(SERVICE_CONTROL_METHODS).toContain('mesh.refine');
     expect([...SERVICE_READ_METHODS, ...SERVICE_CONTROL_METHODS]).not.toContain('case.save');
-    expect(getAction('case.facts')?.engine.service).toBe('case.facts');
-    expect(getAction('mesh.refine')?.engine.service).toBe('mesh.refine');
+    expect(getAction('case.facts')?.id).toBe('case.facts');
+    expect(getAction('mesh.refine')?.id).toBe('mesh.refine');
   });
 });

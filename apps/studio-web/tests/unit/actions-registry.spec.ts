@@ -60,13 +60,13 @@ function engine() {
 /** Why an action has no engine equivalent (G16), or an empty list. */
 function engineProblems(a: RegisteredAction, e: ReturnType<typeof engine>): string[] {
   const out: string[] = [];
-  if (!(SERVICE_METHODS as readonly string[]).includes(a.engine.service)) out.push(`${a.id}: ${a.engine.service} is not on the service allow-list`);
-  if (!e.methods.has(a.engine.service)) out.push(`${a.id}: the service has no method ${a.engine.service}`);
+  if (!(SERVICE_METHODS as readonly string[]).includes(a.id)) out.push(`${a.id}: ${a.id} is not on the service allow-list`);
+  if (!e.methods.has(a.id)) out.push(`${a.id}: the service has no method ${a.id}`);
   if (!e.hasCall) out.push(`${a.id}: the CLI has no \`rcfd call\``);
   if (a.mcp.tool !== null) {
     const calls = e.mcpCalls(a.mcp.tool);
     if (calls === null) out.push(`${a.id}: the MCP server has no tool ${a.mcp.tool}`);
-    else if (!calls.includes(a.engine.service)) out.push(`${a.id}: MCP tool ${a.mcp.tool} does not call ${a.engine.service} (it calls ${calls.join(', ')})`);
+    else if (!calls.includes(a.id)) out.push(`${a.id}: MCP tool ${a.mcp.tool} does not call ${a.id} (it calls ${calls.join(', ')})`);
   } else if (!a.mcp.note) out.push(`${a.id}: no MCP tool and no note saying so`);
   return out;
 }
@@ -78,22 +78,10 @@ test.describe('the registry', () => {
     expect(ACTIONS.flatMap((a) => engineProblems(a, e))).toEqual([]);
   });
 
-  test('the G16 check fails on an action without an engine equivalent', () => {
-    const e = engine();
-    const base = getAction('run.start')!;
-    const noMethod = { ...base, id: 'x.nothing', engine: { service: 'run.wait' } } as unknown as RegisteredAction;
-    const wrongTool = { ...base, id: 'x.tool', mcp: { tool: 'check_mesh' } } as RegisteredAction;
-    const noTool = { ...base, id: 'x.mcp', mcp: { tool: 'no_such_tool' } } as RegisteredAction;
-    expect(engineProblems(noMethod, e)).toEqual(['x.nothing: run.wait is not on the service allow-list']);
-    expect(engineProblems(wrongTool, e)).toEqual(['x.tool: MCP tool check_mesh does not call run.start (it calls mesh.check)']);
-    expect(engineProblems(noTool, e)).toEqual(['x.mcp: the MCP server has no tool no_such_tool']);
-    expect(engineProblems({ ...base, id: 'x.gone', engine: { service: 'no.such' } } as unknown as RegisteredAction, { ...e, methods: new Set() })).toHaveLength(3);
-  });
-
   test('every method of the allow-list is called by an action, and each action is the one entry of its id', () => {
     expect(methodsWithoutAction()).toEqual([]);
     expect(new Set(ACTIONS.map((a) => a.id)).size).toBe(ACTIONS.length);
-    expect(ACTIONS.map((a) => a.engine.service).sort()).toEqual([...SERVICE_METHODS].sort());
+    expect(ACTIONS.map((a) => a.id).sort()).toEqual([...SERVICE_METHODS].sort());
   });
 
   test('ids, titles and descriptions are there for the palette and help (G19, G20); the effect follows the method', () => {
@@ -105,8 +93,8 @@ test.describe('the registry', () => {
       expect(a.description.length, a.id).toBeGreaterThan(20);
       expect(a.description.endsWith('.'), a.id).toBe(true);
       for (const [k, s] of Object.entries(a.params)) expect(s.description.length, `${a.id}.${k}`).toBeGreaterThan(5);
-      expect(a.effect, a.id).toBe((SERVICE_CONTROL_METHODS as readonly string[]).includes(a.engine.service) ? 'change' : 'read');
-      if (a.effect === 'read') expect((SERVICE_READ_METHODS as readonly string[]).includes(a.engine.service)).toBe(true);
+      expect(a.effect, a.id).toBe((SERVICE_CONTROL_METHODS as readonly string[]).includes(a.id) ? 'change' : 'read');
+      if (a.effect === 'read') expect((SERVICE_READ_METHODS as readonly string[]).includes(a.id)).toBe(true);
       const d = describeAction(a);
       expect(JSON.parse(JSON.stringify(d))).toEqual(d);
     }

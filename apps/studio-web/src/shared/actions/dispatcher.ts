@@ -149,9 +149,9 @@ export class Dispatcher {
   }
 
   private async send(a: RegisteredAction, params: JsonObject, timeoutMs: number | undefined): Promise<ServiceReply> {
-    const limit = timeoutMs ?? a.engine.timeoutMs;
+    const limit = timeoutMs ?? a.timeoutMs;
     try {
-      return await this.transport.call(a.engine.service, params, limit !== undefined ? { timeoutMs: limit } : undefined);
+      return await this.transport.call(a.id, params, limit !== undefined ? { timeoutMs: limit } : undefined);
     } catch (e) {
       // the service bridge answers with values and never rejects; a transport that throws is reported the same way
       return { ok: false, error: { code: 'disconnected', message: `the call did not reach the service: ${String(e)}` } };

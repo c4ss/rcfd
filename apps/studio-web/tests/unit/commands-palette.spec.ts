@@ -46,7 +46,7 @@ test.describe('every registered action is in the palette (G20)', () => {
       expect(e.description).toBe(a.description);
       expect(e.params.map((p) => p.name)).toEqual(Object.keys(a.params));
       expect(e.params.map((p) => p.optional)).toEqual(Object.values(a.params).map((s) => s.optional === true));
-      expect(e.cli).toContain(`rcfd call ${a.engine.service}`);
+      expect(e.cli).toContain(`rcfd call ${a.id}`);
       expect(e.mcp).toBe(a.mcp.tool);
     }
   });
