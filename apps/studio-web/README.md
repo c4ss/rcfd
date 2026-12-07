@@ -641,17 +641,14 @@ an availability predicate with the reason in words, and an undo hook for F-829. 
 the allow-list (24).
 
 - The dispatcher (`src/shared/actions/dispatcher.ts`) checks the parameters and the availability, makes the call, and
-  logs it: every change kept (up to 10 000), the latest 500 reads in a ring of their own. The log exports as a JSON
-  script (`rcfd-studio-actions` 1) that `replay` runs again, mapping the sessions it made, or as a POSIX shell script of
-  `rcfd call` commands.
+  returns the reply with the entry the undo history records.
 - In the renderer, `src/renderer/actions/index.ts` is the one module that touches `window.studioService`; surfaces
   call `dispatch('run.start', { session })` and `availability(...)` from there. `tests/unit/actions-static.spec.ts`
   fails when any other renderer file names the bridge or calls a service method by name.
 - Tests: `tests/unit/actions-registry.spec.ts` (every action has an engine equivalent, read from the engine's sources;
   every allow-listed method has an action; schemas, types, availability, equivalents), `actions-dispatch.spec.ts`
-  (dispatch, log, export and replay against the fake service through the port bridge), and
-  `tests/e2e/actions-rcfd.spec.ts` (the real `rcfd serve`: a recorded session replayed from JSON and from the shell gives
-  the same journal hash and run status; the undo hooks restore what was there).
+  (dispatch and refusals against the fake service through the port bridge), and
+  `tests/e2e/actions-rcfd.spec.ts` (the real `rcfd serve`: the undo hooks restore what was there).
 
 ## Case settings (F-825)
 
@@ -703,7 +700,7 @@ a service session made from the file, with the file named as a white tab in the 
 the head of the right column. Surface brief: `.impeccable/surfaces/apps-studio-web-src-renderer-case.md`.
 
 - Open: the main process reads the file's hash through the project server (`read_project_file`); the renderer dispatches
-  `session.create {path}` (an action, logged and replayable, so the engine parses and validates the file with its own
+  `session.create {path}` (an action, so the engine parses and validates the file with its own
   schema); the main process then binds the session to the file only when its journal names that file as its source and
   the hash is unchanged. A file the engine refuses opens nothing and shows the engine's diagnostics (key, problem) with
   the fix.
@@ -768,7 +765,7 @@ Decisions taken in building F-812 (options, the recommendation followed; each ca
   and has an undo hook in the registry becomes a step of its session's history: `settings.set`, `settings.remove`, a
   named entry made from its first key (the settings surface gives the inverse, removing the entry it made, because the
   engine has no old value), and a new session made from the case settings page. Undo dispatches the registry's inverse
-  (origin `undo`), redo the step's own call (origin `redo`), so both are in the action log and replayable. Opening a
+  (origin `undo`), redo the step's own call (origin `redo`), so both go through the dispatcher. Opening a
   case file is not a step (`dispatch(..., { undo: false })`); Close the session is the way back.
 - Scope: one history per session. The case settings page (`#/settings/<id>`) and the case editor (`#/case/<id>`) show
   the history of the session they edit; a closed session takes its history with it; a restarted service clears every

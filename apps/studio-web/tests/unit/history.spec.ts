@@ -20,13 +20,13 @@ import { ProjectHome } from '../../src/main/project/home.js';
 import type { StoredRecent } from '../../src/main/project/recent.js';
 import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { FakeCaseService } from '../support/fake-case-service.js';
-import { portTransport, type PortTransport } from '../support/action-transport.js';
+import { portTransport, RecordingDispatcher, type PortTransport } from '../support/action-transport.js';
 import { appRoot } from '../support/rcfd.js';
 
 interface Rig {
   fake: FakeCaseService;
   t: PortTransport;
-  d: Dispatcher;
+  d: RecordingDispatcher;
   h: History;
   /** An edit from the UI: dispatched, then recorded, as src/renderer/actions/index.ts does. */
   ui(action: string, params: Record<string, unknown>, undo?: RecordOptions): Promise<unknown>;
@@ -37,7 +37,7 @@ interface Rig {
 async function rig(): Promise<Rig> {
   const fake = await FakeCaseService.start();
   const t = await portTransport(fake.port);
-  const d = new Dispatcher(t.transport);
+  const d = new RecordingDispatcher(t.transport);
   const h = new History(d);
   return {
     fake,
@@ -76,7 +76,7 @@ test.describe('undo and redo of every edit through the action layer', () => {
       // undo twice more round trip: the inverse a redo computes is the engine's again
       expect(await r.h.undo(session)).toMatchObject({ kind: 'done' });
       expect(r.get(session, 'solver.alpha_u')).toBe(0.9);
-      const origins = r.d.log.entries().filter((e) => e.effect === 'change').map((e) => `${e.origin} ${e.action} ${String(e.params['value'] ?? '')}`);
+      const origins = r.d.entries.filter((e) => e.effect === 'change').map((e) => `${e.origin} ${e.action} ${String(e.params['value'] ?? '')}`);
       expect(origins).toEqual(['ui session.create ', 'ui settings.set 0.5', 'undo settings.set 0.9', 'redo settings.set 0.5', 'undo settings.set 0.9']);
       expect(r.fake.sets()).toEqual([
         ['solver.alpha_u', 0.5],
