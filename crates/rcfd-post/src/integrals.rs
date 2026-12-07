@@ -13,7 +13,7 @@
 //!
 //! Second-order wall force (opt-in). [`wall_force_and_moment`] takes the wall-face pressure of the
 //! pressure condition (on a no-slip wall the wall-cell value) and the wall-normal derivative `(u_w - u_P)/d` of the
-//! velocity condition: both are first order in the wall distance, and on the cylinder sequence they hold the
+//! velocity condition: both are first order in the wall distance, and on the cylinder sequence of ADR 0763 they hold the
 //! observed order of the mean drag at 1.39. [`wall_force_and_moment_second_order`] takes instead, per wall
 //! face, the pressure extrapolated linearly to the wall from the wall cell P and the next cell Q across the face of P
 //! opposite the wall, and the wall-normal derivative of the quadratic through the wall value, P and Q (exact for a
@@ -22,33 +22,43 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
-use rcfd_fv::field::{ScalarField, VectorField};
+use rcfd_fv::field::VectorField;
 use rcfd_fv::FvGeometry;
 
 fn patch_faces(geom: &FvGeometry, patch: &str) -> Result<std::ops::Range<usize>> {
     geom.mesh
         .patch(patch)
-        .map(|p| p.faces())
+        .map(rcfd_mesh::Patch::faces)
         .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))
 }
 
 /// Integral of a cell field over the whole domain (`sum v_c V_c`).
+#[must_use]
 pub fn volume_integral(geom: &FvGeometry, values: &[f64]) -> f64 {
     geom.mesh.cell_volumes().iter().zip(values).map(|(v, x)| v * x).sum()
 }
 
 /// Volume-weighted average of a cell field.
+#[must_use]
 pub fn volume_average(geom: &FvGeometry, values: &[f64]) -> f64 {
     volume_integral(geom, values) / geom.mesh.total_volume()
 }
 
 /// Area of a patch.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn patch_area(geom: &FvGeometry, patch: &str) -> Result<f64> {
     let sf = geom.mesh.face_area_vectors();
     Ok(patch_faces(geom, patch)?.map(|f| vec3::norm(sf[f])).sum())
 }
 
 /// Integral of face values over a patch (`face_values` indexed `f - n_internal`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn patch_integral(geom: &FvGeometry, patch: &str, face_values: &[f64]) -> Result<f64> {
     let sf = geom.mesh.face_area_vectors();
     Ok(patch_faces(geom, patch)?
@@ -57,40 +67,41 @@ pub fn patch_integral(geom: &FvGeometry, patch: &str, face_values: &[f64]) -> Re
 }
 
 /// Area-weighted average of face values over a patch.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn patch_average(geom: &FvGeometry, patch: &str, face_values: &[f64]) -> Result<f64> {
     Ok(patch_integral(geom, patch, face_values)? / patch_area(geom, patch)?)
 }
 
 /// Net outward volumetric flux through a patch, from the face flux `phi`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn volume_flux(geom: &FvGeometry, patch: &str, phi: &[f64]) -> Result<f64> {
     Ok(patch_faces(geom, patch)?.map(|f| phi[f]).sum())
 }
 
 /// Net outward mass flux through a patch (`rho * flux`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn mass_flux(geom: &FvGeometry, patch: &str, phi: &[f64], rho: f64) -> Result<f64> {
     Ok(rho * volume_flux(geom, patch, phi)?)
 }
 
 /// Net outward flux of a transported scalar `integral(phi * T)` through a patch
 /// (face scalar values indexed `f - n_internal`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn scalar_flux(geom: &FvGeometry, patch: &str, phi: &[f64], face_values: &[f64]) -> Result<f64> {
     Ok(patch_faces(geom, patch)?
         .map(|f| phi[f] * face_values[f - geom.n_internal])
-        .sum())
-}
-
-/// Heat flow leaving the domain through a patch by conduction,
-/// `-k dT/dn |S|` summed over faces, with `dT/dn` the outward normal gradient
-/// from the temperature boundary condition. `k` is the conductivity [W/(m K)].
-pub fn conductive_heat_flow(geom: &FvGeometry, patch: &str, t: &ScalarField, k: f64) -> Result<f64> {
-    let coeffs = t.boundary_coeffs(geom);
-    let own = geom.mesh.owner();
-    let sf = geom.mesh.face_area_vectors();
-    Ok(patch_faces(geom, patch)?
-        .map(|f| {
-            let i = f - geom.n_internal;
-            -k * coeffs[i].gradient(t.values[own[f]]) * vec3::norm(sf[f])
-        })
         .sum())
 }
 
@@ -105,6 +116,7 @@ pub struct PatchForce {
 
 impl PatchForce {
     /// Sum of both parts.
+    #[must_use]
     pub fn total(&self) -> Vec3 {
         vec3::add(self.pressure, self.viscous)
     }
@@ -113,6 +125,10 @@ impl PatchForce {
 /// Force of the fluid on `patch` and its moment about `origin` (dynamic units).
 ///
 /// `p_face` are the pressure face values (indexed `f - n_internal`, kinematic).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn wall_force_and_moment(
     geom: &FvGeometry,
     patch: &str,
@@ -129,6 +145,10 @@ pub fn wall_force_and_moment(
 /// (indexed by global face) instead of one molecular value: with the face viscosity of the momentum equation of a RANS
 /// model (molecular plus eddy viscosity, and on wall faces the wall-function value) the viscous part is the wall shear the
 /// momentum equation applies.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn wall_force_and_moment_face_viscosity(
     geom: &FvGeometry,
     patch: &str,
@@ -166,9 +186,7 @@ fn force_and_moment(
     let mut vf = vec3::ZERO;
     let mut moment = vec3::ZERO;
     // Cell gradients of the components (their tangential parts give the transpose term of the stress).
-    let grads: Vec<Vec<Vec3>> = if !viscous {
-        vec![]
-    } else {
+    let grads: Vec<Vec<Vec3>> = if viscous {
         (0..3)
             .map(|k| {
                 let cells: Vec<f64> = u.values.iter().map(|v| v[k]).collect();
@@ -178,6 +196,8 @@ fn force_and_moment(
                 rcfd_fv::gradient::least_squares(geom, &cells, &bvals)
             })
             .collect()
+    } else {
+        vec![]
     };
     for f in patch_faces(geom, patch)? {
         let i = f - geom.n_internal;
@@ -249,6 +269,10 @@ fn linear_wall_pressure(p_p: f64, p_q: f64, s_p: f64, s_q: f64) -> f64 {
 /// cell across the internal face of the wall cell P whose area vector, oriented out of P, has the least dot product with
 /// the face's outward normal; an error where P has no such face pointing away from the wall or where the distances are
 /// not `0 < s_P < s_Q`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn second_order_wall_terms(
     geom: &FvGeometry,
     patch: &str,
@@ -319,6 +343,10 @@ pub fn second_order_wall_terms(
 /// derivative of the velocity is that of the quadratic through the wall value and the two cells
 /// ([`second_order_wall_terms`]). The tangential parts of the stress come from the least-squares cell gradients, as in
 /// [`wall_force_and_moment`]. Dynamic units.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn wall_force_and_moment_second_order(
     geom: &FvGeometry,
     patch: &str,
@@ -378,13 +406,9 @@ pub fn wall_force_and_moment_second_order(
 }
 
 /// Force coefficient `F . dir / (0.5 rho u_ref^2 a_ref)`.
+#[must_use]
 pub fn force_coefficient(force: Vec3, dir: Vec3, rho: f64, u_ref: f64, a_ref: f64) -> f64 {
     vec3::dot(force, vec3::unit(dir)) / (0.5 * rho * u_ref * u_ref * a_ref)
-}
-
-/// Moment coefficient `M . axis / (0.5 rho u_ref^2 a_ref l_ref)`.
-pub fn moment_coefficient(moment: Vec3, axis: Vec3, rho: f64, u_ref: f64, a_ref: f64, l_ref: f64) -> f64 {
-    vec3::dot(moment, vec3::unit(axis)) / (0.5 * rho * u_ref * u_ref * a_ref * l_ref)
 }
 
 /// Fixed monitoring point resolved to the containing (nearest-centre) cell.
@@ -398,6 +422,7 @@ pub struct Probe {
 
 impl Probe {
     /// Locate the cell whose centre is nearest to `point`.
+    #[must_use]
     pub fn new(geom: &FvGeometry, point: Vec3) -> Self {
         let cc = geom.mesh.cell_centres();
         let cell = (0..cc.len())
@@ -413,6 +438,7 @@ impl Probe {
     }
 
     /// Cell value, linearly reconstructed with the cell gradient when given.
+    #[must_use]
     pub fn sample(&self, geom: &FvGeometry, values: &[f64], grad: Option<&[Vec3]>) -> f64 {
         let v = values[self.cell];
         match grad {
@@ -537,7 +563,7 @@ mod tests {
         let cd = force_coefficient(f.viscous, [1.0, 0.0, 0.0], rho, uw, a);
         assert!((cd - f.viscous[0] / (0.5 * rho * uw * uw * a)).abs() < 1e-14);
 
-        // a uniform face viscosity equal to nu gives the same bits; a doubled wall-face value doubles the
+        // A uniform face viscosity equal to nu gives the same bits; a doubled wall-face value doubles the
         // viscous part and leaves the pressure part alone
         let mut nuf = vec![nu; g.mesh.n_faces()];
         let (fe, me) = wall_force_and_moment_face_viscosity(&g, "walls", &u, &pf, &nuf, rho, vec3::ZERO).unwrap();
@@ -628,20 +654,6 @@ mod tests {
         assert!((mass_flux(&g, "outlet", &phi, 2.0).unwrap() - 2.0 * 0.3).abs() < 1e-12);
         let tf = vec![10.0; g.mesh.n_boundary_faces()];
         assert!((scalar_flux(&g, "outlet", &phi, &tf).unwrap() - 3.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn conductive_heat_flow_matches_fourier_law() {
-        let mesh = channel([4, 8, 1], [1.0, 1.0, 0.1], [Grading::Uniform; 3], true).unwrap();
-        let g = FvGeometry::new(Arc::new(mesh)).unwrap();
-        // linear temperature T = 300 + 100 y, hot top wall fixed at 400, cold bottom at 300
-        let mut t = ScalarField::from_fn("T", &g, |c| 300.0 + 100.0 * c[1]);
-        t.set_bc(&g, "walls", FixedValue::scalar(350.0)).unwrap();
-        // fixed 350 on both walls with cell value 300+100y: gradient_n = (350 - T_P)/dn
-        let q = conductive_heat_flow(&g, "walls", &t, 0.5).unwrap();
-        let dn = 0.0625;
-        let expect = -0.5 * ((350.0 - (300.0 + 100.0 * dn)) / dn + (350.0 - (300.0 + 100.0 * (1.0 - dn))) / dn) * 0.1;
-        assert!((q - expect).abs() < 1e-9 * expect.abs().max(1.0), "{q} {expect}");
     }
 
     #[test]

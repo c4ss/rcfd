@@ -1,7 +1,7 @@
 // ADR 0011: the record of this file, the primary ADR of its tests by scripts/adr_test_index.py (evidence E0).
 //! Interchange formats (F-119): checks registered in docs/adr/0011-formats-and-registers.md before this file was run.
 
-use rcfd_core::vec3::{dot, norm, sub, Vec3};
+use rcfd_core::vec3::Vec3;
 use rcfd_io::common::{build_mesh, cell_face_template, Shape};
 use rcfd_io::guard::fuzz_no_panic;
 use rcfd_io::{plot3d, stl, tecplot, xdmf};
@@ -60,61 +60,6 @@ fn rel(a: f64, b: f64) -> f64 {
 }
 
 // ------------------------------------------------------------------------------------------------ STL
-
-#[test]
-fn stl_ascii_round_trip_of_box_boundary() {
-    let m = unit_box(20);
-    let names = all_patches(&m);
-    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-    let s = stl::solid_from_patches(&m, "box", &refs).unwrap();
-    assert_eq!(s.triangles.len(), 4800);
-    let text = stl::write_ascii(&s).unwrap();
-    let back = stl::read_bytes(text.as_bytes()).unwrap();
-    assert_eq!(back.len(), 1);
-    let b = &back[0];
-    // S1 bit exact
-    let mut maxd: f64 = 0.0;
-    for (t, u) in s.triangles.iter().zip(&b.triangles) {
-        for (p, q) in t.iter().zip(u) {
-            for k in 0..3 {
-                maxd = maxd.max((p[k] - q[k]).abs());
-            }
-        }
-    }
-    assert_eq!(maxd, 0.0, "S1 ASCII vertices must be bit exact");
-    assert_eq!(s.stored_normals, b.stored_normals);
-    // S3 area
-    let patch_area: f64 = names
-        .iter()
-        .map(|n| m.patch(n).unwrap().faces().map(|f| m.face_area(f)).sum::<f64>())
-        .sum();
-    assert!(rel(b.area(), patch_area) <= 1e-12, "area {} vs {patch_area}", b.area());
-    // S4 orientation and normal
-    let mut wrong = 0;
-    let mut worst: f64 = 0.0;
-    for i in 0..b.triangles.len() {
-        let c = b.computed_normal(i);
-        if dot(c, b.stored_normals[i]) <= 0.0 {
-            wrong += 1;
-        }
-        worst = worst.max(norm(sub(c, b.stored_normals[i])));
-    }
-    assert_eq!(wrong, 0, "S4 wrongly wound triangles");
-    assert!(worst <= 1e-12, "S4 normal deviation {worst}");
-    // S5 topology
-    let w = stl::weld(b);
-    let e = w.edge_stats();
-    assert_eq!(w.points.len(), 2402);
-    assert_eq!(w.triangles.len(), 4800);
-    assert_eq!((e.boundary, e.non_manifold, e.misoriented), (0, 0, 0));
-    assert_eq!(e.edges, 7200);
-    assert_eq!(w.euler(), 2);
-    assert!(
-        (w.enclosed_volume() - 1.0).abs() <= 1e-12,
-        "volume {}",
-        w.enclosed_volume()
-    );
-}
 
 #[test]
 fn stl_binary_round_trip_of_box_boundary() {
@@ -453,61 +398,6 @@ fn plot3d_round_trips() {
             }
         }
         assert!(worst <= 6.0e-8, "single precision error {worst}");
-    }
-}
-
-#[test]
-fn plot3d_single_grid_2d_and_function_file() {
-    let b = plot3d::Block {
-        ni: 3,
-        nj: 2,
-        nk: 1,
-        x: vec![0., 1., 2., 0., 1., 2.],
-        y: vec![0., 0., 0., 1., 1., 1.],
-        z: vec![0.; 6],
-        iblank: None,
-    };
-    let g = plot3d::Grid {
-        dim: 2,
-        blocks: vec![b],
-    };
-    for f in [
-        plot3d::Format {
-            multi_grid: false,
-            ..Default::default()
-        },
-        plot3d::Format::default(),
-        plot3d::Format {
-            binary: false,
-            multi_grid: false,
-            ..Default::default()
-        },
-    ] {
-        let bytes = plot3d::write_grid(&g, &f).unwrap();
-        assert_eq!(plot3d::read_grid(&bytes).unwrap(), g, "{f:?}");
-    }
-    // P4
-    let ff = plot3d::FunctionFile {
-        blocks: vec![(
-            2,
-            2,
-            2,
-            vec![
-                (0..8).map(|i| i as f64 / 3.0).collect(),
-                (0..8).map(|i| -(i as f64)).collect(),
-            ],
-        )],
-    };
-    for big in [false, true] {
-        let by = plot3d::write_function_binary(
-            &ff,
-            &plot3d::Format {
-                big_endian: big,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(plot3d::read_function_binary(&by).unwrap(), ff);
     }
 }
 

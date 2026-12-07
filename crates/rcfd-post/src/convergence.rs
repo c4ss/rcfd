@@ -22,6 +22,7 @@ pub enum ConditionKind {
 
 impl ConditionKind {
     /// Parse the settings-tree spelling (`window_range`, `change`, `below`, `above`).
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         Some(match s {
             "window_range" => Self::WindowRange,
@@ -52,6 +53,10 @@ pub struct Condition {
 
 impl Condition {
     /// Validate the numbers of a condition.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Result<()> {
         if !self.tolerance.is_finite() {
             return Err(Error::InvalidValue {
@@ -69,6 +74,7 @@ impl Condition {
     }
 
     /// Test the condition against the series values `y`; `Some(reason)` when met.
+    #[must_use]
     pub fn check(&self, y: &[f64]) -> Option<String> {
         let last = *y.last()?;
         if !last.is_finite() {

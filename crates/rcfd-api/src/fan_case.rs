@@ -16,7 +16,7 @@ use crate::sim::{get_b, get_f, get_i, get_s};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_mesh::fan::{AxialFan, SectionFamily, Station};
-use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions, CGridSpec};
+use rcfd_mesh::fan_cgrid::{build_cgrid_mesh, CGridOptions, CGridSpec, Construction, Grading};
 use rcfd_mesh::fan_mesh::{build_sector_mesh, FirstCell, SectorSpec};
 use rcfd_mesh::Mesh;
 
@@ -294,21 +294,20 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
             .collect()
     };
     if get_s(case, "mesh.fan.topology") == "c_grid" {
-        let mut opts = match get_s(case, "mesh.fan.c_grid_construction").as_str() {
-            "smoothed" => CGridOptions {
-                radial_remap: true,
-                smoothing: true,
-                ..CGridOptions::default()
-            },
-            "camber_seam" => CGridOptions::camber_seam_construction(),
-            "camber_seam_h" => CGridOptions::camber_seam_h_construction(),
-            _ => CGridOptions::default(),
+        let construction = match get_s(case, "mesh.fan.c_grid_construction").as_str() {
+            "smoothed" => Construction::Smoothed,
+            "camber_seam" => Construction::CamberSeam,
+            "camber_seam_h" => Construction::CamberSeamH,
+            _ => Construction::Algebraic,
         };
-        // ADR 0181 (opt-in): the default "capped" leaves both flags false, so the default construction is unchanged
-        let grading = get_s(case, "mesh.fan.c_grid_grading");
-        opts.radial_geometric = matches!(grading.as_str(), "radial_geometric" | "radial_wake_geometric");
-        opts.wake_geometric = matches!(grading.as_str(), "wake_geometric" | "radial_wake_geometric");
-        return build_cgrid_mesh_with(&fan, &cgrid_spec_of(case), &opts)
+        let grading = match get_s(case, "mesh.fan.c_grid_grading").as_str() {
+            "radial_geometric" => Grading::Radial,
+            "wake_geometric" => Grading::Wake,
+            "radial_wake_geometric" => Grading::RadialWake,
+            _ => Grading::Capped,
+        };
+        let opts = CGridOptions { construction, grading };
+        return build_cgrid_mesh(&fan, &cgrid_spec_of(case), &opts)
             .map(|s| s.mesh)
             .map_err(to_diag);
     }

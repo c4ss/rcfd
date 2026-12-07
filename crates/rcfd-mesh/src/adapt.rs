@@ -92,6 +92,12 @@ impl AmrMesh {
     /// whether axis `a` is split (a one-cell-thick slab keeps its third axis unrefined); `max_level` (at most 10) is the finest
     /// allowed level; `patches` name and type the box sides xmin, xmax, ymin, ymax, zmin, zmax (equal names are merged and must
     /// have the same kind).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    // By-value argument of the existing signature.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn new(
         coords: [Vec<f64>; 3],
         refine: [bool; 3],
@@ -137,7 +143,7 @@ impl AmrMesh {
                     });
                 }
             } else {
-                axis_x[a] = coords[a].clone();
+                axis_x[a].clone_from(&coords[a]);
             }
         }
         let mut m = AmrMesh {
@@ -171,26 +177,31 @@ impl AmrMesh {
     }
 
     /// Number of leaves (cells).
+    #[must_use]
     pub fn n_cells(&self) -> usize {
         self.leaves.len()
     }
 
     /// The leaves in cell order.
+    #[must_use]
     pub fn leaves(&self) -> &[Leaf] {
         &self.leaves
     }
 
     /// Level of every cell.
+    #[must_use]
     pub fn levels(&self) -> Vec<u8> {
         self.leaves.iter().map(|l| l.level).collect()
     }
 
     /// Finest allowed level.
+    #[must_use]
     pub fn max_level(&self) -> u8 {
         self.max_level
     }
 
     /// Which axes are refined.
+    #[must_use]
     pub fn refined_axes(&self) -> [bool; 3] {
         self.refine
     }
@@ -289,6 +300,10 @@ impl AmrMesh {
     /// `max_level` are ignored and counted); with `balance`, face neighbours that would end up more than one level coarser are
     /// split as well. A parent is merged only when all its children are leaves marked `Coarsen` and (with `balance`) the merge
     /// leaves no face neighbour more than one level finer.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn adapt(&self, marks: &[Mark], balance: bool) -> Result<(AmrMesh, Transfer, AdaptReport)> {
         if marks.len() != self.leaves.len() {
             return err(format!(
@@ -384,19 +399,18 @@ impl AmrMesh {
                     break;
                 }
             }
-            match found {
-                Some(i) => sources.push(Source::Descendant(i)),
-                None => {
-                    let kids = self.children(n);
-                    let mut idx = Vec::new();
-                    for k in kids {
-                        match self.index.get(&k) {
-                            Some(&i) => idx.push(i),
-                            None => return err("AmrMesh::adapt: internal error, merged cell with a non-leaf child"),
-                        }
+            if let Some(i) = found {
+                sources.push(Source::Descendant(i));
+            } else {
+                let kids = self.children(n);
+                let mut idx = Vec::new();
+                for k in kids {
+                    match self.index.get(&k) {
+                        Some(&i) => idx.push(i),
+                        None => return err("AmrMesh::adapt: internal error, merged cell with a non-leaf child"),
                     }
-                    sources.push(Source::Merged(idx));
                 }
+                sources.push(Source::Merged(idx));
             }
         }
         Ok((next, Transfer { sources }, rep))
@@ -429,6 +443,8 @@ impl AmrMesh {
         true
     }
 
+    // Method form kept for the callers.
+    #[allow(clippy::unused_self)]
     fn boundary_loop(
         &self,
         a: usize,
@@ -450,7 +466,7 @@ impl AmrMesh {
         for e in 0..4 {
             let (s, t) = (corners[e], corners[(e + 1) % 4]);
             out.push(s);
-            let ax = if s[u] != t[u] { u } else { v };
+            let ax = if s[u] == t[u] { v } else { u };
             let dir = if t[ax] > s[ax] { 1 } else { -1 };
             let mut p = s;
             p[ax] += dir;
@@ -465,6 +481,12 @@ impl AmrMesh {
     }
 
     /// Build the polyhedral mesh. Cells are the leaves in [`AmrMesh::leaves`] order.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    // The helper item stays next to its only use.
+    #[allow(clippy::items_after_statements)]
     pub fn to_mesh(&self) -> Result<Mesh> {
         let mut verts: HashSet<[i64; 3]> = HashSet::new();
         for l in &self.leaves {
@@ -567,6 +589,7 @@ impl AmrMesh {
 }
 
 /// Largest level difference across any internal face of `mesh` (built from `amr`).
+#[must_use]
 pub fn max_face_level_jump(amr: &AmrMesh, mesh: &Mesh) -> u8 {
     let lv = amr.levels();
     let mut worst = 0u8;
@@ -655,6 +678,10 @@ fn solve3(a: [[f64; 3]; 3], b: Vec3, axes: [bool; 3]) -> Vec3 {
 
 /// Least-squares gradient over the face neighbours (weights `1/|d|^2`); exact for linear fields whenever the stencil spans the
 /// active axes. Axes with `axes[a] == false` get a zero component.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn lsq_gradient(mesh: &Mesh, field: &[f64], axes: [bool; 3]) -> Result<Vec<Vec3>> {
     check_len("lsq_gradient", mesh, field)?;
     let cc = mesh.cell_centres();
@@ -679,6 +706,7 @@ pub fn lsq_gradient(mesh: &Mesh, field: &[f64], axes: [bool; 3]) -> Result<Vec<V
 }
 
 /// Cell length: geometric mean of the vertex extents along the active axes.
+#[must_use]
 pub fn cell_lengths(mesh: &Mesh, axes: [bool; 3]) -> Vec<f64> {
     let dim = axes.iter().filter(|&&x| x).count().max(1);
     let pts = mesh.points();
@@ -706,53 +734,16 @@ pub fn cell_lengths(mesh: &Mesh, axes: [bool; 3]) -> Vec<f64> {
 }
 
 /// `|grad phi|` (times the cell length when `scale_by_length`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn gradient_indicator(mesh: &Mesh, field: &[f64], axes: [bool; 3], scale_by_length: bool) -> Result<Vec<f64>> {
     let g = lsq_gradient(mesh, field, axes)?;
     let h = cell_lengths(mesh, axes);
     Ok(g.iter()
         .zip(&h)
         .map(|(g, h)| vec3::norm(*g) * if scale_by_length { *h } else { 1.0 })
-        .collect())
-}
-
-/// Frobenius norm of the Hessian (gradient of the gradient components), times `h^2` when `scale_by_length`.
-pub fn hessian_indicator(mesh: &Mesh, field: &[f64], axes: [bool; 3], scale_by_length: bool) -> Result<Vec<f64>> {
-    let g = lsq_gradient(mesh, field, axes)?;
-    let h = cell_lengths(mesh, axes);
-    let mut sq = vec![0.0; mesh.n_cells()];
-    for i in 0..3 {
-        if !axes[i] {
-            continue;
-        }
-        let gi: Vec<f64> = g.iter().map(|v| v[i]).collect();
-        let hi = lsq_gradient(mesh, &gi, axes)?;
-        for (s, v) in sq.iter_mut().zip(&hi) {
-            *s += vec3::dot(*v, *v);
-        }
-    }
-    Ok(sq
-        .iter()
-        .zip(&h)
-        .map(|(s, h)| s.sqrt() * if scale_by_length { h * h } else { 1.0 })
-        .collect())
-}
-
-/// Zienkiewicz-Zhu-type error indicator: `eta_c = |g*_c - g_c| sqrt(V_c)` with `g` the least-squares gradient and `g*` its
-/// volume-weighted mean over the cell and its face neighbours.
-pub fn zz_indicator(mesh: &Mesh, field: &[f64], axes: [bool; 3]) -> Result<Vec<f64>> {
-    let g = lsq_gradient(mesh, field, axes)?;
-    let vol = mesh.cell_volumes();
-    Ok((0..mesh.n_cells())
-        .map(|c| {
-            let mut s = vec3::scale(g[c], vol[c]);
-            let mut w = vol[c];
-            for n in mesh.cell_neighbours(c) {
-                s = vec3::add(s, vec3::scale(g[n], vol[n]));
-                w += vol[n];
-            }
-            let rec = vec3::scale(s, 1.0 / w);
-            vec3::norm(vec3::sub(rec, g[c])) * vol[c].sqrt()
-        })
         .collect())
 }
 
@@ -791,6 +782,10 @@ pub enum RegionShape<'a> {
 }
 
 /// 1 for cells whose centre lies in the region, else 0.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn region_indicator(mesh: &Mesh, shape: &RegionShape<'_>) -> Result<Vec<f64>> {
     let cc = mesh.cell_centres();
     let inside: Vec<bool> = match shape {
@@ -848,6 +843,10 @@ pub struct MarkSpec {
 
 impl MarkSpec {
     /// Marks from an indicator and the level of every cell.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn marks(&self, indicator: &[f64], levels: &[u8]) -> Result<Vec<Mark>> {
         if !(self.refine_above.is_finite() && self.refine_above >= 0.0) {
             return err("MarkSpec: refine_above must be finite and non-negative");
@@ -886,6 +885,10 @@ impl MarkSpec {
 }
 
 /// Combine several mark arrays: refine if any refines, coarsen only if all coarsen.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn combine_marks(sets: &[&[Mark]]) -> Result<Vec<Mark>> {
     let Some(first) = sets.first() else {
         return err("combine_marks: no mark sets");
@@ -917,6 +920,10 @@ pub enum RefineTransfer {
 
 /// Transfer a cell field to an adapted mesh. Both modes conserve `sum V q` to round-off; merged cells take the
 /// volume-weighted mean of the children.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn transfer_field(
     old: &Mesh,
     new: &Mesh,
@@ -959,6 +966,7 @@ pub fn transfer_field(
 }
 
 /// Sorted list of the distinct levels present (diagnostics).
+#[must_use]
 pub fn level_histogram(levels: &[u8]) -> BTreeMap<u8, usize> {
     let mut h = BTreeMap::new();
     for &l in levels {

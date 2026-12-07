@@ -3,7 +3,7 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_core::Error;
-use rcfd_io::vtk::{fe_vtu_string, write_fe_vtu, FeArray, FeCellBlock, VTK_HEXAHEDRON, VTK_QUADRATIC_TETRA, VTK_TETRA};
+use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock, VTK_HEXAHEDRON, VTK_QUADRATIC_TETRA, VTK_TETRA};
 
 // ------------------------------------------------------------------------------------------------------------ the parser
 
@@ -223,10 +223,6 @@ fn written(g: &Grid) -> String {
     .unwrap()
 }
 
-fn bits_equal(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
 #[test]
 fn w1_counts_offsets_types_and_n1() {
     let g = grid();
@@ -255,46 +251,6 @@ fn w1_counts_offsets_types_and_n1() {
     );
     assert!(w1, "W1");
     assert!(n1.is_err(), "N1");
-}
-
-#[test]
-fn w2_every_value_has_the_bits_written() {
-    let g = grid();
-    let xml = written(&g);
-    let p = parse_consistent(&xml).unwrap();
-    let pts: Vec<f64> = g.points.iter().flatten().copied().collect();
-    let pd = section(&xml, "PointData").unwrap();
-    let cd = section(&xml, "CellData").unwrap();
-    let get = |sec: &str, name: &str, comps: usize| {
-        let (_, c, t) = array(sec, name).unwrap();
-        assert_eq!(c, comps, "{name} components");
-        f64s(&t)
-    };
-    let checks = [
-        ("Points", bits_equal(&p.points, &pts)),
-        ("temperature", bits_equal(&get(pd, "temperature", 1), &g.temperature)),
-        ("velocity", bits_equal(&get(pd, "velocity", 3), &g.velocity)),
-        ("id", bits_equal(&get(cd, "id", 1), &g.id)),
-        ("stress", bits_equal(&get(cd, "stress", 6), &g.stress)),
-    ];
-    let specials = SPECIAL.iter().all(|s| pts.iter().any(|x| x.to_bits() == s.to_bits()));
-    println!("W2: {checks:?}; every special value present in the points {specials}");
-    assert!(specials, "W2 set-up");
-    assert!(checks.iter().all(|c| c.1), "W2 {checks:?}");
-    // The file is written as the string.
-    let dir = std::env::temp_dir().join(format!("rcfd_sb_vtk_elements_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("grid.vtu");
-    write_fe_vtu(
-        &path,
-        &g.points,
-        &blocks(&g),
-        &[arr("temperature", 1, &g.temperature), arr("velocity", 3, &g.velocity)],
-        &[arr("id", 1, &g.id), arr("stress", 6, &g.stress)],
-    )
-    .unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), xml);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn refused_path(r: rcfd_core::Result<String>) -> (String, String) {

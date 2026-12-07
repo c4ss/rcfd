@@ -18,6 +18,10 @@ impl std::error::Error for RotorError {}
 
 /// Bessel function of the first kind `J_n(x)` for integer `n >= 0` and `0 <= x <= 1000`, by Miller's backward
 /// recurrence normalised with `J_0 + 2 sum J_{2k} = 1` (stable for `n > x`, where forward recurrence is not).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn bessel_j(n: usize, x: f64) -> Result<f64, RotorError> {
     if !x.is_finite() || !(0.0..=1000.0).contains(&x) {
         return Err(RotorError(format!("x: must be finite and in [0, 1000] (got {x})")));
@@ -104,6 +108,7 @@ impl Rotor {
     }
 
     /// Tip Mach number `omega r_tip / c0`.
+    #[must_use]
     pub fn tip_mach(&self) -> f64 {
         self.omega * self.r_tip / self.c0
     }
@@ -112,12 +117,20 @@ impl Rotor {
     /// `theta` (rad), far field and no flow:
     /// `|p_m| = (m B Omega/(2 pi c r)) |J_{mB}(m B M_t sin theta)| |T cos theta + Q c/(Omega R_t^2)|`.
     /// The rms value is this divided by `sqrt 2`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn harmonic_amplitude(&self, m: usize, r: f64, theta: f64) -> Result<f64, RotorError> {
         Ok(self.harmonic_pressure(m, r, theta)?.abs())
     }
 
     /// Signed form of [`Rotor::harmonic_amplitude`], `(m B Omega/(2 pi c r)) J_{mB}(...) (T cos theta + Q c/(Omega R_t^2))`:
     /// the contributions of rings at different radii that share one blade azimuth add with these signs.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn harmonic_pressure(&self, m: usize, r: f64, theta: f64) -> Result<f64, RotorError> {
         self.check()?;
         if m == 0 {
@@ -134,10 +147,5 @@ impl Rotor {
         let j = bessel_j(n, z)?;
         let load = self.thrust * theta.cos() + self.torque * self.c0 / (self.omega * self.r_tip * self.r_tip);
         Ok(n as f64 * self.omega / (2.0 * std::f64::consts::PI * self.c0 * r) * j * load)
-    }
-
-    /// Frequency of harmonic `m`, Hz.
-    pub fn harmonic_frequency(&self, m: usize) -> f64 {
-        (m * self.blades) as f64 * self.omega / (2.0 * std::f64::consts::PI)
     }
 }

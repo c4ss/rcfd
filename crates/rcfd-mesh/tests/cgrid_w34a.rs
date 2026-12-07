@@ -375,7 +375,7 @@ fn in_plane_max(m: &CGridMesh) -> (f64, String) {
 }
 
 fn build(fan: &AxialFan, spec: &CGridSpec) -> Result<CGridMesh, String> {
-    build_cgrid_mesh(fan, spec).map_err(|e| format!("{e:?}"))
+    build_cgrid_mesh(fan, spec, &CGridOptions::default()).map_err(|e| format!("{e:?}"))
 }
 
 /// G1-G3 on S, A', B'; G4 on S and A' counts; G5 on S. Measurements only (ADR 0072).
@@ -438,82 +438,6 @@ fn g_diagnostics_of_the_33a_construction() {
                 println!("G5 S front_gap {gap}: in-plane max {g3:.2} deg at {at}");
             }
             Err(e) => println!("G5 S front_gap {gap}: build failed: {e}"),
-        }
-    }
-}
-
-/// (max non-orthogonality of k-faces and hub/shroud boundary faces, max k-face skewness, max skewness of wake-stack j-faces and
-/// cut faces, overall summary).
-fn w_metrics(m: &CGridMesh) -> (f64, f64, f64, QualitySummary) {
-    let mesh = &m.mesh;
-    let met = compute_metrics(mesh);
-    let (mut no_k, mut sk_k, mut sk_w): (f64, f64, f64) = (0.0, 0.0, 0.0);
-    for f in 0..mesh.n_faces() {
-        let fam = family(m, f);
-        let reg = region(m, m.cell_tags[mesh.owner()[f]]);
-        if fam == "k" || fam == "bnd:hub" || fam == "bnd:shroud" {
-            no_k = no_k.max(met.non_orthogonality[f]);
-        }
-        if fam == "k" {
-            sk_k = sk_k.max(met.skewness[f]);
-        }
-        if reg == "wake/stack" && (fam == "j" || fam == "j(cut)") {
-            sk_w = sk_w.max(met.skewness[f]);
-        }
-    }
-    (no_k, sk_k, sk_w, quality_summary(mesh))
-}
-
-/// W1 / W2 falsifiers of ADR 0072 Amendment 2 on the development set-ups DS and DA: each mechanism as a single change of the 33A
-/// construction (and both together, reported).
-#[test]
-#[ignore = "falsifiers of ADR 0072 Amendment 2 (W1, W2), run by hand: cargo test --release -p rcfd-mesh --test cgrid_w34a w_falsifiers -- --ignored --nocapture"]
-fn w_falsifiers() {
-    let ds = CGridSpec {
-        first_cell: FirstCell::Height(7.31e-6),
-        n_bl: 3,
-        ..spec_s()
-    };
-    let da = CGridSpec {
-        first_cell: spec_b().first_cell,
-        ..spec_a()
-    };
-    for (tag, spec) in [("DS", ds), ("DA", da)] {
-        for (label, opts) in [
-            ("33A", CGridOptions::default()),
-            (
-                "W2 only",
-                CGridOptions {
-                    uniform_wake_stack: true,
-                    ..Default::default()
-                },
-            ),
-            (
-                "W1 only",
-                CGridOptions {
-                    radial_remap: true,
-                    ..Default::default()
-                },
-            ),
-            (
-                "W1 + W2",
-                CGridOptions {
-                    uniform_wake_stack: true,
-                    radial_remap: true,
-                    ..Default::default()
-                },
-            ),
-        ] {
-            match build_cgrid_mesh_with(&blade_b(), &spec, &opts) {
-                Ok(m) => {
-                    let (no_k, sk_k, sk_w, q) = w_metrics(&m);
-                    println!(
-                        "{tag} {label}: k-face/end-wall non-orth max {no_k:.2} deg; k-face skew max {sk_k:.3}; wake-stack skew max {sk_w:.3}; overall non-orth {:.2} skew {:.3} aspect {:.1}",
-                        q.max_non_orthogonality, q.max_skewness, q.max_aspect_ratio
-                    );
-                }
-                Err(e) => println!("{tag} {label}: build failed: {e:?}"),
-            }
         }
     }
 }

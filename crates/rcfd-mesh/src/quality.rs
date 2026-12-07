@@ -164,12 +164,14 @@ pub struct QualityReport {
 
 impl QualityReport {
     /// Whether no errors were found.
+    #[must_use]
     pub fn is_ok(&self) -> bool {
         self.errors.is_empty()
     }
 }
 
 /// Compute all per-element metrics.
+#[must_use]
 pub fn compute_metrics(mesh: &Mesh) -> Metrics {
     let ni = mesh.n_internal_faces();
     let nf = mesh.n_faces();
@@ -244,6 +246,7 @@ pub fn compute_metrics(mesh: &Mesh) -> Metrics {
 }
 
 /// Run the mesh check with default thresholds.
+#[must_use]
 pub fn check_mesh(mesh: &Mesh) -> QualityReport {
     check_mesh_with(mesh, &Thresholds::default())
 }
@@ -458,7 +461,7 @@ mod tests {
         // horizontal, centres offset by (1, 1): d at 45 deg to Sf (normal +y).
         let mut m = box_mesh([1, 2, 1], [1.0, 2.0, 1.0], [Grading::Uniform; 3]).unwrap();
         let mut topo = m.topology().clone();
-        for p in topo.points.iter_mut() {
+        for p in &mut topo.points {
             if p[1] > 1.5 {
                 p[0] += 1.0;
             } else if p[1] > 0.5 {

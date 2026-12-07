@@ -444,8 +444,7 @@ impl Workspace {
                     )
                 })
                 .and_then(|t| {
-                    rcfd_io::calculix::read_str_with_report(t)
-                        .map_err(|e| err(VALIDATION, format!("import_mesh: {src_rel}: {e}")))
+                    rcfd_io::calculix::read_str(t).map_err(|e| err(VALIDATION, format!("import_mesh: {src_rel}: {e}")))
                 })?;
             let name = src
                 .file_name()

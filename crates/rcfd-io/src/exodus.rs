@@ -10,7 +10,7 @@
 //!
 //! Element blocks of linear tetrahedra and hexahedra become cell zones, side sets patches (or face zones where the faces
 //! are interior) and node sets named node sets of the [`Mesh`]. Every other element type is refused naming its block, and
-//! a netCDF-4 (HDF5) or CDF5 file is refused (no HDF5 reader is adopted).
+//! a netCDF-4 (HDF5) or CDF5 file is refused (ADR 0048 D7: no HDF5 reader is adopted).
 
 use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::Vec3;
@@ -418,7 +418,7 @@ fn att_text(v: &Var, name: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The Exodus II mapping (ADR 0951 D2 to D5).
+// The Exodus II mapping.
 
 // The HDF5 signature at byte 0, 512, 1024, 2048, ... (HDF5 File Format Specification, section II.A).
 fn has_hdf5_signature(data: &[u8]) -> bool {
@@ -764,7 +764,7 @@ pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, ExodusReport)> {
 mod tests {
     use super::*;
 
-    /// each side of Table 4.2 (TETRA 4, HEX 6) is, as a node set, one face of `cell_face_template`, one to
+    /// Each side of Table 4.2 (TETRA 4, HEX 6) is, as a node set, one face of `cell_face_template`, one to
     /// one.
     #[test]
     fn side_table_is_the_cell_faces() {

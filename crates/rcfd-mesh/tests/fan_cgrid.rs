@@ -102,7 +102,7 @@ fn spec_s() -> CGridSpec {
 }
 
 fn build(fan: &AxialFan, spec: &CGridSpec) -> CGridMesh {
-    build_cgrid_mesh(fan, spec).unwrap_or_else(|e| panic!("{e:?}"))
+    build_cgrid_mesh(fan, spec, &CGridOptions::default()).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
 fn rel(a: f64, b: f64) -> f64 {
@@ -625,7 +625,7 @@ fn q7_exact_stacks_b() {
 // ----------------------------------------------------------- Q8 located errors
 
 fn err_of(fan: &AxialFan, spec: &CGridSpec, what: &str) -> Vec<FanError> {
-    match build_cgrid_mesh(fan, spec) {
+    match build_cgrid_mesh(fan, spec, &CGridOptions::default()) {
         Ok(_) => panic!("{what}: the mesh was built"),
         Err(e) => e,
     }

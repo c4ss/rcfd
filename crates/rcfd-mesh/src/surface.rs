@@ -5,7 +5,7 @@
 //! so results do not depend on hash order.
 
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// An indexed triangle surface with one integer tag (region id) per triangle.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +20,7 @@ pub struct TriSurface {
 
 impl TriSurface {
     /// Surface with all tags 0.
+    #[must_use]
     pub fn new(points: Vec<Vec3>, tris: Vec<[usize; 3]>) -> Self {
         let tags = vec![0; tris.len()];
         TriSurface { points, tris, tags }
@@ -27,6 +28,7 @@ impl TriSurface {
 
     /// Weld a triangle soup. `tol = 0` welds bitwise-equal vertices (`-0.0 == 0.0`); `tol > 0` welds vertices that fall
     /// in the same cell of a grid of that size (vertices closer than the cell size may or may not weld; deterministic).
+    #[must_use]
     pub fn from_soup(soup: &[[Vec3; 3]], tol: f64) -> Self {
         let mut map: HashMap<[i64; 3], usize> = HashMap::new();
         let mut map_bits: HashMap<[u64; 3], usize> = HashMap::new();
@@ -59,28 +61,33 @@ impl TriSurface {
     }
 
     /// Number of triangles.
+    #[must_use]
     pub fn n_tris(&self) -> usize {
         self.tris.len()
     }
 
     /// Vertices of triangle `i`.
+    #[must_use]
     pub fn tri_points(&self, i: usize) -> [Vec3; 3] {
         let t = self.tris[i];
         [self.points[t[0]], self.points[t[1]], self.points[t[2]]]
     }
 
     /// Area vector of triangle `i` (half the cross product).
+    #[must_use]
     pub fn tri_area_vector(&self, i: usize) -> Vec3 {
         let [a, b, c] = self.tri_points(i);
         scale(cross(sub(b, a), sub(c, a)), 0.5)
     }
 
     /// Total area.
+    #[must_use]
     pub fn area(&self) -> f64 {
         (0..self.tris.len()).map(|i| norm(self.tri_area_vector(i))).sum()
     }
 
     /// Volume enclosed by the surface by the divergence theorem (signed: positive when outward-oriented).
+    #[must_use]
     pub fn enclosed_volume(&self) -> f64 {
         self.tris
             .iter()
@@ -108,6 +115,7 @@ impl TriSurface {
     }
 
     /// Number of used vertices, distinct edges and the Euler characteristic `V - E + F` (used vertices only).
+    #[must_use]
     pub fn euler(&self) -> (usize, usize, i64) {
         let mut used = vec![false; self.points.len()];
         for t in &self.tris {
@@ -126,6 +134,7 @@ impl TriSurface {
 pub type EdgeUse = Vec<(usize, bool)>;
 
 /// All undirected edges (sorted by `(min, max)`) with their uses.
+#[must_use]
 pub fn edge_groups(tris: &[[usize; 3]]) -> BTreeMap<(usize, usize), EdgeUse> {
     let mut m: BTreeMap<(usize, usize), EdgeUse> = BTreeMap::new();
     for (i, t) in tris.iter().enumerate() {
@@ -151,6 +160,7 @@ fn orient_outward(s: &mut TriSurface) {
 }
 
 /// Icosphere of radius `r`: regular icosahedron subdivided `level` times (midpoints projected to the sphere).
+#[must_use]
 pub fn icosphere(r: f64, level: usize) -> TriSurface {
     let phi = (1.0 + 5f64.sqrt()) / 2.0;
     let mut pts: Vec<Vec3> = vec![
@@ -167,7 +177,7 @@ pub fn icosphere(r: f64, level: usize) -> TriSurface {
         [-phi, 0.0, -1.0],
         [-phi, 0.0, 1.0],
     ];
-    for p in pts.iter_mut() {
+    for p in &mut pts {
         let n = norm(*p);
         *p = scale(*p, r / n);
     }
@@ -225,6 +235,7 @@ pub fn icosphere(r: f64, level: usize) -> TriSurface {
 }
 
 /// Axis-aligned box surface with `n[d]` quads along axis `d`, every quad split by one diagonal; outward oriented.
+#[must_use]
 pub fn box_surface(lo: Vec3, hi: Vec3, n: [usize; 3]) -> TriSurface {
     let mut id: BTreeMap<[usize; 3], usize> = BTreeMap::new();
     let mut pts: Vec<Vec3> = Vec::new();
@@ -269,12 +280,14 @@ pub fn box_surface(lo: Vec3, hi: Vec3, n: [usize; 3]) -> TriSurface {
 }
 
 /// Cube of the given side centred at the origin with `n x n` quads per face.
+#[must_use]
 pub fn cube(side: f64, n: usize) -> TriSurface {
     let h = side / 2.0;
     box_surface([-h; 3], [h; 3], [n; 3])
 }
 
 /// Torus about the z axis: major radius `big_r`, minor radius `r`, `nu` steps around, `nv` around the tube.
+#[must_use]
 pub fn torus(big_r: f64, r: f64, nu: usize, nv: usize) -> TriSurface {
     let tp = 2.0 * std::f64::consts::PI;
     let mut pts = Vec::with_capacity(nu * nv);
@@ -307,6 +320,7 @@ pub fn torus(big_r: f64, r: f64, nu: usize, nv: usize) -> TriSurface {
 
 /// Closed cylinder about the z axis, `|z| <= h/2`, `nu` around, `nz` along, caps as fans about a centre vertex.
 /// Outward oriented.
+#[must_use]
 pub fn cylinder(r: f64, h: f64, nu: usize, nz: usize) -> TriSurface {
     let tp = 2.0 * std::f64::consts::PI;
     let mut pts = Vec::new();
@@ -408,6 +422,7 @@ pub struct Diagnostics {
 
 impl Diagnostics {
     /// True when the surface is a closed, consistently oriented 2-manifold.
+    #[must_use]
     pub fn is_closed_manifold(&self) -> bool {
         self.free_edges == 0
             && self.nonmanifold_edges == 0
@@ -479,6 +494,7 @@ fn chain_loops(tris: &[[usize; 3]]) -> (Vec<Vec<usize>>, usize) {
 }
 
 /// Diagnose a surface: exact defect counts (see [`Diagnostics`]).
+#[must_use]
 pub fn diagnose(s: &TriSurface, opt: &DiagOptions) -> Diagnostics {
     let groups = edge_groups(&s.tris);
     let (nv, ne, chi) = s.euler();
@@ -545,6 +561,8 @@ pub fn diagnose(s: &TriSurface, opt: &DiagOptions) -> Diagnostics {
         // union-find over the incident triangles; adjacent when they share an edge through v
         let n = ts.len();
         let mut parent: Vec<usize> = (0..n).collect();
+        // The helper item stays next to its only use.
+        #[allow(clippy::items_after_statements)]
         fn find(p: &mut [usize], x: usize) -> usize {
             let mut r = x;
             while p[r] != r {
@@ -577,6 +595,8 @@ pub fn diagnose(s: &TriSurface, opt: &DiagOptions) -> Diagnostics {
     let (loops, unclosed) = chain_loops(&s.tris);
     // components
     let mut parent: Vec<usize> = (0..s.tris.len()).collect();
+    // The helper item stays next to its only use.
+    #[allow(clippy::items_after_statements)]
     fn find2(p: &mut [usize], x: usize) -> usize {
         let mut r = x;
         while p[r] != r {
@@ -715,7 +735,7 @@ fn ear_clip(pts: &[Vec3], w: &[usize]) -> Vec<[usize; 3]> {
                 best = Some((diag, i));
             }
         }
-        let i = best.or(best_loose).map(|b| b.1).unwrap_or(0);
+        let i = best.or(best_loose).map_or(0, |b| b.1);
         let (a, b, c) = (w[(i + n - 1) % n], w[i], w[(i + 1) % n]);
         out.push([a, b, c]);
         w.remove(i);
@@ -737,6 +757,9 @@ impl OptLt for Option<(f64, usize)> {
 }
 
 /// Repair a surface (see ADR 0030 A1 for the fixed order of steps). Deterministic and idempotent.
+// One staged algorithm, not yet split; branch order follows the common case.
+#[allow(clippy::cognitive_complexity, clippy::if_not_else, clippy::too_many_lines)]
+#[must_use]
 pub fn repair(s: &TriSurface, opt: &RepairOptions) -> (TriSurface, RepairReport) {
     let mut rep = RepairReport::default();
     let mut tris: Vec<[usize; 3]> = Vec::new();
@@ -752,13 +775,13 @@ pub fn repair(s: &TriSurface, opt: &RepairOptions) -> (TriSurface, RepairReport)
     }
     // 2. duplicates (keep first)
     {
-        let mut seen: BTreeMap<[usize; 3], ()> = BTreeMap::new();
+        let mut seen: BTreeSet<[usize; 3]> = BTreeSet::new();
         let mut t2 = Vec::new();
         let mut g2 = Vec::new();
         for (t, g) in tris.iter().zip(tags.iter()) {
             let mut k = *t;
             k.sort_unstable();
-            if seen.insert(k, ()).is_some() {
+            if !seen.insert(k) {
                 rep.duplicates_removed += 1;
             } else {
                 t2.push(*t);

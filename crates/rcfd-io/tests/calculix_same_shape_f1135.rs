@@ -55,8 +55,8 @@ fn topology_differences(a: &Mesh, b: &Mesh) -> Vec<String> {
 
 /// One deck against its twin: the differences found, as a list (empty when every registered item holds).
 fn compare(deck: &str, twin: &str, ty: &str, shape: &str, linear: &str, node_sets: &[&str], at: &str) -> Vec<String> {
-    let (tm, tr) = calculix::read_file_with_report(data(twin)).unwrap_or_else(|e| panic!("{twin}: {e}"));
-    let (m, r) = match calculix::read_file_with_report(data(deck)) {
+    let (tm, tr) = calculix::read_file(data(twin)).unwrap_or_else(|e| panic!("{twin}: {e}"));
+    let (m, r) = match calculix::read_file(data(deck)) {
         Ok(x) => x,
         Err(e) => return vec![format!("refused: {e}")],
     };

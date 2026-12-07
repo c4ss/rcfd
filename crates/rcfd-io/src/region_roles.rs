@@ -1,4 +1,5 @@
-//! Region roles of an imported mesh: ground-truth files, a scorer for a role assignment and the name-guess baseline.
+//! Region roles of an imported mesh: ground-truth files, a scorer for a role assignment and the name-guess baseline
+//! .
 //!
 //! A truth file names every region of a mesh with its role: the kind, the feature (case key) that uses it and its pair
 //! partner. An assignment, made by a client or by [`guess_kind_assignment`], gives roles by region name; [`score`] counts
@@ -28,7 +29,7 @@ pub const KINDS: &[&str] = &[
     "fixed_support",
     "load_surface",
 ];
-/// Features (case keys data model) that use a region.
+/// Features (case keys of ADR 0932's data model) that use a region.
 pub const FEATURES: &[&str] = &[
     "boundaries",
     "mesh.periodic_pairs",
@@ -100,11 +101,6 @@ struct RawTruth {
     regions: Vec<RawRegion>,
 }
 
-#[derive(Deserialize)]
-struct RawAssignment {
-    regions: Vec<RawRegion>,
-}
-
 fn bad<T>(msg: String) -> Result<T> {
     Err(Error::Io(format!("region roles: {msg}")))
 }
@@ -159,18 +155,6 @@ pub fn parse_truth(text: &str) -> Result<Truth> {
         made_by: raw.made_by,
         regions,
     })
-}
-
-/// Parse a role assignment (`{"regions": [{name, kind, feature, partner}]}`; other fields are ignored, so a truth file
-/// is also an assignment).
-pub fn parse_assignment(text: &str) -> Result<Assignment> {
-    let raw: RawAssignment = serde_json::from_str(text).or_else(|e| bad(format!("assignment: {e}")))?;
-    no_duplicates(&raw.regions)?;
-    let mut out = Assignment::new();
-    for r in &raw.regions {
-        out.insert(r.name.clone(), check_role(r)?);
-    }
-    Ok(out)
 }
 
 /// Outcome for one truth region.

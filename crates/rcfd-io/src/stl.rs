@@ -1,4 +1,4 @@
-//! STL surface files, ASCII and binary (ADR 0011 section 2.1).
+//! STL surface files, ASCII and binary.
 //!
 //! Written from the public STL description: ASCII `solid name` / `facet normal` / `outer loop` / three `vertex`
 //! lines / `endloop` / `endfacet` / `endsolid`; binary = 80 byte header, little-endian `u32` triangle count, then per
@@ -24,12 +24,6 @@ pub struct StlSolid {
 }
 
 impl StlSolid {
-    /// Normal computed from the vertex order (unit length, zero for a degenerate triangle).
-    pub fn computed_normal(&self, i: usize) -> Vec3 {
-        let [a, b, c] = self.triangles[i];
-        unit(cross(sub(b, a), sub(c, a)))
-    }
-
     /// Total triangle area.
     pub fn area(&self) -> f64 {
         self.triangles
@@ -155,7 +149,7 @@ pub fn write_binary(solid: &StlSolid) -> Result<Vec<u8>> {
     Ok(b)
 }
 
-/// Read an STL file (binary or ASCII, detected as described). A binary file gives one solid; an ASCII
+/// Read an STL file (binary or ASCII, detected as described in ADR 0011 S6). A binary file gives one solid; an ASCII
 /// file one per `solid` block.
 pub fn read_bytes(bytes: &[u8]) -> Result<Vec<StlSolid>> {
     check_file_size(bytes.len(), "STL")?;

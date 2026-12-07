@@ -438,9 +438,3 @@ pub fn write(dir: impl AsRef<Path>, stem: &str, mesh: &Mesh, enc: Encoding, step
     }
     Ok(out)
 }
-
-/// Number of cells written as `hexa8` and as `nfaced`.
-pub fn element_counts(mesh: &Mesh) -> (usize, usize) {
-    let l = layout(mesh);
-    (l.hexa.len(), l.poly.len())
-}

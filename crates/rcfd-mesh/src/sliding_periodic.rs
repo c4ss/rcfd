@@ -6,7 +6,7 @@
 //! covers `[delta, delta + P]` in the chart coordinate along the slide and the stator patch `[0, P]`, so the part of the
 //! rotor beyond the stator's seam faces the stator only through the periodic image.
 //!
-//! [`join_non_conformal_periodic`] joins such a pair (ADR 0629 M1 to M3): the overlaps of a rotor face with a stator face
+//! [`join_non_conformal_periodic`] joins such a pair: the overlaps of a rotor face with a stator face
 //! become internal faces as in [`crate::non_conformal`]; an overlap with the image of a stator face (a *wrap overlap*)
 //! becomes a pair of boundary faces, the rotor copy in the patch [`WRAP_A`] and the stator copy (the same polygon moved back
 //! by one period, reversed) in [`WRAP_B`], which form a periodic pair, so the finite-volume coupling of periodic faces carries
@@ -59,6 +59,7 @@ pub enum Periodicity {
 
 impl Periodicity {
     /// The period of the motion: `|period|` (length) or the pitch (radians).
+    #[must_use]
     pub fn motion_period(&self) -> f64 {
         match *self {
             Periodicity::Translation { period } => vec3::norm(period),
@@ -67,6 +68,7 @@ impl Periodicity {
     }
 
     /// The point `p` moved by the offset `delta` (translation along the period direction, or rotation about the axis).
+    #[must_use]
     pub fn apply(&self, delta: f64, p: Vec3) -> Vec3 {
         self.mover(delta)(p)
     }
@@ -102,10 +104,20 @@ pub struct PeriodicJoinReport {
 type PatchFaces = Vec<(usize, Vec<usize>)>;
 
 /// Join mesh `b` (the stator) to mesh `a` (the rotor) across interface patches that each span one period of `per`
-/// (ADR 0629 M1 to M3). Cells of `a` keep their indices, cells of `b` follow. The boundary patches of both meshes are kept
+/// . Cells of `a` keep their indices, cells of `b` follow. The boundary patches of both meshes are kept
 /// (same-name patches merged, `a`'s faces first; kinds, periodic partners and transforms must agree) with their periodic
 /// partners and transforms; the patches [`WRAP_A`] and [`WRAP_B`] (a periodic pair) are appended. `tol` is the relative
 /// geometric tolerance of the other joins (typically `1e-8`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+///
+/// # Panics
+///
+/// Never for a mesh this crate built: the checks that panic are internal invariants.
+// One staged algorithm, not yet split; the helper item stays next to its only use.
+#[allow(clippy::cognitive_complexity, clippy::items_after_statements, clippy::too_many_lines)]
 pub fn join_non_conformal_periodic(
     a: &Mesh,
     patch_a: &str,
@@ -352,15 +364,14 @@ pub fn join_non_conformal_periodic(
     let mut tiling_b = vec![0.0; pb.size];
     let mut wrap_k: Option<i32> = None;
     let find_or_add = |c: [f64; 2], reg: &mut Registry, points: &mut Vec<Vec3>, remap: &mut Vec<usize>| -> usize {
-        match reg.find(c) {
-            Some(k) => reg.gid[k],
-            None => {
-                let g = points.len();
-                points.push(chart.point(c));
-                remap.push(g);
-                reg.insert(c, g);
-                g
-            }
+        if let Some(k) = reg.find(c) {
+            reg.gid[k]
+        } else {
+            let g = points.len();
+            points.push(chart.point(c));
+            remap.push(g);
+            reg.insert(c, g);
+            g
         }
     };
     for (ia, fa) in pa.faces().enumerate() {
@@ -609,6 +620,8 @@ pub fn join_non_conformal_periodic(
             mesh.set_periodic_rotation(WRAP_A, WRAP_B, origin, axis, -(shift as f64) * angle)?;
         }
     }
+    // Invariant: the wrap patches were added above
+    #[allow(clippy::expect_used)]
     let (sa, sb) = (
         mesh.patch(WRAP_A).expect("wrap patch").start,
         mesh.patch(WRAP_B).expect("wrap patch").start,
@@ -653,6 +666,10 @@ impl PeriodicSlidingInterface {
     /// the stator; both blocks periodic under translation by `period` (their seam pairs set by the caller); interface
     /// patches `rotor_patch` and `stator_patch` each one period long. The pair is joined once at offset 0, so a pair that
     /// cannot be joined fails here.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn planar(
         rotor: Mesh,
         rotor_patch: &str,
@@ -673,6 +690,10 @@ impl PeriodicSlidingInterface {
 
     /// A rotor sector of pitch `angle` turning about the axis through `origin` against a stator sector of the same pitch
     /// (the blocks' rotational seam pairs set by the caller); interface patches on one cylinder about the axis.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     #[allow(clippy::too_many_arguments)]
     pub fn sector(
         rotor: Mesh,
@@ -726,7 +747,7 @@ impl PeriodicSlidingInterface {
                     angle,
                 }
             }
-            t => t,
+            t @ Periodicity::Translation { .. } => t,
         };
         let s = PeriodicSlidingInterface {
             rotor,
@@ -741,32 +762,41 @@ impl PeriodicSlidingInterface {
     }
 
     /// Number of rotor cells (the first cells of every joined mesh).
+    #[must_use]
     pub fn n_rotor_cells(&self) -> usize {
         self.rotor.n_cells()
     }
 
     /// The periodicity of the pair.
+    #[must_use]
     pub fn periodicity(&self) -> Periodicity {
         self.per
     }
 
     /// The period of the motion: the offsets allowed are `0 <= offset < period()`.
+    #[must_use]
     pub fn period(&self) -> f64 {
         self.per.motion_period()
     }
 
     /// The rotor in its reference position.
+    #[must_use]
     pub fn rotor(&self) -> &Mesh {
         &self.rotor
     }
 
     /// The stator.
+    #[must_use]
     pub fn stator(&self) -> &Mesh {
         &self.stator
     }
 
     /// The joined mesh with the rotor moved by `offset` (a length along the period vector, or an angle about the axis,
     /// right-handed) from its reference position, `0 <= offset < period()`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn mesh_at(&self, offset: f64) -> Result<PeriodicSlidingMesh> {
         let p = self.period();
         if !(offset.is_finite() && offset >= 0.0 && offset < p) {
@@ -813,6 +843,10 @@ impl PeriodicSlidingInterface {
 impl PeriodicSlidingInterface {
     /// The image `k` and the reduced offset `r` in `[0, period())` of a turned offset `turned >= 0`:
     /// `turned = r + k . period()`, the rotor at `turned` being the image of the rotor at `r` moved by `k` periods.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn reduce(&self, turned: f64) -> Result<(i64, f64)> {
         let p = self.period();
         if !(turned.is_finite() && turned >= 0.0) {
@@ -837,9 +871,14 @@ impl PeriodicSlidingInterface {
         Ok((k, r))
     }
 
-    /// The joined mesh with the rotor turned by `turned >= 0` from its reference position, any number of periods (
+    /// The joined mesh with the rotor turned by `turned >= 0` from its reference position, any number of periods (F-704,
     /// ADR 0634 R1): the mesh of [`mesh_at`](Self::mesh_at) at the reduced offset, with [`PeriodicSlidingMesh::image`] the
-    /// number of whole periods taken off. A step between two such meshes whose images differ by one is a re-imaging step.
+    /// number of whole periods taken off. A step between two such meshes whose images differ by one is a re-imaging step
+    /// .
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn mesh_turned(&self, turned: f64) -> Result<PeriodicSlidingMesh> {
         let (k, r) = self.reduce(turned)?;
         let mut m = self.mesh_at(r)?;
@@ -868,37 +907,49 @@ pub struct PeriodicSlidingMesh {
 
 impl PeriodicSlidingMesh {
     /// Number of rotor cells.
+    #[must_use]
     pub fn n_rotor_cells(&self) -> usize {
         self.n_rotor_cells
     }
 
     /// The periodicity of the pair.
+    #[must_use]
     pub fn periodicity(&self) -> Periodicity {
         self.per
     }
 
-    /// The turned offset `offset + image . period`.
+    /// The turned offset `offset + image. period`.
+    #[must_use]
     pub fn turned(&self) -> f64 {
         self.offset + self.image as f64 * self.per.motion_period()
     }
 
     /// Whether face `f` is a direct (internal) interface face.
+    #[must_use]
     pub fn is_interface(&self, f: usize) -> bool {
         self.interface[f]
     }
 
     /// Whether face `f` is a face of a wrap pair (either copy).
+    #[must_use]
     pub fn is_wrap(&self, f: usize) -> bool {
         self.wrap[f]
     }
 
     /// Number of boundary faces before the wrap patches (the original patches, the same at every offset).
+    ///
+    /// # Panics
+    ///
+    /// Never: the joined mesh always has the wrap patches.
+    #[must_use]
+    #[allow(clippy::expect_used)]
     pub fn n_fixed_boundary_faces(&self) -> usize {
         self.mesh.patch(WRAP_A).expect("wrap patch").start - self.mesh.n_internal_faces()
     }
 
     /// Whether face `f` moves with the rotor: neither an interface nor a wrap face, its owner a rotor cell and (internal
     /// faces) its neighbour too.
+    #[must_use]
     pub fn is_rotor_face(&self, f: usize) -> bool {
         if self.interface[f] || self.wrap[f] {
             return false;
@@ -914,6 +965,7 @@ impl PeriodicSlidingMesh {
 
     /// The rotation that maps vectors of the stator side of a wrap pair onto the rotor side (rotation by `shift` pitches);
     /// `None` for a translation.
+    #[must_use]
     pub fn wrap_rotation(&self) -> Option<[[f64; 3]; 3]> {
         match self.per {
             Periodicity::Translation { .. } => None,
@@ -925,6 +977,10 @@ impl PeriodicSlidingMesh {
     /// old face with the same owner and neighbour, a boundary face of an original patch the old face at the same position
     /// after the internal faces (same owner); interface and wrap faces have none. Fails when the meshes are not of one pair
     /// or a face has no partner.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn face_map_from(&self, old: &PeriodicSlidingMesh) -> Result<Vec<Option<usize>>> {
         let (m1, m0) = (&self.mesh, &old.mesh);
         if m0.n_cells() != m1.n_cells()
@@ -951,14 +1007,11 @@ impl PeriodicSlidingMesh {
             if self.interface[f] {
                 continue;
             }
-            let g = match key.get(&(own1[f], nei1[f])) {
-                Some(&g) => g,
-                None => {
-                    return bad(format!(
-                        "periodic sliding interface: face {f} between cells {} and {} has no partner in the old mesh",
-                        own1[f], nei1[f]
-                    ))
-                }
+            let Some(&g) = key.get(&(own1[f], nei1[f])) else {
+                return bad(format!(
+                    "periodic sliding interface: face {f} between cells {} and {} has no partner in the old mesh",
+                    own1[f], nei1[f]
+                ));
             };
             if used[g] {
                 return bad(format!("periodic sliding interface: old face {g} continues two faces"));
@@ -982,6 +1035,10 @@ impl PeriodicSlidingMesh {
     /// Volume swept by every rotor face from the offset `old_offset` to this mesh's offset: ADR 0033's swept
     /// volume between the face's point loop of this mesh moved back by `offset - old_offset` and the same loop here
     /// (positive out of the owner). Zero on stator, interface and wrap faces.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn rotor_swept_volumes(&self, old_offset: f64) -> Result<Vec<f64>> {
         if !old_offset.is_finite() {
             return bad(format!(
@@ -1151,8 +1208,8 @@ mod tests {
                 .map(|&p| m.mesh.points()[p][0].hypot(m.mesh.points()[p][1]))
                 .collect();
             let (r1, r2) = (
-                rs.iter().cloned().fold(f64::INFINITY, f64::min),
-                rs.iter().cloned().fold(0.0, f64::max),
+                rs.iter().copied().fold(f64::INFINITY, f64::min),
+                rs.iter().copied().fold(0.0, f64::max),
             );
             let ex = L * (r2 * r2 - r1 * r1) * 0.005f64.sin() / 2.0;
             e2 = e2.max((w[f].abs() - ex).abs() / ex);
@@ -1246,7 +1303,7 @@ mod tests {
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // turned offsets and the re-imaging step
+    // Turned offsets and the re-imaging step
     // ---------------------------------------------------------------------------------------------------------------
 
     type MeshBits = (Vec<u64>, Vec<usize>, Vec<usize>, Vec<Vec<usize>>, String);
@@ -1266,7 +1323,7 @@ mod tests {
         m.mesh.cell_faces(c).iter().any(|&f| m.is_interface(f) || m.is_wrap(f))
     }
 
-    /// K1 and K2 (with K2c of amendment 1).
+    /// K1 and K2 (with K2c of amendment 1) of ADR 0634.
     #[test]
     fn f704_k1_k2_turned_offsets() {
         let cases: [(&str, PeriodicSlidingInterface, [f64; 4]); 2] = [
@@ -1319,7 +1376,7 @@ mod tests {
         }
     }
 
-    /// K3: the re-imaging step on the mesh.
+    /// K3 of ADR 0634: the re-imaging step on the mesh.
     #[test]
     fn f704_k3_re_imaging_step_face_map_and_swept_volumes() {
         for (name, s, t0, t1) in [
@@ -1378,8 +1435,8 @@ mod tests {
                     .map(|&q| m1.points()[q][0].hypot(m1.points()[q][1]))
                     .collect();
                 let (r1, r2) = (
-                    rs.iter().cloned().fold(f64::INFINITY, f64::min),
-                    rs.iter().cloned().fold(0.0, f64::max),
+                    rs.iter().copied().fold(f64::INFINITY, f64::min),
+                    rs.iter().copied().fold(0.0, f64::max),
                 );
                 let ex = L * (r2 * r2 - r1 * r1) * 0.005f64.sin() / 2.0;
                 e = e.max((w[f].abs() - ex).abs() / ex);
@@ -1396,7 +1453,7 @@ mod tests {
         }
     }
 
-    /// K4: refusals of a turned offset.
+    /// K4 of ADR 0634: refusals of a turned offset.
     #[test]
     fn f704_k4_refusals() {
         let (pp, ss) = (pair_pp(), pair_ss());

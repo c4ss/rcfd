@@ -10,7 +10,7 @@
 //!
 //! [`super::AmrMesh`] is not changed by this module; on isotropic states both types build the same mesh bit for bit.
 
-use super::{AdaptReport, AmrMesh, Source, Transfer};
+use super::{AdaptReport, Source, Transfer};
 use crate::mesh::{Mesh, PatchKind};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
@@ -46,6 +46,7 @@ impl AxisMark {
     };
 
     /// Split along `axes`.
+    #[must_use]
     pub fn refine(axes: [bool; 3]) -> AxisMark {
         AxisMark {
             refine: axes,
@@ -54,6 +55,7 @@ impl AxisMark {
     }
 
     /// Merge along one of `axes`.
+    #[must_use]
     pub fn coarsen(axes: [bool; 3]) -> AxisMark {
         AxisMark {
             refine: [false; 3],
@@ -123,6 +125,12 @@ type IBox = ([i64; 3], [i64; 3]);
 impl AnisoMesh {
     /// Uniform level-0 mesh. As [`AmrMesh::new`], with one finest level per axis: `max_level[a]` (at most 10) is the finest
     /// level along axis `a` and must be 0 on an axis that is not refined.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    // By-value argument of the existing signature.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn new(
         coords: [Vec<f64>; 3],
         refine: [bool; 3],
@@ -177,7 +185,7 @@ impl AnisoMesh {
                     });
                 }
             } else {
-                axis_x[a] = coords[a].clone();
+                axis_x[a].clone_from(&coords[a]);
             }
         }
         let mut leaves = Vec::new();
@@ -205,32 +213,6 @@ impl AnisoMesh {
         Ok(m)
     }
 
-    /// The same cells as an isotropic lattice: every leaf of level `l` becomes a leaf of level `l` along each refined axis.
-    pub fn from_amr(amr: &AmrMesh) -> AnisoMesh {
-        let ml = amr.max_level;
-        let max_level = [0, 1, 2].map(|a| if amr.refine[a] { ml } else { 0 });
-        let leaves = amr
-            .leaves
-            .iter()
-            .map(|l| AxisLeaf {
-                levels: [0, 1, 2].map(|a| if amr.refine[a] { l.level } else { 0 }),
-                ijk: l.ijk,
-            })
-            .collect();
-        let mut m = AnisoMesh {
-            base: amr.base,
-            axis_x: amr.axis_x.clone(),
-            refine: amr.refine,
-            max_level,
-            patches: amr.patches.clone(),
-            leaves: vec![],
-            index: HashMap::new(),
-            set: LeafSet::default(),
-        };
-        m.set_leaves(leaves);
-        m
-    }
-
     fn set_leaves(&mut self, mut leaves: Vec<AxisLeaf>) {
         leaves.sort_by_key(|l| {
             let lo = self.lo(l);
@@ -246,26 +228,31 @@ impl AnisoMesh {
     }
 
     /// Number of leaves (cells).
+    #[must_use]
     pub fn n_cells(&self) -> usize {
         self.leaves.len()
     }
 
     /// The leaves in cell order.
+    #[must_use]
     pub fn leaves(&self) -> &[AxisLeaf] {
         &self.leaves
     }
 
     /// Per-axis levels of every cell.
+    #[must_use]
     pub fn levels(&self) -> Vec<[u8; 3]> {
         self.leaves.iter().map(|l| l.levels).collect()
     }
 
     /// Finest allowed level along each axis.
+    #[must_use]
     pub fn max_levels(&self) -> [u8; 3] {
         self.max_level
     }
 
     /// Which axes are refined.
+    #[must_use]
     pub fn refined_axes(&self) -> [bool; 3] {
         self.refine
     }
@@ -356,6 +343,8 @@ impl AnisoMesh {
         self.overlapping(set, lo, hi)
     }
 
+    // Method form kept for the callers.
+    #[allow(clippy::unused_self)]
     fn split(&self, l: &AxisLeaf, axes: [bool; 3]) -> Vec<AxisLeaf> {
         let mut out = vec![*l];
         for a in 0..3 {
@@ -396,6 +385,10 @@ impl AnisoMesh {
     /// as well. A cell marked `coarsen` along `t` merges with its buddy along `t` when the buddy is a leaf of this mesh marked
     /// `coarsen` along `t` too and (with `balance`) the merged leaf stays within one level of its face neighbours; one merge
     /// per cell and call, axes tried in the order x, y, z.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn adapt(&self, marks: &[AxisMark], balance: bool) -> Result<(AnisoMesh, Transfer, AdaptReport)> {
         self.adapt_with(marks, balance, Coarsening::Pair)
     }
@@ -405,6 +398,10 @@ impl AnisoMesh {
     /// ancestor box (levels lowered only along `C`) that is exactly tiled by leaves of this mesh which all agree (each is
     /// marked `coarsen` along every axis on which it is coarsened) and, with `balance`, stays within one level of its face
     /// neighbours. Repeated all-axes box coarsening without balance returns any state to the base.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn adapt_with(
         &self,
         marks: &[AxisMark],
@@ -629,6 +626,12 @@ impl AnisoMesh {
     }
 
     /// Build the polyhedral mesh. Cells are the leaves in [`AnisoMesh::leaves`] order.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    // The helper item stays next to its only use.
+    #[allow(clippy::items_after_statements)]
     pub fn to_mesh(&self) -> Result<Mesh> {
         let mut verts: HashSet<[i64; 3]> = HashSet::new();
         for l in &self.leaves {
@@ -763,7 +766,7 @@ fn boundary_loop(a: usize, plane: i64, lo: [i64; 3], hi: [i64; 3], verts: &HashS
     for e in 0..4 {
         let (s, t) = (cs[e], cs[(e + 1) % 4]);
         out.push(s);
-        let ax = if s[u] != t[u] { u } else { v };
+        let ax = if s[u] == t[u] { v } else { u };
         let dir = if t[ax] > s[ax] { 1 } else { -1 };
         let mut p = s;
         p[ax] += dir;
@@ -778,6 +781,7 @@ fn boundary_loop(a: usize, plane: i64, lo: [i64; 3], hi: [i64; 3], verts: &HashS
 }
 
 /// Largest level difference along each axis across any internal face of `mesh` (built from `amr`).
+#[must_use]
 pub fn max_axis_level_jump(amr: &AnisoMesh, mesh: &Mesh) -> [u8; 3] {
     let mut worst = [0u8; 3];
     for f in 0..mesh.n_internal_faces() {

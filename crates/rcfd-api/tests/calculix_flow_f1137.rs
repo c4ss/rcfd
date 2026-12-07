@@ -208,7 +208,7 @@ fn f1_flow_case_builds_the_gmsh_twins() {
         let got = flow_mesh(&pi, &dir);
         let twin_case = flow_mesh(&pt, &dir).unwrap_or_else(|e| panic!("{twin}: {e}"));
         let twin_read = gmsh::read_file(&pt).unwrap_or_else(|e| panic!("{twin}: {e}"));
-        let direct = calculix::read_file(&pi).unwrap_or_else(|e| panic!("{inp}: {e}"));
+        let direct = calculix::read_file(&pi).unwrap_or_else(|e| panic!("{inp}: {e}")).0;
         let estimate = cell_estimate(&flow_case(&pi, &dir));
         let ok = match &got {
             Ok(m) => {
@@ -243,7 +243,7 @@ fn f1_flow_case_builds_the_gmsh_twins() {
     let box_ok = match flow_mesh(&pi, &dir) {
         Ok(m) => {
             let twin = flow_mesh(&pt, &dir).unwrap_or_else(|e| panic!("calculix_gmsh_box.msh: {e}"));
-            let direct = calculix::read_file(&pi).unwrap();
+            let direct = calculix::read_file(&pi).unwrap().0;
             let d_direct = topology_differences(&m, &direct);
             let (ok, text) = box_against_twin(&m, &twin);
             println!(
@@ -312,7 +312,9 @@ fn f2_deck_dispatch_keeps_every_other_path() {
         let (want, sets, kind) = if is_deck(p) {
             decks += 1;
             (
-                calculix::read_file(p).map_err(|e| format!("mesh.file: {}: {e}", shown(p))),
+                calculix::read_file(p)
+                    .map(|(m, _)| m)
+                    .map_err(|e| format!("mesh.file: {}: {e}", shown(p))),
                 true,
                 "deck",
             )

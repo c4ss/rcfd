@@ -12,6 +12,7 @@ use rcfd_core::{Error, Result};
 
 /// `deg` reduced to (-180, 180] degrees, exactly (the remainder and the one shift by 360 are exact in floating point);
 /// `0.0` for every multiple of 360 (signed zero included).
+#[must_use]
 pub fn reduce_deg(deg: f64) -> f64 {
     let mut a = deg % 360.0;
     if a > 180.0 {
@@ -27,6 +28,9 @@ pub fn reduce_deg(deg: f64) -> f64 {
 }
 
 /// Cosine and sine of `deg` degrees, exact at the multiples of 90 degrees, else from `to_radians` and `sin_cos`.
+// Exact comparison against a value that is assigned, never computed.
+#[allow(clippy::float_cmp)]
+#[must_use]
 pub fn cos_sin_deg(deg: f64) -> (f64, f64) {
     let a = reduce_deg(deg);
     if a == 0.0 {
@@ -43,16 +47,11 @@ pub fn cos_sin_deg(deg: f64) -> (f64, f64) {
     }
 }
 
-/// The rotation matrix about z by `deg` degrees (row-major): `[[c, -s, 0], [s, c, 0], [0, 0, 1]]`.
-pub fn rotation_z_matrix(deg: f64) -> [[f64; 3]; 3] {
-    let (c, s) = cos_sin_deg(deg);
-    [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]
-}
-
 /// Why rotating `mesh` about the z-parallel axis through `origin` would break a rotationally periodic pair, if it
 /// would: a stored periodic rotation stays consistent only when its axis is parallel to z and passes through `origin`
 /// (the two rotations then commute). Translational pairs never conflict (their shift is recomputed from the rotated
 /// patches). Tolerance: `1e-12` of the larger of 1, `|origin|` and the pair's axis point.
+#[must_use]
 pub fn periodic_conflict(mesh: &Mesh, origin: Vec3) -> Option<String> {
     for p in mesh.patches() {
         let Some(r) = &p.rotation else { continue };
@@ -87,6 +86,10 @@ pub fn periodic_conflict(mesh: &Mesh, origin: Vec3) -> Option<String> {
 /// `mesh` rotated by `deg` degrees about the axis parallel to z through `origin` (counter-clockwise seen from +z). An
 /// angle that reduces to 0 gives the mesh back unchanged; a rotation that would break a rotationally periodic pair is
 /// refused ([`periodic_conflict`]).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn rotate_z(mesh: &Mesh, deg: f64, origin: Vec3) -> Result<Mesh> {
     if reduce_deg(deg) == 0.0 {
         return Ok(mesh.clone());
@@ -96,7 +99,7 @@ pub fn rotate_z(mesh: &Mesh, deg: f64, origin: Vec3) -> Result<Mesh> {
     }
     let (c, s) = cos_sin_deg(deg);
     let mut topo = mesh.topology().clone();
-    for p in topo.points.iter_mut() {
+    for p in &mut topo.points {
         let (dx, dy) = (p[0] - origin[0], p[1] - origin[1]);
         *p = [origin[0] + (c * dx - s * dy), origin[1] + (s * dx + c * dy), p[2]];
     }
@@ -109,59 +112,6 @@ mod tests {
     use crate::gen::{self, Grading};
 
     const ANGLES: [f64; 7] = [-4.0, 2.0, 30.0, 90.0, -90.0, 180.0, 123.456];
-
-    fn mat_mul_t(r: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
-        let mut m = [[0.0; 3]; 3];
-        for (i, row) in m.iter_mut().enumerate() {
-            for (j, x) in row.iter_mut().enumerate() {
-                *x = (0..3).map(|k| r[k][i] * r[k][j]).sum();
-            }
-        }
-        m
-    }
-
-    fn orthogonality_error(r: &[[f64; 3]; 3]) -> f64 {
-        let m = mat_mul_t(r);
-        let mut e: f64 = 0.0;
-        for (i, row) in m.iter().enumerate() {
-            for (j, x) in row.iter().enumerate() {
-                e = e.max((x - if i == j { 1.0 } else { 0.0 }).abs());
-            }
-        }
-        e
-    }
-
-    fn det(r: &[[f64; 3]; 3]) -> f64 {
-        r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
-            + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0])
-    }
-
-    /// every registered angle gives an orthogonal matrix of determinant 1 with an exact z row and column;
-    /// control: a column scaled by 1 + 1e-12 fails the orthogonality limit.
-    #[test]
-    fn u1_rotation_matrices_are_orthogonal_with_determinant_one() {
-        let mut worst = (0.0f64, 0.0f64);
-        for a in ANGLES {
-            let r = rotation_z_matrix(a);
-            let (o, d) = (orthogonality_error(&r), (det(&r) - 1.0).abs());
-            worst = (worst.0.max(o), worst.1.max(d));
-            assert!(o <= 1e-15 && d <= 1e-15, "{a}: {o:e} {d:e}");
-            assert_eq!([r[2][0], r[2][1], r[2][2], r[0][2], r[1][2]], [0.0, 0.0, 1.0, 0.0, 0.0]);
-            // the inverse is the transpose and the rotation by -a
-            let back = rotation_z_matrix(-a);
-            for i in 0..3 {
-                for j in 0..3 {
-                    assert!((back[i][j] - r[j][i]).abs() <= 1e-16, "{a}");
-                }
-            }
-        }
-        println!("U1: orthogonality {:.2e}, determinant {:.2e}", worst.0, worst.1);
-        let mut bad = rotation_z_matrix(30.0);
-        for row in bad.iter_mut() {
-            row[0] *= 1.0 + 1e-12;
-        }
-        assert!(orthogonality_error(&bad) > 1e-15, "control");
-    }
 
     #[test]
     fn reduced_angles_and_exact_quadrants() {

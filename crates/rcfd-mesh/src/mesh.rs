@@ -59,6 +59,7 @@ impl Eq for PeriodicRotation {}
 
 impl PeriodicRotation {
     /// Rotation matrix `R` (row-major) for the angle (Rodrigues' formula).
+    #[must_use]
     pub fn matrix(&self) -> [[f64; 3]; 3] {
         let a = vec3::unit(self.axis);
         let (s, c) = self.angle.sin_cos();
@@ -83,6 +84,7 @@ impl PeriodicRotation {
     }
 
     /// Rotate a point about the axis.
+    #[must_use]
     pub fn apply_point(&self, p: Vec3) -> Vec3 {
         let r = self.matrix();
         let d = vec3::sub(p, self.origin);
@@ -91,6 +93,7 @@ impl PeriodicRotation {
     }
 
     /// The inverse rotation (the partner patch back onto this one).
+    #[must_use]
     pub fn inverse(&self) -> PeriodicRotation {
         PeriodicRotation {
             angle: -self.angle,
@@ -101,6 +104,7 @@ impl PeriodicRotation {
 
 impl Patch {
     /// Face index range.
+    #[must_use]
     pub fn faces(&self) -> std::ops::Range<usize> {
         self.start..self.start + self.size
     }
@@ -132,7 +136,7 @@ pub struct BoundarySpec {
 pub struct MeshTopology {
     /// Point coordinates.
     pub points: Vec<Vec3>,
-    /// CSR offsets into `face_points` (length n_faces + 1).
+    /// CSR offsets into `face_points` (length `n_faces` + 1).
     pub face_offsets: Vec<usize>,
     /// Concatenated face point loops.
     pub face_points: Vec<usize>,
@@ -170,6 +174,7 @@ fn err<T>(msg: impl Into<String>) -> Result<T> {
 
 /// Face centre and area vector of a polygon (triangle fan around the vertex
 /// average, which is exact for planar polygons and robust for warped ones).
+#[must_use]
 pub fn polygon_geometry(points: &[Vec3], loop_ids: &[usize]) -> (Vec3, Vec3) {
     let n = loop_ids.len();
     let p = |i: usize| points[loop_ids[i % n]];
@@ -207,6 +212,12 @@ impl Mesh {
     ///
     /// `patches` supplies `(name, kind, n_faces)` in order; their sizes must
     /// sum to the number of boundary faces. The mesh is validated.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    // By-value argument of the existing signature.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn from_face_lists(
         points: Vec<Vec3>,
         faces: Vec<Vec<usize>>,
@@ -247,6 +258,10 @@ impl Mesh {
     }
 
     /// Build (and validate) a mesh from its topology; derives all geometry.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_topology(topo: MeshTopology) -> Result<Mesh> {
         let n_faces = topo.owner.len();
         if topo.face_offsets.len() != n_faces + 1 {
@@ -295,6 +310,16 @@ impl Mesh {
     ///
     /// Boundary faces are assigned to `boundary` patches by point set;
     /// unassigned ones go to a trailing `defaultFaces` patch.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    ///
+    /// # Panics
+    ///
+    /// Never for a mesh this crate built: the checks that panic are internal invariants.
+    // The helper item stays next to its only use.
+    #[allow(clippy::items_after_statements)]
     pub fn from_cell_faces(points: Vec<Vec3>, cells: &[Vec<Vec<usize>>], boundary: &[BoundarySpec]) -> Result<Mesh> {
         fn key(f: &[usize]) -> Vec<usize> {
             let mut k = f.to_vec();
@@ -355,15 +380,21 @@ impl Mesh {
         let mut boundary_faces: HashMap<Vec<usize>, (usize, Vec<usize>)> = HashMap::new();
         let mut boundary_order = Vec::new();
         for k in &order {
+            // Invariant: `order` lists each key once
+            #[allow(clippy::expect_used)]
             let entries = by_key.remove(k).expect("key present");
             match entries.len() {
                 1 => {
+                    // Invariant: the arm has one entry
+                    #[allow(clippy::expect_used)]
                     let e = entries.into_iter().next().expect("one entry");
                     boundary_order.push(k.clone());
                     boundary_faces.insert(k.clone(), (e.cell, e.loop_ids));
                 }
                 2 => {
                     let mut it = entries.into_iter();
+                    // Invariant: the arm has two entries
+                    #[allow(clippy::expect_used)]
                     let (a, b) = (it.next().expect("first"), it.next().expect("second"));
                     if a.cell == b.cell {
                         return err(format!("cell {} lists the same face twice", a.cell));
@@ -496,6 +527,10 @@ impl Mesh {
     /// a cell's outward-oriented faces is matched by its reverse exactly once,
     /// and area vectors sum to zero), positive volumes, and owner-to-neighbour
     /// face orientation.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Result<()> {
         let nf = self.n_faces();
         let ni = self.n_internal_faces();
@@ -581,12 +616,12 @@ impl Mesh {
                 ));
             }
         }
-        for z in self.topo.cell_zones.iter() {
+        for z in &self.topo.cell_zones {
             if z.ids.iter().any(|&c| c >= self.n_cells) {
                 return err(format!("cell zone '{}' has out-of-range cell", z.name));
             }
         }
-        for z in self.topo.face_zones.iter() {
+        for z in &self.topo.face_zones {
             if z.ids.iter().any(|&f| f >= nf) {
                 return err(format!("face zone '{}' has out-of-range face", z.name));
             }
@@ -595,74 +630,92 @@ impl Mesh {
     }
 
     /// Topology (for serialization).
+    #[must_use]
     pub fn topology(&self) -> &MeshTopology {
         &self.topo
     }
     /// Number of points.
+    #[must_use]
     pub fn n_points(&self) -> usize {
         self.topo.points.len()
     }
     /// Number of cells.
+    #[must_use]
     pub fn n_cells(&self) -> usize {
         self.n_cells
     }
     /// Number of faces.
+    #[must_use]
     pub fn n_faces(&self) -> usize {
         self.topo.owner.len()
     }
     /// Number of internal faces.
+    #[must_use]
     pub fn n_internal_faces(&self) -> usize {
         self.topo.neighbour.len()
     }
     /// Number of boundary faces.
+    #[must_use]
     pub fn n_boundary_faces(&self) -> usize {
         self.n_faces() - self.n_internal_faces()
     }
     /// Point coordinates.
+    #[must_use]
     pub fn points(&self) -> &[Vec3] {
         &self.topo.points
     }
     /// Point loop of face `f`.
+    #[must_use]
     pub fn face_points(&self, f: usize) -> &[usize] {
         &self.topo.face_points[self.topo.face_offsets[f]..self.topo.face_offsets[f + 1]]
     }
     /// Owner cells (all faces).
+    #[must_use]
     pub fn owner(&self) -> &[usize] {
         &self.topo.owner
     }
     /// Neighbour cells (internal faces only).
+    #[must_use]
     pub fn neighbour(&self) -> &[usize] {
         &self.topo.neighbour
     }
     /// Face centres.
+    #[must_use]
     pub fn face_centres(&self) -> &[Vec3] {
         &self.face_centres
     }
     /// Face area vectors (owner to neighbour / outward at boundary).
+    #[must_use]
     pub fn face_area_vectors(&self) -> &[Vec3] {
         &self.face_area_vectors
     }
     /// Face area magnitude.
+    #[must_use]
     pub fn face_area(&self, f: usize) -> f64 {
         vec3::norm(self.face_area_vectors[f])
     }
     /// Cell centroids.
+    #[must_use]
     pub fn cell_centres(&self) -> &[Vec3] {
         &self.cell_centres
     }
     /// Cell volumes.
+    #[must_use]
     pub fn cell_volumes(&self) -> &[f64] {
         &self.cell_volumes
     }
     /// Total mesh volume.
+    #[must_use]
     pub fn total_volume(&self) -> f64 {
         self.cell_volumes.iter().sum()
     }
     /// Faces of cell `c` (internal and boundary).
+    #[must_use]
     pub fn cell_faces(&self, c: usize) -> &[usize] {
         &self.cell_faces[self.cell_face_offsets[c]..self.cell_face_offsets[c + 1]]
     }
     /// Cells sharing an internal face with `c`.
+    #[must_use]
     pub fn cell_neighbours(&self, c: usize) -> Vec<usize> {
         self.cell_faces(c)
             .iter()
@@ -677,18 +730,25 @@ impl Mesh {
             .collect()
     }
     /// Patches.
+    #[must_use]
     pub fn patches(&self) -> &[Patch] {
         &self.topo.patches
     }
     /// Patch by name.
+    #[must_use]
     pub fn patch(&self, name: &str) -> Option<&Patch> {
         self.topo.patches.iter().find(|p| p.name == name)
     }
     /// Patch containing boundary face `f`.
+    #[must_use]
     pub fn patch_of_face(&self, f: usize) -> Option<&Patch> {
         self.topo.patches.iter().find(|p| p.faces().contains(&f))
     }
     /// Set the periodic partner of a cyclic patch.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn set_periodic(&mut self, patch: &str, partner: &str) -> Result<()> {
         if self.patch(partner).is_none() {
             return err(format!("unknown patch '{partner}'"));
@@ -707,6 +767,10 @@ impl Mesh {
 
     /// Make `a` and `b` a rotationally periodic pair: `b` is `a` rotated by
     /// `angle` (radians, right-handed) about the axis through `origin`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn set_periodic_rotation(&mut self, a: &str, b: &str, origin: Vec3, axis: Vec3, angle: f64) -> Result<()> {
         let rot = PeriodicRotation {
             origin,
@@ -723,14 +787,20 @@ impl Mesh {
         Ok(())
     }
     /// Cell zones.
+    #[must_use]
     pub fn cell_zones(&self) -> &[Zone] {
         &self.topo.cell_zones
     }
     /// Face zones.
+    #[must_use]
     pub fn face_zones(&self) -> &[Zone] {
         &self.topo.face_zones
     }
     /// Add (or replace) a cell zone.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn add_cell_zone(&mut self, name: &str, mut ids: Vec<usize>) -> Result<()> {
         ids.sort_unstable();
         ids.dedup();
@@ -742,6 +812,10 @@ impl Mesh {
         Ok(())
     }
     /// Add (or replace) a face zone.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn add_face_zone(&mut self, name: &str, mut ids: Vec<usize>) -> Result<()> {
         ids.sort_unstable();
         ids.dedup();
@@ -753,18 +827,25 @@ impl Mesh {
         Ok(())
     }
     /// Cell zone by name.
+    #[must_use]
     pub fn cell_zone(&self, name: &str) -> Option<&Zone> {
         self.topo.cell_zones.iter().find(|z| z.name == name)
     }
     /// Named node sets (point indices, sorted), in the order they were added.
+    #[must_use]
     pub fn node_sets(&self) -> &[Zone] {
         &self.node_sets
     }
     /// Node set by name.
+    #[must_use]
     pub fn node_set(&self, name: &str) -> Option<&Zone> {
         self.node_sets.iter().find(|z| z.name == name)
     }
     /// Add (or replace) a named node set of point indices (sorted and deduplicated here).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn add_node_set(&mut self, name: &str, mut ids: Vec<usize>) -> Result<()> {
         ids.sort_unstable();
         ids.dedup();
@@ -783,6 +864,7 @@ impl Mesh {
     }
 
     /// Order-sensitive content hash of topology and coordinates.
+    #[must_use]
     pub fn content_hash(&self) -> u64 {
         let mut h = rcfd_core::hash::Fnv64::new();
         for p in &self.topo.points {
@@ -811,7 +893,7 @@ impl Mesh {
                 h.write_u64(*i as u64);
             }
         }
-        // node sets only when there are any, so a mesh without them hashes as before.
+        // Node sets only when there are any, so a mesh without them hashes as before.
         if !self.node_sets.is_empty() {
             h.write(b"node_sets");
             for z in &self.node_sets {

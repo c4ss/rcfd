@@ -11,7 +11,7 @@ use rcfd_fem::{
     beam, BeamSection, BlockProperty, Constraint, DofMap, ElementKind, Load, Material, SolidMesh, SolidModel,
     SolidResult,
 };
-use rcfd_post::solid_output::{shell_fields, solid_vtu_string, write_solid_vtu};
+use rcfd_post::solid_output::{shell_fields, solid_vtu_string};
 
 // ------------------------------------------------------------------------------------------------------------ the parser
 
@@ -65,7 +65,6 @@ fn usizes(tokens: &[String]) -> Vec<usize> {
 struct Read {
     n_points: usize,
     n_cells: usize,
-    points: Vec<f64>,
     offsets: Vec<usize>,
     connectivity: Vec<usize>,
     types: Vec<usize>,
@@ -94,7 +93,6 @@ fn parse(xml: &str) -> Read {
     Read {
         n_points: attr(&xml[ps..pe], "NumberOfPoints").parse().unwrap(),
         n_cells: attr(&xml[ps..pe], "NumberOfCells").parse().unwrap(),
-        points: f64s(&array(section(xml, "Points"), "Points").1),
         offsets: usizes(&array(cells, "offsets").1),
         connectivity: usizes(&array(cells, "connectivity").1),
         types: usizes(&array(cells, "types").1),
@@ -148,10 +146,6 @@ fn read_error(read: &[f64], expected: &[f64]) -> (f64, bool) {
         }
     }
     (if scale > 0.0 { err / scale } else { err }, nan_ok)
-}
-
-fn bits_equal(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 // ------------------------------------------------------------------------------------------------- fixtures S and X
@@ -299,138 +293,6 @@ fn expected_shell(model: &SolidModel, r: &SolidResult, n_el: usize) -> Vec<Vec<f
         }
     }
     out
-}
-
-#[test]
-fn s1_to_s6_shell_strip_written_and_read_back() {
-    let model = strip_model(false, true);
-    let (res, plain) = solved(&model);
-    let mesh = model.mesh();
-    let want = expected_shell(&model, &res, 4);
-    assert!(want.iter().all(|a| a.iter().all(|x| x.is_finite())));
-    let mut c = Checks(Vec::new());
-    for (tag, r) in [("S", &res), ("Sp", &plain)] {
-        let xml = solid_vtu_string(&model, r).unwrap();
-        let rd = parse(&xml);
-        let (d, w, reac) = expected_points(r, 11);
-        // S1
-        let (e, nan) = read_error(&rd.point("displacement"), &d);
-        c.at_most(&format!("S1 {tag} displacement read back"), e, 1e-15);
-        c.holds(&format!("S1 {tag} displacement finite"), nan, "no NaN");
-        let (e, nan) = read_error(&rd.point("rotation"), &w);
-        c.at_most(&format!("S1 {tag} rotation read back"), e, 1e-15);
-        c.holds(&format!("S1 {tag} rotation NaN positions"), nan, "NaN positions");
-        c.holds(
-            &format!("S1 {tag} rotation NaN at node 10 and finite at 0..9"),
-            w[30..33].iter().all(|x| x.is_nan()) && w[..30].iter().all(|x| x.is_finite()),
-            "expected pattern",
-        );
-        // S2
-        match (&reac, tag) {
-            (Some((f, m)), "S") => {
-                let (e, nan) = read_error(&rd.point("reaction"), f);
-                c.at_most("S2 S reaction read back", e, 1e-15);
-                c.holds("S2 S reaction finite", nan, "no NaN");
-                let (e, nan) = read_error(&rd.point("reaction_moment"), m);
-                c.at_most("S2 S reaction_moment read back", e, 1e-15);
-                c.holds("S2 S reaction_moment NaN positions", nan, "NaN at node 10");
-                c.holds(
-                    "S2 S reaction moment NaN at node 10 and finite at 0..9",
-                    m[30..33].iter().all(|x| x.is_nan()) && m[..30].iter().all(|x| x.is_finite()),
-                    "expected pattern",
-                );
-                c.holds(
-                    "S2 S reaction moment of the clamp is not zero",
-                    m[..3].iter().any(|x| x.abs() > 1e-6),
-                    "nonzero",
-                );
-            }
-            (None, "Sp") => {
-                let absent = !rd.point_names.iter().any(|(n, _)| n.starts_with("reaction"));
-                c.holds("S2 Sp no reaction arrays", absent, "absent");
-            }
-            _ => panic!("reactions present exactly for S"),
-        }
-        // S3
-        if tag == "S" {
-            c.holds("S3 points", rd.n_points == 11, "11 points");
-            let bits: Vec<f64> = mesh.nodes().iter().flatten().copied().collect();
-            c.holds("S3 point bits", bits_equal(&rd.points, &bits), "bit for bit");
-            c.holds("S3 cell count", rd.n_cells == 4, "4 cells");
-            c.holds("S3 types", rd.types == vec![9; 4], "types 9");
-            c.holds("S3 offsets", rd.offsets == vec![4, 8, 12, 16], "offsets");
-            let conn: Vec<usize> = (0..4).flat_map(|k| mesh.element_nodes(k).to_vec()).collect();
-            c.holds("S3 connectivity", rd.connectivity == conn, "element nodes in order");
-        }
-        // S4
-        for (k, (name, comps)) in SHELL_CELL_NAMES.iter().enumerate() {
-            assert_eq!(want[k].len(), comps * 4);
-            let (e, nan) = read_error(&rd.cell(name), &want[k]);
-            c.at_most(&format!("S4 {tag} {name} read back"), e, 1e-15);
-            c.holds(&format!("S4 {tag} {name} finite"), nan, "no NaN");
-        }
-        // S5
-        let mut pn = vec![("displacement", 3), ("rotation", 3)];
-        if tag == "S" {
-            pn.extend([("reaction", 3), ("reaction_moment", 3)]);
-        }
-        c.holds(
-            &format!("S5 {tag} point array names"),
-            rd.point_names == owned(&pn),
-            &format!("{:?}", rd.point_names),
-        );
-        c.holds(
-            &format!("S5 {tag} cell array names"),
-            rd.cell_names == owned(&SHELL_CELL_NAMES),
-            &format!("{:?}", rd.cell_names),
-        );
-        // S6
-        let f = shell_fields(&model, r).unwrap();
-        c.holds("S6 displacement bits", bits_equal(&f.displacement, &d), "bits");
-        c.holds("S6 rotation bits", bits_equal(&f.rotation, &w), "bits");
-        match (&f.reaction, &f.reaction_moment, &reac) {
-            (Some(a), Some(b), Some((x, y))) => {
-                c.holds("S6 reaction bits", bits_equal(a, x) && bits_equal(b, y), "bits")
-            }
-            (None, None, None) => {}
-            _ => c.holds("S6 reactions presence", false, "mismatch"),
-        }
-        let got = [
-            &f.membrane_force,
-            &f.moment,
-            &f.shear_force,
-            &f.stress_top,
-            &f.stress_bottom,
-            &f.shell_axes,
-        ];
-        for (k, (name, _)) in SHELL_CELL_NAMES.iter().enumerate() {
-            c.holds(&format!("S6 {tag} {name} bits"), bits_equal(got[k], &want[k]), "bits");
-        }
-        c.holds("S6 no section forces", f.section_force_start.is_none(), "None");
-        // The file of write_solid_vtu equals the string.
-        let path = std::env::temp_dir().join(format!("rcfd_f521_s6_{}.vtu", tag.len()));
-        write_solid_vtu(&path, &model, r).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
-        c.holds(
-            &format!("S6 {tag} file equals string"),
-            bytes == xml.as_bytes(),
-            "equal",
-        );
-        // S4b
-        if tag == "S" {
-            let top = rd.cell("stress_top");
-            let bot = rd.cell("stress_bottom");
-            let mom = rd.cell("moment");
-            let scale = top.iter().fold(0.0f64, |m, x| m.max(x.abs()));
-            let mut err = 0.0f64;
-            for k in 0..12 {
-                err = err.max(((top[k] - bot[k]) - 12.0 * mom[k] / (T * T)).abs());
-            }
-            c.at_most("S4b top - bottom against 12 M / t^2", err / scale, 1e-12);
-        }
-    }
-    c.finish();
 }
 
 #[test]

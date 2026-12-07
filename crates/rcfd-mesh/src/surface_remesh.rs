@@ -135,11 +135,13 @@ pub(crate) fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> (Vec3, 
 
 impl<'a> SurfaceQuery<'a> {
     /// Wrap a surface.
+    #[must_use]
     pub fn new(s: &'a TriSurface) -> Self {
         SurfaceQuery { s }
     }
 
     /// Closest point, its triangle and barycentric coordinates.
+    #[must_use]
     pub fn closest(&self, p: Vec3) -> (Vec3, usize, [f64; 3]) {
         let mut best = (f64::INFINITY, [0.0; 3], 0usize, [0.0; 3]);
         for (i, t) in self.s.tris.iter().enumerate() {
@@ -155,6 +157,7 @@ impl<'a> SurfaceQuery<'a> {
     }
 
     /// Distance to the surface.
+    #[must_use]
     pub fn distance(&self, p: Vec3) -> f64 {
         norm(sub(p, self.closest(p).0))
     }
@@ -175,6 +178,7 @@ fn tri_normal(s: &TriSurface, i: usize) -> Vec3 {
 }
 
 /// Feature edges `(min, max)`: dihedral angle above `angle_deg` or different tags on the two sides.
+#[must_use]
 pub fn feature_edges(s: &TriSurface, angle_deg: f64) -> BTreeSet<(usize, usize)> {
     let cosmin = angle_deg.to_radians().cos();
     let mut out = BTreeSet::new();
@@ -214,6 +218,7 @@ fn vertex_normals(s: &TriSurface) -> Vec<Vec3> {
 
 /// Curvature estimate per vertex: the largest `angle(n_i, n_j) / |x_i - x_j|` over smooth edges (feature edges are
 /// skipped); a vertex on a feature takes the largest estimate of its smooth neighbours.
+#[must_use]
 pub fn curvature(s: &TriSurface, feature_angle_deg: f64) -> Vec<f64> {
     let feat = feature_edges(s, feature_angle_deg);
     let vn = vertex_normals(s);
@@ -251,6 +256,7 @@ pub fn curvature(s: &TriSurface, feature_angle_deg: f64) -> Vec<f64> {
 }
 
 /// Local thickness per vertex: distance along the inward normal to the first hit on the surface (infinity without hit).
+#[must_use]
 pub fn thickness(s: &TriSurface) -> Vec<f64> {
     let vn = vertex_normals(s);
     let mut out = vec![f64::INFINITY; s.points.len()];
@@ -354,11 +360,12 @@ fn collect_boxes(f: &SizeField, out: &mut Vec<(Vec3, Vec3, f64)>) {
     match f {
         SizeField::Box { lo, hi, h } => out.push((*lo, *hi, *h)),
         SizeField::Min(v) => v.iter().for_each(|g| collect_boxes(g, out)),
-        _ => {}
+        SizeField::Uniform(_) | SizeField::Curvature { .. } | SizeField::Proximity { .. } => {}
     }
 }
 
 /// Target size at every vertex of `s` for the field `f`, with the growth gradient applied.
+#[must_use]
 pub fn vertex_sizes(s: &TriSurface, f: &SizeField, feature_angle_deg: f64, gradient: f64) -> Vec<f64> {
     let mut h = eval_field(s, f, feature_angle_deg);
     let diag = {
@@ -372,7 +379,7 @@ pub fn vertex_sizes(s: &TriSurface, f: &SizeField, feature_angle_deg: f64, gradi
         }
         norm(sub(hi, lo))
     };
-    for x in h.iter_mut() {
+    for x in &mut h {
         if !x.is_finite() {
             *x = diag;
         }
@@ -488,7 +495,7 @@ struct Ctx<'a> {
     rep: RemeshReport,
 }
 
-impl<'a> Ctx<'a> {
+impl Ctx<'_> {
     fn size_at(&self, tri: usize, bary: [f64; 3], p: Vec3) -> f64 {
         let t = self.q.s.tris[tri];
         let mut h = bary[0] * self.h_in[t[0]] + bary[1] * self.h_in[t[1]] + bary[2] * self.h_in[t[2]];
@@ -520,6 +527,8 @@ impl<'a> Ctx<'a> {
         for t in ts {
             let tr = self.m.tris[t];
             let tag = self.m.tags[t];
+            // Invariant: the edge belongs to each triangle of its edge list
+            #[allow(clippy::expect_used)]
             let k = (0..3)
                 .find(|&k| (tr[k] == a && tr[(k + 1) % 3] == b) || (tr[k] == b && tr[(k + 1) % 3] == a))
                 .expect("edge in triangle");
@@ -569,6 +578,8 @@ impl<'a> Ctx<'a> {
         let na = self.m.neighbours(a);
         let nb = self.m.neighbours(b);
         let common: Vec<usize> = na.iter().copied().filter(|x| nb.contains(x)).collect();
+        // Invariant: a triangle on edge (a, b) has a third vertex
+        #[allow(clippy::expect_used)]
         let opp: Vec<usize> = shared
             .iter()
             .map(|&t| *self.m.tris[t].iter().find(|&&x| x != a && x != b).expect("opposite"))
@@ -638,6 +649,8 @@ impl<'a> Ctx<'a> {
         if ts.len() != 2 || self.m.tags[ts[0]] != self.m.tags[ts[1]] {
             return false;
         }
+        // Invariant: a triangle on edge (a, b) has a third vertex
+        #[allow(clippy::expect_used)]
         let opp = |t: usize| *self.m.tris[t].iter().find(|&&x| x != a && x != b).expect("opposite");
         let (c, d) = (opp(ts[0]), opp(ts[1]));
         if c == d || !self.m.edge_tris(c, d).is_empty() {
@@ -730,6 +743,8 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    // One staged algorithm, not yet split.
+    #[allow(clippy::cognitive_complexity)]
     fn iteration(&mut self) {
         let high = 4.0 / 3.0;
         let low = 4.0 / 5.0;
@@ -754,7 +769,7 @@ impl<'a> Ctx<'a> {
             if list.is_empty() {
                 break;
             }
-            list.sort_by(|x, y| x.partial_cmp(y).expect("finite"));
+            list.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
             list.dedup();
             let mut any = false;
             for (_, a, b) in list {
@@ -787,7 +802,7 @@ impl<'a> Ctx<'a> {
             if list.is_empty() {
                 break;
             }
-            list.sort_by(|x, y| x.partial_cmp(y).expect("finite"));
+            list.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
             list.dedup();
             let mut any = false;
             for (_, a, b) in list {
@@ -839,6 +854,10 @@ impl<'a> Ctx<'a> {
 }
 
 /// Remesh a closed surface to the size field. The input must be a closed manifold (see `diagnose`); topology is preserved.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn remesh(s: &TriSurface, field: &SizeField, opt: &RemeshOptions) -> Result<(TriSurface, RemeshReport)> {
     let groups = edge_groups(&s.tris);
     if groups.values().any(|u| u.len() != 2) {
@@ -910,6 +929,7 @@ pub fn remesh(s: &TriSurface, field: &SizeField, opt: &RemeshOptions) -> Result<
 
 /// Per-edge ratio `length / target` of a surface against the size field evaluated through `field` on `reference`
 /// (target at an edge = mean of the interpolated end targets). Used to measure size-field adherence.
+#[must_use]
 pub fn edge_ratios(result: &TriSurface, reference: &TriSurface, field: &SizeField, opt: &RemeshOptions) -> Vec<f64> {
     let h_in = vertex_sizes(reference, field, opt.feature_angle_deg, opt.gradient);
     let mut boxes = Vec::new();

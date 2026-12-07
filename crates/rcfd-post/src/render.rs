@@ -38,6 +38,7 @@ impl Image {
     }
 
     /// Pixel colour.
+    #[must_use]
     pub fn pixel(&self, x: usize, y: usize) -> [u8; 4] {
         let i = 4 * (y * self.width + x);
         [self.rgba[i], self.rgba[i + 1], self.rgba[i + 2], self.rgba[i + 3]]
@@ -51,6 +52,10 @@ impl Image {
     }
 
     /// Encode as PNG.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn to_png(&self) -> Result<Vec<u8>> {
         let mut out = Vec::new();
         {
@@ -66,6 +71,7 @@ impl Image {
 }
 
 /// Viridis colour map (9-stop piecewise-linear approximation), `t` in [0, 1].
+#[must_use]
 pub fn colormap(t: f64) -> [u8; 3] {
     const STOPS: [[f64; 3]; 9] = [
         [68.0, 1.0, 84.0],
@@ -457,6 +463,10 @@ fn cell_polygon(mesh: &Mesh, c: usize, v: &View, f: &Frame) -> Option<Vec<[f64; 
 }
 
 /// Render a cell scalar field as a flat-shaded contour image.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn render_scalar(mesh: &Mesh, values: &[f64], opt: &RenderOptions) -> Result<Rendered> {
     if values.len() != mesh.n_cells() {
         return Err(Error::InvalidValue {
@@ -481,7 +491,7 @@ pub fn render_scalar(mesh: &Mesh, values: &[f64], opt: &RenderOptions) -> Result
                 .collect();
             workers
                 .into_iter()
-                .map(|w| w.join().expect("render worker panicked"))
+                .map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
                 .collect()
         })
     };
@@ -532,6 +542,10 @@ pub fn render_scalar(mesh: &Mesh, values: &[f64], opt: &RenderOptions) -> Result
 /// Draw velocity arrows (in-plane components) on top of an image from [`render_scalar`].
 ///
 /// Roughly `density` x `density` arrows are drawn on the cells nearest to a regular lattice.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn overlay_vectors(
     mesh: &Mesh,
     vectors: &[Vec3],

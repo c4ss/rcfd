@@ -1,4 +1,4 @@
-//! Reduced-order axial-fan performance (wave 46B): blade-element strip theory with a stated low-Reynolds section
+//! Reduced-order axial-fan performance: blade-element strip theory with a stated low-Reynolds section
 //! model and loss terms, the fan curve, the operating point against a system curve, fan laws, and the steady-loading
 //! (Gutin-type) tonal harmonics of the strip loads. No CFD. It is a stated proxy, not a validated prediction.
 //!
@@ -63,6 +63,10 @@ pub struct RomFan {
 
 impl RomFan {
     /// From the parametric fan of `rcfd_mesh::fan` (reads fields only; the fan's own validation applies).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_axial_fan(f: &AxialFan) -> Result<RomFan, String> {
         if let Some(e) = f.validate().first() {
             return Err(e.to_string());
@@ -88,6 +92,10 @@ impl RomFan {
     }
 
     /// Located validation.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Result<(), String> {
         if self.n_blades == 0 {
             return Err("n_blades: must be >= 1".into());
@@ -149,6 +157,7 @@ impl RomFan {
 
 /// Thin-airfoil zero-lift angle `-(1/pi) int_0^pi yc'(x) (cos t - 1) dt`, `x = (1 - cos t)/2` (rad), by 24-point Gauss-Legendre
 /// on the two smooth pieces (split at the NACA camber position, at mid chord for the circular arc).
+#[must_use]
 pub fn alpha_l0(family: SectionFamily, camber: f64, camber_pos: f64) -> f64 {
     if camber == 0.0 {
         return 0.0;
@@ -169,7 +178,7 @@ pub fn alpha_l0(family: SectionFamily, camber: f64, camber_pos: f64) -> f64 {
     -s / PI
 }
 
-/// Section and loss model. [`RomModel::default`] holds the registered values.
+/// Section and loss model. [`RomModel::default`] holds the registered values of ADR 0119.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RomModel {
     /// Radial strips.
@@ -204,6 +213,7 @@ impl Default for RomModel {
 
 impl RomModel {
     /// Every loss switched off (inviscid strips, no tip loss); lift and stall as the default.
+    #[must_use]
     pub fn lossless() -> RomModel {
         RomModel {
             friction: false,
@@ -269,6 +279,10 @@ impl Default for PcFanEffects {
 
 impl PcFanEffects {
     /// Located validation of all effect parameters.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Result<(), String> {
         for (name, v) in [
             ("thickness_ratio", self.thickness_ratio),
@@ -318,6 +332,7 @@ pub struct BroadbandNoise {
 
 /// Weinig-type flat-plate cascade lift-interference factor `K(sigma, stagger)`: exact `(2/(pi sigma)) tanh(pi sigma / 2)`
 /// at zero stagger, `K -> 1` as `sigma -> 0`, and smooth `1/sigma` guidance roll-off at high solidity.
+#[must_use]
 pub fn cascade_lift_factor(solidity: f64, stagger: f64) -> f64 {
     let s_eff = solidity / (1.0 + 0.5 * stagger.sin().powi(2));
     if s_eff <= 1e-9 {
@@ -340,6 +355,7 @@ pub struct Operating {
 
 impl Operating {
     /// Angular velocity [rad/s].
+    #[must_use]
     pub fn omega(&self) -> f64 {
         self.rpm * TAU / 60.0
     }
@@ -449,11 +465,19 @@ pub struct FanRom {
 
 impl FanRom {
     /// Validate and prepare (ADR 0119 default physics, bit-identical).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(fan: RomFan, model: RomModel) -> Result<FanRom, String> {
         Self::build(fan, model, None)
     }
 
     /// Validate and prepare with opt-in compact PC-fan cascade solidity, low-Re drag, and broadband turbulence physics.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new_with_effects(fan: RomFan, model: RomModel, effects: PcFanEffects) -> Result<FanRom, String> {
         effects.validate()?;
         Self::build(fan, model, Some(effects))
@@ -499,18 +523,15 @@ impl FanRom {
     }
 
     /// Active PC-fan cascade/broadband effects, if enabled.
+    #[must_use]
     pub fn pc_effects(&self) -> Option<PcFanEffects> {
         self.pc_effects
     }
 
     /// Bladed annulus area [m^2].
+    #[must_use]
     pub fn area(&self) -> f64 {
         PI * (self.fan.r_tip * self.fan.r_tip - self.fan.r_hub * self.fan.r_hub)
-    }
-
-    /// Mid radii of the strips.
-    pub fn strip_radii(&self) -> Vec<f64> {
-        self.strips.iter().map(|g| g.r).collect()
     }
 
     /// Lift and drag coefficients on a branch at effective incidence `ae`, chord Re `re`, and strip geometry `g`.
@@ -634,6 +655,10 @@ impl FanRom {
     }
 
     /// Fan performance at volume flow `q > 0`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn point(&self, op: &Operating, q: f64) -> Result<FanPoint, String> {
         for (n, v) in [("rpm", op.rpm), ("rho", op.rho), ("nu", op.nu), ("q", q)] {
             if !(v.is_finite() && v > 0.0) {
@@ -687,12 +712,20 @@ impl FanRom {
     }
 
     /// Fan curve at the given flows.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn curve(&self, op: &Operating, qs: &[f64]) -> Result<Vec<FanPoint>, String> {
         qs.iter().map(|&q| self.point(op, q)).collect()
     }
 
     /// Operating point against `system` on the total-to-static rise, scanning `n_scan` intervals of `[q_lo, q_hi]`.
     /// Located failures: no intersection, or the operating point has stalled strips or a rising static characteristic.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn operating_point(
         &self,
         op: &Operating,
@@ -719,6 +752,10 @@ impl FanRom {
 
     /// Steady-loading tonal harmonic `m` at an observer (distance `r_obs`, polar angle `theta` from the axis toward the
     /// thrust on the fluid), from the strip loads of `point` (see [`tonal_harmonic`]).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn tone(
         &self,
         op: &Operating,
@@ -741,6 +778,10 @@ impl FanRom {
     /// over all `B` blades of Ffowcs Williams & Hall (1970) `U^5` trailing-edge turbulent boundary-layer scattering (with
     /// solidity wake-interaction amplification) and tip-clearance vortex broadband scattering, combined in quadrature with
     /// the Gutin BPF1 RMS tone.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn broadband_noise(
         &self,
         op: &Operating,
@@ -809,7 +850,7 @@ impl FanRom {
     }
 }
 
-/// System curve `dp = k Q^2 + l Q` (the lumped network with zero reference pressure).
+/// System curve `dp = k Q^2 + l Q` (the lumped network of F-113 with zero reference pressure).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SystemCurve {
     /// Quadratic coefficient [Pa s^2 / m^6].
@@ -820,6 +861,7 @@ pub struct SystemCurve {
 
 impl SystemCurve {
     /// Pressure drop at flow `q >= 0`.
+    #[must_use]
     pub fn dp(&self, q: f64) -> f64 {
         network_pressure(0.0, self.l, self.k, q)
     }
@@ -840,6 +882,10 @@ pub struct OperatingPoint {
 
 /// Highest-flow intersection of `fan(q)` with `system` on `[q_lo, q_hi]` (scan of `n_scan` intervals, then bisection).
 /// Located failures: an evaluation error, no crossing, or a rising fan characteristic at the crossing.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn operating_point(
     fan: &dyn Fn(f64) -> Result<f64, String>,
     system: &SystemCurve,
@@ -875,7 +921,7 @@ pub fn operating_point(
             q_lo + jmax as f64 * h
         ));
     };
-    let g = |q: f64| fan(q).map(|p| p - system.dp(q)).unwrap_or(f64::NAN);
+    let g = |q: f64| fan(q).map_or(f64::NAN, |p| p - system.dp(q));
     let q = bisect(g, q_lo + j as f64 * h, q_lo + (j + 1) as f64 * h);
     let dp = fan(q)?;
     let e = 1e-6 * (q_hi - q_lo);
@@ -893,18 +939,12 @@ pub fn operating_point(
     })
 }
 
-/// Fan laws (geometric similarity, equal Reynolds number): `(q, dp, power)` at speed ratio `n_ratio` and density ratio
-/// `rho_ratio`: `q n`, `dp rho n^2`, `power rho n^3`.
-pub fn fan_law(q: f64, dp: f64, power: f64, n_ratio: f64, rho_ratio: f64) -> (f64, f64, f64) {
-    (
-        q * n_ratio,
-        dp * rho_ratio * n_ratio * n_ratio,
-        power * rho_ratio * n_ratio * n_ratio * n_ratio,
-    )
-}
-
 /// Steady-loading tonal harmonic `m` (peak amplitude, Pa) of a rotor whose loading is a set of compact rings
 /// `(radius, thrust, torque)` that share one blade azimuth: the signed sum of [`Rotor::harmonic_pressure`] over the rings.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn tonal_harmonic(
     blades: usize,
     omega: f64,
@@ -932,6 +972,10 @@ pub fn tonal_harmonic(
 /// Free-vortex inverse design: the stagger at every strip mid radius (returned as sections there) that makes the strip
 /// solution on the attached branch give `dc_theta = k_vortex / r` at flow `q`, with the given chord / camber and the drag
 /// terms of `model` (the secondary drag makes the required `C_L` the root of a quadratic). The tip-loss term does not enter.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn free_vortex_design(
     base: &RomFan,
     model: &RomModel,

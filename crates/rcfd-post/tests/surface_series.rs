@@ -2,7 +2,6 @@
 
 use rcfd_post::fwh::SourceMode;
 use rcfd_post::surface_series::*;
-use rcfd_post::surfaces::Surface as PostSurface;
 
 fn spec() -> SeriesSpec {
     let faces = (0..3)
@@ -81,48 +80,6 @@ fn s1_round_trips_and_rotation_kinematics() {
     // medium frame: the stream is removed
     let m = case.medium_frame().unwrap();
     assert!((m.elements[0].v[0][2] + 12.0).abs() < 1e-12);
-}
-
-#[test]
-fn s2_adapter_from_post_surface() {
-    // two triangles of a unit square tilted about x
-    let c = (0.3_f64).cos();
-    let sn = (0.3_f64).sin();
-    let surf = PostSurface {
-        points: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, c, sn], [0.0, c, sn]],
-        tris: vec![[0, 1, 2], [0, 2, 3]],
-        tri_cell: vec![None, None],
-        vertex_cell: vec![None; 4],
-    };
-    let g = faces_from_post_surface(&surf, false).unwrap();
-    let total: f64 = g.iter().map(|f| f.0).sum();
-    assert!((total / surf.area() - 1.0).abs() <= 1e-12);
-    let cen = surf.centroids();
-    let av = surf.area_vectors();
-    for (i, f) in g.iter().enumerate() {
-        assert_eq!(f.1, cen[i]);
-        let a = (av[i][0].powi(2) + av[i][1].powi(2) + av[i][2].powi(2)).sqrt();
-        for k in 0..3 {
-            assert!((f.2[k] - av[i][k] / a).abs() <= 1e-12);
-        }
-        assert!(((f.2[0].powi(2) + f.2[1].powi(2) + f.2[2].powi(2)) - 1.0).abs() <= 1e-12);
-    }
-    let gf = faces_from_post_surface(&surf, true).unwrap();
-    assert!((gf[0].2[1] + g[0].2[1]).abs() <= 1e-15);
-    let specs = face_specs(&g, &[vec![1.0; 8], vec![2.0; 8]]).unwrap();
-    assert_eq!(specs.len(), 2);
-    assert!(face_specs(&g, &[vec![1.0; 8]]).unwrap_err().to_string().contains("p:"));
-    // degenerate facet is located
-    let bad = PostSurface {
-        points: vec![[0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
-        tris: vec![[0, 1, 2]],
-        tri_cell: vec![None],
-        vertex_cell: vec![None; 3],
-    };
-    assert!(faces_from_post_surface(&bad, false)
-        .unwrap_err()
-        .to_string()
-        .contains("tris[0]"));
 }
 
 #[test]

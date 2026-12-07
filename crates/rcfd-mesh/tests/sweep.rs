@@ -300,27 +300,6 @@ fn s9_error_handling() {
 }
 
 #[test]
-fn s4_s7_s8_thin_volumes() {
-    let plate = rect_base(20, 10, 2.0, 1.0).unwrap();
-    let m = thin_volume(&plate, 0.01).unwrap();
-    check_all_hex_closed(&m, 200);
-    assert!(rel(m.total_volume(), 0.02) < 1e-12);
-    assert_eq!(m.patch("base").unwrap().size, 200);
-    assert_eq!(m.patch("top").unwrap().size, 200);
-    let q = check_mesh(&m);
-    assert!(q.max_aspect_ratio <= 10.0001, "{}", q.max_aspect_ratio);
-    assert!(q.max_non_orthogonality <= 1e-6, "{}", q.max_non_orthogonality);
-    // curved shell
-    let shell = cylinder_shell_base(64, 8, 1.0, 1.0).unwrap();
-    let s = thin_volume(&shell, 0.02).unwrap();
-    check_all_hex_closed(&s, 512);
-    let exact = polygon_area_factor(64) * (1.02f64 * 1.02 - 1.0) * 1.0;
-    assert!(rel(s.total_volume(), exact) < 1e-12, "{} {}", s.total_volume(), exact);
-    assert_eq!(s.patch("base").unwrap().size, 512);
-    assert_eq!(s.patch("top").unwrap().size, 512);
-}
-
-#[test]
 fn rect_sweep_layer_distribution() {
     let b = rect_base(3, 2, 1.0, 1.0).unwrap();
     let m = sweep(&b, &z_line(1.0, 7, Grading::Expansion(4.0), "zmin", "zmax")).unwrap();

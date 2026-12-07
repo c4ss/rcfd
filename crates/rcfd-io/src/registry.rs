@@ -87,34 +87,6 @@ pub fn all() -> Vec<FormatInfo> {
     ]
 }
 
-/// Run the conformance case of one format (errors carry the format name).
-pub fn conformance_with(name: &str, tamper: bool) -> Result<(), String> {
-    let list = all();
-    let info = list
-        .iter()
-        .find(|i| i.name == name)
-        .ok_or_else(|| format!("format '{name}' is not in the registry"))?;
-    match (info.status, info.conformance) {
-        (Status::Supported, Some(case)) => case(tamper).map_err(|e| format!("{name}: {e}")),
-        (Status::NotSupported(why), _) => Err(format!("{name}: not supported ({why})")),
-        _ => Err(format!("{name}: no conformance case registered")),
-    }
-}
-
-/// Run the conformance case of one format.
-pub fn conformance_for(name: &str) -> Result<(), String> {
-    conformance_with(name, false)
-}
-
-/// Run every supported format: `(name, result)`.
-pub fn run_all() -> Vec<(&'static str, Result<(), String>)> {
-    all()
-        .into_iter()
-        .filter(|i| i.status == Status::Supported)
-        .map(|i| (i.name, conformance_for(i.name)))
-        .collect()
-}
-
 // ---- helpers ---------------------------------------------------------------------------------------------------------------
 
 const MARK: f64 = 123.5;

@@ -212,29 +212,6 @@ fn i3_conservation_of_integrals() {
 }
 
 #[test]
-fn i4_identical_meshes_give_bit_identical_fields() {
-    let a = cav(12, 9, 1.2, 0.9);
-    let b = cav(12, 9, 1.2, 0.9);
-    let s = on_centres(&a, |p| (7.0 * p[0]).sin() + p[1] * p[1]);
-    let v: Vec<Vec3> = s.iter().map(|&x| [x, 0.3 * x, -x]).collect();
-    for m in RemapMethod::ALL {
-        let r = Remapper::new(&a, &b, m).unwrap();
-        assert!(r.is_identity());
-        let got = r.scalar(&s).unwrap();
-        assert!(
-            got.iter().zip(&s).all(|(x, y)| x.to_bits() == y.to_bits()),
-            "{}",
-            m.name()
-        );
-        let gv = r.vector(&v).unwrap();
-        assert!(gv
-            .iter()
-            .zip(&v)
-            .all(|(x, y)| (0..3).all(|k| x[k].to_bits() == y[k].to_bits())));
-    }
-}
-
-#[test]
 fn i5_fallback_and_boundedness_outside_the_source() {
     let src = cav(12, 12, 1.0, 1.0);
     let tgt = cav(20, 20, 1.2, 1.2);

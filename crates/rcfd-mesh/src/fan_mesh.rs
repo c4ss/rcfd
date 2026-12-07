@@ -1,11 +1,11 @@
-//! Body-fitted periodic single-passage hexahedral mesh of an [`AxialFan`] (wave 32A).
+//! Body-fitted periodic single-passage hexahedral mesh of an [`AxialFan`].
 //!
 //! One structured index space `(i, j, k)` = (axial column, pitchwise, radial). Every radial node layer is a 2-D grid in the
 //! unrolled plane `(z, s)`: columns are `z = const` lines; the seams follow the camber line inside the chord range and are
 //! axial outside; the solid footprint (chord columns, middle band, layers below the blade tip) is deleted, so the faces of
 //! kept cells next to deleted cells form the `blade` patch. The blade is cut by the planes `z = z_a` and `z = z_b` (chord
 //! fractions `trunc_le`, `trunc_te` along the camber line), giving flat blunt end faces of height about `2 yt`.
-//! This is a lower-fidelity mesh: see the limits and `docs/meshing.md`.
+//! This is a lower-fidelity mesh: see the limits in ADR 0065 and `docs/meshing.md`.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use crate::fan::{AxialFan, FanError, Side, Station};
@@ -30,6 +30,7 @@ pub enum FirstCell {
 
 /// First cell height for a target `y+` at the cell centre: `h = 2 y+ nu / u_tau`, `u_tau = U sqrt(Cf/2)`,
 /// `Cf = 0.0576 Re_c^(-1/5)`, `Re_c = U c / nu` (flat-plate turbulent correlation, an estimate).
+#[must_use]
 pub fn first_cell_height_from_yplus(y_plus: f64, speed: f64, nu: f64, chord: f64) -> f64 {
     let re = speed * chord / nu;
     let cf = 0.0576 * re.powf(-0.2);
@@ -128,11 +129,13 @@ pub struct SectorMesh {
 
 impl SectorMesh {
     /// Structured point id.
+    #[must_use]
     pub fn node(&self, i: usize, j: usize, k: usize) -> usize {
         i + (self.n_i + 1) * (j + (self.n_j + 1) * k)
     }
 
     /// Quality distribution of the mesh.
+    #[must_use]
     pub fn quality(&self) -> QualitySummary {
         quality_summary(&self.mesh)
     }
@@ -151,15 +154,19 @@ pub fn quality_summary(mesh: &Mesh) -> QualitySummary {
         p99_non_orthogonality: no[((no.len() as f64 * 0.99) as usize).min(no.len().saturating_sub(1))],
         n_above_50: no.iter().filter(|&&x| x > 50.0).count(),
         n_above_60: no.iter().filter(|&&x| x > 60.0).count(),
-        max_skewness: m.skewness.iter().cloned().fold(0.0, f64::max),
-        max_aspect_ratio: m.aspect_ratio.iter().cloned().fold(0.0, f64::max),
-        max_volume_ratio: m.volume_ratio.iter().cloned().fold(0.0, f64::max),
-        min_volume: mesh.cell_volumes().iter().cloned().fold(f64::INFINITY, f64::min),
+        max_skewness: m.skewness.iter().copied().fold(0.0, f64::max),
+        max_aspect_ratio: m.aspect_ratio.iter().copied().fold(0.0, f64::max),
+        max_volume_ratio: m.volume_ratio.iter().copied().fold(0.0, f64::max),
+        min_volume: mesh.cell_volumes().iter().copied().fold(f64::INFINITY, f64::min),
     }
 }
 
 /// `n + 1` offsets `0 = x_0 < ... < x_n = len` with exactly geometric boundary-layer cells `h1 g^m` (first `nb` cells)
 /// from the low and/or high end and a geometric fit (ratio solved) of the cells in between.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn graded_cells(
     len: f64,
     n: usize,
@@ -386,6 +393,12 @@ fn hex_faces(p: [usize; 8]) -> Vec<Vec<usize>> {
 }
 
 /// Build the periodic single-passage mesh.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+// One staged algorithm, not yet split.
+#[allow(clippy::cognitive_complexity, clippy::too_many_lines)]
 pub fn build_sector_mesh(fan: &AxialFan, spec: &SectorSpec) -> Result<SectorMesh, Vec<FanError>> {
     let mut errs = fan.validate();
     let mut bad = |p: &str, m: String| errs.push(FanError::new(p, m));
@@ -422,12 +435,12 @@ pub fn build_sector_mesh(fan: &AxialFan, spec: &SectorSpec) -> Result<SectorMesh
     let h1 = match spec.first_cell {
         FirstCell::Height(h) => h,
         FirstCell::YPlus { y_plus, speed, nu } => {
-            if !(y_plus > 0.0 && speed > 0.0 && nu > 0.0) {
-                bad("first_cell", "y_plus, speed and nu must be positive".into());
-                1.0
-            } else {
+            if y_plus > 0.0 && speed > 0.0 && nu > 0.0 {
                 let mid = fan.station_at(0.5 * (fan.r_hub + fan.r_tip));
                 first_cell_height_from_yplus(y_plus, speed, nu, mid.chord)
+            } else {
+                bad("first_cell", "y_plus, speed and nu must be positive".into());
+                1.0
             }
         }
     };
@@ -456,7 +469,8 @@ pub fn build_sector_mesh(fan: &AxialFan, spec: &SectorSpec) -> Result<SectorMesh
     let mut radii: Vec<f64> = rs_span.iter().map(|x| fan.r_hub + x).collect();
     radii[spec.n_span] = fan.r_tip;
     radii.extend(rs_gap[1..].iter().map(|x| fan.r_tip + x));
-    *radii.last_mut().expect("layers") = fan.r_shroud();
+    let last = radii.len() - 1;
+    radii[last] = fan.r_shroud();
 
     let mut grid = vec![[0.0; 3]; ni1 * nj1 * (n_k + 1)];
     let ang = fan.sector_angle();
@@ -498,7 +512,8 @@ pub fn build_sector_mesh(fan: &AxialFan, spec: &SectorSpec) -> Result<SectorMesh
         zs.extend(dn[1..].iter().map(|x| zb + x));
         zs[spec.n_up] = za;
         zs[spec.n_up + spec.n_chord] = zb;
-        *zs.last_mut().expect("columns") = fan.axial_extent;
+        let last = zs.len() - 1;
+        zs[last] = fan.axial_extent;
         // wall nodes of the chord columns
         let c0 = spec.n_up;
         let mut wall_lo = Vec::new();
@@ -524,7 +539,7 @@ pub fn build_sector_mesh(fan: &AxialFan, spec: &SectorSpec) -> Result<SectorMesh
             let (dz, ds) = (w[b].0 - w[a].0, w[b].1 - w[a].1);
             dz / dz.hypot(ds)
         };
-        for i in 0..n_i + 1 {
+        for i in 0..=n_i {
             let z = zs[i];
             let open = |face: (f64, f64), xi: f64| -> (f64, f64) {
                 let (h0, c) = (face.1 - face.0, 0.5 * (face.0 + face.1));
