@@ -55,7 +55,7 @@ export const SCOPES: readonly ShortcutScope[] = [
  * The palette's search field is a combobox (React Aria's Autocomplete): its keys are the palette's own, so it does not
  * take the text-field keys it overrides (Home and End move through the list, as the combobox pattern does).
  */
-export const SCOPE_OVERLAPS: Readonly<Record<ShortcutScope, readonly ShortcutScope[]>> = {
+const SCOPE_OVERLAPS: Readonly<Record<ShortcutScope, readonly ShortcutScope[]>> = {
   global: [],
   palette: [],
   'case-editor': ['text-field'],

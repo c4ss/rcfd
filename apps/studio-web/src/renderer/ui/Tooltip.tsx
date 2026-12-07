@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { Tooltip as AriaTooltip, type TooltipProps as AriaTooltipProps } from 'react-aria-components';
 
-export interface TooltipProps extends Omit<AriaTooltipProps, 'className' | 'style' | 'children'> {
+interface TooltipProps extends Omit<AriaTooltipProps, 'className' | 'style' | 'children'> {
   children: ReactNode;
 }
 

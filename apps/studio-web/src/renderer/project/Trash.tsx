@@ -18,7 +18,7 @@ import { dateTime, kilobytes, plural } from './format.js';
 export const trashScope = (folder: string): string => `project:${folder}`;
 
 /** What one move takes: the engine operation, its arguments, and the words that name what moves. */
-export interface TrashTarget {
+interface TrashTarget {
   readonly what: 'run' | 'results' | 'case';
   readonly params: Readonly<Record<string, unknown>>;
   /** "run r-...", "the results of run r-...", "cases/a.toml". */
@@ -60,7 +60,7 @@ export function caseTarget(path: string, unsavedSession?: string): TrashTarget {
 }
 
 /** The engine's refusal in words, with the way out. */
-export function trashWords(r: Extract<TrashOutcome, { ok: false }>): string {
+function trashWords(r: Extract<TrashOutcome, { ok: false }>): string {
   const data = (r.data ?? {}) as Record<string, unknown>;
   switch (r.code) {
     case 1002:
@@ -86,7 +86,7 @@ const tokenOf = (r: TrashOutcome): string => (r.ok && typeof r.result['token'] =
  * Moves a target to the trash through the engine and records the move as a step of the project's history: undo
  * restores it (restore_trash), redo moves it again (under a new token).
  */
-export async function moveToTrash(folder: string, t: TrashTarget): Promise<TrashOutcome> {
+async function moveToTrash(folder: string, t: TrashTarget): Promise<TrashOutcome> {
   const r = await trashRequest(t.what, t.params);
   if (!r.ok) return r;
   let token = tokenOf(r);

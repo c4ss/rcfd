@@ -31,15 +31,15 @@ import { SegmentedToggle } from '../ui/index.js';
 const DecisionPanel = lazy(() => import('../history/DecisionPanel.js').then((m) => ({ default: m.DecisionPanel })));
 
 /** What closes: one session of the case editor, the open project, or the window (the Studio). */
-export type CloseScope = { readonly kind: 'session'; readonly session: string } | { readonly kind: 'project' } | { readonly kind: 'window' };
+type CloseScope = { readonly kind: 'session'; readonly session: string } | { readonly kind: 'project' } | { readonly kind: 'window' };
 
 /** How the close may go on: nothing was unsaved, the changes were saved or discarded; or the user kept editing. */
-export type CloseOutcome = 'clean' | 'saved' | 'discarded' | 'cancel';
+type CloseOutcome = 'clean' | 'saved' | 'discarded' | 'cancel';
 
 /** The runs' answer: stop them, keep them running, or not asked (no active run of a runner the Studio owns). */
-export type RunsAnswer = 'stop' | 'keep' | null;
+type RunsAnswer = 'stop' | 'keep' | null;
 
-export interface CloseDecision {
+interface CloseDecision {
   readonly outcome: CloseOutcome;
   readonly runs: RunsAnswer;
   /** Hides the panel when it was kept up while the close goes on (Stop runs and close: "Stopping the runs."). */
@@ -47,7 +47,7 @@ export interface CloseDecision {
 }
 
 /** A session holding changes not saved. */
-export interface UnsavedCase {
+interface UnsavedCase {
   readonly session: string;
   readonly path: string;
   readonly count: number;
@@ -88,7 +88,7 @@ async function commitTyping(): Promise<HTMLElement | null> {
 }
 
 /** The sessions of the scope that hold changes not saved, oldest first (the counts Save writes). */
-export async function unsavedCases(scope: CloseScope): Promise<{ unsaved: UnsavedCase[]; project: string | null }> {
+async function unsavedCases(scope: CloseScope): Promise<{ unsaved: UnsavedCase[]; project: string | null }> {
   const s = await caseDoor.state();
   if (!s.ok) return { unsaved: [], project: null };
   const folder = s.result.project?.folder ?? null;
@@ -109,7 +109,7 @@ const nothing = (): void => undefined;
  * Studio owns holds active runs; resolves when the close may go on (or not), with the runs' answer. A second request
  * while one is shown cancels the first.
  */
-export async function confirmCloseDecision(scope: CloseScope): Promise<CloseDecision> {
+async function confirmCloseDecision(scope: CloseScope): Promise<CloseDecision> {
   const before = await commitTyping();
   const [{ unsaved, project }, plan] = await Promise.all([unsavedCases(scope), scope.kind === 'session' ? Promise.resolve(NO_PLAN) : runnerPlan()]);
   const runs = runnerNeedsAsk(plan) ? plan.runs : [];

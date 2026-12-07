@@ -24,7 +24,7 @@ export function pictogramOf(status: RunStatus | null): RunState {
 }
 
 /** The run state in words, for sentences ("is running", "has finished without converging"). */
-export function stateWords(status: RunStatus | null): string {
+function stateWords(status: RunStatus | null): string {
   switch (status?.state) {
     case undefined:
       return 'is in a state the Studio has not read yet';

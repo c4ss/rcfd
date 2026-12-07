@@ -42,7 +42,7 @@
 // one known place inside the installed Studio or inside the checkout, never a search.
 import path from 'node:path';
 
-export interface EnginePart {
+interface EnginePart {
   /** The program's name without .exe. */
   readonly name: 'rcfd' | 'rcfd-mcp' | 'rcfd-runner';
   /** The cargo package that builds it. */

@@ -37,7 +37,7 @@ export interface RunnerSeen {
   readonly studioPid?: number;
 }
 
-export const sameRunner = (a: RunnerSeen | null, b: RunnerSeen | null): boolean =>
+const sameRunner = (a: RunnerSeen | null, b: RunnerSeen | null): boolean =>
   a !== null && b !== null && a.pid === b.pid && a.started === b.started;
 
 /** What the Studio knows of a project's runner since it opened the project. */
@@ -76,7 +76,7 @@ export function observeRunner(o: Ownership, seen: RunnerSeen | null, self: numbe
 }
 
 /** The runner's states of a run that is not over. */
-export const ACTIVE_RUN_STATES = ['queued', 'running', 'paused'] as const;
+const ACTIVE_RUN_STATES = ['queued', 'running', 'paused'] as const;
 export const isActiveRunState = (s: string): boolean => (ACTIVE_RUN_STATES as readonly string[]).includes(s);
 
 /** A run queued, running or paused, as the runner's records say at the close. */
@@ -106,7 +106,7 @@ export interface RunnerPlan {
 export const NO_PLAN: RunnerPlan = { owned: false, kept: null, runs: [] };
 
 /** The user's answer for the runs: stop them, keep them running, or not asked (no prompt was possible or needed). */
-export const RUNNER_CHOICES = ['stop', 'keep', 'unasked'] as const;
+const RUNNER_CHOICES = ['stop', 'keep', 'unasked'] as const;
 export type RunnerChoice = (typeof RUNNER_CHOICES)[number];
 
 /** What the close does to the runner. */

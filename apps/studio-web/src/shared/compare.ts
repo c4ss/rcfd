@@ -11,7 +11,7 @@
 // - C4, one colour range: the union of the two views' ranges, exactly.
 
 /** What C1 compares a run's snapshots by. */
-export type TimeKind = 'iteration' | 'time';
+type TimeKind = 'iteration' | 'time';
 
 export interface Snap {
   readonly step: number;
@@ -64,14 +64,14 @@ export function counterpartWords(c: Exclude<Counterpart, { kind: 'match' }>): st
   return c.a === 'iteration' ? 'Steady against transient: no common time' : 'Transient against steady: no common time';
 }
 
-export interface MeshFacts {
+interface MeshFacts {
   readonly nCells: number;
   readonly nPoints: number;
   /** The recorded content hash, 16 hexadecimal digits. */
   readonly meshHash: string;
 }
 
-export type Verdict = { readonly ok: true } | { readonly ok: false; readonly reason: string };
+type Verdict = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 /** C2: the meshes match when the cell counts and the recorded content hashes are equal (and so the point counts). */
 export function meshMatch(a: MeshFacts, b: MeshFacts): Verdict {
@@ -81,7 +81,7 @@ export function meshMatch(a: MeshFacts, b: MeshFacts): Verdict {
   return { ok: true };
 }
 
-export interface FieldFacts {
+interface FieldFacts {
   readonly name: string;
   readonly unit: string;
   readonly location: 'cell' | 'point';

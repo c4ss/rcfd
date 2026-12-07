@@ -31,9 +31,9 @@ function leave(): void {
   else location.hash = '';
 }
 
-export const KEEP_RUNNER_LABEL = 'Keep the runner going after the Studio closes';
+const KEEP_RUNNER_LABEL = 'Keep the runner going after the Studio closes';
 /** The toggle's visible label, the start of its accessible name. */
-export const KEEP_RUNNER_SHORT = 'Keep the runner going';
+const KEEP_RUNNER_SHORT = 'Keep the runner going';
 
 /** The runner setting, as the main process holds it (null until it answers). */
 function useKeepRunner(): [KeepRunnerState | null, (keep: boolean) => void] {

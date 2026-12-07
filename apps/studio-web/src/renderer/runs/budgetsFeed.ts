@@ -28,7 +28,7 @@ export function typedIn(draft: Draft | null, b: RunnerBudgets | null): boolean {
 }
 
 /** `nothing`: the file is as the panel holds it; `take`: show the values read; `say`: another writer's change, typed values kept. */
-export type FeedStep = 'nothing' | 'take' | 'say';
+type FeedStep = 'nothing' | 'take' | 'say';
 
 /** What to do with the file as read after a feed entry about it: `held` is what the panel holds (null: nothing yet). */
 export function feedStep(held: RunnerBudgets | null, read: RunnerBudgets, typed: boolean): FeedStep {

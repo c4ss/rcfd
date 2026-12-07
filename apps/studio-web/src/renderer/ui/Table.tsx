@@ -21,7 +21,7 @@ import {
 import { cx } from './cx.js';
 import { Icon } from './Pictogram.js';
 
-export interface TableProps extends Omit<AriaTableProps, 'className' | 'style'> {
+interface TableProps extends Omit<AriaTableProps, 'className' | 'style'> {
   className?: string;
 }
 
@@ -33,7 +33,7 @@ export function TableHeader<T extends object>({ className, ...rest }: Omit<Table
   return <AriaTableHeader {...rest} className={cx('ui-thead', className)} />;
 }
 
-export interface ColumnProps extends Omit<AriaColumnProps, 'className' | 'style' | 'children'> {
+interface ColumnProps extends Omit<AriaColumnProps, 'className' | 'style' | 'children'> {
   children: ReactNode;
   className?: string;
 }
@@ -62,7 +62,7 @@ export function TableBody<T extends object>({ className, ...rest }: Omit<TableBo
   return <AriaTableBody {...rest} className={cx('ui-tbody', className)} />;
 }
 
-export interface UiRowProps<T extends object> extends Omit<RowProps<T>, 'className'> {
+interface UiRowProps<T extends object> extends Omit<RowProps<T>, 'className'> {
   /** A failed row keeps its fail-wash ground whether selected or not (failures never fade). */
   failed?: boolean;
   /** Not the selected run: its text turns ink-2 (the Fade by Colour Rule). Ignored for a failed row. */

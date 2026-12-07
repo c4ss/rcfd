@@ -24,7 +24,7 @@ import type { RunRow } from './model.js';
 // ---- residual columns
 
 /** The equations whose latest residual the run list shows (the egui Studio's two columns), in this order. */
-export const RESIDUAL_EQUATIONS = ['u', 'p'] as const;
+const RESIDUAL_EQUATIONS = ['u', 'p'] as const;
 
 /** The equations some run of the list has a latest residual for. */
 export function residualColumns(rows: readonly RunRow[]): string[] {
@@ -32,7 +32,7 @@ export function residualColumns(rows: readonly RunRow[]): string[] {
 }
 
 /** A residual in three significant figures (1.23e-6); the engine's full value is the tooltip. */
-export const residualText = (v: number): string => v.toExponential(2);
+const residualText = (v: number): string => v.toExponential(2);
 
 export function ResidualValue({ row, equation }: { row: RunRow; equation: string }) {
   const v = row.detail?.lastResidual?.[equation];

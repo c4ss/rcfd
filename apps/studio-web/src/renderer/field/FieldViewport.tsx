@@ -54,13 +54,13 @@ import './field.css';
  * - `side`: one of a comparison's two views, drawn in the comparison's one range (`onShown` gives its own), no legend;
  * - `difference`: values that are not a stored field (`load`, named by `loadKey`), no derived pictures.
  */
-export type FieldMode =
+type FieldMode =
   | { readonly kind: 'run'; readonly picture?: ViewPicture | undefined; readonly onCancelled?: (shownSnapshot: number | null) => void; readonly forceWebGL?: boolean }
   | { readonly kind: 'follow'; readonly picture?: ViewPicture | undefined; readonly onSettled: (snapshot: number) => void; readonly camera: SharedCamera; readonly choices: SharedChoices }
   | { readonly kind: 'side'; readonly title: string; readonly range: ColourRange | undefined; readonly onShown: (shown: { readonly snapshot: number; readonly lo: number; readonly hi: number }) => void }
   | { readonly kind: 'difference'; readonly title: string; readonly quantity: string; readonly load: FieldLoad; readonly loadKey: string };
 
-export interface FieldViewportProps {
+interface FieldViewportProps {
   readonly store: StoreRef;
   /** 0-based index into the store's snapshots. */
   readonly snapshot: number;

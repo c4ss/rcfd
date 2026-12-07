@@ -23,7 +23,7 @@ import type { JsonValue } from '../../shared/actions/params.js';
 export type SchemaNode = { readonly [k: string]: unknown };
 
 /** The scalar control kinds; `list` holds items of one of them, `json` takes any JSON text. */
-export type ScalarControl = 'boolean' | 'integer' | 'number' | 'string' | 'enum' | 'json';
+type ScalarControl = 'boolean' | 'integer' | 'number' | 'string' | 'enum' | 'json';
 export type Control = ScalarControl | 'list';
 
 interface Common {
@@ -46,14 +46,14 @@ interface Common {
 }
 
 /** `x-rcfd-recommended`: a usual working range, advice only, always with the source the engine cites. */
-export interface Recommended {
+interface Recommended {
   readonly minimum?: number;
   readonly maximum?: number;
   readonly source: string;
 }
 
 /** The facts of a scalar schema node a control is made from. */
-export interface ScalarSpec {
+interface ScalarSpec {
   readonly control: ScalarControl;
   /** The schema's default, when it states one. */
   readonly default?: JsonValue;
@@ -138,7 +138,7 @@ function scalarSpec(node: SchemaNode): ScalarSpec {
 }
 
 /** The fields of an object node in the engine's declaration order: `required` first, then the rest as listed. */
-export function fieldOrder(node: SchemaNode): string[] {
+function fieldOrder(node: SchemaNode): string[] {
   const props = isObject(node['properties']) ? Object.keys(node['properties']) : [];
   const required = Array.isArray(node['required']) ? node['required'].filter((k): k is string => typeof k === 'string' && props.includes(k)) : [];
   return [...required, ...props.filter((k) => !required.includes(k))];

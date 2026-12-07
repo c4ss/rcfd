@@ -7,7 +7,7 @@ function ShapeEl({ shape }: { shape: Shape }) {
   return 'circle' in shape ? <circle {...shape.circle} /> : <path d={shape.path} />;
 }
 
-export interface StatePictogramProps {
+interface StatePictogramProps {
   /** One of DESIGN.md's five run states, or paused or cancelled. */
   state: MarkState;
   /** Rows that are not selected fade: the pictogram is half-filled (Fade by Colour). A failure never fades. */
@@ -33,7 +33,7 @@ export function StatePictogram({ state, faded = false, size = 14, className }: S
   );
 }
 
-export interface StateMarkProps extends StatePictogramProps {
+interface StateMarkProps extends StatePictogramProps {
   /** Replaces the state word, e.g. "converged · 13.2 s" (it must still start with the state word). */
   label?: string;
   /**
@@ -70,7 +70,7 @@ export function StateMark({ state, faded, label, className, size, quiet }: State
   );
 }
 
-export interface IconProps {
+interface IconProps {
   name: IconName;
   size?: number;
   className?: string;

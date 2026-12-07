@@ -75,7 +75,7 @@ interface Track {
   distBuffer: InstancedInterleavedBuffer | null;
 }
 
-export interface PlotRange {
+interface PlotRange {
   readonly xlo: number;
   readonly xhi: number;
   readonly ylo: number;

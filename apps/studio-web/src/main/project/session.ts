@@ -45,7 +45,7 @@ import type { RunSite } from '../../shared/sites.js';
 import { decodeActor, decodeCanvas, type CanvasView } from '../../shared/canvas.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
-export const MAX_PAGES = 20;
+const MAX_PAGES = 20;
 const PAGE = 100;
 
 /** Run details read between two pushes of the view while many are read (the first read of a large project). */
@@ -57,7 +57,7 @@ const DETAILS: ReadKind = 0;
 const RUNS: ReadKind = 1;
 const FULL: ReadKind = 2;
 
-export interface SessionDeps {
+interface SessionDeps {
   startServer(folder: string): Promise<ProjectServerLike>;
   listFiles(root: string, top: string): Promise<Names>;
   now(): string;
@@ -71,7 +71,7 @@ export interface SessionDeps {
 }
 
 /** What the session asks of its runs' sites after each read of the run list (null: nothing changed). */
-export interface RunSitesLike {
+interface RunSitesLike {
   update(ids: readonly string[]): Promise<Readonly<Record<string, RunSite>> | null>;
 }
 
@@ -119,7 +119,7 @@ function settingChanges(v: readonly unknown[]): SettingChange[] {
  * Whether a fresh feed entry changes what a shown view reads through `read_view`: the case file of
  * one of its setting panels.
  */
-export function canvasReadsAgain(canvas: CanvasView | undefined, entries: readonly ChangeEntry[]): boolean {
+function canvasReadsAgain(canvas: CanvasView | undefined, entries: readonly ChangeEntry[]): boolean {
   // A process panel's steps follow every fresh entry but a view's own
   if ((canvas?.view.panels ?? []).some((p) => p.kind === 'process') && entries.some((e) => e.kind !== VIEW_SHOWN && e.kind !== 'view_exported')) return true;
   const cases = new Set((canvas?.view.panels ?? []).flatMap((p) => (p.kind === 'setting' ? [norm(p.case)] : [])));
@@ -127,7 +127,7 @@ export function canvasReadsAgain(canvas: CanvasView | undefined, entries: readon
 }
 
 
-export interface Lists {
+interface Lists {
   readonly info: ProjectInfo | null;
   readonly infoError: string | null;
   readonly cases: Listing<CaseEntry>;
@@ -231,10 +231,10 @@ export async function readLists(server: ProjectServerLike, root: string, listFil
 }
 
 /** Trash items the home reads (`list_trash` limit). */
-export const TRASH_SHOWN = 50;
+const TRASH_SHOWN = 50;
 
 /** One item of `list_trash` as the home keeps it. */
-export function trashItem(x: unknown): TrashItem {
+function trashItem(x: unknown): TrashItem {
   const o = (x ?? {}) as Record<string, unknown>;
   return {
     token: str(o['token']),

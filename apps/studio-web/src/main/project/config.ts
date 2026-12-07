@@ -13,7 +13,7 @@ import path from 'node:path';
 import type { EngineStatus } from '../../shared/project.js';
 import { buildCommand, exe, missingReason, type EngineChoice } from '../engine/locate.js';
 
-export const MCP_EXE = exe('rcfd-mcp');
+const MCP_EXE = exe('rcfd-mcp');
 export const RCFD_EXE = exe('rcfd');
 
 const HOW = `build it with: ${buildCommand([{ name: 'rcfd-mcp', pkg: 'rcfd-mcp' }])}`;

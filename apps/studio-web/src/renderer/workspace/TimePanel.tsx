@@ -27,7 +27,7 @@ export type CursorValue =
   | { readonly kind: 'reading'; readonly step: number }
   | { readonly kind: 'error'; readonly step: number; readonly message: string };
 
-export interface TimePanelProps {
+interface TimePanelProps {
   readonly rows: readonly RunRow[];
   readonly bands: readonly Band[];
   readonly axis: Axis;

@@ -31,9 +31,9 @@ export function runnerStarterEnv(env: NodeJS.ProcessEnv = process.env, pid: numb
 }
 
 /** How often the open project's runner is looked at. */
-export const RUNNER_LOOK_MS = 1000;
+const RUNNER_LOOK_MS = 1000;
 /** The longest the close waits for cancelled runs to end (a solver has cancel_grace_ms, 10 s by default, to stop). */
-export const STOP_WAIT_S = 30;
+const STOP_WAIT_S = 30;
 
 const processAlive = (pid: number): boolean => {
   try {
@@ -73,7 +73,7 @@ export async function readRunnerSeen(folder: string, alive: (pid: number) => boo
 }
 
 /** One rcfd-runner command for `folder`; resolves with its exit code and standard output. Nothing is inherited. */
-export function runnerCommand(exe: string, folder: string, args: readonly string[], timeoutMs: number): Promise<{ code: number | null; out: string }> {
+function runnerCommand(exe: string, folder: string, args: readonly string[], timeoutMs: number): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve) => {
     let out = '';
     let done = false;

@@ -22,7 +22,7 @@ export interface PreparedSurface {
   readonly layers: Layers;
 }
 
-export interface PreparedField {
+interface PreparedField {
   /** 3 per triangle: each corner's owner cell value, unchanged (./surface.ts cornerScalars). */
   readonly scalars: Float32Array<ArrayBuffer>;
   /** The values as given (back from the worker). */

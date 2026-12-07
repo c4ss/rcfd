@@ -6,13 +6,6 @@
 import { useEffect, useState } from 'react';
 import { dispatch, watchServiceState } from '../actions/index.js';
 
-export interface GlossaryTerm {
-  readonly term: string;
-  readonly meaning: string;
-  /** Where the term is used most, as docs/glossary.md writes it (Markdown). */
-  readonly page: string;
-}
-
 export interface CatalogueEntry {
   /** `service`, `workspace`, `mcp`, `cli_exit`, `runner_exit`, `mcp_exit` or `mcp_hook_exit`. */
   readonly surface: string;
@@ -22,42 +15,24 @@ export interface CatalogueEntry {
   readonly recovery: string;
 }
 
-export type Loaded<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };
+type Loaded<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };
 
 /** The JSON-RPC surfaces: one number space shared by the service, the project tools and the MCP server. */
 const RPC_SURFACES = new Set(['service', 'workspace', 'mcp']);
 
 let instance = -1;
-let glossary: Promise<Loaded<readonly GlossaryTerm[]>> | null = null;
 let errors: Promise<Loaded<readonly CatalogueEntry[]>> | null = null;
 
 function reset(next: number) {
   if (next === instance) return;
   instance = next;
-  glossary = null;
   errors = null;
 }
 
 const asString = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** The glossary rows (`help.glossary`), once per service instance. */
-export function loadGlossary(): Promise<Loaded<readonly GlossaryTerm[]>> {
-  glossary ??= dispatch('help.glossary', {}, { undo: false }).then((r) => {
-    if (!r.ok) {
-      glossary = null;
-      return { ok: false, reason: r.error.message };
-    }
-    const terms = (r.result as { terms?: unknown }).terms;
-    const value = Array.isArray(terms)
-      ? terms.map((t: { term?: unknown; meaning?: unknown; page?: unknown }) => ({ term: asString(t.term), meaning: asString(t.meaning), page: asString(t.page) }))
-      : [];
-    return { ok: true, value };
-  });
-  return glossary;
-}
-
 /** The error catalogue (`help.errors`), once per service instance. */
-export function loadErrors(): Promise<Loaded<readonly CatalogueEntry[]>> {
+function loadErrors(): Promise<Loaded<readonly CatalogueEntry[]>> {
   errors ??= dispatch('help.errors', {}, { undo: false }).then((r) => {
     if (!r.ok) {
       errors = null;
@@ -82,11 +57,6 @@ export function loadErrors(): Promise<Loaded<readonly CatalogueEntry[]>> {
 export function recoveryOf(list: readonly CatalogueEntry[] | null, code: unknown): string | null {
   if (list === null || typeof code !== 'number') return null;
   return list.find((e) => RPC_SURFACES.has(e.surface) && e.code === code)?.recovery ?? null;
-}
-
-/** A glossary row by its term (exact, as docs/glossary.md names it). */
-export function termOf(list: readonly GlossaryTerm[] | null, term: string): GlossaryTerm | null {
-  return list?.find((t) => t.term === term) ?? null;
 }
 
 function useLoaded<T>(load: () => Promise<Loaded<T>>): Loaded<T> | null {
@@ -122,9 +92,4 @@ function useLoaded<T>(load: () => Promise<Loaded<T>>): Loaded<T> | null {
 export function useErrorCatalogue(): readonly CatalogueEntry[] | null {
   const v = useLoaded(loadErrors);
   return v?.ok ? v.value : null;
-}
-
-/** The glossary for a surface: null until the service answered, or why it is unavailable. */
-export function useGlossary(): Loaded<readonly GlossaryTerm[]> | null {
-  return useLoaded(loadGlossary);
 }

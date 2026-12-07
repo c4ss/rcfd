@@ -25,7 +25,7 @@ export interface RunResult {
   readonly stderr: string;
 }
 
-export interface ClaudeCodeDeps {
+interface ClaudeCodeDeps {
   /** Where claude is (read once at start). */
   readonly claude: ClaudeLocation;
   /** The engine's rcfd-mcp, or null when the Studio has none. */
@@ -53,7 +53,7 @@ export function addCommand(engine: string, folder: string): string {
 }
 
 /** What `claude mcp get <name>` printed, as far as the Studio reads it. */
-export interface GetAnswer {
+interface GetAnswer {
   readonly found: boolean;
   readonly scope: string | null;
   readonly command: string | null;

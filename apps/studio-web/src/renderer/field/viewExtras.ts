@@ -22,7 +22,7 @@ export type RangeMode = 'snapshot' | 'run' | 'fixed';
 export const STORE_LENGTH_UNIT = 'm';
 
 /** The unit of a store's lengths and where it comes from. */
-export interface LengthUnit {
+interface LengthUnit {
   readonly unit: string;
   readonly from: 'data.open' | 'derive' | 'documented';
   /** Said in the tooltips of the lengths. */

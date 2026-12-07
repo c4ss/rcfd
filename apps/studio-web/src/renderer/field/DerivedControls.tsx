@@ -8,25 +8,21 @@
 // (data.derive), the GLB read by ./glb.ts, with the view's tag so that a superseded request is cancelled.
 // The iso-surface's panel sets its level within the shown field's range; the streamlines' panel the axis their seed
 // line runs along and the number of seeds. useArrows (the Studio's own arrows, T3) is kept for the tests' reference.
-import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Focusable, ToggleButton, TooltipTrigger } from 'react-aria-components';
-import type { DeriveArgs, StoreRef, SurfaceData } from '../../shared/data.js';
-import { cancelLoads, loadDerived, loadField } from '../data/door.js';
+import type { DeriveArgs, StoreRef } from '../../shared/data.js';
+import { cancelLoads, loadDerived } from '../data/door.js';
 import { readGlb, type Glb } from './glb.js';
 import { AXIS_NAMES, type Axis, type Cut } from '../../shared/data.js';
 import { fmtGlance } from '../../shared/glance.js';
 import { IconButton, SegmentedToggle, Slider, Tooltip } from '../ui/index.js';
 import {
   availability,
-  COMPONENT_FIELD,
   DERIVED_ICON,
   DERIVED_KINDS,
   DERIVED_NAME,
-  vectorComponents,
-  vectorGlyphs,
   type DerivedContext,
   type DerivedKind,
-  type Glyphs,
   type Layers,
   type Rake,
 } from './derived.js';
@@ -39,7 +35,7 @@ function DerivedIcon({ kind }: { kind: DerivedKind }) {
   );
 }
 
-export interface DerivedControlsProps {
+interface DerivedControlsProps {
   /** Null until the store and its surface are read (every control is then unavailable, saying so). */
   readonly ctx: DerivedContext | null;
   readonly cut: Cut | null;
@@ -138,76 +134,9 @@ export function CutPanel({ cut, layers, unit, onCut }: { cut: Cut; layers: Layer
   );
 }
 
-export type ArrowsState =
-  | { readonly kind: 'off' }
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'error'; readonly message: string }
-  | { readonly kind: 'on'; readonly glyphs: Glyphs; readonly snapshot: number };
-
-/**
- * The arrows of one snapshot: the stored velocity components through the data door, then `vectorGlyphs` (T3). Null
- * inputs or `on` false give `off`.
- */
-export function useArrows(
-  store: StoreRef,
-  snapshot: number | null,
-  surface: SurfaceData | null,
-  layers: Layers | null,
-  nCells: number,
-  on: boolean,
-  tagBase: string,
-  /** Where the arrows are made (the field worker); without it, here. */
-  glyphsOf?: (surface: SurfaceData, components: readonly (Float32Array | null)[], layers: Layers, nCells: number) => Promise<Glyphs>,
-): ArrowsState {
-  const [state, setState] = useState<ArrowsState>({ kind: 'off' });
-  const storeKey = store.path;
-  const need = useMemo(() => (layers ? vectorComponents(layers) : []), [layers]);
-  useEffect(() => {
-    if (!on || snapshot === null || !surface || !layers) {
-      setState({ kind: 'off' });
-      return;
-    }
-    let live = true;
-    const tag = `${tagBase}-arrows-${snapshot}`;
-    setState((s) => (s.kind === 'on' ? s : { kind: 'loading' }));
-    void (async () => {
-      const comps: (Float32Array | null)[] = [null, null, null];
-      for (const k of need) {
-        const r = await loadField(store, snapshot, COMPONENT_FIELD[k], { tag });
-        if (!live) return;
-        if (!r.ok) {
-          setState({ kind: 'error', message: `${COMPONENT_FIELD[k]} could not be read: ${r.error.message}` });
-          return;
-        }
-        if (r.result.values.length !== nCells) {
-          setState({ kind: 'error', message: `${COMPONENT_FIELD[k]} has ${r.result.values.length} values for ${nCells} cells.` });
-          return;
-        }
-        comps[k] = r.result.values;
-      }
-      let glyphs: Glyphs;
-      try {
-        glyphs = glyphsOf ? await glyphsOf(surface, comps, layers, nCells) : vectorGlyphs(surface, comps, layers, nCells);
-      } catch (e) {
-        if (!live) return;
-        setState({ kind: 'error', message: `The arrows could not be made: ${e instanceof Error ? e.message : String(e)}` });
-        return;
-      }
-      if (!live) return;
-      setState({ kind: 'on', glyphs, snapshot });
-    })();
-    return () => {
-      live = false;
-      void cancelLoads(tag);
-    };
-    // `store` is named by storeKey
-  }, [storeKey, snapshot, surface, layers, nCells, on, tagBase, need, glyphsOf]);
-  return state;
-}
-
 // ----: the engine's derived pictures --------------------------------------------------------------------------
 
-export type DerivedPicture =
+type DerivedPicture =
   | { readonly kind: 'off' }
   | { readonly kind: 'error'; readonly key: string; readonly message: string }
   /** `glb` is the last picture made (it stays shown while a newer one is made); `key` names what it was made for. */

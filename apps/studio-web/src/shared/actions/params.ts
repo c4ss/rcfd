@@ -57,7 +57,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
 };
 
 /** Null when `v` is made of JSON values only. */
-export function jsonValueProblem(v: unknown, where: string, depth = 0): string | null {
+function jsonValueProblem(v: unknown, where: string, depth = 0): string | null {
   if (depth > 64) return `${where} is nested deeper than 64`;
   if (v === null || typeof v === 'boolean' || typeof v === 'string') return null;
   if (typeof v === 'number') return Number.isFinite(v) ? null : `${where} is not a finite number`;

@@ -27,9 +27,3 @@ export function fmtGlance(v: number): string {
   }
   return v.toExponential(2).replace('e+', 'e');
 }
-
-/** A value with its unit for the glance layer (`1.23 m/s`; no unit, the number alone). */
-export function fmtGlanceUnit(v: number, unit: string | null | undefined): string {
-  const n = fmtGlance(v);
-  return unit ? `${n} ${unit}` : n;
-}

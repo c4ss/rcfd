@@ -16,7 +16,7 @@ export interface ToolServerLike {
 }
 
 /** Time limit of one tool call (ms); a check builds the mesh. */
-export const CASE_CALL_TIMEOUT_MS = 120_000;
+const CASE_CALL_TIMEOUT_MS = 120_000;
 
 export class CaseServer {
   /** Tool calls refused by the allow-list (for tests). */

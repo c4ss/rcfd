@@ -11,7 +11,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 /** Most names listed per folder; the rest are counted (the engine's count is in `project_info`). */
-export const MAX_NAMES = 5000;
+const MAX_NAMES = 5000;
 
 /** The engine's rule for the temporary file of an atomic write (`rcfd_project::atomic::is_temp_name`). */
 export const isTempName = (name: string): boolean => name.startsWith('.') && name.endsWith('.tmp');

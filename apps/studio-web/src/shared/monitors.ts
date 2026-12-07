@@ -10,7 +10,7 @@
 // shape is passed on unchanged.
 
 /** One series of a `monitors.get` reply: abscissa and ordinate of equal length, and the unit (may be empty). */
-export interface MonitorSeriesWire {
+interface MonitorSeriesWire {
   readonly unit: string;
   readonly x: Float64Array | readonly (number | null)[];
   readonly y: Float64Array | readonly (number | null)[];
@@ -50,7 +50,7 @@ export function packMonitors(doc: unknown): unknown {
 }
 
 /** Methods whose results the main process packs before they cross the service port. */
-export const PACKED_METHODS: ReadonlySet<string> = new Set(['monitors.get']);
+const PACKED_METHODS: ReadonlySet<string> = new Set(['monitors.get']);
 
 /** The result of `method` as it crosses the port: packed for the methods above, else unchanged. */
 export function packResult(method: string, result: unknown): unknown {

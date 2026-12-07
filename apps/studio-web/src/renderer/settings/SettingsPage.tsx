@@ -23,7 +23,7 @@ import './settings.css';
 export const SETTINGS_HASH = '#/settings';
 
 /** The session named by the location hash, or null. */
-export function sessionFromHash(hash: string): string | null {
+function sessionFromHash(hash: string): string | null {
   const m = /^#\/settings\/(.+)$/.exec(hash);
   return m ? decodeURIComponent(m[1]!) : null;
 }

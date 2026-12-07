@@ -11,7 +11,7 @@ import { isResidual, residualOrder, residualStyles, type LineStyle } from './sty
 import type { RunStatus } from './useRunFeed.js';
 import { noSeriesSentence, pictogramOf, runName } from './words.js';
 
-export interface ResidualPlotProps {
+interface ResidualPlotProps {
   readonly session: string;
   readonly feed: FeedSnapshot | null;
   readonly status: RunStatus | null;

@@ -11,7 +11,7 @@ import { readComparison, readRunAt, readRunSeries, type Query } from './series.j
 import type { PartPort } from '../port.js';
 
 /** Where the bridge asks: the open project's query, or null when no project is open. */
-export interface RunSource {
+interface RunSource {
   query(): Query | null;
   now(): string;
   /** The open project's folder (null: none), its runner's budgets (through the engine), the system's opener and the picture of the page. */
@@ -32,7 +32,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
 
 const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
-export type ParsedRun = { readonly ok: true; readonly request: RunRequest } | { readonly ok: false; readonly id: number | null; readonly error: RunError };
+type ParsedRun = { readonly ok: true; readonly request: RunRequest } | { readonly ok: false; readonly id: number | null; readonly error: RunError };
 
 /** Checks one message from the port. Anything not exactly a RunRequest is refused, with the reason. */
 export function parseRunRequest(raw: unknown): ParsedRun {

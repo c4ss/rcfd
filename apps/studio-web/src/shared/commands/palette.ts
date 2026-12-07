@@ -19,7 +19,7 @@ import { CASE_ACTIONS, type CaseAction } from '../case.js';
 import { GROUP_ORDER, STUDIO_COMMANDS, type PaletteGroup, type PaletteParam, type ParamKind, type StudioCommand } from './studio.js';
 import { globalShortcutOf, shortcutsOf, type ShortcutScope } from './shortcuts.js';
 
-export type CommandSource = 'service' | 'run' | 'case' | 'studio';
+type CommandSource = 'service' | 'run' | 'case' | 'studio';
 
 export interface PaletteEntry {
   /** The registry id (`run.start`, `project.run_case`, `case.save`, `go.runs`). */

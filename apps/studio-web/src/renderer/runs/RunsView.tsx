@@ -41,7 +41,7 @@ import './runs.css';
 /** The order of the state filter's options. */
 const FILTER_STATES: readonly MarkState[] = ['running', 'paused', 'queued', 'failed', 'cancelled', 'converged', 'finished'];
 
-export interface RunsViewProps {
+interface RunsViewProps {
   view: ProjectView;
   /** The selected run (kept by the project view, so it survives a switch of tab). */
   selected: string | null;

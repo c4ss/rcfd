@@ -177,7 +177,7 @@ export const themes: Readonly<Record<ThemeName, Readonly<Record<PaletteName, str
  * Tints that a theme sets differently. In dark, the popover lift tinted from ink would be a light glow, so its shadow
  * is tinted from the (dark) ground instead; the popover keeps its 1px ink edge.
  */
-export const themeTint: Readonly<Record<ThemeName, Partial<Record<keyof typeof tint, { color: PaletteName; alpha: number }>>>> = {
+const themeTint: Readonly<Record<ThemeName, Partial<Record<keyof typeof tint, { color: PaletteName; alpha: number }>>>> = {
   light: {},
   dark: { 'popover-shadow': { color: 'white', alpha: 0.6 } },
   contrast: {},
@@ -191,7 +191,7 @@ export const font = {
   weights: { regular: 400, medium: 500, bold: 700 },
 } as const;
 
-export interface TypeStyle {
+interface TypeStyle {
   readonly size: number;
   readonly weight: number;
   readonly lineHeight?: number;
@@ -200,7 +200,7 @@ export interface TypeStyle {
 }
 
 /** The type ramp of DESIGN.md (frontmatter `typography`); px sizes. A missing lineHeight inherits body's. */
-export const typeRamp = {
+const typeRamp = {
   display: { size: 30, weight: 700, lineHeight: 1, tracking: '-0.03em', tnum: true },
   headline: { size: 22, weight: 700, tracking: '-0.02em', tnum: true },
   title: { size: 15, weight: 700, tracking: '-0.01em' },
@@ -209,8 +209,6 @@ export const typeRamp = {
   label: { size: 11, weight: 500, tnum: true },
   'chart-micro': { size: 10, weight: 500, tnum: true },
 } as const satisfies Record<string, TypeStyle>;
-
-export type TypeName = keyof typeof typeRamp;
 
 /** Spacing (frontmatter `spacing`), px. */
 export const space = { hair: 2, xs: 4, sm: 6, md: 8, lg: 12, xl: 16, xxl: 24 } as const;
@@ -256,7 +254,7 @@ export const line = {
 export const focus = { width: 2, offset: 1, inset: -2, 'inset-project-tab': -3 } as const;
 
 /** Fade (the Fade by Colour Rule): a faded pictogram is half-filled, its opacity halved; faded text turns ink-2. */
-export const fade = { pictogram: 0.5 } as const;
+const fade = { pictogram: 0.5 } as const;
 
 /** Shadows (design.json `shadows`): the popover lift only (the Flat Field Rule). */
 export const shadow = { popover: { x: 0, y: 6, blur: 18, tint: 'popover-shadow' } } as const;
@@ -279,7 +277,7 @@ export const pictogram = {
   joins: 'miter',
 } as const;
 
-export const breakpoint = { 'min-desktop': 1180 } as const;
+const breakpoint = { 'min-desktop': 1180 } as const;
 
 // ---- CSS custom properties -----------------------------------------------------------------------------------
 

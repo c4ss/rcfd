@@ -7,7 +7,7 @@ import { Extent, linearAxis, logAxis, type Axis } from './range.js';
 import type { SeriesData } from './series.js';
 import type { LineStyle } from './style.js';
 
-export interface PlotFrameProps {
+interface PlotFrameProps {
   /** The series to draw, by name; the map's identity or `version` changes when they change. */
   readonly series: ReadonlyMap<string, { data: SeriesData; style: LineStyle }>;
   readonly version: number;

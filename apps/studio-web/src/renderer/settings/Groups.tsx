@@ -21,7 +21,7 @@ interface DisclosureProps {
 }
 
 /** A ruled row that opens what sits one step away. Its panel is rendered only while open. */
-export function Disclosure({ id, title, notes, description, path, children }: DisclosureProps) {
+function Disclosure({ id, title, notes, description, path, children }: DisclosureProps) {
   const c = useSettings();
   const open = c.isOpen(id);
   const panel = useId();
@@ -93,7 +93,7 @@ export function GroupBody({ group, path }: { group: Group; path: string }) {
 }
 
 /** A nested object or a collection inside a group: one step away. */
-export function NestedNode({ node, path }: { node: Group | Collection; path: string }) {
+function NestedNode({ node, path }: { node: Group | Collection; path: string }) {
   const c = useSettings();
   const n = setCount(node, c.tree, path);
   const keys = keyCount(node);

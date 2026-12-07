@@ -30,7 +30,7 @@ import './workspace.css';
 /** The scope of the workspace's own works (opening a run) in the work tracker. */
 const WORK_SCOPE = 'workspace';
 
-export interface RunWorkspaceProps {
+interface RunWorkspaceProps {
   readonly view: ProjectView;
   /** The selected run, shared with the Runs view (kept by the project view). */
   readonly selected: string | null;
@@ -40,7 +40,7 @@ export interface RunWorkspaceProps {
 }
 
 /** The workspace's readers-only heading: the run shown, and in compare mode the run it is compared with. */
-export function workspaceHeading(run: string | null, other: string | null): string {
+function workspaceHeading(run: string | null, other: string | null): string {
   if (run === null) return 'Run workspace';
   return other === null ? `Run workspace: ${run}` : `Compare: ${run} with ${other}`;
 }

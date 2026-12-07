@@ -24,7 +24,7 @@ export interface RecentLike {
   save(list: readonly StoredRecent[]): Promise<void>;
 }
 
-export interface HomeDeps {
+interface HomeDeps {
   readonly engine: EngineStatus;
   readonly recent: RecentLike;
   /** Shows the folder dialog; null when cancelled. */
@@ -73,7 +73,7 @@ export async function countEntries(folder: string): Promise<number | null> {
   }
 }
 
-export const RUNNER_EXE = process.platform === 'win32' ? 'rcfd-runner.exe' : 'rcfd-runner';
+const RUNNER_EXE = process.platform === 'win32' ? 'rcfd-runner.exe' : 'rcfd-runner';
 
 /** A request the home refuses (bridge.ts turns it into the reply's error). */
 export class HomeRefusal extends Error {
@@ -531,7 +531,7 @@ export class ProjectHome {
 }
 
 /** A failed open in words: the problem and the next step. */
-export function openFailure(folder: string, e: unknown): OpenFailure {
+function openFailure(folder: string, e: unknown): OpenFailure {
   if (e instanceof StartFailure && e.kind === 'not_a_project') {
     return {
       kind: 'not_a_project',

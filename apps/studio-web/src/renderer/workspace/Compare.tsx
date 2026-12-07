@@ -117,7 +117,7 @@ export function CompareControls({
 }
 
 /** C1: B's snapshot at A's snapshot `aSnapshot`; null while either store is not read. */
-export function useCounterpart(a: StoreInfo | null, aSteady: boolean | null, aSnapshot: number | null, b: StoreInfo | null, bSteady: boolean | null): Counterpart | null {
+function useCounterpart(a: StoreInfo | null, aSteady: boolean | null, aSnapshot: number | null, b: StoreInfo | null, bSteady: boolean | null): Counterpart | null {
   return useMemo(() => {
     if (!a || !b || aSnapshot === null) return null;
     const at = a.snapshots[aSnapshot];
@@ -136,7 +136,7 @@ function Refusal({ words, view }: { words: string; view: string }) {
   );
 }
 
-export interface CompareFieldsProps {
+interface CompareFieldsProps {
   readonly mode: CompareMode;
   readonly a: { readonly row: RunRow; readonly ref: StoreRef; readonly info: StoreInfo };
   readonly b: { readonly row: RunRow; readonly ref: StoreRef | null; readonly info: StoreInfo | null; readonly error: string | null };

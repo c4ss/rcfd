@@ -16,7 +16,7 @@ export const rcfdBeside = (mcp: string): string => path.join(path.dirname(mcp), 
 export type InitResult = { readonly ok: true; readonly result: Readonly<Record<string, unknown>> } | { readonly ok: false; readonly message: string };
 
 /** The arguments the Studio runs `rcfd` with. */
-export const initArgv = (folder: string): string[] => ['project', 'init', folder];
+const initArgv = (folder: string): string[] => ['project', 'init', folder];
 
 /** Runs `<rcfd> project init <folder>` and resolves with its answer (never rejects). */
 export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000): Promise<InitResult> {

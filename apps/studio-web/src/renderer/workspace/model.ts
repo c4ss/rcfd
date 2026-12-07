@@ -25,7 +25,7 @@ export function simulatedTime(time: number, steady: boolean | null): number | nu
 }
 
 /** The series whose steps stand for the run when it saved no fields: the first residual, else the first series. */
-export function stepSeries(series: RunSeries | null): RunSeriesEntry | null {
+function stepSeries(series: RunSeries | null): RunSeriesEntry | null {
   if (!series) return null;
   return series.series.find((s) => s.kind === 'residual') ?? series.series[0] ?? null;
 }
@@ -121,10 +121,10 @@ export function liveRun(rows: readonly Pick<RunRow, 'id' | 'state' | 'created'>[
   return [...running].sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0))[0]!.id;
 }
 
-export type SegmentKind = 'iterating' | 'converged' | 'live' | 'failed' | 'queued' | 'pending';
+type SegmentKind = 'iterating' | 'converged' | 'live' | 'failed' | 'queued' | 'pending';
 
 /** A part of a band on the shared axis (steps). A `cap` is the end mark of a phase: drawn a fixed width inside `to`. */
-export interface Segment {
+interface Segment {
   readonly kind: SegmentKind;
   readonly from: number;
   readonly to: number;

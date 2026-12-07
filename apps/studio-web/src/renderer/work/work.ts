@@ -40,7 +40,7 @@ export interface WorkHandle {
   cancel(): void;
 }
 
-export interface TrackerOptions {
+interface TrackerOptions {
   readonly afterMs?: number;
   readonly now?: () => number;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
@@ -178,7 +178,7 @@ export function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Pr
   });
 }
 
-export function abortError(): Error {
+function abortError(): Error {
   const e = new Error('cancelled');
   e.name = 'AbortError';
   return e;

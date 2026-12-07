@@ -28,7 +28,7 @@ export interface StartedService {
   readonly log: string;
 }
 
-export interface ServiceRecord {
+interface ServiceRecord {
   readonly host: string;
   readonly port: number;
   readonly pid: number;
@@ -103,7 +103,7 @@ export interface StartHooks {
 }
 
 /** The message of a start that `cancelled` stopped before the spawn. */
-export const START_CANCELLED = 'the start was cancelled before the service was spawned';
+const START_CANCELLED = 'the start was cancelled before the service was spawned';
 
 /**
  * Starts `<rcfd> serve --addr 127.0.0.1:0 --ui [--root <root>] [--journal-dir <dir>]` (the dir of `journalDirFor`)

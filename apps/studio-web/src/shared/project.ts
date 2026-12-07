@@ -273,7 +273,7 @@ export interface SettingChange {
 }
 
 /** The live link to the folder: the feed is being read, or why it is not. */
-export type Liveness =
+type Liveness =
   | { readonly live: true; readonly since: string }
   | { readonly live: false; readonly since: string; readonly reason: string; readonly serverStopped: boolean };
 
@@ -351,7 +351,7 @@ export interface OpenFailure {
 }
 
 /** A folder that is not a project yet. */
-export interface FolderState {
+interface FolderState {
   /** Entries at the folder's top level; null when it could not be listed. */
   readonly entries: number | null;
   /** True while the home checks, every FIRST_WATCH_MS, whether rcfd-project.json has appeared. */
@@ -423,8 +423,6 @@ export type ProjectRequest =
 /** Where `create` makes the project. */
 export const CREATE_WHERE = ['pick', 'here'] as const;
 export type CreateWhere = (typeof CREATE_WHERE)[number];
-
-export type ProjectOp = ProjectRequest['op'];
 
 export interface ProjectError {
   /** `bad_request` (the message has the wrong shape), `not_recent` (open of a folder the recent list does not hold). */
@@ -528,7 +526,7 @@ export const CLAUDE_CODE_OPS = ['status', 'register', 'copy', 'open'] as const;
 export type ClaudeCodeWhat = (typeof CLAUDE_CODE_OPS)[number];
 
 /** Where `claude` was found, or why it was not. */
-export type ClaudeFound =
+type ClaudeFound =
   | { readonly found: true; readonly path: string; readonly from: 'RCFD_STUDIO_CLAUDE' | '--claude' | 'installer' }
   | { readonly found: false; readonly reason: string };
 

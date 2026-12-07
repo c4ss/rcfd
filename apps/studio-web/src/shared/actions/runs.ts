@@ -23,7 +23,7 @@ export const RUN_CONTROL_TOOLS = ['start_run', 'pause_run', 'resume_run', 'cance
 export type RunControlTool = (typeof RUN_CONTROL_TOOLS)[number];
 
 /** The engine entry point of a run-control action. */
-export type RunEngine =
+type RunEngine =
   /** A tool of `rcfd-mcp --project <folder>` (not read-only), called with the action's arguments. */
   | { readonly kind: 'mcp'; readonly tool: RunControlTool }
   /**
@@ -33,7 +33,7 @@ export type RunEngine =
   | { readonly kind: 'runner'; readonly command: 'ensure' | 'start' };
 
 /** What the caller knows of the run an action is about (the run list's answer); anything left out counts as unknown. */
-export interface RunFacts {
+interface RunFacts {
   readonly id: string;
   /** The runner's state word (status.json). */
   readonly state: string;
@@ -62,10 +62,10 @@ export interface Confirmation {
 }
 
 /** How the action shows in the run list once the engine accepted it: what the runner is expected to do next. */
-export type RunExpect = 'new_run' | 'paused' | 'resumed' | 'ended' | 'runner';
+type RunExpect = 'new_run' | 'paused' | 'resumed' | 'ended' | 'runner';
 
 /** A CLI equivalent: the argv (program first) and the folder it is run from. */
-export interface CliEquivalent {
+interface CliEquivalent {
   readonly argv: readonly string[];
   /** The folder the command is run from: the project folder (a case path is relative to it). */
   readonly cwd: string;
@@ -354,7 +354,7 @@ export function runConfirmation(a: RegisteredRunAction, ctx: RunActionContext, p
 }
 
 /** The equivalents of one call: the MCP tool call and the CLI command. */
-export interface RunEquivalents {
+interface RunEquivalents {
   readonly mcp: { readonly tool: string; readonly arguments: JsonObject } | null;
   readonly mcpNote: string | null;
   readonly cli: CliEquivalent;

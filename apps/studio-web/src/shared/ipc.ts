@@ -67,7 +67,7 @@ type W<R extends { readonly op: string }, K extends R['op']> = Omit<A<R, K>, 'wh
 type D<K extends DataWireResult['kind']> = Extract<DataWireResult, { readonly kind: K }>;
 
 /** Every operation: its arguments and its result. `a.b.c` is part `a`, operation `b` with `what` `c`. */
-export interface Ops {
+interface Ops {
   'app.info': [A<AppRequest, 'info'>, AppInfo];
   'app.ready': [A<AppRequest, 'ready'>, null];
   'app.closeAnswer': [A<AppRequest, 'closeAnswer'>, null];

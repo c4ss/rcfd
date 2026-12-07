@@ -10,7 +10,7 @@ import { useSettings } from './context.js';
 import { encode, formatValue, isSet, rangeText, recommendedText, unitOf, valueAt, type Leaf } from './schema.js';
 import '../history/history.css';
 
-export interface KeyRowProps {
+interface KeyRowProps {
   readonly leaf: Leaf;
   /** The concrete path (`boundaries.lid.velocity`). */
   readonly path: string;

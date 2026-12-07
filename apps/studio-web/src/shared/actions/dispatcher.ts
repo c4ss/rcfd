@@ -25,16 +25,16 @@ export interface ActionTransport {
   call(method: ServiceMethod, params?: Record<string, unknown>, options?: CallOptions): Promise<ServiceReply>;
 }
 
-export type ActionErrorCode = ServiceError['code'] | 'unknown_action' | 'unavailable';
+type ActionErrorCode = ServiceError['code'] | 'unknown_action' | 'unavailable';
 
-export interface ActionError {
+interface ActionError {
   readonly code: ActionErrorCode;
   readonly message: string;
   readonly data?: unknown;
 }
 
 /** Who dispatched an action: the UI, or undo and redo. */
-export type ActionOrigin = 'ui' | 'undo' | 'redo';
+type ActionOrigin = 'ui' | 'undo' | 'redo';
 
 /** One dispatched action, as the undo history records it. */
 export interface LogEntry {
@@ -72,7 +72,7 @@ export interface DispatchOptions {
 
 // ---- the dispatcher
 
-export interface DispatcherOptions {
+interface DispatcherOptions {
   /** What the dispatcher knows of the service (its state) for the availability check. */
   readonly context?: () => ActionContext;
   /** The clock of the entries (tests). */

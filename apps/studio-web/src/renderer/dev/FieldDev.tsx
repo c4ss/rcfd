@@ -16,7 +16,7 @@ import { FieldViewport } from '../field/FieldViewport.js';
 import { benchSoup } from '../field/surface.js';
 import './field-dev.css';
 
-export const FIELD_DEV_HASH = '#/dev/field';
+const FIELD_DEV_HASH = '#/dev/field';
 
 interface Query {
   readonly path: string;

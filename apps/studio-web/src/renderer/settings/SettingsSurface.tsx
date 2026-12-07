@@ -16,7 +16,7 @@ import { entryNames, entrySeed, formatValue, valueAt, type CaseModel, type Setti
 import { recoveryOf, useErrorCatalogue, type CatalogueEntry } from '../help/engine.js';
 import { EngineRecovery } from '../help/Recovery.js';
 
-export interface SettingsSurfaceProps {
+interface SettingsSurfaceProps {
   readonly model: CaseModel;
   readonly session: string;
   /** host:port of the service, for the CLI equivalent of a change. */

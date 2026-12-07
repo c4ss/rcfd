@@ -19,7 +19,7 @@ export function registrationWords(s: ClaudeCodeStatus): string {
 }
 
 /** The actor client of the engine's own MCP server, when another program than the Studio runs it (Claude Code). */
-export const MCP_CLIENT = 'mcp';
+const MCP_CLIENT = 'mcp';
 
 /** The latest change of the feed (newest first) made through an MCP client other than the Studio, or null. */
 export function latestByClaude(changes: readonly ChangeEntry[]): ChangeEntry | null {

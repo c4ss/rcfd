@@ -14,7 +14,7 @@
 let created = false;
 
 /** Creates the shared GPU context of 2D canvases now, if this page has not yet (the one synchronous call). */
-export function createCanvasContext(): void {
+function createCanvasContext(): void {
   if (created) return;
   created = true;
   try {

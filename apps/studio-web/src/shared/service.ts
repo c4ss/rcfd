@@ -117,7 +117,7 @@ export interface ServiceInfo {
   readonly [member: string]: unknown;
 }
 
-export type ServiceStatus =
+type ServiceStatus =
   | 'off' // no service configured
   | 'waiting' // an installed Studio's own service, started when the first project is opened
   | 'starting' // the Studio is starting its own service process

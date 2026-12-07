@@ -64,7 +64,7 @@ export function shownState(row: Pick<RunRow, 'state' | 'detail'>): MarkState | n
 export const unknownWord = (state: string): string => (state.length > 0 ? state[0]!.toUpperCase() + state.slice(1) : 'Unknown state');
 
 /** An engine code (`not_converged`) in words (`Not converged`). */
-export const codeWords = (code: string): string => unknownWord(code.replace(/_/g, ' '));
+const codeWords = (code: string): string => unknownWord(code.replace(/_/g, ' '));
 
 /** A number as the engine gave it, without grouping, at most `digits` decimals (tabular figures do the aligning). */
 export const plain = (v: number, digits = 4): string => v.toLocaleString('en', { useGrouping: false, maximumFractionDigits: digits });
@@ -140,7 +140,7 @@ export function result(row: RunRow): Result {
 
 // ---- sort and filter
 
-export type SortColumn = 'case' | 'state' | 'result';
+type SortColumn = 'case' | 'state' | 'result';
 export interface Sort {
   readonly column: SortColumn;
   readonly direction: 'ascending' | 'descending';

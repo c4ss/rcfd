@@ -133,7 +133,7 @@ export function isoOf(g: Glb): EngineIso {
 }
 
 /** Streamlines as line segments (each strip's consecutive points), and how many lines there are. */
-export interface EngineLines {
+interface EngineLines {
   readonly segments: Float32Array<ArrayBuffer>;
   readonly lines: number;
 }

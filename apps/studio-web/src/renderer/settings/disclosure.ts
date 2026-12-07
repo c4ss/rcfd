@@ -28,7 +28,7 @@ export interface Section {
 }
 
 /** The case's own top-level keys, as a group of their own (pattern ''). */
-export function rootSection(model: CaseModel): Group {
+function rootSection(model: CaseModel): Group {
   return { ...model.root, name: 'case', children: model.root.children.filter((c) => c.kind === 'leaf') };
 }
 
@@ -43,7 +43,7 @@ export function sections(model: CaseModel): Section[] {
   return out;
 }
 
-export interface OwnKeys {
+interface OwnKeys {
   /** Shown at first: the first COMMON_KEYS own keys, and every own key that is set. */
   readonly shown: readonly Leaf[];
   /** One step away (rule 2). */
@@ -107,7 +107,7 @@ export function filledCollections(model: CaseModel, tree: unknown): { collection
   return out;
 }
 
-export interface SearchHit {
+interface SearchHit {
   readonly leaf: Leaf;
   /** The concrete path, or null when the key sits in a collection that has no entry yet. */
   readonly path: string | null;

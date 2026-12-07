@@ -21,7 +21,7 @@ let undoHistory: History | null = null;
 let state: ServiceState | null = null;
 
 /** dispatch's options: the dispatcher's, and how the edit enters the undo history. */
-export interface StudioDispatchOptions extends DispatchOptions {
+interface StudioDispatchOptions extends DispatchOptions {
   readonly undo?: RecordOptions | false;
 }
 

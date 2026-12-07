@@ -44,7 +44,7 @@ export function sitesFilePath(env: Env = process.env, platform: NodeJS.Platform 
 }
 
 /** One engine command's answer: its exit code (null when it did not end or start), standard output and error. */
-export interface CliAnswer {
+interface CliAnswer {
   readonly code: number | null;
   readonly out: string;
   readonly err: string;
@@ -56,7 +56,7 @@ export interface CliAnswer {
  * Runs `exe args` with the null device as its standard input and resolves with its answer (never rejects). A program
  * that leaves a child holding its streams is answered 2 s after its exit.
  */
-export function engineCommand(exe: string, args: readonly string[], cwd: string | undefined, timeoutMs: number): Promise<CliAnswer> {
+function engineCommand(exe: string, args: readonly string[], cwd: string | undefined, timeoutMs: number): Promise<CliAnswer> {
   return new Promise((resolve) => {
     let out = '';
     let err = '';
@@ -96,7 +96,7 @@ export function engineCommand(exe: string, args: readonly string[], cwd: string 
 }
 
 /** The engine's own message: the last lines of standard error, without its `error: ` prefix. */
-export const engineWords = (a: CliAnswer, what: string): string =>
+const engineWords = (a: CliAnswer, what: string): string =>
   a.failure ??
   (a.err
     .trim()
@@ -160,7 +160,7 @@ export class SiteChoices {
 
 // ---- the engine's site commands
 
-export interface SitesDeps {
+interface SitesDeps {
   /** The engine's `rcfd` (beside the project server). */
   readonly rcfd: string;
   /** The engine's `rcfd-runner` (beside the project server). */

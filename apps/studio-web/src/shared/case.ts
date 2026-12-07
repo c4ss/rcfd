@@ -68,7 +68,7 @@ export interface CaseBinding {
 }
 
 /** The changes of a session since it was opened or last saved, from its journal (`journal.get`). */
-export interface PendingChanges {
+interface PendingChanges {
   /** Accepted settings changes since then (every `settings.set` and `settings.remove`, from any writer). */
   readonly count: number;
   /** The setting paths a save would write, in the order they were first changed. */
@@ -211,7 +211,7 @@ export type CaseRequest =
    */
   | { readonly op: 'cancel'; readonly id: number; readonly target: number };
 
-export type CaseOp = CaseRequest['op'];
+type CaseOp = CaseRequest['op'];
 export const CASE_OPS = ['state', 'sources', 'prepare', 'attach', 'status', 'conflict', 'save', 'create', 'duplicate', 'check', 'forget', 'cancel', 'pickFile', 'attachFile'] as const satisfies readonly CaseOp[];
 
 export interface CaseError {

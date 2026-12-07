@@ -25,10 +25,10 @@ import zlib from 'node:zlib';
 import { FNV_BASIS, fnv64, fnv64Update, type Fnv } from './fnv.js';
 
 export const STORE_FILE = 'store.rts';
-export const VERSION = 1;
-export const HEADER_LEN = 20;
-export const FRAME_HEAD_LEN = 28;
-export const TRAILER_LEN = 20;
+const VERSION = 1;
+const HEADER_LEN = 20;
+const FRAME_HEAD_LEN = 28;
+const TRAILER_LEN = 20;
 const MAX_BLOCK_VALUES = 1 << 24;
 const MAX_JSON_FRAME = 2 ** 28;
 /** Chunk of the streamed MESH checksum. */
@@ -81,7 +81,7 @@ interface Head {
 
 type Found = { readonly t: 'head'; readonly head: Head } | { readonly t: 'short' } | { readonly t: 'damaged' };
 
-export interface StoreFieldInfo {
+interface StoreFieldInfo {
   readonly name: string;
   readonly unit: string;
   readonly location: 'cell' | 'point';
@@ -98,7 +98,7 @@ interface SnapDir {
   readonly fields: readonly StoreFieldInfo[];
 }
 
-export interface SnapInfo {
+interface SnapInfo {
   readonly step: number;
   readonly time: number;
   readonly offset: number;
@@ -112,10 +112,10 @@ interface MeshPrefix {
   readonly nPoints: number;
 }
 
-export type IndexSource = { readonly kind: 'footer' } | { readonly kind: 'scanned'; readonly reason: string; readonly tailBytes: number };
+type IndexSource = { readonly kind: 'footer' } | { readonly kind: 'scanned'; readonly reason: string; readonly tailBytes: number };
 
 /** Test hooks; never set by the Studio. */
-export interface ReaderHooks {
+interface ReaderHooks {
   /** M3: the unshuffle of a deflated block uses the wrong stride. */
   wrongStride?: boolean;
 }

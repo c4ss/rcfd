@@ -26,7 +26,7 @@ export const LOCAL = 'local';
 export const isSiteName = (s: unknown): s is string => typeof s === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(s);
 
 /** One site of `rcfd site list --json` (SiteEntry::listing). */
-export interface SiteListing {
+interface SiteListing {
   readonly name: string;
   readonly kind: string;
   readonly host: string | null;
@@ -134,7 +134,7 @@ export function whereOf(state: SitesState): string {
  * copying: the run ended on the site and its outputs and fields are being copied back (Q4); done: everything is here;
  * refused: the site took no run (its engine or protocol, or an input that cannot go), the run failed here.
  */
-export type SiteLink = 'sending' | 'connected' | 'retrying' | 'copying' | 'done' | 'refused';
+type SiteLink = 'sending' | 'connected' | 'retrying' | 'copying' | 'done' | 'refused';
 
 /** The link state in words. */
 export const LINK_WORDS: Readonly<Record<SiteLink, string>> = {

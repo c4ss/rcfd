@@ -100,7 +100,7 @@ export type RunRequest =
   | { readonly op: 'undoBudgets'; readonly id: number; readonly force: boolean }
   | { readonly op: 'savePng'; readonly id: number; readonly rect: PageRect; readonly name: string };
 
-export type RunOp = RunRequest['op'];
+type RunOp = RunRequest['op'];
 /** The operations. */
 export const RUN_OPS = ['series', 'at'] as const satisfies readonly RunOp[];
 /** The operation added. */

@@ -48,7 +48,7 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-export const preciseNow = (): number => performance.timeOrigin + performance.now();
+const preciseNow = (): number => performance.timeOrigin + performance.now();
 
 /** A run-control action, or of the first path. */
 const lookup = (id: string): RegisteredRunAction | undefined => getRunAction(id) ?? getFirstRunAction(id) ?? getSiteRunAction(id);

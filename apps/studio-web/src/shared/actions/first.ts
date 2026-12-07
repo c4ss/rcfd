@@ -14,13 +14,9 @@
 import type { ParamsSpec } from './params.js';
 import type { RegisteredRunAction, RunActionContext, RunActionId, RunActionSpec } from './runs.js';
 
-/** The engine's built-in template the path makes its case from (`new_case {template}`). */
-export const FIRST_TEMPLATE = 'lid_driven_cavity';
 /** The name the path gives the case: `cases/first-cavity.toml`. */
-export const FIRST_CASE_NAME = 'first-cavity';
+const FIRST_CASE_NAME = 'first-cavity';
 export const FIRST_CASE = `cases/${FIRST_CASE_NAME}.toml`;
-/** The stored field the first picture shows (the engine's default store keeps ux, uy, uz and p). */
-export const FIRST_FIELD = 'ux';
 
 const NO_PROJECT = 'No project is open: open a project folder first (Open project folder…).';
 
@@ -60,14 +56,3 @@ export const FIRST_RUN_EXAMPLE = 'first.run_example';
 export function getFirstRunAction(id: string): RegisteredRunAction | undefined {
   return FIRST_RUN_ACTIONS.find((a) => (a.id as string) === id);
 }
-
-/**
- * Where the full control of each step lives. Only places that exist in this
- * build are named; tests/unit/first-path.spec.ts checks the labels against the controls the Studio shows.
- */
-export const FULL_CONTROL = {
-  make: 'New case in the header band offers every built-in template and shipped example; Edit on the case opens the case editor with every setting.',
-  run: 'The run bar in Runs: Run, and Queue… with a priority, threads, a memory budget and settings for one run; Pause, Stop… and Cancel… on the selected run.',
-  watch: 'Runs: the run list, sorted and filtered, with every number the runner recorded and its state changes.',
-  result: 'The run workspace: every stored picture of the run with its residuals and monitors on one time line; Runs: every number of the run; the case editor: every setting, to change one and run again.',
-} as const;

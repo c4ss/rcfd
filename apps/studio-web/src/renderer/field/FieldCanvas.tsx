@@ -82,7 +82,7 @@ export interface FieldCanvasApi {
   bench(options: { warm: number; frames: number; uncapped: boolean }): Promise<BenchResult>;
 }
 
-export interface FieldCanvasProps {
+interface FieldCanvasProps {
   /** Null while there is nothing to draw (the canvas, its renderer and device stay). */
   readonly surface: SurfaceData | null;
   /** One value per cell (a cell field), or with `valuesPer` 'triangle' one per triangle of `surface` (its owner cell's). */

@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { LUT_SIZE, tickLabel, ticks } from './colormap.js';
 import { fmtGlance } from '../../shared/glance.js';
 
-export interface LegendProps {
+interface LegendProps {
   readonly lut: Uint8Array;
   readonly quantity: string;
   readonly unit: string;

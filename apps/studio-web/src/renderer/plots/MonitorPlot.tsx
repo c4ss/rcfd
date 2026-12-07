@@ -14,7 +14,7 @@ import { isResidual, MONITOR_STYLE, type LineStyle } from './style.js';
 import type { RunStatus } from './useRunFeed.js';
 import { noSeriesSentence, pictogramOf, runName } from './words.js';
 
-export interface MonitorPlotProps {
+interface MonitorPlotProps {
   readonly session: string;
   readonly feed: FeedSnapshot | null;
   readonly status: RunStatus | null;

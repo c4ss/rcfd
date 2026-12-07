@@ -39,7 +39,7 @@ export interface RecordOptions {
 }
 
 /** A setting a step expects to find before it is undone or redone: the value it left; null for none (absent). */
-export interface Expectation {
+interface Expectation {
   readonly path: string;
   readonly value: JsonValue;
 }
@@ -53,13 +53,13 @@ export interface ConflictRow {
   readonly now: JsonValue;
 }
 
-export type Direction = 'undo' | 'redo';
+type Direction = 'undo' | 'redo';
 
 /** What an outside step's undo or redo answered: done, or the engine's refusal in its words. */
-export type StepResult = { readonly ok: true } | { readonly ok: false; readonly message: string };
+type StepResult = { readonly ok: true } | { readonly ok: false; readonly message: string };
 
 /** An outside step: its title and the two ways it goes, each through the engine. */
-export interface OutsideStep {
+interface OutsideStep {
   /** "move runs/r-1 to the trash": the button reads "Undo: move runs/r-1 to the trash". */
   readonly title: string;
   undo(): Promise<StepResult>;
@@ -87,7 +87,7 @@ export interface HistoryOptions {
 }
 
 /** What a control shows for one direction of a scope. */
-export interface StepView {
+interface StepView {
   /** "set solver.alpha_u": the button reads "Undo: set solver.alpha_u". */
   readonly title: string;
   readonly available: boolean;
@@ -105,7 +105,7 @@ export interface HistoryView {
   readonly titles: readonly string[];
 }
 
-export type HistoryEvent = { readonly kind: 'changed' } | { readonly kind: 'renamed'; readonly from: string; readonly to: string };
+type HistoryEvent = { readonly kind: 'changed' } | { readonly kind: 'renamed'; readonly from: string; readonly to: string };
 
 interface Step {
   readonly id: number;
@@ -133,7 +133,7 @@ interface Stacks {
 }
 
 /** Steps kept per session (oldest dropped first). */
-export const MAX_STEPS = 200;
+const MAX_STEPS = 200;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -163,7 +163,7 @@ export function canonical(v: unknown): string {
 }
 
 /** The step's title from its call ("set solver.alpha_u", "remove boundaries.lid", "new session s3"). */
-export function stepTitle(call: ActionCall, made?: string): string {
+function stepTitle(call: ActionCall, made?: string): string {
   const path = typeof call.params['path'] === 'string' ? call.params['path'] : '';
   switch (call.action) {
     case 'settings.set':

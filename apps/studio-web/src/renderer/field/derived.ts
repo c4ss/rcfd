@@ -100,12 +100,12 @@ const ISO_NOT_STORED =
   'The shown values are not one stored cell field (a difference of two runs), so the engine has no field to make an iso-surface of.';
 
 /** The velocity components a vector picture needs: the in-plane two on a 2D case, all three otherwise. */
-export function vectorComponents(layers: Layers): readonly Axis[] {
+function vectorComponents(layers: Layers): readonly Axis[] {
   return layers.twoD ? ([0, 1, 2] as const).filter((k) => k !== layers.thin) : [0, 1, 2];
 }
 
 /** The stored field that holds a velocity component (the run path's names). */
-export const COMPONENT_FIELD = ['ux', 'uy', 'uz'] as const;
+const COMPONENT_FIELD = ['ux', 'uy', 'uz'] as const;
 
 /** Whether a derived picture applies to this store, and if not, why in words. */
 export function availability(kind: DerivedKind, ctx: DerivedContext): Availability {

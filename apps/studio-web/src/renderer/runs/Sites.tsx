@@ -51,7 +51,7 @@ export function useWhere(state: SitesState): [string, (w: string) => void] {
   return [listed ? picked : whereOf(state), setPicked];
 }
 
-export interface SiteRunParams {
+interface SiteRunParams {
   readonly case: string;
   readonly site: string;
   readonly priority?: number;
@@ -125,7 +125,7 @@ export function useSiteStart(onResult: (r: RunActionResult) => void) {
   return { start, busy: busy || asking !== null, panel };
 }
 
-export interface ConfirmSiteProps {
+interface ConfirmSiteProps {
   readonly check: SiteCheck;
   readonly site: string;
   /** The case a run would send (null: the Sites page, no run yet). */

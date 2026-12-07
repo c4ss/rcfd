@@ -26,7 +26,7 @@ export interface Choices {
 export type Choice = keyof Choices;
 
 /** Told of a choice made in any view: which one. */
-export type ChoiceFollower = (key: Choice) => void;
+type ChoiceFollower = (key: Choice) => void;
 
 export class SharedChoices {
   private readonly made = new Map<Choice, Choices[Choice]>();

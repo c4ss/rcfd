@@ -14,7 +14,7 @@ import { formatValue } from '../settings/schema.js';
 import { DecisionPanel } from './DecisionPanel.js';
 import './history.css';
 
-export interface UndoControlsProps {
+interface UndoControlsProps {
   /** The session whose edits the controls undo; null: none (the controls say so). */
   readonly scope: string | null;
   /** What the scope is, for the group's name. */

@@ -28,7 +28,7 @@ export interface FieldInfo {
   readonly codec: 'raw' | 'shuffle_deflate';
 }
 
-export interface SnapshotInfo {
+interface SnapshotInfo {
   readonly step: number;
   readonly time: number;
 }
@@ -214,7 +214,7 @@ export interface Cut {
   readonly keep: 'below' | 'above';
 }
 
-export type DerivePoint = readonly [number, number, number];
+type DerivePoint = readonly [number, number, number];
 
 export type DeriveArgs =
   | ({ readonly kind: 'cut_surface'; readonly vectors?: boolean } & (

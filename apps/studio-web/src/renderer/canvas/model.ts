@@ -25,7 +25,7 @@ export function panelRun(panel: Follows, runs: readonly RunEntry[]): string | nu
 }
 
 /** Whether entry `e` is a change of what panel `p` shows (`run`: the run the panel shows now). */
-export function concerns(p: CanvasPanel, e: ChangeEntry, run: string | null): boolean {
+function concerns(p: CanvasPanel, e: ChangeEntry, run: string | null): boolean {
   const path = e.path === null ? null : norm(e.path);
   switch (p.kind) {
     case 'setting':
@@ -73,7 +73,7 @@ export function settingGlance(v: unknown): string | null {
 }
 
 /** A part of a text as the canvas shows it: shown, or said to readers only (`hidden`). */
-export interface TextPart {
+interface TextPart {
   readonly text: string;
   readonly hidden: boolean;
 }

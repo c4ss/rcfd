@@ -26,7 +26,7 @@ import { abortable, beginWork } from '../work/work.js';
 const FieldCanvas = lazy(() => import('../field/FieldCanvas.js').then((m) => ({ default: m.FieldCanvas })));
 
 /** Time after the last settings change before the preview is built again. */
-export const PREVIEW_DEBOUNCE_MS = 500;
+const PREVIEW_DEBOUNCE_MS = 500;
 
 interface Shown {
   readonly reply: PreviewReply;

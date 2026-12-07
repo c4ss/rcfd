@@ -12,7 +12,7 @@
 // in Runs): `useCommandFact('selectedRun', run)`.
 import { useEffect, useRef } from 'react';
 
-export interface CommandHandler {
+interface CommandHandler {
   /** Why it cannot run now, with the way out; null when it can. */
   unavailable?(): string | null;
   /** Runs it with the values the palette asked for. */
@@ -36,7 +36,7 @@ export function onCommandRequest(listener: (id: string) => void): () => void {
   return () => requests.delete(listener);
 }
 
-export function registerCommand(id: string, h: CommandHandler): () => void {
+function registerCommand(id: string, h: CommandHandler): () => void {
   const list = handlers.get(id) ?? [];
   list.push(h);
   handlers.set(id, list);

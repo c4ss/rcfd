@@ -25,7 +25,7 @@ import path from 'node:path';
 /** The engine switches that take a value (the next argument, or after `=`). */
 const VALUED = ['--engine-dir', '--service', '--claude'] as const;
 
-export interface EngineSwitches {
+interface EngineSwitches {
   /** `--engine-dir`: the folder of the engine to use, resolved against the working folder; null when not given. */
   readonly engineDir: string | null;
   /** `--no-engine`. */

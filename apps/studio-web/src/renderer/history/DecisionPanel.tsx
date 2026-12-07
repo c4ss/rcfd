@@ -16,7 +16,7 @@ export interface Choice {
   readonly isDisabled?: boolean;
 }
 
-export interface DecisionPanelProps {
+interface DecisionPanelProps {
   readonly title: string;
   readonly children: ReactNode;
   readonly choices: readonly Choice[];

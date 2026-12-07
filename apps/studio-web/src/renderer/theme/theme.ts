@@ -21,7 +21,7 @@ const media = (): MediaQueryList | null => (typeof matchMedia === 'function' ? m
 const systemDark = (): boolean => media()?.matches ?? false;
 
 /** The theme drawn now: data-theme once set, otherwise what tokens.css draws without it. */
-export function currentTheme(): ThemeName {
+function currentTheme(): ThemeName {
   const t = document.documentElement.dataset['theme'];
   if (t === 'light' || t === 'dark' || t === 'contrast') return t;
   return systemDark() ? 'dark' : 'light';

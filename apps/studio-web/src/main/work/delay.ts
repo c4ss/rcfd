@@ -3,7 +3,7 @@
 // last longer than PROGRESS_AFTER_MS on any machine and cancel it while it is going. A delay ends at once when its
 // operation is cancelled. Unset (always, outside the tests), every delay is 0 and nothing waits. No Electron import.
 
-export type DelayPoint = 'data' | 'projectOpen' | 'caseCheck' | 'caseSave';
+type DelayPoint = 'data' | 'projectOpen' | 'caseCheck' | 'caseSave';
 
 const MAX_DELAY_MS = 60_000;
 

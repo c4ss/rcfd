@@ -13,7 +13,7 @@
 import type { Quat, Vec3, ViewCamera } from './camera.js';
 
 /** The part of a ViewCamera's state that the user's moves change. */
-export interface Pose {
+interface Pose {
   readonly eye: Vec3;
   readonly rot: Quat;
   readonly pivot: Vec3;
@@ -21,7 +21,7 @@ export interface Pose {
 }
 
 /** Told of a publication by another view: `from` is the controller that published. */
-export type Follower = (from: ViewCamera) => void;
+type Follower = (from: ViewCamera) => void;
 
 export class SharedCamera {
   private current: Pose | null = null;

@@ -26,7 +26,7 @@ const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as numbe
 
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && !v.includes('\0');
 
-export type ParsedCase =
+type ParsedCase =
   | { readonly ok: true; readonly request: CaseRequest }
   | { readonly ok: false; readonly id: number | null; readonly error: CaseError };
 

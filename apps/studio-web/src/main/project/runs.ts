@@ -7,7 +7,7 @@ import { RUN_EVENTS, type Listing, type RunDetail, type RunEntry, type RunFinish
 import type { ProjectServerLike } from './server.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): at most 2000 runs. */
-export const MAX_RUN_PAGES = 20;
+const MAX_RUN_PAGES = 20;
 const PAGE = 100;
 
 type Obj = Record<string, unknown>;
@@ -31,7 +31,7 @@ export function runEntry(x: unknown): RunEntry {
   return { id: str(o['id']), case: str(o['case']), created: str(o['created']), state: str(o['state']), step: num(o['step']), time: finite(o['time']), metrics };
 }
 
-export interface RunsRead {
+interface RunsRead {
   readonly runs: Listing<RunEntry>;
   readonly skippedRuns: readonly { readonly path: string; readonly message: string }[];
 }

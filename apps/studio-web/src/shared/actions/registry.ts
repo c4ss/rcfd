@@ -41,10 +41,10 @@ export interface ActionCall {
   readonly params: JsonObject;
 }
 
-export type ActionGroup = 'service' | 'session' | 'settings' | 'mesh' | 'run' | 'results';
+type ActionGroup = 'service' | 'session' | 'settings' | 'mesh' | 'run' | 'results';
 
 /** The Claude Code (MCP) equivalent of an action. */
-export type McpSpec<P extends ParamsSpec> =
+type McpSpec<P extends ParamsSpec> =
   | {
       /** A session tool of crates/rcfd-mcp that calls the same service method. */
       readonly tool: string;
@@ -56,7 +56,7 @@ export type McpSpec<P extends ParamsSpec> =
   | { readonly tool: null; readonly note: string };
 
 /** The undo hook uses: the action that reverses a dispatched one. */
-export interface UndoSpec<P extends ParamsSpec> {
+interface UndoSpec<P extends ParamsSpec> {
   /**
    * A read action dispatched just before this one, whose reply the inverse needs (the old value of a setting). It goes
    * through the dispatcher like any action but is not written to the action log.
@@ -70,7 +70,7 @@ export interface UndoSpec<P extends ParamsSpec> {
   readonly note?: string;
 }
 
-export interface ActionSpec<P extends ParamsSpec> {
+interface ActionSpec<P extends ParamsSpec> {
   /** A short imperative label for the palette and the controls. */
   readonly title: string;
   /** One or two sentences: what it does, in the engine's terms. */

@@ -28,7 +28,7 @@ import type { PortMessage } from '../../shared/ipc.js';
 export const MAX_PATH_CHARS = 4096;
 
 /** The part of ProjectHome the bridge uses. */
-export interface BridgeHome {
+interface BridgeHome {
   readonly state: ProjectState;
   onState(listener: (s: ProjectState) => void): () => void;
   pick(): Promise<unknown>;
@@ -53,13 +53,13 @@ export interface BridgeHome {
 }
 
 /** Claude Code's registration and launch (src/main/claudecode/register.ts). */
-export interface BridgeClaudeCode {
+interface BridgeClaudeCode {
   do(what: ClaudeCodeWhat): Promise<unknown>;
 }
 
 /** The longest action id the port accepts, and the most bytes of an action's parameters as JSON. */
-export const MAX_ACTION_CHARS = 64;
-export const MAX_ACTION_PARAMS_BYTES = 64 * 1024;
+const MAX_ACTION_CHARS = 64;
+const MAX_ACTION_PARAMS_BYTES = 64 * 1024;
 
 /** Null when `v` is a plain object of JSON values (no functions, no class instances, nothing nested deeper than 8). */
 function jsonObjectProblem(v: unknown, depth = 0): string | null {
@@ -91,7 +91,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
 
 const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
-export type ParsedProject =
+type ParsedProject =
   | { readonly ok: true; readonly request: ProjectRequest }
   | { readonly ok: false; readonly id: number | null; readonly error: ProjectError };
 

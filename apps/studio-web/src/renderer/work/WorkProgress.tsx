@@ -9,7 +9,7 @@ import { beginWork, work, type Work, type WorkHandle, type WorkSpec } from './wo
 import './work.css';
 
 /** The works shown now in `scope`. */
-export function useShownWork(scope: string): readonly Work[] {
+function useShownWork(scope: string): readonly Work[] {
   const all = useSyncExternalStore(
     (l) => work.subscribe(l),
     () => work.shown(),

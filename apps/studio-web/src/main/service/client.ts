@@ -35,7 +35,7 @@ export interface ClientEventBatch {
   readonly missed: number;
 }
 
-export interface ServiceClientOptions {
+interface ServiceClientOptions {
   readonly connectTimeoutMs?: number;
   /** `timeout_ms` of each `events.poll` (the service caps it at 60 s). */
   readonly pollTimeoutMs?: number;

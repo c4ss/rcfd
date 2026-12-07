@@ -40,7 +40,7 @@ export type RunnerState = (typeof RUNNER_STATES)[number];
 /** Every state a run can be shown in: the five of DESIGN.md and the two of RUNNER_STATES. */
 export type MarkState = RunState | RunnerState;
 
-export const RUNNER_STATE_WORD: Record<RunnerState, string> = { paused: 'Paused', cancelled: 'Cancelled' };
+const RUNNER_STATE_WORD: Record<RunnerState, string> = { paused: 'Paused', cancelled: 'Cancelled' };
 
 export const RUNNER_STATE_SHAPES: Record<RunnerState, { readonly path: string }> = {
   paused: { path: 'M2 12V3H5M8 0V6M12 0V6' },

@@ -14,17 +14,17 @@ import type { RunControlTool } from '../../shared/actions/runs.js';
 
 /** Time limits (ms). */
 export const START_TIMEOUT_MS = 15_000;
-export const CALL_TIMEOUT_MS = 30_000;
+const CALL_TIMEOUT_MS = 30_000;
 /** Bytes of the server's standard error kept for messages. */
 const STDERR_KEEP = 4096;
 
 /** The actor client the Studio's project servers name in the project journal (`rcfd-mcp --client`). */
-export const STUDIO_CLIENT = 'studio';
+const STUDIO_CLIENT = 'studio';
 
 /** The MCP protocol version the Studio asks for; rcfd-mcp answers with the version it was asked for. */
-export const MCP_PROTOCOL_VERSION = '2025-03-26';
+const MCP_PROTOCOL_VERSION = '2025-03-26';
 
-export type StartFailureKind = 'not_a_project' | 'engine';
+type StartFailureKind = 'not_a_project' | 'engine';
 
 export class StartFailure extends Error {
   constructor(
@@ -40,13 +40,13 @@ export class StartFailure extends Error {
  * How the server is started. `readOnly` (default true) passes `--read-only`; only the case editor (
  * src/main/case/server.ts) starts one without it, and calls the few tools of its own allow-list on it.
  */
-export interface StartOptions {
+interface StartOptions {
   readonly readOnly?: boolean;
   /** `--canvas`, the server registers as this Studio's canvas of the project (the session's reading server only). */
   readonly canvas?: boolean;
 }
 
-export interface ServerInfo {
+interface ServerInfo {
   readonly name: string;
   readonly version: string;
 }

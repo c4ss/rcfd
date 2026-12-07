@@ -29,28 +29,26 @@ export type CanvasPanel = { readonly title?: string | undefined } & (
   | { readonly kind: 'table'; readonly runs: readonly string[] }
 );
 
-export type CanvasKind = CanvasPanel['kind'];
-
 /** A view specification `rcfd-view` version 1. */
-export interface CanvasSpec {
+interface CanvasSpec {
   readonly title?: string | undefined;
   readonly columns?: number | undefined;
   readonly panels: readonly CanvasPanel[];
 }
 
 /** One shown setting's value as `read_view` read it from its case file; `error` when it could not be read. */
-export type CanvasSetting = { readonly panel: number; readonly case: string; readonly setting: string } & (
+type CanvasSetting = { readonly panel: number; readonly case: string; readonly setting: string } & (
   | { readonly value: unknown; readonly error?: undefined }
   | { readonly error: string; readonly value?: undefined }
 );
 
 /** Who made a step: the client and its process id when the journal names them. */
-export interface Actor {
+interface Actor {
   readonly client: string;
   readonly pid: number | null;
 }
 
-export interface SettingChangeEntry {
+interface SettingChangeEntry {
   readonly path: string;
   readonly old?: unknown;
   readonly new?: unknown;
@@ -78,7 +76,7 @@ export type ProcessStep = {
 );
 
 /** The steps of one process panel. */
-export interface CanvasProcess {
+interface CanvasProcess {
   readonly panel: number;
   readonly case: string;
   readonly steps: readonly ProcessStep[];
@@ -137,7 +135,7 @@ function picture(o: Obj): ViewPicture | null {
 }
 
 /** One panel, or null when it does not have the keys of its kind. */
-export function decodePanel(v: unknown): CanvasPanel | null {
+function decodePanel(v: unknown): CanvasPanel | null {
   const o = obj(v);
   if (!o) return null;
   const head = { title: str(o['title']) };
@@ -186,7 +184,7 @@ export function decodePanel(v: unknown): CanvasPanel | null {
 }
 
 /** A view specification, or null when it has no list of panels. */
-export function decodeSpec(v: unknown): CanvasSpec | null {
+function decodeSpec(v: unknown): CanvasSpec | null {
   const o = obj(v);
   if (!o || !Array.isArray(o['panels'])) return null;
   const panels = o['panels'].map(decodePanel).filter((p): p is CanvasPanel => p !== null);

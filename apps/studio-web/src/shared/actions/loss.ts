@@ -33,12 +33,12 @@ export function statusFacts(result: unknown): SessionFacts {
 }
 
 /** Whether the session holds computed results: an ended run, or a run that has taken steps. */
-export function hasResults(f: SessionFacts): boolean {
+function hasResults(f: SessionFacts): boolean {
   return (typeof f.iteration === 'number' && f.iteration > 0) || (typeof f.state === 'string' && ENDED.has(f.state));
 }
 
 /** "its results (finished, iteration 340)". */
-export function resultsWords(f: SessionFacts): string {
+function resultsWords(f: SessionFacts): string {
   const bits = [f.state ?? null, typeof f.iteration === 'number' ? `iteration ${f.iteration}` : null].filter((x): x is string => x !== null);
   return `its results${bits.length ? ` (${bits.join(', ')})` : ''}`;
 }
@@ -52,7 +52,7 @@ function editsWords(edits: readonly string[]): string {
 }
 
 /** The change actions that have no inverse: undo cannot take them back. */
-export type NoInverseAction = 'session.close' | 'run.initialize' | 'run.start' | 'run.step' | 'run.pause' | 'run.resume' | 'run.stop';
+type NoInverseAction = 'session.close' | 'run.initialize' | 'run.start' | 'run.step' | 'run.pause' | 'run.resume' | 'run.stop';
 
 /**
  * For each change action without an inverse: what it loses with these parameters and facts, in words, or null when it
@@ -100,7 +100,7 @@ export function lossOf(action: string, params: JsonObject, facts: SessionFacts):
  * A settings change (or its undo) returns the session to defined and discards its built simulation, results included
  * (live turbulence settings of a ready or paused run excepted, which the engine applies in place).
  */
-export function settingsLoss(session: string, f: SessionFacts, path = ''): string | null {
+function settingsLoss(session: string, f: SessionFacts, path = ''): string | null {
   if (path.startsWith('turbulence.') && (f.state === 'ready' || f.state === 'paused')) return null;
   return hasResults(f) ? `A settings change returns session ${session} to defined and discards its built simulation and ${resultsWords(f)}.` : null;
 }

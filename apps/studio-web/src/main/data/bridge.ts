@@ -56,8 +56,8 @@ function storeProblem(v: unknown): string | null {
 }
 
 /** Most seeds of a rake and steps of a streamline the Studio asks for. */
-export const MAX_RAKE_SEEDS = 1000;
-export const MAX_STREAM_STEPS = 10_000;
+const MAX_RAKE_SEEDS = 1000;
+const MAX_STREAM_STEPS = 10_000;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isPoint = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(isNum);
@@ -102,7 +102,7 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   return v as unknown as DeriveArgs;
 }
 
-export type ParsedData = { readonly ok: true; readonly request: DataRequest } | { readonly ok: false; readonly id: number | null; readonly error: DataError };
+type ParsedData = { readonly ok: true; readonly request: DataRequest } | { readonly ok: false; readonly id: number | null; readonly error: DataError };
 
 /** Checks one message from the port. Anything not exactly a DataRequest is refused, with the reason. */
 export function parseDataRequest(raw: unknown): ParsedData {
