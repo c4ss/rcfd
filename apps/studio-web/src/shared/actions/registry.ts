@@ -22,6 +22,7 @@ import {
   type ServiceReply,
   type ServiceState,
 } from '../service.js';
+import { isObj } from '../json.js';
 import { paramsProblem, sessionParams, type Availability, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
 
 export type { Availability } from './params.js';
@@ -247,7 +248,7 @@ const SPECS = {
     undo: {
       before: (p) => ({ action: 'settings.get', params: { session: p.session, path: p.path } }),
       inverse: (p, _result, before) =>
-        before?.ok && isObject(before.result) && 'value' in before.result
+        before?.ok && isObj(before.result) && 'value' in before.result
           ? [{ action: 'settings.set', params: { session: p.session, path: p.path, value: before.result['value'] as JsonValue } }]
           : null,
       note: 'Restores the old value; a setting that did not exist before (a new named entry) has no inverse here.',
@@ -263,7 +264,7 @@ const SPECS = {
     undo: {
       before: (p) => ({ action: 'settings.get', params: { session: p.session, path: p.path } }),
       inverse: (p, _result, before) =>
-        before?.ok && isObject(before.result) && isObject(before.result['value'])
+        before?.ok && isObj(before.result) && isObj(before.result['value'])
           ? leaves(p.path, before.result['value'] as JsonObject).map(([path, value]) => ({ action: 'settings.set', params: { session: p.session, path, value } }))
           : null,
       note: 'Sets each value the entry had again, one setting at a time (the service makes a named entry from its first setting).',
@@ -312,9 +313,9 @@ const SPECS = {
     unavailable: (ctx) => (busy(ctx) ? IN_PROGRESS : null),
     undo: {
       inverse: (p, result) => {
-        if (p.apply !== true || !isObject(result) || !Array.isArray(result['edits'])) return null;
+        if (p.apply !== true || !isObj(result) || !Array.isArray(result['edits'])) return null;
         const edits = result['edits'] as unknown[];
-        const back = edits.filter(isObject).map((e) => ({ action: 'settings.set', params: { session: p.session, path: String(e['path']), value: e['before'] as JsonValue } }));
+        const back = edits.filter(isObj).map((e) => ({ action: 'settings.set', params: { session: p.session, path: String(e['path']), value: e['before'] as JsonValue } }));
         return back.length > 0 ? back : null;
       },
       note: 'Sets each count back to its value before the refine.',
@@ -533,14 +534,10 @@ export function equivalents(a: RegisteredAction, params: JsonObject, address: st
 
 // ---- helpers
 
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
 /** The settings under `path` as [dotted path, value] pairs, objects opened down to their non-object values. */
 function leaves(path: string, v: JsonObject): [string, JsonValue][] {
   return Object.entries(v).flatMap(([k, x]): [string, JsonValue][] =>
-    isObject(x) && Object.keys(x).length ? leaves(`${path}.${k}`, x) : [[`${path}.${k}`, x]],
+    isObj(x) && Object.keys(x).length ? leaves(`${path}.${k}`, x) : [[`${path}.${k}`, x]],
   );
 }
 
@@ -552,5 +549,5 @@ function stripUndefined(o: Record<string, JsonValue | undefined>): JsonObject {
 
 /** The `session` of a result, when it has one. */
 export function sessionOf(result: unknown): string | null {
-  return isObject(result) && typeof result['session'] === 'string' ? result['session'] : null;
+  return isObj(result) && typeof result['session'] === 'string' ? result['session'] : null;
 }

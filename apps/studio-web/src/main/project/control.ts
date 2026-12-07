@@ -25,6 +25,7 @@ import { BUDGETS_WRITE_TOOL, RUN_SLOW_MS, type ProjectView, type RunActionFailur
 import { RpcError } from '../service/rpc.js';
 import { StartFailure, type ProjectServerLike } from './server.js';
 import { runnerStarterEnv } from './runner-lifetime.js';
+import { obj, strOrNull, type Obj } from '../../shared/json.js';
 
 export interface ControlDeps {
   /** Starts the folder's run-control server: rcfd-mcp --project <folder>, not read-only. */
@@ -42,9 +43,6 @@ export interface ControlDeps {
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 const preciseNow = (): number => performance.timeOrigin + performance.now();
 

@@ -9,7 +9,8 @@ import { useEffect, useState } from 'react';
 import { dispatch } from '../actions/index.js';
 import { EngineRecovery } from '../help/Recovery.js';
 import { StatePictogram } from '../ui/index.js';
-import { estimateOf, estimateParts, estimateWords, num, obj, type Estimate } from './estimateModel.js';
+import { estimateOf, estimateParts, estimateWords, type Estimate } from './estimateModel.js';
+import { numOrNull as num, obj } from '../../shared/json.js';
 
 
 /** The estimate line: asked again whenever the session's changes change. */

@@ -9,6 +9,7 @@
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import type { JsonObject } from './params.js';
+import { isObj } from '../json.js';
 
 /** What the Studio knows of a session when it asks what an action would lose. Anything left out counts as unknown. */
 export interface SessionFacts {
@@ -22,12 +23,11 @@ export interface SessionFacts {
 
 const ENDED = new Set(['finished', 'stopped', 'failed']);
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The facts of a run.status result: `state`, and the iteration of its built `simulation` (none before one is built). */
 export function statusFacts(result: unknown): SessionFacts {
-  if (!isObject(result)) return {};
-  const sim = isObject(result['simulation']) ? result['simulation'] : null;
+  if (!isObj(result)) return {};
+  const sim = isObj(result['simulation']) ? result['simulation'] : null;
   const it = sim && typeof sim['iteration'] === 'number' ? sim['iteration'] : typeof result['iteration'] === 'number' ? result['iteration'] : null;
   return { state: typeof result['state'] === 'string' ? result['state'] : null, iteration: it };
 }

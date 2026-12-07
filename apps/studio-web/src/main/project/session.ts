@@ -43,6 +43,7 @@ import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
 import { decodeActor, decodeCanvas, type CanvasView } from '../../shared/canvas.js';
+import { str, num } from '../../shared/json.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 const MAX_PAGES = 20;
@@ -76,8 +77,6 @@ interface RunSitesLike {
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
-const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const norm = (p: string): string =>
   p
     .replace(/\\/g, '/')
