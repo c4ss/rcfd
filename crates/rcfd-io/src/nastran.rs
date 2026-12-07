@@ -362,4 +362,3 @@ pub struct HeatFlux {
     /// Heat flux [W/m^2].
     pub q: f64,
 }
-

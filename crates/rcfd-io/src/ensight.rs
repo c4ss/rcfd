@@ -438,4 +438,3 @@ pub fn write(dir: impl AsRef<Path>, stem: &str, mesh: &Mesh, enc: Encoding, step
     }
     Ok(out)
 }
-

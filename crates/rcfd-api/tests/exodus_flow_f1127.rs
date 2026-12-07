@@ -246,7 +246,9 @@ fn f2_dispatch_by_magic_keeps_every_other_path() {
             )
         } else if is_deck(p) {
             (
-                calculix::read_file(p).map_err(|e| format!("mesh.file: {}: {e}", shown(p))),
+                calculix::read_file(p)
+                    .map(|(m, _)| m)
+                    .map_err(|e| format!("mesh.file: {}: {e}", shown(p))),
                 true,
             )
         } else {

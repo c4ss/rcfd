@@ -11,4 +11,4 @@ index b8dcb2c6..39acf741 100644
 +        } else if false && is_calculix_deck(&path) {
              // F-1137 (ADR 0962 D3): a CalculiX deck, in the dispatch F-1127 adds for Exodus; any other file takes the
              // reader below unchanged.
-             rcfd_io::calculix::read_file(&path)
+             rcfd_io::calculix::read_file(&path).map(|(m, _)| m)

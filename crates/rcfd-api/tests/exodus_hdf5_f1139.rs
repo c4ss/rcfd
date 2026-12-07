@@ -242,7 +242,9 @@ fn k3_every_other_file_keeps_its_path() {
         } else if is_deck(p) {
             decks += 1;
             (
-                calculix::read_file(p).map_err(|e| format!("mesh.file: {}: {e}", shown(p))),
+                calculix::read_file(p)
+                    .map(|(m, _)| m)
+                    .map_err(|e| format!("mesh.file: {}: {e}", shown(p))),
                 true,
                 "deck",
             )

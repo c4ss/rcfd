@@ -86,7 +86,10 @@ fn bad<T>(line: usize, msg: impl Into<String>) -> Result<T> {
 }
 
 fn undefined_node<T>(el: &Element, n: i64) -> Result<T> {
-    bad(el.line, format!("element {} names node {n}, which is not defined", el.number))
+    bad(
+        el.line,
+        format!("element {} names node {n}, which is not defined", el.number),
+    )
 }
 
 /// The state of the data lines of the keyword being read.
@@ -463,7 +466,10 @@ impl Deck {
         let Some(name) = kw.value("NAME") else {
             return bad(line, "*SURFACE without the parameter NAME");
         };
-        let ty = kw.value("TYPE").unwrap_or_else(|| "ELEMENT".into()).to_ascii_uppercase();
+        let ty = kw
+            .value("TYPE")
+            .unwrap_or_else(|| "ELEMENT".into())
+            .to_ascii_uppercase();
         match ty.as_str() {
             "ELEMENT" => {
                 if self.surfaces.iter().any(|s| s.name.eq_ignore_ascii_case(&name)) {
@@ -600,7 +606,9 @@ impl Deck {
             if step < 1 || last < first {
                 return bad(
                     line,
-                    format!("GENERATE {first}, {last}, {step}: the increment must be at least 1 and last at least first"),
+                    format!(
+                        "GENERATE {first}, {last}, {step}: the increment must be at least 1 and last at least first"
+                    ),
                 );
             }
             let mut v = first;
@@ -663,7 +671,9 @@ impl Deck {
         self.type_notes();
         let unused = self.coords.len() - c.points.len();
         if unused > 0 {
-            self.report.notes.push(format!("{unused} nodes used by no element dropped"));
+            self.report
+                .notes
+                .push(format!("{unused} nodes used by no element dropped"));
         }
         let mut groups = self.surface_groups(&c)?;
         let (zones, sets2d, in_a_set) = self.element_sets(&c)?;
@@ -715,7 +725,8 @@ impl Deck {
             }
             let tpl = cell_face_template(nodes.len(), shape)
                 .ok_or_else(|| Error::Io(format!("calculix: element {}: no face template", el.number)))?;
-            c.cells.push(tpl.iter().map(|f| f.iter().map(|&i| nodes[i]).collect()).collect());
+            c.cells
+                .push(tpl.iter().map(|f| f.iter().map(|&i| nodes[i]).collect()).collect());
             c.local.push(nodes);
         }
         Ok(c)
@@ -829,7 +840,11 @@ impl Deck {
     fn element_sets(
         &mut self,
         c: &Cells,
-    ) -> Result<(BTreeMap<String, Vec<usize>>, Vec<(bool, String, usize, Vec<usize>)>, HashSet<usize>)> {
+    ) -> Result<(
+        BTreeMap<String, Vec<usize>>,
+        Vec<(bool, String, usize, Vec<usize>)>,
+        HashSet<usize>,
+    )> {
         let mut zones = BTreeMap::new();
         let mut sets2d = Vec::new();
         let mut in_a_set = HashSet::new();
@@ -974,7 +989,10 @@ impl Deck {
             notes.push(format!("parameters not read: {}", self.params_not_read.join(", ")));
         }
         if !self.nodal_surfaces.is_empty() {
-            notes.push(format!("surfaces of TYPE=NODE not read: {}", self.nodal_surfaces.join(", ")));
+            notes.push(format!(
+                "surfaces of TYPE=NODE not read: {}",
+                self.nodal_surfaces.join(", ")
+            ));
         }
     }
 }

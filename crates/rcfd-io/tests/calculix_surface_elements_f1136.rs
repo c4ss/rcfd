@@ -71,8 +71,8 @@ fn e1_surface_element_decks_equal_their_surface_twins() {
     let mut good = 0;
     // hex: S4 and CPS4 (reversed) before the C3D8 block, named by *ELSET over the *ELEMENT sets Face1 and Face2
     {
-        let (t, _) = calculix::read_file_with_report(data("calculix_cantilever_hex8.inp")).unwrap();
-        let r = calculix::read_file_with_report(data("calculix_surface_elements_hex8.inp"));
+        let (t, _) = calculix::read_file(data("calculix_cantilever_hex8.inp")).unwrap();
+        let r = calculix::read_file(data("calculix_surface_elements_hex8.inp"));
         let msg = match &r {
             Ok((m, rep)) => {
                 let d = topology_differences(m, &t, true, true);
@@ -104,8 +104,8 @@ fn e1_surface_element_decks_equal_their_surface_twins() {
     }
     // tet: S3 and CPS3 after the C3D4 blocks, named by their *ELEMENT sets; mid on interior faces
     {
-        let (t, _) = calculix::read_file_with_report(data("calculix_tet_two_blocks.inp")).unwrap();
-        let r = calculix::read_file_with_report(data("calculix_surface_elements_tet4.inp"));
+        let (t, _) = calculix::read_file(data("calculix_tet_two_blocks.inp")).unwrap();
+        let r = calculix::read_file(data("calculix_surface_elements_tet4.inp"));
         let msg = match &r {
             Ok((m, rep)) => {
                 let d = topology_differences(m, &t, true, true);
@@ -148,7 +148,7 @@ fn e1_surface_element_decks_equal_their_surface_twins() {
 #[test]
 fn e2_gmsh_written_deck_gives_the_msh_patches() {
     let twin = gmsh::read_file(data("calculix_gmsh_surface_group.msh")).unwrap();
-    let r = calculix::read_file_with_report(data("calculix_gmsh_surface_group.inp"));
+    let r = calculix::read_file(data("calculix_gmsh_surface_group.inp"));
     let (m, rep) = match r {
         Ok(x) => x,
         Err(e) => {

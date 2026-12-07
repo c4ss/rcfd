@@ -26,7 +26,7 @@ fn read_msh(name: &str) -> Mesh {
 }
 
 fn read_inp(name: &str) -> (Mesh, calculix::CalculixReport) {
-    calculix::read_file_with_report(data(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    calculix::read_file(data(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
 /// The differences between two meshes' topologies (coordinates by their bits, unless `coords` is false), as a list.
