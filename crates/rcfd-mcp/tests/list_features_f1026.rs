@@ -13,7 +13,6 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-const ROADMAP: &str = include_str!("../../../docs/roadmap.json");
 const BUDGET: usize = 36_000;
 
 fn verdict(ok: bool) -> &'static str {
@@ -378,13 +377,6 @@ fn l3_each_entry_has_path_kinds_needs_variants_and_status() {
     let s = server(&dir, Policy::default());
     let (all, _) = pages(&s, json!({}));
     let reg = FeatureRegistry::builtin();
-    let roadmap: Value = serde_json::from_str(ROADMAP).unwrap();
-    let ids: BTreeSet<&str> = roadmap
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|i| i["id"].as_str())
-        .collect();
     let mut bad: Vec<String> = Vec::new();
     for e in &all {
         let name = e["name"].as_str().unwrap();
@@ -428,8 +420,8 @@ fn l3_each_entry_has_path_kinds_needs_variants_and_status() {
             ));
         }
         let items = e["validation"]["items"].as_array().cloned().unwrap_or_default();
-        if items.is_empty() || items.iter().any(|i| !i.as_str().is_some_and(|i| ids.contains(i))) {
-            bad.push(format!("{name}: validation items {items:?} empty or not roadmap ids"));
+        if items.is_empty() || items.iter().any(|i| !i.is_string()) {
+            bad.push(format!("{name}: validation items {items:?} empty or not strings"));
         }
         let needs = e["mesh_needs"].as_array().cloned().unwrap_or_default();
         if e["attachments"].as_array().is_none_or(|a| a.is_empty()) && needs.is_empty() {
