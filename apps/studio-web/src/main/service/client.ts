@@ -28,6 +28,7 @@ import { backoffMs, type ServiceConfig } from './config.js';
 import { RpcConnection, RpcError } from './rpc.js';
 import { processAlive, readRecord, removeRecord, startService, writeRecord } from './spawn.js';
 import { isObj, obj, strOrNull } from '../../shared/json.js';
+import { errorText } from '../errors.js';
 
 export interface ClientEventBatch {
   readonly instance: number;
@@ -111,7 +112,6 @@ export class ServiceClient {
       address: config.mode === 'attach' ? `${config.host}:${config.port}` : null,
       lastError: config.mode === 'invalid' || config.mode === 'off' ? config.reason : null,
     };
-    if (config.mode === 'attach') this.target = { host: config.host, port: config.port };
   }
 
   get state(): ServiceState {
@@ -194,21 +194,7 @@ export class ServiceClient {
     }
     const pid = this.st.pid;
     if (this.config.mode === 'spawn' && pid !== null && processAlive(pid)) {
-      let keep = true;
-      const link = this.link;
-      const owned = opts.keepWithSessions === false && !this.st.adopted;
-      // this start's own child, never connected to: it holds nothing
-      const neverUsed = !this.everConnected && !this.st.adopted && this.child !== null && this.child.pid === pid;
-      if (neverUsed) keep = false;
-      else if (link && this.st.status === 'connected') {
-        try {
-          const r = (await link.control.request('session.list', {}, 1500)) as { sessions?: unknown };
-          keep = owned ? keptForSolves(r.sessions) : !Array.isArray(r.sessions) || r.sessions.length > 0;
-        } catch {
-          keep = true; // cannot tell: never stop what may hold someone's run
-        }
-      }
-      if (keep) leftRunning = true;
+      if (await this.keptAtQuit(pid, opts.keepWithSessions === false && !this.st.adopted)) leftRunning = true;
       else {
         try {
           if (this.child && this.child.pid === pid) this.child.kill();
@@ -224,7 +210,36 @@ export class ServiceClient {
     return { leftRunning };
   }
 
+  /**
+   * Whether the quit leaves the running service `pid` (spawn mode) running: always when it cannot tell; `owned`, only
+   * for a solve going in it; else for any session in it. This start's own child, never connected to, holds nothing.
+   */
+  private async keptAtQuit(pid: number, owned: boolean): Promise<boolean> {
+    if (!this.everConnected && !this.st.adopted && this.child !== null && this.child.pid === pid) return false;
+    const link = this.link;
+    if (!link || this.st.status !== 'connected') return true;
+    try {
+      const sessions = obj(await link.control.request('session.list', {}, 1500))['sessions'];
+      return owned ? keptForSolves(sessions) : !Array.isArray(sessions) || sessions.length > 0;
+    } catch {
+      return true; // cannot tell: never stop what may hold someone's run
+    }
+  }
+
   // ---- connection
+
+  /** The two connections of one attempt (control and events), or the first failure (the other one closed). */
+  private async openLink(host: string, port: number, epoch: number): Promise<Link> {
+    const onClose = (reason: string) => {
+      if (epoch === this.epoch) this.lost(reason);
+    };
+    const opts = { connectTimeoutMs: this.connectTimeoutMs, onClose };
+    const [control, events] = await Promise.allSettled([RpcConnection.connectTcp(host, port, opts), RpcConnection.connectTcp(host, port, opts)]);
+    if (control.status === 'fulfilled' && events.status === 'fulfilled') return { control: control.value, events: events.value };
+    this.epoch++;
+    for (const r of [control, events]) if (r.status === 'fulfilled') r.value.close('connection attempt failed');
+    throw [control, events].find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
+  }
 
   private async connect(): Promise<void> {
     let opened: Link | null = null;
@@ -232,22 +247,8 @@ export class ServiceClient {
       const target = await this.resolveTarget();
       this.setState({ status: 'connecting', address: `${target.host}:${target.port}`, retryInMs: null });
       const epoch = ++this.epoch;
-      const onClose = (reason: string) => {
-        if (epoch === this.epoch) this.lost(reason);
-      };
-      const opts = { connectTimeoutMs: this.connectTimeoutMs, onClose };
-      const both = await Promise.allSettled([
-        RpcConnection.connectTcp(target.host, target.port, opts),
-        RpcConnection.connectTcp(target.host, target.port, opts),
-      ]);
-      const failed = both.find((r) => r.status === 'rejected');
-      if (failed) {
-        this.epoch++;
-        for (const r of both) if (r.status === 'fulfilled') r.value.close('connection attempt failed');
-        throw failed.reason;
-      }
-      const [control, events] = both.map((r) => (r as PromiseFulfilledResult<RpcConnection>).value) as [RpcConnection, RpcConnection];
-      opened = { control, events };
+      opened = await this.openLink(target.host, target.port, epoch);
+      const { control, events } = opened;
       if (this.stopped() || epoch !== this.epoch) throw new Error('superseded');
       const info = obj(await control.request('service.info', {}, this.connectTimeoutMs));
       const protocol = info['protocol'];
@@ -275,13 +276,13 @@ export class ServiceClient {
         opened.control.close('connection attempt failed');
         opened.events.close('connection attempt failed');
       }
-      if (!this.stopped()) this.scheduleRetry(e instanceof Error ? e.message : String(e));
+      if (!this.stopped()) this.scheduleRetry(errorText(e));
     }
   }
 
   /** Where to connect. In spawn mode: our own process if it still runs, else the one an earlier start left, else a new one. */
   private async resolveTarget(): Promise<{ host: string; port: number }> {
-    if (this.config.mode === 'attach') return this.target!;
+    if (this.config.mode === 'attach') return { host: this.config.host, port: this.config.port };
     if (this.config.mode !== 'spawn') throw new Error('no service configured');
     const cfg = this.config;
     if (this.target && this.st.pid !== null && processAlive(this.st.pid)) return this.target;
@@ -352,13 +353,13 @@ export class ServiceClient {
         r = await pollOnce(events, this.cursor, this.pollTimeoutMs, this.pollLimit, this.pollTimeoutMs + 10_000);
       } catch (e) {
         // a poll that outlives its own timeout by 10 s, or a reply of the wrong shape: the connection is not usable
-        if (epoch === this.epoch) events.close(`events.poll failed: ${e instanceof Error ? e.message : String(e)}`);
+        if (epoch === this.epoch) events.close(`events.poll failed: ${errorText(e)}`);
         return;
       }
       if (epoch !== this.epoch) return;
-      if (r.events.length > 0) {
-        const first = r.events[0]!;
-        const last = r.events[r.events.length - 1]!;
+      const first = r.events[0];
+      const last = r.events.at(-1);
+      if (first && last) {
         const missed = Math.max(0, first.seq - this.cursor - 1);
         this.cursor = last.seq;
         this.lastSeen = { seq: last.seq, text: JSON.stringify(last) };
@@ -469,7 +470,7 @@ async function answers(host: string, port: number, timeoutMs: number): Promise<b
 export function keptForSolves(sessions: unknown): boolean {
   if (!Array.isArray(sessions)) return true;
   return sessions.some((x) => {
-    const state = typeof x === 'object' && x !== null ? (x as { state?: unknown }).state : undefined;
+    const state = obj(x)['state'];
     return state === 'running' || state === 'paused';
   });
 }
