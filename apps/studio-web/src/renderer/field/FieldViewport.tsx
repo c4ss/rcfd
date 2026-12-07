@@ -282,7 +282,7 @@ export function FieldViewport({
   // ADR 0738: what the engine is asked for, of the shown snapshot
   const cutArgs: DeriveArgs | null =
     cut || vectorsOn ? { kind: 'cut_surface', ...(cut ? { axis: cut.axis, at: cut.at, keep: cut.keep } : {}), ...(vectorsOn ? { vectors: true } : {}) } : null;
-  const isoArgs: DeriveArgs | null = isoOn ? { kind: 'iso', field, level: isoLevel! } : null;
+  const isoArgs: DeriveArgs | null = isoOn ? { kind: 'iso', field, level: isoLevel } : null;
   const streamArgs: DeriveArgs | null =
     rake && layers ? { kind: 'streamlines', rake: { ...rakeEnds(layers, rake), n: rake.n }, direction: 'both', maxSteps: 2000 } : null;
   const shownSnapshot = shown?.snapshot ?? null;
@@ -927,7 +927,7 @@ export function FieldViewport({
           <div className="fv-panels">
             {cut && <CutPanel cut={cut} layers={layers} unit={length.unit} onCut={setCut} />}
             {isoOn && drawnRange && (
-              <IsoPanel level={isoLevel!} lo={drawnRange.lo} hi={drawnRange.hi} quantity={word} unit={unit} onLevel={(v) => setIsoLevel(Math.fround(v))} />
+              <IsoPanel level={isoLevel} lo={drawnRange.lo} hi={drawnRange.hi} quantity={word} unit={unit} onLevel={(v) => setIsoLevel(Math.fround(v))} />
             )}
             {rake && <StreamPanel rake={rake} layers={layers} onRake={setRake} />}
           </div>

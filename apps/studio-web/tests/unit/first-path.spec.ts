@@ -97,7 +97,7 @@ test.describe('first.run_example (G16)', () => {
       },
       onExit() {},
       async close() {},
-    } as unknown as ProjectServerLike;
+    };
     const rc = new RunControl('/p', { startControlServer: async () => server, ensureRunner: async () => ({ ok: true }), now: () => '2026-11-16T12:00:00Z' });
     const r = await rc.dispatch(FIRST_RUN_EXAMPLE, { case: FIRST_CASE }, view([FIRST_CASE]));
     expect(r.ok).toBe(true);

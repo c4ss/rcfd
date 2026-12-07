@@ -44,7 +44,7 @@ const row = new El('row', body);
 const nums = { A: new El('A', row), B: new El('B', row), C: new El('C', row) };
 const pop = new El('dialog', new El('pv-pop', body, true));
 const win = new EventTarget();
-const doc = Object.assign(new EventTarget(), { activeElement: row as El, body });
+const doc = Object.assign(new EventTarget(), { activeElement: row, body });
 const saved: Record<string, unknown> = {};
 const GLOBALS = { window: win, document: doc, HTMLElement: El, Element: El, requestAnimationFrame: () => 0 };
 

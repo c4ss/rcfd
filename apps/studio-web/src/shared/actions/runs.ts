@@ -363,8 +363,8 @@ export interface RunEquivalents {
 
 export function runEquivalents(a: RegisteredRunAction, params: JsonObject, project: string): RunEquivalents {
   const mcp =
-    a.engine.kind === 'mcp' ? { tool: a.engine.tool, arguments: a.mcpArgs ? a.mcpArgs(params as never) : params } : null;
-  return { mcp, mcpNote: a.mcpNote ?? null, cli: { argv: a.cli(params as never, project), cwd: project }, cliNote: a.cliNote ?? null };
+    a.engine.kind === 'mcp' ? { tool: a.engine.tool, arguments: a.mcpArgs ? a.mcpArgs(params) : params } : null;
+  return { mcp, mcpNote: a.mcpNote ?? null, cli: { argv: a.cli(params, project), cwd: project }, cliNote: a.cliNote ?? null };
 }
 
 /** A command line for display: each word quoted when it needs it (POSIX shell rules). */
@@ -384,7 +384,7 @@ export function describeRunAction(a: RegisteredRunAction) {
     engine: a.engine.kind === 'mcp' ? `mcp:${a.engine.tool}` : `cli:rcfd-runner ${a.engine.command}`,
     mcp: a.engine.kind === 'mcp' ? a.engine.tool : null,
     mcpNote: a.mcpNote ?? null,
-    cli: `rcfd-runner ${a.cli({ case: '<case>', run: '<run>' } as never, '<project>').slice(1).join(' ')}`,
+    cli: `rcfd-runner ${a.cli({ case: '<case>', run: '<run>' }, '<project>').slice(1).join(' ')}`,
     confirms: a.confirm !== undefined,
   };
 }

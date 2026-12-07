@@ -228,7 +228,7 @@ test('S1, E1 to E3: a camera moved in a following panel of a live run is kept ac
       undefined,
       { polling: 10, timeout: 60_000 },
     );
-    const now = async () => (await page.evaluate(panelsNow))!;
+    const now = async () => (await page.evaluate(panelsNow));
     // panel 0: the pointer, at the centre of its shown view: the wheel (zoom), then a middle-button drag (pan)
     {
       const before = (await now())[0]!;

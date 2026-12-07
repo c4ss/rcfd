@@ -549,7 +549,7 @@ export function equivalents(a: RegisteredAction, params: JsonObject, address: st
   const method = a.engine.service;
   const cli = ['rcfd', 'call', '--addr', address, method, JSON.stringify(params)];
   if (a.mcp.tool === null) return { service: { method, params }, cli, mcp: null, mcpNote: a.mcp.note };
-  const args = a.mcp.args ? a.mcp.args(params as never) : params;
+  const args = a.mcp.args ? a.mcp.args(params) : params;
   return {
     service: { method, params },
     cli,
@@ -585,7 +585,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 /** The settings under `path` as [dotted path, value] pairs, objects opened down to their non-object values. */
 function leaves(path: string, v: JsonObject): [string, JsonValue][] {
   return Object.entries(v).flatMap(([k, x]): [string, JsonValue][] =>
-    isObject(x) && Object.keys(x).length ? leaves(`${path}.${k}`, x as JsonObject) : [[`${path}.${k}`, x]],
+    isObject(x) && Object.keys(x).length ? leaves(`${path}.${k}`, x) : [[`${path}.${k}`, x]],
   );
 }
 

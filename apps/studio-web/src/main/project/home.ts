@@ -272,14 +272,14 @@ export class ProjectHome {
     const entries = await countEntries(folder);
     const ms = this.deps.firstWatchMs ?? FIRST_WATCH_MS;
     const watching = ms > 0 && !existsSync(path.join(folder, PROJECT_FILE));
-    const f = this.failure as OpenFailure | null;
+    const f = this.failure;
     if (seq !== this.openSeq || f === null || f.folder !== folder) return;
     this.failure = { ...f, folderState: { entries, watching } };
     if (!watching) return;
     const timer = setInterval(() => {
       if (!existsSync(path.join(folder, PROJECT_FILE))) return;
       this.stopWatch();
-      if (this.opening === null && (this.failure as OpenFailure | null)?.folder === folder) void this.open(folder);
+      if (this.opening === null && (this.failure)?.folder === folder) void this.open(folder);
     }, ms);
     timer.unref?.();
     this.watch = { folder, timer };

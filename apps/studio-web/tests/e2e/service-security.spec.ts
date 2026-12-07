@@ -209,7 +209,7 @@ test('events reach a subscriber, filtered by session when asked', async () => {
 test('every allow-listed method is forwarded unchanged (positive control of the list)', async () => {
   const before = fake.received.length;
   await page.evaluate(async (methods) => {
-    for (const m of methods) await window.studio.request('service.call', { method: m as never, params: { probe: m } });
+    for (const m of methods) await window.studio.request('service.call', { method: m, params: { probe: m } });
   }, [...SERVICE_METHODS]);
   const arrived = fake.received.slice(before).filter((r) => r.method !== 'events.poll');
   expect(arrived.map((r) => r.method)).toEqual([...SERVICE_METHODS]);

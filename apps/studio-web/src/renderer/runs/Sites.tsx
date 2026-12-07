@@ -48,7 +48,7 @@ export function WhereSelect({ state, where, onChange }: { state: SitesState; whe
 export function useWhere(state: SitesState): [string, (w: string) => void] {
   const [picked, setPicked] = useState<string | null>(null);
   const listed = picked !== null && (picked === LOCAL || state.sites.some((s) => s.name === picked));
-  return [listed ? picked! : whereOf(state), setPicked];
+  return [listed ? picked : whereOf(state), setPicked];
 }
 
 export interface SiteRunParams {

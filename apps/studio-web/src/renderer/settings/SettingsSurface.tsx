@@ -3,7 +3,7 @@
 // disclosure (disclosure.ts). Every read and change is an action of the F-827 registry dispatched through ../actions;
 // what a change did, or why it was refused, is the engine's reply, shown as the engine wrote it.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ListBox, ListBoxItem, type Key } from 'react-aria-components';
+import { ListBox, ListBoxItem } from 'react-aria-components';
 import type { JsonObject, JsonValue } from '../../shared/actions/params.js';
 import { availability, dispatch } from '../actions/index.js';
 import { equivalents, getAction, SETTINGS_CONFLICT } from '../../shared/actions/registry.js';
@@ -162,7 +162,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
   /** 1007 (ADR 0736 P2): another writer changed the value since this page read it; nothing was changed. */
   const conflicted = (error: { code: unknown; message: string; data?: unknown }, path: string, mine: JsonValue, remove: boolean): boolean => {
     if (error.code !== SETTINGS_CONFLICT) return false;
-    const now = ((error.data as { current_value?: JsonValue } | undefined)?.current_value ?? null) as JsonValue;
+    const now = ((error.data as { current_value?: JsonValue } | undefined)?.current_value ?? null);
     putConflict(path, { now, mine, remove });
     putError(path, null);
     setAnnounce(`${path} was not changed: another writer set it to ${formatValue(now) || 'empty'} since it was read.`);
@@ -287,7 +287,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
     },
     current: async (path) => {
       const r = await dispatch('settings.get', { session, path });
-      if (r.ok) return { ok: true, value: ((r.result as { value?: JsonValue }).value ?? null) as JsonValue };
+      if (r.ok) return { ok: true, value: ((r.result as { value?: JsonValue }).value ?? null) };
       // the engine answers -32602 for a path the case does not hold
       return r.error.code === -32602 ? { ok: true, value: null } : { ok: false };
     },
@@ -398,7 +398,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
             selectedKeys={[selected]}
             onSelectionChange={(keys) => {
               if (keys === 'all') return;
-              const k = [...keys][0] as Key | undefined;
+              const k = [...keys][0];
               if (k !== undefined) {
                 setSelected(String(k));
                 setQuery('');

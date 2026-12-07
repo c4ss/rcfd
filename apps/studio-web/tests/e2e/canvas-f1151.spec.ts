@@ -254,7 +254,7 @@ test('S1, E1 to E3: the mesh grid, a derived picture and a fixed range chosen in
       undefined,
       { polling: 10, timeout: 60_000 },
     );
-    const now = async () => (await page.evaluate(panelsNow))!;
+    const now = async () => (await page.evaluate(panelsNow));
     for (const i of [0, 1]) {
       const before = (await now())[i]!;
       // the shown view is the panel's first; a locator is found again at each action, so a swap between two is followed

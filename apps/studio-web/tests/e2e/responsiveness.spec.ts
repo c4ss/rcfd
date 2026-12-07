@@ -203,7 +203,7 @@ async function onePass(n: number): Promise<PassReport> {
     await until(() => page.evaluate(() => ((document.querySelector('.fv-caption')?.textContent ?? '').includes(' · p') && document.querySelector('.fv-frame[data-ready]') ? true : null)), 60_000, 'p drawn');
 
     const dev = (p: string, field: string, snap: number) =>
-      page.evaluate(([pp, f, s]) => (location.hash = `#/dev/field?path=${encodeURIComponent(pp!)}&field=${f}&snapshot=${s}`), [p, field, String(snap)] as const);
+      page.evaluate(([pp, f, s]) => (location.hash = `#/dev/field?path=${encodeURIComponent(pp)}&field=${f}&snapshot=${s}`), [p, field, String(snap)] as const);
 
     // the store on the viewport's page
     await phase(page, 'field.local.dev');

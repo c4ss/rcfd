@@ -107,7 +107,7 @@ export function parseRequest(raw: unknown): Parsed {
         op: 'call',
         id,
         method: method as ServiceMethod,
-        ...(params !== undefined ? { params: params as Record<string, unknown> } : {}),
+        ...(params !== undefined ? { params: params } : {}),
         ...(t !== undefined ? { timeoutMs: t as number } : {}),
       };
       return { ok: true, request };

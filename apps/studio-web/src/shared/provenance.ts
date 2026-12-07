@@ -247,7 +247,7 @@ export function reproduceCommand(input: ReproduceInput): Reproduce {
     else gaps.push(`run.json settings.mem_mb is ${json(mem)}, not a size rcfd-runner start takes.`);
   }
   const set = s['set'] ?? [];
-  if (Array.isArray(set) && set.every((x) => typeof x === 'string')) for (const x of set as string[]) argv.push('--set', x);
+  if (Array.isArray(set) && set.every((x) => typeof x === 'string')) for (const x of set) argv.push('--set', x);
   else gaps.push(`run.json settings.set is ${json(set)}, not a list of path=value lines.`);
   // ADR 0734 P3: the launch settings of ADR 0200, options of rcfd-runner start since
   const from = s['continue_from'] ?? null;

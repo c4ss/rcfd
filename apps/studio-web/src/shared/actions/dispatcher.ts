@@ -105,7 +105,7 @@ export class Dispatcher {
 
   /** Dispatches a registered action with typed parameters. */
   dispatch<Id extends ActionId>(id: Id, params: ActionParams<Id>, options: DispatchOptions = {}): Promise<ActionReply> {
-    return this.dispatchCall({ action: id, params: params as JsonObject }, options);
+    return this.dispatchCall({ action: id, params: params }, options);
   }
 
   /** Dispatches an action by name with parameters of unknown shape (a replayed script, undo). Never rejects. */
@@ -127,7 +127,7 @@ export class Dispatcher {
     if (!av.available) return refuse({ code: 'unavailable', message: av.reason }, a.effect);
 
     let before: ServiceReply | null = null;
-    const pre = a.undo?.before?.(params as never) ?? null;
+    const pre = a.undo?.before?.(params) ?? null;
     if (pre) {
       const b = getAction(pre.action);
       before = b ? await this.send(b, pre.params, undefined) : null;
@@ -143,7 +143,7 @@ export class Dispatcher {
       ...base,
       ok: true,
       ...(made ? { session: made } : {}),
-      ...(a.undo ? { inverse: a.undo.inverse(params as never, reply.result, before) } : {}),
+      ...(a.undo ? { inverse: a.undo.inverse(params, reply.result, before) } : {}),
     };
     return { ok: true, result: reply.result, entry };
   }
@@ -151,7 +151,7 @@ export class Dispatcher {
   private async send(a: RegisteredAction, params: JsonObject, timeoutMs: number | undefined): Promise<ServiceReply> {
     const limit = timeoutMs ?? a.engine.timeoutMs;
     try {
-      return await this.transport.call(a.engine.service, params as Record<string, unknown>, limit !== undefined ? { timeoutMs: limit } : undefined);
+      return await this.transport.call(a.engine.service, params, limit !== undefined ? { timeoutMs: limit } : undefined);
     } catch (e) {
       // the service bridge answers with values and never rejects; a transport that throws is reported the same way
       return { ok: false, error: { code: 'disconnected', message: `the call did not reach the service: ${String(e)}` } };

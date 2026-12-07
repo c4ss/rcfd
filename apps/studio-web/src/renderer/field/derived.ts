@@ -54,8 +54,8 @@ export function meshLayers(s: SurfaceArrays, nCells: number): Layers {
   const ext = [0, 1, 2].map((k) => b.max[k]! - b.min[k]!);
   let thin: Axis = 0;
   for (const k of [1, 2] as const) if (ext[k]! < ext[thin]!) thin = k;
-  const lo = b.min[thin]!;
-  const hi = b.max[thin]!;
+  const lo = b.min[thin];
+  const hi = b.max[thin];
   const onLo = new Uint8Array(nCells);
   const onHi = new Uint8Array(nCells);
   const p = s.points;
@@ -142,16 +142,16 @@ export function rakeEnds(layers: Layers, rake: Rake): { p0: [number, number, num
   const p0 = [...mid] as [number, number, number];
   const p1 = [...mid] as [number, number, number];
   const a = rake.axis;
-  const span = layers.max[a]! - layers.min[a]!;
-  p0[a] = layers.min[a]! + 0.02 * span;
-  p1[a] = layers.max[a]! - 0.02 * span;
+  const span = layers.max[a] - layers.min[a];
+  p0[a] = layers.min[a] + 0.02 * span;
+  p1[a] = layers.max[a] - 0.02 * span;
   return { p0, p1 };
 }
 
 /** The first axis a rake runs along: the longest in-plane one. */
 export function startRake(layers: Layers): Rake {
   const axes = ([0, 1, 2] as const).filter((k) => !layers.twoD || k !== layers.thin);
-  const ext = (k: Axis) => layers.max[k]! - layers.min[k]!;
+  const ext = (k: Axis) => layers.max[k] - layers.min[k];
   const longest = axes.reduce((b, k) => (ext(k) > ext(b) ? k : b), axes[0]!);
   // seeds across the flow's main direction: the in-plane axis other than the longest (2D), else the longest's next
   const across = axes.find((k) => k !== longest) ?? longest;

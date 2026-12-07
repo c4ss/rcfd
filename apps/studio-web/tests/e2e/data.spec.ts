@@ -83,12 +83,12 @@ test('P12 in the renderer: every value of every field of the 1e5 box, raw and de
             const r = await window.studio.request('data.field', { store, snapshot: i, field: f });
             if (!r.ok) {
               problems.push(`${name} ${i}-${f}: ${r.error.code} ${r.error.message}`);
-              out[name]!.push('');
+              out[name].push('');
               continue;
             }
             const v = r.result.values;
             if (!(v instanceof ArrayBuffer) || r.result.snapshot !== i || r.result.field !== f) problems.push(`${name} ${i}-${f}: not the bytes of that field`);
-            out[name]!.push(hex(await crypto.subtle.digest('SHA-256', v)));
+            out[name].push(hex(await crypto.subtle.digest('SHA-256', v)));
           }
         }
       }

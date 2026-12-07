@@ -86,7 +86,7 @@ export function runDerive(rcfd: string, dir: string, snapshot: number, args: Der
         });
       });
       const bytes = await readFile(out);
-      const glb = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      const glb = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       return { kind: 'derive', glb, summary: stdout.trim() };
     } finally {
       await rm(tmp, { recursive: true, force: true });
@@ -96,7 +96,7 @@ export function runDerive(rcfd: string, dir: string, snapshot: number, args: Der
     promise,
     cancel: (reason = new DataFailure('cancelled', 'cancelled')) => {
       cancelled = true;
-      (child as ChildProcess | null)?.kill();
+      (child)?.kill();
       stop?.(reason);
     },
   };

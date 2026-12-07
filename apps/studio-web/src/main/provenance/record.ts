@@ -102,7 +102,7 @@ export function recordFacts(text: string, run: string): RunRecordFacts {
 export function launchFacts(v: unknown): LaunchFacts | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   const l = v as Obj;
-  const argv = Array.isArray(l['argv']) && l['argv'].every((a) => typeof a === 'string') ? (l['argv'] as string[]) : null;
+  const argv = Array.isArray(l['argv']) && l['argv'].every((a) => typeof a === 'string') ? (l['argv']) : null;
   if (argv === null || argv.length === 0) return null;
   const solver = obj(l['solver']);
   const build = obj(solver['build']);

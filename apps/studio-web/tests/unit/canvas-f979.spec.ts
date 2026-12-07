@@ -103,7 +103,7 @@ test('U1: an entry of a setting panel’s case reads read_view again; an entry o
   }
 });
 
-const run = (id: string, kase: string, created: string): RunEntry => ({ id, case: kase, created, state: 'finished', step: 1, time: 0, metrics: {} }) as RunEntry;
+const run = (id: string, kase: string, created: string): RunEntry => ({ id, case: kase, created, state: 'finished', step: 1, time: 0, metrics: {} });
 const change = (o: Partial<ChangeEntry> & { n: number }): ChangeEntry => ({ source: 'journal', kind: 'edit', text: '', path: null, run: null, t: null, seen: '', who: null, actor: null, ...o });
 
 test('U2: the run a case panel follows, the change each panel shows, and who made it', () => {

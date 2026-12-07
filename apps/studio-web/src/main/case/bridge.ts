@@ -63,7 +63,7 @@ export function parseCaseRequest(raw: unknown): ParsedCase {
     .join(',');
   if (keys !== FIELDS[o]) return bad(`${o}: takes exactly ${FIELDS[o] === '' ? 'no arguments' : FIELDS[o].split(',').join(', ')}`);
   if ('path' in raw && !text(raw['path'], MAX_PATH_CHARS)) return bad(`${o}: the path must be a non-empty string of at most ${MAX_PATH_CHARS} characters`);
-  if ('session' in raw && !(text(raw['session'], MAX_SESSION_CHARS) && /^[A-Za-z0-9_.-]+$/.test(raw['session'] as string))) {
+  if ('session' in raw && !(text(raw['session'], MAX_SESSION_CHARS) && /^[A-Za-z0-9_.-]+$/.test(raw['session']))) {
     return bad(`${o}: the session must be a service session id (letters, digits, '_', '.', '-'; at most ${MAX_SESSION_CHARS})`);
   }
   if ('hash' in raw && !text(raw['hash'], 200)) return bad(`${o}: the hash must be a non-empty string`);

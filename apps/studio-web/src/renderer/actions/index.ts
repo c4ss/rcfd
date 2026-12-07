@@ -59,7 +59,7 @@ export function history(): History {
 
 /** Whether an action is available now (for a control's disabled state and its tooltip, G19), and why not. */
 export function availability<Id extends ActionId>(id: Id, params: Partial<ActionParams<Id>> = {}, context: ActionContext = {}): Availability {
-  return actions().availability(id, params as Record<string, unknown>, context);
+  return actions().availability(id, params, context);
 }
 
 /** The engine call of an action: one service method on the page's port. */

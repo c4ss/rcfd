@@ -203,9 +203,9 @@ function clipUniforms(): Clip {
   // rcfd-render's shader discards where `dot(u.clip.xyz, v.world) > u.clip.w`; this keeps the rest
   const mask = on.lessThan(float(0.5)).or(dot(vec3(n), positionWorld).lessThanEqual(d));
   return {
-    on: on as unknown as { value: number },
-    n: n as unknown as { value: THREE.Vector3 },
-    d: d as unknown as { value: number },
+    on: on,
+    n: n,
+    d: d,
     mask: mask as unknown as ReturnType<typeof dot>,
   };
 }
@@ -226,7 +226,7 @@ function fieldMaterial(lut: THREE.DataTexture): Material {
   material.polygonOffset = true;
   material.polygonOffsetFactor = 1;
   material.polygonOffsetUnits = 1;
-  return { material, lo: lo as unknown as { value: number }, inv: inv as unknown as { value: number } };
+  return { material, lo: lo, inv: inv };
 }
 
 interface SceneProps extends Omit<FieldCanvasProps, 'forceWebGL' | 'onBackend'> {

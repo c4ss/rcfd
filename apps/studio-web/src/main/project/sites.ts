@@ -73,10 +73,10 @@ export function engineCommand(exe: string, args: readonly string[], cwd: string 
       resolve({ code: exitCode, out, err, failure });
     };
     const child = spawn(exe, [...args], { ...(cwd ? { cwd } : {}), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    child.stdout!.on('data', (d: Buffer) => {
+    child.stdout.on('data', (d: Buffer) => {
       out = (out + d.toString('utf8')).slice(-1_048_576);
     });
-    child.stderr!.on('data', (d: Buffer) => {
+    child.stderr.on('data', (d: Buffer) => {
       err = (err + d.toString('utf8')).slice(-8192);
     });
     child.once('error', (e) => finish(`${exe} could not be started (${e.message})`));
@@ -300,7 +300,7 @@ const readJson = async (file: string): Promise<Record<string, unknown> | null> =
 /** run.json's `site` of a run (null for a local run, or a record that does not read). */
 export async function recordedSite(folder: string, run: string): Promise<string | null> {
   const j = await readJson(path.join(folder, 'runs', run, 'run.json'));
-  return j && isSiteName(j['site']) ? (j['site'] as string) : null;
+  return j && isSiteName(j['site']) ? (j['site']) : null;
 }
 
 /** The link state of one remote run, from site.json, site.jsonl, the tail of events.jsonl and status.json. */

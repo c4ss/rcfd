@@ -46,7 +46,7 @@ const row = new El('row', body);
 const nums = { A: new El('A', row), B: new El('B', row), C: new El('C', row) };
 const pop = new El('dialog', new El('pv-pop', body, true));
 const win = new EventTarget();
-const doc = Object.assign(new EventTarget(), { activeElement: row as El, body });
+const doc = Object.assign(new EventTarget(), { activeElement: row, body });
 
 /** Fake frames: a callback waits for the next frame(). */
 let queued: (() => void)[] = [];

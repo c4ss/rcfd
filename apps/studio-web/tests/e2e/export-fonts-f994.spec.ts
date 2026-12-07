@@ -125,7 +125,7 @@ async function platformFonts(studio: Studio, pg: Page, rootSel: string | null): 
   const fonts: Fonts = {};
   for (const w of WEIGHTS) {
     const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: `[data-f994-w="${w}"]` });
-    fonts[w] = nodeId ? ((await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts as Font[]) : [];
+    fonts[w] = nodeId ? ((await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts) : [];
   }
   await cdp.detach();
   return { marked, fonts };

@@ -50,7 +50,7 @@ const view = (cases: string[] = ['cases/a.toml']): ProjectView =>
     openedAt: 't',
     readAt: 't',
     liveness: { live: true, since: 't' },
-  }) as ProjectView;
+  });
 
 test.describe('the engine’s answers', () => {
   test('rcfd site list --json: sites with valid names, local is never a site', () => {

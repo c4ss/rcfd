@@ -68,7 +68,7 @@ export class StudioData implements DataBackend {
       promise,
       cancel: (reason = new DataFailure('cancelled', 'cancelled')) => {
         cancelled = reason;
-        (inner as Job<DataWireResult> | null)?.cancel(reason);
+        (inner)?.cancel(reason);
       },
     };
   }

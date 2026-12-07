@@ -201,7 +201,7 @@ export async function until<T>(f: () => T | Promise<T>, timeoutMs = 10_000, what
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const v = await f();
-    if (v) return v as NonNullable<T>;
+    if (v) return v;
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 20));
   }

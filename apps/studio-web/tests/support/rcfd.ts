@@ -41,7 +41,7 @@ export function startRcfd(rcfd: string, port = 0, extra: string[] = []): Promise
       out += d.toString('utf8');
       const m = /listening on 127\.0\.0\.1:(\d+)/.exec(out);
       if (m) {
-        child.stdout!.off('data', onData);
+        child.stdout.off('data', onData);
         resolve({
           child,
           port: Number(m[1]),
@@ -50,8 +50,8 @@ export function startRcfd(rcfd: string, port = 0, extra: string[] = []): Promise
         });
       }
     };
-    child.stdout!.on('data', onData);
-    child.stderr!.on('data', (d: Buffer) => (out += d.toString('utf8')));
+    child.stdout.on('data', onData);
+    child.stderr.on('data', (d: Buffer) => (out += d.toString('utf8')));
     child.once('error', reject);
     child.once('exit', (code) => reject(new Error(`rcfd serve ended with ${code}: ${out}`)));
   });

@@ -296,7 +296,7 @@ test('permission requests and checks are denied', async () => {
     const states: string[] = [];
     for (const name of ['geolocation', 'notifications', 'camera', 'microphone'] as const) {
       try {
-        states.push(`${name}:${(await navigator.permissions.query({ name: name as PermissionName })).state}`);
+        states.push(`${name}:${(await navigator.permissions.query({ name: name })).state}`);
       } catch (e) {
         states.push(`${name}:${String(e)}`);
       }
