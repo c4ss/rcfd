@@ -8,7 +8,7 @@
 // it read the whole field); its arrays are made with ./surface.ts cornerScalarsOf and rangeOf, the same values in the
 // same order as cornerScalars and shownRange take them from the whole field.
 import { meshLayers, vectorGlyphs, type Glyphs, type Layers } from './derived.js';
-import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, rangeOf, shownRange } from './surface.js';
+import { cornerPositions, surfaceFrame, cornerScalars, cornerScalarsOf, rangeOf, shownRange } from './surface.js';
 
 export type PrepRequest =
   | {
@@ -53,57 +53,44 @@ export type PrepReply =
     }
   | { readonly op: 'error'; readonly id: number; readonly message: string };
 
-const scope = self as unknown as {
-  onmessage: ((e: MessageEvent<PrepRequest>) => void) | null;
-  postMessage(message: PrepReply, transfer: Transferable[]): void;
+const reply = (message: PrepReply, transfer: Transferable[] = []): void => {
+  self.postMessage(message, { transfer });
 };
 
 let held: { points: Float32Array; triangles: Uint32Array; cells: Uint32Array } | null = null;
 let surfaceId = 0;
 
-scope.onmessage = (e) => {
+self.addEventListener('message', (e: MessageEvent<PrepRequest>) => {
   const r = e.data;
   try {
     if (r.op === 'surface') {
       held = { points: r.points, triangles: r.triangles, cells: r.cells };
       surfaceId = r.id;
       const positions = cornerPositions(r);
-      const b = bounds(r.points);
-      const centre: [number, number, number] = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
-      // as three's computeBoundingSphere: the box's centre, the farthest drawn corner
-      let r2 = 0;
-      for (let i = 0; i + 2 < positions.length; i += 3) {
-        const dx = positions[i]! - centre[0];
-        const dy = positions[i + 1]! - centre[1];
-        const dz = positions[i + 2]! - centre[2];
-        const d = dx * dx + dy * dy + dz * dz;
-        if (d > r2) r2 = d;
-      }
-      const layers = meshLayers(r, r.nCells);
-      scope.postMessage({ op: 'surface', id: r.id, positions, min: b.min, max: b.max, centre, radius: Math.sqrt(r2), layers }, [positions.buffer]);
+      reply({ op: 'surface', id: r.id, positions, ...surfaceFrame(r.points, positions), layers: meshLayers(r, r.nCells) }, [positions.buffer]);
       return;
     }
     if (!held || r.surface !== surfaceId) {
-      scope.postMessage({ op: 'error', id: r.id, message: `the ${r.op} came for a surface this worker does not hold` }, []);
+      reply({ op: 'error', id: r.id, message: `the ${r.op} came for a surface this worker does not hold` });
       return;
     }
     if (r.op === 'glyphs') {
       const glyphs = vectorGlyphs(held, r.components, r.layers, r.nCells);
-      scope.postMessage({ op: 'glyphs', id: r.id, glyphs }, [glyphs.triangles.buffer, glyphs.cells.buffer, glyphs.segments.buffer]);
+      reply({ op: 'glyphs', id: r.id, glyphs }, [glyphs.triangles.buffer, glyphs.cells.buffer, glyphs.segments.buffer]);
       return;
     }
     if (r.op === 'surfaceField') {
       if (r.values.length !== held.cells.length) throw new Error(`${r.values.length} surface values for ${held.cells.length} triangles`);
       const range = rangeOf(r.values);
       const scalars = cornerScalarsOf(r.values);
-      scope.postMessage({ op: 'surfaceField', id: r.id, scalars, values: r.values, range }, [scalars.buffer, r.values.buffer]);
+      reply({ op: 'surfaceField', id: r.id, scalars, values: r.values, range }, [scalars.buffer, r.values.buffer]);
       return;
     }
     const cells = held.cells;
     const range = shownRange(cells, r.values);
     const scalars = cornerScalars(cells, r.values);
-    scope.postMessage({ op: 'field', id: r.id, scalars, values: r.values, range }, [scalars.buffer, r.values.buffer]);
+    reply({ op: 'field', id: r.id, scalars, values: r.values, range }, [scalars.buffer, r.values.buffer]);
   } catch (err) {
-    scope.postMessage({ op: 'error', id: r.id, message: err instanceof Error ? err.message : String(err) }, []);
+    reply({ op: 'error', id: r.id, message: err instanceof Error ? err.message : String(err) });
   }
-};
+});

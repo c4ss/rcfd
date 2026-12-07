@@ -44,10 +44,11 @@ function evalStops(stops: readonly (readonly [number, number, number])[], t: num
   const x = tt * (stops.length - 1);
   const i = Math.min(Math.floor(x), stops.length - 2);
   const f = x - i;
-  const a = stops[i]!;
-  const b = stops[i + 1]!;
+  const [a0, a1, a2] = stops[i] ?? [0, 0, 0];
+  const [b0, b1, b2] = stops[i + 1] ?? [0, 0, 0];
   // Rust's f64::round rounds half away from zero; the values are non-negative, where Math.round does the same
-  return [0, 1, 2].map((k) => Math.round(a[k]! * (1 - f) + b[k]! * f)) as [number, number, number];
+  const mix = (a: number, b: number) => Math.round(a * (1 - f) + b * f);
+  return [mix(a0, b0), mix(a1, b1), mix(a2, b2)];
 }
 
 /** The table: 256 RGBA entries (alpha 255), entry k = rcfd-render's viridis at k / 255. */
@@ -76,11 +77,10 @@ export function colourRange(lo: number, hi: number): ColourRange {
 }
 
 /** The min and max of the finite values (null when there is none). */
-export function finiteRange(values: ArrayLike<number>): { lo: number; hi: number } | null {
+export function finiteRange(values: Iterable<number>): { lo: number; hi: number } | null {
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
-  for (let i = 0; i < values.length; i++) {
-    const v = values[i]!;
+  for (const v of values) {
     if (v < lo) lo = v;
     if (v > hi) hi = v;
   }
@@ -109,7 +109,7 @@ export function lutPlace(v: number, r: ColourRange): number {
 /** The colour the Studio draws for value `v`. */
 export function colourOf(lut: Uint8Array, v: number, r: ColourRange): [number, number, number] {
   const k = 4 * lutIndex(v, r);
-  return [lut[k]!, lut[k + 1]!, lut[k + 2]!];
+  return [lut[k] ?? 0, lut[k + 1] ?? 0, lut[k + 2] ?? 0];
 }
 
 /** A legend tick label as rcfd-studio's `tick_label` writes it (`{:.4e}`): "1.2345e-3", "0.0000e0". */

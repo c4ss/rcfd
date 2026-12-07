@@ -51,8 +51,8 @@ export function lengthText(v: number): string {
 
 /** The domain's extents, for a 2D case only the two in-plane axes (the egui Studio's "domain 2 x 1 m"). */
 export function domainExtents(l: Layers): { axes: readonly number[]; extents: readonly number[] } {
-  const axes = l.twoD ? [0, 1, 2].filter((k) => k !== l.thin) : [0, 1, 2];
-  return { axes, extents: axes.map((k) => l.max[k]! - l.min[k]!) };
+  const axes = ([0, 1, 2] as const).filter((k) => !l.twoD || k !== l.thin);
+  return { axes, extents: axes.map((k) => l.max[k] - l.min[k]) };
 }
 
 export function domainText(l: Layers): string {
@@ -96,11 +96,10 @@ export function fixedRange(lo: number, hi: number): { lo: number; hi: number } |
 export function cellsOutside(cells: Uint32Array, values: Float32Array, lo: number, hi: number): { outside: number; of: number } {
   const seen = new Set<number>();
   let outside = 0;
-  for (let t = 0; t < cells.length; t++) {
-    const c = cells[t]!;
+  for (const c of cells) {
     if (seen.has(c)) continue;
     seen.add(c);
-    const v = values[c]!;
+    const v = values[c] ?? 0;
     if (v < lo || v > hi) outside++;
   }
   return { outside, of: seen.size };
@@ -110,11 +109,10 @@ export function cellsOutside(cells: Uint32Array, values: Float32Array, lo: numbe
 export function cellsOutsideOf(cells: Uint32Array, values: Float32Array, lo: number, hi: number): { outside: number; of: number } {
   const seen = new Set<number>();
   let outside = 0;
-  for (let t = 0; t < cells.length; t++) {
-    const c = cells[t]!;
+  for (const [t, c] of cells.entries()) {
     if (seen.has(c)) continue;
     seen.add(c);
-    const v = values[t]!;
+    const v = values[t] ?? 0;
     if (v < lo || v > hi) outside++;
   }
   return { outside, of: seen.size };

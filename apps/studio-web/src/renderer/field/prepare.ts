@@ -5,7 +5,7 @@
 // (`onMainThread` says so; the Studio's windows have workers).
 import type { SurfaceData } from '../../shared/data.js';
 import { meshLayers, vectorGlyphs, type Glyphs, type Layers } from './derived.js';
-import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, rangeOf, shownRange } from './surface.js';
+import { cornerPositions, surfaceFrame, cornerScalars, cornerScalarsOf, rangeOf, shownRange } from './surface.js';
 import type { PrepReply, PrepRequest } from './prepare.worker.js';
 
 export interface PreparedSurface {
@@ -90,12 +90,8 @@ export class FieldPrep {
     const id = ++prepIds;
     const w = this.ensure();
     if (!w) {
-      const b = bounds(surface.points);
       const positions = cornerPositions(surface);
-      const centre: [number, number, number] = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
-      let r2 = 0;
-      for (let i = 0; i + 2 < positions.length; i += 3) r2 = Math.max(r2, (positions[i]! - centre[0]) ** 2 + (positions[i + 1]! - centre[1]) ** 2 + (positions[i + 2]! - centre[2]) ** 2);
-      return { surface, id, positions, min: b.min, max: b.max, centre, radius: Math.sqrt(r2), layers: meshLayers(surface, nCells) };
+      return { surface, id, positions, ...surfaceFrame(surface.points, positions), layers: meshLayers(surface, nCells) };
     }
     const points = surface.points.slice();
     const triangles = surface.triangles.slice();
@@ -114,7 +110,11 @@ export class FieldPrep {
     const w = this.ensure();
     if (!w) return vectorGlyphs(prepared.surface, components, layers, nCells);
     const id = ++prepIds;
-    const own = components.map((c) => (c === null ? null : c.byteOffset === 0 && c.byteLength === c.buffer.byteLength ? (c as Float32Array<ArrayBuffer>) : c.slice()));
+    const own = components.map((c) => {
+      if (c === null) return null;
+      const b = c.buffer;
+      return b instanceof ArrayBuffer && c.byteOffset === 0 && c.byteLength === b.byteLength ? new Float32Array(b) : c.slice();
+    });
     const transfer = [...new Set(own.flatMap((c) => (c ? [c.buffer] : [])))];
     const r = await this.ask(w, { op: 'glyphs', id, surface: prepared.id, components: own, layers, nCells }, transfer);
     if (r.op === 'error') throw new Error(r.message);

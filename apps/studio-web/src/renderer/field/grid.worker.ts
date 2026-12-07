@@ -9,13 +9,8 @@ interface GridRequest {
   readonly cells: Uint32Array;
 }
 
-const scope = self as unknown as {
-  onmessage: ((e: MessageEvent<GridRequest>) => void) | null;
-  postMessage(message: unknown, transfer: Transferable[]): void;
-};
-
-scope.onmessage = (e) => {
+self.addEventListener('message', (e: MessageEvent<GridRequest>) => {
   const { id, points, triangles, cells } = e.data;
   const segments = gridEdges({ points, triangles, cells });
-  scope.postMessage({ id, segments }, [segments.buffer]);
-};
+  self.postMessage({ id, segments }, { transfer: [segments.buffer] });
+});

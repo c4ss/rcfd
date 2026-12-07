@@ -65,17 +65,16 @@ export function meshLayers(s: SurfaceArrays, nCells: number): Layers {
   const onHi = new Uint8Array(nCells);
   const p = s.points;
   const t = s.triangles;
-  for (let i = 0; i < s.cells.length; i++) {
-    const c = s.cells[i]!;
+  const corner = (i: number): number => p[3 * (t[i] ?? 0) + thin] ?? 0;
+  for (const [i, c] of s.cells.entries()) {
     if (c >= nCells) continue;
-    const a = p[3 * t[3 * i]! + thin]!;
-    const bb = p[3 * t[3 * i + 1]! + thin]!;
-    const cc = p[3 * t[3 * i + 2]! + thin]!;
+    const a = corner(3 * i);
+    const bb = corner(3 * i + 1);
+    const cc = corner(3 * i + 2);
     if (a === lo && bb === lo && cc === lo) onLo[c] = 1;
     if (a === hi && bb === hi && cc === hi) onHi[c] = 1;
   }
-  let twoD = nCells > 0 && hi > lo;
-  for (let c = 0; twoD && c < nCells; c++) if (!onLo[c] || !onHi[c]) twoD = false;
+  const twoD = nCells > 0 && hi > lo && onLo.every((x, c) => x === 1 && onHi[c] === 1);
   return { twoD, thin, min: b.min, max: b.max };
 }
 
@@ -179,7 +178,7 @@ export function clipPlane(cut: Cut): { n: [number, number, number]; d: number } 
 export function keeps(cut: Cut | null, p: ArrayLike<number>): boolean {
   if (!cut) return true;
   const { n, d } = clipPlane(cut);
-  return n[0] * p[0]! + n[1] * p[1]! + n[2] * p[2]! <= d;
+  return n[0] * (p[0] ?? 0) + n[1] * (p[1] ?? 0) + n[2] * (p[2] ?? 0) <= d;
 }
 
 /** A cut through the middle of the bounding box along an axis, keeping the side below. */
@@ -234,53 +233,59 @@ export function vectorGlyphs(s: SurfaceArrays, components: readonly (Float32Arra
   const tris: number[] = [];
   const cells: number[] = [];
   const segs: number[] = [];
-  const corner = (i: number, k: number): number => p[3 * t[i]! + k]!;
-  for (let i = 0; i < s.cells.length; i++) {
-    const c = s.cells[i]!;
-    if (c >= nCells) continue;
-    if (layers.twoD) {
-      const a = layers.thin;
-      if (corner(3 * i, a) !== front || corner(3 * i + 1, a) !== front || corner(3 * i + 2, a) !== front) continue;
-    }
-    const centre = v3((k) => (corner(3 * i, k) + corner(3 * i + 1, k) + corner(3 * i + 2, k)) / 3);
-    // the lattice bin, as overlay_vectors: (x - lo) / extent * density, truncated; an empty extent is bin 0
-    let key = 0;
-    for (const k of [2, 1, 0] as const) {
-      const bin = Math.floor(((centre[k] - lo[k]) / Math.max(hi[k] - lo[k], 1e-300)) * VECTOR_DENSITY);
-      key = key * (VECTOR_DENSITY + 1) + Math.max(0, bin);
-    }
+  const corner = (i: number, k: number): number => p[3 * (t[i] ?? 0) + k] ?? 0;
+  const onFront = (i: number): boolean => {
+    const a = layers.thin;
+    return corner(3 * i, a) === front && corner(3 * i + 1, a) === front && corner(3 * i + 2, a) === front;
+  };
+  for (const [i, c] of s.cells.entries()) {
+    if (c >= nCells || (layers.twoD && !onFront(i))) continue;
+    const at = (j: number): Vec3 => v3((k) => corner(3 * i + j, k));
+    const [p0, p1, p2] = [at(0), at(1), at(2)];
+    const centre = v3((k) => (p0[k] + p1[k] + p2[k]) / 3);
+    const key = latticeKey(centre, lo, hi);
     if (taken.has(key)) continue;
     taken.add(key);
     const v: Vec3 = [comp(c, 0), comp(c, 1), comp(c, 2)];
     const m = Math.hypot(v[0], v[1], v[2]);
     if (!(m > 0) || !Number.isFinite(m) || !(vmax > 0)) continue;
-    const d = v3((k) => v[k] / m);
-    const len = (longest * m) / vmax;
-    const tip = v3((k) => centre[k] + len * d[k]);
-    // the head's side: the triangle's normal crossed with the arrow (in the face), else any perpendicular
-    const e1 = v3((k) => corner(3 * i + 1, k) - corner(3 * i, k));
-    const e2 = v3((k) => corner(3 * i + 2, k) - corner(3 * i, k));
-    const nrm = cross(e1, e2);
-    let side = cross(nrm, d);
-    let sl = Math.hypot(side[0], side[1], side[2]);
-    if (!(sl > 1e-9 * Math.hypot(nrm[0], nrm[1], nrm[2]))) {
-      const ax = AXES.reduce<Axis>((best, k) => (Math.abs(d[k]) < Math.abs(d[best]) ? k : best), 0);
-      const e: [number, number, number] = [0, 0, 0];
-      e[ax] = 1;
-      side = cross(d, e);
-      sl = Math.hypot(side[0], side[1], side[2]);
-    }
-    const unscaled = side;
-    side = v3((k) => unscaled[k] / sl);
-    const back = VECTOR_HEAD_BACK * len;
-    const out = VECTOR_HEAD_SIDE * back;
-    const h1 = v3((k) => tip[k] - back * d[k] + out * side[k]);
-    const h2 = v3((k) => tip[k] - back * d[k] - out * side[k]);
-    segs.push(...centre, ...tip, ...tip, ...h1, ...tip, ...h2);
+    const e1 = v3((k) => p1[k] - p0[k]);
+    const e2 = v3((k) => p2[k] - p0[k]);
+    segs.push(...arrowSegments(centre, v3((k) => v[k] / m), (longest * m) / vmax, cross(e1, e2)));
     tris.push(i);
     cells.push(c);
   }
   return { triangles: Uint32Array.from(tris), cells: Uint32Array.from(cells), segments: Float32Array.from(segs), vmax, step };
+}
+
+/** The lattice bin, as overlay_vectors: (x - lo) / extent * density, truncated; an empty extent is bin 0. */
+function latticeKey(centre: Vec3, lo: Vec3, hi: Vec3): number {
+  let key = 0;
+  for (const k of [2, 1, 0] as const) {
+    const bin = Math.floor(((centre[k] - lo[k]) / Math.max(hi[k] - lo[k], 1e-300)) * VECTOR_DENSITY);
+    key = key * (VECTOR_DENSITY + 1) + Math.max(0, bin);
+  }
+  return key;
+}
+
+/** An arrow's three strokes from `centre` along unit `d`, `len` long, its head in the face of normal `nrm`. */
+function arrowSegments(centre: Vec3, d: Vec3, len: number, nrm: Vec3): number[] {
+  const tip = v3((k) => centre[k] + len * d[k]);
+  // the head's side: the triangle's normal crossed with the arrow (in the face), else any perpendicular
+  let side = cross(nrm, d);
+  let sl = Math.hypot(side[0], side[1], side[2]);
+  if (!(sl > 1e-9 * Math.hypot(nrm[0], nrm[1], nrm[2]))) {
+    const ax = AXES.reduce<Axis>((best, k) => (Math.abs(d[k]) < Math.abs(d[best]) ? k : best), 0);
+    side = cross(d, v3((k) => (k === ax ? 1 : 0)));
+    sl = Math.hypot(side[0], side[1], side[2]);
+  }
+  const unscaled = side;
+  side = v3((k) => unscaled[k] / sl);
+  const back = VECTOR_HEAD_BACK * len;
+  const out = VECTOR_HEAD_SIDE * back;
+  const h1 = v3((k) => tip[k] - back * d[k] + out * side[k]);
+  const h2 = v3((k) => tip[k] - back * d[k] - out * side[k]);
+  return [...centre, ...tip, ...tip, ...h1, ...tip, ...h2];
 }
 
 function cross(a: Vec3, b: Vec3): Vec3 {

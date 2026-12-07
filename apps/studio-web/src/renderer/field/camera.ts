@@ -30,9 +30,11 @@ export type Vec3 = readonly [number, number, number];
 export type Quat = readonly [number, number, number, number];
 
 interface Bounds {
-  readonly min: readonly number[];
-  readonly max: readonly number[];
+  readonly min: Vec3;
+  readonly max: Vec3;
 }
+
+const AXES = [0, 1, 2] as const;
 
 // ---- vector and quaternion maths
 
@@ -109,14 +111,13 @@ export function lookRotation(forward: Vec3, up: Vec3): Quat {
 
 /** The box's centre, its bounding sphere's radius, and its flat axis (an extent below 1e-6 of the largest), if any. */
 function domainOf(b: Bounds): { readonly centre: Vec3; readonly radius: number; readonly extent: Vec3; readonly flat: Axis | null } {
-  const extent: Vec3 = [b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!];
+  const extent = sub(b.max, b.min);
   const big = Math.max(...extent) || 1;
-  const f = extent.findIndex((e) => e < 1e-6 * big);
   return {
-    centre: [(b.min[0]! + b.max[0]!) / 2, (b.min[1]! + b.max[1]!) / 2, (b.min[2]! + b.max[2]!) / 2],
+    centre: scale(add(b.min, b.max), 0.5),
     radius: 0.5 * Math.hypot(extent[0], extent[1], extent[2]) || 1,
     extent,
-    flat: f < 0 ? null : (f as Axis),
+    flat: AXES.find((a) => extent[a] < 1e-6 * big) ?? null,
   };
 }
 
@@ -381,12 +382,12 @@ export class ViewCamera {
     if (this.thinAxis !== null) this.rot = faceOnRotation(this.thinAxis);
     else {
       const f = this.forward;
-      const k = [0, 1, 2].reduce((a, b) => (Math.abs(f[b]!) > Math.abs(f[a]!) ? b : a), 0) as Axis;
+      const k = AXES.reduce<Axis>((a, b) => (Math.abs(f[b]) > Math.abs(f[a]) ? b : a), 0);
       const nf = unit(k, Math.sign(f[k]) || 1);
       const u = this.up;
       let best: Vec3 = [0, 0, 1];
       let bestDot = -Infinity;
-      for (const a of [0, 1, 2] as const) {
+      for (const a of AXES) {
         if (a === k) continue;
         for (const s of [1, -1]) {
           const e = unit(a, s);
@@ -409,10 +410,10 @@ export class ViewCamera {
   faceScale(heightPx: number): { readonly axis: Axis; readonly perPixel: number } | null {
     if (!this.box || heightPx <= 0) return null;
     const look = this.forward;
-    for (const axis of [0, 1, 2] as const) {
+    for (const axis of AXES) {
       if (Math.abs(look[axis]) < Math.cos((0.1 * Math.PI) / 180)) continue;
       if (this.ortho) return { axis, perPixel: this.height / heightPx };
-      const face = look[axis] < 0 ? this.box.max[axis]! : this.box.min[axis]!;
+      const face = look[axis] < 0 ? this.box.max[axis] : this.box.min[axis];
       const d = Math.abs(this.eye[axis] - face);
       return { axis, perPixel: (2 * d * Math.tan((this.fov * Math.PI) / 360)) / heightPx };
     }

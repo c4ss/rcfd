@@ -94,6 +94,7 @@ export function DerivedControls({ ctx, cut, onCut, vectors, onVectors, startCut,
 }
 
 const AXES = AXIS_NAMES.map((n, i) => ({ id: String(i), label: n }));
+const toAxis = (id: string): Axis => (id === '1' ? 1 : id === '2' ? 2 : 0);
 
 /**
  * The cut plane's panel in the frame: axis, position, side kept. Keys
@@ -110,7 +111,7 @@ export function CutPanel({ cut, layers, unit, onCut }: { cut: Cut; layers: Layer
         options={AXES}
         selected={String(cut.axis)}
         onChange={(id) => {
-          const axis = Number(id) as Axis;
+          const axis = toAxis(id);
           onCut({ axis, at: Math.fround(0.5 * (layers.min[axis] + layers.max[axis])), keep: cut.keep });
         }}
       />
@@ -217,7 +218,7 @@ export function StreamPanel({ rake, layers, onRake }: { rake: Rake; layers: Laye
   const axes = AXES.filter((a) => !layers.twoD || Number(a.id) !== layers.thin);
   return (
     <div className="fv-cut fv-stream" role="group" aria-label="Streamlines" onKeyDown={keep} onPointerMove={keep} onPointerDown={keep}>
-      <SegmentedToggle aria-label="Seed line along" options={axes} selected={String(rake.axis)} onChange={(id) => onRake({ ...rake, axis: Number(id) as Axis })} />
+      <SegmentedToggle aria-label="Seed line along" options={axes} selected={String(rake.axis)} onChange={(id) => onRake({ ...rake, axis: toAxis(id) })} />
       <Slider className="fv-cut-slider" label="Seeds" minValue={2} maxValue={60} step={1} value={rake.n} onChange={(v) => onRake({ ...rake, n: Math.round(v) })} />
       <span className="fv-cut-value">{fmtGlance(rake.n)}</span>
     </div>
