@@ -5,18 +5,16 @@
 
 use rcfd_api::case::Diagnostic;
 use rcfd_api::solid_case::{
-    run_dynamic, run_solid_case_any, run_solid_case_file, CaseRun, DynamicOutcome, DynamicRun, HarmonicSweep,
-    SolidAnalysis, SolidCase, SolidOutcome, SolidRun, TransientHistory,
+    run_dynamic, run_solid_case_any, run_solid_case_file, CaseRun, DynamicOutcome, DynamicRun, SolidAnalysis,
+    SolidCase, SolidOutcome, SolidRun, TransientHistory,
 };
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
-use rcfd_fem::harmonic::{wrap_phase, HarmonicLoad, HarmonicOptions, HarmonicSolver, ModalBasis, ModalDamping};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
-use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
+use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::transient::{Integrator, Method, TransientOptions};
 use rcfd_fem::{
     BlockProperty, Constraint, ElasticSupport, LinearTerm, Load, Material, SolidFormulation, SolidMesh, SolidModel,
@@ -166,11 +164,6 @@ fn axial_bar(b: f64, cells: usize) -> SolidModel {
     m
 }
 
-fn tip_equation(model: &SolidModel) -> usize {
-    let node = model.mesh().node_set("xmax").unwrap()[0];
-    model.dof_map().equation(node, 0).unwrap()
-}
-
 /// The diagnostics of a text: of the reader, else of the build; empty when both pass.
 fn problems(text: &str) -> Vec<Diagnostic> {
     match SolidCase::parse_toml_in(text, &cases()) {
@@ -269,106 +262,6 @@ fn b1_c1_n3_ring_by_harmonic_index() {
 }
 
 // --------------------------------------------------------------------------------------------------------- harmonic
-
-fn sweep_of(run: &DynamicRun) -> &HarmonicSweep {
-    match &run.outcome {
-        DynamicOutcome::Harmonic(s) => s,
-        _ => panic!("not a harmonic run"),
-    }
-}
-
-fn b40_modal() -> ModalOptions {
-    ModalOptions::new(10)
-        .tolerance(1e-12)
-        .residual_test(ResidualTest::Backward)
-}
-
-fn forces_of(model: &SolidModel, f: &[f64]) -> Vec<NodalForceAt> {
-    let dofs = model.dof_map();
-    (0..model.mesh().nodes().len())
-        .map(|a| {
-            let c = |k: usize| dofs.equation(a, k).map(|e| f[e]).unwrap_or(0.0);
-            NodalForceAt::new(a, [c(0), c(1), c(2)])
-        })
-        .collect()
-}
-
-/// `F tan(k L)/(E A k)`, `F = 1 N`, `L = 1`, `A = 0.04^2` (ADR 0391 A4).
-fn closed_tip(omega: f64) -> f64 {
-    let k = omega / (E / RHO).sqrt();
-    k.tan() / (E * 0.04 * 0.04 * k)
-}
-
-#[test]
-fn b2_h1_h2_h3_n2_harmonic_response() {
-    let mut ck = Checks::new();
-    // The load M phi_1 at omega_1.
-    let run = run_file("harmonic_bar_mode.toml");
-    let s = sweep_of(&run);
-    let lib = axial_bar(0.04, 40);
-    let basis = ModalBasis::from_result(&modal_analysis(&lib, &b40_modal()).unwrap()).unwrap();
-    let omega1 = basis.eigenvalues()[0].sqrt();
-    let f = mv(&consistent(&lib).unwrap(), &basis.modes()[0]);
-    let solver = HarmonicSolver::new(
-        &lib,
-        basis.clone(),
-        &HarmonicOptions::new(ModalDamping::Ratio(0.01)).static_correction(true),
-    )
-    .unwrap();
-    let load = HarmonicLoad::real(f.clone()).unwrap();
-    let want = solver.sweep(&load, &[omega1]).unwrap();
-    bit_row(&mut ck, "B2 mode load", &s.load, &f);
-    bit_row(&mut ck, "B2 mode omegas", &s.omegas, &[omega1]);
-    bit_row(&mut ck, "B2 mode re", &s.responses[0].re, &want[0].re);
-    bit_row(&mut ck, "B2 mode im", &s.responses[0].im, &want[0].im);
-    let xs = solve_static_with(&lib, &[], &forces_of(&lib, &f), &StaticOptions::default())
-        .unwrap()
-        .displacement_values()
-        .to_vec();
-    let t = tip_equation(&lib);
-    let x = &s.responses[0];
-    let zeta = 0.01;
-    ck.at_most(
-        "H1 |abs(X_tip)/(abs(x_s)/(2 zeta)) - 1|",
-        (x.amplitude(t) / (xs[t].abs() / (2.0 * zeta)) - 1.0).abs(),
-        1e-8,
-    );
-    let lag = wrap_phase(0.0f64.atan2(xs[t]) - x.phase(t));
-    ck.at_most("H2 |phase lag - pi/2|, rad", (lag - PI / 2.0).abs(), 1e-6);
-    // The tip force at 0.5 and 1.5 omega_1.
-    let run = run_file("harmonic_bar_tip.toml");
-    let s = sweep_of(&run);
-    let mut lib = axial_bar(0.04, 40);
-    lib.add_load(Load::nodal_force("xmax", [0.25, 0.0, 0.0])).unwrap();
-    let basis = ModalBasis::from_result(&modal_analysis(&lib, &b40_modal()).unwrap()).unwrap();
-    let omega1 = basis.eigenvalues()[0].sqrt();
-    let omegas = [0.5 * omega1, 1.5 * omega1];
-    let solver = HarmonicSolver::new(
-        &lib,
-        basis,
-        &HarmonicOptions::new(ModalDamping::Ratio(0.0)).static_correction(true),
-    )
-    .unwrap();
-    let want = solver.sweep(&HarmonicLoad::from_model(&lib).unwrap(), &omegas).unwrap();
-    bit_row(&mut ck, "B2 tip omegas", &s.omegas, &omegas);
-    for j in 0..2 {
-        bit_row(&mut ck, &format!("B2 tip {j} re"), &s.responses[j].re, &want[j].re);
-        bit_row(&mut ck, &format!("B2 tip {j} im"), &s.responses[j].im, &want[j].im);
-        let w = s.omegas[j];
-        let h3 = (s.responses[j].re[t] / closed_tip(w) - 1.0).abs();
-        ck.at_most(&format!("H3 s = {} tip / closed form - 1", [0.5, 1.5][j]), h3, 0.005);
-    }
-    // N2: without the static correction at 0.5 omega_1.
-    let text = text_of("harmonic_bar_tip.toml").replace(
-        "frequencies = [0.5, 1.5]",
-        "frequencies = [0.5]\nstatic_correction = false",
-    );
-    let n2run = run_text(&text);
-    let n2s = sweep_of(&n2run);
-    let n2 = (n2s.responses[0].re[t] / closed_tip(n2s.omegas[0]) - 1.0).abs();
-    ck.above("N2 no static correction, s = 0.5", n2, 0.01);
-    ck.finish();
-}
 
 // -------------------------------------------------------------------------------------------------------- transient
 

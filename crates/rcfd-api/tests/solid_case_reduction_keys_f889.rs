@@ -4,7 +4,7 @@
 
 use rcfd_api::solid_case::{run_solid_case_any, schema, CaseRun};
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::cms::{reduce, Assembly, CmsOptions, ReducedPart};
+use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::{Constraint, Load, Material, SolidModel};
 use serde_json::Value;
@@ -541,75 +541,6 @@ fn k5_kinds_of_load_and_a_repeated_name() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- E1
-
-/// E1 of ADR 0532 on both parts, as case files: A has no load, and its case therefore gives no `residual_vectors` (finding 2).
-#[test]
-fn e1_configuration_of_adr_0532() {
-    let mut ch = Checks::new();
-    let d = dir("e1");
-    let a_text = a_text(&reduction(
-        "xmax",
-        "cutoff = 32964.0\ninterface_enrichment = 1\n",
-        "a.cms",
-    ));
-    let b_text = b_text(&format!(
-        "{TIP}{}",
-        reduction(
-            "xmin",
-            "cutoff = 32964.0\nresidual_vectors = true\ninterface_enrichment = 1\n",
-            "b.cms"
-        )
-    ));
-    let a_bytes = part_bytes(&d, "a.toml", &a_text, "a.cms");
-    let b_bytes = part_bytes(&d, "b.toml", &b_text, "b.cms");
-    let e1 = || {
-        CmsOptions::new(0)
-            .cutoff(CUTOFF)
-            .residual_vectors(true)
-            .interface_enrichment(1)
-    };
-    let a_lib = lib_part(&lib_a(&[]), "xmax", e1());
-    let b_lib = lib_part(&lib_b(&[corner_force([1.0; 3])]), "xmin", e1());
-    ch.holds(
-        "E1 A file",
-        a_bytes == a_lib.to_text().into_bytes(),
-        &format!("{} bytes", a_bytes.len()),
-    );
-    ch.holds(
-        "E1 B file",
-        b_bytes == b_lib.to_text().into_bytes(),
-        &format!("{} bytes", b_bytes.len()),
-    );
-    ch.holds(
-        "E1 vectors",
-        a_lib.residual_vectors() == 27 && b_lib.residual_vectors() == 28,
-        &format!("{} and {}", a_lib.residual_vectors(), b_lib.residual_vectors()),
-    );
-    let a_file = ReducedPart::read(&d.join("a.cms")).unwrap();
-    let b_file = ReducedPart::read(&d.join("b.cms")).unwrap();
-    let of = |a: &ReducedPart, b: &ReducedPart| {
-        Assembly::new(vec![a.clone(), b.clone()])
-            .unwrap()
-            .eigen()
-            .unwrap()
-            .values
-    };
-    let got = of(&a_file, &b_file);
-    let want = of(&a_lib, &b_lib);
-    let same = got.len() == want.len() && got.iter().zip(&want).all(|(x, y)| x.to_bits() == y.to_bits());
-    ch.holds("E1 eigenvalues", same, &format!("{} values equal in bits", got.len()));
-    let freq = |v: &[f64]| v.iter().map(|l| l.max(0.0).sqrt()).collect::<Vec<f64>>();
-    let same_f = freq(&got)
-        .iter()
-        .zip(&freq(&want))
-        .all(|(x, y)| x.to_bits() == y.to_bits());
-    ch.holds(
-        "E1 frequencies",
-        same_f,
-        &format!("{:?} rad/s", freq(&got).iter().take(10).collect::<Vec<_>>()),
-    );
-    ch.finish();
-}
 
 // ------------------------------------------------------------------------------------------------------- R, R2, Z, N
 

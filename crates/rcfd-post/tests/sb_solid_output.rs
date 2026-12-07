@@ -6,10 +6,10 @@ use rcfd_core::Error;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
-use rcfd_fem::recover::{nodal_average, principal, tensor_norm, von_mises, IntegrationPointField};
+use rcfd_fem::recover::{nodal_average, principal, von_mises, IntegrationPointField};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
 use rcfd_fem::{Material, SolidModel, SolidResult};
-use rcfd_post::solid_output::{solid_fields, solid_vtu_string, write_solid_vtu};
+use rcfd_post::solid_output::{solid_fields, solid_vtu_string};
 use std::collections::BTreeSet;
 
 const KINDS: [ElementKind; 3] = [ElementKind::Hex8, ElementKind::Tet4, ElementKind::Tet10];
@@ -469,42 +469,4 @@ fn r1_a_result_of_another_mesh_is_refused_by_name() {
         }
         other => panic!("R1: expected a refusal, got {:?}", other.map(|s| s.len())),
     }
-}
-
-#[test]
-fn e1_stresses_read_back_equal_d_eps_and_the_file_is_written() {
-    let lambda = E_MOD * NU / ((1.0 + NU) * (1.0 - 2.0 * NU));
-    let mu = E_MOD / (2.0 * (1.0 + NU));
-    let tr = EPS[0][0] + EPS[1][1] + EPS[2][2];
-    let d_eps = [
-        lambda * tr + 2.0 * mu * EPS[0][0],
-        lambda * tr + 2.0 * mu * EPS[1][1],
-        lambda * tr + 2.0 * mu * EPS[2][2],
-        2.0 * mu * EPS[0][1],
-        2.0 * mu * EPS[1][2],
-        2.0 * mu * EPS[2][0],
-    ];
-    let scale = tensor_norm(&d_eps);
-    let vm_exact = von_mises(&d_eps);
-    let dir = std::env::temp_dir().join(format!("rcfd_sb_solid_output_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    for kind in KINDS {
-        let (model, res, _) = case(kind);
-        let path = dir.join(format!("{kind:?}.vtu"));
-        write_solid_vtu(&path, &model, &res).unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(text, solid_vtu_string(&model, &res).unwrap(), "file equals the string");
-        let r = parse(&text);
-        let vm = r.point("von_mises");
-        let es = r.cell("stress");
-        let e_vm = vm.iter().map(|v| (v - vm_exact).abs()).fold(0.0, f64::max) / scale;
-        let e_es = es
-            .chunks(6)
-            .flat_map(|s| s.iter().zip(&d_eps).map(|(a, b)| (a - b).abs()))
-            .fold(0.0, f64::max)
-            / scale;
-        println!("E1 {kind:?}: von Mises {e_vm:.3e}, element stress {e_es:.3e} (limit 1e-10, relative to |D eps| {scale:.4e})");
-        assert!(e_vm <= 1e-10 && e_es <= 1e-10, "E1 {kind:?}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
 }

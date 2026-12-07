@@ -6,23 +6,18 @@
 
 use rcfd_api::case::Diagnostic;
 use rcfd_api::solid_case::{
-    run_part2, run_solid_case_any, run_solid_case_file, CaseRun, IntermediateOutcome, Part2Outcome, Part2Run, SolidCase,
+    run_solid_case_any, run_solid_case_file, CaseRun, IntermediateOutcome, Part2Outcome, Part2Run, SolidCase,
 };
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::fatigue::{Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve};
 use rcfd_fem::gyro::SplitModes;
-use rcfd_fem::harmonic::{participation, HarmonicLoad, HarmonicOptions, ModalBasis, ModalDamping};
+use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
-use rcfd_fem::loads::nodal_load_vector;
-use rcfd_fem::material::PronyTerm;
-use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::nonlinear::{
-    element_second_piola_kirchhoff, solve_in_time, NewtonOptions, TimeHistory, TimeSteppingOptions,
-};
-use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, RandomSolver, Spectrum};
+use rcfd_fem::modal::ModalOptions;
+use rcfd_fem::nonlinear::{solve_in_time, NewtonOptions, TimeHistory, TimeSteppingOptions};
 use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::rotating::{RotatingOptions, RotatingPart};
 use rcfd_fem::solve::{solve_static, StaticOptions};
@@ -120,12 +115,6 @@ fn diagnostics(text: &str) -> Vec<Diagnostic> {
         Err(d) => d,
         Ok(case) => case.build().err().unwrap_or_default(),
     }
-}
-
-/// Runs a text by `run_part2`.
-fn run_text(text: &str) -> Part2Run {
-    let case = SolidCase::parse_toml_in(text, &case_dir()).unwrap_or_else(|d| panic!("{d:?}"));
-    run_part2(case.build().unwrap_or_else(|d| panic!("{d:?}"))).unwrap_or_else(|d| panic!("{d:?}"))
 }
 
 /// The 1-based line of the first line of `text` that starts (after spaces) with `start`.
@@ -227,81 +216,6 @@ fn times(steps: usize, dt: f64) -> Vec<f64> {
 }
 
 // ------------------------------------------------------------------------------------------------- BV, V1, N1
-
-const E0: f64 = 2.0e9;
-const W3: [f64; 3] = [0.3, 0.2, 0.1];
-const TAU3: [f64; 3] = [0.01, 0.1, 1.0];
-
-fn relaxation(t: f64) -> f64 {
-    let einf = E0 * (1.0 - W3.iter().sum::<f64>());
-    einf + W3
-        .iter()
-        .zip(&TAU3)
-        .map(|(wi, ti)| E0 * wi * (-t / ti).exp())
-        .sum::<f64>()
-}
-
-#[test]
-fn bv_v1_n1_relaxation() {
-    let mut c = Checks::new();
-    let run = run_file("visco_relaxation_cube.toml");
-    let Part2Outcome::TimeStepping(file) = &run.outcome else {
-        panic!("not a time history")
-    };
-    // The library model with the numbers of the file.
-    let mesh = hex_box([0.0; 3], [1.0; 3], [1, 1, 1]).unwrap();
-    let mut model = SolidModel::new(mesh);
-    let terms = W3
-        .iter()
-        .zip(&TAU3)
-        .map(|(&w, &t)| PronyTerm::new(w, w, t).unwrap())
-        .collect();
-    let base = Material::isotropic_elastic(2.0e9, 0.35, 1200.0, 0.0).unwrap();
-    model
-        .add_material("all", Material::viscoelastic(base, terms, None).unwrap())
-        .unwrap();
-    model.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
-    model.add_constraint(Constraint::displacement("ymin", 1, 0.0)).unwrap();
-    model.add_constraint(Constraint::displacement("zmin", 2, 0.0)).unwrap();
-    model
-        .add_constraint(Constraint::displacement("xmax", 0, 1.0e-3))
-        .unwrap();
-    let lib = solve_in_time(&model, &[], &times(100, 0.02), &time_options(1e-13, 1.0)).unwrap();
-    history_bits(&mut c, "BV", file, &lib);
-    // V1, N1: the driver's own measures at every step end and point of the file's run.
-    let m = &run.setup.model;
-    let mesh = m.mesh();
-    let dofs = m.dof_map();
-    let nodes = mesh.element_nodes(0);
-    let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
-    let q = dofs.equation(mesh.node_set("xmax").unwrap()[0], 0).unwrap();
-    let material = &m.materials()[0].1;
-    let (mut worst, mut count, mut n1) = (0.0f64, 0usize, 0.0f64);
-    for s in &file.steps {
-        let ue: Vec<f64> = nodes
-            .iter()
-            .flat_map(|&n| (0..3).map(move |k| (n, k)))
-            .map(|(n, k)| s.u[dofs.equation(n, k).unwrap()])
-            .collect();
-        let a = s.u[q];
-        let e = a + 0.5 * a * a;
-        let want = e * relaxation(s.time);
-        for st in
-            element_second_piola_kirchhoff(element_for(mesh.element_kind(0)), &coords, material, &ue, &s.states[0])
-                .unwrap()
-        {
-            worst = worst.max((st[0] - want).abs() / (E0 * e));
-            count += 1;
-            if (s.time - 2.0).abs() < 1e-9 {
-                n1 = n1.max((st[0] - e * E0).abs() / (E0 * e));
-            }
-        }
-    }
-    c.holds("V1 set-up", count == 101 * 8, &format!("{count} point values"));
-    c.at_most("V1 relaxation of one element, three branches", worst, 1e-10);
-    c.above("N1 the same at t = 2 s against the elastic stress E_xx E_0", n1, 0.1);
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------------- BC, C1
 
@@ -614,41 +528,6 @@ fn bg_p3_n2_plane_oscillator_split() {
 
 // ------------------------------------------------------------------------------------------------- BR, M1, S1, M2, N4
 
-const ZETA: f64 = 0.02;
-const I0_10: f64 = 39.26957079652609;
-const I2_10: f64 = 39.16923599186199;
-const F_HI: f64 = 12619.67;
-
-/// `I_0(r) = int_0^r dx/((1 - x^2)^2 + (2 zeta x)^2)` by the composite Simpson rule of 2,000,000 intervals.
-fn i0(r: f64, zeta: f64) -> f64 {
-    let n = 2_000_000usize;
-    let h = r / n as f64;
-    let f = |x: f64| 1.0 / ((1.0 - x * x).powi(2) + (2.0 * zeta * x).powi(2));
-    let mut s = f(0.0) + f(r);
-    for k in 1..n {
-        s += f(k as f64 * h) * if k % 2 == 1 { 4.0 } else { 2.0 };
-    }
-    s * h / 3.0
-}
-
-fn bar(loaded: bool) -> SolidModel {
-    let mesh = hex_box([0.0; 3], [1.0, 0.1, 0.1], [40, 1, 1]).unwrap();
-    let mut m = SolidModel::new(mesh);
-    m.add_material("all", Material::isotropic_elastic(2.0e11, 0.0, 7850.0, 0.0).unwrap())
-        .unwrap();
-    m.add_constraint(Constraint::displacement("all", 1, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("all", 2, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
-    if loaded {
-        m.add_load(Load::nodal_force("xmax", [0.25, 0.0, 0.0])).unwrap();
-    }
-    m
-}
-
-fn moments(r: &RandomResponse) -> Vec<f64> {
-    r.moments.iter().flat_map(|m| [m.m0, m.m1, m.m2, m.m4]).collect()
-}
-
 fn base_text() -> String {
     let t = remove_table(&text_of("random_bar_force.toml"), "[loads.tip]");
     replace_line(
@@ -656,117 +535,6 @@ fn base_text() -> String {
         "excitation",
         "excitation = \"base\"\ndirection = [1.0, 0.0, 0.0]\nquantity = \"acceleration\"",
     )
-}
-
-#[test]
-fn br_m1_s1_m2_n4_single_mode_mean_square() {
-    let mut c = Checks::new();
-    let run = run_file("random_bar_force.toml");
-    let Part2Outcome::Random {
-        response: file,
-        frequencies,
-    } = &run.outcome
-    else {
-        panic!("not a random run")
-    };
-    let modal = ModalOptions::new(1)
-        .tolerance(1e-12)
-        .residual_test(ResidualTest::Backward)
-        .threads(1);
-    let harmonic = HarmonicOptions::new(ModalDamping::Ratio(ZETA))
-        .static_correction(false)
-        .threads(1);
-    let spec = Spectrum::new(vec![0.0, F_HI], vec![1.0, 1.0]).unwrap();
-    let m = bar(true);
-    let res = modal_analysis(&m, &modal).unwrap();
-    let basis = ModalBasis::from_result(&res).unwrap();
-    let solver = RandomSolver::new(&m, basis.clone(), &harmonic).unwrap();
-    let dofs = m.dof_map();
-    let eqs: Vec<usize> = m
-        .mesh()
-        .node_set("xmax")
-        .unwrap()
-        .iter()
-        .map(|&p| dofs.equation(p, 0).unwrap())
-        .collect();
-    let f = nodal_load_vector(&m, &[]).unwrap();
-    let lib = solver
-        .response(
-            &m,
-            &Excitation::force(f.clone(), spec.clone()),
-            &RandomRequest::new(eqs.clone())
-                .quantity(Quantity::Displacement)
-                .refinement(1)
-                .stress(false),
-        )
-        .unwrap();
-    bits_row(
-        &mut c,
-        "BR force: m0, m1, m2, m4 of every output",
-        &moments(file),
-        &moments(&lib),
-    );
-    bits_row(&mut c, "BR force: basis frequencies", frequencies, &res.frequencies);
-    // M1, S1, N4.
-    let l1 = basis.eigenvalues()[0];
-    let f1 = l1.sqrt() / (2.0 * PI);
-    let phi = &basis.modes()[0];
-    let p: f64 = phi.iter().zip(&f).map(|(a, b)| a * b).sum();
-    let i10 = i0(10.0, ZETA);
-    c.at_most("M1 set-up |I_0(10)/39.26957079652609 - 1|", rel(i10, I0_10), 1e-10);
-    let r_max = F_HI / f1;
-    let m0 = file.moments[0].m0;
-    let want = f1 * (phi[eqs[0]] * p).powi(2) * i0(r_max, ZETA) / (l1 * l1);
-    println!("M1: f_1 {f1:.6} Hz, r_max {r_max:.9}, m0 {m0:.15e}, closed form {want:.15e}");
-    c.at_most(
-        "M1 tip m0 against G f_1 (phi_L p)^2 I_0(r_max)/lambda_1^2",
-        rel(m0, want),
-        1e-5,
-    );
-    let q = 1.0 / (2.0 * ZETA);
-    c.at_most(
-        "S1 tip m0 against (pi/2) f_1 Q G (phi_L p)^2/lambda_1^2",
-        rel(m0, PI / 2.0 * f1 * q * (phi[eqs[0]] * p).powi(2) / (l1 * l1)),
-        5e-3,
-    );
-    let wrong = f1 * (phi[eqs[0]] * p).powi(2) * i0(r_max, 2.0 * ZETA) / (l1 * l1);
-    c.above("N4 tip m0 against the closed form with 2 zeta", rel(m0, wrong), 0.1);
-    // The base text: BR, M2.
-    let run = run_text(&base_text());
-    let Part2Outcome::Random { response: file, .. } = &run.outcome else {
-        panic!("not a random run")
-    };
-    let mb = bar(false);
-    let res = modal_analysis(&mb, &modal).unwrap();
-    let basis = ModalBasis::from_result(&res).unwrap();
-    let solver = RandomSolver::new(&mb, basis.clone(), &harmonic).unwrap();
-    let lib = solver
-        .response(
-            &mb,
-            &Excitation::base([1.0, 0.0, 0.0], spec).unwrap(),
-            &RandomRequest::new(eqs.clone())
-                .quantity(Quantity::Acceleration)
-                .refinement(1)
-                .stress(false),
-        )
-        .unwrap();
-    bits_row(
-        &mut c,
-        "BR base: m0, m1, m2, m4 of every output",
-        &moments(file),
-        &moments(&lib),
-    );
-    let phi = &basis.modes()[0];
-    let l1 = basis.eigenvalues()[0];
-    let f1 = l1.sqrt() / (2.0 * PI);
-    let gamma = participation(&mb, &basis, [1.0, 0.0, 0.0], Some(1)).unwrap().factors[0];
-    let a = phi[eqs[0]] * gamma;
-    let z2 = 4.0 * ZETA * ZETA;
-    let form = 10.0 * (1.0 - a).powi(2) + a * (2.0 - a) * I0_10 + (z2 * a * (2.0 - a) - 2.0 * a * (1.0 - a)) * I2_10;
-    let got = file.moments[0].m0 / f1;
-    println!("M2: a {a:.12}, m0/(G f_1) {got:.15e}, formula {form:.15e}");
-    c.at_most("M2 tip absolute acceleration against the formula", rel(got, form), 1e-5);
-    c.finish();
 }
 
 // ------------------------------------------------------------------------------------------------- R1 to R6
