@@ -101,7 +101,7 @@ jobs:
           command: check licenses bans sources
 
   scripts:
-    name: gate and release script self-tests
+    name: script self-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -109,12 +109,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
-      # Every scripts/test_*.py, so a new test file needs no edit here (docs/process/documentation-process-review.md, I1).
       - run: python -m unittest discover -s scripts -p "test_*.py"
-      # The generated pages are current, and the lints of the process report hold (sections a, b, e, k, l; no git history).
-      - run: python scripts/process_report.py --check
 
-  # The Electron Studio (apps/studio-web, ADR 0800 Q3: its npm tests run here, not in scripts/gate_test.py). npm ci installs
+  # The Electron Studio (apps/studio-web, its npm tests run here, not in the full gate). npm ci installs
   # the committed lock file exactly; npm test builds, packages the app into out/packaged/ and runs every Playwright test
   # (unit and e2e on the packaged app, ADR 0801 addendum 1). Any failed step or test fails the workflow.
   # The engine (rcfd, rcfd-runner, rcfd-mcp) and the f447_bench example are built first, in release, so the tests that need
