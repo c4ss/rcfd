@@ -6,7 +6,7 @@ use rcfd_fem::builders::{hex_box, tet_box, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::element_for;
 use rcfd_fem::hex20::{
-    self, pressure_loads, traction_field_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped,
+    pressure_loads, traction_field_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped,
 };
 use rcfd_fem::loads::{body_force_loads, nodal_load_vector, NodalForceAt};
 use rcfd_fem::mass::{consistent, element_mass, mass_properties};
@@ -318,8 +318,6 @@ fn stiffness_checks(ch: &mut Checks, tag: &str, coords: &[Vec3], d: &Matrix6) {
 #[test]
 fn e0_node_order_and_faces() {
     let mut ch = Checks::new();
-    ch.holds("E0 PENDING", hex20::PENDING.is_none(), &format!("{:?}", hex20::PENDING));
-    ch.holds("E0 kind pending", ElementKind::Hex20.pending().is_none(), "None");
     ch.holds(
         "E0 element kind",
         element_for(ElementKind::Hex20).kind() == ElementKind::Hex20,

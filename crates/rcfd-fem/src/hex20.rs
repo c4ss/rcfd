@@ -23,9 +23,6 @@ use crate::quadrature::{self, QuadratureRule};
 use rcfd_core::vec3::{cross, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-/// The work package that adds Hex20; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The 20-node serendipity hexahedron, fully integrated (3 x 3 x 3 Gauss).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Hex20;

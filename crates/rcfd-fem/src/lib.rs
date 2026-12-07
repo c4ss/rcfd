@@ -2,15 +2,13 @@
 //!
 //! This crate holds the data model of a solid model (ADR 0271): the mesh of finite elements with its node, element and
 //! surface sets ([`mesh`]), the materials, constraints, loads, the model and its result ([`model`]), and the structured
-//! builders ([`builders`]). The other modules are declared here once, so that each later work package fills its own file
-//! and none edits this one. The modules of the intermediate tier ([`hex20`], [`hex8x`], [`beam`], [`shell`], [`mpc`],
-//! [`cyclic`], [`geometric`], [`buckling`], [`rotating`], [`nonlinear`], [`transient`], [`harmonic`]; ADR 0290 section 2.2)
-//! are declared by ADR 0291; what they add is refused with [`FemError::NotYetSupported`] until their package lands. The
-//! modules of the advanced tier (ADR 0310 section 2.2: the materials [`mat_ortho`], [`mat_table`], [`mat_visco`],
-//! [`mat_creep`], [`mat_j2`], [`mat_hyper`]; [`shell3`], [`laminate`], [`geometric_struct`], [`nonlinear_md`],
-//! [`nl_transient`], [`follower`], [`tie`], [`harmonic_direct`], [`damped`], [`gyro`], [`rotor`], [`random`], [`fatigue`],
-//! [`cms`]) are declared by ADR 0440 (F-408), each with
-//! its `PENDING` package; the new material variants, `Shell3` and the layup are refused the same way.
+//! builders ([`builders`]). The other modules hold the element kinds, materials and analyses: the intermediate tier of
+//! ADR 0290 (the elements [`hex20`], [`hex8x`], [`beam`], [`shell`], the constraints [`mpc`], [`cyclic`], and [`geometric`],
+//! [`buckling`], [`rotating`], [`nonlinear`], [`transient`], [`harmonic`]) and the advanced tier of ADR 0310 (the materials
+//! [`mat_ortho`], [`mat_table`], [`mat_visco`], [`mat_creep`], [`mat_j2`], [`mat_hyper`]; [`shell3`], [`laminate`],
+//! [`geometric_struct`], [`nonlinear_md`], [`nl_transient`], [`follower`], [`tie`], [`harmonic_direct`], [`damped`],
+//! [`gyro`], [`rotor`], [`random`], [`fatigue`], [`cms`]). A combination a path does not take is refused with
+//! [`FemError::NotYetSupported`] naming the follow-up.
 //!
 //! Conventions (ADR 0270 section 2.2): SI units, global Cartesian axes; unknowns are numbered through
 //! [`model::DofMap`]; symmetric tensors are six numbers in the order xx, yy, zz, xy, yz, zx, strains with engineering

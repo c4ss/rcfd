@@ -428,9 +428,6 @@ impl Material {
     /// naming it.
     pub fn stress(&self, strain: &[f64; 6], point: &PointContext, state: &[f64]) -> Result<([f64; 6], Matrix6)> {
         let _ = point;
-        if self.pending().is_some() {
-            return Err(self.not_yet("the constitutive call"));
-        }
         if state.len() != self.state_size() {
             return Err(FemError::FieldLength {
                 key: "state",
@@ -511,16 +508,6 @@ impl Material {
         match self {
             Material::Hyperelastic { energy, .. } => crate::mat_hyper::small_strain_young_poisson(energy),
             _ => (self.youngs_modulus(), self.poisson_ratio()),
-        }
-    }
-
-    /// The refusal of a variant whose package has not landed, at `location`.
-    fn not_yet(&self, location: &str) -> FemError {
-        FemError::NotYetSupported {
-            item: "material",
-            variant: self.name(),
-            location: location.to_string(),
-            package: self.pending().unwrap_or("its package"),
         }
     }
 }

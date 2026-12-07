@@ -63,9 +63,6 @@ use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
-/// The work package that adds cyclic symmetry; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// Relative tolerance of the boundary match (ADR 0386 D1): the image of a low node must lie within `MATCH_TOLERANCE L` of a
 /// high node, `L` the largest distance of a node of the two boundaries from the axis.
 pub const MATCH_TOLERANCE: f64 = 1e-8;

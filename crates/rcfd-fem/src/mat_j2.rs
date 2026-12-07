@@ -19,9 +19,6 @@ use crate::error::{FemError, Result};
 use crate::material::{apply, isotropic_elasticity, Matrix6};
 use crate::model::Material;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named where a path that does not take the J2 material is given one (ADR 0475 D2).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0475";
 

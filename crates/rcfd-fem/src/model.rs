@@ -437,19 +437,6 @@ impl Material {
         }
     }
 
-    /// The work package that adds the variant, while it has not landed (`None` for the isotropic material; ADR 0440 D2).
-    pub fn pending(&self) -> Option<&'static str> {
-        match self {
-            Material::IsotropicElastic { .. } => None,
-            Material::Orthotropic { .. } => crate::mat_ortho::PENDING,
-            Material::Tabulated { .. } => crate::mat_table::PENDING,
-            Material::Viscoelastic { .. } => crate::mat_visco::PENDING,
-            Material::Creep { .. } => crate::mat_creep::PENDING,
-            Material::J2 { .. } => crate::mat_j2::PENDING,
-            Material::Hyperelastic { .. } => crate::mat_hyper::PENDING,
-        }
-    }
-
     /// The elastic base of a wrapping variant (`Tabulated`, `Viscoelastic`, `Creep`, `J2`).
     pub fn base(&self) -> Option<&Material> {
         match self {
@@ -1407,34 +1394,6 @@ impl SolidModel {
 
     fn check_elements(&self, beams: bool, shells: bool, point_materials: bool, history: bool) -> Result<()> {
         for (b, block) in self.mesh.blocks().iter().enumerate() {
-            if let Some(package) = block.kind().pending() {
-                return Err(FemError::NotYetSupported {
-                    item: "element kind",
-                    variant: block.kind().name(),
-                    location: format!("block {b}"),
-                    package,
-                });
-            }
-            let formulation = block.formulation();
-            if let Some(package) = formulation.pending() {
-                return Err(FemError::NotYetSupported {
-                    item: "formulation",
-                    variant: formulation.name(),
-                    location: format!("block {b}"),
-                    package,
-                });
-            }
-            // ADR 0440 D5: a layup is refused on every path until its package lands.
-            if let Some(crate::mesh::BlockProperty::Layup { .. }) = block.property() {
-                if let Some(package) = crate::laminate::PENDING {
-                    return Err(FemError::NotYetSupported {
-                        item: "shell property",
-                        variant: "Layup",
-                        location: format!("block {b}"),
-                        package,
-                    });
-                }
-            }
             // ADR 0417 D4: a path that does not take beams refuses them.
             if !beams && block.kind() == crate::mesh::ElementKind::Beam2 {
                 return Err(FemError::NotYetSupported {
@@ -1465,14 +1424,6 @@ impl SolidModel {
         }
         // ADR 0440 D5: a material variant whose package has not landed is refused naming it and its set.
         for (i, (set, m)) in self.materials.iter().enumerate() {
-            if let Some(package) = m.pending() {
-                return Err(FemError::NotYetSupported {
-                    item: "material",
-                    variant: m.name(),
-                    location: format!("material {i}, element set '{set}'"),
-                    package,
-                });
-            }
             // ADR 0475 D2: a path that does not take a material with history refuses J2.
             if !history && matches!(m, Material::J2 { .. }) {
                 return Err(FemError::NotYetSupported {
@@ -1585,20 +1536,6 @@ impl SolidModel {
     }
 
     fn check_supports(&self) -> Result<()> {
-        for (i, s) in self.supports.iter().enumerate() {
-            if let Some(package) = crate::mpc::PENDING {
-                let location = match s {
-                    ElasticSupport::NodalSpring { set, .. } => format!("support {i}, node set '{set}'"),
-                    ElasticSupport::Foundation { set, .. } => format!("support {i}, surface set '{set}'"),
-                };
-                return Err(FemError::NotYetSupported {
-                    item: "support",
-                    variant: s.name(),
-                    location,
-                    package,
-                });
-            }
-        }
         Ok(())
     }
 

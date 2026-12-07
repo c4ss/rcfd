@@ -58,9 +58,6 @@ use std::path::Path;
 
 pub mod superelement;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// Interior size up to which the fixed-interface modes come from the dense eigen-solution (the bound of
 /// [`crate::harmonic::ModalBasis::all_modes`]); above it, from [`lowest_eigenpairs`].
 pub const DENSE_LIMIT: usize = 600;

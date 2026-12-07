@@ -76,56 +76,6 @@ fn expect_refusal(
     assert!(msg.contains(variant) && msg.contains(location), "{what}: message {msg}");
 }
 
-// ---------------------------------------------------------------------------------------------------------------- X1
-
-#[test]
-#[ignore = "record of ADR 0291 before ADR 0292 (Hex20) and ADR 0296 (mpc) landed; superseded by the _after_ copy below (maintainer, 2026-11-13)"]
-fn x1_the_scaffold_exists() {
-    assert_eq!(rcfd_fem::hex20::PENDING, Some("ADR 0292"));
-    assert_eq!(rcfd_fem::hex8x::PENDING, Some("ADR 0293"));
-    assert_eq!(rcfd_fem::beam::PENDING, Some("ADR 0294"));
-    assert_eq!(rcfd_fem::shell::PENDING, Some("ADR 0295"));
-    assert_eq!(rcfd_fem::mpc::PENDING, Some("ADR 0296"));
-    assert_eq!(rcfd_fem::cyclic::PENDING, Some("ADR 0297"));
-    // The modules without a pending variant exist by path (a `use` of the module is enough to compile against it).
-    #[allow(unused_imports)]
-    use rcfd_fem::{buckling, geometric, harmonic, nonlinear, rotating, transient};
-    assert_eq!(ElementKind::Hex20.nodes_per_element(), 20);
-    assert_eq!(ElementKind::Beam2.nodes_per_element(), 2);
-    assert_eq!(ElementKind::Shell4.nodes_per_element(), 4);
-    assert_eq!(ElementKind::Hex20.pending(), Some("ADR 0292"));
-    for k in [ElementKind::Tet4, ElementKind::Hex8, ElementKind::Tet10] {
-        assert_eq!(k.pending(), None);
-        assert!(k.is_solid());
-    }
-    assert!(ElementKind::Hex20.is_solid() && !ElementKind::Beam2.is_solid() && !ElementKind::Shell4.is_solid());
-    assert_eq!(SolidFormulation::default(), SolidFormulation::Full);
-    assert_eq!(SolidFormulation::BBar.pending(), Some("ADR 0293"));
-    let section = BeamSection::new(1e-4, 1e-9, 2e-9, 3e-9, 5.0 / 6.0, 5.0 / 6.0).unwrap();
-    assert_eq!(section.area(), 1e-4);
-    assert_eq!(BlockProperty::beam(section, [0.0, 0.0, 1.0]).unwrap().name(), "Beam");
-    assert_eq!(BlockProperty::shell(0.002).unwrap().name(), "Shell");
-    assert_eq!(BlockProperty::solid(SolidFormulation::Incompatible).name(), "Solid");
-    assert_eq!(
-        Constraint::linear(vec![LinearTerm::new(0, 0, 1.0)], 0.0).name(),
-        "Linear"
-    );
-    assert_eq!(Constraint::rigid_set("a", [0.0; 3]).name(), "RigidSet");
-    assert_eq!(
-        Constraint::cyclic("a", "b", [0.0, 0.0, 1.0], [0.0; 3], 12).name(),
-        "Cyclic"
-    );
-    assert_eq!(ElasticSupport::nodal_spring("a", 0, 1.0).name(), "NodalSpring");
-    assert_eq!(ElasticSupport::foundation("a", 1.0).name(), "Foundation");
-    let m = cantilever();
-    assert!(m.supports().is_empty());
-    assert_eq!(m.mesh().blocks()[0].property(), None);
-    assert_eq!(m.mesh().blocks()[0].formulation(), SolidFormulation::Full);
-    // The three entry points are methods of the trait (checked by X2); the post modules are checked in rcfd-post
-    // (si_scaffold_output.rs).
-    println!("X1: every item of D1 to D5 exists");
-}
-
 // ---------------------------------------------------------------------------------------------------------------- X2
 
 #[test]
@@ -650,23 +600,6 @@ fn pending_refusal_cases() -> Vec<(
 }
 
 #[test]
-#[ignore = "record of ADR 0291 after ADR 0292 and ADR 0296, before ADR 0386 (cyclic symmetry) retired the R7 row and cyclic::PENDING; superseded by the _after_cyclic_landed copy below (maintainer, 2026-11-13)"]
-fn x1_the_scaffold_exists_after_landed() {
-    assert_eq!(rcfd_fem::hex20::PENDING, None);
-    assert_eq!(rcfd_fem::hex8x::PENDING, Some("ADR 0293"));
-    assert_eq!(rcfd_fem::beam::PENDING, Some("ADR 0294"));
-    assert_eq!(rcfd_fem::shell::PENDING, Some("ADR 0295"));
-    assert_eq!(rcfd_fem::mpc::PENDING, None);
-    assert_eq!(rcfd_fem::cyclic::PENDING, Some("ADR 0297"));
-    assert_eq!(ElementKind::Hex20.nodes_per_element(), 20);
-    assert_eq!(ElementKind::Hex20.pending(), None);
-    assert_eq!(ElementKind::Beam2.pending(), Some("ADR 0294"));
-    assert_eq!(ElementKind::Shell4.pending(), Some("ADR 0295"));
-    assert!(ElementKind::Hex20.is_solid() && !ElementKind::Beam2.is_solid() && !ElementKind::Shell4.is_solid());
-    assert_eq!(SolidFormulation::BBar.pending(), Some("ADR 0293"));
-}
-
-#[test]
 #[ignore = "record of ADR 0291 before ADR 0417 (F-391, Beam2) retired the Beam2 row (refusals naming ADR 0294); superseded by the x3_placeholder_elements_refuse_after_beam_landed copy below (maintainer standing decision, 2026-11-13)"]
 fn x3_placeholder_elements_refuse_after_landed() {
     let d = steel().elasticity_matrix().unwrap();
@@ -833,23 +766,6 @@ fn pending_refusal_cases_after_cyclic() -> Vec<(
 }
 
 #[test]
-#[ignore = "record of ADR 0291 before ADR 0417 (F-391, Beam2) retired the beam::PENDING and Beam2.pending rows; superseded by the x1_the_scaffold_exists_after_beam_landed copy below (maintainer standing decision, 2026-11-13)"]
-fn x1_the_scaffold_exists_after_cyclic_landed() {
-    assert_eq!(rcfd_fem::hex20::PENDING, None);
-    assert_eq!(rcfd_fem::hex8x::PENDING, Some("ADR 0293"));
-    assert_eq!(rcfd_fem::beam::PENDING, Some("ADR 0294"));
-    assert_eq!(rcfd_fem::shell::PENDING, Some("ADR 0295"));
-    assert_eq!(rcfd_fem::mpc::PENDING, None);
-    assert_eq!(rcfd_fem::cyclic::PENDING, None);
-    assert_eq!(ElementKind::Hex20.nodes_per_element(), 20);
-    assert_eq!(ElementKind::Hex20.pending(), None);
-    assert_eq!(ElementKind::Beam2.pending(), Some("ADR 0294"));
-    assert_eq!(ElementKind::Shell4.pending(), Some("ADR 0295"));
-    assert!(ElementKind::Hex20.is_solid() && !ElementKind::Beam2.is_solid() && !ElementKind::Shell4.is_solid());
-    assert_eq!(SolidFormulation::BBar.pending(), Some("ADR 0293"));
-}
-
-#[test]
 #[ignore = "record of ADR 0291 before ADR 0417 (F-391, Beam2) retired the R2 row; superseded by the r1_to_r9_static_solve_refuses_each_new_variant_after_beam_landed copy below (maintainer standing decision, 2026-11-13)"]
 fn r1_to_r9_static_solve_refuses_each_new_variant_after_cyclic_landed() {
     let cases = pending_refusal_cases_after_cyclic();
@@ -953,23 +869,6 @@ fn pending_refusal_cases_after_beam() -> Vec<(
         .into_iter()
         .filter(|c| !LANDED_AFTER_BEAM.contains(&c.0))
         .collect()
-}
-
-#[test]
-#[ignore = "record of ADR 0417 before ADR 0432 (F-392, Shell4) retired the shell::PENDING and Shell4.pending rows; superseded by the x1_the_scaffold_exists_after_shell_landed copy below (maintainer standing decision, 2026-11-13)"]
-fn x1_the_scaffold_exists_after_beam_landed() {
-    assert_eq!(rcfd_fem::hex20::PENDING, None);
-    assert_eq!(rcfd_fem::hex8x::PENDING, Some("ADR 0293"));
-    assert_eq!(rcfd_fem::beam::PENDING, None);
-    assert_eq!(rcfd_fem::shell::PENDING, Some("ADR 0295"));
-    assert_eq!(rcfd_fem::mpc::PENDING, None);
-    assert_eq!(rcfd_fem::cyclic::PENDING, None);
-    assert_eq!(ElementKind::Hex20.nodes_per_element(), 20);
-    assert_eq!(ElementKind::Hex20.pending(), None);
-    assert_eq!(ElementKind::Beam2.pending(), None);
-    assert_eq!(ElementKind::Shell4.pending(), Some("ADR 0295"));
-    assert!(ElementKind::Hex20.is_solid() && !ElementKind::Beam2.is_solid() && !ElementKind::Shell4.is_solid());
-    assert_eq!(SolidFormulation::BBar.pending(), Some("ADR 0293"));
 }
 
 #[test]
@@ -1089,23 +988,6 @@ fn pending_refusal_cases_after_shell() -> Vec<(
 }
 
 #[test]
-#[ignore = "record of ADR 0291 before ADR 0493 (F-390, Hex8 formulations) retired the hex8x::PENDING and BBar.pending rows; superseded by the x1_the_scaffold_exists_after_f390 copy below (maintainer standing decision, 2026-11-14)"]
-fn x1_the_scaffold_exists_after_shell_landed() {
-    assert_eq!(rcfd_fem::hex20::PENDING, None);
-    assert_eq!(rcfd_fem::hex8x::PENDING, Some("ADR 0293"));
-    assert_eq!(rcfd_fem::beam::PENDING, None);
-    assert_eq!(rcfd_fem::shell::PENDING, None);
-    assert_eq!(rcfd_fem::mpc::PENDING, None);
-    assert_eq!(rcfd_fem::cyclic::PENDING, None);
-    assert_eq!(ElementKind::Hex20.nodes_per_element(), 20);
-    assert_eq!(ElementKind::Hex20.pending(), None);
-    assert_eq!(ElementKind::Beam2.pending(), None);
-    assert_eq!(ElementKind::Shell4.pending(), None);
-    assert!(ElementKind::Hex20.is_solid() && !ElementKind::Beam2.is_solid() && !ElementKind::Shell4.is_solid());
-    assert_eq!(SolidFormulation::BBar.pending(), Some("ADR 0293"));
-}
-
-#[test]
 fn x3_placeholder_elements_refuse_after_shell_landed() {
     let d = steel().elasticity_matrix().unwrap();
     for (kind, package) in [
@@ -1204,19 +1086,8 @@ fn r10_refused_on_every_static_path_after_shell_landed() {
 
 #[test]
 fn x1_the_scaffold_exists_after_f390() {
-    assert_eq!(rcfd_fem::hex20::PENDING, None);
-    assert_eq!(rcfd_fem::hex8x::PENDING, None);
-    assert_eq!(rcfd_fem::beam::PENDING, None);
-    assert_eq!(rcfd_fem::shell::PENDING, None);
-    assert_eq!(rcfd_fem::mpc::PENDING, None);
-    assert_eq!(rcfd_fem::cyclic::PENDING, None);
     assert_eq!(ElementKind::Hex20.nodes_per_element(), 20);
-    assert_eq!(ElementKind::Hex20.pending(), None);
-    assert_eq!(ElementKind::Beam2.pending(), None);
-    assert_eq!(ElementKind::Shell4.pending(), None);
     assert!(ElementKind::Hex20.is_solid() && !ElementKind::Beam2.is_solid() && !ElementKind::Shell4.is_solid());
-    assert_eq!(SolidFormulation::BBar.pending(), None);
-    assert_eq!(SolidFormulation::Incompatible.pending(), None);
 }
 
 #[test]

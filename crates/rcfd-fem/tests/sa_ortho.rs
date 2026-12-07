@@ -9,9 +9,7 @@ use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::hex20::{pressure_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::NodalForceAt;
-use rcfd_fem::mat_ortho::{
-    compliance, cylindrical_axes, material_elasticity, rotate_elasticity, FOLLOW_UP, PENDING as ORTHO_PENDING,
-};
+use rcfd_fem::mat_ortho::{compliance, cylindrical_axes, material_elasticity, rotate_elasticity, FOLLOW_UP};
 use rcfd_fem::material::{isotropic_elasticity, MaterialAxes, Matrix6, PointContext};
 use rcfd_fem::modal::{modal_analysis_with, ModalOptions};
 use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc};
@@ -285,7 +283,6 @@ const SIGMA: f64 = 1e6;
 #[test]
 fn o1_to_o3_constants() {
     let mut c = Checks::new();
-    c.holds("X mat_ortho landed", ORTHO_PENDING.is_none(), "");
     // O1.
     let e = 2.0e11;
     for nu in [0.0, 0.3, 0.45, -0.2] {

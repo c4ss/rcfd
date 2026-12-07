@@ -49,9 +49,6 @@ use rcfd_linalg::eigen::{lowest_buckling_factors, lowest_eigenpairs, BucklingEig
 use rcfd_linalg::eigen_pencil::{nearest_pencil_eigenpairs, PencilError, PencilOptions};
 use rcfd_linalg::CsrMatrix;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// One loaded face: its nodes' equations (three per node, node-major) and reference coordinates.
 #[derive(Debug, Clone)]
 struct Face {

@@ -5,7 +5,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, Prescribed};
-use rcfd_fem::cyclic::{self, boundary, full_rotor, modal_analysis_harmonic, HarmonicModes};
+use rcfd_fem::cyclic::{boundary, full_rotor, modal_analysis_harmonic, HarmonicModes};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -464,11 +464,6 @@ fn s1_s2_spinning_disc() {
 #[test]
 fn x1_landed_and_dispatched() {
     let mut ch = Checks::new();
-    ch.holds(
-        "X1 PENDING",
-        cyclic::PENDING.is_none(),
-        &format!("{:?}", cyclic::PENDING),
-    );
     ch.holds(
         "X1 dispatch",
         mpc::uses_transformation(&rs_sector()),

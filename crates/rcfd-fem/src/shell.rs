@@ -35,9 +35,6 @@ use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 
-/// The work package that adds Shell4; `None` once it has landed (ADR 0432).
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named when a path that does not take shells is given a shell model (ADR 0432 D3).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0432";
 

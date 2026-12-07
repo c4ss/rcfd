@@ -30,9 +30,6 @@ use crate::model::{Material, SolidModel};
 use crate::quadrature;
 use rcfd_core::vec3::Vec3;
 
-/// The work package that adds the formulations `BBar` and `Incompatible`; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named by the refusals of the paths that do not take the formulations (ADR 0493 D5).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0493";
 

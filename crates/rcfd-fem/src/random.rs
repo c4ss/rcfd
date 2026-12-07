@@ -30,9 +30,6 @@ use crate::recover::IntegrationPointField;
 use rcfd_core::vec3::Vec3;
 use std::f64::consts::PI;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The steps per local scale of the registered grid ([`frequency_grid`] at refinement 1; ADR 0477 D3).
 pub const STEPS_PER_SCALE: usize = 4;
 

@@ -584,6 +584,5 @@ fn t1_threads_bit_identical() {
         && same_bits(one.psi(), four.psi())
         && same_bits(one.phi(), four.phi());
     c.holds("T1 K_r, M_r, load, Psi, Phi bit-identical", same, "");
-    c.holds("E1 cms::PENDING is None", cms::PENDING.is_none(), "");
     c.finish();
 }

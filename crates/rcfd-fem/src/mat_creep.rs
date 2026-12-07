@@ -33,9 +33,6 @@ use crate::material::{apply, isotropic_elasticity, Matrix6, PointContext};
 use crate::model::{Material, SolidModel};
 use crate::transient::LoadTable;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named where a path that does not take the creep material is given one (ADR 0489 D2).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0489";
 

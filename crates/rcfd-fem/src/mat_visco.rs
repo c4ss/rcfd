@@ -26,9 +26,6 @@ use crate::material::{apply, isotropic_elasticity, Matrix6, PointContext, PronyT
 use crate::model::Material;
 use rcfd_linalg::complex::C64;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named where a path that does not take the viscoelastic material is given one (ADR 0485 D2).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0485";
 

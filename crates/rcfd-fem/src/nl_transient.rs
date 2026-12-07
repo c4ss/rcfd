@@ -58,9 +58,6 @@ use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::borrow::Cow;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The solver name of the errors of the time step (ADR 0479 D4).
 pub const SOLVER_NAME: &str = "nl_transient";
 

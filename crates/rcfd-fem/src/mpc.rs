@@ -47,9 +47,6 @@ use rcfd_linalg::sparse_chol::SupernodalLdlt;
 use rcfd_linalg::{cg, CsrMatrix, Jacobi, SolveControl};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The work package that adds linear constraints, rigid sets and elastic supports; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// Relative threshold of the dependence decision (ADR 0296): a substituted coefficient `|c| <= tau s` is a rounding residue,
 /// and a row implied by earlier ones is redundant if `|b'| <= tau s_b`, contradictory otherwise.
 pub const DEPENDENCE_TOLERANCE: f64 = 1e-10;

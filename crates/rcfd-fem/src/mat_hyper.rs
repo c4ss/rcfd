@@ -22,9 +22,6 @@
 use crate::error::{FemError, Result};
 use crate::material::{HyperelasticEnergy, Matrix6};
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named by the paths that do not take the hyperelastic material (ADR 0541 D2 to D4).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0541";
 

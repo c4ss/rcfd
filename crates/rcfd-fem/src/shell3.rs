@@ -30,9 +30,6 @@ use crate::shell::{
 };
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 
-/// The work package that fills this module; `None` once it has landed (ADR 0454).
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named when a path that does not take shells is given a Shell3 model (ADR 0454 D3).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0454";
 

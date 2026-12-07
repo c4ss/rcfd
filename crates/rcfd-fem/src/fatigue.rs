@@ -20,9 +20,6 @@ use crate::error::{FemError, Result};
 use crate::recover::{principal, von_mises};
 use rcfd_core::vec3::Vec3;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 fn invalid(key: &'static str, reason: String) -> FemError {
     FemError::InvalidValue { key, reason }
 }

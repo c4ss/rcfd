@@ -29,9 +29,6 @@ use rcfd_linalg::eigen_general::{general_eigen_with, quadratic_eigen_with, Gener
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// Roots (or critical-speed eigenvalues) within this relative distance form a degenerate cluster (ADR 0476 D5, D6).
 pub const CLUSTER_TOLERANCE: f64 = 1e-8;
 
