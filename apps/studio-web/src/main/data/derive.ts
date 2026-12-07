@@ -11,7 +11,7 @@ import { execFile, type ChildProcess } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { DataWireResult, DeriveArgs } from '../../shared/data.js';
+import type { DataWireResult, DeriveArgs, DeriveAxis } from '../../shared/data.js';
 import { RCFD_EXE } from '../project/config.js';
 import { missingReason, partPath, type EngineChoice } from '../engine/locate.js';
 import { DataFailure, type Job } from './queue.js';
@@ -35,15 +35,25 @@ export function deriveEngine(env: Readonly<Record<string, string | undefined>>, 
 /** The flags of `rcfd post derive` for these (checked, src/main/data/bridge.ts) arguments. */
 export function deriveFlags(snapshot: number, a: DeriveArgs): string[] {
   const f = ['--kind', a.kind, '--snapshot', String(snapshot)];
-  if (a.field !== undefined) f.push('--field', a.field);
-  if (a.level !== undefined) f.push('--level', String(a.level));
-  if (a.axis !== undefined && a.at !== undefined) f.push('--axis', 'xyz'[a.axis]!, '--at', String(a.at), '--keep', a.keep ?? 'below');
-  if (a.vectors) f.push('--vectors');
-  if (a.rake) f.push('--rake', [...a.rake.p0, ...a.rake.p1, a.rake.n].map(String).join(','));
-  if (a.direction) f.push('--direction', a.direction);
-  if (a.maxSteps !== undefined) f.push('--max-steps', String(a.maxSteps));
-  return f;
+  const plane = (axis: DeriveAxis, at: number) => ['--axis', AXIS_NAMES[axis], '--at', String(at)];
+  switch (a.kind) {
+    case 'cut_surface':
+      if (a.axis !== undefined) f.push(...plane(a.axis, a.at), '--keep', a.keep ?? 'below');
+      if (a.vectors) f.push('--vectors');
+      return f;
+    case 'iso':
+      return [...f, '--field', a.field, '--level', String(a.level)];
+    case 'slice':
+      return [...f, '--field', a.field, ...plane(a.axis, a.at), '--keep', 'below'];
+    case 'streamlines':
+      f.push('--rake', [...a.rake.p0, ...a.rake.p1, a.rake.n].map(String).join(','));
+      if (a.direction) f.push('--direction', a.direction);
+      if (a.maxSteps !== undefined) f.push('--max-steps', String(a.maxSteps));
+      return f;
+  }
 }
+
+const AXIS_NAMES = ['x', 'y', 'z'] as const;
 
 /** The engine's error as the page gets it: its JSON-RPC code (1003, 1004, 1202, -32602), message and data. */
 function engineFailure(stderr: string, code: number | null): DataFailure {

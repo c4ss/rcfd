@@ -202,18 +202,22 @@ export type DeriveKind = (typeof DERIVE_KINDS)[number];
  * - `iso`: where the cell field `field` (a stored cell field or `speed`) equals `level`;
  * - `streamlines`: from `rake` (`n` points from `p0` to `p1`), `direction`, at most `maxSteps` steps each.
  */
-export interface DeriveArgs {
-  readonly kind: DeriveKind;
-  readonly field?: string;
-  readonly level?: number;
-  readonly axis?: 0 | 1 | 2;
-  readonly at?: number;
-  readonly keep?: 'below' | 'above';
-  readonly vectors?: boolean;
-  readonly rake?: { readonly p0: readonly [number, number, number]; readonly p1: readonly [number, number, number]; readonly n: number };
-  readonly direction?: 'forward' | 'backward' | 'both';
-  readonly maxSteps?: number;
-}
+export type DeriveAxis = 0 | 1 | 2;
+export type DerivePoint = readonly [number, number, number];
+
+export type DeriveArgs =
+  | ({ readonly kind: 'cut_surface'; readonly vectors?: boolean } & (
+      | { readonly axis?: never; readonly at?: never; readonly keep?: never }
+      | { readonly axis: DeriveAxis; readonly at: number; readonly keep?: 'below' | 'above' }
+    ))
+  | { readonly kind: 'iso'; readonly field: string; readonly level: number }
+  | {
+      readonly kind: 'streamlines';
+      readonly rake: { readonly p0: DerivePoint; readonly p1: DerivePoint; readonly n: number };
+      readonly direction?: 'forward' | 'backward' | 'both';
+      readonly maxSteps?: number;
+    }
+  | { readonly kind: 'slice'; readonly field: string; readonly axis: DeriveAxis; readonly at: number };
 
 /** The engine's GLB and its reply (`kind`, `snapshot`, `bounds`, `length_unit`, the counts; JSON). */
 export interface DerivedData {
