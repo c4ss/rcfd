@@ -12,9 +12,6 @@ import { closeWithClient, McpClient, openWithClient } from '../support/mcp-clien
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
-// The record of the first set-up, whose refine_case_mesh call left out `factor` (error -32602);
-// canvas-f979-a1.spec.ts is the corrected test.
-test.skip(true, 'ADR 0807 amendment 1: the defective set-up of E1 (no factor); see canvas-f979-a1.spec.ts');
 test.describe.configure({ mode: 'serial' });
 
 /** 4 periods of the Studio's feed poll. */
@@ -105,7 +102,7 @@ test('E0: the live view is shown with the mesh drawn, the settings and the monit
 
 test('E1: a mesh refined by an MCP tool is drawn again within 1.6 s, with its actor and reason', async () => {
   const hash = (await client!.ok('read_project_file', { path: RE100 }))['hash'];
-  const r = await client!.ok('refine_case_mesh', { case: RE100, base_hash: hash, reason: refineReason });
+  const r = await client!.ok('refine_case_mesh', { case: RE100, factor: 2, base_hash: hash, reason: refineReason });
   const t0 = Date.now();
   const cells = r['cells_after'] as number;
   expect(cells).toBe(4096);

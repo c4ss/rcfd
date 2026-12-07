@@ -161,21 +161,3 @@ test('A2, A3: every journaled step of the case shows who and why in the process 
   expect(times['A2']).toBeLessThanOrEqual(LIMIT_MS);
 });
 
-test('A4, A5: a reason over 500 code points is cut, a reason that is not a string reads "not given"', async () => {
-  // The record of the first set-up, which looked for the activity line on the Canvas tab (it is
-  // drawn on the Home tab only); see reason-f273-a1.spec.ts
-  test.skip(true, 'ADR 0837 amendment 1: the defective set-up of A4 and A5; see reason-f273-a1.spec.ts');
-  test.setTimeout(120_000);
-  const before = (await rowLines(page)).length;
-  let t0 = appendLine(LONG);
-  const cut = `${[...LONG].slice(0, 500).join('')}…`;
-  times['S5-line'] = await activityShows(t0, `changed ${CASE}`, cut, true);
-  times['S5-row'] = await rowsShow(t0, before + 1);
-  expect(await page.locator('.ph-activity-why').getAttribute('data-reason-cut')).toBe('true');
-  expect((await rowLines(page)).at(-1)!.cut).toBe('true');
-  t0 = appendLine(42);
-  times['S6-line'] = await activityShows(t0, `changed ${CASE}`, 'not given', false);
-  times['S6-row'] = await rowsShow(t0, before + 2);
-  expect((await rowLines(page)).at(-1)!.why).toBe('none');
-  for (const k of ['S5-line', 'S5-row', 'S6-line', 'S6-row']) expect(times[k], k).toBeLessThanOrEqual(LIMIT_MS);
-});
