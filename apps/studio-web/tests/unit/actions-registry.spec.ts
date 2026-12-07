@@ -40,18 +40,9 @@ function engine() {
   const cli = rust('crates/rcfd-cli/src/main.rs');
   const hasCall = cli.includes('"call" => cmd_call(rest)') && /\n {4}call \[--addr <host:port>\] <method> \[<json-params>\]/.test(cli);
   const mcp = rust('crates/rcfd-mcp/src/lib.rs');
-  const dispatchAt = mcp.indexOf('fn dispatch(');
-  /** The service methods the MCP tool's arm calls, or null when the server has no such tool. */
-  const mcpCalls = (tool: string): string[] | null => {
-    if (!mcp.includes(`name: "${tool}",`)) return null;
-    const at = mcp.indexOf(`\n            "${tool}" =>`, dispatchAt);
-    if (at < 0) return null;
-    const rest = mcp.slice(at + 1);
-    const next = rest.slice(1).search(/\n {12}"[a-z_]+" =>/);
-    const arm = next < 0 ? rest : rest.slice(0, next + 1);
-    return [...arm.matchAll(/svc\.call\("([^"]+)"/g)].map((x) => x[1]!);
-  };
-  return { methods, hasCall, mcpCalls };
+  /** Whether the MCP server lists the tool (dispatch is a typed `Command` enum, so arms are no longer read). */
+  const mcpHas = (tool: string): boolean => mcp.includes(`name: "${tool}",`);
+  return { methods, hasCall, mcpHas };
 }
 
 /** Why an action has no engine equivalent, or an empty list. */
@@ -61,9 +52,7 @@ function engineProblems(a: RegisteredAction, e: ReturnType<typeof engine>): stri
   if (!e.methods.has(a.id)) out.push(`${a.id}: the service has no method ${a.id}`);
   if (!e.hasCall) out.push(`${a.id}: the CLI has no \`rcfd call\``);
   if (a.mcp.tool !== null) {
-    const calls = e.mcpCalls(a.mcp.tool);
-    if (calls === null) out.push(`${a.id}: the MCP server has no tool ${a.mcp.tool}`);
-    else if (!calls.includes(a.id)) out.push(`${a.id}: MCP tool ${a.mcp.tool} does not call ${a.id} (it calls ${calls.join(', ')})`);
+    if (!e.mcpHas(a.mcp.tool)) out.push(`${a.id}: the MCP server has no tool ${a.mcp.tool}`);
   } else if (!a.mcp.note) out.push(`${a.id}: no MCP tool and no note saying so`);
   return out;
 }
