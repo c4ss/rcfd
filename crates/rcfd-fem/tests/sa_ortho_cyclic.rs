@@ -20,9 +20,7 @@ use rcfd_fem::mat_table::interpolate;
 use rcfd_fem::material::{Axes, MaterialAxes};
 use rcfd_fem::modal::{modal_analysis, modal_analysis_with, ModalOptions};
 use rcfd_fem::mpc;
-use rcfd_fem::rotating::{
-    HarmonicSpeedModes, HarmonicWhirlSpeedModes, RotatingOptions, RotatingPart, RotatingSector, SpeedModes, WhirlModes,
-};
+use rcfd_fem::rotating::{HarmonicSpeedModes, RotatingOptions, RotatingPart, RotatingSector, SpeedModes};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::transient::{Integrator, TransientOptions};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidMesh, SolidModel};
@@ -142,25 +140,18 @@ fn tab_u() -> Material {
 #[derive(Clone, Copy, PartialEq)]
 enum Shape {
     D,
-    Ds,
     Sr,
-    Sr6,
 }
 
-fn sectors(shape: Shape) -> usize {
-    match shape {
-        Shape::D | Shape::Sr => 12,
-        Shape::Ds | Shape::Sr6 => 6,
-    }
+fn sectors(_shape: Shape) -> usize {
+    12
 }
 
 fn mesh_of(shape: Shape) -> SolidMesh {
     let a = 2.0 * PI / sectors(shape) as f64;
     let b = match shape {
         Shape::D => hex_box([0.25, 0.0, -0.1], [0.75, a, 0.2], [3, 2, 1]),
-        Shape::Ds => hex_box([0.25, 0.0, -0.1], [0.75, a, 0.2], [2, 1, 1]),
         Shape::Sr => hex_box([0.5, 0.0, -0.25], [0.5, a, 0.5], [2, 2, 2]),
-        Shape::Sr6 => hex_box([0.5, 0.0, -0.25], [0.5, a, 0.5], [2, 1, 2]),
     }
     .unwrap();
     upgrade_to_hex20_mapped(&b, |p| [p[0] * p[1].cos(), p[0] * p[1].sin(), p[2]])
@@ -307,8 +298,8 @@ fn parts(mesh: &SolidMesh, alpha: f64, target_r: f64, z_top: f64) -> (Vec<f64>, 
 fn shape_parts(shape: Shape, mesh: &SolidMesh) -> (Vec<f64>, Vec<f64>) {
     let alpha = 2.0 * PI / sectors(shape) as f64;
     match shape {
-        Shape::D | Shape::Ds => parts(mesh, alpha, 0.6, 0.1),
-        Shape::Sr | Shape::Sr6 => parts(mesh, alpha, 0.75, 0.25),
+        Shape::D => parts(mesh, alpha, 0.6, 0.1),
+        Shape::Sr => parts(mesh, alpha, 0.75, 0.25),
     }
 }
 
@@ -596,51 +587,6 @@ fn f3_f3t_rotating_sector_against_full_rotor() {
     ch.finish();
 }
 
-// --------------------------------------------------------------------------------------------------- W1
-
-fn whirl_modes(r: HarmonicWhirlSpeedModes, what: &str) -> WhirlModes {
-    match r {
-        HarmonicWhirlSpeedModes::Modes { modes, .. } => modes,
-        HarmonicWhirlSpeedModes::LossOfStiffness(l) => panic!("defective set-up: {what}: loss of stiffness {l:?}"),
-    }
-}
-
-#[test]
-fn w1_sector_whirl_against_full_rotor() {
-    let mut ch = Checks::new();
-    let s = sector(Shape::Ds, ortho_c(), Field::None);
-    let (_, full) = full_of(Shape::Ds, &s, ortho_c(), Field::None);
-    let o = RotatingOptions::new(4).modal(eq_opts(4)).coriolis(true);
-    let rs = RotatingSector::new(&s, &o).unwrap();
-    let w_ref = (0..=3)
-        .map(|k| whirl_modes(rs.whirl_modes(k, 0.0).unwrap(), "rest").modes[0].omega)
-        .fold(f64::INFINITY, f64::min);
-    println!("W1: omega_ref = {w_ref:.9e} rad/s");
-    let fp = RotatingPart::new(&full, AXIS, ORIGIN, &o).unwrap();
-    for factor in [0.4, 0.8] {
-        let w = factor * w_ref;
-        let mut all: Vec<f64> = (0..=3)
-            .flat_map(|k| whirl_modes(rs.whirl_modes(k, w).unwrap(), "W1").frequencies_all)
-            .collect();
-        all.sort_by(f64::total_cmp);
-        let fr = match fp.whirl_modes(w).unwrap().modes() {
-            Some(m) => m.clone(),
-            None => panic!("defective set-up: the full rotor loses stiffness at {w}"),
-        };
-        ch.holds(
-            &format!("W1 {factor} omega_ref count"),
-            all.len() == fr.frequencies_all.len(),
-            &format!("{} = {}", all.len(), fr.frequencies_all.len()),
-        );
-        ch.at_most(
-            &format!("W1 {factor} omega_ref frequencies"),
-            max_rel(&all, &fr.frequencies_all),
-            1e-8,
-        );
-    }
-    ch.finish();
-}
-
 // --------------------------------------------------------------------------------------------------- I1 to I4, T1
 
 fn harmonic_frequencies(m: &SolidModel) -> Vec<Vec<f64>> {
@@ -682,26 +628,6 @@ fn rotating_frequencies(m: &SolidModel, w: f64) -> (Vec<Vec<f64>>, Vec<f64>) {
     (f, s)
 }
 
-fn whirl_rest_omega(m: &SolidModel) -> f64 {
-    let rs = RotatingSector::new(m, &RotatingOptions::new(4).modal(opts(4)).coriolis(true)).unwrap();
-    (0..=3)
-        .map(|k| whirl_modes(rs.whirl_modes(k, 0.0).unwrap(), "rest").modes[0].omega)
-        .fold(f64::INFINITY, f64::min)
-}
-
-fn whirl_omegas(m: &SolidModel, w: f64) -> Vec<Vec<f64>> {
-    let rs = RotatingSector::new(m, &RotatingOptions::new(4).modal(opts(4)).coriolis(true)).unwrap();
-    (0..=3)
-        .map(|k| {
-            whirl_modes(rs.whirl_modes(k, w).unwrap(), "I4")
-                .modes
-                .iter()
-                .map(|x| x.omega)
-                .collect()
-        })
-        .collect()
-}
-
 fn worst_of(a: &[Vec<f64>], b: &[Vec<f64>], f: fn(&[f64], &[f64]) -> f64) -> f64 {
     a.iter().zip(b).map(|(x, y)| f(x, y)).fold(0.0, f64::max)
 }
@@ -727,14 +653,6 @@ fn equivalence_on_ring(tag: &str, mat: Material, field: Field, base: Material, p
     if prestress {
         ch.at_most(&format!("{tag} rotating sector unit pre-stress"), dev(&sa, &sb), 1e-12);
     }
-    let a6 = sector(Shape::Sr6, mat, field);
-    let b6 = sector(Shape::Sr6, base, Field::None);
-    let w6 = 0.4 * whirl_rest_omega(&b6);
-    ch.at_most(
-        &format!("{tag} sector whirl"),
-        worst_of(&whirl_omegas(&a6, w6), &whirl_omegas(&b6, w6), max_rel),
-        1e-12,
-    );
 }
 
 #[test]

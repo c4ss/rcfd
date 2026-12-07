@@ -584,19 +584,6 @@ fn rc2_rc2t_w1_isotropic_constants_rotating() {
         let t = tr_block(mat, Field::None, true, true);
         c.at_most(&format!("RC2t {tag}"), max_rel(&freqs_at(&t, wt), &ft_iso), 1e-12);
     }
-    // W1: the dense whirl modes.
-    let whirl = |m: &SolidModel| -> Vec<f64> {
-        let p = RotatingPart::new(m, AXIS_Z, O_B, &rot_opts(3).coriolis(true)).unwrap();
-        let r = p.whirl_modes(w).unwrap();
-        r.modes().expect("whirl modes").modes[..3]
-            .iter()
-            .map(|x| x.omega)
-            .collect()
-    };
-    let wi = whirl(&b_iso);
-    let wo = whirl(&block(iso_o(rot([1.0, 2.0, 3.0], 0.5)), Field::None));
-    println!("W1: whirl omegas {wi:?}");
-    c.at_most("W1 whirl, Fixed(rot) against ISO", max_rel(&wo, &wi), 1e-9);
     c.finish();
 }
 

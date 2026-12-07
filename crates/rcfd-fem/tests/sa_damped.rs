@@ -5,11 +5,9 @@ use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions};
 use rcfd_fem::harmonic_direct::{Dashpot, LossFactor, ModulusTable};
 use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::rotating::gyroscopic_state_eigen_dense;
 use rcfd_fem::{Constraint, LinearTerm, Material, SolidModel};
 use rcfd_linalg::complex::C64;
 use rcfd_linalg::eigen::ResidualTest;
-use rcfd_linalg::eigen_general::quadratic_eigen;
 use std::f64::consts::PI;
 
 const E_MOD: f64 = 2.0e11;
@@ -376,37 +374,6 @@ fn n1_refusals() {
             &format!("N1 {what} refused"),
             matches!(r, Err(rcfd_fem::FemError::InvalidValue { .. })),
             &msg,
-        );
-    }
-    c.finish();
-}
-
-#[test]
-fn s2_skew_coupling_against_the_whirl_solver() {
-    let mut c = Checks::new();
-    for (k1, k2, g) in [(4.0, 4.0, 1.0), (1.0, 4.0, 0.5)] {
-        let m = [1.0, 0.0, 0.0, 1.0];
-        let gm = [0.0, g, -g, 0.0];
-        let k = [k1, 0.0, 0.0, k2];
-        let q = quadratic_eigen(&m, &gm, &k, 2).unwrap();
-        let mut ours: Vec<f64> = q.values.iter().filter(|v| v.im > 0.0).map(|v| v.im).collect();
-        ours.sort_by(f64::total_cmp);
-        let w = gyroscopic_state_eigen_dense(&k, &m, &gm, 2).unwrap();
-        let mut theirs: Vec<f64> = w.omegas.clone();
-        theirs.sort_by(f64::total_cmp);
-        println!("k1 {k1} k2 {k2} g {g}: ours {ours:?}, whirl {theirs:?}");
-        let err = if ours.len() == theirs.len() {
-            ours.iter()
-                .zip(&theirs)
-                .map(|(a, b)| (a - b).abs() / b)
-                .fold(0.0, f64::max)
-        } else {
-            f64::INFINITY
-        };
-        c.at_most(
-            &format!("S2 k1 {k1} k2 {k2} g {g}: against gyroscopic_state_eigen_dense"),
-            err,
-            1e-12,
         );
     }
     c.finish();
