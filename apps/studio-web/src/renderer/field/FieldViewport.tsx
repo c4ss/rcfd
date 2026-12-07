@@ -45,13 +45,26 @@ import { WorkProgress } from '../work/WorkProgress.js';
 import './field.css';
 
 
+/**
+ * What a field view is for:
+ * - `run`: one run's stored field, its own colour range, legend and derived-picture controls; optionally a picture to
+ *   start with, and the hook for a cancelled load;
+ * - `follow`: the same, one of a canvas panel's two views that share a camera and the user's choices, and say when they
+ *   have finished with a snapshot (`onSettled`: its field and every engine picture drawn, or refused);
+ * - `side`: one of a comparison's two views, drawn in the comparison's one range (`onShown` gives its own), no legend;
+ * - `difference`: values that are not a stored field (`load`, named by `loadKey`), no derived pictures.
+ */
+export type FieldMode =
+  | { readonly kind: 'run'; readonly picture?: ViewPicture | undefined; readonly onCancelled?: (shownSnapshot: number | null) => void; readonly forceWebGL?: boolean }
+  | { readonly kind: 'follow'; readonly picture?: ViewPicture | undefined; readonly onSettled: (snapshot: number) => void; readonly camera: SharedCamera; readonly choices: SharedChoices }
+  | { readonly kind: 'side'; readonly title: string; readonly range: ColourRange | undefined; readonly onShown: (shown: { readonly snapshot: number; readonly lo: number; readonly hi: number }) => void }
+  | { readonly kind: 'difference'; readonly title: string; readonly quantity: string; readonly load: FieldLoad; readonly loadKey: string };
+
 export interface FieldViewportProps {
   readonly store: StoreRef;
   /** 0-based index into the store's snapshots. */
   readonly snapshot: number;
   readonly field: string;
-  /** Use three's WebGL 2 back end even where WebGPU works (tests of the fallback). */
-  readonly forceWebGL?: boolean;
   /**
    * A number that changes when the store may hold more snapshots (a live run): the store's snapshots are read
    * again (the surface is kept while the stored mesh is the same). A snapshot past the known ones waits for that read.
@@ -59,51 +72,7 @@ export interface FieldViewportProps {
   readonly reopen?: number;
   /** Called when the field of a snapshot is drawn, finished on the GPU and one animation frame has passed. */
   readonly onDrawn?: (snapshot: number) => void;
-  /** The colour range to draw with (a comparison's one range); absent, the range of the shown values. */
-  readonly range?: ColourRange | undefined;
-  /** Called in the render that shows new values, with their own range (a comparison unites two). */
-  readonly onShown?: (shown: { readonly snapshot: number; readonly lo: number; readonly hi: number }) => void;
-  /** The legend under the view (default on; a comparison draws one legend for both views). */
-  readonly legend?: boolean;
-  /** Where the values come from instead of the snapshot's stored field (a difference), and its key. */
-  readonly load?: FieldLoad;
-  readonly loadKey?: string;
-  /** The quantity's name and the caption's name when the values are not one run's stored field. */
-  readonly quantity?: string;
-  readonly title?: string;
-  /** The derived-picture controls (default on). */
-  readonly derived?: boolean;
-  /**
-   * The learner's caption. `quantity` is the plain word for the stored field (`Velocity to the right`); the
-   * precise terms (the field's stored name, snapshot, step, time, the colour range, the cells) are said to readers, in
-   * the numbers' provenance and behind the first path's Explain. The values are the same.
-   */
-  readonly learner?: { readonly quantity: string };
-  /** The derived picture to start with; absent, none (as before). */
-  readonly picture?: ViewPicture;
-  /**
-   * The user cancelled the load of `snapshot`; the picture shown before stays, untouched, and this names
-   * its snapshot (null when nothing was shown), so a host can put its line back there (no stale selection).
-   */
-  readonly onCancelled?: (shownSnapshot: number | null) => void;
-  /**
-   * Called with a snapshot once the view has finished with it: its field drawn and the engine's
-   * picture the view was given (`picture`) drawn for it, as the frame's hooks say (data-ready and the picture's
-   * attribute), or the engine refused that picture or the field could not be shown.
-   */
-  readonly onSettled?: (snapshot: number) => void;
-  /**
-   * A camera shared with other field views (./sharedCamera.ts): a move or reset of this view's camera
-   * by the user is taken by the others and theirs by this one; absent, the view keeps its own camera, as before.
-   */
-  readonly camera?: SharedCamera | undefined;
-  /**
-   * The mesh-grid, derived-picture and colour-range choices shared with other field views
-   * (./sharedChoices.ts): a choice a user makes in this view is taken by the others and theirs by this one, and the
-   * view finishes (onSettled) only once every engine picture it draws is drawn for its snapshot or refused; absent, the
-   * choices are the view's own and it finishes as before.
-   */
-  readonly choices?: SharedChoices | undefined;
+  readonly mode: FieldMode;
 }
 
 /** Values for the viewport instead of a stored field (the difference of two runs, as f32 to draw). */
@@ -169,28 +138,20 @@ function runName(path: string): string {
   return (i > 0 ? parts[i - 1] : parts[parts.length - 1]) ?? path;
 }
 
-export function FieldViewport({
-  store,
-  snapshot,
-  field,
-  forceWebGL = false,
-  reopen = 0,
-  onDrawn: onDrawnSnapshot,
-  range: rangeProp,
-  onShown,
-  legend = true,
-  load,
-  loadKey = '',
-  quantity: quantityProp,
-  title,
-  derived = true,
-  onCancelled,
-  learner,
-  picture,
-  onSettled,
-  camera,
-  choices,
-}: FieldViewportProps) {
+export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onDrawnSnapshot, mode }: FieldViewportProps) {
+  const own = mode.kind === 'run' || mode.kind === 'follow';
+  const picture = own ? mode.picture : undefined;
+  const camera = mode.kind === 'follow' ? mode.camera : undefined;
+  const choices = mode.kind === 'follow' ? mode.choices : undefined;
+  const onSettled = mode.kind === 'follow' ? mode.onSettled : undefined;
+  const onCancelled = mode.kind === 'run' ? mode.onCancelled : undefined;
+  const onShown = mode.kind === 'side' ? mode.onShown : undefined;
+  const rangeProp = mode.kind === 'side' ? mode.range : undefined;
+  const load = mode.kind === 'difference' ? mode.load : undefined;
+  const loadKey = mode.kind === 'difference' ? mode.loadKey : '';
+  const title = mode.kind === 'side' || mode.kind === 'difference' ? mode.title : undefined;
+  const legend = mode.kind !== 'side';
+  const derived = mode.kind !== 'difference';
   const tagBase = useMemo(() => `field-view-${++views}`, []);
   const lut = useMemo(lutBytes, []);
   // The arrays the GPU draws are made in a worker, one per view
@@ -680,13 +641,11 @@ export function FieldViewport({
     setHover(pick ? { pick, by: 'keyboard' } : null);
   };
   const fi = shown?.fieldInfo;
-  const quantity = quantityProp ?? fi?.name ?? field;
+  const quantity = mode.kind === 'difference' ? mode.quantity : (fi?.name ?? field);
   // The range drawn and shown in the legend: a comparison's one range, else the shown values' own
   // Or the whole run's, or the fixed one
   const drawnRange = shown ? (rangeProp ?? modeRange ?? shown.range) : null;
   const unit = fi?.unit ?? '';
-  // The word a learner reads for the quantity (the stored name stays in the provenance and for readers)
-  const word = learner?.quantity ?? quantity;
   const snap = shown ? shown.info.snapshots[shown.snapshot] : undefined;
   // A step or a time of the caption as it is shown (nothing for none)
   const glanceOf = (v: number | null | undefined): string => (typeof v === 'number' ? fmtGlance(v) : '');
@@ -838,7 +797,7 @@ export function FieldViewport({
           valuesPer={shown?.per ?? 'cell'}
           range={drawnRange}
           grid={grid}
-          forceWebGL={forceWebGL}
+          forceWebGL={mode.kind === 'run' && mode.forceWebGL === true}
           onBackend={setBackend}
           onMoved={setMoved}
           onView={onView}
@@ -859,7 +818,7 @@ export function FieldViewport({
           <div className="fv-panels">
             {cut && <CutPanel cut={cut} layers={layers} unit={length.unit} onCut={setCut} />}
             {isoOn && drawnRange && (
-              <IsoPanel level={isoLevel} lo={drawnRange.lo} hi={drawnRange.hi} quantity={word} unit={unit} onLevel={(v) => setIsoLevel(Math.fround(v))} />
+              <IsoPanel level={isoLevel} lo={drawnRange.lo} hi={drawnRange.hi} quantity={quantity} unit={unit} onLevel={(v) => setIsoLevel(Math.fround(v))} />
             )}
             {rake && <StreamPanel rake={rake} layers={layers} onRake={setRake} />}
           </div>
@@ -901,32 +860,7 @@ export function FieldViewport({
       <div className="fv-info">
         {shown && (
           <>
-            {legend && drawnRange && <Legend lut={lut} quantity={word} unit={unit} lo={drawnRange.lo} hi={drawnRange.hi} />}
-            {learner ? (
-              // The learner's caption, plain at rest; the precise terms are said to readers and behind Explain
-              // Not a paragraph; the run's name is said to readers (the panel and the run list name it)
-              <div className="fv-caption" data-caption="learner">
-                <b className="sr-only" data-words="data">{title ?? runName(shown.info.path)}</b> ·{' '}
-                <span data-words="data">
-                  {word}
-                  {unit ? `, ${unit}` : ''}
-                </span>
-                <Quiet>{` (stored as ${quantity})`}</Quiet> · round{' '}
-                <span data-words="data">
-                  {glanceOf(snap?.step)}
-                </span>
-                <Quiet>
-                  {' '}
-                  (step {snap?.step}, stored picture: snapshot {shown.snapshot + 1} of {shown.info.snapshots.length}, t = {snap?.time}) · {rangeWords} ·{' '}
-                  {shown.surface.cells.length} triangles of {shown.info.nCells} cells
-                </Quiet>
-                {outside && outside.outside > 0 && (
-                  <span data-words="exception" data-outside={outside.outside}>
-                    {` · ${outside.outside} of ${outside.of} surface cells outside the fixed range, drawn in its end colours`}
-                  </span>
-                )}
-              </div>
-            ) : (
+            {legend && drawnRange && <Legend lut={lut} quantity={quantity} unit={unit} lo={drawnRange.lo} hi={drawnRange.hi} />}
             // Not a paragraph; the run's name is said to readers (the panel and the run list name it)
             <div className="fv-caption">
               <b className="sr-only" data-words="data">{title ?? runName(shown.info.path)}</b> ·{' '}
@@ -965,10 +899,9 @@ export function FieldViewport({
                 </span>
               )}
             </div>
-            )}
             <div className="fv-readout" aria-live={hover?.by === 'keyboard' ? 'polite' : 'off'} data-pointer={pointerAt || undefined}>
               <span className="fv-readout-label">
-                <span data-words="data">{word}</span>
+                <span data-words="data">{quantity}</span>
                 <Quiet>{` at the ${hover?.by === 'keyboard' ? 'centre' : 'cursor'}`}</Quiet>
                 {unit ? <span data-words="data">{`, ${unit}`}</span> : ''}
               </span>
@@ -984,13 +917,9 @@ export function FieldViewport({
                   >
                     {fmtGlance(hover.pick.value)}
                   </output>
-                  {learner ? (
-                    <Quiet>{`cell ${hover.pick.cell} · triangle ${hover.pick.triangle}`}</Quiet>
-                  ) : (
-                    <span className="fv-readout-where sr-only" data-words="data">
-                      cell {hover.pick.cell} · triangle {hover.pick.triangle}
-                    </span>
-                  )}
+                  <span className="fv-readout-where sr-only" data-words="data">
+                    cell {hover.pick.cell} · triangle {hover.pick.triangle}
+                  </span>
                 </>
               ) : (
                 <Quiet>Point at the surface to read the stored value.</Quiet>

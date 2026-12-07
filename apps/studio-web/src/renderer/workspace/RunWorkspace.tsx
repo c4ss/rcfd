@@ -405,7 +405,7 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
                   field={field}
                   reopen={store.info.snapshots.length}
                   onDrawn={onDrawn}
-                  onCancelled={onCancelled}
+                  mode={{ kind: 'run', onCancelled }}
                 />
               )}
             </>

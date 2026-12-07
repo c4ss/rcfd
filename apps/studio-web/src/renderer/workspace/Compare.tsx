@@ -221,10 +221,7 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
             snapshot={snapshot}
             field={field}
             reopen={reopenA}
-            legend={false}
-            range={range}
-            onShown={onShownA}
-            title={aTitle}
+            mode={{ kind: 'side', title: aTitle, range, onShown: onShownA }}
             onDrawn={(s) => {
               drawn.current.a = s;
               report();
@@ -239,10 +236,7 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
               snapshot={bSnapshot}
               field={field}
               reopen={reopenB}
-              legend={false}
-              range={range}
-              onShown={onShownB}
-              title={b.row.id}
+              mode={{ kind: 'side', title: b.row.id, range, onShown: onShownB }}
               onDrawn={(s) => {
                 drawn.current.b = `${b.row.id}/${s}`;
                 report();
@@ -297,11 +291,7 @@ function DifferenceView({
         snapshot={snapshot}
         field={field}
         reopen={reopen}
-        load={load}
-        loadKey={`${bRow.id}/${bSnapshot}`}
-        quantity={`Δ${field}`}
-        title={`${bRow.id} − ${a.row.id}`}
-        derived={false}
+        mode={{ kind: 'difference', load, loadKey: `${bRow.id}/${bSnapshot}`, quantity: `Δ${field}`, title: `${bRow.id} − ${a.row.id}` }}
         onDrawn={onDrawn}
       />
     </div>

@@ -311,7 +311,7 @@ function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string;
     };
   }, [store, run]);
   if (count === null || count === 0) return null;
-  return picture ? <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} picture={picture} /> : <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} />;
+  return <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} mode={{ kind: 'run', picture }} />;
 }
 
 /**
@@ -406,11 +406,7 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
         const s = now[k];
         if (s === null) return null;
         const onSettled = k === 'a' ? onA : onB;
-        return picture ? (
-          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} picture={picture} onSettled={onSettled} camera={camera} choices={choices} />
-        ) : (
-          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} onSettled={onSettled} camera={camera} choices={choices} />
-        );
+        return <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} mode={{ kind: 'follow', picture, onSettled, camera, choices }} />;
       })}
     </>
   );

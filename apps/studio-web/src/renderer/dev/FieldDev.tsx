@@ -88,7 +88,7 @@ export default function FieldDev({ hash }: { hash: string }) {
           </form>
           {q.path ? (
             <div className="fd-view">
-              <FieldViewport key={q.webgl ? 'webgl' : 'webgpu'} store={store} snapshot={q.snapshot} field={q.field} forceWebGL={q.webgl} />
+              <FieldViewport key={q.webgl ? 'webgl' : 'webgpu'} store={store} snapshot={q.snapshot} field={q.field} mode={{ kind: 'run', forceWebGL: q.webgl }} />
             </div>
           ) : (
             <p className="fd-empty">Name a store folder to show one of its fields. A local folder must be inside RCFD_STUDIO_DATA_ROOTS.</p>
