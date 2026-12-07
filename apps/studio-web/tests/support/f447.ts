@@ -2,25 +2,14 @@
 // `crates/rcfd-api/examples/f447_bench.rs`:
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { appRoot } from './rcfd.js';
-
-const exe = process.platform === 'win32' ? 'f447_bench.exe' : 'f447_bench';
+import { findEngineBin } from './rcfd.js';
 
 export const FIELDS = ['p', 'ux', 'uy', 'uz'] as const;
 export const SNAPSHOTS = 20;
 
-export function findBench(): string | null {
-  const candidates: string[] = [];
-  if (process.env['RCFD_F447_BENCH']) candidates.push(process.env['RCFD_F447_BENCH']);
-  if (process.env['CARGO_TARGET_DIR']) candidates.push(path.join(process.env['CARGO_TARGET_DIR'], 'release', 'examples', exe));
-  for (let dir = appRoot; ; dir = path.dirname(dir)) {
-    candidates.push(path.join(dir, 'target', 'release', 'examples', exe));
-    if (path.dirname(dir) === dir) break;
-  }
-  return candidates.find((c) => existsSync(c)) ?? null;
-}
+export const findBench = (): string | null => findEngineBin('f447_bench', 'RCFD_F447_BENCH', 'examples');
 
 export const NO_BENCH =
   'the f447_bench example was not found: build it with `cargo build --release -p rcfd-api --example f447_bench`, or set RCFD_F447_BENCH to its path';
