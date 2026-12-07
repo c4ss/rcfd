@@ -9,19 +9,12 @@ import {
   MAX_PATH_CHARS,
   MAX_SESSION_CHARS,
   type CaseError,
-  type CasePortMessage,
   type CaseReply,
   type CaseRequest,
   type NewCaseSource,
 } from '../../shared/case.js';
 import { CaseRefusal, type CaseEditor } from './editor.js';
-
-export interface CasePortLike {
-  postMessage(message: CasePortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
+import type { PartPort } from '../port.js';
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
@@ -96,7 +89,7 @@ export class CasePortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: CasePortLike,
+    private readonly port: PartPort,
     private readonly editor: CaseEditor,
   ) {
     port.onMessage((data) => void this.onMessage(data));

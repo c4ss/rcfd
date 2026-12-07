@@ -35,7 +35,9 @@ const mainView = () =>
 
 test('the page is the app at app://studio/, packaged, on the pinned Electron', async () => {
   expect(page.url()).toBe(APP_ENTRY);
-  const info = await page.evaluate(() => window.studio.app.info());
+  const reply = await page.evaluate(() => window.studio.request('app.info', {}));
+  if (!reply.ok) throw new Error(reply.error.message);
+  const info = reply.result;
   expect(info.name).toBe('rcfd Studio');
   expect(info.electron).toBe('45.3.3');
   expect(info.packaged).toBe(true);

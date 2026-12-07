@@ -17,20 +17,13 @@ import {
   MAX_FIELD_NAME,
   MIN_DATA_TIMEOUT_MS,
   type DataError,
-  type DataPortMessage,
   type DataReply,
   type DataRequest,
   type DataWireResult,
   type StoreRef,
 } from '../../shared/data.js';
 import { DataFailure, type Job } from './queue.js';
-
-export interface DataPortLike {
-  postMessage(message: DataPortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
+import type { PartPort } from '../port.js';
 
 /** What serves the requests: src/main/data/service.ts (the two routes). */
 export interface DataBackend {
@@ -192,7 +185,7 @@ export class DataPortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: DataPortLike,
+    private readonly port: PartPort,
     private readonly backend: DataBackend,
   ) {
     port.onMessage((data) => this.onMessage(data));

@@ -1,5 +1,5 @@
 // A static check over src/renderer (F-827, G16): the engine is reached only through the action dispatcher. One module,
-// src/renderer/actions/index.ts, may touch window.studioService; no other renderer file may name it, reach the window's
+// src/renderer/actions/index.ts, may ask the service part of window.studio; no other renderer file may name its ops, reach the window's
 // members by computed name, or call a service method by name. A surface calls `dispatch('<action id>', params)`.
 import { expect, test } from '@playwright/test';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -29,7 +29,7 @@ function code(text: string): string {
 function engineUses(files: readonly { file: string; text: string }[]): string[] {
   const methods = SERVICE_METHODS.map((m) => m.replaceAll('.', '\\.')).join('|');
   const rules: [RegExp, string][] = [
-    [/studioService/, 'names window.studioService'],
+    [/['"`]service\.(call|subscribe|unsubscribe)['"`]/, 'names an op of the service part'],
     [/(?<![.\w$])(window|globalThis|self|top|parent|frames)\s*\[/, 'reaches a global by computed name'],
     [/\b(Reflect\.get|Object\.getOwnPropertyDescriptors?|Object\.entries|Object\.values|Object\.keys)\s*\(\s*(window|globalThis|self)\b/, 'reads a global by reflection'],
     [new RegExp(`\\.call\\s*\\(\\s*['"\`](${methods})['"\`]`), 'calls a service method by name'],
@@ -46,7 +46,7 @@ function engineUses(files: readonly { file: string; text: string }[]): string[] 
 }
 
 test.describe('the renderer reaches the engine only through the dispatcher (G16)', () => {
-  test('no renderer file but the dispatcher module touches window.studioService or calls a service method', () => {
+  test('no renderer file but the dispatcher module asks the service part or calls a service method', () => {
     const files = sources(renderer);
     expect(files.map((f) => f.file)).toContain(DOOR);
     expect(files.length).toBeGreaterThan(10);
@@ -55,33 +55,33 @@ test.describe('the renderer reaches the engine only through the dispatcher (G16)
 
   test('the door is the only importer of the dispatcher class, and it uses the bridge', () => {
     const door = readFileSync(path.join(renderer, DOOR), 'utf8');
-    expect(door).toContain('window.studioService');
+    expect(door).toContain("window.studio.request('service.call'");
     expect(door).toMatch(/from '\.\.\/\.\.\/shared\/actions\/dispatcher\.js'/);
   });
 
   test('the check catches each way round it', () => {
     const bad = [
-      { file: 'surfaces/Run.tsx', text: "await window.studioService.call('run.start', { session });" },
+      { file: 'surfaces/Run.tsx', text: "await window.studio.request('service.call', { method: 'run.start' }); await x.call('run.start', { session });" },
       { file: 'surfaces/Alias.tsx', text: 'const s = window["studio" + "Service"];' },
       { file: 'surfaces/Glob.ts', text: "const b = globalThis ['studio'];" },
       { file: 'surfaces/Reflect.ts', text: 'Reflect.get(window, key);' },
       { file: 'surfaces/Direct.ts', text: "bridge.call('settings.set', p);" },
       { file: 'surfaces/Own.ts', text: "import { Dispatcher } from '../../shared/actions/dispatcher.js';" },
-      { file: 'surfaces/String.ts', text: "const name = 'studioService';" },
+      { file: 'surfaces/String.ts', text: "const op = 'service.subscribe';" },
     ];
     expect(engineUses(bad)).toEqual([
-      'surfaces/Run.tsx: names window.studioService',
+      'surfaces/Run.tsx: names an op of the service part',
       'surfaces/Run.tsx: calls a service method by name',
       'surfaces/Alias.tsx: reaches a global by computed name',
       'surfaces/Glob.ts: reaches a global by computed name',
       'surfaces/Reflect.ts: reads a global by reflection',
       'surfaces/Direct.ts: calls a service method by name',
       'surfaces/Own.ts: builds its own dispatcher (import the door, ../actions)',
-      'surfaces/String.ts: names window.studioService',
+      'surfaces/String.ts: names an op of the service part',
     ]);
     const fine = [
-      { file: 'surfaces/Ok.tsx', text: "// window.studioService is reached through ../actions\nawait dispatch('run.start', { session });\nconst url = 'app://studio/x';" },
-      { file: DOOR, text: 'window.studioService.call("run.start")' },
+      { file: 'surfaces/Ok.tsx', text: "// window.studio.request('service.call') is reached through ../actions\nawait dispatch('run.start', { session });\nconst url = 'app://studio/x';" },
+      { file: DOOR, text: "window.studio.request('service.call', { method: 'run.start' })" },
     ];
     expect(engineUses(fine)).toEqual([]);
   });

@@ -1,7 +1,7 @@
 // P4 of ADR 0350 measured again through the product shell (F-804, docs/studio-guardrails.md G9), by the method of ADR
 // 0350 A1.4 with the Studio's own data path in place of the spike's, and P12 over the larger data sets (G3):
 //
-// - P4: one snapshot of the 1e6-cell scalar `p` (4 MB of f32), from the renderer's request (`window.studioData.field`)
+// - P4: one snapshot of the 1e6-cell scalar `p` (4 MB of f32), from the renderer's request (`data.field` of `window.studio`)
 //   to `queue.writeBuffer` into an existing GPU storage buffer followed by `queue.onSubmittedWorkDone()`; snapshot i mod
 //   20 for repeat i; 20 warm-up and 200 timed repeats per route and store codec (R1 raw, R1 deflated, R2 raw, R2
 //   deflated). Limit: p50 <= 30 ms, p99 <= 60 ms; a route meets P4 on the raw store (what the run path writes), the
@@ -142,8 +142,8 @@ let result;
 try {
   const page = await app.firstWindow();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'No project open');
-  await page.waitForFunction(async () => (await window.studioService.state()).status === 'connected', null, { timeout: 15_000 });
-  const versions = await page.evaluate(() => window.studio.app.info());
+  await page.waitForFunction(async () => (await window.studio.request('service.state', {}).then((r) => r.result)).status === 'connected', null, { timeout: 15_000 });
+  const versions = await page.evaluate(() => window.studio.request('app.info', {}));
   const window_ = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ content: w.getContentBounds(), visible: w.isVisible() })));
 
   // ---- the GPU device and one storage buffer of the field's size, made before any timing
@@ -182,7 +182,7 @@ try {
         obs.observe({ entryTypes: ['longtask'] });
         const once = async (i) => {
           const t = performance.now();
-          const f = await window.studioData.field(store, i % 20, 'p');
+          const f = await window.studio.request('data.field', { store: store, snapshot: i % 20, field: 'p' }).then((r) => (r.ok ? { ok: true, result: { ...r.result, values: new Float32Array(r.result.values) } } : r));
           if (!f.ok) throw new Error(`${f.error.code}: ${f.error.message}`);
           device.queue.writeBuffer(buffer, 0, f.result.values);
           await device.queue.onSubmittedWorkDone();
@@ -233,7 +233,7 @@ try {
             let values = 0;
             for (let i = 0; i < snapshots; i++) {
               for (const f of fields) {
-                const r = await window.studioData.field(store, i, f, { timeoutMs: 600_000 });
+                const r = await window.studio.request('data.field', { store: store, snapshot: i, field: f, ...{ timeoutMs: 600_000 } }).then((r) => (r.ok ? { ok: true, result: { ...r.result, values: new Float32Array(r.result.values) } } : r));
                 if (!r.ok) throw new Error(`${i}-${f}: ${r.error.code} ${r.error.message}`);
                 values += r.result.values.length;
                 out.push(hex(await crypto.subtle.digest('SHA-256', r.result.values)));

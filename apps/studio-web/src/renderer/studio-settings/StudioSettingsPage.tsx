@@ -40,20 +40,14 @@ function useKeepRunner(): [KeepRunnerState | null, (keep: boolean) => void] {
   const [state, setState] = useState<KeepRunnerState | null>(null);
   useEffect(() => {
     let live = true;
-    void window.studio?.runner
-      ?.getKeep()
-      .then((s) => live && setState(s))
-      .catch(() => undefined);
+    void window.studio.request('app.keepRunner', {}).then((r) => live && r.ok && setState(r.result));
     return () => {
       live = false;
     };
   }, []);
   const set = (keep: boolean) => {
     setState((s) => (s ? { ...s, setting: keep } : s));
-    void window.studio?.runner
-      ?.setKeep(keep)
-      .then(setState)
-      .catch(() => undefined);
+    void window.studio.request('app.setKeepRunner', { keep }).then((r) => r.ok && setState(r.result));
   };
   return [state, set];
 }

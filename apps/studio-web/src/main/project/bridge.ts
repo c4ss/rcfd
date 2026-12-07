@@ -12,7 +12,6 @@ import {
   TRASH_OPS,
   type CreateWhere,
   type ProjectError,
-  type ProjectPortMessage,
   type ProjectReply,
   type ProjectRequest,
   type ProjectState,
@@ -23,15 +22,10 @@ import {
 import { NO_PLAN, type RunnerChoice, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { HomeRefusal } from './home.js';
 import { isSiteName, LOCAL, SITE_OPS, type SiteOp } from '../../shared/sites.js';
+import type { PartPort } from '../port.js';
+import type { PortMessage } from '../../shared/ipc.js';
 
 export const MAX_PATH_CHARS = 4096;
-
-export interface ProjectPortLike {
-  postMessage(message: ProjectPortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
 
 /** The part of ProjectHome the bridge uses. */
 export interface BridgeHome {
@@ -194,14 +188,14 @@ export class ProjectPortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: ProjectPortLike,
+    private readonly port: PartPort,
     private readonly home: BridgeHome,
     private readonly claudeCode: BridgeClaudeCode | null = null,
   ) {
     port.onMessage((data) => void this.onMessage(data));
     port.onClose(() => this.dispose());
-    this.offState = home.onState((state) => this.post({ type: 'state', state }));
-    this.post({ type: 'state', state: home.state });
+    this.offState = home.onState((state) => this.post({ type: 'push', push: { kind: 'project.state', state } }));
+    this.post({ type: 'push', push: { kind: 'project.state', state: home.state } });
   }
 
   dispose(): void {
@@ -215,7 +209,7 @@ export class ProjectPortBridge {
     }
   }
 
-  private post(m: ProjectPortMessage): void {
+  private post(m: PortMessage): void {
     if (this.disposed) return;
     try {
       this.port.postMessage(m);

@@ -6,9 +6,8 @@
 // A fourth MessagePort (`studio.run-port`, after the service, project and case ports): the renderer asks for a run by
 // its id only; the main process checks every message (src/main/run/bridge.ts) and asks the open project's read-only
 // project server. The renderer never names a tool or a file.
+import type { Reply } from './ipc.js';
 
-/** The one IPC channel main uses to hand the preload script the run port (main -> renderer only). */
-export const RUN_PORT_CHANNEL = 'studio.run-port';
 
 /**
  * Samples per series the Studio asks `read_residuals` for. Every reply stays under the engine's text budget (36 000
@@ -87,7 +86,7 @@ export interface RunError {
   readonly message: string;
 }
 
-export type RunReply<T = unknown> = { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: RunError };
+export type RunReply<T = unknown> = Reply<T>;
 
 /** Preload -> main. */
 export type RunRequest =
@@ -214,33 +213,6 @@ export interface SavedPng {
   readonly bytes: number;
 }
 
-/** Main -> preload. */
-export type RunPortMessage = { readonly type: 'reply'; readonly id: number; readonly reply: RunReply };
-
 /** A run id as the runner writes them (`r-20261028T152641-3900`): letters, digits, `.`, `_` and `-`, not `.` or `..`. */
 export const RUN_ID = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,128}$/;
 
-/** What the preload script puts on `window.studioRunData`. Each function's arguments are checked again in main. */
-export interface RunBridge {
-  /** The residual and monitor series of a run of the open project. */
-  series(run: string): Promise<RunReply<RunSeries>>;
-  /** The value of each series at one step of a run of the open project. */
-  at(run: string, step: number): Promise<RunReply<RunValuesAt>>;
-  /** F-815: `compare_runs` of the baseline `run` and the compared run `other`. */
-  compare(run: string, other: string): Promise<RunReply<RunComparison>>;
-  /** F-837: the end of the run's log.txt, its last events and whether its report.html is there. */
-  log(run: string): Promise<RunReply<RunLog>>;
-  /** F-837: opens the run's output/report.html in the system's program for it (a browser). */
-  openReport(run: string): Promise<RunReply<{ readonly path: string }>>;
-  /** F-837: the project's runner budgets (.rcfd/runner-config.json) and the ones the runner last started with. */
-  budgets(): Promise<RunReply<RunnerBudgets>>;
-  /**
-   * F-837: the runner writes the budgets (null removes a key: the runner's default), only if the file still has `base`;
-   * `replace`: exactly these keys (every one) over a file the runner cannot read.
-   */
-  setBudgets(values: Readonly<Partial<Record<BudgetKey, number | null>>>, base: string | null, replace: boolean): Promise<RunReply<BudgetsOutcome>>;
-  /** F-837: sets the keys of this window's last write back to their values before it (`force`: even when another writer changed the file since). */
-  undoBudgets(force: boolean): Promise<RunReply<BudgetsOutcome>>;
-  /** F-837: saves a picture of a rectangle of the page (the field view) as a PNG file the user names in a dialog. */
-  savePng(rect: PageRect, name: string): Promise<RunReply<SavedPng>>;
-}

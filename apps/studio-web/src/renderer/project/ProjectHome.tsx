@@ -3,7 +3,7 @@
 // index of what the folder holds, as the engine answers it, and a lane of every change the engine's feed reports.
 //
 // The renderer keeps no project state (G12): everything shown comes in the state the main process pushes on the
-// project port (window.studioProject through ./door.ts, src/shared/project.ts), and the page only filters it for display.
+// project part of the port (through ./door.ts, src/shared/project.ts), and the page only filters it for display.
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
   CaseEntry,
@@ -51,7 +51,7 @@ function reportReady(): void {
   if (reported) return;
   reported = true;
   requestAnimationFrame(() => {
-    void window.studio.app.ready();
+    void window.studio.request('app.ready', {});
   });
 }
 

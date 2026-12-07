@@ -1,7 +1,7 @@
 // The field viewport (F-808; DESIGN.md Field view; guardrails G3, G8, G9, G21): one field of one snapshot of a store,
 // drawn on the boundary surface of the stored mesh, with its legend, caption and the value under the cursor.
 //
-// Data comes only through the data door (../data/door.ts, F-804's window.studioData): open the store, its surface once
+// Data comes only through the data door (../data/door.ts, F-804's data part of window.studio): open the store, its surface once
 // per store, then the field. Every request carries this view's tag, and a superseded or cancelled load is cancelled
 // by it (G21). What is shown traces to the store: the colours come from the stored values through the table of
 // ./colormap.ts, the range is the min and max of the shown values (rcfd-studio's snapshot range), the readout is the

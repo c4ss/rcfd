@@ -7,28 +7,17 @@
 // - No remote content: requests to http(s), ws(s), ftp and file are cancelled at the network layer; navigation away
 //   from app://studio/ and every window.open are refused; <webview> cannot be attached; permission requests and checks
 //   are denied.
-// - IPC: one ipcMain.handle per channel of the allow-list in src/shared/ipc.ts, and only for senders that are our own
-//   pages.
+// - IPC: no ipcMain channel. After each load of an app page the preload script gets one MessagePort on PORT_CHANNEL
+//   (src/main/port.ts, src/shared/ipc.ts); every request on it is `{ id, op, args }` and is checked twice: its envelope
+//   by src/main/port.ts and its arguments by the part it is for. The renderer has no other way to this process.
 //
-// - The solver service (F-803): this process holds the connections (src/main/service/); after each load of an app page
-//   the page's preload script gets one MessagePort on SERVICE_PORT_CHANNEL, and every message on it is checked against
-//   the service allow-list of src/shared/service.ts (src/main/service/bridge.ts). The renderer has no other way to it.
-// - The project folder (F-805): the same way, a second MessagePort on PROJECT_PORT_CHANNEL (src/main/project/), checked
-//   against src/shared/project.ts. The folder is read through the engine's project server (rcfd-mcp, read-only).
-// - The case editor (F-812): a third MessagePort on CASE_PORT_CHANNEL (src/main/case/), checked against
-//   src/shared/case.ts. Saving and making cases go through a project server started without --read-only, on which this
-//   process calls only the tools of CASE_TOOLS.
-// - The run workspace (F-810): a MessagePort on RUN_PORT_CHANNEL (src/main/run/), checked against
-//   src/shared/run.ts; a run's histories are read by the open project's read-only project server. Opening a project
-//   makes its folder a data root, so the workspace reads its runs' stores (runs/<id>/fields) through route local.
-// - Claude Code (ADR 0801 Addendum 23): nothing embedded. The project port registers the engine's project server with
-//   Claude Code (`claude mcp add --scope local`, src/main/claudecode/) and opens a terminal running `claude` in the folder.
-// - Provenance (F-828): a MessagePort on PROVENANCE_PORT_CHANNEL (src/main/provenance/), checked against
-//   src/shared/provenance.ts; a run's record is read by the open project's read-only project server, and Copy writes the
-//   system clipboard here (the page has no clipboard permission).
-// - The theme (F-818): theme.get and theme.set of the allow-list; the setting is kept in the user data
-//   (src/main/theme.ts), and nativeTheme.themeSource and each window's background colour follow it, so a dark start
-//   shows no white ground before the page paints.
+// The parts of the port: `app` (this file: info, ready, close answers, the runner setting and the theme, F-818, F-837),
+// `service` (F-803, the solver service's allow-list, src/main/service/), `project` (F-805, the folder through the
+// engine's read-only project server, run control F-807, sites, and Claude Code, ADR 0801 Addendum 23), `data` (F-804,
+// stores read in a worker, src/main/data/), `case` (F-812, saving through a project server that may call only
+// CASE_TOOLS), `run` (F-810, a run's histories) and `provenance` (F-828; Copy writes the system clipboard here, the page
+// has no clipboard permission). The theme setting is kept in the user data (src/main/theme.ts), and
+// nativeTheme.themeSource and each window's background colour follow it, so a dark start shows no white ground.
 //
 // Service and file I/O live in this process, never in the renderer.
 import {
@@ -36,47 +25,41 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
-  ipcMain,
   MessageChannelMain,
   nativeTheme,
   protocol,
   session,
   shell,
-  type IpcMainInvokeEvent,
-  type MessagePortMain,
   type WebContents,
 } from 'electron';
 import { statSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHANNELS, CLOSE_ANSWERS, CLOSE_REQUEST_CHANNEL, type AppInfo, type Channel, type CloseAnswer, type IpcContract } from '../shared/ipc.js';
+import { CLOSE_ANSWERS, PORT_CHANNEL, type AppInfo, type AppRequest, type CloseAnswer, type Reply } from '../shared/ipc.js';
+import { isThemeSetting, THEME_SETTINGS } from '../shared/theme.js';
+import { StudioPort, type Part, type PartMaker, type PortLike } from './port.js';
+import { DataPortBridge } from './data/bridge.js';
 import { backgroundOf, preferencesFile, ThemePreference, type ThemeTargets } from './theme.js';
-import { SERVICE_PORT_CHANNEL } from '../shared/service.js';
-import { PROJECT_PORT_CHANNEL } from '../shared/project.js';
-import { CASE_PORT_CHANNEL } from '../shared/case.js';
-import { RUN_PORT_CHANNEL } from '../shared/run.js';
-import { RunPortBridge, type RunPortLike } from './run/bridge.js';
+import { RunPortBridge } from './run/bridge.js';
 import { RunnerBudgetsEngine } from './run/extras.js';
 import { engineSwitches, projectArgument } from './project/argv.js';
-import { PROVENANCE_PORT_CHANNEL } from '../shared/provenance.js';
-import { ProvenancePortBridge, type ProvenancePortLike } from './provenance/bridge.js';
-import { CasePortBridge, type CasePortLike } from './case/bridge.js';
+import { ProvenancePortBridge } from './provenance/bridge.js';
+import { CasePortBridge } from './case/bridge.js';
 import { CaseEditor } from './case/editor.js';
 import { ProjectServer } from './project/server.js';
-import { ProjectPortBridge, type ProjectPortLike } from './project/bridge.js';
+import { ProjectPortBridge } from './project/bridge.js';
 import { engineConfig, recentFile } from './project/config.js';
 import { chooseEngine, defaultEngine, locateClaude } from './engine/locate.js';
 import { ClaudeCode } from './claudecode/register.js';
 import { launchTerminal, runClaude } from './claudecode/terminal.js';
 import { ProjectHome } from './project/home.js';
 import { RecentStore } from './project/recent.js';
-import { PortBridge, type PortLike } from './service/bridge.js';
+import { PortBridge } from './service/bridge.js';
 import { ServiceClient } from './service/client.js';
 import { serviceConfig } from './service/config.js';
 import type { KeepRunner, RunnerChoice } from '../shared/runner-lifetime.js';
 import { deriveEngine } from './data/derive.js';
-import { DataPorts } from './data/port.js';
 import { DataRoots } from './data/roots.js';
 import { StudioData } from './data/studio-data.js';
 import {
@@ -118,7 +101,6 @@ const service = new ServiceClient(serviceSetup);
 const roots = DataRoots.fromEnv(process.env);
 // ADR 0738: the engine's rcfd makes the derived pictures of a local store (src/main/data/derive.ts)
 const data = new StudioData(roots, undefined, deriveEngine(process.env, isFile, engineChoice));
-const dataPorts = new DataPorts(data);
 /** P1 and P2 measurement only (scripts/measure-service.mjs): the client, reachable from Playwright's main-process evaluate. */
 if (process.env['RCFD_STUDIO_BENCH'] === '1') (globalThis as { rcfdStudioBench?: unknown }).rcfdStudioBench = { service };
 
@@ -277,54 +259,6 @@ function hardenSession(): void {
 
 let readyReported = false;
 
-/** Refuses a call that carries arguments: the renderer is not trusted to send the shapes it is typed to send. */
-function noArgs(channel: Channel, args: unknown[]): void {
-  if (args.length !== 0) throw new Error(`${channel}: takes no arguments`);
-}
-
-type Handler<C extends Channel> = (args: unknown[], sender: WebContents) => IpcContract[C]['reply'] | Promise<IpcContract[C]['reply']>;
-
-/** One handler per channel of the allow-list. Each checks its own arguments, which arrive from the renderer untyped. */
-const handlers: { [C in Channel]: Handler<C> } = {
-  'app.info': (args) => {
-    noArgs('app.info', args);
-    return appInfo();
-  },
-  'app.ready': async (args) => {
-    noArgs('app.ready', args);
-    if (readyReported) return;
-    readyReported = true;
-    const readyUnixMs = Date.now();
-    if (STARTUP_REPORT) {
-      await writeFile(STARTUP_REPORT, JSON.stringify({ readyUnixMs, electron: process.versions.electron }));
-      setTimeout(() => quitWithoutAsking(), 50);
-    }
-  },
-  'runner.keep.get': (args) => {
-    noArgs('runner.keep.get', args);
-    return { setting: theme.keepRunner, switch: switches.keepRunner };
-  },
-  'runner.keep.set': async (args) => {
-    if (args.length !== 1) throw new Error('runner.keep.set: takes one argument, true or false');
-    return { setting: await theme.setKeepRunner(args[0]), switch: switches.keepRunner };
-  },
-  'theme.get': (args) => {
-    noArgs('theme.get', args);
-    return theme.state(themeTargets);
-  },
-  'theme.set': (args) => {
-    if (args.length !== 1) throw new Error('theme.set: takes one argument, the setting');
-    return theme.set(args[0], themeTargets);
-  },
-  'app.closeAnswer': (args, sender) => {
-    const [request, answer] = args;
-    if (args.length !== 2 || !Number.isSafeInteger(request) || !(CLOSE_ANSWERS as readonly unknown[]).includes(answer)) {
-      throw new Error(`app.closeAnswer: takes a request number and one of ${CLOSE_ANSWERS.join(', ')}`);
-    }
-    closeAnswered(sender, request as number, answer as CloseAnswer);
-  },
-};
-
 function appInfo(): AppInfo {
   return {
     name: 'rcfd Studio',
@@ -338,83 +272,76 @@ function appInfo(): AppInfo {
   };
 }
 
-/** Only our own pages may call: the sending frame must still be on app://studio/. */
-function trusted(event: IpcMainInvokeEvent): boolean {
-  const frame = event.senderFrame;
-  return frame !== null && isAppUrl(frame.url);
-}
-
-function registerIpc(): void {
-  for (const channel of CHANNELS) {
-    const handler: (args: unknown[], sender: WebContents) => unknown = handlers[channel];
-    ipcMain.handle(channel, (event, ...args: unknown[]) => {
-      if (!trusted(event)) throw new Error(`${channel}: refused, the sender is not an rcfd Studio page`);
-      return handler(args, event.sender);
-    });
+/** Checks one request of the shell itself; anything not exactly an AppRequest is refused, with the reason. */
+function parseAppRequest(raw: Record<string, unknown>): AppRequest | string {
+  const id = raw['id'] as number;
+  const keys = Object.keys(raw).sort().join(',');
+  switch (raw['op']) {
+    case 'info':
+    case 'ready':
+    case 'keepRunner':
+    case 'theme':
+      return keys === 'id,op' ? { op: raw['op'], id } : `${raw['op']}: takes no arguments`;
+    case 'setKeepRunner':
+      return keys === 'id,keep,op' && typeof raw['keep'] === 'boolean' ? { op: 'setKeepRunner', id, keep: raw['keep'] } : 'setKeepRunner: takes keep, true or false';
+    case 'setTheme':
+      return keys === 'id,op,setting' && isThemeSetting(raw['setting']) ? { op: 'setTheme', id, setting: raw['setting'] } : `setTheme: takes setting, one of ${THEME_SETTINGS.join(', ')}`;
+    case 'closeAnswer': {
+      const { request, answer } = raw;
+      if (keys !== 'answer,id,op,request' || !Number.isSafeInteger(request) || !(CLOSE_ANSWERS as readonly unknown[]).includes(answer)) {
+        return `closeAnswer: takes a request number and an answer, one of ${CLOSE_ANSWERS.join(', ')}`;
+      }
+      return { op: 'closeAnswer', id, request: request as number, answer: answer as CloseAnswer };
+    }
+    default:
+      return `unknown op '${String(raw['op']).slice(0, 40)}'`;
   }
 }
 
-/** The service port of each web contents: replaced on every load, closed when the contents go away. */
-const servicePorts = new Map<number, PortBridge>();
-
-const adaptPort = (p: MessagePortMain): PortLike => ({
-  postMessage: (m) => p.postMessage(m),
-  onMessage: (listener) => {
-    p.on('message', (e) => listener(e.data));
-  },
-  onClose: (listener) => {
-    p.on('close', listener);
-  },
-  close: () => p.close(),
-});
-
-/** The project port of each web contents (F-805), like the service port. */
-const projectPorts = new Map<number, ProjectPortBridge>();
-
-const adaptProjectPort = (p: MessagePortMain): ProjectPortLike => ({
-  postMessage: (m) => p.postMessage(m),
-  onMessage: (listener) => {
-    p.on('message', (e) => listener(e.data));
-  },
-  onClose: (listener) => {
-    p.on('close', listener);
-  },
-  close: () => p.close(),
-});
-
-function offerProjectPort(contents: WebContents): void {
-  projectPorts.get(contents.id)?.dispose();
-  projectPorts.delete(contents.id);
-  if (contents.isDestroyed() || !isAppUrl(contents.getURL())) return;
-  const { port1, port2 } = new MessageChannelMain();
-  projectPorts.set(contents.id, new ProjectPortBridge(adaptProjectPort(port1), projects, claudeCode));
-  port1.start();
-  contents.postMessage(PROJECT_PORT_CHANNEL, null, [port2]);
+async function appReply(r: AppRequest, sender: WebContents): Promise<Reply> {
+  switch (r.op) {
+    case 'info':
+      return { ok: true, result: appInfo() };
+    case 'ready':
+      if (!readyReported) {
+        readyReported = true;
+        const readyUnixMs = Date.now();
+        if (STARTUP_REPORT) {
+          await writeFile(STARTUP_REPORT, JSON.stringify({ readyUnixMs, electron: process.versions.electron }));
+          setTimeout(() => quitWithoutAsking(), 50);
+        }
+      }
+      return { ok: true, result: null };
+    case 'keepRunner':
+      return { ok: true, result: { setting: theme.keepRunner, switch: switches.keepRunner } };
+    case 'setKeepRunner':
+      return { ok: true, result: { setting: await theme.setKeepRunner(r.keep), switch: switches.keepRunner } };
+    case 'theme':
+      return { ok: true, result: theme.state(themeTargets) };
+    case 'setTheme':
+      return { ok: true, result: await theme.set(r.setting, themeTargets) };
+    case 'closeAnswer':
+      closeAnswered(sender, r.request, r.answer);
+      return { ok: true, result: null };
+  }
 }
 
-/** The case port of each web contents (F-812), like the project port. */
-const casePorts = new Map<number, CasePortBridge>();
-
-const adaptCasePort = (p: MessagePortMain): CasePortLike => ({
-  postMessage: (m) => p.postMessage(m),
-  onMessage: (listener) => {
-    p.on('message', (e) => listener(e.data));
-  },
-  onClose: (listener) => {
-    p.on('close', listener);
-  },
-  close: () => p.close(),
-});
-
-function offerCasePort(contents: WebContents): void {
-  casePorts.get(contents.id)?.dispose();
-  casePorts.delete(contents.id);
-  if (contents.isDestroyed() || !isAppUrl(contents.getURL())) return;
-  const { port1, port2 } = new MessageChannelMain();
-  casePorts.set(contents.id, new CasePortBridge(adaptCasePort(port1), caseEditor));
-  port1.start();
-  contents.postMessage(CASE_PORT_CHANNEL, null, [port2]);
-}
+/** The shell's own part of a page's port. */
+const appPart =
+  (contents: WebContents): PartMaker =>
+  (port) => {
+    port.onMessage((data) => {
+      const raw = data as Record<string, unknown>;
+      const r = parseAppRequest(raw);
+      const id = raw['id'] as number;
+      const reply =
+        typeof r === 'string'
+          ? Promise.resolve<Reply>({ ok: false, error: { code: 'bad_request', message: r } })
+          : appReply(r, contents).catch((e: unknown): Reply => ({ ok: false, error: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }));
+      void reply.then((x) => port.postMessage({ type: 'reply', id, reply: x }));
+    });
+    return { dispose: () => undefined };
+  };
 
 /** F-837: the runner's budgets of the open project through the engine (ADR 0733), with this process's last write (for undo). */
 const runnerBudgets = new RunnerBudgetsEngine({
@@ -422,103 +349,76 @@ const runnerBudgets = new RunnerBudgetsEngine({
   write: (args) => projects.setRunnerConfig(args),
 });
 
-/** The run port of each web contents (F-810), like the case port. */
-const runPorts = new Map<number, RunPortBridge>();
-
-const adaptRunPort = (p: MessagePortMain): RunPortLike => ({
-  postMessage: (m) => p.postMessage(m),
-  onMessage: (listener) => {
-    p.on('message', (e) => listener(e.data));
-  },
-  onClose: (listener) => {
-    p.on('close', listener);
-  },
-  close: () => p.close(),
-});
-
-function offerRunPort(contents: WebContents): void {
-  runPorts.get(contents.id)?.dispose();
-  runPorts.delete(contents.id);
-  if (contents.isDestroyed() || !isAppUrl(contents.getURL())) return;
-  const { port1, port2 } = new MessageChannelMain();
-  runPorts.set(
-    contents.id,
-    new RunPortBridge(adaptRunPort(port1), {
-      query: () => (projects.state.project ? (tool, args) => projects.query(tool, args) : null),
-      now: () => new Date().toISOString(),
-      // F-837: the runner's budgets of the open folder, its run's report in the system's program, Save PNG of the page
-      extras: {
-        folder: () => projects.state.project?.folder ?? null,
-        budgets: runnerBudgets,
-        openPath: (file) => shell.openPath(file),
-        png: {
-          capture: async (rect) => {
-            const image = await contents.capturePage(rect);
-            const size = image.getSize();
-            return { png: new Uint8Array(image.toPNG()), width: size.width, height: size.height };
-          },
-          savePath: async (name) => {
-            const win = BrowserWindow.fromWebContents(contents) ?? undefined;
-            const options = {
-              title: 'Save the field view as PNG',
-              defaultPath: path.join(app.getPath('pictures'), name),
-              filters: [{ name: 'PNG image', extensions: ['png'] }],
-              properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const],
-            };
-            const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
-            return r.canceled || !r.filePath ? null : r.filePath;
+/** The parts of one page's port (src/main/port.ts). */
+function parts(contents: WebContents): Record<Part, PartMaker> {
+  return {
+    app: appPart(contents),
+    service: (port) => new PortBridge(port, service),
+    project: (port) => new ProjectPortBridge(port, projects, claudeCode),
+    data: (port) => new DataPortBridge(port, data),
+    case: (port) => new CasePortBridge(port, caseEditor),
+    run: (port) =>
+      new RunPortBridge(port, {
+        query: () => (projects.state.project ? (tool, args) => projects.query(tool, args) : null),
+        now: () => new Date().toISOString(),
+        // F-837: the runner's budgets of the open folder, its run's report in the system's program, Save PNG of the page
+        extras: {
+          folder: () => projects.state.project?.folder ?? null,
+          budgets: runnerBudgets,
+          openPath: (file) => shell.openPath(file),
+          png: {
+            capture: async (rect) => {
+              const image = await contents.capturePage(rect);
+              const size = image.getSize();
+              return { png: new Uint8Array(image.toPNG()), width: size.width, height: size.height };
+            },
+            savePath: async (name) => {
+              const win = BrowserWindow.fromWebContents(contents) ?? undefined;
+              const options = {
+                title: 'Save the field view as PNG',
+                defaultPath: path.join(app.getPath('pictures'), name),
+                filters: [{ name: 'PNG image', extensions: ['png'] }],
+                properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const],
+              };
+              const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+              return r.canceled || !r.filePath ? null : r.filePath;
+            },
           },
         },
-      },
-    }),
-  );
-  port1.start();
-  contents.postMessage(RUN_PORT_CHANNEL, null, [port2]);
+      }),
+    provenance: (port) =>
+      new ProvenancePortBridge(port, {
+        project: () => {
+          const v = projects.state.project;
+          return v ? { query: (tool, args) => projects.query(tool, args), folder: v.folder, engine: { name: v.engine.name, version: v.engine.version } } : null;
+        },
+        copy: (text) => clipboard.writeText(text),
+        now: () => new Date().toISOString(),
+      }),
+  };
 }
 
-/** The provenance port of each web contents (F-828), like the run port. */
-const provenancePorts = new Map<number, ProvenancePortBridge>();
+/** The port of each web contents: replaced on every load of one of our own pages, closed when the contents go away. */
+const ports = new Map<number, StudioPort>();
 
-const adaptProvenancePort = (p: MessagePortMain): ProvenancePortLike => ({
-  postMessage: (m) => p.postMessage(m),
-  onMessage: (listener) => {
-    p.on('message', (e) => listener(e.data));
-  },
-  onClose: (listener) => {
-    p.on('close', listener);
-  },
-  close: () => p.close(),
-});
-
-function offerProvenancePort(contents: WebContents): void {
-  provenancePorts.get(contents.id)?.dispose();
-  provenancePorts.delete(contents.id);
+function offerPort(contents: WebContents): void {
+  ports.get(contents.id)?.dispose();
+  ports.delete(contents.id);
   if (contents.isDestroyed() || !isAppUrl(contents.getURL())) return;
   const { port1, port2 } = new MessageChannelMain();
-  provenancePorts.set(
-    contents.id,
-    new ProvenancePortBridge(adaptProvenancePort(port1), {
-      project: () => {
-        const v = projects.state.project;
-        return v ? { query: (tool, args) => projects.query(tool, args), folder: v.folder, engine: { name: v.engine.name, version: v.engine.version } } : null;
-      },
-      copy: (text) => clipboard.writeText(text),
-      now: () => new Date().toISOString(),
-    }),
-  );
+  const adapted: PortLike = {
+    postMessage: (m) => port1.postMessage(m),
+    onMessage: (listener) => {
+      port1.on('message', (e) => listener(e.data));
+    },
+    onClose: (listener) => {
+      port1.on('close', listener);
+    },
+    close: () => port1.close(),
+  };
+  ports.set(contents.id, new StudioPort(adapted, parts(contents)));
   port1.start();
-  contents.postMessage(PROVENANCE_PORT_CHANNEL, null, [port2]);
-}
-
-/** After a load of one of our own pages: a new port for its preload script, and the old one closed. */
-function offerServicePort(contents: WebContents): void {
-  servicePorts.get(contents.id)?.dispose();
-  servicePorts.delete(contents.id);
-  if (contents.isDestroyed() || !isAppUrl(contents.getURL())) return;
-  const { port1, port2 } = new MessageChannelMain();
-  servicePorts.set(contents.id, new PortBridge(adaptPort(port1), service));
-  port1.start();
-  contents.postMessage(SERVICE_PORT_CHANNEL, null, [port2]);
+  contents.postMessage(PORT_CHANNEL, null, [port2]);
 }
 
 /**
@@ -565,26 +465,10 @@ function openWindow(): void {
   const contents = win.webContents;
   const id = contents.id;
   // dom-ready: the preload script has run and listens for the port; it queues the page's calls until then
-  contents.on('dom-ready', () => {
-    offerServicePort(contents);
-    offerProjectPort(contents);
-    offerCasePort(contents);
-    offerRunPort(contents);
-    offerProvenancePort(contents);
-    dataPorts.offer(contents);
-  });
+  contents.on('dom-ready', () => offerPort(contents));
   contents.once('destroyed', () => {
-    dataPorts.drop(id);
-    servicePorts.get(id)?.dispose();
-    servicePorts.delete(id);
-    projectPorts.get(id)?.dispose();
-    projectPorts.delete(id);
-    casePorts.get(id)?.dispose();
-    casePorts.delete(id);
-    runPorts.get(id)?.dispose();
-    runPorts.delete(id);
-    provenancePorts.get(id)?.dispose();
-    provenancePorts.delete(id);
+    ports.get(id)?.dispose();
+    ports.delete(id);
   });
   // F-837: a close of the window (its close button, Alt+F4, the system's Close) asks the page first, which asks the user
   // when a case has unsaved changes; the quit below asks the same way before anything is stopped
@@ -619,7 +503,6 @@ function openWindow(): void {
 
 void app.whenReady().then(() => {
   hardenSession();
-  registerIpc();
   // F-818: the native parts in the theme before the window opens; System follows the system's changes
   theme.apply(themeTargets);
   nativeTheme.on('updated', () => {
@@ -684,7 +567,7 @@ function askToClose(win: BrowserWindow): Promise<boolean> {
     contents.once('did-navigate', reloaded);
     contents.once('destroyed', gone);
     closeRequests.set(n, { contents, ack: () => clearTimeout(timer), done });
-    contents.send(CLOSE_REQUEST_CHANNEL, n);
+    ports.get(contents.id)?.push({ kind: 'close', request: n });
   });
   closeAsks.set(win, p);
   return p;

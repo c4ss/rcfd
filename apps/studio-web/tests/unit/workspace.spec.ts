@@ -3,13 +3,12 @@
 // through the engine's read_residuals and read_project_file (src/main/run/), the one renderer module that names
 // window.studioRunData, and the stylesheet's tokens.
 import { expect, test } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { MessageChannel } from 'node:worker_threads';
 import path from 'node:path';
 import type { StoreInfo } from '../../src/shared/data.js';
-import type { RunPortMessage } from '../../src/shared/run.js';
 import { RUN_OPS, SERIES_POINTS, UNITS_MAX_BYTES } from '../../src/shared/run.js';
-import { parseRunRequest, RunPortBridge, type RunPortLike } from '../../src/main/run/bridge.js';
+import { parseRunRequest, RunPortBridge } from '../../src/main/run/bridge.js';
 import { plotName, readRunAt, readRunSeries, readUnits, type Query } from '../../src/main/run/series.js';
 import {
   bandOf,
@@ -32,6 +31,8 @@ import type { RunRow } from '../../src/renderer/runs/model.js';
 import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { appRoot } from '../support/rcfd.js';
 import { until } from '../support/fake-service.js';
+import type { PortLike } from '../../src/main/port.js';
+import type { PortMessage } from '../../src/shared/ipc.js';
 
 const row = (o: Partial<RunRow> & Pick<RunRow, 'id' | 'state' | 'step'>): RunRow => ({ case: 'cases/c.toml', created: '2026-11-16T10:00:00Z', time: null, metrics: {}, detail: null, detailError: null, ...o });
 const converged = { steady: true, finish: { state: 'converged' } } as unknown as RunRow['detail'];
@@ -274,7 +275,7 @@ test('units: none yet while the run goes on; a too large or changing or foreign 
 
 test('the bridge answers on its port, refuses a bad request with the reason, and says when no project is open', async () => {
   const ch = new MessageChannel();
-  const adapt = (p: typeof ch.port1): RunPortLike => ({
+  const adapt = (p: typeof ch.port1): PortLike => ({
     postMessage: (m) => p.postMessage(m),
     onMessage: (l) => p.on('message', l),
     onClose: (l) => p.on('close', l),
@@ -283,8 +284,8 @@ test('the bridge answers on its port, refuses a bad request with the reason, and
   let open = true;
   const e = fakeEngine(LINES, MONITORS);
   const bridge = new RunPortBridge(adapt(ch.port1), { query: () => (open ? e.query : null), now: () => 'now' });
-  const got: RunPortMessage[] = [];
-  ch.port2.on('message', (m: RunPortMessage) => got.push(m));
+  const got: Extract<PortMessage, { type: 'reply' }>[] = [];
+  ch.port2.on('message', (m: Extract<PortMessage, { type: 'reply' }>) => got.push(m));
   ch.port2.postMessage({ id: 1, op: 'at', run: 'r-1', step: 5 });
   ch.port2.postMessage({ id: 2, op: 'at', run: '../x', step: 5 });
   await until(() => (got.length >= 2 ? true : null), 5_000, 'two replies');
@@ -303,22 +304,6 @@ test('the bridge answers on its port, refuses a bad request with the reason, and
 // ---- the door and the stylesheet
 
 const renderer = path.join(appRoot, 'src', 'renderer');
-function sources(dir: string): { file: string; text: string }[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
-    const p = path.join(dir, d.name);
-    if (d.isDirectory()) return sources(p);
-    if (!/\.(ts|tsx|js|jsx|mts|cts)$/.test(d.name) || d.name.endsWith('.d.ts')) return [];
-    return [{ file: path.relative(renderer, p).split(path.sep).join('/'), text: readFileSync(p, 'utf8') }];
-  });
-}
-const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-
-test('only workspace/door.ts of the renderer names window.studioRunData (not to be confused with F-807’s studioRuns)', () => {
-  const naming = sources(renderer)
-    .filter((f) => /\bstudioRunData\b/.test(code(f.text)))
-    .map((f) => f.file);
-  expect(naming).toEqual(['workspace/door.ts']);
-});
 
 test('workspace/workspace.css uses only defined tokens and no colour literals; corners square, no shadow', () => {
   const css = readFileSync(path.join(renderer, 'workspace', 'workspace.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

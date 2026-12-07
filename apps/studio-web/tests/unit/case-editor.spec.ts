@@ -4,7 +4,7 @@
 // checks, the allow-list of tools, and the port's message checks. Plus the static rules of src/renderer/case/: no table
 // of case keys (G2), tokens-only CSS, and one door to window.studioCase.
 import { expect, test } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CASE_TOOLS, SAVE_REASON } from '../../src/shared/case.js';
 import { parseCaseRequest } from '../../src/main/case/bridge.js';
@@ -346,13 +346,3 @@ test('case.css uses only defined tokens, no colour literals, square corners and 
   expect(css.match(/border-radius|box-shadow/g) ?? []).toEqual([]);
 });
 
-test('only case/door.ts of the renderer names window.studioCase', () => {
-  const renderer = path.join(appRoot, 'src', 'renderer');
-  const walk = (d: string): string[] =>
-    readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) && !e.name.endsWith('.d.ts') ? [path.join(d, e.name)] : []));
-  const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-  const naming = walk(renderer)
-    .filter((f) => /studioCase/.test(code(readFileSync(f, 'utf8'))))
-    .map((f) => path.relative(renderer, f).split(path.sep).join('/'));
-  expect(naming).toEqual(['case/door.ts']);
-});

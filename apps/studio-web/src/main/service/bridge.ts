@@ -10,7 +10,6 @@ import {
   MAX_CALL_TIMEOUT_MS,
   MIN_CALL_TIMEOUT_MS,
   SERVICE_METHODS,
-  type PortMessage,
   type PortRequest,
   type ServiceError,
   type ServiceMethod,
@@ -20,19 +19,14 @@ import {
 import type { ClientEventBatch } from './client.js';
 import { RpcError } from './rpc.js';
 import { packResult } from '../../shared/monitors.js';
+import type { PartPort } from '../port.js';
+import type { PortMessage } from '../../shared/ipc.js';
 
 const ALLOWED = new Set<string>(SERVICE_METHODS);
 
 /** Limits of the parameters of one call: nesting depth and number of values. */
 export const MAX_PARAM_DEPTH = 64;
 export const MAX_PARAM_VALUES = 1_000_000;
-
-export interface PortLike {
-  postMessage(message: PortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
 
 /** The part of ServiceClient the bridge uses. */
 export interface BridgeClient {
@@ -157,14 +151,14 @@ export class PortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: PortLike,
+    private readonly port: PartPort,
     private readonly client: BridgeClient,
   ) {
     port.onMessage((data) => void this.onMessage(data));
     port.onClose(() => this.dispose());
-    this.offState = client.onState((state) => this.post({ type: 'state', state }));
+    this.offState = client.onState((state) => this.post({ type: 'push', push: { kind: 'service.state', state } }));
     this.offEvents = client.onEvents((b) => this.deliver(b));
-    this.post({ type: 'state', state: client.state });
+    this.post({ type: 'push', push: { kind: 'service.state', state: client.state } });
   }
 
   dispose(): void {
@@ -235,7 +229,7 @@ export class PortBridge {
     for (const [subscription, { session }] of this.subs) {
       const events = session === undefined ? b.events : b.events.filter((e) => e.session === session);
       if (events.length === 0 && b.missed === 0) continue;
-      this.post({ type: 'events', subscription, instance: b.instance, events, missed: b.missed });
+      this.post({ type: 'push', push: { kind: 'service.events', subscription, instance: b.instance, events, missed: b.missed } });
     }
   }
 }

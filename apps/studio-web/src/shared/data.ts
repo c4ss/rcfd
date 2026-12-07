@@ -1,5 +1,5 @@
-// Bulk field data for the renderer (F-804; ADR 0350 addendum 1, QA2; ADR 0801 addendum 3): the messages that cross the
-// data port and the bridge the preload script puts on `window.studioData`. Shared by all three processes, so it uses
+// Bulk field data for the renderer (F-804; ADR 0350 addendum 1, QA2; ADR 0801 addendum 3): the operations of the data part of
+// the port. Shared by all three processes, so it uses
 // neither Node nor DOM types.
 //
 // The main process reads `store.rts` of a project on this machine itself, in a worker thread (src/main/data/tsstore.ts,
@@ -8,9 +8,7 @@
 // Every value the page receives is the Rust reader's value cast to `f32`, bit for bit (G3, ADR 0350 P12): the same
 // bytes, little-endian on both sides. The renderer never reads a file or opens a connection (G10); the main process
 // checks every request (src/main/data/bridge.ts) and does all I/O off its own thread or asynchronously (G21).
-
-/** The one IPC channel main uses to hand the preload script the data port (main -> renderer only). */
-export const DATA_PORT_CHANNEL = 'studio.data-port';
+import type { Reply } from './ipc.js';
 
 /**
  * A field store: the folder that holds `store.rts` (a run's `fields` folder, `runs/<id>/fields`), an absolute path on
@@ -131,7 +129,7 @@ export interface DataError {
   readonly data?: unknown;
 }
 
-export type DataReply<T = unknown> = { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: DataError };
+export type DataReply<T = unknown> = Reply<T>;
 
 /** Default and bounds of a request's time limit in milliseconds. */
 export const DEFAULT_DATA_TIMEOUT_MS = 60_000;
@@ -189,57 +187,6 @@ export type DataWireResult =
   | { readonly kind: 'derive'; readonly glb: ArrayBuffer; readonly summary: string }
   | { readonly kind: 'cancel'; readonly cancelled: number };
 
-export type DataPortMessage = { readonly type: 'reply'; readonly id: number; readonly reply: DataReply<DataWireResult> };
-
-/** What the preload script puts on `window.studioData`. Each function's arguments are checked again in main. */
-export interface DataBridge {
-  /** Sizes, snapshots and fields of a store. */
-  open(store: StoreRef, options?: DataOptions): Promise<DataReply<StoreInfo>>;
-  /** One field of one snapshot (0-based index into `StoreInfo.snapshots`). */
-  field(store: StoreRef, snapshot: number, field: string, options?: DataOptions): Promise<DataReply<FieldData>>;
-  /** The boundary surface of the stored mesh. */
-  surface(store: StoreRef, options?: DataOptions): Promise<DataReply<SurfaceData>>;
-  /** Cancels every waiting request with this tag; each answers `cancelled`. Resolves with how many there were. */
-  cancel(tag: string | number): Promise<DataReply<number>>;
-}
-
-/**
- * F-815: what the preload script puts on `window.studioCompare`, over the same data port as `window.studioData` (kept
- * apart so that F-804's bridge keeps exactly its four functions). Its arguments are checked again in main.
- */
-export interface CompareBridge {
-  /**
-   * `other`'s field at `otherSnapshot` minus `store`'s at `snapshot`, in `f64`, when the two stores have the same mesh
-   * (route `local` only; a refusal says why). A `tag` is cancelled by `window.studioData.cancel`.
-   */
-  difference(store: StoreRef, snapshot: number, other: StoreRef, otherSnapshot: number, field: string, options?: DataOptions): Promise<DataReply<DifferenceData>>;
-}
-
-/**
- * F-819b: what the preload script puts on `window.studioSurfaceValues`, over the same data port as `window.studioData`
- * (kept apart, as `window.studioCompare` is, so that F-804's bridge keeps exactly its four functions). Its arguments
- * are checked again in main.
- */
-export interface SurfaceValuesBridge {
-  /**
-   * Field `field` of snapshot `snapshot` on the store's boundary surface: one value per triangle of `surface(store)`
-   * (route `local` only; the service route answers `bad_request`, and the whole field is read with `studioData.field`).
-   * A `tag` is cancelled by `window.studioData.cancel`.
-   */
-  field(store: StoreRef, snapshot: number, field: string, options?: DataOptions): Promise<DataReply<SurfaceFieldData>>;
-}
-
-/**
- * F-836 (ADR 0732): what the preload script puts on `window.studioMeshPreview`, over the same data port as
- * `window.studioData` (kept apart, as `window.studioCompare` is, so that F-804's bridge keeps exactly its four functions).
- * The case editor draws the mesh store `mesh.preview` wrote with it, one colour per patch. Its arguments are checked
- * again in main.
- */
-export interface MeshPreviewBridge {
-  /** The boundary surface of the store's mesh with the patch of each triangle (route `local` only). */
-  surface(store: StoreRef, options?: DataOptions): Promise<DataReply<PatchSurfaceData>>;
-}
-
 // ---- ADR 0738 (F-809, E-809d): derived pictures made by the engine ------------------------------------------------------
 
 /** The pictures the Studio asks the engine for (`rcfd post derive --kind`). */
@@ -274,12 +221,3 @@ export interface DerivedData {
   readonly summary: Record<string, unknown>;
 }
 
-/**
- * ADR 0738: what the preload script puts on `window.studioDerived`, over the same data port as `window.studioData` (kept
- * apart, as `window.studioCompare` is). Route `local` only: main runs the engine's `rcfd post derive` on the store's
- * folder (inside a data root); without an engine configured, or on the service route, it answers `not_configured` or
- * `bad_request` with the reason. A `tag` is cancelled by `window.studioData.cancel` (the command is stopped).
- */
-export interface DerivedBridge {
-  derive(store: StoreRef, snapshot: number, args: DeriveArgs, options?: DataOptions): Promise<DataReply<DerivedData>>;
-}

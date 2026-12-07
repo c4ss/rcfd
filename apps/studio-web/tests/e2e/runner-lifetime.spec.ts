@@ -76,7 +76,7 @@ async function launch(folder: string, args: readonly string[] = [], env: Record<
 
 /** A long run started from the window's run control (start_run through the engine; the runner starts if none is alive). */
 async function studioRun(page: Page, runner: Runner): Promise<string> {
-  const r = (await page.evaluate((set) => window.studioRuns.dispatch('project.queue_case', { case: 'cases/cavity-re100.toml', set, store: 'none' }), LONG)) as RunActionResult;
+  const r = (await page.evaluate((set) => window.studio.request('project.action', { action: 'project.queue_case', params: { case: 'cases/cavity-re100.toml', set, store: 'none' } }).then((r) => (r.ok ? r.result : r)), LONG)) as RunActionResult;
   expect(r.ok, JSON.stringify(r)).toBe(true);
   const id = r.request!.run!;
   await until(() => (runner.status(id).state === 'running' && runner.status(id).step > 0 ? true : null), 60_000, `run ${id} to run`);
@@ -84,7 +84,7 @@ async function studioRun(page: Page, runner: Runner): Promise<string> {
 }
 
 const plan = async (page: Page): Promise<RunnerPlan> => {
-  const r = await page.evaluate(() => window.studioProject.runnerPlan());
+  const r = await page.evaluate(() => window.studio.request('project.runnerPlan', {}));
   if (!r.ok) throw new Error(r.error.message);
   return r.result;
 };
@@ -147,7 +147,7 @@ test('Stop runs and close: the window’s close names the Studio’s runs; Escap
   const runnerPid = runner.pid()!;
   // a second run, paused (the maintainer found a paused rcfd run still holding target/release)
   const held = await studioRun(page, runner);
-  const paused = (await page.evaluate((run) => window.studioRuns.dispatch('project.pause_run', { run }), held)) as RunActionResult;
+  const paused = (await page.evaluate((run) => window.studio.request('project.action', { action: 'project.pause_run', params: { run } }).then((r) => (r.ok ? r.result : r)), held)) as RunActionResult;
   expect(paused.ok, JSON.stringify(paused)).toBe(true);
   await until(() => (runner.status(held).state === 'paused' ? true : null), 30_000, `run ${held} to pause`);
   const solvers = [runner.status(id).pid!, runner.status(held).pid!];
@@ -221,7 +221,7 @@ test('a runner the Studio started that holds no run: gone after the close, with 
   const { folder, runner } = await newProject('idle');
   const s = await launch(folder);
   const service = (await serviceState(s.page)).pid!;
-  const r = (await s.page.evaluate(() => window.studioRuns.dispatch('project.start_runner', {}))) as RunActionResult;
+  const r = (await s.page.evaluate(() => window.studio.request('project.action', { action: 'project.start_runner', params: {} }).then((r) => (r.ok ? r.result : r)))) as RunActionResult;
   expect(r.ok, JSON.stringify(r)).toBe(true);
   const runnerPid = await until(async () => runner.pid(), 15_000, 'the runner to hold the project');
   // Q-RL-2: the record says this Studio started it (its main process's pid, as the main process knows it)

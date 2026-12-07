@@ -417,7 +417,7 @@ test('a project folder given on the command line opens at start', async () => {
   try {
     const p = await app.firstWindow();
     await expect(p.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-    const st = await p.evaluate(() => window.studioProject.state());
+    const st = await projectState(p);
     expect(path.resolve(st.project!.folder).toLowerCase()).toBe(path.resolve(quick).toLowerCase());
     await p.screenshot({ path: path.join(SHOTS, '14-project-argument.png'), scale: 'css' });
   } finally {

@@ -3,13 +3,13 @@
 // The home's own stylesheet is checked like the others of tests/unit/tokens.spec.ts.
 import { expect, test } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
-import { MAX_CHANGES, type ProjectPortMessage, type ProjectState, type ProjectTool } from '../../src/shared/project.js';
-import { parseProjectRequest, ProjectPortBridge, type ProjectPortLike } from '../../src/main/project/bridge.js';
+import { MAX_CHANGES, type ProjectState, type ProjectTool } from '../../src/shared/project.js';
+import { parseProjectRequest, ProjectPortBridge } from '../../src/main/project/bridge.js';
 import { engineConfig, recentFile } from '../../src/main/project/config.js';
 import { exe, type EngineChoice } from '../../src/main/engine/locate.js';
 import { HomeRefusal, ProjectHome, type RecentLike } from '../../src/main/project/home.js';
@@ -20,6 +20,8 @@ import { ProjectSession, readLists } from '../../src/main/project/session.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { until } from '../support/fake-service.js';
 import { appRoot } from '../support/rcfd.js';
+import type { PortLike } from '../../src/main/port.js';
+import type { PortMessage } from '../../src/shared/ipc.js';
 
 const abs = (p: string) => path.resolve(p);
 
@@ -503,7 +505,7 @@ test.describe('the home', () => {
 test.describe('the project port', () => {
   test('state goes out at once and on every change; refused requests are answered with their reason', async () => {
     const { port1, port2 } = new MessageChannel();
-    const adapt = (p: MessagePort): ProjectPortLike => ({
+    const adapt = (p: MessagePort): PortLike => ({
       postMessage: (m) => p.postMessage(m),
       onMessage: (l) => p.on('message', l),
       onClose: (l) => p.on('close', l),
@@ -528,11 +530,11 @@ test.describe('the project port', () => {
       refresh: async () => void calls.push('refresh'),
       dismiss: () => void calls.push('dismiss'),
     });
-    const got: ProjectPortMessage[] = [];
-    port2.on('message', (m: ProjectPortMessage) => got.push(m));
+    const got: PortMessage[] = [];
+    port2.on('message', (m: PortMessage) => got.push(m));
     try {
       await until(async () => (got.length >= 1 ? true : null), 2000, 'the first state');
-      expect(got[0]).toEqual({ type: 'state', state });
+      expect(got[0]).toEqual({ type: 'push', push: { kind: 'project.state', state } });
       listener!({ ...state, opening: '/x' });
       port2.postMessage({ op: 'pick', id: 1 });
       port2.postMessage({ op: 'open', id: 2, path: abs('/elsewhere') });
@@ -545,7 +547,7 @@ test.describe('the project port', () => {
       expect(replies[2]).toEqual({ ok: false, error: { code: 'not_recent', message: 'only a folder of the recent list' } });
       expect(replies[3]).toMatchObject({ ok: false, error: { code: 'bad_request' } });
       expect(replies[4]).toEqual({ ok: true, result: null });
-      expect(got.filter((m) => m.type === 'state')).toHaveLength(2);
+      expect(got.filter((m) => m.type === 'push' && m.push.kind === 'project.state')).toHaveLength(2);
       expect(bridge.refused).toBe(2);
       expect(calls).toEqual(['pick', `open ${abs('/elsewhere')}`, 'close']);
     } finally {
@@ -580,13 +582,3 @@ test('project/project.css uses only defined tokens and no colour literals', () =
   expect(radii.filter((v) => v !== 'var(--radius-none)' && v !== '0')).toEqual([]);
 });
 
-test('only project/door.ts of the renderer names window.studioProject', () => {
-  const renderer = path.join(appRoot, 'src', 'renderer');
-  const walk = (d: string): string[] =>
-    readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) && !e.name.endsWith('.d.ts') ? [path.join(d, e.name)] : []));
-  const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-  const naming = walk(renderer)
-    .filter((f) => /studioProject/.test(code(readFileSync(f, 'utf8'))))
-    .map((f) => path.relative(renderer, f).split(path.sep).join('/'));
-  expect(naming).toEqual(['project/door.ts']);
-});

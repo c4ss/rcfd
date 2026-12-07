@@ -91,7 +91,7 @@ test.afterAll(async () => {
 test('Light is the default: DESIGN.md’s tokens, the light native theme and a white window', async () => {
   await expect.poll(drawn).toEqual(expected('light'));
   expect(await native()).toEqual({ source: 'light', background: themes.light.white });
-  expect(await page.evaluate(() => window.studio.theme.get())).toMatchObject({ setting: 'light' });
+  expect(await page.evaluate(() => window.studio.request('app.theme', {}))).toMatchObject({ setting: 'light' });
 });
 
 test('Settings, from the header’s one icon: Theme is its first section, and a choice switches the tokens at once, with no reload; the native theme and the window follow', async () => {
@@ -184,11 +184,11 @@ test('System follows the colour scheme: dark when it is dark, light when it is l
 
 test('the main process refuses a value that is not a setting (G10: the renderer is not trusted)', async () => {
   const r = await page.evaluate(() =>
-    window.studio.theme.set('sepia' as never).then(
+    window.studio.request('app.setTheme', { setting: 'sepia' as never }).then(
       () => 'taken',
       (e: unknown) => String(e),
     ),
   );
   expect(r).toContain('not a theme setting');
-  expect(await page.evaluate(() => window.studio.theme.get())).toMatchObject({ setting: 'light' });
+  expect(await page.evaluate(() => window.studio.request('app.theme', {}))).toMatchObject({ setting: 'light' });
 });

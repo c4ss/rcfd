@@ -57,9 +57,9 @@ interface Shown {
 
 async function surfaceOf(store: string, values: Float32Array, nCells: number): Promise<Shown> {
   const s = await page.evaluate(async (p) => {
-    const r = await window.studioData.surface({ path: p });
+    const r = await window.studio.request('data.surface', { store: { path: p } });
     if (!r.ok) throw new Error(r.error.message);
-    return { cells: [...r.result.cells], triangles: [...r.result.triangles], points: [...r.result.points] };
+    return { cells: [...new Uint32Array(r.result.cells)], triangles: [...new Uint32Array(r.result.triangles)], points: [...new Float32Array(r.result.points)] };
   }, store);
   const cells = new Uint32Array(s.cells);
   let lo = Infinity;
@@ -388,12 +388,12 @@ test('T3: the in-plane arrows of the 2D quick-start cavity, deep ink only', asyn
   const read = (f: string) =>
     page.evaluate(
       async ([p, name]) => {
-        const info = await window.studioData.open({ path: p! });
+        const info = await window.studio.request('data.open', { store: { path: p! } });
         if (!info.ok) throw new Error(info.error.message);
-        const last = info.result.snapshots.length - 1;
-        const r = await window.studioData.field({ path: p! }, last, name!);
+        const last = info.result.info.snapshots.length - 1;
+        const r = await window.studio.request('data.field', { store: { path: p! }, snapshot: last, field: name! });
         if (!r.ok) throw new Error(r.error.message);
-        return { last, values: [...r.result.values] };
+        return { last, values: [...new Float32Array(r.result.values)] };
       },
       [quick, f],
     );
@@ -518,9 +518,9 @@ test('the engine’s streamlines of the 1e5-cell box (3D): deep ink over the sur
 test('the engine’s streamlines of the 2D quick-start cavity, in its mid-plane', async () => {
   test.setTimeout(240_000);
   const last = await page.evaluate(async (p) => {
-    const info = await window.studioData.open({ path: p });
+    const info = await window.studio.request('data.open', { store: { path: p } });
     if (!info.ok) throw new Error(info.error.message);
-    return info.result.snapshots.length - 1;
+    return info.result.info.snapshots.length - 1;
   }, quick);
   await checkStreamlines(quick, 'ux', last, '2d-streamlines');
   expect(consoleErrors).toEqual([]);

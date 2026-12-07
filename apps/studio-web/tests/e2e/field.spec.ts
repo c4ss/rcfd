@@ -80,9 +80,9 @@ test.beforeAll(async () => {
     const values = new Float32Array(ref.buffer.slice(ref.byteOffset, ref.byteOffset + ref.byteLength));
     // the surface as the page gets it (data.surface's triangulation, read by R2)
     const s = await page.evaluate(async (p) => {
-      const r = await window.studioData.surface({ path: p });
+      const r = await window.studio.request('data.surface', { store: { path: p } });
       if (!r.ok) throw new Error(r.error.message);
-      return { cells: [...r.result.cells], triangles: [...r.result.triangles], points: [...r.result.points] };
+      return { cells: [...new Uint32Array(r.result.cells)], triangles: [...new Uint32Array(r.result.triangles)], points: [...new Float32Array(r.result.points)] };
     }, store);
     const cells = new Uint32Array(s.cells);
     let lo = Infinity;

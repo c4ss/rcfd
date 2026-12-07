@@ -48,24 +48,17 @@ export function initTheme(): void {
   media()?.addEventListener('change', () => {
     if (setting === 'system') draw();
   });
-  void window.studio?.theme
-    ?.get()
-    .then(adopt)
-    .catch(() => adopt({ setting: DEFAULT_THEME, systemDark: systemDark() }));
+  void window.studio.request('app.theme', {}).then((r) => adopt(r.ok ? r.result : { setting: DEFAULT_THEME, systemDark: systemDark() }));
 }
 
 /** Changes the setting: drawn at once, then kept by the main process (which sets the native theme). */
 export async function setTheme(next: ThemeSetting): Promise<void> {
   adopt({ setting: next, systemDark: systemDark() });
-  try {
-    adopt(await window.studio.theme.set(next));
-  } catch {
-    // the main process refused or is gone: the window shows what it holds
-    await window.studio.theme
-      .get()
-      .then(adopt)
-      .catch(() => undefined);
-  }
+  const r = await window.studio.request('app.setTheme', { setting: next });
+  if (r.ok) return adopt(r.result);
+  // the main process refused or is gone: the window shows what it holds
+  const now = await window.studio.request('app.theme', {});
+  if (now.ok) adopt(now.result);
 }
 
 /** The setting, for the control and the palette (re-rendered when it changes). */

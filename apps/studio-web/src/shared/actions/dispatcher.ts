@@ -1,6 +1,6 @@
 // The action dispatcher (F-827, G16): the one path from the Studio's UI to the engine. A surface names an action of the
 // registry with its parameters; the dispatcher checks the parameters against the action's schema and its availability,
-// makes the engine call through a transport (in the renderer: window.studioService, src/renderer/actions/), and gives
+// makes the engine call through a transport (in the renderer: the service part of window.studio, src/renderer/actions/), and gives
 // back the engine's reply as a value, with the entry the undo history records (history.ts).
 //
 // Transport-agnostic and free of Node and DOM types, so the unit tests drive it against the fake service and the real
@@ -20,7 +20,7 @@ import {
   type RegisteredAction,
 } from './registry.js';
 
-/** What the dispatcher needs from the service: window.studioService has it (ServiceBridge.call). */
+/** What the dispatcher needs from the service (in the renderer: `service.call` of window.studio). */
 export interface ActionTransport {
   call(method: ServiceMethod, params?: Record<string, unknown>, options?: CallOptions): Promise<ServiceReply>;
 }

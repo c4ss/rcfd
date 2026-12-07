@@ -6,17 +6,11 @@
 //
 // No Electron import: the port and the clipboard are passed in (the unit tests use Node's MessageChannel and a fake;
 // src/main/index.ts adapts Electron's MessagePortMain and clipboard).
-import { COPY_MAX_CHARS, type ProvenanceError, type ProvenancePortMessage, type ProvenanceReply, type ProvenanceRequest } from '../../shared/provenance.js';
+import { COPY_MAX_CHARS, type ProvenanceError, type ProvenanceReply, type ProvenanceRequest } from '../../shared/provenance.js';
 import { RUN_ID } from '../../shared/run.js';
 import type { Query } from '../run/series.js';
 import { readRunProvenance } from './record.js';
-
-export interface ProvenancePortLike {
-  postMessage(message: ProvenancePortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
+import type { PartPort } from '../port.js';
 
 /** Where the bridge asks: the open project (its query, folder and engine), or null when none is open. */
 export interface ProvenanceSource {
@@ -71,7 +65,7 @@ export class ProvenancePortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: ProvenancePortLike,
+    private readonly port: PartPort,
     private readonly source: ProvenanceSource,
   ) {
     port.onMessage((data) => void this.onMessage(data));

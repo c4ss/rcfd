@@ -1,5 +1,5 @@
-// The case editor's way to the case files of the open project (F-812): the operations that cross the case port, their
-// replies, and the bridge the preload script puts on `window.studioCase`. Shared by all three processes, so it uses
+// The case editor's way to the case files of the open project (F-812): the operations of the case part of the port and
+// their replies. Shared by all three processes, so it uses
 // neither Node nor DOM types.
 //
 // How a case is edited (docs/studio-guardrails.md G2, G12, G18): the Studio never reads or writes the case text itself.
@@ -20,10 +20,9 @@
 //
 // The project server for these calls is started without `--read-only`, one per open project, and the main process
 // calls only the tools of CASE_TOOLS on it (src/main/case/server.ts). The project home keeps its own read-only server.
+import type { Reply } from './ipc.js';
 import type { CancelOptions } from './work.js';
 
-/** The one IPC channel main uses to hand the preload script the case port (main -> renderer only). */
-export const CASE_PORT_CHANNEL = 'studio.case-port';
 
 /** The tools of the engine's project server the case editor calls; nothing else is sent to it. */
 export const CASE_TOOLS = ['read_project_file', 'edit_case', 'new_case', 'check_case_headless'] as const;
@@ -228,12 +227,9 @@ export interface CaseError {
   readonly data?: unknown;
 }
 
-export type CaseReply<T = unknown> = { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: CaseError };
+export type CaseReply<T = unknown> = Reply<T>;
 
-/** Main -> preload. */
-export type CasePortMessage = { readonly type: 'reply'; readonly id: number; readonly reply: CaseReply };
-
-/** What the preload script puts on `window.studioCase`. Each function's arguments are checked again in main. */
+/** The case door's operations (src/renderer/case/door.ts). Each one's arguments are checked again in main. */
 export interface CaseBridge {
   state(): Promise<CaseReply<CaseDoorState>>;
   /** The engine's templates and shipped examples for a new case (starts the project server when needed). */

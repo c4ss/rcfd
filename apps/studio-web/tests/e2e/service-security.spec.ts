@@ -21,16 +21,12 @@ test.afterAll(async () => {
   await fake?.stop();
 });
 
-test('the service bridge is window.studioService with exactly its seven functions, frozen', async () => {
+test('the bridge is window.studio with exactly its three functions, frozen', async () => {
   const shape = await page.evaluate(() => {
-    const s = window.studioService as unknown as Record<string, unknown>;
-    return { keys: Object.keys(s).sort(), types: [...new Set(Object.values(s).map((v) => typeof v))], frozen: Object.isFrozen(s) };
+    const s = window.studio as unknown as Record<string, unknown>;
+    return { keys: Object.keys(s).sort(), fns: Object.values(s).every((v) => typeof v === 'function'), frozen: Object.isFrozen(s) };
   });
-  expect(shape).toEqual({
-    keys: ['call', 'info', 'offState', 'onState', 'state', 'subscribe', 'unsubscribe'],
-    types: ['function'],
-    frozen: true,
-  });
+  expect(shape).toEqual({ keys: ['offPush', 'onPush', 'request'], fns: true, frozen: true });
 });
 
 test('only the main process is connected to the service: two connections, control and events', async () => {
@@ -40,11 +36,11 @@ test('only the main process is connected to the service: two connections, contro
 });
 
 test('an allowed call reaches the service and its reply comes back', async () => {
-  const r = await page.evaluate(() => window.studioService.call('settings.get', { path: 'mesh' }));
+  const r = await page.evaluate(() => window.studio.request('service.call', { method: 'settings.get', params: { path: 'mesh' } }));
   expect(r).toEqual({ ok: true, result: { echo: { path: 'mesh' } } });
-  const info = await page.evaluate(() => window.studioService.info());
-  expect(info.ok && info.result.protocol).toBe('rcfd-service/1');
-  const err = await page.evaluate(() => window.studioService.call('settings.validate', {}));
+  const info = await page.evaluate(() => window.studio.request('service.call', { method: 'service.info' }));
+  expect(info.ok && (info.result as { protocol: string }).protocol).toBe('rcfd-service/1');
+  const err = await page.evaluate(() => window.studio.request('service.call', { method: 'settings.validate', params: {} }));
   expect(err).toEqual({ ok: false, error: { code: 1003, message: 'settings failed validation', data: { diagnostics: [{ path: 'mesh', line: 1, message: 'x' }] } } });
 });
 
@@ -72,7 +68,7 @@ test('a method outside the allow-list is refused in the main process and never r
     '',
   ];
   const replies = await page.evaluate(async (methods) => {
-    const call = window.studioService.call as unknown as (m: unknown, p?: unknown, o?: unknown) => Promise<{ ok: boolean; error?: { code: unknown } }>;
+    const call = (m: unknown, p?: unknown, o?: object) => window.studio.request('service.call', { method: m, ...(p === undefined ? {} : { params: p }), ...o } as never) as Promise<{ ok: boolean; error?: { code: unknown } }>;
     const out: unknown[] = [];
     for (const m of methods) out.push(await call(m, {}));
     // not a string at all
@@ -92,7 +88,7 @@ test('a method outside the allow-list is refused in the main process and never r
 test('malformed arguments are refused and never reach the service', async () => {
   const before = fake.received.filter((r) => r.method !== 'events.poll').length;
   const replies = await page.evaluate(async () => {
-    const call = window.studioService.call as unknown as (m: unknown, p?: unknown, o?: unknown) => Promise<{ ok: boolean; error?: { code: unknown } }>;
+    const call = (m: unknown, p?: unknown, o?: object) => window.studio.request('service.call', { method: m, ...(p === undefined ? {} : { params: p }), ...o } as never) as Promise<{ ok: boolean; error?: { code: unknown } }>;
     return [
       await call('run.status', [1, 2]),
       await call('run.status', 'session=s1'),
@@ -159,7 +155,7 @@ test('the port stays in the preload script: the page never sees it, and a reload
   await page.reload();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'No project open');
   const seen = await page.evaluate(async () => {
-    const r = await window.studioService.call('settings.get', { after: 'reload' });
+    const r = await window.studio.request('service.call', { method: 'settings.get', params: { after: 'reload' } });
     await new Promise((done) => setTimeout(done, 200));
     return { ports: (window as unknown as { __portsSeen: number }).__portsSeen, r, studio: Object.keys(window.studio).sort() };
   });
@@ -179,7 +175,7 @@ test('the shell\'s ipcMain channels are still app.info and app.ready only: the s
     };
   });
   // F-818 and F-837: the shell's channels are app.info, app.ready, the close answer and the theme's two
-  expect(names).toEqual({ handlers: ['app.closeAnswer', 'app.info', 'app.ready', 'runner.keep.get', 'runner.keep.set', 'theme.get', 'theme.set'], listeners: [] });
+  expect(names).toEqual({ handlers: [], listeners: [] });
 });
 
 test('events reach a subscriber, filtered by session when asked', async () => {
@@ -187,8 +183,12 @@ test('events reach a subscriber, filtered by session when asked', async () => {
     const w = window as unknown as { __all: unknown[]; __s2: unknown[] };
     w.__all = [];
     w.__s2 = [];
-    const a = await window.studioService.subscribe((b) => w.__all.push(...b.events));
-    const b = await window.studioService.subscribe((x) => w.__s2.push(...x.events), { session: 's2' });
+    window.studio.onPush((p) => {
+      if (p.kind === 'service.events' && p.subscription === 1) w.__all.push(...p.events);
+      if (p.kind === 'service.events' && p.subscription === 2) w.__s2.push(...p.events);
+    });
+    const a = await window.studio.request('service.subscribe', { subscription: 1 });
+    const b = await window.studio.request('service.subscribe', { subscription: 2, session: 's2' });
     return [a.ok, b.ok];
   });
   expect(subs).toEqual([true, true]);
@@ -209,7 +209,7 @@ test('events reach a subscriber, filtered by session when asked', async () => {
 test('every allow-listed method is forwarded unchanged (positive control of the list)', async () => {
   const before = fake.received.length;
   await page.evaluate(async (methods) => {
-    for (const m of methods) await window.studioService.call(m as never, { probe: m });
+    for (const m of methods) await window.studio.request('service.call', { method: m as never, params: { probe: m } });
   }, [...SERVICE_METHODS]);
   const arrived = fake.received.slice(before).filter((r) => r.method !== 'events.poll');
   expect(arrived.map((r) => r.method)).toEqual([...SERVICE_METHODS]);

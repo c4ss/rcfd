@@ -1,6 +1,5 @@
-// The renderer's way to the open project folder (F-805): what the project home shows, the messages that cross the
-// project port, and the bridge the preload script puts on `window.studioProject`. Shared by all three processes, so it
-// uses neither Node nor DOM types.
+// The renderer's way to the open project folder (F-805): what the project home shows, the operations of the
+// project part of the port. Shared by all three processes, so it uses neither Node nor DOM types.
 //
 // The Studio reads a project folder through the engine (docs/studio-guardrails.md G2, G12): the main process starts the
 // engine's project server, `rcfd-mcp --project <folder> --read-only` (the workspace of ADR 0173, its tools in
@@ -12,12 +11,9 @@
 // F-835: a new project is made by the engine, never by the Studio (G4, G12): `create` runs the engine's
 // `rcfd project init <folder>` (ADR 0731; the MCP equivalent is `create_project`) on a folder chosen in the main
 // process's folder dialog, or on the folder the engine has just refused as no project, and then opens it as `open` does.
-import type { RunnerPlan } from './runner-lifetime.js';
-import type { CancelOptions } from './work.js';
-import type { RunSite, SiteCheckResult, SiteOp, SitesState } from './sites.js';
+import type { Reply } from './ipc.js';
+import type { RunSite, SiteOp } from './sites.js';
 
-/** The one IPC channel main uses to hand the preload script the project port (main -> renderer only). */
-export const PROJECT_PORT_CHANNEL = 'studio.project-port';
 
 /** The tools of the engine's project server that the main process calls; all of them only read. `run_status` (F-806):
  * one run's status.json, its last events and its record, for the runs table. `read_residuals` and `read_project_file`
@@ -532,48 +528,10 @@ export interface ProjectError {
   readonly message: string;
 }
 
-export type ProjectReply<T = unknown> = { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: ProjectError };
-
-/** Main -> preload. */
-export type ProjectPortMessage =
-  | { readonly type: 'reply'; readonly id: number; readonly reply: ProjectReply }
-  | { readonly type: 'state'; readonly state: ProjectState };
+export type ProjectReply<T = unknown> = Reply<T>;
 
 /** What `pick` resolves with: the folder chosen, or null when the dialog was cancelled. */
 export type PickResult = { readonly folder: string | null };
-
-/** What the preload script puts on `window.studioProject`. Each function's arguments are checked again in main. */
-export interface ProjectBridge {
-  /** The current state (also pushed to `onState` listeners on every change). */
-  state(): Promise<ProjectState>;
-  onState(listener: (state: ProjectState) => void): number;
-  offState(id: number): void;
-  /**
-   * Shows the folder dialog of the main process and opens the folder chosen. F-832: `options.onCancel` receives the
-   * function that cancels the opening (the project port's `cancel`).
-   */
-  pick(options?: CancelOptions): Promise<ProjectReply<PickResult>>;
-  /** Opens a folder of the recent list (any other path is refused with `not_recent`). F-832: `options` as for pick. */
-  open(path: string, options?: CancelOptions): Promise<ProjectReply<null>>;
-  /** Removes a folder from the recent list. */
-  forget(path: string): Promise<ProjectReply<null>>;
-  /**
-   * Closes the open project (stops its project server). `runs`: the close prompt's answer for the active runs of a runner
-   * the Studio owns (src/shared/runner-lifetime.ts); without it such a runner is kept, and an idle one is shut down.
-   */
-  close(runs?: 'stop' | 'keep'): Promise<ProjectReply<null>>;
-  /** What a close means for the open project's runner (whether the Studio owns it, and its active runs). */
-  runnerPlan(): Promise<ProjectReply<RunnerPlan>>;
-  /** Reads the project again now; when the project server stopped, starts it again. */
-  refresh(): Promise<ProjectReply<null>>;
-  /** Clears the message of a failed open. */
-  dismiss(): Promise<ProjectReply<null>>;
-  /**
-   * F-835: makes a project with the engine and opens it: in a folder chosen in the main process's folder dialog
-   * (`pick`), or in the folder the engine has just refused as no project (`here`). `options` as for pick.
-   */
-  create(where: CreateWhere, options?: CancelOptions): Promise<ProjectReply<PickResult>>;
-}
 
 // ---- F-807: run control (src/shared/actions/runs.ts; src/main/project/control.ts)
 
@@ -649,20 +607,6 @@ export type RunActionResult =
   | { readonly ok: true; readonly request: RunRequest; readonly result: Readonly<Record<string, unknown>> }
   | { readonly ok: false; readonly failure: RunActionFailure; readonly request: RunRequest | null };
 
-/**
- * What the preload script puts on `window.studioRuns` (F-807): run-control actions over the project port. A separate
- * global, so that `window.studioProject` keeps exactly the functions of F-805.
- */
-export interface RunsBridge {
-  dispatch(action: string, params?: Readonly<Record<string, unknown>>): Promise<RunActionResult>;
-  /** ADR 0736: moves to the project trash, restores from it, or empties it, through the engine. */
-  trash(what: TrashWhat, params: Readonly<Record<string, unknown>>): Promise<TrashOutcome>;
-  /** F-848: the user's run sites (list, check, confirm, open the sites file); never rejects. */
-  sites(what: 'list'): Promise<SitesState>;
-  sites(what: 'check' | 'confirm', name: string): Promise<SiteCheckResult>;
-  sites(what: 'open'): Promise<{ readonly message: string }>;
-}
-
 // ---- ADR 0801 Addendum 23: Claude Code, in its own terminal (src/main/claudecode/)
 //
 // The Studio embeds no Claude Code. It registers the engine's project server for the open folder with Claude Code
@@ -708,13 +652,3 @@ export interface ClaudeCodeStatus {
 /** What `open` answers. */
 export type ClaudeCodeOutcome = { readonly ok: true; readonly message: string } | { readonly ok: false; readonly message: string };
 
-/**
- * What the preload script puts on `window.studioClaudeCode`: the operations above, over the project port. A request
- * that does not reach the main process answers a status `unknown` (or an outcome not ok) with the reason, never rejects.
- */
-export interface ClaudeCodeBridge {
-  status(): Promise<ClaudeCodeStatus>;
-  register(): Promise<ClaudeCodeStatus>;
-  copy(): Promise<ClaudeCodeStatus>;
-  open(): Promise<ClaudeCodeOutcome>;
-}

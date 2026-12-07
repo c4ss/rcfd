@@ -27,7 +27,7 @@ import { paramsProblem, sessionParams, toJsonSchema, type JsonObject, type JsonV
 
 /** What the caller knows when it asks whether an action is available. Anything left out counts as unknown. */
 export interface ActionContext {
-  /** The service connection (window.studioService.state()); unknown when left out. */
+  /** The service connection (`service.state` of window.studio); unknown when left out. */
   readonly service?: Pick<ServiceState, 'status' | 'lastError'> | null;
   /** The session the surface is on, and its run state when the surface knows it (from run.status or the events). */
   readonly session?: { readonly id: string; readonly state?: string } | null;

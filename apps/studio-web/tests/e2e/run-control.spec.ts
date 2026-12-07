@@ -94,9 +94,9 @@ async function watchFor(page: Page, selector: string): Promise<void> {
     // when the page's state listener first gets a state holding the request (before React renders it)
     const want = Number(/data-request-seq="(\d+)"/.exec(sel)?.[1] ?? '0');
     w.__recv = null;
-    if (w.__recvId !== undefined) window.studioProject.offState(w.__recvId);
-    w.__recvId = window.studioProject.onState((st) => {
-      if (w.__recv == null && st.project?.runRequests?.some((q) => q.seq === want)) w.__recv = now();
+    if (w.__recvId !== undefined) window.studio.offPush(w.__recvId);
+    w.__recvId = window.studio.onPush((p) => {
+      if (p.kind === 'project.state' && w.__recv == null && p.state.project?.runRequests?.some((q) => q.seq === want)) w.__recv = now();
     });
     const check = () => {
       if (w.__seen || !document.querySelector(sel)) return;
@@ -411,7 +411,7 @@ test('refused actions name the problem and the way out: an unavailable control, 
   await chip.focus();
   await expect(page.getByRole('tooltip')).toContainText('The run has already been cancelled: there is nothing to stop. Run its case again for a new run.');
   // 2. the same action sent past the page: the main process refuses it with the same words, and nothing reaches the runner
-  const refused = await page.evaluate((run) => window.studioRuns.dispatch('project.stop_run', { run }), longRun);
+  const refused = await page.evaluate((run) => window.studio.request('project.action', { action: 'project.stop_run', params: { run } }).then((r) => (r.ok ? r.result : r)), longRun);
   expect(refused.ok).toBe(false);
   const f = (refused as Extract<RunActionResult, { ok: false }>).failure;
   expect(f.code).toBe('unavailable');
@@ -419,7 +419,7 @@ test('refused actions name the problem and the way out: an unavailable control, 
   expect(f.recovery).toContain('Run its case again');
   // 3. the engine's refusal: a run that is not in the project
   const gone = 'r-20990101T000000-dead';
-  const engine = await page.evaluate((run) => window.studioRuns.dispatch('project.pause_run', { run }), gone);
+  const engine = await page.evaluate((run) => window.studio.request('project.action', { action: 'project.pause_run', params: { run } }).then((r) => (r.ok ? r.result : r)), gone);
   expect(engine.ok).toBe(false);
   const g = (engine as Extract<RunActionResult, { ok: false }>).failure;
   expect(g.code).toBe('not_found');
@@ -427,7 +427,7 @@ test('refused actions name the problem and the way out: an unavailable control, 
   expect(g.engine?.code).toBe(1202);
   expect(g.recovery).toContain('the run list shows the runs that are there now');
   // a malformed request never reaches the engine
-  const bad = await page.evaluate(() => window.studioRuns.dispatch('project.queue_case', { case: 'cases/cavity-re100.toml', threads: 0 }));
+  const bad = await page.evaluate(() => window.studio.request('project.action', { action: 'project.queue_case', params: { case: 'cases/cavity-re100.toml', threads: 0 } }).then((r) => (r.ok ? r.result : r)));
   expect(bad.ok).toBe(false);
   expect((bad as Extract<RunActionResult, { ok: false }>).failure.code).toBe('bad_request');
   // 4. in the window, the engine's refusal: the case file is deleted under the Studio and Run is pressed before the list

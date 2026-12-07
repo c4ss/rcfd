@@ -295,11 +295,11 @@ test('the difference field equals an independent f64 computation from the stored
   // what the Studio computed, through the real path (preload, data port, the reader's worker), every value
   const got = await page.evaluate(
     async ([a, b, jj]) => {
-      const r = await window.studioCompare.difference({ path: a }, 1, { path: b }, jj, 'p');
+      const r = await window.studio.request('data.difference', { store: { path: a }, snapshot: 1, other: { path: b }, otherSnapshot: jj, field: 'p' });
       if (!r.ok) return r.error.message;
-      const dv = new DataView(r.result.values.buffer);
+      const dv = new DataView(r.result.values);
       const out: string[] = [];
-      for (let i = 0; i < r.result.values.length; i++) out.push(dv.getBigUint64(8 * i, true).toString(16).padStart(16, '0'));
+      for (let i = 0; i < r.result.values.byteLength / 8; i++) out.push(dv.getBigUint64(8 * i, true).toString(16).padStart(16, '0'));
       return out;
     },
     [fieldsOf(f64a), fieldsOf(f64b), j] as const,
