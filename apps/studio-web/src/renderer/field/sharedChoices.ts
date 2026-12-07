@@ -29,7 +29,7 @@ export type Choice = keyof Choices;
 type ChoiceFollower = (key: Choice) => void;
 
 export class SharedChoices {
-  private readonly made: { -readonly [K in Choice]?: Choices[K] } = {};
+  private readonly made: { -readonly [K in Choice]?: { readonly value: Choices[K] } } = {};
   private readonly followers = new Set<ChoiceFollower>();
 
   /** Whether a user made this choice in a view of the panel. */
@@ -39,12 +39,18 @@ export class SharedChoices {
 
   /** The choice made, or undefined when none was. */
   get<K extends Choice>(key: K): Choices[K] | undefined {
-    return this.made[key];
+    return this.made[key]?.value;
+  }
+
+  /** The choice made, or `otherwise` when none was. */
+  valueOr<K extends Choice>(key: K, otherwise: Choices[K]): Choices[K] {
+    const made = this.made[key];
+    return made ? made.value : otherwise;
   }
 
   /** A user's choice in one view: kept, and every follower told. */
   choose<K extends Choice>(key: K, value: Choices[K]): void {
-    this.made[key] = value;
+    Object.assign(this.made, { [key]: { value } });
     for (const f of [...this.followers]) f(key);
   }
 
