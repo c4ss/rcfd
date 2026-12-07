@@ -523,9 +523,6 @@ pub struct VofSettings {
     /// (ADR 0103); it is non-zero at a viscosity jump. Default `true` since ADR 0114; `false` = Laplacian form only (the
     /// behaviour before ADR 0114).
     pub full_viscous_stress: bool,
-    /// Cell mixture viscosity harmonic in alpha, `1/mu = alpha/mu_1 + (1 - alpha)/mu_2` (ADR 0103 diagnostic). Default `false`:
-    /// linear in alpha.
-    pub harmonic_viscosity: bool,
     /// Make `HbyA` consistent with the component-averaged diagonal, `HbyA_k = (H_k + (a_p - a_kk) u_k) / a_p` (ADR 0010 in the
     /// single-phase kernels, ADR 0103 here): with the averaged diagonal a symmetry plane acts partly like a no-slip wall. Default
     /// `true` since ADR 0114; `false` = averaged (the behaviour before ADR 0114).
@@ -577,7 +574,6 @@ impl VofSettings {
             cavitation: None,
             waves: None,
             full_viscous_stress: true,
-            harmonic_viscosity: false,
             component_diagonal: true,
             height_function: true,
             height_function_csf_fallback: true,
@@ -745,8 +741,6 @@ pub struct VofStepInfo {
     pub alpha_min: f64,
     /// `max alpha`.
     pub alpha_max: f64,
-    /// True when `dt` exceeded the capillary time-step limit.
-    pub capillary_exceeded: bool,
     /// Phase-1 volume leaving through the boundary, m^3/s (step average of the alpha flux).
     pub alpha_outflow: f64,
     /// Phase-1 volume added by the relaxation zones in this step, m^3.
@@ -1686,11 +1680,7 @@ impl VofSolver {
             }
         });
         let a = self.transport.alpha.values.clone();
-        let mu_c: Vec<f64> = if s.harmonic_viscosity {
-            a.iter().map(|x| 1.0 / (x / s.mu[0] + (1.0 - x) / s.mu[1])).collect()
-        } else {
-            a.iter().map(|x| s.mu[1] + (s.mu[0] - s.mu[1]) * x).collect()
-        };
+        let mu_c: Vec<f64> = a.iter().map(|x| s.mu[1] + (s.mu[0] - s.mu[1]) * x).collect();
         let mu_f = face_interpolate(&g, &mu_c);
         let rho_phi: Vec<f64> = (0..nf)
             .map(|f| {
@@ -1909,7 +1899,6 @@ impl VofSolver {
             p_iters,
             alpha_min: amin,
             alpha_max: amax,
-            capillary_exceeded: dt > self.capillary_dt(),
             alpha_outflow: (n_int..nf).map(|f| ainfo.alpha_phi[f]).sum(),
             relax_volume,
             transfer_volume: transfer.as_ref().map_or(0.0, |t| t.volume),

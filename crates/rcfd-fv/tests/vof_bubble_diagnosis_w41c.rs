@@ -283,7 +283,6 @@ fn s_smoke() {
         s.convection = rcfd_fv::convection::ConvScheme::LinearUpwind
     });
     rise("S ns0", 40, 0.05, 0.0025, &|s| s.n_smooth = 0);
-    rise("S harmonic", 40, 0.05, 0.0025, &|s| s.harmonic_viscosity = true);
     static_bubble(40, [1000.0, 100.0], 0.05);
     static_bubble(40, [1000.0, 1000.0], 0.05);
 }
@@ -307,15 +306,6 @@ fn a2_scaled_smoothing_80() {
 #[ignore = "ADR 0103 amendment A, run once"]
 fn a3_half_step_80() {
     rise("A3 dt/2", 80, 3.0, 0.05 / 80.0, &|_| {});
-}
-
-/// A4 (amendment A): harmonic mixture viscosity on 40 x 80 and 80 x 160.
-#[test]
-#[ignore = "ADR 0103 amendment A, run once"]
-fn a4_harmonic_viscosity() {
-    for n in [40, 80] {
-        std_rise("A4 harmonic mu", n, &|s| s.harmonic_viscosity = true);
-    }
 }
 
 /// The single 160 x 320 run of amendment A (only if A2 confirms): n_smooth 32.
