@@ -4,7 +4,8 @@
 //! and the flow through it.
 
 use crate::case::{Case, Diagnostic};
-use crate::sources::{check_zone, gf, gs, gv, zone_cells};
+use crate::sim::{get_f, get_s};
+use crate::sources::{check_zone, gv, zone_cells};
 use crate::spec::Algorithm;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::hx::{self, Arrangement};
@@ -55,7 +56,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let alg = case.spec().algorithm;
     for n in names(case) {
         let p = |f: &str| format!("components.{n}.{f}");
-        let kind = gs(case, &p("type"));
+        let kind = get_s(case, &p("type"));
         if !matches!(
             alg,
             Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
@@ -66,7 +67,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             );
         } else if matches!(alg, Algorithm::Piso | Algorithm::Pimple) {
             // transient hook (ADR 0045): not available with the fractional-step advance or a moving mesh
-            if gs(case, "solver.time_advance") == "fractional_step" {
+            if get_s(case, "solver.time_advance") == "fractional_step" {
                 bad(
                     p("type"),
                     "lumped components are not available with solver.time_advance = \"fractional_step\" (no outer iteration to re-evaluate them in; use iterative)".into(),
@@ -95,9 +96,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
             "porous_jump" => {
                 let (t, k, c2) = (
-                    gf(case, &p("thickness")),
-                    gf(case, &p("permeability")),
-                    gf(case, &p("inertial_resistance")),
+                    get_f(case, &p("thickness")),
+                    get_f(case, &p("permeability")),
+                    get_f(case, &p("inertial_resistance")),
                 );
                 if t.is_nan() || t <= 0.0 {
                     bad(p("thickness"), "must be positive [m]".into());
@@ -127,23 +128,23 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     );
                 }
                 for f in ["loss_coefficient", "loss_linear"] {
-                    let v = gf(case, &p(f));
+                    let v = get_f(case, &p(f));
                     if v.is_nan() || v < 0.0 {
                         bad(p(f), "must not be negative (0 = none)".into());
                     }
                 }
                 let dual = getb(case, &p("dual_cell"));
-                if dual && gs(case, &p("mode")) != "ntu" {
+                if dual && get_s(case, &p("mode")) != "ntu" {
                     bad(p("dual_cell"), "a dual cell needs mode = \"ntu\"".into());
                 }
-                if gs(case, &p("mode")) == "ntu" {
-                    if Arrangement::parse(&gs(case, &p("arrangement"))).is_none() {
+                if get_s(case, &p("mode")) == "ntu" {
+                    if Arrangement::parse(&get_s(case, &p("arrangement"))).is_none() {
                         bad(
                             p("arrangement"),
                             format!("unknown arrangement; use one of {}", Arrangement::NAMES.join(", ")),
                         );
                     }
-                    let ua = gf(case, &p("ua"));
+                    let ua = get_f(case, &p("ua"));
                     if !(ua > 0.0 && ua.is_finite()) {
                         bad(
                             p("ua"),
@@ -159,37 +160,37 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                             bad(sp("direction"), m);
                         }
                         for f in ["loss_coefficient", "loss_linear"] {
-                            let v = gf(case, &sp(f));
+                            let v = get_f(case, &sp(f));
                             if v.is_nan() || v < 0.0 {
                                 bad(sp(f), "must not be negative (0 = none)".into());
                             }
                         }
                     } else {
-                        if gf(case, &p("secondary_capacity_rate")) < 0.0 {
+                        if get_f(case, &p("secondary_capacity_rate")) < 0.0 {
                             bad(
                                 p("secondary_capacity_rate"),
                                 "must not be negative (0 = infinite)".into(),
                             );
                         }
-                        if gf(case, &p("secondary_temperature")) <= 0.0 {
+                        if get_f(case, &p("secondary_temperature")) <= 0.0 {
                             bad(p("secondary_temperature"), "must be a positive temperature [K]".into());
                         }
                     }
-                } else if gs(case, &p("mode")) == "effectiveness" {
-                    let e = gf(case, &p("effectiveness"));
+                } else if get_s(case, &p("mode")) == "effectiveness" {
+                    let e = get_f(case, &p("effectiveness"));
                     if !(e > 0.0 && e <= 1.0) {
                         bad(p("effectiveness"), "must be in (0, 1]".into());
                     }
-                    if gf(case, &p("secondary_capacity_rate")) < 0.0 {
+                    if get_f(case, &p("secondary_capacity_rate")) < 0.0 {
                         bad(
                             p("secondary_capacity_rate"),
                             "must not be negative (0 = infinite)".into(),
                         );
                     }
-                    if gf(case, &p("secondary_temperature")) <= 0.0 {
+                    if get_f(case, &p("secondary_temperature")) <= 0.0 {
                         bad(p("secondary_temperature"), "must be a positive temperature [K]".into());
                     }
-                } else if !gf(case, &p("duty")).is_finite() {
+                } else if !get_f(case, &p("duty")).is_finite() {
                     bad(p("duty"), "must be finite".into());
                 }
             }
@@ -197,12 +198,12 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 if let Err(m) = FanCurve::new(list(case, &p("curve_flow")), list(case, &p("curve_pressure"))) {
                     bad(p("curve_flow"), m);
                 }
-                let patch = gs(case, &p("patch"));
+                let patch = get_s(case, &p("patch"));
                 if patch.is_empty() {
                     bad(p("patch"), "a fan_boundary needs the name of a boundary patch".into());
                 } else if case.tree().get(&format!("boundaries.{patch}.pressure")).is_err() {
                     bad(p("patch"), format!("no boundary '{patch}' is defined"));
-                } else if gs(case, &format!("boundaries.{patch}.pressure")) != "fixed" {
+                } else if get_s(case, &format!("boundaries.{patch}.pressure")) != "fixed" {
                     bad(
                         p("patch"),
                         format!("boundaries.{patch}.pressure must be \"fixed\" (the fan curve sets its value)"),
@@ -210,18 +211,18 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             "network_outlet" => {
-                let patch = gs(case, &p("patch"));
+                let patch = get_s(case, &p("patch"));
                 if patch.is_empty() {
                     bad(p("patch"), "a network_outlet needs the name of a boundary patch".into());
                 } else if case.tree().get(&format!("boundaries.{patch}.pressure")).is_err() {
                     bad(p("patch"), format!("no boundary '{patch}' is defined"));
-                } else if gs(case, &format!("boundaries.{patch}.pressure")) != "fixed" {
+                } else if get_s(case, &format!("boundaries.{patch}.pressure")) != "fixed" {
                     bad(
                         p("patch"),
                         format!("boundaries.{patch}.pressure must be \"fixed\" (the network sets its value)"),
                     );
                 }
-                if gf(case, &p("resistance_linear")) < 0.0 || gf(case, &p("resistance_quadratic")) < 0.0 {
+                if get_f(case, &p("resistance_linear")) < 0.0 || get_f(case, &p("resistance_quadratic")) < 0.0 {
                     bad(
                         p("resistance_linear"),
                         "the network resistances must not be negative".into(),
@@ -316,15 +317,15 @@ impl Components {
         if !enabled(case) {
             return Ok(None);
         }
-        let (rho, nu) = (gf(case, "physics.rho"), gf(case, "physics.nu"));
+        let (rho, nu) = (get_f(case, "physics.rho"), get_f(case, "physics.nu"));
         let mut items = Vec::new();
         let mut errs = Vec::new();
         for n in names(case) {
             let p = |f: &str| format!("components.{n}.{f}");
-            let kind_s = gs(case, &p("type"));
-            let relax = gf(case, &p("relax")).clamp(0.01, 1.0);
+            let kind_s = get_s(case, &p("type"));
+            let relax = get_f(case, &p("relax")).clamp(0.01, 1.0);
             if kind_s == "fan_boundary" {
-                let patch = gs(case, &p("patch"));
+                let patch = get_s(case, &p("patch"));
                 if geom.mesh.patch(&patch).is_none() {
                     errs.push(Diagnostic {
                         path: p("patch"),
@@ -348,7 +349,7 @@ impl Components {
                     name: n.clone(),
                     kind: Kind::FanBoundary {
                         patch,
-                        p_ref: gf(case, &p("reference_pressure")),
+                        p_ref: get_f(case, &p("reference_pressure")),
                         curve,
                         p_used: None,
                     },
@@ -361,7 +362,7 @@ impl Components {
                 continue;
             }
             if kind_s == "network_outlet" {
-                let patch = gs(case, &p("patch"));
+                let patch = get_s(case, &p("patch"));
                 if geom.mesh.patch(&patch).is_none() {
                     errs.push(Diagnostic {
                         path: p("patch"),
@@ -374,10 +375,10 @@ impl Components {
                     name: n.clone(),
                     kind: Kind::Network {
                         patch,
-                        p_ref: gf(case, &p("reference_pressure")),
-                        r1: gf(case, &p("resistance_linear")),
-                        r2: gf(case, &p("resistance_quadratic")),
-                        p_used: gf(case, &p("reference_pressure")),
+                        p_ref: get_f(case, &p("reference_pressure")),
+                        r1: get_f(case, &p("resistance_linear")),
+                        r2: get_f(case, &p("resistance_quadratic")),
+                        p_used: get_f(case, &p("reference_pressure")),
                     },
                     zone: Vec::new(),
                     flow: None,
@@ -417,7 +418,7 @@ impl Components {
                 }
             };
             let has_loss = kind_s == "heat_exchanger"
-                && (gf(case, &p("loss_coefficient")) > 0.0 || gf(case, &p("loss_linear")) > 0.0);
+                && (get_f(case, &p("loss_coefficient")) > 0.0 || get_f(case, &p("loss_linear")) > 0.0);
             if (matches!(kind_s.as_str(), "fan" | "porous_jump") || has_loss)
                 && flow.exit.iter().all(|&(f, _)| f >= geom.n_internal)
             {
@@ -443,13 +444,13 @@ impl Components {
                 "porous_jump" => Kind::Jump {
                     nu,
                     mu: rho * nu,
-                    alpha: gf(case, &p("permeability")),
-                    c2: gf(case, &p("inertial_resistance")),
-                    t: gf(case, &p("thickness")),
+                    alpha: get_f(case, &p("permeability")),
+                    c2: get_f(case, &p("inertial_resistance")),
+                    t: get_f(case, &p("thickness")),
                 },
                 _ => {
                     let mut ntu = None;
-                    if gs(case, &p("mode")) == "ntu" {
+                    if get_s(case, &p("mode")) == "ntu" {
                         let mut secondary = None;
                         if getb(case, &p("dual_cell")) {
                             let sp = format!("components.{n}.secondary");
@@ -493,8 +494,8 @@ impl Components {
                                 }
                             };
                             let sloss = (
-                                gf(case, &format!("{sp}.loss_linear")),
-                                gf(case, &format!("{sp}.loss_coefficient")),
+                                get_f(case, &format!("{sp}.loss_linear")),
+                                get_f(case, &format!("{sp}.loss_coefficient")),
                             );
                             if (sloss.0 > 0.0 || sloss.1 > 0.0) && sflow.exit.iter().all(|&(f, _)| f >= geom.n_internal)
                             {
@@ -516,27 +517,27 @@ impl Components {
                             });
                         }
                         ntu = Some(NtuModel {
-                            arrangement: Arrangement::parse(&gs(case, &p("arrangement")))
+                            arrangement: Arrangement::parse(&get_s(case, &p("arrangement")))
                                 .unwrap_or(Arrangement::Counterflow),
-                            ua: gf(case, &p("ua")),
-                            t_secondary: gf(case, &p("secondary_temperature")),
-                            c_secondary: gf(case, &p("secondary_capacity_rate")),
+                            ua: get_f(case, &p("ua")),
+                            t_secondary: get_f(case, &p("secondary_temperature")),
+                            c_secondary: get_f(case, &p("secondary_capacity_rate")),
                             secondary,
                         });
                     }
                     Kind::Hx {
-                        effectiveness: (gs(case, &p("mode")) == "effectiveness").then(|| {
+                        effectiveness: (get_s(case, &p("mode")) == "effectiveness").then(|| {
                             (
-                                gf(case, &p("effectiveness")),
-                                gf(case, &p("secondary_temperature")),
-                                gf(case, &p("secondary_capacity_rate")),
+                                get_f(case, &p("effectiveness")),
+                                get_f(case, &p("secondary_temperature")),
+                                get_f(case, &p("secondary_capacity_rate")),
                             )
                         }),
-                        duty: gf(case, &p("duty")),
+                        duty: get_f(case, &p("duty")),
                         last_duty: 0.0,
                         last_t_in: 0.0,
                         ntu,
-                        loss: (gf(case, &p("loss_linear")), gf(case, &p("loss_coefficient"))),
+                        loss: (get_f(case, &p("loss_linear")), get_f(case, &p("loss_coefficient"))),
                         last_eps: 0.0,
                         last_ntu: 0.0,
                     }
@@ -558,7 +559,7 @@ impl Components {
         Ok(Some(Components {
             items,
             rho,
-            cp: gf(case, "physics.cp"),
+            cp: get_f(case, "physics.cp"),
         }))
     }
 

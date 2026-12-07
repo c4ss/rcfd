@@ -10,6 +10,7 @@
 //! additionally refer to other reports by name.
 
 use crate::case::{Case, Diagnostic};
+use crate::sim::{get_f, get_s};
 use crate::spec::Algorithm;
 use rcfd_core::expr::{Compiled, Context, Expr, ExprError};
 use rcfd_core::table::{CsvSpec, Extrapolation, Table};
@@ -176,18 +177,6 @@ pub fn bc_source(case: &Case, path: &str, ctx: &Context) -> String {
         }
         _ => src,
     }
-}
-
-fn get_s(c: &Case, path: &str) -> String {
-    c.tree()
-        .get(path)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
-fn get_f(c: &Case, path: &str) -> f64 {
-    c.tree().get(path).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn diag(path: &str, e: &ExprError, src: &str) -> Diagnostic {

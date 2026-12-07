@@ -11,6 +11,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::rules::{RuleDiagnostic, Severity};
+use crate::sim::get_s;
 use rcfd_core::expr::Expr;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
@@ -168,13 +169,6 @@ const POSITION_KEYS: [&str; 23] = [
     "disk_axis",
     "cone_axis",
 ];
-
-fn get_s(case: &Case, path: &str) -> String {
-    case.get(path)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
 
 /// True when the expression `src` reads x, y or z.
 fn uses_xyz(src: &str) -> bool {

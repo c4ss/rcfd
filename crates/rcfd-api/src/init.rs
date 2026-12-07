@@ -5,28 +5,13 @@
 //! coarse-level pre-solve. `Simulation::new` applies them.
 
 use crate::case::{Case, Diagnostic};
-use crate::spec::Algorithm;
+use crate::sim::{get_f, get_i, get_s};
+use crate::spec::{Algorithm, Generator};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::potential::{self, PotentialBc};
 use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_mesh::PatchKind;
 use serde_json::json;
-
-fn gs(c: &Case, p: &str) -> String {
-    c.tree()
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
-fn gf(c: &Case, p: &str) -> f64 {
-    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
-fn gi(c: &Case, p: &str) -> i64 {
-    c.tree().get(p).ok().and_then(|v| v.as_i64()).unwrap_or(0)
-}
 
 fn d(path: &str, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
@@ -37,21 +22,21 @@ fn d(path: &str, message: impl Into<String>) -> Diagnostic {
 }
 
 /// Generators whose cell counts the coarse pre-solve can divide.
-const COARSENABLE: [&str; 9] = [
-    "box_2d",
-    "channel_2d",
-    "cavity_2d",
-    "wedge_2d",
-    "nozzle_2d",
-    "cylinder_ogrid",
-    "annulus_3d",
-    "channel_2d_interface",
-    "annulus_3d_interface",
+const COARSENABLE: [Generator; 9] = [
+    Generator::Box2d,
+    Generator::Channel2d,
+    Generator::Cavity2d,
+    Generator::Wedge2d,
+    Generator::Nozzle2d,
+    Generator::CylinderOgrid,
+    Generator::Annulus3d,
+    Generator::Channel2dInterface,
+    Generator::Annulus3dInterface,
 ];
 
 /// The configured method.
 pub fn method(case: &Case) -> String {
-    gs(case, "initial.method")
+    get_s(case, "initial.method")
 }
 
 /// Settings checks (no mesh needed).
@@ -68,16 +53,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     if m == "coarse" {
-        let generator = gs(case, "mesh.generator");
-        if gs(case, "mesh.source") == "file" {
-            out.push(d(
-                "initial.method",
-                "the coarse pre-solve divides the cell counts of a generated mesh; an imported mesh (mesh.source = \"file\") has none",
-            ));
-        } else if !COARSENABLE.contains(&generator.as_str()) {
+        let generator = case.spec().generator();
+        if let Some(generator) = generator.filter(|g| !COARSENABLE.contains(g)) {
             out.push(d(
                 "initial.method",
                 format!("the coarse pre-solve divides the cell counts of a generated mesh; mesh.generator = \"{generator}\" has none"),
+            ));
+        } else if generator.is_none() {
+            out.push(d(
+                "initial.method",
+                "the coarse pre-solve divides the cell counts of a generated mesh; an imported mesh (mesh.source = \"file\") has none",
             ));
         } else if let Err(mut e) = coarse_case(case) {
             out.append(&mut e);
@@ -89,29 +74,24 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
 /// The case with the cell counts divided by `initial.coarse_factor`, `initial.method = "uniform"` and
 /// `solver.max_iterations = initial.coarse_iterations`.
 pub fn coarse_case(case: &Case) -> Result<Case, Vec<Diagnostic>> {
-    let f = gi(case, "initial.coarse_factor").max(2);
-    let generator = gs(case, "mesh.generator");
-    if gs(case, "mesh.source") == "file" || !COARSENABLE.contains(&generator.as_str()) {
+    let f = get_i(case, "initial.coarse_factor").max(2);
+    let Some(generator) = case.spec().generator().filter(|g| COARSENABLE.contains(g)) else {
         return Err(vec![d(
             "initial.method",
             "the coarse pre-solve divides the cell counts of a generated mesh (an imported mesh or this generator has none)",
         )]);
-    }
+    };
     let mut keys = vec!["mesh.nx", "mesh.ny"];
-    if generator.starts_with("annulus_3d") {
-        keys.push("mesh.nz");
-    }
-    if generator.ends_with("_interface") {
-        keys.push("mesh.nx_right");
-        keys.push("mesh.ny_right");
-        if generator.starts_with("annulus_3d") {
-            keys.push("mesh.nz_right");
-        }
+    match generator {
+        Generator::Annulus3d => keys.push("mesh.nz"),
+        Generator::Channel2dInterface => keys.extend(["mesh.nx_right", "mesh.ny_right"]),
+        Generator::Annulus3dInterface => keys.extend(["mesh.nz", "mesh.nx_right", "mesh.ny_right", "mesh.nz_right"]),
+        _ => {}
     }
     let mut out = case.clone();
     let mut errs = Vec::new();
     for k in keys {
-        let n = gi(case, k);
+        let n = get_i(case, k);
         if n == 0 && k.ends_with("_right") {
             continue; // follows the left block
         }
@@ -129,7 +109,7 @@ pub fn coarse_case(case: &Case) -> Result<Case, Vec<Diagnostic>> {
     if !errs.is_empty() {
         return Err(errs);
     }
-    let its = gi(case, "initial.coarse_iterations").max(1);
+    let its = get_i(case, "initial.coarse_iterations").max(1);
     for (k, v) in [
         ("initial.method", json!("uniform")),
         ("solver.max_iterations", json!(its)),
@@ -171,12 +151,12 @@ pub fn potential_fields(
         if case.tree().get(&b).is_err() {
             continue;
         }
-        if gs(case, &format!("{b}.pressure")) == "fixed" {
-            fixed_p.push((p.name.clone(), gf(case, &format!("{b}.pressure_value"))));
+        if get_s(case, &format!("{b}.pressure")) == "fixed" {
+            fixed_p.push((p.name.clone(), get_f(case, &format!("{b}.pressure_value"))));
             patches.push((p.name.clone(), PotentialBc::Dirichlet));
             continue;
         }
-        let kind = gs(case, &format!("{b}.velocity"));
+        let kind = get_s(case, &format!("{b}.velocity"));
         if kind == "zero_gradient" {
             errs.push(d(
                 &format!("{b}.velocity"),
@@ -213,7 +193,7 @@ pub fn potential_fields(
     let flow = potential::potential_flow(geom, &patches).map_err(|m| vec![d("initial.method", m)])?;
     let head = potential::bernoulli_head(geom, &flow.u, &fixed_p).unwrap_or_else(|| {
         let umax2 = flow.u.iter().map(|v| vec3::dot(*v, *v)).fold(0.0, f64::max);
-        gf(case, "initial.pressure") + 0.5 * umax2
+        get_f(case, "initial.pressure") + 0.5 * umax2
     });
     let p = potential::bernoulli_pressure(&flow.u, head);
     Ok((flow.u, p))

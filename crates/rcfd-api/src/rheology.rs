@@ -20,6 +20,7 @@
 //! diffusion term `div(nu grad u)` (the transposed-gradient term of a variable viscosity is not included).
 
 use crate::case::{Case, Diagnostic};
+use crate::sim::{get_f, get_s};
 use crate::spec::Algorithm;
 use rcfd_core::table::Table;
 use rcfd_fv::{FvGeometry, VectorField};
@@ -116,21 +117,9 @@ pub struct Rheology {
     seam: Option<Vec<rcfd_fv::PeriodicPair>>,
 }
 
-fn f(c: &Case, p: &str) -> f64 {
-    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
-fn s(c: &Case, p: &str) -> String {
-    c.tree()
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
 /// Is a non-trivial viscosity law requested?
 pub fn enabled(case: &Case) -> bool {
-    s(case, "rheology.model") != "newtonian" || s(case, "rheology.shift") != "none"
+    get_s(case, "rheology.model") != "newtonian" || get_s(case, "rheology.shift") != "none"
 }
 
 impl Rheology {
@@ -139,7 +128,7 @@ impl Rheology {
         if !enabled(case) {
             return None;
         }
-        let model = match s(case, "rheology.model").as_str() {
+        let model = match get_s(case, "rheology.model").as_str() {
             "power_law" => Model::PowerLaw,
             "carreau" => Model::Carreau,
             "carreau_yasuda" => Model::CarreauYasuda,
@@ -148,20 +137,20 @@ impl Rheology {
             "bingham" => Model::Bingham,
             _ => Model::Newtonian,
         };
-        let rho = f(case, "physics.rho");
-        let t_ref = f(case, "rheology.reference_temperature");
-        let shift = match s(case, "rheology.shift").as_str() {
+        let rho = get_f(case, "physics.rho");
+        let t_ref = get_f(case, "rheology.reference_temperature");
+        let shift = match get_s(case, "rheology.shift").as_str() {
             "arrhenius" => Shift::Arrhenius {
-                e: f(case, "rheology.activation_temperature"),
+                e: get_f(case, "rheology.activation_temperature"),
                 t_ref,
             },
             "wlf" => Shift::Wlf {
-                c1: f(case, "rheology.wlf_c1"),
-                c2: f(case, "rheology.wlf_c2"),
+                c1: get_f(case, "rheology.wlf_c1"),
+                c2: get_f(case, "rheology.wlf_c2"),
                 t_ref,
             },
             "table" => {
-                let name = s(case, "rheology.shift_table");
+                let name = get_s(case, "rheology.shift_table");
                 let table = crate::exprs::load_tables(case).0.get(&name).cloned();
                 match table.and_then(|t| t.output_index("a_T").map(|out| (t, out))) {
                     Some((table, out)) => Shift::Table { table, out },
@@ -172,27 +161,27 @@ impl Rheology {
         };
         Some(Rheology {
             model,
-            k: f(case, "rheology.consistency_index"),
+            k: get_f(case, "rheology.consistency_index"),
             n: if model == Model::Bingham {
                 1.0
             } else {
-                f(case, "rheology.power_index")
+                get_f(case, "rheology.power_index")
             },
             mu0: if model == Model::Newtonian {
-                f(case, "physics.nu") * rho
+                get_f(case, "physics.nu") * rho
             } else {
-                f(case, "rheology.zero_shear_viscosity")
+                get_f(case, "rheology.zero_shear_viscosity")
             },
-            mu_inf: f(case, "rheology.infinite_shear_viscosity"),
-            lambda: f(case, "rheology.time_constant"),
-            a: f(case, "rheology.yasuda_exponent"),
-            m: f(case, "rheology.cross_exponent"),
-            tau0: f(case, "rheology.yield_stress"),
-            reg: f(case, "rheology.regularisation_time"),
-            mu_min: f(case, "rheology.min_viscosity"),
-            mu_max: f(case, "rheology.max_viscosity"),
+            mu_inf: get_f(case, "rheology.infinite_shear_viscosity"),
+            lambda: get_f(case, "rheology.time_constant"),
+            a: get_f(case, "rheology.yasuda_exponent"),
+            m: get_f(case, "rheology.cross_exponent"),
+            tau0: get_f(case, "rheology.yield_stress"),
+            reg: get_f(case, "rheology.regularisation_time"),
+            mu_min: get_f(case, "rheology.min_viscosity"),
+            mu_max: get_f(case, "rheology.max_viscosity"),
             shift,
-            relax: f(case, "rheology.relax"),
+            relax: get_f(case, "rheology.relax"),
             rho,
             prev: None,
             seam: None,
@@ -314,13 +303,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         line: None,
         message,
     };
-    let model = s(case, "rheology.model");
-    let (k, n) = (f(case, "rheology.consistency_index"), f(case, "rheology.power_index"));
-    let (mu0, mu_inf) = (
-        f(case, "rheology.zero_shear_viscosity"),
-        f(case, "rheology.infinite_shear_viscosity"),
+    let model = get_s(case, "rheology.model");
+    let (k, n) = (
+        get_f(case, "rheology.consistency_index"),
+        get_f(case, "rheology.power_index"),
     );
-    let lambda = f(case, "rheology.time_constant");
+    let (mu0, mu_inf) = (
+        get_f(case, "rheology.zero_shear_viscosity"),
+        get_f(case, "rheology.infinite_shear_viscosity"),
+    );
+    let lambda = get_f(case, "rheology.time_constant");
     if matches!(model.as_str(), "power_law" | "herschel_bulkley" | "bingham") && k <= 0.0 {
         out.push(bad(
             "rheology.consistency_index",
@@ -339,34 +331,37 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             out.push(bad("rheology.time_constant", "must be positive".into()));
         }
     }
-    if model == "carreau_yasuda" && f(case, "rheology.yasuda_exponent") <= 0.0 {
+    if model == "carreau_yasuda" && get_f(case, "rheology.yasuda_exponent") <= 0.0 {
         out.push(bad("rheology.yasuda_exponent", "must be positive".into()));
     }
-    if model == "cross" && f(case, "rheology.cross_exponent") <= 0.0 {
+    if model == "cross" && get_f(case, "rheology.cross_exponent") <= 0.0 {
         out.push(bad("rheology.cross_exponent", "must be positive".into()));
     }
     if matches!(model.as_str(), "herschel_bulkley" | "bingham") {
-        if f(case, "rheology.yield_stress") <= 0.0 {
+        if get_f(case, "rheology.yield_stress") <= 0.0 {
             out.push(bad(
                 "rheology.yield_stress",
                 format!("the {model} law needs a positive yield stress"),
             ));
         }
-        if f(case, "rheology.regularisation_time") <= 0.0 {
+        if get_f(case, "rheology.regularisation_time") <= 0.0 {
             out.push(bad("rheology.regularisation_time", "must be positive".into()));
         }
     }
     if n <= 0.0 {
         out.push(bad("rheology.power_index", "must be positive".into()));
     }
-    let (lo, hi) = (f(case, "rheology.min_viscosity"), f(case, "rheology.max_viscosity"));
+    let (lo, hi) = (
+        get_f(case, "rheology.min_viscosity"),
+        get_f(case, "rheology.max_viscosity"),
+    );
     if hi <= lo || hi <= 0.0 {
         out.push(bad(
             "rheology.max_viscosity",
             "must be positive and larger than min_viscosity".into(),
         ));
     }
-    let shift = s(case, "rheology.shift");
+    let shift = get_s(case, "rheology.shift");
     if shift != "none" {
         if !case
             .tree()
@@ -386,17 +381,17 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "a temperature shift is not defined for the yield-stress laws".into(),
             ));
         }
-        if f(case, "rheology.reference_temperature") <= 0.0 {
+        if get_f(case, "rheology.reference_temperature") <= 0.0 {
             out.push(bad(
                 "rheology.reference_temperature",
                 "must be positive (kelvin)".into(),
             ));
         }
-        if shift == "wlf" && f(case, "rheology.wlf_c2") <= 0.0 {
+        if shift == "wlf" && get_f(case, "rheology.wlf_c2") <= 0.0 {
             out.push(bad("rheology.wlf_c2", "must be positive".into()));
         }
         if shift == "table" {
-            let name = s(case, "rheology.shift_table");
+            let name = get_s(case, "rheology.shift_table");
             match crate::exprs::load_tables(case).0.get(&name) {
                 None => out.push(bad(
                     "rheology.shift_table",

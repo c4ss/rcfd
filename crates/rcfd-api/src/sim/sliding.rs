@@ -16,7 +16,7 @@
 
 use super::{diag, get_f, get_s, get_v, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
-use crate::spec::Algorithm;
+use crate::spec::{Algorithm, Generator};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
@@ -35,13 +35,13 @@ use std::sync::Arc;
 pub(crate) const TABLE: &str = "mesh.sliding";
 
 /// The generator whose rotor and stator blocks slide (D1).
-const GENERATOR: &str = "annulus_3d_cylindrical_interface";
+const GENERATOR: Generator = Generator::Annulus3dCylindricalInterface;
 
 /// The sector rotor-stator generator whose rotor sector slides against the stator sector (F-711, ADR 0646 G1).
-const SECTOR_GENERATOR: &str = "annulus_3d_sector_cylindrical_interface";
+const SECTOR_GENERATOR: Generator = Generator::Annulus3dSectorCylindricalInterface;
 
 /// The generator whose periodic channel is cut into a slider and a stator (F-729, ADR 1035 G1p).
-const PLANAR_GENERATOR: &str = "box_2d";
+const PLANAR_GENERATOR: Generator = Generator::Box2d;
 
 /// Path of the planar pair's table (F-729, ADR 1035 G2p).
 const PLANAR: &str = "mesh.sliding.planar";
@@ -139,14 +139,14 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    let generator = get_s(case, "mesh.generator");
-    if get_s(case, "mesh.source") == "file" {
-        out.push(refused("mesh.source", "a mesh file"));
-    } else if generator != GENERATOR && generator != SECTOR_GENERATOR && generator != PLANAR_GENERATOR {
-        out.push(refused(
+    let generator = case.spec().generator();
+    match generator {
+        None => out.push(refused("mesh.source", "a mesh file")),
+        Some(GENERATOR | SECTOR_GENERATOR | PLANAR_GENERATOR) => {}
+        Some(g) => out.push(refused(
             "mesh.generator",
-            &format!("mesh.generator = \"{generator}\" ({GENERATOR} and {SECTOR_GENERATOR} are)"),
-        ));
+            &format!("mesh.generator = \"{g}\" ({GENERATOR} and {SECTOR_GENERATOR} are)"),
+        )),
     }
     let alg = case.spec().algorithm;
     if alg != Algorithm::Piso && alg != Algorithm::Pimple {
@@ -167,20 +167,20 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             "mesh.sliding.angular_velocity",
             "the angular velocity must be finite",
         ));
-    } else if generator == SECTOR_GENERATOR && get_f(case, "mesh.sliding.angular_velocity") < 0.0 {
+    } else if generator == Some(SECTOR_GENERATOR) && get_f(case, "mesh.sliding.angular_velocity") < 0.0 {
         out.push(at(
             "mesh.sliding.angular_velocity",
             format!("the rotor sector of {SECTOR_GENERATOR} turns forwards only: angular_velocity >= 0 (the periodic sliding re-images the rotor one pitch forwards, ADR 0634, ADR 0646)"),
         ));
     }
     // ADR 0654 S2: the full annulus is coupled at coincidences always (F-710)
-    if generator != SECTOR_GENERATOR && generator != PLANAR_GENERATOR && coincidences_present(case) {
+    if !matches!(generator, Some(SECTOR_GENERATOR | PLANAR_GENERATOR)) && coincidences_present(case) {
         out.push(at(
             COINCIDENCES,
             format!("[mesh.sliding.coincidences] is for {SECTOR_GENERATOR} only: the full annulus of {GENERATOR} is coupled at node coincidences always (F-710, ADR 0638); remove the table"),
         ));
     }
-    if generator == PLANAR_GENERATOR {
+    if generator == Some(PLANAR_GENERATOR) {
         out.extend(check_planar(case));
     } else if planar_present(case) {
         out.push(at(
@@ -272,7 +272,7 @@ fn planar_pair(case: &Case) -> Result<PeriodicSlidingInterface, Vec<Diagnostic>>
 /// Whether the run of `case` builds the planar pair (F-1147, ADR 1048 P): `[mesh.sliding]` written on a `box_2d`
 /// generator mesh, with or without `[mesh.sliding.planar]`, as `new_sliding` decides.
 pub fn is_planar(case: &Case) -> bool {
-    present(case) && get_s(case, "mesh.source") != "file" && get_s(case, "mesh.generator") == PLANAR_GENERATOR
+    present(case) && case.spec().generator() == Some(PLANAR_GENERATOR)
 }
 
 /// The cells of the planar pair of `case` (ADR 1048 P): the slider's `nx` and the stator's `stator_nx` (0 = `nx`)
@@ -375,8 +375,8 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         return Err(vec![refused("mesh.transform", "a rotation of the mesh")]);
     }
     let me = |e: rcfd_core::Error| diag(TABLE, e.to_string());
-    let sector = get_s(case, "mesh.generator") == SECTOR_GENERATOR;
-    let planar = get_s(case, "mesh.generator") == PLANAR_GENERATOR;
+    let sector = case.spec().generator() == Some(SECTOR_GENERATOR);
+    let planar = case.spec().generator() == Some(PLANAR_GENERATOR);
     let pair = if planar {
         // F-729, ADR 1035 G1p: the planar pair at offset 0
         let iface = planar_pair(case)?;

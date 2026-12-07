@@ -280,11 +280,8 @@ named!(
 /// `boundaries.<n>.velocity`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum VelocityBc {
-    /// Fixed value, or per component expressions (`velocity_expression_x|y|z`, `""` = none).
-    Fixed {
-        /// The expressions.
-        expressions: [String; 3],
-    },
+    /// Fixed value, or per component expressions (`velocity_expression_x|y|z`).
+    Fixed,
     /// Zero gradient.
     ZeroGradient,
     /// Symmetry plane.
@@ -343,9 +340,7 @@ impl Boundary {
         let at = |k: &str| format!("{b}.{k}");
         let kind = r.s(&at("velocity"));
         let velocity = match kind.as_str() {
-            "fixed" => VelocityBc::Fixed {
-                expressions: ["x", "y", "z"].map(|c| r.s(&at(&format!("velocity_expression_{c}")))),
-            },
+            "fixed" => VelocityBc::Fixed,
             "zero_gradient" => VelocityBc::ZeroGradient,
             "symmetry" => VelocityBc::Symmetry,
             "freestream" => VelocityBc::Freestream,
@@ -376,6 +371,14 @@ pub struct CaseSpec {
 }
 
 impl CaseSpec {
+    /// The generator, `None` for a mesh file.
+    pub fn generator(&self) -> Option<Generator> {
+        match self.mesh {
+            Mesh::Generator(g) => Some(g),
+            Mesh::File { .. } => None,
+        }
+    }
+
     /// Read the typed case from a settings tree; a name no variant has is reported at its path.
     pub fn from_tree(tree: &SettingsTree) -> Result<CaseSpec, Vec<Diagnostic>> {
         let r = Reader(tree);

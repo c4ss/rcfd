@@ -13,7 +13,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
-use crate::spec::Algorithm;
+use crate::spec::{Algorithm, Generator};
 use rcfd_core::expr::{Compiled, Expr};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
@@ -394,10 +394,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     out.extend(crate::sim::sliding_check(case));
     // ADR 0257 D5 N2: the cross-section belongs to the generator box_3d (checked with or without a moving mesh)
     let section = get_s(case, SECTION);
-    if !section.is_empty()
-        && section != "box"
-        && (get_s(case, "mesh.source") == "file" || get_s(case, "mesh.generator") != "box_3d")
-    {
+    if !section.is_empty() && section != "box" && case.spec().generator() != Some(Generator::Box3d) {
         out.push(d(
             SECTION,
             format!("section = \"{section}\" belongs to mesh.generator = \"box_3d\"; remove the table [mesh.box_3d] or use that generator"),
@@ -617,12 +614,13 @@ fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
             ));
         }
     }
-    if get_s(case, "mesh.source") == "file" {
+    let generator = case.spec().generator();
+    if generator.is_none() {
         out.push(d(
             "mesh.source",
             "layering needs the generated mesh mesh.generator = \"box_3d\" (ADR 0191 W3)",
         ));
-    } else if get_s(case, "mesh.generator") != "box_3d" {
+    } else if generator != Some(Generator::Box3d) {
         out.push(d(
             "mesh.generator",
             "layering needs mesh.generator = \"box_3d\": a uniform stack of nx layers along x whose last plane, the patch xmax, is the piston (ADR 0191 W3)",

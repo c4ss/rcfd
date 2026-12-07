@@ -10,6 +10,7 @@
 //! D2), and a generator's mesh is never touched (the key is refused on a generator, D3).
 
 use crate::case::{Case, Diagnostic};
+use crate::sim::{get_f, get_s};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
@@ -78,17 +79,6 @@ fn diag(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
     }
 }
 
-fn text(case: &Case, path: &str) -> String {
-    case.get(path)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
-fn number(case: &Case, path: &str) -> f64 {
-    case.get(path).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
 /// The list at `path`: `None` when it is not a list of finite numbers.
 fn list(case: &Case, path: &str) -> Option<Vec<f64>> {
     let v = case.get(path).ok()?;
@@ -127,14 +117,14 @@ fn read(case: &Case, name: &str) -> Pair {
     let p = |f: &str| format!("{TABLE}.{name}.{f}");
     Pair {
         name: name.to_string(),
-        a: text(case, &p("a")),
-        b: text(case, &p("b")),
-        rotational: text(case, &p("type")) != "translational",
+        a: get_s(case, &p("a")),
+        b: get_s(case, &p("b")),
+        rotational: get_s(case, &p("type")) != "translational",
         origin: vec_of(&list(case, &p("origin")).unwrap_or_default()),
         axis: vec_of(&list(case, &p("axis")).unwrap_or_default()),
-        angle_deg: number(case, &p("angle")),
+        angle_deg: get_f(case, &p("angle")),
         offset: vec_of(&list(case, &p("offset")).unwrap_or_default()),
-        tolerance: number(case, &p("tolerance")),
+        tolerance: get_f(case, &p("tolerance")),
     }
 }
 
@@ -145,7 +135,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if names.is_empty() {
         return out;
     }
-    let file = text(case, "mesh.source") == "file";
+    let file = get_s(case, "mesh.source") == "file";
     let mut seen: Vec<String> = Vec::new();
     for n in &names {
         let at = format!("{TABLE}.{n}");
@@ -156,7 +146,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "periodic pairs are made for a mesh file or recipe (mesh.source = \"file\"); a generator makes its own pairs (periodic_x, periodic_y, periodic_z or its fixed pairs)",
             ));
         }
-        let (a, b) = (text(case, &p("a")), text(case, &p("b")));
+        let (a, b) = (get_s(case, &p("a")), get_s(case, &p("b")));
         if a.is_empty() {
             out.push(diag(p("a"), "name the patch a of the pair"));
         }
@@ -189,8 +179,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         };
         let three = |f: &str| list(case, &p(f)).is_some_and(|x| x.len() == 3);
         let nonzero = |f: &str| list(case, &p(f)).is_some_and(|x| x.len() == 3 && x.iter().any(|c| *c != 0.0));
-        let angle = number(case, &p("angle"));
-        if text(case, &p("type")) == "translational" {
+        let angle = get_f(case, &p("angle"));
+        if get_s(case, &p("type")) == "translational" {
             if !nonzero("offset") {
                 out.push(diag(
                     p("offset"),

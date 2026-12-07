@@ -5,17 +5,10 @@
 //! Only this one assignment is implemented; per-region energy, radiation and species models are named gaps of the roadmap item.
 
 use crate::case::{Case, Diagnostic};
+use crate::sim::get_s;
 use crate::spec::Turbulence;
 use rcfd_core::settings::Schema;
 use rcfd_fv::FvGeometry;
-
-fn gs(c: &Case, p: &str) -> String {
-    c.tree()
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
 
 /// Names of the configured regions.
 pub fn names(case: &Case) -> Vec<String> {
@@ -53,7 +46,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     for n in names(case) {
         let p = |f: &str| format!("regions.{n}.{f}");
         out.extend(crate::sources::check_zone(case, &format!("regions.{n}")));
-        if gs(case, &p("turbulence")) != "laminar" {
+        if get_s(case, &p("turbulence")) != "laminar" {
             continue;
         }
         let mut bad = |path: String, message: &str| {
@@ -95,7 +88,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
 pub fn laminar_cells(case: &Case, geom: &FvGeometry) -> Result<Option<Vec<bool>>, Diagnostic> {
     let mut mask: Option<Vec<bool>> = None;
     for n in names(case) {
-        if gs(case, &format!("regions.{n}.turbulence")) != "laminar" {
+        if get_s(case, &format!("regions.{n}.turbulence")) != "laminar" {
             continue;
         }
         let zone = crate::sources::zone_cells(case, &format!("regions.{n}"), geom, None)?;

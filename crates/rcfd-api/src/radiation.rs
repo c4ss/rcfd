@@ -2,7 +2,8 @@
 //! The physics is in `rcfd_fv::radiation`.
 
 use crate::case::{Case, Diagnostic};
-use crate::sources::{gf, gs};
+use crate::sim::{get_f, get_s};
+
 use crate::spec::Algorithm;
 use rcfd_fv::diffusion::uniform_gamma;
 use rcfd_fv::energy::EnergySolver;
@@ -12,7 +13,7 @@ use std::sync::Arc;
 
 /// Is a radiation model selected?
 pub fn enabled(case: &Case) -> bool {
-    matches!(gs(case, "radiation.model").as_str(), "rosseland" | "p1")
+    matches!(get_s(case, "radiation.model").as_str(), "rosseland" | "p1")
 }
 
 /// Settings checks.
@@ -29,9 +30,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         })
     };
     let (a, s, n) = (
-        gf(case, "radiation.absorption_coefficient"),
-        gf(case, "radiation.scattering_coefficient"),
-        gf(case, "radiation.refractive_index"),
+        get_f(case, "radiation.absorption_coefficient"),
+        get_f(case, "radiation.scattering_coefficient"),
+        get_f(case, "radiation.refractive_index"),
     );
     if a.is_nan() || a < 0.0 {
         bad("radiation.absorption_coefficient", "must not be negative [1/m]".into());
@@ -70,7 +71,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         );
     }
     for b in case.tree().names("boundaries").unwrap_or_default() {
-        let e = gf(case, &format!("boundaries.{b}.emissivity"));
+        let e = get_f(case, &format!("boundaries.{b}.emissivity"));
         if !(e > 0.0 && e <= 1.0) {
             bad(&format!("boundaries.{b}.emissivity"), "must be in (0, 1]".into());
         }
@@ -98,12 +99,12 @@ impl Radiation {
             return None;
         }
         let (a, s, n) = (
-            gf(case, "radiation.absorption_coefficient"),
-            gf(case, "radiation.scattering_coefficient"),
-            gf(case, "radiation.refractive_index"),
+            get_f(case, "radiation.absorption_coefficient"),
+            get_f(case, "radiation.scattering_coefficient"),
+            get_f(case, "radiation.refractive_index"),
         );
-        let rho_cp = gf(case, "physics.rho") * gf(case, "physics.cp");
-        let model = if gs(case, "radiation.model") == "p1" {
+        let rho_cp = get_f(case, "physics.rho") * get_f(case, "physics.cp");
+        let model = if get_s(case, "radiation.model") == "p1" {
             let walls: Vec<WallRadiation> = geom
                 .mesh
                 .patches()
@@ -114,8 +115,8 @@ impl Radiation {
                 })
                 .map(|(_, p)| WallRadiation {
                     patch: p.name.clone(),
-                    emissivity: (gs(case, &format!("boundaries.{}.velocity", p.name)) != "symmetry")
-                        .then(|| gf(case, &format!("boundaries.{}.emissivity", p.name))),
+                    emissivity: (get_s(case, &format!("boundaries.{}.velocity", p.name)) != "symmetry")
+                        .then(|| get_f(case, &format!("boundaries.{}.emissivity", p.name))),
                 })
                 .collect();
             Model::P1(Box::new(P1Solver::new(geom.clone(), t, a, s, n, walls)))

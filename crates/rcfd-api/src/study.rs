@@ -15,7 +15,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::runctl::{self, exit, RunOptions};
-use crate::sim::Simulation;
+use crate::sim::{get_f, Simulation};
 use rcfd_core::settings::Schema;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -115,10 +115,6 @@ fn diag(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
     }
 }
 
-fn get_f64(case: &Case, p: &str) -> f64 {
-    case.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
 fn get_strs(case: &Case, p: &str) -> Vec<String> {
     case.get(p)
         .ok()
@@ -211,8 +207,8 @@ fn expand(case: &Case, name: &str, errs: &mut Vec<Diagnostic>) -> Vec<Value> {
                 return Vec::new();
             }
             let (a, b) = (
-                get_f64(case, &format!("{base}.start")),
-                get_f64(case, &format!("{base}.stop")),
+                get_f(case, &format!("{base}.start")),
+                get_f(case, &format!("{base}.stop")),
             );
             if !a.is_finite() || !b.is_finite() {
                 errs.push(diag(format!("{base}.start"), "start and stop must be finite"));

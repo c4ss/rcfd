@@ -8,6 +8,7 @@
 //! `base_dir`. A key that is empty is not an input. Nothing is read here.
 
 use crate::case::Case;
+use crate::sim::get_s;
 use std::path::{Path, PathBuf};
 
 /// One file (or folder) a case reads.
@@ -21,18 +22,10 @@ pub struct CaseInput {
     pub path: PathBuf,
 }
 
-fn s(case: &Case, key: &str) -> String {
-    case.tree()
-        .get(key)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
 /// Every file `case` reads, in a fixed order (mesh, chemistry, tables, user functions, restart).
 pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
     let mut keys: Vec<String> = Vec::new();
-    if s(case, "mesh.source") == "file" {
+    if get_s(case, "mesh.source") == "file" {
         keys.push("mesh.file".into());
     }
     keys.push("chemistry.mechanism".into());
@@ -49,7 +42,7 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
     }
     keys.into_iter()
         .filter_map(|key| {
-            let file = s(case, &key);
+            let file = get_s(case, &key);
             if file.is_empty() {
                 return None;
             }

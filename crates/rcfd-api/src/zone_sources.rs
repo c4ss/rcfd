@@ -7,6 +7,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
+use crate::sim::{get_f, get_s};
 use crate::spec::Algorithm;
 use rcfd_core::expr::Compiled;
 use rcfd_core::settings::Schema;
@@ -67,18 +68,6 @@ pub fn schema() -> Schema {
             ),
     )
     .doc("Zone sources and fixed values for the temperature and the user scalars (ADR 0019)")
-}
-
-fn gs(c: &Case, p: &str) -> String {
-    c.tree()
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
-fn gf(c: &Case, p: &str) -> f64 {
-    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn d(path: String, message: String) -> Diagnostic {
@@ -145,7 +134,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
             continue;
         }
-        let target = gs(case, &p("target"));
+        let target = get_s(case, &p("target"));
         let temperature = target == "temperature";
         if temperature {
             if !case
@@ -179,8 +168,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 format!("unknown target '{target}' (known: {})", known.join(", ")),
             ));
         }
-        let fixed = gs(case, &p("kind")) == "fixed_value";
-        let k = gf(case, &p("linear_coefficient"));
+        let fixed = get_s(case, &p("kind")) == "fixed_value";
+        let k = get_f(case, &p("linear_coefficient"));
         if k < 0.0 {
             out.push(d(
                 p("linear_coefficient"),
@@ -193,7 +182,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "kind = \"fixed_value\" has no linear part; use kind = \"source\"".into(),
             ));
         }
-        if fixed && gf(case, &p("reference")) != 0.0 {
+        if fixed && get_f(case, &p("reference")) != 0.0 {
             out.push(d(
                 p("reference"),
                 "kind = \"fixed_value\" has no reference level".into(),
@@ -248,13 +237,13 @@ impl ZoneSources {
         let ctx = exprs::spatial_context(case);
         let mut items: Vec<Item> = Vec::new();
         let mut owners: std::collections::HashMap<Option<String>, Vec<Option<String>>> = Default::default();
-        let rho_cp = gf(case, "physics.rho") * gf(case, "physics.cp");
+        let rho_cp = get_f(case, "physics.rho") * get_f(case, "physics.cp");
         let centres: Vec<[f64; 3]> = geom.mesh.cell_centres().to_vec();
         for n in names(case) {
             let p = |f: &str| format!("zone_sources.{n}.{f}");
-            let target = gs(case, &p("target"));
+            let target = get_s(case, &p("target"));
             let scalar = (target != "temperature").then_some(target);
-            let fixed = gs(case, &p("kind")) == "fixed_value";
+            let fixed = get_s(case, &p("kind")) == "fixed_value";
             let mask = match crate::sources::zone_cells(case, &format!("zone_sources.{n}"), geom, None) {
                 Ok(m) => m,
                 Err(e) => {
@@ -293,10 +282,10 @@ impl ZoneSources {
                 scalar,
                 fixed,
                 mask,
-                value: gf(case, &p("value")),
+                value: get_f(case, &p("value")),
                 expr,
-                k: gf(case, &p("linear_coefficient")),
-                reference: gf(case, &p("reference")),
+                k: get_f(case, &p("linear_coefficient")),
+                reference: get_f(case, &p("reference")),
             });
         }
         if !errs.is_empty() {
