@@ -54,7 +54,6 @@ pub mod service;
 pub mod session_journal;
 pub mod sim;
 pub mod solid_case;
-pub mod solid_parallel;
 pub mod sources;
 pub mod stats;
 pub mod study;
