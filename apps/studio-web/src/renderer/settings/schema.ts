@@ -19,6 +19,7 @@
 // number, otherwise the text, which the engine may read as a value with a unit or refuse), and the engine's reply says
 // whether it was taken.
 import type { JsonValue } from '../../shared/actions/params.js';
+import { asJson, asJsonOrUndefined } from '../actions/json.js';
 
 export type SchemaNode = { readonly [k: string]: unknown };
 
@@ -126,7 +127,7 @@ function scalarSpec(node: SchemaNode): ScalarSpec {
             ? 'string'
             : 'json';
   const spec: { -readonly [K in keyof ScalarSpec]: ScalarSpec[K] } = { control };
-  if ('default' in node) spec.default = node['default'] as JsonValue;
+  if ('default' in node) spec.default = asJson(node['default']);
   const min = num(node['minimum']);
   const max = num(node['maximum']);
   if (min !== undefined) spec.minimum = min;
@@ -146,12 +147,21 @@ function fieldOrder(node: SchemaNode): string[] {
 
 /** The UI metadata every node may carry. */
 function meta(node: SchemaNode): Pick<Common, 'label' | 'help' | 'helpFrom' | 'see' | 'advanced'> {
-  const out: { -readonly [K in keyof Common]?: Common[K] } = { advanced: node['x-rcfd-advanced'] === true };
-  if (typeof node['x-rcfd-label'] === 'string' && node['x-rcfd-label'] !== '') out.label = node['x-rcfd-label'];
-  if (typeof node['x-rcfd-help'] === 'string' && node['x-rcfd-help'] !== '') out.help = node['x-rcfd-help'];
-  if (typeof node['x-rcfd-help-from'] === 'string') out.helpFrom = node['x-rcfd-help-from'];
-  if (typeof node['x-rcfd-see'] === 'string') out.see = node['x-rcfd-see'];
-  return out as Pick<Common, 'label' | 'help' | 'helpFrom' | 'see' | 'advanced'>;
+  const text = (k: string): string | undefined => {
+    const v = node[k];
+    return typeof v === 'string' ? v : undefined;
+  };
+  const label = text('x-rcfd-label');
+  const help = text('x-rcfd-help');
+  const helpFrom = text('x-rcfd-help-from');
+  const see = text('x-rcfd-see');
+  return {
+    advanced: node['x-rcfd-advanced'] === true,
+    ...(label ? { label } : {}),
+    ...(help ? { help } : {}),
+    ...(helpFrom !== undefined ? { helpFrom } : {}),
+    ...(see !== undefined ? { see } : {}),
+  };
 }
 
 function recommended(node: SchemaNode): { recommended?: Recommended } {
@@ -217,19 +227,21 @@ export function caseModel(reply: unknown): CaseModel {
 // ---- values
 
 /** The value at a dotted path of the settings tree (settings.get without a path), or undefined when it is absent. */
-export function valueAt(tree: unknown, path: string): JsonValue | undefined {
-  if (path === '') return tree as JsonValue;
+export const valueAt = (tree: unknown, path: string): JsonValue | undefined => asJsonOrUndefined(rawAt(tree, path));
+
+function rawAt(tree: unknown, path: string): unknown {
+  if (path === '') return tree;
   let v: unknown = tree;
   for (const part of path.split('.')) {
     if (!isObject(v) || !(part in v)) return undefined;
     v = v[part];
   }
-  return v as JsonValue;
+  return v;
 }
 
 /** The names of the entries of a collection at a concrete path. */
 export function entryNames(tree: unknown, path: string): string[] {
-  const v = valueAt(tree, path);
+  const v = rawAt(tree, path);
   return isObject(v) ? Object.keys(v) : [];
 }
 
@@ -265,6 +277,8 @@ export function concrete(pattern: string, base: string, basePattern: string): st
 
 // ---- text in, text out
 
+const isJsonArray = (v: JsonValue): v is readonly JsonValue[] => Array.isArray(v);
+
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
 const INTEGER = /^[-+]?\d+$/;
 
@@ -273,7 +287,7 @@ export function formatValue(v: JsonValue | undefined): string {
   if (v === undefined || v === null) return '';
   if (typeof v === 'string') return v;
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  if (Array.isArray(v)) return v.every((x) => x === null || typeof x !== 'object') ? v.map((x) => formatValue(x)).join(', ') : JSON.stringify(v);
+  if (isJsonArray(v)) return v.every((x) => x === null || typeof x !== 'object') ? v.map((x) => formatValue(x)).join(', ') : JSON.stringify(v);
   return JSON.stringify(v);
 }
 
@@ -288,7 +302,7 @@ function encodeScalar(spec: { readonly control: Control }, text: string): JsonVa
       return t === 'true' ? true : t === 'false' ? false : text;
     case 'json':
       try {
-        return JSON.parse(text) as JsonValue;
+        return asJson(JSON.parse(text));
       } catch {
         return text;
       }
@@ -308,8 +322,8 @@ export function encode(leaf: Pick<Leaf, 'control' | 'item'>, text: string): Json
   if (t === '') return [];
   if (t.startsWith('[')) {
     try {
-      const v = JSON.parse(t) as JsonValue;
-      if (Array.isArray(v)) return v;
+      const v = asJson(JSON.parse(t));
+      if (isJsonArray(v)) return v;
     } catch {
       // not JSON: read as values separated by commas
     }

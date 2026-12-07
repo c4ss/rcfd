@@ -31,7 +31,8 @@ import type { ProjectState } from '../../shared/project.js';
 import type { ServiceState } from '../../shared/service.js';
 import type { Confirmation } from '../../shared/actions/runs.js';
 import type { JsonValue } from '../../shared/actions/params.js';
-import { isObj, obj } from '../../shared/json.js';
+import { isObj } from '../../shared/json.js';
+import { asJson } from '../actions/json.js';
 import {
   chordLabel,
   GROUP_ORDER,
@@ -566,13 +567,6 @@ function ChoiceList({
 }
 
 type Parsed = { readonly ok: true; readonly value: JsonValue | undefined } | { readonly ok: false; readonly error: string };
-
-/** `v` as a JSON value: what JSON.parse gives back is one already; this only tells its type. */
-function asJson(v: unknown): JsonValue {
-  if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v;
-  if (Array.isArray(v)) return v.map(asJson);
-  return Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, asJson(x)]));
-}
 
 function parseNumber(p: PaletteParam, t: string): Parsed {
   const n = Number(t);
