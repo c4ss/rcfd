@@ -121,10 +121,8 @@ struct Steady {
 fn cavity_solver(scheme: TimeScheme, o: Opt) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(20, 1.0).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = settings(0.1);
     set.time_scheme = scheme;
@@ -200,12 +198,11 @@ fn translating_run(dt: f64, o: Opt) -> Steady {
     let mesh: Mesh = cavity_2d(20, 1.0).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, V);
-    u.set_bc(&geom, "walls", Box::new(FixedValue(Profile::Uniform(V))))
-        .unwrap();
+    u.set_bc(&geom, "walls", FixedValue(Profile::Uniform(V))).unwrap();
     u.set_bc(
         &geom,
         "lid",
-        Box::new(FixedValue(Profile::Uniform(vec3::add(V, [1.0, 0.0, 0.0])))),
+        FixedValue(Profile::Uniform(vec3::add(V, [1.0, 0.0, 0.0]))),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
@@ -291,7 +288,7 @@ fn column_run(hydrostatic_start: bool, o: Opt) -> (f64, f64) {
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(10, 20, 1.0, 2.0, false, false).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = if hydrostatic_start {
         ScalarField::from_fn("p", &geom, |x| vec3::dot(GRAVITY, x))
@@ -354,14 +351,14 @@ fn buoyant_run(dt: f64, o: Opt) -> (Steady, Vec<f64>, f64) {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut t = ScalarField::uniform("T", &geom, 0.5);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut set = settings(PR);
     set.time_scheme = TimeScheme::Bdf2;
     set.n_outer = 3;
@@ -532,10 +529,8 @@ fn tc_solver(g: Arc<FvGeometry>, nu: f64, nonorth: usize, flag: bool) -> PimpleS
         .faces()
         .map(|k| vec3::cross(Z, cf[k]))
         .collect();
-    u.set_bc(&g, "cylinder", Box::new(FixedValue(Profile::PerFace(wall))))
-        .unwrap();
-    u.set_bc(&g, "farfield", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&g, "cylinder", FixedValue(Profile::PerFace(wall))).unwrap();
+    u.set_bc(&g, "farfield", FixedValue::vector(vec3::ZERO)).unwrap();
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSettings::piso(nu);
     s.convection = ConvScheme::Central;

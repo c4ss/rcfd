@@ -517,7 +517,7 @@ mod tests {
         let g = FvGeometry::new(Arc::new(mesh)).unwrap();
         let (h, uw, nu, rho) = (0.5, 2.0, 1e-3, 1.2);
         let mut u = VectorField::from_fn("U", &g, |c| [uw * c[1] / h, 0.0, 0.0]);
-        u.set_bc(&g, "walls", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&g, "walls", FixedValue::vector([0.0; 3])).unwrap();
         // walls patch holds both walls; split by sign of the normal via the per-face check below
         let pf = vec![0.0; g.mesh.n_boundary_faces()];
         let (f, _) = wall_force_and_moment(&g, "walls", &u, &pf, nu, rho, vec3::ZERO).unwrap();
@@ -561,7 +561,7 @@ mod tests {
         let cf = g.mesh.face_centres();
         for (name, faces) in all_patch_faces(g) {
             let vals: Vec<Vec3> = faces.map(|fc| f(cf[fc])).collect();
-            u.set_bc(g, &name, Box::new(FixedValue(rcfd_fv::bc::Profile::PerFace(vals))))
+            u.set_bc(g, &name, FixedValue(rcfd_fv::bc::Profile::PerFace(vals)))
                 .unwrap();
         }
         u
@@ -618,8 +618,7 @@ mod tests {
         let mesh = channel([6, 4, 1], [3.0, 1.0, 0.2], [Grading::Uniform; 3], true).unwrap();
         let g = FvGeometry::new(Arc::new(mesh)).unwrap();
         let mut u = VectorField::uniform("U", &g, [1.5, 0.0, 0.0]);
-        u.set_bc(&g, "inlet", Box::new(FixedValue::vector([1.5, 0.0, 0.0])))
-            .unwrap();
+        u.set_bc(&g, "inlet", FixedValue::vector([1.5, 0.0, 0.0])).unwrap();
         let bu = u.boundary_values(&g);
         let phi = rcfd_fv::convection::face_flux(&g, &u.values, &bu);
         let q_in = volume_flux(&g, "inlet", &phi).unwrap();
@@ -637,7 +636,7 @@ mod tests {
         let g = FvGeometry::new(Arc::new(mesh)).unwrap();
         // linear temperature T = 300 + 100 y, hot top wall fixed at 400, cold bottom at 300
         let mut t = ScalarField::from_fn("T", &g, |c| 300.0 + 100.0 * c[1]);
-        t.set_bc(&g, "walls", Box::new(FixedValue::scalar(350.0))).unwrap();
+        t.set_bc(&g, "walls", FixedValue::scalar(350.0)).unwrap();
         // fixed 350 on both walls with cell value 300+100y: gradient_n = (350 - T_P)/dn
         let q = conductive_heat_flow(&g, "walls", &t, 0.5).unwrap();
         let dn = 0.0625;

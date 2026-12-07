@@ -1,21 +1,19 @@
 //! Cell-centred fields with per-patch boundary conditions.
 
-use crate::bc::{Bc, BcCtx, Empty, FaceCoeffs, Periodic, ZeroGradient};
+use crate::bc::{Bc, BcCtx, FaceCoeffs};
 use crate::geometry::FvGeometry;
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_mesh::PatchKind;
 
-fn default_bcs(geom: &FvGeometry) -> Vec<Box<dyn Bc>> {
+fn default_bcs(geom: &FvGeometry) -> Vec<Bc> {
     geom.mesh
         .patches()
         .iter()
-        .map(|p| -> Box<dyn Bc> {
-            match p.kind {
-                PatchKind::Empty => Box::new(Empty),
-                PatchKind::Cyclic => Box::new(Periodic),
-                _ => Box::new(ZeroGradient),
-            }
+        .map(|p| match p.kind {
+            PatchKind::Empty => Bc::Empty,
+            PatchKind::Cyclic => Bc::Periodic,
+            _ => Bc::ZeroGradient,
         })
         .collect()
 }
@@ -36,7 +34,7 @@ pub fn rotate(r: &[[f64; 3]; 3], v: Vec3) -> Vec3 {
 /// Evaluate boundary coefficients for all boundary faces (indexed `f - n_internal`).
 fn eval_coeffs(
     geom: &FvGeometry,
-    bcs: &[Box<dyn Bc>],
+    bcs: &[Bc],
     cell: &dyn Fn(usize) -> Vec3,
     is_vector: bool,
     comp: usize,
@@ -90,7 +88,7 @@ pub struct ScalarField {
     pub name: String,
     /// Cell values.
     pub values: Vec<f64>,
-    bcs: Vec<Box<dyn Bc>>,
+    bcs: Vec<Bc>,
 }
 
 impl ScalarField {
@@ -111,15 +109,15 @@ impl ScalarField {
     }
 
     /// Assign a boundary condition to a patch by name.
-    pub fn set_bc(&mut self, geom: &FvGeometry, patch: &str, bc: Box<dyn Bc>) -> Result<()> {
+    pub fn set_bc(&mut self, geom: &FvGeometry, patch: &str, bc: impl Into<Bc>) -> Result<()> {
         let i = patch_index(geom, patch)?;
-        self.bcs[i] = bc;
+        self.bcs[i] = bc.into();
         Ok(())
     }
 
     /// Condition on patch index `i`.
-    pub fn bc(&self, i: usize) -> &dyn Bc {
-        self.bcs[i].as_ref()
+    pub fn bc(&self, i: usize) -> &Bc {
+        &self.bcs[i]
     }
 
     /// Implicit coefficients for every boundary face.
@@ -145,7 +143,7 @@ pub struct VectorField {
     pub name: String,
     /// Cell values.
     pub values: Vec<Vec3>,
-    bcs: Vec<Box<dyn Bc>>,
+    bcs: Vec<Bc>,
 }
 
 impl VectorField {
@@ -166,15 +164,15 @@ impl VectorField {
     }
 
     /// Assign a boundary condition to a patch by name.
-    pub fn set_bc(&mut self, geom: &FvGeometry, patch: &str, bc: Box<dyn Bc>) -> Result<()> {
+    pub fn set_bc(&mut self, geom: &FvGeometry, patch: &str, bc: impl Into<Bc>) -> Result<()> {
         let i = patch_index(geom, patch)?;
-        self.bcs[i] = bc;
+        self.bcs[i] = bc.into();
         Ok(())
     }
 
     /// Condition on patch index `i`.
-    pub fn bc(&self, i: usize) -> &dyn Bc {
-        self.bcs[i].as_ref()
+    pub fn bc(&self, i: usize) -> &Bc {
+        &self.bcs[i]
     }
 
     /// Implicit coefficients of component `comp` for every boundary face.
@@ -207,7 +205,7 @@ impl VectorField {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bc::{FixedValue, Symmetry};
+    use crate::bc::{FixedValue, Symmetry, ZeroGradient};
     use rcfd_mesh::gen::cavity_2d;
     use std::sync::Arc;
 
@@ -215,7 +213,7 @@ mod tests {
     fn scalar_boundary_values() {
         let g = FvGeometry::new(Arc::new(cavity_2d(4, 1.0).unwrap())).unwrap();
         let mut t = ScalarField::from_fn("T", &g, |c| 2.0 * c[0]);
-        t.set_bc(&g, "lid", Box::new(FixedValue::scalar(9.0))).unwrap();
+        t.set_bc(&g, "lid", FixedValue::scalar(9.0)).unwrap();
         let bv = t.boundary_values(&g);
         let lid = g.mesh.patch("lid").unwrap();
         for f in lid.faces() {
@@ -225,7 +223,7 @@ mod tests {
         let w = g.mesh.patch("walls").unwrap();
         let f = w.start;
         assert_eq!(bv[f - g.n_internal], t.values[g.mesh.owner()[f]]);
-        assert!(t.set_bc(&g, "nope", Box::new(ZeroGradient)).is_err());
+        assert!(t.set_bc(&g, "nope", ZeroGradient).is_err());
         // default for the empty patch is Empty
         let pi = g.mesh.patches().iter().position(|p| p.name == "frontAndBack").unwrap();
         assert!(t.bc(pi).is_empty());
@@ -235,7 +233,7 @@ mod tests {
     fn vector_symmetry_removes_normal_component() {
         let g = FvGeometry::new(Arc::new(cavity_2d(3, 1.0).unwrap())).unwrap();
         let mut u = VectorField::uniform("U", &g, [1.0, 2.0, 0.0]);
-        u.set_bc(&g, "lid", Box::new(Symmetry)).unwrap();
+        u.set_bc(&g, "lid", Symmetry).unwrap();
         let bv = u.boundary_values(&g);
         for f in g.mesh.patch("lid").unwrap().faces() {
             let v = bv[f - g.n_internal];

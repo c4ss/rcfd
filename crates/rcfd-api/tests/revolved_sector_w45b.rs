@@ -371,10 +371,10 @@ fn exact_library(seams: bool, iters: usize) -> (f64, f64) {
     let mut u = VectorField::uniform("U", &geom, u0);
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     for w in ["inner", "outer", "zmin"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector(u0)).unwrap();
     }
-    u.set_bc(&geom, "zmax", Box::new(ZeroGradient)).unwrap();
-    p.set_bc(&geom, "zmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    u.set_bc(&geom, "zmax", ZeroGradient).unwrap();
+    p.set_bc(&geom, "zmax", FixedValue::scalar(0.0)).unwrap();
     let mut solver = SimpleSolver::new(geom.clone(), u, p, SimpleSettings::new(1.5e-5, Coupling::Simplec));
     let m = mrf(seams);
     let zone = vec![true; geom.n_cells()];

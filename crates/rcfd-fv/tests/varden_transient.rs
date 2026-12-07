@@ -57,7 +57,7 @@ fn closed_box(n: usize, l: f64, mode: DensityMode, s: VdSettings) -> VarDensityS
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p_init = if mode == DensityMode::Compressible { P0 } else { 0.0 };
     let p = ScalarField::uniform("p", &geom, p_init);
@@ -197,7 +197,7 @@ fn t1r_closed_box_heating_real_gas() {
         let geom = Arc::new(FvGeometry::new(mesh).unwrap());
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
         for p in ["xmin", "xmax", "ymin", "ymax"] {
-            u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
         }
         let pf = ScalarField::uniform("p", &geom, p0);
         let tf = ScalarField::uniform("T", &geom, t0);
@@ -282,10 +282,10 @@ fn wave(scheme: TimeScheme, nx: usize, ly: f64, corrected: bool) -> Wave {
     let mesh = Arc::new(box_2d(nx, 1, TUBE_L, ly, false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymin", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "xmax", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymin", Symmetry).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
     let x: Vec<f64> = geom.mesh.cell_centres().iter().map(|c| c[0]).collect();
     let mut p = ScalarField::uniform("p", &geom, P0);
     let mut t = ScalarField::uniform("T", &geom, T0);
@@ -474,9 +474,8 @@ fn couette(mode: DensityMode, adiabatic_top: bool, viscous_heating: bool) -> Cou
     for (c, v) in cc.iter().zip(u.values.iter_mut()) {
         *v = [U_WALL * c[1] / H, 0.0, 0.0];
     }
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([U_WALL, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([U_WALL, 0.0, 0.0])).unwrap();
     for patch in ["xmin", "xmax"] {
         let prof: Vec<[f64; 3]> = geom
             .mesh
@@ -485,15 +484,15 @@ fn couette(mode: DensityMode, adiabatic_top: bool, viscous_heating: bool) -> Cou
             .faces()
             .map(|f| [U_WALL * fc[f][1] / H, 0.0, 0.0])
             .collect();
-        u.set_bc(&geom, patch, Box::new(FixedValue(rcfd_fv::bc::Profile::PerFace(prof))))
+        u.set_bc(&geom, patch, FixedValue(rcfd_fv::bc::Profile::PerFace(prof)))
             .unwrap();
     }
     let p_init = if mode == DensityMode::Compressible { P0 } else { 0.0 };
     let p = ScalarField::uniform("p", &geom, p_init);
     let mut t = ScalarField::uniform("T", &geom, TW);
-    t.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(TW))).unwrap();
+    t.set_bc(&geom, "ymin", FixedValue::scalar(TW)).unwrap();
     if !adiabatic_top {
-        t.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(TW))).unwrap();
+        t.set_bc(&geom, "ymax", FixedValue::scalar(TW)).unwrap();
     }
     let mut sol = VarDensitySolver::new(geom.clone(), u, p, t, s).unwrap();
     let mut worst_change = 0.0f64;

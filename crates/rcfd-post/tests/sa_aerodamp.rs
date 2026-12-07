@@ -359,13 +359,13 @@ fn flow(mesh0: &Mesh, points: Vec<Vec3>, nu: f64, walls: &[&str], slips: &[&str]
     let geom = std::sync::Arc::new(FvGeometry::new(std::sync::Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in slips {
-        u.set_bc(&geom, name, Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, name, Symmetry).unwrap();
     }
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut pr = ScalarField::uniform("p", &geom, 0.0);
-    pr.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    pr.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, pr, settings(nu))
 }
 

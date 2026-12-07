@@ -498,9 +498,8 @@ fn wp(a: f64, b: f64) -> (f64, f64, usize, bool, i64) {
     for (c, x) in og.mesh.cell_centres().iter().enumerate() {
         u.values[c] = [x[0], -x[1], 0.0];
     }
-    u.set_bc(&og, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&og, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&og, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&og, "ymin", FixedValue::vector([0.0; 3])).unwrap();
     let phi = face_flux(&og, &u.values, &u.boundary_values(&og));
     let st = periodic_sliding_step(&og, &old, &new, &phi, &u.values, dt).unwrap();
     let walls = vec!["ymax".to_string(), "ymin".to_string()];

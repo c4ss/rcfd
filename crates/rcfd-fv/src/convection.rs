@@ -361,8 +361,8 @@ mod tests {
         let m = Arc::new(box_mesh([n, 1, 1], [1.0, 0.1, 0.1], [Grading::Uniform; 3]).unwrap());
         let g = FvGeometry::new(m).unwrap();
         let mut phi = ScalarField::uniform("phi", &g, 0.0);
-        phi.set_bc(&g, "xmin", Box::new(FixedValue::scalar(0.0))).unwrap();
-        phi.set_bc(&g, "xmax", Box::new(FixedValue::scalar(1.0))).unwrap();
+        phi.set_bc(&g, "xmin", FixedValue::scalar(0.0)).unwrap();
+        phi.set_bc(&g, "xmax", FixedValue::scalar(1.0)).unwrap();
         let (u, gamma) = (1.0, 1.0 / pe);
         let uvec = vec![[u, 0.0, 0.0]; g.n_cells()];
         let bu = vec![[u, 0.0, 0.0]; g.mesh.n_boundary_faces()];
@@ -414,8 +414,7 @@ mod tests {
         let m = Arc::new(box_mesh([n, 1, 1], [1.0, 0.05, 0.05], [Grading::Uniform; 3]).unwrap());
         let g = FvGeometry::new(m).unwrap();
         let mut phi = ScalarField::from_fn("phi", &g, |p| if p[0] < 0.3 { 1.0 } else { 0.0 });
-        phi.set_bc(&g, "xmin", Box::new(FixedValue(Profile::scalar(1.0))))
-            .unwrap();
+        phi.set_bc(&g, "xmin", FixedValue(Profile::scalar(1.0))).unwrap();
         let uvec = vec![[1.0, 0.0, 0.0]; g.n_cells()];
         let bu = vec![[1.0, 0.0, 0.0]; g.mesh.n_boundary_faces()];
         let flux = face_flux(&g, &uvec, &bu);
@@ -486,30 +485,23 @@ mod tests {
             let bu = vec![u; g.mesh.n_boundary_faces()];
             let flux = face_flux(&g, &vec![u; g.n_cells()], &bu);
             // exact values where the flux enters, free (zero gradient) where it leaves
-            #[derive(Debug, Clone)]
-            struct InOut(Vec<f64>, Vec<bool>);
-            impl crate::Bc for InOut {
-                fn type_name(&self) -> &'static str {
-                    "inletOutlet"
-                }
-                fn coeffs(&self, ctx: &crate::BcCtx, _: usize) -> FaceCoeffs {
-                    if self.1[ctx.local_face] {
-                        FaceCoeffs::from_value(1.0, 0.0, ctx.dn)
-                    } else {
-                        FaceCoeffs::from_value(0.0, self.0[ctx.local_face], ctx.dn)
-                    }
-                }
-                fn clone_box(&self) -> Box<dyn crate::Bc> {
-                    Box::new(self.clone())
-                }
-            }
             for p in g.mesh.patches() {
                 if p.kind == PatchKind::Empty {
                     continue;
                 }
                 let vals: Vec<f64> = p.faces().map(|f| exact(g.mesh.face_centres()[f])).collect();
                 let outflow: Vec<bool> = p.faces().map(|f| flux[f] > 0.0).collect();
-                phi.set_bc(&g, &p.name, Box::new(InOut(vals, outflow))).unwrap();
+                let bc = crate::bc::Switched {
+                    mask: outflow,
+                    on: Box::new(crate::Bc::ZeroGradient),
+                    off: Box::new(
+                        crate::bc::FixedValue(crate::bc::Profile::PerFace(
+                            vals.iter().map(|&v| [v, 0.0, 0.0]).collect(),
+                        ))
+                        .into(),
+                    ),
+                };
+                phi.set_bc(&g, &p.name, bc).unwrap();
             }
             let ctl = SolveControl {
                 tol_abs: 1e-14,

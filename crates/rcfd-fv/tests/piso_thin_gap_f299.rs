@@ -326,8 +326,7 @@ impl Fx {
     fn solver(&self, settings: PimpleSettings) -> PimpleSolver {
         let mut u = VectorField::uniform("U", &self.geom, vec3::ZERO);
         for name in self.walls() {
-            u.set_bc(&self.geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-                .unwrap();
+            u.set_bc(&self.geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
         }
         let p = ScalarField::uniform("p", &self.geom, 0.0);
         PimpleSolver::new(self.geom.clone(), u, p, settings)
@@ -342,7 +341,7 @@ impl Fx {
     fn set_block(&self, flow: &mut PimpleSolver, t: f64) {
         let g = flow.geom.clone();
         flow.u
-            .set_bc(&g, "block", Box::new(FixedValue::vector([0.0, -self.speed(t), 0.0])))
+            .set_bc(&g, "block", FixedValue::vector([0.0, -self.speed(t), 0.0]))
             .unwrap();
     }
 
@@ -858,8 +857,7 @@ fn fb_run(fb: &Fb, steps_per_tau: usize, settings: &PimpleSettings) -> FbRun {
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-            .unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, settings.clone());
@@ -1083,14 +1081,13 @@ fn sc_solver(u0: f64) -> PimpleSolver {
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([u0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([u0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, p, fb_settings())
 }
 
@@ -1194,14 +1191,13 @@ fn s0_s1_steady_state_of_the_consistent_correctors_is_the_default_one_defective_
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([U0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([U0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut flow = PimpleSolver::new(geom, u, p, fb_settings());
     let dt = 0.002;
     let mut last = 0.0f64;
@@ -1264,7 +1260,7 @@ fn a4u_c_falling_block_mesh_keeps_a_uniform_flow_with_consistent_correctors() {
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, u0);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, consistent());
@@ -1304,7 +1300,7 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
         &["xmin", "xmax", "ymin", "ymax"]
     };
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)

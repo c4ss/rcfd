@@ -584,7 +584,7 @@ impl ImmersedForcing {
     /// `phi_hby_a = (HbyA_c + weight (u_G - HbyA_c)) . S_f` (the linear extension of the fluid profile through the no-slip value
     /// at the crossing, at the face); per body the net of these fluxes is made equal to the net rigid flux by a uniform normal
     /// velocity; and the returned cell field holds, for each solid cell, the net outflow `-sum sign (phi_hby_a - rigid)` to pass
-    /// to the pressure equation as its volume source (`solve_pressure_parts_src`), zero elsewhere.
+    /// to the pressure equation as its volume source (`VolumeSource::Fixed`), zero elsewhere.
     ///
     /// # Panics
     /// With flux faces and `plain = false`: the caller's pressure path does not take the volume source (ADR 0234 D7).

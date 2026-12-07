@@ -91,11 +91,11 @@ fn xhat(x: Vec3) -> Vec3 {
     vec3::unit([x[0], x[1], 0.0])
 }
 
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> Box<FixedValue> {
+fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> FixedValue {
     let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
+    FixedValue(Profile::PerFace(
         g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    )))
+    ))
 }
 
 /// A measure for a running maximum: NaN counts as infinite.
@@ -304,9 +304,9 @@ fn pf_solver(g: Arc<FvGeometry>) -> PimpleSolver {
     let inlet = |x: Vec3| [0.0, 0.5 * (1.0 + 0.5 * (2.0 * PI * x[0]).sin()), 0.0];
     let mut u = VectorField::uniform("U", &g, [0.0, 0.5, 0.0]);
     u.set_bc(&g, "ymin", per_face(&g, "ymin", inlet)).unwrap();
-    u.set_bc(&g, "ymax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, "ymax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, "ymax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(g, u, p, settings(0.1))
 }
 
@@ -424,7 +424,7 @@ fn uniform_run(
         |g| {
             let mut u = VectorField::uniform("U", &g, u0);
             for n in &names {
-                u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+                u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
             }
             let p = ScalarField::uniform("p", &g, 0.0);
             PimpleSolver::new(g, u, p, settings(0.1))
@@ -552,9 +552,9 @@ fn sf_solver(g: Arc<FvGeometry>, inlet: &str, outlet: &str) -> PimpleSolver {
     let mut u = VectorField::from_fn("U", &g, source_flow);
     u.set_bc(&g, inlet, per_face(&g, inlet, |x| vec3::scale(xhat(x), U_IN)))
         .unwrap();
-    u.set_bc(&g, outlet, Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, outlet, ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, outlet, Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, outlet, FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(g, u, p, settings(0.1))
 }
 
@@ -1091,7 +1091,7 @@ fn sweep_run(planar: bool, no_reimage: bool) -> (Max, usize, Vec<usize>, Option<
         |g| {
             let mut u = VectorField::uniform("U", &g, u0);
             for n in &names {
-                u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+                u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
             }
             let p = ScalarField::uniform("p", &g, 0.0);
             PimpleSolver::new(g, u, p, settings(0.1))

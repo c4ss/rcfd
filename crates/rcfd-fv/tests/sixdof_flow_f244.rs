@@ -446,8 +446,7 @@ fn fb_run(fb: &Fb, steps_per_tau: usize) -> FbRun {
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-            .unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, fb_settings());
@@ -557,8 +556,7 @@ fn fb_setup_smoke() {
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-            .unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, fb_settings());
@@ -674,7 +672,7 @@ fn a4u_falling_block_mesh_keeps_a_uniform_flow() {
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, u0);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, fb_settings());
@@ -802,10 +800,10 @@ fn sp_run(sp: &Sp, steps_per_period: usize, fluid_on: bool) -> SpRun {
     let geom = sp.geom_at(SP_X);
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax", "zmin", "zmax"] {
-        u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+        u.set_bc(&geom, name, ZeroGradient).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut flow = PimpleSolver::new(geom, u, p, sp_settings());
     let mut spec = BodySpec::new(SP_M, [1.0, 1.0, 1.0]);
     spec.translation_locked = [false, true, true];
@@ -985,7 +983,7 @@ fn b4u_spring_piston_mesh_keeps_a_uniform_flow() {
     let geom = sp.geom_at(SP_X);
     let mut u = VectorField::uniform("U", &geom, u0);
     for pt in sp.mesh0.patches() {
-        u.set_bc(&geom, &pt.name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, &pt.name, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, sp_settings());

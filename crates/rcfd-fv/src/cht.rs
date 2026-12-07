@@ -111,7 +111,7 @@ pub fn conductive_face_flows(geom: &FvGeometry, t: &ScalarField, k: &[f64], non_
 }
 
 /// [`conductive_face_flows`] for an energy equation solved with the gradient options `opts` (F-289, ADR 0202 D1): the
-/// face terms of [`crate::diffusion::laplacian_with`] with the field's current cell and boundary values, so the flows are
+/// face terms of [`crate::diffusion::laplacian_opt`] with the field's current cell and boundary values, so the flows are
 /// the solved operator's face fluxes times `(rho cp)_ref`. With a secondary limiter the cell gradients are limited and
 /// scaled; the face correction replaces the component of the interpolated gradient along the cell-centre line by
 /// `(T_n - T_o)/|d|` on internal faces; `opts.boundary` chooses the term of fixed-value boundary faces. `None` is
@@ -129,7 +129,7 @@ pub fn conductive_face_flows_opt(
     let bc = t.boundary_coeffs(geom);
     let bvals = t.boundary_values(geom);
     let grad = non_orthogonal.then(|| least_squares(geom, &t.values, &bvals));
-    // the limited cell gradients of `laplacian_with`
+    // the limited cell gradients of `laplacian_opt`
     let grad = match (grad, opts.and_then(|o| o.secondary_limiter)) {
         (Some(gr), Some(kind)) => {
             let psi = limiter(geom, &t.values, &bvals, &gr, kind);

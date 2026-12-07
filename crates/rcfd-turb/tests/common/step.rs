@@ -248,13 +248,12 @@ pub fn run_step(cfg: &StepCfg) -> StepOut {
     let prof =
         |f: &dyn Fn(&(f64, f64, f64)) -> f64| -> Vec<[f64; 3]> { st_at.iter().map(|s| [f(s), 0.0, 0.0]).collect() };
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof(&|s| s.0)))))
+    u.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof(&|s| s.0))))
         .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(nu, Coupling::Simplec);
     st.alpha_u = cfg.alpha_u;
     st.convection = ConvScheme::LinearUpwind;
@@ -269,10 +268,10 @@ pub fn run_step(cfg: &StepCfg) -> StepOut {
                 m.a0 = a0;
             }
             m.convection = cfg.turb_conv;
-            m.k.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof(&|s| s.1)))))
+            m.k.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof(&|s| s.1))))
                 .unwrap();
             m.eps
-                .set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof(&|s| s.2)))))
+                .set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof(&|s| s.2))))
                 .unwrap();
             M::K(Box::new(m))
         }
@@ -282,14 +281,14 @@ pub fn run_step(cfg: &StepCfg) -> StepOut {
             m.convection = cfg.turb_conv;
             m.variant = cfg.sst_variant;
             m.set_wall_mode(cfg.sst_mode).unwrap();
-            m.k.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof(&|s| s.1)))))
+            m.k.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof(&|s| s.1))))
                 .unwrap();
             // omega = epsilon / (beta* k)
             m.omega
                 .set_bc(
                     &geom,
                     "inlet",
-                    Box::new(FixedValue(Profile::PerFace(prof(&|s| s.2 / (0.09 * s.1))))),
+                    FixedValue(Profile::PerFace(prof(&|s| s.2 / (0.09 * s.1)))),
                 )
                 .unwrap();
             M::S(Box::new(m))

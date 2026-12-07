@@ -180,7 +180,7 @@ impl Lorentz {
             match kind {
                 PatchElectric::Potential(v) => {
                     has_fixed = true;
-                    let _ = phi.set_bc(geom, &p.name, Box::new(FixedValue::scalar(*v)));
+                    let _ = phi.set_bc(geom, &p.name, FixedValue::scalar(*v));
                 }
                 PatchElectric::Insulated | PatchElectric::Current(_) => {
                     let j_in = if let PatchElectric::Current(j) = kind { *j } else { 0.0 };
@@ -196,7 +196,7 @@ impl Lorentz {
                             [gr, 0.0, 0.0]
                         })
                         .collect();
-                    let _ = phi.set_bc(geom, &p.name, Box::new(FixedGradient(Profile::PerFace(g))));
+                    let _ = phi.set_bc(geom, &p.name, FixedGradient(Profile::PerFace(g)));
                 }
             }
         }
@@ -205,7 +205,18 @@ impl Lorentz {
             tol_rel: 1e-13,
             max_iter: 5000,
         };
-        let (sf_cond, _) = el::solve_with_source(geom, phi, sigma, Some(&source), !has_fixed, &ctl, 20);
+        let (sf_cond, _) = el::solve(
+            geom,
+            phi,
+            sigma,
+            &ctl,
+            20,
+            el::ElectricTerms {
+                source: Some(&source),
+                pin_reference: !has_fixed,
+                gradient: None,
+            },
+        );
         // face currents leaving the owner: -sigma A dphi/dn plus the driven part
         let flows = el::face_currents(geom, phi, &sf_cond, true);
         let mut jf = vec![0.0; mesh.n_faces()];

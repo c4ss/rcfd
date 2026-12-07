@@ -18,8 +18,7 @@ fn a1_operator_is_exact_for_linear_fields() {
     let fc = geom.mesh.face_centres();
     for p in ["xmin", "xmax", "ymin", "ymax"] {
         let vals: Vec<[f64; 3]> = geom.mesh.patch(p).unwrap().faces().map(|f| exact(fc[f])).collect();
-        u.set_bc(&geom, p, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        u.set_bc(&geom, p, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     let nu_of = |x: [f64; 3]| 1.0 + 0.4 * x[0] + 0.25 * x[1];
     let nu_face: Vec<f64> = (0..geom.mesh.n_faces()).map(|f| nu_of(fc[f])).collect();

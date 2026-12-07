@@ -37,12 +37,12 @@ fn channel(re_tau: f64, ny: usize, layers: usize, both_walls: bool, mode: SstWal
     let mesh = box_2d_graded(4, ny, 1.0, h, [Grading::Uniform, grading], true, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [20.0, 0.0, 0.0]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
     let walls: Vec<&str> = if both_walls {
-        u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, "ymax", FixedValue::vector([0.0; 3])).unwrap();
         vec!["ymin", "ymax"]
     } else {
-        u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, "ymax", Symmetry).unwrap();
         vec!["ymin"]
     };
     let p = ScalarField::uniform("p", &geom, 0.0);

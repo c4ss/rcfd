@@ -160,10 +160,9 @@ fn r3_static_joined_pair_taylor_couette_record() {
         .faces()
         .map(|f| [-cf[f][1], cf[f][0], 0.0])
         .collect();
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue(Profile::PerFace(inner))))
+    u.set_bc(&geom, "cylinder", FixedValue(Profile::PerFace(inner)))
         .unwrap();
-    u.set_bc(&geom, "farfield", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "farfield", FixedValue::vector(vec3::ZERO)).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = settings(1.0);
     st.non_orth_correctors = 2;

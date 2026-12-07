@@ -382,19 +382,17 @@ fn flow_fields(geom: &Arc<FvGeometry>, channel: bool) -> (VectorField, ScalarFie
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
     let mut p = ScalarField::uniform("p", geom, 0.0);
     if channel {
-        u.set_bc(geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-            .unwrap();
-        u.set_bc(geom, "xmax", Box::new(ZeroGradient)).unwrap();
+        u.set_bc(geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+        u.set_bc(geom, "xmax", ZeroGradient).unwrap();
         for patch in ["ymin", "ymax"] {
-            u.set_bc(geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(geom, patch, FixedValue::vector([0.0; 3])).unwrap();
         }
-        p.set_bc(geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     } else {
         for patch in ["xmin", "ymin", "xmax"] {
-            u.set_bc(geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(geom, patch, FixedValue::vector([0.0; 3])).unwrap();
         }
-        u.set_bc(geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-            .unwrap();
+        u.set_bc(geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     }
     (u, p)
 }
@@ -536,8 +534,8 @@ fn library(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>) -> Vec<V
         }
         K::E1 => {
             let mut phi = ScalarField::uniform("phi", geom, 0.0);
-            phi.set_bc(geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-            phi.set_bc(geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
+            phi.set_bc(geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+            phi.set_bc(geom, "ymin", FixedValue::scalar(0.0)).unwrap();
             let sigma = vec![1.0; geom.n_cells()];
             let ctl = SolveControl {
                 tol_abs: 1e-300,
@@ -545,7 +543,17 @@ fn library(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>) -> Vec<V
                 max_iter: 5000,
             };
             for _ in 0..E_ITERS {
-                rcfd_fv::electric::solve_opt(geom, &mut phi, &sigma, &ctl, 20, opts);
+                rcfd_fv::electric::solve(
+                    geom,
+                    &mut phi,
+                    &sigma,
+                    &ctl,
+                    20,
+                    rcfd_fv::electric::ElectricTerms {
+                        gradient: opts,
+                        ..Default::default()
+                    },
+                );
             }
             vec![phi.values]
         }

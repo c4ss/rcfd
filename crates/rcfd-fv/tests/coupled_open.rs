@@ -162,14 +162,12 @@ fn couette(alg: Alg, conv: ConvScheme) -> (Sol, Arc<FvGeometry>) {
         .iter()
         .map(|c| [uw * c[1] / ly, 0.0, 0.0])
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([uw, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([uw, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (run_alg(alg, &geom, u, p, nu, conv, None, 1e-11), geom)
 }
 
@@ -202,7 +200,7 @@ fn poiseuille(alg: Alg, ny: usize, inlet_profile: bool) -> (Sol, Arc<FvGeometry>
     let geom = geom_of(box_2d(8, ny, LX, H, false, false).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for pch in ["ymin", "ymax"] {
-        u.set_bc(&geom, pch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, pch, FixedValue::vector([0.0; 3])).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     if inlet_profile {
@@ -210,14 +208,13 @@ fn poiseuille(alg: Alg, ny: usize, inlet_profile: bool) -> (Sol, Arc<FvGeometry>
             .iter()
             .map(|c| [4.0 * (G * H * H / (8.0 * NU)) * c[1] * (H - c[1]) / (H * H), 0.0, 0.0])
             .collect();
-        u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-            .unwrap();
+        u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     } else {
-        u.set_bc(&geom, "xmin", Box::new(ZeroGradient)).unwrap();
-        p.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(G * LX))).unwrap();
+        u.set_bc(&geom, "xmin", ZeroGradient).unwrap();
+        p.set_bc(&geom, "xmin", FixedValue::scalar(G * LX)).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     // start from the analytic parabola for the inlet-profile case to keep the iteration short
     (run_alg(alg, &geom, u, p, NU, ConvScheme::Upwind, None, 1e-11), geom)
 }
@@ -450,16 +447,14 @@ fn a5_couette_3d() {
         .iter()
         .map(|c| [c[1] / l[1], 0.0, 0.0])
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
-    u.set_bc(&geom, "zmin", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "zmax", Box::new(Symmetry)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
+    u.set_bc(&geom, "zmin", Symmetry).unwrap();
+    u.set_bc(&geom, "zmax", Symmetry).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let s = run_alg(Alg::Coupled, &geom, u, p, 0.1, ConvScheme::Upwind, None, 1e-11);
     let cc = geom.mesh.cell_centres();
     let eu = (0..cc.len()).map(|c| (s.u[c][0] - cc[c][1]).abs()).fold(0.0, f64::max);
@@ -477,7 +472,7 @@ fn closed_box(n: usize) -> (Arc<FvGeometry>, VectorField, ScalarField) {
     let geom = geom_of(box_2d_graded(n, n, 1.0, 1.0, [Grading::Uniform; 2], false, false).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     (geom, u, p)
@@ -559,14 +554,14 @@ fn cavity(alg: Alg, ra: f64, n: usize, grading: f64) -> Cav {
     let geom = geom_of(box_2d_graded(n, n, 1.0, 1.0, [gd, gd], false, false).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut t = ScalarField::uniform("T", &geom, 0.5);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let scheme = ConvScheme::Tvd(TvdLimiter::VanLeer);
     let mut energy = EnergySolver::new(geom.clone(), t, 1.0);
     energy.convection = scheme;

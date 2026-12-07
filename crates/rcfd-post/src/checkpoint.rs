@@ -68,10 +68,8 @@ mod tests {
     fn cavity(n: usize) -> SimpleSolver {
         let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(n, 1.0).unwrap())).unwrap());
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-        u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-            .unwrap();
-        u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-            .unwrap();
+        u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+        u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
         let p = ScalarField::uniform("p", &geom, 0.0);
         SimpleSolver::new(geom, u, p, SimpleSettings::new(0.01, Coupling::Simplec))
     }

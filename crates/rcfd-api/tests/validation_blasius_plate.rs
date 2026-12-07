@@ -83,8 +83,7 @@ fn run_full(n: usize, h: f64, top: Top, v: Variant) -> Plate {
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     let wall_faces: Vec<usize> = geom.mesh.patch("ymin").unwrap().faces().collect();
     let wall_prof: Vec<[f64; 3]> = wall_faces
         .iter()
@@ -96,42 +95,36 @@ fn run_full(n: usize, h: f64, top: Top, v: Variant) -> Plate {
             }
         })
         .collect();
-    u.set_bc(
-        &geom,
-        "ymin",
-        Box::new(FixedValue(rcfd_fv::Profile::PerFace(wall_prof))),
-    )
-    .unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue(rcfd_fv::Profile::PerFace(wall_prof)))
+        .unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let uinf = [1.0, 0.0, 0.0];
     match top {
         Top::Open => u
             .set_bc(
                 &geom,
                 "ymax",
-                Box::new(Freestream {
+                Freestream {
                     u_ref: uinf,
                     value: uinf,
                     fixed_on_inflow: true,
-                }),
+                },
             )
             .unwrap(),
-        Top::Slip => u.set_bc(&geom, "ymax", Box::new(rcfd_fv::Symmetry)).unwrap(),
-        Top::Fixed => u
-            .set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-            .unwrap(),
+        Top::Slip => u.set_bc(&geom, "ymax", rcfd_fv::Symmetry).unwrap(),
+        Top::Fixed => u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap(),
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     if let Top::Open = top {
         p.set_bc(
             &geom,
             "ymax",
-            Box::new(Freestream {
+            Freestream {
                 u_ref: uinf,
                 value: [0.0; 3],
                 fixed_on_inflow: false,
-            }),
+            },
         )
         .unwrap();
     }

@@ -121,7 +121,7 @@ fn cc_mesh(n: usize) -> (Arc<FvGeometry>, VectorField, ScalarField) {
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(n, n, 2.4, 2.4, false, false).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     (geom, u, p)
@@ -345,16 +345,16 @@ fn plate(n: usize, forcing: Forcing, corrected: bool) -> Plate {
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(nx, n, 1.0, 1.0, false, false).unwrap())).unwrap());
     let dz = geom.mesh.cell_volumes()[0] * (nx * n) as f64;
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([0.0; 3])).unwrap();
     if corrected {
-        u.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
+        u.set_bc(&geom, "ymin", ZeroGradient).unwrap();
     } else {
-        u.set_bc(&geom, "ymin", Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, "ymin", Symmetry).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     for w in ["xmin", "xmax"] {
-        u.set_bc(&geom, w, Box::new(ZeroGradient)).unwrap();
-        p.set_bc(&geom, w, Box::new(FixedValue::scalar(0.0))).unwrap();
+        u.set_bc(&geom, w, ZeroGradient).unwrap();
+        p.set_bc(&geom, w, FixedValue::scalar(0.0)).unwrap();
     }
     let body = |v: f64| {
         let mut b = ImmersedBody::fixed(
@@ -528,14 +528,13 @@ fn dfg(xs: &[f64], ys: &[f64], um: f64, forcing: Forcing) -> Dfg {
             [inflow_mean(um, ys[j], ys[j + 1]), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let body = ImmersedBody::fixed(
         "cylinder",
         SolidShape::Cylinder {

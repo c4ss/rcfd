@@ -77,7 +77,7 @@ pub fn set_follow_conditions(
             let a = vec3::scale(vec3::sub(v[k], before[f - ni]), 1.0 / dt);
             dpdn[f - ni] = -vec3::dot(n, a);
         }
-        u.set_bc(&step.geom, name, Box::new(FixedValue(Profile::PerFace(v))))
+        u.set_bc(&step.geom, name, FixedValue(Profile::PerFace(v)))
             .map_err(|e| e.to_string())?;
     }
     Ok(dpdn)
@@ -120,7 +120,7 @@ pub fn set_rest_conditions(
             let a = vec3::scale(vec3::sub(v[k], before[f - ni]), 1.0 / dt);
             dpdn[f - ni] = -vec3::dot(n, a);
         }
-        u.set_bc(&step.geom, name, Box::new(FixedValue(Profile::PerFace(v))))
+        u.set_bc(&step.geom, name, FixedValue(Profile::PerFace(v)))
             .map_err(|e| e.to_string())?;
     }
     Ok(dpdn)
@@ -226,7 +226,7 @@ pub fn set_follow_conditions_bdf2(
                 values.push(v);
             }
             for (name, v) in patches.iter().zip(values) {
-                if let Err(e) = u.set_bc(&step.geom, name, Box::new(FixedValue(Profile::PerFace(v)))) {
+                if let Err(e) = u.set_bc(&step.geom, name, FixedValue(Profile::PerFace(v))) {
                     hist.last = Some(h);
                     return Err(e.to_string());
                 }

@@ -474,7 +474,7 @@ impl SpalartAllmaras {
         let mut nutilde = ScalarField::uniform("nuTilda", &geom, nutilde0);
         for name in walls {
             if geom.mesh.patch(name).is_some() {
-                nutilde.set_bc(&geom, name, Box::new(rcfd_fv::bc::FixedValue::scalar(0.0)))?;
+                nutilde.set_bc(&geom, name, rcfd_fv::bc::FixedValue::scalar(0.0))?;
             }
         }
         let coef = SaCoefficients::default();

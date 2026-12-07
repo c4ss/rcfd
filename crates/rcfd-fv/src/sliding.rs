@@ -589,7 +589,7 @@ pub fn rotating_wall_conditions(
             dpdn[f - ni] = -vec3::dot(nrm, acc);
             v.push(ub);
         }
-        u.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v))))
+        u.set_bc(g, name, FixedValue(Profile::PerFace(v)))
             .map_err(|e| e.to_string())?;
     }
     Ok(dpdn)
@@ -636,7 +636,7 @@ pub fn rotor_wall_conditions(
             dpdn[f - ni] = -vec3::dot(nrm, acc);
             v.push(ub);
         }
-        u.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v))))
+        u.set_bc(g, name, FixedValue(Profile::PerFace(v)))
             .map_err(|e| e.to_string())?;
     }
     Ok(dpdn)
@@ -661,8 +661,7 @@ mod tests {
         // a non-trivial old state u = (x, -y, 0.1 z) with its face flux; every patch a wall at rest (as in the tree)
         let mut u = VectorField::from_fn("U", &g0, |x| [x[0], -x[1], 0.1 * x[2]]);
         for name in ["inner", "outer", "zmin", "zmax"] {
-            u.set_bc(&g0, name, Box::new(FixedValue(Profile::Uniform([0.0; 3]))))
-                .unwrap();
+            u.set_bc(&g0, name, FixedValue(Profile::Uniform([0.0; 3]))).unwrap();
         }
         let phi = face_flux(&g0, &u.values, &vec![vec3::ZERO; g0.mesh.n_boundary_faces()]);
         let st = sliding_step(&g0, &old, &new, &phi, &u.values, 0.005).unwrap();

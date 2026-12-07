@@ -24,8 +24,8 @@ use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::{green_gauss, least_squares, least_squares_partner};
 use crate::pressure::{
-    boundary_hby_a, boundary_values_pbc, corrected_flux, face_interpolate, pressure_bc, solve_pressure_parts_src,
-    PressureBc, PressureControls,
+    boundary_hby_a, boundary_values_pbc, corrected_flux, face_interpolate, pressure_bc, solve_pressure, NonOrthFlux,
+    PressureBc, PressureControls, PressureGradientFn, PressureTerms, VolumeSource,
 };
 use crate::pressure_interp::{BodyForceWeighting, PressureInterpolation};
 use rcfd_core::vec3::{self, Vec3};
@@ -1114,57 +1114,28 @@ impl SimpleSolver {
         let want_parts = self.residual_norm == ResidualNorm::Scaled;
         // ADR 0204 K3: the gradient options of the pressure equation (`None`: the equation as before)
         let gp = self.gradient_pressure;
-        let (res_p, p_iters, p_parts) = match (&bfw, gp) {
-            (None, None) => solve_pressure_parts_src(
-                &g,
-                &gamma_p,
-                &pbc,
-                &phi_hby_a,
-                &mut p_new,
-                &controls,
-                want_parts,
-                ib_src.as_deref(),
-            ),
-            (Some(w), None) => {
-                // ADR 0193 V2-c: the non-orthogonal correction gradient of the pressure equation
-                let grad = |p: &[f64]| Self::bfw_least_squares(&g, &pbc, w, p);
-                crate::pressure::solve_pressure_parts_grad(
-                    &g,
-                    &gamma_p,
-                    &pbc,
-                    &phi_hby_a,
-                    &mut p_new,
-                    &controls,
-                    want_parts,
-                    Some(&grad),
-                )
+        let bfw_grad;
+        let grad: Option<PressureGradientFn> = match &bfw {
+            // ADR 0193 V2-c: the non-orthogonal correction gradient of the pressure equation
+            Some(w) => {
+                let (gr, pb) = (&g, &pbc);
+                bfw_grad = move |p: &[f64]| Self::bfw_least_squares(gr, pb, w, p);
+                Some(&bfw_grad)
             }
-            (Some(w), Some(o)) => {
-                let grad = |p: &[f64]| Self::bfw_least_squares(&g, &pbc, w, p);
-                crate::pressure::solve_pressure_parts_opt(
-                    &g,
-                    &gamma_p,
-                    &pbc,
-                    &phi_hby_a,
-                    &mut p_new,
-                    &controls,
-                    want_parts,
-                    Some(&grad),
-                    Some(o),
-                )
-            }
-            (None, Some(o)) => crate::pressure::solve_pressure_parts_opt(
-                &g,
-                &gamma_p,
-                &pbc,
-                &phi_hby_a,
-                &mut p_new,
-                &controls,
-                want_parts,
-                None,
-                Some(o),
-            ),
+            None => None,
         };
+        // the immersed volume source only on the plain path
+        let source = match (&bfw, gp) {
+            (None, None) => VolumeSource::fixed(ib_src.as_deref()),
+            _ => VolumeSource::None,
+        };
+        let terms = PressureTerms {
+            source,
+            grad,
+            opts: gp,
+            want_parts,
+        };
+        let (res_p, p_iters, p_parts) = solve_pressure(&g, &gamma_p, &pbc, &phi_hby_a, &mut p_new, &controls, terms);
         let res_p = match (self.residual_norm, p_parts) {
             (ResidualNorm::Scaled, Some(pp)) => {
                 let t: f64 = (0..mesh.n_faces())
@@ -1179,28 +1150,17 @@ impl SimpleSolver {
         // flux correction: phi = phiHbyA - rAtU_f snGrad(p) |S|
         // ADR 0193 V2-c: with the body-force-weighted variant the non-orthogonal part takes its gradient
         // ADR 0204 K3: with the pressure equation's gradient options the internal faces follow them too
-        let flux_of = |p: &[f64]| match (&bfw, gp) {
-            (None, None) => corrected_flux(&g, &gamma_p, &pbc, &phi_hby_a, p, ub_mass, s.non_orth_correctors > 0),
-            (Some(w), None) => {
-                let grad = (s.non_orth_correctors > 0).then(|| Self::bfw_least_squares(&g, &pbc, w, p));
-                crate::pressure::corrected_flux_with(&g, &gamma_p, &pbc, &phi_hby_a, p, ub_mass, grad.as_deref())
-            }
-            (w, Some(o)) => {
-                let grad = (s.non_orth_correctors > 0).then(|| match w {
-                    Some(w) => Self::bfw_least_squares(&g, &pbc, w, p),
-                    None => least_squares(&g, p, &boundary_values_pbc(&g, &pbc, p)),
-                });
-                crate::pressure::corrected_flux_opt(
-                    &g,
-                    &gamma_p,
-                    &pbc,
-                    &phi_hby_a,
-                    p,
-                    ub_mass,
-                    grad.as_deref(),
-                    Some(o),
-                )
-            }
+        let flux_of = |p: &[f64]| {
+            let on = s.non_orth_correctors > 0;
+            let wg = match (&bfw, on) {
+                (Some(w), true) => Some(Self::bfw_least_squares(&g, &pbc, w, p)),
+                _ => None,
+            };
+            let non_orth = match &wg {
+                Some(gr) => NonOrthFlux::Gradient(gr),
+                None => NonOrthFlux::least_squares(on),
+            };
+            corrected_flux(&g, &gamma_p, &pbc, &phi_hby_a, p, ub_mass, non_orth, gp)
         };
         self.phi = flux_of(&p_new);
         // ADR 0084: the cell-velocity correction reconstructed from the part of the face flux that depends on q = p_new - p_old
@@ -1772,10 +1732,8 @@ mod tests {
     fn small_cavity(coupling: Coupling) -> SimpleSolver {
         let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(10, 1.0).unwrap())).unwrap());
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-        u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-            .unwrap();
-        u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-            .unwrap();
+        u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+        u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
         let p = ScalarField::uniform("p", &geom, 0.0);
         SimpleSolver::new(geom, u, p, SimpleSettings::new(0.01, coupling))
     }

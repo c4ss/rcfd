@@ -3,7 +3,7 @@
 //! Every condition is reduced to implicit coefficients per boundary face:
 //! `phi_f = a * phi_P + b` and outward normal gradient
 //! `dphi/dn = c * phi_P + d`. Operators use `a, b` for convection and
-//! `c, d` for diffusion, so a new condition only has to implement [`Bc`].
+//! `c, d` for diffusion, so a new condition only has to add a [`Bc`] variant.
 
 use rcfd_core::vec3::Vec3;
 
@@ -61,28 +61,137 @@ pub struct BcCtx {
 }
 
 /// A boundary condition on one patch.
-pub trait Bc: Send + Sync + std::fmt::Debug {
-    /// Short type name.
-    fn type_name(&self) -> &'static str;
-    /// Coefficients for component `comp` (0 for scalars).
-    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs;
-    /// Faces of this condition are excluded from all operators (2D reduction).
-    fn is_empty(&self) -> bool {
-        false
-    }
-    /// The condition couples to the periodic partner patch.
-    fn is_coupled(&self) -> bool {
-        false
-    }
-    /// Clone into a box.
-    fn clone_box(&self) -> Box<dyn Bc>;
+#[derive(Debug, Clone)]
+pub enum Bc {
+    /// Dirichlet condition.
+    FixedValue(FixedValue),
+    /// Homogeneous Neumann condition.
+    ZeroGradient,
+    /// Prescribed outward normal gradient.
+    FixedGradient(FixedGradient),
+    /// Blend of Dirichlet and Neumann.
+    Mixed(Mixed),
+    /// Symmetry plane.
+    Symmetry,
+    /// Impermeable boundary with a tangential law.
+    SlipWall(SlipWall),
+    /// Velocity with a prescribed flow direction.
+    Directed(Directed),
+    /// Per-face choice between two conditions.
+    Switched(Switched),
+    /// Patch removed from the discretisation (2D reduction).
+    Empty,
+    /// Far-field condition switching on the flow direction.
+    Freestream(Freestream),
+    /// Translational periodicity.
+    Periodic,
+    /// Marshak condition of the P1 radiation equation.
+    Marshak(crate::radiation::MarshakWall),
+    /// Convective and radiative heat loss through a wall.
+    ConvectiveWall(crate::thermal_bc::ConvectiveWall),
 }
 
-impl Clone for Box<dyn Bc> {
-    fn clone(&self) -> Self {
-        self.clone_box()
+const ZERO_GRADIENT: FaceCoeffs = FaceCoeffs {
+    a: 1.0,
+    b: 0.0,
+    c: 0.0,
+    d: 0.0,
+};
+
+impl Bc {
+    /// Coefficients for component `comp` (0 for scalars).
+    pub fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
+        match self {
+            Bc::FixedValue(b) => FaceCoeffs::from_value(0.0, b.0.get(ctx.local_face)[comp], ctx.dn),
+            Bc::ZeroGradient | Bc::Empty => ZERO_GRADIENT,
+            Bc::FixedGradient(b) => {
+                let g = b.0.get(ctx.local_face)[comp];
+                FaceCoeffs {
+                    a: 1.0,
+                    b: g * ctx.dn,
+                    c: 0.0,
+                    d: g,
+                }
+            }
+            Bc::Mixed(m) => {
+                let f = m.fraction;
+                FaceCoeffs::from_value(1.0 - f, f * m.value + (1.0 - f) * m.gradient * ctx.dn, ctx.dn)
+            }
+            Bc::Symmetry => {
+                if !ctx.is_vector {
+                    return ZERO_GRADIENT;
+                }
+                let n = ctx.normal;
+                let others: f64 = (0..3).filter(|&j| j != comp).map(|j| n[j] * ctx.cell_value[j]).sum();
+                FaceCoeffs::from_value(1.0 - n[comp] * n[comp], -n[comp] * others, ctx.dn)
+            }
+            Bc::SlipWall(w) => w.coeffs(ctx, comp),
+            Bc::Directed(d) => d.coeffs(ctx, comp),
+            Bc::Switched(s) => {
+                if s.mask[ctx.local_face] {
+                    s.on.coeffs(ctx, comp)
+                } else {
+                    s.off.coeffs(ctx, comp)
+                }
+            }
+            Bc::Freestream(f) => {
+                let inflow = ctx.normal[0] * f.u_ref[0] + ctx.normal[1] * f.u_ref[1] + ctx.normal[2] * f.u_ref[2] < 0.0;
+                if inflow == f.fixed_on_inflow {
+                    FaceCoeffs::from_value(0.0, f.value[comp], ctx.dn)
+                } else {
+                    FaceCoeffs::from_value(1.0, 0.0, ctx.dn)
+                }
+            }
+            Bc::Periodic => {
+                let (q, dnq) = ctx.partner.expect("periodic condition needs a partner value");
+                let span = ctx.dn + dnq;
+                let w = dnq / span;
+                FaceCoeffs {
+                    a: w,
+                    b: (1.0 - w) * q[comp],
+                    c: -1.0 / span,
+                    d: q[comp] / span,
+                }
+            }
+            Bc::Marshak(m) => m.coeffs(ctx),
+            Bc::ConvectiveWall(w) => w.coeffs(ctx),
+        }
+    }
+
+    /// Faces of this condition are excluded from all operators (2D reduction).
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Bc::Empty)
+    }
+
+    /// The condition couples to the periodic partner patch.
+    pub fn is_coupled(&self) -> bool {
+        matches!(self, Bc::Periodic)
     }
 }
+
+macro_rules! bc_from {
+    ($($t:ty => $v:ident),*) => {$(
+        impl From<$t> for Bc {
+            fn from(b: $t) -> Bc {
+                Bc::$v(b)
+            }
+        }
+    )*};
+}
+bc_from!(FixedValue => FixedValue, FixedGradient => FixedGradient, Mixed => Mixed, SlipWall => SlipWall,
+    Directed => Directed, Switched => Switched, Freestream => Freestream, crate::radiation::MarshakWall => Marshak,
+    crate::thermal_bc::ConvectiveWall => ConvectiveWall);
+
+macro_rules! bc_unit {
+    ($($t:ident),*) => {$(
+        impl From<$t> for Bc {
+            fn from(_: $t) -> Bc {
+                Bc::$t
+            }
+        }
+    )*};
+}
+bc_unit!(ZeroGradient, Symmetry, Empty, Periodic);
 
 /// Uniform or per-face prescribed values.
 #[derive(Debug, Clone, PartialEq)]
@@ -151,60 +260,13 @@ impl FixedValue {
     }
 }
 
-impl Bc for FixedValue {
-    fn type_name(&self) -> &'static str {
-        "fixedValue"
-    }
-    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
-        FaceCoeffs::from_value(0.0, self.0.get(ctx.local_face)[comp], ctx.dn)
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(self.clone())
-    }
-}
-
 /// Homogeneous Neumann condition.
 #[derive(Debug, Clone, Copy)]
 pub struct ZeroGradient;
 
-impl Bc for ZeroGradient {
-    fn type_name(&self) -> &'static str {
-        "zeroGradient"
-    }
-    fn coeffs(&self, _: &BcCtx, _: usize) -> FaceCoeffs {
-        FaceCoeffs {
-            a: 1.0,
-            b: 0.0,
-            c: 0.0,
-            d: 0.0,
-        }
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(*self)
-    }
-}
-
 /// Prescribed outward normal gradient.
 #[derive(Debug, Clone)]
 pub struct FixedGradient(pub Profile);
-
-impl Bc for FixedGradient {
-    fn type_name(&self) -> &'static str {
-        "fixedGradient"
-    }
-    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
-        let g = self.0.get(ctx.local_face)[comp];
-        FaceCoeffs {
-            a: 1.0,
-            b: g * ctx.dn,
-            c: 0.0,
-            d: g,
-        }
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(self.clone())
-    }
-}
 
 /// Blend of Dirichlet and Neumann: `phi_f = f * ref + (1-f) (phi_P + grad * dn)`.
 /// `fraction = 1` is fixed value, `0` is fixed gradient.
@@ -218,41 +280,11 @@ pub struct Mixed {
     pub fraction: f64,
 }
 
-impl Bc for Mixed {
-    fn type_name(&self) -> &'static str {
-        "mixed"
-    }
-    fn coeffs(&self, ctx: &BcCtx, _: usize) -> FaceCoeffs {
-        let f = self.fraction;
-        FaceCoeffs::from_value(1.0 - f, f * self.value + (1.0 - f) * self.gradient * ctx.dn, ctx.dn)
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(*self)
-    }
-}
-
 /// Symmetry plane: zero normal gradient for scalars; for vectors the normal
 /// component vanishes and tangential components have zero gradient. The
 /// cross-component coupling is treated explicitly with the lagged cell value.
 #[derive(Debug, Clone, Copy)]
 pub struct Symmetry;
-
-impl Bc for Symmetry {
-    fn type_name(&self) -> &'static str {
-        "symmetry"
-    }
-    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
-        if !ctx.is_vector {
-            return ZeroGradient.coeffs(ctx, comp);
-        }
-        let n = ctx.normal;
-        let others: f64 = (0..3).filter(|&j| j != comp).map(|j| n[j] * ctx.cell_value[j]).sum();
-        FaceCoeffs::from_value(1.0 - n[comp] * n[comp], -n[comp] * others, ctx.dn)
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(*self)
-    }
-}
 
 /// Law of the tangential velocity on an impermeable boundary face of [`SlipWall`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -278,16 +310,10 @@ pub struct SlipWall {
     pub stress: Profile,
 }
 
-impl Bc for SlipWall {
-    fn type_name(&self) -> &'static str {
-        match self.law {
-            SlipLaw::Shear => "shear",
-            SlipLaw::Navier(_) => "partialSlip",
-        }
-    }
+impl SlipWall {
     fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
         if !ctx.is_vector {
-            return ZeroGradient.coeffs(ctx, comp);
+            return ZERO_GRADIENT;
         }
         let n = ctx.normal;
         let tangential = |v: Vec3| {
@@ -313,9 +339,6 @@ impl Bc for SlipWall {
             ctx.dn,
         )
     }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(self.clone())
-    }
 }
 
 /// Velocity condition with a prescribed flow direction (ADR 0022): the face-normal flux component is zero
@@ -330,13 +353,10 @@ pub struct Directed {
     pub tangential: Profile,
 }
 
-impl Bc for Directed {
-    fn type_name(&self) -> &'static str {
-        "directed"
-    }
+impl Directed {
     fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
         if !ctx.is_vector {
-            return ZeroGradient.coeffs(ctx, comp);
+            return ZERO_GRADIENT;
         }
         let n = ctx.normal;
         let e = self.dir.map_or(n, rcfd_core::vec3::unit);
@@ -344,9 +364,6 @@ impl Bc for Directed {
         let t = self.tangential.get(ctx.local_face);
         let others: f64 = (0..3).filter(|&j| j != comp).map(|j| n[j] * ctx.cell_value[j]).sum();
         FaceCoeffs::from_value(e[comp] * n[comp] / nd, e[comp] * others / nd + t[comp], ctx.dn)
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(self.clone())
     }
 }
 
@@ -356,45 +373,14 @@ pub struct Switched {
     /// One flag per face of the patch.
     pub mask: Vec<bool>,
     /// Condition on flagged faces.
-    pub on: Box<dyn Bc>,
+    pub on: Box<Bc>,
     /// Condition on the other faces.
-    pub off: Box<dyn Bc>,
-}
-
-impl Bc for Switched {
-    fn type_name(&self) -> &'static str {
-        "switched"
-    }
-    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
-        if self.mask[ctx.local_face] {
-            self.on.coeffs(ctx, comp)
-        } else {
-            self.off.coeffs(ctx, comp)
-        }
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(self.clone())
-    }
+    pub off: Box<Bc>,
 }
 
 /// Patch removed from the discretisation (2D reduction).
 #[derive(Debug, Clone, Copy)]
 pub struct Empty;
-
-impl Bc for Empty {
-    fn type_name(&self) -> &'static str {
-        "empty"
-    }
-    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
-        ZeroGradient.coeffs(ctx, comp)
-    }
-    fn is_empty(&self) -> bool {
-        true
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(*self)
-    }
-}
 
 /// Far-field condition that switches on the flow direction relative to a
 /// reference velocity `u_ref`: where `n . u_ref < 0` (inflow) the face is
@@ -411,53 +397,12 @@ pub struct Freestream {
     pub fixed_on_inflow: bool,
 }
 
-impl Bc for Freestream {
-    fn type_name(&self) -> &'static str {
-        "freestream"
-    }
-    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
-        let inflow =
-            ctx.normal[0] * self.u_ref[0] + ctx.normal[1] * self.u_ref[1] + ctx.normal[2] * self.u_ref[2] < 0.0;
-        if inflow == self.fixed_on_inflow {
-            FaceCoeffs::from_value(0.0, self.value[comp], ctx.dn)
-        } else {
-            FaceCoeffs::from_value(1.0, 0.0, ctx.dn)
-        }
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(*self)
-    }
-}
-
 /// Translational periodicity. The face value is the distance-weighted mean
 /// of the owner and partner cell values; the partner value is lagged
 /// (taken from the current field), so steady problems converge through the
 /// outer iterations.
 #[derive(Debug, Clone, Copy)]
 pub struct Periodic;
-
-impl Bc for Periodic {
-    fn type_name(&self) -> &'static str {
-        "periodic"
-    }
-    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
-        let (q, dnq) = ctx.partner.expect("periodic condition needs a partner value");
-        let span = ctx.dn + dnq;
-        let w = dnq / span;
-        FaceCoeffs {
-            a: w,
-            b: (1.0 - w) * q[comp],
-            c: -1.0 / span,
-            d: q[comp] / span,
-        }
-    }
-    fn is_coupled(&self) -> bool {
-        true
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(*self)
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -476,16 +421,16 @@ mod tests {
 
     #[test]
     fn fixed_value() {
-        let c = FixedValue(Profile::PerFace(vec![[1.0, 0.0, 0.0], [5.0, 0.0, 0.0]])).coeffs(&ctx(), 0);
+        let c = Bc::from(FixedValue(Profile::PerFace(vec![[1.0, 0.0, 0.0], [5.0, 0.0, 0.0]]))).coeffs(&ctx(), 0);
         assert_eq!(c.value(2.0), 5.0);
         assert!((c.gradient(2.0) - (5.0 - 2.0) / 0.1).abs() < 1e-12);
     }
 
     #[test]
     fn zero_and_fixed_gradient() {
-        let z = ZeroGradient.coeffs(&ctx(), 0);
+        let z = Bc::ZeroGradient.coeffs(&ctx(), 0);
         assert_eq!((z.value(2.0), z.gradient(2.0)), (2.0, 0.0));
-        let g = FixedGradient(Profile::scalar(4.0)).coeffs(&ctx(), 0);
+        let g = Bc::from(FixedGradient(Profile::scalar(4.0))).coeffs(&ctx(), 0);
         assert!((g.value(2.0) - 2.4).abs() < 1e-12);
         assert_eq!(g.gradient(2.0), 4.0);
     }
@@ -493,11 +438,11 @@ mod tests {
     #[test]
     fn mixed_limits_and_consistency() {
         let m = |f| {
-            Mixed {
+            Bc::from(Mixed {
                 value: 7.0,
                 gradient: 3.0,
                 fraction: f,
-            }
+            })
             .coeffs(&ctx(), 0)
         };
         assert!((m(1.0).value(2.0) - 7.0).abs() < 1e-12);
@@ -509,15 +454,15 @@ mod tests {
 
     #[test]
     fn symmetry_scalar_and_vector() {
-        let s = Symmetry.coeffs(&ctx(), 0);
+        let s = Bc::Symmetry.coeffs(&ctx(), 0);
         assert_eq!(s.value(2.0), 2.0);
         // vector: u = (2,3,0), n = x -> face velocity (0,3,0)
         let v = BcCtx {
             is_vector: true,
             ..ctx()
         };
-        let fx = Symmetry.coeffs(&v, 0);
-        let fy = Symmetry.coeffs(&v, 1);
+        let fx = Bc::Symmetry.coeffs(&v, 0);
+        let fy = Bc::Symmetry.coeffs(&v, 1);
         assert!((fx.value(2.0)).abs() < 1e-12);
         assert!((fy.value(3.0) - 3.0).abs() < 1e-12);
         // oblique normal: face value must be tangential
@@ -528,7 +473,7 @@ mod tests {
             ..ctx()
         };
         let u = o.cell_value;
-        let uf: Vec<f64> = (0..3).map(|k| Symmetry.coeffs(&o, k).value(u[k])).collect();
+        let uf: Vec<f64> = (0..3).map(|k| Bc::Symmetry.coeffs(&o, k).value(u[k])).collect();
         assert!((uf[0] * n[0] + uf[1] * n[1]).abs() < 1e-12);
     }
 
@@ -538,31 +483,11 @@ mod tests {
             partner: Some(([6.0, 0.0, 0.0], 0.3)),
             ..ctx()
         };
-        let p = Periodic.coeffs(&c, 0);
+        let p = Bc::Periodic.coeffs(&c, 0);
         // weights 0.3/0.4 for owner, 0.1/0.4 for partner
         assert!((p.value(2.0) - (0.75 * 2.0 + 0.25 * 6.0)).abs() < 1e-12);
         assert!((p.gradient(2.0) - (6.0 - 2.0) / 0.4).abs() < 1e-12);
-        assert!(Periodic.is_coupled() && Empty.is_empty() && !ZeroGradient.is_empty());
-    }
-
-    #[test]
-    fn custom_condition_via_trait() {
-        #[derive(Debug, Clone)]
-        struct Robin;
-        impl Bc for Robin {
-            fn type_name(&self) -> &'static str {
-                "robin"
-            }
-            fn coeffs(&self, ctx: &BcCtx, _: usize) -> FaceCoeffs {
-                FaceCoeffs::from_value(0.25, 1.0, ctx.dn)
-            }
-            fn clone_box(&self) -> Box<dyn Bc> {
-                Box::new(self.clone())
-            }
-        }
-        let b: Box<dyn Bc> = Box::new(Robin);
-        let b2 = b.clone();
-        assert_eq!(b2.coeffs(&ctx(), 0).value(4.0), 2.0);
+        assert!(Bc::Periodic.is_coupled() && Bc::Empty.is_empty() && !Bc::ZeroGradient.is_empty());
     }
 
     fn vctx(normal: Vec3, u: Vec3) -> BcCtx {
@@ -576,7 +501,7 @@ mod tests {
         }
     }
 
-    fn face_u(bc: &dyn Bc, c: &BcCtx) -> Vec3 {
+    fn face_u(bc: &Bc, c: &BcCtx) -> Vec3 {
         [0, 1, 2].map(|k| bc.coeffs(c, k).value(c.cell_value[k]))
     }
 
@@ -586,10 +511,12 @@ mod tests {
         let s = 1.0 / 2.0_f64.sqrt();
         let c = vctx([s, s, 0.0], [1.0, 0.5, 0.2]);
         let w = Profile::Uniform([-0.3, 0.3, 0.7]); // normal part (0) removed by the projection
-        let slip = |l: f64| SlipWall {
-            law: SlipLaw::Navier(l),
-            wall_velocity: w.clone(),
-            stress: Profile::Uniform([0.0; 3]),
+        let slip = |l: f64| {
+            Bc::SlipWall(SlipWall {
+                law: SlipLaw::Navier(l),
+                wall_velocity: w.clone(),
+                stress: Profile::Uniform([0.0; 3]),
+            })
         };
         // no normal velocity for any law
         for l in [0.0, 0.3, 1e9] {
@@ -602,14 +529,14 @@ mod tests {
             [0, 1, 2].iter().all(|&k| (u0[k] - [-0.3, 0.3, 0.7][k]).abs() < 1e-12),
             "{u0:?}"
         );
-        let (ui, us) = (face_u(&slip(1e12), &c), face_u(&Symmetry, &c));
+        let (ui, us) = (face_u(&slip(1e12), &c), face_u(&Bc::Symmetry, &c));
         assert!([0, 1, 2].iter().all(|&k| (ui[k] - us[k]).abs() < 1e-9), "{ui:?} {us:?}");
         // shear: tangential face value u_t + dn * tau_t/mu, tangential traction only
-        let sh = SlipWall {
+        let sh = Bc::SlipWall(SlipWall {
             law: SlipLaw::Shear,
             wall_velocity: Profile::Uniform([0.0; 3]),
             stress: Profile::Uniform([2.0, -2.0, 5.0]),
-        };
+        });
         let u = face_u(&sh, &c);
         let un = u[0] * s + u[1] * s;
         assert!(un.abs() < 1e-12);

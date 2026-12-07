@@ -45,10 +45,10 @@ fn conduction_error(scheme: TimeScheme, dt: f64) -> f64 {
     let mesh = Arc::new(box_2d_graded(200, 2, 1.0, 0.01, [Grading::Uniform; 2], false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut t = ScalarField::uniform("T", &geom, 0.0);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut e = EnergySolver::new(geom.clone(), t, 1.0);
     e.solver.tol_rel = 1e-12;
     e.solver.tol_abs = 1e-300;
@@ -90,14 +90,14 @@ fn cavity(ra: f64, n: usize, grading: f64) -> (BuoyantPimple, Arc<FvGeometry>) {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut t = ScalarField::uniform("T", &geom, 0.5);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut s = PimpleSettings::piso(PR);
     s.convection = ConvScheme::Tvd(TvdLimiter::VanLeer);
     s.n_correctors = 2;
@@ -191,14 +191,14 @@ fn stratified_fluid_at_rest_stays_at_rest_with_pimple() {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut t = ScalarField::uniform("T", &geom, 0.0);
-    t.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(&geom, "xmin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "ymin", FixedValue::scalar(0.0)).unwrap();
+    t.set_bc(&geom, "ymax", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(&geom, "xmin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     for (c, x) in geom.mesh.cell_centres().iter().enumerate() {
         t.values[c] = x[1];
     }

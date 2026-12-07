@@ -373,8 +373,8 @@ fn c_run(scheme: TimeScheme, conv: ConvScheme, mode: SeamDiffusivity, opposed: b
         m.omega = ScalarField::from_fn("omega", &geom, |x| 10.0 - 5.0 * (2.0 * PI * x[0]).sin());
     }
     for w in walls(Mesh::Box) {
-        m.k.set_bc(&geom, w, Box::new(ZeroGradient)).unwrap();
-        m.omega.set_bc(&geom, w, Box::new(ZeroGradient)).unwrap();
+        m.k.set_bc(&geom, w, ZeroGradient).unwrap();
+        m.omega.set_bc(&geom, w, ZeroGradient).unwrap();
     }
     let u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
     let phi = face_flux(&geom, &u.values, &u.boundary_values(&geom));

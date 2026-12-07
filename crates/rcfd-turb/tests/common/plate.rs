@@ -137,13 +137,12 @@ pub fn run_plate(cfg: &PlateCfg) -> Plate {
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(nu, Coupling::Simplec);
     st.alpha_u = env("AU", 0.8);
     st.convection = ConvScheme::LinearUpwind;
@@ -165,10 +164,9 @@ pub fn run_plate(cfg: &PlateCfg) -> Plate {
             m.variant = variant;
             m.roughness = rough;
             m.set_wall_mode(mode).unwrap();
-            m.k.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(cfg.k_in)))
-                .unwrap();
+            m.k.set_bc(&geom, "xmin", FixedValue::scalar(cfg.k_in)).unwrap();
             m.omega
-                .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(cfg.second_in)))
+                .set_bc(&geom, "xmin", FixedValue::scalar(cfg.second_in))
                 .unwrap();
             M::S(Box::new(m))
         }
@@ -177,11 +175,8 @@ pub fn run_plate(cfg: &PlateCfg) -> Plate {
             m.relax_turb = env("AT", 0.6);
             m.wall_function = wf;
             m.roughness = rough;
-            m.k.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(cfg.k_in)))
-                .unwrap();
-            m.eps
-                .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(cfg.second_in)))
-                .unwrap();
+            m.k.set_bc(&geom, "xmin", FixedValue::scalar(cfg.k_in)).unwrap();
+            m.eps.set_bc(&geom, "xmin", FixedValue::scalar(cfg.second_in)).unwrap();
             M::K(Box::new(m))
         }
     };

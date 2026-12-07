@@ -12,9 +12,7 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::diffusion::{laplacian_opt, BoundaryGradient, GradientOptions};
 use rcfd_fv::gradient::{least_squares, Limiter};
-use rcfd_fv::pressure::{
-    boundary_values_pbc, corrected_flux_opt, corrected_flux_with, divergence, pressure_bc, PressureBc,
-};
+use rcfd_fv::pressure::{boundary_values_pbc, corrected_flux, divergence, pressure_bc, NonOrthFlux, PressureBc};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField, ZeroGradient};
 use rcfd_mesh::gen::{box_mesh, warp, Grading};
 use std::sync::Arc;
@@ -98,11 +96,10 @@ fn setup(geom: &Arc<FvGeometry>) -> (PressureBc, Vec<f64>, Vec<f64>, Vec<bool>) 
     let mut p = ScalarField::uniform("p", geom, 0.0);
     for patch in geom.mesh.patches() {
         if patch.name == "xmax" {
-            u.set_bc(geom, &patch.name, Box::new(ZeroGradient)).unwrap();
-            p.set_bc(geom, &patch.name, Box::new(FixedValue::scalar(0.0))).unwrap();
+            u.set_bc(geom, &patch.name, ZeroGradient).unwrap();
+            p.set_bc(geom, &patch.name, FixedValue::scalar(0.0)).unwrap();
         } else {
-            u.set_bc(geom, &patch.name, Box::new(FixedValue::vector([0.0; 3])))
-                .unwrap();
+            u.set_bc(geom, &patch.name, FixedValue::vector([0.0; 3])).unwrap();
         }
     }
     let pbc = pressure_bc(geom, &u, &p);
@@ -180,10 +177,28 @@ fn b_lib_flux_correction_carries_the_boundary_term_with_every_option_set() {
     let grad = least_squares(&geom, &pv, &bv);
     let zero_f = vec![0.0; geom.mesh.n_faces()];
     let zero_ub: Vec<Vec3> = vec![[0.0; 3]; geom.mesh.n_boundary_faces()];
-    let plain = corrected_flux_with(&geom, &gamma, &pbc, &zero_f, &pv, &zero_ub, Some(&grad));
+    let plain = corrected_flux(
+        &geom,
+        &gamma,
+        &pbc,
+        &zero_f,
+        &pv,
+        &zero_ub,
+        NonOrthFlux::Gradient(&grad),
+        None,
+    );
     let mut missed = Vec::new();
     for (name, o) in sets() {
-        let phi = corrected_flux_opt(&geom, &gamma, &pbc, &zero_f, &pv, &zero_ub, Some(&grad), Some(o));
+        let phi = corrected_flux(
+            &geom,
+            &gamma,
+            &pbc,
+            &zero_f,
+            &pv,
+            &zero_ub,
+            NonOrthFlux::Gradient(&grad),
+            Some(o),
+        );
         let (a, rest, s) = identity(&geom, &pbc, &pv, &gamma, &beside, Some(o), &phi);
         println!(
             "B-lib {name}: cells with a fixed-pressure face {:.3e} of S, the others {:.3e} (limit {IDENTITY:e}; S = {s:.4})",
@@ -207,8 +222,8 @@ fn b_lib_flux_correction_carries_the_boundary_term_with_every_option_set() {
     assert!(missed.is_empty(), "{missed:?}");
 }
 
-/// B-lib-D: `None` is `corrected_flux_with`; the dropped treatment leaves the boundary faces of `corrected_flux_with`; options
-/// without a gradient are `corrected_flux_with` without one.
+/// B-lib-D: `None` is `corrected_flux` without options; the dropped treatment leaves the boundary faces of `corrected_flux` without options; options
+/// without a gradient are `corrected_flux` without options without one.
 #[test]
 fn b_lib_d_no_options_dropped_and_no_gradient_change_no_bit() {
     let geom = mesh_k(8);
@@ -224,19 +239,46 @@ fn b_lib_d_no_options_dropped_and_no_gradient_change_no_bit() {
     let phi_hby_a = rcfd_fv::convection::face_flux(&geom, &uc, &zero_ub);
     let bits = |a: &[f64], b: &[f64]| a.iter().zip(b).filter(|(x, y)| x.to_bits() != y.to_bits()).count();
     let nb = geom.n_internal;
-    let base = corrected_flux_with(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, Some(&grad));
-    let none = corrected_flux_opt(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, Some(&grad), None);
-    let o3 = sets().into_iter().find(|(n, _)| *n == "O3").unwrap().1;
-    let dropped = corrected_flux_opt(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, Some(&grad), Some(o3));
-    // B-lib-D2 (ADR 0221 amendment 2): the default options are `corrected_flux_with`, the fixed-pressure faces included
-    let dflt = corrected_flux_opt(
+    let base = corrected_flux(
         &geom,
         &gamma,
         &pbc,
         &phi_hby_a,
         &pv,
         &zero_ub,
-        Some(&grad),
+        NonOrthFlux::Gradient(&grad),
+        None,
+    );
+    let none = corrected_flux(
+        &geom,
+        &gamma,
+        &pbc,
+        &phi_hby_a,
+        &pv,
+        &zero_ub,
+        NonOrthFlux::Gradient(&grad),
+        None,
+    );
+    let o3 = sets().into_iter().find(|(n, _)| *n == "O3").unwrap().1;
+    let dropped = corrected_flux(
+        &geom,
+        &gamma,
+        &pbc,
+        &phi_hby_a,
+        &pv,
+        &zero_ub,
+        NonOrthFlux::Gradient(&grad),
+        Some(o3),
+    );
+    // B-lib-D2 (ADR 0221 amendment 2): the default options are `corrected_flux` without options, the fixed-pressure faces included
+    let dflt = corrected_flux(
+        &geom,
+        &gamma,
+        &pbc,
+        &phi_hby_a,
+        &pv,
+        &zero_ub,
+        NonOrthFlux::Gradient(&grad),
         Some(GradientOptions::default()),
     );
     let n4 = bits(&base, &dflt);
@@ -246,8 +288,17 @@ fn b_lib_d_no_options_dropped_and_no_gradient_change_no_bit() {
     );
     assert_eq!(n4, 0, "B-lib-D2");
     let (_, c2) = sets().pop().unwrap();
-    let base_ng = corrected_flux_with(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, None);
-    let c2_ng = corrected_flux_opt(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, None, Some(c2));
+    let base_ng = corrected_flux(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, NonOrthFlux::Off, None);
+    let c2_ng = corrected_flux(
+        &geom,
+        &gamma,
+        &pbc,
+        &phi_hby_a,
+        &pv,
+        &zero_ub,
+        NonOrthFlux::Off,
+        Some(c2),
+    );
     let (n1, n2, n3) = (
         bits(&base, &none),
         bits(&base[nb..], &dropped[nb..]),
@@ -260,7 +311,16 @@ fn b_lib_d_no_options_dropped_and_no_gradient_change_no_bit() {
         base.len()
     );
     // control: C2 with a gradient moves a boundary face of the fixed-pressure patch
-    let c2_g = corrected_flux_opt(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, Some(&grad), Some(c2));
+    let c2_g = corrected_flux(
+        &geom,
+        &gamma,
+        &pbc,
+        &phi_hby_a,
+        &pv,
+        &zero_ub,
+        NonOrthFlux::Gradient(&grad),
+        Some(c2),
+    );
     let moved = base[nb..]
         .iter()
         .zip(&c2_g[nb..])

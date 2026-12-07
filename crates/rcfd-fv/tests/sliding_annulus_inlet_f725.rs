@@ -86,19 +86,19 @@ fn start(x: Vec3, consistent: bool) -> Vec3 {
     vec3::scale(xhat(x), U_IN * m * RI / x[0].hypot(x[1]))
 }
 
-fn per_face(g: &FvGeometry, patch: &str) -> Box<FixedValue> {
+fn per_face(g: &FvGeometry, patch: &str) -> FixedValue {
     let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
+    FixedValue(Profile::PerFace(
         g.mesh.patch(patch).unwrap().faces().map(|k| inlet(cf[k])).collect(),
-    )))
+    ))
 }
 
 fn solver(g: Arc<FvGeometry>, inlet_patch: &str, outlet: &str, consistent: bool, s: PimpleSettings) -> PimpleSolver {
     let mut u = VectorField::from_fn("U", &g, |c| start(c, consistent));
     u.set_bc(&g, inlet_patch, per_face(&g, inlet_patch)).unwrap();
-    u.set_bc(&g, outlet, Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, outlet, ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, outlet, Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, outlet, FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(g, u, p, s)
 }
 

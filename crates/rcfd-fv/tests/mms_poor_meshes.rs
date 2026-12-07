@@ -5,7 +5,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::convection::{convection, face_flux, ConvScheme};
-use rcfd_fv::diffusion::{laplacian, laplacian_with, uniform_gamma, BoundaryGradient, GradientOptions};
+use rcfd_fv::diffusion::{laplacian, laplacian_opt, uniform_gamma, BoundaryGradient, GradientOptions};
 use rcfd_fv::gradient::{least_squares, Limiter};
 use rcfd_fv::{FvGeometry, ScalarField};
 use rcfd_linalg::SolveControl;
@@ -102,8 +102,7 @@ fn exact_field(geom: &Arc<FvGeometry>) -> ScalarField {
             .faces()
             .map(|f| [exact(geom.mesh.face_centres()[f]), 0.0, 0.0])
             .collect();
-        phi.set_bc(geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        phi.set_bc(geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     phi
 }
@@ -134,7 +133,7 @@ fn solve(kind: MeshKind, n: usize, opts: Option<GradientOptions>) -> (f64, bool)
         let mut m = convection(&geom, &flux, &cells, &bc, ConvScheme::Central, None);
         let lap = match opts {
             None => laplacian(&geom, &gam, &bc, Some(&grad)),
-            Some(o) => laplacian_with(&geom, &gam, &bc, Some(&grad), &cells, &bvals, o),
+            Some(o) => laplacian_opt(&geom, &gam, &bc, Some(&grad), &cells, &bvals, Some(o)),
         };
         m.add(&lap);
         for c in 0..cells.len() {
@@ -187,14 +186,14 @@ fn default_options_reproduce_the_existing_operator() {
     let gr = least_squares(&geom, &phi.values, &bv);
     let gam = uniform_gamma(&geom, GAMMA);
     let a = laplacian(&geom, &gam, &bc, Some(&gr));
-    let b = laplacian_with(
+    let b = laplacian_opt(
         &geom,
         &gam,
         &bc,
         Some(&gr),
         &phi.values,
         &bv,
-        GradientOptions::default(),
+        Some(GradientOptions::default()),
     );
     assert_eq!(a.b, b.b);
     assert_eq!(a.a.diag, b.a.diag);

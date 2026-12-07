@@ -275,8 +275,7 @@ fn d4b_marangoni_stress_of_a_linear_field_equals_the_shear_condition() {
             .faces()
             .map(|f| [gamma * geom.mesh.face_centres()[f][0], 0.0, 0.0])
             .collect();
-        t.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(v))))
-            .unwrap();
+        t.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(v))).unwrap();
     }
     let grad = least_squares(&geom, &t.values, &t.boundary_values(&geom));
     let (coeff, mu) = (-0.1, 0.7);

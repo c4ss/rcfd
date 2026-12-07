@@ -160,7 +160,7 @@ mod probe {
                     omega.set_bc(
                         &geom,
                         name,
-                        Box::new(rcfd_fv::bc::FixedValue(rcfd_fv::bc::Profile::PerFace(vals))),
+                        rcfd_fv::bc::FixedValue(rcfd_fv::bc::Profile::PerFace(vals)),
                     )?;
                 }
             }
@@ -199,9 +199,9 @@ mod probe {
         pub fn set_wall_mode(&mut self, mode: SstWallMode) -> Result<()> {
             self.wall_mode = mode;
             for name in self.wall_names.clone() {
-                let bc: Box<dyn rcfd_fv::bc::Bc> = match (mode, self.sw.k_wall_zero) {
-                    (SstWallMode::LowRe, _) | (_, true) => Box::new(rcfd_fv::bc::FixedValue::scalar(0.0)),
-                    _ => Box::new(rcfd_fv::ZeroGradient),
+                let bc: rcfd_fv::bc::Bc = match (mode, self.sw.k_wall_zero) {
+                    (SstWallMode::LowRe, _) | (_, true) => rcfd_fv::bc::FixedValue::scalar(0.0).into(),
+                    _ => rcfd_fv::ZeroGradient.into(),
                 };
                 self.k.set_bc(&self.geom, &name, bc)?;
             }
@@ -546,13 +546,12 @@ fn run(kind: Kind, m: Mesh, kin: f64, omega_in: f64) -> Res {
     let mesh = box_2d_graded(m.nx, m.ny, 2.0, 1.0, [Grading::Expansion(8.0), g_y], false, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(NU, Coupling::Simplec);
     st.alpha_u = 0.8;
     st.convection = ConvScheme::LinearUpwind;
@@ -561,10 +560,8 @@ fn run(kind: Kind, m: Mesh, kin: f64, omega_in: f64) -> Res {
         Kind::Lib(mode) => {
             let mut t = KOmegaSst::new(geom.clone(), NU, &["ymin"], kin, omega_in).unwrap();
             t.relax_turb = 0.6;
-            t.k.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(kin))).unwrap();
-            t.omega
-                .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(omega_in)))
-                .unwrap();
+            t.k.set_bc(&geom, "xmin", FixedValue::scalar(kin)).unwrap();
+            t.omega.set_bc(&geom, "xmin", FixedValue::scalar(omega_in)).unwrap();
             if mode != SstWallMode::Automatic {
                 t.set_wall_mode(mode).unwrap();
             }
@@ -573,10 +570,8 @@ fn run(kind: Kind, m: Mesh, kin: f64, omega_in: f64) -> Res {
         Kind::Probe(sw, mode) => {
             let mut t = Probe::new(geom.clone(), NU, &["ymin"], kin, omega_in, sw).unwrap();
             t.relax_turb = 0.6;
-            t.k.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(kin))).unwrap();
-            t.omega
-                .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(omega_in)))
-                .unwrap();
+            t.k.set_bc(&geom, "xmin", FixedValue::scalar(kin)).unwrap();
+            t.omega.set_bc(&geom, "xmin", FixedValue::scalar(omega_in)).unwrap();
             if mode != SstWallMode::Automatic || sw.k_wall_zero {
                 t.set_wall_mode(mode).unwrap();
             }
@@ -1008,7 +1003,7 @@ fn channel(kind: Kind, ny: usize) -> (f64, f64, f64, usize) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [15.0, 0.0, 0.0]);
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(nu, Coupling::Simplec);

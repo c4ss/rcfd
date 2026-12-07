@@ -76,10 +76,8 @@ fn solve(re: f64, n: usize, scheme: ConvScheme, ys_u: &[f64], xs_v: &[f64]) -> M
     let mesh = Arc::new(cavity_2d(n, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(1.0 / re, Coupling::Simplec);
     s.convection = scheme;

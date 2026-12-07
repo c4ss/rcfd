@@ -16,7 +16,8 @@ fn ctx(n: [f64; 3], u: [f64; 3], face: usize) -> BcCtx {
     }
 }
 
-fn face_u(bc: &dyn Bc, c: &BcCtx) -> [f64; 3] {
+fn face_u(bc: impl Into<Bc>, c: &BcCtx) -> [f64; 3] {
+    let bc: Bc = bc.into();
     [0, 1, 2].map(|k| bc.coeffs(c, k).value(c.cell_value[k]))
 }
 
@@ -40,7 +41,7 @@ fn l1_directed() {
     let c = ctx(n, u, 0);
     // dir = None: u_f = n (n.u_P)
     let uf = face_u(
-        &Directed {
+        Directed {
             dir: None,
             tangential: Profile::Uniform([0.0; 3]),
         },
@@ -56,7 +57,7 @@ fn l1_directed() {
         dir: Some(e),
         tangential: Profile::Uniform([0.0; 3]),
     };
-    let uf = face_u(&bc, &c);
+    let uf = face_u(bc, &c);
     let x = cross(uf, e);
     let r = (dot(x, x)).sqrt() / dot(uf, uf).sqrt();
     println!(
@@ -71,7 +72,7 @@ fn l1_directed() {
         [t0[0] - tn * n[0], t0[1] - tn * n[1], t0[2] - tn * n[2]]
     };
     let uf2 = face_u(
-        &Directed {
+        Directed {
             dir: Some(e),
             tangential: Profile::Uniform(t),
         },
@@ -83,13 +84,13 @@ fn l1_directed() {
 
 #[test]
 fn l2_switched_is_bitwise() {
-    let on = FixedValue::vector([1.0, 2.0, 3.0]);
-    let off = ZeroGradient;
-    let sw = Switched {
+    let on = Bc::from(FixedValue::vector([1.0, 2.0, 3.0]));
+    let off = Bc::from(ZeroGradient);
+    let sw = Bc::from(Switched {
         mask: vec![true, false],
         on: Box::new(on.clone()),
-        off: Box::new(off),
-    };
+        off: Box::new(off.clone()),
+    });
     for k in 0..3 {
         let a = sw.coeffs(&ctx([1.0, 0.0, 0.0], [4.0, 5.0, 6.0], 0), k);
         let b = on.coeffs(&ctx([1.0, 0.0, 0.0], [4.0, 5.0, 6.0], 0), k);

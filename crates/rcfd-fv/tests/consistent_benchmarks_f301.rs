@@ -217,13 +217,13 @@ fn make(cfg: &Cfg, n: usize) -> PimpleSolver {
             let mesh = Arc::new(box_2d(n, n, 1.0, 1.0, false, false).unwrap());
             let geom = Arc::new(FvGeometry::new(mesh).unwrap());
             let mut u = VectorField::from_fn("U", &geom, |c| exact_u(prob, c, 0.0));
-            u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-            u.set_bc(&geom, "xmax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-            u.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-            u.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&geom, "xmin", FixedValue::vector([0.0; 3])).unwrap();
+            u.set_bc(&geom, "xmax", FixedValue::vector([0.0; 3])).unwrap();
+            u.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+            u.set_bc(&geom, "ymax", ZeroGradient).unwrap();
             let mut p = ScalarField::uniform("p", &geom, 0.0);
-            p.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
-            p.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+            p.set_bc(&geom, "ymin", FixedValue::scalar(0.0)).unwrap();
+            p.set_bc(&geom, "ymax", FixedValue::scalar(0.0)).unwrap();
             PimpleSolver::new(geom, u, p, st)
         }
         Prob::Mms => {
@@ -231,7 +231,7 @@ fn make(cfg: &Cfg, n: usize) -> PimpleSolver {
             let geom = Arc::new(FvGeometry::new(mesh).unwrap());
             let mut u = VectorField::from_fn("U", &geom, |c| exact_u(prob, c, 0.0));
             for patch in ["xmin", "xmax", "ymin", "ymax"] {
-                u.set_bc(&geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+                u.set_bc(&geom, patch, FixedValue::vector([0.0; 3])).unwrap();
             }
             let p = ScalarField::from_fn("p", &geom, |c| exact_p(prob, c, 0.0));
             PimpleSolver::new(geom, u, p, st)
@@ -675,16 +675,13 @@ fn setup(
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     match mesh {
         Mesh::Uniform => {
-            u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-                .unwrap();
-            u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-                .unwrap();
+            u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+            u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
         }
         Mesh::Graded => {
-            u.set_bc(&geom, lid, Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-                .unwrap();
+            u.set_bc(&geom, lid, FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
             for w in ["xmin", "xmax", "ymin"] {
-                u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+                u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
             }
         }
     }

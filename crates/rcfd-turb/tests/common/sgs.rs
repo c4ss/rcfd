@@ -39,6 +39,6 @@ pub fn set_exact_bc(u: &mut VectorField, geom: &Arc<FvGeometry>, patches: &[&str
     for p in patches {
         let fc = geom.mesh.face_centres();
         let vals: Vec<[f64; 3]> = geom.mesh.patch(p).unwrap().faces().map(|face| f(fc[face])).collect();
-        u.set_bc(geom, p, Box::new(FixedValue(Profile::PerFace(vals)))).unwrap();
+        u.set_bc(geom, p, FixedValue(Profile::PerFace(vals))).unwrap();
     }
 }

@@ -136,8 +136,7 @@ fn run_x(
     let mut u = VectorField::from_fn("U", &geom, exact_u);
     for p in mesh.patches() {
         let vals: Vec<Vec3> = p.faces().map(ub).collect();
-        u.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        u.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     let p = ScalarField::from_fn("p", &geom, exact_p);
     let cell: Vec<Vec3> = cc.iter().map(|&x| source(x)).collect();
@@ -369,11 +368,9 @@ fn diag_box() {
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     let mut t = ScalarField::from_fn("T", &geom, |x| x[2]);
     for p in mesh.patches() {
-        u.set_bc(&geom, &p.name, Box::new(FixedValue::vector([0.0; 3])))
-            .unwrap();
+        u.set_bc(&geom, &p.name, FixedValue::vector([0.0; 3])).unwrap();
         let tb: Vec<Vec3> = p.faces().map(|f| [mesh.face_centres()[f][2], 0.0, 0.0]).collect();
-        t.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(tb))))
-            .unwrap();
+        t.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(tb))).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(0.1, coupling);

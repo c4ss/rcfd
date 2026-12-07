@@ -226,7 +226,7 @@ fn g2_uniform_flow_is_preserved_on_moving_meshes() {
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
         let mut u = VectorField::uniform("U", &geom, u0);
         for p in mesh.patches() {
-            u.set_bc(&geom, &p.name, Box::new(FixedValue::vector(u0))).unwrap();
+            u.set_bc(&geom, &p.name, FixedValue::vector(u0)).unwrap();
         }
         let p = ScalarField::uniform("p", &geom, 0.0);
         let mut s = PimpleSolver::new(geom, u, p, settings(0.01));
@@ -250,12 +250,11 @@ fn cavity_run(v: Vec3, steps: usize, dt: f64) -> (PimpleSolver, Vec<Vec3>) {
     let mesh = cavity_2d_rect(8, 8, 1.0, 1.0).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, v);
-    u.set_bc(&geom, "walls", Box::new(FixedValue(Profile::Uniform(v))))
-        .unwrap();
+    u.set_bc(&geom, "walls", FixedValue(Profile::Uniform(v))).unwrap();
     u.set_bc(
         &geom,
         "lid",
-        Box::new(FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0])))),
+        FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0]))),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
@@ -311,16 +310,12 @@ fn g3_steady_couette_profile_is_preserved_on_a_translating_mesh() {
             .map(|f| exact(g.mesh.face_centres()[f][1] - y0))
             .collect()
     };
-    u.set_bc(
-        &geom,
-        "walls",
-        Box::new(FixedValue(Profile::PerFace(profile(&geom, 0.0)))),
-    )
-    .unwrap();
+    u.set_bc(&geom, "walls", FixedValue(Profile::PerFace(profile(&geom, 0.0))))
+        .unwrap();
     u.set_bc(
         &geom,
         "lid",
-        Box::new(FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0])))),
+        FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0]))),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
@@ -332,12 +327,8 @@ fn g3_steady_couette_profile_is_preserved_on_a_translating_mesh() {
         let pts: Vec<Vec3> = mesh.points().iter().map(|&q| vec3::add(q, vec3::scale(v, t))).collect();
         let st = move_mesh(&s.geom, pts, dt).unwrap();
         y0 = v[1] * t;
-        s.u.set_bc(
-            &st.geom,
-            "walls",
-            Box::new(FixedValue(Profile::PerFace(profile(&st.geom, y0)))),
-        )
-        .unwrap();
+        s.u.set_bc(&st.geom, "walls", FixedValue(Profile::PerFace(profile(&st.geom, y0))))
+            .unwrap();
         s.step_ale(dt, st.geom, st.mesh_flux).unwrap();
     }
     let err =

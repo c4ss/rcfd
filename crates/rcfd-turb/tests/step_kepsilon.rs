@@ -84,13 +84,11 @@ fn run_step(variant: KEpsilonVariant) {
     let prof_k: Vec<[f64; 3]> = inlet.iter().map(|&f| [pf(f).1, 0.0, 0.0]).collect();
     let prof_e: Vec<[f64; 3]> = inlet.iter().map(|&f| [pf(f).2, 0.0, 0.0]).collect();
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof_u))))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof_u))).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(nu, Coupling::Simplec);
     st.alpha_u = env("AU", 0.8);
     st.convection = if env::<String>("SCH", "linup".into()) == "up" {
@@ -108,11 +106,11 @@ fn run_step(variant: KEpsilonVariant) {
     };
     model
         .k
-        .set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof_k))))
+        .set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof_k)))
         .unwrap();
     model
         .eps
-        .set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof_e))))
+        .set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof_e)))
         .unwrap();
     let nit: usize = env("NIT", 6000);
     let mut change = f64::INFINITY;

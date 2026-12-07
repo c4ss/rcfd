@@ -19,8 +19,8 @@ use crate::ddt::{add_ddt, max_courant};
 use crate::diffusion::{laplacian, uniform_gamma};
 use crate::gradient::{green_gauss, least_squares};
 use crate::pressure::{
-    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, pressure_bc, solve_pressure, PressureBc,
-    PressureControls,
+    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, pressure_bc, solve_pressure, NonOrthFlux,
+    PressureBc, PressureControls,
 };
 use crate::simple::normalised_residual;
 use rcfd_core::vec3::{self, Vec3};
@@ -227,8 +227,17 @@ impl PimpleSolver {
         } else {
             self.p.values.clone()
         };
-        let (res_p, p_iters) = solve_pressure(&g, &gamma_p, bc_q, &phi_star, &mut q, &controls);
-        self.phi = corrected_flux(&g, &gamma_p, bc_q, &phi_star, &q, &ub_phys, s.non_orth_correctors > 0);
+        let (res_p, p_iters, _) = solve_pressure(&g, &gamma_p, bc_q, &phi_star, &mut q, &controls, Default::default());
+        self.phi = corrected_flux(
+            &g,
+            &gamma_p,
+            bc_q,
+            &phi_star,
+            &q,
+            &ub_phys,
+            NonOrthFlux::least_squares(s.non_orth_correctors > 0),
+            None,
+        );
         let bq = boundary_values_pbc(&g, bc_q, &q);
         let grad_q = green_gauss(&g, &q, &bq, 0);
         for c in 0..n {

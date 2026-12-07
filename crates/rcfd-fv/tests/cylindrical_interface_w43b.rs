@@ -55,18 +55,10 @@ fn solve(mesh: Mesh, omega_f: f64, max_iter: usize) -> Run {
             .map(|f| [-w * cf[f][1], w * cf[f][0], 0.0])
             .collect::<Vec<_>>()
     };
-    u.set_bc(
-        &geom,
-        "inner",
-        Box::new(FixedValue(Profile::PerFace(wall("inner", W_I)))),
-    )
-    .unwrap();
-    u.set_bc(
-        &geom,
-        "outer",
-        Box::new(FixedValue(Profile::PerFace(wall("outer", 0.0)))),
-    )
-    .unwrap();
+    u.set_bc(&geom, "inner", FixedValue(Profile::PerFace(wall("inner", W_I))))
+        .unwrap();
+    u.set_bc(&geom, "outer", FixedValue(Profile::PerFace(wall("outer", 0.0))))
+        .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);
     s.alpha_u = 0.8;

@@ -30,8 +30,8 @@ use crate::gradient::{green_gauss, least_squares};
 use crate::masstransfer::{HertzKnudsen, R_UNIVERSAL};
 use crate::mixture::{MixtureSettings, SlipTransport};
 use crate::pressure::{
-    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc,
-    solve_pressure_parts_src, solve_pressure_parts_src_k, PressureBc, PressureControls,
+    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc, solve_pressure,
+    NonOrthFlux, PressureBc, PressureControls, PressureTerms, VolumeSource,
 };
 use crate::waves::{liquid_fraction, ramp, relax, zone_chi, Blend, Wave};
 use rcfd_core::vec3::{self, Vec3};
@@ -880,8 +880,18 @@ impl CavIter {
             // S_lin(p) = S_0 + K (p - p_a) = (S_0 - K p_a) + K p
             let src: Vec<f64> = (0..n).map(|c| sk[c] - k[c] * pa[c]).collect();
             p_new.copy_from_slice(&est);
-            let (r0, li, _) =
-                solve_pressure_parts_src_k(g, gamma_p, pbc, phi_hby_a, p_new, ctl, false, Some(&src), Some(&k));
+            let (r0, li, _) = solve_pressure(
+                g,
+                gamma_p,
+                pbc,
+                phi_hby_a,
+                p_new,
+                ctl,
+                PressureTerms {
+                    source: VolumeSource::Linear { src: &src, slope: &k },
+                    ..Default::default()
+                },
+            );
             if it == 0 {
                 res0 = r0;
             }
@@ -1287,11 +1297,11 @@ impl VofSolver {
             alp.push([a, 0.0, 0.0]);
         }
         self.u
-            .set_bc(&g, &inl.patch, Box::new(FixedValue(Profile::PerFace(vel))))
+            .set_bc(&g, &inl.patch, FixedValue(Profile::PerFace(vel)))
             .expect("patch checked at construction");
         self.transport
             .alpha
-            .set_bc(&g, &inl.patch, Box::new(FixedValue(Profile::PerFace(alp))))
+            .set_bc(&g, &inl.patch, FixedValue(Profile::PerFace(alp)))
             .expect("patch checked at construction");
     }
 
@@ -1836,15 +1846,34 @@ impl VofSolver {
                     ci.solve(&g, &gamma_p, &pbc, &phi_hby_a, &p_old, &mut p_new, &controls)
                 } else {
                     let vol_src = transfer.as_ref().map(|t| t.vol_src.as_slice());
-                    let (r0, it, _) =
-                        solve_pressure_parts_src(&g, &gamma_p, &pbc, &phi_hby_a, &mut p_new, &controls, false, vol_src);
+                    let (r0, it, _) = solve_pressure(
+                        &g,
+                        &gamma_p,
+                        &pbc,
+                        &phi_hby_a,
+                        &mut p_new,
+                        &controls,
+                        PressureTerms {
+                            source: VolumeSource::fixed(vol_src),
+                            ..Default::default()
+                        },
+                    );
                     (r0, it)
                 };
                 p_iters += it;
                 if corr == 0 {
                     res_p = r0;
                 }
-                self.phi = corrected_flux(&g, &gamma_p, &pbc, &phi_hby_a, &p_new, &ub, s.non_orth_correctors > 0);
+                self.phi = corrected_flux(
+                    &g,
+                    &gamma_p,
+                    &pbc,
+                    &phi_hby_a,
+                    &p_new,
+                    &ub,
+                    NonOrthFlux::least_squares(s.non_orth_correctors > 0),
+                    None,
+                );
                 let mut q = vec![0.0; nf];
                 for f in 0..nf {
                     if g.empty[f] || (f >= n_int && pbc.fixed_u[f - n_int]) {

@@ -58,7 +58,7 @@ fn geometry(nx: usize, ny: usize) -> Arc<FvGeometry> {
 fn model(geom: &Arc<FvGeometry>, walls: &[&str], x0: f64) -> SpalartAllmaras {
     let mut m = SpalartAllmaras::new(geom.clone(), NU, walls, x0).unwrap();
     for w in walls {
-        m.nutilde.set_bc(geom, w, Box::new(ZeroGradient)).unwrap();
+        m.nutilde.set_bc(geom, w, ZeroGradient).unwrap();
     }
     m.solver = tight();
     m
@@ -340,7 +340,7 @@ fn ac1_run(scheme: TimeScheme, conv: ConvScheme) -> (f64, f64) {
     m.convection = conv;
     m.nutilde = ScalarField::from_fn("nuTilda", &geom, |x| NU * (10.0 + 5.0 * (2.0 * PI * x[0]).sin()));
     for w in walls {
-        m.nutilde.set_bc(&geom, w, Box::new(ZeroGradient)).unwrap();
+        m.nutilde.set_bc(&geom, w, ZeroGradient).unwrap();
     }
     let c = SaCoefficients::default();
     let cw1 = c.cw1();

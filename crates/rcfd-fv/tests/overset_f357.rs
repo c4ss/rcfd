@@ -141,10 +141,10 @@ const INFLOW: [&str; 5] = ["xmin", "ymin", "ymax", "zmin", "zmax"];
 fn fields(geom: &Arc<FvGeometry>) -> (VectorField, ScalarField) {
     let mut u = VectorField::uniform("U", geom, U_FLOW);
     for name in INFLOW {
-        u.set_bc(geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+        u.set_bc(geom, name, FixedValue::vector(U_FLOW)).unwrap();
     }
     let mut p = ScalarField::uniform("p", geom, 0.0);
-    p.set_bc(geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (u, p)
 }
 

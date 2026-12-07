@@ -216,10 +216,10 @@ fn finite(v: &[f64]) -> bool {
 /// The library field of E2 with the tree's potential.
 fn field(geom: &std::sync::Arc<FvGeometry>, values: &[f64]) -> ScalarField {
     let mut phi = ScalarField::uniform("phi", geom, 0.0);
-    phi.set_bc(geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    phi.set_bc(geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
+    phi.set_bc(geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    phi.set_bc(geom, "ymin", FixedValue::scalar(0.0)).unwrap();
     for patch in ["xmax", "ymax"] {
-        phi.set_bc(geom, patch, Box::new(ZeroGradient)).unwrap();
+        phi.set_bc(geom, patch, ZeroGradient).unwrap();
     }
     phi.values = values.to_vec();
     phi

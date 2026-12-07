@@ -237,7 +237,7 @@ fn walls(mesh: &Mesh) -> Vec<String> {
 fn fb_solver(geom: &Arc<FvGeometry>, settings: PimpleSettings) -> PimpleSolver {
     let mut u = VectorField::uniform("U", geom, vec3::ZERO);
     for name in walls(&geom.mesh) {
-        u.set_bc(geom, &name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", geom, 0.0);
     PimpleSolver::new(geom.clone(), u, p, settings)
@@ -257,7 +257,7 @@ fn n2a_fixed_mesh_falling_block_default() {
         let speed = u_t * (1.0 - (-(n as f64) * dt / tau).exp());
         let g = flow.geom.clone();
         flow.u
-            .set_bc(&g, "block", Box::new(FixedValue::vector([0.0, -speed, 0.0])))
+            .set_bc(&g, "block", FixedValue::vector([0.0, -speed, 0.0]))
             .unwrap();
         flow.step(dt);
         assert!(flow.diverged.is_none(), "N2 (a) stopped at step {n}");
@@ -395,10 +395,8 @@ fn n2e_cavity_raise_stop() {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(32, 1.0).unwrap())).unwrap());
     let h_min = 2.0 * geom.dn.iter().copied().fold(f64::INFINITY, f64::min);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::pimple(0.01, 2);
     st.convection = ConvScheme::LinearUpwind;
@@ -429,7 +427,7 @@ fn n2f_periodic_box_with_a_body_force() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.1, 0.0, 0.0]);
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom.clone(), u, p, PimpleSettings::piso(0.01));

@@ -192,7 +192,7 @@ fn uniform_run(sc: &SlidingInterface, u0: Vec3, dt: f64, steps: usize, use_repli
         .collect();
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings());

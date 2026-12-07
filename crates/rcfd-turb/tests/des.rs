@@ -167,7 +167,7 @@ fn b6_time_derivative_hand_evaluated_implicit_euler_step() {
     m.wall_mode = SaWallMode::Resolved;
     m.solver.tol_rel = 1e-14;
     for w in ["ymin", "ymax"] {
-        m.nutilde.set_bc(&geom, w, Box::new(ZeroGradient)).unwrap();
+        m.nutilde.set_bc(&geom, w, ZeroGradient).unwrap();
     }
     m.des = DesMode::Des;
     m.des_delta = DesDelta::MaxExtent;

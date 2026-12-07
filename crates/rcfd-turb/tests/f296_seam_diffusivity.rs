@@ -506,7 +506,7 @@ fn a1_run(mesh: Mesh, mode: SeamDiffusivity, init: impl Fn(f64) -> f64) -> (Arc<
     m.solver = tight();
     m.nutilde = ScalarField::from_fn("nuTilda", &geom, |p| init(p[0]));
     for w in walls(mesh) {
-        m.nutilde.set_bc(&geom, w, Box::new(ZeroGradient)).unwrap();
+        m.nutilde.set_bc(&geom, w, ZeroGradient).unwrap();
     }
     m.set_periodic_diffusivity(mode).unwrap();
     let u = frozen_u(&geom);

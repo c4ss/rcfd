@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 fn phi_field(geom: &Arc<FvGeometry>, left: f64, right: f64) -> ScalarField {
     let mut p = ScalarField::uniform("phi", geom, 0.0);
-    p.set_bc(geom, "xmin", Box::new(FixedValue::scalar(left))).unwrap();
-    p.set_bc(geom, "xmax", Box::new(FixedValue::scalar(right))).unwrap();
+    p.set_bc(geom, "xmin", FixedValue::scalar(left)).unwrap();
+    p.set_bc(geom, "xmax", FixedValue::scalar(right)).unwrap();
     p
 }
 
@@ -34,7 +34,7 @@ fn h1_ohm_bar() {
     let geom = bar(40);
     let mut phi = phi_field(&geom, 10.0, 0.0);
     let sigma = vec![100.0; geom.n_cells()];
-    let (sf, _) = solve(&geom, &mut phi, &sigma, &tight(), 5);
+    let (sf, _) = solve(&geom, &mut phi, &sigma, &tight(), 5, Default::default());
     let cc = geom.mesh.cell_centres();
     let err = cc
         .iter()
@@ -61,7 +61,7 @@ fn h2_two_layer_bar() {
         .iter()
         .map(|c| if c[0] < 0.5 { 100.0 } else { 10.0 })
         .collect();
-    let (sf, _) = solve(&geom, &mut phi, &sigma, &tight(), 5);
+    let (sf, _) = solve(&geom, &mut phi, &sigma, &tight(), 5, Default::default());
     let j = 10.0 / (0.5 / 100.0 + 0.5 / 10.0);
     let exact = |x: f64| {
         if x < 0.5 {
@@ -111,7 +111,7 @@ fn h3_power_identity() {
         let geom = geometry(mesh);
         let mut phi = phi_field(&geom, 1.0, 0.0);
         let sigma = checker(&geom, 16);
-        let (sf, _) = solve(&geom, &mut phi, &sigma, &tight(), 5);
+        let (sf, _) = solve(&geom, &mut phi, &sigma, &tight(), 5, Default::default());
         let q = joule_heat(&geom, &phi, &sf, false);
         let vol = geom.mesh.cell_volumes();
         let total: f64 = q.iter().zip(vol).map(|(q, v)| q * v).sum();
@@ -178,11 +178,9 @@ impl Coupled {
                     .map(|f| [j / sigma[own[f]], 0.0, 0.0])
                     .collect(),
             );
-            self.phi
-                .set_bc(&self.geom, "xmin", Box::new(FixedGradient(prof)))
-                .unwrap();
+            self.phi.set_bc(&self.geom, "xmin", FixedGradient(prof)).unwrap();
         }
-        let (sf, _) = solve(&self.geom, &mut self.phi, &sigma, &tight(), 5);
+        let (sf, _) = solve(&self.geom, &mut self.phi, &sigma, &tight(), 5, Default::default());
         self.sf = sf;
         let q = joule_heat(&self.geom, &self.phi, &self.sf, false);
         self.en.source = Some(q.iter().map(|x| x / self.rho_cp).collect());
@@ -210,8 +208,8 @@ impl Coupled {
 
 fn dirichlet_t(geom: &Arc<FvGeometry>) -> ScalarField {
     let mut t = ScalarField::uniform("T", geom, 300.0);
-    t.set_bc(geom, "xmin", Box::new(FixedValue::scalar(300.0))).unwrap();
-    t.set_bc(geom, "xmax", Box::new(FixedValue::scalar(300.0))).unwrap();
+    t.set_bc(geom, "xmin", FixedValue::scalar(300.0)).unwrap();
+    t.set_bc(geom, "xmax", FixedValue::scalar(300.0)).unwrap();
     t
 }
 
@@ -277,7 +275,7 @@ fn h5_run(n: usize) -> (f64, f64) {
     let (a, rho0, j, k, l) = (0.1, 1.0, 4.0, 1.0, 1.0);
     let geom = bar(n);
     let mut phi = ScalarField::uniform("phi", &geom, 0.0);
-    phi.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    phi.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut c = Coupled::new(&geom, k, 1.0, phi, dirichlet_t(&geom), 1.0 / rho0, a);
     c.current_density = Some(j);
     let its = c.steady(1e-11, 200);
@@ -316,7 +314,7 @@ fn transient_run(a: f64, steps: usize, t_end: f64) -> f64 {
     let geom = bar(10);
     let mut t = ScalarField::uniform("T", &geom, 300.0);
     // adiabatic ends: default zero-gradient
-    t.set_bc(&geom, "ymin", Box::new(rcfd_fv::ZeroGradient)).unwrap();
+    t.set_bc(&geom, "ymin", rcfd_fv::ZeroGradient).unwrap();
     let mut c = Coupled::new(&geom, 1.0, 1.0, phi_field(&geom, 1.0, 0.0), t, 1.0, a);
     c.en.history = History::new(c.en.t.values.clone());
     let zero = vec![0.0; geom.mesh.n_faces()];
@@ -360,7 +358,7 @@ fn h7_insulator_cells() {
         .map(|c| if c[1] < 0.5 { 0.0 } else { 100.0 })
         .collect();
     let mut phi = phi_field(&geom, 10.0, 0.0);
-    let (sf, _) = solve(&geom, &mut phi, &sigma, &tight(), 5);
+    let (sf, _) = solve(&geom, &mut phi, &sigma, &tight(), 5, Default::default());
     let err = geom
         .mesh
         .cell_centres()

@@ -54,13 +54,11 @@ fn solve(mesh: Mesh, interface: Option<Vec<usize>>) -> Result_ {
         .faces()
         .map(|f| [6.0 * cf[f][1] * (1.0 - cf[f][1]), 0.0, 0.0])
         .collect();
-    u.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof))).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(NU, Coupling::Simplec);
     st.convection = ConvScheme::LinearUpwind;
     st.non_orth_correctors = 2;
@@ -189,8 +187,7 @@ fn linear_temperature_field_is_reproduced_across_the_interface() {
             .faces()
             .map(|f| [exact(cf[f]), 0.0, 0.0])
             .collect();
-        t.set_bc(&geom, name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        t.set_bc(&geom, name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     let mut e = EnergySolver::new(geom.clone(), t, 1.0);
     e.convection = ConvScheme::LinearUpwind;

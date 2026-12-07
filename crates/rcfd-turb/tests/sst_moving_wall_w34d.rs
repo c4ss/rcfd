@@ -30,8 +30,7 @@ fn channel(y_plus_centre: f64, ny: usize, layers: usize, wall: f64) -> (Vec<f64>
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [20.0 + wall, 0.0, 0.0]);
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([wall, 0.0, 0.0])))
-            .unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([wall, 0.0, 0.0])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(nu, Coupling::Simplec);

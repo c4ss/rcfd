@@ -95,14 +95,13 @@ fn dfg_fields(xs: &[f64], ys: &[f64], um: f64) -> (Arc<FvGeometry>, VectorField,
             [inflow_mean(um, ys[j], ys[j + 1]), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (geom, u, p)
 }
 
@@ -501,7 +500,7 @@ fn e1_errors() {
     assert!(e.is_err() && !s.start_projected(), "E1 (b)");
     // (c) no boundary face of fixed pressure
     let (geom, mut s) = r_solver(1, Forcing::B, 2, true);
-    s.p.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    s.p.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let e = s.project_immersed_start();
     println!("E1 (c): {e:?}");
     assert!(e.is_err() && !s.start_projected(), "E1 (c)");

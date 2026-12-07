@@ -338,12 +338,8 @@ impl MixingRun {
             );
         }
         let change_u = num / den.max(1e-300);
-        u.set_bc(
-            geom,
-            &self.dn_patch,
-            Box::new(FixedValue(Profile::PerFace(self.u_dn.clone()))),
-        )
-        .map_err(wrap)?;
+        u.set_bc(geom, &self.dn_patch, FixedValue(Profile::PerFace(self.u_dn.clone())))
+            .map_err(wrap)?;
         // backward: the downstream inlet faces (installed velocity, extrapolated pressure) give the pressure of the outlet
         let pbc = pressure_bc(geom, u, p);
         let pb = boundary_values(geom, &pbc.coeffs, &p.values);
@@ -375,7 +371,7 @@ impl MixingRun {
         }
         let change_p = num / den.max(1e-300);
         let prof: Vec<Vec3> = self.p_up.iter().map(|&v| [v, 0.0, 0.0]).collect();
-        p.set_bc(geom, &self.up_patch, Box::new(FixedValue(Profile::PerFace(prof))))
+        p.set_bc(geom, &self.up_patch, FixedValue(Profile::PerFace(prof)))
             .map_err(wrap)?;
         self.change = change_u.max(change_p);
         self.exchanges += 1;

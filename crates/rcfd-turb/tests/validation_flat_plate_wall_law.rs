@@ -84,13 +84,12 @@ fn run(model: Model, m: Mesh, kin: f64, second: f64, linear_upwind_turbulence: b
     let mesh = box_2d_graded(m.nx, m.ny, 2.0, 1.0, [Grading::Expansion(8.0), g_y], false, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(NU, Coupling::Simplec);
     st.alpha_u = 0.8;
     st.convection = ConvScheme::LinearUpwind;
@@ -106,20 +105,16 @@ fn run(model: Model, m: Mesh, kin: f64, second: f64, linear_upwind_turbulence: b
                 t.convection = ConvScheme::LinearUpwind;
             }
             t.relax_turb = 0.6;
-            t.k.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(kin))).unwrap();
-            t.omega
-                .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(second)))
-                .unwrap();
+            t.k.set_bc(&geom, "xmin", FixedValue::scalar(kin)).unwrap();
+            t.omega.set_bc(&geom, "xmin", FixedValue::scalar(second)).unwrap();
             M::S(Box::new(t))
         }
         Model::Ke(wf) => {
             let mut t = KEpsilon::new(KEpsilonVariant::Standard, geom.clone(), NU, &["ymin"], kin, second).unwrap();
             t.relax_turb = 0.6;
             t.wall_function = wf;
-            t.k.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(kin))).unwrap();
-            t.eps
-                .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(second)))
-                .unwrap();
+            t.k.set_bc(&geom, "xmin", FixedValue::scalar(kin)).unwrap();
+            t.eps.set_bc(&geom, "xmin", FixedValue::scalar(second)).unwrap();
             M::K(Box::new(t))
         }
     };

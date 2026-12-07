@@ -70,8 +70,8 @@ fn walls(setup: Setup) -> &'static [&'static str] {
 fn model(geom: &Arc<FvGeometry>, setup: Setup) -> KOmegaSst {
     let mut m = KOmegaSst::new(geom.clone(), NU, walls(setup), K0, W0).unwrap();
     for w in walls(setup) {
-        m.omega.set_bc(geom, w, Box::new(ZeroGradient)).unwrap();
-        m.k.set_bc(geom, w, Box::new(ZeroGradient)).unwrap();
+        m.omega.set_bc(geom, w, ZeroGradient).unwrap();
+        m.k.set_bc(geom, w, ZeroGradient).unwrap();
     }
     m.solver = tight();
     m
@@ -411,7 +411,7 @@ fn c1_run(setup: Setup, scheme: TimeScheme, conv: ConvScheme) -> (f64, f64) {
     m.convection = conv;
     m.k = ScalarField::from_fn("k", &geom, |x| 1.0 + 0.5 * (2.0 * PI * x[0]).sin());
     for w in walls(setup) {
-        m.k.set_bc(&geom, w, Box::new(ZeroGradient)).unwrap();
+        m.k.set_bc(&geom, w, ZeroGradient).unwrap();
     }
     let (u, phi) = match setup {
         Setup::Periodic => {

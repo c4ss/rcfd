@@ -168,7 +168,7 @@ fn set_dirichlet(u: &mut VectorField, geom: &FvGeometry, at: &FvGeometry) {
             .faces()
             .map(|f| u_ex(at.mesh.face_centres()[f]))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 

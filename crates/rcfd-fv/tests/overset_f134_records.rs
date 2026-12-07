@@ -78,7 +78,7 @@ fn r1_body_fitted_translating_cylinder_record() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSolver::new(geom, u, p, settings());

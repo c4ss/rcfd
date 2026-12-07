@@ -99,13 +99,13 @@ pub fn smooth_displacement(
                     })
                     .collect();
                 presc_faces.extend(p.faces());
-                d.set_bc(geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
+                d.set_bc(geom, &p.name, FixedValue(Profile::PerFace(vals)))
                     .map_err(|e| e.to_string())?;
             }
             PatchClass::Fixed => d
-                .set_bc(geom, &p.name, Box::new(FixedValue::vector(vec3::ZERO)))
+                .set_bc(geom, &p.name, FixedValue::vector(vec3::ZERO))
                 .map_err(|e| e.to_string())?,
-            PatchClass::Slip => d.set_bc(geom, &p.name, Box::new(Symmetry)).map_err(|e| e.to_string())?,
+            PatchClass::Slip => d.set_bc(geom, &p.name, Symmetry).map_err(|e| e.to_string())?,
         }
     }
     // diffusivity

@@ -1069,15 +1069,16 @@ impl TurbState {
             let freestream = freestream_role(case, patch);
             let u_ref = get_v(case, &format!("{b}.velocity_value"), [0.0; 3]);
             for (name, vals) in per_scalar {
-                let bc: Box<dyn rcfd_fv::bc::Bc> = if freestream {
-                    Box::new(rcfd_fv::bc::Freestream {
+                let bc: rcfd_fv::bc::Bc = if freestream {
+                    rcfd_fv::bc::Freestream {
                         u_ref,
                         value: [vals.first().copied().unwrap_or(0.0), 0.0, 0.0],
                         fixed_on_inflow: true,
-                    })
+                    }
+                    .into()
                 } else {
                     let pf: Vec<[f64; 3]> = vals.iter().map(|&v| [v, 0.0, 0.0]).collect();
-                    Box::new(FixedValue(Profile::PerFace(pf)))
+                    FixedValue(Profile::PerFace(pf)).into()
                 };
                 if let Some(f) = model.scalar_mut(name) {
                     let _ = f.set_bc(geom, patch, bc);

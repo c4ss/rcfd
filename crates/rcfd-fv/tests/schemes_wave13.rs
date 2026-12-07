@@ -59,11 +59,7 @@ fn steady_traced(
     for &(patch, x) in dirichlet {
         let nf = geom.mesh.patch(patch).unwrap().size;
         field
-            .set_bc(
-                &geom,
-                patch,
-                Box::new(FixedValue(Profile::PerFace(vec![[ex(x), 0.0, 0.0]; nf]))),
-            )
+            .set_bc(&geom, patch, FixedValue(Profile::PerFace(vec![[ex(x), 0.0, 0.0]; nf])))
             .unwrap();
     }
     let others: &[&str] = if outlet_zero_gradient {
@@ -72,7 +68,7 @@ fn steady_traced(
         &["ymin", "ymax"]
     };
     for p in others.iter().copied() {
-        field.set_bc(&geom, p, Box::new(ZeroGradient)).unwrap();
+        field.set_bc(&geom, p, ZeroGradient).unwrap();
     }
     let h = 1.0 / n as f64;
     let src: Vec<f64> = cc
@@ -312,14 +308,10 @@ fn wave(space: ConvScheme, time: TimeScheme, n: usize, dt_over_h: f64, t_end: f6
     let mut field = ScalarField::from_fn("phi", &geom, init);
     let nf = geom.mesh.patch("xmin").unwrap().size;
     field
-        .set_bc(
-            &geom,
-            "xmin",
-            Box::new(FixedValue(Profile::PerFace(vec![[0.0; 3]; nf]))),
-        )
+        .set_bc(&geom, "xmin", FixedValue(Profile::PerFace(vec![[0.0; 3]; nf])))
         .unwrap();
     for p in ["xmax", "ymin", "ymax"] {
-        field.set_bc(&geom, p, Box::new(ZeroGradient)).unwrap();
+        field.set_bc(&geom, p, ZeroGradient).unwrap();
     }
     let flux = unit_flux(&geom);
     let gamma = uniform_gamma(&geom, 0.0);

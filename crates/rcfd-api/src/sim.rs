@@ -1645,7 +1645,7 @@ impl Simulation {
             }
             let udf_name =
                 Some(get_s(case, &format!("{b}.velocity_udf"))).filter(|n| !n.is_empty() && udfs.contains_key(n));
-            let ubc: Box<dyn Bc> = if comps.iter().any(Option::is_some) || udf_name.is_some() {
+            let ubc: Bc = if comps.iter().any(Option::is_some) || udf_name.is_some() {
                 let eb = ExprBc {
                     patch: patch.name.clone(),
                     comps,
@@ -1674,16 +1674,17 @@ impl Simulation {
                 }
                 let bc = FixedValue(prof0);
                 expr_bcs.push(eb);
-                Box::new(bc)
+                bc.into()
             } else {
                 match get_s(case, &format!("{b}.velocity")).as_str() {
-                    "zero_gradient" => Box::new(ZeroGradient),
-                    "symmetry" => Box::new(Symmetry),
-                    "freestream" => Box::new(Freestream {
+                    "zero_gradient" => ZeroGradient.into(),
+                    "symmetry" => Symmetry.into(),
+                    "freestream" => Freestream {
                         u_ref: vval,
                         value: vval,
                         fixed_on_inflow: true,
-                    }),
+                    }
+                    .into(),
                     k if wall_motion::KINDS.contains(&k) => {
                         if k == "marangoni" {
                             if !matches!(
@@ -1710,22 +1711,23 @@ impl Simulation {
                             Ok(bc) => bc,
                             Err(e) => {
                                 errs.extend(e);
-                                Box::new(FixedValue::vector([0.0; 3]))
+                                FixedValue::vector([0.0; 3]).into()
                             }
                         }
                     }
-                    _ => Box::new(FixedValue::vector(vval)),
+                    _ => FixedValue::vector(vval).into(),
                 }
             };
             let pval = get_f(case, &format!("{b}.pressure_value"));
-            let pbc: Box<dyn Bc> = match get_s(case, &format!("{b}.pressure")).as_str() {
-                "fixed" => Box::new(FixedValue::scalar(pval)),
-                "freestream" => Box::new(Freestream {
+            let pbc: Bc = match get_s(case, &format!("{b}.pressure")).as_str() {
+                "fixed" => FixedValue::scalar(pval).into(),
+                "freestream" => Freestream {
                     u_ref: vval,
                     value: [pval, 0.0, 0.0],
                     fixed_on_inflow: false,
-                }),
-                _ => Box::new(ZeroGradient),
+                }
+                .into(),
+                _ => ZeroGradient.into(),
             };
             if energy_on {
                 let kth = get_f(case, "physics.conductivity");
@@ -1741,7 +1743,7 @@ impl Simulation {
                     nonfinite |= v.iter().any(|x| !x[0].is_finite());
                     Profile::PerFace(v)
                 };
-                let tbc: Box<dyn Bc> = match get_s(case, &format!("{b}.temperature")).as_str() {
+                let tbc: Bc = match get_s(case, &format!("{b}.temperature")).as_str() {
                     "fixed" => {
                         match exprs::compile_bc(
                             case,
@@ -1749,26 +1751,26 @@ impl Simulation {
                             Dimension::TEMPERATURE,
                             &sctx,
                         ) {
-                            Ok(Some(c)) => Box::new(FixedValue(per_face(&c, 1.0))),
+                            Ok(Some(c)) => FixedValue(per_face(&c, 1.0)).into(),
                             Ok(None) => {
                                 match udf_patch_values(case, &mut udfs, &geom, patch, &format!("{b}.temperature_udf")) {
-                                    Some(Ok(v)) => Box::new(FixedValue(Profile::PerFace(
-                                        v.iter().map(|x| [*x, 0.0, 0.0]).collect(),
-                                    ))),
+                                    Some(Ok(v)) => {
+                                        FixedValue(Profile::PerFace(v.iter().map(|x| [*x, 0.0, 0.0]).collect())).into()
+                                    }
                                     Some(Err(e)) => {
                                         errs.push(Diagnostic {
                                             path: format!("{b}.temperature_udf"),
                                             line: None,
                                             message: e,
                                         });
-                                        Box::new(ZeroGradient)
+                                        ZeroGradient.into()
                                     }
-                                    None => Box::new(FixedValue::scalar(tval)),
+                                    None => FixedValue::scalar(tval).into(),
                                 }
                             }
                             Err(e) => {
                                 errs.extend(e);
-                                Box::new(ZeroGradient)
+                                ZeroGradient.into()
                             }
                         }
                     }
@@ -1795,7 +1797,7 @@ impl Simulation {
                                     };
                                     crate::cht::heat_flux_bc(m, &geom, &patch.name, &q)
                                 }
-                                None => Box::new(FixedGradient(per_face(&c, inv_k))),
+                                None => FixedGradient(per_face(&c, inv_k)).into(),
                             },
                             Ok(None) => {
                                 let q_udf = match udf_patch_values(
@@ -1821,19 +1823,20 @@ impl Simulation {
                                         let q = q.unwrap_or_else(|| vec![qval; patch.faces().count()]);
                                         crate::cht::heat_flux_bc(m, &geom, &patch.name, &q)
                                     }
-                                    (None, Some(q)) => Box::new(FixedGradient(Profile::PerFace(
+                                    (None, Some(q)) => FixedGradient(Profile::PerFace(
                                         q.iter().map(|x| [x * inv_k, 0.0, 0.0]).collect(),
-                                    ))),
-                                    (None, None) => Box::new(FixedGradient(Profile::scalar(qval * inv_k))),
+                                    ))
+                                    .into(),
+                                    (None, None) => FixedGradient(Profile::scalar(qval * inv_k)).into(),
                                 }
                             }
                             Err(e) => {
                                 errs.extend(e);
-                                Box::new(ZeroGradient)
+                                ZeroGradient.into()
                             }
                         }
                     }
-                    _ => Box::new(ZeroGradient),
+                    _ => ZeroGradient.into(),
                 };
                 if nonfinite {
                     errs.push(Diagnostic {
@@ -3848,7 +3851,7 @@ impl Simulation {
                 if let Some(cm) = &mut self.components {
                     s.face_jump = cm.face_jump(&self.geom, &s.phi);
                     for (patch, pk) in cm.network_pressures(&self.geom, &s.phi) {
-                        let _ = s.p.set_bc(&self.geom, &patch, Box::new(FixedValue::scalar(pk)));
+                        let _ = s.p.set_bc(&self.geom, &patch, FixedValue::scalar(pk));
                     }
                 }
                 s.sink = src_sink;
@@ -4293,7 +4296,7 @@ impl Simulation {
                 for eb in &self.expr_bcs {
                     match eb.profile(&self.geom, s.time + dt, &mut self.udfs) {
                         Ok(prof) => {
-                            let _ = s.u.set_bc(&self.geom, &eb.patch, Box::new(FixedValue(prof)));
+                            let _ = s.u.set_bc(&self.geom, &eb.patch, FixedValue(prof));
                         }
                         Err(e) => {
                             udf_error = Some(e);

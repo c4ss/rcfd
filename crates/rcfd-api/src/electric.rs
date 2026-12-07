@@ -237,7 +237,7 @@ impl ElectricState {
             match gs(case, &format!("{b}.electric")).as_str() {
                 "potential" => {
                     let v = gf(case, &format!("{b}.electric_potential"));
-                    let _ = phi.set_bc(arc, &patch.name, Box::new(FixedValue::scalar(v)));
+                    let _ = phi.set_bc(arc, &patch.name, FixedValue::scalar(v));
                 }
                 "current" => {
                     let i = gf(case, &format!("{b}.electric_current"));
@@ -302,9 +302,19 @@ impl ElectricState {
                     .map(|f| [if sigma[own[f]] > 0.0 { j / sigma[own[f]] } else { 0.0 }, 0.0, 0.0])
                     .collect(),
             );
-            let _ = self.phi.set_bc(geom, name, Box::new(FixedGradient(prof)));
+            let _ = self.phi.set_bc(geom, name, FixedGradient(prof));
         }
-        let (sf, _) = lib::solve_opt(geom, &mut self.phi, &sigma, &self.ctl, 20, self.gradient);
+        let (sf, _) = lib::solve(
+            geom,
+            &mut self.phi,
+            &sigma,
+            &self.ctl,
+            20,
+            lib::ElectricTerms {
+                gradient: self.gradient,
+                ..Default::default()
+            },
+        );
         self.sigma_face = sf;
         // ADR 0221 D2: the heat of the solved operator's currents (`None`: `joule_heat`)
         self.heat = lib::joule_heat_opt(geom, &self.phi, &self.sigma_face, true, self.gradient);

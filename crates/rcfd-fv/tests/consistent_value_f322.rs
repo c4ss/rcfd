@@ -35,7 +35,7 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
         &["xmin", "xmax", "ymin", "ymax"]
     };
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)

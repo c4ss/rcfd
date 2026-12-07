@@ -95,10 +95,8 @@ fn o9_lid_driven_cavity_on_the_generated_mesh_matches_ghia() {
     assert!((mesh.total_volume() - 1.0 / n as f64).abs() < 1e-12);
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let re = 100.0;
     let mut s = SimpleSettings::new(1.0 / re, Coupling::Simplec);

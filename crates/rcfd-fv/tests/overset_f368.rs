@@ -136,7 +136,7 @@ fn set_dirichlet(u: &mut VectorField, geom: &FvGeometry, at: &FvGeometry) {
             .faces()
             .map(|f| u_ex(at.mesh.face_centres()[f]))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 
@@ -152,10 +152,10 @@ fn shear_fields(geom: &Arc<FvGeometry>) -> (VectorField, ScalarField) {
 fn uniform_fields(geom: &Arc<FvGeometry>) -> (VectorField, ScalarField) {
     let mut u = VectorField::uniform("U", geom, U0);
     for name in ["xmin", "ymin", "ymax", "zmin", "zmax"] {
-        u.set_bc(geom, name, Box::new(FixedValue::vector(U0))).unwrap();
+        u.set_bc(geom, name, FixedValue::vector(U0)).unwrap();
     }
     let mut p = ScalarField::uniform("p", geom, 0.0);
-    p.set_bc(geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (u, p)
 }
 

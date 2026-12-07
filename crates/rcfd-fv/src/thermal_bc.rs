@@ -8,7 +8,7 @@
 //! linearisation about that solution, so the fixed point of the outer iteration solves the discrete nonlinear boundary
 //! equation exactly.
 
-use crate::bc::{Bc, BcCtx, FaceCoeffs};
+use crate::bc::{BcCtx, FaceCoeffs};
 
 /// Stefan-Boltzmann constant `2 pi^5 k_B^4 / (15 h^3 c^2)` from the exact SI values of `k_B`, `h` and `c` (W/m^2/K^4).
 pub const STEFAN_BOLTZMANN: f64 = {
@@ -73,12 +73,8 @@ impl ConvectiveWall {
     }
 }
 
-impl Bc for ConvectiveWall {
-    fn type_name(&self) -> &'static str {
-        "convectiveWall"
-    }
-
-    fn coeffs(&self, ctx: &BcCtx, _comp: usize) -> FaceCoeffs {
+impl ConvectiveWall {
+    pub(crate) fn coeffs(&self, ctx: &BcCtx) -> FaceCoeffs {
         let k = self.k[ctx.local_face];
         let t_p = ctx.cell_value[0];
         let (q, u) = self.flux_out(t_p, ctx.dn, k);
@@ -90,10 +86,6 @@ impl Bc for ConvectiveWall {
             c: -u / k,
             d: -q0 / k,
         }
-    }
-
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(self.clone())
     }
 }
 

@@ -63,10 +63,9 @@ fn setup(nx: usize, ny: usize) -> Mixing {
             .map(|f| [if fc[f][1] > 0.5 * H { top } else { bottom }, 0.0, 0.0])
             .collect();
         let mut y = ScalarField::uniform(&format!("Y{k}"), &geom, bottom);
-        y.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
-        y.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
-        y.set_bc(&geom, "walls", Box::new(ZeroGradient)).unwrap();
+        y.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(vals))).unwrap();
+        y.set_bc(&geom, "outlet", ZeroGradient).unwrap();
+        y.set_bc(&geom, "walls", ZeroGradient).unwrap();
         let mut t = ScalarTransport::new(geom.clone(), y, d);
         t.convection = ConvScheme::LinearUpwind;
         transported.push(t);

@@ -692,7 +692,7 @@ impl VarDensitySolver {
         let g = &self.geom;
         let mut pbc = pressure_bc(g, &self.u, &self.p);
         for (pi, patch) in g.mesh.patches().iter().enumerate() {
-            if self.u.bc(pi).type_name() == "symmetry" {
+            if matches!(self.u.bc(pi), crate::Bc::Symmetry) {
                 for f in patch.faces() {
                     let i = f - g.n_internal;
                     pbc.fixed_u[i] = true;
@@ -728,12 +728,8 @@ impl VarDensitySolver {
                 tv.push([tb, 0.0, 0.0]);
                 pv.push([inl.p0 * (tb / inl.t0).powf(gamma / (gamma - 1.0)), 0.0, 0.0]);
             }
-            let _ = self
-                .p
-                .set_bc(&g, &inl.patch, Box::new(FixedValue(Profile::PerFace(pv))));
-            let _ = self
-                .t
-                .set_bc(&g, &inl.patch, Box::new(FixedValue(Profile::PerFace(tv))));
+            let _ = self.p.set_bc(&g, &inl.patch, FixedValue(Profile::PerFace(pv)));
+            let _ = self.t.set_bc(&g, &inl.patch, FixedValue(Profile::PerFace(tv)));
         }
     }
 
@@ -860,9 +856,7 @@ impl VarDensitySolver {
                         [v, 0.0, 0.0]
                     })
                     .collect();
-                let _ = self
-                    .h
-                    .set_bc(&g, &patch.name, Box::new(FixedValue(Profile::PerFace(vals))));
+                let _ = self.h.set_bc(&g, &patch.name, FixedValue(Profile::PerFace(vals)));
             } else {
                 // ADR 0009 section 5: the kinetic-energy diffusion is subtracted on every boundary face, so a
                 // zero-conduction wall needs dh0/dn = cp dT/dn + (K_b - K_c)/dn. Transient / viscous-heating runs only.
@@ -879,9 +873,7 @@ impl VarDensitySolver {
                         [grad, 0.0, 0.0]
                     })
                     .collect();
-                let _ = self
-                    .h
-                    .set_bc(&g, &patch.name, Box::new(FixedGradient(Profile::PerFace(vals))));
+                let _ = self.h.set_bc(&g, &patch.name, FixedGradient(Profile::PerFace(vals)));
             }
         }
     }

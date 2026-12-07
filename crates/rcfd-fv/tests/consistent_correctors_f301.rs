@@ -315,8 +315,7 @@ impl Fb {
         let geom = self.g0.clone();
         let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
         for name in self.walls() {
-            u.set_bc(&geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-                .unwrap();
+            u.set_bc(&geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
         }
         let p = ScalarField::uniform("p", &geom, 0.0);
         PimpleSolver::new(geom, u, p, settings)
@@ -331,7 +330,7 @@ impl Fb {
     fn set_block(&self, flow: &mut PimpleSolver, t: f64) {
         let g = flow.geom.clone();
         flow.u
-            .set_bc(&g, "block", Box::new(FixedValue::vector([0.0, -self.speed(t), 0.0])))
+            .set_bc(&g, "block", FixedValue::vector([0.0, -self.speed(t), 0.0]))
             .unwrap();
     }
 }
@@ -452,8 +451,7 @@ fn spc_solver(periods: usize, settings: PimpleSettings) -> PimpleSolver {
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
     let fc = geom.mesh.face_centres();
     let top = geom
         .mesh
@@ -465,8 +463,7 @@ fn spc_solver(periods: usize, settings: PimpleSettings) -> PimpleSolver {
         .faces()
         .map(|f| [U0, V0 * (2.0 * PI * fc[f][0] / LP).sin(), 0.0])
         .collect();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue(Profile::PerFace(profile))))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue(Profile::PerFace(profile))).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)
 }
@@ -634,7 +631,7 @@ fn sbc_solver_a(settings: PimpleSettings, a: f64) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom.clone(), u, p, settings);
@@ -954,7 +951,7 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
         &["xmin", "xmax", "ymin", "ymax"]
     };
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)

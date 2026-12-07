@@ -89,10 +89,8 @@ fn setup(n: usize) -> (Arc<FvGeometry>, VectorField, ScalarField) {
     let mesh = Arc::new(cavity_2d(n, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     (geom, u, p)
 }
@@ -221,6 +219,6 @@ fn coupled_variants_report() {
 #[test]
 fn coupled_rejects_open_domains() {
     let (geom, mut u, p) = setup(8);
-    u.set_bc(&geom, "lid", Box::new(rcfd_fv::bc::ZeroGradient)).unwrap();
+    u.set_bc(&geom, "lid", rcfd_fv::bc::ZeroGradient).unwrap();
     assert!(CoupledSolver::new(geom, u, p, CoupledSettings::new(0.01)).is_err());
 }

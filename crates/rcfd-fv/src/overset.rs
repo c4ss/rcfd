@@ -58,7 +58,7 @@ use crate::pimple::moving::AleStep;
 use crate::pimple::PimpleSettings;
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc, solve_pressure,
-    PressureBc, PressureControls,
+    NonOrthFlux, PressureBc, PressureControls,
 };
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{bicgstab, gmres, Amg, CsrMatrix, Ilu0, LinearDevice, SolveControl, SolveStats};
@@ -1906,7 +1906,15 @@ impl OversetSolver {
                         amg: s.amg_pressure,
                         linear: s.linear,
                     };
-                    let (_r0, it) = solve_pressure(&g, &gamma_j, &pbc, &phi_hby_a, &mut p_new, &controls);
+                    let (_r0, it, _) = solve_pressure(
+                        &g,
+                        &gamma_j,
+                        &pbc,
+                        &phi_hby_a,
+                        &mut p_new,
+                        &controls,
+                        Default::default(),
+                    );
                     p_iters += it;
                 } else {
                     let gb = gamma_b.as_deref().unwrap_or(&[]);
@@ -1919,7 +1927,7 @@ impl OversetSolver {
                 if let Some((c, v)) = first_nonfinite(&p_new) {
                     return Err(format!("overset: pressure solve: non-finite pressure {v} in cell {c}"));
                 }
-                self.phi = corrected_flux(&g, &gamma_j, &pbc, &phi_hby_a, &p_new, &ub, false);
+                self.phi = corrected_flux(&g, &gamma_j, &pbc, &phi_hby_a, &p_new, &ub, NonOrthFlux::Off, None);
                 let bv_new = boundary_values_pbc(&g, &pbc, &p_new);
                 let mut grad_new = if consistent_grad {
                     // ADR 0387 C

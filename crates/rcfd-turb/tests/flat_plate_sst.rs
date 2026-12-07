@@ -59,13 +59,12 @@ fn run(target_y_plus: f64, growth: f64, layers: usize, ny: usize, nx: usize, nit
     let mesh = box_2d_graded(nx, ny, lx, ly, [Grading::Expansion(8.0), g_y], false, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(nu, Coupling::Simplec);
     st.alpha_u = env("AU", 0.8);
     st.convection = ConvScheme::LinearUpwind;
@@ -77,12 +76,9 @@ fn run(target_y_plus: f64, growth: f64, layers: usize, ny: usize, nx: usize, nit
     }
     model
         .k
-        .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(env("K0", 2.25e-7))))
+        .set_bc(&geom, "xmin", FixedValue::scalar(env("K0", 2.25e-7)))
         .unwrap();
-    model
-        .omega
-        .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(125.0)))
-        .unwrap();
+    model.omega.set_bc(&geom, "xmin", FixedValue::scalar(125.0)).unwrap();
     let (mut iterations, mut change, mut du) = (0, f64::INFINITY, f64::INFINITY);
     for it in 0..nit {
         change = model.update(&flow.u, &flow.phi);

@@ -468,8 +468,7 @@ mod tests {
                 .faces()
                 .map(|face| [f(geom.mesh.face_centres()[face]), 0.0, 0.0])
                 .collect();
-            s.set_bc(geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-                .unwrap();
+            s.set_bc(geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
         }
         s
     }

@@ -122,7 +122,7 @@ fn column(
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let mut p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     // sub-sample the phase-1 fraction to cell averages of a y-profile
@@ -394,14 +394,13 @@ fn channel(rho: [f64; 2], gravity: bool, mixture: Option<MixtureSettings>) -> Vo
     let mesh = Arc::new(box_2d(40, 10, 0.4, 0.1, false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.1, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([0.1, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([0.1, 0.0, 0.0])).unwrap();
     for p in ["ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
-    p_rgh.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p_rgh.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut alpha = ScalarField::uniform("alpha", &geom, 0.0);
     alpha.values = indicator_fraction(&geom, 10, |x| {
         (0.1..=0.2).contains(&x[0]) && (0.03..=0.07).contains(&x[1])

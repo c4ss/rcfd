@@ -268,11 +268,11 @@ fn max_diff(a: &[f64], b: &[f64]) -> f64 {
 /// The field data of ADR 0190 on mesh W: value 1 on xmin and 0 on ymin, zero gradient on xmax and ymax.
 fn field_w(geom: &FvGeometry, name: &str, zero_gradient_explicit: bool) -> ScalarField {
     let mut f = ScalarField::uniform(name, geom, 0.5);
-    f.set_bc(geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    f.set_bc(geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
+    f.set_bc(geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    f.set_bc(geom, "ymin", FixedValue::scalar(0.0)).unwrap();
     if zero_gradient_explicit {
         for p in ["xmax", "ymax"] {
-            f.set_bc(geom, p, Box::new(ZeroGradient)).unwrap();
+            f.set_bc(geom, p, ZeroGradient).unwrap();
         }
     }
     f

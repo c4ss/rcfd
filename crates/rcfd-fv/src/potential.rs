@@ -50,7 +50,7 @@ pub fn potential_flow(geom: &FvGeometry, patches: &[(String, PotentialBc)]) -> R
         match bc {
             PotentialBc::Dirichlet => {
                 have_dirichlet = true;
-                psi.set_bc(geom, name, Box::new(FixedValue::scalar(0.0)))
+                psi.set_bc(geom, name, FixedValue::scalar(0.0))
                     .map_err(|e| e.to_string())?;
             }
             PotentialBc::Flux(vals) => {
@@ -69,7 +69,7 @@ pub fn potential_flow(geom: &FvGeometry, patches: &[(String, PotentialBc)]) -> R
                     }
                 }
                 let g: Vec<[f64; 3]> = vals.iter().map(|v| [*v, 0.0, 0.0]).collect();
-                psi.set_bc(geom, name, Box::new(FixedGradient(Profile::PerFace(g))))
+                psi.set_bc(geom, name, FixedGradient(Profile::PerFace(g)))
                     .map_err(|e| e.to_string())?;
             }
         }

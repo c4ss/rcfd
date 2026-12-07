@@ -232,7 +232,7 @@ impl KOmegaSst {
                 omega.set_bc(
                     &geom,
                     name,
-                    Box::new(rcfd_fv::bc::FixedValue(rcfd_fv::bc::Profile::PerFace(vals))),
+                    rcfd_fv::bc::FixedValue(rcfd_fv::bc::Profile::PerFace(vals)),
                 )?;
             }
         }
@@ -331,9 +331,9 @@ impl KOmegaSst {
     pub fn set_wall_mode(&mut self, mode: SstWallMode) -> Result<()> {
         self.wall_mode = mode;
         for name in self.wall_names.clone() {
-            let bc: Box<dyn rcfd_fv::bc::Bc> = match mode {
-                SstWallMode::LowRe => Box::new(rcfd_fv::bc::FixedValue::scalar(0.0)),
-                SstWallMode::Automatic => Box::new(rcfd_fv::ZeroGradient),
+            let bc: rcfd_fv::bc::Bc = match mode {
+                SstWallMode::LowRe => rcfd_fv::bc::FixedValue::scalar(0.0).into(),
+                SstWallMode::Automatic => rcfd_fv::ZeroGradient.into(),
             };
             self.k.set_bc(&self.geom, &name, bc)?;
         }

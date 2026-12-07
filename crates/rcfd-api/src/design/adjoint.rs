@@ -130,11 +130,11 @@ impl Duct {
             })
             .collect();
         let e = |r: rcfd_core::Result<()>| r.map_err(|e| e.to_string());
-        e(u.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof)))))?;
-        e(u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3]))))?;
-        e(u.set_bc(&geom, "outlet", Box::new(ZeroGradient)))?;
+        e(u.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof))))?;
+        e(u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])))?;
+        e(u.set_bc(&geom, "outlet", ZeroGradient))?;
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        e(p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))))?;
+        e(p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)))?;
         Ok(SimpleSolver::new(geom, u, p, self.settings()))
     }
 }

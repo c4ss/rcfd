@@ -53,10 +53,8 @@ fn settings(nu: f64, s: Setup, scheme: ConvScheme) -> SimpleSettings {
 fn cavity(re: f64, n: usize, s: Setup, scheme: ConvScheme, max_iter: usize, tol: f64) -> Out {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(n, 1.0).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut solver = SimpleSolver::new(geom, u, p, settings(1.0 / re, s, scheme));
     solver.pseudo = s.pseudo;
@@ -82,13 +80,11 @@ fn step_case(re_h: f64, s: Setup, scheme: ConvScheme, max_iter: usize, tol: f64)
     };
     let geom = Arc::new(FvGeometry::new(Arc::new(backward_step(spec).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "inlet", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "inlet", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut solver = SimpleSolver::new(geom, u, p, settings(1.0 / re_h, s, scheme));
     solver.pseudo = s.pseudo;
     let (iterations, converged, res_u) = run(&mut solver, max_iter, tol);

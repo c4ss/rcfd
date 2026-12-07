@@ -31,8 +31,7 @@ fn solve(mesh: Mesh, exact: impl Fn(Vec3) -> f64) -> (f64, f64, usize) {
             .faces()
             .map(|f| [exact(geom.mesh.face_centres()[f]), 0.0, 0.0])
             .collect();
-        phi.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        phi.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     let gam = uniform_gamma(&geom, 1.0);
     let ctl = SolveControl {

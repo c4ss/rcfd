@@ -95,13 +95,12 @@ fn plate_run(
     let mesh = box_2d_graded(nx, ny, lx, ly, [Grading::Expansion(8.0), g_y], false, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(nu, Coupling::Simplec);
     st.alpha_u = 0.8;
     st.convection = ConvScheme::LinearUpwind;
@@ -111,10 +110,7 @@ fn plate_run(
     model.relax_turb = 0.6;
     model.relax_nut = relax_nut;
     model.wall_mode = mode;
-    model
-        .nutilde
-        .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(nt_in)))
-        .unwrap();
+    model.nutilde.set_bc(&geom, "xmin", FixedValue::scalar(nt_in)).unwrap();
     let (mut iterations, mut change, mut du) = (0, f64::INFINITY, f64::INFINITY);
     for it in 0..nit {
         change = model.update(&flow.u, &flow.phi);

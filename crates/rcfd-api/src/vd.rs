@@ -519,9 +519,9 @@ impl VdState {
                 get_f(case, &format!("{b}.total_pressure_value")),
                 get_f(case, &format!("{b}.temperature_value")),
             );
-            let _ = u.set_bc(geom, &n, Box::new(rcfd_fv::bc::ZeroGradient));
-            let _ = p.set_bc(geom, &n, Box::new(rcfd_fv::bc::FixedValue::scalar(p0)));
-            let _ = t.set_bc(geom, &n, Box::new(rcfd_fv::bc::FixedValue::scalar(t0)));
+            let _ = u.set_bc(geom, &n, rcfd_fv::bc::ZeroGradient);
+            let _ = p.set_bc(geom, &n, rcfd_fv::bc::FixedValue::scalar(p0));
+            let _ = t.set_bc(geom, &n, rcfd_fv::bc::FixedValue::scalar(t0));
             s.inlets.push(StagnationInlet { patch: n, p0, t0 });
         }
         // initial pressure: absolute in compressible mode, dynamic (zero) in low-Mach mode

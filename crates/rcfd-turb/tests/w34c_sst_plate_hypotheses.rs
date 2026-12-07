@@ -232,16 +232,15 @@ fn run(xs: &[f64], ys: &[f64], change: Change, max_it: usize) -> Run {
     let has_run_up = mesh.patch("run_up").is_some();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
     if has_run_up {
-        u.set_bc(&geom, "run_up", Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, "run_up", Symmetry).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(NU, Coupling::Simplec);
     st.alpha_u = 0.8;
     st.convection = ConvScheme::LinearUpwind;
@@ -250,10 +249,8 @@ fn run(xs: &[f64], ys: &[f64], change: Change, max_it: usize) -> Run {
     let (kin, omega_in) = (2.25e-7, 125.0);
     let mut turb = KOmegaSst::new(geom.clone(), NU, &["ymin"], kin, omega_in).unwrap();
     turb.relax_turb = 0.6;
-    turb.k.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(kin))).unwrap();
-    turb.omega
-        .set_bc(&geom, "xmin", Box::new(FixedValue::scalar(omega_in)))
-        .unwrap();
+    turb.k.set_bc(&geom, "xmin", FixedValue::scalar(kin)).unwrap();
+    turb.omega.set_bc(&geom, "xmin", FixedValue::scalar(omega_in)).unwrap();
     match change {
         Change::LinearUpwindTurb => turb.convection = ConvScheme::LinearUpwind,
         Change::WallCellOmegaFixed => turb.omega_fix_y_plus = 0.0,
@@ -266,7 +263,7 @@ fn run(xs: &[f64], ys: &[f64], change: Change, max_it: usize) -> Run {
                 .map(|f| [wall_omega(NU, 2.0 * geom.dn[f - geom.n_internal]), 0.0, 0.0])
                 .collect();
             turb.omega
-                .set_bc(&geom, "ymin", Box::new(FixedValue(Profile::PerFace(vals))))
+                .set_bc(&geom, "ymin", FixedValue(Profile::PerFace(vals)))
                 .unwrap();
         }
         _ => {}

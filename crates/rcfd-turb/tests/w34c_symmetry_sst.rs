@@ -81,12 +81,12 @@ struct Run {
 
 fn run(geom: Arc<FvGeometry>, half: bool, nu: f64, corrected: bool, max_it: usize, du_tol: f64) -> Run {
     let mut u = VectorField::uniform("U", &geom, [20.0, 0.0, 0.0]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
     let walls: Vec<&str> = if half {
-        u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, "ymax", Symmetry).unwrap();
         vec!["ymin"]
     } else {
-        u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, "ymax", FixedValue::vector([0.0; 3])).unwrap();
         vec!["ymin", "ymax"]
     };
     let p = ScalarField::uniform("p", &geom, 0.0);

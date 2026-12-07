@@ -74,20 +74,19 @@ fn setup(set_up: SetUp, n_theta: usize, n_r: usize) -> PimpleSolver {
         let blob = 0.1 * (-((c[0] - 2.0).powi(2) + (c[1] - 0.3).powi(2))).exp();
         [1.0, blob, 0.0]
     });
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     if set_up == SetUp::C3FarField {
         // amendment 1: the velocity fixed on every far-field face; the pressure is then zero gradient there (`pressure_bc`)
-        u.set_bc(&geom, "farfield", Box::new(FixedValue::vector(uinf))).unwrap();
+        u.set_bc(&geom, "farfield", FixedValue::vector(uinf)).unwrap();
     } else {
         u.set_bc(
             &geom,
             "farfield",
-            Box::new(Freestream {
+            Freestream {
                 u_ref: uinf,
                 value: uinf,
                 fixed_on_inflow: true,
-            }),
+            },
         )
         .unwrap();
     }
@@ -95,11 +94,11 @@ fn setup(set_up: SetUp, n_theta: usize, n_r: usize) -> PimpleSolver {
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut st = PimpleSettings::piso(NU);
@@ -505,8 +504,7 @@ fn g1_the_second_order_wall_terms_are_exact_for_a_quadratic_profile_and_the_stan
         let s = sigma(c);
         [a[0] * s + b[0] * s * s, a[1] * s + b[1] * s * s, 0.0]
     });
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::from_fn("p", &geom, |c| c0 + e * sigma(c));
     let faces = wall_faces(&geom, n_theta);
     assert_eq!(faces.len(), n_theta);

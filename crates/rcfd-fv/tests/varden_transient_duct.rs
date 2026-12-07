@@ -58,20 +58,20 @@ fn build(nx: usize, ny: usize, h_in: f64, h_e: f64, p_out: f64, p_start: f64, tr
     let mesh = warp(&base, |p| [p[0], p[1] * profile(h_in, h_e, p[0]), p[2]]).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [30.0, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(ZeroGradient)).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
-    u.set_bc(&geom, "ymin", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+    u.set_bc(&geom, "xmin", ZeroGradient).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
+    u.set_bc(&geom, "ymin", Symmetry).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
     let mut p = ScalarField::uniform("p", &geom, p_start);
-    p.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(P0))).unwrap();
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(p_out))).unwrap();
-    p.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    p.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    p.set_bc(&geom, "xmin", FixedValue::scalar(P0)).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(p_out)).unwrap();
+    p.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    p.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut t = ScalarField::uniform("T", &geom, T0);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(T0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(T0)).unwrap();
+    t.set_bc(&geom, "xmax", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let gas = IdealGas {
         r: R,
         cp: GAMMA * R / (GAMMA - 1.0),

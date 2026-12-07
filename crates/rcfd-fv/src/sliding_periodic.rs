@@ -575,7 +575,7 @@ pub fn periodic_rotor_wall_conditions(
             dpdn[f - ni] = -vec3::dot(nrm, acc);
             v.push(ub);
         }
-        u.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v))))
+        u.set_bc(g, name, FixedValue(Profile::PerFace(v)))
             .map_err(|e| e.to_string())?;
     }
     Ok(dpdn)
@@ -642,7 +642,7 @@ pub fn planar_slider_wall_conditions(
             dpdn[f - ni] = -vec3::dot(nrm, acc);
             v.push(ub);
         }
-        u.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v))))
+        u.set_bc(g, name, FixedValue(Profile::PerFace(v)))
             .map_err(|e| e.to_string())?;
     }
     Ok(dpdn)
@@ -773,8 +773,7 @@ mod tests_f711 {
                     }
                 })
                 .collect();
-            u.set_bc(g0, &p.name, Box::new(FixedValue(Profile::PerFace(v))))
-                .unwrap();
+            u.set_bc(g0, &p.name, FixedValue(Profile::PerFace(v))).unwrap();
         }
         let phi = face_flux(g0, &u.values, &vec![vec3::ZERO; g0.mesh.n_boundary_faces()]);
         (u, phi)

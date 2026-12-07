@@ -23,7 +23,7 @@ use rcfd_linalg::vecops::{map_indexed, run_serial};
 /// * `grad` – cell gradients for the non-orthogonal correction; `None`
 ///   disables the correction.
 pub fn laplacian(geom: &FvGeometry, gamma: &[f64], bc: &[FaceCoeffs], grad: Option<&[Vec3]>) -> FvMatrix {
-    laplacian_impl(geom, gamma, bc, grad, None)
+    laplacian_opt(geom, gamma, bc, grad, &[], &[], None)
 }
 
 /// Treatment of the explicit non-orthogonal flux on Dirichlet boundary faces.
@@ -39,7 +39,7 @@ pub enum BoundaryGradient {
     Dropped,
 }
 
-/// Options of the explicit non-orthogonal (secondary-gradient) flux of [`laplacian_with`] (ADR 0016, F-208).
+/// Options of the explicit non-orthogonal (secondary-gradient) flux of [`laplacian_opt`] (ADR 0016, F-208).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct GradientOptions {
     /// Replace the component of the interpolated face gradient along the cell-centre line by the compact difference
@@ -51,40 +51,8 @@ pub struct GradientOptions {
     pub boundary: BoundaryGradient,
 }
 
-/// [`laplacian`] with [`GradientOptions`]; `cells` and `bvals` are the current cell and boundary-face values (used by
-/// the face-gradient correction and the limiter; the corrections are lagged, i.e. deferred).
-/// `GradientOptions::default()` reproduces [`laplacian`] to round-off.
-pub fn laplacian_with(
-    geom: &FvGeometry,
-    gamma: &[f64],
-    bc: &[FaceCoeffs],
-    grad: Option<&[Vec3]>,
-    cells: &[f64],
-    bvals: &[f64],
-    opts: GradientOptions,
-) -> FvMatrix {
-    laplacian_impl(geom, gamma, bc, grad, Some((cells, bvals, opts)))
-}
-
-/// [`laplacian`] when `opts` is `None` (the operator of every case without the gradient options, unchanged) and
-/// [`laplacian_with`] with the options otherwise (ADR 0190 K3). `cells` and `bvals` are read only with options.
-pub fn laplacian_opt(
-    geom: &FvGeometry,
-    gamma: &[f64],
-    bc: &[FaceCoeffs],
-    grad: Option<&[Vec3]>,
-    cells: &[f64],
-    bvals: &[f64],
-    opts: Option<GradientOptions>,
-) -> FvMatrix {
-    match opts {
-        Some(o) => laplacian_with(geom, gamma, bc, grad, cells, bvals, o),
-        None => laplacian(geom, gamma, bc, grad),
-    }
-}
-
-/// The cell gradients the explicit non-orthogonal flux of [`laplacian_with`] uses under `opts`: `grad` scaled by the limiter of
-/// `opts.secondary_limiter`, computed from `cells` and `bvals` as [`laplacian_with`] computes it; `None` without a limiter (then
+/// The cell gradients the explicit non-orthogonal flux of [`laplacian_opt`] uses under `opts`: `grad` scaled by the limiter of
+/// `opts.secondary_limiter`, computed from `cells` and `bvals` as [`laplacian_opt`] computes it; `None` without a limiter (then
 /// `grad` itself is used). For a face term that must follow the operator, e.g. the pressure flux correction (ADR 0204 K3).
 pub fn secondary_cell_gradient(
     geom: &FvGeometry,
@@ -99,7 +67,7 @@ pub fn secondary_cell_gradient(
     })
 }
 
-/// The interpolated cell gradient of internal face `f`, as the explicit non-orthogonal flux of [`laplacian_with`] forms it: with
+/// The interpolated cell gradient of internal face `f`, as the explicit non-orthogonal flux of [`laplacian_opt`] forms it: with
 /// `face_correction` its component along the cell-centre line is replaced by the compact difference `(phi_N - phi_P)/|d|` of
 /// `cells` (ADR 0204 K3).
 pub fn secondary_face_gradient(
@@ -122,7 +90,7 @@ pub fn secondary_face_gradient(
     gf
 }
 
-/// The cell gradient of boundary face `f` that the explicit non-orthogonal flux of [`laplacian_with`] uses on a Dirichlet face
+/// The cell gradient of boundary face `f` that the explicit non-orthogonal flux of [`laplacian_opt`] uses on a Dirichlet face
 /// (`a = 0`) under `boundary`: the owner cell's `grad` (`Owner`), the same with its component along the cell-to-face vector
 /// replaced by `(phi_b - phi_P)/|d|` of `cells` and `bvals` (`Corrected`), or none (`Dropped`). `grad` is the gradient the
 /// operator uses (limited when it limits). For a face term that must follow the operator, e.g. the pressure flux correction on
@@ -151,13 +119,19 @@ pub fn secondary_boundary_gradient(
     }
 }
 
-fn laplacian_impl(
+/// [`laplacian`] with optional [`GradientOptions`]; `cells` and `bvals` are the current cell and boundary-face values (read
+/// only with options, by the face-gradient correction and the limiter; the corrections are lagged). `None` is [`laplacian`];
+/// `Some(GradientOptions::default())` reproduces it to round-off.
+pub fn laplacian_opt(
     geom: &FvGeometry,
     gamma: &[f64],
     bc: &[FaceCoeffs],
     grad: Option<&[Vec3]>,
-    ext: Option<(&[f64], &[f64], GradientOptions)>,
+    cells: &[f64],
+    bvals: &[f64],
+    opts: Option<GradientOptions>,
 ) -> FvMatrix {
+    let ext = opts.map(|o| (cells, bvals, o));
     let limited: Option<Vec<Vec3>> = match (grad, ext) {
         (Some(gr), Some((cells, bvals, o))) => o.secondary_limiter.map(|kind| {
             let psi = limiter(geom, cells, bvals, gr, kind);
@@ -286,8 +260,7 @@ mod tests {
                 .faces()
                 .map(|face| [f(geom.mesh.face_centres()[face]), 0.0, 0.0])
                 .collect();
-            s.set_bc(geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-                .unwrap();
+            s.set_bc(geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
         }
         s
     }
@@ -301,11 +274,11 @@ mod tests {
         for p in m.patches() {
             let n = g.normal(p.start);
             if n[0] < -0.9 {
-                phi.set_bc(&g, &p.name, Box::new(FixedValue::scalar(1.0))).unwrap();
+                phi.set_bc(&g, &p.name, FixedValue::scalar(1.0)).unwrap();
             } else if n[0] > 0.9 {
-                phi.set_bc(&g, &p.name, Box::new(FixedValue::scalar(3.0))).unwrap();
+                phi.set_bc(&g, &p.name, FixedValue::scalar(3.0)).unwrap();
             } else {
-                phi.set_bc(&g, &p.name, Box::new(ZeroGradient)).unwrap();
+                phi.set_bc(&g, &p.name, ZeroGradient).unwrap();
             }
         }
         let a = laplacian(&g, &uniform_gamma(&g, 2.0), &phi.boundary_coeffs(&g), None);
