@@ -63,16 +63,18 @@ pub fn element_mass_with_rule(
 /// element [`crate::shell3::element_mass`].
 pub fn consistent(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
     assemble_with(model, threads, |ctx| {
-        if ctx.kind == crate::mesh::ElementKind::Beam2 {
-            return crate::beam::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);
+        let mesh = model.mesh();
+        match ctx.kind {
+            ElementKind::Beam2 => crate::beam::model_element_mass(mesh, ctx.element, ctx.coords, ctx.material),
+            ElementKind::Shell4 => crate::shell::model_element_mass(mesh, ctx.element, ctx.coords, ctx.material),
+            ElementKind::Shell3 => crate::shell3::model_element_mass(mesh, ctx.element, ctx.coords, ctx.material),
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => element_mass(ctx.kind, ctx.coords, ctx.material.density()),
         }
-        if ctx.kind == crate::mesh::ElementKind::Shell4 {
-            return crate::shell::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);
-        }
-        if ctx.kind == crate::mesh::ElementKind::Shell3 {
-            return crate::shell3::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);
-        }
-        element_mass(ctx.kind, ctx.coords, ctx.material.density())
     })
 }
 

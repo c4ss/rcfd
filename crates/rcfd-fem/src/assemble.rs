@@ -209,14 +209,11 @@ pub(crate) fn point_stiffness(model: &SolidModel, threads: Option<usize>) -> Res
 /// the damped modes): a Beam2, Shell4 or Shell3 element by its block's property, any other kind from the elasticity
 /// matrix of its material and the block's formulation.
 pub(crate) fn element_stiffness_of(model: &SolidModel, ctx: &ElementContext) -> Result<ElementMatrix> {
+    let mesh = model.mesh();
     match ctx.kind {
-        ElementKind::Beam2 => crate::beam::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material),
-        ElementKind::Shell4 => {
-            crate::shell::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material)
-        }
-        ElementKind::Shell3 => {
-            crate::shell3::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material)
-        }
+        ElementKind::Beam2 => crate::beam::model_element_stiffness(mesh, ctx.element, ctx.coords, ctx.material),
+        ElementKind::Shell4 => crate::shell::model_element_stiffness(mesh, ctx.element, ctx.coords, ctx.material),
+        ElementKind::Shell3 => crate::shell3::model_element_stiffness(mesh, ctx.element, ctx.coords, ctx.material),
         ElementKind::Tet4
         | ElementKind::Hex8
         | ElementKind::Tet10
