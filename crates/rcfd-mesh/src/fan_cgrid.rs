@@ -62,6 +62,8 @@ pub struct CGridSpec {
 }
 
 /// Index arithmetic of the node layout of one layer (C block, F block, interior core nodes).
+// Field names follow the layout terms.
+#[allow(clippy::struct_field_names)]
 #[derive(Debug, Clone, Copy)]
 struct Layout {
     n_down: usize,
@@ -160,55 +162,67 @@ pub struct CGridMesh {
 
 impl CGridMesh {
     /// Cells around the C block.
+    #[must_use]
     pub fn n_i(&self) -> usize {
         self.lay.n_i()
     }
     /// Cells from the wall to the seam.
+    #[must_use]
     pub fn n_side(&self) -> usize {
         self.lay.n_side
     }
     /// Wake cells per side.
+    #[must_use]
     pub fn n_down(&self) -> usize {
         self.lay.n_down
     }
     /// Cells per side along the blade.
+    #[must_use]
     pub fn n_chord(&self) -> usize {
         self.lay.n_c
     }
     /// Front-edge cells per side.
+    #[must_use]
     pub fn n_nose(&self) -> usize {
         self.lay.n_nose
     }
     /// Axial cells of the F block.
+    #[must_use]
     pub fn n_up(&self) -> usize {
         self.lay.n_up
     }
     /// Cells across the thickness of the core block.
+    #[must_use]
     pub fn n_core(&self) -> usize {
         self.lay.n_core
     }
     /// C-block node `(i, j, k)` as an index into [`CGridMesh::grid`].
+    #[must_use]
     pub fn c_node(&self, i: usize, j: usize, k: usize) -> usize {
         self.lay.c(i, j, k)
     }
     /// F-block node `(a, b, k)`.
+    #[must_use]
     pub fn f_node(&self, a: usize, b: usize, k: usize) -> usize {
         self.lay.f(a, b, k)
     }
 
     /// Core-block node `(m, t, k)`.
+    #[must_use]
     pub fn core_node(&self, m: usize, t: usize, k: usize) -> usize {
         self.lay.core(m, t, k)
     }
 
     /// Wall node `ch` (0 = trailing edge on the suction side, `n_chord` = leading edge, `2 n_chord` = trailing edge on the
     /// pressure side) of layer `k`.
+    #[must_use]
     pub fn wall_node(&self, ch: usize, k: usize) -> usize {
         self.lay.c(self.lay.n_down + ch, 0, k)
     }
 
     /// Node ids of the lower seam (`seam_lo`) of layer `k`, ordered from the outlet to the inlet, and of the upper seam in the
     /// same order (equal length): the upper seam node `x` is the lower seam node `x` rotated by `2 pi / N`.
+    #[must_use]
     pub fn seam_nodes(&self, k: usize) -> (Vec<usize>, Vec<usize>) {
         let l = &self.lay;
         let (mut lo, mut hi) = (Vec::new(), Vec::new());
@@ -224,6 +238,7 @@ impl CGridMesh {
     }
 
     /// Quality distribution of the mesh.
+    #[must_use]
     pub fn quality(&self) -> QualitySummary {
         quality_summary(&self.mesh)
     }
@@ -422,7 +437,7 @@ fn geometric_two_sided(len: f64, n: usize, h1: f64) -> Result<Vec<f64>, String> 
 /// Largest cell as a multiple of the mean cell in the outer parts of a line (see [`capped_cells`]).
 const CAP_FACTOR: f64 = 1.5;
 
-/// The exact controls of the algebraic grid fade out over 1 / EXACT_DIV of the outer cells of a line.
+/// The exact controls of the algebraic grid fade out over 1 / `EXACT_DIV` of the outer cells of a line.
 const EXACT_DIV: usize = 4;
 
 /// Pass cap of the local untangling that precedes the smoothing.
@@ -520,23 +535,23 @@ pub struct CGridOptions {
 }
 
 impl CGridOptions {
-    fn smoothed(&self) -> bool {
+    fn smoothed(self) -> bool {
         self.construction != Construction::Algebraic
     }
 
-    fn camber_seam(&self) -> bool {
+    fn camber_seam(self) -> bool {
         matches!(self.construction, Construction::CamberSeam | Construction::CamberSeamH)
     }
 
-    fn camber_seam_h(&self) -> bool {
+    fn camber_seam_h(self) -> bool {
         self.construction == Construction::CamberSeamH
     }
 
-    fn radial_geometric(&self) -> bool {
+    fn radial_geometric(self) -> bool {
         matches!(self.grading, Grading::Radial | Grading::RadialWake)
     }
 
-    fn wake_geometric(&self) -> bool {
+    fn wake_geometric(self) -> bool {
         matches!(self.grading, Grading::Wake | Grading::RadialWake)
     }
 }
@@ -552,6 +567,8 @@ type NodeRef = (usize, f64);
 /// controls for which the algebraic grid is an exact solution. Picard iteration: line-implicit along the C-block j-lines,
 /// pointwise elsewhere. The irregular seam corner (six cells in the periodic plane) is placed at the mean of its neighbours.
 /// `freeze` keeps the first quarter of the outer rows of every C line algebraic.
+// One staged algorithm, not yet split.
+#[allow(clippy::cognitive_complexity, clippy::too_many_lines)]
 #[allow(clippy::too_many_arguments)]
 fn smooth_layer(
     l: &mut Layer2d,
@@ -971,6 +988,13 @@ struct Layer2d {
 }
 
 /// Geometry of one layer in the unrolled plane of radius `r` (`k` only names the layer in error messages).
+// One staged algorithm, not yet split; the negated form makes NaN fail the check; reference argument of the existing signature.
+#[allow(
+    clippy::cognitive_complexity,
+    clippy::nonminimal_bool,
+    clippy::too_many_lines,
+    clippy::trivially_copy_pass_by_ref
+)]
 #[allow(clippy::too_many_arguments)]
 fn build_layer(
     fan: &AxialFan,
@@ -1652,6 +1676,7 @@ fn folded_quad(
 /// The documented control range of the camber-seam construction (ADR 0079 amendment 5, chosen from a development scan on test blade B
 /// of ADR 0065): `0.15 <= n_nose / n_chord <= 0.375`, `max(8, n_bl + 6) <= n_side <= 2 n_chord`, `0.15 <= front_gap <= 1.0`. Inside
 /// it every scanned blade-B-like combination built; it does not make strongly staggered blades (FAN-01 tip, 70 deg) robust.
+#[must_use]
 pub fn control_range_problems(spec: &CGridSpec) -> Vec<FanError> {
     let mut e = Vec::new();
     let nc = spec.n_chord as f64;
@@ -1692,6 +1717,12 @@ pub fn control_range_problems(spec: &CGridSpec) -> Vec<FanError> {
 }
 
 /// Build the periodic single-passage C-grid mesh with the given construction options.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+// One staged algorithm, not yet split; exact comparison against a value that is assigned, never computed.
+#[allow(clippy::cognitive_complexity, clippy::float_cmp, clippy::too_many_lines)]
 pub fn build_cgrid_mesh(fan: &AxialFan, spec: &CGridSpec, opts: &CGridOptions) -> Result<CGridMesh, Vec<FanError>> {
     let mut errs = fan.validate();
     let mut bad = |p: &str, m: String| errs.push(FanError::new(p, m));
@@ -1729,12 +1760,12 @@ pub fn build_cgrid_mesh(fan: &AxialFan, spec: &CGridSpec, opts: &CGridOptions) -
     let h1 = match spec.first_cell {
         FirstCell::Height(h) => h,
         FirstCell::YPlus { y_plus, speed, nu } => {
-            if !(y_plus > 0.0 && speed > 0.0 && nu > 0.0) {
-                bad("first_cell", "y_plus, speed and nu must be positive".into());
-                1.0
-            } else {
+            if y_plus > 0.0 && speed > 0.0 && nu > 0.0 {
                 let mid = fan.station_at(0.5 * (fan.r_hub + fan.r_tip));
                 first_cell_height_from_yplus(y_plus, speed, nu, mid.chord)
+            } else {
+                bad("first_cell", "y_plus, speed and nu must be positive".into());
+                1.0
             }
         }
     };
@@ -1776,7 +1807,8 @@ pub fn build_cgrid_mesh(fan: &AxialFan, spec: &CGridSpec, opts: &CGridOptions) -
     let mut radii: Vec<f64> = rs_span.iter().map(|x| fan.r_hub + x).collect();
     radii[spec.n_span] = fan.r_tip;
     radii.extend(rs_gap[1..].iter().map(|x| fan.r_tip + x));
-    *radii.last_mut().expect("layers") = fan.r_shroud();
+    let last = radii.len() - 1;
+    radii[last] = fan.r_shroud();
 
     let rho = remapped_radii(&radii, spec.n_span);
     // The smoothed construction tries (blend factor of the smoothing, rows beyond the stack kept algebraic) in this order until

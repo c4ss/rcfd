@@ -201,6 +201,10 @@ impl Data<'_> {
 }
 
 /// Validate a GLB. Returns the parsed JSON document when every rule holds.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn validate_glb(bytes: &[u8]) -> R<Value> {
     let (json, bin) = chunks(bytes)?;
     let doc = document(json)?;
@@ -612,7 +616,9 @@ fn primitive(pp: &str, pr: &Value, accessors: &[Value], accs: &[Acc], data: &Dat
     Ok(())
 }
 
-/// A vertex attribute: its count, its view and, for NORMAL and COLOR_0, its type and data.
+/// A vertex attribute: its count, its view and, for NORMAL and `COLOR_0`, its type and data.
+// The negated form makes NaN fail the check.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn attribute(name: &str, ptr: &str, a: &Acc, n_vertices: usize, data: &Data) -> R<()> {
     ensure(
         a.count == n_vertices,

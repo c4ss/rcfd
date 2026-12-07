@@ -60,6 +60,7 @@ pub enum LayerSizing {
 
 impl LayerSizing {
     /// Number of layers.
+    #[must_use]
     pub fn layers(&self) -> usize {
         match *self {
             LayerSizing::Uniform { layers, .. }
@@ -70,6 +71,10 @@ impl LayerSizing {
     }
 
     /// Check the parameters.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Result<()> {
         let pos = |name: &str, v: f64| -> Result<()> {
             if v.is_finite() && v > 0.0 {
@@ -107,6 +112,7 @@ impl LayerSizing {
     }
 
     /// Layer heights at a point of local surface size `s`.
+    #[must_use]
     pub fn heights(&self, s: f64) -> Vec<f64> {
         match *self {
             LayerSizing::Uniform { total, layers } => vec![total / layers as f64; layers],
@@ -156,6 +162,10 @@ pub struct InflateReport {
 /// Add prismatic layers to the outward side of boundary patch `patch`. The patch is replaced by the far
 /// cap (same name and kind) and a `Generic` patch `<patch>_side` with the lateral faces (see
 /// [`crate::edit::extrude_patch`]).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn inflate_patch(mesh: &Mesh, patch: &str, sizing: LayerSizing) -> Result<(Mesh, InflateReport)> {
     sizing.validate()?;
     let layers = sizing.layers();

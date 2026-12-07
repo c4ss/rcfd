@@ -39,6 +39,8 @@ peak amplitudes); it over-predicts below coincidence and for surfaces small agai
 
 type Res<T> = Result<T, String>;
 
+// By-value argument of the existing signature.
+#[allow(clippy::needless_pass_by_value)]
 fn err<T>(m: String) -> Res<T> {
     Err(format!("solid acoustics: {m}"))
 }
@@ -62,16 +64,19 @@ pub struct Phasor {
 
 impl Phasor {
     /// The phasor `re + i im`.
+    #[must_use]
     pub const fn new(re: f64, im: f64) -> Phasor {
         Phasor { re, im }
     }
 
     /// The modulus.
+    #[must_use]
     pub fn abs(self) -> f64 {
         self.re.hypot(self.im)
     }
 
     /// The squared modulus.
+    #[must_use]
     pub fn norm_sqr(self) -> f64 {
         self.re * self.re + self.im * self.im
     }
@@ -153,6 +158,10 @@ impl VibratingSurface {
     /// A surface from its nodes, faces of 3 or 4 node indices (a Quad4 in cyclic order) and the complex peak velocity vector of
     /// each node. Refuses faces of other sizes, indices out of range, a velocity list of another length, values that are not
     /// finite and faces of zero area.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(nodes: Vec<Vec3>, faces: Vec<Vec<usize>>, velocity: Vec<[Phasor; 3]>) -> Res<VibratingSurface> {
         if faces.is_empty() {
             return err("the surface has no face".into());
@@ -187,6 +196,10 @@ impl VibratingSurface {
     /// The faces of the surface set `set` of `model` with the velocity `i omega U` of the nodal displacement `U = re + i im` (one
     /// value per equation of `model.dof_map()`, components 0 to 2; a node without an equation is at rest). Faces of 3 and 4 nodes
     /// only.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_displacement(
         model: &SolidModel,
         set: &str,
@@ -244,26 +257,34 @@ impl VibratingSurface {
     }
 
     /// [`VibratingSurface::from_displacement`] of a harmonic response (ADR 0391 or ADR 0315).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_response(model: &SolidModel, set: &str, response: &HarmonicResponse) -> Res<VibratingSurface> {
         VibratingSurface::from_displacement(model, set, response.omega, &response.re, &response.im)
     }
 
     /// The nodes.
+    #[must_use]
     pub fn nodes(&self) -> &[Vec3] {
         &self.nodes
     }
 
     /// The faces (node indices).
+    #[must_use]
     pub fn faces(&self) -> &[Vec<usize>] {
         &self.faces
     }
 
     /// The complex velocity vector of each node.
+    #[must_use]
     pub fn velocity(&self) -> &[[Phasor; 3]] {
         &self.velocity
     }
 
     /// The area (Gauss order 3 on each face).
+    #[must_use]
     pub fn area(&self) -> f64 {
         (0..self.faces.len())
             .map(|f| {
@@ -325,6 +346,10 @@ fn vdot(v: &[Phasor; 3], n: Vec3) -> Phasor {
 }
 
 /// Power level in dB re [`W_REF`]; `None` for zero power.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn power_level_db(w: f64) -> Res<Option<f64>> {
     if !w.is_finite() || w < 0.0 {
         return err(format!("power must be finite and not negative, got {w}"));
@@ -350,6 +375,10 @@ pub struct ErpReport {
 
 /// The equivalent radiated power `(rho c/2) int_S |V . n|^2 dS` of any surface (curved, warped, any orientation), with the
 /// local unit normal at each quadrature point. Assumes a radiation efficiency of one.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn equivalent_radiated_power(surface: &VibratingSurface, rho: f64, c: f64) -> Res<ErpReport> {
     positive("rho", rho)?;
     positive("c", c)?;
@@ -400,6 +429,7 @@ pub struct PowerBand {
 
 impl PowerBand {
     /// Band level re 1e-12 W; `None` for zero power.
+    #[must_use]
     pub fn level_db(&self) -> Option<f64> {
         power_level_db(self.power).ok().flatten()
     }
@@ -408,6 +438,10 @@ impl PowerBand {
 impl PowerSpectrum {
     /// A spectrum; refuses lengths that differ, frequencies not positive or not strictly increasing, and powers negative or not
     /// finite.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(freq: Vec<f64>, power: Vec<f64>) -> Res<PowerSpectrum> {
         if freq.len() != power.len() || freq.is_empty() {
             return err(format!("{} frequencies and {} powers", freq.len(), power.len()));
@@ -434,17 +468,23 @@ impl PowerSpectrum {
     }
 
     /// The sum of the lines, W.
+    #[must_use]
     pub fn total(&self) -> f64 {
         self.power.iter().sum()
     }
 
     /// The level of the total re 1e-12 W; `None` for zero power.
+    #[must_use]
     pub fn level_db(&self) -> Option<f64> {
         power_level_db(self.total()).ok().flatten()
     }
 
     /// The bands from the one holding `f_min` to the one holding `f_max`; each line is assigned by `acoustics::band_index` and
     /// lines in other bands are dropped. Edges and labels are those of `acoustics::third_octave_bands`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn third_octave_bands(&self, f_min: f64, f_max: f64) -> Res<Vec<PowerBand>> {
         let empty = Spectrum {
             df: 1.0,
@@ -504,29 +544,34 @@ impl Default for RayleighOptions {
 
 impl RayleighOptions {
     /// The defaults.
+    #[must_use]
     pub fn new() -> RayleighOptions {
         RayleighOptions::default()
     }
 
     /// Set the plane tolerance.
+    #[must_use]
     pub fn plane_tolerance(mut self, t: f64) -> RayleighOptions {
         self.plane_tolerance = t;
         self
     }
 
     /// Set the Gauss order.
+    #[must_use]
     pub fn order(mut self, n: usize) -> RayleighOptions {
         self.order = n;
         self
     }
 
     /// Set the near-field factor.
+    #[must_use]
     pub fn near(mut self, f: f64) -> RayleighOptions {
         self.near = f;
         self
     }
 
     /// Set the largest number of splits.
+    #[must_use]
     pub fn max_depth(mut self, d: usize) -> RayleighOptions {
         self.max_depth = d;
         self
@@ -562,6 +607,10 @@ impl BaffledPlane {
     /// The plane of `surface`: normal the normalised sum of the face area vectors, origin the area-weighted centroid. Refused
     /// when the faces are not consistently oriented or a node is farther from the plane than `plane_tolerance` times the
     /// diameter (the error states the deviation).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(surface: &VibratingSurface, options: &RayleighOptions) -> Res<BaffledPlane> {
         let o = *options;
         if !(o.plane_tolerance.is_finite() && o.plane_tolerance >= 0.0) {
@@ -623,21 +672,25 @@ impl BaffledPlane {
     }
 
     /// The unit normal (the side radiated into).
+    #[must_use]
     pub fn normal(&self) -> Vec3 {
         self.normal
     }
 
     /// The area-weighted centroid (the origin of the far field).
+    #[must_use]
     pub fn origin(&self) -> Vec3 {
         self.origin
     }
 
     /// The largest distance of a node from the plane, m.
+    #[must_use]
     pub fn deviation(&self) -> f64 {
         self.deviation
     }
 
     /// Twice the largest distance of a node from the origin, m.
+    #[must_use]
     pub fn diameter(&self) -> f64 {
         self.diameter
     }
@@ -649,6 +702,10 @@ impl BaffledPlane {
     }
 
     /// The pressure `P(x) = (i omega rho/(2 pi)) int V_n e^{-i k R}/R dS` at a point in front of the plane.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn pressure(&self, x: Vec3, rho: f64, c: f64, omega: f64) -> Res<Phasor> {
         BaffledPlane::check_medium(rho, c, omega)?;
         if x.iter().any(|v| !v.is_finite()) {
@@ -710,6 +767,10 @@ impl BaffledPlane {
     }
 
     /// The far field `F(d)` with `P ~ F e^{-i k r}/r`, `r` from [`BaffledPlane::origin`] along the unit direction `d`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn far_field(&self, direction: Vec3, rho: f64, c: f64, omega: f64) -> Res<Phasor> {
         BaffledPlane::check_medium(rho, c, omega)?;
         let len = vec3::norm(direction);
@@ -730,6 +791,10 @@ impl BaffledPlane {
     }
 
     /// `|F(direction)|/|F(normal)|`; refused when the far field on the normal is zero.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn directivity(&self, direction: Vec3, c: f64, omega: f64) -> Res<f64> {
         let f0 = self.far_field(self.normal, 1.0, c, omega)?.abs();
         if f0 == 0.0 {
@@ -740,6 +805,10 @@ impl BaffledPlane {
 
     /// The radiated power `(rho c k/(4 pi)) sum_i sum_j w_i w_j Re(V_i conj V_j) sin(k R_ij)/R_ij` over the quadrature points
     /// (`sin(k R)/R = k` at `R = 0`), with the equivalent radiated power of the same surface and their ratio.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn power(&self, rho: f64, c: f64, omega: f64) -> Res<RadiatedPower> {
         BaffledPlane::check_medium(rho, c, omega)?;
         let k = omega / c;
@@ -777,28 +846,33 @@ pub struct RadiationImpedanceMatrix {
 
 impl RadiationImpedanceMatrix {
     /// The number of fields.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.power.len()
     }
 
     /// Whether there is no field (never, for a matrix returned by [`radiation_impedance_matrix`]).
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.power.is_empty()
     }
 
     /// `2 Z_mn`: for fields of unit amplitude the force per velocity, N s/m; for real mode shapes (unit modal velocity) the
     /// modal radiation impedance `int P[phi_m] phi_n dS`.
+    #[must_use]
     pub fn impedance(&self, m: usize, n: usize) -> Phasor {
         let z = self.power[m][n];
         Phasor::new(2.0 * z.re, 2.0 * z.im)
     }
 
     /// The added mass `Im(2 Z_mn)/omega`, kg (for unit modal coordinates).
+    #[must_use]
     pub fn added_mass(&self, m: usize, n: usize) -> f64 {
         self.impedance(m, n).im / self.omega
     }
 
     /// The radiation damping `Re(2 Z_mn)`, kg/s (for unit modal coordinates).
+    #[must_use]
     pub fn damping(&self, m: usize, n: usize) -> f64 {
         self.impedance(m, n).re
     }
@@ -824,17 +898,20 @@ impl Default for LightFluidOptions {
 
 impl LightFluidOptions {
     /// The defaults.
+    #[must_use]
     pub fn new() -> LightFluidOptions {
         LightFluidOptions::default()
     }
 
     /// Set the tolerance.
+    #[must_use]
     pub fn tolerance(mut self, t: f64) -> LightFluidOptions {
         self.tolerance = t;
         self
     }
 
     /// Set the largest number of fixed-point steps.
+    #[must_use]
     pub fn max_iterations(mut self, n: usize) -> LightFluidOptions {
         self.max_iterations = n;
         self

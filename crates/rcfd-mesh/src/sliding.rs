@@ -45,6 +45,10 @@ impl SlidingInterface {
     /// with its interface patch `stator_patch`, the axis `axis` through `origin` and the relative geometric tolerance `tol`
     /// of the join (typically `1e-8`). The pair is joined once at angle 0, so a pair that cannot be joined (patches not on
     /// one cylinder, not radial, not covering each other) fails here with the join's message.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn cylindrical(
         rotor: Mesh,
         rotor_patch: &str,
@@ -84,31 +88,40 @@ impl SlidingInterface {
     }
 
     /// Number of rotor cells (the first cells of every joined mesh).
+    #[must_use]
     pub fn n_rotor_cells(&self) -> usize {
         self.rotor.n_cells()
     }
 
     /// The rotor in its reference position.
+    #[must_use]
     pub fn rotor(&self) -> &Mesh {
         &self.rotor
     }
 
     /// The stator.
+    #[must_use]
     pub fn stator(&self) -> &Mesh {
         &self.stator
     }
 
     /// Point on the axis.
+    #[must_use]
     pub fn origin(&self) -> Vec3 {
         self.origin
     }
 
     /// Unit axis.
+    #[must_use]
     pub fn axis(&self) -> Vec3 {
         self.axis
     }
 
     /// The joined mesh with the rotor turned by `angle` (radians, right-handed about the axis) from its reference position.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn mesh_at(&self, angle: f64) -> Result<SlidingMesh> {
         if !angle.is_finite() {
             return bad(format!(
@@ -170,27 +183,32 @@ pub struct SlidingMesh {
 
 impl SlidingMesh {
     /// Number of rotor cells.
+    #[must_use]
     pub fn n_rotor_cells(&self) -> usize {
         self.n_rotor_cells
     }
 
     /// Point on the axis.
+    #[must_use]
     pub fn origin(&self) -> Vec3 {
         self.origin
     }
 
     /// Unit axis.
+    #[must_use]
     pub fn axis(&self) -> Vec3 {
         self.axis
     }
 
     /// Whether face `f` is an interface face.
+    #[must_use]
     pub fn is_interface(&self, f: usize) -> bool {
         self.interface[f]
     }
 
     /// Whether face `f` moves with the rotor: not an interface face, its owner a rotor cell and (internal faces) its
     /// neighbour too.
+    #[must_use]
     pub fn is_rotor_face(&self, f: usize) -> bool {
         if self.interface[f] {
             return false;
@@ -208,6 +226,10 @@ impl SlidingMesh {
     /// interface is the old face with the same owner and neighbour, a boundary face is the old face at the same position
     /// after the internal faces (same owner); an interface face has none (`None`). Fails when the two meshes are not of one
     /// rotor-stator pair or a face has no partner.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn face_map_from(&self, old: &SlidingMesh) -> Result<Vec<Option<usize>>> {
         let (m1, m0) = (&self.mesh, &old.mesh);
         if m0.n_cells() != m1.n_cells()
@@ -231,14 +253,11 @@ impl SlidingMesh {
             if self.interface[f] {
                 continue;
             }
-            let g = match key.get(&(own1[f], nei1[f])) {
-                Some(&g) => g,
-                None => {
-                    return bad(format!(
-                        "sliding interface: face {f} between cells {} and {} has no partner in the old mesh",
-                        own1[f], nei1[f]
-                    ))
-                }
+            let Some(&g) = key.get(&(own1[f], nei1[f])) else {
+                return bad(format!(
+                    "sliding interface: face {f} between cells {} and {} has no partner in the old mesh",
+                    own1[f], nei1[f]
+                ));
             };
             if used[g] {
                 return bad(format!("sliding interface: old face {g} continues two faces"));
@@ -262,6 +281,10 @@ impl SlidingMesh {
     /// Volume swept by every rotor face from the rotor angle `old_angle` to this mesh's angle: ADR 0033's
     /// swept volume between the face's point loop of this mesh turned back by `angle - old_angle` and the same loop here
     /// (positive out of the owner). Zero on stator and interface faces.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn rotor_swept_volumes(&self, old_angle: f64) -> Result<Vec<f64>> {
         if !old_angle.is_finite() {
             return bad(format!(
@@ -311,28 +334,25 @@ mod tests {
             let mut used = vec![0usize; m0.n_faces()];
             let mut unmapped = 0;
             for (f, g) in map.iter().enumerate() {
-                match g {
-                    Some(g) => {
-                        assert!(!new.is_interface(f), "interface face {f} mapped");
-                        assert!(!old.is_interface(*g), "face {f} mapped to old interface face {g}");
-                        assert_eq!(m1.owner()[f], m0.owner()[*g], "owner of face {f}");
-                        if f < m1.n_internal_faces() {
-                            assert!(*g < m0.n_internal_faces());
-                            assert_eq!(m1.neighbour()[f], m0.neighbour()[*g], "neighbour of face {f}");
-                        } else {
-                            assert!(*g >= m0.n_internal_faces());
-                            assert_eq!(
-                                m1.patch_of_face(f).unwrap().name,
-                                m0.patch_of_face(*g).unwrap().name,
-                                "patch of face {f}"
-                            );
-                        }
-                        used[*g] += 1;
+                if let Some(g) = g {
+                    assert!(!new.is_interface(f), "interface face {f} mapped");
+                    assert!(!old.is_interface(*g), "face {f} mapped to old interface face {g}");
+                    assert_eq!(m1.owner()[f], m0.owner()[*g], "owner of face {f}");
+                    if f < m1.n_internal_faces() {
+                        assert!(*g < m0.n_internal_faces());
+                        assert_eq!(m1.neighbour()[f], m0.neighbour()[*g], "neighbour of face {f}");
+                    } else {
+                        assert!(*g >= m0.n_internal_faces());
+                        assert_eq!(
+                            m1.patch_of_face(f).unwrap().name,
+                            m0.patch_of_face(*g).unwrap().name,
+                            "patch of face {f}"
+                        );
                     }
-                    None => {
-                        assert!(new.is_interface(f), "non-interface face {f} unmapped");
-                        unmapped += 1;
-                    }
+                    used[*g] += 1;
+                } else {
+                    assert!(new.is_interface(f), "non-interface face {f} unmapped");
+                    unmapped += 1;
                 }
             }
             assert_eq!(unmapped, new.report.interface_faces.len());
@@ -394,8 +414,8 @@ mod tests {
             }
             let rs: Vec<f64> = m.face_points(f).iter().map(|&p| pts[p][0].hypot(pts[p][1])).collect();
             let (r1, r2) = (
-                rs.iter().cloned().fold(f64::INFINITY, f64::min),
-                rs.iter().cloned().fold(0.0, f64::max),
+                rs.iter().copied().fold(f64::INFINITY, f64::min),
+                rs.iter().copied().fold(0.0, f64::max),
             );
             let exact = L * (r2 * r2 - r1 * r1) * 0.005f64.sin() / 2.0;
             worst_radial = worst_radial.max((w[f].abs() - exact).abs() / exact);
@@ -440,7 +460,7 @@ mod tests {
         assert!(k2c <= 1e-14, "K2c {k2c}");
     }
 
-    /// K2 (i) as registered: missed, 1.07e-14 V_c against 1e-14 (amendment 1: the round-off of the turned
+    /// K2 (i) as registered: missed, 1.07e-14 `V_c` against 1e-14 (amendment 1: the round-off of the turned
     /// points, measured against zero instead of against `V1 - V_back`).
     #[test]
     #[ignore = "known miss: K2 (i) 1.07e-14 V_c against 1e-14 (ADR 0216 amendment 1: round-off of the rotation)"]

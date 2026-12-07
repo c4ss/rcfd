@@ -209,6 +209,7 @@ pub const PARAMS: &[ParamSpec] = &[
 ];
 
 /// The spec of `key`.
+#[must_use]
 pub fn param_spec(key: &str) -> Option<&'static ParamSpec> {
     PARAMS.iter().find(|s| s.path == key)
 }
@@ -456,6 +457,9 @@ impl ComputerFan {
     /// `inlet` metres upstream of the frame and `outlet` metres downstream (the frame inlet face is at `z = inlet`).
     /// Not realised there: the frame outline, bell and struts, the hub length, eccentricity and the per-blade
     /// differences (the generators mesh one periodic passage).
+    // Exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::float_cmp)]
+    #[must_use]
     pub fn axial_fan(&self, k: usize, inlet: f64, outlet: f64) -> AxialFan {
         let d = self.deviation.as_ref();
         let b = d.and_then(|d| d.blades.get(k)).copied().unwrap_or_default();
@@ -495,6 +499,7 @@ impl ComputerFan {
     }
 
     /// Every scalar as `(path, spec key, value)`.
+    #[must_use]
     pub fn scalars(&self) -> Vec<(String, &'static str, f64)> {
         let mut v: Vec<(String, &'static str, f64)> = Vec::new();
         let mut put = |path: String, key: &'static str, x: f64| v.push((path, key, x));
@@ -570,6 +575,13 @@ impl ComputerFan {
 
     /// Check the variant before any meshing. An empty list accepts it. Bounds and structure are checked first; when they
     /// fail, the geometric checks are not run (they need a valid blade).
+    ///
+    /// # Panics
+    ///
+    /// Never for a mesh this crate built: the checks that panic are internal invariants.
+    // Exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::float_cmp)]
+    #[must_use]
     pub fn check(&self, lim: &Limits) -> Vec<Violation> {
         let mut out = Vec::new();
         let mut viol = |code, path: String, blade, radius, value, limit, message: String| {
@@ -581,9 +593,11 @@ impl ComputerFan {
                 value,
                 limit,
                 message,
-            })
+            });
         };
         for (path, key, x) in self.scalars() {
+            // Invariant: every scalar has a spec
+            #[allow(clippy::expect_used)]
             let s = param_spec(key).expect("every scalar has a spec");
             if !(x >= s.min && x <= s.max) {
                 viol(
@@ -672,6 +686,8 @@ impl ComputerFan {
         r
     }
 
+    // One staged algorithm, not yet split; exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::cognitive_complexity, clippy::float_cmp, clippy::too_many_lines)]
     fn check_geometry(&self, lim: &Limits, out: &mut Vec<Violation>) {
         let n = self.n_blades;
         let d = self.deviation.clone().unwrap_or_default();
@@ -688,7 +704,7 @@ impl ComputerFan {
                 value,
                 limit,
                 message,
-            })
+            });
         };
         // rotor-level checks
         let ratio = self.r_hub / self.r_tip;
@@ -977,6 +993,7 @@ impl ComputerFan {
 }
 
 /// Standard normal cumulative distribution `(1 + erf(x / sqrt 2)) / 2` (series for `|x| < 3`, continued fraction beyond).
+#[must_use]
 pub fn normal_cdf(x: f64) -> f64 {
     let y = x.abs() / 2f64.sqrt();
     let erfc = if y < 3.0 {
@@ -1044,6 +1061,7 @@ impl Default for Dist {
 
 impl Dist {
     /// Located problem, if any (`lo < hi`, `sd > 0`, truncation mass at least 1e-3).
+    #[must_use]
     pub fn validate(&self, path: &str) -> Option<FanError> {
         let bad = |m: &str| Some(FanError::new(path, m));
         match *self {
@@ -1058,11 +1076,12 @@ impl Dist {
                     None
                 }
             }
-            _ => None,
+            Dist::Fixed { .. } | Dist::Uniform { .. } => None,
         }
     }
 
     /// Mean (analytic).
+    #[must_use]
     pub fn mean(&self) -> f64 {
         match *self {
             Dist::Fixed { value } => value,
@@ -1075,6 +1094,7 @@ impl Dist {
     }
 
     /// Variance (analytic).
+    #[must_use]
     pub fn variance(&self) -> f64 {
         match *self {
             Dist::Fixed { .. } => 0.0,
@@ -1152,6 +1172,7 @@ impl Tolerances {
     }
 
     /// Located problems of the distributions.
+    #[must_use]
     pub fn validate(&self) -> Vec<FanError> {
         self.fields().iter().filter_map(|(k, d)| d.validate(k)).collect()
     }

@@ -25,6 +25,7 @@ fn angle_between(a: Vec3, b: Vec3) -> f64 {
 }
 
 /// Remove consecutive coincident vertices, including a closing duplicate of the first vertex.
+#[must_use]
 pub fn dedup_polygon(pts: &[Vec3]) -> Vec<Vec3> {
     let mut out: Vec<Vec3> = Vec::with_capacity(pts.len());
     for &p in pts {
@@ -74,6 +75,7 @@ pub fn polygon_warp(pts: &[Vec3]) -> f64 {
 }
 
 /// Smallest and largest interior angle of a polygon in degrees (ADR 0018 A1.2).
+#[must_use]
 pub fn polygon_angles(pts: &[Vec3]) -> (f64, f64) {
     let p = dedup_polygon(pts);
     let k = p.len();
@@ -105,6 +107,7 @@ pub fn polygon_angles(pts: &[Vec3]) -> (f64, f64) {
 }
 
 /// Longest over shortest edge of the polygon loop as given (a collapsed edge gives infinity).
+#[must_use]
 pub fn polygon_edge_ratio(pts: &[Vec3]) -> f64 {
     let k = pts.len();
     let mut lo = f64::INFINITY;
@@ -143,6 +146,7 @@ pub struct CellFace {
 }
 
 /// `(ortho_skew, inverse_orthogonal_quality)` of a cell (ADR 0018 A1.3 and A1.4).
+#[must_use]
 pub fn cell_orthogonality(centre: Vec3, faces: &[CellFace]) -> (f64, f64) {
     let mut min_alpha = 1.0f64;
     let mut min_all = 1.0f64;
@@ -181,6 +185,7 @@ pub struct Measures {
 }
 
 /// Evaluate the extended measures on a mesh.
+#[must_use]
 pub fn compute_measures(mesh: &Mesh) -> Measures {
     let nf = mesh.n_faces();
     let ni = mesh.n_internal_faces();

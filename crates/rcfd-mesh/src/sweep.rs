@@ -44,6 +44,10 @@ fn ekey(a: usize, b: usize) -> (usize, usize) {
 
 impl BaseMesh {
     /// Check indices, manifoldness and that the boundary edges are exactly the group edges (each in one group).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn check(&self) -> Result<()> {
         let mut count: HashMap<(usize, usize), usize> = HashMap::new();
         for (qi, q) in self.quads.iter().enumerate() {
@@ -91,6 +95,7 @@ impl BaseMesh {
     }
 
     /// Area of the base (sum of quad areas).
+    #[must_use]
     pub fn area(&self) -> f64 {
         self.quads.iter().map(|q| vec3::norm(self.quad_area_vector(q))).sum()
     }
@@ -101,6 +106,10 @@ impl BaseMesh {
     }
 
     /// Unit vertex normals (area-weighted mean of the incident quad normals).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn vertex_normals(&self) -> Result<Vec<Vec3>> {
         let mut acc = vec![vec3::ZERO; self.points.len()];
         for q in &self.quads {
@@ -135,6 +144,10 @@ impl BaseMesh {
 }
 
 /// Rectangle `[0,lx] x [0,ly]` in the z = 0 plane, `nx x ny` quads, edge groups `xmin, xmax, ymin, ymax` (walls).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn rect_base(nx: usize, ny: usize, lx: f64, ly: f64) -> Result<BaseMesh> {
     if nx < 1 || ny < 1 || lx <= 0.0 || ly <= 0.0 {
         return bad("rect_base needs nx, ny >= 1 and positive lengths");
@@ -168,6 +181,10 @@ pub fn rect_base(nx: usize, ny: usize, lx: f64, ly: f64) -> Result<BaseMesh> {
 
 /// Annulus `r_in <= r <= r_out` in the z = 0 plane, `n_theta` chords around (closed) and `n_r` radial quads graded by
 /// `grading` from the inner radius. Edge groups `inner`, `outer`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn annulus_base(n_theta: usize, n_r: usize, r_in: f64, r_out: f64, grading: Grading) -> Result<BaseMesh> {
     if n_theta < 3 || n_r < 1 || r_in <= 0.0 || r_out <= r_in {
         return bad("annulus_base needs n_theta >= 3, n_r >= 1 and 0 < r_in < r_out");
@@ -212,6 +229,10 @@ pub fn annulus_base(n_theta: usize, n_r: usize, r_in: f64, r_out: f64, grading: 
 /// Sector 0 has the nodes `P_m + s_l (Q_m - P_m)` with `P_m = (a, -a + 2 a m / n)` on the core boundary, `Q_m = r (cos phi_m,
 /// sin phi_m)`, `phi_m = (pi/4)(-1 + 2 m / n)` on the circle; sectors 1 to 3 are exact quarter-turn rotations. Shared nodes are
 /// identified structurally. The core corners have valence three with angles 90, 135 and 135 degrees.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn disc_base(n: usize, n_ring: usize, r: f64, core_fraction: f64, grading: Grading) -> Result<BaseMesh> {
     if n < 1 || n_ring < 1 || r <= 0.0 || !(0.05..=0.95).contains(&core_fraction) {
         return bad("disc_base needs n >= 1, n_ring >= 1, r > 0 and 0.05 <= core_fraction <= 0.95");
@@ -292,6 +313,10 @@ pub fn disc_base(n: usize, n_ring: usize, r: f64, core_fraction: f64, grading: G
 
 /// Cylindrical shell surface of radius `r` about the z axis, `n_theta` chords around (closed), `n_z` rows over `height`
 /// (a curved base for thin volumes). The quad normals point outward. Edge groups `zmin`, `zmax`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn cylinder_shell_base(n_theta: usize, n_z: usize, r: f64, height: f64) -> Result<BaseMesh> {
     if n_theta < 3 || n_z < 1 || r <= 0.0 || height <= 0.0 {
         return bad("cylinder_shell_base needs n_theta >= 3, n_z >= 1, r > 0 and height > 0");
@@ -380,6 +405,14 @@ fn rotate(p: Vec3, o: Vec3, k: Vec3, ang: f64) -> Vec3 {
 
 /// Sweep `base` along the path (see the module documentation). Patches: `bottom` and `top` (not for a closed revolution) and
 /// one per base edge group.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+///
+/// # Panics
+///
+/// Never for a mesh this crate built: the checks that panic are internal invariants.
 pub fn sweep(base: &BaseMesh, spec: &SweepSpec) -> Result<Mesh> {
     if spec.layers < 1 {
         return bad("sweep needs at least one layer");
@@ -432,6 +465,8 @@ pub fn sweep(base: &BaseMesh, spec: &SweepSpec) -> Result<Mesh> {
     let mut points = Vec::with_capacity(nb * n_st);
     for k in 0..n_st {
         for (b, &p) in base.points.iter().enumerate() {
+            // Invariant: `axis_unit` and `normals` are set for the path kinds that read them
+            #[allow(clippy::expect_used)]
             let q = match spec.path {
                 Path::Line { length, .. } => vec3::add(p, vec3::scale(axis_unit.expect("line"), length * t[k])),
                 Path::Revolve { origin, angle, .. } => rotate(p, origin, axis_unit.expect("axis"), angle * t[k]),
@@ -501,6 +536,10 @@ pub fn sweep(base: &BaseMesh, spec: &SweepSpec) -> Result<Mesh> {
 
 /// Circular pipe along z, all hexahedra: multizone [`disc_base`] (`n x n` core, `n_ring` ring cells) swept in `nz` uniform
 /// layers over `length`. Patches `wall`, `zmin`, `zmax`; `periodic_z` makes `zmin`/`zmax` a cyclic pair.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 #[allow(clippy::too_many_arguments)]
 pub fn pipe_mesh(
     n: usize,

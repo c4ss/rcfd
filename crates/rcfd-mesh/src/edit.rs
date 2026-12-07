@@ -33,6 +33,7 @@ pub struct Affine {
 
 impl Affine {
     /// The identity map.
+    #[must_use]
     pub fn identity() -> Affine {
         Affine {
             m: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
@@ -40,6 +41,7 @@ impl Affine {
         }
     }
     /// Translation by `v`.
+    #[must_use]
     pub fn translation(v: Vec3) -> Affine {
         Affine {
             t: v,
@@ -47,6 +49,7 @@ impl Affine {
         }
     }
     /// Scaling about the origin by `s` along x, y, z.
+    #[must_use]
     pub fn scaling(s: [f64; 3]) -> Affine {
         Affine {
             m: [[s[0], 0.0, 0.0], [0.0, s[1], 0.0], [0.0, 0.0, s[2]]],
@@ -54,6 +57,10 @@ impl Affine {
         }
     }
     /// Right-handed rotation by `angle` [rad] about the axis through `origin` with direction `axis`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn rotation(axis: Vec3, angle: f64, origin: Vec3) -> Result<Affine> {
         let n = vec3::norm(axis);
         if n == 0.0 || !n.is_finite() {
@@ -84,6 +91,10 @@ impl Affine {
         Ok(a)
     }
     /// Reflection in the plane through `point` with normal `normal`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn mirror(normal: Vec3, point: Vec3) -> Result<Affine> {
         let nn = vec3::norm(normal);
         if nn == 0.0 || !nn.is_finite() {
@@ -102,6 +113,7 @@ impl Affine {
         })
     }
     /// The map that applies `self` first and `next` second.
+    #[must_use]
     pub fn then(&self, next: &Affine) -> Affine {
         let mut m = [[0.0; 3]; 3];
         for (i, row) in m.iter_mut().enumerate() {
@@ -115,15 +127,18 @@ impl Affine {
         }
     }
     /// Linear part applied to a vector.
+    #[must_use]
     pub fn linear(&self, v: Vec3) -> Vec3 {
         let r = |i: usize| self.m[i][0] * v[0] + self.m[i][1] * v[1] + self.m[i][2] * v[2];
         [r(0), r(1), r(2)]
     }
     /// Map a point.
+    #[must_use]
     pub fn apply(&self, p: Vec3) -> Vec3 {
         vec3::add(self.linear(p), self.t)
     }
     /// Determinant of the linear part.
+    #[must_use]
     pub fn det(&self) -> f64 {
         let m = &self.m;
         m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
@@ -134,13 +149,17 @@ impl Affine {
 /// Apply an affine map to a mesh. A map with negative determinant reverses every face loop so
 /// that the owner-to-neighbour orientation and the positive volumes are kept; topology, patches
 /// and zones are unchanged.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn transform_mesh(mesh: &Mesh, a: &Affine) -> Result<Mesh> {
     let det = a.det();
     if det == 0.0 || !det.is_finite() {
         return err("transform is singular");
     }
     let mut topo = mesh.topology().clone();
-    for p in topo.points.iter_mut() {
+    for p in &mut topo.points {
         *p = a.apply(*p);
     }
     if det < 0.0 {
@@ -187,6 +206,14 @@ fn refuse_periodic(mesh: &Mesh, what: &str) -> Result<()> {
 /// boundary faces that become shared by a cell of `a` and a cell of `b` turn into internal faces
 /// (stitching). Patches of equal name are combined (kind from the first), cell zones of equal name
 /// are combined (cell ids of `b` offset by the cell count of `a`); face zones are dropped.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+///
+/// # Panics
+///
+/// Never for a mesh this crate built: the checks that panic are internal invariants.
 pub fn merge_meshes(a: &Mesh, b: &Mesh, tol: f64) -> Result<Mesh> {
     if tol.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return err("merge tolerance must be positive");
@@ -258,6 +285,8 @@ pub fn merge_meshes(a: &Mesh, b: &Mesh, tol: f64) -> Result<Mesh> {
             }
         }
     }
+    // Invariant: every name in `order` has a spec
+    #[allow(clippy::expect_used)]
     let boundary: Vec<BoundarySpec> = order
         .into_iter()
         .map(|n| specs.remove(&n).expect("spec present"))
@@ -459,6 +488,10 @@ fn regroup_boundary(mesh: &Mesh, groups: Vec<(Patch, Vec<usize>)>) -> Result<Mes
 
 /// Combine boundary patches `names` into one patch `new_name` (at the position of the first of them
 /// in the mesh, kind of that first one). Geometry, cells and internal faces are unchanged.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn merge_patches(mesh: &Mesh, names: &[&str], new_name: &str) -> Result<Mesh> {
     if names.len() < 2 {
         return err("merge_patches: give at least two patches");
@@ -502,6 +535,10 @@ pub fn merge_patches(mesh: &Mesh, names: &[&str], new_name: &str) -> Result<Mesh
 
 /// Split patch `name` into its face-edge-connected components `<name>_0, <name>_1, ...` (ordered by
 /// the lowest face id of each). A connected patch is returned unchanged.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn separate_patch(mesh: &Mesh, name: &str) -> Result<Mesh> {
     let Some(p) = mesh.patch(name) else {
         return err(format!("separate_patch: no patch named '{name}'"));
@@ -511,6 +548,8 @@ pub fn separate_patch(mesh: &Mesh, name: &str) -> Result<Mesh> {
     }
     let faces: Vec<usize> = p.faces().collect();
     let mut parent: Vec<usize> = (0..faces.len()).collect();
+    // The helper item stays next to its only use.
+    #[allow(clippy::items_after_statements)]
     fn find(parent: &mut [usize], mut x: usize) -> usize {
         while parent[x] != x {
             parent[x] = parent[parent[x]];

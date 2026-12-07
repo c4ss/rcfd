@@ -276,6 +276,10 @@ fn bad<T>(msg: impl Into<String>) -> Result<T> {
 /// typically `1e-8`. Cells of `a` keep their indices, cells of `b` follow (offset [`JoinReport::b_cell_offset`]).
 /// Boundary patches of the same name in both meshes are merged (their kinds must agree); the two interface patches
 /// disappear.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn join_non_conformal(a: &Mesh, patch_a: &str, b: &Mesh, patch_b: &str, tol: f64) -> Result<(Mesh, JoinReport)> {
     join_impl(a, patch_a, b, patch_b, tol, None)
 }
@@ -289,6 +293,10 @@ pub fn join_non_conformal(a: &Mesh, patch_a: &str, b: &Mesh, patch_b: &str, tol:
 /// rectangles), so its normal is radial and the frame flux `(Omega x r) . S` of a rotation about the axis vanishes on it.
 /// The interface becomes the polygon through the merged angles: cells on either side gain or lose a sliver (their faces
 /// that end on the interface receive the new points). Conical surfaces and partial cover are not supported.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn join_non_conformal_cylindrical(
     a: &Mesh,
     patch_a: &str,
@@ -304,6 +312,8 @@ pub fn join_non_conformal_cylindrical(
     join_impl(a, patch_a, b, patch_b, tol, Some((origin, vec3::unit(axis))))
 }
 
+// One staged algorithm, not yet split; the helper item stays next to its only use.
+#[allow(clippy::cognitive_complexity, clippy::items_after_statements, clippy::too_many_lines)]
 fn join_impl(
     a: &Mesh,
     patch_a: &str,
@@ -546,15 +556,14 @@ fn join_impl(
             }
             let mut ids: Vec<usize> = vec![];
             for p in &poly {
-                let g = match reg.find(*p) {
-                    Some(k) => reg.gid[k],
-                    None => {
-                        let g = points.len();
-                        points.push(chart.point(*p));
-                        remap.push(g);
-                        reg.insert(*p, g);
-                        g
-                    }
+                let g = if let Some(k) = reg.find(*p) {
+                    reg.gid[k]
+                } else {
+                    let g = points.len();
+                    points.push(chart.point(*p));
+                    remap.push(g);
+                    reg.insert(*p, g);
+                    g
                 };
                 if ids.last() != Some(&g) {
                     ids.push(g);
@@ -770,6 +779,7 @@ pub struct InterfaceOrthogonality {
 
 impl InterfaceOrthogonality {
     /// Human-readable cause and remedy.
+    #[must_use]
     pub fn message(&self) -> String {
         format!(
             "cylindrical interface: overlap face {} is {:.1} deg non-orthogonal (limit {:.0} deg, ADR 0112; steady runs diverged at \
@@ -790,6 +800,10 @@ impl InterfaceOrthogonality {
 
 /// Pre-flight of a joined interface: the worst non-orthogonality of the internal faces `faces` (normally
 /// [`JoinReport::interface_faces`]), measured as in [`crate::quality`], against `limit_deg`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn interface_non_orthogonality(mesh: &Mesh, faces: &[usize], limit_deg: f64) -> Result<InterfaceOrthogonality> {
     if !(limit_deg > 0.0 && limit_deg < 90.0) {
         return bad("interface pre-flight: the limit must lie between 0 and 90 degrees");
@@ -831,6 +845,7 @@ pub fn interface_non_orthogonality(mesh: &Mesh, faces: &[usize], limit_deg: f64)
 /// interface is below half the sum of the two pitches around (zero for equal counts) and axially (zero for equal layer
 /// counts), the centre distance across is about `h`, so `h = hypot(offset around, offset axially) / tan(max_deg)`. At 45 deg
 /// the radial size equals that in-surface size: the interface cells are near-isotropic. Returns 0 for a conformal pair.
+#[must_use]
 pub fn cylindrical_interface_layer_size(
     radius: f64,
     sector_angle: f64,
@@ -975,6 +990,8 @@ mod tests {
         worst
     }
 
+    // The helper item stays next to its only use.
+    #[allow(clippy::items_after_statements)]
     #[test]
     fn g0_planar_join_bit_identical_to_head_80c26e9() {
         let mk = |n: [usize; 3], x0: f64| {
@@ -996,7 +1013,7 @@ mod tests {
         // differ between platforms: one pair per platform, each checked on that platform against the code before the
         // cylindrical chart (x86_64 Linux: glibc 2.36, Rust 1.99.0, both pairs equal before and after the chart).
         #[cfg(windows)]
-        const EXPECTED: Option<(u64, u64)> = Some((0xd055127ef92b9c59, 0x7c6b5d7b77039063));
+        const EXPECTED: Option<(u64, u64)> = Some((0xd055_127e_f92b_9c59, 0x7c6b_5d7b_7703_9063));
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         const EXPECTED: Option<(u64, u64)> = Some((0x02c50909a43f2c15, 0xd2880526f583dac1));
         #[cfg(not(any(windows, all(target_os = "linux", target_arch = "x86_64"))))]
@@ -1118,6 +1135,8 @@ mod tests {
     }
 
     /// Maximum of the quality-module angle over `faces` and the faces attaining it.
+    // Exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::float_cmp)]
     fn quality_max(m: &Mesh, faces: &[usize]) -> (f64, Vec<usize>) {
         let no = crate::quality::compute_metrics(m).non_orthogonality;
         let mx = faces.iter().map(|&f| no[f]).fold(f64::NEG_INFINITY, f64::max);

@@ -44,6 +44,12 @@ const IDENTITY_20: [usize; 20] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 
 
 /// The VTK cell type of an element kind and its node permutation: VTK local node `a` is rcfd-fem local node `perm[a]`.
 /// Refuses a kind without a VTK mapping (named).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+// ElementKind is non_exhaustive.
+#[allow(clippy::wildcard_enum_match_arm)]
 pub fn vtk_from_fem(kind: ElementKind) -> Result<(u8, &'static [usize])> {
     match kind {
         ElementKind::Tet4 => Ok((VTK_TETRA, &IDENTITY_4)),
@@ -86,6 +92,10 @@ fn length_error(key: &'static str, expected: usize, found: usize) -> Error {
 
 /// The arrays of a solid result. Refuses a result whose unknowns do not match the model (`displacement` named), a node
 /// with other than 3 components, and a nodal average across a material interface.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFields> {
     let mesh = model.mesh();
     let n = mesh.nodes().len();
@@ -117,7 +127,12 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
         Some(r) => {
             let mut v = Vec::with_capacity(3 * n);
             for node in 0..n {
-                let start = result.dofs().equation(node, 0).expect("node has 3 components");
+                let Some(start) = result.dofs().equation(node, 0) else {
+                    return Err(Error::InvalidValue {
+                        path: "result".into(),
+                        reason: format!("node {node} has no displacement components"),
+                    });
+                };
                 v.extend_from_slice(&r[start..start + 3]);
             }
             Some(v)
@@ -130,22 +145,19 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
     let mut ps = Vec::with_capacity(3 * n);
     let mut pd = Vec::with_capacity(9 * n);
     for s in &nodal {
-        match s {
-            Some(s) => {
-                stress.extend_from_slice(s);
-                vm.push(von_mises(s));
-                let p = principal(s);
-                ps.extend_from_slice(&p.values);
-                for d in &p.directions {
-                    pd.extend_from_slice(d);
-                }
+        if let Some(s) = s {
+            stress.extend_from_slice(s);
+            vm.push(von_mises(s));
+            let p = principal(s);
+            ps.extend_from_slice(&p.values);
+            for d in &p.directions {
+                pd.extend_from_slice(d);
             }
-            None => {
-                stress.extend_from_slice(&[f64::NAN; 6]);
-                vm.push(f64::NAN);
-                ps.extend_from_slice(&[f64::NAN; 3]);
-                pd.extend_from_slice(&[f64::NAN; 9]);
-            }
+        } else {
+            stress.extend_from_slice(&[f64::NAN; 6]);
+            vm.push(f64::NAN);
+            ps.extend_from_slice(&[f64::NAN; 3]);
+            pd.extend_from_slice(&[f64::NAN; 9]);
         }
     }
     let element_stress = field.element_means(field.stress())?.into_iter().flatten().collect();
@@ -220,6 +232,10 @@ fn check_layout(model: &SolidModel, result: &SolidResult) -> Result<()> {
 
 /// The arrays of the result of a beam model. Refuses a model without Beam2 or with a block of another kind (named), and a
 /// result whose numbering of the unknowns is not the model's (`displacement` named).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn beam_fields(model: &SolidModel, result: &SolidResult) -> Result<BeamFields> {
     let mesh = model.mesh();
     if !has_beam(model) {
@@ -263,7 +279,12 @@ pub fn beam_fields(model: &SolidModel, result: &SolidResult) -> Result<BeamField
             let mut f = Vec::with_capacity(3 * n);
             let mut m = Vec::with_capacity(3 * n);
             for node in 0..n {
-                let start = dofs.equation(node, 0).expect("a node has at least 3 components");
+                let Some(start) = dofs.equation(node, 0) else {
+                    return Err(Error::InvalidValue {
+                        path: "result".into(),
+                        reason: format!("node {node} has no displacement components"),
+                    });
+                };
                 f.extend_from_slice(&r[start..start + 3]);
                 if dofs.components(node) == 6 {
                     m.extend_from_slice(&r[start + 3..start + 6]);
@@ -331,6 +352,10 @@ fn has_shell(model: &SolidModel) -> bool {
 
 /// The arrays of the result of a shell model. Refuses a model without Shell4, a block of a kind other than Shell4 and Beam2
 /// (named), a result whose unknowns are not the model's and a Shell4 block without its thickness.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn shell_fields(model: &SolidModel, result: &SolidResult) -> Result<ShellFields> {
     let mesh = model.mesh();
     if !has_shell(model) {
@@ -373,7 +398,12 @@ pub fn shell_fields(model: &SolidModel, result: &SolidResult) -> Result<ShellFie
             let mut f = Vec::with_capacity(3 * n);
             let mut m = Vec::with_capacity(3 * n);
             for node in 0..n {
-                let start = dofs.equation(node, 0).expect("a node has at least 3 components");
+                let Some(start) = dofs.equation(node, 0) else {
+                    return Err(Error::InvalidValue {
+                        path: "result".into(),
+                        reason: format!("node {node} has no displacement components"),
+                    });
+                };
                 f.extend_from_slice(&r[start..start + 3]);
                 if dofs.components(node) == 6 {
                     m.extend_from_slice(&r[start + 3..start + 6]);
@@ -518,6 +548,10 @@ fn shell_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> 
 /// The `.vtu` text of a solid result (see the module documentation for the arrays). A model with Beam2 blocks is written by
 /// the beam arrays, one with Shell4 blocks by the shell arrays; a model with neither is written as
 /// before.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> {
     if has_shell(model) {
         return shell_vtu_string(model, result);

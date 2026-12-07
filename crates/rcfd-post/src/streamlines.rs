@@ -31,6 +31,7 @@ pub enum Direction {
 
 impl Direction {
     /// `forward` or `backward`.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Direction::Forward => "forward",
@@ -67,6 +68,7 @@ pub enum Stop {
 
 impl Stop {
     /// The name in replies.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Stop::LeftDomain => "left_domain",
@@ -124,6 +126,7 @@ pub struct Streamline {
 
 impl Streamline {
     /// Arc length.
+    #[must_use]
     pub fn length(&self) -> f64 {
         self.points.windows(2).map(|w| vec3::norm(vec3::sub(w[1], w[0]))).sum()
     }
@@ -136,6 +139,7 @@ pub struct Locator<'a> {
 
 impl<'a> Locator<'a> {
     /// A locator of `mesh`.
+    #[must_use]
     pub fn new(mesh: &'a Mesh) -> Self {
         Locator { mesh }
     }
@@ -167,12 +171,14 @@ impl<'a> Locator<'a> {
     }
 
     /// Whether cell `c` holds `p`.
+    #[must_use]
     pub fn contains(&self, c: usize, p: Vec3) -> bool {
         self.outside(c, p).0 <= self.tol(c)
     }
 
     /// The cell holding `p`: walked to from `hint` across the faces `p` is outside of, else every cell is tried (the cell
     /// with the nearest centre first).
+    #[must_use]
     pub fn locate(&self, p: Vec3, hint: Option<usize>) -> Option<usize> {
         let m = self.mesh;
         if let Some(mut c) = hint {
@@ -247,6 +253,10 @@ pub struct TetVelocity<'a> {
 
 impl<'a> TetVelocity<'a> {
     /// From the three cell components.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(mesh: &'a Mesh, u: [&[f64]; 3]) -> Result<Self> {
         Ok(TetVelocity {
             mesh,
@@ -259,6 +269,7 @@ impl<'a> TetVelocity<'a> {
     }
 
     /// The velocity at `p` in cell `c`.
+    #[must_use]
     pub fn at(&self, c: usize, p: Vec3) -> Vec3 {
         let (ids, w) = tet_weights(self.mesh, c, p);
         let mut u = [0.0; 3];
@@ -270,6 +281,7 @@ impl<'a> TetVelocity<'a> {
 }
 
 /// Bounding box diagonal of the mesh points.
+#[must_use]
 pub fn diagonal(mesh: &Mesh) -> f64 {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -283,6 +295,10 @@ pub fn diagonal(mesh: &Mesh) -> f64 {
 }
 
 /// Streamlines of the stored cell velocity `u` (three components) from `seeds` (see the module comment).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn trace(mesh: &Mesh, u: [&[f64]; 3], seeds: &[Vec3], opts: &TraceOptions) -> Result<Vec<Streamline>> {
     let n = mesh.n_cells();
     if u.iter().any(|c| c.len() != n) {
@@ -303,6 +319,10 @@ pub fn trace(mesh: &Mesh, u: [&[f64]; 3], seeds: &[Vec3], opts: &TraceOptions) -
 }
 
 /// [`trace`] with any velocity of (cell, point): the tests give an analytic one.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn trace_with(
     mesh: &Mesh,
     velocity: &dyn Fn(usize, Vec3) -> Vec3,
@@ -434,6 +454,7 @@ fn one(
 }
 
 /// `n` seeds evenly from `p0` to `p1` (both ends; `p0` alone for `n = 1`).
+#[must_use]
 pub fn rake(p0: Vec3, p1: Vec3, n: usize) -> Vec<Vec3> {
     match n {
         0 => Vec::new(),
@@ -446,6 +467,10 @@ pub fn rake(p0: Vec3, p1: Vec3, n: usize) -> Vec<Vec3> {
 
 /// At most `n` seeds at face centres of the patch `name`: every k-th face, `k = ceil(faces / n)`, nudged a millionth of
 /// the owner's centre distance inward so the seed is inside its cell.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn patch_seeds(mesh: &Mesh, name: &str, n: usize) -> Result<Vec<Vec3>> {
     let p = mesh
         .patches()

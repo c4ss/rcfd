@@ -14,6 +14,10 @@ use rcfd_mesh::Mesh;
 /// The reconstructed values of a cell field at the tet vertices of the decomposition: `n_points` point values (the mean
 /// of the cells sharing the point), `n_faces` face-centre values (the mean of owner and neighbour, the owner's on a
 /// boundary face), then the `n_cells` cell values.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn tet_vertex_values(mesh: &Mesh, cells: &[f64]) -> Result<Vec<f64>> {
     let (np, nf, nc) = (mesh.n_points(), mesh.n_faces(), mesh.n_cells());
     if cells.len() != nc {
@@ -59,6 +63,10 @@ pub struct IsoSurface {
 
 /// The surface where the reconstructed `cells` field equals `level`, coloured by the field `colour_by` (cell values) when
 /// given. Errors: a non-finite value, a field of the wrong length.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn iso_surface(mesh: &Mesh, cells: &[f64], level: f64, colour_by: Option<&[f64]>) -> Result<IsoSurface> {
     if !level.is_finite() {
         return Err(Error::Other(format!("iso_surface: level {level} is not finite")));
@@ -84,6 +92,7 @@ pub fn iso_surface(mesh: &Mesh, cells: &[f64], level: f64, colour_by: Option<&[f
 }
 
 /// Surface area (sum of triangle areas).
+#[must_use]
 pub fn area(s: &Surface) -> f64 {
     use rcfd_core::vec3;
     s.tris

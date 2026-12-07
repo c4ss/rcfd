@@ -50,6 +50,10 @@ pub struct DipoleFace {
 
 /// Trailing-edge scaling, `W = K rho0 u_t^5 L_e l_t / c0^2` (power ~ U^5, Ffowcs Williams and Hall 1970 exponent from a
 /// secondary source; the constant `k_te` is uncalibrated and defaults to 1 so that only ratios are meaningful).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn trailing_edge_power(k_te: f64, rho0: f64, u_t: f64, l_edge: f64, l_t: f64, c0: f64) -> Result<f64, ProxyError> {
     nonneg("k_te", k_te)?;
     pos("rho0", rho0)?;

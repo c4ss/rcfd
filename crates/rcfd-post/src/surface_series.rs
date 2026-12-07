@@ -21,6 +21,7 @@
 
 use crate::fwh::{Face, SourceMode, Surface};
 use serde_json::{json, Value};
+use std::fmt::Write as _;
 
 /// Error of the surface-series reader; messages carry the JSON path or CSV row.
 #[derive(Debug, Clone, PartialEq)]
@@ -106,6 +107,12 @@ pub struct SeriesCase {
 
 impl SeriesCase {
     /// The surface in the frame where the medium is at rest (identity for zero flow).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    // Exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::float_cmp)]
     pub fn medium_frame(&self) -> Result<Surface, crate::fwh::FwhError> {
         if self.flow == [0.0; 3] {
             Ok(self.surface.clone())
@@ -137,12 +144,17 @@ fn rotate(axis: V3, angle: f64, p: V3) -> V3 {
 
 impl SeriesSpec {
     /// Number of samples.
+    #[must_use]
     pub fn samples(&self) -> usize {
         self.faces.first().map_or(0, |f| f.p.len())
     }
 
     /// Check values (finite, positive, unit normals, equal series lengths, subsonic motion is checked by the FW-H
     /// validation). Messages carry the JSON path.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Res<()> {
         for (name, v) in [("rho0", self.rho0), ("c0", self.c0), ("dt", self.dt)] {
             if !(v.is_finite() && v > 0.0) {
@@ -204,6 +216,10 @@ impl SeriesSpec {
     }
 
     /// Build the body-frame impermeable surface.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn build(&self) -> Res<SeriesCase> {
         self.validate()?;
         let ns = self.samples();
@@ -259,6 +275,7 @@ impl SeriesSpec {
     }
 
     /// Serialise (inline pressure series).
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let motion = match &self.motion {
             Motion::Static => json!({"type": "static"}),
@@ -283,16 +300,17 @@ impl SeriesSpec {
     }
 
     /// Pressure table as CSV (`t,f0,f1,...`), full precision.
+    #[must_use]
     pub fn pressure_csv(&self) -> String {
         let mut s = String::from("t");
         for k in 0..self.faces.len() {
-            s.push_str(&format!(",f{k}"));
+            _ = write!(s, ",f{k}");
         }
         s.push('\n');
         for i in 0..self.samples() {
-            s.push_str(&format!("{:e}", self.t0 + i as f64 * self.dt));
+            _ = write!(s, "{:e}", self.t0 + i as f64 * self.dt);
             for f in &self.faces {
-                s.push_str(&format!(",{:e}", f.p[i]));
+                _ = write!(s, ",{:e}", f.p[i]);
             }
             s.push('\n');
         }
@@ -301,6 +319,10 @@ impl SeriesSpec {
 
     /// Parse the JSON document. `csv` supplies the text of the pressure table when the document names a
     /// `pressure_csv` (the caller resolves the path, see [`pressure_csv_path`]).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_json(doc: &Value, csv: Option<&str>) -> Res<SeriesSpec> {
         let obj = doc
             .as_object()
@@ -451,6 +473,10 @@ pub fn pressure_csv_path(doc: &Value) -> Option<&str> {
 }
 
 /// Parse a pressure table: header `t,f0,f1,...`, rows of numbers, uniform time column. Returns `(t0, dt, columns)`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn parse_pressure_csv(text: &str) -> Res<(f64, f64, Vec<Vec<f64>>)> {
     let mut lines = text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty());
     let (_, header) = lines

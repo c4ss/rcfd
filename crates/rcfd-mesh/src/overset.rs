@@ -44,6 +44,7 @@ fn err<T>(msg: impl Into<String>) -> Result<T> {
 }
 
 /// The point `p` with `pose.apply(p) == x` (the inverse of a rigid pose).
+#[must_use]
 pub fn pose_inverse_apply(pose: &Pose, x: Vec3) -> Vec3 {
     let r = rotation_matrix(pose.axis, pose.angle);
     let rt = [0, 1, 2].map(|i| [0, 1, 2].map(|j| r[j][i]));
@@ -70,6 +71,10 @@ pub struct Composite {
 
 /// Join `background` and `component` into a [`Composite`]. The component patches are renamed `prefix + name`. Fails for a
 /// duplicated patch name (named), a periodic patch, and an invalid result.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn compose(background: &Mesh, component: &Mesh, prefix: &str) -> Result<Composite> {
     for m in [background, component] {
         if let Some(p) = m
@@ -136,6 +141,7 @@ pub fn compose(background: &Mesh, component: &Mesh, prefix: &str) -> Result<Comp
 
 impl Composite {
     /// The composite points with the component at `pose` (from its reference points; the background does not move).
+    #[must_use]
     pub fn points_at(&self, pose: &Pose) -> Vec<Vec3> {
         let pts = self.mesh.points();
         let nb = self.n_background_points;
@@ -145,11 +151,13 @@ impl Composite {
     }
 
     /// The background cell range.
+    #[must_use]
     pub fn background_cells(&self) -> Range<usize> {
         0..self.n_background_cells
     }
 
     /// The component cell range.
+    #[must_use]
     pub fn component_cells(&self) -> Range<usize> {
         self.n_background_cells..self.mesh.n_cells()
     }
@@ -157,6 +165,7 @@ impl Composite {
 
 /// Signed distance of `x` inside cell `c` of `mesh`: the smallest distance to the planes of its faces, positive inside
 /// (exact for convex cells with planar faces).
+#[must_use]
 pub fn containment_margin(mesh: &Mesh, c: usize, x: Vec3) -> f64 {
     let (own, sf, fc) = (mesh.owner(), mesh.face_area_vectors(), mesh.face_centres());
     let mut m = f64::INFINITY;
@@ -237,6 +246,7 @@ fn triangle_solid_angle(x: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
 /// centre, `p_i` the points of the face); the two cells of a face share those triangles, so the cells of a mesh tile it
 /// whether its faces are planar or not. The distance is the smallest distance from the triangles; `x` is inside when the
 /// solid angles of the triangles sum to more than `2 pi` (the winding number is above one half).
+#[must_use]
 pub fn triangulated_margin(mesh: &Mesh, c: usize, x: Vec3) -> f64 {
     let (own, fc, pts) = (mesh.owner(), mesh.face_centres(), mesh.points());
     let (mut d, mut omega) = (f64::INFINITY, 0.0);
@@ -259,6 +269,7 @@ pub fn triangulated_margin(mesh: &Mesh, c: usize, x: Vec3) -> f64 {
 /// Whether the fan of triangles `(fc, p_i, p_{i+1})` of face `f` about its centre folds: some triangle has
 /// a non-positive projection on the area vector. A fan that does not fold tiles a planar face exactly; one that folds
 /// covers points outside the face. False for a face without area.
+#[must_use]
 pub fn face_fan_folds(mesh: &Mesh, f: usize) -> bool {
     let s = mesh.face_area_vectors()[f];
     if vec3::norm(s) < 1e-300 {
@@ -276,6 +287,7 @@ pub fn face_fan_folds(mesh: &Mesh, f: usize) -> bool {
 /// triangle with its two neighbours turns positively (above `1e-12` of the face area) and contains no other point of the
 /// loop is cut off, until three points remain; a degenerate remainder is dropped. For a simple polygon the triangles
 /// tile it. `None` when no ear is found (a loop whose projection is not a simple polygon) or for a face without area.
+#[must_use]
 pub fn face_ear_triangles(mesh: &Mesh, f: usize) -> Option<Vec<[usize; 3]>> {
     let s = mesh.face_area_vectors()[f];
     let ss = vec3::dot(s, s);
@@ -406,6 +418,7 @@ pub struct CellLocator {
 
 impl CellLocator {
     /// [`locate`](Self::locate) by a search over every cell of the range (the same rule; for checks).
+    #[must_use]
     pub fn locate_brute_force(&self, mesh: &Mesh, x: Vec3) -> Option<usize> {
         let mut best: Option<(usize, f64)> = None;
         for c in self.cells.clone() {
@@ -419,6 +432,7 @@ impl CellLocator {
     }
 
     /// Build the bins of the cells `cells` of `mesh`.
+    #[must_use]
     pub fn new(mesh: &Mesh, cells: Range<usize>) -> Self {
         let boxes: Vec<(Vec3, Vec3)> = cells.clone().map(|c| cell_box(mesh, c)).collect();
         let tol: Vec<f64> = boxes
@@ -508,29 +522,34 @@ impl CellLocator {
     }
 
     /// Number of warped cells of the range: the cells tested by [`triangulated_margin`].
+    #[must_use]
     pub fn n_warped(&self) -> usize {
         self.warped.iter().filter(|w| **w).count()
     }
 
     /// Number of flat non-convex cells of the range: tested by the triangles of their faces.
+    #[must_use]
     pub fn n_nonconvex(&self) -> usize {
         self.nonconvex.iter().filter(|w| **w).count()
     }
 
     /// Number of faces of the warped and non-convex cells of the range that are triangulated by [`face_ear_triangles`]
     /// because their fan folds.
+    #[must_use]
     pub fn n_ear_clipped(&self) -> usize {
         self.n_ear_clipped
     }
 
     /// Number of faces of the warped and non-convex cells of the range whose fan folds and for which ear clipping found no
     /// ear; their fan is kept (a limit).
+    #[must_use]
     pub fn n_unsupported(&self) -> usize {
         self.n_unsupported
     }
 
     /// Every cell of the range that contains `x` under the locator's rule, in increasing order, by a search over all of
     /// them (for checks).
+    #[must_use]
     pub fn containing_cells(&self, mesh: &Mesh, x: Vec3) -> Vec<usize> {
         self.cells
             .clone()
@@ -559,6 +578,7 @@ impl CellLocator {
     }
 
     /// The cell of the range that contains `x` (see the type docs), `None` when there is none.
+    #[must_use]
     pub fn locate(&self, mesh: &Mesh, x: Vec3) -> Option<usize> {
         if (0..3).any(|d| !(x[d] >= self.lo[d] && x[d] <= self.hi[d])) {
             return None;
@@ -581,6 +601,10 @@ impl CellLocator {
 /// omega_k` under `sum w_k = 1` and `sum w_k (x_k - x) = 0` in the solved directions `dims`, with `omega_k = 1/(|r_k|^2 +
 /// 1e-6 h^2)` (`r_k = (x_k - x)`, `h^2` the mean of `|r_k|^2`). Linear fields are reproduced exactly. Fails for fewer
 /// points than solved directions plus one and for a degenerate stencil (a pivot below `1e-12` of the largest entry).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn linear_weights(centres: &[Vec3], x: Vec3, dims: [bool; 3]) -> Result<Vec<f64>> {
     let act: Vec<usize> = (0..3).filter(|&d| dims[d]).collect();
     let m = act.len() + 1;
@@ -669,6 +693,7 @@ pub const CONTINUOUS_CORE: f64 = 0.5;
 
 /// The weight of a candidate at the distance `rho` (in units of its largest extent) from the point:
 /// `(1 - (rho / kappa)^2)^2 / (rho^2 + eps^2)` inside the support, zero outside; its value and its slope vanish at the edge.
+#[must_use]
 pub fn continuous_weight(rho: f64) -> f64 {
     if rho.is_nan() || rho >= CONTINUOUS_SUPPORT {
         return 0.0;
@@ -684,6 +709,10 @@ pub fn continuous_weight(rho: f64) -> f64 {
 /// The offsets are scaled by `L = (sum omega_k |x_k - x|^2 / sum omega_k)^(1/2)`. Linear fields are reproduced exactly.
 /// Fails for fewer points than solved directions plus one, for a degenerate system (a pivot at most `1e-12` of the largest
 /// entry) and for `sum |w_k|` above [`QUADRATIC_MAX_ABS_SUM`].
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn continuous_weights(centres: &[Vec3], x: Vec3, dims: [bool; 3], omega: &[f64]) -> Result<Vec<f64>> {
     let act: Vec<usize> = (0..3).filter(|&d| dims[d]).collect();
     let m = act.len() + 1;
@@ -836,6 +865,10 @@ pub const QUADRATIC_MAX_ABS_SUM: f64 = 4.0;
 /// one and can be negative. Fails for fewer points than monomials (6 for two solved directions, 10 for three), for a
 /// rank-deficient stencil (a diagonal entry of `R` at most `1e-10` of the largest) and for `sum |w_k|` above
 /// [`QUADRATIC_MAX_ABS_SUM`].
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn quadratic_weights(centres: &[Vec3], x: Vec3, dims: [bool; 3]) -> Result<Vec<f64>> {
     let act: Vec<usize> = (0..3).filter(|&d| dims[d]).collect();
     let nd = act.len();
@@ -888,7 +921,7 @@ pub fn quadratic_weights(centres: &[Vec3], x: Vec3, dims: [bool; 3]) -> Result<V
                 .max_by(|&p, &q| norms[p].total_cmp(&norms[q]))
                 .unwrap_or(0);
         if piv != j {
-            for row in b.iter_mut() {
+            for row in &mut b {
                 row.swap(j, piv);
             }
             perm.swap(j, piv);
@@ -985,6 +1018,7 @@ pub struct Connectivity {
 
 impl Connectivity {
     /// Every one of `n` cells calculated (a mesh without overset coupling).
+    #[must_use]
     pub fn all_calculated(n: usize) -> Self {
         Connectivity {
             kind: vec![CellKind::Calculated; n],
@@ -996,21 +1030,25 @@ impl Connectivity {
     }
 
     /// Number of fringe cells that fell back to the linear stencil (zero with [`DonorInterpolation::Linear`]).
+    #[must_use]
     pub fn n_fallback(&self) -> usize {
         self.fallbacks.len()
     }
 
     /// No fringe and no hole cell.
+    #[must_use]
     pub fn is_trivial(&self) -> bool {
         self.kind.iter().all(|k| *k == CellKind::Calculated)
     }
 
     /// Number of hole cells.
+    #[must_use]
     pub fn n_hole(&self) -> usize {
         self.kind.iter().filter(|k| **k == CellKind::Hole).count()
     }
 
     /// Number of background fringe cells.
+    #[must_use]
     pub fn n_fringe_background(&self) -> usize {
         self.kind[..self.n_background_cells]
             .iter()
@@ -1019,6 +1057,7 @@ impl Connectivity {
     }
 
     /// Number of component fringe cells.
+    #[must_use]
     pub fn n_fringe_component(&self) -> usize {
         self.kind[self.n_background_cells..]
             .iter()
@@ -1072,6 +1111,10 @@ pub struct Overset {
 impl Overset {
     /// Check the specification and build the locators. Fails for an outer patch that is not a component patch (named) and
     /// for an empty part.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(composite: Composite, spec: OversetSpec) -> Result<Self> {
         let mesh = &composite.mesh;
         if composite.n_background_cells == 0 || composite.n_background_cells == mesh.n_cells() {
@@ -1164,6 +1207,7 @@ impl Overset {
 
     /// The support radius of cell `c` for [`DonorInterpolation::Continuous`] ([`CONTINUOUS_SUPPORT`] times the largest
     /// extent of its reference box in the solved directions); `None` before `Continuous` was first set.
+    #[must_use]
     pub fn support_radius(&self, c: usize) -> Option<f64> {
         self.support_radius.get(c).copied()
     }
@@ -1173,6 +1217,10 @@ impl Overset {
     /// to D4): the calculated cells of that part with `|x - x_k| < r_k` (in the solved directions), in increasing order,
     /// with the weights of [`continuous_weights`] under [`continuous_weight`]. Fails before `Continuous` was first set and
     /// where the candidates cannot carry a plane (D6).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn continuous_stencil(&self, kind: &[CellKind], x: Vec3, from_background: bool) -> Result<Stencil> {
         if self.supports.is_empty() {
             return err("overset continuous stencil: DonorInterpolation::Continuous was not set");
@@ -1216,6 +1264,7 @@ impl Overset {
 
     /// The cells that share at least one point with cell `c` (without `c`), in increasing order. Empty
     /// before [`DonorInterpolation::Quadratic`] was first set.
+    #[must_use]
     pub fn point_neighbours(&self, c: usize) -> Vec<usize> {
         if self.point_cells.is_empty() {
             return Vec::new();
@@ -1231,16 +1280,19 @@ impl Overset {
     }
 
     /// Face neighbours of cell `c`.
+    #[must_use]
     pub fn neighbours(&self, c: usize) -> &[usize] {
         &self.neighbours[c]
     }
 
     /// The locator of the background cells (on the composite mesh, which the background never leaves).
+    #[must_use]
     pub fn background_locator(&self) -> &CellLocator {
         &self.background_locator
     }
 
     /// The locator of the component cells at their reference position.
+    #[must_use]
     pub fn component_locator(&self) -> &CellLocator {
         &self.component_locator
     }
@@ -1248,6 +1300,10 @@ impl Overset {
     /// Kinds and stencils with the component at `pose`; `moved` is the composite mesh at that pose.
     /// Fails, naming the fringe cell, its part and its centre, when a fringe centre lies in no cell of the other part or its
     /// donor cell is not calculated ("no donor"), and for a degenerate stencil.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn connectivity(&self, moved: &Mesh, pose: &Pose) -> Result<Connectivity> {
         let reference = &self.composite.mesh;
         let n = reference.n_cells();

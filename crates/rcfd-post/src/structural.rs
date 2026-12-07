@@ -32,6 +32,10 @@ fn err<T>(m: String) -> Result<T, String> {
 
 /// Overlap weights `w_ts = |s cap t| / |t|` of source rectangles `s` in target rectangles `t`. `period_u` is the period of the
 /// `u` parameter (2 pi for an angle) or `None`. Every target must be covered (weights sum to 1 within `1e-9`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn overlap_weights(
     src: &[ParamRect],
     tgt: &[ParamRect],
@@ -85,6 +89,10 @@ pub fn overlap_weights(
 }
 
 /// Apply overlap weights to a source face field.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn map_face_field(weights: &[Vec<(usize, f64)>], src: &[f64]) -> Result<Vec<f64>, String> {
     if src.iter().any(|v| !v.is_finite()) {
         return err("map_face_field: the source pressure field contains a non-finite value".into());
@@ -154,6 +162,10 @@ fn quad_geom(p: &[Vec3; 4]) -> (Vec3, Vec3) {
 }
 
 /// Build the shell load deck: grids from 1, quads from 1, one `PLOAD4` per element in load set `sid`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn shell_deck(surface: &ShellSurface, pressure: &[f64], sid: i64) -> Result<Deck, String> {
     if pressure.len() != surface.quads.len() {
         return Err(format!(
@@ -215,6 +227,10 @@ fn solve3(m: [[f64; 3]; 3], b: Vec3) -> Option<Vec3> {
 /// Values at the nodes of `mesh` from cell values: mean over the cells around a node of `T_c + g_c . (x_node - x_c)`, `g_c` the
 /// least-squares gradient over the face neighbours (exact for linear fields, boundary nodes included; a cell without a full-rank
 /// stencil uses a zero gradient).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn node_values(mesh: &Mesh, cells: &[f64]) -> Result<Vec<f64>, String> {
     if cells.len() != mesh.n_cells() {
         return Err(format!(
@@ -268,6 +284,10 @@ pub fn node_values(mesh: &Mesh, cells: &[f64]) -> Result<Vec<f64>, String> {
 }
 
 /// Deck with the nodes of a structural volume mesh and one `TEMP` set (no elements).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn temperature_deck(structure: &Mesh, node_t: &[f64], sid: i64) -> Result<Deck, String> {
     if node_t.len() != structure.n_points() {
         return Err(format!(
@@ -291,6 +311,10 @@ pub fn temperature_deck(structure: &Mesh, node_t: &[f64], sid: i64) -> Result<De
 /// Heat flux leaving the fluid through each face of `patch` [W/m^2], `q_f = -k dT/dn` with `dT/dn` the outward normal gradient
 /// from the temperature boundary condition: the per-face form of [`crate::integrals::conductive_heat_flow`] (which is
 /// `sum q_f |S_f|`). Positive values heat the structure.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn wall_heat_flux(
     geom: &rcfd_fv::FvGeometry,
     patch: &str,
@@ -312,6 +336,10 @@ pub fn wall_heat_flux(
 }
 
 /// Heat rate `sum q_f |S_f|` [W] of a face heat flux on a patch of the fluid mesh.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn fluid_heat_rate(mesh: &Mesh, patch: &str, q: &[f64]) -> Result<f64, String> {
     let faces = patch_faces(mesh, patch, q.len())?;
     if q.iter().any(|v| !v.is_finite()) {
@@ -327,6 +355,10 @@ fn param_area(r: &ParamRect) -> f64 {
 /// Conservative mapping of a face heat flux: the heat rate `q_s A_s` of each source face is split over the
 /// targets in the proportion `|s cap t| / |s| = w_ts |t| / |s|` (`w_ts` the target-normalised weights of [`overlap_weights`]),
 /// and `q_t = Q_t / A_t`. The total heat rate is conserved when the target surface covers every source face.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn map_heat_flux_conservative(
     weights: &[Vec<(usize, f64)>],
     src_rects: &[ParamRect],
@@ -382,6 +414,10 @@ pub fn map_heat_flux_conservative(
 }
 
 /// `RCFDQ` heat-flux loads of set `sid` for the elements of a shell surface (element ids from 1, as [`shell_deck`]).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn shell_heat_flux(surface: &ShellSurface, q: &[f64], sid: i64) -> Result<Vec<HeatFlux>, String> {
     if q.len() != surface.quads.len() {
         return Err(format!(

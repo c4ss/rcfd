@@ -60,11 +60,13 @@ pub struct Marks {
 
 impl Register {
     /// Register from an explicit mask.
+    #[must_use]
     pub fn from_mask(mask: Vec<bool>) -> Register {
         Register { mask }
     }
 
     /// Register containing every cell.
+    #[must_use]
     pub fn all(mesh: &Mesh) -> Register {
         Register {
             mask: vec![true; mesh.n_cells()],
@@ -72,21 +74,25 @@ impl Register {
     }
 
     /// The mask (one flag per cell).
+    #[must_use]
     pub fn mask(&self) -> &[bool] {
         &self.mask
     }
 
     /// Number of cells in the register.
+    #[must_use]
     pub fn count(&self) -> usize {
         self.mask.iter().filter(|&&m| m).count()
     }
 
     /// True when no cell is selected.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         !self.mask.iter().any(|&m| m)
     }
 
     /// Total volume of the register.
+    #[must_use]
     pub fn volume(&self, mesh: &Mesh) -> f64 {
         mesh.cell_volumes()
             .iter()
@@ -98,6 +104,10 @@ impl Register {
 
     /// Cells whose centre lies in `[lo, hi]` (inclusive) in every direction. `lo[k] >= hi[k]`, or a non-finite
     /// limit, is an error (`box_min` / `box_max`).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn in_box(mesh: &Mesh, lo: Vec3, hi: Vec3) -> Result<Register> {
         for k in 0..3 {
             if !lo[k].is_finite() {
@@ -124,6 +134,10 @@ impl Register {
 
     /// Cells where `lo <= values[c] <= hi`. The field must have one value per cell and no NaN (the first offending
     /// cell is named); `lo > hi` is an error.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn threshold(mesh: &Mesh, values: &[f64], lo: f64, hi: f64) -> Result<Register> {
         if values.len() != mesh.n_cells() {
             return bad("field", format!("{} values for {} cells", values.len(), mesh.n_cells()));
@@ -148,6 +162,10 @@ impl Register {
 
     /// Cells that own a face on one of `patches`, grown by `layers - 1` face-neighbour steps. `layers < 1`, an empty
     /// patch list or an unknown patch is an error.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn boundary_adjacent(mesh: &Mesh, patches: &[&str], layers: usize) -> Result<Register> {
         if layers < 1 {
             return bad("layers", "layers must be at least 1");
@@ -176,25 +194,26 @@ impl Register {
     }
 
     /// Cells of a mesh cell zone.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn cell_zone(mesh: &Mesh, name: &str) -> Result<Register> {
-        match mesh.cell_zone(name) {
-            Some(z) => {
-                let mut mask = vec![false; mesh.n_cells()];
-                for &i in &z.ids {
-                    if i >= mask.len() {
-                        return bad("cell_zone", format!("zone '{name}' lists cell {i} of {}", mask.len()));
-                    }
-                    mask[i] = true;
+        if let Some(z) = mesh.cell_zone(name) {
+            let mut mask = vec![false; mesh.n_cells()];
+            for &i in &z.ids {
+                if i >= mask.len() {
+                    return bad("cell_zone", format!("zone '{name}' lists cell {i} of {}", mask.len()));
                 }
-                Ok(Register { mask })
+                mask[i] = true;
             }
-            None => {
-                let known: Vec<&str> = mesh.cell_zones().iter().map(|z| z.name.as_str()).collect();
-                bad(
-                    "cell_zone",
-                    format!("the mesh has no cell zone '{name}' (zones: {})", known.join(", ")),
-                )
-            }
+            Ok(Register { mask })
+        } else {
+            let known: Vec<&str> = mesh.cell_zones().iter().map(|z| z.name.as_str()).collect();
+            bad(
+                "cell_zone",
+                format!("the mesh has no cell zone '{name}' (zones: {})", known.join(", ")),
+            )
         }
     }
 
@@ -215,21 +234,34 @@ impl Register {
     }
 
     /// Union.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn union(&self, other: &Register) -> Result<Register> {
         self.zip(other, |a, b| a || b)
     }
 
     /// Intersection.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn intersection(&self, other: &Register) -> Result<Register> {
         self.zip(other, |a, b| a && b)
     }
 
     /// Cells of `self` that are not in `other`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn difference(&self, other: &Register) -> Result<Register> {
         self.zip(other, |a, b| a && !b)
     }
 
     /// Complement.
+    #[must_use]
     pub fn complement(&self) -> Register {
         Register {
             mask: self.mask.iter().map(|&m| !m).collect(),
@@ -237,6 +269,7 @@ impl Register {
     }
 
     /// Dilation by `steps` layers of face neighbours (internal faces).
+    #[must_use]
     pub fn grow(&self, mesh: &Mesh, steps: usize) -> Register {
         let mut mask = self.mask.clone();
         let (own, nei) = (mesh.owner(), mesh.neighbour());
@@ -258,6 +291,7 @@ impl Register {
     /// Dilation by `steps` layers of point neighbours (cells sharing at least one vertex). On a hexahedral grid this
     /// adds the full shell (a 10^3 block grows to 12^3), where the face-neighbour [`Register::grow`] adds only the
     /// six face-adjacent slabs (1000 -> 1600).
+    #[must_use]
     pub fn grow_points(&self, mesh: &Mesh, steps: usize) -> Register {
         let mut mask = self.mask.clone();
         for _ in 0..steps {
@@ -285,18 +319,24 @@ impl Register {
 
     /// Erosion by `steps` layers of point neighbours: a cell is removed when it shares a vertex with a cell outside
     /// the register (vertices on the domain boundary do not erode).
+    #[must_use]
     pub fn shrink_points(&self, mesh: &Mesh, steps: usize) -> Register {
         self.complement().grow_points(mesh, steps).complement()
     }
 
     /// Erosion by `steps` layers: a cell is removed when an internal face connects it to a cell outside the
     /// register. Boundary faces never erode.
+    #[must_use]
     pub fn shrink(&self, mesh: &Mesh, steps: usize) -> Register {
         self.complement().grow(mesh, steps).complement()
     }
 
     /// Copy of `values` with `value` inside the register and every other cell unchanged (bit identical). The field
     /// must have one value per cell.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn patch_field(&self, values: &[f64], value: f64) -> Result<Vec<f64>> {
         if values.len() != self.mask.len() {
             return bad(
@@ -312,6 +352,10 @@ impl Register {
     }
 
     /// Like [`Register::patch_field`] for a vector field.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn patch_vector_field(&self, values: &[Vec3], value: Vec3) -> Result<Vec<Vec3>> {
         if values.len() != self.mask.len() {
             return bad(
@@ -328,6 +372,10 @@ impl Register {
 }
 
 /// Statistics of a scalar cell field over a register; `None` for an empty register or zero volume.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn stats(mesh: &Mesh, reg: &Register, values: &[f64]) -> Result<Option<RegionStats>> {
     if values.len() != mesh.n_cells() || reg.mask.len() != mesh.n_cells() {
         return bad(

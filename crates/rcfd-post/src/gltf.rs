@@ -57,6 +57,12 @@ fn push_f32(buf: &mut Vec<u8>, v: f64) {
 
 /// Export the listed boundary patches as one GLB mesh (one primitive per patch).
 /// `scalar = None` writes uncoloured geometry.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+// One staged algorithm, not yet split.
+#[allow(clippy::too_many_lines)]
 pub fn glb_patches(
     mesh: &Mesh,
     patches: &[&str],

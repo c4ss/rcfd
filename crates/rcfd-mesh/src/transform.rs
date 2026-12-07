@@ -12,6 +12,7 @@ use rcfd_core::{Error, Result};
 
 /// `deg` reduced to (-180, 180] degrees, exactly (the remainder and the one shift by 360 are exact in floating point);
 /// `0.0` for every multiple of 360 (signed zero included).
+#[must_use]
 pub fn reduce_deg(deg: f64) -> f64 {
     let mut a = deg % 360.0;
     if a > 180.0 {
@@ -27,6 +28,9 @@ pub fn reduce_deg(deg: f64) -> f64 {
 }
 
 /// Cosine and sine of `deg` degrees, exact at the multiples of 90 degrees, else from `to_radians` and `sin_cos`.
+// Exact comparison against a value that is assigned, never computed.
+#[allow(clippy::float_cmp)]
+#[must_use]
 pub fn cos_sin_deg(deg: f64) -> (f64, f64) {
     let a = reduce_deg(deg);
     if a == 0.0 {
@@ -47,6 +51,7 @@ pub fn cos_sin_deg(deg: f64) -> (f64, f64) {
 /// would: a stored periodic rotation stays consistent only when its axis is parallel to z and passes through `origin`
 /// (the two rotations then commute). Translational pairs never conflict (their shift is recomputed from the rotated
 /// patches). Tolerance: `1e-12` of the larger of 1, `|origin|` and the pair's axis point.
+#[must_use]
 pub fn periodic_conflict(mesh: &Mesh, origin: Vec3) -> Option<String> {
     for p in mesh.patches() {
         let Some(r) = &p.rotation else { continue };
@@ -81,6 +86,10 @@ pub fn periodic_conflict(mesh: &Mesh, origin: Vec3) -> Option<String> {
 /// `mesh` rotated by `deg` degrees about the axis parallel to z through `origin` (counter-clockwise seen from +z). An
 /// angle that reduces to 0 gives the mesh back unchanged; a rotation that would break a rotationally periodic pair is
 /// refused ([`periodic_conflict`]).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn rotate_z(mesh: &Mesh, deg: f64, origin: Vec3) -> Result<Mesh> {
     if reduce_deg(deg) == 0.0 {
         return Ok(mesh.clone());
@@ -90,7 +99,7 @@ pub fn rotate_z(mesh: &Mesh, deg: f64, origin: Vec3) -> Result<Mesh> {
     }
     let (c, s) = cos_sin_deg(deg);
     let mut topo = mesh.topology().clone();
-    for p in topo.points.iter_mut() {
+    for p in &mut topo.points {
         let (dx, dy) = (p[0] - origin[0], p[1] - origin[1]);
         *p = [origin[0] + (c * dx - s * dy), origin[1] + (s * dx + c * dy), p[2]];
     }

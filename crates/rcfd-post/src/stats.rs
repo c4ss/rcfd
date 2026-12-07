@@ -33,6 +33,10 @@ fn bad(msg: String) -> Error {
 /// Weighted mean, variance (two-pass with the mean-correction term, so a large offset does not cancel), minimum and
 /// maximum. Errors (located by argument name): length mismatch, empty input, negative / non-finite weights, non-finite
 /// values, zero total weight.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn weighted_stats(values: &[f64], weights: &[f64]) -> Result<WeightedStats> {
     if values.len() != weights.len() {
         return Err(bad(format!(
@@ -83,11 +87,15 @@ pub fn weighted_stats(values: &[f64], weights: &[f64]) -> Result<WeightedStats> 
 
 fn patch_range(mesh: &Mesh, patch: &str) -> Result<std::ops::Range<usize>> {
     mesh.patch(patch)
-        .map(|p| p.faces())
+        .map(rcfd_mesh::Patch::faces)
         .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))
 }
 
 /// Volume-weighted statistics of a cell field.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn volume_stats(mesh: &Mesh, values: &[f64]) -> Result<WeightedStats> {
     if values.len() != mesh.n_cells() {
         return Err(bad(format!(
@@ -100,6 +108,10 @@ pub fn volume_stats(mesh: &Mesh, values: &[f64]) -> Result<WeightedStats> {
 }
 
 /// Area-weighted statistics of boundary face values over a patch (`face_values` indexed `f - n_internal`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn patch_stats(mesh: &Mesh, patch: &str, face_values: &[f64]) -> Result<WeightedStats> {
     let r = patch_range(mesh, patch)?;
     let ni = mesh.n_internal_faces();
@@ -117,6 +129,10 @@ pub fn patch_stats(mesh: &Mesh, patch: &str, face_values: &[f64]) -> Result<Weig
 }
 
 /// Net outward flux of a vector field `sum F_f . S_f` through a patch (`face_vectors` indexed `f - n_internal`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn normal_flux(mesh: &Mesh, patch: &str, face_vectors: &[Vec3]) -> Result<f64> {
     let r = patch_range(mesh, patch)?;
     let ni = mesh.n_internal_faces();
@@ -133,6 +149,10 @@ pub fn normal_flux(mesh: &Mesh, patch: &str, face_vectors: &[Vec3]) -> Result<f6
 
 /// Transport of a vector quantity through a patch, `sum phi_f v_f` (component-wise flux; `phi` by global face index,
 /// `face_vectors` indexed `f - n_internal`). Positive components leave the domain.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn vector_flux(mesh: &Mesh, patch: &str, phi: &[f64], face_vectors: &[Vec3]) -> Result<Vec3> {
     let r = patch_range(mesh, patch)?;
     let ni = mesh.n_internal_faces();
@@ -160,6 +180,10 @@ pub fn vector_flux(mesh: &Mesh, patch: &str, phi: &[f64], face_vectors: &[Vec3])
 /// Flux-weighted average `sum phi q / sum phi` over a patch. The signed flux is the weight, so inflow and outflow
 /// patches both give the mean of `q` for a one-signed flux; a net flux that cancels (below `1e-12` of the absolute
 /// flux sum) is an error because the ratio is then meaningless.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn mass_weighted_average(mesh: &Mesh, patch: &str, phi: &[f64], face_values: &[f64]) -> Result<f64> {
     let r = patch_range(mesh, patch)?;
     let ni = mesh.n_internal_faces();
@@ -183,6 +207,12 @@ pub fn mass_weighted_average(mesh: &Mesh, patch: &str, phi: &[f64], face_values:
 }
 
 /// Force component along `dir` and the remainder: `(F . d, F - (F . d) d)` with `d = dir / |dir|`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+// The negated form makes NaN fail the check.
+#[allow(clippy::nonminimal_bool)]
 pub fn project_force(force: Vec3, dir: Vec3) -> Result<(f64, Vec3)> {
     let n = vec3::norm(dir);
     if !(n.is_finite() && n > 0.0) || !force.iter().all(|x| x.is_finite()) {

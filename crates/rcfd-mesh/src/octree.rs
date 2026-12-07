@@ -55,6 +55,7 @@ const RAY_DIRS: [Vec3; 3] = [
 
 impl<'a> SurfaceIndex<'a> {
     /// Whether the three ray directions agree on `p`.
+    #[must_use]
     pub fn rays_agree(&self, p: Vec3) -> bool {
         let c = self.rays.iter().filter(|r| self.parity(r, p)).count();
         c == 0 || c == 3
@@ -155,6 +156,7 @@ impl<'a> SurfaceIndex<'a> {
     }
 
     /// Distance to the surface if it is at most `cutoff`, else `None`.
+    #[must_use]
     pub fn dist_within(&self, p: Vec3, cutoff: f64) -> Option<f64> {
         let g = &self.grid;
         let mut a = [0usize; 3];
@@ -219,6 +221,7 @@ impl<'a> SurfaceIndex<'a> {
     }
 
     /// Whether `p` is inside the closed surface (majority of three generic ray directions, parity of the crossings).
+    #[must_use]
     pub fn inside(&self, p: Vec3) -> bool {
         self.rays.iter().filter(|r| self.parity(r, p)).count() >= 2
     }
@@ -254,6 +257,7 @@ pub enum LayerRule {
 
 impl LayerRule {
     /// Number of layers.
+    #[must_use]
     pub fn layers(&self) -> usize {
         match *self {
             LayerRule::Uniform { layers }
@@ -291,6 +295,10 @@ fn bisect_log(f: impl Fn(f64) -> f64, target: f64, mut lo: f64, mut hi: f64) -> 
 }
 
 /// Heights of a column, from the wall outward, summing to `t` (rescaled at round-off level). Formulas in ADR 0047 D6.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn layer_heights(rule: LayerRule, t: f64, s: f64) -> Result<Vec<f64>> {
     if !(t > 0.0 && s > 0.0) {
         return bad("layer column needs a positive thickness and surface size");
@@ -382,6 +390,7 @@ pub struct FillSpec<'a> {
 
 impl FillSpec<'_> {
     /// Default box patch names `xmin..zmax` (walls) and the body patch `body` (wall).
+    #[must_use]
     pub fn default_patches() -> ([(String, PatchKind); 6], (String, PatchKind)) {
         let n = |s: &str| (s.to_string(), PatchKind::Wall);
         (
@@ -536,6 +545,12 @@ fn with_hanging(poly: &[L3], reg: &HashMap<L3, usize>) -> Vec<L3> {
 }
 
 /// Fill the box (see the module documentation). Returns the mesh and a report.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+// One staged algorithm, not yet split.
+#[allow(clippy::cognitive_complexity, clippy::too_many_lines)]
 pub fn fill(spec: &FillSpec<'_>) -> Result<(Mesh, FillReport)> {
     let h0 = (spec.hi[0] - spec.lo[0]) / spec.roots[0] as f64;
     for k in 0..3 {
@@ -726,46 +741,43 @@ pub fn fill(spec: &FillSpec<'_>) -> Result<(Mesh, FillReport)> {
                 loops.push(whole);
                 continue;
             }
-            match tree.find(l, n) {
-                Some(ci) => {
-                    if !kept[ci] {
-                        boundary.push((whole.clone(), FaceKind::Interface));
-                    }
-                    loops.push(whole);
+            if let Some(ci) = tree.find(l, n) {
+                if !kept[ci] {
+                    boundary.push((whole.clone(), FaceKind::Interface));
                 }
-                None => {
-                    // finer neighbours: the four children of n that touch this face
-                    let (t1, t2) = ((ax + 1) % 3, (ax + 2) % 3);
-                    let mut kids = Vec::new();
-                    for b1 in 0..2i64 {
-                        for b2 in 0..2i64 {
-                            let mut ch = [2 * n[0], 2 * n[1], 2 * n[2]];
-                            ch[ax] += if sgn > 0 { 0 } else { 1 };
-                            ch[t1] += b1;
-                            ch[t2] += b2;
-                            let ci = tree.find(l + 1, ch).filter(|&ci| tree.leaves[ci].0 == l + 1);
-                            let Some(ci) = ci else {
-                                return bad("octree is not 2:1 balanced across a face (internal error)");
-                            };
-                            kids.push((b1, b2, kept[ci]));
-                        }
+                loops.push(whole);
+            } else {
+                // finer neighbours: the four children of n that touch this face
+                let (t1, t2) = ((ax + 1) % 3, (ax + 2) % 3);
+                let mut kids = Vec::new();
+                for b1 in 0..2i64 {
+                    for b2 in 0..2i64 {
+                        let mut ch = [2 * n[0], 2 * n[1], 2 * n[2]];
+                        ch[ax] += i64::from(sgn <= 0);
+                        ch[t1] += b1;
+                        ch[t2] += b2;
+                        let ci = tree.find(l + 1, ch).filter(|&ci| tree.leaves[ci].0 == l + 1);
+                        let Some(ci) = ci else {
+                            return bad("octree is not 2:1 balanced across a face (internal error)");
+                        };
+                        kids.push((b1, b2, kept[ci]));
                     }
-                    if kids.iter().any(|k| k.2) {
-                        let half = size / 2;
-                        for (b1, b2, kp) in kids {
-                            let mut o = face_origin;
-                            o[t1] += b1 * half;
-                            o[t2] += b2 * half;
-                            let sub = face_loop(o, half, ax).to_vec();
-                            if !kp {
-                                boundary.push((sub.clone(), FaceKind::Interface));
-                            }
-                            loops.push(sub);
+                }
+                if kids.iter().any(|k| k.2) {
+                    let half = size / 2;
+                    for (b1, b2, kp) in kids {
+                        let mut o = face_origin;
+                        o[t1] += b1 * half;
+                        o[t2] += b2 * half;
+                        let sub = face_loop(o, half, ax).to_vec();
+                        if !kp {
+                            boundary.push((sub.clone(), FaceKind::Interface));
                         }
-                    } else {
-                        boundary.push((whole.clone(), FaceKind::Interface));
-                        loops.push(whole);
+                        loops.push(sub);
                     }
+                } else {
+                    boundary.push((whole.clone(), FaceKind::Interface));
+                    loops.push(whole);
                 }
             }
         }
@@ -941,7 +953,7 @@ pub fn fill(spec: &FillSpec<'_>) -> Result<(Mesh, FillReport)> {
                     est = vec3::scale(est, 1.0 / cnt);
                     if vec3::dot(sf, vec3::sub(fc, est)) == 0.0 {
                         let pts: Vec<Vec3> = f.iter().map(|&i| points[i]).collect();
-                        let all: Vec<usize> = cell.iter().map(|g| g.len()).collect();
+                        let all: Vec<usize> = cell.iter().map(std::vec::Vec::len).collect();
                         return bad(format!(
                             "{e}; cell {ci} (face sizes {all:?}): face {pts:?} sf {sf:?} fc {fc:?} est {est:?}"
                         ));

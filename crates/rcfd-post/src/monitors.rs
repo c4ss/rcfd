@@ -11,6 +11,7 @@
 use rcfd_core::{Error, Result};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 /// One monitored quantity versus iteration or time.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -33,6 +34,7 @@ pub struct MonitorStore {
 
 impl MonitorStore {
     /// Empty store.
+    #[must_use]
     pub fn new(x_label: &str) -> Self {
         MonitorStore {
             x_label: x_label.into(),
@@ -64,6 +66,7 @@ impl MonitorStore {
     }
 
     /// Series by name.
+    #[must_use]
     pub fn get(&self, name: &str) -> Option<&Series> {
         self.series.get(name)
     }
@@ -74,11 +77,13 @@ impl MonitorStore {
     }
 
     /// Last value of a series.
+    #[must_use]
     pub fn last(&self, name: &str) -> Option<f64> {
         self.series.get(name).and_then(|s| s.y.last().copied())
     }
 
     /// Samples with `x > after` (incremental polling by clients).
+    #[must_use]
     pub fn since(&self, name: &str, after: f64) -> Option<Series> {
         let s = self.series.get(name)?;
         let start = s.x.partition_point(|&v| v <= after);
@@ -90,6 +95,7 @@ impl MonitorStore {
     }
 
     /// Serialise to the documented JSON format.
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let mut m = serde_json::Map::new();
         for (k, s) in &self.series {
@@ -115,6 +121,7 @@ impl MonitorStore {
 
     /// The document of [`MonitorStore::to_json`] restricted to the series in `names` (all when `None`) and, when `since` is
     /// given, to the samples with `x > since` of each (as [`MonitorStore::since`]). Only the kept samples are copied.
+    #[must_use]
     pub fn to_json_filtered(&self, names: Option<&[&str]>, since: Option<f64>) -> Value {
         let mut m = serde_json::Map::new();
         for (k, unit, x, y) in self.selected(names, since) {
@@ -153,6 +160,10 @@ impl MonitorStore {
     }
 
     /// Parse the documented JSON format.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_json(v: &Value) -> Result<Self> {
         let bad = |m: &str| Error::Io(format!("monitor json: {m}"));
         if v["format"] != "rcfd-monitors" || v["version"] != 1 {
@@ -193,11 +204,11 @@ impl MonitorStore {
         xs.dedup();
         let mut out = format!("{},{}\n", self.x_label, names.join(","));
         for x in xs {
-            out.push_str(&format!("{x}"));
+            _ = write!(out, "{x}");
             for n in &names {
                 let s = &self.series[*n];
                 match s.x.binary_search_by(|v| v.total_cmp(&x)) {
-                    Ok(i) => out.push_str(&format!(",{:e}", s.y[i])),
+                    Ok(i) => _ = write!(out, ",{:e}", s.y[i]),
                     Err(_) => out.push(','),
                 }
             }
@@ -208,6 +219,7 @@ impl MonitorStore {
 }
 
 /// JSON Schema of the monitor JSON format.
+#[must_use]
 pub fn monitor_json_schema() -> Value {
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -241,6 +253,7 @@ fn esc(s: &str) -> String {
 }
 
 /// Inline SVG line plot of the named series (log-y when `log_y`).
+#[must_use]
 pub fn plot_svg(store: &MonitorStore, names: &[&str], log_y: bool, title: &str) -> String {
     const COLORS: [&str; 6] = ["#2a6fdb", "#d9480f", "#2b8a3e", "#862e9c", "#c2255c", "#495057"];
     let (w, h, ml, mr, mt, mb) = (640.0, 300.0, 64.0, 12.0, 28.0, 36.0);
@@ -259,10 +272,11 @@ pub fn plot_svg(store: &MonitorStore, names: &[&str], log_y: bool, title: &str) 
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\" role=\"img\" aria-label=\"{}\">",
         esc(title)
     );
-    svg.push_str(&format!(
+    _ = write!(
+        svg,
         "<text x=\"{ml}\" y=\"18\" font-size=\"13\" fill=\"currentColor\">{}</text>",
         esc(title)
-    ));
+    );
     if pts.is_empty() {
         svg.push_str("<text x=\"70\" y=\"150\" fill=\"currentColor\">no data</text></svg>");
         return svg;
@@ -283,11 +297,11 @@ pub fn plot_svg(store: &MonitorStore, names: &[&str], log_y: bool, title: &str) 
     }
     let sx = |x: f64| ml + (x - x0) / (x1 - x0) * (w - ml - mr);
     let sy = |y: f64| h - mb - (y - y0) / (y1 - y0) * (h - mt - mb);
-    svg.push_str(&format!(
+    _ = write!(svg,
         "<rect x=\"{ml}\" y=\"{mt}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"currentColor\" opacity=\"0.3\"/>",
         w - ml - mr,
         h - mt - mb
-    ));
+    );
     let fmt = |v: f64| {
         if log_y {
             format!("1e{v:.0}")
@@ -295,20 +309,20 @@ pub fn plot_svg(store: &MonitorStore, names: &[&str], log_y: bool, title: &str) 
             format!("{v:.3e}")
         }
     };
-    svg.push_str(&format!(
+    _ = write!(svg,
         "<text x=\"4\" y=\"{}\" font-size=\"10\" fill=\"currentColor\">{}</text><text x=\"4\" y=\"{}\" font-size=\"10\" fill=\"currentColor\">{}</text>",
         mt + 8.0,
         fmt(y1),
         h - mb,
         fmt(y0)
-    ));
-    svg.push_str(&format!(
+    );
+    _ = write!(svg,
         "<text x=\"{ml}\" y=\"{}\" font-size=\"10\" fill=\"currentColor\">{x0}</text><text x=\"{}\" y=\"{}\" font-size=\"10\" text-anchor=\"end\" fill=\"currentColor\">{x1} ({})</text>",
         h - 6.0,
         w - mr,
         h - 6.0,
         esc(&store.x_label)
-    ));
+    );
     for (i, n) in names.iter().enumerate() {
         let Some(s) = store.get(n) else { continue };
         let color = COLORS[i % COLORS.len()];
@@ -318,16 +332,18 @@ pub fn plot_svg(store: &MonitorStore, names: &[&str], log_y: bool, title: &str) 
                 .filter(|(_, y)| y.is_finite())
                 .map(|(x, y)| format!("{:.1},{:.1}", sx(*x), sy(tr(*y))))
                 .collect();
-        svg.push_str(&format!(
+        _ = write!(
+            svg,
             "<polyline fill=\"none\" stroke=\"{color}\" stroke-width=\"1.5\" points=\"{}\"/>",
             path.join(" ")
-        ));
-        svg.push_str(&format!(
+        );
+        _ = write!(
+            svg,
             "<text x=\"{}\" y=\"{}\" font-size=\"11\" fill=\"{color}\">{}</text>",
             ml + 8.0 + 90.0 * i as f64,
             mt + 14.0,
             esc(n)
-        ));
+        );
     }
     svg.push_str("</svg>");
     svg
@@ -346,18 +362,19 @@ pub struct ReportValue {
 
 /// Self-contained HTML report with residual plots, monitor plots and the
 /// table of integral values.
+#[must_use]
 pub fn html_report(title: &str, summary: &[(String, String)], store: &MonitorStore, values: &[ReportValue]) -> String {
     let residuals: Vec<&str> = store.names().into_iter().filter(|n| n.starts_with("res_")).collect();
     let others: Vec<&str> = store.names().into_iter().filter(|n| !n.starts_with("res_")).collect();
     let mut h = String::new();
     h.push_str("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-    h.push_str(&format!("<title>{}</title>", esc(title)));
+    _ = write!(h, "<title>{}</title>", esc(title));
     h.push_str("<style>:root{color-scheme:light dark}body{font:14px/1.5 system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 16px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #8884;padding:4px 8px;text-align:left}svg{width:100%;height:auto;margin:8px 0}h2{margin-top:2rem}</style></head><body>");
-    h.push_str(&format!("<h1>{}</h1>", esc(title)));
+    _ = write!(h, "<h1>{}</h1>", esc(title));
     if !summary.is_empty() {
         h.push_str("<h2>Summary</h2><table>");
         for (k, v) in summary {
-            h.push_str(&format!("<tr><th>{}</th><td>{}</td></tr>", esc(k), esc(v)));
+            _ = write!(h, "<tr><th>{}</th><td>{}</td></tr>", esc(k), esc(v));
         }
         h.push_str("</table>");
     }
@@ -366,12 +383,13 @@ pub fn html_report(title: &str, summary: &[(String, String)], store: &MonitorSto
     if !values.is_empty() {
         h.push_str("<h2>Integrals</h2><table><tr><th>Report</th><th>Value</th><th>Unit</th></tr>");
         for v in values {
-            h.push_str(&format!(
+            _ = write!(
+                h,
                 "<tr><td>{}</td><td>{:.6e}</td><td>{}</td></tr>",
                 esc(&v.name),
                 v.value,
                 esc(&v.unit)
-            ));
+            );
         }
         h.push_str("</table>");
     }
@@ -402,12 +420,12 @@ mod tests {
     #[test]
     fn retime_last_moves_only_matching_last_abscissae() {
         let mut m = MonitorStore::new("time");
-        for (x, y) in [(0.1, 1.0), (0.2, 2.0), (0.30000000000000004, 3.0)] {
+        for (x, y) in [(0.1, 1.0), (0.2, 2.0), (0.300_000_000_000_000_04, 3.0)] {
             m.push("a", "", x, y);
             m.push("b", "", x, -y);
         }
         m.push("c", "", 0.2, 5.0);
-        assert_eq!(m.retime_last(0.30000000000000004, 0.3), 2);
+        assert_eq!(m.retime_last(0.300_000_000_000_000_04, 0.3), 2);
         assert_eq!(m.get("a").unwrap().x, vec![0.1, 0.2, 0.3]);
         assert_eq!(m.get("b").unwrap().y, vec![-1.0, -2.0, -3.0]);
         assert_eq!(m.get("c").unwrap().x, vec![0.2]);

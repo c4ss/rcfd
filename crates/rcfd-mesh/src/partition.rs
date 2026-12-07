@@ -16,6 +16,10 @@ use std::collections::BTreeMap;
 /// Strategy that assigns every cell to one of `n_parts` parts.
 pub trait Partitioner {
     /// Return the part of each cell (values in `0..n_parts`).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     fn partition(&self, mesh: &Mesh, n_parts: usize) -> Result<Vec<usize>>;
 }
 
@@ -85,10 +89,12 @@ pub struct SubDomain {
 
 impl SubDomain {
     /// Number of owned cells.
+    #[must_use]
     pub fn n_owned(&self) -> usize {
         self.owned.len()
     }
     /// Owned plus ghost cells.
+    #[must_use]
     pub fn n_local(&self) -> usize {
         self.owned.len() + self.ghosts.len()
     }
@@ -109,12 +115,20 @@ pub struct Decomposition {
 
 impl Decomposition {
     /// Partition `mesh` with `partitioner` and build halo lists.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(mesh: &Mesh, n_parts: usize, partitioner: &dyn Partitioner) -> Result<Self> {
         let part_of_cell = partitioner.partition(mesh, n_parts)?;
         Self::from_assignment(mesh, n_parts, part_of_cell)
     }
 
     /// Build halo lists from an explicit assignment.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_assignment(mesh: &Mesh, n_parts: usize, part_of_cell: Vec<usize>) -> Result<Self> {
         if part_of_cell.len() != mesh.n_cells() || part_of_cell.iter().any(|&p| p >= n_parts) {
             return Err(Error::Mesh("invalid part assignment".into()));
@@ -135,7 +149,7 @@ impl Decomposition {
                 ghosts[pb].entry(pa).or_default().push(a);
             }
         }
-        for g in ghosts.iter_mut() {
+        for g in &mut ghosts {
             for v in g.values_mut() {
                 v.sort_unstable();
                 v.dedup();
@@ -185,13 +199,15 @@ impl Decomposition {
     }
 
     /// Load imbalance: `max(owned) / mean(owned) - 1`.
+    #[must_use]
     pub fn imbalance(&self) -> f64 {
-        let max = self.subdomains.iter().map(|s| s.n_owned()).max().unwrap_or(0) as f64;
+        let max = self.subdomains.iter().map(SubDomain::n_owned).max().unwrap_or(0) as f64;
         let mean = self.part_of_cell.len() as f64 / self.n_parts as f64;
         max / mean - 1.0
     }
 
     /// Scatter a global cell field into per-part local arrays (ghosts zero).
+    #[must_use]
     pub fn scatter(&self, global: &[f64]) -> Vec<Vec<f64>> {
         self.subdomains
             .iter()
@@ -227,7 +243,7 @@ impl Decomposition {
 // circumferential sectors, a refinement-based graph partitioner, partition smoothing.
 // ---------------------------------------------------------------------------------------------
 
-fn check_args(mesh: &Mesh, n_parts: usize, weights: &Option<Vec<f64>>) -> Result<()> {
+fn check_args(mesh: &Mesh, n_parts: usize, weights: Option<&[f64]>) -> Result<()> {
     if n_parts == 0 || n_parts > mesh.n_cells() {
         return Err(Error::Mesh(format!(
             "cannot split {} cells into {} parts",
@@ -253,14 +269,14 @@ fn check_args(mesh: &Mesh, n_parts: usize, weights: &Option<Vec<f64>>) -> Result
     Ok(())
 }
 
-fn weight_of(weights: &Option<Vec<f64>>, c: usize) -> f64 {
+fn weight_of(weights: Option<&[f64]>, c: usize) -> f64 {
     weights.as_ref().map_or(1.0, |w| w[c])
 }
 
 /// Number of leading entries of `order` that go to the left child of a split with `left_parts` of
 /// `n_parts` parts. Without weights the count-proportional rounding of [`Rcb`] is used; with weights
 /// the prefix whose weight is nearest to the proportional target (ties to the shorter prefix).
-fn split_index(order: &[usize], weights: &Option<Vec<f64>>, left_parts: usize, n_parts: usize) -> usize {
+fn split_index(order: &[usize], weights: Option<&[f64]>, left_parts: usize, n_parts: usize) -> usize {
     let len = order.len();
     let (lo, hi) = (left_parts, len - (n_parts - left_parts));
     if weights.is_none() {
@@ -311,6 +327,7 @@ pub struct Bisection {
 
 impl Bisection {
     /// Unweighted bisection with the given rule.
+    #[must_use]
     pub fn new(rule: BisectionRule) -> Self {
         Bisection { rule, weights: None }
     }
@@ -338,7 +355,7 @@ fn principal_axis(m: [[f64; 3]; 3]) -> [f64; 3] {
             };
             let c = 1.0 / (t * t + 1.0).sqrt();
             let s = t * c;
-            for row in a.iter_mut() {
+            for row in &mut a {
                 let (akp, akq) = (row[p], row[q]);
                 row[p] = c * akp - s * akq;
                 row[q] = s * akp + c * akq;
@@ -348,7 +365,7 @@ fn principal_axis(m: [[f64; 3]; 3]) -> [f64; 3] {
                 a[p][k] = c * apk - s * aqk;
                 a[q][k] = s * apk + c * aqk;
             }
-            for row in v.iter_mut() {
+            for row in &mut v {
                 let (vkp, vkq) = (row[p], row[q]);
                 row[p] = c * vkp - s * vkq;
                 row[q] = s * vkp + c * vkq;
@@ -366,6 +383,7 @@ fn principal_axis(m: [[f64; 3]; 3]) -> [f64; 3] {
 
 impl Bisection {
     /// Attach cell weights.
+    #[must_use]
     pub fn with_weights(mut self, weights: Vec<f64>) -> Self {
         self.weights = Some(weights);
         self
@@ -399,18 +417,18 @@ impl Bisection {
                 let mut wsum = 0.0;
                 let mut mean = [0.0; 3];
                 for &c in cells {
-                    let w = weight_of(&self.weights, c);
+                    let w = weight_of(self.weights.as_deref(), c);
                     wsum += w;
                     for d in 0..3 {
                         mean[d] += w * cc[c][d];
                     }
                 }
-                for m in mean.iter_mut() {
+                for m in &mut mean {
                     *m /= wsum;
                 }
                 let mut cov = [[0.0; 3]; 3];
                 for &c in cells {
-                    let w = weight_of(&self.weights, c);
+                    let w = weight_of(self.weights.as_deref(), c);
                     let r = [cc[c][0] - mean[0], cc[c][1] - mean[1], cc[c][2] - mean[2]];
                     for i in 0..3 {
                         for j in 0..3 {
@@ -446,7 +464,7 @@ impl Bisection {
         };
         cells.sort_by(|&a, &b| key(a).total_cmp(&key(b)).then(a.cmp(&b)));
         let left_parts = n_parts / 2;
-        let n_left = split_index(&cells, &self.weights, left_parts, n_parts);
+        let n_left = split_index(&cells, self.weights.as_deref(), left_parts, n_parts);
         let right = cells.split_off(n_left);
         self.recurse(mesh, cells, first, left_parts, depth + 1, out);
         self.recurse(mesh, right, first + left_parts, n_parts - left_parts, depth + 1, out);
@@ -455,7 +473,7 @@ impl Bisection {
 
 impl Partitioner for Bisection {
     fn partition(&self, mesh: &Mesh, n_parts: usize) -> Result<Vec<usize>> {
-        check_args(mesh, n_parts, &self.weights)?;
+        check_args(mesh, n_parts, self.weights.as_deref())?;
         let mut part = vec![0; mesh.n_cells()];
         self.recurse(mesh, (0..mesh.n_cells()).collect(), 0, n_parts, 0, &mut part);
         Ok(part)
@@ -489,6 +507,7 @@ pub struct Sectors {
 
 impl Sectors {
     /// Sectors about the z axis through the origin, angle measured from +x.
+    #[must_use]
     pub fn about_z(kind: SectorKind) -> Self {
         Sectors {
             kind,
@@ -500,6 +519,10 @@ impl Sectors {
     }
 
     /// Sort key of every cell (distance from the axis, or angle in `[0, 2 pi)`).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn keys(&self, mesh: &Mesh) -> Result<Vec<f64>> {
         if vec3::norm(self.axis) == 0.0 {
             return Err(Error::Mesh("sector partitioning: zero axis".into()));
@@ -538,12 +561,12 @@ impl Sectors {
 
 impl Partitioner for Sectors {
     fn partition(&self, mesh: &Mesh, n_parts: usize) -> Result<Vec<usize>> {
-        check_args(mesh, n_parts, &self.weights)?;
+        check_args(mesh, n_parts, self.weights.as_deref())?;
         let keys = self.keys(mesh)?;
         let mut order: Vec<usize> = (0..mesh.n_cells()).collect();
         order.sort_by(|&a, &b| keys[a].total_cmp(&keys[b]).then(a.cmp(&b)));
         let n = order.len();
-        let total: f64 = order.iter().map(|&c| weight_of(&self.weights, c)).sum();
+        let total: f64 = order.iter().map(|&c| weight_of(self.weights.as_deref(), c)).sum();
         // Boundary after part p at the prefix whose weight is nearest to (p + 1) W / n_parts, strictly increasing.
         let mut part = vec![0; n];
         let mut start = 0usize;
@@ -557,7 +580,7 @@ impl Partitioner for Sectors {
             let mut best_err = f64::INFINITY;
             let mut best_acc = acc;
             for (k, &c) in order.iter().enumerate().skip(start) {
-                acc += weight_of(&self.weights, c);
+                acc += weight_of(self.weights.as_deref(), c);
                 let take = k + 1;
                 if take < lo {
                     continue;
@@ -586,6 +609,7 @@ impl Partitioner for Sectors {
 }
 
 /// Number of internal faces whose two cells lie in different parts.
+#[must_use]
 pub fn edge_cut(mesh: &Mesh, part: &[usize]) -> usize {
     (0..mesh.n_internal_faces())
         .filter(|&f| part[mesh.owner()[f]] != part[mesh.neighbour()[f]])
@@ -593,6 +617,7 @@ pub fn edge_cut(mesh: &Mesh, part: &[usize]) -> usize {
 }
 
 /// Total cell weight of each part (unit weights when `None`).
+#[must_use]
 pub fn part_weights(part: &[usize], n_parts: usize, weights: Option<&[f64]>) -> Vec<f64> {
     let mut w = vec![0.0; n_parts];
     for (c, &p) in part.iter().enumerate() {
@@ -686,6 +711,10 @@ fn refine(
 /// Clean up a partition: move cells (including isolated islands) to the part holding most of their
 /// face neighbours when that lowers the edge cut and keeps the destination within
 /// `(1 + tolerance)` times the mean part weight. Never increases the edge cut.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn smooth_partition(
     mesh: &Mesh,
     part: &mut [usize],
@@ -727,7 +756,7 @@ impl Default for GraphPartitioner {
 
 impl Partitioner for GraphPartitioner {
     fn partition(&self, mesh: &Mesh, n_parts: usize) -> Result<Vec<usize>> {
-        check_args(mesh, n_parts, &self.weights)?;
+        check_args(mesh, n_parts, self.weights.as_deref())?;
         let seed = Bisection {
             rule: BisectionRule::Longest,
             weights: self.weights.clone(),
@@ -759,7 +788,10 @@ mod tests {
         let m = mesh();
         for n in [2, 3, 4, 5, 7, 8, 13, 16] {
             let d = Decomposition::new(&m, n, &Rcb).unwrap();
-            assert_eq!(d.subdomains.iter().map(|s| s.n_owned()).sum::<usize>(), m.n_cells());
+            assert_eq!(
+                d.subdomains.iter().map(super::SubDomain::n_owned).sum::<usize>(),
+                m.n_cells()
+            );
             assert!(d.imbalance() < 0.05, "n={n} imbalance {}", d.imbalance());
             assert!(d.subdomains.iter().all(|s| s.n_owned() > 0));
         }

@@ -50,6 +50,10 @@ fn norms(mesh: &Mesh, values: Vec<f64>) -> Difference {
 }
 
 /// Difference of a scalar cell field against a reference solution on a (possibly different) mesh.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn difference(
     ref_mesh: &Mesh,
     ref_values: &[f64],

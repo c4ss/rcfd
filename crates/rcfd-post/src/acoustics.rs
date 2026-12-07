@@ -5,6 +5,7 @@
 //! was not read); base-10 1/3-octave bands as in IEC 61260-1 (not read).
 
 use serde_json::{json, Value};
+use std::fmt::Write as _;
 
 /// Reference pressure for sound pressure level in air, Pa.
 pub const P_REF: f64 = 20e-6;
@@ -28,6 +29,10 @@ fn err<T>(m: String) -> Res<T> {
 }
 
 /// Level in dB re `P_REF` of a mean-square pressure; `None` for zero energy (no NaN, no infinity).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn level_from_ms(ms: f64) -> Res<Option<f64>> {
     if !ms.is_finite() || ms < 0.0 {
         return err(format!("ms: mean-square pressure must be finite and >= 0 (got {ms})"));
@@ -39,6 +44,10 @@ pub fn level_from_ms(ms: f64) -> Res<Option<f64>> {
 }
 
 /// Sound pressure level `20 log10(p_rms / 20 uPa)`. Errors for negative or non-finite `p_rms` and for zero (undefined).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn spl_db(p_rms: f64) -> Res<f64> {
     if !p_rms.is_finite() || p_rms < 0.0 {
         return err(format!("p_rms: must be finite and >= 0 (got {p_rms})"));
@@ -63,6 +72,10 @@ fn check_series(signal: &[f64], dt: f64) -> Res<()> {
 }
 
 /// Mean square of the fluctuation (mean removed) of a series.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn mean_square(signal: &[f64]) -> Res<f64> {
     if signal.is_empty() {
         return err("samples: empty series".into());
@@ -77,10 +90,16 @@ pub fn mean_square(signal: &[f64]) -> Res<f64> {
 
 /// A-weighting in dB, `20 log10(R_A(f)/R_A(1000))` with `R_A(f) = 12194^2 f^4 / ((f^2 + 20.6^2) sqrt((f^2 + 107.7^2)
 /// (f^2 + 737.9^2)) (f^2 + 12194^2))`; exactly 0 at 1 kHz.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn a_weighting_db(f: f64) -> Res<f64> {
     if !f.is_finite() || f <= 0.0 {
         return err(format!("f: frequency must be finite and positive (got {f})"));
     }
+    // The helper item stays next to its only use.
+    #[allow(clippy::items_after_statements)]
     fn ra(f: f64) -> f64 {
         let f2 = f * f;
         let d = 12194.0_f64;
@@ -90,6 +109,10 @@ pub fn a_weighting_db(f: f64) -> Res<f64> {
 }
 
 /// In-place radix-2 FFT (forward, `e^{-i...}`); the length must be a power of two.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn fft(re: &mut [f64], im: &mut [f64]) -> Res<()> {
     let n = re.len();
     if im.len() != n {
@@ -155,6 +178,10 @@ pub struct Spectrum {
 }
 
 /// Power spectrum of the first `2^m` samples of `signal` (the largest power of two not above its length), mean removed.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn power_spectrum(signal: &[f64], dt: f64, window: Window) -> Res<Spectrum> {
     check_series(signal, dt)?;
     let mut n = 1usize;
@@ -190,16 +217,25 @@ pub fn power_spectrum(signal: &[f64], dt: f64, window: Window) -> Res<Spectrum> 
 
 impl Spectrum {
     /// Sum of all bins (the windowed mean square).
+    #[must_use]
     pub fn total_ms(&self) -> f64 {
         self.ms.iter().sum()
     }
 
     /// Overall level from the spectrum; `None` for zero energy.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn oaspl(&self) -> Res<Option<f64>> {
         level_from_ms(self.total_ms())
     }
 
     /// A-weighted overall level (bins weighted individually, DC skipped); `None` for zero energy.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn oaspl_a(&self) -> Res<Option<f64>> {
         let mut s = 0.0;
         for (f, m) in self.freq.iter().zip(&self.ms).skip(1) {
@@ -228,6 +264,7 @@ pub struct Band {
 
 impl Band {
     /// Band level in dB re 20 uPa; `None` for zero energy.
+    #[must_use]
     pub fn level(&self) -> Option<f64> {
         if self.ms > 0.0 {
             Some(10.0 * (self.ms / (P_REF * P_REF)).log10())
@@ -237,6 +274,7 @@ impl Band {
     }
 
     /// A-weighted band level (weight at the exact centre frequency); `None` for zero energy.
+    #[must_use]
     pub fn level_a(&self) -> Option<f64> {
         let a = a_weighting_db(self.centre).ok()?;
         self.level().map(|l| l + a)
@@ -244,6 +282,7 @@ impl Band {
 }
 
 /// Preferred-number label of band `n`.
+#[must_use]
 pub fn nominal_frequency(n: i32) -> f64 {
     const MANT: [f64; 10] = [1.0, 1.25, 1.6, 2.0, 2.5, 3.15, 4.0, 5.0, 6.3, 8.0];
     let m = n.rem_euclid(10) as usize;
@@ -252,6 +291,10 @@ pub fn nominal_frequency(n: i32) -> f64 {
 }
 
 /// Band index of a frequency: band `n` holds `f` with `n - 1/2 <= 10 log10(f/1000) < n + 1/2`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn band_index(f: f64) -> Res<i32> {
     if !f.is_finite() || f <= 0.0 {
         return err(format!("f: frequency must be finite and positive (got {f})"));
@@ -261,6 +304,10 @@ pub fn band_index(f: f64) -> Res<i32> {
 
 /// Synthesise 1/3-octave band energies from a spectrum: every bin (DC excluded) is assigned to the band containing its
 /// centre frequency; the bands from the one containing `f_min` to the one containing `f_max` are returned (bins in other bands are dropped).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn third_octave_bands(spec: &Spectrum, f_min: f64, f_max: f64) -> Res<Vec<Band>> {
     if !(f_min.is_finite() && f_max.is_finite() && f_min > 0.0 && f_max > f_min) {
         return err(format!("f_min/f_max: need 0 < f_min < f_max (got {f_min}, {f_max})"));
@@ -308,6 +355,10 @@ pub fn third_octave_bands(spec: &Spectrum, f_min: f64, f_max: f64) -> Res<Vec<Ba
 /// Quadrature on the unit sphere: Gauss-Legendre in the polar cosine times `n_phi` equispaced azimuths. Returns
 /// `(unit direction, weight)` with weights summing to `4 pi`. Exact for spherical harmonics of degree up to
 /// `min(2 n_theta - 1, n_phi - 1)`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn sphere_quadrature(n_theta: usize, n_phi: usize) -> Res<Vec<([f64; 3], f64)>> {
     if n_theta < 1 || n_phi < 1 {
         return err(format!("n_theta/n_phi: must be >= 1 (got {n_theta}, {n_phi})"));
@@ -329,6 +380,10 @@ pub fn sphere_quadrature(n_theta: usize, n_phi: usize) -> Res<Vec<([f64; 3], f64
 /// Radiated sound power through a sphere of radius `radius`: `W = sum_i w_i R^2 <p_i'^2> / (rho0 c0)` with `w_i` the
 /// solid-angle weights of [`sphere_quadrature`] and `<p'^2>` the mean square of each observer series (mean removed;
 /// use whole periods or long records). Far-field intensity `I = <p'^2>/(rho0 c0)` is assumed on the sphere.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn sound_power_sphere(radius: f64, weights: &[f64], series: &[Vec<f64>], rho0: f64, c0: f64) -> Res<f64> {
     if !(radius.is_finite() && radius > 0.0) {
         return err(format!("radius: must be finite and positive (got {radius})"));
@@ -367,6 +422,10 @@ pub struct Report {
 }
 
 /// Build the report of a pressure series sampled at `dt`; bands cover centres in `[f_min, f_max]`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn spectrum_report(signal: &[f64], dt: f64, window: Window, f_min: f64, f_max: f64) -> Res<Report> {
     let spectrum = power_spectrum(signal, dt, window)?;
     let bands = third_octave_bands(&spectrum, f_min, f_max)?;
@@ -415,6 +474,7 @@ fn csv_opt(v: Option<f64>) -> String {
 
 impl Report {
     /// JSON document (`rcfd-spectrum` v1). Levels of empty bands are `null`.
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let nb: Vec<Value> = self
             .spectrum
@@ -441,11 +501,13 @@ impl Report {
     }
 
     /// CSV with the 1/3-octave bands: `nominal_hz,centre_hz,lo_hz,hi_hz,ms_pa2,level_db,level_dba`.
+    #[must_use]
     pub fn bands_csv(&self) -> String {
         let mut s = String::from("nominal_hz,centre_hz,lo_hz,hi_hz,ms_pa2,level_db,level_dba\n");
         for b in &self.bands {
-            s.push_str(&format!(
-                "{},{:e},{:e},{:e},{:e},{},{}\n",
+            _ = writeln!(
+                s,
+                "{},{:e},{:e},{:e},{:e},{},{}",
                 b.nominal,
                 b.centre,
                 b.lo,
@@ -453,21 +515,17 @@ impl Report {
                 b.ms,
                 csv_opt(b.level()),
                 csv_opt(b.level_a())
-            ));
+            );
         }
         s
     }
 
     /// CSV of the narrowband spectrum: `f_hz,ms_pa2,level_db`.
+    #[must_use]
     pub fn narrowband_csv(&self) -> String {
         let mut s = String::from("f_hz,ms_pa2,level_db\n");
         for (f, m) in self.spectrum.freq.iter().zip(&self.spectrum.ms) {
-            s.push_str(&format!(
-                "{:e},{:e},{}\n",
-                f,
-                m,
-                csv_opt(level_from_ms(*m).ok().flatten())
-            ));
+            _ = writeln!(s, "{:e},{:e},{}", f, m, csv_opt(level_from_ms(*m).ok().flatten()));
         }
         s
     }

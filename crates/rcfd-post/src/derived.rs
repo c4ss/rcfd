@@ -14,10 +14,12 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_fv::gradient::least_squares;
 use rcfd_fv::FvGeometry;
+use std::fmt::Write as _;
 
 /// Velocity gradient of every cell: `g[c][k]` is the gradient of component `k`, so
 /// `d u_k / d x_j = g[c][k][j]`. Least-squares reconstruction, exact for linear fields when the boundary
 /// values are exact.
+#[must_use]
 pub fn velocity_gradient(geom: &FvGeometry, u: &[Vec3], u_bnd: &[Vec3]) -> Vec<[Vec3; 3]> {
     let comp = |k: usize| -> Vec<Vec3> {
         let cells: Vec<f64> = u.iter().map(|v| v[k]).collect();
@@ -29,6 +31,7 @@ pub fn velocity_gradient(geom: &FvGeometry, u: &[Vec3], u_bnd: &[Vec3]) -> Vec<[
 }
 
 /// Vorticity `(d w/dy - d v/dz, d u/dz - d w/dx, d v/dx - d u/dy)` of every cell.
+#[must_use]
 pub fn vorticity(g: &[[Vec3; 3]]) -> Vec<Vec3> {
     g.iter()
         .map(|a| [a[2][1] - a[1][2], a[0][2] - a[2][0], a[1][0] - a[0][1]])
@@ -36,6 +39,7 @@ pub fn vorticity(g: &[[Vec3; 3]]) -> Vec<Vec3> {
 }
 
 /// Q criterion `0.5 (|Omega|^2 - |S|^2) = -0.5 sum_kj A_kj A_jk` of every cell.
+#[must_use]
 pub fn q_criterion(g: &[[Vec3; 3]]) -> Vec<f64> {
     g.iter()
         .map(|a| {
@@ -53,13 +57,17 @@ pub fn q_criterion(g: &[[Vec3; 3]]) -> Vec<f64> {
 fn patch_faces(geom: &FvGeometry, patch: &str) -> Result<std::ops::Range<usize>> {
     geom.mesh
         .patch(patch)
-        .map(|p| p.faces())
+        .map(rcfd_mesh::Patch::faces)
         .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))
 }
 
 /// Wall shear stress vector (force per unit area of the fluid on the wall) on every face of `patch`:
 /// `rho nu (u_c - u_wall) / dn` with the wall-normal component removed. `u_wall` is the face velocity
 /// (boundary array). The result is in patch face order.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn wall_shear(geom: &FvGeometry, patch: &str, u: &[Vec3], u_wall: &[Vec3], rho: f64, nu: f64) -> Result<Vec<Vec3>> {
     let own = geom.mesh.owner();
     Ok(patch_faces(geom, patch)?
@@ -74,6 +82,10 @@ pub fn wall_shear(geom: &FvGeometry, patch: &str, u: &[Vec3], u_wall: &[Vec3], r
 }
 
 /// `y+ = dn sqrt(|tau| / rho) / nu` on every face of `patch`, from the wall shear vectors of [`wall_shear`].
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn y_plus(geom: &FvGeometry, patch: &str, tau: &[Vec3], rho: f64, nu: f64) -> Result<Vec<f64>> {
     let range = patch_faces(geom, patch)?;
     if tau.len() != range.len() {
@@ -90,22 +102,26 @@ pub fn y_plus(geom: &FvGeometry, patch: &str, tau: &[Vec3], rho: f64, nu: f64) -
 }
 
 /// Mach number `|u| / c` per cell.
+#[must_use]
 pub fn mach(u: &[Vec3], c: &[f64]) -> Vec<f64> {
     u.iter().zip(c).map(|(v, c)| vec3::norm(*v) / c).collect()
 }
 
 /// Total pressure of an incompressible flow, `p + 0.5 rho |u|^2` (`p` in Pa, dynamic).
+#[must_use]
 pub fn total_pressure_incompressible(p: f64, rho: f64, u: Vec3) -> f64 {
     p + 0.5 * rho * vec3::dot(u, u)
 }
 
 /// Isentropic total pressure `p (1 + (gamma - 1)/2 M^2)^(gamma/(gamma - 1))`.
+#[must_use]
 pub fn total_pressure_isentropic(p: f64, mach: f64, gamma: f64) -> f64 {
     p * (1.0 + 0.5 * (gamma - 1.0) * mach * mach).powf(gamma / (gamma - 1.0))
 }
 
 /// Cell containing `point` (convex cells: the point lies on the inner side of every face plane).
 /// The cell with the nearest centre is tried first, then all cells.
+#[must_use]
 pub fn locate_cell(geom: &FvGeometry, point: Vec3) -> Option<usize> {
     let mesh = &geom.mesh;
     let (own, cf, sf, cc) = (
@@ -163,16 +179,19 @@ impl SampleSet {
     }
 
     /// Number of samples.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.points.len()
     }
 
     /// Whether there are no samples.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.points.is_empty()
     }
 
     /// Number of samples inside the mesh.
+    #[must_use]
     pub fn n_inside(&self) -> usize {
         self.cells.iter().filter(|c| c.is_some()).count()
     }
@@ -199,6 +218,7 @@ impl SampleSet {
     /// CSV text: header `s,x,y,z,<names>,inside` for a line, `x,y,z,<names>,inside` for a plane; values
     /// use the shortest representation that parses back exactly; samples outside the mesh have empty
     /// value fields and `inside` 0.
+    #[must_use]
     pub fn to_csv(&self) -> String {
         let line = !self.s.is_empty();
         let mut out = String::new();
@@ -213,15 +233,15 @@ impl SampleSet {
         out.push_str(",inside\n");
         for i in 0..self.points.len() {
             if line {
-                out.push_str(&format!("{},", self.s[i]));
+                _ = write!(out, "{},", self.s[i]);
             }
             let p = self.points[i];
-            out.push_str(&format!("{},{},{}", p[0], p[1], p[2]));
+            _ = write!(out, "{},{},{}", p[0], p[1], p[2]);
             for v in &self.values {
                 if v[i].is_nan() {
                     out.push(',');
                 } else {
-                    out.push_str(&format!(",{}", v[i]));
+                    _ = write!(out, ",{}", v[i]);
                 }
             }
             out.push_str(if self.cells[i].is_some() { ",1\n" } else { ",0\n" });
@@ -231,6 +251,10 @@ impl SampleSet {
 }
 
 /// `n` points from `p0` to `p1` inclusive (`n >= 2`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn sample_line(geom: &FvGeometry, p0: Vec3, p1: Vec3, n: usize) -> Result<SampleSet> {
     if n < 2 {
         return Err(Error::Other("sample_line: at least two points are required".into()));
@@ -248,6 +272,10 @@ pub fn sample_line(geom: &FvGeometry, p0: Vec3, p1: Vec3, n: usize) -> Result<Sa
 
 /// `n1 x n2` cell-midpoint samples of the rectangle `origin + a e1 + b e2`, `a in [0, extent1]`,
 /// `b in [0, extent2]` (`e1`, `e2` need not be unit vectors but must be orthogonal for the area element to be right).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 #[allow(clippy::too_many_arguments)]
 pub fn sample_plane(
     geom: &FvGeometry,

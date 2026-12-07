@@ -50,6 +50,10 @@ pub struct LayerStack {
 
 impl LayerStack {
     /// `n` uniform layers of height `h0 = length / n`. Requires `1 + a_min <= a_max` so that one event cannot undo another.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn uniform(n: usize, length: f64, cross: [usize; 2], size: [f64; 2], a_min: f64, a_max: f64) -> Result<Self> {
         if n < 2 || length <= 0.0 || !(a_min > 0.0 && 1.0 + a_min <= a_max) {
             return Err(Error::Mesh(
@@ -67,17 +71,23 @@ impl LayerStack {
     }
 
     /// Number of layers.
+    #[must_use]
     pub fn n_layers(&self) -> usize {
         self.xs.len() - 1
     }
 
     /// Height of the piston layer.
+    #[must_use]
     pub fn piston_height(&self) -> f64 {
         let n = self.n_layers();
         self.xs[n] - self.xs[n - 1]
     }
 
     /// The hexahedral mesh; cell `(i, j, k)` (layer `i`) has index `i + n (j + ny k)`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn mesh(&self) -> Result<Mesh> {
         let n = self.n_layers();
         // integer x coordinates on the generator, so that the plane index is exact
@@ -90,6 +100,10 @@ impl LayerStack {
     }
 
     /// Move the piston plane; it must stay beyond the last static plane.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn set_piston(&mut self, x: f64) -> Result<()> {
         let n = self.n_layers();
         if x <= self.xs[n - 1] {
@@ -135,7 +149,7 @@ fn apply_thresholds(xs: &mut Vec<f64>, h0: f64, a_min: f64, a_max: f64, ncol: us
                 LayerEvent::Removed if i == n - 2 => vec![(old(n - 2), 1.0), (old(n - 1), 1.0)],
                 LayerEvent::Added if i == n - 1 => vec![(old(n - 1), h0 / h)],
                 LayerEvent::Added if i == n => vec![(old(n - 1), (h - h0) / h)],
-                _ => vec![(old(i), 1.0)],
+                LayerEvent::Removed | LayerEvent::Added => vec![(old(i), 1.0)],
             };
         }
     }
@@ -166,6 +180,10 @@ pub struct Section {
 impl Section {
     /// `ny x nz` rectangles on `[0, ly] x [0, lz]`: point `(j, k)` is `j + (ny + 1) k`, cell `(j, k)` is `j + ny k`;
     /// patches `ymin`, `ymax`, `zmin`, `zmax`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn rect(cross: [usize; 2], size: [f64; 2]) -> Result<Self> {
         let (points, patches) = rect_grid(cross, size)?;
         let [ny, nz] = cross;
@@ -181,6 +199,10 @@ impl Section {
 
     /// [`rect`](Self::rect) with every rectangle `q = j + ny k` cut into the triangles `2q` and `2q + 1`: by the diagonal
     /// from `(j, k)` to `(j + 1, k + 1)` when `j + k` is even, from `(j + 1, k)` to `(j, k + 1)` otherwise.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn rect_triangles(cross: [usize; 2], size: [f64; 2]) -> Result<Self> {
         let (points, patches) = rect_grid(cross, size)?;
         let [ny, nz] = cross;
@@ -275,6 +297,10 @@ enum FaceTag {
 
 impl ExtrudedStack {
     /// `n` uniform layers of height `h0 = length / n` over `section`; the requirements of [`LayerStack::uniform`].
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn uniform(section: Section, n: usize, length: f64, a_min: f64, a_max: f64) -> Result<Self> {
         if n < 2 || length <= 0.0 || !(a_min > 0.0 && 1.0 + a_min <= a_max) {
             return Err(Error::Mesh(
@@ -307,17 +333,23 @@ impl ExtrudedStack {
     }
 
     /// Number of layers.
+    #[must_use]
     pub fn n_layers(&self) -> usize {
         self.xs.len() - 1
     }
 
     /// Height of the piston layer.
+    #[must_use]
     pub fn piston_height(&self) -> f64 {
         let n = self.n_layers();
         self.xs[n] - self.xs[n - 1]
     }
 
     /// Move the piston plane; it must stay beyond the last static plane.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn set_piston(&mut self, x: f64) -> Result<()> {
         let n = self.n_layers();
         if x <= self.xs[n - 1] {
@@ -337,6 +369,7 @@ impl ExtrudedStack {
     }
 
     /// Point coordinates of the current planes (point `j + np k`).
+    #[must_use]
     pub fn points(&self) -> Vec<Vec3> {
         let mut out = Vec::with_capacity(self.xs.len() * self.section.points.len());
         for x in &self.xs {
@@ -348,6 +381,10 @@ impl ExtrudedStack {
     }
 
     /// The mesh of the current planes.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn mesh(&self) -> Result<Mesh> {
         let n = self.n_layers();
         let np = self.section.points.len();
@@ -423,6 +460,10 @@ impl ExtrudedStack {
 
     /// The source of every face of `new` (the mesh after the event `change`, of this stack as it is after
     /// [`adjust`](Self::adjust)) in `old` (the mesh before it): ADR 0213 M3.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn face_sources(&self, change: &LayerChange, old: &Mesh, new: &Mesh) -> Result<Vec<FaceSource>> {
         let n_new = self.n_layers();
         let n_old = match change.event {
@@ -480,6 +521,7 @@ impl ExtrudedStack {
 
 /// Carry a face flux (positive out of the owner) through a layer event: every [`FaceSource::Sum`] face
 /// takes its weighted sum, then every [`FaceSource::Closure`] face closes the balance of its owner cell in `new`.
+#[must_use]
 pub fn remap_face_flux(sources: &[FaceSource], phi_old: &[f64], new: &Mesh) -> Vec<f64> {
     let mut phi: Vec<f64> = sources
         .iter()
@@ -506,6 +548,7 @@ pub fn remap_face_flux(sources: &[FaceSource], phi_old: &[f64], new: &Mesh) -> V
 
 /// Carry cell densities `u` (per unit volume) through a change: new total `= sum fraction * old total`, divided by the new
 /// cell volume. Cell totals are conserved to round-off.
+#[must_use]
 pub fn remap<const N: usize>(change: &LayerChange, u: &[[f64; N]], old_vol: &[f64], new_vol: &[f64]) -> Vec<[f64; N]> {
     change
         .sources
@@ -598,7 +641,9 @@ mod tests {
         let mut x = seed;
         (0..n)
             .map(|_| {
-                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                x = x
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
                 (x >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
             })
             .collect()
@@ -681,7 +726,7 @@ mod tests {
                         .iter()
                         .map(|s| match s {
                             FaceSource::Sum(v) if v.len() == 2 => FaceSource::Sum(vec![v[0]]),
-                            other => other.clone(),
+                            other @ (FaceSource::Sum(_) | FaceSource::Closure) => other.clone(),
                         })
                         .collect();
                     let bad = remap_face_flux(&dropped, &phi_old, &ev.after);
