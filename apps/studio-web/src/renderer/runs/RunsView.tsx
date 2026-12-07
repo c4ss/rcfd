@@ -36,6 +36,7 @@ import type { RunRequest } from '../../shared/project.js';
 import { BUDGETS_FILE, BudgetsButton, BudgetsPanel, ResidualValue, RunLogTools, residualColumns } from './RunExtras.js';
 import { SiteBadge } from './Sites.js';
 import type { RunSite } from '../../shared/sites.js';
+import { isOneOf } from '../../shared/json.js';
 import './runs.css';
 
 /** The order of the state filter's options. */
@@ -50,26 +51,30 @@ interface RunsViewProps {
   onOpenWorkspace?: (() => void) | undefined;
 }
 
-export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsViewProps) {
+/** Every value of the state filter. */
+const STATE_FILTERS: readonly StateFilter[] = ['all', ...FILTER_STATES, 'other'];
+/** The sortable columns. */
+const SORT_COLUMNS: readonly Sort['column'][] = ['case', 'state', 'result'];
+
+/** The filter by text and by state, and the sort, of the runs table. */
+function useTableState(all: readonly RunRow[]) {
   const [filter, setFilter] = useState('');
   const [stateFilter, setStateFilter] = useState<StateFilter>('all');
   const [sort, setSort] = useState<Sort>({ column: 'case', direction: 'ascending' });
+  const rows = useMemo(() => sortRows(filterRows(all, filter, stateFilter), sort), [all, filter, stateFilter, sort]);
+  const clear = () => {
+    setFilter('');
+    setStateFilter('all');
+  };
+  return { filter, setFilter, stateFilter, setStateFilter, sort, setSort, rows, clear, filtered: filter.trim() !== '' || stateFilter !== 'all' };
+}
+
+export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsViewProps) {
   // A run this window started shows at once, from start_run's answer, until the list holds its record
   const items = useMemo(() => withStartedRuns(view.runs.items, view.runRequests), [view.runs.items, view.runRequests]);
   const all = useMemo(() => runRows(items, view.runDetails, view.runDetailErrors), [items, view.runDetails, view.runDetailErrors]);
-  const pending = useMemo(() => pendingByRun(view.runRequests), [view.runRequests]);
-  const rows = useMemo(() => sortRows(filterRows(all, filter, stateFilter), sort), [all, filter, stateFilter, sort]);
-  const counts = useMemo(() => stateCounts(all), [all]);
+  const table = useTableState(all);
   const picked = selected === null ? null : (all.find((r) => r.id === selected) ?? null);
-  const name = view.info?.name ?? view.folder;
-  const options = [
-    { id: 'all', label: `All states, ${all.length}` },
-    ...FILTER_STATES.map((s) => ({ id: s, label: `${markWord(s)}, ${counts.get(s) ?? 0}`, lead: <StatePictogram state={s} /> })),
-    ...(counts.has('other') ? [{ id: 'other', label: `Other, ${counts.get('other')}` }] : []),
-  ];
-  const filtered = filter.trim() !== '' || stateFilter !== 'all';
-  // The latest residuals of the engine's equations u and p, when some run has them
-  const resCols = useMemo(() => residualColumns(all), [all]);
   const [budgetsOpen, setBudgetsOpen] = useState(false);
   // The feed's latest change of the budgets file (by Claude Code, the CLI or another window)
   const budgetsChange = view.changes.find((c) => c.path === BUDGETS_FILE)?.n ?? 0;
@@ -78,107 +83,149 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
       <section className="rv-list" aria-labelledby="rv-title">
         <RunBar view={view} onStarted={onSelect} lead={<BudgetsButton open={budgetsOpen} onChange={setBudgetsOpen} />} />
         {budgetsOpen && <BudgetsPanel onClose={() => setBudgetsOpen(false)} fileChange={budgetsChange} />}
-        <div className="rv-tools">
-          <h1 id="rv-title" className="rv-title sr-only">
-            Runs <span className="rv-total" data-words="data">{view.runs.total}</span>
-          </h1>
-          <TextField aria-label="Filter runs by case or run id" placeholder="Filter" value={filter} onChange={setFilter} className="rv-filter" />
-          <Select aria-label="Run state" options={options} selected={stateFilter} onChange={(k) => setStateFilter(k as StateFilter)} className="rv-state" />
-          {/* A filter's count is shown; the time of the reading is said to readers */}
-          <span className="rv-read">
-            {filtered ? <span data-words="data">{`${rows.length} of ${all.length} shown`}</span> : ''}
-            <Quiet>{` · read ${clock(view.readAt)}`}</Quiet>
-          </span>
-        </div>
-        {view.runs.error !== null ? (
-          <div className="rv-error" role="alert" data-words="exception">
-            <StateMark state="failed" label="Failed to list the runs" />
-            <span>{view.runs.error}</span>
-            <Button onPress={projectActions.refresh}>Read again</Button>
-          </div>
-        ) : all.length === 0 ? (
-          <EmptyMark
-            className="rv-empty"
-            text="No runs yet. A run solves one case and keeps its results in runs/; the runner owns it, so closing the Studio never stops it without asking. Choose a case above and Run it, or Queue it with a priority. Claude Code (start_run) and the CLI (rcfd-runner start) start the same runs; theirs appear here as they start."
-          />
-        ) : (
-          <div
-            className="rv-scroll"
-            onKeyDownCapture={(e) => {
-              // Escape clears the selection; the table itself does not (disallowEmptySelection, so that Space selects and
-              // never toggles the selected run off), and React Aria stops the key's propagation, hence the capture phase
-              if (e.key === 'Escape' && selected !== null) onSelect(null);
-            }}
-          >
-            <Table
-              aria-label={`Runs of ${name}`}
-              className="rv-table"
-              selectionMode="single"
-              selectionBehavior="replace"
-              disallowEmptySelection
-              selectedKeys={selected === null ? [] : [selected]}
-              onSelectionChange={(keys) => {
-                if (keys === 'all') return;
-                const k = [...keys][0];
-                onSelect(k === undefined ? null : String(k));
-              }}
-              sortDescriptor={sort}
-              onSortChange={(d) => setSort({ column: d.column as Sort['column'], direction: d.direction })}
-            >
-              <TableHeader>
-                <Column id="case" isRowHeader allowsSorting className="rv-col-case">
-                  Case and run
-                </Column>
-                <Column id="state" allowsSorting className="rv-col-state">
-                  State
-                </Column>
-                <Column id="result" allowsSorting className="rv-col-result">
-                  Result
-                </Column>
-                {resCols.map((k) => (
-                  <Column key={k} id={`res-${k}`} className="rv-col-res" textValue={`Last residual of ${k}`}>
-                    <span className="sr-only">Last residual of </span>
-                    <span data-words="data">{k}</span>
-                  </Column>
-                ))}
-              </TableHeader>
-              <TableBody
-                items={rows}
-                dependencies={[selected, view.runDetails, view.runRequests, resCols, view.runSites]}
-                renderEmptyState={() => (
-                  <div className="rv-nomatch" data-words="exception">
-                    <p>No run matches this filter.</p>
-                    <Button
-                      variant="ghost"
-                      onPress={() => {
-                        setFilter('');
-                        setStateFilter('all');
-                      }}
-                    >
-                      Clear the filter
-                    </Button>
-                  </div>
-                )}
-              >
-                {(r) => <RunTableRow row={r} faded={selected !== null && r.id !== selected} pending={pending.get(r.id) ?? null} resCols={resCols} site={view.runSites?.[r.id]} />}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-        {view.skippedRuns.length > 0 && (
-          <ul className="rv-skipped" data-words="exception">
-            {view.skippedRuns.map((s) => (
-              <li key={s.path}>
-                <StateMark state="failed" label="Failed to read" />
-                <span className="rv-file">{s.path}</span>
-                <span>{s.message}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <RunsTools view={view} all={all} table={table} />
+        <RunsBody view={view} all={all} table={table} selected={selected} onSelect={onSelect} />
+        <SkippedRuns view={view} />
       </section>
       <SelectedRun row={picked} selected={selected} onClear={() => onSelect(null)} view={view} onSelect={onSelect} onOpenWorkspace={onOpenWorkspace} />
     </div>
+  );
+}
+
+type Table = ReturnType<typeof useTableState>;
+
+function RunsTools({ view, all, table }: { view: ProjectView; all: readonly RunRow[]; table: Table }) {
+  const counts = useMemo(() => stateCounts(all), [all]);
+  const other = counts.get('other');
+  const options = [
+    { id: 'all', label: `All states, ${all.length}` },
+    ...FILTER_STATES.map((s) => ({ id: s, label: `${markWord(s)}, ${counts.get(s) ?? 0}`, lead: <StatePictogram state={s} /> })),
+    ...(other !== undefined ? [{ id: 'other', label: `Other, ${other}` }] : []),
+  ];
+  return (
+    <div className="rv-tools">
+      <h1 id="rv-title" className="rv-title sr-only">
+        Runs <span className="rv-total" data-words="data">{view.runs.total}</span>
+      </h1>
+      <TextField aria-label="Filter runs by case or run id" placeholder="Filter" value={table.filter} onChange={table.setFilter} className="rv-filter" />
+      <Select
+        aria-label="Run state"
+        options={options}
+        selected={table.stateFilter}
+        onChange={(k) => {
+          if (isOneOf(STATE_FILTERS, k)) table.setStateFilter(k);
+        }}
+        className="rv-state"
+      />
+      {/* A filter's count is shown; the time of the reading is said to readers */}
+      <span className="rv-read">
+        {table.filtered ? <span data-words="data">{`${table.rows.length} of ${all.length} shown`}</span> : ''}
+        <Quiet>{` · read ${clock(view.readAt)}`}</Quiet>
+      </span>
+    </div>
+  );
+}
+
+function RunsBody(p: { view: ProjectView; all: readonly RunRow[]; table: Table; selected: string | null; onSelect: (id: string | null) => void }) {
+  const { view } = p;
+  if (view.runs.error !== null) {
+    return (
+      <div className="rv-error" role="alert" data-words="exception">
+        <StateMark state="failed" label="Failed to list the runs" />
+        <span>{view.runs.error}</span>
+        <Button onPress={projectActions.refresh}>Read again</Button>
+      </div>
+    );
+  }
+  if (p.all.length === 0) {
+    return (
+      <EmptyMark
+        className="rv-empty"
+        text="No runs yet. A run solves one case and keeps its results in runs/; the runner owns it, so closing the Studio never stops it without asking. Choose a case above and Run it, or Queue it with a priority. Claude Code (start_run) and the CLI (rcfd-runner start) start the same runs; theirs appear here as they start."
+      />
+    );
+  }
+  return <RunsTable {...p} />;
+}
+
+function RunsTable({ view, all, table, selected, onSelect }: { view: ProjectView; all: readonly RunRow[]; table: Table; selected: string | null; onSelect: (id: string | null) => void }) {
+  const pending = useMemo(() => pendingByRun(view.runRequests), [view.runRequests]);
+  // The latest residuals of the engine's equations u and p, when some run has them
+  const resCols = useMemo(() => residualColumns(all), [all]);
+  return (
+    <div
+      className="rv-scroll"
+      onKeyDownCapture={(e) => {
+        // Escape clears the selection; the table itself does not (disallowEmptySelection, so that Space selects and
+        // never toggles the selected run off), and React Aria stops the key's propagation, hence the capture phase
+        if (e.key === 'Escape' && selected !== null) onSelect(null);
+      }}
+    >
+      <Table
+        aria-label={`Runs of ${view.info?.name ?? view.folder}`}
+        className="rv-table"
+        selectionMode="single"
+        selectionBehavior="replace"
+        disallowEmptySelection
+        selectedKeys={selected === null ? [] : [selected]}
+        onSelectionChange={(keys) => {
+          if (keys === 'all') return;
+          const k = [...keys][0];
+          onSelect(k === undefined ? null : String(k));
+        }}
+        sortDescriptor={table.sort}
+        onSortChange={(d) => {
+          if (isOneOf(SORT_COLUMNS, d.column)) table.setSort({ column: d.column, direction: d.direction });
+        }}
+      >
+        <TableHeader>
+          <Column id="case" isRowHeader allowsSorting className="rv-col-case">
+            Case and run
+          </Column>
+          <Column id="state" allowsSorting className="rv-col-state">
+            State
+          </Column>
+          <Column id="result" allowsSorting className="rv-col-result">
+            Result
+          </Column>
+          {resCols.map((k) => (
+            <Column key={k} id={`res-${k}`} className="rv-col-res" textValue={`Last residual of ${k}`}>
+              <span className="sr-only">Last residual of </span>
+              <span data-words="data">{k}</span>
+            </Column>
+          ))}
+        </TableHeader>
+        <TableBody
+          items={table.rows}
+          dependencies={[selected, view.runDetails, view.runRequests, resCols, view.runSites]}
+          renderEmptyState={() => (
+            <div className="rv-nomatch" data-words="exception">
+              <p>No run matches this filter.</p>
+              <Button variant="ghost" onPress={table.clear}>
+                Clear the filter
+              </Button>
+            </div>
+          )}
+        >
+          {(r) => <RunTableRow row={r} faded={selected !== null && r.id !== selected} pending={pending.get(r.id) ?? null} resCols={resCols} site={view.runSites?.[r.id]} />}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function SkippedRuns({ view }: { view: ProjectView }) {
+  if (view.skippedRuns.length === 0) return null;
+  return (
+    <ul className="rv-skipped" data-words="exception">
+      {view.skippedRuns.map((s) => (
+        <li key={s.path}>
+          <StateMark state="failed" label="Failed to read" />
+          <span className="rv-file">{s.path}</span>
+          <span>{s.message}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -259,6 +306,30 @@ const report = (v: number): string => {
   return s.includes('e') ? s : String(Number(s));
 };
 
+const READING = 'Reading the run’s status…';
+const isEnded = (row: RunRow): boolean => row.state === 'finished' || row.state === 'failed' || row.state === 'cancelled';
+
+function NoRunSelected({ selected, onClear }: { selected: string | null; onClear: () => void }) {
+  return (
+    <aside className="rv-run rv-run--none" aria-labelledby="rv-run-title">
+      {/* Nothing selected is the normal state and says nothing; a selected run that is gone speaks */}
+      <h2 id="rv-run-title" className={selected === null ? 'rv-run-title sr-only' : 'rv-run-title'} data-words={selected === null ? undefined : 'exception'}>
+        {selected === null ? 'No run selected' : 'The selected run is gone'}
+      </h2>
+      {selected === null ? (
+        <EmptyMark text="Select a run in the table (arrow keys and Space, or a click) to bring it forward: its numbers, why it is in its state and the state changes the runner recorded. Escape clears the selection." />
+      ) : (
+        <>
+          <p className="rv-empty-line" data-words="exception">
+            {`${selected} is no longer in the project folder: it was removed or renamed outside the Studio.`}
+          </p>
+          <Button onPress={onClear}>Clear the selection</Button>
+        </>
+      )}
+    </aside>
+  );
+}
+
 function SelectedRun({
   row,
   selected,
@@ -274,42 +345,10 @@ function SelectedRun({
   onSelect: (id: string | null) => void;
   onOpenWorkspace?: (() => void) | undefined;
 }) {
-  if (row === null) {
-    return (
-      <aside className="rv-run rv-run--none" aria-labelledby="rv-run-title">
-        {/* Nothing selected is the normal state and says nothing; a selected run that is gone speaks */}
-        <h2 id="rv-run-title" className={selected === null ? 'rv-run-title sr-only' : 'rv-run-title'} data-words={selected === null ? undefined : 'exception'}>
-          {selected === null ? 'No run selected' : 'The selected run is gone'}
-        </h2>
-        {selected === null ? (
-          <EmptyMark text="Select a run in the table (arrow keys and Space, or a click) to bring it forward: its numbers, why it is in its state and the state changes the runner recorded. Escape clears the selection." />
-        ) : (
-          <p className="rv-empty-line" data-words="exception">
-            {`${selected} is no longer in the project folder: it was removed or renamed outside the Studio.`}
-          </p>
-        )}
-        {selected !== null && <Button onPress={onClear}>Clear the selection</Button>}
-      </aside>
-    );
-  }
-  const d = row.detail;
-  const s = shownState(row);
-  const steady = d?.steady ?? null;
-  const ended = row.state === 'finished' || row.state === 'failed' || row.state === 'cancelled';
-  const reports = Object.entries(row.metrics);
+  if (row === null) return <NoRunSelected selected={selected} onClear={onClear} />;
   return (
     <aside className="rv-run" aria-labelledby="rv-run-title" data-run={row.id}>
-      <header className="rv-run-head">
-        <h2 id="rv-run-title" className="rv-run-title" data-words="data">
-          {caseName(row.case) || 'case not recorded'}
-        </h2>
-        <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
-        <span className="rv-id" data-words="data">
-          {row.id}
-        </span>
-        <SiteBadge site={view.runSites?.[row.id]} />
-        <IconButton variant="ghost" icon="close" label="Clear selection" onPress={onClear} className="rv-clear" />
-      </header>
+      <RunHead row={row} site={view.runSites?.[row.id]} onClear={onClear} />
       {onOpenWorkspace && (
         <div className="rv-open-workspace">
           <Button onPress={onOpenWorkspace}>Open in workspace</Button>
@@ -324,98 +363,163 @@ function SelectedRun({
       )}
       <SelectedRunControls view={view} row={row} onStarted={onSelect} />
       <RunLogTools row={row} />
+      <RunGrid row={row} />
+      <WhySection row={row} />
+      <HistorySection row={row} />
+      <RunSource row={row} />
+    </aside>
+  );
+}
+
+function RunHead({ row, site, onClear }: { row: RunRow; site: RunSite | undefined; onClear: () => void }) {
+  return (
+    <header className="rv-run-head">
+      <h2 id="rv-run-title" className="rv-run-title" data-words="data">
+        {caseName(row.case) || 'case not recorded'}
+      </h2>
+      <RunState row={row} />
+      <span className="rv-id" data-words="data">
+        {row.id}
+      </span>
+      <SiteBadge site={site} />
+      <IconButton variant="ghost" icon="close" label="Clear selection" onPress={onClear} className="rv-clear" />
+    </header>
+  );
+}
+
+function RunState({ row }: { row: RunRow }) {
+  const s = shownState(row);
+  return <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>;
+}
+
+/** The selected run's numbers, and the report values of its case. */
+function RunGrid({ row }: { row: RunRow }) {
+  const d = row.detail;
+  const reports = Object.entries(row.metrics);
+  return (
+    <>
       <dl className="rv-grid" aria-label={`Numbers of ${row.id}`}>
-        <Num caption={steady === true ? 'Iterations' : 'Steps'}>
-          {row.step}
-        </Num>
+        <Num caption={d?.steady === true ? 'Iterations' : 'Steps'}>{row.step}</Num>
         {/* The unit run_status names; the caption kept its s before the engine named one */}
         <Num caption={`Time, ${d?.timeUnit ?? 's'}`} word={timeNote(row) !== null}>
-          {timeIsQuiet(timeNote(row)) ? (
-            <Dash words={timeText(row)} />
-          ) : timeNote(row) !== null ? (
-            <span data-words="exception">{timeText(row)}</span>
-          ) : timeText(row)}
+          <TimeValue row={row} />
         </Num>
         <Num caption="Solver time, s" word={d?.finish?.elapsed == null}>
-          {d?.finish?.elapsed != null ? plain(d.finish.elapsed, 2) : ended ? (
-            <span data-words="exception">not reported</span>
-          ) : (
-            <Dash words="not finished" />
-          )}
+          <SolverTime row={row} />
         </Num>
         <Num caption="Solver process" word={d?.pid == null}>
-          {d?.pid != null ? d.pid : d ? (
-            <Dash words="none" />
-          ) : (
-            '…'
-          )}
+          {orWords(d?.pid, d ? <Dash words="none" /> : '…')}
         </Num>
         <Num caption="Exit code" word={d?.exitCode == null}>
-          {d?.exitCode != null ? d.exitCode : (
-            <Dash words={ended ? 'none' : 'not ended'} />
-          )}
+          {orWords(d?.exitCode, <Dash words={isEnded(row) ? 'none' : 'not ended'} />)}
         </Num>
         <Num caption="Updated" word>
-          <span data-words="data">{d ? (sameDay(d.updated) ? clock(d.updated) : dateTime(d.updated)) : '…'}</span>
+          <span data-words="data">{d ? updatedText(d.updated) : '…'}</span>
         </Num>
         {reports.map(([k, v]) => (
           <Num key={k} caption={k} named>
-            <span title={String(v)}>
-              {report(v)}
-            </span>
+            <span title={String(v)}>{report(v)}</span>
           </Num>
         ))}
       </dl>
-      {reports.length > 0 && (
-        // a known miss stays visible: the engine gives these no unit; where they come from is said to readers
-        <p className="rv-caption" data-words="exception">
-          <Quiet>{reports.length === 1 ? 'The report value' : 'The report values'} of the case, as the runner recorded them in metrics.json; </Quiet>
-          No unit from the engine.
+      <ReportCaption count={reports.length} />
+    </>
+  );
+}
+
+/** A known miss stays visible: the engine gives the report values no unit; where they come from is said to readers. */
+function ReportCaption({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <p className="rv-caption" data-words="exception">
+      <Quiet>{count === 1 ? 'The report value' : 'The report values'} of the case, as the runner recorded them in metrics.json; </Quiet>
+      No unit from the engine.
+    </p>
+  );
+}
+
+/** A number the engine may not have given (null or absent), else what stands for it. */
+const orWords = (v: number | null | undefined, words: ReactNode): ReactNode => (v != null ? v : words);
+
+const updatedText = (iso: string): string => (sameDay(iso) ? clock(iso) : dateTime(iso));
+
+function TimeValue({ row }: { row: RunRow }) {
+  const note = timeNote(row);
+  if (timeIsQuiet(note)) return <Dash words={timeText(row)} />;
+  return note !== null ? <span data-words="exception">{timeText(row)}</span> : <>{timeText(row)}</>;
+}
+
+function SolverTime({ row }: { row: RunRow }) {
+  const elapsed = row.detail?.finish?.elapsed;
+  if (elapsed != null) return <>{plain(elapsed, 2)}</>;
+  return isEnded(row) ? <span data-words="exception">not reported</span> : <Dash words="not finished" />;
+}
+
+function whyTitle(row: RunRow): string {
+  if (isEnded(row)) return 'Why it ended';
+  if (row.state === 'queued') return 'Why it is waiting';
+  const s = shownState(row);
+  return `Why it is ${s ? markWord(s).toLowerCase() : row.state}`;
+}
+
+function WhySection({ row }: { row: RunRow }) {
+  const d = row.detail;
+  const failed = row.state === 'failed';
+  return (
+    <section className="rv-block" aria-labelledby="rv-why">
+      <h3 id="rv-why" className="rv-block-title sr-only">
+        {whyTitle(row)}
+      </h3>
+      {/* The runner's reason is data and stays; the Studio's own words for a normal state are said to readers */}
+      {d?.reason || failed ? (
+        <p className={failed ? 'rv-why rv-why--failed' : 'rv-why'} data-words={failed ? 'exception' : 'data'}>
+          {d?.reason ?? (d ? 'The runner recorded no reason.' : READING)}
         </p>
+      ) : (
+        <Quiet>{d ? (row.state === 'running' ? 'Launched by the runner; the solver is working.' : 'The runner recorded no reason.') : READING}</Quiet>
       )}
-      <section className="rv-block" aria-labelledby="rv-why">
-        <h3 id="rv-why" className="rv-block-title sr-only">
-          {ended ? 'Why it ended' : row.state === 'queued' ? 'Why it is waiting' : `Why it is ${s ? markWord(s).toLowerCase() : row.state}`}
-        </h3>
-        {/* The runner's reason is data and stays; the Studio's own words for a normal state are said to readers */}
-        {d?.reason || row.state === 'failed' ? (
-          <p className={row.state === 'failed' ? 'rv-why rv-why--failed' : 'rv-why'} data-words={row.state === 'failed' ? 'exception' : 'data'}>
-            {d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…')}
-          </p>
-        ) : (
-          <Quiet>{d ? (row.state === 'running' ? 'Launched by the runner; the solver is working.' : 'The runner recorded no reason.') : 'Reading the run’s status…'}</Quiet>
-        )}
-      </section>
-      <section className="rv-block" aria-labelledby="rv-history">
-        <h3 id="rv-history" className="rv-block-title sr-only">
-          State changes the runner recorded
-        </h3>
-        {d && d.history.length > 0 ? (
-          <ol className="rv-history" data-words="data">
-            {d.history.map((h, i) => (
-              <li key={`${h.t}-${i}`}>
-                <time dateTime={h.t}>{clock(h.t)}</time>
-                <span className="rv-history-to">{h.from === null ? `created ${h.to}` : `${h.from} to ${h.to}`}</span>
-                {h.reason && <span className="rv-history-why">{h.reason}</span>}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <Quiet>{d ? 'None among the run’s last events.' : 'Reading the run’s events…'}</Quiet>
-        )}
-      </section>
-      {/* Where the numbers come from is said to readers and one step away in the provenance */}
-      <p className="rv-source sr-only">
-        Created <span data-words="data">{dateTime(row.created)}</span>
-        {d ? (
-          <>
-            , solver <span data-words="data">{d.solverVersion}</span>. Read through the engine (run_status of runs/<span data-words="data">{row.id}</span>) at{' '}
-            <span data-words="data">{clock(d.readAt)}</span>.
-          </>
-        ) : (
-          '.'
-        )}
-      </p>
-    </aside>
+    </section>
+  );
+}
+
+function HistorySection({ row }: { row: RunRow }) {
+  const d = row.detail;
+  return (
+    <section className="rv-block" aria-labelledby="rv-history">
+      <h3 id="rv-history" className="rv-block-title sr-only">
+        State changes the runner recorded
+      </h3>
+      {d && d.history.length > 0 ? (
+        <ol className="rv-history" data-words="data">
+          {d.history.map((h, i) => (
+            <li key={`${h.t}-${i}`}>
+              <time dateTime={h.t}>{clock(h.t)}</time>
+              <span className="rv-history-to">{h.from === null ? `created ${h.to}` : `${h.from} to ${h.to}`}</span>
+              {h.reason && <span className="rv-history-why">{h.reason}</span>}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <Quiet>{d ? 'None among the run’s last events.' : 'Reading the run’s events…'}</Quiet>
+      )}
+    </section>
+  );
+}
+
+/** Where the numbers come from is said to readers and one step away in the provenance. */
+function RunSource({ row }: { row: RunRow }) {
+  const d = row.detail;
+  return (
+    <p className="rv-source sr-only">
+      Created <span data-words="data">{dateTime(row.created)}</span>
+      {d ? (
+        <>
+          , solver <span data-words="data">{d.solverVersion}</span>. Read through the engine (run_status of runs/<span data-words="data">{row.id}</span>) at{' '}
+          <span data-words="data">{clock(d.readAt)}</span>.
+        </>
+      ) : (
+        '.'
+      )}
+    </p>
   );
 }

@@ -137,24 +137,28 @@ interface ConfirmSiteProps {
   readonly onCancel: () => void;
 }
 
+function confirmTitle(c: SiteCheck, name: string, failure: string | null): string {
+  if (!c.protocolOk) return `Site ${name} cannot take runs`;
+  if (failure !== null) return `Failed to confirm site ${name}`;
+  return c.confirmed ? `Run on ${name} with another engine?` : `Confirm site ${name}?`;
+}
+
+function confirmWord(c: SiteCheck, what: string | null): string {
+  if (c.confirmed) return 'Yes, use this engine';
+  return what !== null ? 'Confirm and run' : 'Confirm';
+}
+
 /** The yes a site needs: what it is, what goes there, and the engines. */
 export function ConfirmSite({ check: c, site: name, what, failure, busy, onConfirm, onCancel }: ConfirmSiteProps) {
   const engineDiffers = !c.sameEngine;
-  const title = !c.protocolOk
-    ? `Site ${name} cannot take runs`
-    : failure !== null
-      ? `Failed to confirm site ${name}`
-      : !c.confirmed
-        ? `Confirm site ${name}?`
-        : `Run on ${name} with another engine?`;
   const choices = !c.protocolOk
     ? [{ label: 'Close', onPress: onCancel, safe: true }]
     : [
         { label: 'Keep it here', onPress: onCancel, safe: true },
-        { label: c.confirmed ? 'Yes, use this engine' : what !== null ? 'Confirm and run' : 'Confirm', onPress: onConfirm, isDisabled: busy },
+        { label: confirmWord(c, what), onPress: onConfirm, isDisabled: busy },
       ];
   return (
-    <DecisionPanel title={title} failed={!c.protocolOk || failure !== null} onCancel={onCancel} choices={choices}>
+    <DecisionPanel title={confirmTitle(c, name, failure)} failed={!c.protocolOk || failure !== null} onCancel={onCancel} choices={choices}>
       <p>
         {what !== null ? `A run there sends ${what} and the files it reads` : 'A run there sends its case and the files it reads'} to{' '}
         {c.host ?? `the ${c.kind} site`}; its results come back here. The Studio reaches another machine only through a site you confirmed once.

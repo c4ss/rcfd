@@ -61,7 +61,7 @@ export function shownState(row: Pick<RunRow, 'state' | 'detail'>): MarkState | n
 }
 
 /** The engine's word for a state it knows and the Studio does not (a newer runner): capitalised, as given. */
-export const unknownWord = (state: string): string => (state.length > 0 ? state[0]!.toUpperCase() + state.slice(1) : 'Unknown state');
+export const unknownWord = (state: string): string => (state.length > 0 ? state.charAt(0).toUpperCase() + state.slice(1) : 'Unknown state');
 
 /** An engine code (`not_converged`) in words (`Not converged`). */
 const codeWords = (code: string): string => unknownWord(code.replace(/_/g, ' '));
@@ -91,7 +91,7 @@ export function timeNote(row: Pick<RunRow, 'state' | 'step' | 'time' | 'detail'>
  */
 export const timeIsQuiet = (note: string | null): boolean => note === 'none, steady' || note === 'none yet' || note === 'none';
 
-export const timeText = (row: Pick<RunRow, 'state' | 'step' | 'time' | 'detail'>): string => timeNote(row) ?? plain(row.time!);
+export const timeText = (row: Pick<RunRow, 'state' | 'step' | 'time' | 'detail'>): string => timeNote(row) ?? plain(row.time ?? 0);
 
 /** Steps of a steady run are iterations. */
 const stepsWord = (row: Pick<RunRow, 'detail'>, n: number): string =>
@@ -108,34 +108,35 @@ function finishedNote(row: RunRow): string {
   const reason = row.detail?.reason ?? null;
   const fin = row.detail?.finish ?? null;
   if (reason === null) return fin?.reason ?? 'The runner recorded no reason.';
-  const code = fin?.state ?? reason.split(':')[0]!;
+  const code = fin?.state ?? reason.split(':')[0] ?? reason;
   const rest = reason.startsWith(`${code}: `) ? reason.slice(code.length + 2) : reason;
   if (code === 'converged' || code === 'finished') return rest;
   return `${codeWords(code)}: ${rest}`;
 }
 
+const READING = 'Reading the run’s status…';
+
+/** "iteration" for a steady run, else "step". */
+const stepWord = (row: RunRow): string => (row.detail?.steady === true ? 'iteration' : 'step');
+
+/** The result of a run in each state the Studio knows; `t` is the simulated time's words ("" when it has none). */
+const RESULTS: Readonly<Partial<Record<string, (row: RunRow, t: string) => Result>>> = {
+  queued: ({ detail: d }) => ({ head: 'Not started', note: d?.reason && d.reason !== 'created' ? `Queued: ${d.reason}.` : 'Waiting for the runner to start it.' }),
+  running: (row, t) => ({ head: `${t}${stepWord(row)} ${row.step}`, note: row.detail ? `Updated by the runner at ${clock(row.detail.updated)}.` : READING }),
+  paused: (row, t) => ({ head: `${t}${stepWord(row)} ${row.step}`, note: row.detail?.reason ? `Paused: ${row.detail.reason}.` : 'Paused on request; it goes on when resumed.' }),
+  finished: (row, t) => ({ head: `${t}${stepsWord(row, row.step)}`, note: row.detail ? finishedNote(row) : READING }),
+  failed: (row) => ({
+    head: row.step === 0 ? 'Failed before its first step' : `Stopped at ${stepWord(row)} ${row.step}`,
+    note: row.detail?.reason ?? (row.detail ? 'The runner recorded no reason.' : READING),
+  }),
+  cancelled: (row) => ({ head: `Stopped at ${stepWord(row)} ${row.step}`, note: row.detail?.reason ?? 'Cancelled on request.' }),
+};
+
 export function result(row: RunRow): Result {
-  const t = timeNote(row) === null ? `t = ${plain(row.time!)} s, ` : '';
-  const d = row.detail;
-  switch (row.state) {
-    case 'queued':
-      return { head: 'Not started', note: d?.reason && d.reason !== 'created' ? `Queued: ${d.reason}.` : 'Waiting for the runner to start it.' };
-    case 'running':
-      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${row.step}`, note: d ? `Updated by the runner at ${clock(d.updated)}.` : 'Reading the run’s status…' };
-    case 'paused':
-      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${row.step}`, note: d?.reason ? `Paused: ${d.reason}.` : 'Paused on request; it goes on when resumed.' };
-    case 'finished':
-      return { head: `${t}${stepsWord(row, row.step)}`, note: d ? finishedNote(row) : 'Reading the run’s status…' };
-    case 'failed':
-      return {
-        head: row.step === 0 ? 'Failed before its first step' : `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${row.step}`,
-        note: d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…'),
-      };
-    case 'cancelled':
-      return { head: `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${row.step}`, note: d?.reason ?? 'Cancelled on request.' };
-    default:
-      return { head: stepsWord(row, row.step), note: d?.reason ?? `The runner reports the state “${row.state}”, which this Studio does not know.` };
-  }
+  const t = timeNote(row) === null ? `t = ${plain(row.time ?? 0)} s, ` : '';
+  const known = RESULTS[row.state];
+  if (known) return known(row, t);
+  return { head: stepsWord(row, row.step), note: row.detail?.reason ?? `The runner reports the state “${row.state}”, which this Studio does not know.` };
 }
 
 // ---- sort and filter

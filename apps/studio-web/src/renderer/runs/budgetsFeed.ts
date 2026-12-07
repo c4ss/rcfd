@@ -12,7 +12,19 @@ import { BUDGET_KEYS, type BudgetKey, type RunnerBudgets } from '../../shared/ru
 export type Draft = Readonly<Record<BudgetKey, number>>;
 
 /** The fields as a file read from the engine fills them. */
-export const draftOf = (b: RunnerBudgets): Draft => Object.fromEntries(BUDGET_KEYS.map((k) => [k, b.values[k] ?? Number.NaN])) as Draft;
+export function draftOf(b: RunnerBudgets): Draft {
+  const v = (k: BudgetKey): number => b.values[k] ?? Number.NaN;
+  return {
+    max_runs: v('max_runs'),
+    cpu_threads: v('cpu_threads'),
+    mem_budget_mb: v('mem_budget_mb'),
+    mem_base_mb: v('mem_base_mb'),
+    mem_kb_per_cell: v('mem_kb_per_cell'),
+    poll_ms: v('poll_ms'),
+    adopt_probe_ms: v('adopt_probe_ms'),
+    cancel_grace_ms: v('cancel_grace_ms'),
+  };
+}
 
 /**
  * Whether a field differs from the value read from the file. For a file the runner accepts this is "a Write would send

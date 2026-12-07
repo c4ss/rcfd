@@ -167,8 +167,10 @@ function Feedback({
 }
 
 /** The request of `r` as the view now has it (settled and slow change as the runner acts). */
-const current = (view: ProjectView, r: RunActionResult | null): RunRequest | null =>
-  r?.request ? ((view.runRequests ?? []).find((q) => q.seq === r.request!.seq) ?? r.request) : null;
+function current(view: ProjectView, r: RunActionResult | null): RunRequest | null {
+  const req = r?.request;
+  return req ? ((view.runRequests ?? []).find((q) => q.seq === req.seq) ?? req) : null;
+}
 
 // ---- the run bar of the Runs view
 
@@ -193,18 +195,7 @@ export function RunBar({ view, onStarted, lead }: { view: ProjectView; onStarted
         <span className="rc-bar-title sr-only">Start a run</span>
         {/* The runner's budgets first */}
         {lead}
-        {cases.length > 0 ? (
-          <Select
-            aria-label="Case to run"
-            valueWords="data"
-            className="rc-case"
-            options={cases.map((c) => ({ id: c, label: caseName(c) }))}
-            selected={casePath}
-            onChange={setPicked}
-          />
-        ) : (
-          <span className="rc-quiet">No case in cases/ to run.</span>
-        )}
+        <CaseSelect cases={cases} selected={casePath} onChange={setPicked} />
         <WhereSelect state={sites.state} where={where} onChange={setWhere} />
         <Control
           id="project.run_case"
@@ -240,20 +231,31 @@ export function RunBar({ view, onStarted, lead }: { view: ProjectView; onStarted
           view={view}
           casePath={casePath}
           busy={act.busy === 'project.queue_case' || onSite.busy}
-          onQueue={async (p) => {
+          onQueue={(p) => {
             if (remote) {
               setQueueOpen(false);
-              await onSite.start({ ...p, site: where });
-              return;
-            }
-            const r = await act.run('project.queue_case', p);
-            if (r.ok) setQueueOpen(false);
+              void onSite.start({ ...p, site: where });
+            } else void act.run('project.queue_case', p).then((r) => r.ok && setQueueOpen(false));
           }}
           onClose={() => setQueueOpen(false)}
         />
       )}
       <Feedback request={request} failure={act.last && !act.last.ok ? act.last.failure : null} onDismiss={act.clear} onStartRunner={startRunner} />
     </section>
+  );
+}
+
+function CaseSelect({ cases, selected, onChange }: { cases: readonly string[]; selected: string | null; onChange: (c: string) => void }) {
+  if (cases.length === 0) return <span className="rc-quiet">No case in cases/ to run.</span>;
+  return (
+    <Select
+      aria-label="Case to run"
+      valueWords="data"
+      className="rc-case"
+      options={cases.map((c) => ({ id: c, label: caseName(c) }))}
+      selected={selected}
+      onChange={onChange}
+    />
   );
 }
 
@@ -381,7 +383,6 @@ export function SelectedRunControls({ view, row, onStarted }: { view: ProjectVie
   useEffect(() => {
     setAsking(null);
     act.clear();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row.id]);
   const p = { run: row.id };
   const holdSlot = row.state === 'paused' ? 'project.resume_run' : 'project.pause_run';
@@ -411,35 +412,7 @@ export function SelectedRunControls({ view, row, onStarted }: { view: ProjectVie
             <Control id="project.stop_run" params={p} view={view} label="Stop…" icon="close" busy={act.busy !== null} onPress={() => setAsking('project.stop_run')} />
           )}
         </span>
-        {row.case && (
-          <Control
-            id="project.run_case"
-            params={{ case: row.case.replace(/\\/g, '/') }}
-            view={view}
-            label="Run again"
-            icon="play"
-            variant="ghost"
-            busy={act.busy === 'project.run_case'}
-            onPress={() => void act.run('project.run_case', { case: row.case.replace(/\\/g, '/') })}
-            // (axe label-content-name-mismatch): the name starts with the words shown
-            name={`Run again: ${caseName(row.case)}`}
-          />
-        )}
-        {row.case && (
-          // The egui Studio's Re-run with fields stored: start_run's store plan, the icon alone
-          <Control
-            id="project.queue_case"
-            params={{ case: row.case.replace(/\\/g, '/'), store: 'plan' }}
-            view={view}
-            label="Run again with fields stored"
-            icon="stored"
-            variant="ghost"
-            iconOnly
-            busy={act.busy === 'project.queue_case'}
-            onPress={() => void act.run('project.queue_case', { case: row.case.replace(/\\/g, '/'), store: 'plan' })}
-            name={`Run ${caseName(row.case)} again with fields stored`}
-          />
-        )}
+        {row.case && <RunAgain view={view} casePath={row.case.replace(/\\/g, '/')} act={act} />}
         {/* The run again from its own case snapshot and settings, the icon alone */}
         <Control
           id="project.rerun_run"
@@ -479,11 +452,52 @@ export function SelectedRunControls({ view, row, onStarted }: { view: ProjectVie
   );
 }
 
+/** Run the case of the selected run again, plainly or with its fields stored. */
+function RunAgain({ view, casePath, act }: { view: ProjectView; casePath: string; act: ReturnType<typeof useAction> }) {
+  return (
+    <>
+      <Control
+        id="project.run_case"
+        params={{ case: casePath }}
+        view={view}
+        label="Run again"
+        icon="play"
+        variant="ghost"
+        busy={act.busy === 'project.run_case'}
+        onPress={() => void act.run('project.run_case', { case: casePath })}
+        // (axe label-content-name-mismatch): the name starts with the words shown
+        name={`Run again: ${caseName(casePath)}`}
+      />
+      {/* The egui Studio's Re-run with fields stored: start_run's store plan, the icon alone */}
+      <Control
+        id="project.queue_case"
+        params={{ case: casePath, store: 'plan' }}
+        view={view}
+        label="Run again with fields stored"
+        icon="stored"
+        variant="ghost"
+        iconOnly
+        busy={act.busy === 'project.queue_case'}
+        onPress={() => void act.run('project.queue_case', { case: casePath, store: 'plan' })}
+        name={`Run ${caseName(casePath)} again with fields stored`}
+      />
+    </>
+  );
+}
+
 // ---- the project home
 
 /** The Run button of a case on the project home: a quick run of that case; the page follows the new run. */
 export function CaseRunButton({ view, casePath, onResult }: { view: ProjectView; casePath: string; onResult: (r: RunActionResult) => void }) {
   const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      onResult(await runAction('project.run_case', { case: casePath }));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Control
       id="project.run_case"
@@ -494,14 +508,7 @@ export function CaseRunButton({ view, casePath, onResult }: { view: ProjectView;
       iconOnly
       name={`Run ${caseName(casePath)}`}
       busy={busy}
-      onPress={async () => {
-        setBusy(true);
-        try {
-          onResult(await runAction('project.run_case', { case: casePath }));
-        } finally {
-          setBusy(false);
-        }
-      }}
+      onPress={() => void run()}
     />
   );
 }
