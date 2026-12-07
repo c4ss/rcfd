@@ -4,7 +4,7 @@
 //! liquidus, equal phase properties. One implicit-Euler step solves `V (h(T) - h^n)/dt + A_op T = b_op + V S` for the
 //! cell temperatures by Newton's method on the piecewise-linear monotone `h` (apparent capacity), with backtracking on the
 //! 2-norm of the true nonlinear residual. At convergence every cell satisfies the discrete enthalpy balance, so the global
-//! balance is an invariant of the scheme. The Carman-Kozeny momentum damping is provided as a pure function.
+//! balance is an invariant of the scheme.
 
 use crate::diffusion::laplacian;
 use crate::field::ScalarField;
@@ -43,17 +43,6 @@ impl PhaseLaw {
             1.0
         }
     }
-}
-
-/// Carman-Kozeny damping coefficient `A(f) = C (1 - f)^2 / (f^3 + b)` [kg/m^3/s] (Voller and Prakash type): `C` the mushy
-/// constant, `b` the small regularisation that keeps `A` finite at `f = 0`.
-pub fn carman_kozeny(f: f64, c: f64, b: f64) -> f64 {
-    c * (1.0 - f) * (1.0 - f) / (f * f * f + b)
-}
-
-/// Implicit momentum sink `A(f)/rho` [1/s] per cell for the liquid fractions `f`.
-pub fn momentum_sink(f: &[f64], c: f64, b: f64, rho: f64) -> Vec<f64> {
-    f.iter().map(|&x| carman_kozeny(x, c, b) / rho).collect()
 }
 
 /// Outcome of one step.
@@ -147,6 +136,10 @@ impl PhaseChange {
 
     /// Advance the temperature field by one implicit-Euler step `dt` with the volumetric source `source` (K/s).
     /// The field's boundary conditions must be set. Updates the old-level enthalpy on exit.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn advance(
         &mut self,
         geom: &FvGeometry,
@@ -215,7 +208,7 @@ impl PhaseChange {
             // potential whose gradient is the residual: the directional derivative is monotone along the Newton direction,
             // so the root is bracketed and bisected, and the potential decreases strictly (no cycle is possible).
             self.safeguarded_steps += 1;
-            cells = field.values.clone();
+            cells.clone_from(&field.values);
             let (r0v, sc0) = self.residual(geom, field, &cells, dt, source);
             r = r0v;
             scale = sc0;

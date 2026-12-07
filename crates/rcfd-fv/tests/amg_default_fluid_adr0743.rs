@@ -9,41 +9,26 @@
 //! reader, the window and the recorded conjugate gradients are copies of those of these two files (not edited).
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::ddt::{History, TimeScheme};
 use rcfd_fv::diffusion::uniform_gamma;
 use rcfd_fv::fvmatrix::FvMatrix;
 use rcfd_fv::immersed::{ImmersedBody, ImmersedForcing, ImmersedSettings, SolidShape};
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver, PimpleState, PressureCapture, StepInfo};
-use rcfd_fv::pressure::pressure_system_src;
+use rcfd_fv::pimple::PimpleSolver;
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
 use rcfd_linalg::vecops::{axpy, dot, norm2, xpby};
 use rcfd_linalg::{Amg, AmgSettings, LduAddressing, LduMatrix, LinearOperator, Preconditioner, SolveControl};
 use rcfd_mesh::gen::box_2d_coords;
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 mod dfg_mesh;
-use dfg_mesh::{dfg_family, geo_start, join, uniform};
+use dfg_mesh::dfg_family;
+mod immersed_common;
+use immersed_common::*;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG channel (ADR 0218), copied from immersed_dfg_convergence_f354.rs
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-/// FeatFlow level 6 (docs/reference-data.md, the row "DFG 2D-2 set-up" of the F-219 section).
-const CD_MAX_REF: f64 = 3.2200;
-const CL_MAX_REF: f64 = 0.9859;
-const ST_REF: f64 = 0.301_88;
-/// ADR 0268 R3 (T2, bounded, D/80): max C_D and max C_L.
-const T2_BOUNDED: (f64, f64) = (3.22439, 0.98762);
 
 /// ADR 0363 H3 (T, bounded, the IC repeat, from the state of step 2950): max C_D, max C_L, St.
 const H3_RECORD: (f64, f64, f64) = (3.22695, 1.00253, 0.30144);
@@ -52,8 +37,6 @@ const H3_RECORD: (f64, f64, f64) = (3.22695, 1.00253, 0.30144);
 const R1_MESSAGE: &str =
     "PIMPLE divergence guard: pressure is NaN (not finite) at step 2951, outer iteration 1, pressure solve, \
                           cell 0 at (1.2500e-3, 1.2500e-3, 5.0000e-3); lower solver.dt or the relaxation factors";
-/// ADR 0268 R1's printed coefficients at t = 1 and t = 2.
-const R1_PRINTED: [(usize, f64, f64); 2] = [(1000, 2.98321, -0.35990), (2000, 3.13571, -0.74178)];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Forcing {
@@ -75,22 +58,6 @@ fn forcing_of(geom: &FvGeometry, forcing: Forcing) -> ImmersedForcing {
     match forcing {
         Forcing::Bounded => ImmersedForcing::build_second_order_bounded(geom, &[body], st, &gamma).unwrap(),
     }
-}
-
-/// ADR 0218 T mesh of 2D-2.
-fn t_mesh() -> (Vec<f64>, Vec<f64>) {
-    let xs = join(&[uniform(0.0, 0.6, 240, 0.2), geo_start(84, 1.6, 0.0025)], &[0.0, 0.6]);
-    let ys = uniform(0.0, H, 164, 0.2);
-    (xs, ys)
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
 }
 
 /// The DFG channel on the given coordinates (ADR 0218) with the start field of the 2D-2 runs.
@@ -124,18 +91,6 @@ fn dfg_fields(xs: &[f64], ys: &[f64], um: f64) -> (Arc<FvGeometry>, VectorField,
     (geom, u, p)
 }
 
-/// The settings of ADR 0268's `run_2d2`.
-fn settings() -> PimpleSettings {
-    let mut st = PimpleSettings::piso(NU);
-    st.time_scheme = TimeScheme::Bdf2;
-    st.convection = ConvScheme::LinearUpwind;
-    st.amg_pressure = true;
-    st.n_correctors = 2;
-    st.momentum_solver.tol_rel = 1e-6;
-    st.pressure_solver.tol_rel = 1e-6;
-    st
-}
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum MeshId {
     T,
@@ -164,113 +119,6 @@ fn coefficients(ib: &ImmersedForcing, s: &PimpleSolver) -> (f64, f64) {
 // ---------------------------------------------------------------------------------------------------------------------------
 // The state on disk (ADR 0363 reading 4), the reader copied from immersed_bounded_stop_f466.rs
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const MAGIC: &[u8; 8] = b"F466CKP1";
-
-struct In<'a>(&'a [u8], usize);
-
-impl In<'_> {
-    fn u64(&mut self) -> u64 {
-        let v = u64::from_le_bytes(self.0[self.1..self.1 + 8].try_into().unwrap());
-        self.1 += 8;
-        v
-    }
-    fn f64(&mut self) -> f64 {
-        f64::from_bits(self.u64())
-    }
-    fn vec(&mut self) -> Vec<f64> {
-        let n = self.u64() as usize;
-        (0..n).map(|_| self.f64()).collect()
-    }
-    fn opt_vec(&mut self) -> Option<Vec<f64>> {
-        (self.u64() == 1).then(|| self.vec())
-    }
-    fn opt_f64(&mut self) -> Option<f64> {
-        (self.u64() == 1).then(|| self.f64())
-    }
-    fn history(&mut self) -> History {
-        History {
-            old: self.vec(),
-            older: self.opt_vec(),
-            dt_old: self.opt_f64(),
-            oldest: self.opt_vec(),
-            dt_older: self.opt_f64(),
-        }
-    }
-}
-
-fn read_state(path: &Path) -> PimpleState {
-    let mut bytes = Vec::new();
-    std::fs::File::open(path).unwrap().read_to_end(&mut bytes).unwrap();
-    assert_eq!(&bytes[..8], MAGIC, "{}: not a state file", path.display());
-    let mut i = In(&bytes, 8);
-    let flat = i.vec();
-    let u: Vec<Vec3> = flat.chunks(3).map(|c| [c[0], c[1], c[2]]).collect();
-    let p = i.vec();
-    let phi = i.vec();
-    let time = i.f64();
-    let step_no = i.u64() as usize;
-    let hist_u = [i.history(), i.history(), i.history()];
-    let phi_hist = i.history();
-    let last = (i.u64() == 1).then(|| StepInfo {
-        step: i.u64() as usize,
-        time: i.f64(),
-        dt: i.f64(),
-        courant: i.f64(),
-        continuity: i.f64(),
-        res_u: i.f64(),
-        res_p: i.f64(),
-        p_iters: i.u64() as usize,
-    });
-    assert_eq!(i.1, bytes.len(), "{}: trailing bytes", path.display());
-    PimpleState {
-        u,
-        p,
-        phi,
-        time,
-        step_no,
-        hist_u,
-        phi_hist,
-        last,
-    }
-}
-
-fn bits_equal(a: &[f64], b: &[f64]) -> usize {
-    assert_eq!(a.len(), b.len());
-    a.iter().zip(b).filter(|(x, y)| x.to_bits() != y.to_bits()).count()
-}
-
-fn flat(u: &[Vec3]) -> Vec<f64> {
-    u.iter().flat_map(|v| v.iter().copied()).collect()
-}
-
-/// Number of differing values of `u`, `p`, `phi` between two solvers (0 = bit-equal).
-fn state_diff(a: &PimpleSolver, b: &PimpleSolver) -> usize {
-    bits_equal(&flat(&a.u.values), &flat(&b.u.values))
-        + bits_equal(&a.p.values, &b.p.values)
-        + bits_equal(&a.phi, &b.phi)
-}
-
-/// (step, Courant bits) of H1's CSV.
-fn read_csv_courant(path: &Path) -> Vec<(usize, u64)> {
-    std::fs::read_to_string(path)
-        .unwrap()
-        .lines()
-        .skip(1)
-        .map(|l| {
-            let f: Vec<&str> = l.split(',').collect();
-            (f[0].parse().unwrap(), u64::from_str_radix(f[2], 16).unwrap())
-        })
-        .collect()
-}
-
-fn system_of(g: &FvGeometry, c: &PressureCapture) -> FvMatrix {
-    pressure_system_src(g, &c.gamma, &c.bc, &c.phi, &c.controls, c.src.as_deref()).expect("plain pressure path")
-}
-
-fn nonfinite(v: &[f64]) -> usize {
-    v.iter().filter(|x| !x.is_finite()).count()
-}
 
 /// The window of ADR 0268 (copied): crossings, St, extrema.
 fn window(ts: &[f64], cds: &[f64], cls: &[f64]) -> (usize, f64, f64, f64, f64, f64, f64) {
@@ -310,14 +158,6 @@ fn window(ts: &[f64], cds: &[f64], cls: &[f64]) -> (usize, f64, f64, f64, f64, f
 // ---------------------------------------------------------------------------------------------------------------------------
 // Conjugate gradients by the operations of `rcfd_linalg::cg`, recording `r^T z` per iteration
 // ---------------------------------------------------------------------------------------------------------------------------
-
-#[derive(Debug, Default)]
-struct CgRec {
-    iterations: usize,
-    converged: bool,
-    /// `r^T z` of the start residual, then after each iteration.
-    rz: Vec<f64>,
-}
 
 fn rz_cg<A: LinearOperator, M: Preconditioner>(a: &A, b: &[f64], x: &mut [f64], m: &M, c: &SolveControl) -> CgRec {
     let n = a.size();

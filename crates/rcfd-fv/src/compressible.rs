@@ -157,7 +157,12 @@ impl CompressibleSolver {
             .iter()
             .map(|p| match p.kind {
                 PatchKind::Outlet => CompBc::Extrapolate,
-                _ => CompBc::Slip,
+                PatchKind::Generic
+                | PatchKind::Wall
+                | PatchKind::Inlet
+                | PatchKind::Symmetry
+                | PatchKind::Empty
+                | PatchKind::Cyclic => CompBc::Slip,
             })
             .collect();
         let ls_inv = ls_inverse(&geom);
@@ -228,17 +233,14 @@ impl CompressibleSolver {
             Some(_) => vec![0.0; self.u.len()],
             None => Vec::new(),
         };
-        match shifted {
-            Some(rate2) => {
-                self.sponge_r = vec![0.0; self.u.len()];
-                self.sponge_m = vec![[0.0; 3]; self.u.len()];
-                self.sponge_rate2 = rate2;
-            }
-            None => {
-                self.sponge_r = Vec::new();
-                self.sponge_m = Vec::new();
-                self.sponge_rate2 = Vec::new();
-            }
+        if let Some(rate2) = shifted {
+            self.sponge_r = vec![0.0; self.u.len()];
+            self.sponge_m = vec![[0.0; 3]; self.u.len()];
+            self.sponge_rate2 = rate2;
+        } else {
+            self.sponge_r = Vec::new();
+            self.sponge_m = Vec::new();
+            self.sponge_rate2 = Vec::new();
         }
         self.sponge = sponge;
         Ok(())
@@ -275,9 +277,9 @@ impl CompressibleSolver {
                     .into(),
             });
         }
-        self.sponge_q = mem.q.clone();
-        self.sponge_r = mem.r.clone();
-        self.sponge_m = mem.m.clone();
+        self.sponge_q.clone_from(&mem.q);
+        self.sponge_r.clone_from(&mem.r);
+        self.sponge_m.clone_from(&mem.m);
         Ok(())
     }
 
@@ -342,7 +344,13 @@ impl CompressibleSolver {
                     path: format!("patch {patch}"),
                     reason,
                 },
-                other => other,
+                other @ (Error::UnitParse(_)
+                | Error::DimensionMismatch { .. }
+                | Error::PathNotFound(_)
+                | Error::Mesh(_)
+                | Error::Io(_)
+                | Error::Numerical(_)
+                | Error::Other(_)) => other,
             })?;
             if self.sponge.is_some() {
                 return Err(Error::Numerical(
@@ -371,7 +379,7 @@ impl CompressibleSolver {
             st.xi[f - n_int] = 0.0;
             st.v[f - n_int] = 0.0;
         }
-        if st.walls.iter().all(|w| w.is_none()) {
+        if st.walls.iter().all(std::option::Option::is_none) {
             self.msd = None;
         }
         Ok(())
@@ -589,7 +597,11 @@ impl CompressibleSolver {
             CompBc::Slip => interior.mirrored(n),
             CompBc::Extrapolate => *interior,
             CompBc::Fixed(p) => p,
-            _ => *interior,
+            CompBc::TotalInlet(_)
+            | CompBc::PressureOutlet { .. }
+            | CompBc::NonReflecting { .. }
+            | CompBc::FarField(_)
+            | CompBc::Impedance { .. } => *interior,
         }
     }
 
@@ -670,6 +682,10 @@ impl CompressibleSolver {
 
     /// Undivided residual `-sum_f F_f |S_f|`; `wn` (per face, ALE only) is the normal mesh speed; `wall` (per boundary
     /// face, F-332 only) is the face state of a mass-spring-damper wall, which replaces the patch's condition.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn flux_sum(&self, u: &[Cons], wn: Option<&[f64]>, wall: Option<&[Option<Prim>]>) -> Result<Vec<Cons>> {
         let mesh = &self.geom.mesh;
         let n_cells = mesh.n_cells();
@@ -743,7 +759,11 @@ impl CompressibleSolver {
                 },
                 CompBc::Extrapolate => *pr,
                 CompBc::Fixed(p) => p,
-                _ => *pr,
+                CompBc::TotalInlet(_)
+                | CompBc::PressureOutlet { .. }
+                | CompBc::NonReflecting { .. }
+                | CompBc::FarField(_)
+                | CompBc::Impedance { .. } => *pr,
             };
             if vn != 0.0 && self.bcs[pi] == CompBc::Slip {
                 bface[f - n_int].u = vec3::add(bface[f - n_int].u, vec3::scale(n, vn));
@@ -903,6 +923,10 @@ impl CompressibleSolver {
     /// every stage adds `V_p S(U_p, Q_p)` to the undivided residual of the cells in the layer, with `V_p = V^n + c_p dv` the
     /// volume of the stage state `U_p` (DR4), and the memories advance per cell with the stage weights of the state (DR3).
     /// Cells outside the layer are not touched, so a sponge whose rates are all zero gives the bits of `step_ale`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn step_ale_sponged(&mut self, new_geom: FvGeometry, dt: f64) -> Result<()> {
         let Some(sp) = self.sponge.clone() else {
             return Err(Error::Numerical("step_ale_sponged: no sponge is set".into()));
@@ -937,7 +961,7 @@ impl CompressibleSolver {
         let n = self.u.len();
         let shifted = match sp.form {
             SpongeForm::MatchedShifted(o) => Some(o),
-            _ => None,
+            SpongeForm::Plain | SpongeForm::Matched { .. } => None,
         };
         let rate2 = &self.sponge_rate2;
         let active: Vec<bool> = (0..n)
@@ -1373,7 +1397,7 @@ fn static_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3) -> Option<
         CompBc::NonReflecting { p, sigma } => Some(compressible_bc::pressure_outlet(gas, p, sigma, interior, n)),
         CompBc::FarField(fs) => Some(compressible_bc::far_field(gas, &fs, interior, n)),
         CompBc::Impedance { p, z } => Some(compressible_bc::impedance_wall(gas, p, z, interior, n)),
-        _ => None,
+        CompBc::Slip | CompBc::Extrapolate | CompBc::Fixed(_) => None,
     }
 }
 
@@ -1403,7 +1427,7 @@ pub fn characteristic_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3
         CompBc::NonReflecting { p, sigma } => back(compressible_bc::pressure_outlet(gas, p, sigma, &rel(interior), n)),
         CompBc::FarField(fs) => back(compressible_bc::far_field(gas, &rel(&fs), &rel(interior), n)),
         CompBc::Impedance { p, z } => back(compressible_bc::impedance_wall(gas, p, z, &rel(interior), n)),
-        _ => return None,
+        CompBc::Slip | CompBc::Extrapolate | CompBc::Fixed(_) => return None,
     })
 }
 
@@ -1622,7 +1646,7 @@ mod tests {
         let p2 = fs.p * (1.0 + 2.0 * 1.4 / 2.4 * (4.0 * beta.sin().powi(2) - 1.0));
         let mid = 0.5 * (fs.p + p2);
         // shock position per column: first crossing of the mid pressure scanning down from the top
-        let mut cols: std::collections::BTreeMap<i64, Vec<(f64, f64)>> = Default::default();
+        let mut cols: std::collections::BTreeMap<i64, Vec<(f64, f64)>> = std::collections::BTreeMap::default();
         for (c, x) in cc.iter().enumerate() {
             cols.entry((x[0] * 1e9).round() as i64)
                 .or_default()

@@ -169,7 +169,7 @@ pub trait TurbulenceModel: Send {
     /// A transient step of size `dt` with the momentum's time scheme `scheme` is about to start. The default
     /// calls [`TurbulenceModel::begin_step`] and ignores the scheme, which is what every model did before.
     fn begin_time_step(&mut self, dt: f64, _scheme: TimeScheme) {
-        self.begin_step(dt)
+        self.begin_step(dt);
     }
     /// Does the model make its transient sweep at the start of every outer iteration of `pimple`, with
     /// the momentum's time scheme? `false` (the default): one sweep per step before the flow step.
@@ -290,7 +290,7 @@ impl TurbulenceModel for KEpsilonModel {
             _ => Err(format!("the model '{}' has no option '{name}'", self.key())),
         }
     }
-    fn key(&self) -> &str {
+    fn key(&self) -> &'static str {
         "k_epsilon"
     }
     fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
@@ -411,10 +411,10 @@ impl TurbulenceModel for KEpsilonModel {
         self.m.nut = nut.to_vec();
     }
     fn begin_step(&mut self, dt: f64) {
-        self.m.begin_step(dt, TimeScheme::ImplicitEuler)
+        self.m.begin_step(dt, TimeScheme::ImplicitEuler);
     }
     fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
-        self.m.begin_step(dt, scheme)
+        self.m.begin_step(dt, scheme);
     }
     /// k and epsilon are updated at the start of every outer iteration of `pimple`.
     fn updates_in_outer_iterations(&self) -> bool {
@@ -482,7 +482,7 @@ impl TurbulenceModel for SstModel {
     fn apply_wall_options(&mut self, o: &WallOptions) -> std::result::Result<(), String> {
         apply_sst(o, &mut self.m).map_err(|e| e.to_string())
     }
-    fn key(&self) -> &str {
+    fn key(&self) -> &'static str {
         "k_omega_sst"
     }
     fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
@@ -545,10 +545,10 @@ impl TurbulenceModel for SstModel {
         self.m.nut = nut.to_vec();
     }
     fn begin_step(&mut self, dt: f64) {
-        self.m.begin_step(dt, TimeScheme::ImplicitEuler)
+        self.m.begin_step(dt, TimeScheme::ImplicitEuler);
     }
     fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
-        self.m.begin_step(dt, scheme)
+        self.m.begin_step(dt, scheme);
     }
     fn updates_in_outer_iterations(&self) -> bool {
         true
@@ -699,7 +699,7 @@ pub fn new_spalart_allmaras(ctx: &ModelContext) -> Result<SpalartAllmaras> {
 }
 
 impl TurbulenceModel for SpalartAllmaras {
-    fn key(&self) -> &str {
+    fn key(&self) -> &'static str {
         "spalart_allmaras"
     }
     fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
@@ -750,18 +750,18 @@ impl TurbulenceModel for SpalartAllmaras {
         Ok(())
     }
     fn initialize_from_nut(&mut self, nut: &[f64]) {
-        SpalartAllmaras::initialize_from_nut(self, nut)
+        SpalartAllmaras::initialize_from_nut(self, nut);
     }
     fn begin_step(&mut self, dt: f64) {
-        SpalartAllmaras::begin_step(self, dt)
+        SpalartAllmaras::begin_step(self, dt);
     }
     /// SA without DES starts a step of the momentum's scheme; SA-DES and SA-DDES keep their once-per-step
     /// Euler term.
     fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
         if self.des == DesMode::Off {
-            SpalartAllmaras::begin_time_step(self, dt, scheme)
+            SpalartAllmaras::begin_time_step(self, dt, scheme);
         } else {
-            SpalartAllmaras::begin_step(self, dt)
+            SpalartAllmaras::begin_step(self, dt);
         }
     }
     /// SA without DES is updated at the start of every outer iteration of `pimple`; SA-DES and SA-DDES

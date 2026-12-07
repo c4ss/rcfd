@@ -8,22 +8,17 @@ use rcfd_core::vec3::Vec3;
 use rcfd_core::Result;
 use rcfd_fv::adaptive::{
     fixed_fraction_marks, run_adaptive_simple, run_adaptive_simple_with, velocity_gradient_indicator, AdaptiveRun,
-    AdaptiveSettings,
 };
-use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::gradient::least_squares;
-use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::simple::{SimpleSettings, SimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
-use rcfd_mesh::adapt::{level_histogram, max_face_level_jump, AmrMesh, Mark, RefineTransfer};
+use rcfd_mesh::adapt::{level_histogram, max_face_level_jump, AmrMesh, Mark};
 use rcfd_mesh::gen::{axis_coords, Grading};
 use rcfd_mesh::PatchKind;
-use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
-
-const AXES: [bool; 3] = [true, true, false];
-const MAX_ITER: usize = 20000;
-const TOL: f64 = 1e-7;
+mod adapt_common;
+use adapt_common::*;
 
 fn base(n: usize, max_level: u8) -> AmrMesh {
     let w = |s: &str| (s.to_string(), PatchKind::Wall);
@@ -48,53 +43,12 @@ fn base(n: usize, max_level: u8) -> AmrMesh {
     .unwrap()
 }
 
-fn cavity_settings() -> SimpleSettings {
-    let mut s = SimpleSettings::new(0.01, Coupling::Simplec);
-    s.convection = ConvScheme::LinearUpwind;
-    s.non_orth_correctors = 1;
-    s.simplec_non_orth_compensation = true;
-    s
-}
-
 fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
     u.set_bc(geom, "lid", FixedValue::vector([1.0, 0.0, 0.0]))?;
     u.set_bc(geom, "walls", FixedValue::vector([0.0; 3]))?;
     let p = ScalarField::uniform("p", geom, 0.0);
     Ok((u, p, cavity_settings()))
-}
-
-fn adaptive_settings(cycles: usize, max_iter: usize) -> AdaptiveSettings {
-    AdaptiveSettings {
-        cycles,
-        refine_fraction: 0.4,
-        balance: true,
-        transfer: RefineTransfer::Linear,
-        scale_by_length: true,
-        max_iter,
-        tol: TOL,
-    }
-}
-
-fn read_csv(name: &str) -> Vec<Vec<f64>> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../cases/cavity/reference")
-        .join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    text.lines()
-        .skip(1)
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| l.split(',').map(|v| v.trim().parse().unwrap()).collect())
-        .collect()
-}
-
-/// Point sampler: mean over the cells whose closed box contains the point of `U_c + G_c . (x - x_c)`.
-struct Sampler {
-    lo: Vec<Vec3>,
-    hi: Vec<Vec3>,
-    cc: Vec<Vec3>,
-    u: Vec<Vec3>,
-    g: [Vec<Vec3>; 3],
 }
 
 impl Sampler {
@@ -178,10 +132,6 @@ impl Sampler {
         assert_eq!(rows, 30);
         worst
     }
-}
-
-fn max_diff(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max)
 }
 
 struct Uniform {
@@ -386,10 +336,6 @@ fn h1_zero_cycles_is_the_plain_solver() {
     assert!(run.solver.u.values == solver.u.values);
     assert!(run.solver.p.values == solver.p.values);
     assert!(run.solver.phi == solver.phi);
-}
-
-fn lin_u(x: Vec3) -> Vec3 {
-    [1.0 + 2.0 * x[0] - 3.0 * x[1], 0.5 - x[0] + 4.0 * x[1], 0.0]
 }
 
 fn lin_p(x: Vec3) -> f64 {

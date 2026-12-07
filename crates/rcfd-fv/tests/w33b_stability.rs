@@ -14,21 +14,14 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d_graded, cavity_2d, Grading};
 use std::sync::Arc;
+mod consistent_common;
+use consistent_common::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mesh {
     Uniform,
     Graded,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Alg {
-    Piso,
-    Pimple2,
-    Pimple4,
-}
-
-const T_END: f64 = 10.0;
 
 type Tweak<'a> = &'a dyn Fn(&mut PimpleSettings);
 
@@ -182,20 +175,6 @@ fn line(id: &str, mesh: Mesh, re: f64, alg: Alg, scheme: TimeScheme, co_t: f64, 
         o.max_cont,
         if o.why.is_empty() { String::new() } else { format!(" [{}]", o.why) }
     );
-}
-
-fn required_co(alg: Alg) -> &'static [f64] {
-    match alg {
-        Alg::Piso => &[0.25, 0.5, 1.0],
-        _ => &[0.5, 1.0, 2.0, 4.0],
-    }
-}
-
-fn scan_co(alg: Alg) -> &'static [f64] {
-    match alg {
-        Alg::Piso => &[2.0, 4.0, 8.0],
-        _ => &[8.0, 16.0],
-    }
 }
 
 fn run_set(

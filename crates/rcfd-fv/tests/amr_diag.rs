@@ -1,29 +1,11 @@
 //! F-102 (ADR 0054 check A4 and addendum 1): a steady diffusion problem with a manufactured tanh-front solution on uniform
 //! meshes and on a mesh adapted with the gradient criterion (hanging-node polyhedra). Limits registered before the first run.
 
-use rcfd_core::vec3::Vec3;
-use rcfd_fv::bc::{FixedValue, Profile};
-use rcfd_fv::diffusion::{laplacian, uniform_gamma};
-use rcfd_fv::gradient::least_squares;
-use rcfd_fv::{FvGeometry, ScalarField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::adapt::{gradient_indicator, AmrMesh, Mark};
 use rcfd_mesh::gen::{axis_coords, Grading};
-use rcfd_mesh::{Mesh, PatchKind};
-use std::sync::Arc;
-
-const W: f64 = 0.06;
-const AXES: [bool; 3] = [true, true, false];
-
-fn exact(p: Vec3) -> f64 {
-    ((p[0] - 0.5) / W).tanh() + 0.3 * p[1]
-}
-
-/// `-lap(exact)` (gamma = 1).
-fn source(p: Vec3) -> f64 {
-    let t = ((p[0] - 0.5) / W).tanh();
-    2.0 * t * (1.0 - t * t) / (W * W)
-}
+use rcfd_mesh::PatchKind;
+mod adapt_common;
+use adapt_common::*;
 
 fn base(n: usize, max_level: u8) -> AmrMesh {
     let w = |s: &str| (s.to_string(), PatchKind::Wall);
@@ -46,56 +28,6 @@ fn base(n: usize, max_level: u8) -> AmrMesh {
         ],
     )
     .unwrap()
-}
-
-/// Returns (cell values, L2 error, converged).
-fn solve(mesh: &Mesh) -> (Vec<f64>, f64, bool) {
-    let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
-    let cc = geom.mesh.cell_centres().to_vec();
-    let vol = geom.mesh.cell_volumes().to_vec();
-    let mut phi = ScalarField::from_fn("phi", &geom, exact);
-    for p in geom.mesh.patches() {
-        if p.kind == PatchKind::Empty {
-            continue;
-        }
-        let vals = p
-            .faces()
-            .map(|f| [exact(geom.mesh.face_centres()[f]), 0.0, 0.0])
-            .collect();
-        phi.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
-    }
-    phi.values.iter_mut().for_each(|v| *v = 0.0);
-    let gam = uniform_gamma(&geom, 1.0);
-    let ctl = SolveControl {
-        tol_abs: 1e-300,
-        tol_rel: 1e-13,
-        max_iter: 4000,
-    };
-    let mut converged = false;
-    for _ in 0..200 {
-        let cells = phi.values.clone();
-        let bc = phi.boundary_coeffs(&geom);
-        let bvals = phi.boundary_values(&geom);
-        let grad = least_squares(&geom, &cells, &bvals);
-        let mut m = laplacian(&geom, &gam, &bc, Some(&grad));
-        for c in 0..cells.len() {
-            m.b[c] += source(cc[c]) * vol[c];
-        }
-        let mut x = cells.clone();
-        m.solve(&mut x, &ctl);
-        let change = x.iter().zip(&cells).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
-        phi.values = x;
-        if change <= 1e-12 {
-            converged = true;
-            break;
-        }
-    }
-    let (mut e2, mut tot) = (0.0, 0.0);
-    for c in 0..cc.len() {
-        e2 += (phi.values[c] - exact(cc[c])).powi(2) * vol[c];
-        tot += vol[c];
-    }
-    (phi.values, (e2 / tot).sqrt(), converged)
 }
 
 /// Diagnostic for the A4 miss: error contributions by refinement level and by interface cells.

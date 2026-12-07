@@ -122,6 +122,10 @@ pub fn secondary_boundary_gradient(
 /// [`laplacian`] with optional [`GradientOptions`]; `cells` and `bvals` are the current cell and boundary-face values (read
 /// only with options, by the face-gradient correction and the limiter; the corrections are lagged). `None` is [`laplacian`];
 /// `Some(GradientOptions::default())` reproduces it to round-off.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 pub fn laplacian_opt(
     geom: &FvGeometry,
     gamma: &[f64],

@@ -15,14 +15,8 @@ use std::sync::Arc;
 
 mod common;
 use common::tight;
-
-const NU: f64 = 0.01;
-const U0: f64 = 0.1;
-const V0: f64 = 0.02;
-const LP: f64 = 0.3;
-const DT: f64 = 0.002;
-const SHEAR: f64 = 0.5;
-const R0: f64 = 0.2;
+mod consistent_common;
+use consistent_common::*;
 
 /// ADR 0211's `fb_settings` (copied).
 fn fb_settings() -> PimpleSettings {

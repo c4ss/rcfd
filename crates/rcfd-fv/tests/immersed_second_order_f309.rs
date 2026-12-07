@@ -23,6 +23,8 @@ use dfg_mesh::dfg_family;
 
 mod common;
 use common::fnv;
+mod immersed_common;
+use immersed_common::*;
 
 fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
     fnv(u
@@ -34,11 +36,6 @@ fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
 // ---------------------------------------------------------------------------------------------------------------------------
 // Circular Couette (CC), the set-up of ADR 0218
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const CC_C: Vec3 = [1.2, 1.2, 0.0];
-const R1: f64 = 0.5;
-const R2: f64 = 1.0;
-const OMEGA: f64 = 1.0;
 
 /// Which forcing a run uses.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -70,16 +67,6 @@ fn cc_bodies() -> Vec<ImmersedBody> {
     );
     outer.inverted = true;
     vec![inner, outer]
-}
-
-/// The exact Couette profile `A r + B/r`, at any radius (the smooth extension on either side of a surface).
-fn cc_exact(x: Vec3) -> Vec3 {
-    let (dx, dy) = (x[0] - CC_C[0], x[1] - CC_C[1]);
-    let r = (dx * dx + dy * dy).sqrt();
-    let a = -OMEGA * R1 * R1 / (R2 * R2 - R1 * R1);
-    let b = OMEGA * R1 * R1 * R2 * R2 / (R2 * R2 - R1 * R1);
-    let ut = a * r + b / r;
-    [-ut * dy / r, ut * dx / r, 0.0]
 }
 
 fn cc_fields_with(
@@ -349,13 +336,6 @@ fn v3_circular_couette_with_piso() {
 // U1 to U3, B1, N1, R1
 // ---------------------------------------------------------------------------------------------------------------------------
 
-fn lcg(seed: &mut u64) -> f64 {
-    *seed = seed
-        .wrapping_mul(6_364_136_223_846_793_005)
-        .wrapping_add(1_442_695_040_888_963_407);
-    ((*seed >> 11) as f64) / ((1u64 << 53) as f64)
-}
-
 /// `(max, rms)` over the flux faces of `|phi_f/|S_f| - u_ext(x_f) . n_f|` after the reconstruction of the exact field.
 fn u1_errors(n: usize) -> (f64, f64) {
     let (geom, _, _, ib) = cc_fields_with(n, Forcing::Second, 1e-9);
@@ -525,24 +505,6 @@ fn r1_pimple_refuses_the_gradient_options() {
 // ---------------------------------------------------------------------------------------------------------------------------
 // V4: DFG 2D-1 on M1 and M2 (the set-up of ADR 0218) with the second-order forcing
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-const CD_REF: f64 = 5.579_535_233_84;
-const CL_REF: f64 = 0.010_618_948_146;
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
-}
 
 fn coefficients(ib: &ImmersedForcing, u: &[Vec3], ubar: f64) -> (f64, f64) {
     let (f, _) = ib.force_moment(0, u, 1.0, CENTRE);

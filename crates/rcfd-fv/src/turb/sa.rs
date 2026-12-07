@@ -510,7 +510,7 @@ impl SpalartAllmaras {
             started: false,
             step_dt: None,
             nutilde_old: Vec::new(),
-            seam: Default::default(),
+            seam: super::eddy::SeamPairs::default(),
             delta_cache: None,
             inner: None,
             law_faces: None,
@@ -599,11 +599,6 @@ impl SpalartAllmaras {
         }
     }
 
-    /// Wall mode SaLaw: number of wall cells with a wall-normal first face (zero before the first sweep).
-    pub fn law_face_count(&self) -> usize {
-        self.law_faces.as_ref().map_or(0, Vec::len)
-    }
-
     /// Wall distance of every cell centre.
     pub fn wall_distance(&self) -> &[f64] {
         &self.wall_dist
@@ -681,7 +676,7 @@ impl SpalartAllmaras {
                     scheme,
                     dt,
                     nt: History::new(self.nutilde.values.clone()),
-                })
+                });
             }
             Some(t) => {
                 t.nt.push(self.nutilde.values.clone(), t.dt);
@@ -702,19 +697,17 @@ impl SpalartAllmaras {
         if self.des == DesMode::Off {
             return (0..n).map(|c| self.wall_dist[c].max(1e-30)).collect();
         }
-        if self.delta_cache.is_none() {
-            self.delta_cache = Some(cell_delta(&self.geom, self.des_delta));
-        }
-        let delta = self.delta_cache.as_ref().unwrap();
+        let delta = &*self
+            .delta_cache
+            .get_or_insert_with(|| cell_delta(&self.geom, self.des_delta));
         (0..n)
             .map(|c| {
                 let d = self.wall_dist[c].max(1e-30);
-                let l = match self.des {
-                    DesMode::Des => des_length(d, delta[c], self.c_des),
-                    _ => {
-                        let rd = ddes_rd(self.nu, self.nut[c], grad_mag[c], self.coef.kappa, d);
-                        ddes_length(d, delta[c], self.c_des, ddes_fd(rd))
-                    }
+                let l = if self.des == DesMode::Des {
+                    des_length(d, delta[c], self.c_des)
+                } else {
+                    let rd = ddes_rd(self.nu, self.nut[c], grad_mag[c], self.coef.kappa, d);
+                    ddes_length(d, delta[c], self.c_des, ddes_fd(rd))
                 };
                 l.max(1e-30)
             })
@@ -723,6 +716,18 @@ impl SpalartAllmaras {
 
     /// One sweep: solve the `nuT` equation on the flux `phi` for the current velocity, then update `nut` and `wall_nut`.
     /// Returns the largest relative change of `nut`.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::unwrap_used,
+        reason = "the values were validated above; a None here is a bug"
+    )]
     pub fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
         let g = self.geom.clone();
         let n = g.n_cells();
@@ -756,7 +761,7 @@ impl SpalartAllmaras {
             (0..n)
                 .map(|c| {
                     let mut s2 = 0.0;
-                    for gi in gr.iter() {
+                    for gi in &gr {
                         s2 += vec3::dot(gi[c], gi[c]);
                     }
                     s2.sqrt()
@@ -823,7 +828,9 @@ impl SpalartAllmaras {
         }
         // one value per periodic pair when it is set, from the cell values of the internal faces
         self.seam.apply(&g, nu, &eff, &mut gam);
-        gam.iter_mut().for_each(|x| *x /= cf.sigma);
+        for x in &mut gam {
+            *x /= cf.sigma;
+        }
 
         // ---- matrix
         let cells = self.nutilde.values.clone();
@@ -883,7 +890,9 @@ impl SpalartAllmaras {
         let mut new = nt.clone();
         m.solve(&mut new, &self.solver);
         if !self.negative_nutilde {
-            new.iter_mut().for_each(|x| *x = x.max(0.0));
+            for x in &mut new {
+                *x = x.max(0.0);
+            }
         }
         self.nutilde.values = new;
 
@@ -978,7 +987,7 @@ mod tests {
     #[test]
     fn constants_and_functions() {
         let c = SaCoefficients::default();
-        assert!((c.cw1() - 3.2390678).abs() < 1e-6, "{}", c.cw1());
+        assert!((c.cw1() - 3.239_067_8).abs() < 1e-6, "{}", c.cw1());
         assert!((fv1(c.cv1, c.cv1) - 0.5).abs() < 1e-14);
         assert!((fv2(0.0, c.cv1) - 1.0).abs() < 1e-15);
         assert!((fw(1.0, c.cw2, c.cw3) - 1.0).abs() < 1e-12);
@@ -1046,7 +1055,7 @@ mod tests {
 
     #[test]
     fn negative_branch_and_inversion() {
-        assert!(nut_from_nutilde(-1e-6, 1e-5, 7.1) == 0.0);
+        assert_eq!(nut_from_nutilde(-1e-6, 1e-5, 7.1), 0.0);
         for ratio in [1e-3, 0.1, 1.0, 10.0, 100.0, 1e4] {
             let nu = 2e-7;
             let nt = nutilde_from_nut(ratio * nu, nu, 7.1);

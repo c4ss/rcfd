@@ -80,7 +80,7 @@ pub fn solve(
             fixed[c] = Some(0.0);
         }
     }
-    let any_fixed = fixed.iter().any(|f| f.is_some());
+    let any_fixed = fixed.iter().any(std::option::Option::is_some);
     let zero = vec![0.0; geom.mesh.n_faces()];
     let mut sweeps = 0;
     for _ in 0..max_sweeps.max(1) {

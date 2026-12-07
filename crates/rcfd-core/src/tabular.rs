@@ -187,25 +187,6 @@ impl PiecewiseLinear {
     pub fn monotonicity(&self) -> Monotonicity {
         monotonicity_of(&self.y)
     }
-
-    /// Error unless `y` is monotonic (strictly when `strict`); the message names the first violating index.
-    pub fn require_monotonic(&self, strict: bool) -> Result<()> {
-        match (self.monotonicity(), strict) {
-            (Monotonicity::Increasing | Monotonicity::Decreasing, _) => Ok(()),
-            (Monotonicity::NonDecreasing | Monotonicity::NonIncreasing | Monotonicity::Constant, false) => Ok(()),
-            (Monotonicity::None(i), _) => bad(
-                &format!("y[{i}]"),
-                format!("y is not monotonic: the direction changes at y[{i}] = {}", self.y[i]),
-            ),
-            _ => {
-                let i = (1..self.y.len()).find(|&i| self.y[i] == self.y[i - 1]).unwrap_or(1);
-                bad(
-                    &format!("y[{i}]"),
-                    format!("y is not strictly monotonic: y[{i}] equals y[{}]", i - 1),
-                )
-            }
-        }
-    }
 }
 
 fn monotonicity_of(y: &[f64]) -> Monotonicity {
@@ -339,35 +320,6 @@ impl PiecewisePoly {
             return bad("T", format!("T = {t} is outside the table range [{lo}, {hi}]"));
         }
         Ok(v)
-    }
-
-    /// Largest value jump `|p_{i+1}(b) - p_i(b)|` over the interior breakpoints and the index `i` of the break (0 = the first
-    /// interior break); `(0, 0)` for a single piece.
-    pub fn max_jump(&self) -> (f64, usize) {
-        let mut best = (0.0, 0);
-        for i in 1..self.coeffs.len() {
-            let b = self.breaks[i];
-            let j = (horner(&self.coeffs[i], b) - horner(&self.coeffs[i - 1], b)).abs();
-            if j > best.0 {
-                best = (j, i - 1);
-            }
-        }
-        best
-    }
-
-    /// Error unless every interior jump is at most `tol`.
-    pub fn require_continuous(&self, tol: f64) -> Result<()> {
-        let (j, i) = self.max_jump();
-        if j > tol {
-            return bad(
-                &format!("break {i}"),
-                format!(
-                    "the pieces are discontinuous at break {i} (T = {}): jump {j:e} exceeds {tol:e}",
-                    self.breaks[i + 1]
-                ),
-            );
-        }
-        Ok(())
     }
 }
 
@@ -524,7 +476,13 @@ impl PtTable {
                 path: "saturation".into(),
                 reason: format!("saturation line: {reason}"),
             },
-            e => e,
+            e @ (Error::UnitParse(_)
+            | Error::DimensionMismatch { .. }
+            | Error::PathNotFound(_)
+            | Error::Mesh(_)
+            | Error::Io(_)
+            | Error::Numerical(_)
+            | Error::Other(_)) => e,
         })?;
         Ok(Self {
             t,
@@ -538,24 +496,6 @@ impl PtTable {
     /// Saturation pressure at `t` (error outside the saturation range).
     pub fn psat(&self, t: f64) -> Result<f64> {
         self.psat.try_eval(t)
-    }
-
-    /// Saturation temperature at `p`: the exact inverse of the piecewise-linear saturation line.
-    pub fn tsat(&self, p: f64) -> Result<f64> {
-        let (xs, ys) = (self.psat.x(), self.psat.y());
-        let n = ys.len();
-        if !(p >= ys[0] && p <= ys[n - 1]) {
-            return bad(
-                "p",
-                format!("p = {p} is outside the saturation range [{}, {}]", ys[0], ys[n - 1]),
-            );
-        }
-        let k = ys.partition_point(|&v| v <= p);
-        let i = if k >= n { n - 2 } else { k.saturating_sub(1) };
-        if p == ys[i] {
-            return Ok(xs[i]);
-        }
-        Ok(xs[i] + (xs[i + 1] - xs[i]) * ((p - ys[i]) / (ys[i + 1] - ys[i])))
     }
 
     /// Phase at `(t, p)`.
@@ -619,45 +559,5 @@ impl PtTable {
             return Ok(v00);
         }
         Ok((1.0 - u) * ((1.0 - w) * v00 + w * v01) + u * ((1.0 - w) * v10 + w * v11))
-    }
-
-    /// Density-specific variant of [`eval`](Self::eval): bilinear interpolation of `q = v T / p` (equal to
-    /// `1/(R_s Z)` for a density grid `v = rho`, a constant for an ideal gas), returned as `q p / T`. Exact for an ideal gas at any
-    /// point; for a real vapour the error is set by the curvature of `1/Z` instead of that of `rho`, which is much smaller far from
-    /// saturation. Only meaningful for a density grid (it is not applicable to other properties, nor to a liquid grid), needs
-    /// positive temperature and pressure axes, and is opt-in: [`eval`](Self::eval) is unchanged.
-    pub fn eval_density_ideal_scaled(&self, t: f64, p: f64) -> Result<f64> {
-        if !(t > 0.0 && p > 0.0) {
-            return bad(
-                "(t, p)",
-                format!("the ideal-gas scaling needs T > 0 and p > 0, got T = {t}, p = {p}"),
-            );
-        }
-        if !(self.t[0] > 0.0 && self.p[0] > 0.0) {
-            return bad(
-                "(t, p)",
-                "the ideal-gas scaling needs positive temperature and pressure axes".into(),
-            );
-        }
-        let grid = match self.phase(t, p) {
-            Phase::Liquid => &self.liquid,
-            Phase::Vapour => &self.vapour,
-        };
-        // the bilinear weights and corner selection are those of `eval`; the corner values are scaled by T/p of their node
-        let np = self.p.len();
-        let (Some(i), Some(j)) = (Self::cell(&self.t, t), Self::cell(&self.p, p)) else {
-            return self.eval(t, p); // the located out-of-axes error of `eval`
-        };
-        let q = |a: usize, b: usize| grid[a * np + b] * self.t[a] / self.p[b];
-        let (v00, v01, v10, v11) = (q(i, j), q(i, j + 1), q(i + 1, j), q(i + 1, j + 1));
-        if [v00, v01, v10, v11].iter().any(|v| v.is_nan()) {
-            return self.eval(t, p); // the located NaN-corner error of `eval`
-        }
-        let (u, w) = (
-            (t - self.t[i]) / (self.t[i + 1] - self.t[i]),
-            (p - self.p[j]) / (self.p[j + 1] - self.p[j]),
-        );
-        let qv = (1.0 - u) * ((1.0 - w) * v00 + w * v01) + u * ((1.0 - w) * v10 + w * v11);
-        Ok(qv * p / t)
     }
 }

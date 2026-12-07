@@ -21,6 +21,8 @@ use std::sync::Arc;
 
 mod dfg_mesh;
 use dfg_mesh::dfg_family;
+mod immersed_common;
+use immersed_common::*;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // The forcings of ADR 0374 (the table "The runs")
@@ -64,23 +66,6 @@ fn forcing(geom: &FvGeometry, bodies: &[ImmersedBody], k: f64, nu: f64, f: Forci
 // DFG channel (ADR 0218), copied from immersed_single_corrector_f363.rs
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-const DT: f64 = 1e-3;
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
-}
-
 fn dfg_body() -> ImmersedBody {
     ImmersedBody::fixed(
         "cylinder",
@@ -118,15 +103,6 @@ fn dfg_fields(xs: &[f64], ys: &[f64], um: f64) -> (Arc<FvGeometry>, VectorField,
     (geom, u, p)
 }
 
-/// The start field of the 2D-2 runs of ADR 0218 and 0249: the inflow profile everywhere plus a transverse blob.
-fn two_d_two_start(geom: &FvGeometry, u: &mut VectorField, um: f64) {
-    let cc = geom.mesh.cell_centres();
-    for (c, x) in cc.iter().enumerate() {
-        let blob = 0.2 * (-((x[0] - 0.35).powi(2) + (x[1] - 0.2).powi(2)) / (0.05 * 0.05)).exp();
-        u.values[c] = [inflow_point(um, x[1]), blob, 0.0];
-    }
-}
-
 /// The set-up R of ADR 0254 on M2 with `n_correctors` correctors and the forcing `f` (`check` = `flux_weight_check`).
 fn r_solver(f: Forcing, n_correctors: usize, check: bool) -> (Arc<FvGeometry>, PimpleSolver) {
     let mut st = PimpleSettings::piso(NU);
@@ -153,8 +129,6 @@ fn r_solver_with(f: Forcing, mut st: PimpleSettings, check: bool) -> (Arc<FvGeom
 // Circular Couette flow (ADR 0218, 0234), copied from immersed_single_corrector_f363.rs
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const CC_C: Vec3 = [1.2, 1.2, 0.0];
-
 fn cc_bodies() -> Vec<ImmersedBody> {
     let mut inner = ImmersedBody::fixed(
         "inner",
@@ -176,16 +150,6 @@ fn cc_bodies() -> Vec<ImmersedBody> {
     );
     outer.inverted = true;
     vec![inner, outer]
-}
-
-fn cc_geom(n: usize) -> (Arc<FvGeometry>, VectorField, ScalarField) {
-    let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(n, n, 2.4, 2.4, false, false).unwrap())).unwrap());
-    let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    for w in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
-    }
-    let p = ScalarField::uniform("p", &geom, 0.0);
-    (geom, u, p)
 }
 
 /// The forcing of circular Couette flow (`K = 1e8`, `nu = 1`), `theta_min` given, `check` = `flux_weight_check`.

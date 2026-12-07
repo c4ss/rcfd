@@ -57,6 +57,10 @@ pub struct SmoothingResult {
 
 /// Solve the displacement of all points. `classes` has one entry per patch (empty patches ignore theirs);
 /// `prescribed[p]` is the displacement of mesh point `p` (only the points of `Prescribed` patches are read).
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn smooth_displacement(
     geom: &FvGeometry,
     classes: &[PatchClass],
@@ -72,7 +76,7 @@ pub fn smooth_displacement(
     if prescribed.len() != mesh.n_points() {
         return Err("smoothing: one prescribed displacement per mesh point is required".into());
     }
-    if geom.periodic_rot.iter().any(|r| r.is_some()) {
+    if geom.periodic_rot.iter().any(std::option::Option::is_some) {
         return Err("smoothing: rotationally periodic patches are not supported".into());
     }
     let n = geom.n_cells();
@@ -173,7 +177,7 @@ pub fn smooth_displacement(
             d.values[c][k] = x[c];
         }
     }
-    let displacement = reconstruct_points(geom, &d, classes, prescribed)?;
+    let displacement = reconstruct_points(geom, &d, classes, prescribed);
     Ok(SmoothingResult {
         displacement,
         iterations,
@@ -211,12 +215,15 @@ fn solve_small(a: &mut [[f64; 4]; 4], b: &mut [[f64; 3]; 4], n: usize) -> Option
     Some(())
 }
 
-fn reconstruct_points(
-    geom: &FvGeometry,
-    d: &VectorField,
-    classes: &[PatchClass],
-    prescribed: &[Vec3],
-) -> Result<Vec<Vec3>, String> {
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+fn reconstruct_points(geom: &FvGeometry, d: &VectorField, classes: &[PatchClass], prescribed: &[Vec3]) -> Vec<Vec3> {
     let mesh = &geom.mesh;
     let np = mesh.n_points();
     let n_int = geom.n_internal;
@@ -323,18 +330,17 @@ fn reconstruct_points(
         for &(x, v) in &extra[q] {
             add(x, v);
         }
-        let mut val = match solve_small(&mut m, &mut rhs, na + 1) {
-            Some(()) => rhs[0],
-            None => {
-                // degenerate stencil: inverse-distance weighted mean of the samples
-                let (mut s, mut ws) = (vec3::ZERO, 0.0);
-                for &c in &cell_samples[q] {
-                    let w = 1.0 / vec3::norm(vec3::sub(cc[c], pts[q])).max(1e-300);
-                    s = vec3::add(s, vec3::scale(d.values[c], w));
-                    ws += w;
-                }
-                vec3::scale(s, 1.0 / ws.max(1e-300))
+        let mut val = if let Some(()) = solve_small(&mut m, &mut rhs, na + 1) {
+            rhs[0]
+        } else {
+            // degenerate stencil: inverse-distance weighted mean of the samples
+            let (mut s, mut ws) = (vec3::ZERO, 0.0);
+            for &c in &cell_samples[q] {
+                let w = 1.0 / vec3::norm(vec3::sub(cc[c], pts[q])).max(1e-300);
+                s = vec3::add(s, vec3::scale(d.values[c], w));
+                ws += w;
             }
+            vec3::scale(s, 1.0 / ws.max(1e-300))
         };
         for k in 0..3 {
             if !geom.active[k] {
@@ -349,7 +355,7 @@ fn reconstruct_points(
         }
         out[q] = val;
     }
-    Ok(out)
+    out
 }
 
 #[cfg(test)]

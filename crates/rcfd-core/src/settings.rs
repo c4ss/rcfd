@@ -138,7 +138,7 @@ impl Schema {
         );
         Self::of(Kind::Enum {
             default: default.into(),
-            allowed: allowed.iter().map(|s| s.to_string()).collect(),
+            allowed: allowed.iter().map(|s| (*s).to_string()).collect(),
         })
     }
     /// List of items.
@@ -158,13 +158,23 @@ impl Schema {
         Self::of(Kind::Command(args))
     }
     /// Add a field to an object (or command) schema.
+    #[allow(
+        clippy::panic,
+        reason = "misuse of a schema builder in a static schema definition is a programming error"
+    )]
     pub fn field(mut self, name: &str, schema: Schema) -> Self {
         match &mut self.kind {
             Kind::Object(f) | Kind::Command(f) => f.push(Field {
                 name: name.into(),
                 schema,
             }),
-            _ => panic!("field() on non-object schema"),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Named(_) => panic!("field() on non-object schema"),
         }
         self
     }
@@ -180,6 +190,10 @@ impl Schema {
         self
     }
     /// Set bounds (in SI for floats) on an int or float.
+    #[allow(
+        clippy::panic,
+        reason = "misuse of a schema builder in a static schema definition is a programming error"
+    )]
     pub fn range(mut self, lo: f64, hi: f64) -> Self {
         match &mut self.kind {
             Kind::Float { min, max, .. } => {
@@ -190,24 +204,51 @@ impl Schema {
                 *min = Some(lo as i64);
                 *max = Some(hi as i64);
             }
-            _ => panic!("range() on non-numeric schema"),
+            Kind::Bool { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => panic!("range() on non-numeric schema"),
         }
         self
     }
     /// Set only a lower bound.
+    #[allow(
+        clippy::panic,
+        reason = "misuse of a schema builder in a static schema definition is a programming error"
+    )]
     pub fn at_least(mut self, lo: f64) -> Self {
         match &mut self.kind {
             Kind::Float { min, .. } => *min = Some(lo),
             Kind::Int { min, .. } => *min = Some(lo as i64),
-            _ => panic!("at_least() on non-numeric schema"),
+            Kind::Bool { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => panic!("at_least() on non-numeric schema"),
         }
         self
     }
     /// Declare the physical dimension of a float setting (value stored in SI).
+    #[allow(
+        clippy::panic,
+        reason = "misuse of a schema builder in a static schema definition is a programming error"
+    )]
     pub fn dim(mut self, d: Dimension) -> Self {
         match &mut self.kind {
             Kind::Float { dim, .. } => *dim = Some(d),
-            _ => panic!("dim() on non-float schema"),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => panic!("dim() on non-float schema"),
         }
         self
     }
@@ -253,18 +294,6 @@ impl Schema {
                 Value::Object(m)
             }
             Kind::Command(_) => Value::Null,
-        }
-    }
-
-    fn type_name(&self) -> &'static str {
-        match &self.kind {
-            Kind::Bool { .. } => "boolean",
-            Kind::Int { .. } => "integer",
-            Kind::Float { .. } => "number",
-            Kind::Str { .. } | Kind::Enum { .. } => "string",
-            Kind::List(_) => "list",
-            Kind::Object(_) | Kind::Named(_) => "object",
-            Kind::Command(_) => "command",
         }
     }
 
@@ -394,14 +423,16 @@ pub fn coerce(schema: &Schema, value: &Value, path: &str) -> Result<Value> {
     match &schema.kind {
         Kind::Bool { .. } => match value {
             Value::Bool(_) => Ok(value.clone()),
-            _ => Err(invalid(path, format!("expected boolean, got {}", value))),
+            Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) | Value::Object(_) => {
+                Err(invalid(path, format!("expected boolean, got {value}")))
+            }
         },
         Kind::Int { min, max, .. } => {
             let i = value
                 .as_i64()
-                .ok_or_else(|| invalid(path, format!("expected integer, got {}", value)))?;
+                .ok_or_else(|| invalid(path, format!("expected integer, got {value}")))?;
             if min.is_some_and(|m| i < m) || max.is_some_and(|m| i > m) {
-                return Err(invalid(path, format!("{i} outside [{:?}, {:?}]", min, max)));
+                return Err(invalid(path, format!("{i} outside [{min:?}, {max:?}]")));
             }
             Ok(json!(i))
         }
@@ -416,24 +447,26 @@ pub fn coerce(schema: &Schema, value: &Value, path: &str) -> Result<Value> {
                     let q = Quantity::parse(s).map_err(|e| invalid(path, e.to_string()))?;
                     q.expect(Dimension::NONE).map_err(|e| invalid(path, e.to_string()))?
                 }
-                _ => return Err(invalid(path, format!("expected number, got {}", value))),
+                _ => return Err(invalid(path, format!("expected number, got {value}"))),
             };
             if !x.is_finite() {
                 return Err(invalid(path, "value must be finite"));
             }
             if min.is_some_and(|m| x < m) || max.is_some_and(|m| x > m) {
-                return Err(invalid(path, format!("{x} outside [{:?}, {:?}]", min, max)));
+                return Err(invalid(path, format!("{x} outside [{min:?}, {max:?}]")));
             }
             Ok(json!(x))
         }
         Kind::Str { .. } => match value {
             Value::String(_) => Ok(value.clone()),
-            _ => Err(invalid(path, format!("expected string, got {}", value))),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_) => {
+                Err(invalid(path, format!("expected string, got {value}")))
+            }
         },
         Kind::Enum { allowed, .. } => match value.as_str() {
             Some(s) if allowed.iter().any(|a| a == s) => Ok(value.clone()),
-            Some(s) => Err(invalid(path, format!("'{s}' is not one of {:?}", allowed))),
-            None => Err(invalid(path, format!("expected one of {:?}", allowed))),
+            Some(s) => Err(invalid(path, format!("'{s}' is not one of {allowed:?}"))),
+            None => Err(invalid(path, format!("expected one of {allowed:?}"))),
         },
         Kind::List(item) => {
             let arr = value.as_array().ok_or_else(|| invalid(path, "expected list"))?;
@@ -482,7 +515,7 @@ pub fn coerce(schema: &Schema, value: &Value, path: &str) -> Result<Value> {
                     None => {
                         out.insert(f.name.clone(), f.schema.default_value());
                     }
-                };
+                }
             }
             Ok(Value::Object(out))
         }
@@ -510,7 +543,9 @@ pub struct SettingsTree {
 
 impl std::fmt::Debug for SettingsTree {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SettingsTree").field("data", &self.data).finish()
+        f.debug_struct("SettingsTree")
+            .field("data", &self.data)
+            .finish_non_exhaustive()
     }
 }
 
@@ -552,6 +587,10 @@ impl SettingsTree {
     }
 
     /// Serialize to a pretty JSON string.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn to_json_string(&self) -> String {
         serde_json::to_string_pretty(&self.data).expect("settings data is always serializable")
     }
@@ -559,6 +598,10 @@ impl SettingsTree {
     /// Stable content hash of the data (FNV-1a over canonical, key-sorted JSON). Object fields whose schema has
     /// [`Schema::hash_omit_default`] are left out while they hold their default; with no such field in the schema
     /// the hashed text is the serialised data itself.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn content_hash(&self) -> u64 {
         if !has_hash_omitted(&self.schema) {
             return fnv64(serde_json::to_string(&self.data).expect("serializable").as_bytes());
@@ -598,6 +641,10 @@ impl SettingsTree {
 
     /// Set the value at a dotted path after validation and unit conversion. A path into an optional object the data
     /// does not hold creates that object with its defaults first.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "public signature kept: the caller hands the value over"
+    )]
     pub fn set(&mut self, path: &str, value: Value) -> Result<()> {
         let segs = segments(path);
         if segs.is_empty() {
@@ -626,24 +673,25 @@ impl SettingsTree {
         Ok(())
     }
 
-    /// Get a dimensioned float as a [`Quantity`].
-    pub fn get_quantity(&self, path: &str) -> Result<Quantity> {
-        let dim = match &self.schema_at(path)?.kind {
-            Kind::Float { dim, .. } => dim.unwrap_or(Dimension::NONE),
-            _ => return Err(invalid(path, "not a float setting")),
-        };
-        let x = self.get(path)?.as_f64().ok_or_else(|| invalid(path, "not a number"))?;
-        Ok(Quantity::from_si(x, dim))
-    }
-
     /// Create a named object (initialised with defaults) inside a named collection.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn add_named(&mut self, collection_path: &str, name: &str) -> Result<()> {
         if !valid_name(name) {
             return Err(invalid(collection_path, format!("invalid object name '{name}'")));
         }
         let item_default = match &self.schema_at(collection_path)?.kind {
             Kind::Named(item) => item.default_value(),
-            _ => return Err(invalid(collection_path, "not a named-object collection")),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Command(_) => return Err(invalid(collection_path, "not a named-object collection")),
         };
         let mut coll = self.get(collection_path)?;
         let obj = coll.as_object_mut().expect("named collection is an object");
@@ -670,7 +718,9 @@ impl SettingsTree {
     pub fn names(&self, collection_path: &str) -> Result<Vec<String>> {
         match self.get(collection_path)? {
             Value::Object(m) => Ok(m.keys().cloned().collect()),
-            _ => Err(invalid(collection_path, "not a collection")),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+                Err(invalid(collection_path, "not a collection"))
+            }
         }
     }
 
@@ -678,7 +728,14 @@ impl SettingsTree {
     pub fn allowed_values(&self, path: &str) -> Result<Vec<String>> {
         match &self.schema_at(path)?.kind {
             Kind::Enum { allowed, .. } => Ok(allowed.clone()),
-            _ => Err(invalid(path, "not an enum setting")),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => Err(invalid(path, "not an enum setting")),
         }
     }
 
@@ -687,24 +744,14 @@ impl SettingsTree {
         match &self.schema_at(path)?.kind {
             Kind::Object(f) => Ok(f.iter().map(|f| f.name.clone()).collect()),
             Kind::Named(_) => self.names(path),
-            _ => Ok(vec![]),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Command(_) => Ok(vec![]),
         }
-    }
-
-    /// Short type name of the node at `path` (for UIs).
-    pub fn type_of(&self, path: &str) -> Result<&'static str> {
-        Ok(self.schema_at(path)?.type_name())
-    }
-
-    /// Register a handler for the command at schema path `pattern`, where
-    /// named-collection segments are written `*` (e.g. `"boundaries.*.reset"`).
-    /// The handler receives the tree, the concrete parent path and the
-    /// validated arguments.
-    pub fn register_command<F>(&mut self, pattern: &str, f: F)
-    where
-        F: Fn(&mut SettingsTree, &str, &Value) -> Result<Value> + Send + Sync + 'static,
-    {
-        self.handlers.insert(pattern.to_string(), Arc::new(f));
     }
 
     /// Invoke the command at `path` with JSON arguments.
@@ -721,7 +768,14 @@ impl SettingsTree {
         }
         let arg_fields = match &s.kind {
             Kind::Command(a) => a.clone(),
-            _ => return Err(invalid(path, "not a command")),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_) => return Err(invalid(path, "not a command")),
         };
         let arg_schema = Schema::of(Kind::Object(arg_fields));
         let empty = json!({});
@@ -763,7 +817,12 @@ fn has_hash_omitted(s: &Schema) -> bool {
             .iter()
             .any(|f| f.schema.hash_omit_default || has_hash_omitted(&f.schema)),
         Kind::Named(item) | Kind::List(item) => has_hash_omitted(item),
-        _ => false,
+        Kind::Bool { .. }
+        | Kind::Int { .. }
+        | Kind::Float { .. }
+        | Kind::Str { .. }
+        | Kind::Enum { .. }
+        | Kind::Command(_) => false,
     }
 }
 
@@ -800,7 +859,12 @@ fn child_schema<'a>(s: &'a Schema, seg: &str) -> Option<&'a Schema> {
         Kind::Object(f) => f.iter().find(|f| f.name == seg).map(|f| &f.schema),
         Kind::Named(item) => Some(item),
         Kind::List(item) => seg.parse::<usize>().ok().map(|_| &**item),
-        _ => None,
+        Kind::Bool { .. }
+        | Kind::Int { .. }
+        | Kind::Float { .. }
+        | Kind::Str { .. }
+        | Kind::Enum { .. }
+        | Kind::Command(_) => None,
     }
 }
 
@@ -808,7 +872,7 @@ fn child_value<'a>(v: &'a Value, seg: &str) -> Option<&'a Value> {
     match v {
         Value::Object(m) => m.get(seg),
         Value::Array(a) => seg.parse::<usize>().ok().and_then(|i| a.get(i)),
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => None,
     }
 }
 
@@ -816,7 +880,7 @@ fn child_value_mut<'a>(v: &'a mut Value, seg: &str) -> Option<&'a mut Value> {
     match v {
         Value::Object(m) => m.get_mut(seg),
         Value::Array(a) => seg.parse::<usize>().ok().and_then(|i| a.get_mut(i)),
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => None,
     }
 }
 
@@ -951,34 +1015,6 @@ mod tests {
     }
 
     #[test]
-    fn named_objects_and_dimension_checking() {
-        let mut t = SettingsTree::new(sample_schema());
-        t.add_named("boundaries", "inlet").unwrap();
-        t.add_named("boundaries", "outlet").unwrap();
-        assert!(t.add_named("boundaries", "inlet").is_err());
-        assert!(t.add_named("boundaries", "bad name").is_err());
-        assert_eq!(t.names("boundaries").unwrap(), vec!["inlet", "outlet"]);
-        t.set("boundaries.inlet.type", json!("velocity_inlet")).unwrap();
-        // unit string converted to SI
-        t.set("boundaries.inlet.velocity", json!("36 km/h")).unwrap();
-        let v = t.get_quantity("boundaries.inlet.velocity").unwrap();
-        assert!((v.si - 10.0).abs() < 1e-12);
-        assert_eq!(v.dim, Dimension::VELOCITY);
-        // wrong dimension rejected
-        let e = t.set("boundaries.inlet.velocity", json!("5 Pa")).unwrap_err();
-        assert!(e.to_string().contains("dimension mismatch"), "{e}");
-        // material properties
-        t.add_named("materials", "water").unwrap();
-        t.set("materials.water.density", json!("998 kg/m^3")).unwrap();
-        t.set("materials.water.viscosity", json!("1 cP")).unwrap();
-        assert!((t.get("materials.water.viscosity").unwrap().as_f64().unwrap() - 1e-3).abs() < 1e-15);
-        assert!(t.set("materials.water.density", json!("-1 kg/m^3")).is_err());
-        t.remove_named("boundaries", "outlet").unwrap();
-        assert_eq!(t.names("boundaries").unwrap(), vec!["inlet"]);
-        assert!(t.remove_named("boundaries", "outlet").is_err());
-    }
-
-    #[test]
     fn lists_by_index() {
         let mut t = SettingsTree::new(sample_schema());
         t.set("probes", json!([1.0, 2, "0.5"])).unwrap();
@@ -1019,7 +1055,7 @@ mod tests {
             let Kind::Object(mut fields) = s.kind else {
                 unreachable!()
             };
-            for f in fields.iter_mut() {
+            for f in &mut fields {
                 if f.name == "solver" {
                     f.schema = f.schema.clone().field(
                         "mode",
@@ -1169,23 +1205,28 @@ mod tests {
     }
 
     #[test]
-    fn commands() {
+    fn named_objects_and_dimension_checking() {
         let mut t = SettingsTree::new(sample_schema());
         t.add_named("boundaries", "inlet").unwrap();
-        t.register_command("boundaries.*.reset", |tree, parent, args| {
-            tree.set(&format!("{parent}.velocity"), args["value"].clone())?;
-            Ok(json!("ok"))
-        });
-        t.register_command("initialize", |_, _, args| Ok(args["fill"].clone()));
-        t.set("boundaries.inlet.velocity", json!(4.0)).unwrap();
-        assert_eq!(
-            t.call("boundaries.inlet.reset", &json!({"value": 0.0})).unwrap(),
-            json!("ok")
-        );
-        assert_eq!(t.get("boundaries.inlet.velocity").unwrap(), json!(0.0));
-        assert_eq!(t.call("initialize", &Value::Null).unwrap(), json!(1.0));
-        assert!(t.call("initialize", &json!({"fill": "x"})).is_err());
-        assert!(t.call("solver.scheme", &Value::Null).is_err());
-        assert!(t.get("initialize").is_err());
+        t.add_named("boundaries", "outlet").unwrap();
+        assert!(t.add_named("boundaries", "inlet").is_err());
+        assert!(t.add_named("boundaries", "bad name").is_err());
+        assert_eq!(t.names("boundaries").unwrap(), vec!["inlet", "outlet"]);
+        t.set("boundaries.inlet.type", json!("velocity_inlet")).unwrap();
+        // unit string converted to SI
+        t.set("boundaries.inlet.velocity", json!("36 km/h")).unwrap();
+        assert!((t.get("boundaries.inlet.velocity").unwrap().as_f64().unwrap() - 10.0).abs() < 1e-12);
+        // wrong dimension rejected
+        let e = t.set("boundaries.inlet.velocity", json!("5 Pa")).unwrap_err();
+        assert!(e.to_string().contains("dimension mismatch"), "{e}");
+        // material properties
+        t.add_named("materials", "water").unwrap();
+        t.set("materials.water.density", json!("998 kg/m^3")).unwrap();
+        t.set("materials.water.viscosity", json!("1 cP")).unwrap();
+        assert!((t.get("materials.water.viscosity").unwrap().as_f64().unwrap() - 1e-3).abs() < 1e-15);
+        assert!(t.set("materials.water.density", json!("-1 kg/m^3")).is_err());
+        t.remove_named("boundaries", "outlet").unwrap();
+        assert_eq!(t.names("boundaries").unwrap(), vec!["inlet"]);
+        assert!(t.remove_named("boundaries", "outlet").is_err());
     }
 }

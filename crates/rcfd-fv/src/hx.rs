@@ -228,49 +228,10 @@ pub fn solve_exchanger(
     }
 }
 
-/// `NTU` that gives the effectiveness `eps` (`0 <= eps < eps_max(Cr)`), by bisection (closed form for counterflow). `None`
-/// when `eps` is not reachable.
-pub fn ntu_for_effectiveness(arr: Arrangement, eps: f64, cr: f64) -> Option<f64> {
-    let c = cr.clamp(0.0, 1.0);
-    if !(0.0..1.0).contains(&eps) {
-        return None;
-    }
-    if eps == 0.0 {
-        return Some(0.0);
-    }
-    if arr == Arrangement::Counterflow && c < 1.0 - 1e-9 && c > 0.0 {
-        return Some(((1.0 - eps * c) / (1.0 - eps)).ln() / (1.0 - c));
-    }
-    if arr == Arrangement::Counterflow && c == 0.0 {
-        return Some(-(1.0 - eps).ln());
-    }
-    let (mut lo, mut hi) = (0.0, 1.0);
-    while effectiveness(arr, hi, c) < eps {
-        hi *= 2.0;
-        if hi > 1e8 {
-            return None;
-        }
-    }
-    for _ in 0..200 {
-        let mid = 0.5 * (lo + hi);
-        if effectiveness(arr, mid, c) < eps {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    Some(0.5 * (lo + hi))
-}
-
 /// Pressure drop (Pa) of an exchanger core, `r1 v + k rho v |v| / 2`: a linear (viscous-type) part with the coefficient `r1`
 /// [Pa s/m] and a loss-coefficient part with `k` (dimensionless), `v` the face-normal superficial velocity.
 pub fn core_dp(r1: f64, k: f64, rho: f64, v: f64) -> f64 {
     r1 * v + k * rho * v * v.abs() / 2.0
-}
-
-/// Pressure drop (Pa) of a vent with the loss coefficient `k`, `k rho v |v| / 2`.
-pub fn vent_dp(k: f64, rho: f64, v: f64) -> f64 {
-    core_dp(0.0, k, rho, v)
 }
 
 #[cfg(test)]

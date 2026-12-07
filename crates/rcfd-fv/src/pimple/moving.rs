@@ -140,7 +140,9 @@ impl PimpleSolver {
                 self.ale_bdf2_opt_in = false;
                 self.ale_bdf2 = None;
             }
-            _ => return Err("a moving mesh supports the implicit Euler or the BDF2 time scheme only".into()),
+            TimeScheme::CrankNicolson | TimeScheme::Bdf2Bounded => {
+                return Err("a moving mesh supports the implicit Euler or the BDF2 time scheme only".into())
+            }
         }
         self.settings.time_scheme = scheme;
         Ok(())
@@ -155,6 +157,14 @@ impl PimpleSolver {
 
     /// [`step_ale`](Self::step_ale) with the fixed-flux pressure gradient of the moving walls (from
     /// `ale::set_follow_conditions`; empty = zero normal gradient everywhere, which is wrong for accelerating walls).
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn step_ale_with_walls(
         &mut self,
         dt: f64,
@@ -296,7 +306,7 @@ impl PimpleSolver {
             step.mesh_flux,
             step.vol_old,
             step.phi_old,
-            step.old_defect,
+            &step.old_defect,
             wall_dpdn,
             &[],
             None,
@@ -325,7 +335,7 @@ impl PimpleSolver {
             step.mesh_flux,
             step.vol_old,
             step.phi_old,
-            step.old_defect,
+            &step.old_defect,
             wall_dpdn,
             &crate::sliding_periodic::PeriodicSlidingStep::wrap_patches(),
             step.reimage.as_ref(),
@@ -337,6 +347,10 @@ impl PimpleSolver {
     /// keep its name, kind and size. `reimage` turns the rotor cells' velocity and its history before the
     /// step; `None` leaves them as they are.
     #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn sliding_advance(
         &mut self,
         who: &str,
@@ -345,7 +359,7 @@ impl PimpleSolver {
         step_mesh_flux: Vec<f64>,
         vol_old: Vec<f64>,
         step_phi_old: Vec<f64>,
-        old_defect: Vec<f64>,
+        old_defect: &[f64],
         wall_dpdn: Vec<f64>,
         resizable: &[&str],
         reimage: Option<&crate::sliding_periodic::Reimage>,

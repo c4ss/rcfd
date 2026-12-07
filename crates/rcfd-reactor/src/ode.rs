@@ -206,6 +206,14 @@ fn radau_u1(a: &[[f64; 3]; 3]) -> f64 {
 /// Integrate `y' = f(t, y)` from `t0` to `t1` with the 3-stage Radau IIA method of order 5 (Hairer and Wanner,
 /// Solving ODEs II, section IV.8): simplified Newton iteration on the stage values with a forward-difference Jacobian
 /// and dense LU, the embedded error estimate of Radau5 and step-size control. The observer is called after every accepted step.
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn integrate(
     rhs: &mut dyn FnMut(f64, &[f64], &mut [f64]),
     t0: f64,

@@ -71,11 +71,6 @@ impl BreakupSpec {
         }
         Ok(())
     }
-
-    /// Critical Weber number `C_k C_b/(2 C_F)` of a drop at rest without viscosity (eq. 6).
-    pub fn critical_weber(&self) -> f64 {
-        self.c_k * self.c_b / (2.0 * self.c_f)
-    }
 }
 
 /// The oscillator coefficients of a drop over a sub-step (eqs. 3, 4).

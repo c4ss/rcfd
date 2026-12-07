@@ -4,30 +4,14 @@
 //! `step_consistent_paths_f443.rs` (not edited).
 
 use rcfd_fv::bc::FixedValue;
-use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::pimple::fractional::FractionalSettings;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::PimpleSolver;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::cavity_2d;
 use std::sync::Arc;
-
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
-/// ADR 0219 PS (as `bdf2_remainder_f344.rs`).
-fn settings(nu: f64) -> PimpleSettings {
-    let mut s = PimpleSettings::piso(nu);
-    s.convection = ConvScheme::Central;
-    s.momentum_solver = SOLVE;
-    s.pressure_solver = SOLVE;
-    s
-}
+mod consistent_common;
+use consistent_common::*;
 
 /// CAV of ADR 0352 (ADR 0245 C3): the PISO settings with `n_outer = 3` and the time scheme named.
 fn cavity_solver(scheme: TimeScheme) -> PimpleSolver {
@@ -40,12 +24,6 @@ fn cavity_solver(scheme: TimeScheme) -> PimpleSolver {
     set.time_scheme = scheme;
     set.n_outer = 3;
     PimpleSolver::new(geom, u, p, set)
-}
-
-fn state_bits(s: &PimpleSolver) -> Vec<u64> {
-    let mut v: Vec<u64> = s.u.values.iter().flatten().map(|x| x.to_bits()).collect();
-    v.extend(s.p.values.iter().chain(&s.phi).map(|x| x.to_bits()));
-    v
 }
 
 // ---- D0: fingerprints of the defaults (this part compiles on main ce0db7d1 too) ---------------------------------------

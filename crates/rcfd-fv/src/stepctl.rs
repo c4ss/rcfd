@@ -281,6 +281,10 @@ pub const LAND_STRETCH: f64 = 1.05;
 /// Replace the velocity and the face flux of `s` by the linear extrapolation `x^n + (x^n - x^{n-1}) dt/dt_old` of their two
 /// previous time levels (the time-level history is untouched), as the initial iterate of the step `dt`. Nothing
 /// happens before two levels exist.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 pub fn extrapolate_initial(s: &mut PimpleSolver, dt: f64) {
     let st = s.snapshot();
     let (Some(dt_old), Some(_)) = (st.hist_u[0].dt_old, st.hist_u[0].older.as_ref()) else {
@@ -330,6 +334,10 @@ impl ControlledRun {
     ///
     /// # Panics
     /// Error control needs `TimeScheme::ImplicitEuler` (first-order step doubling).
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn advance(&mut self, s: &mut PimpleSolver, t_end: f64) -> StepInfo {
         let dt_prop = self.ctl.dt_next;
         let t0 = s.time;
@@ -526,7 +534,7 @@ mod tests {
     #[test]
     fn state_round_trips() {
         let mut c = StepController::new(StepSettings::default(), 0.1);
-        c.dt_next = 0.123456789;
+        c.dt_next = 0.123_456_789;
         c.steps = 7;
         let v = c.to_f64s();
         let mut d = StepController::new(StepSettings::default(), 1.0);

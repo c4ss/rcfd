@@ -5,81 +5,30 @@
 //! Limits are the registered ones of ADR 0344.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim};
+use rcfd_fv::compressible::{CompBc, CompSettings, CompressibleSolver, Prim};
 use rcfd_fv::compressible_bc::TotalInlet;
 use rcfd_fv::sponge::{
     rate_max_for_reflection, MatchedOptions, Sponge, SpongeForm, SpongeFrame, SpongeLayer, SpongeMemories,
 };
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::gen::{box_2d, cylinder_ogrid, warp, Grading};
-use rcfd_mesh::motion::moved_mesh;
 use rcfd_mesh::Mesh;
-use std::f64::consts::PI;
-use std::sync::Arc;
+mod sponge_common;
+use sponge_common::*;
 
-const AIR: Gas = Gas { gamma: 1.4 };
-const GAMMA: f64 = 1.4;
-/// Ambient pressure: with `rho0 = 1` the sound speed is 1.
-const P0: f64 = 1.0 / 1.4;
-/// Perturbation amplitude (ADR 0237).
-const EPS: f64 = 1e-4 * P0;
-/// Width of the pulses.
-const W: f64 = 0.04;
-/// Cell size of the reflection checks.
-const DX: f64 = 0.005;
-/// The layer of ADR 0237 D7.
-const LAYER: f64 = 0.2;
-const EXPONENT: f64 = 2.0;
-const R0: f64 = 1e-6;
-/// The acceptance limit of F-407.
-const LIMIT: f64 = 0.01;
 /// The bound of the boundedness checks (ADR 0344 reading 5).
 const BOUND: f64 = 1.5;
 /// The mesh velocity along the layer (ADR 0344 reading 4).
 const V_ALONG: Vec3 = [0.0, 0.2, 0.0];
-/// Round-off (ADR 0265 U1).
-const ROUND_OFF: f64 = 1e-12;
-
-fn geom(m: Mesh) -> FvGeometry {
-    FvGeometry::new(Arc::new(m)).unwrap()
-}
-
-fn ambient() -> Prim {
-    Prim {
-        rho: 1.0,
-        u: [0.0; 3],
-        p: P0,
-    }
-}
-
-fn pressure(s: &CompressibleSolver, cell: usize) -> f64 {
-    to_prim(s.gas, &s.u[cell]).p
-}
 
 /// The largest `|p - p0| / eps` over the cells (`B` of ADR 0344).
 fn b_all(s: &CompressibleSolver) -> f64 {
     (0..s.u.len()).fold(0.0f64, |m, c| m.max((pressure(s, c) - P0).abs() / EPS))
 }
 
-/// The isentropic simple wave of ADR 0237 with the pressure perturbation `dp` along the unit vector `d`.
-fn simple_wave(dp: f64, d: Vec3) -> Prim {
-    let a = ((P0 + dp) / P0).powf((GAMMA - 1.0) / (2.0 * GAMMA));
-    let v = 2.0 * (a - 1.0) / (GAMMA - 1.0);
-    Prim {
-        rho: ((P0 + dp) / P0).powf(1.0 / GAMMA),
-        u: vec3::scale(d, v),
-        p: P0 + dp,
-    }
-}
-
 /// The zero-mean pulse of ADR 0344 DR6 (peak 1).
 fn g1(s: f64) -> f64 {
     (s / W) * (-(s / W).powi(2)).exp() / 0.428882
-}
-
-fn moved(mesh0: &Mesh, f: impl Fn(Vec3) -> Vec3) -> FvGeometry {
-    let points: Vec<Vec3> = mesh0.points().iter().map(|&p| f(p)).collect();
-    geom(moved_mesh(mesh0, points).unwrap())
 }
 
 fn registered_layer(front: f64) -> SpongeLayer {
@@ -91,8 +40,6 @@ fn registered_layer(front: f64) -> SpongeLayer {
         exponent: EXPONENT,
     }
 }
-
-const THOMPSON: CompBc = CompBc::NonReflecting { p: P0, sigma: 0.0 };
 
 /// A run of a lockstep group: the grid at `t = 0`, the solver, whether it still steps, and the largest `B`.
 struct Run {
@@ -738,30 +685,6 @@ fn g3b_lab_memory_transport_against_the_closed_form() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- U
-
-/// The motion of set-up U of ADR 0207 T2 at time `t` (copied from `compressible_ale_f258.rs`).
-fn u_motion(p: Vec3, t: f64) -> Vec3 {
-    let (s1, s2) = ((2.0 * PI * t).sin(), (4.0 * PI * t).sin());
-    let bump = 0.01 * s1 * (PI * p[0] / 1.2).sin() * (PI * p[1] / 0.8).sin();
-    let q = [p[0] + bump, p[1] + bump];
-    let (cx, cy) = (0.6, 0.4);
-    let d = [(1.0 + 0.03 * s1) * (q[0] - cx), (1.0 + 0.02 * s2) * (q[1] - cy)];
-    let th = 0.05 * s1;
-    let (c, s) = (th.cos(), th.sin());
-    [
-        cx + c * d[0] - s * d[1] + 0.02 * s1,
-        cy + s * d[0] + c * d[1] + 0.01 * s2,
-        p[2],
-    ]
-}
-
-fn ended(time: f64, end: f64) -> bool {
-    time >= end - 1e-12 * end.max(1.0)
-}
-
-fn step_to(s: &CompressibleSolver, end: f64) -> f64 {
-    s.max_dt_ale().min((end - s.time).max(1e-300))
-}
 
 fn u1_layers() -> (SpongeLayer, SpongeLayer) {
     let layer = SpongeLayer {

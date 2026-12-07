@@ -491,6 +491,10 @@ impl ReynoldsStress {
     }
 
     /// One sweep (see [`TurbulenceModel::update`]).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
         let g = self.geom.clone();
         let n = g.n_cells();
@@ -590,7 +594,7 @@ impl ReynoldsStress {
             self.r[m].values = std::mem::take(&mut new_vals[m]);
         }
         self.eps.values = std::mem::take(&mut new_vals[6]);
-        for e in self.eps.values.iter_mut() {
+        for e in &mut self.eps.values {
             *e = e.max(1e-30);
         }
         let old_nut = self.nut.clone();
@@ -649,7 +653,7 @@ pub fn body_force_from_cells(geom: &FvGeometry, a: &[[f64; 3]]) -> BodyForce {
 }
 
 impl TurbulenceModel for ReynoldsStress {
-    fn key(&self) -> &str {
+    fn key(&self) -> &'static str {
         "rsm"
     }
     fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
@@ -725,7 +729,7 @@ impl TurbulenceModel for ReynoldsStress {
         self.refresh_nut();
     }
     fn begin_step(&mut self, dt: f64) {
-        ReynoldsStress::begin_step(self, dt)
+        ReynoldsStress::begin_step(self, dt);
     }
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         match (name, value) {

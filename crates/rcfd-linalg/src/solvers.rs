@@ -17,7 +17,7 @@ impl LinearOperator for CsrMatrix {
         self.n
     }
     fn apply(&self, x: &[f64], y: &mut [f64]) {
-        self.matvec(x, y)
+        self.matvec(x, y);
     }
 }
 
@@ -26,7 +26,7 @@ impl LinearOperator for LduMatrix {
         self.addr.n
     }
     fn apply(&self, x: &[f64], y: &mut [f64]) {
-        self.matvec(x, y)
+        self.matvec(x, y);
     }
 }
 
@@ -216,6 +216,10 @@ pub fn bicgstab<A: LinearOperator>(
 }
 
 /// Right-preconditioned restarted GMRES(`restart`).
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn gmres<A: LinearOperator>(
     a: &A,
     b: &[f64],
@@ -386,7 +390,7 @@ mod tests {
             m.upper[f] -= 0.4;
             m.lower[f] += 0.4;
         }
-        for d in m.diag.iter_mut() {
+        for d in &mut m.diag {
             *d += 1.0;
         }
         let csr = m.to_csr();

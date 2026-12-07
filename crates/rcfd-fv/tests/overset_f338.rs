@@ -16,7 +16,6 @@ use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec};
@@ -27,14 +26,8 @@ use std::time::Instant;
 
 mod common;
 use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
-
-const DEPTH: f64 = 0.1;
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod overset_common;
+use overset_common::*;
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -70,9 +63,6 @@ fn opt_in(s: &mut OversetSolver, o: Opt) {
         s.set_outer_iterations(o.n_outer, 1.0, 1.0).unwrap();
     }
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -138,10 +128,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
     Overset::new(composite, spec).unwrap()
 }
 
-fn push(bytes: &mut Vec<u8>, x: f64) {
-    bytes.extend_from_slice(&x.to_bits().to_le_bytes());
-}
-
 /// The hash of ADR 0238 R2: a solver's state and the `delta` of every step.
 fn state_hash(s: &OversetSolver) -> String {
     let mut bytes = Vec::new();
@@ -162,8 +148,6 @@ fn state_hash(s: &OversetSolver) -> String {
 }
 
 // ---- TG_L and TGB_L of ADR 0219 ------------------------------------------------------------------------------------------
-
-const T_END: f64 = 0.5;
 
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
@@ -269,12 +253,6 @@ fn q0b_bdf2_with_every_cell_calculated_at_rest_equals_the_library_bdf2_step() {
 
 // ---- G1: a uniform flow on a deforming mesh (G2 of ADR 0033, the motion "expansion") --------------------------------------
 
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-
 /// The uniform flow `(1, 0.5, -0.25)` on the graded box of ADR 0033 whose points are scaled about the centre by `1 + 0.2
 /// sin(2 pi t / 0.5)`, BDF2 and three outer iterations, the steps `dts`; `flux_factor` multiplies the mesh flux of every
 /// step (G1n). Returns `max |u - U| / |U|` and `max |p| / |U|^2`.
@@ -340,9 +318,6 @@ fn g1_uniform_flow_on_a_deforming_mesh_with_bdf2() {
 }
 
 // ---- U of ADR 0219 -----------------------------------------------------------------------------------------------------
-
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
 
 fn u_new() -> OversetSolver {
     u_new_at(u_pose(0.0))
@@ -686,9 +661,6 @@ fn difference(tag: &str, a: &Run, b: &Run) -> f64 {
 }
 
 // ---- R2e ---------------------------------------------------------------------------------------------------------------
-
-const R2A: &str = "7aa14d1e2e2da052";
-const R2B: &str = "75ac2daf13879872";
 
 fn check_hash(name: &str, got: &str, want: &str) {
     println!("{name}: {got}");

@@ -139,7 +139,7 @@ pub fn mixing_length_infos(kappa: f64, l_max_ratio: f64, a_plus: f64) -> Vec<Coe
 }
 
 impl TurbulenceModel for MixingLengthModel {
-    fn key(&self) -> &str {
+    fn key(&self) -> &'static str {
         "mixing_length"
     }
     fn update(&mut self, u: &VectorField, _phi: &[f64]) -> f64 {

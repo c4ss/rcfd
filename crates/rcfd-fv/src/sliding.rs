@@ -71,6 +71,10 @@ pub fn interface_balance(mesh: &Mesh, faces: &[usize], target: &[f64]) -> Result
 /// weight `weights[e]`; the value `x_e` counts out of `a` and into `b`. Of all edge values with `sum_e sigma_ce x_e = t_c -
 /// mean` on every cell touched (each connected part with the mean of its targets removed) the weighted minimum-norm one,
 /// `x_e = weights[e] (lambda_a - lambda_b)`. `target` holds one value per cell; the cells not touched are ignored.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn graph_balance(edges: &[(usize, usize)], weights: &[f64], target: &[f64]) -> Result<InterfaceSolve, String> {
     let nc = target.len();
     if weights.len() != edges.len() {
@@ -142,7 +146,9 @@ pub fn graph_balance(edges: &[(usize, usize)], weights: &[f64], target: &[f64]) 
     let mut t: Vec<f64> = cells.iter().map(|&c| target[c]).collect();
     let removed_mean = project(&mut t);
     let apply = |x: &[f64], y: &mut [f64]| {
-        y.iter_mut().for_each(|v| *v = 0.0);
+        for v in y.iter_mut() {
+            *v = 0.0;
+        }
         for (e, &(a, b)) in edges.iter().enumerate() {
             let d = w[e] * (x[a] - x[b]);
             y[a] += d;
@@ -365,6 +371,14 @@ pub fn sliding_step(
 
 /// [`sliding_step`] with the coupling rule `coupling` at coinciding nodes: `Off` the uncoupled step of ADR
 /// 0216, `LargestTarget` the step and of [`sliding_step`], `FluxScale` the opt-in rule.
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn sliding_step_with(
     old_geom: &FvGeometry,
     old: &SlidingMesh,

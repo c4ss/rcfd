@@ -539,7 +539,7 @@ impl VarDensitySolver {
             let rho_lin = self.face_values(&self.rho, &rho_b);
             let mut flux = vec![0.0; mesh.n_faces()];
             for f in 0..mesh.n_faces() {
-                if !g.empty[f] && !(f >= n_int && pbc.fixed_u[f - n_int]) {
+                if !(g.empty[f] || (f >= n_int && pbc.fixed_u[f - n_int])) {
                     flux[f] = rho_lin[f] * bf.face[f];
                 }
             }
@@ -574,7 +574,7 @@ impl VarDensitySolver {
                     den += vol[c] * psi;
                 }
                 let sh = (self.mass - num) / den;
-                for pv in self.p.values.iter_mut() {
+                for pv in &mut self.p.values {
                     *pv += sh;
                 }
             }
@@ -709,6 +709,10 @@ impl VarDensitySolver {
     }
 
     /// Update the boundary conditions of stagnation inlets from the current owner-cell state.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     fn update_inlets(&mut self) {
         let g = self.geom.clone();
         let (cp, gamma) = (self.settings.gas.cp, self.settings.gas.gamma());
@@ -781,6 +785,10 @@ impl VarDensitySolver {
     }
 
     /// Density at the faces for the explicit mass flux, upwinded with the sign of `q`.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     fn density_faces(&self, q: &[f64], rho_b: &[f64]) -> Vec<f64> {
         let g = &self.geom;
         let mesh = &g.mesh;
@@ -994,7 +1002,7 @@ impl VarDensitySolver {
             .filter(|&f| !g.empty[f])
             .map(|f| self.phi[f])
             .sum();
-        let m2 = if c2 != 0.0 { self.levels[1].mass } else { 0.0 };
+        let m2 = if c2 == 0.0 { 0.0 } else { self.levels[1].mass };
         (-mb - c1 * self.levels[0].mass - c2 * m2) / c0
     }
 
@@ -1016,6 +1024,10 @@ impl VarDensitySolver {
 
     /// Advance one time step of size `dt`: SIMPLE-inner iterations at the new time level until the
     /// iterate stops changing (`TransientSettings::tol`) or `max_inner` is reached.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn advance(&mut self, dt: f64) -> Result<StepInfo> {
         let tr = self
             .settings
@@ -1039,7 +1051,7 @@ impl VarDensitySolver {
             }
             _ => (1.0 / dt, -1.0 / dt, 0.0),
         });
-        let max_of = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max);
+        let max_of = |v: &[f64]| v.iter().copied().fold(0.0, f64::max);
         let mut inner = 0;
         let mut change = f64::INFINITY;
         let mut last = None;
@@ -1163,6 +1175,14 @@ impl VarDensitySolver {
     }
 
     /// Run one iteration.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn iterate(&mut self) -> VdInfo {
         let g = self.geom.clone();
         let mesh = &g.mesh;
@@ -1288,7 +1308,7 @@ impl VarDensitySolver {
             }
             m.relax(s.alpha_u, &cells);
             if s.component_diag_correction {
-                comp_diag[k] = m.a.diag.clone();
+                comp_diag[k].clone_from(&m.a.diag);
             }
             let mut hk = m.a.h_operator(&cells, &m.b);
             let off = m.a.off_diag_abs_sum();
@@ -1559,7 +1579,7 @@ impl VarDensitySolver {
         }
         if closed && !compressible {
             let shift = s.p_ref.1 - self.p.values[s.p_ref.0];
-            for pv in self.p.values.iter_mut() {
+            for pv in &mut self.p.values {
                 *pv += shift;
             }
         }
@@ -1618,7 +1638,7 @@ impl VarDensitySolver {
                 den += vol[c] * psi;
             }
             let shift = (self.mass_target() - num) / den;
-            for pv in self.p.values.iter_mut() {
+            for pv in &mut self.p.values {
                 *pv += shift;
             }
         }
@@ -1639,13 +1659,13 @@ impl VarDensitySolver {
                 };
             }
             if let Some((c0, c1, c2)) = coef {
-                let r2 = if c2 != 0.0 { levels[1].rho[c] } else { 0.0 };
+                let r2 = if c2 == 0.0 { 0.0 } else { levels[1].rho[c] };
                 sum += vol[c] * (c0 * self.rho[c] + c1 * levels[0].rho[c] + c2 * r2);
             }
             cont = cont.max(sum.abs());
         }
         let area_scale = sf.iter().map(|s| vec3::norm(*s)).fold(0.0, f64::max);
-        let rho_scale = self.rho.iter().cloned().fold(0.0, f64::max);
+        let rho_scale = self.rho.iter().copied().fold(0.0, f64::max);
         let info = VdInfo {
             iteration: self.iteration,
             max_du,

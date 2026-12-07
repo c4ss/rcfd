@@ -15,7 +15,10 @@ pub struct Toolkit {
 fn is_nvrtc_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     if cfg!(windows) {
-        lower.starts_with("nvrtc64_") && lower.ends_with(".dll")
+        lower.starts_with("nvrtc64_")
+            && std::path::Path::new(&lower)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
     } else {
         lower.starts_with("libnvrtc.so")
     }
@@ -23,12 +26,7 @@ fn is_nvrtc_name(name: &str) -> bool {
 
 /// Whether `dir` contains an NVRTC library.
 pub fn has_nvrtc(dir: &Path) -> bool {
-    std::fs::read_dir(dir)
-        .map(|rd| {
-            rd.flatten()
-                .any(|e| e.file_name().to_str().map(is_nvrtc_name).unwrap_or(false))
-        })
-        .unwrap_or(false)
+    std::fs::read_dir(dir).is_ok_and(|rd| rd.flatten().any(|e| e.file_name().to_str().is_some_and(is_nvrtc_name)))
 }
 
 /// Directories to try below one root (the root itself, then the usual library sub-directories).
@@ -57,8 +55,7 @@ pub fn default_roots() -> Vec<PathBuf> {
             .filter(|p| {
                 p.file_name()
                     .and_then(|n| n.to_str())
-                    .map(|n| n.starts_with('v') || n.starts_with("cuda"))
-                    .unwrap_or(false)
+                    .is_some_and(|n| n.starts_with('v') || n.starts_with("cuda"))
             })
             .collect();
         // lexicographic descending is good enough for v12.x / v13.x directory names of equal width

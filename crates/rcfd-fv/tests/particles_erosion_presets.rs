@@ -3,12 +3,11 @@
 //! preset equals the run with the same constants typed in, bit for bit). The limits are those of ADR 0197, fixed before
 //! this code ran.
 
-use rcfd_core::vec3::{scale, Vec3};
+use rcfd_core::vec3::scale;
 use rcfd_fv::particles::*;
-use rcfd_mesh::gen::{box_mesh, Grading};
-use rcfd_mesh::Mesh;
 use std::path::PathBuf;
-use std::sync::Arc;
+mod particles_common;
+use particles_common::*;
 
 const NAME: &str = "dnv_o501_2007_steel";
 
@@ -64,11 +63,6 @@ fn g1_preset_values_equal_table_7_2() {
     assert!(PRESET_PROVENANCE.contains("indicative, not certified"));
 }
 
-/// Geometry P of ADR 0194: the plate `ymin` of `box_mesh([6, 4, 2], [0.06, 0.04, 0.02])`.
-fn plate() -> Arc<Mesh> {
-    Arc::new(box_mesh([6, 4, 2], [0.06, 0.04, 0.02], [Grading::Uniform; 3]).unwrap())
-}
-
 /// The tracker of ADR 0194 B: ballistic parcels, the plate reflecting with `e = 1`, every other patch `Escape`.
 fn plate_tracker() -> Tracker {
     let opts = Options {
@@ -85,13 +79,6 @@ fn plate_tracker() -> Tracker {
     overrides.push(("ymin".into(), WallAction::Reflect(1.0)));
     Tracker::new(plate(), opts, &overrides).unwrap()
 }
-
-/// The streams of ADR 0194 B: (angle [deg], target, rate [1/s]); `U = 20` m/s, `d = 2e-4` m, density 2650.
-const B_STREAMS: [(f64, Vec3, f64); 3] = [
-    (15.0, [0.045, 0.0, 0.005], 1000.0),
-    (35.0, [0.035, 0.0, 0.015], 2000.0),
-    (90.0, [0.015, 0.0, 0.005], 500.0),
-];
 
 /// The run of ADR 0194 B with the erosion spec `spec` (600 steps of 1 ms, carrier at rest).
 fn b_run(spec: ErosionSpec) -> Tracker {

@@ -9,8 +9,9 @@ use rcfd_fv::waves::{Blend, Wave};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField, ZeroGradient};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
+mod vof_common;
+use vof_common::*;
 
-const G: f64 = 9.81;
 const DEPTH: f64 = 0.30;
 const PERIOD: f64 = 1.0;
 const HEIGHT: f64 = 0.06;

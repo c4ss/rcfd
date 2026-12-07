@@ -1,11 +1,8 @@
-//! Actuator-disk (virtual rotor) momentum source and momentum-theory helpers.
+//! Actuator-disk (virtual rotor) momentum source.
 //!
 //! The disk is a cell zone. A thrust `T` along `n` and an optional torque `Q` about an axis are distributed over the zone cells with
 //! the weights `w_c = V_c g(r_c)` (`g = 1`, uniform, or `g = r`, the distance from the axis), so the cell forces sum to `T n` and
 //! `Q` exactly. The solver sees the kinematic acceleration `F_c / (rho V_c)`.
-//!
-//! Momentum theory (Rankine-Froude; incompressible, uniform, steady, no swirl, see ADR 0036 D3): `u_d = (u0 + u_w)/2`,
-//! `T = rho A u_d (u_w - u0)`, `P = T u_d`; hover `u_d = sqrt(T/(2 rho A))`; Betz `C_P = 4a(1-a)^2`, maximum 16/27 at `a = 1/3`.
 
 use crate::geometry::FvGeometry;
 use crate::simple::BodyForce;
@@ -247,39 +244,4 @@ fn invert3(m: &[[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
             (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * id,
         ],
     ])
-}
-
-/// Hover induced velocity at the disk, `sqrt(T / (2 rho A))`.
-pub fn hover_induced_velocity(thrust: f64, rho: f64, area: f64) -> f64 {
-    (thrust / (2.0 * rho * area)).sqrt()
-}
-
-/// Velocity at the disk in an axial stream `u0`: the root `u_d >= u0 / 2` of `T = 2 rho A u_d (u_d - u0)`.
-pub fn axial_disk_velocity(u0: f64, thrust: f64, rho: f64, area: f64) -> f64 {
-    0.5 * u0 + (0.25 * u0 * u0 + thrust / (2.0 * rho * area)).sqrt()
-}
-
-/// Far-wake velocity `2 u_d - u0`.
-pub fn wake_velocity(u0: f64, u_disk: f64) -> f64 {
-    2.0 * u_disk - u0
-}
-
-/// Power delivered to the flow, `T u_d`.
-pub fn disk_power(thrust: f64, u_disk: f64) -> f64 {
-    thrust * u_disk
-}
-
-/// Propulsive efficiency `T u0 / P = u0 / u_d`.
-pub fn propulsive_efficiency(u0: f64, u_disk: f64) -> f64 {
-    u0 / u_disk
-}
-
-/// Betz power coefficient `4 a (1-a)^2` for the axial induction factor `a`.
-pub fn betz_cp(a: f64) -> f64 {
-    4.0 * a * (1.0 - a) * (1.0 - a)
-}
-
-/// Thrust coefficient `4 a (1-a)`.
-pub fn betz_ct(a: f64) -> f64 {
-    4.0 * a * (1.0 - a)
 }

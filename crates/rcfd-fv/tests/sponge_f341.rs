@@ -4,84 +4,18 @@
 //! static step; S4 the frame setting and the refusals. Limits are the registered ones of ADR 0265.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Cons, Gas, Prim};
+use rcfd_fv::compressible::{CompBc, CompSettings, CompressibleSolver, Cons, Prim};
 use rcfd_fv::compressible_bc::{MsdWall, TotalInlet};
 use rcfd_fv::sponge::{rate_max_for_reflection, Sponge, SpongeForm, SpongeFrame, SpongeLayer};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::gen::box_2d;
-use rcfd_mesh::motion::moved_mesh;
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
-use std::sync::Arc;
+mod sponge_common;
+use sponge_common::*;
 
-const AIR: Gas = Gas { gamma: 1.4 };
-const GAMMA: f64 = 1.4;
-/// Ambient pressure: with `rho0 = 1` the sound speed is 1.
-const P0: f64 = 1.0 / 1.4;
-/// Perturbation amplitude of the pulse (ADR 0237).
-const EPS: f64 = 1e-4 * P0;
-/// Width of the Gaussian pulse.
-const W: f64 = 0.04;
-/// Cell size of the tube.
-const DX: f64 = 0.005;
-/// The layer of ADR 0237 D7.
-const LAYER: f64 = 0.2;
-const EXPONENT: f64 = 2.0;
-const R0: f64 = 1e-6;
-/// The acceptance limits of F-341: round-off (clause 1) and 1 percent (clause 2).
-const ROUND_OFF: f64 = 1e-12;
-const LIMIT: f64 = 0.01;
 /// The velocity of the translating tube (ADR 0265 DR6).
 const V: Vec3 = [-0.2, 0.0, 0.0];
-/// The shift of the shifted form in the checks (ADR 0248).
-const SHIFT: f64 = 0.25;
-
-fn geom(m: Mesh) -> FvGeometry {
-    FvGeometry::new(Arc::new(m)).unwrap()
-}
-
-fn ambient() -> Prim {
-    Prim {
-        rho: 1.0,
-        u: [0.0; 3],
-        p: P0,
-    }
-}
-
-fn pressure(s: &CompressibleSolver, cell: usize) -> f64 {
-    to_prim(s.gas, &s.u[cell]).p
-}
-
-/// The end test of ADR 0191's library loops, the schedule of ADR 0207.
-fn ended(time: f64, end: f64) -> bool {
-    time >= end - 1e-12 * end.max(1.0)
-}
-
-/// The step of ADR 0207's schedule: `max_dt_ale()` clipped to the end time.
-fn step_to(s: &CompressibleSolver, end: f64) -> f64 {
-    s.max_dt_ale().min((end - s.time).max(1e-300))
-}
-
-/// The motion of set-up U of ADR 0207 T2 at time `t` (copied from `compressible_ale_f258.rs`).
-fn u_motion(p: Vec3, t: f64) -> Vec3 {
-    let (s1, s2) = ((2.0 * PI * t).sin(), (4.0 * PI * t).sin());
-    let bump = 0.01 * s1 * (PI * p[0] / 1.2).sin() * (PI * p[1] / 0.8).sin();
-    let q = [p[0] + bump, p[1] + bump];
-    let (cx, cy) = (0.6, 0.4);
-    let d = [(1.0 + 0.03 * s1) * (q[0] - cx), (1.0 + 0.02 * s2) * (q[1] - cy)];
-    let th = 0.05 * s1;
-    let (c, s) = (th.cos(), th.sin());
-    [
-        cx + c * d[0] - s * d[1] + 0.02 * s1,
-        cy + s * d[0] + c * d[1] + 0.01 * s2,
-        p[2],
-    ]
-}
-
-fn moved(mesh0: &Mesh, f: impl Fn(Vec3) -> Vec3) -> FvGeometry {
-    let points: Vec<Vec3> = mesh0.points().iter().map(|&p| f(p)).collect();
-    geom(moved_mesh(mesh0, points).unwrap())
-}
 
 /// The sponge of a run.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -201,17 +135,6 @@ fn mem_is_zero(s: &CompressibleSolver) -> bool {
 
 // ---------------------------------------------------------------------------------------------------------------- T0
 
-/// Superposition of exact isentropic simple waves (ADR 0237): each part a pressure perturbation along a unit vector.
-fn simple_wave(dp: f64, d: Vec3) -> Prim {
-    let a = ((P0 + dp) / P0).powf((GAMMA - 1.0) / (2.0 * GAMMA));
-    let v = 2.0 * (a - 1.0) / (GAMMA - 1.0);
-    Prim {
-        rho: ((P0 + dp) / P0).powf(1.0 / GAMMA),
-        u: vec3::scale(d, v),
-        p: P0 + dp,
-    }
-}
-
 /// A tube of set-up T: the grid at `t = 0`, its solver and the probe cell (centre 0.8975 at `t = 0`).
 struct Tube {
     mesh0: Mesh,
@@ -240,7 +163,6 @@ fn tube(nx: usize, lx: f64, form: Form, behind: CompBc) -> Tube {
     Tube { mesh0, s, probe }
 }
 
-const THOMPSON: CompBc = CompBc::NonReflecting { p: P0, sigma: 0.0 };
 const RELEASE: CompBc = CompBc::PressureOutlet { p: P0 };
 
 /// T0m, T0mr, T0pr, T0sr and NCr of ADR 0265: the tube of ADR 0237 A0 with both grids translating at `V`; the measure of

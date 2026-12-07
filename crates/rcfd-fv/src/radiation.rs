@@ -20,7 +20,7 @@ use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
 /// Stefan-Boltzmann constant (W/m^2/K^4, CODATA 2018).
-pub const SIGMA: f64 = 5.670374419e-8;
+pub const SIGMA: f64 = 5.670_374_419e-8;
 
 /// Marshak coefficient `eps / (2 (2 - eps))`.
 pub fn marshak_coefficient(emissivity: f64) -> f64 {

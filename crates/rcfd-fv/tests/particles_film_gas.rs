@@ -8,17 +8,10 @@ use rcfd_mesh::edit::{transform_mesh, Affine};
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
+mod particles_common;
+use particles_common::*;
 
-/// The data of ADR 0206: incline angle [deg] of geometry G, liquid, design flow, column width and row length, gravity.
-const THETA_DEG: f64 = 30.0;
 const RHO_L: f64 = 1000.0;
-const MU_L: f64 = 1e-3;
-const GAMMA: f64 = 5e-4;
-const W_COL: f64 = 5e-3;
-const DX: f64 = 5e-3;
-const G: f64 = 9.81;
-/// Station row (local x centre 32.5 mm).
-const STATION: usize = 6;
 /// The Couette field of geometry H: shear rate [1/s] and gas viscosity [Pa s], so `tau = 0.1` Pa.
 const S_RATE: f64 = 5555.555555555556;
 const MU_G: f64 = 1.8e-5;
@@ -26,14 +19,6 @@ const TAU: f64 = 0.1;
 /// The dense gas of A and the air of A and B [kg/m^3].
 const RHO_DENSE: f64 = 250.0;
 const RHO_AIR: f64 = 1.2;
-
-fn theta() -> f64 {
-    THETA_DEG.to_radians()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
-}
 
 /// Largest component difference of two vectors over the size of the reference.
 fn rel_v(a: Vec3, b: Vec3) -> f64 {
@@ -253,10 +238,6 @@ struct Fed {
     injected: usize,
     absorbed: usize,
     fingerprint: Vec<u64>,
-}
-
-fn parcel_mass(p: &Particle) -> f64 {
-    p.parcel * p.rho * std::f64::consts::PI * p.d.powi(3) / 6.0
 }
 
 /// A parcel-fed film: the case B of ADR 0192 on G (carrier at rest) or the floor of GS5 on H (the Couette field), four

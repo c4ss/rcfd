@@ -23,17 +23,8 @@ use std::sync::Arc;
 
 mod common;
 use common::tight;
-
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x100000001b3);
-        }
-    }
-    h
-}
+mod consistent_common;
+use consistent_common::*;
 
 fn state_words(flow: &PimpleSolver) -> Vec<u64> {
     flow.u
@@ -47,21 +38,6 @@ fn state_words(flow: &PimpleSolver) -> Vec<u64> {
 
 // ---- the FB set-up (copied from piso_thin_gap_f299.rs, unchanged) ------------------------------------------------------
 
-const H: f64 = 0.01;
-const WB: f64 = 0.04;
-const HB: f64 = 5.0;
-const YB: f64 = 0.1;
-const DZ: f64 = 0.01;
-const RHO: f64 = 1.0;
-const NU: f64 = 0.01;
-const MASS: f64 = 0.03;
-const GRAV: f64 = 27.0;
-const N_GAP: usize = 16;
-
-fn width() -> f64 {
-    WB + 2.0 * H
-}
-
 /// `(tau, U_t, V_b)` of ADR 0211 M1 to M3.
 fn fb_forms() -> (f64, f64, f64) {
     let mu = RHO * NU;
@@ -70,49 +46,6 @@ fn fb_forms() -> (f64, f64, f64) {
     let m_a = 2.0 * RHO * HB * H * DZ * (0.3 * b * b - 0.5 * b + 1.0 / 3.0);
     let v_b = WB * HB * DZ;
     ((MASS + m_a) / c, (MASS - RHO * v_b) * GRAV / c, v_b)
-}
-
-fn ramp(first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    let mut s = first;
-    while s < cap {
-        out.push(s);
-        s *= growth;
-    }
-    out
-}
-
-fn one_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut sizes = ramp(first, growth, cap);
-    let rest = len - sizes.iter().sum::<f64>();
-    assert!(rest > 0.0, "ramp longer than the segment");
-    let n = (rest / cap).ceil() as usize;
-    let len = sizes.len();
-    sizes.resize(len + n, rest / n as f64);
-    sizes
-}
-
-fn two_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let r = ramp(first, growth, cap);
-    let mid = len - 2.0 * r.iter().sum::<f64>();
-    assert!(mid > 0.0, "ramps longer than the segment");
-    let n = (mid / cap).ceil() as usize;
-    let mut sizes = r.clone();
-    let len = sizes.len();
-    sizes.resize(len + n, mid / n as f64);
-    sizes.extend(r.iter().rev());
-    sizes
-}
-
-fn push_segment(coords: &mut Vec<f64>, sizes: &[f64], end: f64) {
-    for (k, s) in sizes.iter().enumerate() {
-        let next = if k + 1 == sizes.len() {
-            end
-        } else {
-            coords.last().unwrap() + s
-        };
-        coords.push(next);
-    }
 }
 
 fn falling_block_mesh() -> Mesh {

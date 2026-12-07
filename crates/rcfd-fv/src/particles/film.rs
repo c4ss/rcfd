@@ -116,6 +116,10 @@ fn unit(v: Vec3) -> Vec3 {
 impl Film {
     /// Build the film on the faces of the named wall patches of `mesh`. Refuses non-positive properties, an empty or
     /// repeated patch list, an unknown patch, a patch that is not a wall and an edge held by more than two film faces.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn new(mesh: &Mesh, spec: &FilmSpec) -> Result<Film> {
         if !(spec.density.is_finite() && spec.density > 0.0) {
             return err("wall film: the liquid density must be positive");
@@ -215,7 +219,7 @@ impl Film {
                         len,
                         m_a: out_normal(a, p, q),
                         m_b: out_normal(b, pb, qb),
-                    })
+                    });
                 }
                 _ => {
                     return err(format!(
@@ -498,7 +502,7 @@ impl Film {
                     .count();
                 self.opposed += opposed as u64;
             }
-            rate.iter_mut().for_each(|r| *r = 0.0);
+            rate.fill(0.0);
             for (e, c) in self.edges.iter().zip(coef.iter_mut()) {
                 c[0] = e.len * dot(u[e.a], e.m_a).max(0.0) / self.area[e.a];
                 rate[e.a] += c[0];
@@ -516,7 +520,7 @@ impl Film {
             if rem - h <= 1e-12 * rem {
                 h = rem;
             }
-            delta.iter_mut().for_each(|d| *d = 0.0);
+            delta.fill(0.0);
             for (e, c) in self.edges.iter().zip(coef.iter()) {
                 let ta = self.mass[e.a] * c[0] * h;
                 delta[e.a] -= ta;

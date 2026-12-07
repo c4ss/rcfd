@@ -14,16 +14,15 @@ use rcfd_fv::gradient::green_gauss;
 use rcfd_fv::turb::sa::fw;
 use rcfd_fv::turb::{sa_s_fw, SLimiter, SaCoefficients, SpalartAllmaras};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField, ZeroGradient};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
 use std::sync::Arc;
+mod turb_transient_common;
+use turb_transient_common::*;
 
 const NU: f64 = 0.01;
 const X0: f64 = 16.0 * NU;
 const D: f64 = 0.5;
-/// Sweeps per step that stand for the converged outer iterations.
-const M: usize = 30;
 
 /// `a = cw1 fw(10) / d^2`.
 fn a_coef() -> f64 {
@@ -41,14 +40,6 @@ fn closed(t: f64) -> f64 {
     X0 / (1.0 + a_coef() * X0 * t)
 }
 
-fn tight() -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-300,
-        tol_rel: 1e-14,
-        max_iter: 1000,
-    }
-}
-
 fn geometry(nx: usize, ny: usize) -> Arc<FvGeometry> {
     let mesh = box_2d(nx, ny, 1.0, 1.0, false, false).unwrap();
     Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
@@ -62,13 +53,6 @@ fn model(geom: &Arc<FvGeometry>, walls: &[&str], x0: f64) -> SpalartAllmaras {
     }
     m.solver = tight();
     m
-}
-
-fn spread(v: &[f64]) -> f64 {
-    let (lo, hi) = v
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
-    (hi - lo) / hi.abs()
 }
 
 /// HA0 for the iterate at the start of a sweep: nuT uniform, `d = 0.5`, and `(S~, fw) = (0, fw(10))` in every cell.
@@ -88,17 +72,6 @@ fn ha0(m: &SpalartAllmaras, what: &str) {
             "HA0 {what}: cell {i} chi {:.4}: S~ {st:e}, fw {f} (fw(10) {fw10})",
             xi / NU
         );
-    }
-}
-
-/// BDF2 weights `(c0, c1, c2)` of a step of size `dt` after one of size `dt_old` (Euler without an old step).
-fn weights(scheme: TimeScheme, dt: f64, dt_old: Option<f64>) -> (f64, f64, f64) {
-    match (scheme, dt_old) {
-        (TimeScheme::Bdf2, Some(d)) => {
-            let r = dt / d;
-            ((1.0 + 2.0 * r) / (1.0 + r), 1.0 + r, r * r / (1.0 + r))
-        }
-        _ => (1.0, 1.0, 0.0),
     }
 }
 
@@ -158,10 +131,6 @@ fn run_h(scheme: TimeScheme, dts: &[f64], sweeps: usize, mut each: impl FnMut(us
     }
     ha0(&m, "end");
     m.nutilde.values[0]
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
 }
 
 /// Steps alternating `1.2 h` and `0.8 h`, `h = T / n`, `n` steps.

@@ -24,12 +24,11 @@ use rcfd_mesh::edit::{merge_meshes, merge_patches, transform_mesh, Affine};
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
 use std::sync::Arc;
+mod turb_transient_common;
+use turb_transient_common::*;
 
 const NU: f64 = 0.01;
-const K0: f64 = 1.0;
 const E0: f64 = 1.0;
-/// Sweeps per step that stand for the converged outer iterations.
-const M: usize = 30;
 
 fn c2_of(v: KEpsilonVariant) -> f64 {
     match v {
@@ -116,13 +115,6 @@ fn model(geom: &Arc<FvGeometry>, variant: KEpsilonVariant, setup: Setup) -> KEps
     m
 }
 
-fn spread(v: &[f64]) -> f64 {
-    let (lo, hi) = v
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
-    (hi - lo) / hi.abs()
-}
-
 /// HK0 (field part): k and epsilon uniform over A to 1e-13.
 fn hk0(m: &KEpsilon, na: usize, what: &str) {
     let (sk, se) = (spread(&m.k.values[..na]), spread(&m.eps.values[..na]));
@@ -130,17 +122,6 @@ fn hk0(m: &KEpsilon, na: usize, what: &str) {
         sk <= 1e-13 && se <= 1e-13,
         "HK0 {what}: spread k {sk:.3e}, epsilon {se:.3e}"
     );
-}
-
-/// BDF2 weights `(c0, c1, c2)` of a step of size `dt` after one of size `dt_old` (Euler without an old step).
-fn weights(scheme: TimeScheme, dt: f64, dt_old: Option<f64>) -> (f64, f64, f64) {
-    match (scheme, dt_old) {
-        (TimeScheme::Bdf2, Some(d)) => {
-            let r = dt / d;
-            ((1.0 + 2.0 * r) / (1.0 + r), 1.0 + r, r * r / (1.0 + r))
-        }
-        _ => (1.0, 1.0, 0.0),
-    }
 }
 
 /// Reference recursions of the decay: the fully implicit step (standard / RNG closed root, realizable by bisection) and the
@@ -236,10 +217,6 @@ fn run_h(
         each(i + 1, m.k.values[0], m.eps.values[0]);
     }
     (m.k.values[0], m.eps.values[0])
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
 }
 
 /// The K1 step: `dt C2 eps0 / k0 = 0.1`.

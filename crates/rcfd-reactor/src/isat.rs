@@ -219,6 +219,10 @@ impl Isat {
     /// New table on the subspace of the coordinates with `active[k]` (`active[0]`, the temperature, is forced on). The inactive
     /// coordinates must be zero to within [`FROZEN_NOISE`] in every query (an error otherwise) and are copied to the result; see
     /// [`element_active_mask`] for the structural zeros of a mixture (the caller maps species flags to coordinates `1 + k`).
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "public signature kept: the caller hands the value over"
+    )]
     pub fn with_active(s: Vec<f64>, eps: f64, active: &[bool]) -> Isat {
         let act: Vec<usize> = (0..s.len()).filter(|&k| k == 0 || active[k]).collect();
         Isat {
@@ -448,7 +452,7 @@ impl Isat {
         let mut minv = vec![0.0; n * n];
         let mut col = vec![0.0; n];
         for c in 0..n {
-            col.iter_mut().for_each(|v| *v = 0.0);
+            col.fill(0.0);
             col[c] = 1.0;
             lu_solve(&lu, n, &piv, &mut col);
             for r in 0..n {

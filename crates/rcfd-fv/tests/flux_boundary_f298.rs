@@ -10,84 +10,13 @@
 //! the bits of the existing function; B-lib-D2 (amendment 2): so do the default options.
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fv::diffusion::{laplacian_opt, BoundaryGradient, GradientOptions};
-use rcfd_fv::gradient::{least_squares, Limiter};
+use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
+use rcfd_fv::gradient::least_squares;
 use rcfd_fv::pressure::{boundary_values_pbc, corrected_flux, divergence, pressure_bc, NonOrthFlux, PressureBc};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField, ZeroGradient};
-use rcfd_mesh::gen::{box_mesh, warp, Grading};
 use std::sync::Arc;
-
-/// B-lib limit, relative to the flux scale `S`.
-const IDENTITY: f64 = 1e-12;
-/// B-lib-T limit: the smallest miss without the boundary term.
-const TEETH: f64 = 1e-9;
-
-/// ADR 0016 mesh K at `n`.
-fn mesh_k(n: usize) -> Arc<FvGeometry> {
-    let m = warp(&box_mesh([n; 3], [1.0; 3], [Grading::Uniform; 3]).unwrap(), |p| {
-        [p[0] + 0.7 * p[1] + 0.3 * p[2], p[1] + 0.3 * p[2], p[2]]
-    })
-    .unwrap();
-    Arc::new(FvGeometry::new(Arc::new(m)).unwrap())
-}
-
-/// ADR 0190's option sets O1 to O6 and C2.
-fn sets() -> Vec<(&'static str, GradientOptions)> {
-    let d = GradientOptions::default();
-    let venk = |k| Some(Limiter::Venkatakrishnan(k));
-    vec![
-        (
-            "O1",
-            GradientOptions {
-                face_correction: true,
-                ..d
-            },
-        ),
-        (
-            "O2",
-            GradientOptions {
-                boundary: BoundaryGradient::Corrected,
-                ..d
-            },
-        ),
-        (
-            "O3",
-            GradientOptions {
-                boundary: BoundaryGradient::Dropped,
-                ..d
-            },
-        ),
-        (
-            "O4",
-            GradientOptions {
-                secondary_limiter: Some(Limiter::BarthJespersen),
-                ..d
-            },
-        ),
-        (
-            "O5",
-            GradientOptions {
-                secondary_limiter: venk(5.0),
-                ..d
-            },
-        ),
-        (
-            "O6",
-            GradientOptions {
-                secondary_limiter: venk(0.5),
-                ..d
-            },
-        ),
-        (
-            "C2",
-            GradientOptions {
-                face_correction: true,
-                secondary_limiter: venk(5.0),
-                boundary: BoundaryGradient::Corrected,
-            },
-        ),
-    ]
-}
+mod fluxopt_common;
+use fluxopt_common::*;
 
 /// K-B as ADR 0204's test builds it: the pressure conditions, the cell pressures, the face diffusivity and the cells with an
 /// `xmax` face.

@@ -170,14 +170,6 @@ pub fn note_fallback(reason: &str) {
     }
 }
 
-/// Number of device solves that fell back to the CPU, and the last reason.
-pub fn fallbacks() -> (usize, String) {
-    (
-        FALLBACKS.load(Ordering::SeqCst),
-        LAST_FALLBACK.lock().map(|g| g.clone()).unwrap_or_default(),
-    )
-}
-
 static LIVE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static LIVE_BUFS: AtomicUsize = AtomicUsize::new(0);
 static PEAK_BYTES: AtomicUsize = AtomicUsize::new(0);
@@ -226,12 +218,10 @@ pub fn skip_without_device(test: &str) -> bool {
     match probe() {
         DeviceStatus::Available(_) => false,
         DeviceStatus::Unavailable { reason } => {
-            if std::env::var("RCFD_GPU_REQUIRE")
-                .map(|v| !v.is_empty() && v != "0")
-                .unwrap_or(false)
-            {
-                panic!("RCFD_GPU_REQUIRE is set but there is no usable device: {reason}");
-            }
+            assert!(
+                !std::env::var("RCFD_GPU_REQUIRE").is_ok_and(|v| !v.is_empty() && v != "0"),
+                "RCFD_GPU_REQUIRE is set but there is no usable device: {reason}"
+            );
             eprintln!("GPU TEST SKIPPED: {test}: {reason}");
             true
         }

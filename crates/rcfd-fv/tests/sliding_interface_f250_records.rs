@@ -10,18 +10,13 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{annulus_3d, cylinder_ogrid, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, join_non_conformal_cylindrical};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
-
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
+mod sliding_common;
+use sliding_common::*;
 
 fn push(bytes: &mut Vec<u8>, x: f64) {
     bytes.extend_from_slice(&x.to_bits().to_le_bytes());

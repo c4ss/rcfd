@@ -295,7 +295,7 @@ mod tests {
         }
         // boundary normal distance on a unit-width uniform direction: half a cell
         assert!(g.dn.iter().all(|&d| d > 0.0));
-        assert!(g.active == [true; 3]);
+        assert_eq!(g.active, [true; 3]);
     }
 
     #[test]
@@ -314,7 +314,7 @@ mod tests {
         assert!(names.len() >= 6, "{names:?}");
         let lo = names
             .iter()
-            .find(|n| n.contains("x") && (n.contains("min") || n.contains("0") || n.contains("left")))
+            .find(|n| n.contains('x') && (n.contains("min") || n.contains('0') || n.contains("left")))
             .cloned();
         let _ = lo;
         // find the two patches whose face normals point -x and +x

@@ -9,7 +9,7 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
-use rcfd_fv::rotor_interface::{FrozenRotorInterface, RotorFrame};
+use rcfd_core::vec3;
 
 const RI: f64 = 0.5;
 const RO: f64 = 1.0;
@@ -28,19 +28,56 @@ fn run(text: &str, iterations: usize) -> Simulation {
     sim
 }
 
-fn interface(sim: &Simulation, omega_a: f64, z_if: f64) -> FrozenRotorInterface {
-    let cc = sim.geom.mesh.cell_centres();
-    let a: Vec<bool> = cc.iter().map(|c| c[2] < z_if).collect();
-    let b: Vec<bool> = a.iter().map(|x| !x).collect();
-    let z = [0.0, 0.0, 1.0];
-    FrozenRotorInterface::new(
-        &sim.geom,
-        &a,
-        &b,
-        RotorFrame::new([0.0; 3], z, omega_a).unwrap(),
-        RotorFrame::new([0.0; 3], z, 0.0).unwrap(),
-    )
-    .unwrap()
+/// The internal faces between the lower (z < `z_if`) and the upper zone, each with the sign that orients its flux from
+/// the lower to the upper zone, and the total face area.
+struct Interface {
+    faces: Vec<(usize, f64)>,
+    area: f64,
+}
+
+/// Net and absolute flux through an interface and its area.
+struct Closure {
+    net: f64,
+    abs_sum: f64,
+    area: f64,
+}
+
+fn interface(sim: &Simulation, z_if: f64) -> Interface {
+    let mesh = &sim.geom.mesh;
+    let a: Vec<bool> = mesh.cell_centres().iter().map(|c| c[2] < z_if).collect();
+    let (own, nei, sf) = (mesh.owner(), mesh.neighbour(), mesh.face_area_vectors());
+    let mut out = Interface {
+        faces: Vec::new(),
+        area: 0.0,
+    };
+    for f in 0..sim.geom.n_internal {
+        if sim.geom.empty[f] || a[own[f]] == a[nei[f]] {
+            continue;
+        }
+        out.faces.push((f, if a[own[f]] { 1.0 } else { -1.0 }));
+        out.area += vec3::norm(sf[f]);
+    }
+    assert!(!out.faces.is_empty(), "the two zones share no interface face");
+    out
+}
+
+impl Interface {
+    /// The closure of the absolute flux minus the flux of the frame rotating with `omega` about z (0: absolute).
+    fn closure(&self, sim: &Simulation, phi: &[f64], omega: f64) -> Closure {
+        let (fc, sf) = (sim.geom.mesh.face_centres(), sim.geom.mesh.face_area_vectors());
+        let mut c = Closure {
+            net: 0.0,
+            abs_sum: 0.0,
+            area: self.area,
+        };
+        for &(f, sign) in &self.faces {
+            let frame = vec3::cross([0.0, 0.0, omega], fc[f]);
+            let v = sign * (phi[f] - vec3::dot(frame, sf[f]));
+            c.net += v;
+            c.abs_sum += v.abs();
+        }
+        c
+    }
 }
 
 fn lower_mrf(omega: f64, z_max: f64) -> String {
@@ -110,10 +147,10 @@ fn r4_uniform_axial_flow_across_a_stationary_rotating_pair() {
     let p = sim.field("p").unwrap();
     let range = p.iter().cloned().fold(f64::MIN, f64::max) - p.iter().cloned().fold(f64::MAX, f64::min);
     let (m_in, m_out) = (sim.monitors.last("m_in").unwrap(), sim.monitors.last("m_out").unwrap());
-    let fri = interface(&sim, 5.0, 0.4);
+    let fri = interface(&sim, 0.4);
     let phi = sim.flux();
-    let abs = fri.closure(phi);
-    let rel_a = fri.closure_relative_a(&sim.geom, phi);
+    let abs = fri.closure(&sim, phi, 0.0);
+    let rel_a = fri.closure(&sim, phi, 5.0);
     let flux_err = ((m_in + m_out).abs() / m_in.abs()).max((abs.net - m_in.abs()).abs() / m_in.abs());
     let frame_err = (rel_a.net - abs.net).abs() / abs.net.abs();
     println!(
@@ -208,8 +245,8 @@ fn r5_runs() -> Vec<R5> {
             .iter()
             .map(|&(ut, _, _, r)| (ut - tc_analytic(r)).abs())
             .fold(0.0, f64::max);
-        let fri = interface(&sim, omega, 0.2);
-        let c = fri.closure(sim.flux());
+        let fri = interface(&sim, 0.2);
+        let c = fri.closure(&sim, sim.flux(), 0.0);
         let (net, abs) = (c.net.abs() / (V_I * c.area), c.abs_sum / (V_I * c.area));
         println!(
             "  max |u_theta - analytic| = {:.3e} V_i (2e-2); interface net flux {net:.2e} (1e-8), sum |flux| {abs:.3e} (1e-3) in V_i A_if",

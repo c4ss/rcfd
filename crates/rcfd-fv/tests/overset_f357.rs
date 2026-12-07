@@ -12,24 +12,18 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{box_mesh, warp, Grading};
+use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
 use std::time::Instant;
+mod overset_common;
+use overset_common::*;
 
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
 const NU: f64 = 0.01;
 const U_FLOW: Vec3 = [1.0, 0.5, 0.25];
 const DT: f64 = 0.005;
-const STEPS: usize = 40;
 /// Area of the outflow patch `xmax` of the background.
 const A_XMAX: f64 = 2.4 * 2.4;
 
@@ -40,9 +34,6 @@ fn settings() -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -74,29 +65,6 @@ impl Checks {
 }
 
 // ---- the set-ups of ADR 0251 (the same code as crates/rcfd-mesh/tests/overset_f352.rs) ------------------------------------
-
-/// A fixed pseudo-random number in [-1, 1] of a position.
-fn jitter(x: Vec3, seed: f64) -> f64 {
-    let v = (x[0] * 127.1 + x[1] * 311.7 + x[2] * 74.7 + seed).sin() * 43758.5453;
-    2.0 * (v - v.floor()) - 1.0
-}
-
-fn distorted(mesh: &Mesh, lo: f64, hi: f64, dirs: &[usize], amp: f64, planar: bool) -> Mesh {
-    let dirs = dirs.to_vec();
-    warp(mesh, move |p| {
-        let tol = 1e-9 * (hi - lo);
-        if dirs.iter().any(|&d| p[d] - lo < tol || hi - p[d] < tol) {
-            return p;
-        }
-        let key = if planar { [p[0], p[1], 0.0] } else { p };
-        let mut q = p;
-        for &d in &dirs {
-            q[d] += amp * jitter(key, 1.0 + d as f64);
-        }
-        q
-    })
-    .unwrap()
-}
 
 /// The background and the component of B3 (`distort`: B3d) of ADR 0251.
 fn b3_parts(distort: bool) -> (Mesh, Mesh) {
@@ -146,10 +114,6 @@ fn fields(geom: &Arc<FvGeometry>) -> (VectorField, ScalarField) {
     let mut p = ScalarField::uniform("p", geom, 0.0);
     p.set_bc(geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (u, p)
-}
-
-fn patch_flux(geom: &FvGeometry, phi: &[f64], patch: &str) -> f64 {
-    geom.mesh.patch(patch).unwrap().faces().map(|f| phi[f]).sum()
 }
 
 /// The deviations of a uniform state over the cells `keep`.

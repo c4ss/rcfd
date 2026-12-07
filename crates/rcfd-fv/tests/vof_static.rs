@@ -5,8 +5,8 @@ use rcfd_fv::vof::{indicator_fraction, VofSettings, VofSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
-
-const G: f64 = 9.81;
+mod vof_common;
+use vof_common::*;
 
 fn pool(water_top: f64, sigma: f64) -> VofSolver {
     let mesh = Arc::new(box_2d(10, 20, 0.5, 1.0, false, false).unwrap());

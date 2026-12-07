@@ -478,6 +478,10 @@ impl Tracker {
 
     /// Switch on the wall film on the patches of `spec`: parcels that reach one of their faces are absorbed into
     /// it, and the film is advanced at the end of every [`Tracker::advance`]. Refused when a film is already set.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "public signature kept: the caller hands the value over"
+    )]
     pub fn set_film(&mut self, spec: FilmSpec) -> Result<()> {
         if self.film.is_some() {
             return err("wall film: a film is already set");
@@ -523,13 +527,12 @@ impl Tracker {
         self.film.as_ref()
     }
 
-    /// The wall film, mutable.
-    pub fn film_mut(&mut self) -> Option<&mut Film> {
-        self.film.as_mut()
-    }
-
     /// Book the erosion of every parcel hit on the patches of `spec` (ADR 0194 E1 to E4). An observation: the parcels do not
     /// change. Refused when erosion is already set and on a face of the wall film.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "public signature kept: the caller hands the value over"
+    )]
     pub fn set_erosion(&mut self, spec: ErosionSpec) -> Result<()> {
         if self.erosion.is_some() {
             return err("erosion: erosion is already set");
@@ -553,6 +556,10 @@ impl Tracker {
     /// Make the reflecting faces of the patches of `spec` rough (ADR 0194 W1 to W7): each hit reflects about a virtual wall
     /// tilted by a random roughness angle. Refused when a rough wall is already set and on a face that does not reflect
     /// (stick, escape, film) or reflects with restitution 0.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "public signature kept: the caller hands the value over"
+    )]
     pub fn set_rough_wall(&mut self, spec: RoughSpec) -> Result<()> {
         if self.rough.is_some() {
             return err("rough wall: a rough wall is already set");
@@ -568,7 +575,7 @@ impl Tracker {
                         rw.patch_name(k)
                     ))
                 }
-                _ => {
+                WallAction::Stick | WallAction::Escape | WallAction::Film | WallAction::Rough(_) => {
                     return err(format!(
                         "rough wall: patch '{}' does not reflect (stick, escape or film)",
                         rw.patch_name(k)
@@ -1008,6 +1015,14 @@ fn book(cpl: &mut Coupling, cell: usize, m: f64, geff: Vec3, x0: Vec3, v0: Vec3,
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn advance_particle(
     loc: &Locator,
     opts: &Options,
@@ -1217,7 +1232,7 @@ fn advance_particle(
                             hit_cell = cell;
                             v_hit = vm;
                         }
-                        _ => lo = mid,
+                        Walk::Inside(_) | Walk::Lost => lo = mid,
                     }
                 }
                 let (face, cell) = (hit_face, hit_cell);

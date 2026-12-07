@@ -19,7 +19,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 mod dfg_mesh;
-use dfg_mesh::{dfg_family, geo_start, join, uniform};
+use dfg_mesh::dfg_family;
+mod immersed_common;
+use immersed_common::*;
 
 /// Which forcing a run uses.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -86,10 +88,6 @@ fn evaluate(geom: &FvGeometry, ib: &ImmersedForcing, body: usize, u: &[Vec3], du
 // ---------------------------------------------------------------------------------------------------------------------------
 // Circular Couette geometry (the set-up CC of ADR 0218)
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const CC_C: Vec3 = [1.2, 1.2, 0.0];
-const R1: f64 = 0.5;
-const R2: f64 = 1.0;
 
 /// The inner cylinder rotating with `om_in`, the outer (inverted) one with `om_out`, about the axis.
 fn cc_bodies(om_in: f64, om_out: f64) -> Vec<ImmersedBody> {
@@ -475,36 +473,6 @@ fn x2_checks(corrected: bool) {
 // DFG set-up (ADR 0218)
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-/// FeatFlow level 6, `k = 1/200` (docs/reference-data.md, the row "DFG 2D-2 set-up" of the F-219 section).
-const CD_MAX_REF: f64 = 3.2200;
-const CD_MIN_REF: f64 = 3.1569;
-const CD_MEAN_REF: f64 = 3.1884;
-const CL_MAX_REF: f64 = 0.9859;
-const CL_MIN_REF: f64 = -1.0206;
-const ST_REF: f64 = 0.301_88;
-
-/// ADR 0218 T mesh of 2D-2.
-fn t_mesh() -> (Vec<f64>, Vec<f64>) {
-    let xs = join(&[uniform(0.0, 0.6, 240, 0.2), geo_start(84, 1.6, 0.0025)], &[0.0, 0.6]);
-    let ys = uniform(0.0, H, 164, 0.2);
-    (xs, ys)
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
-}
-
 struct Dfg {
     geom: Arc<FvGeometry>,
     u: VectorField,
@@ -551,33 +519,6 @@ fn dfg(xs: &[f64], ys: &[f64], um: f64, forcing: Forcing) -> Dfg {
 // 2D-2
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/// Upward crossings of `v - mean` (linear interpolation).
-fn crossings(t: &[f64], v: &[f64], mean: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    for i in 1..v.len() {
-        if v[i - 1] - mean < 0.0 && v[i] - mean >= 0.0 {
-            let w = (mean - v[i - 1]) / (v[i] - v[i - 1]);
-            out.push(t[i - 1] + w * (t[i] - t[i - 1]));
-        }
-    }
-    out
-}
-
-/// The window statistics of ADR 0218 (its A3 and S2) of one pair of coefficient series.
-#[derive(Debug, Clone, Copy)]
-struct Window {
-    crossings: usize,
-    st: f64,
-    period_spread: f64,
-    max_spread: f64,
-    amplitude: f64,
-    cd_max: f64,
-    cd_min: f64,
-    cd_mean: f64,
-    cl_max: f64,
-    cl_min: f64,
-}
-
 fn window(ts: &[f64], cds: &[f64], cls: &[f64]) -> Window {
     let w0 = ts.iter().position(|&t| t >= 5.5 - 1e-12).unwrap();
     let (tw, dw, lw) = (&ts[w0..], &cds[w0..], &cls[w0..]);
@@ -618,10 +559,6 @@ fn window(ts: &[f64], cds: &[f64], cls: &[f64]) -> Window {
     let mm = maxima.iter().sum::<f64>() / maxima.len() as f64;
     out.max_spread = maxima.iter().map(|m| (m - mm).abs() / mm.abs()).fold(0.0, f64::max);
     out
-}
-
-fn pct(a: f64, r: f64) -> f64 {
-    100.0 * (a - r) / r.abs()
 }
 
 fn print_window(name: &str, w: &Window) {
@@ -1044,21 +981,11 @@ fn a3b_steady_couette_by_time_stepping() {
 // U1 to U5
 // ---------------------------------------------------------------------------------------------------------------------------
 
-fn lcg(seed: &mut u64) -> f64 {
-    *seed = seed
-        .wrapping_mul(6_364_136_223_846_793_005)
-        .wrapping_add(1_442_695_040_888_963_407);
-    ((*seed >> 11) as f64) / ((1u64 << 53) as f64)
-}
-
 fn random_field(n_cells: usize, mut seed: u64) -> Vec<Vec3> {
     (0..n_cells)
         .map(|_| [2.0 * lcg(&mut seed) - 1.0, 2.0 * lcg(&mut seed) - 1.0, 0.0])
         .collect()
 }
-
-const X1: Vec3 = [0.3, -0.2, 0.1];
-const X2: Vec3 = [-1.1, 0.7, 0.4];
 
 /// The forcings of the unit checks with their meshes: CC N 24 with `build` and `build_second_order`, DFG M1.
 fn unit_forcings() -> Vec<(&'static str, Arc<FvGeometry>, ImmersedForcing)> {

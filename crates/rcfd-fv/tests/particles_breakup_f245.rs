@@ -5,13 +5,8 @@ use rcfd_fv::particles::*;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use std::f64::consts::PI;
 use std::sync::Arc;
-
-/// A change of a spec (the refusal lists).
-type Mutator<T> = Box<dyn Fn(&mut T)>;
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
-}
+mod particles_common;
+use particles_common::*;
 
 /// Data B of ADR 0224.
 const SIGMA: f64 = 0.02;

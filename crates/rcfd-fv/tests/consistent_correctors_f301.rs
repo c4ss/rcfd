@@ -31,49 +31,12 @@ use std::sync::Arc;
 
 mod common;
 use common::tight;
-
-fn ubits(v: &[Vec3]) -> Vec<u64> {
-    v.iter().flat_map(|x| x.iter().map(|y| y.to_bits())).collect()
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
-fn max_du(a: &[Vec3], b: &[Vec3]) -> f64 {
-    a.iter()
-        .zip(b)
-        .fold(0.0f64, |m, (x, y)| m.max(vec3::norm(vec3::sub(*x, *y))))
-}
-
-fn max_dp(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()))
-}
-
-fn range(p: &[f64]) -> f64 {
-    let hi = p.iter().fold(f64::NEG_INFINITY, |m, x| m.max(*x));
-    let lo = p.iter().fold(f64::INFINITY, |m, x| m.min(*x));
-    hi - lo
-}
+mod consistent_common;
+use consistent_common::*;
 
 // =================================================================================================================
 // The FB set-up of ADR 0211 (copied from piso_thin_gap_f299.rs, unchanged)
 // =================================================================================================================
-
-const H: f64 = 0.01; // gap width
-const WB: f64 = 0.04; // block width
-const HB: f64 = 5.0; // block height
-const YB: f64 = 0.1; // fluid below the block (and above it)
-const DZ: f64 = 0.01; // depth (one cell, empty front and back)
-const RHO: f64 = 1.0;
-const NU: f64 = 0.01;
-const MASS: f64 = 0.03;
-const GRAV: f64 = 27.0;
-const N_GAP: usize = 16;
-
-fn width() -> f64 {
-    WB + 2.0 * H
-}
 
 /// Closed forms of ADR 0211 M1 to M3 for the numbers of FB.
 #[derive(Debug, Clone, Copy)]
@@ -93,49 +56,6 @@ fn fb_forms() -> FbForms {
         v_b,
         tau: (MASS + m_a) / c,
         u_t: (MASS - RHO * v_b) * GRAV / c,
-    }
-}
-
-fn ramp(first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    let mut s = first;
-    while s < cap {
-        out.push(s);
-        s *= growth;
-    }
-    out
-}
-
-fn one_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut sizes = ramp(first, growth, cap);
-    let rest = len - sizes.iter().sum::<f64>();
-    assert!(rest > 0.0, "ramp longer than the segment");
-    let n = (rest / cap).ceil() as usize;
-    let len = sizes.len();
-    sizes.resize(len + n, rest / n as f64);
-    sizes
-}
-
-fn two_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let r = ramp(first, growth, cap);
-    let mid = len - 2.0 * r.iter().sum::<f64>();
-    assert!(mid > 0.0, "ramps longer than the segment");
-    let n = (mid / cap).ceil() as usize;
-    let mut sizes = r.clone();
-    let len = sizes.len();
-    sizes.resize(len + n, mid / n as f64);
-    sizes.extend(r.iter().rev());
-    sizes
-}
-
-fn push_segment(coords: &mut Vec<f64>, sizes: &[f64], end: f64) {
-    for (k, s) in sizes.iter().enumerate() {
-        let next = if k + 1 == sizes.len() {
-            end
-        } else {
-            coords.last().unwrap() + s
-        };
-        coords.push(next);
     }
 }
 
@@ -431,10 +351,6 @@ fn ma3n_without_the_flag_the_adaptive_count_is_not_used_on_a_moving_mesh() {
 // =================================================================================================================
 // S: the steady-state identities of the extensions (Q5)
 // =================================================================================================================
-
-const U0: f64 = 0.1;
-const V0: f64 = 0.02;
-const LP: f64 = 0.3;
 
 /// SPC and SPX (ADR 0223): the channel periodic in x of `periods` periods of length 0.3, `ymin` at rest, `ymax` with the velocity
 /// `(U0, V0 sin(2 pi x / 0.3), 0)` per face.

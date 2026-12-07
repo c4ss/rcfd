@@ -190,6 +190,10 @@ pub struct PressureControls {
 /// Solve the pressure system on the device chosen by `linear` when that is not the CPU. `None` means the caller must
 /// use the unchanged CPU path (device `cpu`, or `auto` that resolved to the CPU). An explicitly requested device that
 /// fails is fatal (a `cuda` request is never silently downgraded); under `auto` a failing device solve falls back.
+#[allow(
+    clippy::panic,
+    reason = "an explicitly requested device that fails is fatal by design (never silently downgraded)"
+)]
 fn device_solve(
     a: &CsrMatrix,
     b: &[f64],
@@ -288,6 +292,10 @@ pub struct PressureTerms<'a> {
 
 /// Solve `div(gamma grad p) = div(phiHbyA)` starting from `p`. Returns the normalised initial residual, the total linear
 /// iterations and (with `terms.want_parts`) the parts of the initial residual.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn solve_pressure(
     geom: &FvGeometry,
     gamma_p: &[f64],
@@ -366,12 +374,11 @@ pub fn solve_pressure(
         // the explicit non-orthogonal term uses the current pressure from the first solve on (so that repeated
         // outer iterations converge to the fully corrected solution and the initial residual below vanishes there)
         let grad = if ctl.non_orth_correctors > 0 {
-            Some(match grad_fn {
-                Some(gf) => gf(p),
-                None => {
-                    let bv = boundary_values_pbc(geom, bc, p);
-                    least_squares(geom, p, &bv)
-                }
+            Some(if let Some(gf) = grad_fn {
+                gf(p)
+            } else {
+                let bv = boundary_values_pbc(geom, bc, p);
+                least_squares(geom, p, &bv)
             })
         } else {
             None
@@ -415,12 +422,11 @@ pub fn solve_pressure(
             } else {
                 device_solve(&csr, &pm.b, p, &ctl.solver, &ctl.linear, true)
             };
-            iters += match dev {
-                Some(s) => s,
-                None => {
-                    let amg = Amg::new(&csr, ctl.linear.amg_settings());
-                    cg(&csr, &pm.b, p, &amg, &ctl.solver)
-                }
+            iters += if let Some(s) = dev {
+                s
+            } else {
+                let amg = Amg::new(&csr, ctl.linear.amg_settings());
+                cg(&csr, &pm.b, p, &amg, &ctl.solver)
             }
             .iterations;
         }
@@ -440,7 +446,7 @@ pub fn pressure_system_src(
     ctl: &PressureControls,
     vol_src: Option<&[f64]>,
 ) -> Option<FvMatrix> {
-    if ctl.non_orth_correctors > 0 || bc.coupled.iter().any(|c| c.is_some()) {
+    if ctl.non_orth_correctors > 0 || bc.coupled.iter().any(std::option::Option::is_some) {
         return None;
     }
     let mut div = divergence(geom, phi_hby_a);

@@ -14,7 +14,6 @@ use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{
@@ -26,18 +25,11 @@ use std::sync::Arc;
 
 mod common;
 use common::{tg_conditions, tg_pose, tg_u, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
 
-const DEPTH: f64 = 0.1;
-const T_END: f64 = 0.5;
 /// Half the side of the component square.
 const HALF: f64 = 0.6;
-
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -47,9 +39,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {

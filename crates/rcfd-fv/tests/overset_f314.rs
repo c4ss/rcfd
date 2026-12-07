@@ -12,7 +12,6 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, containment_margin, CellKind, Connectivity, Overset, OversetSpec, Stencil};
@@ -23,15 +22,8 @@ use std::time::Instant;
 
 mod common;
 use common::{tg_conditions, tg_pose, tg_u, uniform, NU_TG};
-
-const DEPTH: f64 = 0.1;
-const T_END: f64 = 0.5;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod overset_common;
+use overset_common::*;
 
 fn settings() -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU_TG);
@@ -40,9 +32,6 @@ fn settings() -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -1022,9 +1011,6 @@ fn smc_single_moving_mesh_time_error() {
 
 // ---- amendment 3: the component at rest with the fringe phase locked between the levels (RL) -----------------------------
 
-/// Background cell size of level 1.
-const H1: f64 = PI / 40.0;
-
 /// RL of amendment 3: a component of half width `7.5 H1` (its cells are 3/4 of the background cells at every level) with
 /// its corner on the background node `(9 H1, 9 H1)` and the hole half width `3.1 H1`, so that every fringe centre falls at
 /// the same place in its donor cell at every level.
@@ -1094,36 +1080,6 @@ fn a3_rest_with_the_fringe_phase_locked() {
 }
 
 // ---- amendment 4: the first-order term of the calculated component cells at rest ----------------------------------------
-
-/// Ring of every calculated component cell: 1 with a fringe face neighbour, `n + 1` with a face neighbour in ring `n`
-/// (0 for every other cell).
-fn rings(s: &OversetSolver) -> Vec<usize> {
-    let n = s.geom.n_cells();
-    let nb = s.conn.n_background_cells;
-    let ov = &s.coupling.as_ref().unwrap().overset;
-    let calc = |c: usize| c >= nb && s.conn.kind[c] == CellKind::Calculated;
-    let mut ring = vec![0usize; n];
-    let mut front: Vec<usize> = (nb..n)
-        .filter(|&c| calc(c) && ov.neighbours(c).iter().any(|&q| s.conn.kind[q] == CellKind::Fringe))
-        .collect();
-    let mut k = 1;
-    while !front.is_empty() {
-        for &c in &front {
-            ring[c] = k;
-        }
-        let mut next = Vec::new();
-        for &c in &front {
-            for &q in ov.neighbours(c) {
-                if calc(q) && ring[q] == 0 && !next.contains(&q) {
-                    next.push(q);
-                }
-            }
-        }
-        k += 1;
-        front = next;
-    }
-    ring
-}
 
 /// Root mean square (volume-weighted) and largest error at `t = 0.5` over the calculated component cells whose ring
 /// satisfies `pick`.

@@ -9,17 +9,12 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{annulus_3d, box_2d, box_mesh, cylinder_ogrid, Grading};
 use rcfd_mesh::motion::{cell_swept_sum, Pose};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
-
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
+mod overset_common;
+use overset_common::*;
 
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);

@@ -27,7 +27,7 @@ const CLUSTER_GAP: f64 = 1e-6;
 /// Smallest accepted pivot ratio `d_i / a_ii` of an automatic shift (D3).
 const AUTO_PIVOT_RATIO: f64 = 1e-8;
 /// Seed of the pseudo-random start vectors (D4).
-const START_SEED: u64 = 0xD1B54A32D192ED03;
+const START_SEED: u64 = 0xD1B5_4A32_D192_ED03;
 /// Relative symmetry tolerance of the sparse inputs (as ADR 0274 D6).
 const SYMMETRY_TOLERANCE: f64 = 1e-12;
 
@@ -432,7 +432,7 @@ fn generalized_unchecked(k: &[f64], m: &[f64], n: usize) -> Result<DenseEigen, E
     let cmat = forward(&wt);
     let mut e = jacobi(symmetrised(&cmat, n), n)?;
     // x = L^{-T} y
-    for v in e.vectors.iter_mut() {
+    for v in &mut e.vectors {
         for i in (0..n).rev() {
             let mut s = v[i];
             for kk in i + 1..n {
@@ -511,9 +511,8 @@ fn checked_points(
     factorisation: Factorisation,
     n: usize,
 ) -> Result<Option<&[[f64; 3]]>, EigenError> {
-    let p = match (factorisation, points) {
-        (Factorisation::Supernodal, Some(p)) => p,
-        _ => return Ok(None),
+    let (Factorisation::Supernodal, Some(p)) = (factorisation, points) else {
+        return Ok(None);
     };
     if p.len() != n {
         return Err(EigenError::DimensionMismatch {
@@ -757,6 +756,10 @@ pub fn count_below(k: &CsrMatrix, m: &CsrMatrix, s: f64, ordering: &SkylineOrder
     count_unchecked(k, m, s, ordering, Factorisation::Envelope, None)
 }
 
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn factor_shifted(
     k: &CsrMatrix,
     m: &CsrMatrix,
@@ -822,7 +825,9 @@ fn factor_shifted(
 }
 
 fn lcg(s: &mut u64) -> u64 {
-    *s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    *s = s
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
     *s
 }
 
@@ -847,6 +852,14 @@ fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
 /// The lowest `count` eigenpairs of `K x = lambda M x` (`K` symmetric, `M` symmetric positive definite) by subspace
 /// iteration on the factor of `K + sigma M` with a Rayleigh-Ritz step, each pair converged to the residual tolerance,
 /// and verified by a Sturm count above the last converged cluster (ADR 0283 D3 to D8).
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn lowest_eigenpairs(
     k: &CsrMatrix,
     m: &CsrMatrix,
@@ -863,36 +876,33 @@ pub fn lowest_eigenpairs(
             subspace: q,
         });
     }
-    let mut x: Vec<Vec<f64>> = match &opts.start {
-        Some(cols) => {
-            if cols.len() != q {
-                return Err(EigenError::BadStart {
-                    reason: format!("{} columns for a subspace of {q}", cols.len()),
-                });
-            }
-            if let Some(j) = cols
-                .iter()
-                .position(|c| c.len() != n || c.iter().any(|v| !v.is_finite()))
-            {
-                return Err(EigenError::BadStart {
-                    reason: format!("column {j} has a wrong length or a non-finite entry"),
-                });
-            }
-            cols.clone()
+    let mut x: Vec<Vec<f64>> = if let Some(cols) = &opts.start {
+        if cols.len() != q {
+            return Err(EigenError::BadStart {
+                reason: format!("{} columns for a subspace of {q}", cols.len()),
+            });
         }
-        None => {
-            let mut cols = Vec::with_capacity(q);
-            cols.push(matvec(m, &vec![1.0; n]));
-            let mut s = START_SEED;
-            for _ in 1..q {
-                cols.push(
-                    (0..n)
-                        .map(|_| ((lcg(&mut s) >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0)
-                        .collect(),
-                );
-            }
-            cols
+        if let Some(j) = cols
+            .iter()
+            .position(|c| c.len() != n || c.iter().any(|v| !v.is_finite()))
+        {
+            return Err(EigenError::BadStart {
+                reason: format!("column {j} has a wrong length or a non-finite entry"),
+            });
         }
+        cols.clone()
+    } else {
+        let mut cols = Vec::with_capacity(q);
+        cols.push(matvec(m, &vec![1.0; n]));
+        let mut s = START_SEED;
+        for _ in 1..q {
+            cols.push(
+                (0..n)
+                    .map(|_| ((lcg(&mut s) >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0)
+                    .collect(),
+            );
+        }
+        cols
     };
     let points = checked_points(opts.points.as_deref(), opts.factorisation, n)?;
     let (fac, a, sigma) = factor_shifted(k, m, opts.shift, &opts.ordering, opts.factorisation, points)?;
@@ -914,13 +924,13 @@ pub fn lowest_eigenpairs(
                 return Err(EigenError::RankDeficient { iteration: it });
             }
             let inv = 1.0 / nm.sqrt();
-            for v in xb[j].iter_mut() {
+            for v in &mut xb[j] {
                 *v *= inv;
             }
-            for v in yb[j].iter_mut() {
+            for v in &mut yb[j] {
                 *v *= inv;
             }
-            for v in y[j].iter_mut() {
+            for v in &mut y[j] {
                 *v *= inv;
             }
         }
@@ -988,9 +998,8 @@ pub fn lowest_eigenpairs(
                     Err(e) => fail = Some(e),
                 }
             }
-            let (s, c) = match counted {
-                Some(v) => v,
-                None => return Err(fail.expect("a refusal")),
+            let Some((s, c)) = counted else {
+                return Err(fail.expect("a refusal"));
             };
             if c != mp {
                 return Err(EigenError::SturmMismatch {
@@ -1000,7 +1009,7 @@ pub fn lowest_eigenpairs(
                 });
             }
             let mut vectors: Vec<Vec<f64>> = x.into_iter().take(count).collect();
-            for v in vectors.iter_mut() {
+            for v in &mut vectors {
                 normalise_sign(v);
             }
             return Ok(GeneralizedEigen {
@@ -1270,6 +1279,14 @@ enum BucklingRun {
 
 /// Steps 1 to 5 with `q` columns from the start `x0`.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn buckling_iterate(
     k: &CsrMatrix,
     kg: &CsrMatrix,
@@ -1296,10 +1313,10 @@ fn buckling_iterate(
                 return Err(EigenError::RankDeficient { iteration: it });
             }
             let inv = 1.0 / nk.sqrt();
-            for v in xb[j].iter_mut() {
+            for v in &mut xb[j] {
                 *v *= inv;
             }
-            for v in y[j].iter_mut() {
+            for v in &mut y[j] {
                 *v *= inv;
             }
         }
@@ -1387,9 +1404,8 @@ fn buckling_iterate(
                 Err(e) => fail = Some(e),
             }
         }
-        let (mut s, mut c) = match counted {
-            Some(v) => v,
-            None => return Err(fail.expect("a refusal")),
+        let Some((mut s, mut c)) = counted else {
+            return Err(fail.expect("a refusal"));
         };
         if c != mp && !exhausted && mp == positive {
             // the subspace holds no positive Ritz value beyond the wanted set (its other values are negative),
@@ -1424,7 +1440,7 @@ fn buckling_iterate(
         }
         let found = count.min(mp);
         let mut vectors: Vec<Vec<f64>> = x.into_iter().take(found).collect();
-        for v in vectors.iter_mut() {
+        for v in &mut vectors {
             normalise_sign(v);
         }
         return Ok(BucklingRun::Done(BucklingEigen {

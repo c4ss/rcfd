@@ -6,40 +6,8 @@ use rcfd_fv::vof::{VofSettings, VofSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d, box_mesh, Grading};
 use std::sync::Arc;
-
-/// Area of the disc of radius `r` centred at the origin intersected with `[x0, x1] x [y0, y1]`: the clipped chord integrated
-/// with the antiderivative of `sqrt(r^2 - x^2)`, split where the clipping changes (exact up to round-off).
-fn disc_rect(x0: f64, x1: f64, y0: f64, y1: f64, r: f64) -> f64 {
-    let f = |x: f64| {
-        let x = x.clamp(-r, r);
-        0.5 * (x * (r * r - x * x).max(0.0).sqrt() + r * r * (x / r).asin())
-    };
-    let (a, b) = (x0.max(-r), x1.min(r));
-    if a >= b || y0 >= y1 {
-        return 0.0;
-    }
-    let mut pts = vec![a, b];
-    for y in [y0, y1] {
-        if y.abs() < r {
-            let xb = (r * r - y * y).sqrt();
-            pts.extend([-xb, xb].into_iter().filter(|&x| x > a && x < b));
-        }
-    }
-    pts.sort_by(f64::total_cmp);
-    let mut area = 0.0;
-    for w in pts.windows(2) {
-        let (p, q) = (w[0], w[1]);
-        let m = 0.5 * (p + q);
-        let sm = (r * r - m * m).max(0.0).sqrt();
-        if y1.min(sm) <= y0.max(-sm) {
-            continue;
-        }
-        let up = if y1 < sm { y1 * (q - p) } else { f(q) - f(p) };
-        let lo = if y0 > -sm { y0 * (q - p) } else { -(f(q) - f(p)) };
-        area += up - lo;
-    }
-    area
-}
+mod vof_common;
+use vof_common::*;
 
 /// Volume of the ball of radius `r` centred at the origin intersected with a box: `disc_rect` of the slice radius integrated
 /// over z, 5-point Gauss-Legendre on 16 sub-intervals between the points where the slice changes shape.

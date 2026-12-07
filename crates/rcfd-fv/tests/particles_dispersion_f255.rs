@@ -4,10 +4,8 @@
 use rcfd_fv::particles::*;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use std::sync::Arc;
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
-}
+mod particles_common;
+use particles_common::*;
 
 /// The moment system of ADR 0208 D3 (an independent derivation): `u` a Markov jump process of variance `sigma2` and
 /// redraw rate `1/t_l`, `dv/dt = (u - v)/tau`, `dX/dt = v`, from `X = v = 0`; RK4 with `n` steps to `t`. Returns `<X^2>`.

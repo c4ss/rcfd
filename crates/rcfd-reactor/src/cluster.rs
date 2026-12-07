@@ -34,12 +34,11 @@ pub fn cluster(states: &[Vec<f64>], s: &[f64], tau: f64) -> (Vec<usize>, Vec<usi
     let mut cluster_of = Vec::with_capacity(states.len());
     for (i, st) in states.iter().enumerate() {
         let hit = reps.iter().position(|&r| scaled_dist(st, &states[r], s) <= tau);
-        match hit {
-            Some(c) => cluster_of.push(c),
-            None => {
-                cluster_of.push(reps.len());
-                reps.push(i);
-            }
+        if let Some(c) = hit {
+            cluster_of.push(c);
+        } else {
+            cluster_of.push(reps.len());
+            reps.push(i);
         }
     }
     (reps, cluster_of)

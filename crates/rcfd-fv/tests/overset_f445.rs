@@ -12,10 +12,9 @@ use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::overset::{FringeFlux, MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
-use rcfd_mesh::overset::{compose, CellKind, Connectivity, DonorInterpolation, Overset, OversetSpec, Stencil};
+use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -23,22 +22,12 @@ use std::time::Instant;
 
 mod common;
 use common::{tg_u, u_pose, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
 
-const DEPTH: f64 = 0.1;
-/// Background cell size of level 1.
-const H1: f64 = PI / 40.0;
 /// Half width of the component and of the hole (ADR 0232 RL).
 const HALF: f64 = 7.5 * H1;
-const HOLE: f64 = 3.1 * H1;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-const G: FringeFlux = FringeFlux::PrescribedOwnGradient;
 const P: FringeFlux = FringeFlux::Prescribed;
-const DEFAULT: FringeFlux = FringeFlux::PressureEquation;
 
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -47,9 +36,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -103,39 +89,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64, mode: DonorInterpolatio
     ov
 }
 
-/// One set-up of ADR 0340: the background at level `lb`, a component of half width `7.5 H` with `n_side` cells per side
-/// whose centre lies at `(centre, centre)` (in units of `H`), `steps` steps to the time `end`.
-#[derive(Clone, Copy)]
-struct Case {
-    lb: usize,
-    n_side: usize,
-    centre: f64,
-    steps: usize,
-    end: f64,
-}
-
-/// `RL(l, l)` of ADR 0246 with `200 l` steps to `t = 0.5`.
-fn rl(l: usize) -> Case {
-    Case {
-        lb: l,
-        n_side: 20 * l,
-        centre: 16.5,
-        steps: 200 * l,
-        end: 0.5,
-    }
-}
-
-/// RE of ADR 0340: equal spacings, both fringes at the fraction 0.25 or 0.75 of a donor cell along the whole ring.
-fn re(l: usize) -> Case {
-    Case {
-        lb: l,
-        n_side: 15 * l,
-        centre: 16.5 + 0.25 / l as f64,
-        steps: 200 * l,
-        end: 0.5,
-    }
-}
-
 impl Case {
     fn overset(&self, mode: DonorInterpolation) -> Overset {
         let bs = uniform(0.0, PI, 40 * self.lb);
@@ -170,8 +123,6 @@ fn geometry_at(ov: &Overset, pose: &Pose) -> Arc<FvGeometry> {
     Arc::new(FvGeometry::new(Arc::new(mesh_at(ov, pose))).unwrap())
 }
 
-const SIDES: [&str; 4] = ["xmin", "xmax", "ymin", "ymax"];
-
 fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
     for name in SIDES {
         let v: Vec<Vec3> = geom
@@ -188,68 +139,6 @@ fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
 /// Observed order between two values on meshes whose spacings have the ratio `ratio` (coarse over fine).
 fn order(coarse: f64, fine: f64, ratio: f64) -> f64 {
     (coarse / fine).ln() / ratio.ln()
-}
-
-/// The stencil of the cell `c` in `conn`.
-fn stencil_of(conn: &Connectivity, c: usize) -> Option<&Stencil> {
-    conn.stencils.iter().find(|(k, _)| *k == c).map(|(_, s)| s)
-}
-
-fn same_stencil(a: &Stencil, b: &Stencil) -> bool {
-    a.cells == b.cells
-        && a.weights.len() == b.weights.len()
-        && a.weights
-            .iter()
-            .zip(&b.weights)
-            .all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
-/// The background fringe stencils of `conn` replaced by those of `quad` (ADR 0340 Qb).
-fn substitute_background_fringe(conn: &mut Connectivity, quad: &Connectivity) {
-    let nb = conn.n_background_cells;
-    for (c, stn) in conn.stencils.iter_mut() {
-        if *c < nb {
-            *stn = stencil_of(quad, *c)
-                .expect("a fringe cell of both connectivities")
-                .clone();
-        }
-    }
-}
-
-/// ADR 0340 QS on a substituted connectivity `conn` against the linear one `lin`: the number of component fringe stencils
-/// that differ from the linear ones, and the number of background fringe stencils that do not have nine calculated
-/// component cells with the linear donor first.
-fn qs(conn: &Connectivity, lin: &Connectivity) -> (usize, usize) {
-    let nb = conn.n_background_cells;
-    let (mut comp_changed, mut bg_bad) = (0, 0);
-    for (c, stn) in &conn.stencils {
-        let l = stencil_of(lin, *c).expect("the same fringe cells");
-        if *c >= nb {
-            comp_changed += usize::from(!same_stencil(stn, l));
-        } else {
-            let ok = stn.cells.len() == 9
-                && stn.cells[0] == l.cells[0]
-                && stn
-                    .cells
-                    .iter()
-                    .all(|&k| k >= nb && conn.kind[k] == CellKind::Calculated);
-            bg_bad += usize::from(!ok);
-        }
-    }
-    (comp_changed, bg_bad)
-}
-
-fn area_max(geom: &FvGeometry) -> f64 {
-    geom.mesh
-        .face_area_vectors()
-        .iter()
-        .map(|s| vec3::norm(*s))
-        .fold(0.0, f64::max)
-}
-
-/// Net flux through a patch.
-fn patch_flux(geom: &FvGeometry, phi: &[f64], patch: &str) -> f64 {
-    geom.mesh.patch(patch).unwrap().faces().map(|f| phi[f]).sum()
 }
 
 fn state_hash(s: &OversetSolver) -> u64 {
@@ -295,9 +184,6 @@ struct Run {
     err_hist: Vec<f64>,
     secs: f64,
 }
-
-/// Times at which a run to `t = 0.5` keeps its state; every one is a whole number of steps at every level.
-const TIMES: [f64; 5] = [0.0025, 0.025, 0.125, 0.25, 0.5];
 
 /// A Taylor-Green solver on the set-up `case` at `t = 0` with the fringe mode `mode` and the default stencils.
 fn tg_solver(case: &Case, mode: FringeFlux) -> OversetSolver {
@@ -420,28 +306,6 @@ fn run(case: &Case, qb: bool, mode: FringeFlux, times: &[f64]) -> Run {
         failed,
         err_hist,
         secs: t0.elapsed().as_secs_f64(),
-    }
-}
-
-/// Volume-weighted mean square.
-#[derive(Default, Clone, Copy)]
-struct Acc {
-    w: f64,
-    sum: f64,
-    sq: f64,
-}
-
-impl Acc {
-    fn add(&mut self, weight: f64, v: f64) {
-        self.w += weight;
-        self.sum += weight * v;
-        self.sq += weight * v * v;
-    }
-    fn mean(&self) -> f64 {
-        self.sum / self.w.max(1e-300)
-    }
-    fn rms(&self) -> f64 {
-        (self.sq / self.w.max(1e-300)).sqrt()
     }
 }
 
@@ -704,9 +568,6 @@ fn a1(tag: &str, pr: &Pair, c: &mut Checks) {
 
 // ---- B1: without the opt-in ------------------------------------------------------------------------------------------------
 
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
-
 /// The set-up U of ADR 0219 at `t = 0`.
 fn u_new() -> OversetSolver {
     let bs = uniform(-2.5, 5.0, 50);
@@ -819,12 +680,6 @@ fn u1_uniform_flow_through_a_moving_rotating_component() {
 }
 
 // ---- UA: a uniform flow with a constant acceleration -----------------------------------------------------------------------
-
-const UA_ACC: Vec3 = [2.0, 1.0, 0.0];
-
-fn ua_u(t: f64) -> Vec3 {
-    [1.0 + 2.0 * t, 0.5 + t, 0.0]
-}
 
 /// UA of ADR 0347 (amendment 1: the pressure gradient `-a . n` on the background sides) under `mode`, with `offset`
 /// added to the starting pressure of the calculated component cells: the largest relative velocity error over the

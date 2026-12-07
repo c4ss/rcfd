@@ -7,9 +7,8 @@ use rcfd_fv::vof::{indicator_fraction, AlphaTransport, VofSettings, VofSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, Symmetry, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
-
-const YC_REF: f64 = 1.0813;
-const V_REF: f64 = 0.2417;
+mod vof_common;
+use vof_common::*;
 
 /// The w40d bubble on `n` x `2n` cells with `edit` applied to the settings.
 fn bubble(n: usize, edit: &dyn Fn(&mut VofSettings)) -> VofSolver {

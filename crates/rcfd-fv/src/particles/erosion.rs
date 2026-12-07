@@ -266,15 +266,6 @@ impl Erosion {
         }
     }
 
-    /// Impact mass flux `M_f / (A_f t)` of face `k` over the time `t` [kg/(m^2 s)]; 0 when `t` is not positive.
-    pub fn impact_flux(&self, k: usize, t: f64) -> f64 {
-        if t > 0.0 {
-            self.impact[k] / (self.area[k] * t)
-        } else {
-            0.0
-        }
-    }
-
     /// Depth rate `rate / density` of face `k` over the time `t` [m/s].
     pub fn depth_rate(&self, k: usize, t: f64) -> f64 {
         self.rate(k, t) / self.density

@@ -20,24 +20,17 @@ use std::sync::Arc;
 use std::time::Instant;
 
 mod dfg_mesh;
-use dfg_mesh::{dfg_family, geo_start, join, uniform};
+use dfg_mesh::dfg_family;
 
 mod common;
 use common::fnv;
+mod immersed_common;
+use immersed_common::*;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG set-up
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-const CD_REF: f64 = 5.579_535_233_84;
-const CL_REF: f64 = 0.010_618_948_146;
-const ST_REF: f64 = 0.301_88;
 const DP_REF: f64 = 0.117_520_166_97;
 
 fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
@@ -45,13 +38,6 @@ fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
         .iter()
         .flat_map(|v| v.iter().map(|x| x.to_bits()))
         .chain(p.iter().map(|x| x.to_bits())))
-}
-
-/// ADR 0218 T mesh of 2D-2.
-fn t_mesh() -> (Vec<f64>, Vec<f64>) {
-    let xs = join(&[uniform(0.0, 0.6, 240, 0.2), geo_start(84, 1.6, 0.0025)], &[0.0, 0.6]);
-    let ys = uniform(0.0, H, 164, 0.2);
-    (xs, ys)
 }
 
 fn cylinder() -> ImmersedBody {
@@ -63,16 +49,6 @@ fn cylinder() -> ImmersedBody {
             radius: 0.5 * DIAM,
         },
     )
-}
-
-/// Exact face average of the inflow profile `4 U_m y (H - y)/H^2` over `[y1, y2]`.
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
 }
 
 struct Dfg {
@@ -422,18 +398,6 @@ fn two_d_one_plain_forcing_printed() {
 // 2D-2
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/// Upward crossings of `v - mean` (linear interpolation).
-fn crossings(t: &[f64], v: &[f64], mean: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    for i in 1..v.len() {
-        if v[i - 1] - mean < 0.0 && v[i] - mean >= 0.0 {
-            let w = (mean - v[i - 1]) / (v[i] - v[i - 1]);
-            out.push(t[i - 1] + w * (t[i] - t[i - 1]));
-        }
-    }
-    out
-}
-
 /// ADR 0218 A3, S2, S3 (T), E1 (T).
 #[test]
 #[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
@@ -531,11 +495,6 @@ fn a3_two_d_two_strouhal_number() {
 // Circular Couette (CC)
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const CC_C: Vec3 = [1.2, 1.2, 0.0];
-const R1: f64 = 0.5;
-const R2: f64 = 1.0;
-const OMEGA: f64 = 1.0;
-
 fn cc_bodies() -> Vec<ImmersedBody> {
     let mut inner = ImmersedBody::fixed(
         "inner",
@@ -557,15 +516,6 @@ fn cc_bodies() -> Vec<ImmersedBody> {
     );
     outer.inverted = true;
     vec![inner, outer]
-}
-
-fn cc_exact(x: Vec3) -> Vec3 {
-    let (dx, dy) = (x[0] - CC_C[0], x[1] - CC_C[1]);
-    let r = (dx * dx + dy * dy).sqrt();
-    let a = -OMEGA * R1 * R1 / (R2 * R2 - R1 * R1);
-    let b = OMEGA * R1 * R1 * R2 * R2 / (R2 * R2 - R1 * R1);
-    let ut = a * r + b / r;
-    [-ut * dy / r, ut * dx / r, 0.0]
 }
 
 fn cc_fields(n: usize, modified: bool) -> (Arc<FvGeometry>, VectorField, ScalarField, ImmersedForcing) {
@@ -725,13 +675,6 @@ fn v3_circular_couette_with_piso() {
 // ---------------------------------------------------------------------------------------------------------------------------
 // G1, B1, R1 to R3, N1
 // ---------------------------------------------------------------------------------------------------------------------------
-
-fn lcg(seed: &mut u64) -> f64 {
-    *seed = seed
-        .wrapping_mul(6_364_136_223_846_793_005)
-        .wrapping_add(1_442_695_040_888_963_407);
-    ((*seed >> 11) as f64) / ((1u64 << 53) as f64)
-}
 
 /// ADR 0218 G1.
 #[test]

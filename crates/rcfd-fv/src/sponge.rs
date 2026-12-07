@@ -258,7 +258,9 @@ impl Sponge {
     pub fn second_rates(&self, geom: &FvGeometry) -> Result<Vec<f64>> {
         match self.form {
             SpongeForm::MatchedShifted(MatchedOptions { second: Some(l), .. }) => l.rates(geom),
-            _ => Ok(vec![0.0; geom.n_cells()]),
+            SpongeForm::Plain | SpongeForm::Matched { .. } | SpongeForm::MatchedShifted(_) => {
+                Ok(vec![0.0; geom.n_cells()])
+            }
         }
     }
 
@@ -725,7 +727,7 @@ mod tests {
             }
             seen += 1;
             for k in 0..5 {
-                let scale = if want[k] != 0.0 { want[k].abs() } else { 1.0 };
+                let scale = if want[k] == 0.0 { 1.0 } else { want[k].abs() };
                 worst = worst.max((res[c][k] - want[k]).abs() / scale);
             }
             let dp = state.p - reference.p;
@@ -765,7 +767,7 @@ mod tests_f340 {
     };
 
     fn rel(got: f64, want: f64) -> f64 {
-        (got - want).abs() / if want != 0.0 { want.abs() } else { 1.0 }
+        (got - want).abs() / if want == 0.0 { 1.0 } else { want.abs() }
     }
 
     /// F2: the source of DR14 with one layer on a prescribed field (the set-up of F1 with a

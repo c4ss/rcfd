@@ -21,11 +21,6 @@ pub enum Level {
 static LEVEL: AtomicU8 = AtomicU8::new(Level::Info as u8);
 static SINK: Mutex<Option<Vec<String>>> = Mutex::new(None);
 
-/// Set the maximum level that is emitted.
-pub fn set_level(l: Level) {
-    LEVEL.store(l as u8, Ordering::Relaxed);
-}
-
 /// Whether messages at `l` are currently emitted.
 pub fn enabled(l: Level) -> bool {
     (l as u8) <= LEVEL.load(Ordering::Relaxed)
@@ -33,12 +28,15 @@ pub fn enabled(l: Level) -> bool {
 
 /// Start capturing messages in memory instead of printing (for tests/services).
 pub fn capture_start() {
-    *SINK.lock().unwrap() = Some(Vec::new());
+    *SINK.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Vec::new());
 }
 
 /// Stop capturing and return the captured lines.
 pub fn capture_take() -> Vec<String> {
-    SINK.lock().unwrap().take().unwrap_or_default()
+    SINK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .unwrap_or_default()
 }
 
 /// Emit a message (used by the macros).
@@ -46,8 +44,8 @@ pub fn emit(l: Level, msg: &str) {
     if !enabled(l) {
         return;
     }
-    let line = format!("[{:?}] {}", l, msg);
-    let mut sink = SINK.lock().unwrap();
+    let line = format!("[{l:?}] {msg}");
+    let mut sink = SINK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     match sink.as_mut() {
         Some(v) => v.push(line),
         None => eprintln!("{line}"),
@@ -70,9 +68,9 @@ macro_rules! rcfd_debug { ($($a:tt)*) => { $crate::log::emit($crate::log::Level:
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn level_filter_and_capture() {
-        set_level(Level::Info);
         capture_start();
         crate::rcfd_info!("hello {}", 1);
         crate::rcfd_debug!("hidden");

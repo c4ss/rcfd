@@ -1122,12 +1122,12 @@ where
         fields.push(solver.p.values.clone());
         let mut from: &Mesh = &solver.geom.mesh;
         if let Some((_, mid_mesh, t1)) = &step.coarsened {
-            for f in fields.iter_mut() {
+            for f in &mut fields {
                 *f = in_cycle(k, transfer_field(from, mid_mesh, t1, f, mode, axes))?;
             }
             from = mid_mesh;
         }
-        for f in fields.iter_mut() {
+        for f in &mut fields {
             *f = in_cycle(k, transfer_field(from, &mesh, &step.transfer, f, mode, axes))?;
         }
         let geom = Arc::new(in_cycle(k, FvGeometry::new(Arc::new(mesh)))?);

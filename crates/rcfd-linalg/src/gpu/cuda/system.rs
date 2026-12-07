@@ -87,7 +87,7 @@ impl DeviceSystem {
             GpuPrecond::Jacobi => (
                 a.diag()
                     .iter()
-                    .map(|&d| if d != 0.0 { 1.0 / d } else { 1.0 })
+                    .map(|&d| if d == 0.0 { 1.0 } else { 1.0 / d })
                     .collect::<Vec<f64>>(),
                 None,
             ),
@@ -379,7 +379,7 @@ impl DeviceSystem {
 
 /// One-shot device reductions and elementwise kernels on host slices (used by tests and diagnostics).
 pub mod ops {
-    use super::*;
+    use super::{launch, rt, BackendError, DeviceBuf, Scratch};
 
     fn pair(a: &[f64], b: &[f64]) -> Result<(), BackendError> {
         if a.len() != b.len() {

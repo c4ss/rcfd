@@ -230,7 +230,7 @@ fn fresh(n: usize, state: &mut u64, basis: &[Vec<f64>]) -> Vec<f64> {
         orthogonalise(&mut v, basis, &mut scratch);
         let after = norm(&v);
         if after > 1e-3 * before {
-            for x in v.iter_mut() {
+            for x in &mut v {
                 *x /= after;
             }
             return v;
@@ -349,7 +349,7 @@ pub fn nearest_pencil_eigenpairs(
         let mut w = lu.solve(&bv);
         let before = norm(&w);
         let mut h = vec![0.0; j + 2];
-        orthogonalise(&mut w, &basis, &mut h[..j + 1]);
+        orthogonalise(&mut w, &basis, &mut h[..=j]);
         let after = norm(&w);
         let m = j + 1;
         let next = if after <= BREAKDOWN * before {
@@ -435,7 +435,7 @@ fn finish(
         } else {
             C64::ONE
         };
-        for z in x.iter_mut() {
+        for z in &mut x {
             *z = (*z * phase).scale(1.0 / nx);
         }
         x[big].im = 0.0;

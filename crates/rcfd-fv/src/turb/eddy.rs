@@ -11,7 +11,7 @@ pub fn patch_faces(geom: &FvGeometry, patches: &[&str]) -> Vec<usize> {
     patches
         .iter()
         .filter_map(|n| geom.mesh.patch(n))
-        .flat_map(|p| p.faces())
+        .flat_map(rcfd_mesh::Patch::faces)
         .collect()
 }
 
