@@ -38,18 +38,13 @@ use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel, SolidResult};
 use rcfd_core::vec3::Vec3;
 
-/// Whether elements of `kind` take the structural geometric stiffness of this module (Beam2, Shell4, Shell3).
-pub fn is_structural(kind: ElementKind) -> bool {
-    matches!(kind, ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3)
-}
-
 /// Whether `model` has a Beam2, Shell4 or Shell3 element.
 pub fn has_structures(model: &SolidModel) -> bool {
     model
         .mesh()
         .blocks()
         .iter()
-        .any(|b| is_structural(b.kind()) && !b.is_empty())
+        .any(|b| !b.kind().is_solid() && !b.is_empty())
 }
 
 fn tensor(s: &[f64; 6]) -> [[f64; 3]; 3] {
@@ -146,11 +141,7 @@ pub fn prestress_from_displacement(model: &SolidModel, displacement: &[f64]) -> 
     let materials = model.material_indices()?;
     let ne = mesh.n_elements();
     let mut shells: Vec<Option<crate::shell::ShellStresses>> = vec![None; ne];
-    if mesh
-        .blocks()
-        .iter()
-        .any(|b| matches!(b.kind(), ElementKind::Shell4 | ElementKind::Shell3))
-    {
+    if mesh.blocks().iter().any(|b| b.kind().is_shell()) {
         for (e, s) in crate::shell::stresses(model, displacement)? {
             shells[e] = Some(s);
         }
@@ -159,7 +150,7 @@ pub fn prestress_from_displacement(model: &SolidModel, displacement: &[f64]) -> 
     offsets.push(0);
     let mut stress = Vec::with_capacity(ne);
     for e in 0..ne {
-        if let Some(field) = solids.as_ref().filter(|_| !is_structural(mesh.element_kind(e))) {
+        if let Some(field) = solids.as_ref().filter(|_| mesh.element_kind(e).is_solid()) {
             stress.extend_from_slice(&field.stress()[field.points_of(e)]);
             offsets.push(stress.len());
             continue;

@@ -235,14 +235,8 @@ fn assemble_stiffness(
     points: Option<&crate::mat_ortho::MaterialPoints>,
 ) -> Result<CsrMatrix> {
     assemble_with(model, threads, |ctx| {
-        if ctx.kind == ElementKind::Beam2 {
-            return crate::beam::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material);
-        }
-        if ctx.kind == ElementKind::Shell4 {
-            return crate::shell::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material);
-        }
-        if ctx.kind == ElementKind::Shell3 {
-            return crate::shell3::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material);
+        if !ctx.kind.is_solid() {
+            return element_stiffness_of(model, ctx);
         }
         // A Hex8 element of a BBar or Incompatible block.
         if let Some(f) = crate::hex8x::opted(model.mesh(), ctx.element) {

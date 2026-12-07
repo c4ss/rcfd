@@ -713,7 +713,7 @@ pub(crate) fn check_model(model: &SolidModel) -> Result<()> {
     let materials = model.material_indices()?;
     for e in 0..mesh.n_elements() {
         let kind = mesh.element_kind(e);
-        if !matches!(kind, ElementKind::Shell4 | ElementKind::Shell3) {
+        if !kind.is_shell() {
             continue;
         }
         let (set, m) = &model.materials()[materials[e]];

@@ -127,6 +127,20 @@ impl ElementKind {
         }
     }
 
+    /// Whether the kind is a shell (six unknowns per node on a facet): Shell4, Shell3.
+    pub fn is_shell(self) -> bool {
+        match self {
+            ElementKind::Shell4 | ElementKind::Shell3 => true,
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => false,
+        }
+    }
+
     /// Number of nodes of one element.
     pub fn nodes_per_element(self) -> usize {
         match self {
@@ -725,17 +739,11 @@ impl SolidMesh {
             BlockProperty::Solid { .. } => (b.kind.is_solid(), "the property Solid"),
             BlockProperty::Beam { .. } => (b.kind == ElementKind::Beam2, "the property Beam"),
             BlockProperty::Shell { membrane, .. } => match membrane {
-                ShellMembrane::Default => (
-                    matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3),
-                    "the property Shell",
-                ),
+                ShellMembrane::Default => (b.kind.is_shell(), "the property Shell"),
                 ShellMembrane::Shell3(_) => (b.kind == ElementKind::Shell3, "a Shell3 membrane"),
                 ShellMembrane::Shell4(_) => (b.kind == ElementKind::Shell4, "a Shell4 membrane"),
             },
-            BlockProperty::Layup { .. } => (
-                matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3),
-                "the property Layup",
-            ),
+            BlockProperty::Layup { .. } => (b.kind.is_shell(), "the property Layup"),
         };
         if !fits {
             return Err(FemError::UnsupportedKind {

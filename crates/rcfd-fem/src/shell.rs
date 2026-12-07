@@ -32,7 +32,7 @@ use crate::element::ElementMatrix;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
-use crate::model::{Material, SolidModel};
+use crate::model::{DofMap, Material, SolidModel};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 
 /// The package named when a path that does not take shells is given a shell model.
@@ -1329,7 +1329,7 @@ pub(crate) fn model_thermal_load_vector(
 
 /// The thickness of the block of a shell element, if it is a Shell4 or Shell3 element of a block with a Shell property.
 pub fn shell_thickness(mesh: &SolidMesh, element: usize) -> Option<f64> {
-    if !matches!(mesh.element_kind(element), ElementKind::Shell4 | ElementKind::Shell3) {
+    if !mesh.element_kind(element).is_shell() {
         return None;
     }
     match mesh.blocks()[mesh.block_of(element)].property() {
@@ -1341,7 +1341,7 @@ pub fn shell_thickness(mesh: &SolidMesh, element: usize) -> Option<f64> {
 pub(crate) fn thickness_or_error(mesh: &SolidMesh, element: usize) -> Result<f64> {
     // A path that needs one thickness and does not take a layup refuses it naming the follow-up.
     if let Some(BlockProperty::Layup { .. }) = mesh.blocks()[mesh.block_of(element)].property() {
-        if matches!(mesh.element_kind(element), ElementKind::Shell4 | ElementKind::Shell3) {
+        if mesh.element_kind(element).is_shell() {
             return Err(FemError::NotYetSupported {
                 item: "shell property",
                 variant: "Layup",
@@ -1403,7 +1403,7 @@ pub fn check_shell_model(model: &SolidModel) -> Result<()> {
     let mesh = model.mesh();
     let mut any = false;
     for (b, block) in mesh.blocks().iter().enumerate() {
-        if matches!(block.kind(), ElementKind::Shell4 | ElementKind::Shell3) {
+        if block.kind().is_shell() {
             any = true;
             // A Shell4 block takes a layup (its plies checked); a Shell3 block refuses it.
             if let Some(BlockProperty::Layup { plies }) = block.property() {
@@ -1447,7 +1447,7 @@ pub fn check_shell_model(model: &SolidModel) -> Result<()> {
     }
     for e in 0..mesh.n_elements() {
         let kind = mesh.element_kind(e);
-        if !matches!(kind, ElementKind::Shell4 | ElementKind::Shell3) {
+        if !kind.is_shell() {
             continue;
         }
         for &n in mesh.element_nodes(e) {
@@ -1540,7 +1540,6 @@ pub struct ShellStresses {
 /// unknown of `model.dof_map`), as (element, stresses) in element order. With a temperature field the membrane forces
 /// are those of the elastic strain `eps - alpha dT_c (1, 1, 0)`, `dT_c` at the centre. A Shell3 element gives those, at
 /// its centroid.
-#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, ShellStresses)>> {
     let dofs = model.dof_map();
     if displacement.len() != dofs.n_equations() {
@@ -1560,133 +1559,145 @@ pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, 
         if let Some(g) = gradient {
             crate::thermal::refuse_gradient_unless_taken(mesh, e, g)?;
         }
-        if mesh.element_kind(e) == ElementKind::Shell3 {
-            out.push((e, shell3_stresses(model, displacement, e, temperature, gradient)?));
-            continue;
-        }
-        if mesh.element_kind(e) != ElementKind::Shell4 {
-            continue;
-        }
-        let located = |source: FemError| FemError::Element {
-            element: e,
-            source: Box::new(source),
+        let stresses = match mesh.element_kind(e) {
+            ElementKind::Shell3 => shell3_stresses(model, displacement, e, temperature, gradient)?,
+            ElementKind::Shell4 => shell4_stresses(model, &dofs, displacement, e, materials[e], temperature, gradient)?,
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => continue,
         };
-        // A layup of one isotropic ply takes the homogeneous recovery with its ply's material and thickness, any other
-        // layup its resultants.
-        let (t, ply_material) = match mesh.blocks()[mesh.block_of(e)].property() {
-            Some(BlockProperty::Layup { plies }) => {
-                if let Some((m, t)) = crate::laminate::single_isotropic(plies) {
-                    (t, Some(m))
-                } else {
-                    let plies = oriented_plies(mesh, e, plies)?;
-                    out.push((
-                        e,
-                        layup_stresses(model, displacement, e, &plies, temperature, gradient)?,
-                    ));
-                    continue;
-                }
-            }
-            _ => (thickness_or_error(mesh, e).map_err(located)?, None),
-        };
-        let f = model_facet(mesh, e)?;
-        let ue: Vec<f64> = element_dofs(&dofs, mesh.element_nodes(e))
-            .iter()
-            .map(|&q| displacement[q])
-            .collect();
-        if ue.len() != 24 {
-            return Err(located(FemError::FieldLength {
-                key: "element unknowns",
-                expected: 24,
-                found: ue.len(),
-            }));
-        }
-        let tr = transformation(&f);
-        let ul: Vec<f64> = (0..24).map(|i| (0..24).map(|j| tr[i * 24 + j] * ue[j]).sum()).collect();
-        let material = ply_material.unwrap_or(&model.materials()[materials[e]].1);
-        let section = model_section(mesh, e, material).map_err(located)?;
-        let dm = section.membrane;
-        let db = section.bending;
-        let p = point(&f.local, 0.0, 0.0);
-        let strain = |b: &[[f64; 24]; 3]| -> [f64; 3] {
-            let mut s = [0.0; 3];
-            for (r, row) in b.iter().enumerate() {
-                s[r] = row.iter().zip(&ul).map(|(a, x)| a * x).sum();
-            }
-            s
-        };
-        // The ANDES membrane reports its mean basic strain.
-        let mut eps = match model_membrane(mesh, e) {
-            Shell4Membrane::AndesOpt => strain(&andes_centre_rows(&f.local, &dm)),
-            Shell4Membrane::Bilinear => strain(&membrane_rows(&p)),
-        };
-        if let Some((nodal, reference)) = temperature {
-            // The membrane thermal strain at the centre, uniform through the thickness.
-            let dt: f64 = mesh
-                .element_nodes(e)
-                .iter()
-                .zip(&p.n)
-                .map(|(&n, &na)| na * (nodal[n] - reference))
-                .sum();
-            let th = material.expansion() * dt;
-            eps[0] -= th;
-            eps[1] -= th;
-        }
-        let mut kappa = strain(&bending_rows(&p));
-        if let Some(g) = gradient {
-            // The thermal curvature at the centre.
-            let gc: f64 = mesh.element_nodes(e).iter().zip(&p.n).map(|(&n, &na)| na * g[n]).sum();
-            let th = material.expansion() * gc;
-            kappa[0] -= th;
-            kappa[1] -= th;
-        }
-        let mul = |d: &[[f64; 3]; 3], v: [f64; 3]| -> [f64; 3] {
-            [
-                d[0][0] * v[0] + d[0][1] * v[1] + d[0][2] * v[2],
-                d[1][0] * v[0] + d[1][1] * v[1] + d[1][2] * v[2],
-                d[2][0] * v[0] + d[2][1] * v[1] + d[2][2] * v[2],
-            ]
-        };
-        let mut membrane = mul(&dm, eps);
-        let mut bending = mul(&db, kappa);
-        if let Some(c) = &section.coupling {
-            let ck = mul(c, kappa);
-            let cte = [
-                c[0][0] * eps[0] + c[1][0] * eps[1] + c[2][0] * eps[2],
-                c[0][1] * eps[0] + c[1][1] * eps[1] + c[2][1] * eps[2],
-                c[0][2] * eps[0] + c[1][2] * eps[1] + c[2][2] * eps[2],
-            ];
-            for k in 0..3 {
-                membrane[k] += ck[k];
-                bending[k] += cte[k];
-            }
-        }
-        let tying = tying_rows(&f.local);
-        let s = shear_rows(&p, 0.0, 0.0, &tying);
-        let g0 = s[0].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
-        let g1 = s[1].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
-        let shear = match section.shear {
-            ShearStiffness::Isotropic(ds) => [ds * g0, ds * g1],
-            ShearStiffness::Matrix(h) => [h[0][0] * g0 + h[0][1] * g1, h[1][0] * g0 + h[1][1] * g1],
-        };
-        let mut top = [0.0; 3];
-        let mut bottom = [0.0; 3];
-        for k in 0..3 {
-            top[k] = membrane[k] / t + 6.0 * bending[k] / (t * t);
-            bottom[k] = membrane[k] / t - 6.0 * bending[k] / (t * t);
-        }
-        out.push((
-            e,
-            ShellStresses {
-                axes: f.axes,
-                membrane,
-                bending,
-                shear,
-                top,
-                bottom,
-            },
-        ));
+        out.push((e, stresses));
     }
     Ok(out)
+}
+
+/// The resultants and surface stresses of Shell4 element `e` of a model, its material being `material_index`.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
+fn shell4_stresses(
+    model: &SolidModel,
+    dofs: &DofMap,
+    displacement: &[f64],
+    e: usize,
+    material_index: usize,
+    temperature: Option<(&[f64], f64)>,
+    gradient: Option<&[f64]>,
+) -> Result<ShellStresses> {
+    let mesh = model.mesh();
+    let located = |source: FemError| FemError::Element {
+        element: e,
+        source: Box::new(source),
+    };
+    // A layup of one isotropic ply takes the homogeneous recovery with its ply's material and thickness, any other
+    // layup its resultants.
+    let (t, ply_material) = match mesh.blocks()[mesh.block_of(e)].property() {
+        Some(BlockProperty::Layup { plies }) => {
+            if let Some((m, t)) = crate::laminate::single_isotropic(plies) {
+                (t, Some(m))
+            } else {
+                let plies = oriented_plies(mesh, e, plies)?;
+                return layup_stresses(model, displacement, e, &plies, temperature, gradient);
+            }
+        }
+        _ => (thickness_or_error(mesh, e).map_err(located)?, None),
+    };
+    let f = model_facet(mesh, e)?;
+    let ue: Vec<f64> = element_dofs(dofs, mesh.element_nodes(e))
+        .iter()
+        .map(|&q| displacement[q])
+        .collect();
+    if ue.len() != 24 {
+        return Err(located(FemError::FieldLength {
+            key: "element unknowns",
+            expected: 24,
+            found: ue.len(),
+        }));
+    }
+    let tr = transformation(&f);
+    let ul: Vec<f64> = (0..24).map(|i| (0..24).map(|j| tr[i * 24 + j] * ue[j]).sum()).collect();
+    let material = ply_material.unwrap_or(&model.materials()[material_index].1);
+    let section = model_section(mesh, e, material).map_err(located)?;
+    let dm = section.membrane;
+    let db = section.bending;
+    let p = point(&f.local, 0.0, 0.0);
+    let strain = |b: &[[f64; 24]; 3]| -> [f64; 3] {
+        let mut s = [0.0; 3];
+        for (r, row) in b.iter().enumerate() {
+            s[r] = row.iter().zip(&ul).map(|(a, x)| a * x).sum();
+        }
+        s
+    };
+    // The ANDES membrane reports its mean basic strain.
+    let mut eps = match model_membrane(mesh, e) {
+        Shell4Membrane::AndesOpt => strain(&andes_centre_rows(&f.local, &dm)),
+        Shell4Membrane::Bilinear => strain(&membrane_rows(&p)),
+    };
+    if let Some((nodal, reference)) = temperature {
+        // The membrane thermal strain at the centre, uniform through the thickness.
+        let dt: f64 = mesh
+            .element_nodes(e)
+            .iter()
+            .zip(&p.n)
+            .map(|(&n, &na)| na * (nodal[n] - reference))
+            .sum();
+        let th = material.expansion() * dt;
+        eps[0] -= th;
+        eps[1] -= th;
+    }
+    let mut kappa = strain(&bending_rows(&p));
+    if let Some(g) = gradient {
+        // The thermal curvature at the centre.
+        let gc: f64 = mesh.element_nodes(e).iter().zip(&p.n).map(|(&n, &na)| na * g[n]).sum();
+        let th = material.expansion() * gc;
+        kappa[0] -= th;
+        kappa[1] -= th;
+    }
+    let mul = |d: &[[f64; 3]; 3], v: [f64; 3]| -> [f64; 3] {
+        [
+            d[0][0] * v[0] + d[0][1] * v[1] + d[0][2] * v[2],
+            d[1][0] * v[0] + d[1][1] * v[1] + d[1][2] * v[2],
+            d[2][0] * v[0] + d[2][1] * v[1] + d[2][2] * v[2],
+        ]
+    };
+    let mut membrane = mul(&dm, eps);
+    let mut bending = mul(&db, kappa);
+    if let Some(c) = &section.coupling {
+        let ck = mul(c, kappa);
+        let cte = [
+            c[0][0] * eps[0] + c[1][0] * eps[1] + c[2][0] * eps[2],
+            c[0][1] * eps[0] + c[1][1] * eps[1] + c[2][1] * eps[2],
+            c[0][2] * eps[0] + c[1][2] * eps[1] + c[2][2] * eps[2],
+        ];
+        for k in 0..3 {
+            membrane[k] += ck[k];
+            bending[k] += cte[k];
+        }
+    }
+    let tying = tying_rows(&f.local);
+    let s = shear_rows(&p, 0.0, 0.0, &tying);
+    let g0 = s[0].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
+    let g1 = s[1].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
+    let shear = match section.shear {
+        ShearStiffness::Isotropic(ds) => [ds * g0, ds * g1],
+        ShearStiffness::Matrix(h) => [h[0][0] * g0 + h[0][1] * g1, h[1][0] * g0 + h[1][1] * g1],
+    };
+    let mut top = [0.0; 3];
+    let mut bottom = [0.0; 3];
+    for k in 0..3 {
+        top[k] = membrane[k] / t + 6.0 * bending[k] / (t * t);
+        bottom[k] = membrane[k] / t - 6.0 * bending[k] / (t * t);
+    }
+    Ok(ShellStresses {
+        axes: f.axes,
+        membrane,
+        bending,
+        shear,
+        top,
+        bottom,
+    })
 }
 
 /// Facet, membrane strain, curvature, transverse shear strain, temperature change and (with a gradient load) the

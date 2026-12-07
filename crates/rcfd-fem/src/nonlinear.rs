@@ -760,7 +760,7 @@ fn check_model(model: &SolidModel) -> Result<()> {
     model.check_elements_supported(crate::model::ElementScope::NonlinearShells)?;
     let mut shells = false;
     for (b, block) in model.mesh().blocks().iter().enumerate() {
-        if is_shell(block.kind()) {
+        if block.kind().is_shell() {
             shells = true;
             continue;
         }
@@ -783,11 +783,6 @@ fn check_model(model: &SolidModel) -> Result<()> {
         crate::shell_corot::check_model(model)?;
     }
     Ok(())
-}
-
-/// A Shell4 or Shell3 element: evaluated by [`crate::shell_corot`].
-fn is_shell(kind: ElementKind) -> bool {
-    matches!(kind, ElementKind::Shell4 | ElementKind::Shell3)
 }
 
 pub(crate) fn check_driver_model(model: &SolidModel) -> Result<()> {
@@ -935,7 +930,7 @@ pub(crate) fn internal_force_field(
         let ue: Vec<f64> = d.iter().map(|&q| u[q]).collect();
         let kind = mesh.element_kind(e);
         let material = &model.materials()[materials[e]].1;
-        let f = if is_shell(kind) {
+        let f = if kind.is_shell() {
             crate::shell_corot::model_internal_force(mesh, e, &coords, material, &ue)
         } else if is_fbar(model, e) {
             evaluate_fbar(&coords, material, &ue, &states[e], false, context).map(|ev| ev.force)
@@ -1028,7 +1023,7 @@ fn force_and_tangent(
     let k = assemble_with(model, threads, |ctx| {
         let d = element_dofs(&dofs, ctx.nodes);
         let ue: Vec<f64> = d.iter().map(|&q| u[q]).collect();
-        let ev = if is_shell(ctx.kind) {
+        let ev = if ctx.kind.is_shell() {
             let (force, k) =
                 crate::shell_corot::model_force_and_tangent(mesh, ctx.element, ctx.coords, ctx.material, &ue)?;
             Evaluation {

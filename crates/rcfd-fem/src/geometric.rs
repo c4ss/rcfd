@@ -272,7 +272,7 @@ pub(crate) fn assemble_geometric(
     prestress.check_fits(model)?;
     assemble_with(model, threads, |ctx| {
         // A Beam2, Shell4 or Shell3 element takes the structural geometric stiffness.
-        if crate::geometric_struct::is_structural(ctx.kind) {
+        if !ctx.kind.is_solid() {
             if prestress.has_structural_options() {
                 // The opt-in terms.
                 return crate::geometric_struct::element_geometric_stiffness_with(

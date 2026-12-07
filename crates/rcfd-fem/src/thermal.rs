@@ -66,7 +66,7 @@ pub fn temperature_gradient_field(model: &SolidModel) -> Result<Option<&[f64]>> 
 
 /// Whether element `e` takes the gradient load: a Shell4 element (a `Shell` or a `Layup` block) or a Shell3 element.
 fn takes_gradient(mesh: &crate::mesh::SolidMesh, e: usize) -> bool {
-    matches!(mesh.element_kind(e), ElementKind::Shell4 | ElementKind::Shell3)
+    mesh.element_kind(e).is_shell()
 }
 
 /// Refuses element `e` if it does not take the gradient load and a node of it has a non-zero gradient.
@@ -204,7 +204,7 @@ pub(crate) fn add_thermal_load(
         let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
         let dte: Vec<f64> = nodes.iter().map(|&n| delta[n]).collect();
         let material = &model.materials()[materials[e]].1;
-        if matches!(mesh.element_kind(e), ElementKind::Shell4 | ElementKind::Shell3) {
+        if mesh.element_kind(e).is_shell() {
             // The membrane thermal load of a shell, forces and moments at its nodes. A Shell4 element takes its block's
             // layup through the shell's model function.
             let fe: Vec<f64> = if mesh.element_kind(e) == ElementKind::Shell3 {
@@ -433,7 +433,7 @@ pub(crate) fn check_field_model(model: &SolidModel, history: &TemperatureFieldHi
         });
     }
     for (b, block) in mesh.blocks().iter().enumerate() {
-        if matches!(block.kind(), ElementKind::Shell4 | ElementKind::Shell3) {
+        if block.kind().is_shell() {
             return Err(field_error(format!(
                 "block {b} ({}): a temperature field is offered to solid elements only (ADR 0534 D4)",
                 block.kind().name()

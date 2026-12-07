@@ -48,7 +48,6 @@ use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mass::consistent;
 use crate::material::PointContext;
-use crate::mesh::ElementKind;
 use crate::model::{Load, Material, SolidModel};
 use crate::nonlinear::{self, Contribution, NewtonOptions};
 use crate::solve::PIVOT_TOLERANCE;
@@ -1351,7 +1350,7 @@ impl Integrator {
                 .collect();
             let material = &model.materials()[materials[e]].1;
             // A shell element takes the energy of the corotated element.
-            if matches!(mesh.element_kind(e), ElementKind::Shell4 | ElementKind::Shell3) {
+            if mesh.element_kind(e).is_shell() {
                 w += crate::shell_corot::model_strain_energy(mesh, e, &coords, material, &ue)?;
                 continue;
             }

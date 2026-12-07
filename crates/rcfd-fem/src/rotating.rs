@@ -61,7 +61,7 @@ pub fn spin_softening_mass(model: &SolidModel, axis: Vec3, threads: Option<usize
     }
     assemble_with(model, threads, |ctx| {
         // A Beam2, Shell4 or Shell3 element takes its own kinematics.
-        if crate::geometric_struct::is_structural(ctx.kind) {
+        if !ctx.kind.is_solid() {
             return crate::geometric_struct::element_spin_softening_mass(
                 model.mesh(),
                 ctx.element,

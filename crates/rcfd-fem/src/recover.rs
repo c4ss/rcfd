@@ -85,7 +85,7 @@ impl IntegrationPointField {
         };
         for e in 0..ne {
             // A structural element has no points in the field of the solid elements.
-            if solids_only && crate::geometric_struct::is_structural(mesh.element_kind(e)) {
+            if solids_only && !mesh.element_kind(e).is_solid() {
                 field.offsets.push(field.weights.len());
                 continue;
             }
