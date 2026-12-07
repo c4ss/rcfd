@@ -314,11 +314,6 @@ impl Bisection {
     pub fn new(rule: BisectionRule) -> Self {
         Bisection { rule, weights: None }
     }
-    /// Attach cell weights.
-    pub fn with_weights(mut self, weights: Vec<f64>) -> Self {
-        self.weights = Some(weights);
-        self
-    }
 }
 
 /// Largest-eigenvalue unit eigenvector of a symmetric 3x3 matrix (cyclic Jacobi rotations). The sign
@@ -370,6 +365,12 @@ fn principal_axis(m: [[f64; 3]; 3]) -> [f64; 3] {
 }
 
 impl Bisection {
+    /// Attach cell weights.
+    pub fn with_weights(mut self, weights: Vec<f64>) -> Self {
+        self.weights = Some(weights);
+        self
+    }
+
     fn key_direction(&self, mesh: &Mesh, cells: &[usize], depth: usize) -> ([f64; 3], [f64; 3]) {
         let cc = mesh.cell_centres();
         let axis_dir = |a: usize| {

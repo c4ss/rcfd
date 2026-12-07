@@ -211,11 +211,6 @@ impl<'a> Interpolator<'a> {
         })
     }
 
-    /// Source cell used for each target cell.
-    pub fn nearest_cells(&self) -> &[usize] {
-        &self.nearest
-    }
-
     /// Interpolate one cell field.
     pub fn scalar(&self, values: &[f64], mode: InterpMode) -> Result<Vec<f64>> {
         if values.len() != self.src.n_cells() {

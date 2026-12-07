@@ -11,7 +11,7 @@
 //! hexahedron per layer. This builds the layer shell only; merging it with a bulk volume mesh is
 //! not part of this module.
 
-use crate::edit::{extrude_core, Displacement};
+use crate::edit::extrude_core;
 use crate::mesh::Mesh;
 use crate::quality::{check_mesh, QualityReport};
 use rcfd_core::{Error, Result};
@@ -162,7 +162,7 @@ pub fn inflate_patch(mesh: &Mesh, patch: &str, sizing: LayerSizing) -> Result<(M
     // The far cap keeps the patch name and kind (it is the wall), so the thinnest layer must lie against the
     // cap: layer k counted from the original surface is the (layers - k + 1)-th layer counted from the wall.
     let cum = |s: f64, k: usize| -> f64 { sizing.heights(s).iter().rev().take(k).sum() };
-    let (out, sizes) = extrude_core(mesh, patch, layers, Displacement::Layered(&cum))?;
+    let (out, sizes) = extrude_core(mesh, patch, layers, &cum)?;
     let mut rep = InflateReport {
         layers,
         first_height_min: f64::INFINITY,

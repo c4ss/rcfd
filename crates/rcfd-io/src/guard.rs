@@ -68,33 +68,3 @@ impl XorShift {
     }
 }
 
-/// Run `parse` on every prefix of `valid` and on `n` deterministic mutations of it (ADR 0011, H1).
-/// The parse result is ignored; the point is that nothing panics.
-pub fn fuzz_no_panic(valid: &[u8], n: usize, mut parse: impl FnMut(&[u8])) {
-    for len in 0..=valid.len() {
-        parse(&valid[..len]);
-    }
-    let mut rng = XorShift(0x9E37_79B9_7F4A_7C15);
-    for _ in 0..n {
-        let mut b = valid.to_vec();
-        if b.is_empty() {
-            break;
-        }
-        let bursts = 1 + (rng.next_u64() % 4) as usize;
-        for _ in 0..bursts {
-            let pos = (rng.next_u64() as usize) % b.len();
-            match rng.next_u64() % 3 {
-                0 => b[pos] = rng.next_u64() as u8,
-                1 => b[pos] ^= 1 << (rng.next_u64() % 8),
-                _ => {
-                    let cut = (pos + 1 + (rng.next_u64() as usize % 8)).min(b.len());
-                    b.drain(pos..cut);
-                    if b.is_empty() {
-                        break;
-                    }
-                }
-            }
-        }
-        parse(&b);
-    }
-}

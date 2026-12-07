@@ -10,7 +10,7 @@ use rcfd_api::rules::{check_case, has_errors, mesh_context, Severity};
 use rcfd_api::sim::build_mesh;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::FvGeometry;
-use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions};
+use rcfd_mesh::fan_cgrid::{build_cgrid_mesh, CGridOptions, Construction};
 use rcfd_mesh::quality::check_mesh;
 use rcfd_mesh::quality::compute_metrics;
 use std::f64::consts::PI;
@@ -129,8 +129,14 @@ patch = "outlet"
 /// Options of a case construction value (as `fan_case::build`).
 fn options_of(construction: &str) -> CGridOptions {
     match construction {
-        "camber_seam" => CGridOptions::camber_seam_construction(),
-        "camber_seam_h" => CGridOptions::camber_seam_h_construction(),
+        "camber_seam" => CGridOptions {
+            construction: Construction::CamberSeam,
+            ..CGridOptions::default()
+        },
+        "camber_seam_h" => CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        },
         other => panic!("construction {other} not handled by the diagnosis"),
     }
 }
@@ -165,7 +171,7 @@ fn run_with(tag: &str, c: Counts, construction: &str, nu: f64, iters: usize, sol
         1,
     );
     let case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"));
-    let cg = build_cgrid_mesh_with(&fan_of(&case), &cgrid_spec_of(&case), &options_of(construction)).unwrap();
+    let cg = build_cgrid_mesh(&fan_of(&case), &cgrid_spec_of(&case), &options_of(construction)).unwrap();
     let mut sim = Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"));
     let mesh = sim.geom.mesh.clone();
     assert_eq!(mesh.n_cells(), cg.mesh.n_cells(), "tags must match the solver mesh");

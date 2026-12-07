@@ -22,7 +22,7 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
-use rcfd_fv::field::{ScalarField, VectorField};
+use rcfd_fv::field::VectorField;
 use rcfd_fv::FvGeometry;
 
 fn patch_faces(geom: &FvGeometry, patch: &str) -> Result<std::ops::Range<usize>> {
@@ -76,21 +76,6 @@ pub fn mass_flux(geom: &FvGeometry, patch: &str, phi: &[f64], rho: f64) -> Resul
 pub fn scalar_flux(geom: &FvGeometry, patch: &str, phi: &[f64], face_values: &[f64]) -> Result<f64> {
     Ok(patch_faces(geom, patch)?
         .map(|f| phi[f] * face_values[f - geom.n_internal])
-        .sum())
-}
-
-/// Heat flow leaving the domain through a patch by conduction,
-/// `-k dT/dn |S|` summed over faces, with `dT/dn` the outward normal gradient
-/// from the temperature boundary condition. `k` is the conductivity [W/(m K)].
-pub fn conductive_heat_flow(geom: &FvGeometry, patch: &str, t: &ScalarField, k: f64) -> Result<f64> {
-    let coeffs = t.boundary_coeffs(geom);
-    let own = geom.mesh.owner();
-    let sf = geom.mesh.face_area_vectors();
-    Ok(patch_faces(geom, patch)?
-        .map(|f| {
-            let i = f - geom.n_internal;
-            -k * coeffs[i].gradient(t.values[own[f]]) * vec3::norm(sf[f])
-        })
         .sum())
 }
 
@@ -382,11 +367,6 @@ pub fn force_coefficient(force: Vec3, dir: Vec3, rho: f64, u_ref: f64, a_ref: f6
     vec3::dot(force, vec3::unit(dir)) / (0.5 * rho * u_ref * u_ref * a_ref)
 }
 
-/// Moment coefficient `M . axis / (0.5 rho u_ref^2 a_ref l_ref)`.
-pub fn moment_coefficient(moment: Vec3, axis: Vec3, rho: f64, u_ref: f64, a_ref: f64, l_ref: f64) -> f64 {
-    vec3::dot(moment, vec3::unit(axis)) / (0.5 * rho * u_ref * u_ref * a_ref * l_ref)
-}
-
 /// Fixed monitoring point resolved to the containing (nearest-centre) cell.
 #[derive(Debug, Clone, Copy)]
 pub struct Probe {
@@ -629,20 +609,6 @@ mod tests {
         assert!((mass_flux(&g, "outlet", &phi, 2.0).unwrap() - 2.0 * 0.3).abs() < 1e-12);
         let tf = vec![10.0; g.mesh.n_boundary_faces()];
         assert!((scalar_flux(&g, "outlet", &phi, &tf).unwrap() - 3.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn conductive_heat_flow_matches_fourier_law() {
-        let mesh = channel([4, 8, 1], [1.0, 1.0, 0.1], [Grading::Uniform; 3], true).unwrap();
-        let g = FvGeometry::new(Arc::new(mesh)).unwrap();
-        // linear temperature T = 300 + 100 y, hot top wall fixed at 400, cold bottom at 300
-        let mut t = ScalarField::from_fn("T", &g, |c| 300.0 + 100.0 * c[1]);
-        t.set_bc(&g, "walls", Box::new(FixedValue::scalar(350.0))).unwrap();
-        // fixed 350 on both walls with cell value 300+100y: gradient_n = (350 - T_P)/dn
-        let q = conductive_heat_flow(&g, "walls", &t, 0.5).unwrap();
-        let dn = 0.0625;
-        let expect = -0.5 * ((350.0 - (300.0 + 100.0 * dn)) / dn + (350.0 - (300.0 + 100.0 * (1.0 - dn))) / dn) * 0.1;
-        assert!((q - expect).abs() < 1e-9 * expect.abs().max(1.0), "{q} {expect}");
     }
 
     #[test]

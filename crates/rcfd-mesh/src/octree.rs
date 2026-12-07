@@ -54,6 +54,12 @@ const RAY_DIRS: [Vec3; 3] = [
 ];
 
 impl<'a> SurfaceIndex<'a> {
+    /// Whether the three ray directions agree on `p`.
+    pub fn rays_agree(&self, p: Vec3) -> bool {
+        let c = self.rays.iter().filter(|r| self.parity(r, p)).count();
+        c == 0 || c == 3
+    }
+
     /// Index a surface.
     pub fn new(s: &'a TriSurface) -> Self {
         let mut lo = [f64::INFINITY; 3];
@@ -215,12 +221,6 @@ impl<'a> SurfaceIndex<'a> {
     /// Whether `p` is inside the closed surface (majority of three generic ray directions, parity of the crossings).
     pub fn inside(&self, p: Vec3) -> bool {
         self.rays.iter().filter(|r| self.parity(r, p)).count() >= 2
-    }
-
-    /// Whether the three ray directions agree on `p`.
-    pub fn rays_agree(&self, p: Vec3) -> bool {
-        let c = self.rays.iter().filter(|r| self.parity(r, p)).count();
-        c == 0 || c == 3
     }
 }
 

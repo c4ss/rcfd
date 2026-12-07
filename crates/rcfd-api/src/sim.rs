@@ -776,7 +776,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         } else if is_calculix_deck(&path) {
             // F-1137 (ADR 0962 D3): a CalculiX deck, in the dispatch F-1127 adds for Exodus; any other file takes the
             // reader below unchanged.
-            rcfd_io::calculix::read_file(&path)
+            rcfd_io::calculix::read_file(&path).map(|(m, _)| m)
         } else if is_hdf5_exodus(&path) {
             // F-1139 (ADR 0964 D3): a netCDF-4 Exodus file goes to the Exodus reader, whose refusal names ADR 0048 D7.
             rcfd_io::exodus::read_file(&path)

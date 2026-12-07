@@ -715,47 +715,6 @@ pub fn gradient_indicator(mesh: &Mesh, field: &[f64], axes: [bool; 3], scale_by_
         .collect())
 }
 
-/// Frobenius norm of the Hessian (gradient of the gradient components), times `h^2` when `scale_by_length`.
-pub fn hessian_indicator(mesh: &Mesh, field: &[f64], axes: [bool; 3], scale_by_length: bool) -> Result<Vec<f64>> {
-    let g = lsq_gradient(mesh, field, axes)?;
-    let h = cell_lengths(mesh, axes);
-    let mut sq = vec![0.0; mesh.n_cells()];
-    for i in 0..3 {
-        if !axes[i] {
-            continue;
-        }
-        let gi: Vec<f64> = g.iter().map(|v| v[i]).collect();
-        let hi = lsq_gradient(mesh, &gi, axes)?;
-        for (s, v) in sq.iter_mut().zip(&hi) {
-            *s += vec3::dot(*v, *v);
-        }
-    }
-    Ok(sq
-        .iter()
-        .zip(&h)
-        .map(|(s, h)| s.sqrt() * if scale_by_length { h * h } else { 1.0 })
-        .collect())
-}
-
-/// Zienkiewicz-Zhu-type error indicator: `eta_c = |g*_c - g_c| sqrt(V_c)` with `g` the least-squares gradient and `g*` its
-/// volume-weighted mean over the cell and its face neighbours.
-pub fn zz_indicator(mesh: &Mesh, field: &[f64], axes: [bool; 3]) -> Result<Vec<f64>> {
-    let g = lsq_gradient(mesh, field, axes)?;
-    let vol = mesh.cell_volumes();
-    Ok((0..mesh.n_cells())
-        .map(|c| {
-            let mut s = vec3::scale(g[c], vol[c]);
-            let mut w = vol[c];
-            for n in mesh.cell_neighbours(c) {
-                s = vec3::add(s, vec3::scale(g[n], vol[n]));
-                w += vol[n];
-            }
-            let rec = vec3::scale(s, 1.0 / w);
-            vec3::norm(vec3::sub(rec, g[c])) * vol[c].sqrt()
-        })
-        .collect())
-}
-
 /// Geometric region for [`region_indicator`].
 pub enum RegionShape<'a> {
     /// Axis-aligned box (closed).

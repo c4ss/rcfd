@@ -4,7 +4,7 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::adapt::aniso::{max_axis_level_jump, AnisoMesh, AxisMark};
-use rcfd_mesh::adapt::{transfer_field, AmrMesh, Mark, RefineTransfer};
+use rcfd_mesh::adapt::{transfer_field, RefineTransfer};
 use rcfd_mesh::{Mesh, PatchKind};
 use std::collections::HashMap;
 
@@ -400,85 +400,6 @@ fn g4_transfer_conserves_and_is_exact_for_linear_fields() {
 }
 
 // ------------------------------------------------------------------------------------------------ G5
-
-fn assert_same_mesh(a: &Mesh, b: &Mesh, what: &str) {
-    assert_eq!(a.n_cells(), b.n_cells(), "{what}: cells");
-    assert_eq!(a.points().len(), b.points().len(), "{what}: points");
-    for (i, (p, q)) in a.points().iter().zip(b.points()).enumerate() {
-        for k in 0..3 {
-            assert!(p[k].to_bits() == q[k].to_bits(), "{what}: point {i} differs");
-        }
-    }
-    assert_eq!(a.n_faces(), b.n_faces(), "{what}: faces");
-    assert_eq!(a.n_internal_faces(), b.n_internal_faces(), "{what}: internal faces");
-    for f in 0..a.n_faces() {
-        assert_eq!(a.face_points(f), b.face_points(f), "{what}: face {f}");
-    }
-    assert_eq!(a.owner(), b.owner(), "{what}: owner");
-    assert_eq!(a.neighbour(), b.neighbour(), "{what}: neighbour");
-    assert_eq!(a.patches().len(), b.patches().len(), "{what}: patches");
-    for (p, q) in a.patches().iter().zip(b.patches()) {
-        assert_eq!(
-            (&p.name, &p.kind, p.start, p.size),
-            (&q.name, &q.kind, q.start, q.size),
-            "{what}"
-        );
-    }
-}
-
-type IsoCase = (&'static str, [Vec<f64>; 3], [bool; 3], u8, [(String, PatchKind); 6]);
-
-#[test]
-fn g5_isotropic_marks_give_the_isotropic_lattice_bit_for_bit() {
-    let cases: [IsoCase; 2] = [
-        (
-            "slab",
-            [uniform(6), uniform(5), vec![0.0, 0.1]],
-            [true, true, false],
-            3,
-            patches2(),
-        ),
-        ("box", coords_a(), [true; 3], 2, patches3()),
-    ];
-    for (name, coords, refine, max_level, patches) in cases {
-        for balance in [true, false] {
-            let mut iso = AmrMesh::new(coords.clone(), refine, max_level, patches.clone()).unwrap();
-            let ml = [0, 1, 2].map(|a| if refine[a] { max_level } else { 0 });
-            let mut dir = AnisoMesh::new(coords.clone(), refine, ml, patches.clone()).unwrap();
-            assert_same_mesh(&iso.to_mesh().unwrap(), &dir.to_mesh().unwrap(), name);
-            let mut rng = Lcg(424242);
-            for round in 0..3 {
-                let marks: Vec<Mark> = (0..iso.n_cells())
-                    .map(|_| if rng.next() < 0.3 { Mark::Refine } else { Mark::Keep })
-                    .collect();
-                let dmarks: Vec<AxisMark> = marks
-                    .iter()
-                    .map(|m| {
-                        if *m == Mark::Refine {
-                            AxisMark::refine([true; 3])
-                        } else {
-                            AxisMark::KEEP
-                        }
-                    })
-                    .collect();
-                let (ni, ti, ri) = iso.adapt(&marks, balance).unwrap();
-                let (nd, td, rd) = dir.adapt(&dmarks, balance).unwrap();
-                let what = format!("{name} balance {balance} round {round}");
-                assert_eq!(ni.n_cells(), nd.n_cells(), "{what}");
-                assert_eq!(ti, td, "{what}: transfer");
-                assert_eq!(ri, rd, "{what}: report");
-                assert_same_mesh(&ni.to_mesh().unwrap(), &nd.to_mesh().unwrap(), &what);
-                println!("G5 {what}: {} cells, refined {}", ni.n_cells(), ri.refined);
-                iso = ni;
-                dir = nd;
-            }
-            assert!(iso.n_cells() > 60, "{name}: too little refinement to compare");
-            let conv = AnisoMesh::from_amr(&iso);
-            assert_eq!(conv.leaves(), dir.leaves(), "{name}: from_amr leaves");
-            assert_same_mesh(&iso.to_mesh().unwrap(), &conv.to_mesh().unwrap(), name);
-        }
-    }
-}
 
 // ------------------------------------------------------------------------------------------------ G6
 

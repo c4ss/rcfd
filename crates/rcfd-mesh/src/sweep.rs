@@ -499,21 +499,6 @@ pub fn sweep(base: &BaseMesh, spec: &SweepSpec) -> Result<Mesh> {
     Mesh::from_cell_faces(points, &cells, &specs)
 }
 
-/// Thin volume: one hexahedron through the thickness, offset along the vertex normals of `base`. Patches `base`, `top` and
-/// the base edge groups.
-pub fn thin_volume(base: &BaseMesh, thickness: f64) -> Result<Mesh> {
-    sweep(
-        base,
-        &SweepSpec {
-            path: Path::NormalOffset { thickness },
-            layers: 1,
-            grading: Grading::Uniform,
-            bottom: "base".into(),
-            top: "top".into(),
-        },
-    )
-}
-
 /// Circular pipe along z, all hexahedra: multizone [`disc_base`] (`n x n` core, `n_ring` ring cells) swept in `nz` uniform
 /// layers over `length`. Patches `wall`, `zmin`, `zmax`; `periodic_z` makes `zmin`/`zmax` a cyclic pair.
 #[allow(clippy::too_many_arguments)]

@@ -34,7 +34,6 @@ use rcfd_io::vtk::{
     fe_vtu_string, FeArray, FeCellBlock, VTK_HEXAHEDRON, VTK_LINE, VTK_QUAD, VTK_QUADRATIC_HEXAHEDRON,
     VTK_QUADRATIC_TETRA, VTK_TETRA, VTK_TRIANGLE,
 };
-use std::path::Path;
 
 const IDENTITY_3: [usize; 3] = [0, 1, 2];
 const IDENTITY_4: [usize; 4] = [0, 1, 2, 3];
@@ -575,7 +574,3 @@ pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<Stri
     fe_vtu_string(mesh.nodes(), &blocks, &point, &cell)
 }
 
-/// Write a solid result as a `.vtu` file.
-pub fn write_solid_vtu(path: impl AsRef<Path>, model: &SolidModel, result: &SolidResult) -> Result<()> {
-    std::fs::write(path, solid_vtu_string(model, result)?).map_err(|e| Error::Io(e.to_string()))
-}

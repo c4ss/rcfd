@@ -13,7 +13,7 @@
 //! Errors are [`rcfd_core::Error::InvalidValue`] whose `path` names the offending argument (`box_min`, `field`,
 //! `layers`, `patches`, ...) so that callers can prefix the settings path.
 
-use rcfd_core::vec3::{self, Vec3};
+use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
 
@@ -295,16 +295,6 @@ impl Register {
         self.complement().grow(mesh, steps).complement()
     }
 
-    /// Sum of the areas of the internal faces between a register cell and a non-register cell.
-    pub fn interface_area(&self, mesh: &Mesh) -> f64 {
-        let (own, nei) = (mesh.owner(), mesh.neighbour());
-        nei.iter()
-            .enumerate()
-            .filter(|&(f, &n)| self.mask[own[f]] != self.mask[n])
-            .map(|(f, _)| mesh.face_area(f))
-            .sum()
-    }
-
     /// Copy of `values` with `value` inside the register and every other cell unchanged (bit identical). The field
     /// must have one value per cell.
     pub fn patch_field(&self, values: &[f64], value: f64) -> Result<Vec<f64>> {
@@ -375,69 +365,3 @@ pub fn stats(mesh: &Mesh, reg: &Register, values: &[f64]) -> Result<Option<Regio
     }))
 }
 
-/// Statistics of component `k` (0..3) of a vector cell field over a register.
-pub fn stats_component(mesh: &Mesh, reg: &Register, values: &[Vec3], k: usize) -> Result<Option<RegionStats>> {
-    if k > 2 {
-        return bad("component", format!("component {k} of a 3-vector"));
-    }
-    let comp: Vec<f64> = values.iter().map(|v| v[k]).collect();
-    stats(mesh, reg, &comp)
-}
-
-/// Statistics of the magnitude of a vector cell field over a register.
-pub fn stats_magnitude(mesh: &Mesh, reg: &Register, values: &[Vec3]) -> Result<Option<RegionStats>> {
-    let mag: Vec<f64> = values.iter().map(|&v| vec3::norm(v)).collect();
-    stats(mesh, reg, &mag)
-}
-
-/// Largest absolute difference of `values` between each cell and its internal face neighbours (0 for isolated
-/// cells).
-pub fn face_jump_indicator(mesh: &Mesh, values: &[f64]) -> Result<Vec<f64>> {
-    if values.len() != mesh.n_cells() {
-        return bad("field", format!("{} values for {} cells", values.len(), mesh.n_cells()));
-    }
-    if let Some(i) = values.iter().position(|v| !v.is_finite()) {
-        return bad("field", format!("the field is not finite in cell {i}"));
-    }
-    let mut ind = vec![0.0f64; values.len()];
-    let (own, nei) = (mesh.owner(), mesh.neighbour());
-    for (f, &n) in nei.iter().enumerate() {
-        let d = (values[own[f]] - values[n]).abs();
-        ind[own[f]] = ind[own[f]].max(d);
-        ind[n] = ind[n].max(d);
-    }
-    Ok(ind)
-}
-
-/// Adaption-style marking: cells whose [`face_jump_indicator`] is at least `tau` (inclusive), optionally only
-/// inside `within`. `tau` must be positive and finite.
-pub fn mark_by_jump(mesh: &Mesh, values: &[f64], tau: f64, within: Option<&Register>) -> Result<Marks> {
-    if !(tau.is_finite() && tau > 0.0) {
-        return bad(
-            "tolerance",
-            format!("the marking tolerance must be positive and finite, got {tau}"),
-        );
-    }
-    if let Some(r) = within {
-        if r.mask.len() != mesh.n_cells() {
-            return bad(
-                "register",
-                format!("{} flags for {} cells", r.mask.len(), mesh.n_cells()),
-            );
-        }
-    }
-    let ind = face_jump_indicator(mesh, values)?;
-    let cells: Vec<bool> = ind
-        .iter()
-        .enumerate()
-        .map(|(c, &i)| i >= tau && within.map_or(true, |r| r.mask[c]))
-        .collect();
-    let vol = mesh.cell_volumes();
-    let marked: f64 = cells.iter().zip(vol).filter(|(&m, _)| m).map(|(_, v)| v).sum();
-    let total = mesh.total_volume();
-    Ok(Marks {
-        count: cells.iter().filter(|&&m| m).count(),
-        volume_fraction: if total > 0.0 { marked / total } else { 0.0 },
-        cells,
-    })
-}

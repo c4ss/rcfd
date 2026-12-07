@@ -10,7 +10,7 @@
 //!
 //! [`super::AmrMesh`] is not changed by this module; on isotropic states both types build the same mesh bit for bit.
 
-use super::{AdaptReport, AmrMesh, Source, Transfer};
+use super::{AdaptReport, Source, Transfer};
 use crate::mesh::{Mesh, PatchKind};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
@@ -203,32 +203,6 @@ impl AnisoMesh {
         };
         m.set_leaves(leaves);
         Ok(m)
-    }
-
-    /// The same cells as an isotropic lattice: every leaf of level `l` becomes a leaf of level `l` along each refined axis.
-    pub fn from_amr(amr: &AmrMesh) -> AnisoMesh {
-        let ml = amr.max_level;
-        let max_level = [0, 1, 2].map(|a| if amr.refine[a] { ml } else { 0 });
-        let leaves = amr
-            .leaves
-            .iter()
-            .map(|l| AxisLeaf {
-                levels: [0, 1, 2].map(|a| if amr.refine[a] { l.level } else { 0 }),
-                ijk: l.ijk,
-            })
-            .collect();
-        let mut m = AnisoMesh {
-            base: amr.base,
-            axis_x: amr.axis_x.clone(),
-            refine: amr.refine,
-            max_level,
-            patches: amr.patches.clone(),
-            leaves: vec![],
-            index: HashMap::new(),
-            set: LeafSet::default(),
-        };
-        m.set_leaves(leaves);
-        m
     }
 
     fn set_leaves(&mut self, mut leaves: Vec<AxisLeaf>) {

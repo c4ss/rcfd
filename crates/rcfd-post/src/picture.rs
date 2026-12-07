@@ -551,11 +551,6 @@ impl GlbBuilder {
         self.prims.push(p);
     }
 
-    /// Primitives added so far.
-    pub fn n_primitives(&self) -> usize {
-        self.prims.len()
-    }
-
     /// The file; `extras` goes into `asset.extras` (a file without a primitive has no mesh and an empty scene).
     pub fn finish(mut self, name: &str, extras: Value) -> Result<Vec<u8>> {
         while self.bin.len() % 4 != 0 {

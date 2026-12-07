@@ -1303,7 +1303,7 @@ impl SolidCase {
                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
             }
             let fv = if is_inp {
-                rcfd_io::calculix::read_file(&path)
+                rcfd_io::calculix::read_file(&path).map(|(m, _)| m)
             } else if is_exodus {
                 rcfd_io::exodus::read_file(&path)
             } else {

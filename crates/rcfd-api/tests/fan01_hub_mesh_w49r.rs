@@ -11,7 +11,7 @@ use rcfd_api::case::Case;
 use rcfd_api::fan_case::{cgrid_spec_of, fan_of};
 use rcfd_api::sim::Simulation;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridMesh, CGridOptions};
+use rcfd_mesh::fan_cgrid::{build_cgrid_mesh, CGridMesh, CGridOptions, Construction, Grading};
 use serde_json::{json, Value};
 use std::f64::consts::PI;
 use std::time::Instant;
@@ -351,10 +351,13 @@ fn flow_numbers(sim: &Simulation) -> (Vec<f64>, Vec<f64>) {
 
 /// The generator mesh of the case (same construction as `fan_case::build`), with its bookkeeping.
 fn generator_mesh(case: &Case) -> CGridMesh {
-    build_cgrid_mesh_with(
+    build_cgrid_mesh(
         &fan_of(case),
         &cgrid_spec_of(case),
-        &CGridOptions::camber_seam_h_construction(),
+        &CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        },
     )
     .expect("C-grid builds")
 }
@@ -705,10 +708,15 @@ fn grading_of(arm: &str) -> &'static str {
 
 /// The generator mesh of the case with the arm's flags (as `fan_case::build`), or the build error.
 fn try_generator_mesh_g(case: &Case, grading: &str) -> Result<CGridMesh, String> {
-    let mut o = CGridOptions::camber_seam_h_construction();
-    o.radial_geometric = grading.starts_with("radial");
-    o.wake_geometric = grading.contains("wake");
-    build_cgrid_mesh_with(&fan_of(case), &cgrid_spec_of(case), &o).map_err(|e| format!("{e:?}"))
+    let o = CGridOptions {
+        construction: Construction::CamberSeamH,
+        grading: match grading {
+            "radial_geometric" => Grading::Radial,
+            "wake_geometric" => Grading::Wake,
+            _ => Grading::RadialWake,
+        },
+    };
+    build_cgrid_mesh(&fan_of(case), &cgrid_spec_of(case), &o).map_err(|e| format!("{e:?}"))
 }
 
 fn generator_mesh_g(case: &Case, grading: &str) -> CGridMesh {

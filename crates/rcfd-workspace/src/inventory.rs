@@ -1081,7 +1081,7 @@ impl Workspace {
                     )
                 })
                 .and_then(|t| {
-                    rcfd_io::calculix::read_str(t).map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))
+                    rcfd_io::calculix::read_str(t).map(|(m, _)| m).map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))
                 })?;
             return Ok((
                 Some(mesh),

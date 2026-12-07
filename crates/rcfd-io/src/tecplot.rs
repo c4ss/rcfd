@@ -14,7 +14,6 @@ use crate::guard::{check_count, check_file_size, MAX_BLOCKS};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
-use std::collections::HashMap;
 use std::fmt::Write as _;
 
 /// Zone type.
@@ -352,86 +351,6 @@ pub fn dataset_from_mesh(mesh: &Mesh, title: &str, fields: &[(&str, &[f64])]) ->
             kind,
             n_nodes: pts.len(),
             n_elems: mesh.n_cells(),
-            locations,
-            data,
-            connectivity: conn,
-        }],
-    })
-}
-
-/// Data set with the boundary faces of the named patches as one FETRIANGLE / FEQUADRILATERAL zone (faces with more
-/// than 4 nodes are refused). Face values are written cell-centred.
-pub fn dataset_from_patches(
-    mesh: &Mesh,
-    title: &str,
-    patches: &[&str],
-    face_fields: &[(&str, &[f64])],
-) -> Result<Dataset> {
-    let mut faces: Vec<usize> = Vec::new();
-    for pn in patches {
-        let p = mesh
-            .patch(pn)
-            .ok_or_else(|| Error::Mesh(format!("unknown patch '{pn}'")))?;
-        faces.extend(p.faces());
-    }
-    for (n, f) in face_fields {
-        if f.len() != mesh.n_faces() {
-            return Err(Error::Io(format!(
-                "face field '{n}' has {} values, the mesh has {} faces",
-                f.len(),
-                mesh.n_faces()
-            )));
-        }
-    }
-    if faces.is_empty() {
-        return Err(Error::Mesh("the selected patches have no faces".into()));
-    }
-    let max = faces.iter().map(|&f| mesh.face_points(f).len()).max().unwrap_or(0);
-    if max > 4 {
-        return Err(Error::Io(format!(
-            "a boundary face has {max} nodes; Tecplot FE surface zones hold triangles or quadrilaterals"
-        )));
-    }
-    let kind = if max == 3 {
-        ZoneKind::Triangle
-    } else {
-        ZoneKind::Quadrilateral
-    };
-    let mut remap: HashMap<usize, usize> = HashMap::new();
-    let mut pts: Vec<Vec3> = Vec::new();
-    let mut conn = Vec::new();
-    for &f in &faces {
-        let ids = mesh.face_points(f);
-        let mut row: Vec<usize> = ids
-            .iter()
-            .map(|&p| {
-                *remap.entry(p).or_insert_with(|| {
-                    pts.push(mesh.points()[p]);
-                    pts.len() - 1
-                })
-            })
-            .collect();
-        if kind == ZoneKind::Quadrilateral && row.len() == 3 {
-            row.push(row[2]);
-        }
-        conn.extend(row);
-    }
-    let mut variables = vec!["X".to_string(), "Y".to_string(), "Z".to_string()];
-    let mut data: Vec<Vec<f64>> = (0..3).map(|k| pts.iter().map(|p| p[k]).collect()).collect();
-    let mut locations = vec![Location::Nodal; 3];
-    for (n, f) in face_fields {
-        variables.push((*n).to_string());
-        data.push(faces.iter().map(|&i| f[i]).collect());
-        locations.push(Location::CellCentered);
-    }
-    Ok(Dataset {
-        title: title.to_string(),
-        variables,
-        zones: vec![Zone {
-            title: patches.join("+"),
-            kind,
-            n_nodes: pts.len(),
-            n_elems: faces.len(),
             locations,
             data,
             connectivity: conn,

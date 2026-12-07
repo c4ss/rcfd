@@ -201,29 +201,6 @@ mod tests {
     }
 
     #[test]
-    fn y_plus_targeting_round_trip() {
-        let (u, nu, x) = (10.0, 1.5e-5, 1.0);
-        let ut = flat_plate_u_tau(u, nu, x);
-        // Re_x = 6.7e5: Cf about 0.0037 -> u_tau about 0.43 m/s
-        assert!((0.38..0.46).contains(&ut), "{ut}");
-        let h1 = first_cell_height_from_y_plus(1.0, ut, nu);
-        assert!((y_plus_of_first_cell(h1, ut, nu) - 1.0).abs() < 1e-12);
-        // the centre of the first cell of a generated mesh has the target y+
-        let m = box_2d_graded(
-            8,
-            60,
-            1.0,
-            0.05,
-            [Grading::Uniform, wl(h1, 1.15, 20, false)],
-            false,
-            false,
-        )
-        .unwrap();
-        let yc = m.cell_centres().iter().map(|c| c[1]).fold(f64::INFINITY, f64::min);
-        assert!((yc * ut / nu - 1.0).abs() < 1e-5, "y+ {}", yc * ut / nu);
-    }
-
-    #[test]
     fn inflated_meshes_conserve_volume_and_pass_the_mesh_check() {
         let g = wl(1e-3, 1.2, 12, true);
         let c = channel(

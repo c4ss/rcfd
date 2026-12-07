@@ -260,17 +260,6 @@ pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, GmshReport)> {
     assemble(parse(data)?)
 }
 
-/// Read a `.msh` file with the given options, with the reader's report (ADR 1009 D2).
-pub fn read_file_with_options(path: impl AsRef<Path>, options: &GmshOptions) -> Result<(Mesh, GmshReport)> {
-    let data = std::fs::read(path)?;
-    read_bytes_with_options(&data, options)
-}
-
-/// Parse a `.msh` file held in memory with the given options, with the reader's report (ADR 1009 D2).
-pub fn read_bytes_with_options(data: &[u8], options: &GmshOptions) -> Result<(Mesh, GmshReport)> {
-    assemble_with(parse(data)?, options).map(|(m, r, _)| (m, r))
-}
-
 /// The parsed sections of a `.msh` file, before the mesh is assembled (ADR 0991 D2: shared with [`crate::gmsh_solid`]).
 pub(crate) fn parse(data: &[u8]) -> Result<Raw> {
     let mut r = Reader {

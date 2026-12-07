@@ -7,7 +7,7 @@
 //! application specific attribute `_SCALAR` (float). Coordinates are written as in the mesh
 //! (no axis swap); glTF viewers assume +Y up, so a case with z up appears rotated.
 
-use rcfd_core::vec3::{cross, dot, norm, sub, unit, Vec3};
+use rcfd_core::vec3::{unit, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
 use serde_json::{json, Value};
@@ -298,63 +298,3 @@ pub fn glb_patches(
     Ok((out, stats))
 }
 
-/// Write a GLB file (see [`glb_patches`]).
-pub fn write_glb(
-    path: impl AsRef<std::path::Path>,
-    mesh: &Mesh,
-    patches: &[&str],
-    scalar: Option<GltfScalar>,
-    opt: &GltfOptions,
-) -> Result<GltfStats> {
-    let (bytes, stats) = glb_patches(mesh, patches, scalar, opt)?;
-    std::fs::write(path, bytes)?;
-    Ok(stats)
-}
-
-/// Structural validation of a GLB byte buffer against the glTF 2.0 container and accessor rules that matter for
-/// loading (ADR 0011 section 4; the rules and their pointers are in [`crate::glb_check`]). Returns the parsed JSON.
-/// This is a self-check, not a replacement for the Khronos validator.
-pub fn check_glb(bytes: &[u8]) -> std::result::Result<Value, String> {
-    crate::glb_check::validate_glb(bytes).map_err(|e| e.to_string())
-}
-
-/// Geometric consistency used by the tests: the triangle normals of a primitive agree with the
-/// outward face normals (counter-clockwise winding seen from outside). Returns the number of
-/// triangles that disagree.
-pub fn wrong_winding(bytes: &[u8]) -> usize {
-    let doc = match check_glb(bytes) {
-        Ok(d) => d,
-        Err(_) => return usize::MAX,
-    };
-    let jl = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
-    let bin = &bytes[28 + jl..];
-    let acc = |i: usize| &doc["accessors"][i];
-    let view = |a: &Value| &doc["bufferViews"][a["bufferView"].as_u64().unwrap() as usize];
-    let f32s = |a: &Value| -> Vec<f32> {
-        let o = view(a)["byteOffset"].as_u64().unwrap() as usize;
-        let n = a["count"].as_u64().unwrap() as usize * if a["type"] == "VEC3" { 3 } else { 1 };
-        (0..n)
-            .map(|k| f32::from_le_bytes(bin[o + 4 * k..o + 4 * k + 4].try_into().unwrap()))
-            .collect()
-    };
-    let mut bad = 0;
-    for p in doc["meshes"][0]["primitives"].as_array().unwrap() {
-        let pos = f32s(acc(p["attributes"]["POSITION"].as_u64().unwrap() as usize));
-        let nrm = f32s(acc(p["attributes"]["NORMAL"].as_u64().unwrap() as usize));
-        let ia = acc(p["indices"].as_u64().unwrap() as usize);
-        let o = view(ia)["byteOffset"].as_u64().unwrap() as usize;
-        let n = ia["count"].as_u64().unwrap() as usize;
-        let idx: Vec<usize> = (0..n)
-            .map(|k| u32::from_le_bytes(bin[o + 4 * k..o + 4 * k + 4].try_into().unwrap()) as usize)
-            .collect();
-        let pt = |i: usize| -> Vec3 { [pos[3 * i] as f64, pos[3 * i + 1] as f64, pos[3 * i + 2] as f64] };
-        for t in idx.chunks(3) {
-            let n_t = cross(sub(pt(t[1]), pt(t[0])), sub(pt(t[2]), pt(t[0])));
-            let n_f = [nrm[3 * t[0]] as f64, nrm[3 * t[0] + 1] as f64, nrm[3 * t[0] + 2] as f64];
-            if norm(n_t) > 0.0 && dot(n_t, n_f) <= 0.0 {
-                bad += 1;
-            }
-        }
-    }
-    bad
-}

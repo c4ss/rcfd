@@ -13,7 +13,6 @@
 //! fluid side; a positive `PLOAD4` value then presses on the structure along the fluid-outward face normal, i.e. the force is
 //! `-p A n_shell`.
 
-use crate::remap::{RemapMethod, Remapper};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_io::nastran::{Deck, ElemKind, Element, HeatFlux, Pload4};
 use rcfd_mesh::Mesh;
@@ -124,54 +123,6 @@ fn patch_faces(mesh: &Mesh, patch: &str, field_len: usize) -> Result<std::ops::R
     Ok(p.faces())
 }
 
-/// Parameter rectangles of the faces of a planar patch in the coordinate pair `axes` (for example `[0, 1]` for `(x, y)`).
-pub fn patch_rects_plane(mesh: &Mesh, patch: &str, axes: [usize; 2]) -> Result<Vec<ParamRect>, String> {
-    let p = mesh.patch(patch).ok_or_else(|| format!("unknown patch '{patch}'"))?;
-    Ok(p.faces()
-        .map(|f| {
-            let mut r = ParamRect {
-                u: [f64::INFINITY, f64::NEG_INFINITY],
-                v: [f64::INFINITY, f64::NEG_INFINITY],
-            };
-            for &q in mesh.face_points(f) {
-                let x = mesh.points()[q];
-                r.u = [r.u[0].min(x[axes[0]]), r.u[1].max(x[axes[0]])];
-                r.v = [r.v[0].min(x[axes[1]]), r.v[1].max(x[axes[1]])];
-            }
-            r
-        })
-        .collect())
-}
-
-/// Parameter rectangles `(theta in [0, 2 pi) shifted, z)` of the faces of a patch on a cylinder about the z axis.
-pub fn patch_rects_cylinder(mesh: &Mesh, patch: &str) -> Result<Vec<ParamRect>, String> {
-    let p = mesh.patch(patch).ok_or_else(|| format!("unknown patch '{patch}'"))?;
-    let two_pi = 2.0 * std::f64::consts::PI;
-    Ok(p.faces()
-        .map(|f| {
-            let c = mesh.face_centres()[f];
-            let tc = c[1].atan2(c[0]);
-            let mut r = ParamRect {
-                u: [f64::INFINITY, f64::NEG_INFINITY],
-                v: [f64::INFINITY, f64::NEG_INFINITY],
-            };
-            for &q in mesh.face_points(f) {
-                let x = mesh.points()[q];
-                let mut d = x[1].atan2(x[0]) - tc;
-                while d > std::f64::consts::PI {
-                    d -= two_pi;
-                }
-                while d < -std::f64::consts::PI {
-                    d += two_pi;
-                }
-                r.u = [r.u[0].min(tc + d), r.u[1].max(tc + d)];
-                r.v = [r.v[0].min(x[2]), r.v[1].max(x[2])];
-            }
-            r
-        })
-        .collect())
-}
-
 /// A structural shell surface: nodes, quads (normal toward the fluid) and the parameter rectangle of each quad.
 #[derive(Debug, Clone)]
 pub struct ShellSurface {
@@ -181,97 +132,6 @@ pub struct ShellSurface {
     pub quads: Vec<[usize; 4]>,
     /// Parameter rectangles.
     pub rects: Vec<ParamRect>,
-}
-
-fn check_grid(nu: usize, nv: usize) -> Result<(), String> {
-    if nu < 1 || nv < 1 {
-        return Err(format!(
-            "shell grid needs at least 1 x 1 elements (got {nu} x {nv}), i.e. at least 2 grid lines"
-        ));
-    }
-    Ok(())
-}
-
-/// Rectangular plane grid `origin + u e_u + v e_v`, `u` in `[0, lu]`, `v` in `[0, lv]`; `e_u x e_v` points toward the fluid
-/// when `normal_toward_fluid_is_cross` is true, otherwise the quads are flipped. Parameter rectangles are in `(u, v)` plus the
-/// origin offsets `u0`, `v0` (so that they live in the coordinates of the source patch).
-#[allow(clippy::too_many_arguments)]
-pub fn shell_plane(
-    origin: Vec3,
-    e_u: Vec3,
-    e_v: Vec3,
-    u_range: [f64; 2],
-    v_range: [f64; 2],
-    nu: usize,
-    nv: usize,
-    flip: bool,
-) -> Result<ShellSurface, String> {
-    check_grid(nu, nv)?;
-    let mut nodes = Vec::new();
-    for j in 0..=nv {
-        for i in 0..=nu {
-            let u = u_range[0] + (u_range[1] - u_range[0]) * i as f64 / nu as f64;
-            let v = v_range[0] + (v_range[1] - v_range[0]) * j as f64 / nv as f64;
-            nodes.push(vec3::add(origin, vec3::add(vec3::scale(e_u, u), vec3::scale(e_v, v))));
-        }
-    }
-    let id = |i: usize, j: usize| i + (nu + 1) * j;
-    let (mut quads, mut rects) = (Vec::new(), Vec::new());
-    for j in 0..nv {
-        for i in 0..nu {
-            let q = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
-            quads.push(if flip { [q[0], q[3], q[2], q[1]] } else { q });
-            let u0 = u_range[0] + (u_range[1] - u_range[0]) * i as f64 / nu as f64;
-            let u1 = u_range[0] + (u_range[1] - u_range[0]) * (i + 1) as f64 / nu as f64;
-            let v0 = v_range[0] + (v_range[1] - v_range[0]) * j as f64 / nv as f64;
-            let v1 = v_range[0] + (v_range[1] - v_range[0]) * (j + 1) as f64 / nv as f64;
-            rects.push(ParamRect {
-                u: [u0, u1],
-                v: [v0, v1],
-            });
-        }
-    }
-    Ok(ShellSurface { nodes, quads, rects })
-}
-
-/// Cylinder (axis z) of radius `r`, `n_theta` chords, `n_z` axial elements between `z0` and `z1`, normals pointing to the axis
-/// (the fluid is inside the tube).
-pub fn shell_tube(r: f64, z0: f64, z1: f64, n_theta: usize, n_z: usize) -> Result<ShellSurface, String> {
-    check_grid(n_theta, n_z)?;
-    if n_theta < 3 {
-        return Err("shell tube needs n_theta >= 3".into());
-    }
-    if !(r > 0.0 && z1 > z0) {
-        return Err("shell tube needs r > 0 and z1 > z0".into());
-    }
-    let two_pi = 2.0 * std::f64::consts::PI;
-    let mut nodes = Vec::new();
-    for j in 0..=n_z {
-        for i in 0..n_theta {
-            let th = two_pi * i as f64 / n_theta as f64;
-            nodes.push([r * th.cos(), r * th.sin(), z0 + (z1 - z0) * j as f64 / n_z as f64]);
-        }
-    }
-    let id = |i: usize, j: usize| (i % n_theta) + n_theta * j;
-    let (mut quads, mut rects) = (Vec::new(), Vec::new());
-    for j in 0..n_z {
-        for i in 0..n_theta {
-            // (theta_i, z_j) (theta_i+1, z_j) (theta_i+1, z_j+1) (theta_i, z_j+1) has the outward normal; flipped: toward the axis
-            let q = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
-            quads.push([q[0], q[3], q[2], q[1]]);
-            rects.push(ParamRect {
-                u: [
-                    two_pi * i as f64 / n_theta as f64,
-                    two_pi * (i + 1) as f64 / n_theta as f64,
-                ],
-                v: [
-                    z0 + (z1 - z0) * j as f64 / n_z as f64,
-                    z0 + (z1 - z0) * (j + 1) as f64 / n_z as f64,
-                ],
-            });
-        }
-    }
-    Ok(ShellSurface { nodes, quads, rects })
 }
 
 /// Area vector (normal by node order) and centroid of a quad.
@@ -291,58 +151,6 @@ fn quad_geom(p: &[Vec3; 4]) -> (Vec3, Vec3) {
         c1
     };
     (a, c)
-}
-
-/// Resultant force and moment about `about` of the wall pressure on a patch of the fluid mesh (force on the wall, `p S_f` with
-/// `S_f` outward from the fluid).
-pub fn fluid_force_moment(mesh: &Mesh, patch: &str, p: &[f64], about: Vec3) -> Result<(Vec3, Vec3), String> {
-    let faces = patch_faces(mesh, patch, p.len())?;
-    let (mut f, mut m) = ([0.0; 3], [0.0; 3]);
-    for (k, face) in faces.enumerate() {
-        let df = vec3::scale(mesh.face_area_vectors()[face], p[k]);
-        f = vec3::add(f, df);
-        m = vec3::add(m, vec3::cross(vec3::sub(mesh.face_centres()[face], about), df));
-    }
-    Ok((f, m))
-}
-
-/// Resultant force and moment about `about` of the `PLOAD4` cards of load set `sid` on the quad shells of a deck (sign
-/// convention of the module doc: force `-p A n_shell`). Corner pressures are averaged.
-pub fn deck_force_moment(deck: &Deck, sid: i64, about: Vec3) -> Result<(Vec3, Vec3), String> {
-    let pos: std::collections::HashMap<i64, Vec3> = deck.grids.iter().cloned().collect();
-    let el: std::collections::HashMap<i64, &Element> = deck.elements.iter().map(|e| (e.id, e)).collect();
-    let (mut f, mut m) = ([0.0; 3], [0.0; 3]);
-    for l in deck.pload4.iter().filter(|l| l.sid == sid) {
-        let e = el
-            .get(&l.eid)
-            .ok_or_else(|| format!("PLOAD4 on missing element {}", l.eid))?;
-        if e.kind != ElemKind::Quad4 {
-            return Err(format!(
-                "element {} is not a CQUAD4 (only quad shells are summed)",
-                e.id
-            ));
-        }
-        let q: Vec<Vec3> = e
-            .nodes
-            .iter()
-            .map(|n| {
-                pos.get(n)
-                    .copied()
-                    .ok_or_else(|| format!("element {} refers to missing grid {n}", e.id))
-            })
-            .collect::<Result<_, _>>()?;
-        let (a, c) = quad_geom(&[q[0], q[1], q[2], q[3]]);
-        let given: Vec<f64> = l.p.iter().copied().filter(|v| !v.is_nan()).collect();
-        let pm = if given.len() == 1 {
-            given[0]
-        } else {
-            given.iter().sum::<f64>() / given.len() as f64
-        };
-        let df = vec3::scale(a, -pm);
-        f = vec3::add(f, df);
-        m = vec3::add(m, vec3::cross(vec3::sub(c, about), df));
-    }
-    Ok((f, m))
 }
 
 /// Build the shell load deck: grids from 1, quads from 1, one `PLOAD4` per element in load set `sid`.
@@ -459,28 +267,6 @@ pub fn node_values(mesh: &Mesh, cells: &[f64]) -> Result<Vec<f64>, String> {
         .collect())
 }
 
-/// Temperature at the nodes of a structural volume mesh from a fluid-side cell temperature (remap method `method`).
-pub fn temperature_at_nodes(
-    fluid: &Mesh,
-    t_fluid: &[f64],
-    structure: &Mesh,
-    method: RemapMethod,
-) -> Result<Vec<f64>, String> {
-    if t_fluid.len() != fluid.n_cells() {
-        return Err(format!(
-            "temperature: {} values for {} fluid cells",
-            t_fluid.len(),
-            fluid.n_cells()
-        ));
-    }
-    if t_fluid.iter().any(|v| !v.is_finite()) {
-        return Err("temperature: non-finite fluid value".into());
-    }
-    let r = Remapper::new(fluid, structure, method).map_err(|e| e.to_string())?;
-    let cells = r.scalar(t_fluid).map_err(|e| e.to_string())?;
-    node_values(structure, &cells)
-}
-
 /// Deck with the nodes of a structural volume mesh and one `TEMP` set (no elements).
 pub fn temperature_deck(structure: &Mesh, node_t: &[f64], sid: i64) -> Result<Deck, String> {
     if node_t.len() != structure.n_points() {
@@ -532,29 +318,6 @@ pub fn fluid_heat_rate(mesh: &Mesh, patch: &str, q: &[f64]) -> Result<f64, Strin
         return Err("fluid_heat_rate: the heat flux contains a non-finite value".into());
     }
     Ok(faces.zip(q).map(|(f, v)| v * mesh.face_area(f)).sum())
-}
-
-/// Physical areas `|S_f|` of the faces of a patch (in patch order).
-pub fn patch_areas(mesh: &Mesh, patch: &str) -> Result<Vec<f64>, String> {
-    let p = mesh.patch(patch).ok_or_else(|| format!("unknown patch '{patch}'"))?;
-    Ok(p.faces().map(|f| mesh.face_area(f)).collect())
-}
-
-/// Facet areas of the quads of a shell surface.
-pub fn shell_areas(surface: &ShellSurface) -> Vec<f64> {
-    surface
-        .quads
-        .iter()
-        .map(|q| {
-            let (a, _) = quad_geom(&[
-                surface.nodes[q[0]],
-                surface.nodes[q[1]],
-                surface.nodes[q[2]],
-                surface.nodes[q[3]],
-            ]);
-            vec3::norm(a)
-        })
-        .collect()
 }
 
 fn param_area(r: &ParamRect) -> f64 {
@@ -637,30 +400,3 @@ pub fn shell_heat_flux(surface: &ShellSurface, q: &[f64], sid: i64) -> Result<Ve
         .collect())
 }
 
-/// Heat rate `sum q A_e` [W] of the `RCFDQ` loads of set `sid`, with the element areas from the deck's own grids.
-pub fn deck_heat_rate(deck: &Deck, heat: &[HeatFlux], sid: i64) -> Result<f64, String> {
-    let pos: std::collections::HashMap<i64, Vec3> = deck.grids.iter().cloned().collect();
-    let el: std::collections::HashMap<i64, &Element> = deck.elements.iter().map(|e| (e.id, e)).collect();
-    let mut total = 0.0;
-    for h in heat.iter().filter(|h| h.sid == sid) {
-        let e = el
-            .get(&h.eid)
-            .ok_or_else(|| format!("RCFDQ on missing element {}", h.eid))?;
-        let x: Vec<Vec3> = e
-            .nodes
-            .iter()
-            .map(|n| {
-                pos.get(n)
-                    .copied()
-                    .ok_or_else(|| format!("element {} refers to missing grid {n}", e.id))
-            })
-            .collect::<Result<_, _>>()?;
-        let area = match e.kind {
-            ElemKind::Quad4 => vec3::norm(quad_geom(&[x[0], x[1], x[2], x[3]]).0),
-            ElemKind::Tria3 => 0.5 * vec3::norm(vec3::cross(vec3::sub(x[1], x[0]), vec3::sub(x[2], x[0]))),
-            ElemKind::Hexa8 => return Err(format!("RCFDQ on element {} which is a CHEXA", e.id)),
-        };
-        total += h.q * area;
-    }
-    Ok(total)
-}

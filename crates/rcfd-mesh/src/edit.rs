@@ -13,7 +13,7 @@
 //! Not provided (ADR 0018 B1): slit/baffle creation, cell-zone merge or split, face zones through
 //! merge and extrude (dropped), repair of owner/neighbour or face ordering.
 
-use crate::mesh::{polygon_geometry, BoundarySpec, Mesh, MeshTopology, Patch, PatchKind, Zone};
+use crate::mesh::{BoundarySpec, Mesh, MeshTopology, Patch, PatchKind, Zone};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::{BTreeMap, HashMap};
@@ -128,22 +128,6 @@ impl Affine {
         let m = &self.m;
         m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
             + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-    }
-    /// Cofactor matrix `det(M) M^{-T}`: area vectors map as `S' = cof(M) S`.
-    pub fn cofactor(&self) -> [[f64; 3]; 3] {
-        let m = &self.m;
-        let c = |i: usize, j: usize| {
-            let (r0, r1) = ((i + 1) % 3, (i + 2) % 3);
-            let (c0, c1) = ((j + 1) % 3, (j + 2) % 3);
-            m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0]
-        };
-        let mut out = [[0.0; 3]; 3];
-        for (i, row) in out.iter_mut().enumerate() {
-            for (j, v) in row.iter_mut().enumerate() {
-                *v = c(i, j);
-            }
-        }
-        out
     }
 }
 
@@ -296,50 +280,14 @@ pub fn merge_meshes(a: &Mesh, b: &Mesh, tol: f64) -> Result<Mesh> {
     Ok(m)
 }
 
-/// `n_copies` additional copies of `mesh`, copy `k` translated by `k * offset`, each merged into the
-/// result with [`merge_meshes`] (coincident boundary faces are stitched).
-pub fn copy_by_offset(mesh: &Mesh, n_copies: usize, offset: Vec3, tol: f64) -> Result<Mesh> {
-    let mut acc = mesh.clone();
-    for k in 1..=n_copies {
-        let shifted = transform_mesh(mesh, &Affine::translation(vec3::scale(offset, k as f64)))?;
-        acc = merge_meshes(&acc, &shifted, tol)?;
-    }
-    Ok(acc)
-}
-
-/// Direction of an extrusion.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ExtrudeDir {
-    /// Total displacement vector of the far cap.
-    Vector(Vec3),
-    /// Total distance along the per-point averaged outward patch normals (exact for planar patches).
-    Normal(f64),
-}
-
-/// Extrude boundary patch `patch` outward in `layers` equal layers. Each patch face yields a prism
-/// or hexahedron per layer. The patch is replaced by a patch of the same name and kind (the far
-/// cap) and a `Generic` patch `<patch>_side` with the new lateral faces. Cell zones are kept,
-/// face zones are dropped.
-pub fn extrude_patch(mesh: &Mesh, patch: &str, dir: ExtrudeDir, layers: usize) -> Result<Mesh> {
-    extrude_core(mesh, patch, layers, Displacement::Dir(dir)).map(|(m, _)| m)
-}
-
-/// How the points of the extruded layers are placed (see [`extrude_core`]).
-pub(crate) enum Displacement<'a> {
-    /// A plain [`ExtrudeDir`] with equal layers.
-    Dir(ExtrudeDir),
-    /// Cumulative distance along the point normal after layer `k` (1-based) for a point whose local
-    /// size (mean square root of the incident patch face areas) is the first argument.
-    Layered(&'a dyn Fn(f64, usize) -> f64),
-}
-
-/// Shared extrusion core. Returns the new mesh and the local size of every patch point (in order of
+/// Extrusion of `patch` by `layers` cell layers; the points of layer `k` (1-based) move along the point normal by
+/// `cum(local size, k)` (the local size the mean square root of the incident patch face areas). Returns the new mesh and the local size of every patch point (in order of
 /// first appearance in the patch faces).
 pub(crate) fn extrude_core(
     mesh: &Mesh,
     patch: &str,
     layers: usize,
-    disp_rule: Displacement<'_>,
+    cum: &dyn Fn(f64, usize) -> f64,
 ) -> Result<(Mesh, Vec<f64>)> {
     if layers == 0 {
         return err("extrude: at least one layer is required");
@@ -374,26 +322,12 @@ pub(crate) fn extrude_core(
         }
     }
     let local_size: Vec<f64> = size_sum.iter().zip(&size_cnt).map(|(s, &n)| s / n as f64).collect();
-    if let Displacement::Dir(ExtrudeDir::Vector(v)) = disp_rule {
-        for f in p.faces() {
-            if vec3::dot(v, mesh.face_area_vectors()[f]) <= 0.0 {
-                return err(format!(
-                    "extrude: direction does not point out of the domain at face {f} of patch '{patch}'"
-                ));
-            }
-        }
-    }
     let m = base.len();
     let mut points: Vec<Vec3> = mesh.points().to_vec();
     let np = points.len();
     for k in 1..=layers {
-        let frac = k as f64 / layers as f64;
         for (j, &q) in base.iter().enumerate() {
-            let disp = match &disp_rule {
-                Displacement::Dir(ExtrudeDir::Vector(v)) => vec3::scale(*v, frac),
-                Displacement::Dir(ExtrudeDir::Normal(d)) => vec3::scale(vec3::unit(normal_sum[j]), d * frac),
-                Displacement::Layered(cum) => vec3::scale(vec3::unit(normal_sum[j]), cum(local_size[j], k)),
-            };
+            let disp = vec3::scale(vec3::unit(normal_sum[j]), cum(local_size[j], k));
             points.push(vec3::add(mesh.points()[q], disp));
         }
     }
@@ -470,51 +404,6 @@ pub(crate) fn extrude_core(
 pub struct RepairReport {
     /// Faces whose point loop was reversed.
     pub flipped_faces: usize,
-}
-
-/// Reverse every face loop whose area vector points into its owner cell (relative to the
-/// vertex-average estimate of the owner centre). Works on a raw topology so that inverted input,
-/// which [`Mesh::from_topology`] rejects, can be repaired first. The order of faces, owners and
-/// neighbours is not changed (a violated `owner < neighbour` ordering stays an error of
-/// `from_topology`).
-pub fn repair_face_orientation(topo: &mut MeshTopology) -> RepairReport {
-    let n_cells = topo
-        .owner
-        .iter()
-        .chain(topo.neighbour.iter())
-        .copied()
-        .max()
-        .map_or(0, |m| m + 1);
-    let mut sum = vec![vec3::ZERO; n_cells];
-    let mut cnt = vec![0.0f64; n_cells];
-    for f in 0..topo.owner.len() {
-        let ids = &topo.face_points[topo.face_offsets[f]..topo.face_offsets[f + 1]];
-        let cells = [Some(topo.owner[f]), topo.neighbour.get(f).copied()];
-        for c in cells.into_iter().flatten() {
-            for &q in ids {
-                sum[c] = vec3::add(sum[c], topo.points[q]);
-                cnt[c] += 1.0;
-            }
-        }
-    }
-    let mut flipped = 0;
-    for f in 0..topo.owner.len() {
-        let range = topo.face_offsets[f]..topo.face_offsets[f + 1];
-        let (fc, sf) = polygon_geometry(&topo.points, &topo.face_points[range.clone()]);
-        let c = topo.owner[f];
-        let est = vec3::scale(sum[c], 1.0 / cnt[c].max(1.0));
-        if vec3::dot(sf, vec3::sub(fc, est)) < 0.0 {
-            topo.face_points[range].reverse();
-            flipped += 1;
-        }
-    }
-    RepairReport { flipped_faces: flipped }
-}
-
-/// Repair a raw topology with [`repair_face_orientation`] and build the (validated) mesh.
-pub fn repair_mesh(mut topo: MeshTopology) -> Result<(Mesh, RepairReport)> {
-    let rep = repair_face_orientation(&mut topo);
-    Ok((Mesh::from_topology(topo)?, rep))
 }
 
 /// Rebuild `mesh` with its boundary faces regrouped: each group is a patch template (name, kind,

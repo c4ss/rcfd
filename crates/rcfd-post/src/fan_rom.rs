@@ -26,7 +26,7 @@
 use crate::noise_proxies::trailing_edge_power;
 use crate::rotor::{Rotor, RotorError};
 use rcfd_fv::lumped::{bisect, network_pressure};
-use rcfd_mesh::fan::{camber_line, gauss_legendre, AxialFan, SectionFamily};
+use rcfd_mesh::fan::{camber_line, gauss_legendre, SectionFamily};
 use std::f64::consts::{PI, TAU};
 
 /// One radial section of the reduced-order blade (a subset of [`rcfd_mesh::fan::Station`]).
@@ -62,31 +62,6 @@ pub struct RomFan {
 }
 
 impl RomFan {
-    /// From the parametric fan of `rcfd_mesh::fan` (reads fields only; the fan's own validation applies).
-    pub fn from_axial_fan(f: &AxialFan) -> Result<RomFan, String> {
-        if let Some(e) = f.validate().first() {
-            return Err(e.to_string());
-        }
-        Ok(RomFan {
-            n_blades: f.n_blades,
-            r_hub: f.r_hub,
-            r_tip: f.r_tip,
-            tip_gap: f.tip_clearance,
-            family: f.family,
-            sections: f
-                .stations
-                .iter()
-                .map(|s| RomSection {
-                    radius: s.radius,
-                    chord: s.chord,
-                    stagger: s.stagger,
-                    camber: s.camber,
-                    camber_pos: s.camber_pos,
-                })
-                .collect(),
-        })
-    }
-
     /// Located validation.
     pub fn validate(&self) -> Result<(), String> {
         if self.n_blades == 0 {
@@ -198,19 +173,6 @@ impl Default for RomModel {
             annulus_drag: 0.020,
             secondary_drag: 0.018,
             tip_cd: PI / (PI + 2.0),
-        }
-    }
-}
-
-impl RomModel {
-    /// Every loss switched off (inviscid strips, no tip loss); lift and stall as the default.
-    pub fn lossless() -> RomModel {
-        RomModel {
-            friction: false,
-            annulus_drag: 0.0,
-            secondary_drag: 0.0,
-            tip_cd: 0.0,
-            ..RomModel::default()
         }
     }
 }
@@ -506,11 +468,6 @@ impl FanRom {
     /// Bladed annulus area [m^2].
     pub fn area(&self) -> f64 {
         PI * (self.fan.r_tip * self.fan.r_tip - self.fan.r_hub * self.fan.r_hub)
-    }
-
-    /// Mid radii of the strips.
-    pub fn strip_radii(&self) -> Vec<f64> {
-        self.strips.iter().map(|g| g.r).collect()
     }
 
     /// Lift and drag coefficients on a branch at effective incidence `ae`, chord Re `re`, and strip geometry `g`.
@@ -891,16 +848,6 @@ pub fn operating_point(
         slope,
         crossings: crossings.len(),
     })
-}
-
-/// Fan laws (geometric similarity, equal Reynolds number): `(q, dp, power)` at speed ratio `n_ratio` and density ratio
-/// `rho_ratio`: `q n`, `dp rho n^2`, `power rho n^3`.
-pub fn fan_law(q: f64, dp: f64, power: f64, n_ratio: f64, rho_ratio: f64) -> (f64, f64, f64) {
-    (
-        q * n_ratio,
-        dp * rho_ratio * n_ratio * n_ratio,
-        power * rho_ratio * n_ratio * n_ratio * n_ratio,
-    )
 }
 
 /// Steady-loading tonal harmonic `m` (peak amplitude, Pa) of a rotor whose loading is a set of compact rings

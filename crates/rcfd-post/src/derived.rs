@@ -89,11 +89,6 @@ pub fn y_plus(geom: &FvGeometry, patch: &str, tau: &[Vec3], rho: f64, nu: f64) -
         .collect())
 }
 
-/// Speed of sound of an ideal gas, `sqrt(gamma R T)`.
-pub fn speed_of_sound(gamma: f64, r_gas: f64, t: f64) -> f64 {
-    (gamma * r_gas * t).sqrt()
-}
-
 /// Mach number `|u| / c` per cell.
 pub fn mach(u: &[Vec3], c: &[f64]) -> Vec<f64> {
     u.iter().zip(c).map(|(v, c)| vec3::norm(*v) / c).collect()
@@ -199,11 +194,6 @@ impl SampleSet {
             .collect();
         self.names.push(name.to_string());
         self.values.push(v);
-    }
-
-    /// Sum of a sampled field over the samples inside the mesh times the area element (plane integral).
-    pub fn plane_integral(&self, field: usize) -> f64 {
-        self.values[field].iter().filter(|v| !v.is_nan()).sum::<f64>() * self.area_element
     }
 
     /// CSV text: header `s,x,y,z,<names>,inside` for a line, `x,y,z,<names>,inside` for a plane; values
