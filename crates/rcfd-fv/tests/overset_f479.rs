@@ -21,8 +21,10 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+use common::{tg_pose, tg_u, u_pose, uniform, NU_TG};
+
 const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
 const T_END: f64 = 0.5;
 /// ADR 0219 PS.
 const SOLVE: SolveControl = SolveControl {
@@ -101,10 +103,6 @@ impl Checks {
 
 // ---- TG_L of ADR 0219 (helpers of overset_f450.rs) -------------------------------------------------------------------------
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 fn tg_overset(level: usize, donors: DonorInterpolation) -> Overset {
     let bs = uniform(0.0, PI, 40 * level);
     let bg: Mesh = rectilinear_2d(&bs, &bs, DEPTH).unwrap();
@@ -120,20 +118,6 @@ fn tg_overset(level: usize, donors: DonorInterpolation) -> Overset {
         ov.set_donor_interpolation(donors);
     }
     ov
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
-}
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
 }
 
 fn tg_p(x: Vec3, t: f64) -> f64 {
@@ -551,15 +535,6 @@ fn ua_run(mode: Mode, offset: f64) -> (f64, f64, f64, f64) {
 
 const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
 const DT_U: f64 = 0.01;
-
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
 
 /// The set-up U of ADR 0219 at `t = 0` (`u_new` of `overset_f445.rs`).
 fn u_new() -> OversetSolver {

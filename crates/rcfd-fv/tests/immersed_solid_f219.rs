@@ -15,9 +15,15 @@ use rcfd_fv::pimple::fractional::FractionalSettings;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
-use rcfd_mesh::gen::{axis_coords, box_2d, box_2d_coords, expansion_for_end_cell, Grading};
+use rcfd_mesh::gen::{box_2d, box_2d_coords};
 use std::sync::Arc;
 use std::time::Instant;
+
+mod dfg_mesh;
+use dfg_mesh::{dfg_family, geo_start, join, uniform};
+
+mod common;
+use common::fnv;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG set-up
@@ -34,85 +40,11 @@ const CL_REF: f64 = 0.010_618_948_146;
 const ST_REF: f64 = 0.301_88;
 const DP_REF: f64 = 0.117_520_166_97;
 
-fn fnv(words: impl Iterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    h
-}
-
 fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
     fnv(u
         .iter()
         .flat_map(|v| v.iter().map(|x| x.to_bits()))
         .chain(p.iter().map(|x| x.to_bits())))
-}
-
-/// `n` cells on `[0, len]`, geometric, the last cell of size `h`.
-fn geo_end(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(r)).unwrap()
-}
-
-/// `n` cells on `[0, len]`, geometric, the first cell of size `h`.
-fn geo_start(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(1.0 / r)).unwrap()
-}
-
-/// Coordinates `lo + len (i - i0)/n`-style uniform core with the line `centre` held exactly: `n` cells on `[a, b]`.
-fn uniform(a: f64, b: f64, n: usize, centre: f64) -> Vec<f64> {
-    let h = (b - a) / n as f64;
-    let i0 = ((centre - a) / h).round() as i64;
-    (0..=n).map(|i| centre + (i as i64 - i0) as f64 * h).collect()
-}
-
-fn join(parts: &[Vec<f64>], offsets: &[f64]) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::new();
-    for (p, &o) in parts.iter().zip(offsets) {
-        let start = usize::from(!out.is_empty());
-        out.extend(p[start..].iter().map(|x| x + o));
-    }
-    out
-}
-
-fn bisect(xs: &[f64]) -> Vec<f64> {
-    let mut out = vec![xs[0]];
-    for w in xs.windows(2) {
-        out.push(0.5 * (w[0] + w[1]));
-        out.push(w[1]);
-    }
-    out
-}
-
-/// ADR 0218 set-up: M1 coordinates, bisected `level - 1` times (level 1, 2, 3).
-fn dfg_family(level: usize) -> (Vec<f64>, Vec<f64>) {
-    let h = 0.005;
-    let mut xs = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.32, 40, 0.2),
-            geo_start(38, 1.88, h),
-        ],
-        &[0.0, 0.0, 0.32],
-    );
-    let mut ys = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.28, 32, 0.2),
-            geo_start(10, 0.13, h),
-        ],
-        &[0.0, 0.0, 0.28],
-    );
-    for _ in 1..level {
-        xs = bisect(&xs);
-        ys = bisect(&ys);
-    }
-    (xs, ys)
 }
 
 /// ADR 0218 T mesh of 2D-2.

@@ -9,10 +9,12 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::lumped::FaceJump;
 use rcfd_fv::pimple::{ConsistentCorrectors, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, Symmetry, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d_graded, warp, Grading};
 use std::f64::consts::PI;
 use std::sync::Arc;
+
+mod common;
+use common::tight;
 
 const NU: f64 = 0.01;
 const U0: f64 = 0.1;
@@ -21,14 +23,6 @@ const LP: f64 = 0.3;
 const DT: f64 = 0.002;
 const SHEAR: f64 = 0.5;
 const R0: f64 = 0.2;
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
 
 /// ADR 0211's `fb_settings` (copied).
 fn fb_settings() -> PimpleSettings {

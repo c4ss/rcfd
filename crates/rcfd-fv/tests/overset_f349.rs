@@ -9,11 +9,10 @@
 //! Release only (the flow runs take minutes): `cargo test --release -p rcfd-fv --test overset_f349`.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
@@ -23,8 +22,10 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+use common::{tg_conditions, tg_u, uniform, NU_TG};
+
 const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
 /// Background cell size of level 1.
 const H1: f64 = PI / 40.0;
 /// Half width of the component and of the hole (ADR 0232 RL).
@@ -84,10 +85,6 @@ impl Checks {
 }
 
 // ---- set-ups ---------------------------------------------------------------------------------------------------------------
-
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
 
 /// One set-up: the background at level `lb`, a component of half width `7.5 H` with `n_side` cells per side whose centre
 /// lies at `(centre, centre)` (in units of `H`), `steps` steps to the time `end`.
@@ -159,30 +156,12 @@ impl Case {
     }
 }
 
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
 }
 
 fn mesh_at(ov: &Overset, pose: &Pose) -> Mesh {
     moved_mesh(&ov.composite.mesh, ov.composite.points_at(pose)).unwrap()
-}
-
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// Observed order between two values on meshes whose spacings have the ratio `ratio` (coarse over fine).

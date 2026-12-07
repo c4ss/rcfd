@@ -24,6 +24,9 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+use common::uniform;
+
 /// Kinematic viscosity of TR and BF: Re = U D / nu = 40 with U = 1, D = 1.
 const NU: f64 = 0.025;
 /// Time step of TR and BF.
@@ -129,10 +132,6 @@ fn join(parts: &[Vec<f64>]) -> Vec<f64> {
         out.extend_from_slice(&p[skip..]);
     }
     out
-}
-
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
 }
 
 /// TR's background (20,350 cells) and component (the inner 30 layers of BF, 2880 cells) as an overset.

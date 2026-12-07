@@ -21,8 +21,10 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, uniform, NU_TG};
+
 const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
 const T_END: f64 = 0.5;
 /// ADR 0219 PS.
 const SOLVE: SolveControl = SolveControl {
@@ -79,10 +81,6 @@ impl Checks {
 
 // ---- the set-up TG_L of ADR 0219 ---------------------------------------------------------------------------------------
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 fn tg_overset_mesh(level: usize) -> Overset {
     overset_mesh(level, 0.6, 0.25)
 }
@@ -101,22 +99,8 @@ fn overset_mesh(level: usize, half: f64, hole: f64) -> Overset {
     Overset::new(composite, spec).unwrap()
 }
 
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
 }
 
 /// The motion of the component: as registered by ADR 0219, at half its speed, or held at the start pose.
@@ -137,19 +121,6 @@ fn pose_of(m: Motion, t: f64) -> Pose {
 
 fn mesh_at(ov: &Overset, pose: &Pose) -> Mesh {
     moved_mesh(&ov.composite.mesh, ov.composite.points_at(pose)).unwrap()
-}
-
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// Observed order between two errors on meshes whose spacings have the ratio `ratio` (coarse over fine).

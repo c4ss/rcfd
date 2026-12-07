@@ -14,10 +14,13 @@ use rcfd_fv::diffusion::uniform_gamma;
 use rcfd_fv::immersed::{ImmersedBody, ImmersedForcing, ImmersedSettings, SolidShape};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
-use rcfd_mesh::gen::{axis_coords, box_2d_coords, expansion_for_end_cell, Grading};
+use rcfd_mesh::gen::box_2d_coords;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
+
+mod dfg_mesh;
+use dfg_mesh::{bisect, dfg_family, geo_start, join, uniform};
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG channel (ADR 0218), copied from immersed_unsteady_force_f346.rs and immersed_piso_stop_f355.rs
@@ -63,40 +66,6 @@ fn forcing_of(geom: &FvGeometry, forcing: Forcing) -> ImmersedForcing {
     }
 }
 
-fn geo_end(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(r)).unwrap()
-}
-
-fn geo_start(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(1.0 / r)).unwrap()
-}
-
-fn uniform(a: f64, b: f64, n: usize, centre: f64) -> Vec<f64> {
-    let h = (b - a) / n as f64;
-    let i0 = ((centre - a) / h).round() as i64;
-    (0..=n).map(|i| centre + (i as i64 - i0) as f64 * h).collect()
-}
-
-fn join(parts: &[Vec<f64>], offsets: &[f64]) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::new();
-    for (p, &o) in parts.iter().zip(offsets) {
-        let start = usize::from(!out.is_empty());
-        out.extend(p[start..].iter().map(|x| x + o));
-    }
-    out
-}
-
-fn bisect(xs: &[f64]) -> Vec<f64> {
-    let mut out = vec![xs[0]];
-    for w in xs.windows(2) {
-        out.push(0.5 * (w[0] + w[1]));
-        out.push(w[1]);
-    }
-    out
-}
-
 /// The intervals of `xs` that lie inside `[lo, hi]` bisected, the others kept (ADR 0268: the core-refined Tc).
 fn bisect_within(xs: &[f64], lo: f64, hi: f64) -> Vec<f64> {
     let mut out = vec![xs[0]];
@@ -107,32 +76,6 @@ fn bisect_within(xs: &[f64], lo: f64, hi: f64) -> Vec<f64> {
         out.push(w[1]);
     }
     out
-}
-
-/// ADR 0218 set-up: M1 coordinates, bisected `level - 1` times.
-fn dfg_family(level: usize) -> (Vec<f64>, Vec<f64>) {
-    let h = 0.005;
-    let mut xs = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.32, 40, 0.2),
-            geo_start(38, 1.88, h),
-        ],
-        &[0.0, 0.0, 0.32],
-    );
-    let mut ys = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.28, 32, 0.2),
-            geo_start(10, 0.13, h),
-        ],
-        &[0.0, 0.0, 0.28],
-    );
-    for _ in 1..level {
-        xs = bisect(&xs);
-        ys = bisect(&ys);
-    }
-    (xs, ys)
 }
 
 /// ADR 0218 T mesh of 2D-2.

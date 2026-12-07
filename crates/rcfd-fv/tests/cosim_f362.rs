@@ -17,12 +17,14 @@ use rcfd_fv::fsi::{relaxation_from_added_mass, Relaxation};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::{moved_mesh, patch_points};
 use rcfd_mesh::Mesh;
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
+
+mod common;
+use common::tight;
 
 type Rows = Vec<Vec<(usize, f64)>>;
 
@@ -639,14 +641,6 @@ fn n1_without_the_offset_correction_the_cylinder_loses_rotation_and_moment() {
 
 const RHO: f64 = 1.0;
 const WALL: &str = "xmin";
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
 
 struct Channel {
     mesh0: Mesh,

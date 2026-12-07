@@ -23,20 +23,14 @@ use rcfd_fv::simple::BodyForce;
 use rcfd_fv::sixdof::{patch_force_moment, Body, BodySpec, BodyState, Integrator};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d, box_2d_graded, Grading};
 use rcfd_mesh::motion::patch_points;
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
+mod common;
+use common::tight;
 
 fn ubits(v: &[Vec3]) -> Vec<u64> {
     v.iter().flat_map(|x| x.iter().map(|y| y.to_bits())).collect()

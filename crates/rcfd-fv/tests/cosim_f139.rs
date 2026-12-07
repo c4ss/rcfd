@@ -22,7 +22,6 @@ use rcfd_fv::sixdof::{
 };
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::{moved_mesh, patch_points};
 use rcfd_mesh::Mesh;
@@ -31,16 +30,11 @@ use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
+mod common;
+use common::tight;
+
 const RHO: f64 = 1.0;
 const WALL: &str = "xmin";
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
 
 /// A channel along x whose wall `xmin` moves, with the smoothing of the interior (the channel of ADR 0250, any section).
 struct Channel {

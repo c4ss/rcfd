@@ -21,6 +21,9 @@ use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
+mod common;
+use common::tight;
+
 fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for w in words {
@@ -40,14 +43,6 @@ fn state_words(flow: &PimpleSolver) -> Vec<u64> {
         .chain(flow.p.values.iter().map(|x| x.to_bits()))
         .chain(flow.phi.iter().map(|x| x.to_bits()))
         .collect()
-}
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
 }
 
 // ---- the FB set-up (copied from piso_thin_gap_f299.rs, unchanged) ------------------------------------------------------

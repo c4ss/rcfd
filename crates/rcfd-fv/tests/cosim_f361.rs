@@ -16,25 +16,19 @@ use rcfd_fv::fsi::{relaxation_from_added_mass, Relaxation, StrongCoupling};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::{moved_mesh, patch_points};
 use rcfd_mesh::Mesh;
 use std::f64::consts::{PI, TAU};
 use std::sync::{Arc, OnceLock};
 
+mod common;
+use common::tight;
+
 const RHO: f64 = 1.0;
 const WALL: &str = "xmin";
 /// The registered column filter (ADR 0261 D5).
 const FILTER: f64 = 1e-2;
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
 
 // ---- the channel of ADR 0256 (copied) ------------------------------------------------------------------------------
 

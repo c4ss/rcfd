@@ -25,6 +25,9 @@ use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
+
 const DEPTH: f64 = 0.1;
 /// Solver controls of every set-up (ADR 0219 PS).
 const SOLVE: SolveControl = SolveControl {
@@ -119,10 +122,6 @@ impl Checks {
     }
 }
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 fn geometry_at(ov: &Overset, pose: &Pose) -> Arc<FvGeometry> {
     let mesh = moved_mesh(&ov.composite.mesh, ov.composite.points_at(pose)).unwrap();
     Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
@@ -164,43 +163,15 @@ fn state_hash(s: &OversetSolver) -> String {
 
 // ---- TG_L and TGB_L of ADR 0219 ------------------------------------------------------------------------------------------
 
-const NU_TG: f64 = 0.1;
 const T_END: f64 = 0.5;
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
 
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
 }
 
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
-}
-
 fn tg_background(level: usize) -> Mesh {
     let bs = uniform(0.0, PI, 40 * level);
     rectilinear_2d(&bs, &bs, DEPTH).unwrap()
-}
-
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// TGB_L with the library step: the solver after `steps` steps of size `dt` with the settings `set`.
@@ -372,15 +343,6 @@ fn g1_uniform_flow_on_a_deforming_mesh_with_bdf2() {
 
 const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
 const DT_U: f64 = 0.01;
-
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
 
 fn u_new() -> OversetSolver {
     u_new_at(u_pose(0.0))
