@@ -13,6 +13,7 @@ import { DecisionPanel } from '../history/DecisionPanel.js';
 import { Button, IconButton } from '../ui/index.js';
 import { trashRequest } from './door.js';
 import { dateTime, kilobytes, plural } from './format.js';
+import { ListTable } from '../ui/ListTable.js';
 
 /** The history scope of the project home's trash steps. */
 export const trashScope = (folder: string): string => `project:${folder}`;
@@ -196,42 +197,35 @@ export function TrashGroup({ view }: { view: ProjectView }) {
         </div>
       )}
       {items.length > 0 && (
-        <table className="ph-table" data-words="data">
-          <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Moved</th>
-              <th scope="col" className="ph-num">
-                Size, kB
-              </th>
-              <th scope="col">
-                <span className="sr-only">Restore</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((i) => (
-              <tr key={i.token} data-token={i.token}>
-                <th scope="row" className="ph-name-cell">
+        <ListTable
+          rows={items}
+          rowKey={(i) => i.token}
+          rowAttrs={(i) => ({ 'data-token': i.token })}
+          columns={[
+            {
+              head: 'Item',
+              cell: (i) => (
+                <>
                   {i.path}
                   {i.parts.length > 0 && <span className="ph-run-id">{i.parts.join(', ')}</span>}
-                </th>
-                <td>{KIND_WORD[i.kind] ?? i.kind}</td>
-                <td>
-                  {dateTime(i.trashed)}
-                  {i.reason ? `, ${i.reason}` : ''}
-                </td>
-                <td className="ph-num">{kilobytes(i.bytes)}</td>
-                <td data-words="chrome">
-                  <Button variant="chip" onPress={() => void restore(i)} aria-label={`Restore ${i.path}`}>
-                    Restore
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </>
+              ),
+            },
+            { head: 'Kind', cell: (i) => KIND_WORD[i.kind] ?? i.kind },
+            { head: 'Moved', cell: (i) => `${dateTime(i.trashed)}${i.reason ? `, ${i.reason}` : ''}` },
+            { head: 'Size, kB', num: true, cell: (i) => kilobytes(i.bytes) },
+            {
+              head: 'Restore',
+              hidden: true,
+              words: () => 'chrome',
+              cell: (i) => (
+                <Button variant="chip" onPress={() => void restore(i)} aria-label={`Restore ${i.path}`}>
+                  Restore
+                </Button>
+              ),
+            },
+          ]}
+        />
       )}
       {trash.total > items.length && (
         <p className="ph-more">
