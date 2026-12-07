@@ -1,14 +1,14 @@
 //! The feature registry's requirements and conflicts in `validate_case` (F-1116, ADR 1078).
 //!
 //! For every feature of the case's kind that is on, its requirements that do not hold (VC240) and its conflicts that hold
-//! (VC250), evaluated by the F-240 engine of the registry on the settings the registry's own tests use: a flow case's
+//! (VC250), evaluated on the settings the registry's own tests use: a flow case's
 //! resolved tree (`read_flow`), a solid case's raw file (`features::solid_settings`). The diagnostics are appended after
 //! the report's own, which are not changed; a case with no such fault gets nothing. Attachments to a region the mesh lacks
 //! or of another kind are F-1032's VC200 and VC220 (ADR 1078 D5).
 
 use super::{Input, Report};
 use crate::case::locate_line;
-use crate::features::{eval, mesh_properties, solid_settings, Condition, Feature, FeatureRegistry};
+use crate::features::{mesh_properties, solid_settings, CaseKind, Condition, Feature, FeatureRegistry};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
@@ -16,24 +16,6 @@ use std::sync::Arc;
 /// Append the VC240 and VC250 diagnostics of `input` to `report` (ADR 1078 D1).
 pub(super) fn append(input: &Input, report: &mut Report) {
     report.diagnostics.extend(diagnostics(input));
-}
-
-/// The `path` and `count` keys a condition reads, anywhere in it (not the `@.` keys of a `where`).
-fn reads(when: &Value, out: &mut Vec<String>) {
-    match when {
-        Value::Object(o) => {
-            for (k, v) in o {
-                if let ("path" | "count", Value::String(s)) = (k.as_str(), v) {
-                    if !s.starts_with('@') && !out.contains(s) {
-                        out.push(s.clone());
-                    }
-                }
-                reads(v, out);
-            }
-        }
-        Value::Array(a) => a.iter().for_each(|v| reads(v, out)),
-        _ => {}
-    }
 }
 
 /// The mesh properties of the registry's mesh conditions (ADR 1078 D3), `None` when the mesh is refused or does not build.
@@ -98,12 +80,12 @@ fn diagnostic(input: &Input, f: &Feature, c: &Condition, requires: bool, with: V
 pub fn diagnostics(input: &Input) -> Vec<Value> {
     let (kind, settings, case) = if input.solid {
         match solid_settings(input.text) {
-            Ok(s) => ("solid", s, None),
+            Ok(s) => (CaseKind::Solid, s, None),
             Err(_) => return Vec::new(),
         }
     } else {
         match super::read_flow(input.text, input.is_json, input.base_dir, Some(input.root)) {
-            Ok(c) => ("flow", c.tree().to_json(), Some(c)),
+            Ok(c) => (CaseKind::Flow, c.tree().to_json(), Some(c)),
             Err(_) => return Vec::new(),
         }
     };
@@ -113,12 +95,9 @@ pub fn diagnostics(input: &Input) -> Vec<Value> {
         .iter()
         .filter(|f| f.case == kind && FeatureRegistry::is_on(f, &settings))
         .collect();
-    let needs_mesh = on.iter().any(|f| {
-        f.requires
-            .iter()
-            .chain(&f.conflicts)
-            .any(|c| c.when.to_string().contains("$mesh."))
-    });
+    let needs_mesh = on
+        .iter()
+        .any(|f| f.requires.iter().chain(&f.conflicts).any(|c| c.when.uses_mesh()));
     let mesh = match (&case, needs_mesh) {
         (Some(c), true) => mesh_of(input, c, &settings),
         _ => None,
@@ -127,11 +106,10 @@ pub fn diagnostics(input: &Input) -> Vec<Value> {
     for f in &on {
         for (requires, list, fires_when) in [(true, &f.requires, false), (false, &f.conflicts, true)] {
             for c in list {
-                if eval(&c.when, &settings, mesh.as_ref()) != Some(fires_when) {
+                if c.when.eval(&settings, mesh.as_ref()) != Some(fires_when) {
                     continue;
                 }
-                let mut paths = Vec::new();
-                reads(&c.when, &mut paths);
+                let paths = c.when.paths();
                 let with: Vec<String> = on
                     .iter()
                     .filter(|g| g.name != f.name && paths.contains(&g.switch.path))

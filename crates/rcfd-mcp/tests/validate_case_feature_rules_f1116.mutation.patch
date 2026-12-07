@@ -1,14 +1,14 @@
 # expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test validate_case_feature_rules_f1116 r1_a_failing_requirement_is_vc240
 diff --git a/crates/rcfd-api/src/validate_case/feature_rules.rs b/crates/rcfd-api/src/validate_case/feature_rules.rs
-index bf71c8af6..d740cbcd7 100644
+index d284c27a3..f802668fb 100644
 --- a/crates/rcfd-api/src/validate_case/feature_rules.rs
 +++ b/crates/rcfd-api/src/validate_case/feature_rules.rs
-@@ -125,7 +125,7 @@ pub fn diagnostics(input: &Input) -> Vec<Value> {
+@@ -104,7 +104,7 @@ pub fn diagnostics(input: &Input) -> Vec<Value> {
      };
      let mut out = Vec::new();
      for f in &on {
 -        for (requires, list, fires_when) in [(true, &f.requires, false), (false, &f.conflicts, true)] {
 +        for (requires, list, fires_when) in [(true, &f.requires, true), (false, &f.conflicts, true)] {
              for c in list {
-                 if eval(&c.when, &settings, mesh.as_ref()) != Some(fires_when) {
+                 if c.when.eval(&settings, mesh.as_ref()) != Some(fires_when) {
                      continue;

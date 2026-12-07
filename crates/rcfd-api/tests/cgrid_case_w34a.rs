@@ -2,7 +2,7 @@
 //! "smoothed"`) through the same mesh-JSON producer the service uses; `rules::check_case` must raise no error-level finding.
 
 use rcfd_api::case::Case;
-use rcfd_api::rules::{check_case, has_errors, mesh_context, Severity};
+use rcfd_api::rules::{check_case, has_errors, Severity};
 use rcfd_api::sim::build_mesh;
 use rcfd_mesh::quality::check_mesh;
 
@@ -17,7 +17,7 @@ fn r1e_rules_raise_no_error_on_the_smoothed_example_case() {
     let case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"));
     let mesh = build_mesh(&case).unwrap_or_else(|e| panic!("{e:?}"));
     let q = check_mesh(&mesh);
-    let rules = check_case(&case, Some(&mesh_context(&q)));
+    let rules = check_case(&case, Some(&q));
     println!(
         "R1-E {} cells; mesh check ok {}; non-orthogonality max {:.2} deg; skewness max {:.3}; {} rule findings",
         q.n_cells,

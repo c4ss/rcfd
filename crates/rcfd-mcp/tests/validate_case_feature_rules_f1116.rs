@@ -430,15 +430,11 @@ fn r7_the_tool_agrees_with_the_registry() {
         n += 1;
         let kind = a.first["kind"].as_str().unwrap_or_default().to_string();
         let mine = FeatureRegistry {
-            features: reg.features.iter().filter(|f| f.case == kind).cloned().collect(),
+            features: reg.features.iter().filter(|f| f.case.name() == kind).cloned().collect(),
             not_features: Vec::new(),
         };
         let needs_mesh = mine.features.iter().any(|f| {
-            FeatureRegistry::is_on(f, &settings)
-                && f.requires
-                    .iter()
-                    .chain(&f.conflicts)
-                    .any(|c| c.when.to_string().contains("$mesh."))
+            FeatureRegistry::is_on(f, &settings) && f.requires.iter().chain(&f.conflicts).any(|c| c.when.uses_mesh())
         });
         let mesh = match (&case, needs_mesh) {
             (Some(c), true) => rcfd_api::sim::build_mesh(c).ok().and_then(|m| {

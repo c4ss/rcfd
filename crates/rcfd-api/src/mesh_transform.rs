@@ -10,7 +10,7 @@
 //! the quarter chord (`rotate_origin = [0.25, 0, 0]` for a unit chord).
 
 use crate::case::{Case, Diagnostic};
-use crate::rules::{RuleDiagnostic, Severity};
+use crate::rules::{Category, RuleDiagnostic, Severity};
 use crate::sim::get_s;
 use rcfd_core::expr::Expr;
 use rcfd_core::settings::Schema;
@@ -293,9 +293,9 @@ pub fn world_coordinate_warnings(case: &Case) -> Vec<RuleDiagnostic> {
     let o = r.origin;
     out.into_iter()
         .map(|(path, what)| RuleDiagnostic {
-            id: MT101.into(),
+            id: MT101,
             severity: Severity::Warning,
-            category: "mesh".into(),
+            category: Category::Mesh,
             path,
             message: format!(
                 "{what} stays in world coordinates while mesh.transform rotates the mesh by {} deg about the z axis through ({}, {}, {}); give it for the rotated geometry",

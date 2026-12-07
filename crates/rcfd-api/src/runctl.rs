@@ -273,7 +273,7 @@ impl LagWatch {
         self.fired = true;
         let mut w = crate::rules::warnings_json(std::slice::from_ref(&d));
         let mut body = w.as_array_mut().and_then(|a| a.pop())?;
-        body["fix"] = d.fix.unwrap_or(Value::Null);
+        body["fix"] = d.fix.map_or(Value::Null, |f| json!(f));
         Some(body)
     }
 }

@@ -729,7 +729,7 @@ fn run_point_inner(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>, 
         row.message = format!("mesh error: {}", q.errors.join("; "));
         return;
     }
-    let rd = crate::rules::check_case(&case, Some(&crate::rules::mesh_context(&q)));
+    let rd = crate::rules::check_case(&case, Some(&q));
     if crate::rules::has_errors(&rd) {
         row.exit_code = exit::INVALID;
         row.message = rd

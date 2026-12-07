@@ -6,7 +6,7 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::fan_case::{cgrid_spec_of, fan_of};
-use rcfd_api::rules::{check_case, has_errors, mesh_context, Severity};
+use rcfd_api::rules::{check_case, has_errors, Severity};
 use rcfd_api::sim::build_mesh;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::FvGeometry;
@@ -393,7 +393,7 @@ fn c2_fan01_h_mesh_is_accepted_by_the_solver_and_the_rules() {
     let case = Case::parse_toml(&smoke_case(X1, "camber_seam_h", 1.5e-5)).unwrap_or_else(|e| panic!("{e:?}"));
     let mesh = build_mesh(&case).unwrap_or_else(|e| panic!("C1 FAN-01 not built with H: {e:?}"));
     let q = check_mesh(&mesh);
-    let rules = check_case(&case, Some(&mesh_context(&q)));
+    let rules = check_case(&case, Some(&q));
     println!(
         "C2 FAN-01 (camber_seam_h): {} cells; check_mesh ok {} (errors {:?}); non-orthogonality {:.2}, skewness {:.3}, aspect {:.1}; {} rule findings",
         q.n_cells,

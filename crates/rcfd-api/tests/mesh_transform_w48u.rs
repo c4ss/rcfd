@@ -509,7 +509,7 @@ fn w1_world_coordinate_settings_are_warned() {
     assert!(rd
         .iter()
         .filter(|d| d.id == "MT101")
-        .all(|d| d.severity == rcfd_api::rules::Severity::Warning && d.category == "mesh"));
+        .all(|d| d.severity == rcfd_api::rules::Severity::Warning && d.category == rcfd_api::rules::Category::Mesh));
     // controls: no table, and a zero angle
     assert!(mt101(&case(W1_CASE)).is_empty());
     assert!(mt101(&case(&format!("{W1_CASE}{}", table(0.0, [0.0; 3])))).is_empty());

@@ -6,11 +6,10 @@
 //! (N1m). Helpers copied from `feature_registry_f1112.rs` (ADR 0965), which stays as it is. Each test prints its numbers
 //! and `met` or `MISSED` before its one assertion.
 
-use rcfd_api::features::{
-    solid_settings, switch_restore, switch_set, table_switch_restore, table_switch_set, Condition, Feature,
-    FeatureRegistry, Off, BUILTIN_REGISTRY,
-};
+use rcfd_api::features::{solid_settings, Condition, Feature, FeatureRegistry, Off, BUILTIN_REGISTRY};
+mod registry_switch;
 use rcfd_api::solid_case::SolidCase;
+use registry_switch::{switch_restore, switch_set, table_switch_restore, table_switch_set};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -797,7 +796,7 @@ fn attachment_kinds(reg: &FeatureRegistry, only: &[&str]) -> Vec<Attached> {
                     Ok(d) => d.iter().find_map(|m| kind_named(m)),
                     Err(_) => None,
                 };
-                let in_registered = kind.is_some_and(|k| a.kinds.iter().any(|r| r == k));
+                let in_registered = kind.is_some_and(|k| a.kinds.iter().any(|r| r.name() == k));
                 stated += usize::from(in_registered);
                 println!(
                     "Z5 {label} ({vl}) nosuch: {missing:?}: kind {kind:?}, registered {:?}",
@@ -816,7 +815,7 @@ fn attachment_kinds(reg: &FeatureRegistry, only: &[&str]) -> Vec<Attached> {
                     println!("Z5 {label} ({vl}): no kind named, the present build not made");
                 }
             }
-            let registered: BTreeSet<String> = a.kinds.iter().cloned().collect();
+            let registered: BTreeSet<String> = a.kinds.iter().map(|k| k.name().to_string()).collect();
             let equal = !vs.is_empty() && named == registered;
             out.push(Attached {
                 label,
@@ -944,7 +943,7 @@ fn n1_wrong_inputs_are_refused() {
 
     let mut wrong = FeatureRegistry::builtin();
     if let Some(f) = wrong.features.iter_mut().find(|f| f.name == "constraints") {
-        f.attachments[0].kinds = vec!["surface_set".to_string()];
+        f.attachments[0].kinds = vec![rcfd_api::features::RegionKind::SurfaceSet];
     }
     let res = attachment_kinds(&wrong, &["constraints"]);
     let unequal = res.len() == 1 && !res[0].equal;
