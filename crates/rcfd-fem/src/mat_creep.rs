@@ -177,6 +177,7 @@ pub(crate) fn check_factor_temperature(
 /// deviatoric trial stress) it returns `apply(&isotropic_elasticity(e, nu), &(strain - eps_c))` and the state
 /// unchanged. A state of the wrong length or with a non-finite value is refused (key `"state"`), `n < 1` (key `"n"`), a
 /// non-converged local iteration (key [`ITERATION_KEY`]).
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn return_map(e: f64, nu: f64, a: f64, n: f64, tau: f64, strain: &[f64; 6], state: &[f64]) -> Result<Update> {
     if state.len() != STATE_SIZE {
         return Err(FemError::FieldLength {
@@ -322,14 +323,24 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64], point: &Poi
                     Some(_) => return_map(*e, *nu, *a, *n, tau, strain, state),
                 }
             }
-            _ => Err(FemError::NotYetSupported {
+            Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }
+            | Material::Hyperelastic { .. } => Err(FemError::NotYetSupported {
                 item: "material",
                 variant: material.name(),
                 location: "an orthotropic base".to_string(),
                 package: FOLLOW_UP,
             }),
         },
-        other => Err(invalid(
+        other @ (Material::IsotropicElastic { .. }
+        | Material::Orthotropic { .. }
+        | Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. }) => Err(invalid(
             "material",
             format!(
                 "a {} material: the creep return of ADR 0489 takes a Creep material",

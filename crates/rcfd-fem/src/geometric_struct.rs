@@ -31,6 +31,7 @@
 use crate::assemble::element_dofs;
 use crate::element::ElementMatrix;
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::mesh::{ElementKind, SolidMesh};
@@ -190,10 +191,15 @@ pub fn prestress_from_displacement(model: &SolidModel, displacement: &[f64]) -> 
             ElementKind::Shell4 | ElementKind::Shell3 => {
                 // A layup's resultant over its total thickness.
                 let t = crate::shell::membrane_thickness(mesh, e).map_err(located)?;
-                let st = shells[e].as_ref().expect("a shell element has its stresses");
+                let st = shells[e].as_ref().or_broken("a shell element has its stresses")?;
                 shell_stress(&st.axes, t, st.membrane)
             }
-            _ => unreachable!("solid elements take the field above"),
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => unreachable!("solid elements take the field above"),
         };
         stress.push(s);
         offsets.push(stress.len());
@@ -237,7 +243,12 @@ pub fn element_geometric_stiffness(
             let t = crate::shell::thickness_or_error(mesh, element)?;
             crate::shell3::element_geometric_stiffness(coords, t, s)
         }
-        other => Err(invalid(
+        other @ (ElementKind::Tet4
+        | ElementKind::Hex8
+        | ElementKind::Tet10
+        | ElementKind::Hex20
+        | ElementKind::Wedge6
+        | ElementKind::Wedge15) => Err(invalid(
             "element kind",
             format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
         )),
@@ -276,7 +287,14 @@ pub fn element_geometric_stiffness_with(
             let t = crate::shell::thickness_or_error(mesh, element)?;
             Some(crate::shell3::element_rotation_geometric_stiffness(coords, t, s)?)
         }
-        _ => None,
+        ElementKind::Tet4
+        | ElementKind::Hex8
+        | ElementKind::Tet10
+        | ElementKind::Hex20
+        | ElementKind::Shell4
+        | ElementKind::Shell3
+        | ElementKind::Wedge6
+        | ElementKind::Wedge15 => None,
     };
     if let Some(x) = extra {
         for (a, b) in k.values_mut().iter_mut().zip(x.values()) {
@@ -305,7 +323,12 @@ pub fn element_spin_softening_mass(
             let t = crate::shell::thickness_or_error(mesh, element)?;
             crate::shell3::element_spin_softening_mass(coords, t, material.density(), axis)
         }
-        other => Err(invalid(
+        other @ (ElementKind::Tet4
+        | ElementKind::Hex8
+        | ElementKind::Tet10
+        | ElementKind::Hex20
+        | ElementKind::Wedge6
+        | ElementKind::Wedge15) => Err(invalid(
             "element kind",
             format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
         )),

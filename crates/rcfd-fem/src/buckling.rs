@@ -148,7 +148,7 @@ pub(crate) fn factors_with(
     let dofs = model.dof_map();
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-        let (node, component) = dofs.node_component(eq).expect("existing equation");
+        let (node, component) = dofs.node_component_of(eq);
         return Err(invalid("constraint", format!(
                 "prescribed value {v:e} at node {node} component {component}: a buckling analysis takes zero values only"
             )));
@@ -174,7 +174,7 @@ pub(crate) fn factors_with(
         ));
     }
     if let Ok(Some((row, ratio))) = crate::mpc::zero_shift_failing_pivot(&kr.matrix) {
-        let (node, component) = dofs.node_component(free[row]).expect("free equation");
+        let (node, component) = dofs.node_component_of(free[row]);
         return Err(FemError::Solver {
             solver: "lowest_buckling_factors",
             reason: format!(

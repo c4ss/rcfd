@@ -16,6 +16,7 @@ use crate::assemble::{assemble_with, point_stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
 use crate::element::{element_for, Element, ElementMatrix};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mass::consistent_with;
 use crate::modal::{ModalOptions, ModalResult};
@@ -123,7 +124,7 @@ impl Prestress {
             let n = element_for(mesh.element_kind(e)).stiffness_rule().len();
             offsets.push(offsets[e] + n);
         }
-        let total = *offsets.last().expect("one offset at least");
+        let total = *offsets.last().or_broken("one offset at least")?;
         Ok(Prestress::from_parts(offsets, vec![stress; total]))
     }
 
@@ -230,10 +231,10 @@ impl Prestress {
                 });
             }
         }
-        if *self.offsets.last().expect("one offset at least") != self.stress.len() {
+        if *self.offsets.last().or_broken("one offset at least")? != self.stress.len() {
             return Err(FemError::FieldLength {
                 key: "prestress",
-                expected: *self.offsets.last().expect("one offset at least"),
+                expected: *self.offsets.last().or_broken("one offset at least")?,
                 found: self.stress.len(),
             });
         }
@@ -313,7 +314,7 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     let dofs = model.dof_map();
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-        let (node, component) = dofs.node_component(eq).expect("existing equation");
+        let (node, component) = dofs.node_component_of(eq);
         return Err(invalid(
             "constraint",
             format!(
@@ -345,7 +346,7 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
-            let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
+            let (node, component) = dofs.node_component_of(free[i]);
             return Err(invalid(
                 "density",
                 format!("node {node} component {component} has no mass (diagonal {d:e})"),

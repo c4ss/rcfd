@@ -118,14 +118,24 @@ fn parts(material: &Material) -> Result<Parts<'_>> {
                 terms,
                 shift: shift.as_ref(),
             }),
-            _ => Err(FemError::NotYetSupported {
+            Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }
+            | Material::Hyperelastic { .. } => Err(FemError::NotYetSupported {
                 item: "material",
                 variant: material.name(),
                 location: "an orthotropic base".to_string(),
                 package: FOLLOW_UP,
             }),
         },
-        other => Err(invalid(
+        other @ (Material::IsotropicElastic { .. }
+        | Material::Orthotropic { .. }
+        | Material::Tabulated { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. }) => Err(invalid(
             "material",
             format!(
                 "a {} material: the Prony update of ADR 0485 takes a Viscoelastic material",

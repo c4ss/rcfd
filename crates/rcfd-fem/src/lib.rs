@@ -15,6 +15,42 @@
 //! shear; a surface set's normal points out of the solid; every refusal is an error naming the element, node, set or
 //! key.
 
+#![warn(
+    clippy::pedantic,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+// Allowed pedantic lints, one reason each:
+// numeric casts between counts and f64 are the formulas themselves; rewriting them would change no value but add noise
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+#![allow(clippy::cast_possible_wrap, clippy::cast_lossless)]
+// the names follow the notation of the formulas (x, y, z, e1, e2, k_g, k_s)
+#![allow(clippy::many_single_char_names, clippy::similar_names)]
+// exact float comparisons are deliberate (bit-identical paths, exact zeros of the input)
+#![allow(clippy::float_cmp)]
+// every fallible function returns this crate's Result whose variants document the refusals
+#![allow(clippy::missing_errors_doc, clippy::missing_panics_doc)]
+// #[must_use] on every pure function and builder is noise for a library whose results are all used
+#![allow(clippy::must_use_candidate, clippy::return_self_not_must_use)]
+// doc comments name formulas and keys, not code items
+#![allow(clippy::doc_markdown)]
+// tables over the element kinds and materials list every variant in the enum's order, one arm each
+#![allow(clippy::match_same_arms)]
+// local constants and helpers sit next to the one statement that uses them
+#![allow(clippy::items_after_statements)]
+
 pub mod assemble;
 pub mod beam;
 pub mod buckling;
@@ -35,6 +71,12 @@ pub mod gyro;
 pub mod harmonic;
 pub mod harmonic_direct;
 pub mod hex20;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::too_many_lines
+)] // frozen
 pub mod hex8x;
 pub mod laminate;
 pub mod loads;
@@ -50,6 +92,12 @@ pub mod mesh;
 pub mod modal;
 pub mod model;
 pub mod mpc;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::too_many_lines
+)] // frozen
 pub mod nl_incompatible;
 pub mod nl_transient;
 pub mod nonlinear;

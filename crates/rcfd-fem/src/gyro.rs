@@ -126,7 +126,9 @@ pub fn split_modes_dense(m: &[f64], c: &[f64], omega: f64, k: &[f64], n: usize) 
     let kt: Vec<f64> = ks.iter().map(|v| v / (tau * tau)).collect();
     let q = quadratic_eigen_with(&ms, &gs, &kt, None, n, &GeneralEigenOptions::default()).map_err(|e| match e {
         GeneralEigenError::MassNotPositiveDefinite { .. } => invalid("mass", e.to_string()),
-        other => FemError::Solver {
+        other @ (GeneralEigenError::DimensionMismatch { .. }
+        | GeneralEigenError::NonFinite { .. }
+        | GeneralEigenError::NotConverged { .. }) => FemError::Solver {
             solver: "quadratic_eigen",
             reason: other.to_string(),
         },
@@ -389,7 +391,7 @@ fn split_mode_of(phi: &[Vec<f64>], dm: &DenseSplitMode) -> SplitMode {
     }
 }
 
-impl<'a> RotatingPart<'a> {
+impl RotatingPart<'_> {
     /// The split modes at the speed `omega`, rad/s. With `options.coriolis` the roots of the gyroscopic problem on the
     /// modal subspace (the speed basis, or the rest basis at a loss of stiffness) with the stability flag; without it
     /// the F-396 modes at the speed as real modes. Refuses a negative or non-finite speed (`"speed"`) and a model with
@@ -650,7 +652,7 @@ fn sector_basis(h: &HarmonicModes) -> Vec<Vec<f64>> {
         .collect()
 }
 
-impl<'a> RotatingSector<'a> {
+impl RotatingSector<'_> {
     fn sector_split_at(&self, harmonic: usize, omega: f64, c: &CsrMatrix) -> Result<HarmonicSplitModes> {
         let (basis, loss, h) = match self.modes(harmonic, omega)? {
             HarmonicSpeedModes::Modes(h) => (Basis::Speed, None, h),
@@ -708,6 +710,7 @@ impl<'a> RotatingSector<'a> {
     /// table of [`RotatingSector::campbell`] itself; with it the split modes of every index and speed
     /// ([`RotatingSector::split_modes`]) tracked per index by the complex-line tracker, with the growth per track and
     /// the stability per speed.
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn split_campbell(&self, harmonics: &[usize], speeds: &[f64]) -> Result<SectorSplitCampbell> {
         check_harmonics(harmonics, self.sectors())?;
         check_speeds(speeds)?;

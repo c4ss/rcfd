@@ -14,6 +14,7 @@
 use crate::constraint::{prescribed_equations, Prescribed};
 use crate::element::{b_matrix, element_for};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::loads::{add_force, add_moment};
 use crate::material::apply;
@@ -227,7 +228,7 @@ pub(crate) fn add_thermal_load(
         let fe = match &points {
             // A Hex8 element of a BBar or Incompatible block takes the formulation's load.
             _ if crate::hex8x::opted(mesh, e).is_some() => {
-                let f = crate::hex8x::opted(mesh, e).expect("checked");
+                let f = crate::hex8x::opted(mesh, e).or_broken("checked")?;
                 crate::hex8x::element_data(material, points.as_ref(), e, &coords, Some(&dte)).and_then(|(ds, eth)| {
                     let eth = eth.ok_or_else(|| {
                         invalid(
@@ -395,6 +396,7 @@ pub(crate) struct FieldAt {
 
 impl FieldAt {
     /// The history's value at `t` (the history covers `t`).
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     pub fn of(history: &TemperatureFieldHistory, t: f64, expansion: bool) -> FieldAt {
         FieldAt {
             nodal: history.value(t).expect("temperature field coverage checked"),
@@ -485,6 +487,7 @@ pub(crate) fn check_field_model(model: &SolidModel, history: &TemperatureFieldHi
 /// equations change; every fixed entry keeps the bits of `committed`. A change of no node (every ratio exactly 1) returns
 /// `committed` itself. Refuses (key `"temperature"`) a length of `old` or `new` other than the nodes, a value that is not
 /// finite, a non-positive stretch and a start that is not finite.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn free_expansion_start(
     model: &SolidModel,
     prescribed: &[Prescribed],

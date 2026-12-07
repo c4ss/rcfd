@@ -103,7 +103,7 @@ pub fn rigid_field(model: &SolidModel, centre: Vec3, length: f64, j: usize) -> V
     let nodes = model.mesh().nodes();
     (0..dofs.n_equations())
         .map(|eq| {
-            let (node, comp) = dofs.node_component(eq).expect("mesh unknown");
+            let (node, comp) = dofs.node_component_of(eq);
             field_at(nodes[node], centre, length, j, comp)
         })
         .collect()
@@ -160,12 +160,12 @@ fn singular_values(g: &[[f64; 6]]) -> ([f64; 6], [[f64; 6]; 6]) {
                 let t = zeta.signum() / (zeta.abs() + (1.0 + zeta * zeta).sqrt());
                 let c = 1.0 / (1.0 + t * t).sqrt();
                 let s = c * t;
-                for r in a.iter_mut() {
+                for r in &mut a {
                     let (x, y) = (r[p], r[q]);
                     r[p] = c * x - s * y;
                     r[q] = s * x + c * y;
                 }
-                for r in v.iter_mut() {
+                for r in &mut v {
                     let (x, y) = (r[p], r[q]);
                     r[p] = c * x - s * y;
                     r[q] = s * x + c * y;
@@ -197,6 +197,7 @@ fn singular_values(g: &[[f64; 6]]) -> ([f64; 6], [[f64; 6]; 6]) {
 /// equations, the linear constraints, the rows of the rigid sets and the support stiffness on the six scaled rigid
 /// fields. The constraint values are not used (the homogeneous rows are counted). Rotational unknowns take the rotation
 /// of the fields. Refused: a cyclic constraint, a mesh without nodes.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<FreeRigidMotions> {
     let dofs = model.dof_map();
     let mesh = model.mesh();
@@ -210,7 +211,7 @@ pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<Fr
             centre[i] += x[i];
         }
     }
-    for c in centre.iter_mut() {
+    for c in &mut centre {
         *c /= nodes.len() as f64;
     }
     let length = nodes.iter().fold(0.0f64, |m, x| {
@@ -218,7 +219,7 @@ pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<Fr
     });
     let length = if length > 0.0 { length } else { 1.0 };
     let at = |eq: usize| -> [f64; 6] {
-        let (node, comp) = dofs.node_component(eq).expect("mesh unknown");
+        let (node, comp) = dofs.node_component_of(eq);
         std::array::from_fn(|j| field_at(nodes[node], centre, length, j, comp))
     };
     let mut g: Vec<[f64; 6]> = Vec::new();
@@ -276,7 +277,7 @@ pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<Fr
                     // A node with rotations turns with the set, theta_c - w_c = 0.
                     if dofs.components(node) == 6 {
                         for comp in 0..3 {
-                            let eq = dofs.equation(node, 3 + comp).expect("rotation unknown");
+                            let eq = dofs.equation_of(node, 3 + comp);
                             push_row(&mut g, &[(1.0, at(eq)), (-1.0, w_ref[comp])]);
                         }
                     }
@@ -288,7 +289,7 @@ pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<Fr
                     format!("constraint {i} (Cyclic): the count of ADR 0399 does not cover cyclic constraints"),
                 ));
             }
-            _ => {}
+            Constraint::Displacement { .. } => {}
         }
     }
     // The support stiffness: one row per mesh unknown with an entry, (K_s X)_i / max_j |K_s(i, j)|.

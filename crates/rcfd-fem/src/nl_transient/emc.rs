@@ -18,6 +18,7 @@ use crate::assemble::{assemble_with, element_dofs};
 use crate::constraint::reduce;
 use crate::element::det3;
 use crate::element::{element_for, Element, ElementMatrix, ElementState};
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::geometric::element_geometric_stiffness;
 use crate::material::PointContext;
@@ -217,12 +218,12 @@ fn force_and_tangent(
                 source: Box::new(source),
             }
         })?;
-        *forces[ctx.element].lock().expect("element force slot") = f;
-        Ok(k.expect("tangent requested"))
+        *forces[ctx.element].lock().or_broken("element force slot")? = f;
+        k.or_broken("tangent requested")
     })?;
     let mut out = vec![0.0; u0.len()];
     for (e, slot) in forces.into_iter().enumerate() {
-        let f = slot.into_inner().expect("element force slot");
+        let f = slot.into_inner().or_broken("element force slot")?;
         for (&q, v) in element_dofs(&dofs, mesh.element_nodes(e)).iter().zip(&f) {
             out[q] += v;
         }
@@ -241,7 +242,9 @@ pub(super) fn internal_force(
 ) -> Result<Vec<f64>> {
     let mode = match mode {
         AlgorithmicStress::MaterialDiscreteGradient => mode,
-        _ => AlgorithmicStress::Auto,
+        AlgorithmicStress::Auto | AlgorithmicStress::DiscreteGradient | AlgorithmicStress::Average => {
+            AlgorithmicStress::Auto
+        }
     };
     let dofs = model.dof_map();
     let mesh = model.mesh();
@@ -276,6 +279,7 @@ fn newton_failure(reason: String) -> FemError {
 
 /// One energy-momentum sub-step of length `h` from `t_a` to `t_b` (D1, D2). A failed iteration is
 /// `FemError::Solver { solver: "newton" }` and an inverted point the located inversion, both retried by the halving.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub(super) fn substep(
     it: &Integrator,
     h: f64,
@@ -315,7 +319,7 @@ pub(super) fn substep(
         let (fa, ka) = force_and_tangent(&it.model, u, &u1, options.threads, &context, it.stress)?;
         let w: Vec<f64> = (0..n).map(|i| u1[i] - u[i] - h * v[i]).collect();
         let mut inertia = super::matvec(&it.m, &w);
-        for x in inertia.iter_mut() {
+        for x in &mut inertia {
             *x *= ci;
         }
         if let Some(c) = damping.as_deref() {

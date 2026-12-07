@@ -5,6 +5,7 @@
 //! are plain data naming sets, readable from a file; there are no closures.
 
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result, SetKind};
 use crate::material::{
     finite_material, positive_material, HyperelasticEnergy, MaterialAxes, PronyTerm, TimeTemperatureShift,
@@ -67,7 +68,7 @@ impl DofMap {
     }
     /// Number of unknowns.
     pub fn n_equations(&self) -> usize {
-        *self.offsets.last().expect("offsets has n_nodes + 1 entries")
+        self.offsets[self.offsets.len() - 1]
     }
     /// Number of unknowns of a node (0 for a node that does not exist).
     pub fn components(&self, node: usize) -> usize {
@@ -88,6 +89,17 @@ impl DofMap {
         }
         let node = self.offsets.partition_point(|&o| o <= equation) - 1;
         Some((node, equation - self.offsets[node]))
+    }
+    /// The equation of a (node, component) that exists.
+    pub(crate) fn equation_of(&self, node: usize, component: usize) -> usize {
+        debug_assert!(component < self.components(node));
+        self.offsets[node] + component
+    }
+    /// The (node, component) of an equation that exists.
+    pub(crate) fn node_component_of(&self, equation: usize) -> (usize, usize) {
+        debug_assert!(equation < self.n_equations());
+        let node = self.offsets.partition_point(|&o| o <= equation) - 1;
+        (node, equation - self.offsets[node])
     }
 }
 
@@ -203,7 +215,11 @@ fn elastic_base(base: &Material, isotropic_only: bool) -> Result<()> {
     let ok = match base {
         Material::IsotropicElastic { .. } => true,
         Material::Orthotropic { .. } => !isotropic_only,
-        _ => false,
+        Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => false,
     };
     if ok {
         Ok(())
@@ -462,7 +478,7 @@ impl Material {
             | Material::Viscoelastic { base, .. }
             | Material::Creep { base, .. }
             | Material::J2 { base, .. } => Some(base),
-            _ => None,
+            Material::IsotropicElastic { .. } | Material::Orthotropic { .. } | Material::Hyperelastic { .. } => None,
         }
     }
 
@@ -470,14 +486,24 @@ impl Material {
     pub fn youngs_modulus(&self) -> f64 {
         match self {
             Material::IsotropicElastic { e, .. } => *e,
-            _ => self.base().map_or(f64::NAN, |b| b.youngs_modulus()),
+            Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }
+            | Material::Hyperelastic { .. } => self.base().map_or(f64::NAN, Material::youngs_modulus),
         }
     }
     /// Poisson ratio (the base's for a wrapping variant; NaN for a variant without a single value).
     pub fn poisson_ratio(&self) -> f64 {
         match self {
             Material::IsotropicElastic { nu, .. } => *nu,
-            _ => self.base().map_or(f64::NAN, |b| b.poisson_ratio()),
+            Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }
+            | Material::Hyperelastic { .. } => self.base().map_or(f64::NAN, Material::poisson_ratio),
         }
     }
     /// Density.
@@ -485,14 +511,22 @@ impl Material {
         match self {
             Material::IsotropicElastic { density, .. } => *density,
             Material::Orthotropic { density, .. } | Material::Hyperelastic { density, .. } => *density,
-            _ => self.base().map_or(f64::NAN, |b| b.density()),
+            Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. } => self.base().map_or(f64::NAN, Material::density),
         }
     }
     /// Linear expansion coefficient (the base's for a wrapping variant; NaN for a variant without a single value).
     pub fn expansion(&self) -> f64 {
         match self {
             Material::IsotropicElastic { expansion, .. } => *expansion,
-            _ => self.base().map_or(f64::NAN, |b| b.expansion()),
+            Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }
+            | Material::Hyperelastic { .. } => self.base().map_or(f64::NAN, Material::expansion),
         }
     }
 }
@@ -865,6 +899,7 @@ fn positive_finite(key: &'static str, v: f64) -> Result<()> {
 
 /// A solid model: mesh, materials on element sets, constraints, loads and elastic supports.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // the incompatible-mode switches (frozen)
 pub struct SolidModel {
     mesh: SolidMesh,
     materials: Vec<(String, Material)>,
@@ -995,7 +1030,7 @@ impl SolidModel {
     /// of a viscoelastic material.
     pub(crate) fn with_viscoelastic_bases(&self) -> SolidModel {
         let mut m = self.clone();
-        for (_, material) in m.materials.iter_mut() {
+        for (_, material) in &mut m.materials {
             if let Material::Viscoelastic { base, .. } = material {
                 *material = (**base).clone();
             }
@@ -1056,7 +1091,7 @@ impl SolidModel {
                 self.need_set(SetKind::Node, set)?;
                 finite("value", *value)?;
                 let dofs = self.dof_map();
-                for &node in self.mesh.node_set(set).expect("checked") {
+                for &node in self.mesh.node_set(set).or_broken("checked")? {
                     if dofs.equation(node, *component).is_none() {
                         return Err(FemError::ComponentOutOfRange {
                             set: set.clone(),
@@ -1139,7 +1174,7 @@ impl SolidModel {
             } => {
                 self.need_set(SetKind::Node, set)?;
                 let dofs = self.dof_map();
-                for &node in self.mesh.node_set(set).expect("checked") {
+                for &node in self.mesh.node_set(set).or_broken("checked")? {
                     if dofs.equation(node, *component).is_none() {
                         return Err(FemError::ComponentOutOfRange {
                             set: set.clone(),
@@ -1164,7 +1199,7 @@ impl SolidModel {
     /// its block; the beams, shells and point materials a scope takes are checked by [`crate::beam::check_beam_model`],
     /// [`crate::shell::check_shell_model`] and [`crate::mat_ortho::check_model`].
     pub fn check_elements_supported(&self, scope: ElementScope) -> Result<()> {
-        use ElementScope::*;
+        use ElementScope::{Beams, Materials, Nonlinear, NonlinearShells, Solids, SolidsMaterials, Structures};
         match scope {
             Solids => self.check_elements(false, false, false, false),
             Beams => {
@@ -1196,9 +1231,10 @@ impl SolidModel {
     /// ([`crate::constraint::prescribed_equations`]).
     pub fn check_supported(&self, scope: ElementScope) -> Result<()> {
         self.check_elements_supported(scope)?;
-        self.check_supports()
+        Ok(())
     }
 
+    #[allow(clippy::fn_params_excessive_bools)] // one switch per refusal of a scope
     fn check_elements(&self, beams: bool, shells: bool, point_materials: bool, history: bool) -> Result<()> {
         for (b, block) in self.mesh.blocks().iter().enumerate() {
             // A path that does not take beams refuses them.
@@ -1285,12 +1321,9 @@ impl SolidModel {
         Ok(())
     }
 
-    fn check_supports(&self) -> Result<()> {
-        Ok(())
-    }
-
     /// Adds a load; the sets it names must exist with the right kind, its values be finite and its fields of the node
     /// count.
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn add_load(&mut self, l: Load) -> Result<()> {
         let n = self.mesh.nodes().len();
         match &l {
@@ -1302,7 +1335,7 @@ impl SolidModel {
                 self.need_set(SetKind::Node, set)?;
                 finite_vec("moment", *moment)?;
                 let dofs = self.dof_map();
-                for &node in self.mesh.node_set(set).expect("checked") {
+                for &node in self.mesh.node_set(set).or_broken("checked")? {
                     if dofs.components(node) < 6 {
                         return Err(FemError::ComponentOutOfRange {
                             set: set.clone(),
@@ -1316,7 +1349,7 @@ impl SolidModel {
             Load::LineLoad { set, force } => {
                 self.need_set(SetKind::Element, set)?;
                 finite_vec("force per length", *force)?;
-                for &e in self.mesh.element_set(set).expect("checked") {
+                for &e in self.mesh.element_set(set).or_broken("checked")? {
                     let kind = self.mesh.element_kind(e);
                     if kind != crate::mesh::ElementKind::Beam2 {
                         return Err(invalid(
@@ -1332,7 +1365,7 @@ impl SolidModel {
             Load::ShellPressure { set, pressure } | Load::ShellPressureAngleWeighted { set, pressure } => {
                 self.need_set(SetKind::Element, set)?;
                 finite("pressure", *pressure)?;
-                for &e in self.mesh.element_set(set).expect("checked") {
+                for &e in self.mesh.element_set(set).or_broken("checked")? {
                     let kind = self.mesh.element_kind(e);
                     if !matches!(
                         kind,
@@ -1409,7 +1442,7 @@ impl SolidModel {
     pub fn material_indices(&self) -> Result<Vec<usize>> {
         let mut of: Vec<Option<usize>> = vec![None; self.mesh.n_elements()];
         for (k, (set, _)) in self.materials.iter().enumerate() {
-            for &e in self.mesh.element_set(set).expect("checked when added") {
+            for &e in self.mesh.element_set(set).or_broken("checked when added")? {
                 if let Some(first) = of[e] {
                     return Err(FemError::MaterialOverlap {
                         element: e,
@@ -1543,7 +1576,7 @@ impl SolidResult {
         if !ok {
             return Err(invalid("offsets", "must start at 0 and never decrease".into()));
         }
-        let np = *offsets.last().expect("non-empty");
+        let np = *offsets.last().or_broken("non-empty")?;
         if strain.len() != np {
             return Err(FemError::FieldLength {
                 key: "strain",

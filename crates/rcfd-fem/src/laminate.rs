@@ -47,6 +47,7 @@ pub struct PlyConstants {
     pub density: f64,
 }
 
+#[allow(clippy::needless_pass_by_value)] // the owned argument keeps the call sites plain
 fn ply_error(k: usize, reason: String) -> FemError {
     invalid("ply", format!("ply {k}: {reason}"))
 }
@@ -71,7 +72,11 @@ pub fn ply_constants(ply: &Ply, k: usize) -> Result<PlyConstants> {
             expansion,
             ..
         } => (e[0], e[1], nu[0], *g, [expansion[0], expansion[1]], *density),
-        other => {
+        other @ (Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. }) => {
             return Err(ply_error(
                 k,
                 format!(

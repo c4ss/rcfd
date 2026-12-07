@@ -31,6 +31,7 @@
 //! refused).
 use crate::constraint::{prescribed_equations, Prescribed};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
 use crate::mass::consistent_with;
@@ -39,6 +40,7 @@ use crate::model::{Constraint, ElasticSupport, SolidModel, SolidResult, SolverSt
 use crate::solve::conjugate_gradient;
 use crate::solve::residual_norm;
 use crate::solve::{DirectFactor, SolveReport, StaticOptions, StaticSolver, PIVOT_TOLERANCE, SUPERNODAL_NAME};
+use std::fmt::Write as _;
 // The supernodal L D L^T on the transformation path.
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_linalg::eigen::{lowest_eigenpairs, Shift, SubspaceOptions};
@@ -379,7 +381,7 @@ fn describe_list(model: &SolidModel, origins: &BTreeSet<RowOrigin>, except: RowO
     let more = origins.iter().filter(|&&o| o != except).count().saturating_sub(MAX);
     let mut s = list.join(", ");
     if more > 0 {
-        s.push_str(&format!(" and {more} more"));
+        let _ = write!(s, " and {more} more");
     }
     if s.is_empty() {
         s.push_str("itself");
@@ -401,14 +403,10 @@ struct Elimination<'a> {
 impl Elimination<'_> {
     fn name(&self, i: usize) -> String {
         if i < self.n_mesh {
-            let (node, component) = self.model.dof_map().node_component(i).expect("mesh unknown");
+            let (node, component) = self.model.dof_map().node_component_of(i);
             format!("node {node} component {component}")
         } else if self.sine && i < 2 * self.n_mesh {
-            let (node, component) = self
-                .model
-                .dof_map()
-                .node_component(i - self.n_mesh)
-                .expect("mesh unknown");
+            let (node, component) = self.model.dof_map().node_component_of(i - self.n_mesh);
             format!("node {node} component {component} (sine part)")
         } else {
             // The reference unknowns follow the sine part in a doubled harmonic problem.
@@ -417,6 +415,7 @@ impl Elimination<'_> {
         }
     }
 
+    #[allow(clippy::needless_pass_by_value, clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn process(&mut self, row: Row) -> Result<()> {
         let tau = DEPENDENCE_TOLERANCE;
         let d = row.designated;
@@ -490,7 +489,7 @@ impl Elimination<'_> {
             }
             best.0
         };
-        let cp = c.remove(&pivot).expect("pivot coefficient");
+        let cp = c.remove(&pivot).or_broken("pivot coefficient")?;
         let mut expr = Expr {
             coef: BTreeMap::new(),
             constant: b / cp,
@@ -503,8 +502,8 @@ impl Elimination<'_> {
         // Gauss-Jordan: substitute the new dependent into every expression that contains it.
         if let Some(users) = self.users.remove(&pivot) {
             for u in users {
-                let e = self.deps.get_mut(&u).expect("user is a dependent");
-                let ep = e.coef.remove(&pivot).expect("user contains the pivot");
+                let e = self.deps.get_mut(&u).or_broken("user is a dependent")?;
+                let ep = e.coef.remove(&pivot).or_broken("user contains the pivot")?;
                 for (&kk, &v) in &expr.coef {
                     let add = ep * v;
                     let entry = e.coef.entry(kk).or_insert(0.0);
@@ -538,6 +537,7 @@ pub fn transformation(model: &SolidModel, prescribed: &[Prescribed]) -> Result<T
     transformation_body(model, prescribed, None)
 }
 
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 fn transformation_body(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -557,7 +557,7 @@ fn transformation_body(
     }
     let mut rows: Vec<Row> = Vec::new();
     for &(eq, v) in &fixed {
-        let (node, component) = dofs.node_component(eq).expect("prescribed equation");
+        let (node, component) = dofs.node_component_of(eq);
         let value = match values.and_then(|m| m.get(&eq)) {
             Some(&b) => b,
             None => v,
@@ -607,7 +607,7 @@ fn transformation_body(
                     kind: SetKind::Node,
                     name: set.clone(),
                 })?;
-                let r0 = references.iter().find(|&&(c, _)| c == i).expect("reference").1;
+                let r0 = references.iter().find(|&&(c, _)| c == i).or_broken("reference")?.1;
                 let (t0, w0) = (r0, r0 + 3);
                 for &node in nodes {
                     let x = mesh.nodes()[node];
@@ -642,7 +642,7 @@ fn transformation_body(
                     // A node with rotations turns with the set, theta_c - w_c = 0.
                     if dofs.components(node) == 6 {
                         for comp in 0..3 {
-                            let eq = dofs.equation(node, 3 + comp).expect("rotation unknown");
+                            let eq = dofs.equation_of(node, 3 + comp);
                             rows.push(Row {
                                 origin: RowOrigin::RigidSet {
                                     constraint: i,
@@ -663,7 +663,7 @@ fn transformation_body(
                 rows.extend(cyclic_rows(model, i, &bd, 1.0, 0.0, None)?);
             }
             // Displacement constraints are in `fixed`.
-            _ => {}
+            Constraint::Displacement { .. } => {}
         }
     }
     eliminate(model, n, nn, n, references, rows, false)
@@ -791,7 +791,7 @@ pub fn harmonic_transformation(
     let mut rows: Vec<Row> = Vec::new();
     for &off in copies {
         for &(eq, v) in &fixed {
-            let (node, component) = dofs.node_component(eq).expect("prescribed equation");
+            let (node, component) = dofs.node_component_of(eq);
             if v != 0.0 {
                 return Err(zero_values_only(
                     RowOrigin::Prescribed { node, component }.description(model),
@@ -850,7 +850,7 @@ pub fn harmonic_transformation(
             Constraint::Cyclic { .. } => {
                 rows.extend(cyclic_rows(model, i, &bd, c, s, doubled.then_some(n))?);
             }
-            _ => {}
+            Constraint::Displacement { .. } => {}
         }
     }
     eliminate(model, n, nn, n_mesh, references, rows, doubled)
@@ -940,19 +940,16 @@ fn eliminate(
     let mut row_ptr = vec![0usize];
     let (mut col, mut val) = (Vec::new(), Vec::new());
     for p in 0..nn {
-        match el.deps.get(&p) {
-            Some(e) => {
-                g[p] = e.constant;
-                // Keys ascend in x, and q_of is increasing: the columns are sorted.
-                for (&kk, &v) in &e.coef {
-                    col.push(q_of[kk]);
-                    val.push(v);
-                }
+        if let Some(e) = el.deps.get(&p) {
+            g[p] = e.constant;
+            // Keys ascend in x, and q_of is increasing: the columns are sorted.
+            for (&kk, &v) in &e.coef {
+                col.push(q_of[kk]);
+                val.push(v);
             }
-            None => {
-                col.push(q_of[p]);
-                val.push(1.0);
-            }
+        } else {
+            col.push(q_of[p]);
+            val.push(1.0);
         }
         row_ptr.push(col.len());
     }
@@ -1032,8 +1029,8 @@ pub fn support_triplets(model: &SolidModel) -> Result<Vec<(usize, usize, f64)>> 
                         for bb in 0..m {
                             for i in 0..3 {
                                 for j in 0..3 {
-                                    let ea = dofs.equation(nodes[a], i).expect("face node component");
-                                    let eb = dofs.equation(nodes[bb], j).expect("face node component");
+                                    let ea = dofs.equation_of(nodes[a], i);
+                                    let eb = dofs.equation_of(nodes[bb], j);
                                     out.push((ea, eb, ke[(3 * a + i) * 3 * m + 3 * bb + j]));
                                 }
                             }
@@ -1121,6 +1118,7 @@ pub struct MpcSolution {
 /// The static solve on the transformation `u = T q + g`, with per-node prescribed values and forces and forces and
 /// moments at the reference points of rigid sets. Direct, supernodal and Jacobi-CG solvers; the sparse minimum-degree
 /// factor and the preconditioned CG are refused.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn solve_static_mpc(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -1188,7 +1186,9 @@ pub fn solve_static_mpc(
                 ("cg-jacobi", q, it)
             }
             StaticSolver::SupernodalDirect => (SUPERNODAL_NAME, supernodal(&kr, &fr, &tr, model)?, 0),
-            _ => ("skyline-ldlt", direct(&kr, &fr, &tr, model)?, 0),
+            StaticSolver::Direct | StaticSolver::PreconditionedCg { .. } | StaticSolver::SparseDirect => {
+                ("skyline-ldlt", direct(&kr, &fr, &tr, model)?, 0)
+            }
         }
     };
     let relative_residual = residual_norm(&kr, &fr, &q);
@@ -1253,14 +1253,15 @@ fn solver_name(s: &StaticSolver) -> &'static str {
     match s {
         StaticSolver::ConjugateGradient { .. } => "cg-jacobi",
         StaticSolver::SupernodalDirect => SUPERNODAL_NAME,
-        _ => "skyline-ldlt",
+        StaticSolver::Direct | StaticSolver::PreconditionedCg { .. } | StaticSolver::SparseDirect => "skyline-ldlt",
     }
 }
 
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
 fn singular(tr: &Transformation, model: &SolidModel, reduced: usize, pivot: f64, diagonal: f64) -> FemError {
     let i = tr.independent()[reduced];
     if i < tr.n_mesh() {
-        let (node, component) = model.dof_map().node_component(i).expect("mesh unknown");
+        let (node, component) = model.dof_map().node_component_of(i);
         return FemError::SingularStiffness {
             node,
             component,
@@ -1292,6 +1293,7 @@ fn singular(tr: &Transformation, model: &SolidModel, reduced: usize, pivot: f64,
     }
 }
 
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn direct(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> Result<Vec<f64>> {
     let diag = a.diag();
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
@@ -1310,6 +1312,7 @@ fn direct(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> 
 }
 
 /// The supernodal `L D L^T` of `K_r` after nested dissection by level structures, with the pivot checks of [`direct`].
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn supernodal(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> Result<Vec<f64>> {
     let diag = a.diag();
     let ldlt = SupernodalLdlt::factor(a).map_err(|e| match e {
@@ -1349,9 +1352,10 @@ const ZERO_SHIFT_PIVOT_RATIO: f64 = 1e-8;
 
 /// A name of unknown `i` of the transformation: "node 4 component 1" or "the reference rotation y of constraint 3
 /// (RigidSet)".
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
 pub(crate) fn unknown_name(tr: &Transformation, model: &SolidModel, i: usize) -> String {
     if i < tr.n_mesh() {
-        let (node, component) = model.dof_map().node_component(i).expect("mesh unknown");
+        let (node, component) = model.dof_map().node_component_of(i);
         return format!("node {node} component {component}");
     }
     let (constraint, r0) = tr
@@ -1404,6 +1408,7 @@ pub(crate) fn zero_shift_failing_pivot(k: &CsrMatrix) -> Result<Option<(usize, f
     }
 }
 
+#[allow(clippy::needless_pass_by_value)] // the owned argument keeps the call sites plain
 fn zero_values_only(what: String, v: f64) -> FemError {
     constraint_error(format!("{what}: value {v:e}; a modal analysis takes zero values only"))
 }
@@ -1419,7 +1424,7 @@ pub fn modal_analysis_mpc(model: &SolidModel, extra: &[Prescribed], options: &Mo
     let dofs = model.dof_map();
     for &(eq, v) in &prescribed_equations(model, extra)? {
         if v != 0.0 {
-            let (node, component) = dofs.node_component(eq).expect("prescribed equation");
+            let (node, component) = dofs.node_component_of(eq);
             return Err(zero_values_only(
                 RowOrigin::Prescribed { node, component }.description(model),
                 v,
@@ -1501,7 +1506,7 @@ pub(crate) fn refuse_nonzero_values(model: &SolidModel, analysis: &str) -> Resul
     let dofs = model.dof_map();
     for &(eq, v) in &prescribed_equations(model, &[])? {
         if v != 0.0 {
-            let (node, component) = dofs.node_component(eq).expect("prescribed equation");
+            let (node, component) = dofs.node_component_of(eq);
             return Err(constraint_error(format!(
                 "{}: value {v:e}; {analysis} takes zero values only",
                 RowOrigin::Prescribed { node, component }.description(model)

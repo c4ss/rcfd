@@ -149,7 +149,12 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64]) -> Result<U
             strain,
             state,
         ),
-        other => Err(invalid(
+        other @ (Material::IsotropicElastic { .. }
+        | Material::Orthotropic { .. }
+        | Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::Hyperelastic { .. }) => Err(invalid(
             "material",
             format!(
                 "a {} material: the return map of ADR 0475 takes a J2 material",

@@ -143,7 +143,7 @@ pub struct WhirlModes {
 // ------------------------------------------------------------------------------------------------------------------------
 // The whole part.
 
-impl<'a> RotatingPart<'a> {
+impl RotatingPart<'_> {
     /// The Coriolis matrix per unit speed `C` of the part ([`coriolis_matrix`] about its axis; `G = 2 Omega C`).
     pub fn coriolis(&self) -> Result<CsrMatrix> {
         coriolis_matrix(self.model, self.axis, self.options.modal.threads)
@@ -177,6 +177,7 @@ pub struct WhirlCampbell {
 }
 
 /// The tracks under construction.
+#[allow(clippy::struct_field_names)] // the tracks of the modes, named after the physics
 struct Tracks {
     ns: usize,
     tracks: Vec<ModeTrack>,
@@ -248,7 +249,7 @@ pub(crate) fn track_whirl(speeds: &[f64], entries: &[WhirlModes], m: &CsrMatrix)
             track_used[t] = true;
             mode_used[i] = true;
             tk.put(t, j, &res.modes[i], &lines[i][0], Some(value), speeds[j] == 0.0);
-            last[t] = groups[i].clone();
+            last[t].clone_from(&groups[i]);
         }
     }
     WhirlCampbell {

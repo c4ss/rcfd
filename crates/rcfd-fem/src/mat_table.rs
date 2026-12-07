@@ -88,7 +88,12 @@ fn parts(material: &Material) -> Option<Parts<'_>> {
             temperatures,
             columns,
         } => Some((base, temperatures, columns)),
-        _ => None,
+        Material::IsotropicElastic { .. }
+        | Material::Orthotropic { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => None,
     }
 }
 
@@ -103,7 +108,12 @@ pub fn check_columns(material: &Material) -> Result<()> {
     };
     let allowed: &[&str] = match base {
         Material::Orthotropic { .. } => &ORTHOTROPIC_COLUMNS,
-        _ => &ISOTROPIC_COLUMNS,
+        Material::IsotropicElastic { .. }
+        | Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => &ISOTROPIC_COLUMNS,
     };
     for (k, (name, _)) in columns.iter().enumerate() {
         if !allowed.contains(&name.as_str()) {
@@ -192,7 +202,11 @@ pub(crate) fn constants_at(material: &Material, t: f64) -> Result<Constants> {
             crate::mat_ortho::check_positive_definite(ev, nuv, gv)?;
             Ok(Constants::Orthotropic(ev, nuv, gv))
         }
-        other => Err(invalid("base", format!("a {} base", other.name()))),
+        other @ (Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. }) => Err(invalid("base", format!("a {} base", other.name()))),
     }
 }
 
@@ -221,6 +235,10 @@ pub fn expansion_strain(material: &Material, reference: f64, t: f64, delta_t: f6
             one("expansion_2", expansion[1])?,
             one("expansion_3", expansion[2])?,
         ]),
-        other => Err(invalid("base", format!("a {} base", other.name()))),
+        other @ (Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. }) => Err(invalid("base", format!("a {} base", other.name()))),
     }
 }

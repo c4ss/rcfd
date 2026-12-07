@@ -28,6 +28,7 @@
 
 use crate::element::{element_for, Element, IntegrationPoint};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{FaceRef, SolidMesh};
 use crate::model::{DofMap, Load, SolidModel};
@@ -90,6 +91,7 @@ pub(crate) fn add_moment(f: &mut [f64], dofs: &DofMap, node: usize, moment: &Vec
 /// The global load vector of the model's loads and of `extra` per-node forces, one entry per unknown. Refuses a node
 /// that does not exist (naming it), a non-finite force, a body or thermal load on an element without material, and a
 /// second temperature field.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<Vec<f64>> {
     let dofs = model.dof_map();
     let mesh = model.mesh();
@@ -278,7 +280,7 @@ fn densities<'a>(model: &SolidModel, cache: &'a mut Option<Vec<f64>>) -> Result<
         let idx = model.material_indices()?;
         *cache = Some(idx.iter().map(|&k| model.materials()[k].1.density()).collect());
     }
-    Ok(cache.as_deref().expect("filled above"))
+    cache.as_deref().or_broken("filled above")
 }
 
 /// The component of `x - origin` perpendicular to the axis (any non-zero length).
@@ -475,6 +477,7 @@ fn add_shell_body_load(f: &mut [f64], dofs: &DofMap, mesh: &SolidMesh, e: usize,
 /// facet's shape functions there and the point), integrated over the thickness by [`crate::shell::body_load_vector`],
 /// or that of a density ([`ShellBody`]). Without them, or for every other element, the element's consistent body load
 /// as before.
+#[allow(clippy::needless_pass_by_value)] // the owned argument keeps the call sites plain
 fn add_body_load_with<B>(
     f: &mut [f64],
     dofs: &DofMap,

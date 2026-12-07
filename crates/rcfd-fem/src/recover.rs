@@ -51,6 +51,7 @@ impl IntegrationPointField {
         IntegrationPointField::compute_with(model, displacement, true)
     }
 
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn compute_with(model: &SolidModel, displacement: &[f64], solids_only: bool) -> Result<IntegrationPointField> {
         let dofs = model.dof_map();
         if displacement.len() != dofs.n_equations() {

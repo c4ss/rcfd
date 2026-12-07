@@ -437,6 +437,7 @@ impl RotorModel {
         self.critical_speeds_with(&self.matrices())
     }
 
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn critical_speeds_with(&self, mats: &RotorMatrices) -> Result<Vec<CriticalSpeed>> {
         let free = self.free();
         let nf = free.len();

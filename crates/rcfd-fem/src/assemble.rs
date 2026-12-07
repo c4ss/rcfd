@@ -6,6 +6,7 @@
 //! same terms in the same order for any thread count: the result is bit-identical for 1 and for 8 threads.
 
 use crate::element::{element_for, ElementMatrix};
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{DofMap, Material, SolidModel};
@@ -35,7 +36,7 @@ pub fn element_dofs(dofs: &DofMap, nodes: &[usize]) -> Vec<usize> {
     let mut out = Vec::with_capacity(3 * nodes.len());
     for &n in nodes {
         for c in 0..dofs.components(n) {
-            out.push(dofs.equation(n, c).expect("component of an existing node"));
+            out.push(dofs.equation_of(n, c));
         }
     }
     out
@@ -51,7 +52,7 @@ pub fn pattern(mesh: &SolidMesh, dofs: &DofMap) -> CsrMatrix {
             adjacent[a].extend_from_slice(nodes);
         }
     }
-    for adj in adjacent.iter_mut() {
+    for adj in &mut adjacent {
         adj.sort_unstable();
         adj.dedup();
     }
@@ -63,7 +64,7 @@ pub fn pattern(mesh: &SolidMesh, dofs: &DofMap) -> CsrMatrix {
         for _ in 0..dofs.components(a) {
             for &b in adj {
                 for j in 0..dofs.components(b) {
-                    col.push(dofs.equation(b, j).expect("component of an existing node"));
+                    col.push(dofs.equation_of(b, j));
                 }
             }
             row_ptr.push(col.len());
@@ -75,7 +76,7 @@ pub fn pattern(mesh: &SolidMesh, dofs: &DofMap) -> CsrMatrix {
 
 fn worker_count(threads: Option<usize>, len: usize) -> usize {
     let t = threads
-        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, std::num::NonZero::get))
         .max(1);
     t.min(len.max(1))
 }
@@ -85,6 +86,7 @@ fn worker_count(threads: Option<usize>, len: usize) -> usize {
 /// compute the element matrices (`None`: the available parallelism); the result does not depend on it. An error of `f`,
 /// or a matrix of the wrong size, is returned as [`FemError::Element`] for the first element (in element order) that
 /// fails.
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
 pub fn assemble_with<F>(model: &SolidModel, threads: Option<usize>, f: F) -> Result<CsrMatrix>
 where
     F: Fn(&ElementContext) -> Result<ElementMatrix> + Sync,
@@ -166,7 +168,7 @@ fn scatter(k: &mut CsrMatrix, dofs: &DofMap, nodes: &[usize], ke: &ElementMatrix
         for (j, &c) in d.iter().enumerate() {
             let pos = s + k.col[s..e]
                 .binary_search(&c)
-                .expect("the pattern holds every pair of unknowns of an element");
+                .or_broken("the pattern holds every pair of unknowns of an element")?;
             k.val[pos] += values[i * m + j];
         }
     }
@@ -220,7 +222,12 @@ pub(crate) fn element_stiffness_of(model: &SolidModel, ctx: &ElementContext) -> 
         ElementKind::Shell3 => {
             crate::shell3::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material)
         }
-        _ => {
+        ElementKind::Tet4
+        | ElementKind::Hex8
+        | ElementKind::Tet10
+        | ElementKind::Hex20
+        | ElementKind::Wedge6
+        | ElementKind::Wedge15 => {
             let d = ctx.material.linear_elasticity_matrix()?;
             crate::hex8x::element_stiffness_for(model.mesh(), ctx.element, ctx.kind, ctx.coords, &d)
         }

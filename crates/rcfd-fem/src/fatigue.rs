@@ -175,7 +175,7 @@ impl MeanStressCorrection {
         let r = sm / strength;
         Ok(match self.kind {
             MeanStress::Gerber { .. } => sa / (1.0 - r * r),
-            _ => sa / (1.0 - r),
+            MeanStress::None | MeanStress::Goodman { .. } | MeanStress::Soderberg { .. } => sa / (1.0 - r),
         })
     }
 }
@@ -205,18 +205,15 @@ pub fn safety_factor(
     if sm < 0.0 {
         return Ok(plain);
     }
-    Ok(match correction.kind {
-        MeanStress::Gerber { .. } => {
-            let q = s * sm / strength;
-            2.0 * s / (sa + (sa * sa + 4.0 * q * q).sqrt())
-        }
-        _ => {
-            let d = sa + s * sm / strength;
-            if d <= 0.0 {
-                f64::INFINITY
-            } else {
-                s / d
-            }
+    Ok(if let MeanStress::Gerber { .. } = correction.kind {
+        let q = s * sm / strength;
+        2.0 * s / (sa + (sa * sa + 4.0 * q * q).sqrt())
+    } else {
+        let d = sa + s * sm / strength;
+        if d <= 0.0 {
+            f64::INFINITY
+        } else {
+            s / d
         }
     })
 }
@@ -408,6 +405,7 @@ pub struct FatigueField {
 impl FatigueField {
     /// Evaluates every point: `mean` the static stress (`None`: zero), `re`, `im` the harmonic stress at the same points (the
     /// fields of a [`crate::harmonic::HarmonicStress`], or nodal values), `frequency_hz` the harmonic frequency.
+    #[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
     pub fn harmonic(
         spec: &FatigueSpec,
         mean: Option<&[[f64; 6]]>,

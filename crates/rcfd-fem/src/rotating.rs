@@ -372,7 +372,7 @@ impl<'a> RotatingPart<'a> {
             if d.is_nan() || *d <= 0.0 {
                 let what = match (&self.path, &free) {
                     (Path::Elimination { .. }, Some(free)) => {
-                        let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
+                        let (node, component) = dofs.node_component_of(free[i]);
                         format!("node {node} component {component}")
                     }
                     (Path::Transformation(tr), _) => crate::mpc::unknown_name(tr, self.model, tr.independent()[i]),
@@ -466,7 +466,7 @@ fn check_model(model: &SolidModel) -> Result<()> {
     let dofs = model.dof_map();
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-        let (node, component) = dofs.node_component(eq).expect("existing equation");
+        let (node, component) = dofs.node_component_of(eq);
         return Err(invalid(
             "constraint",
             format!(
@@ -590,6 +590,7 @@ pub struct CampbellTable {
 }
 
 impl CampbellTable {
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn track(speeds: &[f64], results: &[SpeedModes], m: &CsrMatrix) -> CampbellTable {
         let ns = speeds.len();
         let mut tracks: Vec<ModeTrack> = Vec::new();
@@ -959,6 +960,7 @@ impl<'a> RotatingSector<'a> {
     /// The modes of harmonic index `harmonic` at the speed `omega`, rad/s. At `omega = 0` the result of
     /// [`crate::cyclic::modal_analysis_harmonic`] with the modal options. Refuses a harmonic above `N / 2`
     /// (`"harmonic"`) and a negative or non-finite speed (`"speed"`).
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn modes(&self, harmonic: usize, omega: f64) -> Result<HarmonicSpeedModes> {
         use crate::cyclic::{doubled_matrix, unknown_label, HarmonicModes, SectorMode};
         if !(omega.is_finite() && omega >= 0.0) {
@@ -1220,7 +1222,7 @@ fn track_families(speeds: &[f64], results: &[HarmonicSpeedModes], m: &CsrMatrix,
                     tr.frequencies[j] = Some(res.frequencies[i]);
                     tr.mac[j] = Some(value);
                     tr.modes[j] = Some(groups[i][0].clone());
-                    last[t] = groups[i].clone();
+                    last[t].clone_from(&groups[i]);
                 }
             }
         }

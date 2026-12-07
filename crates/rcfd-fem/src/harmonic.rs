@@ -61,7 +61,7 @@ fn zero_prescribed(model: &SolidModel, key: &'static str, what: &str) -> Result<
     }
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-        let (node, component) = model.dof_map().node_component(eq).expect("existing equation");
+        let (node, component) = model.dof_map().node_component_of(eq);
         return Err(invalid(
             key,
             format!("prescribed value {v:e} at node {node} component {component}: {what} takes zero values only"),
@@ -630,6 +630,7 @@ fn factor(a: &CsrMatrix, free: &[usize], dofs: &DofMap) -> Result<SkylineLdlt> {
 }
 
 /// [`factor`] with the rows named by `at`.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn factor_named(a: &CsrMatrix, at: impl Fn(usize) -> String) -> Result<SkylineLdlt> {
     let diag = a.diag();
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
@@ -693,6 +694,7 @@ fn relief_part(
 }
 
 /// The inertia relief of a free body on the plain path.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 fn relief_correction(
     model: &SolidModel,
     basis: &ModalBasis,
@@ -800,7 +802,7 @@ fn relief_correction(
             ));
         }
         let u: Vec<f64> = w[best].iter().map(|x| x / best_norm).collect();
-        for wi in w.iter_mut() {
+        for wi in &mut w {
             let c = dot(wi, &u);
             for (x, ui) in wi.iter_mut().zip(&u) {
                 *x -= c * ui;
@@ -826,6 +828,7 @@ fn relief_correction(
 }
 
 /// The static correction on the transformation path: `K_r = T^T (K_ext + K_sigma) T` factored.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn transformation_correction(
     model: &SolidModel,
     basis: &ModalBasis,

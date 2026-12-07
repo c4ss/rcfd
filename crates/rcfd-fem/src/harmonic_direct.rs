@@ -46,6 +46,7 @@
 use crate::assemble::{assemble_with, stiffness_with};
 use crate::constraint::prescribed_equations;
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::harmonic::{HarmonicLoad, HarmonicResponse, HarmonicStress};
@@ -135,7 +136,7 @@ impl ModulusTable {
         }
         let k = (0..n - 1)
             .find(|&k| f <= self.frequencies[k + 1])
-            .expect("inside the table");
+            .or_broken("inside the table")?;
         let t = (f - self.frequencies[k]) / (self.frequencies[k + 1] - self.frequencies[k]);
         let lerp = |v: &[f64]| v[k] + t * (v[k + 1] - v[k]);
         Ok((lerp(&self.storage), lerp(&self.loss)))
@@ -507,6 +508,7 @@ impl DirectHarmonic {
     /// Assembles the stiffness per material, the consistent mass and the dashpots of a model (solid elements, zero
     /// prescribed displacements) and checks the options. A model with linear constraints, rigid sets or elastic
     /// supports is reduced on the transformation `x = T q` (zero values, no cyclic constraint, the envelope factor).
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn new(model: &SolidModel, options: &DirectHarmonicOptions) -> Result<DirectHarmonic> {
         model.validate()?;
         // The direct solve takes the formulations; Incompatible with a viscoelastic material is refused.
@@ -548,7 +550,7 @@ impl DirectHarmonic {
         }
         let fixed = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = model.dof_map().node_component(eq).expect("existing equation");
+            let (node, component) = model.dof_map().node_component_of(eq);
             return Err(invalid(
                 "constraint",
                 format!(
@@ -611,7 +613,12 @@ impl DirectHarmonic {
                 }
                 LossFactor::Table(t) => match &materials[m].1 {
                     Material::IsotropicElastic { e, .. } => Damping::Table(t.clone(), *e),
-                    _ => {
+                    Material::Orthotropic { .. }
+                    | Material::Tabulated { .. }
+                    | Material::Viscoelastic { .. }
+                    | Material::Creep { .. }
+                    | Material::J2 { .. }
+                    | Material::Hyperelastic { .. } => {
                         return Err(invalid(
                             "loss factor",
                             format!(
@@ -705,6 +712,7 @@ impl DirectHarmonic {
     /// matrices are assembled (the code of [`DirectHarmonic::new`] after its assembly, moved unchanged; `about_state`
     /// marks a solver of [`DirectHarmonic::about_state`]).
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::needless_pass_by_value, clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn finish(
         model: &SolidModel,
         options: &DirectHarmonicOptions,
@@ -803,28 +811,32 @@ impl DirectHarmonic {
             while p < pat.end || q < extra.len() {
                 let cp = if p < pat.end { k_total_m.col[p] } else { usize::MAX };
                 let cq = if q < extra.len() { extra[q].0 } else { usize::MAX };
-                if cp == cq {
-                    merged.push(Entry {
-                        col: cp,
-                        p: Some(p),
-                        cd: extra[q].1,
-                    });
-                    p += 1;
-                    q += 1;
-                } else if cp < cq {
-                    merged.push(Entry {
-                        col: cp,
-                        p: Some(p),
-                        cd: 0.0,
-                    });
-                    p += 1;
-                } else {
-                    merged.push(Entry {
-                        col: cq,
-                        p: None,
-                        cd: extra[q].1,
-                    });
-                    q += 1;
+                match cp.cmp(&cq) {
+                    std::cmp::Ordering::Equal => {
+                        merged.push(Entry {
+                            col: cp,
+                            p: Some(p),
+                            cd: extra[q].1,
+                        });
+                        p += 1;
+                        q += 1;
+                    }
+                    std::cmp::Ordering::Less => {
+                        merged.push(Entry {
+                            col: cp,
+                            p: Some(p),
+                            cd: 0.0,
+                        });
+                        p += 1;
+                    }
+                    std::cmp::Ordering::Greater => {
+                        merged.push(Entry {
+                            col: cq,
+                            p: None,
+                            cd: extra[q].1,
+                        });
+                        q += 1;
+                    }
                 }
             }
             let (f_part, x_part): (Vec<Entry>, Vec<Entry>) = merged.into_iter().partition(|e| !is_fixed[e.col]);
@@ -849,10 +861,7 @@ impl DirectHarmonic {
                 col,
             };
             let nodes = model.mesh().nodes();
-            let points: Vec<[f64; 3]> = free
-                .iter()
-                .map(|&e| nodes[dofs.node_component(e).expect("free equation exists").0])
-                .collect();
+            let points: Vec<[f64; 3]> = free.iter().map(|&e| nodes[dofs.node_component_of(e).0]).collect();
             Some(nested_dissection_order_with_points(&pattern, &points))
         } else {
             None
@@ -1060,6 +1069,8 @@ impl DirectHarmonic {
         Ok(st)
     }
 
+    #[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn solve(&self, load: &HarmonicLoad, base: &BaseMotion, omega: f64) -> Result<HarmonicResponse> {
         if !(omega.is_finite() && omega >= 0.0) {
             return Err(invalid("frequency", format!("{omega:e} (must be finite and >= 0)")));
@@ -1190,6 +1201,8 @@ impl DirectHarmonic {
 
 /// The reduced matrices of the transformation path: the extended pattern (the mesh pattern of `k_mesh`, the dashpot
 /// entries `cd` and the support triplets), each real matrix put on it and reduced, `T^T X T`.
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 fn transformed(
     model: &SolidModel,
     k_mesh: &CsrMatrix,
@@ -1289,7 +1302,7 @@ fn transformed(
     let beta = reduce(beta)?;
     let mass = reduce(ext_mass.clone())?;
     let dashpots = reduce(c_d)?;
-    let (r_ptr, r_col) = pattern.expect("one matrix reduced at least");
+    let (r_ptr, r_col) = pattern.or_broken("one matrix reduced at least")?;
     Ok(Transformed {
         tr,
         row_ptr: r_ptr,
@@ -1362,6 +1375,8 @@ impl DirectHarmonic {
     /// The solve on the transformation path with an optional base constant `G = (re, im)` over all `N` unknowns:
     /// `A_r(omega) Q = T^T (F - A_ext G)` (`T^T F` without one), the solution `x = T Q + G` over all `N` unknowns;
     /// returns the mesh response and the real and imaginary parts of `x`.
+    #[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn solve_transformed_full(
         &self,
         t: &Transformed,

@@ -56,6 +56,7 @@ use rcfd_linalg::eigen::{
 };
 use rcfd_linalg::skyline::SkylineLdlt;
 use rcfd_linalg::CsrMatrix;
+use std::fmt::Write as _;
 use std::path::Path;
 
 pub mod superelement;
@@ -468,6 +469,7 @@ fn modes_below(kii: &CsrMatrix, mii: &CsrMatrix, ni: usize, c2: f64, dense_limit
 /// patterns and of the interface enrichment. Refuses an unknown or empty interface, an interface without a free
 /// unknown, `modes` above the interior size, an interior that the interface and the constraints do not hold, a non-zero
 /// constraint value, a cyclic constraint, a cutoff that is not finite and positive, and a cutoff with a mode count.
+#[allow(clippy::cognitive_complexity, clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Result<ReducedPart> {
     check_model(model)?;
     let cutoff2 = match options.cutoff {
@@ -875,7 +877,7 @@ impl ReducedPart {
             out.push_str(&v.len().to_string());
             for x in v {
                 out.push(' ');
-                out.push_str(&format!("{:016x}", x.to_bits()));
+                let _ = write!(out, "{:016x}", x.to_bits());
             }
             out.push('\n');
         }
@@ -923,6 +925,7 @@ impl ReducedPart {
 
     /// The part from the text of [`ReducedPart::to_text`] (either header); refuses another header, a missing, short or long
     /// section and a malformed number.
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn from_text(text: &str) -> Result<ReducedPart> {
         let bad = |reason: String| invalid("part file", reason);
         let mut lines = text.split('\n');
@@ -947,7 +950,7 @@ impl ReducedPart {
                 .next()
                 .and_then(|c| c.parse().ok())
                 .ok_or_else(|| bad(format!("section '{name}' has no count")))?;
-            let v: Vec<String> = it.map(|s| s.to_string()).collect();
+            let v: Vec<String> = it.map(std::string::ToString::to_string).collect();
             if v.len() != count {
                 return Err(bad(format!(
                     "section '{name}' has {} values, {count} expected",

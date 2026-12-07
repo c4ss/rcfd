@@ -166,7 +166,7 @@ pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &M
     let dofs = model.dof_map();
     let fixed = prescribed_equations(model, extra)?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-        let (node, component) = dofs.node_component(eq).expect("existing equation");
+        let (node, component) = dofs.node_component_of(eq);
         return Err(invalid(
             "constraint",
             format!(
@@ -197,7 +197,7 @@ pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &M
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
-            let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
+            let (node, component) = dofs.node_component_of(free[i]);
             return Err(invalid(
                 "density",
                 format!("node {node} component {component} has no mass (diagonal {d:e})"),

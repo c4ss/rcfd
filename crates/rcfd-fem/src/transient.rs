@@ -27,6 +27,7 @@
 use crate::assemble::point_stiffness;
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::loads::nodal_load_vector;
 use crate::mass::consistent_with;
@@ -249,6 +250,7 @@ fn motion_error(reason: String) -> FemError {
 }
 
 /// `(s(t), s'(t), s''(t))` of a motion table by central differences with the step (the table covers `[t - dt, t + dt]`).
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
 fn motion_factors(table: &LoadTable, t: f64, dt: f64) -> (f64, f64, f64) {
     let s_minus = table.value(t - dt).expect("motion coverage checked");
     let s = table.value(t).expect("motion coverage checked");
@@ -423,6 +425,7 @@ impl Integrator {
         Integrator::on_transformation(model, loads, motions, options)
     }
 
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn on_transformation(
         model: &SolidModel,
         loads: &[LoadHistory],
@@ -442,7 +445,7 @@ impl Integrator {
         let dofs = model.dof_map();
         let own = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = own.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = dofs.node_component(eq).expect("existing equation");
+            let (node, component) = dofs.node_component(eq).or_broken("existing equation")?;
             return Err(invalid(
                 "constraint",
                 format!(
@@ -591,7 +594,7 @@ impl Integrator {
         let dofs = model.dof_map();
         let fixed = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = dofs.node_component(eq).expect("existing equation");
+            let (node, component) = dofs.node_component(eq).or_broken("existing equation")?;
             return Err(invalid(
                 "constraint",
                 format!(
@@ -749,6 +752,7 @@ impl Integrator {
     }
 
     /// The reduced load at `t` (the tables cover `t`), with the terms of the motion histories.
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn load(&self, t: f64) -> Vec<f64> {
         let mut f = vec![0.0; self.free.len()];
         for (pattern, table) in &self.loads {
@@ -1015,6 +1019,7 @@ impl Integrator {
         })
     }
 
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn advance_with(&mut self, extra: Option<&[f64]>) {
         let [am, af, beta, gamma] = self.parameters;
         let dt = self.dt;
@@ -1125,6 +1130,7 @@ pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// Factors a symmetric positive definite matrix; refuses a failed factorisation or a pivot `d_i <= PIVOT_TOLERANCE a_ii`.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn factor(a: &CsrMatrix, key: &'static str, free: &[usize], dofs: Option<&DofMap>) -> Result<SkylineLdlt> {
     let diag = a.diag();
     let at = |row: usize| match dofs.and_then(|d| d.node_component(free[row])) {

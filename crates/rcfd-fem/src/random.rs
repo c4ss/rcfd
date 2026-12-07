@@ -358,6 +358,7 @@ pub struct ModalChannels {
 impl ModalChannels {
     /// Channels from the eigenvalues `lambda_r`, the damping terms `c_r = 2 zeta_r omega_r`, the gains `gains[a][o][r]`
     /// and the residuals `residuals[a][o]` (at least one pattern; every value finite).
+    #[allow(clippy::needless_pass_by_value)] // the owned argument keeps the call sites plain
     pub fn new(
         eigenvalues: Vec<f64>,
         damping: Vec<f64>,
@@ -517,6 +518,7 @@ pub struct ChannelResponse {
 
 /// The response of modal channels to spectra `G_a` (one per pattern) with a correlation (`None`: uncorrelated),
 /// integrated on the grid of [`frequency_grid`].
+#[allow(clippy::cognitive_complexity, clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn spectral_response(
     channels: &ModalChannels,
     spectra: &[Spectrum],
@@ -556,7 +558,7 @@ pub fn spectral_response(
     let mut gab = vec![vec![0.0; np]; np];
     let absolute = match options.quantity {
         Quantity::Acceleration => channels.absolute.as_deref(),
-        _ => None,
+        Quantity::Displacement | Quantity::Velocity => None,
     };
     for (&f, &w) in nodes.iter().zip(&weights) {
         let omega = 2.0 * PI * f;
@@ -834,6 +836,7 @@ impl RandomSolver {
     }
 
     /// The response to an excitation.
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     pub fn response(
         &self,
         model: &SolidModel,

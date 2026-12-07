@@ -139,9 +139,13 @@ pub fn plane_shape_coefficients(phi: f64) -> [[f64; 4]; 4] {
     }
     // Gauss-Jordan elimination with partial pivoting.
     for col in 0..4 {
-        let p = (col..4)
-            .max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))
-            .expect("non-empty");
+        let p = (col + 1..4).fold(col, |p, i| {
+            if a[i][col].abs().total_cmp(&a[p][col].abs()).is_ge() {
+                i
+            } else {
+                p
+            }
+        });
         a.swap(col, p);
         inv.swap(col, p);
         let d = a[col][col];
@@ -927,7 +931,16 @@ fn element_line_load(model: &SolidModel, element: usize, section: &BeamSection, 
                     q[k] += density * section.area() * acceleration[k];
                 }
             }
-            _ => {}
+            Load::NodalForce { .. }
+            | Load::NodalMoment { .. }
+            | Load::ShellPressure { .. }
+            | Load::ShellPressureAngleWeighted { .. }
+            | Load::Traction { .. }
+            | Load::Pressure { .. }
+            | Load::Centrifugal { .. }
+            | Load::BodyForceNodal { .. }
+            | Load::Temperature { .. }
+            | Load::ShellTemperatureGradient { .. } => {}
         }
     }
     any.then_some(q)

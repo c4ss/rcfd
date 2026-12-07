@@ -371,11 +371,22 @@ impl Material {
                         Material::Orthotropic { axes, .. } => {
                             crate::mat_ortho::orthotropic_elasticity(e, nu, g, axes, point)
                         }
-                        _ => unreachable!("orthotropic constants come from an orthotropic base"),
+                        Material::IsotropicElastic { .. }
+                        | Material::Tabulated { .. }
+                        | Material::Viscoelastic { .. }
+                        | Material::Creep { .. }
+                        | Material::J2 { .. }
+                        | Material::Hyperelastic { .. } => {
+                            unreachable!("orthotropic constants come from an orthotropic base")
+                        }
                     },
                 }
             }
-            _ => self.elasticity_matrix(),
+            Material::IsotropicElastic { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }
+            | Material::Hyperelastic { .. } => self.elasticity_matrix(),
         }
     }
 
@@ -430,7 +441,11 @@ impl Material {
         let d = match self {
             // The two per-point variants read the point.
             Material::Orthotropic { .. } | Material::Tabulated { .. } => self.elasticity_at(point)?,
-            _ => self.elasticity_matrix()?,
+            Material::IsotropicElastic { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }
+            | Material::Hyperelastic { .. } => self.elasticity_matrix()?,
         };
         Ok((apply(&d, strain), d))
     }
@@ -441,7 +456,12 @@ impl Material {
     pub fn linear_elasticity_matrix(&self) -> Result<Matrix6> {
         match self {
             Material::Hyperelastic { energy, .. } => Ok(crate::mat_hyper::linearised_elasticity(energy)),
-            _ => self.elasticity_matrix(),
+            Material::IsotropicElastic { .. }
+            | Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. } => self.elasticity_matrix(),
         }
     }
 
@@ -450,7 +470,12 @@ impl Material {
     pub fn linear_elasticity_at(&self, point: &PointContext) -> Result<Matrix6> {
         match self {
             Material::Hyperelastic { energy, .. } => Ok(crate::mat_hyper::linearised_elasticity(energy)),
-            _ => self.elasticity_at(point),
+            Material::IsotropicElastic { .. }
+            | Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. } => self.elasticity_at(point),
         }
     }
 
@@ -469,7 +494,12 @@ impl Material {
                 let d = crate::mat_hyper::linearised_elasticity(energy);
                 Ok((apply(&d, strain), d))
             }
-            _ => self.stress(strain, point, state),
+            Material::IsotropicElastic { .. }
+            | Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. } => self.stress(strain, point, state),
         }
     }
 
@@ -479,7 +509,12 @@ impl Material {
     pub(crate) fn structural_young_poisson(&self) -> (f64, f64) {
         match self {
             Material::Hyperelastic { energy, .. } => crate::mat_hyper::small_strain_young_poisson(energy),
-            _ => (self.youngs_modulus(), self.poisson_ratio()),
+            Material::IsotropicElastic { .. }
+            | Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. } => (self.youngs_modulus(), self.poisson_ratio()),
         }
     }
 }

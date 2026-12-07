@@ -465,7 +465,7 @@ pub fn section_of(property: &BlockProperty, material: &Material) -> Result<Secti
     match property {
         BlockProperty::Shell { thickness, .. } => Ok(homogeneous_section(material, *thickness)),
         BlockProperty::Layup { plies } => crate::laminate::section_stiffness(plies),
-        other => Err(invalid(
+        other @ (BlockProperty::Solid { .. } | BlockProperty::Beam { .. }) => Err(invalid(
             "property",
             format!("a {} property has no shell section", other.name()),
         )),
@@ -591,7 +591,7 @@ fn andes_centre_rows(local: &[[f64; 2]; 4], am: &[[f64; 3]; 3]) -> [[f64; 24]; 3
             }
         }
     }
-    for row in rows.iter_mut() {
+    for row in &mut rows {
         for x in row.iter_mut() {
             *x /= area;
         }
@@ -1395,6 +1395,7 @@ pub(crate) fn membrane_thickness(mesh: &SolidMesh, element: usize) -> Result<f64
 }
 
 /// The facet of an element of a model, its refusals naming the element.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn model_facet(mesh: &SolidMesh, e: usize) -> Result<Facet> {
     let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect();
     facet(&coords).map_err(|source| match source {
@@ -1414,6 +1415,7 @@ fn model_facet(mesh: &SolidMesh, e: usize) -> Result<Facet> {
 
 /// The checks of a model with shells: every Shell4 and Shell3 block has a Shell property, no node of a shell element is
 /// a node of a solid element (the first in element and node order, named), every shell element has a valid facet.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 pub fn check_shell_model(model: &SolidModel) -> Result<()> {
     let mesh = model.mesh();
     let mut any = false;
@@ -1557,6 +1559,7 @@ pub struct ShellStresses {
 /// unknown of `model.dof_map`), as (element, stresses) in element order. With a temperature field the membrane forces
 /// are those of the elastic strain `eps - alpha dT_c (1, 1, 0)`, `dT_c` at the centre. A Shell3 element gives those, at
 /// its centroid.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, ShellStresses)>> {
     let dofs = model.dof_map();
     if displacement.len() != dofs.n_equations() {
@@ -1590,9 +1593,10 @@ pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, 
         // A layup of one isotropic ply takes the homogeneous recovery with its ply's material and thickness, any other
         // layup its resultants.
         let (t, ply_material) = match mesh.blocks()[mesh.block_of(e)].property() {
-            Some(BlockProperty::Layup { plies }) => match crate::laminate::single_isotropic(plies) {
-                Some((m, t)) => (t, Some(m)),
-                None => {
+            Some(BlockProperty::Layup { plies }) => {
+                if let Some((m, t)) = crate::laminate::single_isotropic(plies) {
+                    (t, Some(m))
+                } else {
                     let plies = oriented_plies(mesh, e, plies)?;
                     out.push((
                         e,
@@ -1600,7 +1604,7 @@ pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, 
                     ));
                     continue;
                 }
-            },
+            }
             _ => (thickness_or_error(mesh, e).map_err(located)?, None),
         };
         let f = model_facet(mesh, e)?;

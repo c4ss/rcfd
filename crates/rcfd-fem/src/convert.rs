@@ -9,6 +9,7 @@
 
 use crate::builders::MidEdgeNode;
 use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, FaceRef, SolidMesh};
 use rcfd_core::vec3::Vec3;
@@ -159,6 +160,7 @@ fn wedge_nodes(loops: &[Vec<usize>]) -> Option<Vec<usize>> {
 }
 
 // Shape and element node order of cell `c` (prisms on the opt-in path).
+#[allow(clippy::trivially_copy_pass_by_ref)] // the options travel by reference like the public entry points
 fn cell_nodes(mesh: &Mesh, c: usize, options: &ConvertOptions) -> Result<(Shape, Vec<usize>)> {
     let faces = mesh.cell_faces(c);
     let nf = faces.len();
@@ -174,7 +176,7 @@ fn cell_nodes(mesh: &Mesh, c: usize, options: &ConvertOptions) -> Result<(Shape,
     match (nf, n3, n4, points.len()) {
         (4, 4, 0, 4) => {
             let l = &loops[0];
-            let t = *points.iter().find(|p| !l.contains(p)).expect("four points");
+            let t = *points.iter().find(|p| !l.contains(p)).or_broken("four points")?;
             // Local face 0 of Tet4 is [0, 2, 1], outward.
             Ok((Shape::Tet, vec![l[0], l[2], l[1], t]))
         }
@@ -204,7 +206,7 @@ fn boundary_face(inc: &BTreeMap<Vec<usize>, Vec<FaceRef>>, key: &[usize], what: 
             "patch",
             format!(
                 "{what} (nodes {key:?}) is not the face of exactly one element ({} elements)",
-                other.map_or(0, |m| m.len())
+                other.map_or(0, std::vec::Vec::len)
             ),
         )),
     }
@@ -249,7 +251,7 @@ pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh
     if options.prisms {
         let pyramids = pyramid_cells(mesh);
         if !pyramids.is_empty() {
-            let ids: Vec<String> = pyramids.iter().map(|c| c.to_string()).collect();
+            let ids: Vec<String> = pyramids.iter().map(std::string::ToString::to_string).collect();
             return Err(invalid(
                 "mesh",
                 format!(
@@ -287,7 +289,7 @@ pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh
         }
         conn.extend(nodes);
     }
-    let kind = match first.expect("one cell") {
+    let kind = match first.or_broken("one cell")? {
         Shape::Tet => ElementKind::Tet4,
         Shape::Hex => ElementKind::Hex8,
         Shape::Wedge => ElementKind::Wedge6,
@@ -358,13 +360,13 @@ where
         }
     }
     for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).expect("listed").to_vec())?;
+        out.add_node_set(name, mesh.node_set(name).or_broken("listed")?.to_vec())?;
     }
     for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).expect("listed").to_vec())?;
+        out.add_element_set(name, mesh.element_set(name).or_broken("listed")?.to_vec())?;
     }
     for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).expect("listed").to_vec())?;
+        out.add_surface_set(name, mesh.surface_set(name).or_broken("listed")?.to_vec())?;
     }
     Ok(out)
 }

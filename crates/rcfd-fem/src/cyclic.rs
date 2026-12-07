@@ -306,7 +306,9 @@ pub(crate) fn doubled_matrix(a: &CsrMatrix) -> CsrMatrix {
 fn number_of_sectors(model: &SolidModel, ci: usize) -> usize {
     match &model.constraints()[ci] {
         Constraint::Cyclic { sectors, .. } => *sectors,
-        _ => unreachable!("the cyclic constraint"),
+        Constraint::Displacement { .. } | Constraint::Linear { .. } | Constraint::RigidSet { .. } => {
+            unreachable!("the cyclic constraint")
+        }
     }
 }
 
@@ -339,6 +341,7 @@ fn cyclic_stiffness(model: &SolidModel, points: bool, threads: Option<usize>) ->
 /// cosine and sine parts, `2 k = N` the single one ([`mpc::harmonic_transformation`]; a rigid set with its reference
 /// unknowns doubled). Refuses a harmonic index above `N / 2`, a model without exactly one cyclic constraint and a
 /// non-zero constraint value.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn modal_analysis_harmonic(
     model: &SolidModel,
     extra: &[Prescribed],
@@ -499,7 +502,7 @@ pub fn modal_analysis_harmonic(
 pub(crate) fn unknown_label(tr: &Transformation, model: &SolidModel, i: usize) -> String {
     let n = model.dof_map().n_equations();
     if i < tr.n_mesh() {
-        let (node, component) = model.dof_map().node_component(i % n).expect("mesh unknown");
+        let (node, component) = model.dof_map().node_component_of(i % n);
         let part = if i >= n { " (sine part)" } else { "" };
         return format!("node {node} component {component}{part}");
     }

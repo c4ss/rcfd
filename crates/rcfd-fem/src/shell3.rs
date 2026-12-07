@@ -273,7 +273,7 @@ fn mean_rows(f: &Facet3, nx: &[f64; 3], ny: &[f64; 3], alpha: f64) -> [[f64; 18]
             }
         }
     }
-    for row in m.iter_mut() {
+    for row in &mut m {
         for i in 0..3 {
             row[6 * i + 5] *= alpha;
         }
@@ -528,7 +528,9 @@ pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, membrane:
     let h = stabilised_shear(f, section, SHEAR_STABILISATION);
     let dr = match membrane {
         Shell3Membrane::AndesOpt => 0.0,
-        _ => DRILLING_FACTOR * section.drilling[0] * section.drilling[1],
+        Shell3Membrane::ConstantStrain | Shell3Membrane::Allman => {
+            DRILLING_FACTOR * section.drilling[0] * section.drilling[1]
+        }
     };
     let w = a / 3.0;
     for e in 0..3 {
@@ -950,7 +952,13 @@ pub(crate) fn check_membrane_edges(mesh: &SolidMesh) -> Result<()> {
                 Shell3Membrane::Allman => "Allman's membrane",
                 Shell3Membrane::AndesOpt => "the ANDES membrane",
             }),
-            _ => None,
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => None,
         }
     };
     let linear = |c: &str| c.starts_with("a linear edge");
