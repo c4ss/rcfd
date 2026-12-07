@@ -1,87 +1,24 @@
-// F-995 (ADR 1056, G22 Layer 3): the typed visual slots of a panel or figure. A renderer gives a panel its chrome only
-// through these slots: a noun label, a unit, a range of ticks, a key value (kpi), an exception and the provenance. Every
-// visible number goes through the one glance formatter (src/shared/glance.ts); the exact value is kept in data-*
-// attributes and in the collapsed provenance block (Layer 1). There is no slot for a caption, a note or any other prose:
-// the props types refuse them (`caption?: never`), so a renderer cannot pass a standing sentence. An exception is the one
-// slot that speaks (G6, G22). No state, no engine call: tests/unit/quiet-f995.spec.ts renders it to markup.
+// The pieces of a canvas panel's chrome: a noun label, a key value, an exception and the audit block. Every visible
+// number goes through the glance formatter; the exact value is kept in data-* attributes and the collapsed audit block.
 import type { ReactNode } from 'react';
 import { fmtGlance } from '../../shared/glance.js';
 
-/** Prose parameters that no slot accepts (G22 Layer 3): each is typed `never`, so passing one does not compile. */
-export interface NoProse {
-  readonly caption?: never;
-  readonly note?: never;
-  readonly description?: never;
-  readonly explanation?: never;
-  readonly subtitle?: never;
-}
-
-/** A key value: a noun label, the value and its unit. */
-export interface KpiSlot extends NoProse {
-  readonly label: string;
-  readonly value: number;
-  readonly unit?: string;
-}
-
-/** The range a colour bar or an axis shows, with its unit. */
-export interface RangeSlot extends NoProse {
-  readonly lo: number;
-  readonly hi: number;
-  readonly unit?: string;
-}
-
-/** The audit layer of a panel: facts by name (exact values, paths, hashes, times) and the files they came from. */
-export interface ProvenanceSlot extends NoProse {
-  readonly facts: Readonly<Record<string, string | number>>;
-  readonly sources?: readonly string[];
-}
-
-/** Every slot of a panel's chrome. */
-export interface PanelSlots extends NoProse {
-  /** A short noun label (the panel's title). */
-  readonly label?: string;
-  readonly unit?: string;
-  readonly range?: RangeSlot;
-  readonly kpi?: KpiSlot;
-  /** A failure, a loss, a conflict, something blocked or unvalidated: the one slot in words. */
-  readonly exception?: string | null;
-  readonly provenance?: ProvenanceSlot;
-}
-
-const exact = (v: number): string => String(v);
-
-/** A noun label. */
-export function SlotLabel({ label }: { readonly label: string } & NoProse): ReactNode {
+export function SlotLabel({ label }: { readonly label: string }): ReactNode {
   return <span className="gl-label">{label}</span>;
 }
 
-/** A unit beside a value or an axis. */
-export function SlotUnit({ unit }: { readonly unit: string } & NoProse): ReactNode {
-  return <span className="gl-unit">{unit}</span>;
-}
-
 /** A key value: label, glance number, unit; the exact value in data-value. */
-export function SlotKpi({ label, value, unit }: KpiSlot): ReactNode {
+export function SlotKpi({ label, value, unit }: { readonly label: string; readonly value: number; readonly unit?: string }): ReactNode {
   return (
-    <span className="gl-kpi" data-value={exact(value)} data-unit={unit}>
+    <span className="gl-kpi" data-value={String(value)} data-unit={unit}>
       <span className="gl-label">{label}</span> <span className="gl-value">{fmtGlance(value)}</span>
       {unit ? <> <span className="gl-unit">{unit}</span></> : null}
     </span>
   );
 }
 
-/** A range's two ends as ticks, glance numbers with the unit; the exact ends in data-lo and data-hi. */
-export function SlotRange({ lo, hi, unit }: RangeSlot): ReactNode {
-  return (
-    <span className="gl-range" data-lo={exact(lo)} data-hi={exact(hi)} data-unit={unit}>
-      <span className="gl-tick">{fmtGlance(lo)}</span> <span className="gl-tick">{fmtGlance(hi)}</span>
-      {unit ? <> <span className="gl-unit">{unit}</span></> : null}
-    </span>
-  );
-}
-
 /** An exception, in words, announced. */
-export function SlotException({ text }: { readonly text: string } & NoProse): ReactNode {
+export function SlotException({ text }: { readonly text: string }): ReactNode {
   return (
     <p className="gl-exception exception" role="alert" data-words="exception">
       {text}
@@ -89,8 +26,8 @@ export function SlotException({ text }: { readonly text: string } & NoProse): Re
   );
 }
 
-/** The audit layer: a collapsed block, one click away, with every fact also in a data-* attribute. */
-export function SlotProvenance({ facts, sources }: ProvenanceSlot): ReactNode {
+/** The audit block: collapsed, one click away, with every fact also in a data-* attribute. */
+export function SlotProvenance({ facts }: { readonly facts: Readonly<Record<string, string | number>> }): ReactNode {
   const data: Record<string, string> = {};
   for (const [k, v] of Object.entries(facts)) data[`data-${k.toLowerCase().replace(/[^a-z0-9-]/g, '-')}`] = String(v);
   return (
@@ -104,33 +41,6 @@ export function SlotProvenance({ facts, sources }: ProvenanceSlot): ReactNode {
           </div>
         ))}
       </dl>
-      {sources && sources.length > 0 ? (
-        <ul>
-          {sources.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ul>
-      ) : null}
     </details>
-  );
-}
-
-/** A panel's chrome around its picture (`children`), every part through its slot. */
-export function SlotPanel({ slots, children }: { readonly slots: PanelSlots; readonly children?: ReactNode }): ReactNode {
-  const { label, unit, range, kpi, exception, provenance } = slots;
-  return (
-    <div className="gl-panel">
-      {label || unit || provenance ? (
-        <div className="gl-head">
-          {label ? <SlotLabel label={label} /> : null}
-          {unit && !range ? <> <SlotUnit unit={unit} /></> : null}
-          {provenance ? <SlotProvenance {...provenance} /> : null}
-        </div>
-      ) : null}
-      {children}
-      {range ? <SlotRange {...range} /> : null}
-      {kpi ? <SlotKpi {...kpi} /> : null}
-      {exception ? <SlotException text={exception} /> : null}
-    </div>
   );
 }
