@@ -470,3 +470,46 @@ fn r1_a_result_of_another_mesh_is_refused_by_name() {
         other => panic!("R1: expected a refusal, got {:?}", other.map(|s| s.len())),
     }
 }
+
+#[test]
+fn e1_stresses_read_back_equal_d_eps_and_the_file_is_written() {
+    let lambda = E_MOD * NU / ((1.0 + NU) * (1.0 - 2.0 * NU));
+    let mu = E_MOD / (2.0 * (1.0 + NU));
+    let tr = EPS[0][0] + EPS[1][1] + EPS[2][2];
+    let d_eps = [
+        lambda * tr + 2.0 * mu * EPS[0][0],
+        lambda * tr + 2.0 * mu * EPS[1][1],
+        lambda * tr + 2.0 * mu * EPS[2][2],
+        2.0 * mu * EPS[0][1],
+        2.0 * mu * EPS[1][2],
+        2.0 * mu * EPS[2][0],
+    ];
+    let scale = tensor_norm(&d_eps);
+    let vm_exact = von_mises(&d_eps);
+    let dir = std::env::temp_dir().join(format!("rcfd_sb_solid_output_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for kind in KINDS {
+        let (model, res, _) = case(kind);
+        let path = dir.join(format!("{kind:?}.vtu"));
+        std::fs::write(&path, solid_vtu_string(&model, &res).unwrap()).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, solid_vtu_string(&model, &res).unwrap(), "file equals the string");
+        let r = parse(&text);
+        let vm = r.point("von_mises");
+        let es = r.cell("stress");
+        let e_vm = vm.iter().map(|v| (v - vm_exact).abs()).fold(0.0, f64::max) / scale;
+        let e_es = es
+            .chunks(6)
+            .flat_map(|s| s.iter().zip(&d_eps).map(|(a, b)| (a - b).abs()))
+            .fold(0.0, f64::max)
+            / scale;
+        println!("E1 {kind:?}: von Mises {e_vm:.3e}, element stress {e_es:.3e} (limit 1e-10, relative to |D eps| {scale:.4e})");
+        assert!(e_vm <= 1e-10 && e_es <= 1e-10, "E1 {kind:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The norm `sqrt(s : s)` of a symmetric tensor in Voigt order (the shear components count twice).
+fn tensor_norm(s: &[f64; 6]) -> f64 {
+    (s[0] * s[0] + s[1] * s[1] + s[2] * s[2] + 2.0 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])).sqrt()
+}

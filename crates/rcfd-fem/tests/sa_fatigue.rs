@@ -3,18 +3,21 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::fatigue::{Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve};
+use rcfd_fem::fatigue::{
+    safety_factor, Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve,
+};
 use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
-use rcfd_fem::hex20::upgrade_to_hex20;
+use rcfd_fem::hex20::{faces, upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::{Constraint, Load, Material, SolidModel};
+use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
 use std::f64::consts::PI;
 
 const SF: f64 = 900e6;
 const BB: f64 = -0.09;
 const SU: f64 = 600e6;
+const SY: f64 = 400e6;
 const E_MOD: f64 = 2e11;
 const RHO: f64 = 7850.0;
 
@@ -46,11 +49,51 @@ fn basquin() -> SnCurve {
     SnCurve::basquin(SF, BB).unwrap()
 }
 
+fn hand_life(s: f64, b: f64) -> f64 {
+    (s / SF).powf(1.0 / b) / 2.0
+}
+
 // ------------------------------------------------------------------------------------------------- C1 to C6
 
 // ------------------------------------------------------------------------------------------------- H1 to H4
 
 // ------------------------------------------------------------------------------------------------- S1
+
+#[test]
+fn s1_safety_factor() {
+    let mut c = Checks::new();
+    let curve = basquin();
+    let nd: f64 = 1e7;
+    let strength = SF * (2.0 * nd).powf(BB);
+    let kinds = [
+        ("None", MeanStressCorrection::new(MeanStress::None)),
+        (
+            "Goodman",
+            MeanStressCorrection::new(MeanStress::Goodman { ultimate: SU }),
+        ),
+        ("Gerber", MeanStressCorrection::new(MeanStress::Gerber { ultimate: SU })),
+        (
+            "Soderberg",
+            MeanStressCorrection::new(MeanStress::Soderberg { yield_strength: SY }),
+        ),
+    ];
+    let mut w = 0.0f64;
+    for (_, k) in &kinds {
+        for (sa, sm) in [(150e6, 100e6), (150e6, -100e6)] {
+            let l = safety_factor(&curve, k, sa, sm, nd).unwrap();
+            let life = curve.life(k.equivalent_amplitude(l * sa, l * sm).unwrap()).unwrap();
+            w = w.max(rel(life, nd));
+        }
+    }
+    c.at_most("S1 life at lambda times the stress = design life", w, 1e-10);
+    let lg = safety_factor(&curve, &kinds[1].1, 150e6, 100e6, nd).unwrap();
+    c.at_most(
+        "S1 Goodman lambda closed form",
+        rel(lg, strength / (150e6 + strength * 100e6 / SU)),
+        1e-12,
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- F1 to F5
 
@@ -169,6 +212,121 @@ fn f1_to_f5_cantilever() {
 }
 
 // ------------------------------------------------------------------------------------------------- K1 to K3
+
+const HR: f64 = 0.005;
+const HA: f64 = 0.1;
+const HB: f64 = 0.05;
+const HT: f64 = 0.001;
+const S0: f64 = 50e6;
+
+fn plate_map(p: Vec3) -> Vec3 {
+    let (s, q) = (p[0], p[1]);
+    let (circle, outer) = if q == 1.0 {
+        ([0.0, HR], [0.0, HB])
+    } else {
+        let th = 0.5 * PI * q;
+        let ell = q * (HA + HB);
+        let o = if ell <= HB { [HA, ell] } else { [HA - (ell - HB), HB] };
+        ([HR * th.cos(), HR * th.sin()], o)
+    };
+    let g = ((4.0 * s).exp() - 1.0) / (4f64.exp() - 1.0);
+    [
+        circle[0] + g * (outer[0] - circle[0]),
+        circle[1] + g * (outer[1] - circle[1]),
+        p[2],
+    ]
+}
+
+fn plate() -> SolidModel {
+    let (mut mesh, _) =
+        upgrade_to_hex20_mapped(&hex_box([0.0; 3], [1.0, 1.0, HT], [24, 24, 1]).unwrap(), plate_map).unwrap();
+    let right: Vec<_> = mesh
+        .surface_set("xmax")
+        .unwrap()
+        .iter()
+        .copied()
+        .filter(|f| {
+            let nodes = mesh.element_nodes(f.element);
+            faces()[f.face]
+                .iter()
+                .all(|&a| (mesh.nodes()[nodes[a]][0] - HA).abs() <= 1e-12)
+        })
+        .collect();
+    assert_eq!(right.len(), 8, "faces on x = A");
+    mesh.add_surface_set("right", right).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", Material::isotropic_elastic(E_MOD, 0.0, RHO, 0.0).unwrap())
+        .unwrap();
+    m.add_constraint(Constraint::displacement("ymin", 1, 0.0)).unwrap();
+    m.add_constraint(Constraint::displacement("ymax", 0, 0.0)).unwrap();
+    m.add_constraint(Constraint::displacement("zmin", 2, 0.0)).unwrap();
+    m.add_load(Load::traction("right", [S0, 0.0, 0.0])).unwrap();
+    m
+}
+
+#[test]
+fn k1_to_k3_plate_with_a_hole() {
+    let mut c = Checks::new();
+    let t0 = std::time::Instant::now();
+    let model = plate();
+    let mesh: &SolidMesh = model.mesh();
+    let dh = DirectHarmonic::new(&model, &DirectHarmonicOptions::new()).unwrap();
+    let resp = dh.response(&HarmonicLoad::from_model(&model).unwrap(), 100.0).unwrap();
+    let st = dh.stress(&model, &resp).unwrap();
+    println!(
+        "plate: {} elements, {} nodes, {} unknowns, {:.2} s",
+        mesh.n_elements(),
+        mesh.nodes().len(),
+        resp.re.len(),
+        t0.elapsed().as_secs_f64()
+    );
+    let field = IntegrationPointField::compute(&model, &resp.re).unwrap();
+    let (nr, ni) = (nodal(&model, &field, &st.re), nodal(&model, &field, &st.im));
+    let edge: Vec<usize> = (0..mesh.nodes().len())
+        .filter(|&n| {
+            let x = mesh.nodes()[n];
+            x[0].abs() <= 1e-9 && (x[1] - HR).abs() <= 1e-9
+        })
+        .collect();
+    let sxx = edge.iter().map(|&n| nr[n][0].hypot(ni[n][0])).fold(0.0, f64::max);
+    println!("hole edge nodes {edge:?}");
+    c.at_most(
+        "K1 s_xx amplitude at (0, r) against 3 sigma_0",
+        rel(sxx, 3.0 * S0),
+        0.03,
+    );
+    let spec = FatigueSpec::new(
+        basquin(),
+        MeanStressCorrection::new(MeanStress::None),
+        Equivalent::VonMises,
+    );
+    let fld = FatigueField::harmonic(&spec, None, &nr, &ni, 100.0 / (2.0 * PI)).unwrap();
+    let p = fld.largest_damage().unwrap();
+    let x = mesh.nodes()[p];
+    c.holds(
+        "K2 largest damage at (0, r)",
+        x[0].abs() <= 1e-9 && (x[1] - HR).abs() <= 1e-9,
+        &format!("node {p} at {x:?}"),
+    );
+    let pt = fld.points[p];
+    c.at_most(
+        "K3 life = Basquin life of the von Mises amplitude",
+        rel(pt.life, basquin().life(pt.amplitude).unwrap()),
+        1e-12,
+    );
+    c.at_most(
+        "K3 von Mises amplitude against 3 sigma_0",
+        rel(pt.amplitude, 3.0 * S0),
+        0.03,
+    );
+    let r = pt.life / hand_life(3.0 * S0, BB);
+    c.holds(
+        "K3 life over N(3 sigma_0) in [0.720053, 1.402751]",
+        (0.720053..=1.402751).contains(&r),
+        &format!("{r:.6}"),
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- Q1 to Q7
 

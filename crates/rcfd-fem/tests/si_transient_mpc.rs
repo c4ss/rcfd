@@ -2,18 +2,74 @@
 //! motion histories. Checks B1 to B4, R1, R2, X1 to X7, D1, Q1, Q2 and the negative controls N1 to N3 of the registration.
 
 mod common;
-use common::{dot, mv};
+use common::motion_history;
+use common::rayleigh_from_ratio;
+use common::{dot, mv, refused_with};
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
+use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::transient::{Integrator, TransientOptions};
-use rcfd_fem::{Constraint, ElasticSupport, Material, SolidModel};
+use rcfd_fem::transient::{
+    Integrator, LoadHistory, LoadTable, Method, MotionHistory, Rayleigh, TransientOptions, TransientState,
+};
+use rcfd_fem::{Constraint, ElasticSupport, LinearTerm, Material, SolidModel};
+use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
 const E_MOD: f64 = 2.0e11;
 const RHO: f64 = 7850.0;
 
 // ------------------------------------------------------------------------------------------------- bar B (ADR 0389)
+
+fn bar_b() -> SolidModel {
+    let mesh = hex_box([0.0; 3], [1.0, 0.1, 0.1], [20, 1, 1]).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", Material::isotropic_elastic(E_MOD, 0.0, RHO, 0.0).unwrap())
+        .unwrap();
+    m.add_constraint(Constraint::displacement("all", 1, 0.0)).unwrap();
+    m.add_constraint(Constraint::displacement("all", 2, 0.0)).unwrap();
+    m.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
+    m
+}
+
+struct Bar {
+    model: SolidModel,
+    m: CsrMatrix,
+    phi: Vec<f64>,
+    omega: f64,
+    period: f64,
+}
+
+fn bar() -> Bar {
+    let model = bar_b();
+    let modal = modal_analysis(&model, &ModalOptions::new(2)).unwrap();
+    let phi = modal.modes[0].clone();
+    let k = stiffness(&model, None).unwrap();
+    let m = consistent(&model, None).unwrap();
+    let omega = (dot(&phi, &mv(&k, &phi)) / dot(&phi, &mv(&m, &phi))).sqrt();
+    Bar {
+        period: 2.0 * PI / omega,
+        model,
+        m,
+        phi,
+        omega,
+    }
+}
+
+fn damping_of(omega: f64) -> Rayleigh {
+    rayleigh_from_ratio(0.02, omega, omega)
+}
+
+/// ADR 0389's A10 set-up: from rest, `M phi_1` with the ramp, `rho_inf = 0.8`, Rayleigh 0.02, `dt = T_1/40`.
+fn a10_options(b: &Bar, threads: usize) -> (Vec<LoadHistory>, TransientOptions) {
+    let table = LoadTable::new(vec![(0.0, 0.0), (b.period, 1.0), (10.0 * b.period, 1.0)]).unwrap();
+    let o = TransientOptions::new(b.period / 40.0)
+        .method(Method::GeneralisedAlpha { rho_inf: 0.8 })
+        .damping(damping_of(b.omega))
+        .threads(threads);
+    (vec![LoadHistory::new(mv(&b.m, &b.phi), table)], o)
+}
 
 // ------------------------------------------------------------------------------------------------------------ checks
 
@@ -53,6 +109,41 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
+}
+
+fn inf_norm(x: &[f64]) -> f64 {
+    x.iter().fold(0.0, |m, v| m.max(v.abs()))
+}
+
+/// `max_n |a_n - b_n|_inf / max_n |b_n|_inf` over the first `len` entries of each vector.
+fn max_rel_diff(a: &[Vec<f64>], b: &[Vec<f64>], len: usize) -> f64 {
+    let scale = b.iter().fold(0.0f64, |m, u| m.max(inf_norm(&u[..len])));
+    let d = a.iter().zip(b).fold(0.0f64, |m, (x, y)| {
+        m.max(
+            x[..len]
+                .iter()
+                .zip(&y[..len])
+                .fold(0.0f64, |mm, (p, q)| mm.max((p - q).abs())),
+        )
+    });
+    d / scale
+}
+
+fn same_bits(a: &TransientState, b: &TransientState) -> bool {
+    let eq = |x: &[f64], y: &[f64]| x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.to_bits() == q.to_bits());
+    a.step == b.step && eq(&a.u, &b.u) && eq(&a.v, &b.v) && eq(&a.a, &b.a)
+}
+
+/// The displacements and states of a run, step 0 included.
+fn history(it: &mut Integrator, steps: u64) -> (Vec<Vec<f64>>, Vec<TransientState>) {
+    let mut u = vec![it.displacement().unwrap()];
+    let mut s = vec![it.state().unwrap()];
+    for _ in 0..steps {
+        it.step().unwrap();
+        u.push(it.displacement().unwrap());
+        s.push(it.state().unwrap());
+    }
+    (u, s)
 }
 
 // ------------------------------------------------------------------------------------------------ KB: B1 to B4, N3
@@ -147,6 +238,331 @@ fn b1_to_b4_n3_spring_bar_free_vibration() {
 
 // ------------------------------------------------------------------------------------------ B and RB: R1, R2, N2
 
+/// RB of ADR 0384: bar B with a rigid set on its free end.
+fn rb() -> SolidModel {
+    let mut m = bar_b();
+    m.add_constraint(Constraint::rigid_set("xmax", [1.0, 0.05, 0.05]))
+        .unwrap();
+    m
+}
+
+/// A mesh vector of RB padded with the reference unknowns: `t_x` = the tip value, all others 0.
+fn padded(it: &Integrator, x: &[f64], tip: f64) -> Vec<f64> {
+    let tr = it.transformation().unwrap();
+    let mut full = x.to_vec();
+    full.resize(tr.n_unknowns(), 0.0);
+    full[tr.references()[0].1] = tip;
+    full
+}
+
+fn tip_eq(model: &SolidModel) -> usize {
+    let node = model.mesh().node_set("xmax").unwrap()[0];
+    model.dof_map().equation(node, 0).unwrap()
+}
+
+/// The section-warping start of N2: `u_x = phi_1 sigma(y, z)` off the tip, 0 at the tip.
+fn warped(model: &SolidModel, phi: &[f64]) -> Vec<f64> {
+    let mut u = vec![0.0; phi.len()];
+    for (node, x) in model.mesh().nodes().iter().enumerate() {
+        if x[0] < 1.0 - 1e-9 {
+            let eq = model.dof_map().equation(node, 0).unwrap();
+            let odd = ((x[1] > 0.05) as u8 + (x[2] > 0.05) as u8) % 2 == 1;
+            u[eq] = if odd { -phi[eq] } else { phi[eq] };
+        }
+    }
+    u
+}
+
+#[test]
+fn r1_r2_n2_rigid_set_end_against_prescribed_only() {
+    let b = bar();
+    let rbm = rb();
+    let tip = tip_eq(&b.model);
+    let n = b.phi.len();
+    let mut ch = Checks::new();
+    let dt = 0.2 / b.omega;
+    let steps = (10.0 * 2.0 * PI / 0.2).ceil() as u64;
+    let free = |model: &SolidModel, u0: &[f64], pad: Option<f64>| {
+        let mut it = Integrator::new(model, &[], &TransientOptions::new(dt)).unwrap();
+        let u = match pad {
+            None => u0.to_vec(),
+            Some(t) => padded(&it, u0, t),
+        };
+        let v = vec![0.0; u.len()];
+        it.start(0.0, &u, &v).unwrap();
+        history(&mut it, steps).0
+    };
+    let ub = free(&b.model, &b.phi, None);
+    let ur = free(&rbm, &b.phi, Some(b.phi[tip]));
+    ch.at_most(
+        &format!("R1 RB vs B, free vibration, Omega 0.2, {steps} steps"),
+        max_rel_diff(&ur, &ub, n),
+        1e-12,
+    );
+    // R2: the A10 set-up.
+    let (loads, o) = a10_options(&b, 1);
+    let mut itb = Integrator::new(&b.model, &loads, &o).unwrap();
+    itb.start(0.0, &vec![0.0; n], &vec![0.0; n]).unwrap();
+    let hb = history(&mut itb, 200).0;
+    let mut itr = Integrator::new(&rbm, &loads, &o).unwrap();
+    let nn = itr.n_unknowns();
+    itr.start(0.0, &vec![0.0; nn], &vec![0.0; nn]).unwrap();
+    let hr = history(&mut itr, 200).0;
+    ch.at_most(
+        "R2 RB vs B, ramp load M phi_1, rho 0.8, Rayleigh 0.02, 200 steps",
+        max_rel_diff(&hr, &hb, n),
+        1e-12,
+    );
+    // N2: a warping start.
+    let w = warped(&b.model, &b.phi);
+    let wb = free(&b.model, &w, None);
+    let wr = free(&rbm, &w, Some(0.0));
+    let d = max_rel_diff(&wr, &wb, n);
+    ch.holds(&format!("N2 warping start: {d:.4e} > 1e-6"), d > 1e-6, "differs");
+    ch.finish();
+}
+
 // ------------------------------------------------------------------------------------- X: the base-excited oscillator
 
+const Y_AMP: f64 = 1e-3;
+
+struct Osc {
+    model: SolidModel,
+    omega: f64,
+    moved: Vec<usize>,
+    tip: usize,
+    base: usize,
+}
+
+fn osc() -> Osc {
+    let mesh = hex_box([0.0; 3], [1.0, 0.1, 0.1], [1, 1, 1]).unwrap();
+    let mut model = SolidModel::new(mesh);
+    model
+        .add_material("all", Material::isotropic_elastic(E_MOD, 0.0, RHO, 0.0).unwrap())
+        .unwrap();
+    model.add_constraint(Constraint::displacement("all", 1, 0.0)).unwrap();
+    model.add_constraint(Constraint::displacement("all", 2, 0.0)).unwrap();
+    let dofs = model.dof_map();
+    let moved: Vec<usize> = model.mesh().node_set("xmin").unwrap().to_vec();
+    let tip = dofs.equation(model.mesh().node_set("xmax").unwrap()[0], 0).unwrap();
+    let base = dofs.equation(moved[0], 0).unwrap();
+    Osc {
+        omega: (3.0 * E_MOD / RHO).sqrt(),
+        moved,
+        tip,
+        base,
+        model,
+    }
+}
+
+/// The table `1 - cos(Omega_b t)` at `t_j = j dt`, `j = -1 ..= steps + 2`.
+fn base_table(omega_b: f64, dt: f64, steps: u64) -> LoadTable {
+    let pts = (-1..=(steps as i64 + 2))
+        .map(|j| {
+            let t = j as f64 * dt;
+            (t, 1.0 - (omega_b * t).cos())
+        })
+        .collect();
+    LoadTable::new(pts).unwrap()
+}
+
+fn base_motion(x: &Osc, table: LoadTable) -> MotionHistory {
+    motion_history(x.moved.iter().map(|&nd| Prescribed::new(nd, 0, Y_AMP)).collect(), table)
+}
+
+/// `z'' + 2 zeta omega z' + omega^2 z = -(3/2) Y (Om^2 cos(Om t) + alpha_R Om sin(Om t))`, `z(0) = z'(0) = 0`.
+fn closed(t: f64, omega: f64, om: f64, zeta: f64, alpha_r: f64) -> f64 {
+    let fc = -1.5 * Y_AMP * om * om;
+    let fs = -1.5 * Y_AMP * alpha_r * om;
+    let c2 = 2.0 * zeta * omega;
+    let w2 = omega * omega - om * om;
+    let d = w2 * w2 + (c2 * om) * (c2 * om);
+    let p = (w2 * fc - c2 * om * fs) / d;
+    let q = (w2 * fs + c2 * om * fc) / d;
+    let wd = omega * (1.0 - zeta * zeta).sqrt();
+    let s = zeta * omega;
+    let c1 = -p;
+    let c2h = (-q * om + s * c1) / wd;
+    p * (om * t).cos() + q * (om * t).sin() + (-s * t).exp() * (c1 * (wd * t).cos() + c2h * (wd * t).sin())
+}
+
+struct OscRun {
+    z: Vec<f64>,
+    u: Vec<Vec<f64>>,
+    dt: f64,
+}
+
+fn osc_integrator(x: &Osc, spp: u64, steps: u64, zeta: f64, method: Method, threads: usize) -> (Integrator, LoadTable) {
+    let period = 2.0 * PI / x.omega;
+    let dt = period / spp as f64;
+    let table = base_table(0.5 * x.omega, dt, steps);
+    let mut o = TransientOptions::new(dt).method(method).threads(threads);
+    if zeta > 0.0 {
+        o = o.damping(rayleigh_from_ratio(zeta, x.omega, x.omega));
+    }
+    let it = Integrator::with_motion(&x.model, &[], &[base_motion(x, table.clone())], &o).unwrap();
+    (it, table)
+}
+
+fn osc_run(x: &Osc, spp: u64, steps: u64, zeta: f64, method: Method) -> OscRun {
+    let (mut it, _) = osc_integrator(x, spp, steps, zeta, method, 1);
+    let nn = it.n_unknowns();
+    it.start(0.0, &vec![0.0; nn], &vec![0.0; nn]).unwrap();
+    let dt = it.time_step();
+    let (u, _) = history(&mut it, steps);
+    let z = u.iter().map(|v| v[x.tip] - v[x.base]).collect();
+    OscRun { z, u, dt }
+}
+
+/// `e_X` over the steps of the run (step 0 excluded) against `factor` times the closed form.
+fn e_x(x: &Osc, r: &OscRun, zeta: f64, factor: f64) -> f64 {
+    let om = 0.5 * x.omega;
+    let alpha_r = zeta * x.omega;
+    let (mut err, mut zmax) = (0.0f64, 0.0f64);
+    for n in 1..r.z.len() {
+        let zc = factor * closed(n as f64 * r.dt, x.omega, om, zeta, alpha_r);
+        err = err.max((r.z[n] - zc).abs());
+        zmax = zmax.max(zc.abs());
+    }
+    err / zmax
+}
+
+#[test]
+fn x1_to_x5_n1_base_excited_oscillator() {
+    let x = osc();
+    let mut ch = Checks::new();
+    println!("X: omega = {:.7e} rad/s, T = {:.8e} s", x.omega, 2.0 * PI / x.omega);
+    let nm = Method::average_acceleration();
+    let x1 = osc_run(&x, 40, 40, 0.0, nm);
+    let e1 = e_x(&x, &x1, 0.0, 1.0);
+    ch.at_most("X1 undamped, 40 steps per period, one period: e_X", e1, 0.01);
+    let x2 = osc_run(&x, 40, 40, 0.05, nm);
+    let e2 = e_x(&x, &x2, 0.05, 1.0);
+    ch.at_most("X2 zeta 0.05, 40 steps per period, one period: e_X", e2, 0.01);
+    let e1f = e_x(&x, &osc_run(&x, 80, 80, 0.0, nm), 0.0, 1.0);
+    let e2f = e_x(&x, &osc_run(&x, 80, 80, 0.05, nm), 0.05, 1.0);
+    println!("X3 at 80 steps per period: undamped {e1f:.6e}, damped {e2f:.6e}");
+    ch.at_least("X3 undamped order log2(e(40)/e(80))", (e1 / e1f).log2(), 1.9);
+    ch.at_least("X3 damped order log2(e(40)/e(80))", (e2 / e2f).log2(), 1.9);
+    let ga = osc_run(&x, 40, 80, 0.05, Method::GeneralisedAlpha { rho_inf: 1.0 });
+    let nm80 = osc_run(&x, 40, 80, 0.05, nm);
+    let nn = ga.u[0].len();
+    ch.at_most(
+        "X4 damped, rho 1 vs Newmark, 80 steps",
+        max_rel_diff(&ga.u, &nm80.u, nn),
+        1e-12,
+    );
+    let table = base_table(0.5 * x.omega, x1.dt, 40);
+    let dofs = x.model.dof_map();
+    let bits = x1.u.iter().enumerate().all(|(n, u)| {
+        let expected = Y_AMP * table.value(0.0 + n as f64 * x1.dt).unwrap();
+        x.moved
+            .iter()
+            .all(|&nd| u[dofs.equation(nd, 0).unwrap()].to_bits() == expected.to_bits())
+    });
+    ch.holds("X5 displacement at the moved equations = Y s(t_n)", bits, "bit-equal");
+    let n1 = e_x(&x, &x1, 0.0, 1.0 / 1.5);
+    ch.holds(
+        &format!("N1 participation 1 instead of 3/2: {n1:.4e} > 0.1"),
+        n1 > 0.1,
+        "discriminates",
+    );
+    ch.finish();
+}
+
 // ------------------------------------------------------------------------------------------------------- Q1, Q2
+
+#[test]
+fn q1_q2_refusals_and_the_dispatch() {
+    let x = osc();
+    let mut ch = Checks::new();
+    let period = 2.0 * PI / x.omega;
+    let dt = period / 40.0;
+    let o = TransientOptions::new(dt);
+    let table = base_table(0.5 * x.omega, dt, 40);
+    let nd = x.moved[0];
+    let on = |p: Vec<Prescribed>| motion_history(p, table.clone());
+    let (ok, msg) = refused_with(
+        Integrator::with_motion(&x.model, &[], &[on(vec![Prescribed::new(nd, 1, Y_AMP)])], &o),
+        "motion history",
+    );
+    ch.holds("Q1 history on an equation the model prescribes", ok, &msg);
+    let one = on(vec![Prescribed::new(nd, 0, Y_AMP)]);
+    let (ok, msg) = refused_with(
+        Integrator::with_motion(&x.model, &[], &[one.clone(), one], &o),
+        "motion history",
+    );
+    ch.holds("Q1 one equation in two histories", ok, &msg);
+    let (ok, msg) = refused_with(
+        Integrator::with_motion(&x.model, &[], &[on(vec![Prescribed::new(nd, 0, f64::NAN)])], &o),
+        "motion history",
+    );
+    ch.holds("Q1 NaN amplitude", ok, &msg);
+    let late = LoadTable::new(
+        (0..=42)
+            .map(|j| {
+                let t = j as f64 * dt;
+                (t, 1.0 - (0.5 * x.omega * t).cos())
+            })
+            .collect(),
+    )
+    .unwrap();
+    let mut it = Integrator::with_motion(&x.model, &[], &[base_motion(&x, late)], &o).unwrap();
+    let nn = it.n_unknowns();
+    let zero = vec![0.0; nn];
+    let (ok, msg) = refused_with(it.start(0.0, &zero, &zero), "motion table");
+    ch.holds("Q1 motion table starting at t0 refused by start", ok, &msg);
+    let mut it = Integrator::with_motion(&x.model, &[], &[base_motion(&x, table.clone())], &o).unwrap();
+    it.start(0.0, &zero, &zero).unwrap();
+    let before = it.state().unwrap();
+    let (ok, msg) = refused_with(it.run(42), "motion table");
+    ch.holds("Q1 run past the motion table refused", ok, &msg);
+    ch.holds(
+        "Q1 state unchanged",
+        same_bits(&it.state().unwrap(), &before),
+        "bit-equal",
+    );
+    ch.holds("Q1 run(40) accepted", it.run(40).is_ok(), "accepted");
+    let mut moved = kb();
+    moved.add_constraint(Constraint::displacement("xmax", 0, 1e-3)).unwrap();
+    let (ok, msg) = refused_with(Integrator::new(&moved, &[], &o), "constraint");
+    ch.holds("Q1 KB with a non-zero prescribed value", ok, &msg);
+    let mut lin = kb();
+    let xmax = lin.mesh().node_set("xmax").unwrap().to_vec();
+    lin.add_constraint(Constraint::linear(
+        vec![LinearTerm::new(xmax[0], 0, 1.0), LinearTerm::new(xmax[1], 0, -1.0)],
+        1e-3,
+    ))
+    .unwrap();
+    let (ok, msg) = refused_with(Integrator::new(&lin, &[], &o), "constraint");
+    ch.holds("Q1 KB with a non-zero Linear value", ok, &msg);
+    let b = bar();
+    let rbm = rb();
+    let mut it = Integrator::new(&rbm, &[], &o).unwrap();
+    let tip = tip_eq(&b.model);
+    let mut u0 = padded(&it, &b.phi, b.phi[tip]);
+    u0[tip] += 1e-3 * inf_norm(&b.phi);
+    let z = vec![0.0; u0.len()];
+    let (ok, msg) = refused_with(it.start(0.0, &u0, &z), "initial state");
+    ch.holds("Q1 RB with an inadmissible tip", ok, &msg);
+    let pattern = LoadHistory::new(vec![1.0; 3], LoadTable::constant(1.0, 0.0, 1.0).unwrap());
+    let (ok, msg) = refused_with(Integrator::new(&kb(), &[pattern], &o), "load pattern");
+    ch.holds("Q1 KB with a load pattern of length 3", ok, &msg);
+    // Q2.
+    let (loads, o) = a10_options(&b, 1);
+    let zero = vec![0.0; b.phi.len()];
+    let mut a = Integrator::with_motion(&b.model, &loads, &[], &o).unwrap();
+    a.start(0.0, &zero, &zero).unwrap();
+    let mut c = Integrator::new(&b.model, &loads, &o).unwrap();
+    c.start(0.0, &zero, &zero).unwrap();
+    let (_, sa) = history(&mut a, 200);
+    let (_, sc) = history(&mut c, 200);
+    let equal =
+        a.transformation().is_none() && sa.len() == sc.len() && sa.iter().zip(&sc).all(|(p, q)| same_bits(p, q));
+    ch.holds(
+        "Q2 with_motion without motions on B is ADR 0389's integrator",
+        equal,
+        "bit-equal",
+    );
+    ch.finish();
+}

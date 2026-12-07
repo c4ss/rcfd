@@ -2,6 +2,7 @@
 //! X3 and the negative controls N1 to N3 of the registration (seed 0xF375_0276).
 
 mod common;
+use common::body_force_loads;
 use common::rebuild;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
@@ -214,6 +215,16 @@ fn linear_field(x: Vec3) -> Vec3 {
     b
 }
 
+fn to_vector(n: usize, forces: &[NodalForceAt]) -> Vec<f64> {
+    let mut f = vec![0.0; 3 * n];
+    for p in forces {
+        for i in 0..3 {
+            f[3 * p.node + i] += p.force[i];
+        }
+    }
+    f
+}
+
 // --------------------------------------------------------------------------------------------------------- resultants
 
 #[test]
@@ -397,6 +408,59 @@ fn d1_to_d3_load_distributions() {
 }
 
 // ---------------------------------------------------------------------------------------------- body force cross-checks
+
+#[test]
+fn b1_to_b3_body_force_field_and_function() {
+    let mut ck = Checks::new();
+    for kind in KINDS {
+        let k = kind.name();
+        let mesh = result_box(kind);
+        let n = mesh.nodes().len();
+        // B1: nodal rho g against gravity.
+        let grav = load_vector(&mesh, &[Load::gravity(G_BOX)]);
+        let field = load_vector(
+            &mesh,
+            &[Load::body_force_nodal(vec![
+                [
+                    RHO * G_BOX[0],
+                    RHO * G_BOX[1],
+                    RHO * G_BOX[2]
+                ];
+                n
+            ])],
+        );
+        ck.at_most(
+            &format!("B1 {k} nodal rho g against gravity"),
+            max_rel(&field, &grav),
+            1e-14,
+        );
+        // B2: the function helper with the centrifugal field against the centrifugal load.
+        let model = model_of(mesh.clone(), 0.3);
+        let cent = load_vector(&mesh, &[Load::centrifugal(AXIS, ORIGIN_AXIS, OMEGA)]);
+        let s = RHO * OMEGA * OMEGA;
+        let fun = body_force_loads(&model, |x| {
+            let r = project(sub(x, ORIGIN_AXIS));
+            [s * r[0], s * r[1], s * r[2]]
+        })
+        .unwrap();
+        assert_eq!(fun.len(), n);
+        ck.at_most(
+            &format!("B2 {k} function helper against the centrifugal load"),
+            max_rel(&to_vector(n, &fun), &cent),
+            1e-14,
+        );
+        // B3: the function helper with the linear field against the nodal field.
+        let values: Vec<Vec3> = mesh.nodes().iter().map(|&x| linear_field(x)).collect();
+        let nodal = load_vector(&mesh, &[Load::body_force_nodal(values)]);
+        let fun = body_force_loads(&model, linear_field).unwrap();
+        ck.at_most(
+            &format!("B3 {k} function helper against the nodal linear field"),
+            max_rel(&to_vector(n, &fun), &nodal),
+            1e-13,
+        );
+    }
+    ck.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------- closed forms
 

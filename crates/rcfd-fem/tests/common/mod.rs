@@ -450,3 +450,249 @@ pub fn symmetrise(a: &CsrMatrix) -> CsrMatrix {
     }
     CsrMatrix::from_triplets(a.n, t)
 }
+
+/// The builders of a [`rcfd_fem::nonlinear::TimeLoading`] (plain data: its lists in the order added).
+pub trait Loading {
+    fn load(self, history: rcfd_fem::transient::LoadHistory) -> Self;
+    fn motion(self, history: rcfd_fem::transient::MotionHistory) -> Self;
+}
+
+impl Loading for rcfd_fem::nonlinear::TimeLoading {
+    fn load(mut self, history: rcfd_fem::transient::LoadHistory) -> Self {
+        self.loads.push(history);
+        self
+    }
+    fn motion(mut self, history: rcfd_fem::transient::MotionHistory) -> Self {
+        self.motions.push(history);
+        self
+    }
+}
+
+/// Node components with amplitudes scaled by a table.
+pub fn motion_history(
+    prescribed: Vec<rcfd_fem::constraint::Prescribed>,
+    table: rcfd_fem::transient::LoadTable,
+) -> rcfd_fem::transient::MotionHistory {
+    rcfd_fem::transient::MotionHistory { prescribed, table }
+}
+
+/// Rayleigh damping of ratio `zeta` at `omega_1` and `omega_2`: `alpha = 2 zeta w1 w2/(w1 + w2)`, `beta = 2 zeta/(w1 + w2)`.
+pub fn rayleigh_from_ratio(zeta: f64, omega_1: f64, omega_2: f64) -> rcfd_fem::transient::Rayleigh {
+    let s = omega_1 + omega_2;
+    rcfd_fem::transient::Rayleigh {
+        mass: 2.0 * zeta * omega_1 * omega_2 / s,
+        stiffness: 2.0 * zeta / s,
+    }
+}
+
+/// The consistent nodal load `f_a = int N_a b(x) dV` of a body force per unit volume given by a function of position,
+/// with each element's mass rule; one entry per node, in node order.
+pub fn body_force_loads<F>(model: &SolidModel, b: F) -> rcfd_fem::Result<Vec<rcfd_fem::loads::NodalForceAt>>
+where
+    F: Fn(Vec3) -> Vec3,
+{
+    let mesh = model.mesh();
+    let mut f = vec![0.0; 3 * mesh.nodes().len()];
+    for e in 0..mesh.n_elements() {
+        let element = rcfd_fem::element::element_for(mesh.element_kind(e));
+        let nodes = mesh.element_nodes(e);
+        let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+        let mut fe = vec![[0.0; 3]; nodes.len()];
+        for ip in element.integration_points(&coords, element.mass_rule()).unwrap() {
+            let bq = b(ip.geometry.x);
+            assert!(bq.iter().all(|c| c.is_finite()), "body force {bq:?} is not finite");
+            for (fa, na) in fe.iter_mut().zip(&ip.geometry.n) {
+                for i in 0..3 {
+                    fa[i] += ip.weight * na * bq[i];
+                }
+            }
+        }
+        for (&node, fa) in nodes.iter().zip(&fe) {
+            for k in 0..3 {
+                f[3 * node + k] += fa[k];
+            }
+        }
+    }
+    Ok(f.chunks(3)
+        .enumerate()
+        .map(|(node, c)| rcfd_fem::loads::NodalForceAt::new(node, [c[0], c[1], c[2]]))
+        .collect())
+}
+
+/// The consistent nodal forces of a load `t(x, x_u x x_v)` on the Hex20 faces of a surface set (3 x 3 Gauss), sorted by
+/// node.
+fn hex20_set_loads<T>(mesh: &SolidMesh, set: &str, t: T) -> Vec<rcfd_fem::loads::NodalForceAt>
+where
+    T: Fn(Vec3, Vec3) -> Vec3,
+{
+    let faces = mesh.surface_set(set).unwrap();
+    let mut acc: std::collections::BTreeMap<usize, Vec3> = std::collections::BTreeMap::new();
+    for &face in faces {
+        assert_eq!(mesh.element_kind(face.element), rcfd_fem::ElementKind::Hex20);
+        let nodes = mesh.face_nodes(face);
+        let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+        let mut fe = [[0.0; 3]; 8];
+        for (uv, w) in rcfd_fem::hex20::face_rule() {
+            let (n, d) = rcfd_fem::hex20::face_shape_functions(uv);
+            let mut xu = [0.0; 3];
+            let mut xv = [0.0; 3];
+            let mut xq = [0.0; 3];
+            for ((xa, da), na) in coords.iter().zip(&d).zip(&n) {
+                for i in 0..3 {
+                    xu[i] += xa[i] * da[0];
+                    xv[i] += xa[i] * da[1];
+                    xq[i] += xa[i] * na;
+                }
+            }
+            let tq = t(xq, rcfd_core::vec3::cross(xu, xv));
+            assert!(tq.iter().all(|c| c.is_finite()), "face load {tq:?} is not finite");
+            for (fa, na) in fe.iter_mut().zip(&n) {
+                for i in 0..3 {
+                    fa[i] += w * na * tq[i];
+                }
+            }
+        }
+        for (&node, fa) in nodes.iter().zip(&fe) {
+            let e = acc.entry(node).or_insert([0.0; 3]);
+            for i in 0..3 {
+                e[i] += fa[i];
+            }
+        }
+    }
+    acc.into_iter()
+        .map(|(n, f)| rcfd_fem::loads::NodalForceAt::new(n, f))
+        .collect()
+}
+
+/// The consistent nodal forces of a uniform pressure `p` on the Hex20 faces of a surface set.
+pub fn pressure_loads(mesh: &SolidMesh, set: &str, p: f64) -> rcfd_fem::Result<Vec<rcfd_fem::loads::NodalForceAt>> {
+    Ok(hex20_set_loads(mesh, set, |_, a| [-p * a[0], -p * a[1], -p * a[2]]))
+}
+
+/// The consistent nodal forces of a uniform traction `t` (force per area) on the Hex20 faces of a surface set.
+pub fn traction_loads(mesh: &SolidMesh, set: &str, t: Vec3) -> rcfd_fem::Result<Vec<rcfd_fem::loads::NodalForceAt>> {
+    Ok(hex20_set_loads(mesh, set, |_, a| {
+        let s = rcfd_core::vec3::norm(a);
+        [t[0] * s, t[1] * s, t[2] * s]
+    }))
+}
+
+/// The consistent nodal forces of a traction given by a function of position on the Hex20 faces of a surface set.
+pub fn traction_field_loads<F>(
+    mesh: &SolidMesh,
+    set: &str,
+    t: F,
+) -> rcfd_fem::Result<Vec<rcfd_fem::loads::NodalForceAt>>
+where
+    F: Fn(Vec3) -> Vec3,
+{
+    Ok(hex20_set_loads(mesh, set, |x, a| {
+        let s = rcfd_core::vec3::norm(a);
+        let v = t(x);
+        [v[0] * s, v[1] * s, v[2] * s]
+    }))
+}
+
+/// The table of the storage modulus `E'` and the loss factor `E''/E'` of a viscoelastic material at the frequencies
+/// `frequencies` in Hz.
+pub fn modulus_table(
+    material: &Material,
+    frequencies: &[f64],
+    temperature: Option<f64>,
+) -> rcfd_fem::Result<rcfd_fem::harmonic_direct::ModulusTable> {
+    let mut storage = Vec::with_capacity(frequencies.len());
+    let mut loss = Vec::with_capacity(frequencies.len());
+    for &f in frequencies {
+        let y = rcfd_fem::mat_visco::complex_moduli(material, 2.0 * PI * f, temperature)?.young;
+        storage.push(y.re);
+        loss.push(y.im / y.re);
+    }
+    rcfd_fem::harmonic_direct::ModulusTable::new(frequencies.to_vec(), storage, loss)
+}
+
+/// The phase `x` wrapped to `(-pi, pi]`.
+pub fn wrap_phase(x: f64) -> f64 {
+    let w = x.rem_euclid(2.0 * PI);
+    if w > PI {
+        w - 2.0 * PI
+    } else {
+        w
+    }
+}
+
+fn norm2(v: &[f64]) -> f64 {
+    v.iter().map(|t| t * t).sum::<f64>().sqrt()
+}
+
+/// Residual statistics of a solution `x` of `A x = b`. Norms are 2-norms.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResidualStatistics {
+    /// `|b - A x| / |b|` with the residual in working precision (`CsrMatrix::residual`).
+    pub rho_w: f64,
+    /// `|r_x| / |b|`, `r_x` the compensated residual: the true relative residual.
+    pub rho_x: f64,
+    /// `eps || |A| |x| || / |b|`: the evaluation floor of `rho_w`.
+    pub phi_w: f64,
+    /// `(u / sqrt 3) || (sum_j a_ij^2 x_j^2)^(1/2) || / |b|`, `u = eps / 2`: the representability floor of `rho_x`.
+    pub phi_rep: f64,
+    /// `|r_x| / (|| |A| |x| || + |b|)`: a normwise backward-error statistic.
+    pub omega: f64,
+}
+
+/// The [`ResidualStatistics`] of `x`. A zero right-hand side gives zeros (and `omega` from the residual alone).
+pub fn residual_statistics(a: &CsrMatrix, b: &[f64], x: &[f64]) -> ResidualStatistics {
+    let bn = norm2(b);
+    let mut rw = vec![0.0; a.n];
+    a.residual(b, x, &mut rw);
+    let rx = rcfd_fem::refine::residual_compensated(a, b, x);
+    let mut abs_sum = vec![0.0; a.n];
+    let mut rss = vec![0.0; a.n];
+    for i in 0..a.n {
+        let (mut t, mut q) = (0.0, 0.0);
+        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
+            let v = a.val[k] * x[a.col[k]];
+            t += v.abs();
+            q += v * v;
+        }
+        abs_sum[i] = t;
+        rss[i] = q.sqrt();
+    }
+    let (rwn, rxn, an, sn) = (norm2(&rw), norm2(&rx), norm2(&abs_sum), norm2(&rss));
+    let rel = |v: f64| if bn > 0.0 { v / bn } else { 0.0 };
+    let u = f64::EPSILON / 2.0;
+    let den = an + bn;
+    ResidualStatistics {
+        rho_w: rel(rwn),
+        rho_x: rel(rxn),
+        phi_w: rel(f64::EPSILON * an),
+        phi_rep: rel(u / 3f64.sqrt() * sn),
+        omega: if den > 0.0 { rxn / den } else { 0.0 },
+    }
+}
+
+/// The compensated dot product (`two_product` and `two_sum`, sequential).
+fn dot2(x: &[f64], y: &[f64]) -> f64 {
+    if x.is_empty() {
+        return 0.0;
+    }
+    let (mut p, mut s) = rcfd_fem::refine::two_product(x[0], y[0]);
+    for (&a, &b) in x.iter().zip(y).skip(1) {
+        let (h, r) = rcfd_fem::refine::two_product(a, b);
+        let (pn, q) = rcfd_fem::refine::two_sum(p, h);
+        p = pn;
+        s += q + r;
+    }
+    p + s
+}
+
+/// `|x^T r_x| / |b^T x|`, `r_x` the compensated residual: the energy defect of `x`.
+pub fn energy_defect(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
+    let r = rcfd_fem::refine::residual_compensated(a, b, x);
+    let num = dot2(x, &r).abs();
+    let work = dot2(b, x);
+    if num == 0.0 {
+        0.0
+    } else {
+        num / work.abs()
+    }
+}

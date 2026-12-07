@@ -3,7 +3,7 @@
 //! A TOML file describes a linear solid model of `rcfd-fem`: the mesh (the box generator of `rcfd_fem::builders` or a Gmsh
 //! `.msh` file read by `rcfd_io::gmsh`), node sets selected by a box, materials, displacement constraints and loads on named
 //! sets, a static or modal analysis, the linear solver and the outputs. [`run_solid_case_file`] reads, builds and runs it and
-//! writes the `.vtu` (`rcfd_post::solid_output::write_solid_vtu`; for a modal analysis [`modal_vtu_string`]) and a JSON
+//! writes the `.vtu` (`rcfd_post::solid_output::solid_vtu_string`; for a modal analysis [`modal_vtu_string`]) and a JSON
 //! report (displacement and stress extremes, reactions per constraint, frequencies, solver statistics).
 //!
 //! The file has its own schema ([`schema`]), separate from the flow case schema: nothing here changes a flow case, its schema,

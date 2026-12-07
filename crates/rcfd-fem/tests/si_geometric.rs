@@ -10,10 +10,10 @@ use rcfd_fem::builders::hex_box;
 use rcfd_fem::element::{element_for, Element, ElementMatrix, Hex8, Tet10, Tet4};
 use rcfd_fem::geometric::{element_geometric_stiffness, geometric_stiffness, prestressed_modes, Prestress};
 use rcfd_fem::hex20::{upgrade_to_hex20, Hex20};
-use rcfd_fem::modal::ModalOptions;
+use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::quadrature;
 use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::{Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
@@ -399,6 +399,10 @@ fn csr_entry(a: &CsrMatrix, r: usize, col: usize) -> f64 {
     a.col[s..e].binary_search(&col).map(|k| a.val[s + k]).unwrap_or(0.0)
 }
 
+fn modes_bit_equal(a: &ModalResult, b: &ModalResult) -> bool {
+    bits(&a.eigenvalues) == bits(&b.eigenvalues) && a.modes.iter().zip(&b.modes).all(|(x, y)| bits(x) == bits(y))
+}
+
 #[test]
 fn a1_a2_c5_c6_assembled_matrix_of_the_beam() {
     let mut c = Checks::new();
@@ -477,6 +481,56 @@ fn a1_a2_c5_c6_assembled_matrix_of_the_beam() {
 }
 
 // ---------------------------------------------------------------------------------------------- pre-stressed modes
+
+#[test]
+fn a6_a7_c1_c2_c4_n2_prestressed_modes_of_the_beam() {
+    let mut c = Checks::new();
+    let s = 1e8;
+    let tension = beam(s, true, true);
+    let compression = beam(-s, true, true);
+    let opts = modal_options();
+    let m0 = modal_analysis(&tension, &opts).unwrap();
+    let pt = static_prestress(&tension);
+    let pc = static_prestress(&compression);
+    let mt = prestressed_modes(&tension, &pt, &opts).unwrap();
+    let mc = prestressed_modes(&compression, &pc, &opts).unwrap();
+    let mn = prestressed_modes(&tension, &pt.scaled(-1.0), &opts).unwrap();
+    println!(
+        "omega^2: unstressed {:?}, tension {:?}, compression {:?}",
+        m0.eigenvalues, mt.eigenvalues, mc.eigenvalues
+    );
+    for n in 1..=2 {
+        let k = n as f64 * PI / L;
+        let reference = k * k * s / RHO;
+        let dt = mt.eigenvalues[n - 1] - m0.eigenvalues[n - 1];
+        let dc = m0.eigenvalues[n - 1] - mc.eigenvalues[n - 1];
+        println!("n = {n}: Delta_ref {reference:.6e}, Delta_t {dt:.6e}, Delta_c {dc:.6e}");
+        c.at_most(&format!("A6 n = {n} tension"), (dt / reference - 1.0).abs(), 0.01);
+        c.at_most(&format!("A7 n = {n} compression"), (dc / reference - 1.0).abs(), 0.01);
+        c.at_most(
+            &format!("C1 n = {n} |Delta_t - Delta_c|/Delta_ref"),
+            (dt - dc).abs() / reference,
+            1e-3,
+        );
+        let dn = mn.eigenvalues[n - 1] - m0.eigenvalues[n - 1];
+        c.above(
+            &format!("N2 n = {n} negated pre-stress"),
+            (dn / reference - 1.0).abs(),
+            0.01,
+        );
+        for (label, r) in [("unstressed", &m0), ("tension", &mt), ("compression", &mc)] {
+            let corr = correlation(&neutral_line(&tension, &r.modes[n - 1]), |x| (k * x).sin());
+            c.at_least(&format!("C2 mode n = {n} {label}"), corr, 0.99);
+        }
+    }
+    let zero = prestressed_modes(&tension, &Prestress::uniform(&tension, [0.0; 6]).unwrap(), &opts).unwrap();
+    c.holds(
+        "C4 zero pre-stress against modal_analysis",
+        modes_bit_equal(&zero, &m0),
+        "bit-equal",
+    );
+    c.finish();
+}
 
 // --------------------------------------------------------------------------------------------------------- buckling
 
@@ -645,3 +699,72 @@ fn a10_c2_c10_clamped_free_column() {
 }
 
 // -------------------------------------------------------------------------------------------------------- refusals
+
+#[test]
+#[ignore = "record of ADR 0390 C7 before ADR 0398 (F-493) retired the nodal-spring row; superseded by c7_refusals_after_transformation_landed (maintainer, 2026-11-13)"]
+fn c7_refusals() {
+    let mut c = Checks::new();
+    let b = beam(-1e6, true, true);
+    let pb = static_prestress(&b);
+    let col = column(1e6);
+    let r = factors(&col, &pb, &BucklingOptions::new(2));
+    c.holds(
+        "C7 pre-stress of B on C",
+        matches!(r, Err(FemError::FieldLength { key: "prestress", .. })),
+        &format!("{:?}", r.as_ref().err()),
+    );
+    let free = beam(-1e6, true, false);
+    let r = factors(&free, &pb, &BucklingOptions::new(2));
+    c.holds(
+        "C7 B without its pin",
+        matches!(r, Err(FemError::RigidBodyMotionFree { .. })),
+        &format!("{:?}", r.as_ref().err()),
+    );
+    let mut spring = beam(-1e6, true, true);
+    spring.add_support(ElasticSupport::nodal_spring("ke1", 0, 1e6)).unwrap();
+    let r = factors(&spring, &pb, &BucklingOptions::new(2));
+    c.holds(
+        "C7 B with a nodal spring",
+        matches!(r, Err(FemError::InvalidValue { key: "constraint", .. })),
+        &format!("{:?}", r.as_ref().err()),
+    );
+    let comp = beam(-1e8, true, true);
+    let beyond = static_prestress(&comp).scaled(5.0);
+    let r = prestressed_modes(&comp, &beyond, &modal_options());
+    c.holds(
+        "C7 modes beyond the buckling stress",
+        matches!(r, Err(FemError::Solver { .. })),
+        &format!("{:?}", r.as_ref().err()),
+    );
+    c.finish();
+}
+
+#[test]
+fn c7_refusals_after_transformation_landed() {
+    let mut c = Checks::new();
+    let b = beam(-1e6, true, true);
+    let pb = static_prestress(&b);
+    let col = column(1e6);
+    let r = factors(&col, &pb, &BucklingOptions::new(2));
+    c.holds(
+        "C7 pre-stress of B on C",
+        matches!(r, Err(FemError::FieldLength { key: "prestress", .. })),
+        &format!("{:?}", r.as_ref().err()),
+    );
+    let free = beam(-1e6, true, false);
+    let r = factors(&free, &pb, &BucklingOptions::new(2));
+    c.holds(
+        "C7 B without its pin",
+        matches!(r, Err(FemError::RigidBodyMotionFree { .. })),
+        &format!("{:?}", r.as_ref().err()),
+    );
+    let comp = beam(-1e8, true, true);
+    let beyond = static_prestress(&comp).scaled(5.0);
+    let r = prestressed_modes(&comp, &beyond, &modal_options());
+    c.holds(
+        "C7 modes beyond the buckling stress",
+        matches!(r, Err(FemError::Solver { .. })),
+        &format!("{:?}", r.as_ref().err()),
+    );
+    c.finish();
+}

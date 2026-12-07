@@ -4,15 +4,23 @@
 //! re-run unchanged.
 
 use rcfd_fem::builders::hex_box;
+use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mat_creep::{arrhenius_factor, update};
 use rcfd_fem::material::PointContext;
-use rcfd_fem::nonlinear::{solve_in_time, NewtonOptions, TimeHistory, TimeSteppingOptions};
-use rcfd_fem::transient::LoadTable;
+use rcfd_fem::nonlinear::{
+    solve_in_time, solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading, TimeSteppingOptions,
+};
+use rcfd_fem::transient::{LoadHistory, LoadTable, MotionHistory};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
+mod common;
+use common::motion_history;
+use common::Loading;
 
 const E: f64 = 2.0e9;
 const NU: f64 = 0.3;
 const RHO: f64 = 1200.0;
+const EPS0: f64 = 1e-3;
 /// The activation energy of the checks, J/mol.
 const Q: f64 = 2.0e5;
 const T1: f64 = 700.0;
@@ -137,6 +145,28 @@ fn pulled(material: Material) -> SolidModel {
     m
 }
 
+fn stretched(material: Material) -> SolidModel {
+    let mut m = cube(material);
+    m.add_constraint(Constraint::displacement("xmax", 0, EPS0)).unwrap();
+    m
+}
+
+/// `u_x = EPS0` at the `xmax` nodes as a motion history with the constant factor 1 on `[0, t_end]`.
+fn hold(model: &SolidModel, t_end: f64) -> MotionHistory {
+    let list = model
+        .mesh()
+        .node_set("xmax")
+        .unwrap()
+        .iter()
+        .map(|&n| Prescribed::new(n, 0, EPS0))
+        .collect();
+    motion_history(list, LoadTable::constant(1.0, 0.0, t_end).unwrap())
+}
+
+fn relax_a(n: f64) -> f64 {
+    1.0 / ((n - 1.0) * E * (E * EPS0).powf(n - 1.0))
+}
+
 fn times(steps: usize, dt: f64) -> Vec<f64> {
     (1..=steps).map(|k| k as f64 * dt).collect()
 }
@@ -145,6 +175,25 @@ fn tight() -> NewtonOptions {
     let mut newton = NewtonOptions::new(1);
     newton.residual_tolerance = 1e-12;
     newton
+}
+
+/// Every field of every step end of a time history, as bits.
+fn flat_history(h: &TimeHistory) -> Vec<u64> {
+    let mut v = Vec::new();
+    for s in &h.steps {
+        v.push(s.time);
+        v.extend_from_slice(&s.u);
+        v.extend_from_slice(&s.internal_force);
+        for e in &s.states {
+            v.push(e.values().len() as f64);
+            v.extend_from_slice(e.values());
+        }
+        v.push(s.halvings as f64);
+        v.push(s.substeps as f64);
+        v.push(s.max_creep_increment);
+        v.push(s.iterations as f64);
+    }
+    v.iter().map(|x| x.to_bits()).collect()
 }
 
 // ------------------------------------------------------------------------------------------------- A1, A2
@@ -308,6 +357,57 @@ fn ta_tangent_with_the_factor_central_differences() {
 // ------------------------------------------------------------------------------------------------- RA
 
 // ------------------------------------------------------------------------------------------------- CH1
+
+#[test]
+fn ch1_constant_histories_give_the_bits_of_adr_0489() {
+    let mut c = Checks::new();
+    let inf = || TimeSteppingOptions::new(f64::INFINITY);
+
+    // (i) the dead traction as a load history; (iv) the same with the factor at T1.
+    for (name, mat, opts) in [
+        (
+            "CH1 (i) dead traction as a load history",
+            creep(1.25e-9, 3.0, 0.0),
+            inf(),
+        ),
+        (
+            "CH1 (iv) the same with the factor, temperature(T1)",
+            hot(1.25e-9, 3.0, 0.0),
+            inf().temperature(T1),
+        ),
+    ] {
+        let with_load = pulled(mat.clone());
+        let ts = times(20, 0.1);
+        let a = solve_in_time(&with_load, &[], &ts, &opts).unwrap();
+        let pattern = nodal_load_vector(&with_load, &[]).unwrap();
+        let loading =
+            TimeLoading::default().load(LoadHistory::new(pattern, LoadTable::constant(1.0, 0.0, 3.0).unwrap()));
+        let b = solve_in_time_with(&cube(mat), &[], &loading, &ts, &opts).unwrap();
+        c.holds(name, flat_history(&a) == flat_history(&b), "");
+    }
+
+    // (ii) the held strain as a motion history; (iii) the halving set-up of ADR 0489 H1.
+    let mat = creep(relax_a(3.0), 3.0, 0.0);
+    let ts = times(20, 0.0125);
+    let a = solve_in_time(&stretched(mat.clone()), &[], &ts, &inf()).unwrap();
+    let free = cube(mat.clone());
+    let loading = TimeLoading::default().motion(hold(&free, 1.0));
+    let b = solve_in_time_with(&free, &[], &loading, &ts, &inf()).unwrap();
+    c.holds(
+        "CH1 (ii) held strain as a motion history",
+        flat_history(&a) == flat_history(&b),
+        "",
+    );
+    let opts = TimeSteppingOptions::new(1e-4);
+    let a = solve_in_time(&stretched(mat), &[], &[1.0], &opts).unwrap();
+    let b = solve_in_time_with(&free, &[], &loading, &[1.0], &opts).unwrap();
+    c.holds(
+        "CH1 (iii) halving step with the motion history",
+        a.steps[1].halvings == 2 && b.steps[1].halvings == 2 && flat_history(&a) == flat_history(&b),
+        &format!("halvings {} and {}", a.steps[1].halvings, b.steps[1].halvings),
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- P1, NA1 to NA3
 
