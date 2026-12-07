@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { dispatch, watchServiceState } from '../actions/index.js';
 import { lifetime } from '../../shared/lifetime.js';
+import { arr, obj } from '../../shared/json.js';
 
 export interface CatalogueEntry {
   /** `service`, `workspace`, `mcp`, `cli_exit`, `runner_exit`, `mcp_exit` or `mcp_hook_exit`. */
@@ -39,16 +40,16 @@ function loadErrors(): Promise<Loaded<readonly CatalogueEntry[]>> {
       errors = null;
       return { ok: false, reason: r.error.message };
     }
-    const list = (r.result as { errors?: unknown }).errors;
-    const value = Array.isArray(list)
-      ? list.map((e: Record<string, unknown>) => ({
+    const value = arr(obj(r.result)['errors']).map((x) => {
+      const e = obj(x);
+      return {
           surface: asString(e['surface']),
           code: typeof e['code'] === 'number' ? e['code'] : NaN,
           name: asString(e['name']),
           meaning: asString(e['meaning']),
           recovery: asString(e['recovery']),
-        }))
-      : [];
+        };
+    });
     return { ok: true, value };
   });
   return errors;

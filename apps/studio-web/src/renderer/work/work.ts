@@ -70,7 +70,7 @@ export class WorkTracker {
     this.afterMs = options.afterMs ?? PROGRESS_AFTER_MS;
     this.now = options.now ?? (() => Date.now());
     this.setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-    this.clearTimer = options.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
+    this.clearTimer = options.clearTimer ?? ((t) => clearTimeout(isTimer(t) ? t : undefined));
   }
 
   /** Begins a work; it is shown once it has lasted `afterMs`. */
@@ -152,6 +152,11 @@ export class WorkTracker {
   }
 }
 
+/** A handle setTimeout returns: a number in the browser, an object under Node. */
+function isTimer(t: unknown): t is ReturnType<typeof setTimeout> {
+  return typeof t === 'number' || (typeof t === 'object' && t !== null);
+}
+
 /** The Studio's one tracker. */
 export const work = new WorkTracker();
 
@@ -162,20 +167,13 @@ export const beginWork = (spec: WorkSpec): WorkHandle => work.begin(spec);
 export function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) return p;
   if (signal.aborted) return Promise.reject(abortError());
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(abortError());
+  let onAbort = (): void => undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(abortError());
     signal.addEventListener('abort', onAbort, { once: true });
-    p.then(
-      (v) => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(v);
-      },
-      (e: unknown) => {
-        signal.removeEventListener('abort', onAbort);
-        reject(e);
-      },
-    );
   });
+  // p's own result or rejection passes through as it is
+  return Promise.race([p, aborted]).finally(() => signal.removeEventListener('abort', onAbort));
 }
 
 function abortError(): Error {

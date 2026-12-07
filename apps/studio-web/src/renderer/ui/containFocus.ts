@@ -10,13 +10,13 @@ export function containTab(e: KeyboardEvent<HTMLElement>): void {
   if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
   const root = e.currentTarget;
   const list = Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter((el) => el.checkVisibility());
-  if (list.length === 0) {
+  const first = list[0];
+  const last = list.at(-1);
+  if (!first || !last) {
     e.preventDefault();
     return;
   }
-  const first = list[0]!;
-  const last = list[list.length - 1]!;
-  const at = document.activeElement as HTMLElement | null;
+  const at = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const inside = at !== null && list.includes(at);
   if (e.shiftKey ? at === first || !inside : at === last || !inside) {
     e.preventDefault();

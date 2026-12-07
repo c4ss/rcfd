@@ -29,11 +29,13 @@ interface Drawable {
   getAnimationLoop(): unknown;
 }
 
+const isLoop = (v: unknown): v is Loop => typeof v === 'object' && v !== null && typeof Reflect.get(v, 'setContext') === 'function';
+
 /** Stops `renderer`'s own frame loop once it has asked for `idleFrames` frames since the last draw; false when three has no such loop. */
 export function drawOnDemand(renderer: Drawable, idleFrames = 2): boolean {
-  const loop = (renderer as unknown as { _animation?: Loop | null })._animation;
+  const loop: unknown = Reflect.get(renderer, '_animation');
   const host = typeof self === 'undefined' ? null : self;
-  if (!loop || typeof loop.setContext !== 'function' || !host) return false;
+  if (!isLoop(loop) || !host) return false;
   // frames the loop has asked for since the last draw
   let idle = 0;
   loop.setContext({
@@ -43,11 +45,12 @@ export function drawOnDemand(renderer: Drawable, idleFrames = 2): boolean {
     },
   });
   for (const name of ['render', 'compute'] as const) {
-    const draw = renderer[name] as (...args: unknown[]) => unknown;
-    (renderer as unknown as Record<string, unknown>)[name] = function (this: unknown, ...args: unknown[]) {
+    const draw: unknown = Reflect.get(renderer, name);
+    if (typeof draw !== 'function') continue;
+    Reflect.set(renderer, name, function (this: unknown, ...args: unknown[]): unknown {
       idle = 0; // before three's own start: it asks for the next frame first
-      return draw.apply(this, args);
-    };
+      return Reflect.apply(draw, this, args);
+    });
   }
   return true;
 }

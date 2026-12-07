@@ -299,7 +299,7 @@ export function cssCustomProperties(): Array<readonly [string, string]> {
   for (const [k, v] of Object.entries(tint)) out.push([`--tint-${k}`, rgba(palette[v.color], v.alpha)]);
   out.push(['--font-family', font.family]);
   for (const [k, v] of Object.entries(font.weights)) out.push([`--font-weight-${k}`, String(v)]);
-  for (const [k, v] of Object.entries(typeRamp) as Array<[string, TypeStyle]>) {
+  for (const [k, v] of Object.entries<TypeStyle>(typeRamp)) {
     out.push([`--type-${k}-size`, px(v.size)]);
     out.push([`--type-${k}-weight`, String(v.weight)]);
     if (v.lineHeight !== undefined) out.push([`--type-${k}-line-height`, String(v.lineHeight)]);
@@ -334,6 +334,11 @@ export function cssCustomProperties(): Array<readonly [string, string]> {
   return out;
 }
 
+/** The keys of a record whose keys are known (Object.keys types them as plain strings). */
+function keysOf<K extends string>(o: Readonly<Record<K, unknown>>): K[] {
+  return Object.keys(o).filter((k): k is K => k in o);
+}
+
 /**
  * The custom properties a theme other than light sets over the `:root` block: its palette colours and the tints made
  * from them (roles refer to the palette by var(), so they follow), and its color-scheme.
@@ -341,9 +346,9 @@ export function cssCustomProperties(): Array<readonly [string, string]> {
 export function themeCustomProperties(name: ThemeName): Array<readonly [string, string]> {
   const p = themes[name];
   const out: Array<readonly [string, string]> = [];
-  for (const k of Object.keys(palette) as PaletteName[]) out.push([`--color-${k}`, p[k]]);
-  for (const [k, v] of Object.entries(tint) as Array<[keyof typeof tint, { color: PaletteName; alpha: number }]>) {
-    const t = themeTint[name][k] ?? v;
+  for (const k of keysOf(palette)) out.push([`--color-${k}`, p[k]]);
+  for (const k of keysOf(tint)) {
+    const t = themeTint[name][k] ?? tint[k];
     out.push([`--tint-${k}`, rgba(p[t.color], t.alpha)]);
   }
   return out;
