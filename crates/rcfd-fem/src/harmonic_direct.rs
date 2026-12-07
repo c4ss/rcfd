@@ -55,6 +55,7 @@ use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::harmonic::{HarmonicLoad, HarmonicResponse, HarmonicStress};
 use crate::mass::consistent_with;
+use crate::mat_visco::{bulk_matrix, shear_matrix};
 use crate::material::{isotropic_elasticity, Matrix6};
 use crate::model::Constraint;
 use crate::model::{DofMap, Material, SolidModel};
@@ -465,31 +466,6 @@ enum ViscoPart {
     Shear,
     /// The stiffness of `K_0 1 (x) 1`, `K*/K_0`.
     Bulk,
-}
-
-/// `2 G_0 I_dev` in Voigt form with engineering shear strain.
-fn shear_matrix(g0: f64) -> Matrix6 {
-    let mut d = [[0.0; 6]; 6];
-    for (i, row) in d.iter_mut().enumerate().take(3) {
-        for (j, v) in row.iter_mut().enumerate().take(3) {
-            *v = 2.0 * g0 * (if i == j { 1.0 } else { 0.0 } - 1.0 / 3.0);
-        }
-    }
-    for (k, row) in d.iter_mut().enumerate().skip(3) {
-        row[k] = g0;
-    }
-    d
-}
-
-/// `K_0 1 (x) 1` in Voigt form.
-fn bulk_matrix(k0: f64) -> Matrix6 {
-    let mut d = [[0.0; 6]; 6];
-    for row in d.iter_mut().take(3) {
-        for v in row.iter_mut().take(3) {
-            *v = k0;
-        }
-    }
-    d
 }
 
 fn is_viscoelastic(m: &Material) -> bool {

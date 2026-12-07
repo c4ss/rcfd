@@ -317,3 +317,28 @@ pub fn modulus_table(material: &Material, frequencies: &[f64], temperature: Opti
     }
     ModulusTable::new(frequencies.to_vec(), storage, loss)
 }
+
+/// `2 G I_dev` in Voigt form with engineering shear strain (the shear part of an isotropic stiffness of shear modulus `g`).
+pub(crate) fn shear_matrix(g: f64) -> Matrix6 {
+    let mut d = [[0.0; 6]; 6];
+    for (i, row) in d.iter_mut().enumerate().take(3) {
+        for (j, v) in row.iter_mut().enumerate().take(3) {
+            *v = 2.0 * g * (if i == j { 1.0 } else { 0.0 } - 1.0 / 3.0);
+        }
+    }
+    for (k, row) in d.iter_mut().enumerate().skip(3) {
+        row[k] = g;
+    }
+    d
+}
+
+/// `K 1 (x) 1` in Voigt form.
+pub(crate) fn bulk_matrix(k: f64) -> Matrix6 {
+    let mut d = [[0.0; 6]; 6];
+    for row in d.iter_mut().take(3) {
+        for v in row.iter_mut().take(3) {
+            *v = k;
+        }
+    }
+    d
+}

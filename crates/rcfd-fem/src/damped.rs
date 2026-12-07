@@ -47,6 +47,7 @@ use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::harmonic_direct::{Dashpot, LossFactor};
 use crate::mass::consistent_with;
+use crate::mat_visco::{bulk_matrix, shear_matrix};
 use crate::material::Matrix6;
 use crate::modal::{modal_analysis, ModalOptions};
 use crate::model::{DofMap, Material, SolidModel};
@@ -461,31 +462,6 @@ fn check_own_frequency(options: &DampedOptions) -> Result<()> {
         return bad("at least one iteration must be allowed".to_string());
     }
     Ok(())
-}
-
-/// `2 G I_dev` in Voigt form with engineering shear strain (the shear part of an isotropic stiffness of shear modulus `g`).
-fn shear_matrix(g: f64) -> Matrix6 {
-    let mut d = [[0.0; 6]; 6];
-    for (i, row) in d.iter_mut().enumerate().take(3) {
-        for (j, v) in row.iter_mut().enumerate().take(3) {
-            *v = 2.0 * g * (if i == j { 1.0 } else { 0.0 } - 1.0 / 3.0);
-        }
-    }
-    for (k, row) in d.iter_mut().enumerate().skip(3) {
-        row[k] = g;
-    }
-    d
-}
-
-/// `K 1 (x) 1` in Voigt form.
-fn bulk_matrix(k: f64) -> Matrix6 {
-    let mut d = [[0.0; 6]; 6];
-    for row in d.iter_mut().take(3) {
-        for v in row.iter_mut().take(3) {
-            *v = k;
-        }
-    }
-    d
 }
 
 /// The viscoelastic materials taken at the reference frequency (ADR 0495 D1): the model with each replaced by the elastic
