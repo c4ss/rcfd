@@ -900,7 +900,7 @@ fn sm_run(steps: usize, speed: f64, n_outer: usize, corrected: bool) -> (Vec<Vec
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings();
     set.algorithm = Algorithm::Pimple {
-        n_outer: n_outer,
+        n_outer,
         alpha_u: 1.0,
         alpha_p: 1.0,
     };

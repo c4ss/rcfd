@@ -229,7 +229,7 @@ fn q0b_bdf2_with_every_cell_calculated_at_rest_equals_the_library_bdf2_step() {
         let mut set = settings(NU_TG);
         set.time_scheme = TimeScheme::Bdf2;
         set.algorithm = Algorithm::Pimple {
-            n_outer: n_outer,
+            n_outer,
             alpha_u: 1.0,
             alpha_p: 1.0,
         };

@@ -75,7 +75,7 @@ fn stokes_run(
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = settings(NU);
     st.algorithm = Algorithm::Pimple {
-        n_outer: n_outer,
+        n_outer,
         alpha_u: 1.0,
         alpha_p: 1.0,
     };

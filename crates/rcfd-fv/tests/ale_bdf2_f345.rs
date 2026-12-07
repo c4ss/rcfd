@@ -547,7 +547,7 @@ fn qb_pair(n_outer: usize, rc: bool, overset_bdf2: bool) -> (PimpleSolver, Overs
     set.rhie_chow_step_consistent = rc;
     let mut lib_set = set.clone();
     lib_set.algorithm = Algorithm::Pimple {
-        n_outer: n_outer,
+        n_outer,
         alpha_u: 1.0,
         alpha_p: 1.0,
     };

@@ -390,7 +390,7 @@ fn tg_reference(level: usize, steps: usize, n_outer: usize) -> f64 {
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings(NU_TG);
     set.algorithm = Algorithm::Pimple {
-        n_outer: n_outer,
+        n_outer,
         alpha_u: 1.0,
         alpha_p: 1.0,
     };
