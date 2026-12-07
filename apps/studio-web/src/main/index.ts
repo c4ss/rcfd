@@ -37,6 +37,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLOSE_ANSWERS, PORT_CHANNEL, type AppInfo, type AppRequest, type CloseAnswer, type Reply } from '../shared/ipc.js';
+import { isOneOf, num, obj, type Obj } from '../shared/json.js';
+import { errorText } from './errors.js';
 import { isThemeSetting, THEME_SETTINGS } from '../shared/theme.js';
 import { StudioPort, type Part, type PartMaker, type PortLike } from './port.js';
 import { DataPortBridge } from './data/bridge.js';
@@ -101,7 +103,7 @@ const roots = DataRoots.fromEnv(process.env);
 // The engine's rcfd makes the derived pictures of a local store (src/main/data/derive.ts)
 const data = new StudioData(roots, undefined, deriveEngine(process.env, isFile, engineChoice));
 /** P1 and P2 measurement only (scripts/measure-service.mjs): the client, reachable from Playwright's main-process evaluate. */
-if (process.env['RCFD_STUDIO_BENCH'] === '1') (globalThis as { rcfdStudioBench?: unknown }).rcfdStudioBench = { service };
+if (process.env['RCFD_STUDIO_BENCH'] === '1') Object.assign(globalThis, { rcfdStudioBench: { service } });
 
 const engine = engineConfig(process.env, isFile, engineChoice);
 
@@ -114,7 +116,9 @@ const claudeCode = new ClaudeCode({
   engine: () => (engine.configured ? engine.path : null),
   folder: () => projects.state.project?.folder ?? null,
   run: (exe, args, cwd) => runClaude(exe, args, cwd, process.execPath),
-  copy: (text) => clipboard.writeText(text),
+  copy: (text) => {
+    void clipboard.writeText(text);
+  },
   launch: (claude, folder) =>
     launchTerminal(claude, folder, {
       env: process.env,
@@ -271,29 +275,32 @@ function appInfo(): AppInfo {
   };
 }
 
+function parseCloseAnswer(raw: Obj, id: number, keys: string): AppRequest | string {
+  const { request, answer } = raw;
+  if (keys !== 'answer,id,op,request' || typeof request !== 'number' || !Number.isSafeInteger(request) || !isOneOf(CLOSE_ANSWERS, answer)) {
+    return `closeAnswer: takes a request number and an answer, one of ${CLOSE_ANSWERS.join(', ')}`;
+  }
+  return { op: 'closeAnswer', id, request, answer };
+}
+
 /** Checks one request of the shell itself; anything not exactly an AppRequest is refused, with the reason. */
-function parseAppRequest(raw: Record<string, unknown>): AppRequest | string {
-  const id = raw['id'] as number;
+function parseAppRequest(raw: Obj, id: number): AppRequest | string {
   const keys = Object.keys(raw).sort().join(',');
-  switch (raw['op']) {
+  const op = raw['op'];
+  switch (op) {
     case 'info':
     case 'ready':
     case 'keepRunner':
     case 'theme':
-      return keys === 'id,op' ? { op: raw['op'], id } : `${raw['op']}: takes no arguments`;
+      return keys === 'id,op' ? { op, id } : `${op}: takes no arguments`;
     case 'setKeepRunner':
       return keys === 'id,keep,op' && typeof raw['keep'] === 'boolean' ? { op: 'setKeepRunner', id, keep: raw['keep'] } : 'setKeepRunner: takes keep, true or false';
     case 'setTheme':
       return keys === 'id,op,setting' && isThemeSetting(raw['setting']) ? { op: 'setTheme', id, setting: raw['setting'] } : `setTheme: takes setting, one of ${THEME_SETTINGS.join(', ')}`;
-    case 'closeAnswer': {
-      const { request, answer } = raw;
-      if (keys !== 'answer,id,op,request' || !Number.isSafeInteger(request) || !(CLOSE_ANSWERS as readonly unknown[]).includes(answer)) {
-        return `closeAnswer: takes a request number and an answer, one of ${CLOSE_ANSWERS.join(', ')}`;
-      }
-      return { op: 'closeAnswer', id, request: request as number, answer: answer as CloseAnswer };
-    }
+    case 'closeAnswer':
+      return parseCloseAnswer(raw, id, keys);
     default:
-      return `unknown op '${String(raw['op']).slice(0, 40)}'`;
+      return `unknown op '${String(op).slice(0, 40)}'`;
   }
 }
 
@@ -330,13 +337,14 @@ const appPart =
   (contents: WebContents): PartMaker =>
   (port) => {
     port.onMessage((data) => {
-      const raw = data as Record<string, unknown>;
-      const r = parseAppRequest(raw);
-      const id = raw['id'] as number;
+      // the envelope (port.ts, unwrap) gave the request its id
+      const raw = obj(data);
+      const id = num(raw['id']);
+      const r = parseAppRequest(raw, id);
       const reply =
         typeof r === 'string'
           ? Promise.resolve<Reply>({ ok: false, error: { code: 'bad_request', message: r } })
-          : appReply(r, contents).catch((e: unknown): Reply => ({ ok: false, error: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }));
+          : appReply(r, contents).catch((e: unknown): Reply => ({ ok: false, error: { code: 'internal', message: errorText(e) } }));
       void reply.then((x) => port.postMessage({ type: 'reply', id, reply: x }));
     });
     return { dispose: () => undefined };
@@ -452,6 +460,8 @@ function openWindow(): void {
       safeDialogs: true,
     },
   });
+  studioWindows.add(win);
+  win.once('closed', () => studioWindows.delete(win));
   const contents = win.webContents;
   const id = contents.id;
   // dom-ready: the preload script has run and listens for the port; it queues the page's calls until then
@@ -521,6 +531,8 @@ app.on('window-all-closed', () => app.quit());
 const CLOSE_ACK_MS = 3000;
 /** Windows the page let close (or that close as the app quits): their next close event goes through. */
 const closeAllowed = new WeakSet<BrowserWindow>();
+/** The Studio's windows, as openWindow made them (until they are closed). */
+const studioWindows = new Set<BrowserWindow>();
 /** A quit that does not ask the windows (test mode, the P10 measurement); a window's own close still asks. */
 let quitWithoutAskingSet = HEADLESS;
 let closeSeq = 0;
@@ -598,7 +610,7 @@ app.on('before-quit', (e) => {
   e.preventDefault();
   if (quitAsking) return;
   quitAsking = true;
-  const windows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+  const windows = [...studioWindows].filter((w) => !w.isDestroyed());
   const asks = quitWithoutAskingSet ? [] : windows.filter((w) => !closeAllowed.has(w)).map((w) => askToClose(w));
   void Promise.all(asks).then((answers) => {
     quitAsking = false;
