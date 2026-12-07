@@ -58,7 +58,7 @@ impl Dimension {
     /// Raise to an integer power.
     pub fn powi(self, n: i8) -> Dimension {
         let mut d = self.0;
-        for e in d.iter_mut() {
+        for e in &mut d {
             *e *= n;
         }
         Dimension(d)
@@ -251,7 +251,7 @@ impl Parser<'_> {
         let mut acc = self.factor()?;
         loop {
             match self.peek() {
-                Some(b'*') | Some(b'.') => {
+                Some(b'*' | b'.') => {
                     self.i += 1;
                     let r = self.factor()?;
                     acc = self.combine(acc, r, false)?;
@@ -368,8 +368,7 @@ impl Quantity {
                     || *c == '('
                     || *c == '%'
             })
-            .map(|(i, _)| i)
-            .unwrap_or(s.len());
+            .map_or(s.len(), |(i, _)| i);
         let (num, unit) = s.split_at(split);
         let value: f64 = num
             .trim()
@@ -445,7 +444,7 @@ fn is_exponent(before: &str, after: &str) -> bool {
     let next = it.next();
     let ok = match next {
         Some(c) if c.is_ascii_digit() => true,
-        Some('+') | Some('-') => it.next().is_some_and(|c| c.is_ascii_digit()),
+        Some('+' | '-') => it.next().is_some_and(|c| c.is_ascii_digit()),
         _ => false,
     };
     prev_ok && ok
@@ -531,7 +530,7 @@ mod tests {
         assert!(matches!(v.to("Pa"), Err(Error::DimensionMismatch { .. })));
         assert!(v.expect(Dimension::VELOCITY).is_ok());
         assert!(v.expect(Dimension::PRESSURE).is_err());
-        assert!(v.checked_add(v).unwrap().si == 2.0);
+        assert_eq!(v.checked_add(v).unwrap().si, 2.0);
     }
 
     #[test]

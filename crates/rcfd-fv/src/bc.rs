@@ -100,6 +100,10 @@ const ZERO_GRADIENT: FaceCoeffs = FaceCoeffs {
 
 impl Bc {
     /// Coefficients for component `comp` (0 for scalars).
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
         match self {
             Bc::FixedValue(b) => FaceCoeffs::from_value(0.0, b.0.get(ctx.local_face)[comp], ctx.dn),

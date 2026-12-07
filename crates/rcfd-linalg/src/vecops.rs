@@ -105,7 +105,9 @@ pub fn xpby(x: &[f64], beta: f64, y: &mut [f64]) {
 /// `y *= alpha`
 pub fn scale(alpha: f64, y: &mut [f64]) {
     if run_serial(y.len()) {
-        y.iter_mut().for_each(|v| *v *= alpha);
+        for v in y.iter_mut() {
+            *v *= alpha;
+        }
         return;
     }
     y.par_chunks_mut(CHUNK)

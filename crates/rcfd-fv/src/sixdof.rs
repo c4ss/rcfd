@@ -231,7 +231,7 @@ impl std::fmt::Debug for Body {
         f.debug_struct("Body")
             .field("spec", &self.spec)
             .field("state", &self.state)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -291,11 +291,11 @@ impl Body {
                         let perp = vec3::sub(r, vec3::scale(a, vec3::dot(r, a)));
                         spec.mass * vec3::dot(perp, perp)
                     }
-                    _ => 0.0,
+                    Rotation::Locked | Rotation::Free | Rotation::AboutAxis { .. } => 0.0,
                 };
                 (a, iaa + extra)
             }
-            _ => ([0.0, 0.0, 1.0], 1.0),
+            Rotation::Locked | Rotation::Free => ([0.0, 0.0, 1.0], 1.0),
         };
         let mut b = Body {
             x_init: state.x,
@@ -358,7 +358,7 @@ impl Body {
                     s.v = vec3::scale(vec3::cross(self.axis, rel), s.theta_dot);
                 }
             }
-            _ => {}
+            Rotation::Locked | Rotation::Free => {}
         }
     }
 

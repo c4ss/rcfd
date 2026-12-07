@@ -83,7 +83,7 @@ pub struct CellModel<'a> {
     pub tol: Tol,
 }
 
-impl<'a> CellModel<'a> {
+impl CellModel<'_> {
     /// Net molar production rates (mol/m3/s) and rates of progress for the state `[T, Y...]`.
     pub fn production(&self, state: &[f64], wdot: &mut [f64], q: &mut [f64]) {
         let m = self.mech;

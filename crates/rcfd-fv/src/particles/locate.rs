@@ -172,9 +172,9 @@ impl Locator {
         for k in 0..3 {
             i[k] = (((p[k] - self.bin_lo[k]) / self.bin_h[k]).floor() as i64).clamp(0, nb[k] as i64 - 1);
         }
-        let hmin = self.bin_h.iter().cloned().fold(f64::MAX, f64::min);
+        let hmin = self.bin_h.iter().copied().fold(f64::MAX, f64::min);
         let mut best = (f64::MAX, 0usize);
-        let rmax = nb.iter().cloned().max().unwrap_or(1) as i64;
+        let rmax = nb.iter().copied().max().unwrap_or(1) as i64;
         for r in 0..=rmax {
             for dz in -r..=r {
                 for dy in -r..=r {
@@ -220,7 +220,7 @@ impl Locator {
         }
         match self.walk(start, self.mesh.cell_centres()[start], p) {
             Walk::Inside(c) if self.contains(c, p, 1e-9) => Some(c),
-            _ => None,
+            Walk::Inside(_) | Walk::Boundary { .. } | Walk::Lost => None,
         }
     }
 

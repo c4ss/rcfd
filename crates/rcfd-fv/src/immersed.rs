@@ -396,6 +396,10 @@ impl ImmersedForcing {
         Self::build_impl(geom, bodies, settings, gamma, FluxMode::Bounded)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn build_impl(
         geom: &FvGeometry,
         bodies: &[ImmersedBody],
@@ -673,7 +677,7 @@ impl ImmersedForcing {
 
     /// True for the solid cells (centre inside some body).
     pub fn solid_mask(&self) -> Vec<bool> {
-        self.body_of_cell.iter().map(|b| b.is_some()).collect()
+        self.body_of_cell.iter().map(std::option::Option::is_some).collect()
     }
 
     /// Force and moment about `x_ref` of the fluid on body `body` for the cell velocities `u`:

@@ -252,7 +252,7 @@ impl KOmegaSst {
             wall_mode: SstWallMode::Automatic,
             roughness: Roughness::SMOOTH,
             gradient: None,
-            wall_names: walls.iter().map(|w| w.to_string()).collect(),
+            wall_names: walls.iter().map(|w| (*w).to_string()).collect(),
             wall_dist,
             wall_faces,
             cell_wall_face,
@@ -277,7 +277,7 @@ impl KOmegaSst {
                     dt,
                     k: History::new(self.k.values.clone()),
                     w: History::new(self.omega.values.clone()),
-                })
+                });
             }
             Some(t) => {
                 t.k.push(self.k.values.clone(), t.dt);
@@ -408,6 +408,10 @@ impl KOmegaSst {
 
     /// One sweep: solve k and omega on the flux `phi` for the current velocity, then update `nut`
     /// and `wall_nut`. Returns the largest relative change of `nut`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
         let g = self.geom.clone();
         let n = g.n_cells();
@@ -472,7 +476,7 @@ impl KOmegaSst {
             f1[c] = blend_f1(kc, wc, d, nu, cd[c]);
             f2[c] = blend_f2(kc, wc, d, nu);
         }
-        self.f1 = f1.clone();
+        self.f1.clone_from(&f1);
         let mix = blend_constant;
         let (c_sigma_k, c_sigma_w, c_beta, c_gamma) = self.coeffs();
 
@@ -504,7 +508,9 @@ impl KOmegaSst {
         }
         let mut knew = kv.clone();
         mk.solve(&mut knew, &self.solver);
-        knew.iter_mut().for_each(|x| *x = x.max(1e-12));
+        for x in &mut knew {
+            *x = x.max(1e-12);
+        }
         self.k.values = knew;
 
         // ---- omega equation
@@ -533,7 +539,9 @@ impl KOmegaSst {
         }
         let mut wnew = wv.clone();
         mw.solve(&mut wnew, &self.solver);
-        wnew.iter_mut().for_each(|x| *x = x.max(1e-10));
+        for x in &mut wnew {
+            *x = x.max(1e-10);
+        }
         self.omega.values = wnew;
 
         // ---- eddy viscosity
@@ -641,11 +649,11 @@ mod tests {
         assert_eq!(BETA, [0.075, 0.0828]);
         assert_eq!(GAMMA, [5.0 / 9.0, 0.44]);
         // kappa^2 = sqrt(beta*) (beta/beta* - gamma) / sigma_w for both sets (TMR: kappa = 0.41 in the consistency relation)
-        for (i, want) in [(0usize, 0.408248290463863), (1, 0.410151556214798)] {
+        for (i, want) in [(0usize, 0.408_248_290_463_863), (1, 0.410_151_556_214_798)] {
             let k = (BETA_STAR.sqrt() * (BETA[i] / BETA_STAR - GAMMA[i]) / SIGMA_W[i]).sqrt();
             assert!(close(k, want), "set {i}: {k}");
         }
-        assert!(close(bsl_gamma(0), 0.5531666666666668) && close(bsl_gamma(1), 0.4403546666666667));
+        assert!(close(bsl_gamma(0), 0.553_166_666_666_666_8) && close(bsl_gamma(1), 0.440_354_666_666_666_7));
     }
 
     #[test]
@@ -654,7 +662,7 @@ mod tests {
         assert!(close(blend_constant(f, SIGMA_K), 0.955));
         assert!(close(blend_constant(f, SIGMA_W), 0.7492));
         assert!(close(blend_constant(f, BETA), 0.08046));
-        assert!(close(blend_constant(f, GAMMA), 0.4746666666666667));
+        assert!(close(blend_constant(f, GAMMA), 0.474_666_666_666_666_7));
         assert_eq!(blend_constant(1.0, BETA), BETA[0]);
         assert_eq!(blend_constant(0.0, BETA), BETA[1]);
     }
@@ -663,25 +671,26 @@ mod tests {
     fn w33c_f1_branches_and_cd_floor() {
         let nu = 1.5e-5;
         // (k, omega, d, CD) -> F1; the active branch of the min/max is named
-        assert!(close(blend_f1(0.006561, 10.0, 0.1, nu, 0.01), 0.5757621252496801)); // sqrt(k)/(beta* w d)
-        assert!(close(blend_f1(1e-6, 100.0, 0.01, nu, 0.01), 0.3062538284406168)); // 500 nu/(d^2 w)
-        assert!(close(blend_f1(0.01, 10.0, 0.1, nu, 10.0), 0.013743826901846232)); // 4 sigma_w2 k/(CD d^2)
-        assert!(close(blend_f1(0.01, 10.0, 0.1, nu, -5.0), 0.90941951863331)); // CD floored at 1e-10
+        assert!(close(blend_f1(0.006_561, 10.0, 0.1, nu, 0.01), 0.575_762_125_249_680_1)); // sqrt(k)/(beta* w d)
+        assert!(close(blend_f1(1e-6, 100.0, 0.01, nu, 0.01), 0.306_253_828_440_616_8)); // 500 nu/(d^2 w)
+        assert!(close(blend_f1(0.01, 10.0, 0.1, nu, 10.0), 0.013_743_826_901_846_232)); // 4 sigma_w2 k/(CD d^2)
+        assert!(close(blend_f1(0.01, 10.0, 0.1, nu, -5.0), 0.909_419_518_633_31));
+        // CD floored at 1e-10
     }
 
     #[test]
     fn w33c_f2_branches() {
         let nu = 1.5e-5;
-        assert!(close(blend_f2(0.006561, 10.0, 0.1, nu), 0.9969370765859934));
-        assert!(close(blend_f2(1e-6, 100.0, 0.01, nu), 0.5098299737352566));
-        assert!(close(blend_f2(0.01, 10.0, 0.1, nu), 0.9998972742141851));
+        assert!(close(blend_f2(0.006_561, 10.0, 0.1, nu), 0.996_937_076_585_993_4));
+        assert!(close(blend_f2(1e-6, 100.0, 0.01, nu), 0.509_829_973_735_256_6));
+        assert!(close(blend_f2(0.01, 10.0, 0.1, nu), 0.999_897_274_214_185_1));
     }
 
     #[test]
     fn w33c_cross_diffusion_value_and_split() {
         let cd = cross_diffusion([0.2, -0.1, 0.0], [3.0, 4.0, 0.0], 25.0);
-        assert!(close(cd, 0.013696));
-        for &t in &[0.013696, -0.013696, 0.0] {
+        assert!(close(cd, 0.013_696));
+        for &t in &[0.013_696, -0.013_696, 0.0] {
             let (src, coef) = cross_diffusion_split(t, 25.0);
             assert!(coef >= 0.0, "implicit coefficient must not be negative");
             assert!((src - coef * 25.0 - t).abs() < 1e-15);

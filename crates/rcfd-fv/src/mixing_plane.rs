@@ -548,7 +548,7 @@ mod tests {
     /// Registered X3 as written: it MISSES because the donor and receiver band areas of the mesh pair differ
     /// (addendum 2); kept with its limit intact.
     #[test]
-    #[ignore]
+    #[ignore = "registered known miss, kept with its limit"]
     fn x3_uniform_axial_flow_passes_unchanged_known_miss() {
         let (d, r) = mesh_pair();
         let mp = MixingPlane::uniform([0.0; 3], AX, 0.5, 1.0, 4).unwrap();
@@ -784,7 +784,7 @@ mod tests {
     /// Registered X7 as written: 10 bands of width 0.05 on the 48 x 16 donor mesh; the 16 layers do not tile the
     /// bands (addendum 4 gives the measured value). Kept next to the corrected 8-band test.
     #[test]
-    #[ignore]
+    #[ignore = "registered known miss, kept with its limit"]
     fn x7_mesh_geometry_swirl_as_registered_10_bands_known_miss() {
         let (omega_s, w) = (3.0, 2.0);
         let mp = MixingPlane::uniform([0.0; 3], AX, 0.5, 1.0, 10).unwrap();

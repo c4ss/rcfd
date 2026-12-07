@@ -30,6 +30,7 @@ use crate::pressure::{
 use crate::pressure_interp::{BodyForceWeighting, PressureInterpolation};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{LinearOptions, SolveControl};
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 /// Pressure-velocity coupling algorithm.
@@ -448,6 +449,10 @@ pub struct RunSummary {
 }
 
 /// Steady SIMPLE/SIMPLEC solver state.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off switches set by the case reader; the public shape is fixed"
+)]
 pub struct SimpleSolver {
     /// Geometry.
     pub geom: Arc<FvGeometry>,
@@ -728,6 +733,14 @@ impl SimpleSolver {
     }
 
     /// Run one SIMPLE/SIMPLEC iteration.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn iterate(&mut self) -> IterationInfo {
         let g = self.geom.clone();
         let mesh = &g.mesh;
@@ -890,7 +903,7 @@ impl SimpleSolver {
             }
             m.relax(s.alpha_u, &cells);
             if self.component_diag_correction {
-                comp_diag[k] = m.a.diag.clone();
+                comp_diag[k].clone_from(&m.a.diag);
             }
             // H operator (without pressure): b - sum offdiag u
             let mut hk = m.a.h_operator(&cells, &m.b);
@@ -917,7 +930,9 @@ impl SimpleSolver {
                     sys.b[c] += vol[c] * bf.cell[c][k];
                 }
             }
-            let r_k = if self.residual_norm != ResidualNorm::Reference {
+            let r_k = if self.residual_norm == ResidualNorm::Reference {
+                normalised_residual(&sys, &cells)
+            } else {
                 let parts = residual_parts(&sys, &cells);
                 scaled_parts.push(parts);
                 match self.residual_norm {
@@ -925,8 +940,6 @@ impl SimpleSolver {
                     ResidualNorm::Backward => parts.res_bwd(),
                     ResidualNorm::Scaled => 0.0,
                 }
-            } else {
-                normalised_residual(&sys, &cells)
             };
             res_u = nan_max(res_u, r_k);
             let mut x = cells;
@@ -978,7 +991,7 @@ impl SimpleSolver {
         };
         self.body_ratio = (0..n).map(|c| r_au[c] / r_atu[c]).collect();
         if self.wall_pressure_trapezoid && s.coupling == Coupling::Simplec && body.is_some() {
-            self.wall_grad = wall_used.clone();
+            self.wall_grad.clone_from(&wall_used);
         }
         let hby_a0: Vec<Vec3> = (0..n)
             .map(|c| {
@@ -1285,9 +1298,9 @@ impl SimpleSolver {
                 reason: "state size does not match the mesh".into(),
             });
         }
-        self.u.values = st.u.clone();
-        self.p.values = st.p.clone();
-        self.phi = st.phi.clone();
+        self.u.values.clone_from(&st.u);
+        self.p.values.clone_from(&st.p);
+        self.phi.clone_from(&st.phi);
         self.iteration = st.iteration;
         self.history.clear();
         Ok(())
@@ -1317,10 +1330,11 @@ impl SimpleSolver {
     pub fn history_csv(&self) -> String {
         let mut o = String::from("iteration,res_u,res_p,continuity,max_du,p_iters\n");
         for h in &self.history {
-            o.push_str(&format!(
-                "{},{:e},{:e},{:e},{:e},{}\n",
+            let _ = writeln!(
+                o,
+                "{},{:e},{:e},{:e},{:e},{}",
                 h.iteration, h.res_u, h.res_p, h.continuity, h.max_du, h.p_iters
-            ));
+            );
         }
         o
     }
@@ -1387,12 +1401,11 @@ impl SimpleSolver {
         let (own, nei) = (mesh.owner(), mesh.neighbour());
         let sf = mesh.face_area_vectors();
         // the body-force-weighted gradient with that variant
-        let gr = match bfw {
-            Some(w) => Self::bfw_least_squares(g, pbc, w, &self.p.values),
-            None => {
-                let bv = boundary_values_pbc(g, pbc, &self.p.values);
-                least_squares(g, &self.p.values, &bv)
-            }
+        let gr = if let Some(w) = bfw {
+            Self::bfw_least_squares(g, pbc, w, &self.p.values)
+        } else {
+            let bv = boundary_values_pbc(g, pbc, &self.p.values);
+            least_squares(g, &self.p.values, &bv)
         };
         // the face rule of the pressure equation's gradient options (`None`: unchanged)
         let opts = self.gradient_pressure;
@@ -1585,6 +1598,10 @@ impl SteadyGuard {
     }
 
     /// Check the state after an iteration; returns the record of a trip.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn check(
         &mut self,
         geom: &FvGeometry,

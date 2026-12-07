@@ -250,6 +250,10 @@ impl AlphaTransport {
         dt * out.iter().zip(vol).map(|(o, v)| o / v).fold(0.0, f64::max)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn substep(&mut self, phi: &[f64], dts: f64, weight: f64, acc: &mut [f64]) {
         let g = self.geom.clone();
         let mesh = &g.mesh;
@@ -470,6 +474,10 @@ pub struct WaveSettings {
 
 /// Settings of [`VofSolver`].
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off switches set by the case reader; the public shape is fixed"
+)]
 pub struct VofSettings {
     /// Density of phase 1 (`alpha = 1`) and phase 2.
     pub rho: [f64; 2],
@@ -962,7 +970,7 @@ impl VofSolver {
         alpha: ScalarField,
         settings: VofSettings,
     ) -> Result<Self> {
-        if geom.periodic_partner.iter().any(|p| p.is_some()) {
+        if geom.periodic_partner.iter().any(std::option::Option::is_some) {
             return Err(Error::InvalidValue {
                 path: "mesh".into(),
                 reason: "the VOF solver does not support periodic patches".into(),
@@ -1011,6 +1019,10 @@ impl VofSolver {
     }
 
     /// Settings checks of the mass-transfer and wave extensions; fills the cell extents used by the wave zones.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn validate_extensions(&mut self) -> Result<()> {
         let bad = |path: &str, reason: String| Error::InvalidValue {
             path: path.into(),
@@ -1062,7 +1074,7 @@ impl VofSolver {
             }
             // vapour nuclei exist everywhere in the liquid: the seed of inception
             let floor = cv.alpha_floor();
-            for a in self.transport.alpha.values.iter_mut() {
+            for a in &mut self.transport.alpha.values {
                 if cv.liquid_phase == 1 {
                     *a = a.min(1.0 - floor);
                 } else {
@@ -1274,6 +1286,10 @@ impl VofSolver {
     }
 
     /// Replace the velocity and phase-fraction conditions of the wave-inlet patch by the wave values at time `t`.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     fn update_wave_inlet(&mut self, t: f64) {
         let Some(w) = self.settings.waves.clone() else { return };
         let Some(inl) = w.inlet else { return };
@@ -1349,6 +1365,10 @@ impl VofSolver {
 
     /// Apply the phase-change source to the transported `alpha`; `alpha_start` is the phase fraction before the
     /// transport (area density of the Hertz-Knudsen form).
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn apply_mass_transfer(&mut self, dt: f64, alpha_start: &[f64]) -> PhaseChange {
         let mt = self.settings.mass_transfer.clone().expect("checked by the caller");
         let g = self.geom.clone();
@@ -1365,7 +1385,7 @@ impl VofSolver {
                     .collect();
                 Some(green_gauss(&g, alpha_start, &bv, 0))
             }
-            _ => None,
+            MassTransferModel::Lee { .. } => None,
         };
         let mut mdot = vec![0.0; n];
         let (mut volume, mut rate, mut requested) = (0.0, 0.0, 0.0);
@@ -1637,6 +1657,14 @@ impl VofSolver {
     }
 
     /// Advance one time step of size `dt`.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn step(&mut self, dt: f64) -> Result<VofStepInfo> {
         let g = self.geom.clone();
         let mesh = &g.mesh;
@@ -1795,7 +1823,7 @@ impl VofSolver {
                 }
                 mats[k] = Some(m);
             }
-            for x in a_p.iter_mut() {
+            for x in &mut a_p {
                 *x /= n_active;
             }
             let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();

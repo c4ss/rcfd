@@ -158,6 +158,10 @@ pub struct OversetInfo {
 }
 
 /// Overset PISO solver state.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off switches set by the case reader; the public shape is fixed"
+)]
 pub struct OversetSolver {
     /// Geometry of the composite mesh at the solver's time.
     pub geom: Arc<FvGeometry>,
@@ -367,6 +371,10 @@ impl FringeRing {
 
     /// The ring; with `second_order` every ring cell also gets the quadratic fit over the
     /// calculated cells of its region within two face steps (a rank-deficient fit refuses the step).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn new_with(g: &FvGeometry, conn: &Connectivity, second_order: bool) -> Result<Self, String> {
         let mesh = &g.mesh;
         let n = g.n_cells();
@@ -851,7 +859,9 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
         TimeScheme::ImplicitEuler => {}
         TimeScheme::Bdf2 if bdf2_opt_in => {}
         _ if bdf2_opt_in => return Some("overset: the implicit Euler or the BDF2 time scheme only"),
-        _ => return Some("overset: the implicit Euler time scheme only"),
+        TimeScheme::Bdf2 | TimeScheme::CrankNicolson | TimeScheme::Bdf2Bounded => {
+            return Some("overset: the implicit Euler time scheme only")
+        }
     }
     if !outer_opt_in {
         if s.n_outer != 1 {
@@ -889,7 +899,7 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
     {
         return Some("overset: a setting outside the overset path (ADR 0219 S2)");
     }
-    if geom.periodic_partner.iter().any(|p| p.is_some()) {
+    if geom.periodic_partner.iter().any(std::option::Option::is_some) {
         return Some("overset: periodic patches are not supported");
     }
     None
@@ -1153,7 +1163,9 @@ impl OversetSolver {
                 self.euler_fallback = 0;
                 self.follow.clear();
             }
-            _ => return Err("overset: the implicit Euler or the BDF2 time scheme only".into()),
+            TimeScheme::CrankNicolson | TimeScheme::Bdf2Bounded => {
+                return Err("overset: the implicit Euler or the BDF2 time scheme only".into())
+            }
         }
         self.settings.time_scheme = scheme;
         Ok(())
@@ -1256,6 +1268,14 @@ impl OversetSolver {
     /// `u`, `p`, `phi` and the time unchanged, for a step that does not fit the solver (cell or face counts, sizes), a
     /// refused setting (`settings.n_outer` above 1 without the opt-in among them), a cell that was a hole and is now calculated ("uncovered"), and a closed domain whose reference cell
     /// is not calculated; fails during the step for a non-finite state or a Courant number above the divergence limit.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn advance(&mut self, dt: f64, st: OversetStep) -> Result<OversetInfo, String> {
         if let Some(r) = refusal(&self.settings, &st.geom, self.outer_opt_in, self.bdf2_opt_in) {
             return Err(r.into());
@@ -1632,6 +1652,14 @@ impl OversetSolver {
     /// The PISO step on the installed geometry (`PimpleSolver::step` for the supported settings, with the overset rows).
     /// Returns the pressure iterations, the unconverged solves, `delta` and the final flux into the hole region.
     #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn piso(
         &mut self,
         dt: f64,
@@ -1654,7 +1682,7 @@ impl OversetSolver {
         let beta = match s.convection {
             ConvScheme::Central => 1.0,
             ConvScheme::Blended(b) => b,
-            _ => 0.0,
+            ConvScheme::Upwind | ConvScheme::LinearUpwind | ConvScheme::Quick | ConvScheme::Tvd(_) => 0.0,
         };
         let mesh = &g.mesh;
         let n = g.n_cells();
@@ -1765,7 +1793,7 @@ impl OversetSolver {
             if let Some(c) = self.u.values.iter().position(|v| v.iter().any(|x| !x.is_finite())) {
                 return Err(format!("overset: momentum predictor: non-finite velocity in cell {c}"));
             }
-            for a in a_p.iter_mut() {
+            for a in &mut a_p {
                 *a /= n_active;
             }
             let mut r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
@@ -1910,7 +1938,7 @@ impl OversetSolver {
                         &phi_hby_a,
                         &mut p_new,
                         &controls,
-                        Default::default(),
+                        crate::pressure::PressureTerms::default(),
                     );
                     p_iters += it;
                 } else {
@@ -1993,6 +2021,10 @@ impl OversetSolver {
     /// holds the matrix, its AMG hierarchy and the response to a unit offset, built in the first corrector of the step.
     /// Returns the iterations, the unconverged solves and `delta`.
     #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     fn overset_pressure(
         &self,
         g: &FvGeometry,
@@ -2023,16 +2055,15 @@ impl OversetSolver {
         }
         let scale: Vec<f64> = pm.a.diag.clone();
         let current: Vec<f64> = p.to_vec();
-        let b = match psys {
-            Some(_) => overset_rhs(&pm, conn, &scale, &current),
-            None => {
-                let (a, b) = overset_system(&pm, conn, &scale, &current);
-                // the settings of the solver's linear options, so that
-                // `linear.amg_coarse_lu_interleaved` gives the coarsest-solve order of before ADR 0743
-                let amg = Amg::new(&a, s.linear.amg_settings());
-                *psys = Some(PressureSystem { a, amg, p1: None });
-                b
-            }
+        let b = if psys.is_some() {
+            overset_rhs(&pm, conn, &scale, &current)
+        } else {
+            let (a, b) = overset_system(&pm, conn, &scale, &current);
+            // the settings of the solver's linear options, so that
+            // `linear.amg_coarse_lu_interleaved` gives the coarsest-solve order of before ADR 0743
+            let amg = Amg::new(&a, s.linear.amg_settings());
+            *psys = Some(PressureSystem { a, amg, p1: None });
+            b
         };
         let sys = psys.as_mut().expect("set above");
         let mut iters = 0;
@@ -2088,6 +2119,14 @@ impl OversetSolver {
 /// pressure is pinned; afterwards the regions that are neither fixed nor hold the reference cell are shifted to the
 /// level of the interpolated fringe pressures of their ring. Returns the iterations and the unconverged solves.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn prescribed_pressure(
     g: &FvGeometry,
     gamma_p: &[f64],
@@ -2170,15 +2209,14 @@ fn prescribed_pressure(
         pm.b[cell] += d * value;
     }
     let current: Vec<f64> = p.to_vec();
-    let b = match psys {
-        Some(_) => overset_rhs(&pm, conn, &scale, &current),
-        None => {
-            let (a, b) = overset_system(&pm, conn, &scale, &current);
-            // as in `overset_pressure`, the settings of the solver's linear options
-            let amg = Amg::new(&a, s.linear.amg_settings());
-            *psys = Some(PressureSystem { a, amg, p1: None });
-            b
-        }
+    let b = if psys.is_some() {
+        overset_rhs(&pm, conn, &scale, &current)
+    } else {
+        let (a, b) = overset_system(&pm, conn, &scale, &current);
+        // as in `overset_pressure`, the settings of the solver's linear options
+        let amg = Amg::new(&a, s.linear.amg_settings());
+        *psys = Some(PressureSystem { a, amg, p1: None });
+        b
     };
     let sys = psys.as_ref().expect("set above");
     let st = solve_pressure_rows(sys, &b, p, &s.pressure_solver);
@@ -2279,7 +2317,9 @@ mod tests {
             .map(|c| match conn.kind[c] {
                 CellKind::Calculated => 3.0 + 2.0 * cc[c][0] - 5.0 * cc[c][1],
                 CellKind::Fringe => {
-                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    seed = seed
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1_442_695_040_888_963_407);
                     amplitude * ((seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5)
                 }
                 CellKind::Hole => 0.0,
@@ -2378,7 +2418,9 @@ mod tests {
                             3.0 + 2.0 * x[0] - 5.0 * x[1] + a * x[0] * x[0] + b * x[0] * x[1] + c * x[1] * x[1]
                         }
                         CellKind::Fringe => {
-                            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                            seed = seed
+                                .wrapping_mul(6_364_136_223_846_793_005)
+                                .wrapping_add(1_442_695_040_888_963_407);
                             10.0 * ((seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5)
                         }
                         CellKind::Hole => 0.0,

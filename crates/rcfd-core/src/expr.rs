@@ -361,7 +361,7 @@ impl Expr {
     /// Dimension-check and compile against `ctx`.
     pub fn compile(&self, ctx: &Context) -> Result<Compiled, ExprError> {
         let mut stack = Vec::new();
-        compile_node(&self.root, ctx, &mut stack).map(|(c, _)| c)
+        compile_node(&self.root, ctx, &mut stack).map(|(c, ())| c)
     }
 
     /// Convenience: compile with `vars` as slots (in order) and evaluate once.
@@ -586,10 +586,10 @@ fn eval_op(op: &Op, s: &[f64]) -> f64 {
                 Func::Max => a[0].max(a[1]),
                 Func::Step => f64::from(u8::from(a[0] >= 0.0)),
                 Func::If => {
-                    if a[0] != 0.0 {
-                        a[1]
-                    } else {
+                    if a[0] == 0.0 {
                         a[2]
+                    } else {
+                        a[1]
                     }
                 }
                 Func::Hypot => a[0].hypot(a[1]),
@@ -624,6 +624,10 @@ fn dim_pow(d: Dimension, p: f64, span: (usize, usize)) -> Result<Dimension, Expr
     Ok(Dimension(out))
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn compile_node(n: &Node, ctx: &Context, stack: &mut Vec<String>) -> Result<(Compiled, ()), ExprError> {
     let mk = |dim, constant, op| Compiled { dim, constant, op };
     match n {
@@ -664,12 +668,12 @@ fn compile_node(n: &Node, ctx: &Context, stack: &mut Vec<String>) -> Result<(Com
             Err(ExprError::new(format!("unknown name '{name}'"), *s, *e))
         }
         Node::Neg(a, _, _) => {
-            let (c, _) = compile_node(a, ctx, stack)?;
+            let (c, ()) = compile_node(a, ctx, stack)?;
             Ok((mk(c.dim, c.constant, Op::Neg(Box::new(c.op))), ()))
         }
         Node::Bin(op, a, b, s, e) => {
-            let (ca, _) = compile_node(a, ctx, stack)?;
-            let (cb, _) = compile_node(b, ctx, stack)?;
+            let (ca, ()) = compile_node(a, ctx, stack)?;
+            let (cb, ()) = compile_node(b, ctx, stack)?;
             let constant = ca.constant && cb.constant;
             match *op {
                 "+" | "-" => {
@@ -775,7 +779,7 @@ fn compile_node(n: &Node, ctx: &Context, stack: &mut Vec<String>) -> Result<(Com
             let mut ops = Vec::new();
             let mut constant = true;
             for (k, a) in args.iter().enumerate() {
-                let (c, _) = compile_node(a, ctx, stack)?;
+                let (c, ()) = compile_node(a, ctx, stack)?;
                 let col = &table.inputs[k];
                 let Some(want) = col.dim else {
                     let (as_, ae) = a.span();

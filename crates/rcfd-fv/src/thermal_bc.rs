@@ -13,8 +13,8 @@ use crate::bc::{BcCtx, FaceCoeffs};
 /// Stefan-Boltzmann constant `2 pi^5 k_B^4 / (15 h^3 c^2)` from the exact SI values of `k_B`, `h` and `c` (W/m^2/K^4).
 pub const STEFAN_BOLTZMANN: f64 = {
     use std::f64::consts::PI;
-    const KB: f64 = 1.380649e-23;
-    const H: f64 = 6.62607015e-34;
+    const KB: f64 = 1.380_649e-23;
+    const H: f64 = 6.626_070_15e-34;
     const C: f64 = 299_792_458.0;
     2.0 * PI * PI * PI * PI * PI * KB * KB * KB * KB / (15.0 * H * H * H * C * C)
 };
@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn stefan_boltzmann_value() {
-        assert!((STEFAN_BOLTZMANN - 5.670374419e-8).abs() < 1e-16);
+        assert!((STEFAN_BOLTZMANN - 5.670_374_419e-8).abs() < 1e-16);
     }
 
     #[test]

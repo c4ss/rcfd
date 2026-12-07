@@ -206,7 +206,7 @@ pub fn cpu_preconditioner(a: &CsrMatrix, o: &LinearOptions) -> Result<Box<dyn Pr
 pub struct CpuBackend;
 
 impl LinearBackend for CpuBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "cpu"
     }
 

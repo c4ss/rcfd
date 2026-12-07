@@ -101,6 +101,14 @@ pub fn divergence_ratio(geom: &FvGeometry, phi: &[f64]) -> f64 {
 /// Project the start velocity `u` (with its boundary conditions) onto the fluid region of the forcing `ib`. `p`
 /// gives the pressure conditions: its fixed-value boundary faces (where the velocity is not prescribed) are the open boundary
 /// faces. Fails for a forcing built for another mesh, a domain without such a face, or a solve that does not converge.
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn project_start(
     geom: &FvGeometry,
     u: &VectorField,
@@ -174,7 +182,7 @@ pub fn project_start(
         diag[o] += a;
     }
     // Cells without an open face (the solid ones) are decoupled: psi = 0.
-    for d in diag.iter_mut() {
+    for d in &mut diag {
         if *d == 0.0 {
             *d = 1.0;
         }

@@ -623,7 +623,7 @@ fn vector(t: &[f64], z: &[f64], d: &[f64], n: usize, p: usize, pair: bool, lam: 
         }
         let big = y.iter().map(|x| x.abs()).fold(0.0f64, f64::max);
         if big > 1e100 {
-            for x in y.iter_mut() {
+            for x in &mut y {
                 *x = x.scale(1.0 / big);
             }
         }
@@ -799,6 +799,10 @@ fn congruence(l: &[f64], x: &[f64], n: usize) -> Vec<f64> {
 }
 
 /// [`quadratic_eigen`] with a loss stiffness `H` (`K + i H`) and options.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn quadratic_eigen_with(
     m: &[f64],
     c: &[f64],
@@ -896,7 +900,7 @@ pub fn quadratic_eigen_with(
         }
         if xmx > 0.0 && x[kmax].abs() > 0.0 {
             let ph = x[kmax].conj().scale(1.0 / (x[kmax].abs() * xmx.sqrt()));
-            for v in x.iter_mut() {
+            for v in &mut x {
                 *v *= ph;
             }
         }

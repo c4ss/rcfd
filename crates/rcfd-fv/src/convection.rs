@@ -105,7 +105,7 @@ impl ConvScheme {
             ConvScheme::Upwind => 0.0,
             ConvScheme::Blended(b) => b,
             ConvScheme::Tvd(TvdLimiter::Gamma(_) | TvdLimiter::Compressive(_) | TvdLimiter::BoundedCentral) => 0.0,
-            _ => 1.0,
+            ConvScheme::Central | ConvScheme::LinearUpwind | ConvScheme::Quick | ConvScheme::Tvd(_) => 1.0,
         }
     }
 }
@@ -113,6 +113,10 @@ impl ConvScheme {
 /// Face value of the higher-order scheme between owner `o` and neighbour `n`
 /// of internal face `f` for flux direction `forward` (flux from owner to neighbour).
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn face_value(
     geom: &FvGeometry,
     f: usize,
@@ -157,7 +161,9 @@ fn face_value(
                     let lambda = if forward { 1.0 - w } else { w };
                     pu + lim.psi(r) * lambda * diff
                 }
-                _ => unreachable!(),
+                ConvScheme::Upwind | ConvScheme::Central | ConvScheme::LinearUpwind | ConvScheme::Blended(_) => {
+                    unreachable!()
+                }
             }
         }
     }
@@ -548,7 +554,7 @@ mod tests {
         // continuity across the switch at 1e150
         let above = f64::from_bits(1e150f64.to_bits() + 1);
         assert!((psi(1e150) - psi(above)).abs() <= 1e-12);
-        assert!((psi(1e150) - psi(1.0000001e150)).abs() <= 1e-12);
+        assert!((psi(1e150) - psi(1.000_000_1e150)).abs() <= 1e-12);
         // TVD bounds, psi(1) = 1, zero for r <= 0, and bit identity with the old formula for r <= 1e150
         assert_eq!(psi(1.0), 1.0);
         for r in [0.0, -1e-300, -1.0, -1e300, f64::NEG_INFINITY] {

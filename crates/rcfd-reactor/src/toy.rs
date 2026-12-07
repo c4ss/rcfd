@@ -2,13 +2,14 @@
 //! is data of a published mechanism.
 
 use crate::mech::Mechanism;
+use std::fmt::Write as _;
 
 /// A fixed-column CHEMKIN thermodynamic record for `name` with atoms `atoms` and the two coefficient sets.
 pub fn thermo_record(name: &str, atoms: &[(&str, f64)], low: [f64; 7], high: [f64; 7]) -> String {
     let mut el = String::new();
     for i in 0..4 {
         if let Some((n, c)) = atoms.get(i) {
-            el.push_str(&format!("{:<2}{:>3}", n, *c as i64));
+            let _ = write!(el, "{:<2}{:>3}", n, *c as i64);
         } else {
             el.push_str("     ");
         }
@@ -59,6 +60,10 @@ pub fn isomer_texts(a_pre: f64, ea_cal: f64, h0_b: f64, with_inert: bool) -> (St
 }
 
 /// The isomerisation mechanism built from [`isomer_texts`].
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 pub fn isomer(a_pre: f64, ea_cal: f64, h0_b: f64, with_inert: bool) -> Mechanism {
     let (m, t) = isomer_texts(a_pre, ea_cal, h0_b, with_inert);
     Mechanism::from_chemkin(&m, Some(&t)).expect("toy isomer mechanism")

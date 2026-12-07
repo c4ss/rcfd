@@ -205,8 +205,7 @@ pub fn interface_rows(
         }
         let row = match (&rbf, settings.method) {
             (Some(r), _) => r.row(if outside { near.foot } else { x }),
-            (None, MapMethod::Projection { correct_offset })
-            | (None, MapMethod::BilinearProjection { correct_offset }) => {
+            (None, MapMethod::Projection { correct_offset } | MapMethod::BilinearProjection { correct_offset }) => {
                 let mut row = near.weights.clone();
                 if correct_offset && !outside {
                     correct(&mut row, nodes, rings.ring(elements, near.element), x);
@@ -241,6 +240,10 @@ struct Near {
 }
 
 /// The nearest point of the first element at the smallest distance.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn nearest(nodes: &[Vec3], elements: &[Vec<usize>], x: Vec3, bilinear: bool) -> Near {
     let mut best: Option<Near> = None;
     for (e, el) in elements.iter().enumerate() {
@@ -300,6 +303,10 @@ const BILINEAR_STEP_TOL: f64 = 1e-14;
 /// Nearest point of the bilinear patch of the quadrilateral `el` to `x` and the bilinear shape functions there (ADR 0414
 /// D2): the interior stationary point found by Newton's method from the centre when it is a minimum inside the patch and
 /// no farther than the nearest point of the four edges, else that edge point.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn on_bilinear(nodes: &[Vec3], el: &[usize], x: Vec3) -> (Vec3, Vec<(usize, f64)>) {
     let c = [nodes[el[0]], nodes[el[1]], nodes[el[2]], nodes[el[3]]];
     let pick = |local: [f64; 4]| -> Vec<(usize, f64)> {
@@ -382,6 +389,10 @@ fn on_segment(a: Vec3, b: Vec3, x: Vec3) -> (Vec3, f64) {
 }
 
 /// Nearest point of the triangle `a b c` to `x` and its barycentric coordinates.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn on_triangle(a: Vec3, b: Vec3, c: Vec3, x: Vec3) -> (Vec3, [f64; 3]) {
     let n = vec3::cross(vec3::sub(b, a), vec3::sub(c, a));
     let nn = vec3::dot(n, n);
@@ -515,7 +526,7 @@ fn symmetric_eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
             let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
             let c = 1.0 / (t * t + 1.0).sqrt();
             let s = t * c;
-            for row in a.iter_mut() {
+            for row in &mut a {
                 let (kp, kq) = (row[p], row[q]);
                 row[p] = c * kp - s * kq;
                 row[q] = s * kp + c * kq;
@@ -525,7 +536,7 @@ fn symmetric_eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
                 a[p][k] = c * pk - s * qk;
                 a[q][k] = s * pk + c * qk;
             }
-            for row in v.iter_mut() {
+            for row in &mut v {
                 let (kp, kq) = (row[p], row[q]);
                 row[p] = c * kp - s * kq;
                 row[q] = s * kp + c * kq;

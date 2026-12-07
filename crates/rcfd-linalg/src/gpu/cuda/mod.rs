@@ -29,7 +29,7 @@ static SOLVE_LOCK: Mutex<()> = Mutex::new(());
 pub struct CudaBackend;
 
 impl LinearBackend for CudaBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "cuda"
     }
 
@@ -42,7 +42,7 @@ impl LinearBackend for CudaBackend {
         o: &LinearOptions,
     ) -> Result<SolveStats, BackendError> {
         check_system(a, b, x)?;
-        let _g = SOLVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = SOLVE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut s = DeviceSystem::new(a, o)?;
         Ok(s.cg(b, x, c)?.0)
     }
@@ -56,7 +56,7 @@ impl LinearBackend for CudaBackend {
         o: &LinearOptions,
     ) -> Result<SolveStats, BackendError> {
         check_system(a, b, x)?;
-        let _g = SOLVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = SOLVE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut s = DeviceSystem::new(a, o)?;
         Ok(s.bicgstab(b, x, c)?.0)
     }

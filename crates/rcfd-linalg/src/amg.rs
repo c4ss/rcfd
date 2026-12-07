@@ -193,7 +193,7 @@ fn aggregate(a: &CsrMatrix, strong: &[bool]) -> (Vec<usize>, usize) {
         }
     }
     // pass 3: isolated leftovers become singleton aggregates
-    for slot in agg.iter_mut() {
+    for slot in &mut agg {
         if *slot == NONE {
             *slot = count;
             count += 1;
@@ -206,13 +206,15 @@ fn aggregate(a: &CsrMatrix, strong: &[bool]) -> (Vec<usize>, usize) {
 fn spectral_radius_dinv_a(a: &CsrMatrix, diag: &[f64]) -> f64 {
     let n = a.n;
     let mut x: Vec<f64> = (0..n)
-        .map(|i| 1.0 + ((i * 2654435761usize) % 1000) as f64 * 1e-3)
+        .map(|i| 1.0 + ((i * 2_654_435_761_usize) % 1000) as f64 * 1e-3)
         .collect();
     let mut y = vec![0.0; n];
     let mut rho = 1.0;
     for _ in 0..15 {
         let nx = norm2(&x);
-        x.iter_mut().for_each(|v| *v /= nx);
+        for v in &mut x {
+            *v /= nx;
+        }
         a.matvec(&x, &mut y);
         for i in 0..n {
             y[i] /= diag[i];
@@ -224,6 +226,10 @@ fn spectral_radius_dinv_a(a: &CsrMatrix, diag: &[f64]) -> f64 {
     rho * 1.1
 }
 
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatrix, CsrMatrix, CsrMatrix)> {
     // the strength threshold is halved on each coarser level: Galerkin operators of smoothed
     // prolongators have many small couplings that would otherwise all count as weak
@@ -298,7 +304,7 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
         }
         entries.sort_by_key(|e| e.0);
         let mut last = usize::MAX;
-        for &(c, v) in entries.iter() {
+        for &(c, v) in &entries {
             if c == last {
                 *vals.last_mut().expect("entry") += v;
             } else {
@@ -317,6 +323,10 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
 
 impl Amg {
     /// Build the hierarchy for `a`.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn new(a: &CsrMatrix, settings: AmgSettings) -> Self {
         let mut levels: Vec<Level> = Vec::new();
         let mut cur = a.clone();
@@ -331,25 +341,22 @@ impl Amg {
                 });
                 break;
             }
-            match build_level(&cur, &settings, levels.len()) {
-                Some((p, r, ac)) => {
-                    levels.push(Level {
-                        a: cur,
-                        p: Some(p),
-                        r: Some(r),
-                        diag_pos,
-                    });
-                    cur = ac;
-                }
-                None => {
-                    levels.push(Level {
-                        a: cur,
-                        p: None,
-                        r: None,
-                        diag_pos,
-                    });
-                    break;
-                }
+            if let Some((p, r, ac)) = build_level(&cur, &settings, levels.len()) {
+                levels.push(Level {
+                    a: cur,
+                    p: Some(p),
+                    r: Some(r),
+                    diag_pos,
+                });
+                cur = ac;
+            } else {
+                levels.push(Level {
+                    a: cur,
+                    p: None,
+                    r: None,
+                    diag_pos,
+                });
+                break;
             }
         }
         let last = &levels.last().expect("at least one level").a;
@@ -382,7 +389,9 @@ impl Amg {
             if n <= 2000 {
                 self.coarse_lu.solve(b, x);
             } else {
-                x.iter_mut().for_each(|v| *v = 0.0);
+                for v in x.iter_mut() {
+                    *v = 0.0;
+                }
                 for _ in 0..20 {
                     gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
                     gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
@@ -483,7 +492,9 @@ impl Amg {
     /// [`Preconditioner::apply`] by the same operations, returning the first level and stage after which a value of the level's
     /// vectors is not finite (`None` if none is). Diagnostic, ADR 0363 D3; the result `z` is the same bits as `apply`'s.
     pub fn apply_traced(&self, r: &[f64], z: &mut [f64]) -> Option<(usize, &'static str)> {
-        z.iter_mut().for_each(|v| *v = 0.0);
+        for v in z.iter_mut() {
+            *v = 0.0;
+        }
         let mut first = None;
         self.cycle_traced(0, r, z, &mut first);
         first
@@ -502,7 +513,9 @@ impl Amg {
                 self.coarse_lu.solve(b, x);
                 note(x, "coarse solve", first);
             } else {
-                x.iter_mut().for_each(|v| *v = 0.0);
+                for v in x.iter_mut() {
+                    *v = 0.0;
+                }
                 for _ in 0..20 {
                     gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
                     gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
@@ -565,11 +578,17 @@ impl Amg {
 
 impl Preconditioner for Amg {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
-        z.iter_mut().for_each(|v| *v = 0.0);
+        for v in z.iter_mut() {
+            *v = 0.0;
+        }
         self.vcycle(r, z);
     }
 }
 
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn diag_positions(a: &CsrMatrix) -> Vec<usize> {
     (0..a.n)
         .map(|i| {

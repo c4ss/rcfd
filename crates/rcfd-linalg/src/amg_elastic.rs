@@ -191,7 +191,7 @@ pub fn rigid_body_modes(points: &[[f64; 3]], components: &[usize]) -> Vec<Vec<f6
         }
     }
     if n > 0 {
-        for v in x0.iter_mut() {
+        for v in &mut x0 {
             *v /= n as f64;
         }
     }
@@ -232,7 +232,9 @@ pub fn tentative_block(b: &[f64], m: usize, k: usize, tolerance: f64) -> (Vec<f6
         if after <= tolerance * before {
             continue;
         }
-        v.iter_mut().for_each(|x| *x /= after);
+        for x in &mut v {
+            *x /= after;
+        }
         cols.push(v);
     }
     let ka = cols.len();
@@ -572,7 +574,7 @@ fn aggregate_blocks(a: &CsrMatrix, bp: &[usize], theta: f64) -> (Vec<usize>, usi
         }
     }
     // pass 3: singletons
-    for slot in agg.iter_mut() {
+    for slot in &mut agg {
         if *slot == NONE {
             *slot = count;
             count += 1;
@@ -695,13 +697,15 @@ fn coarse_points(pt: &CsrMatrix, bp: &[usize], agg: &[usize], n_agg: usize, poin
 fn spectral_radius(a: &CsrMatrix, bp: &[usize], inv: &[f64], off: &[usize]) -> f64 {
     let n = a.n;
     let mut x: Vec<f64> = (0..n)
-        .map(|i| 1.0 + ((i * 2654435761usize) % 1000) as f64 * 1e-3)
+        .map(|i| 1.0 + ((i * 2_654_435_761_usize) % 1000) as f64 * 1e-3)
         .collect();
     let mut y = vec![0.0; n];
     let mut rho = 1.0;
     for _ in 0..15 {
         let nx = norm2(&x);
-        x.iter_mut().for_each(|v| *v /= nx);
+        for v in &mut x {
+            *v /= nx;
+        }
         a.matvec(&x, &mut y);
         apply_block_inverse(bp, inv, off, &mut y);
         rho = norm2(&y);
@@ -870,6 +874,10 @@ impl ElasticAmg {
         Self::build(a, block_ptr, near_null, Some(points.to_vec()), settings)
     }
 
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     fn build(
         a: &CsrMatrix,
         block_ptr: &[usize],
@@ -1093,7 +1101,9 @@ impl ElasticAmg {
 
 impl Preconditioner for ElasticAmg {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
-        z.iter_mut().for_each(|v| *v = 0.0);
+        for v in z.iter_mut() {
+            *v = 0.0;
+        }
         if !r.is_empty() {
             self.vcycle(r, z);
         }

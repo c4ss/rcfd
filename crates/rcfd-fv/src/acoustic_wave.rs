@@ -296,7 +296,9 @@ impl AcousticWaveSolver {
         let geom = &self.geom;
         let mesh = &geom.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
-        out.iter_mut().for_each(|g| *g = [0.0; 3]);
+        for g in out.iter_mut() {
+            *g = [0.0; 3];
+        }
         for f in 0..geom.n_internal {
             let (o, nb) = (own[f], nei[f]);
             let d = geom.delta[f];
@@ -381,6 +383,10 @@ impl AcousticWaveSolver {
     }
 
     /// The time derivatives of the current state at the time `t`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn rhs(&self, t: f64, dp: &mut [f64], du: &mut [Vec3], dq: &mut [f64]) {
         let geom = &self.geom;
         let mesh = &geom.mesh;
@@ -430,9 +436,15 @@ impl AcousticWaveSolver {
             (p, u)
         };
 
-        dp.iter_mut().for_each(|v| *v = 0.0);
-        du.iter_mut().for_each(|v| *v = [0.0; 3]);
-        dq.iter_mut().for_each(|v| *v = 0.0);
+        for v in dp.iter_mut() {
+            *v = 0.0;
+        }
+        for v in du.iter_mut() {
+            *v = [0.0; 3];
+        }
+        for v in dq.iter_mut() {
+            *v = 0.0;
+        }
         for f in 0..n_int {
             let (o, nb) = (own[f], nei[f]);
             let a = vec3::norm(sf[f]);

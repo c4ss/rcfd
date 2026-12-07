@@ -13,7 +13,9 @@ fn default_bcs(geom: &FvGeometry) -> Vec<Bc> {
         .map(|p| match p.kind {
             PatchKind::Empty => Bc::Empty,
             PatchKind::Cyclic => Bc::Periodic,
-            _ => Bc::ZeroGradient,
+            PatchKind::Generic | PatchKind::Wall | PatchKind::Inlet | PatchKind::Outlet | PatchKind::Symmetry => {
+                Bc::ZeroGradient
+            }
         })
         .collect()
 }
@@ -32,6 +34,10 @@ pub fn rotate(r: &[[f64; 3]; 3], v: Vec3) -> Vec3 {
 }
 
 /// Evaluate boundary coefficients for all boundary faces (indexed `f - n_internal`).
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn eval_coeffs(
     geom: &FvGeometry,
     bcs: &[Bc],

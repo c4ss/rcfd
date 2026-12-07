@@ -166,6 +166,10 @@ pub struct CsrMatrix {
 
 impl CsrMatrix {
     /// Build from (row, col, value) triplets; duplicates are summed.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn from_triplets(n: usize, mut t: Vec<(usize, usize, f64)>) -> Self {
         t.sort_by_key(|&(r, c, _)| (r, c));
         let mut row_ptr = vec![0usize; n + 1];
@@ -236,6 +240,10 @@ impl CsrMatrix {
 
     /// Sparse product `self * other`, parallel over row blocks; each row is
     /// accumulated in a fixed order, so the result is deterministic.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn matmul(&self, other: &CsrMatrix) -> CsrMatrix {
         assert_eq!(self.ncols, other.n, "dimension mismatch in matmul");
         const BLOCK: usize = 512;

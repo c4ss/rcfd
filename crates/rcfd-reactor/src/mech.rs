@@ -222,11 +222,11 @@ fn atomic_weight(el: &str) -> Option<f64> {
     Some(match el {
         "H" => 1.00794,
         "D" => 2.014,
-        "HE" => 4.002602,
+        "HE" => 4.002_602,
         "C" => 12.0107,
         "N" => 14.0067,
         "O" => 15.9994,
-        "F" => 18.998403,
+        "F" => 18.998_403,
         "NE" => 20.1797,
         "S" => 32.065,
         "CL" => 35.453,
@@ -272,7 +272,7 @@ impl Mechanism {
             }
             parts.thermo.extend(p2.thermo);
         }
-        build(parts)
+        build(&parts)
     }
 
     /// Index of a species by name (case-insensitive).
@@ -370,6 +370,10 @@ impl Mechanism {
 
     /// Net rate of progress `q_r` (mol/m3/s) of every reaction for temperature `t` and concentrations `c` (mol/m3):
     /// forward minus reverse. `q` has one entry per reaction.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn rates_of_progress(&self, t: f64, c: &[f64], q_out: &mut [f64]) {
         let g_rt: Vec<f64> = self.species.iter().map(|s| s.h_rt(t) - s.s_r(t)).collect();
         let ln_t = t.ln();
@@ -440,6 +444,10 @@ impl Mechanism {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn parse_sections(text: &str, parts: &mut Parts) -> Result<(), MechError> {
     #[derive(PartialEq)]
     enum Sec {
@@ -524,15 +532,14 @@ fn parse_sections(text: &str, parts: &mut Parts) -> Result<(), MechError> {
                         "MOLECULES" => return merr(ln, "MOLECULES units are not supported (use MOLES)"),
                         "MOLES" => {}
                         "CAL/MOLE" | "KCAL/MOLE" | "JOULES/MOLE" | "KJOULES/MOLE" | "KELVINS" | "EVOLTS" => {
-                            parts.units = w.to_string()
+                            parts.units = w.to_string();
                         }
                         other => return merr(ln, format!("unknown REACTIONS option '{other}'")),
                     }
                 }
                 continue;
-            } else {
-                return merr(ln, format!("unexpected text outside a section: '{t}'"));
             }
+            return merr(ln, format!("unexpected text outside a section: '{t}'"));
         }
         if fw == "END" {
             sec = Sec::None;
@@ -542,7 +549,7 @@ fn parse_sections(text: &str, parts: &mut Parts) -> Result<(), MechError> {
             Sec::Elem => parse_names(t, ln, parts, true)?,
             Sec::Spec => parse_names(t, ln, parts, false)?,
             Sec::React => parts.reaction_lines.push((ln, t.to_string())),
-            _ => {}
+            Sec::None | Sec::Thermo => {}
         }
     }
     Ok(())
@@ -653,19 +660,16 @@ fn parse_thermo_record(
     Ok((name, sp, atoms))
 }
 
-fn build(parts: Parts) -> Result<Mechanism, MechError> {
+fn build(parts: &Parts) -> Result<Mechanism, MechError> {
     // elements
     let mut elements: Vec<String> = Vec::new();
     let mut ew: Vec<f64> = Vec::new();
     for (name, w) in &parts.elements {
-        let wt = match w.or_else(|| atomic_weight(name)) {
-            Some(w) => w,
-            None => {
-                return merr(
-                    0,
-                    format!("element '{name}': no atomic weight known (give it as {name}/weight/)"),
-                )
-            }
+        let Some(wt) = w.or_else(|| atomic_weight(name)) else {
+            return merr(
+                0,
+                format!("element '{name}': no atomic weight known (give it as {name}/weight/)"),
+            );
         };
         elements.push(name.clone());
         ew.push(wt);
@@ -699,7 +703,7 @@ fn build(parts: Parts) -> Result<Mechanism, MechError> {
         }
         let w: f64 = atoms.iter().zip(&ew).map(|(a, w)| a * w).sum::<f64>() / 1000.0;
         let mut sp = base;
-        sp.name = n.clone();
+        sp.name.clone_from(n);
         sp.atoms = atoms;
         sp.w = w;
         species.push(sp);
@@ -709,7 +713,7 @@ fn build(parts: Parts) -> Result<Mechanism, MechError> {
         .enumerate()
         .map(|(i, s)| (s.name.to_ascii_uppercase(), i))
         .collect();
-    let (e_scale, _) = match parts.units.as_str() {
+    let (e_scale, ()) = match parts.units.as_str() {
         "CAL/MOLE" => (4.184 / R_GAS, ()),
         "KCAL/MOLE" => (4184.0 / R_GAS, ()),
         "JOULES/MOLE" => (1.0 / R_GAS, ()),
@@ -750,6 +754,10 @@ fn convert_a(a: f64, order: f64) -> f64 {
     a * 1e-6_f64.powf(order - 1.0)
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn parse_reaction(
     text: &str,
     ln: usize,

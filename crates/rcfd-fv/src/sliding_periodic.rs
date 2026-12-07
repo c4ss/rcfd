@@ -219,6 +219,10 @@ fn largest_on(edges: &[(usize, usize)], a: &[f64]) -> f64 {
 
 /// [`coupled_solve`] with the part-mean threshold `threshold`.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn coupled_solve_above(
     geom: &FvGeometry,
     edges: &[(usize, usize)],
@@ -264,6 +268,18 @@ fn add_coupling(x: &mut [f64], cp: &Coupling, vals: &[f64]) {
 
 /// The body of [`periodic_sliding_step`] (`Off`: the base), of [`periodic_sliding_step_coupled`]
 /// (`FluxScale`) and of [`periodic_sliding_step_with`].
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn step_impl(
     old_geom: &FvGeometry,
     old: &PeriodicSlidingMesh,
@@ -388,7 +404,7 @@ fn step_impl(
             n_rotor_cells: new.n_rotor_cells(),
             rotation: rotation_matrix(axis, -(images as f64) * angle),
         }),
-        _ => None,
+        Periodicity::Translation { .. } | Periodicity::Rotation { .. } => None,
     };
     let u_new: Cow<[Vec3]> = match &reimage {
         None => Cow::Borrowed(u_old),
@@ -795,7 +811,7 @@ mod tests_f711 {
         let g0 = geom(&old.mesh);
         let (mut u, phi) = old_state(&g0);
         let st = periodic_sliding_step(&g0, &old, &new, &phi, &u.values, DT).unwrap();
-        let names: Vec<String> = WALLS.iter().map(|s| s.to_string()).collect();
+        let names: Vec<String> = WALLS.iter().map(|s| (*s).to_string()).collect();
         let dpdn = periodic_rotor_wall_conditions(&mut u, &st, &g0, &new, &names, 1.0, DT).unwrap();
         Sector { st, new, u, dpdn }
     }
@@ -811,7 +827,7 @@ mod tests_f711 {
         let g0 = geom(&old.mesh);
         let (mut u, phi) = old_state(&g0);
         let st = sliding_step(&g0, &old, &new, &phi, &u.values, DT).unwrap();
-        let names: Vec<String> = WALLS.iter().map(|s| s.to_string()).collect();
+        let names: Vec<String> = WALLS.iter().map(|s| (*s).to_string()).collect();
         let dpdn = rotor_wall_conditions(&mut u, &st, &g0, &new, &names, 1.0, DT).unwrap();
         Annulus { st, u, dpdn }
     }

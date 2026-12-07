@@ -27,7 +27,7 @@ impl Jacobi {
     /// Build from a diagonal (zero entries are treated as 1).
     pub fn new(diag: &[f64]) -> Self {
         Jacobi {
-            inv: diag.iter().map(|&d| if d != 0.0 { 1.0 / d } else { 1.0 }).collect(),
+            inv: diag.iter().map(|&d| if d == 0.0 { 1.0 } else { 1.0 / d }).collect(),
         }
     }
 }
@@ -61,7 +61,7 @@ impl Ic0 {
             let (l, u) = (m.addr.lower[f], m.addr.upper[f]);
             r_d[u] -= m.upper[f] * m.upper[f] / r_d[l];
         }
-        for d in r_d.iter_mut() {
+        for d in &mut r_d {
             *d = 1.0 / *d;
         }
         let fwd = (0..m.upper.len()).map(|f| r_d[m.addr.upper[f]] * m.upper[f]).collect();
@@ -103,6 +103,10 @@ pub struct Ilu0 {
 
 impl Ilu0 {
     /// Factorise `a` (every row must contain its diagonal).
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn new(a: &CsrMatrix) -> Self {
         let n = a.n;
         let mut lu = a.val.clone();
@@ -183,7 +187,7 @@ impl ChebyshevCoeffs {
     pub fn new(a: &CsrMatrix, degree: usize) -> Option<Self> {
         let degree = degree.max(1);
         let diag = a.diag();
-        let dinv: Vec<f64> = diag.iter().map(|&d| if d != 0.0 { 1.0 / d } else { 1.0 }).collect();
+        let dinv: Vec<f64> = diag.iter().map(|&d| if d == 0.0 { 1.0 } else { 1.0 / d }).collect();
         let mut lmax = 0.0f64;
         for i in 0..a.n {
             let s: f64 = (a.row_ptr[i]..a.row_ptr[i + 1]).map(|k| a.val[k].abs()).sum();
@@ -237,7 +241,9 @@ impl Preconditioner for Chebyshev {
         let mut rc: Vec<f64> = (0..n).map(|i| c.dinv[i] * r[i]).collect();
         let mut d: Vec<f64> = rc.iter().map(|v| v / c.theta).collect();
         let mut t = vec![0.0; n];
-        z.iter_mut().for_each(|v| *v = 0.0);
+        for v in z.iter_mut() {
+            *v = 0.0;
+        }
         for i in 0..c.degree {
             for k in 0..n {
                 z[k] += d[k];
@@ -379,9 +385,9 @@ impl BlockJacobi {
                 reason: format!("must start at 0 and end at {n}"),
             });
         }
-        if let Some(w) = block_ptr.windows(2).find(|w| w[1] <= w[0]) {
+        if let Some([w_0, w_1, ..]) = block_ptr.windows(2).find(|w| w[1] <= w[0]) {
             return Err(PrecondError::InvalidBlocks {
-                reason: format!("not strictly increasing at {} -> {}", w[0], w[1]),
+                reason: format!("not strictly increasing at {w_0} -> {w_1}"),
             });
         }
         let mut factor = Vec::new();

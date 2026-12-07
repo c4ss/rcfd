@@ -170,6 +170,10 @@ impl FollowHistory {
 /// and the fixed-flux pressure gradient `dp/dn = -n . (c0 u_b^{n+1} - c1 u_b^n + c2 u_b^{n-1}) / dt`. The step is recorded
 /// in `hist`. Fails, leaving `u` and `hist` unchanged, for a patch that does not exist and for other patches or another
 /// number of boundary faces than those recorded.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 pub fn set_follow_conditions_bdf2(
     u: &mut VectorField,
     step: &MeshStep,

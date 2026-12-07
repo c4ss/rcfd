@@ -34,6 +34,7 @@ use crate::sixdof::patch_face_forces;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::motion::patch_points;
 use rcfd_mesh::Mesh;
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 mod mapping;
@@ -561,6 +562,10 @@ fn checked(v: Vec<Vec3>, n: usize, what: &str) -> Result<Vec<Vec3>, String> {
 /// array length or a non-finite value or reports a time other than `t + dt` (within `1e-9 dt`), and for the cap with
 /// `Stop`. Fails before anything is touched for invalid settings, a `dt` that is not positive, a map that does not fit the
 /// participants and participants whose times differ.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn coupled_step(
     fluid: &mut dyn Fluid,
     structure: &mut dyn Structure,
@@ -714,7 +719,7 @@ pub fn coupled_step(
         Err(mut e) => {
             for r in [fluid.restore(), structure.restore()] {
                 if let Err(m) = r {
-                    e.message.push_str(&format!("; and the restore failed: {m}"));
+                    let _ = write!(e.message, "; and the restore failed: {m}");
                 }
             }
             Err(e)
@@ -1037,7 +1042,7 @@ impl Structure for SprungWall {
                 self.q.len()
             ));
         }
-        if !(dt.is_finite() && dt > 0.0) || !forces.iter().flatten().all(|x| x.is_finite()) {
+        if !(dt.is_finite() && dt > 0.0 && forces.iter().flatten().all(|x| x.is_finite())) {
             return Err("sprung wall: the step must be positive and the forces finite".into());
         }
         for (i, force) in forces.iter().enumerate() {

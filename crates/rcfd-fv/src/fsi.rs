@@ -264,6 +264,10 @@ pub enum WallPressure {
 ///
 /// Fails as [`strong_step`], and for a non-empty `wall_dpdn` that does not have one entry per boundary face.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn strong_step_with(
     flow: &mut PimpleSolver,
     body: &mut Body,
@@ -358,7 +362,7 @@ pub fn strong_step_with(
             let st = move_mesh(&flow.geom, pts, dt)?;
             let walls = set_follow_conditions(&mut flow.u, &st, &geom0.mesh, &coupling.follow_patches, dt)?;
             out.min_volume_ratio = st.min_volume_ratio;
-            out.mesh_flux = st.mesh_flux.clone();
+            out.mesh_flux.clone_from(&st.mesh_flux);
             last_walls.clone_from(&walls);
             out.flow = flow.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
             if !flow.u.values.iter().flatten().all(|x| x.is_finite()) {

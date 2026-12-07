@@ -173,7 +173,7 @@ mod tests {
 
     fn co2(kind: CubicKind) -> RealGas {
         RealGas {
-            eos: CubicEos::new(kind, 304.1282, 7.3773e6, 0.22394, 0.0440098).unwrap(),
+            eos: CubicEos::new(kind, 304.1282, 7.3773e6, 0.22394, 0.044_009_8).unwrap(),
             cp0: 940.0,
         }
     }

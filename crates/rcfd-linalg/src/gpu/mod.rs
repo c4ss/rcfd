@@ -218,12 +218,10 @@ pub fn skip_without_device(test: &str) -> bool {
     match probe() {
         DeviceStatus::Available(_) => false,
         DeviceStatus::Unavailable { reason } => {
-            if std::env::var("RCFD_GPU_REQUIRE")
-                .map(|v| !v.is_empty() && v != "0")
-                .unwrap_or(false)
-            {
-                panic!("RCFD_GPU_REQUIRE is set but there is no usable device: {reason}");
-            }
+            assert!(
+                !std::env::var("RCFD_GPU_REQUIRE").is_ok_and(|v| !v.is_empty() && v != "0"),
+                "RCFD_GPU_REQUIRE is set but there is no usable device: {reason}"
+            );
             eprintln!("GPU TEST SKIPPED: {test}: {reason}");
             true
         }

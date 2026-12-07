@@ -49,6 +49,10 @@ pub fn equilibrium_tp(mech: &Mechanism, x0: &[f64], t: f64, p: f64) -> Result<Eq
     equilibrium_tp_guess(mech, x0, t, p, None)
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn equilibrium_tp_guess(
     mech: &Mechanism,
     x0: &[f64],
@@ -94,12 +98,8 @@ fn equilibrium_tp_guess(
         let nk: Vec<f64> = ln_n.iter().map(|v| v.exp()).collect();
         let big = ln_big.exp();
         let mu: Vec<f64> = (0..nsp).map(|k| c[k] + ln_n[k] - ln_big).collect();
-        for v in mat.iter_mut() {
-            *v = 0.0;
-        }
-        for r in rhs.iter_mut() {
-            *r = 0.0;
-        }
+        mat.fill(0.0);
+        rhs.fill(0.0);
         let mut sum_nk = 0.0;
         let mut sum_nmu = 0.0;
         for k in 0..nsp {

@@ -111,10 +111,10 @@ impl Buckets {
     }
     fn remove(&mut self, i: usize) {
         let (p, q) = (self.prev[i], self.next[i]);
-        if p != NONE {
-            self.next[p] = q;
-        } else {
+        if p == NONE {
             self.head[self.degree[i]] = q;
+        } else {
+            self.next[p] = q;
         }
         if q != NONE {
             self.prev[q] = p;
@@ -137,7 +137,7 @@ fn adjacency(a: &CsrMatrix) -> Vec<Vec<usize>> {
             }
         }
     }
-    for row in adj.iter_mut() {
+    for row in &mut adj {
         row.sort_unstable();
         row.dedup();
     }
@@ -146,6 +146,14 @@ fn adjacency(a: &CsrMatrix) -> Vec<Vec<usize>> {
 
 /// Approximate minimum degree order of the pattern of the square matrix `a` (both triangles are read): `order[i]` = original
 /// index eliminated at position `i`.
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn minimum_degree_order(a: &CsrMatrix) -> Vec<usize> {
     let n = a.n;
     let mut vars = adjacency(a);
@@ -452,6 +460,10 @@ fn order_of(a: &CsrMatrix, ordering: &SparseOrdering) -> Result<Vec<usize>, Skyl
 ///
 /// # Panics
 /// If `order` is not a permutation of `0..a.n` or `a` is not square.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 pub fn elimination_tree(a: &CsrMatrix, order: &[usize]) -> Vec<Option<usize>> {
     assert_eq!(a.n, a.ncols, "square matrix");
     check_permutation(order, a.n).expect("a permutation");
@@ -463,6 +475,10 @@ pub fn elimination_tree(a: &CsrMatrix, order: &[usize]) -> Vec<Option<usize>> {
 ///
 /// # Panics
 /// If `order` is not a permutation of `0..a.n` or `a` is not square.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 pub fn factor_count(a: &CsrMatrix, order: &[usize]) -> usize {
     assert_eq!(a.n, a.ncols, "square matrix");
     check_permutation(order, a.n).expect("a permutation");
@@ -733,6 +749,10 @@ impl Dissection<'_> {
     }
 
     /// D1 steps 3 and 4: the least-ratio level of a level structure rooted at a pseudo-peripheral vertex; `None` for a leaf.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     fn split_levels(&mut self, set: &[usize]) -> Option<Split> {
         let ecc = |l: &[(usize, usize)]| l.last().map_or(0, |&(_, h)| h);
         let mut levels = self.bfs(set[0]);
@@ -1156,11 +1176,11 @@ struct Symbolic {
 /// The supernodal factorisation of the permuted matrix `c` (D3) with the pivot test `test`; a refusal carries
 /// the elimination position of the refused pivot. The symbolic phase ([`analyse`]) then the numeric phase ([`numeric`]).
 fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
-    c: Permuted<T>,
+    c: &Permuted<T>,
     test: &P,
 ) -> Result<Supernodal<T>, Refusal<T>> {
-    let cols = columns_of(&c, T::ZERO);
-    let sym = analyse(&c, cols.ptr, cols.idx);
+    let cols = columns_of(c, T::ZERO);
+    let sym = analyse(c, cols.ptr, cols.idx);
     let (values, d, max_front, split_fronts, peak) = numeric(&sym, &c.diag, &cols.val, test)?;
     let Symbolic {
         sn_ptr, col_sn, rows, ..
@@ -1256,6 +1276,10 @@ type Numeric<T> = (Vec<Vec<T>>, Vec<T>, usize, usize, usize);
 
 /// The numeric phase on the symbolic phase `sym`, with the diagonal `diag` of the permuted matrix and the
 /// values `colval` of its strict lower triangle in the column structure of `sym`.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     sym: &Symbolic,
     diag: &[T],
@@ -1504,7 +1528,7 @@ impl SupernodalLdlt {
             };
             (refused || !dk.is_finite()).then_some((theta, 0.0))
         };
-        match supernodal_factor(c, &test) {
+        match supernodal_factor(&c, &test) {
             Ok(f) => Ok(SupernodalLdlt { n, order, f }),
             Err((k, pivot, threshold, _)) => Err(SkylineError::Pivot {
                 row: order[k],
@@ -1702,7 +1726,10 @@ impl ComplexSupernodalLdlt {
         };
         let order = order_of(&pattern, &opts.ordering).map_err(|e| match e {
             SkylineError::BadOrdering { reason } => ComplexSkylineError::BadOrdering { reason },
-            other => ComplexSkylineError::Malformed {
+            other @ (SkylineError::NotSquare { .. }
+            | SkylineError::NonFinite { .. }
+            | SkylineError::Unsymmetric { .. }
+            | SkylineError::Pivot { .. }) => ComplexSkylineError::Malformed {
                 reason: other.to_string(),
             },
         })?;
@@ -1713,7 +1740,7 @@ impl ComplexSupernodalLdlt {
             let theta = ((w as f64 + 1.0) * f64::EPSILON * scale).max(tau * scale);
             (dk.abs() <= theta || !dk.is_finite()).then_some((theta, scale))
         };
-        match supernodal_factor(c, &test) {
+        match supernodal_factor(&c, &test) {
             Ok(f) => Ok(ComplexSupernodalLdlt { n, order, f }),
             Err((k, pivot, threshold, scale)) => Err(ComplexSkylineError::Pivot {
                 row: order[k],

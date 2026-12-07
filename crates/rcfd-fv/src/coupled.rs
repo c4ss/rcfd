@@ -253,6 +253,10 @@ impl CoupledSolver {
     /// pressure) on every boundary face of a fluid cell; periodic patches are not supported. `solid` marks cells that
     /// are removed from the pressure-velocity system: `u = 0`, `p = 0` there and no-slip, zero-flux walls
     /// at the faces towards the fluid.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn with_solids(
         geom: Arc<FvGeometry>,
         u: VectorField,
@@ -419,7 +423,7 @@ impl CoupledSolver {
         // the reference cell's continuity row is replaced by p = p_ref
         if use_ref {
             let ref_cell = settings.p_ref.0;
-            for t in d_t.iter_mut() {
+            for t in &mut d_t {
                 t.retain(|&(r, _, _)| r != ref_cell);
             }
         }
@@ -475,6 +479,14 @@ impl CoupledSolver {
     }
 
     /// Run one outer iteration.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn iterate(&mut self) -> IterationInfo {
         let g = self.geom.clone();
         let mesh = &g.mesh;
@@ -519,7 +531,7 @@ impl CoupledSolver {
                             (own[f], 1.0, g.dn[i] * grad)
                         }
                         FaceClass::Open => (own[f], 1.0, open_pressure(f)),
-                        _ => continue,
+                        FaceClass::Skip | FaceClass::Fluid => continue,
                     };
                     for (ci, &k) in self.comps.iter().enumerate() {
                         pc[ci][cell] += sgn * sf[f][k] * extra;

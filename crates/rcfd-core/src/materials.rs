@@ -76,7 +76,11 @@ impl PropertyLaw {
                 bad("Sutherland's law needs a positive reference value and temperature and S > -T_ref")
             }
             PropertyLaw::Vogel(v) => v.validate(),
-            _ => Ok(()),
+            PropertyLaw::Constant(_)
+            | PropertyLaw::Polynomial(_)
+            | PropertyLaw::Sutherland { .. }
+            | PropertyLaw::PiecewiseLinear(_)
+            | PropertyLaw::PiecewisePolynomial(_) => Ok(()),
         }
     }
 }

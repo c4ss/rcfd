@@ -126,6 +126,10 @@ impl Lorentz {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn solve_current(
         &self,
         geom: &FvGeometry,
@@ -169,7 +173,9 @@ impl Lorentz {
         // boundary conditions of the potential
         let mut has_fixed = false;
         for (i, p) in mesh.patches().iter().enumerate() {
-            if geom.periodic_partner.get(i).is_some_and(|x| x.is_some()) || (p.size > 0 && geom.empty[p.start]) {
+            if geom.periodic_partner.get(i).is_some_and(std::option::Option::is_some)
+                || (p.size > 0 && geom.empty[p.start])
+            {
                 continue;
             }
             let kind = self

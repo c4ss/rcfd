@@ -41,6 +41,10 @@ pub mod moving;
 
 /// Settings of the transient solver.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off switches set by the case reader; the public shape is fixed"
+)]
 pub struct PimpleSettings {
     /// Kinematic viscosity.
     pub nu: f64,
@@ -127,6 +131,10 @@ pub struct PimpleSettings {
 /// every other flag accepts one combination the correctors are otherwise refused with. A flag without `enabled`
 /// does nothing. [`ConsistentCorrectors::conflicts`] names the combinations that are not supported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off switches set by the case reader; the public shape is fixed"
+)]
 pub struct ConsistentCorrectors {
     /// Use the consistent correctors.
     pub enabled: bool,
@@ -175,9 +183,7 @@ impl ConsistentCorrectors {
             out.push(R::FractionalStep);
         }
         if ctx.non_orth_correctors > 0 {
-            if !self.non_orthogonal {
-                out.push(R::NonOrthogonal);
-            } else {
+            if self.non_orthogonal {
                 if ctx.gradient_pressure {
                     out.push(R::NonOrthogonalGradientOptions);
                 }
@@ -187,33 +193,35 @@ impl ConsistentCorrectors {
                 if ctx.moving_mesh {
                     out.push(R::NonOrthogonalMovingMesh);
                 }
+            } else {
+                out.push(R::NonOrthogonal);
             }
         }
         if ctx.component_diagonal {
-            if !self.component_diagonal {
-                out.push(R::ComponentDiagonal);
-            } else {
+            if self.component_diagonal {
                 if ctx.periodic_faces {
                     out.push(R::ComponentDiagonalPeriodic);
                 }
                 if ctx.moving_mesh {
                     out.push(R::ComponentDiagonalMovingMesh);
                 }
+            } else {
+                out.push(R::ComponentDiagonal);
             }
         }
         if ctx.body_force && !self.body_force {
             out.push(R::BodyForce);
         }
         if ctx.face_jump {
-            if !self.face_jump {
-                out.push(R::FaceJump);
-            } else {
+            if self.face_jump {
                 if ctx.periodic_faces {
                     out.push(R::FaceJumpPeriodic);
                 }
                 if ctx.moving_mesh {
                     out.push(R::FaceJumpMovingMesh);
                 }
+            } else {
+                out.push(R::FaceJump);
             }
         }
         if ctx.periodic_faces && !self.periodic {
@@ -234,6 +242,10 @@ impl ConsistentCorrectors {
 
 /// The settings a set of consistent-corrector flags is validated against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off switches set by the case reader; the public shape is fixed"
+)]
 pub struct ConsistentContext {
     /// The fractional step is selected (`PimpleSettings::fractional`).
     pub fractional: bool,
@@ -1338,7 +1350,7 @@ impl PimpleSolver {
 
     /// What the consistent-corrector flags are validated against at this step. The periodic faces are searched only
     /// when a flag in effect can be refused with them.
-    fn consistent_context(&self, flags: &ConsistentCorrectors) -> ConsistentContext {
+    fn consistent_context(&self, flags: ConsistentCorrectors) -> ConsistentContext {
         let s = &self.settings;
         let (non_orth, jump) = (s.non_orth_correctors > 0, self.face_jump.is_some());
         let periodic_matters = !flags.periodic
@@ -1356,7 +1368,7 @@ impl PimpleSolver {
                 && pressure_bc(&self.geom, &self.u, &self.p)
                     .coupled
                     .iter()
-                    .any(|c| c.is_some()),
+                    .any(std::option::Option::is_some),
             moving_mesh: self.ale.is_some(),
         }
     }
@@ -1365,7 +1377,7 @@ impl PimpleSolver {
     /// supplies are checked again in every outer iteration.
     fn consistent_conflict(&self) -> Option<ConsistentRefusal> {
         let flags = self.settings.consistent;
-        flags.validate(&self.consistent_context(&flags)).err()
+        flags.validate(&self.consistent_context(flags)).err()
     }
 
     /// First cell with a non-finite velocity component.
@@ -1383,6 +1395,14 @@ impl PimpleSolver {
     /// Advance one time step of size `dt`; `hook` (if any) is called at the start of every outer iteration with the current
     /// velocity and flux and supplies the solution-dependent momentum sources of that iteration. The hook is not
     /// used by the non-iterative fractional-step advance.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn step_with(&mut self, dt: f64, mut hook: Option<&mut OuterHook>) -> StepInfo {
         // the landing mark holds for this step only
         let landing = std::mem::take(&mut self.correctors.landing);
@@ -1439,7 +1459,7 @@ impl PimpleSolver {
         let mut p_iters = 0;
 
         // transient Rhie-Chow data: (c1, c2) weights of the old levels, sized for the scheme
-        let (c1, c2) = ddt_history_weights(&s.time_scheme, &self.hist_u[0], dt);
+        let (c1, c2) = ddt_history_weights(s.time_scheme, &self.hist_u[0], dt);
         let ddt_defect = self.ddt_defect(&g, (c1, c2));
 
         // no estimate and no adaptive count on a moving mesh
@@ -1478,13 +1498,13 @@ impl PimpleSolver {
                 && (self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())
             {
                 use ConsistentRefusal as R;
-                let found = cf.conflicts(&self.consistent_context(&cf));
+                let found = cf.conflicts(&self.consistent_context(cf));
                 let is_jump = |r: &&R| matches!(r, R::FaceJump | R::FaceJumpPeriodic | R::FaceJumpMovingMesh);
                 found
                     .iter()
                     .find(is_jump)
                     .or_else(|| found.iter().find(|r| matches!(r, R::BodyForce)))
-                    .map(|r| r.stage())
+                    .map(ConsistentRefusal::stage)
             } else {
                 None
             };
@@ -1563,10 +1583,10 @@ impl PimpleSolver {
                     (res_u, res_p, p_iters),
                 );
             }
-            for a in a_p.iter_mut() {
+            for a in &mut a_p {
                 *a /= n_active;
             }
-            for h in h1.iter_mut() {
+            for h in &mut h1 {
                 *h /= n_active;
             }
             // the unbounded extension is refused where it can amplify
@@ -1618,7 +1638,11 @@ impl PimpleSolver {
             // a flux face that returns the fluid velocity reversed is refused with a single PISO corrector
             // (not for a start projected onto the fluid region)
             if n_corr == 1 && s.n_outer == 1 && !self.start_projected {
-                if let Some((c, w)) = self.immersed.as_ref().and_then(|ib| ib.single_corrector_face()) {
+                if let Some((c, w)) = self
+                    .immersed
+                    .as_ref()
+                    .and_then(super::immersed::ImmersedForcing::single_corrector_face)
+                {
                     let res = (res_u, res_p, p_iters);
                     return self.trip(
                         dt,
@@ -1887,6 +1911,14 @@ impl PimpleSolver {
     /// `HbyA` and its face flux `phiHbyA` of a corrector with the current velocity and pressure, the immersed volume source,
     /// the equation-only flux parts of the consistent correctors and the face coefficient of the pressure equation.
     #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn corrector_flux(
         &self,
         g: &FvGeometry,
@@ -2066,6 +2098,14 @@ impl PimpleSolver {
     /// pressure gradient `grad_p` and the body acceleration `body`; returns the predicted cell velocities and the frozen
     /// matrices. `res_u` takes the initial residual of the first outer iteration.
     #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn momentum_predictor(
         &self,
         g: &FvGeometry,
@@ -2173,7 +2213,7 @@ impl PimpleSolver {
                 match (&a.vol_older, &self.hist_u[k].older) {
                     // the three-level step (only with the BDF2 opt-in of the moving step)
                     (Some(_), Some(older)) if c2 != 0.0 => {
-                        a.fix_ddt_bdf2(&mut m, vol, &self.hist_u[k].old, older, c1, c2, dt)
+                        a.fix_ddt_bdf2(&mut m, vol, &self.hist_u[k].old, older, c1, c2, dt);
                     }
                     _ => a.fix_ddt(&mut m, vol, &self.hist_u[k].old, dt),
                 }
@@ -2207,7 +2247,7 @@ impl PimpleSolver {
             if cf.enabled {
                 add_consistent_h1(&mut h1, &m, &lk, cf.periodic);
             }
-            diag_k[k] = m.a.diag.clone();
+            diag_k[k].clone_from(&m.a.diag);
             mats[k] = Some(m);
             links[k] = lk;
         }
@@ -2226,6 +2266,14 @@ impl PimpleSolver {
     /// One application of the linearised pressure-lag map of a step: the pressure error `e` drives the momentum predictors
     /// and the `n_corr` correctors of every outer iteration with the frozen matrices of `ctx`; returns the pressure error at the end of
     /// the step.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn lag_map(
         &self,
         ctx: &LagCtx,
@@ -2291,13 +2339,13 @@ impl PimpleSolver {
                 if cf.enabled {
                     add_consistent_h1(&mut h1, &m, &ctx.links[k], cf.periodic);
                 }
-                diag_k[k] = m.a.diag.clone();
+                diag_k[k].clone_from(&m.a.diag);
                 used[k] = Some(m);
             }
-            for a in a_p.iter_mut() {
+            for a in &mut a_p {
                 *a /= n_active;
             }
-            for h in h1.iter_mut() {
+            for h in &mut h1 {
                 *h /= n_active;
             }
             let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
@@ -2362,6 +2410,10 @@ impl PimpleSolver {
     /// Power-iteration estimate of the spectral radius of the pressure-lag map with `n_corr` correctors, the cell of
     /// the largest mode entry and the normalised mode. `warm` (same length as the cells) replaces the ADR 0073 start vector (ADR 0156
     /// D3: the search starts each count from the previous count's mode).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn lag_amplification_n(
         &self,
         ctx: &LagCtx,
@@ -2385,7 +2437,7 @@ impl PimpleSolver {
         let hom: Option<crate::immersed::ImmersedForcing> = match &self.immersed {
             Some(ib) if self.immersed_lag && !ib.flux_faces.is_empty() => {
                 let mut h = ib.clone();
-                for ff in h.flux_faces.iter_mut() {
+                for ff in &mut h.flux_faces {
                     ff.wall = [0.0; 3];
                     ff.rigid = 0.0;
                 }
@@ -2410,7 +2462,9 @@ impl PimpleSolver {
         let norm = |e: &mut Vec<f64>| -> f64 {
             if !fixed_level {
                 let m = e.iter().zip(wv).map(|(a, v)| a * v).sum::<f64>() / tw;
-                e.iter_mut().for_each(|x| *x -= m);
+                for x in e.iter_mut() {
+                    *x -= m;
+                }
             }
             e.iter().zip(wv).map(|(a, v)| a * a * v).sum::<f64>().sqrt()
         };
@@ -2423,7 +2477,7 @@ impl PimpleSolver {
                 hi[k] = hi[k].max(x[k]);
             }
         }
-        let mut seed: u64 = 0x2545F4914F6CDD1D;
+        let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
         let mut e: Vec<f64> = match warm {
             Some(w) if w.len() == n => w.to_vec(),
             _ => cc
@@ -2447,7 +2501,9 @@ impl PimpleSolver {
         if n0 <= 0.0 || !n0.is_finite() {
             return (0.0, 0, e);
         }
-        e.iter_mut().for_each(|x| *x /= n0);
+        for x in &mut e {
+            *x /= n0;
+        }
         let mut logs = Vec::with_capacity(iterations);
         for _ in 0..iterations {
             let mut next = self.lag_map(ctx, n_corr, &e, &pbc_h, hom.as_ref(), lf);
@@ -2709,12 +2765,11 @@ fn consistent_split(
     let mesh = &g.mesh;
     let (own, nei, sf) = (mesh.owner(), mesh.neighbour(), mesh.face_area_vectors());
     let n_int = g.n_internal;
-    let dr_f = match dr_face {
-        Some(d) => d.to_vec(),
-        None => {
-            let dr: Vec<f64> = r_t.iter().zip(r_au).map(|(t, a)| t - a).collect();
-            face_interpolate(g, &dr)
-        }
+    let dr_f = if let Some(d) = dr_face {
+        d.to_vec()
+    } else {
+        let dr: Vec<f64> = r_t.iter().zip(r_au).map(|(t, a)| t - a).collect();
+        face_interpolate(g, &dr)
     };
     for f in 0..n_int {
         phi_hby_a[f] += dr_f[f] * g.lap_coeff[f] * (p_prev[nei[f]] - p_prev[own[f]]);
@@ -2726,7 +2781,7 @@ fn consistent_split(
         }
         phi_hby_a[f] += dr_f[f] * vec3::norm(sf[f]) * pbc.coeffs[i].gradient(p_prev[own[f]]);
     }
-    if pbc.coupled.iter().any(|c| c.is_some()) {
+    if pbc.coupled.iter().any(std::option::Option::is_some) {
         // periodic faces (reached only with `consistent_periodic`), the steady SIMPLEC's form: the pair
         // mean of the coefficient and the partner-cell difference over the summed distances, as the pressure equation has them
         let dr_c = crate::pressure::coupled_gamma(g, pbc, &dr_f);
@@ -2773,12 +2828,11 @@ fn consistent_non_orth(
     let mesh = &g.mesh;
     let (own, nei, sf) = (mesh.owner(), mesh.neighbour(), mesh.face_area_vectors());
     let n_int = g.n_internal;
-    let dr_f = match dr_face {
-        Some(d) => d.to_vec(),
-        None => {
-            let dr: Vec<f64> = r_t.iter().zip(r_au).map(|(t, a)| t - a).collect();
-            face_interpolate(g, &dr)
-        }
+    let dr_f = if let Some(d) = dr_face {
+        d.to_vec()
+    } else {
+        let dr: Vec<f64> = r_t.iter().zip(r_au).map(|(t, a)| t - a).collect();
+        face_interpolate(g, &dr)
     };
     let gr = least_squares(g, p_prev, &boundary_values_pbc(g, pbc, p_prev));
     let k_of = |f: usize| {
@@ -2806,7 +2860,7 @@ fn consistent_non_orth(
 
 /// Weights `(c1, c2)` of the old levels in the time derivative
 /// `(c0 u - c1 u^n + c2 u^{n-1}) / dt` for the active scheme and history.
-fn ddt_history_weights(scheme: &TimeScheme, hist: &History, dt: f64) -> (f64, f64) {
+fn ddt_history_weights(scheme: TimeScheme, hist: &History, dt: f64) -> (f64, f64) {
     match (scheme, &hist.older, hist.dt_old) {
         (TimeScheme::Bdf2, Some(_), Some(dt_old)) => {
             let r = dt / dt_old;
@@ -2867,12 +2921,12 @@ impl PimpleSolver {
                 reason: "state size does not match the mesh".into(),
             });
         }
-        self.u.values = st.u.clone();
-        self.p.values = st.p.clone();
-        self.phi = st.phi.clone();
+        self.u.values.clone_from(&st.u);
+        self.p.values.clone_from(&st.p);
+        self.phi.clone_from(&st.phi);
         self.time = st.time;
         self.step_no = st.step_no;
-        self.hist_u = st.hist_u.clone();
+        self.hist_u.clone_from(&st.hist_u);
         self.phi_hist = st.phi_hist.clone();
         self.history.clear();
         self.history.extend(st.last);
@@ -2900,12 +2954,11 @@ impl PimpleSolver {
         }
         self.u.values = u;
         self.p.values = p;
-        self.phi = match phi {
-            Some(f) => f,
-            None => {
-                let bu = self.u.boundary_values(&self.geom);
-                face_flux(&self.geom, &self.u.values, &bu)
-            }
+        self.phi = if let Some(f) = phi {
+            f
+        } else {
+            let bu = self.u.boundary_values(&self.geom);
+            face_flux(&self.geom, &self.u.values, &bu)
         };
         self.hist_u = [0, 1, 2].map(|k| History::new(self.u.values.iter().map(|v| v[k]).collect()));
         self.phi_hist = History::new(self.phi.clone());

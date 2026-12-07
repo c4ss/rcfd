@@ -394,7 +394,7 @@ impl KEpsilon {
             sigma_k,
             sigma_e,
             gradient: None,
-            seam: Default::default(),
+            seam: super::eddy::SeamPairs::default(),
             wall_log: vec![false; geom.n_cells()],
             wall_dist,
             wall_faces,
@@ -417,7 +417,7 @@ impl KEpsilon {
                     dt,
                     k: History::new(self.k.values.clone()),
                     eps: History::new(self.eps.values.clone()),
-                })
+                });
             }
             Some(t) => {
                 t.k.push(self.k.values.clone(), t.dt);
@@ -538,6 +538,14 @@ impl KEpsilon {
 
     /// One sweep: solve k and epsilon on the flux `phi` for the current velocity, then update
     /// `nut` and `wall_nut`. Returns the largest relative change of `nut`.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
         let g = self.geom.clone();
         let n = g.n_cells();
@@ -633,7 +641,9 @@ impl KEpsilon {
         }
         let mut knew = kv.clone();
         mk.solve(&mut knew, &self.solver);
-        knew.iter_mut().for_each(|x| *x = x.max(1e-10));
+        for x in &mut knew {
+            *x = x.max(1e-10);
+        }
         self.k.values = knew;
 
         // ---- epsilon equation (uses the updated k)
@@ -679,7 +689,9 @@ impl KEpsilon {
         }
         let mut enew = ev.clone();
         me.solve(&mut enew, &self.solver);
-        enew.iter_mut().for_each(|x| *x = x.max(1e-10));
+        for x in &mut enew {
+            *x = x.max(1e-10);
+        }
         // enhanced wall treatment: blend the transported epsilon and the eddy viscosity with the two-layer values
         // for Re_y < 200 (lambda = weight of the transported values)
         let mut nut_outer: Vec<Option<(f64, f64, f64)>> = vec![None; n];

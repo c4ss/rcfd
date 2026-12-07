@@ -476,7 +476,13 @@ impl PtTable {
                 path: "saturation".into(),
                 reason: format!("saturation line: {reason}"),
             },
-            e => e,
+            e @ (Error::UnitParse(_)
+            | Error::DimensionMismatch { .. }
+            | Error::PathNotFound(_)
+            | Error::Mesh(_)
+            | Error::Io(_)
+            | Error::Numerical(_)
+            | Error::Other(_)) => e,
         })?;
         Ok(Self {
             t,

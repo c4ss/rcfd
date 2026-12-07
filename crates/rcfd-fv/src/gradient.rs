@@ -370,7 +370,7 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
                 - cells.iter().fold(f64::INFINITY, |a, &v| a.min(v));
             (k * range).powi(2)
         }
-        _ => 0.0,
+        Limiter::BarthJespersen | Limiter::Venkatakrishnan(_) => 0.0,
     };
     let mut update = |c: usize, f: usize| {
         let d = vec3::dot(grad[c], vec3::sub(cf[f], cc[c]));
@@ -388,7 +388,7 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
             Limiter::Venkatakrishnan(_) | Limiter::VenkatakrishnanRange(_) => {
                 let eps2 = match kind {
                     Limiter::Venkatakrishnan(k) => (k * mesh.cell_volumes()[c].cbrt()).powi(3),
-                    _ => eps2_range,
+                    Limiter::BarthJespersen | Limiter::VenkatakrishnanRange(_) => eps2_range,
                 };
                 let dm = if d >= 0.0 { dmax } else { dmin };
                 // smooth function: (dm^2 + eps^2) d + 2 d^2 dm over dm^2 + 2 d^2 + dm d + eps^2, divided by d
@@ -463,7 +463,7 @@ mod tests {
     /// Field with exact linear values on all boundary faces.
     fn linear_field(geom: &FvGeometry, f: impl Fn(Vec3) -> f64 + Copy) -> ScalarField {
         let mut s = ScalarField::from_fn("phi", geom, f);
-        for p in geom.mesh.patches().iter() {
+        for p in geom.mesh.patches() {
             let vals = p
                 .faces()
                 .map(|face| [f(geom.mesh.face_centres()[face]), 0.0, 0.0])
@@ -652,8 +652,8 @@ mod tests {
             let (psi_cst, _) = psi_of(&cst);
             println!(
                 "W45A P1/P2 k {k}: step psi in [{:.4}, {:.4}], face values [{lo:.4}, {hi:.4}], psi[5] {}; linear max |psi - 1| {lin_dev:.2e}",
-                psi.iter().cloned().fold(f64::INFINITY, f64::min),
-                psi.iter().cloned().fold(0.0, f64::max),
+                psi.iter().copied().fold(f64::INFINITY, f64::min),
+                psi.iter().copied().fold(0.0, f64::max),
                 psi[5]
             );
             assert!(

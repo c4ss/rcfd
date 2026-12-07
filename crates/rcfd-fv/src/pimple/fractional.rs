@@ -58,6 +58,14 @@ fn homogeneous(bc: &PressureBc) -> PressureBc {
 
 impl PimpleSolver {
     /// One non-iterative fractional step of size `dt` (see the module documentation).
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub(crate) fn step_fractional(&mut self, dt: f64) -> StepInfo {
         let fs = self.settings.fractional.unwrap_or_default();
         let g = self.geom.clone();
@@ -75,7 +83,7 @@ impl PimpleSolver {
             Some(v) => v.clone(),
             None => uniform_gamma(&g, s.nu),
         };
-        let (c1, c2) = ddt_history_weights(&s.time_scheme, &self.hist_u[0], dt);
+        let (c1, c2) = ddt_history_weights(s.time_scheme, &self.hist_u[0], dt);
         // the pressure acts over the effective step dt/c0 (c0 = 1 for Euler, 3/2 for constant-step BDF2)
         let dte = dt / (c1 - c2);
 
@@ -95,7 +103,7 @@ impl PimpleSolver {
 
         // ---- momentum predictor -------------------------------------------
         let u_old: Vec<Vec3> = self.u.values.clone();
-        let extrap = if c2 != 0.0 { Some(c1 - 1.0) } else { None };
+        let extrap = if c2 == 0.0 { None } else { Some(c1 - 1.0) };
         let phi_conv: Vec<f64> = match (extrap, &self.phi_hist.older) {
             (Some(r), Some(older)) => (0..self.phi.len())
                 .map(|f| (1.0 + r) * self.phi_hist.old[f] - r * older[f])
@@ -227,7 +235,15 @@ impl PimpleSolver {
         } else {
             self.p.values.clone()
         };
-        let (res_p, p_iters, _) = solve_pressure(&g, &gamma_p, bc_q, &phi_star, &mut q, &controls, Default::default());
+        let (res_p, p_iters, _) = solve_pressure(
+            &g,
+            &gamma_p,
+            bc_q,
+            &phi_star,
+            &mut q,
+            &controls,
+            crate::pressure::PressureTerms::default(),
+        );
         self.phi = corrected_flux(
             &g,
             &gamma_p,

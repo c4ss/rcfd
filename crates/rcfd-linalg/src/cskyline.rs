@@ -105,19 +105,23 @@ impl ComplexCsr {
             while p < pe || q < qe {
                 let cp = if p < pe { re.col[p] } else { usize::MAX };
                 let cq = if q < qe { im.col[q] } else { usize::MAX };
-                if cp == cq {
-                    col.push(cp);
-                    val.push(C64::new(re.val[p], im.val[q]));
-                    p += 1;
-                    q += 1;
-                } else if cp < cq {
-                    col.push(cp);
-                    val.push(C64::new(re.val[p], 0.0));
-                    p += 1;
-                } else {
-                    col.push(cq);
-                    val.push(C64::new(0.0, im.val[q]));
-                    q += 1;
+                match cp.cmp(&cq) {
+                    std::cmp::Ordering::Equal => {
+                        col.push(cp);
+                        val.push(C64::new(re.val[p], im.val[q]));
+                        p += 1;
+                        q += 1;
+                    }
+                    std::cmp::Ordering::Less => {
+                        col.push(cp);
+                        val.push(C64::new(re.val[p], 0.0));
+                        p += 1;
+                    }
+                    std::cmp::Ordering::Greater => {
+                        col.push(cq);
+                        val.push(C64::new(0.0, im.val[q]));
+                        q += 1;
+                    }
                 }
             }
             row_ptr.push(col.len());
@@ -383,6 +387,10 @@ impl ComplexSkylineLdlt {
 
     /// Factorise `a` with the given options. The matrix is validated first (finite, complex symmetric within the
     /// tolerance); the lower triangle is used.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn factor_with(
         a: &ComplexCsr,
         opts: &ComplexSkylineOptions,

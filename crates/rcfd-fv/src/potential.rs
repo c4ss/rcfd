@@ -105,7 +105,7 @@ pub fn potential_flow(geom: &FvGeometry, patches: &[(String, PotentialBc)]) -> R
         grad = Some(least_squares(geom, &psi.values, &bv));
     }
     let mut u = grad.unwrap_or_else(|| vec![[0.0; 3]; n]);
-    for v in u.iter_mut() {
+    for v in &mut u {
         for k in 0..3 {
             if !geom.active[k] {
                 v[k] = 0.0;
