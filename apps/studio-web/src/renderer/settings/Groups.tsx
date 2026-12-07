@@ -30,7 +30,7 @@ export function Disclosure({ id, title, notes, description, path, children }: Di
       <AriaButton
         className="st-disclosure"
         aria-expanded={open}
-        aria-controls={open ? panel : undefined}
+        {...(open ? { 'aria-controls': panel } : {})}
         onPress={() => c.toggle(id)}
         data-disclosure={id}
         data-path={path}

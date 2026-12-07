@@ -142,7 +142,7 @@ const seenUnnamed = new Set<string>();
  * names and roles. `root` is the surface's root element; the walk covers the whole window (the header band, the
  * footer), the reach is held for the surface.
  */
-async function surface(id: string, root: string, opts: { exclude?: string[]; modal?: boolean; composites?: boolean } = {}): Promise<SurfaceReport> {
+async function surface(id: string, root: string, opts: { exclude?: string[]; modal?: boolean; composites?: boolean | undefined } = {}): Promise<SurfaceReport> {
   await page.mouse.move(1439, 899);
   await expect(page.locator(root).first()).toBeVisible();
   // axe-core on the whole window as this surface shows it, before the walk moves the focus

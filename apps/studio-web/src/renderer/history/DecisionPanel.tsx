@@ -74,7 +74,7 @@ export function DecisionPanel({ title, children, choices, onCancel, failed }: De
       </div>
       <div className="hi-choices">
         {choices.map((c) => (
-          <Button key={c.label} variant={c.safe ? 'primary' : 'default'} onPress={c.onPress} isDisabled={c.isDisabled} data-safe={c.safe ? 'true' : undefined}>
+          <Button key={c.label} variant={c.safe ? 'primary' : 'default'} onPress={c.onPress} isDisabled={c.isDisabled ?? false} {...(c.safe ? { 'data-safe': 'true' } : {})}>
             {c.label}
           </Button>
         ))}

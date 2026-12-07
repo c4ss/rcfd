@@ -254,7 +254,7 @@ function notIntegers(side: string, vs: Values[]): string[] {
       if (!(k in x.v)) continue;
       const raw = x.v[k];
       for (const s of k === 'steps' ? (raw ?? '').split(' ') : [raw]) {
-        if (s === null || !/^-?[0-9]+$/.test(s)) out.push(`${side} panel ${i} ${x.kind} ${k}: ${String(s)}`);
+        if (s == null || !/^-?[0-9]+$/.test(s)) out.push(`${side} panel ${i} ${x.kind} ${k}: ${String(s)}`);
       }
     }
   });

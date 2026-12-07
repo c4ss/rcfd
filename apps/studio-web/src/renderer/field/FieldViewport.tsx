@@ -70,7 +70,7 @@ export interface FieldViewportProps {
   /** F-810: called when the field of a snapshot is drawn, finished on the GPU and one animation frame has passed. */
   readonly onDrawn?: (snapshot: number) => void;
   /** F-815: the colour range to draw with (a comparison's one range); absent, the range of the shown values (F-808). */
-  readonly range?: ColourRange;
+  readonly range?: ColourRange | undefined;
   /** F-815: called in the render that shows new values, with their own F-808 range (a comparison unites two). */
   readonly onShown?: (shown: { readonly snapshot: number; readonly lo: number; readonly hi: number }) => void;
   /** F-815: the legend under the view (default on; a comparison draws one legend for both views). */

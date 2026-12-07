@@ -129,7 +129,7 @@ export function canvasReadsAgain(canvas: CanvasView | undefined, entries: readon
 }
 
 /** ADR 0801 Addendum 23: a journal line's actor `{client, instance: {pid}}` as the home keeps it, or null. */
-function actorOf(v: unknown): ChangeEntry['actor'] {
+function actorOf(v: unknown): Exclude<ChangeEntry['actor'], undefined> {
   if (typeof v !== 'object' || v === null) return null;
   const a = v as Record<string, unknown>;
   if (typeof a['client'] !== 'string') return null;

@@ -50,7 +50,7 @@ export interface RunsViewProps {
   selected: string | null;
   onSelect: (id: string | null) => void;
   /** F-810: opens the run workspace on the selected run (absent: no such button). */
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: (() => void) | undefined;
 }
 
 export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsViewProps) {
@@ -285,7 +285,7 @@ function SelectedRun({
   onClear: () => void;
   view: ProjectView;
   onSelect: (id: string | null) => void;
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: (() => void) | undefined;
 }) {
   if (row === null) {
     return (

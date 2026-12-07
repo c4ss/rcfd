@@ -23,12 +23,12 @@ interface FieldChrome {
   /** Help under the field (G19: explain in place). */
   description?: ReactNode;
   /** Shown when the field is invalid; it names the problem and the way to recover (G19). */
-  errorMessage?: string;
+  errorMessage?: string | undefined;
   className?: string;
 }
 
 export interface TextFieldProps extends Omit<AriaTextFieldProps, 'className' | 'style' | 'children'>, FieldChrome {
-  placeholder?: string;
+  placeholder?: string | undefined;
 }
 
 export function TextField({ label, description, errorMessage, placeholder, className, ...rest }: TextFieldProps) {
@@ -40,7 +40,7 @@ export function TextField({ label, description, errorMessage, placeholder, class
           {label}
         </Label>
       )}
-      <Input className="ui-input" placeholder={placeholder} />
+      <Input className="ui-input" {...(placeholder === undefined ? {} : { placeholder })} />
       {description && (
         <Text slot="description" className="ui-description">
           {description}

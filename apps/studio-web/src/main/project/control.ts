@@ -403,7 +403,7 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
 }
 
 /** ADR 0737: start_run's `store` answer {applied, snapshots, estimated_bytes, note}, or null. */
-function storeOf(v: unknown): RunRequest['store'] {
+function storeOf(v: unknown): Exclude<RunRequest['store'], undefined> {
   const o = obj(v);
   if (typeof o['applied'] !== 'boolean') return null;
   const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
