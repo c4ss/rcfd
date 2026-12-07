@@ -139,8 +139,6 @@ pub enum Turbulence {
     MixingLength,
     /// Reynolds stress transport.
     Rsm(PressureStrain),
-    /// A registered model, by its key `turbulence.plugin`.
-    Plugin(String),
 }
 
 impl std::fmt::Display for Turbulence {
@@ -168,7 +166,6 @@ impl Turbulence {
             "rsm" => {
                 Self::Rsm(PressureStrain::parse(&r.s("turbulence.rsm.pressure_strain")).unwrap_or(PressureStrain::Ssg))
             }
-            "plugin" => Self::Plugin(r.s("turbulence.plugin")),
             _ => return None,
         })
     }
@@ -183,23 +180,29 @@ impl Turbulence {
             Self::Wale => "wale",
             Self::MixingLength => "mixing_length",
             Self::Rsm(_) => "rsm",
-            Self::Plugin(_) => "plugin",
         }
     }
     /// Any model but laminar.
     pub fn enabled(&self) -> bool {
         *self != Self::Laminar
     }
-    /// The registry key: the plugin key for a plugin, else the settings name.
-    pub fn key(&self) -> &str {
-        match self {
-            Self::Plugin(k) => k,
-            m => m.name(),
-        }
+    /// The library model, `None` for laminar.
+    pub fn kind(&self) -> Option<rcfd_fv::turb::ModelKind> {
+        use rcfd_fv::turb::ModelKind as K;
+        Some(match self {
+            Self::Laminar => return None,
+            Self::KEpsilon(_) => K::KEpsilon,
+            Self::KOmegaSst => K::KOmegaSst,
+            Self::SpalartAllmaras { .. } => K::SpalartAllmaras,
+            Self::Smagorinsky => K::Smagorinsky,
+            Self::Wale => K::Wale,
+            Self::MixingLength => K::MixingLength,
+            Self::Rsm(_) => K::Rsm,
+        })
     }
-    /// The Reynolds stress model, by name or as the plugin key `rsm`.
+    /// The Reynolds stress model.
     pub fn is_rsm(&self) -> bool {
-        self.key() == "rsm"
+        matches!(self, Self::Rsm(_))
     }
     /// A subgrid-scale model (smagorinsky, wale).
     pub fn is_sgs(&self) -> bool {

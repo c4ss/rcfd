@@ -6,7 +6,8 @@
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::turb::{
-    create_model, KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel, WallTreatment,
+    DesMode, KEpsilonVariant, MixingProfile, ModelContext, ModelKind, SLimiter, SaWallMode, TurbulenceModel,
+    WallTreatment,
 };
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::gen::box_2d;
@@ -231,7 +232,7 @@ fn seam_pair_sum(sim: &Simulation) -> f64 {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// A model of the registry on a small channel, for the dispatch answers of S1.
-fn registry_model(key: &str) -> Box<dyn TurbulenceModel> {
+fn registry_model(kind: ModelKind) -> TurbulenceModel {
     let mesh = box_2d(4, 4, 1.0, 1.0, true, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let ctx = ModelContext {
@@ -257,7 +258,7 @@ fn registry_model(key: &str) -> Box<dyn TurbulenceModel> {
         mixing_profile: MixingProfile::Linear,
         time_accurate: true,
     };
-    create_model(key, &ctx).unwrap()
+    TurbulenceModel::new(kind, &ctx).unwrap()
 }
 
 /// S1: what the case tree accepts and where it refuses, after F-294.
@@ -343,12 +344,15 @@ fn s1_scope_of_transient_kepsilon_and_sa() {
     has(&sector(K, true), "boundaries.outer.velocity");
     println!("S1: located at turbulence.model (piso, naming pimple and steady; energy), dynamic_mesh.enabled, solver.error_tolerance, solver.time_advance (pimple with the fractional step, no drive), turbulence.periodic_seam.diffusivity, boundaries.outer.velocity (the moving wall)");
     // the dispatch of ADR 0210 D3
-    assert!(registry_model("k_epsilon").updates_in_outer_iterations());
-    let mut sa = registry_model("spalart_allmaras");
+    assert!(registry_model(ModelKind::KEpsilon).updates_in_outer_iterations());
+    let mut sa = registry_model(ModelKind::SpalartAllmaras);
     assert!(sa.updates_in_outer_iterations());
-    for (des, want) in [("des", false), ("ddes", false), ("off", true)] {
-        sa.set_option("des", des).unwrap();
-        assert_eq!(sa.updates_in_outer_iterations(), want, "SA des = {des}");
+    for (des, want) in [(DesMode::Des, false), (DesMode::Ddes, false), (DesMode::Off, true)] {
+        let TurbulenceModel::SpalartAllmaras(m) = &mut sa else {
+            unreachable!()
+        };
+        m.des = des;
+        assert_eq!(sa.updates_in_outer_iterations(), want, "SA des = {des:?}");
     }
     println!("S1: updates_in_outer_iterations: k_epsilon true; spalart_allmaras off true, des false, ddes false");
 }

@@ -74,7 +74,7 @@ Example cases (all run in seconds to a minute in a debug build):
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `model` | `laminar` | `laminar`, `k_epsilon`, `k_omega_sst` (Menter 2003), `spalart_allmaras` (SA-noft2) or `plugin` (see below) |
+| `model` | `laminar` | `laminar`, `k_epsilon`, `k_omega_sst` (Menter 2003), `spalart_allmaras` (SA-noft2), `smagorinsky`, `wale`, `mixing_length` or `rsm` (see below) |
 | `variant` | `standard` | `standard`, `rng`, `realizable` (k-epsilon only; rejected for SST) |
 | `wall_treatment` | `smooth` | k-epsilon wall cells: `smooth` (compound viscous/log epsilon and blended production, no switch), `hysteresis` (+-10 percent dead band on the y* = 11.225 switch) or `switch` (original hard switch; its nu_t never settles, see docs/bfs-convergence-findings.md) |
 | `wall_function` | `standard` | k-epsilon wall treatment: `standard` (log-law wall functions), `scalable` (y* limited below the viscous/log intersection) or `enhanced` (two-layer near-wall scales plus Kader's blended law, wall-resolved meshes); k_epsilon only. Library options (rcfd-turb); the build path does not apply non-default values yet, they are rejected with a located error (ADR 0015) |
@@ -134,7 +134,7 @@ by default, the value at the periodic face; `pair` gives it the internal-face ru
 momentum face viscosity, the viscosity of its explicit momentum source, and the stress and epsilon diffusivities, with the normal
 stress of each owner on its own face. `smagorinsky`, `wale`, `mixing_length`: the momentum face viscosity. A laminar run with a
 `rheology` law: the law's face viscosity, `(w mu_P + (1 - w) mu_Q) / rho` before its relaxation. `pair` is a located error with a
-laminar run without a viscosity law and with a `plugin` model.
+laminar run without a viscosity law.
 
 ADR 0227 adds the other laminar face viscosities. A temperature-dependent `properties.viscosity` law takes
 `mu(w T_P + (1 - w) T_Q) / rho` on both faces of a pair; by default each face already takes the law at its periodic face
@@ -310,8 +310,7 @@ Limits of `full`:
 - Translationally periodic patches are included. Non-periodic boundary faces and rotationally periodic faces contribute
   nothing to the explicit term (the boundary value of `grad u` is not reconstructed), so near a wall the term is incomplete.
 
-`turbulence.model = "rsm"` is a Reynolds stress transport model: six stress equations and the dissipation rate. `plugin`
-with `turbulence.plugin = "rsm"` selects the same model.
+`turbulence.model = "rsm"` is a Reynolds stress transport model: six stress equations and the dissipation rate.
 
 Keys:
 
@@ -346,7 +345,7 @@ Validation (ADR 0032): term invariants, the homogeneous-shear and isotropic-deca
 momentum source to 1e-8 or better; the wall-bounded channel check (C7) was **not delivered**. The decay exponent
 `1/(Ce2 - 1)` is a model statement; no comparison with experiment was made.
 
-### Model coefficients, plugin models and live switching (F-044)
+### Model coefficients and live switching (F-044)
 
 `turbulence.coefficients.<model>.<name>` lists the coefficients of every model with their documentation and ranges in the
 exported JSON schema:
@@ -368,14 +367,10 @@ TM-106721, checked against the report text) prints 4.0. Allowed 3 to 5; `turbule
 `k_epsilon` coefficient table is fixed at five entries (ADR 0014 K4). The default is unchanged and bit-identical; ADR 0017
 records the effect of 4.0 on the step reattachment.
 
-`turbulence.model = "plugin"` with `turbulence.plugin = "<key>"` selects a model registered by the embedding program with
-`rcfd_turb::register_model` (trait `rcfd_turb::TurbulenceModel`); an unregistered key is a located error at
-`turbulence.plugin`. The plugin's coefficients are set in `turbulence.plugin_coefficients.<name>.value`.
-
 Live switching: in a service session that holds a built simulation in the `ready` or `paused` state, `settings.set` on
 any `turbulence.*` path (for example `turbulence.model` from `k_epsilon` to `k_omega_sst` or `spalart_allmaras`, or a
 coefficient) rebuilds only the turbulence state. Velocity, pressure, flux, iteration counter and monitors are kept, the
-new model starts from the current eddy viscosity, and the next iteration uses it. Errors (unregistered plugin, invalid or
+new model starts from the current eddy viscosity, and the next iteration uses it. Errors (invalid or
 non-editable coefficient, a case the model cannot run) are returned with their path and leave the run unchanged. Switching
 from or to `laminar` needs a rebuild (other settings still reset the simulation as before). The session's `run.status`
 reports `simulation.turbulence.key`.
@@ -2687,7 +2682,7 @@ the energy, radiation and species models are not region-scoped.
 
 Located errors:
 
-* `regions.<n>.turbulence`: unknown value, no turbulence model configured, Reynolds stress or plugin model, rheology or a
+* `regions.<n>.turbulence`: unknown value, no turbulence model configured, Reynolds stress model, rheology or a
   temperature-dependent viscosity
 * `regions.<n>.zone`: no cells
 * `regions.<n>.cell_zone`
@@ -3133,7 +3128,7 @@ With a selector, the two errors above (no cell gradient, no equation) are replac
 * a selector while `gradient_face_correction`, `gradient_secondary_limiter` and `gradient_boundary` all hold their defaults;
 * the equation is not solved with the options: momentum or pressure without the steady or transient constant-density kernel, with
   prescribed flow or with the fractional step; turbulence without a model, with prescribed flow, or with a model whose transport
-  does not take them (`rsm`, `smagorinsky`, `wale`, `mixing_length`, plugins); the electric potential without `electric.enabled`;
+  does not take them (`rsm`, `smagorinsky`, `wale`, `mixing_length`); the electric potential without `electric.enabled`;
 * no explicit non-orthogonal flux: momentum with `upwind`, `central` or `blended` and no non-orthogonal corrector; pressure
   without a non-orthogonal corrector; turbulence with `turbulence.convection` = `upwind` (its default), `central` or `blended`;
 * `pressure` with `solver.pressure_interpolation = "body_force_weighted"`.

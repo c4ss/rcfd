@@ -5,7 +5,7 @@
 //!
 //! [`check`] validates the keys (called from `Case::validate`); [`WallOptions::from_case`] reads them and
 //! [`apply_kepsilon`] / [`apply_sst`] put them on a library model. The turbulence model of a running simulation is a
-//! `Box<dyn TurbulenceModel>` built in `turb.rs`; `TurbState::new` hands the options to it through
+//! `TurbulenceModel` built in `turb.rs`; `TurbState::new` hands the options to it through
 //! `TurbulenceModel::apply_wall_options` (see [`BUILD_HOOK_INSTALLED`]).
 
 use crate::case::{Case, Diagnostic};
@@ -15,7 +15,7 @@ use rcfd_fv::turb::kepsilon::WallFunction;
 use rcfd_fv::turb::sst::{SstVariant, SstWallMode};
 
 /// Whether the simulation build path applies [`WallOptions`] to the model it constructs: it does, through
-/// `TurbulenceModel::apply_wall_options`, called once in `TurbState::new` after `create_model`.
+/// `TurbulenceModel::apply_wall_options`, called once in `TurbState::new` after `TurbulenceModel::new`.
 pub const BUILD_HOOK_INSTALLED: bool = true;
 
 pub use rcfd_fv::turb::model::{apply_kepsilon, apply_sst, WallOptions};

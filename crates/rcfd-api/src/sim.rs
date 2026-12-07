@@ -3060,14 +3060,11 @@ impl Simulation {
     }
 
     /// Mutable access to the turbulence model of a RANS run (diagnostics and tests; F-300, ADR 0225 D5), for example to set a
-    /// library option of the model that the case schema does not carry (`TurbulenceModel::set_option`). A change made here is
+    /// library option of the model that the case schema does not carry (`KEpsilonModel::set_wall_nut_law`). A change made here is
     /// not part of the case: [`Simulation::reconfigure_turbulence`] or a new simulation drops it. `None` without a turbulence
     /// model.
-    pub fn turbulence_model_mut(&mut self) -> Option<&mut dyn rcfd_fv::turb::TurbulenceModel> {
-        match &mut self.turb {
-            Some(t) => Some(t.model.as_mut()),
-            None => None,
-        }
+    pub fn turbulence_model_mut(&mut self) -> Option<&mut rcfd_fv::turb::TurbulenceModel> {
+        self.turb.as_mut().map(|t| &mut t.model)
     }
 
     /// Iterations or steps performed.
@@ -4794,7 +4791,7 @@ impl Simulation {
             return Err(Error::InvalidValue {
                 path: name.into(),
                 reason: format!(
-                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"plugin\")"
+                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"rsm\")"
                 ),
             });
         }
@@ -5359,12 +5356,11 @@ impl Simulation {
                 let y = t.y_plus_faces();
                 json!({
                     "model": self.case.spec().turbulence.name(),
-                    "key": self.case.spec().turbulence.key(),
+                    "key": self.case.spec().turbulence.name(),
                     "variant": match &self.case.spec().turbulence {
                         Turbulence::KOmegaSst => "menter_2003".to_string(),
                         Turbulence::SpalartAllmaras { .. } => "sa_noft2".to_string(),
                         m @ (Turbulence::Smagorinsky | Turbulence::Wale | Turbulence::MixingLength) => m.name().to_string(),
-                        Turbulence::Plugin(k) => k.clone(),
                         _ => get_s(&self.case, "turbulence.variant"),
                     },
                     "wall_patches": t.walls,

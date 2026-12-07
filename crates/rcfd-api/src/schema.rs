@@ -1597,7 +1597,7 @@ pub fn case_schema() -> Schema {
         .field(
             "diffusivity",
             Schema::enumeration("owner", &["owner", "pair"])
-                .doc("Diffusivity of the two faces of a periodic (cyclic) pair, translational or rotational: owner (default, every earlier result) gives each face the value of its own owner cell, so where the eddy viscosity differs across the seam the two diffusive fluxes of the pair do not cancel; pair gives both faces one value, the formula of the model's internal faces across the seam (nu + w a_P + (1 - w) a_Q with w = dn_g / (dn_f + dn_g) for a cell value a), in the momentum face viscosity and in the diffusivities of the transported quantities (k_omega_sst: k and omega, steady and pimple, ADR 0205; k_epsilon: k and epsilon; spalart_allmaras: nuTilda; rsm: the stresses, epsilon and its momentum-source viscosity; smagorinsky, wale, mixing_length: the momentum face viscosity; a laminar run with a rheology law: the law's face viscosity, ADR 0212; a laminar run with a properties.viscosity law: mu(w T_P + (1 - w) T_Q) / rho; a user-function viscosity: the module at the centre of the pair's face of lower index with the interpolated temperature and speed, one call per pair, ADR 0227), and a pair that touches a laminar region takes the molecular viscosity on both faces. The scalars with a Schmidt number follow the momentum face viscosity. pair with a laminar run without a rheology law, a properties.viscosity law or a user-function viscosity, or with a plugin model, is a located error; no effect on a mesh without periodic patches")
+                .doc("Diffusivity of the two faces of a periodic (cyclic) pair, translational or rotational: owner (default, every earlier result) gives each face the value of its own owner cell, so where the eddy viscosity differs across the seam the two diffusive fluxes of the pair do not cancel; pair gives both faces one value, the formula of the model's internal faces across the seam (nu + w a_P + (1 - w) a_Q with w = dn_g / (dn_f + dn_g) for a cell value a), in the momentum face viscosity and in the diffusivities of the transported quantities (k_omega_sst: k and omega, steady and pimple, ADR 0205; k_epsilon: k and epsilon; spalart_allmaras: nuTilda; rsm: the stresses, epsilon and its momentum-source viscosity; smagorinsky, wale, mixing_length: the momentum face viscosity; a laminar run with a rheology law: the law's face viscosity, ADR 0212; a laminar run with a properties.viscosity law: mu(w T_P + (1 - w) T_Q) / rho; a user-function viscosity: the module at the centre of the pair's face of lower index with the interpolated temperature and speed, one call per pair, ADR 0227), and a pair that touches a laminar region takes the molecular viscosity on both faces. The scalars with a Schmidt number follow the momentum face viscosity. pair with a laminar run without a rheology law, a properties.viscosity law or a user-function viscosity, is a located error; no effect on a mesh without periodic patches")
                 .hash_omit_default(),
         )
         .hash_omit_default();
@@ -1605,7 +1605,7 @@ pub fn case_schema() -> Schema {
         .doc("Turbulence modelling (RANS models: steady SIMPLE / SIMPLEC runs, and pimple for k_epsilon, k_omega_sst and spalart_allmaras without DES (ADR 0199, ADR 0210); smagorinsky and wale: transient runs; mixing_length: both)")
         .field(
             "model",
-            Schema::enumeration("laminar", &["laminar", "k_epsilon", "k_omega_sst", "spalart_allmaras", "smagorinsky", "wale", "mixing_length", "rsm", "plugin"]).doc("rsm is the Reynolds stress transport model (SSG or LRR-IP pressure-strain, generalised gradient diffusion; ADR 0032): transient algorithms (piso, pimple) only, no wall treatment, so no wall patches. smagorinsky and wale are algebraic subgrid-scale models for large-eddy simulation (transient algorithms piso/pimple only; resolved walls, nu_sgs = 0 on wall faces, filter width = cell volume^(1/3); ADR 0026), mixing_length is the Prandtl algebraic closure (steady or transient, needs a wall and turbulence.length_scale; ADR 0026). Otherwise: laminar, the k-epsilon eddy-viscosity family with wall functions, k-omega SST (Menter 2003) with an automatic wall treatment that works from y+ about 1 (wall-resolved) to the log layer, Spalart-Allmaras (SA-noft2 with the negative-nuTilda treatment, wall-resolved or with the automatic wall treatment), or a registered plugin model (turbulence.plugin). k_epsilon, k_omega_sst and spalart_allmaras without DES run with the steady algorithms and with pimple on a static mesh: the transported quantities get the time derivative of solver.time_scheme and one sweep at the start of every outer iteration (ADR 0199, ADR 0210). The model can be changed in a live session with settings.set (the flow field is kept, see docs/case-schema.md)"),
+            Schema::enumeration("laminar", &["laminar", "k_epsilon", "k_omega_sst", "spalart_allmaras", "smagorinsky", "wale", "mixing_length", "rsm"]).doc("rsm is the Reynolds stress transport model (SSG or LRR-IP pressure-strain, generalised gradient diffusion; ADR 0032): transient algorithms (piso, pimple) only, no wall treatment, so no wall patches. smagorinsky and wale are algebraic subgrid-scale models for large-eddy simulation (transient algorithms piso/pimple only; resolved walls, nu_sgs = 0 on wall faces, filter width = cell volume^(1/3); ADR 0026), mixing_length is the Prandtl algebraic closure (steady or transient, needs a wall and turbulence.length_scale; ADR 0026). Otherwise: laminar, the k-epsilon eddy-viscosity family with wall functions, k-omega SST (Menter 2003) with an automatic wall treatment that works from y+ about 1 (wall-resolved) to the log layer, Spalart-Allmaras (SA-noft2 with the negative-nuTilda treatment, wall-resolved or with the automatic wall treatment). k_epsilon, k_omega_sst and spalart_allmaras without DES run with the steady algorithms and with pimple on a static mesh: the transported quantities get the time derivative of solver.time_scheme and one sweep at the start of every outer iteration (ADR 0199, ADR 0210). The model can be changed in a live session with settings.set (the flow field is kept, see docs/case-schema.md)"),
         )
         .field(
             "variant",
@@ -1713,10 +1713,6 @@ pub fn case_schema() -> Schema {
                 .doc("Viscosity ratio nut/nu used to derive the initial epsilon (omega), and the far-field epsilon (omega) of a k-omega SST / k-epsilon freestream patch without an inlet specification (ADR 0169)"),
         )
         .field(
-            "plugin",
-            Schema::string("").doc("Key of the registered turbulence model used when model = plugin (see rcfd_fv::turb::model_keys); an unregistered key is a validation error"),
-        )
-        .field(
             "wall_damping",
             Schema::enumeration("none", &["none", "van_driest"]).doc("smagorinsky and mixing_length: van Driest damping 1 - exp(-y+/A+) of the length scale (A+ from the model coefficient a_plus), with y+ from the wall shear velocity of the nearest wall face; needs a wall patch. WALE has no damping (located error)"),
         )
@@ -1740,16 +1736,7 @@ pub fn case_schema() -> Schema {
         .field("sa", sa_group)
         .field("rsm", rsm_group)
         .field("periodic_seam", periodic_seam)
-        .field("coefficients", coefficients)
-        .field(
-            "plugin_coefficients",
-            Schema::named(
-                Schema::object()
-                    .field("value", Schema::float(0.0).doc("Value of the plugin coefficient with this name"))
-                    .doc("Coefficient of the plugin model"),
-            )
-            .doc("Coefficients of the plugin model by name; the plugin lists the names it accepts, others are rejected with a located diagnostic"),
-        );
+        .field("coefficients", coefficients);
 
     let state = |name: &str, rho: f64, p: f64| {
         Schema::object()

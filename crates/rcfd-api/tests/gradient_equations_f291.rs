@@ -23,7 +23,8 @@ use rcfd_fv::turb::kepsilon::WallFunction;
 use rcfd_fv::turb::model::WallOptions;
 use rcfd_fv::turb::sst::{SstVariant, SstWallMode};
 use rcfd_fv::turb::{
-    KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel, WallTreatment,
+    DesDelta, DesMode, KEpsilonVariant, MixingProfile, ModelContext, ModelKind, SLimiter, SaCoefficients, SaWallMode,
+    TurbulenceModel, WallTreatment,
 };
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField, ZeroGradient};
 use rcfd_linalg::SolveControl;
@@ -439,11 +440,11 @@ fn pimple_solver(geom: &Arc<FvGeometry>, channel: bool) -> PimpleSolver {
 }
 
 /// The turbulence model of T1 to T3 built as `TurbState::new` builds it from the case, with the options.
-fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>) -> Box<dyn TurbulenceModel> {
-    let (key, k0, eps0, omega0) = match k {
-        K::T1 => ("k_omega_sst", 0.01, 0.0, 1.0),
-        K::T2 | K::T2b => ("k_epsilon", 0.01, 9e-4, 0.0),
-        _ => ("spalart_allmaras", 0.0, 0.0, 0.0),
+fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>) -> TurbulenceModel {
+    let (kind, k0, eps0, omega0) = match k {
+        K::T1 => (ModelKind::KOmegaSst, 0.01, 0.0, 1.0),
+        K::T2 | K::T2b => (ModelKind::KEpsilon, 0.01, 9e-4, 0.0),
+        _ => (ModelKind::SpalartAllmaras, 0.0, 0.0, 0.0),
     };
     // the wall patches as `TurbState::new` lists them (the sorted boundary names with the wall role)
     let walls: &[&str] = if matches!(k, K::T2b | K::T3b) {
@@ -474,7 +475,7 @@ fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>)
         mixing_profile: MixingProfile::Linear,
         time_accurate: false,
     };
-    let mut m = rcfd_fv::turb::create_model(key, &ctx).unwrap();
+    let mut m = TurbulenceModel::new(kind, &ctx).unwrap();
     m.apply_wall_options(&WallOptions {
         wall_function: WallFunction::Standard,
         roughness_height: 0.0,
@@ -483,13 +484,9 @@ fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>)
         sst_variant: SstVariant::Sst,
     })
     .unwrap();
-    if matches!(k, K::T3 | K::T3b) {
-        for c in m.coefficients() {
-            m.set_coefficient(c.name, c.default).unwrap();
-        }
-        for (name, value) in [("des", "off"), ("des_delta", "max_extent"), ("c_des", "0.65")] {
-            m.set_option(name, value).unwrap();
-        }
+    if let (K::T3 | K::T3b, TurbulenceModel::SpalartAllmaras(sa)) = (k, &mut m) {
+        sa.set_coefficients(SaCoefficients::default()).unwrap();
+        sa.set_des(DesMode::Off, DesDelta::MaxExtent, 0.65).unwrap();
     }
     m.set_gradient_options(opts).unwrap();
     m

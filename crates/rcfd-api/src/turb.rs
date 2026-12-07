@@ -18,7 +18,7 @@ use crate::wall_opts::WallOptionsFromCase as _;
 use rcfd_core::vec3;
 use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::turb::model::ModelContext;
-use rcfd_fv::turb::{KEpsilonVariant, SLimiter, SaWallMode, TurbulenceModel, WallTreatment};
+use rcfd_fv::turb::{KEpsilonVariant, SLimiter, SaWallMode, SeamDiffusivity, TurbulenceModel, WallTreatment};
 use rcfd_fv::FvGeometry;
 use std::sync::Arc;
 
@@ -76,7 +76,6 @@ pub fn model_label(case: &Case) -> String {
         Turbulence::MixingLength => "mixing length".to_string(),
         Turbulence::Rsm(PressureStrain::LrrIp) => "Reynolds stress (LRR-IP)".to_string(),
         Turbulence::Rsm(PressureStrain::Ssg) => "Reynolds stress (SSG)".to_string(),
-        Turbulence::Plugin(k) => format!("plugin ({k})"),
         Turbulence::Laminar => "laminar".to_string(),
     }
 }
@@ -95,7 +94,7 @@ fn velocity_is_zero(case: &Case, b: &str) -> bool {
 /// (ADR 0166 D2; its free-stream value `nutilde_ratio * nu` needs no further key), k-omega SST or k-epsilon (ADR 0169 D1;
 /// without an inlet specification their values come from [`freestream_fallback`]). Catalogue and wall-motion kinds
 /// resolve first, as in [`role`]. Every other `auto` patch, and every other model (the Reynolds stress model has no inlet
-/// condition, plugin and algebraic models keep theirs), resolves as before.
+/// condition, algebraic models keep theirs), resolves as before.
 pub fn freestream_role(case: &Case, patch: &str) -> bool {
     let b = format!("boundaries.{patch}");
     match get_s(case, &format!("{b}.turbulence")).as_str() {
@@ -211,7 +210,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             if get_s(case, &p) != "auto" {
                 out.push(diag(
                     &p,
-                    "the turbulence role of a patch needs a RANS turbulence.model (k_epsilon, k_omega_sst, spalart_allmaras or plugin); the model is laminar",
+                    "the turbulence role of a patch needs a RANS turbulence.model (k_epsilon, k_omega_sst or spalart_allmaras); the model is laminar",
                 ));
             }
         }
@@ -219,7 +218,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             if get_s(case, &format!("reports.{r}.type")) == "y_plus" {
                 out.push(diag(
                     &format!("reports.{r}.type"),
-                    "a y_plus report needs a RANS turbulence.model (k_epsilon, k_omega_sst, spalart_allmaras or plugin)",
+                    "a y_plus report needs a RANS turbulence.model (k_epsilon, k_omega_sst or spalart_allmaras)",
                 ));
             }
         }
@@ -231,7 +230,6 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let sgs = model.is_sgs();
     let alg = model.is_algebraic();
     let rsm = model.is_rsm();
-    let plugin = matches!(model, Turbulence::Plugin(_));
     let mname = match model {
         Turbulence::KOmegaSst => "k-omega SST".to_string(),
         Turbulence::SpalartAllmaras { .. } => "Spalart-Allmaras".to_string(),
@@ -239,30 +237,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         Turbulence::Wale => "WALE".to_string(),
         Turbulence::MixingLength => "mixing_length".to_string(),
         Turbulence::Rsm(_) => "the Reynolds stress model".to_string(),
-        Turbulence::Plugin(k) => format!("plugin model '{k}'"),
         Turbulence::Laminar | Turbulence::KEpsilon(_) => "k-epsilon".to_string(),
     };
     let mname = mname.as_str();
-    let ke = !sst && !sa && !plugin && !alg && !rsm;
-    if plugin && !rcfd_fv::turb::is_registered(&get_s(case, "turbulence.plugin")) {
-        out.push(diag(
-            "turbulence.plugin",
-            format!(
-                "no turbulence model is registered as '{}' (registered: {})",
-                get_s(case, "turbulence.plugin"),
-                rcfd_fv::turb::model_keys()
-                    .iter()
-                    .map(|k| k.0.clone())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        ));
-    } else if !plugin && !get_s(case, "turbulence.plugin").is_empty() {
-        out.push(diag(
-            "turbulence.plugin",
-            "turbulence.plugin needs turbulence.model = \"plugin\"",
-        ));
-    }
+    let ke = !sst && !sa && !alg && !rsm;
     if !ke {
         if get_s(case, "turbulence.variant") != "standard" {
             out.push(diag(
@@ -292,7 +270,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
         }
     }
-    if (sst || sa || plugin || alg) && !rsm && get_f(case, "turbulence.epsilon_initial") > 0.0 {
+    if (sst || sa || alg) && !rsm && get_f(case, "turbulence.epsilon_initial") > 0.0 {
         out.push(diag(
             "turbulence.epsilon_initial",
             format!("turbulence.epsilon_initial applies to k_epsilon only, not to {mname}"),
@@ -434,7 +412,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         get_f(case, &format!("turbulence.{second}")),
     );
     if !(ke || sst || rsm) {
-        // SA and plugins: nothing to pair
+        // SA: nothing to pair
     } else if (k0 > 0.0) != (e0 > 0.0) {
         out.push(diag(
             &if k0 > 0.0 {
@@ -494,7 +472,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     "the Reynolds stress model has no inlet condition for the stresses in this version: use periodic boundaries or zero-gradient boundaries",
                 ));
             }
-            Role::Inlet if sa || plugin || alg => {}
+            Role::Inlet if sa || alg => {}
             Role::Inlet => {
                 let spec = get_s(case, &format!("{b}.turbulence_spec"));
                 let speed = match crate::bc_cat::nominal_speed(case, None, n) {
@@ -574,7 +552,7 @@ pub const PERIODIC_SEAM_KEY: &str = "turbulence.periodic_seam.diffusivity";
 /// ADR 0212 R1' (replaces ADR 0205 R1) with ADR 0227 R1'': `turbulence.periodic_seam.diffusivity = "pair"` is available with the
 /// built-in turbulence models and on a laminar run with a viscosity law (`rheology`), a temperature-dependent property viscosity
 /// (`properties.viscosity`) or a user-function viscosity (`udf.<name>.viscosity`); not on a laminar run without one of them
-/// (nothing to pair) and not with a plugin model (it owns its diffusivities).
+/// (nothing to pair).
 fn check_periodic_seam(case: &Case, out: &mut Vec<Diagnostic>) {
     if get_s(case, PERIODIC_SEAM_KEY) == "owner" {
         return;
@@ -590,7 +568,6 @@ fn check_periodic_seam(case: &Case, out: &mut Vec<Diagnostic>) {
         })
     };
     let why = match model {
-        Turbulence::Plugin(_) => "a plugin model owns its diffusivities",
         Turbulence::Laminar
             if crate::rheology::enabled(case) || crate::properties::viscosity_enabled(case) || udf_viscosity() =>
         {
@@ -735,20 +712,160 @@ fn check_coefficients(case: &Case, out: &mut Vec<Diagnostic>) {
             }
         }
     }
-    if !matches!(case.spec().turbulence, Turbulence::Plugin(_)) {
-        for n in case.tree().names("turbulence.plugin_coefficients").unwrap_or_default() {
-            out.push(diag(
-                &format!("turbulence.plugin_coefficients.{n}"),
-                "plugin coefficients need turbulence.model = \"plugin\"",
-            ));
+}
+
+/// The coefficient overrides of `turbulence.coefficients.<group>.<name>` (k-epsilon: 0 keeps the variant's value, and
+/// `turbulence.realizable_a0`), each refusal located at its key.
+fn set_coefficients(case: &Case, model: &mut TurbulenceModel) -> Result<(), Vec<Diagnostic>> {
+    let at = |group: &'static str| move |name: &str| format!("turbulence.coefficients.{group}.{name}");
+    let value = |path: String| get_f(case, &path);
+    let (errs, path): (rcfd_fv::turb::CoefficientErrors, Box<dyn Fn(&str) -> String>) = match model {
+        TurbulenceModel::KEpsilon(m) => {
+            let p = at("k_epsilon");
+            let opt = |name: &str| Some(value(p(name))).filter(|v| *v != 0.0);
+            let a0 = get_f(case, "turbulence.realizable_a0");
+            let c = rcfd_fv::turb::KeCoefficients {
+                c_mu: opt("c_mu"),
+                c1: opt("c1"),
+                c2: opt("c2"),
+                sigma_k: opt("sigma_k"),
+                sigma_e: opt("sigma_e"),
+                a0: (a0 != 0.0).then_some(a0),
+            };
+            (
+                m.set_coefficients(c).err().unwrap_or_default(),
+                Box::new(move |n: &str| {
+                    if n == "a0" {
+                        "turbulence.realizable_a0".to_string()
+                    } else {
+                        p(n)
+                    }
+                }),
+            )
         }
+        TurbulenceModel::KOmegaSst(m) => {
+            let p = at("k_omega_sst");
+            let c = rcfd_fv::turb::SstCoefficients {
+                beta_star: value(p("beta_star")),
+                a1: value(p("a1")),
+                sigma_k1: value(p("sigma_k1")),
+                sigma_w1: value(p("sigma_w1")),
+                beta1: value(p("beta1")),
+                gamma1: value(p("gamma1")),
+                sigma_k2: value(p("sigma_k2")),
+                sigma_w2: value(p("sigma_w2")),
+                beta2: value(p("beta2")),
+                gamma2: value(p("gamma2")),
+                production_limiter: value(p("production_limiter")),
+            };
+            (m.set_coefficients(c).err().unwrap_or_default(), Box::new(p))
+        }
+        TurbulenceModel::SpalartAllmaras(m) => {
+            let p = at("sa");
+            let c = rcfd_fv::turb::SaCoefficients {
+                sigma: value(p("sigma")),
+                cb1: value(p("cb1")),
+                cb2: value(p("cb2")),
+                kappa: value(p("kappa")),
+                cw2: value(p("cw2")),
+                cw3: value(p("cw3")),
+                cv1: value(p("cv1")),
+                cn1: value(p("cn1")),
+                c2: value(p("c2")),
+                c3: value(p("c3")),
+            };
+            (m.set_coefficients(c).err().unwrap_or_default(), Box::new(p))
+        }
+        TurbulenceModel::Sgs(m) => {
+            let r = match m.kind {
+                rcfd_fv::turb::SgsKind::Smagorinsky => {
+                    let p = at("smagorinsky");
+                    let cw = m.cw;
+                    (m.set_coefficients(value(p("cs")), cw, value(p("a_plus"))), p)
+                }
+                rcfd_fv::turb::SgsKind::Wale => {
+                    let p = at("wale");
+                    let (cs, a_plus) = (m.cs, m.a_plus);
+                    (m.set_coefficients(cs, value(p("cw")), a_plus), p)
+                }
+            };
+            (r.0.err().unwrap_or_default(), Box::new(r.1))
+        }
+        TurbulenceModel::MixingLength(m) => {
+            let p = at("mixing_length");
+            let r = m.set_coefficients(value(p("kappa")), value(p("l_max_ratio")), value(p("a_plus")));
+            (r.err().unwrap_or_default(), Box::new(p))
+        }
+        TurbulenceModel::Rsm(m) => {
+            let p = at("rsm");
+            let c = rcfd_fv::turb::RsmCoefficients {
+                c1: value(p("c1")),
+                c1s: value(p("c1s")),
+                c2: value(p("c2")),
+                c3: value(p("c3")),
+                c3s: value(p("c3s")),
+                c4: value(p("c4")),
+                c5: value(p("c5")),
+                c1_lrr: value(p("c1_lrr")),
+                c2_lrr: value(p("c2_lrr")),
+                ce1: value(p("ce1")),
+                ce2_ssg: value(p("ce2_ssg")),
+                ce2_lrr: value(p("ce2_lrr")),
+                c_s: value(p("c_s")),
+                c_eps: value(p("c_eps")),
+                c_mu: value(p("c_mu")),
+            };
+            (m.set_coefficients(c).err().unwrap_or_default(), Box::new(p))
+        }
+    };
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs.into_iter().map(|(name, e)| diag(&path(name), e)).collect())
+    }
+}
+
+/// The hybrid RANS-LES options of Spalart-Allmaras (ADR 0032): `turbulence.sa.des`, `des_delta` and `c_des`.
+fn set_des(case: &Case, m: &mut rcfd_fv::turb::SpalartAllmaras) -> Result<(), Vec<Diagnostic>> {
+    use rcfd_fv::turb::{DesDelta, DesMode};
+    let mut errs = Vec::new();
+    let invalid = |key: &str, v: &str| {
+        diag(
+            &format!("turbulence.sa.{key}"),
+            format!("'{v}' is not a valid value of the option '{key}'"),
+        )
+    };
+    let des = match get_s(case, "turbulence.sa.des").as_str() {
+        "off" => DesMode::Off,
+        "des" => DesMode::Des,
+        "ddes" => DesMode::Ddes,
+        v => {
+            errs.push(invalid("des", v));
+            m.des
+        }
+    };
+    let delta = match get_s(case, "turbulence.sa.des_delta").as_str() {
+        "max_extent" => DesDelta::MaxExtent,
+        "cbrt_volume" => DesDelta::CbrtVolume,
+        v => {
+            errs.push(invalid("des_delta", v));
+            m.des_delta
+        }
+    };
+    if let Err(e) = m.set_des(des, delta, get_f(case, "turbulence.sa.c_des")) {
+        errs.push(diag("turbulence.sa.c_des", e));
+    }
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs)
     }
 }
 
 /// Runtime state of a RANS turbulence run.
 pub(crate) struct TurbState {
     /// The model.
-    pub model: Box<dyn TurbulenceModel>,
+    pub model: TurbulenceModel,
     /// Largest relative change of the eddy viscosity in the last sweep.
     pub change: f64,
     /// Wall patch names.
@@ -855,30 +972,20 @@ impl TurbState {
             },
             time_accurate: case.spec().algorithm.is_transient(),
         };
-        let key = case.spec().turbulence.key();
-        let mut model = rcfd_fv::turb::create_model(key, &ctx).map_err(|e| {
-            vec![diag(
-                if matches!(case.spec().turbulence, Turbulence::Plugin(_)) {
-                    "turbulence.plugin"
-                } else {
-                    "turbulence.model"
-                },
-                e.to_string(),
-            )]
-        })?;
+        let Some(kind) = case.spec().turbulence.kind() else {
+            return Err(vec![diag("turbulence.model", "the model is laminar")]);
+        };
+        let mut model = TurbulenceModel::new(kind, &ctx).map_err(|e| vec![diag("turbulence.model", e.to_string())])?;
 
-        // near-wall options (ADR 0015 C5); a plugin model owns its wall treatment, the case validation rejects
-        // wall options on it, and applying the defaults here would overwrite what its factory chose
-        if !matches!(case.spec().turbulence, Turbulence::Plugin(_)) {
-            model
-                .apply_wall_options(&crate::wall_opts::WallOptions::from_case(case))
-                .map_err(|e| vec![diag("turbulence", e)])?;
-        }
+        // near-wall options (ADR 0015 C5)
+        model
+            .apply_wall_options(&crate::wall_opts::WallOptions::from_case(case))
+            .map_err(|e| vec![diag("turbulence", e)])?;
 
         // ADR 0205 D3: one diffusivity per periodic pair (k_omega_sst only, R1); an error of the pairing is located at the key (R3)
         let seam_pairs = if get_s(case, PERIODIC_SEAM_KEY) == "pair" {
             model
-                .set_option("periodic_diffusivity", "pair")
+                .set_periodic_diffusivity(SeamDiffusivity::Pair)
                 .map_err(|e| vec![diag(PERIODIC_SEAM_KEY, e)])?;
             Some(
                 geom.periodic_pairs()
@@ -888,83 +995,22 @@ impl TurbState {
             None
         };
 
-        // coefficient overrides from the settings tree
-        let mut errs = Vec::new();
-        let (group, zero_default) = match case.spec().turbulence {
-            Turbulence::KEpsilon(_) => ("k_epsilon", true),
-            Turbulence::KOmegaSst => ("k_omega_sst", false),
-            Turbulence::SpalartAllmaras { .. } => ("sa", false),
-            Turbulence::Smagorinsky => ("smagorinsky", false),
-            Turbulence::Wale => ("wale", false),
-            Turbulence::MixingLength => ("mixing_length", false),
-            Turbulence::Rsm(_) => ("rsm", false),
-            Turbulence::Laminar | Turbulence::Plugin(_) => ("", false),
-        };
-        if !group.is_empty() {
-            let a0 = get_f(case, "turbulence.realizable_a0");
-            if group == "k_epsilon" && a0 != 0.0 {
-                if let Err(e) = model.set_coefficient("a0", a0) {
-                    errs.push(diag("turbulence.realizable_a0", e));
-                }
-            }
-            for c in model.coefficients() {
-                if c.name == "a0" {
-                    continue;
-                }
-                let path = format!("turbulence.coefficients.{group}.{}", c.name);
-                let v = get_f(case, &path);
-                if zero_default && v == 0.0 {
-                    continue;
-                }
-                if let Err(e) = model.set_coefficient(c.name, v) {
-                    errs.push(diag(&path, e));
-                }
-            }
-        } else {
-            for n in case.tree().names("turbulence.plugin_coefficients").unwrap_or_default() {
-                let path = format!("turbulence.plugin_coefficients.{n}.value");
-                let known: Vec<&'static str> = model.coefficients().iter().map(|c| c.name).collect();
-                match known.iter().find(|k| **k == n) {
-                    Some(name) => {
-                        if let Err(e) = model.set_coefficient(name, get_f(case, &path)) {
-                            errs.push(diag(&path, e));
-                        }
-                    }
-                    None => errs.push(diag(
-                        &format!("turbulence.plugin_coefficients.{n}"),
-                        format!(
-                            "the plugin model has no coefficient '{n}' (it has: {})",
-                            known.join(", ")
-                        ),
-                    )),
-                }
-            }
+        // coefficient overrides from the settings tree, and the options of SA (ADR 0032) and of the Reynolds stress model
+        set_coefficients(case, &mut model)?;
+        if let TurbulenceModel::SpalartAllmaras(m) = &mut model {
+            set_des(case, m)?;
         }
-        if !errs.is_empty() {
-            return Err(errs);
-        }
-
-        // hybrid RANS-LES options of Spalart-Allmaras (ADR 0032)
-        if sa {
-            for (key, value) in [
-                ("des", get_s(case, "turbulence.sa.des")),
-                ("des_delta", get_s(case, "turbulence.sa.des_delta")),
-                ("c_des", format!("{}", get_f(case, "turbulence.sa.c_des"))),
-            ] {
-                if let Err(e) = model.set_option(key, &value) {
-                    errs.push(diag(&format!("turbulence.sa.{key}"), e));
+        if let TurbulenceModel::Rsm(m) = &mut model {
+            m.ps = match get_s(case, "turbulence.rsm.pressure_strain").as_str() {
+                "ssg" => rcfd_fv::turb::PressureStrain::Ssg,
+                "lrr_ip" => rcfd_fv::turb::PressureStrain::LrrIp,
+                v => {
+                    return Err(vec![diag(
+                        "turbulence.rsm.pressure_strain",
+                        format!("'{v}' is not a valid value of the option 'pressure_strain'"),
+                    )])
                 }
-            }
-            if !errs.is_empty() {
-                return Err(errs);
-            }
-        }
-
-        // pressure-strain model of the Reynolds stress model (ADR 0032)
-        if case.spec().turbulence.is_rsm() {
-            if let Err(e) = model.set_option("pressure_strain", &get_s(case, "turbulence.rsm.pressure_strain")) {
-                return Err(vec![diag("turbulence.rsm.pressure_strain", e)]);
-            }
+            };
         }
 
         // ADR 0204 K4: the gradient options of the transport equations (`None` without solver.gradient_equations.turbulence);

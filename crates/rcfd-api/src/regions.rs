@@ -6,7 +6,6 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::get_s;
-use crate::spec::Turbulence;
 use rcfd_core::settings::Schema;
 use rcfd_fv::FvGeometry;
 
@@ -61,10 +60,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 p("turbulence"),
                 "a laminar region needs a turbulence model to switch off (turbulence.model is laminar)",
             );
-        } else if case.spec().turbulence.is_rsm() || matches!(case.spec().turbulence, Turbulence::Plugin(_)) {
+        } else if case.spec().turbulence.is_rsm() {
             bad(
                 p("turbulence"),
-                "per-region laminar assignment is not available with the Reynolds stress model or plugin models (their momentum coupling is not a face viscosity)",
+                "per-region laminar assignment is not available with the Reynolds stress model (its momentum coupling is not a face viscosity)",
             );
         }
         if crate::rheology::enabled(case)

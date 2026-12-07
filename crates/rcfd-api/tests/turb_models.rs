@@ -395,7 +395,7 @@ fn r3_invalid_switches_leave_the_run_untouched() {
         )
         .unwrap_err();
     let msg = format!("{e:?}");
-    assert!(msg.contains("turbulence.plugin"), "{msg}");
+    assert!(msg.contains("turbulence.model"), "{msg}");
     assert_eq!(model_of(&svc, &id), "k_epsilon");
     assert_eq!(
         svc.call("settings.get", &json!({"session": id, "path": "turbulence.model"}))
