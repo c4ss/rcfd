@@ -1200,16 +1200,18 @@ impl Workspace {
         let snap = dir.join("case.snapshot");
         let (text, from) = match std::fs::read(&snap) {
             Ok(b) => (b, format!("runs/{run}/case.snapshot")),
-            Err(_) => match crate::project::paths::resolve_in(root, kase).and_then(|f| crate::project::atomic::read(&f)) {
-                Ok(b) => (b, kase.to_string()),
-                Err(x) => {
-                    return (
-                        None,
-                        category("general", format!("the case of the run does not read ({x})")),
-                        kase.to_string(),
-                    )
+            Err(_) => {
+                match crate::project::paths::resolve_in(root, kase).and_then(|f| crate::project::atomic::read(&f)) {
+                    Ok(b) => (b, kase.to_string()),
+                    Err(x) => {
+                        return (
+                            None,
+                            category("general", format!("the case of the run does not read ({x})")),
+                            kase.to_string(),
+                        )
+                    }
                 }
-            },
+            }
         };
         let Ok(text) = String::from_utf8(text) else {
             return (

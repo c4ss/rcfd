@@ -64,11 +64,11 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+/// ADR 0734 P4: the mesh hash rule of `hash_project_file`, `rcfd project hash` and the runner's `run.json` `mesh_hash`.
+pub use crate::project::filehash;
 pub use create::SOURCES;
 pub use init::{create_project, MAX_NAME, SOLVER_VERSION};
 pub use rcfd_api::service::RpcError;
-/// ADR 0734 P4: the mesh hash rule of `hash_project_file`, `rcfd project hash` and the runner's `run.json` `mesh_hash`.
-pub use crate::project::filehash;
 pub use save::{save_case, SaveError, SaveForm, Saved};
 pub use series::{decimate_minmax, residual_series};
 

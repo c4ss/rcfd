@@ -851,7 +851,7 @@ impl TurbState {
             time_accurate: case.spec().algorithm.is_transient(),
         };
         let key = case.spec().turbulence.key();
-        let mut model = rcfd_turb::create_model(&key, &ctx).map_err(|e| {
+        let mut model = rcfd_turb::create_model(key, &ctx).map_err(|e| {
             vec![diag(
                 if matches!(case.spec().turbulence, Turbulence::Plugin(_)) {
                     "turbulence.plugin"

@@ -7,10 +7,10 @@
 //! "next_start"`); nothing here restarts it. `Config`, `Config::default`, `Config::load` and `serve` are unchanged: a
 //! file written here is read by the same `load`.
 
-use crate::runner::runner::{config_path, dot_dir, Config};
 use crate::project::atomic;
 use crate::project::records::{hash_bytes, hash_matches};
 use crate::project::ProjectError;
+use crate::runner::runner::{config_path, dot_dir, Config};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 

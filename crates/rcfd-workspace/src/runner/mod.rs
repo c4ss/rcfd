@@ -9,6 +9,7 @@ pub mod client;
 pub mod config;
 pub mod mesh;
 pub mod records;
+#[allow(clippy::module_inception)]
 pub mod runner;
 pub mod site;
 pub mod started_by;

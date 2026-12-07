@@ -95,7 +95,9 @@ pub fn resolve_in(root: &Path, rel: &str) -> Result<PathBuf> {
         }
     }
     // Defence in depth: the deepest existing ancestor must canonicalize under the canonical root.
-    let canon_root = root.canonicalize().map_err(crate::project::io_err("canonicalize root", root))?;
+    let canon_root = root
+        .canonicalize()
+        .map_err(crate::project::io_err("canonicalize root", root))?;
     let mut probe = out.as_path();
     while !probe.exists() {
         match probe.parent() {
@@ -103,7 +105,9 @@ pub fn resolve_in(root: &Path, rel: &str) -> Result<PathBuf> {
             None => break,
         }
     }
-    let canon = probe.canonicalize().map_err(crate::project::io_err("canonicalize", probe))?;
+    let canon = probe
+        .canonicalize()
+        .map_err(crate::project::io_err("canonicalize", probe))?;
     if !canon.starts_with(&canon_root) {
         return Err(refuse(rel, probe.to_string_lossy(), OUTSIDE_ROOT));
     }

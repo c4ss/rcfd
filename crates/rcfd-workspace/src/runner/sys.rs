@@ -66,14 +66,14 @@ pub fn windows_command_line(program: &str, args: &[String]) -> String {
                 backslashes += 1;
             } else {
                 if c == '"' {
-                    cmd.extend(std::iter::repeat('\\').take(backslashes + 1));
+                    cmd.extend(std::iter::repeat_n('\\', backslashes + 1));
                 }
                 backslashes = 0;
             }
             cmd.push(c);
         }
         if quote {
-            cmd.extend(std::iter::repeat('\\').take(backslashes));
+            cmd.extend(std::iter::repeat_n('\\', backslashes));
             cmd.push('"');
         }
     }
@@ -508,11 +508,16 @@ mod tests {
         let none = held(&path);
         let file = alive_file(&path).unwrap();
         let (mut cmd, _) = console(std::env::current_exe().unwrap(), 0);
-        cmd.args(["--exact", "sys::tests::i1_helper_sleeps", "--ignored", "--nocapture"])
-            .env("RCFD_I1_SLEEP_MS", "1000")
-            .stdin(Stdio::from(file))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+        cmd.args([
+            "--exact",
+            "runner::sys::tests::i1_helper_sleeps",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env("RCFD_I1_SLEEP_MS", "1000")
+        .stdin(Stdio::from(file))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
         let mut child = cmd.spawn().unwrap();
         drop(cmd); // as the runner does: no handle of the file stays here
         let while_alive = held(&path);
@@ -553,7 +558,10 @@ mod tests {
             ("tasklist (pid_alive)", probe_cmd(1).1),
             ("taskkill (kill)", kill_cmd(1).1),
             ("runner (spawn_detached)", detached_command(exe, &[]).1),
-            ("rcfd --version (Client::submit)", crate::runner::client::version_cmd(exe).1),
+            (
+                "rcfd --version (Client::submit)",
+                crate::runner::client::version_cmd(exe).1,
+            ),
         ];
         eprintln!(
             "F17 runner flags: {:?}",

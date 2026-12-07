@@ -17,9 +17,9 @@
 //! file order, external paths in path order); the last [`KEEP`] are kept. The feed writes nothing.
 
 use crate::journal::{read_lines, Actor, Reader};
-use crate::queries::state_name;
 use crate::project::records::{hash_bytes, EventKind, RunEvent};
 use crate::project::{ProjectError, Watcher};
+use crate::queries::state_name;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};

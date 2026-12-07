@@ -1,7 +1,9 @@
 //! Create, open, validate and query a project folder.
 
 use crate::project::atomic::{self, is_temp_name};
-use crate::project::records::{hash_bytes, EventKind, Manifest, RunEvent, RunRecord, RunState, RunStatus, SCHEMA_VERSION};
+use crate::project::records::{
+    hash_bytes, EventKind, Manifest, RunEvent, RunRecord, RunState, RunStatus, SCHEMA_VERSION,
+};
 use crate::project::{io_err, jsonl, paths, runid, ProjectError, Result};
 use serde_json::Value;
 use std::collections::BTreeMap;

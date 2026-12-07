@@ -205,7 +205,9 @@ fn run(args: &[String]) -> Result<u8, String> {
             })?;
             let st = client.wait(id()?, timeout)?;
             println!("{}", serde_json::to_string_pretty(&st).unwrap_or_default());
-            return Ok(u8::from(st.state != rcfd_workspace::runner::records::RunState::Finished));
+            return Ok(u8::from(
+                st.state != rcfd_workspace::runner::records::RunState::Finished,
+            ));
         }
         "shutdown" => client.shutdown(Duration::from_secs(30))?,
         "config" => return config(&project, &pos, rest),

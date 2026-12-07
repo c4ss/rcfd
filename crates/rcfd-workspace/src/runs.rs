@@ -12,15 +12,15 @@ use crate::create::invalid;
 use crate::journal::{append, put_list, reason_arg, Actor, Origin};
 use crate::plan::{Plan, PLAN_FOR_PROJECT_CASES};
 use crate::queries::state_name;
+use crate::runner::client::Client;
+use crate::runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
+use crate::runner::started_by::StartedBy;
+use crate::runner::store::RunTags;
 use crate::{
     err, str_arg, u64_arg, RpcError, Workspace, BAD_STATE, INTERNAL, MAX_WAIT_S, NOT_FOUND, PARAMS, VALIDATION,
 };
 use rcfd_api::case::Case;
 use rcfd_api::facts::{InText, RunTime};
-use crate::runner::client::Client;
-use crate::runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
-use crate::runner::started_by::StartedBy;
-use crate::runner::store::RunTags;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -324,7 +324,8 @@ impl Workspace {
         let site = site_arg(args)?;
         if let Some(s) = &site {
             // the file's checks first, before a new case is written or the site's agent is started
-            let (file, entry) = crate::runner::site::sites::site(s).map_err(|e| err(BAD_STATE, format!("site: {e}")))?;
+            let (file, entry) =
+                crate::runner::site::sites::site(s).map_err(|e| err(BAD_STATE, format!("site: {e}")))?;
             if !entry.assistant {
                 return Err(err(
                     BAD_STATE,

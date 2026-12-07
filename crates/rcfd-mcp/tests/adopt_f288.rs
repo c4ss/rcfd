@@ -544,7 +544,8 @@ fn a_n(how: DecoyH) {
     match how {
         DecoyH::Replaced => {
             hr["solver_version"] = json!("rcfd 0.0.0-decoy");
-            rcfd_workspace::project::atomic::atomic_write(&hp, serde_json::to_string_pretty(&hr).unwrap().as_bytes()).unwrap();
+            rcfd_workspace::project::atomic::atomic_write(&hp, serde_json::to_string_pretty(&hr).unwrap().as_bytes())
+                .unwrap();
         }
         DecoyH::WrittenOnce => {
             assert_eq!(

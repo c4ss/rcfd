@@ -9,10 +9,10 @@ mod common;
 
 use common::*;
 use rcfd_mcp::policy::Policy;
-use rcfd_workspace::project::records::hash_bytes;
-use rcfd_workspace::project::Project;
 use rcfd_workspace::feed::{Change, Feed, EXTERNAL, JOURNAL};
 use rcfd_workspace::journal::{Actor, Origin, STUDIO};
+use rcfd_workspace::project::records::hash_bytes;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::save::save_case_by;
 use rcfd_workspace::SaveForm;
 use serde_json::{json, Value};

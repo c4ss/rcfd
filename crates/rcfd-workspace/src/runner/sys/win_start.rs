@@ -227,7 +227,7 @@ fn has_exe_suffix(p: &Path) -> bool {
 
 /// The application name, as std's `resolve_exe` for the runner's forms (ADR 0865 design).
 fn application(exe: &Path) -> io::Result<PathBuf> {
-    let bare = exe.parent().map_or(true, |d| d.as_os_str().is_empty());
+    let bare = exe.parent().is_none_or(|d| d.as_os_str().is_empty());
     if !bare {
         if has_exe_suffix(exe) {
             return Ok(exe.to_path_buf());

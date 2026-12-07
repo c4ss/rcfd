@@ -4,9 +4,9 @@
 //! actor, the reason and each changed key's old and new value). A change applies at the next runner start.
 
 use crate::journal::reason_arg;
-use crate::{err, RpcError, Workspace, CONFLICT, INTERNAL, LOCK_BUSY, PARAMS, VALIDATION};
 use crate::runner::config::{Base, ConfigError, SetOptions};
 use crate::runner::runner::Config;
+use crate::{err, RpcError, Workspace, CONFLICT, INTERNAL, LOCK_BUSY, PARAMS, VALIDATION};
 use serde_json::{json, Value};
 
 /// The command name of the write, in its journal line.

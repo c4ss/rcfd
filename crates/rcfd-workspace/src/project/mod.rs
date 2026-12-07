@@ -10,6 +10,7 @@ pub mod filehash;
 pub mod journal;
 pub mod jsonl;
 pub mod paths;
+#[allow(clippy::module_inception)]
 pub mod project;
 pub mod records;
 pub mod runid;

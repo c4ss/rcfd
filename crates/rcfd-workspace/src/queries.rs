@@ -1,14 +1,14 @@
 //! The read queries (moved from `rcfd-mcp/src/project.rs`, ADR 0185 E2; the text of each is unchanged): the project, its
 //! runs, their series, metrics and stored fields, the changes since a token, and a project file in pages.
 
+use crate::project::records::{hash_bytes, RunState};
+use crate::project::{atomic, RunSummary, Watcher};
 use crate::series::{decimate_minmax, residual_series, series_json};
 use crate::{
     err, project_error as perr, str_arg, text_len, u64_arg, Answer, RpcError, Workspace, FILE_PAGE, INTERNAL,
     NOT_FOUND, PARAMS, TEXT_BUDGET, VALIDATION,
 };
 use rcfd_api::service::base64;
-use crate::project::records::{hash_bytes, RunState};
-use crate::project::{atomic, RunSummary, Watcher};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek, SeekFrom};

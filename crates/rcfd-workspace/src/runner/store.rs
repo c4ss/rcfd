@@ -3,8 +3,8 @@
 //! The runner and the client reach the run records only through [`RunStore`]; [`FsStore`] implements it on
 //! the section-8 folder layout with `rcfd-project`'s records and helpers (`atomic`, `jsonl`, `runid`; ADR 0130 D1).
 
-use crate::runner::records::{self, io_error, LaunchSettings, RunRecord, RunSettings, RunState, RunStatus};
 use crate::project::{atomic, jsonl, paths, runid};
+use crate::runner::records::{self, io_error, LaunchSettings, RunRecord, RunSettings, RunState, RunStatus};
 use serde_json::{json, Value};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -304,7 +304,7 @@ pub fn latest_launch(dir: &Path) -> io::Result<Option<Value>> {
         }
         let v: Value = atomic::read_json(&e.path()).map_err(io_error)?;
         let started = |x: &Value| x["started"].as_str().unwrap_or_default().to_string();
-        if best.as_ref().map_or(true, |b| started(&v) > started(b)) {
+        if best.as_ref().is_none_or(|b| started(&v) > started(b)) {
             best = Some(v);
         }
     }

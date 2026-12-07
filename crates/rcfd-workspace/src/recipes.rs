@@ -9,10 +9,10 @@
 
 use crate::inventory::{inventory, Frame, Tags};
 use crate::journal::reason_arg;
-use crate::{err, project_error as perr, str_arg, RpcError, Workspace, PARAMS, REFUSED, VALIDATION};
-use rcfd_io::recipe::{self, Recipe};
 use crate::project::atomic;
 use crate::project::records::hash_bytes;
+use crate::{err, project_error as perr, str_arg, RpcError, Workspace, PARAMS, REFUSED, VALIDATION};
+use rcfd_io::recipe::{self, Recipe};
 use serde_json::{json, Value};
 
 /// The refusal of a recipe that does not build: 1003 with the pointer and message in `data.diagnostics`.

@@ -458,7 +458,7 @@ impl Worker {
                 atomic_status(&m.dir, &st.data);
                 m.last_status = st.data;
             }
-            if m.last_contact.map_or(true, |t| t.elapsed() > Duration::from_secs(10)) {
+            if m.last_contact.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
                 site_json(&m.dir, json!({"last_contact": records::now_iso(), "link": "connected"}));
                 m.last_contact = Some(Instant::now());
             }
@@ -536,7 +536,7 @@ impl Worker {
                 let blob =
                     BlobRef::of_filehash(f["hash"].as_str().unwrap_or_default(), f["bytes"].as_u64().unwrap_or(0))
                         .ok_or_else(|| SiteError::Refused(format!("{key}: no hash for {given}/{sub}")))?;
-                let mut rel: Vec<String> = std::iter::repeat("..".to_string()).take(u).collect();
+                let mut rel: Vec<String> = std::iter::repeat_n("..".to_string(), u).collect();
                 rel.extend(parts.iter().cloned());
                 let src = if sub.is_empty() {
                     base.clone()

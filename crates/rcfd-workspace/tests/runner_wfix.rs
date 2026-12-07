@@ -304,8 +304,18 @@ fn f04_renamed_solver_survives_a_runner_restart() {
         mid.state, mid.step, end.state, end.step, end.reason
     );
     assert!(alive, "set-up: the solver died with the first runner");
-    assert_eq!(mid.state, rcfd_workspace::runner::records::RunState::Running, "{:?}", mid.reason);
-    assert_eq!(end.state, rcfd_workspace::runner::records::RunState::Finished, "{:?}", end.reason);
+    assert_eq!(
+        mid.state,
+        rcfd_workspace::runner::records::RunState::Running,
+        "{:?}",
+        mid.reason
+    );
+    assert_eq!(
+        end.state,
+        rcfd_workspace::runner::records::RunState::Finished,
+        "{:?}",
+        end.reason
+    );
     std::thread::sleep(Duration::from_millis(300));
     let _ = std::fs::remove_dir_all(&dir);
 }

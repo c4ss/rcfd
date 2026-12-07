@@ -6,9 +6,9 @@
 //! maintainer answers ADR 0185 Q1.
 
 use crate::journal::Origin;
-use rcfd_api::case::Case;
 use crate::project::records::{hash_bytes, hash_matches};
 use crate::project::{atomic, paths, ProjectError};
+use rcfd_api::case::Case;
 use std::path::Path;
 
 /// The `who` of a [`save_case`] line in `.rcfd/edits.jsonl` (ADR 0185 Q3).

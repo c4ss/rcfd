@@ -91,11 +91,7 @@ impl Service {
             return Err(RpcError::new(code::BAD_STATE, "stop the run before changing settings"));
         }
         let mut out = r.to_json();
-        out["memory_after"] = facts::memory_json(
-            r.cells_after,
-            &facts::Budgets::default(),
-            "runner_defaults",
-        );
+        out["memory_after"] = facts::memory_json(r.cells_after, &facts::Budgets::default(), "runner_defaults");
         out["over_limit"] = json!((r.cells_after > self.cfg.max_cells as u64).then_some(self.cfg.max_cells));
         if apply {
             // ADR 0736 P2: each count is set with its value as read (`base_value`), so a writer that changed one in

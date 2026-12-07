@@ -8,10 +8,10 @@
 //! `crate::project::journal::append`. Lines written before ADR 0188 carry none of these fields and are read as they are
 //! ([`Reader`]).
 
-use crate::{err, RpcError, PARAMS};
-use rcfd_api::case::Case;
 use crate::project::atomic::EDIT_LOG;
 use crate::project::records::hash_bytes;
+use crate::{err, RpcError, PARAMS};
+use rcfd_api::case::Case;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};

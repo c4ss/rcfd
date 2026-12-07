@@ -4,9 +4,9 @@
 //! with the egui Studio's plan was `crates/rcfd-studio/tests/new_simulations_f271.rs`, removed with that crate (F-449).
 
 use rcfd_api::case::Case;
+use rcfd_workspace::plan::{Every, Plan};
 use rcfd_workspace::project::records::hash_bytes;
 use rcfd_workspace::project::Project;
-use rcfd_workspace::plan::{Every, Plan};
 use rcfd_workspace::templates::LID_DRIVEN_CAVITY;
 use rcfd_workspace::{Answer, RpcError, Workspace};
 use serde_json::{json, Value};

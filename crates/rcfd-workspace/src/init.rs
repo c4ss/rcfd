@@ -1,10 +1,10 @@
 //! Make a project folder (ADR 0731 P1): the one implementation behind `rcfd project init` and the MCP tool
 //! `create_project`, over `crate::project::Project::create`, which it calls unchanged.
 
-use crate::{err, CONFLICT, INTERNAL, PARAMS, REFUSED};
-use rcfd_api::service::RpcError;
 use crate::project::project::{DIRS, MANIFEST};
 use crate::project::{Project, ProjectError};
+use crate::{err, CONFLICT, INTERNAL, PARAMS, REFUSED};
+use rcfd_api::service::RpcError;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 

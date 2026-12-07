@@ -12,14 +12,14 @@
 use crate::case_text::apply_sets;
 use crate::journal::{change, put_list, reason_arg};
 use crate::meshes::{check_object, is_mesh_key};
+use crate::project::atomic;
+use crate::project::records::{hash_bytes, hash_matches};
 use crate::{
     err, project_error as perr, str_arg, text_len, RpcError, Workspace, CONFLICT, PARAMS, REFUSED, TEXT_BUDGET,
     VALIDATION,
 };
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_mesh::quality::check_mesh;
-use crate::project::atomic;
-use crate::project::records::{hash_bytes, hash_matches};
 use serde_json::{json, Map, Value};
 
 impl Workspace {

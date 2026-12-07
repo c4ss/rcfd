@@ -134,7 +134,10 @@ fn r3_stale_base_is_exit_4_and_q4_unreadable_needs_replace() {
     let set: Map<String, Value> = [("max_runs".to_string(), json!(5))].into_iter().collect();
     match Config::set(&dir, &set, Base::Absent, SetOptions::default()) {
         Err(ConfigError::Conflict { current_hash }) => {
-            assert_eq!(current_hash, Some(rcfd_workspace::project::records::hash_bytes(&before)))
+            assert_eq!(
+                current_hash,
+                Some(rcfd_workspace::project::records::hash_bytes(&before))
+            )
         }
         other => panic!("{other:?}"),
     }

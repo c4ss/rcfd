@@ -222,7 +222,10 @@ fn l1_l4_l6_launch_record_replay_and_rerun() {
     assert_eq!(s["version"], json!(format!("rcfd {}", env!("CARGO_PKG_VERSION"))));
     assert_eq!(s["version"], rec_a["solver_version"]);
     let exe = std::fs::read(solver()).unwrap();
-    assert_eq!(s["build"]["exe_hash"], json!(rcfd_workspace::project::records::hash_bytes(&exe)));
+    assert_eq!(
+        s["build"]["exe_hash"],
+        json!(rcfd_workspace::project::records::hash_bytes(&exe))
+    );
     assert_eq!(
         s["build"]["git_rev"],
         json!(option_env!("RCFD_GIT_REV").filter(|r| !r.is_empty()))
@@ -400,7 +403,10 @@ fn l3_start_options_and_l6_mesh_hash_at_submit() {
     let rec = p.json(&f, "run.json");
     assert_eq!(rec["mesh"], "meshes/a.msh", "{rec}");
     let bytes = std::fs::read(p.dir.join("meshes/a.msh")).unwrap();
-    assert_eq!(rec["mesh_hash"], json!(rcfd_workspace::project::records::hash_bytes(&bytes)));
+    assert_eq!(
+        rec["mesh_hash"],
+        json!(rcfd_workspace::project::records::hash_bytes(&bytes))
+    );
     let settings = RunSettings {
         set: vec!["mesh.file=\"../meshes/foam\"".into()],
         ..RunSettings::default()

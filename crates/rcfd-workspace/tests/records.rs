@@ -5,7 +5,9 @@ mod common;
 use rcfd_workspace::project::atomic;
 use rcfd_workspace::project::project::{migrate, Migration, MIGRATIONS};
 use rcfd_workspace::project::records::{EventKind, SCHEMA_VERSION};
-use rcfd_workspace::project::{Manifest, Metrics, Project, ProjectError, ResidualLine, RunEvent, RunRecord, RunState, RunStatus};
+use rcfd_workspace::project::{
+    Manifest, Metrics, Project, ProjectError, ResidualLine, RunEvent, RunRecord, RunState, RunStatus,
+};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use std::fmt::Debug;

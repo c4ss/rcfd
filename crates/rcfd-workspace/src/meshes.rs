@@ -23,6 +23,8 @@ use crate::create::invalid;
 use crate::import_report::{self, DEFAULT_LENGTH_UNIT, LENGTH_UNITS, SIDECAR_SUFFIX};
 use crate::inventory::{exodus_tags, file_tags, inventory, Frame, Tags};
 use crate::journal::{append, reason_arg};
+use crate::project::atomic;
+use crate::project::records::hash_bytes;
 use crate::{
     err, project_error as perr, str_arg, text_len, u64_arg, Answer, RpcError, Workspace, INTERNAL, NOT_FOUND, PARAMS,
     REFUSED, TEXT_BUDGET, VALIDATION,
@@ -31,8 +33,6 @@ use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::service::base64;
 use rcfd_mesh::quality::{check_mesh, compute_metrics, QualityReport};
 use rcfd_mesh::Mesh;
-use crate::project::atomic;
-use crate::project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 use std::path::{Component, Path, PathBuf};
 
