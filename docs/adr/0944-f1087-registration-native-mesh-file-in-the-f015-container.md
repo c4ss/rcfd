@@ -6,7 +6,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1087-native-mesh-file.md` ([the brief](briefs/f1087-native-mesh-file.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1087-native-mesh-file`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1087-native-mesh-file`, at the
 brief's commit a0910767. Scratch folder `E:/projects/cfd/w49i-work/f1087-native-mesh-file-scratch`. Parent: the plan
 [ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) (key
 `native-mesh-file`, its A3 and the equivalence checks E1 to E3; stage M0).
@@ -78,7 +78,7 @@ which H1 below takes as its reference). Code, at a0910767:
   `crates/rcfd-api/tests/sliding_case_f303.rs` lines 28 to 45 (`annulus_3d_cylindrical_interface`) and
   `crates/rcfd-api/tests/sliding_sector_case_f711.rs` lines 28 to 75 (`annulus_3d_sector_cylindrical_interface`).
 - The test files of the hash tables, by name: `crates/rcfd-api/tests/baseline_hashes.rs`, `case_hashes_w48u.rs`,
-  `w48v_case_hashes.rs`; `crates/rcfd-io/tests/gmsh_samples.rs`. The [tolerance table](../process/tolerances.md). The
+  `w48v_case_hashes.rs`; `crates/rcfd-io/tests/gmsh_samples.rs`. The tolerance table. The
   registration lint of `scripts/process_report.py` (`checks_table`, `sec_r`).
 
 **Arithmetic beforehand: the generators at their schema defaults.** Read from the code, not run: at the schema defaults

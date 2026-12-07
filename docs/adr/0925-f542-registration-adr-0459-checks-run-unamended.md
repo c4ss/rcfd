@@ -8,7 +8,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f542-ortho-tabulated-unamended.md` ([the brief](briefs/f542-ortho-tabulated-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f542-ortho-tabulated-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f542-ortho-tabulated-unamended`,
 at the brief's commit d34a29c9 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f542-ortho-tabulated-unamended-scratch`. This is a further registration of roadmap item F-542;
 its parent is [ADR 0459](0459-f542-registration-orthotropic-and-tabulated-materials-on-rotating-buckling-transient.md),
@@ -53,7 +53,7 @@ sites on main: `crates/rcfd-fem/src/rotating.rs` lines 336 to 440, 610 to 640, 1
 615 (with the `grep` of the calls of `point_stiffness`, `assemble_geometric`, `add_supports`, `refuse_with_cyclic`,
 `check_cyclic_axes` and `without_expansion` in those files); `verify_patch` of `scripts/push_main.py`; the committed
 `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for `sa_ortho_rotating`); the rows of
-[the tolerance table](../process/tolerances.md); the roadmap entry of F-542 (by a script).
+the tolerance table; the roadmap entry of F-542 (by a script).
 
 What has changed on main since ADR 0459's run, as read:
 

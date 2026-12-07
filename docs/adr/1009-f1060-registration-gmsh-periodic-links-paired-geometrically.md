@@ -8,7 +8,7 @@ instruction for that case is to register it, stop and report with options. The r
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1060-gmsh-periodic-geometric.md` ([the brief](briefs/f1060-gmsh-periodic-geometric.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1060-gmsh-periodic-geometric`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1060-gmsh-periodic-geometric`,
 at the brief's commit 562bc154 (the fixed base of every check of the files this work changes). Scratch folder
 `E:/projects/cfd/w49i-work/f1060-gmsh-periodic-geometric-scratch`. Parent: F-1025,
 [ADR 0936](0936-f1025-registration-gmsh-periodic-sections-into-periodic-pairs.md), its question 3, answered (b).
@@ -39,7 +39,7 @@ only); `crates/rcfd-io/src/lib.rs` lines 48 to 72 (`read_msh_with_notes`); `crat
 lines 1 to 3 and 789 to 879 (`old_path_digests`, `base_files`, `c6_new_reader_without_shell_groups_gives_the_old_path`,
 `d1_old_path_digests`) and `crates/rcfd-io/tests/data/gmsh_f1039_old_path_digests.tsv`; the generator
 `crates/rcfd-io/tests/data/gen_gmsh_periodic_samples.py` lines 1 to 80; the section "Gmsh periodic sections (F-1025)" of
-`docs/mesh-import.md`; the [tolerance table](../process/tolerances.md), rows "Bit-identity of default output" and "Same
+`docs/mesh-import.md`; the tolerance table, rows "Bit-identity of default output" and "Same
 discrete problem by two routes"; `scripts/process_report.py` (`checks_table`, `sec_r`) and `scripts/roadmap_proposals.py`
 (form 1). A search of the repository for `periodic_channel` and for the users of `read_bytes_with_report` and
 `read_file_with_report`.

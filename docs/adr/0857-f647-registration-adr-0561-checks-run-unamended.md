@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f647-shell-rotating-cyclic-unamended.md` ([the brief](briefs/f647-shell-rotating-cyclic-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 5. Branch
 `f647-shell-rotating-cyclic-unamended`, at the brief's commit 5bc1acaa (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f647-shell-rotating-cyclic-unamended-scratch`. This is a further registration
 of roadmap item F-647; its parent is
@@ -53,7 +53,7 @@ files on main `crates/rcfd-fem/tests/sa_rotating_cyclic_shells.rs` (1077 lines, 
 `model_coriolis`, lines 950 to 967; `to_global_general`), `crates/rcfd-fem/src/shell3.rs` (`local_coriolis`,
 `element_coriolis`, `to_global_general`, lines 768 to 840), `crates/rcfd-fem/src/cyclic.rs` (`FullRotor::expand`,
 `expand_field`, `expand_load`, `triplets`, `full_rotor`, lines 1066 to 1300), `crates/rcfd-fem/src/rotating/whirl.rs`
-(`RotatingPart::coriolis`, lines 709 to 724); [the tolerance table](../process/tolerances.md); the patch form of
+(`RotatingPart::coriolis`, lines 709 to 724); the tolerance table; the patch form of
 `scripts/push_main.py` (`verify_patch`) and the committed patch of ADR 0855; the list of committed `*.mutation.patch`
 files under `crates/*/tests/` (75, none for the two F-647 test files); `git log` of the two F-647 test files (commits
 9ec638ba, 379f1e19 of ADR 0561 and 560db037 of ADR 0799, nothing else); the list of ADRs naming

@@ -8,7 +8,7 @@ run. Results go in the addenda at the end; nothing above them is changed after a
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1136-calculix-surface-elements.md` ([the brief](briefs/f1136-calculix-surface-elements.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1136-calculix-surface-elements`, at the brief's commit 00660586. Scratch folder
 `E:/projects/cfd/w49i-work/f1136-calculix-surface-elements-scratch`. Parents:
 [ADR 0954](0954-f1037-registration-calculix-inp-reader.md) (F-1037, the reader; its open question 2, answered (a) by the
@@ -64,7 +64,7 @@ at 00660586:
   `*ELSET,ELSET=solid`, `*NSET,NSET=xmin`, `*NSET,NSET=solid`).
 - `docs/mesh-import.md` lines 128 to 147 (the section "CalculiX input decks (F-1037)", which says the `CPS3` elements Gmsh
   writes are refused).
-- `scripts/process_report.py` lines 488 to 580 (section r); the [tolerance table](../process/tolerances.md), rows
+- `scripts/process_report.py` lines 488 to 580 (section r); the tolerance table, rows
   "Bit-identity of default output" and "Same discrete problem by two routes".
 
 A search of `crates/`, `apps/`, `scripts/` and `tests/` for `CPS3`, `CPS4`, `TYPE=S3`, `TYPE=S4`, `"S3"`, `"S4"` and

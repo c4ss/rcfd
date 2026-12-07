@@ -29,7 +29,7 @@ item."
 - ADR 0761: its section headings, lines 316 to 395 (addendum 1: the results, the checks and the reading of its miss) and
   the lines a search for "order" gave; **not read whole**. `crates/rcfd-api/tests/f869_cylinder_re100_mean_drag.rs`
   lines 59 to 300 (its set-up, force, run and record).
-- [`docs/process/tolerances.md`](../process/tolerances.md) whole; the entry F-881 of `docs/roadmap.json` (by script);
+- `docs/process/tolerances.md` whole; the entry F-881 of `docs/roadmap.json` (by script);
   `docs/roadmap/proposals/0763-F-869.json`; the head of ADR 0770 (style of a registration of a diagnosis).
 - Solver and post-processing, read to know what each candidate changes, not changed: `crates/rcfd-post/src/integrals.rs`
   lines 1 to 230 (`wall_force_and_moment` and `force_and_moment`); `crates/rcfd-fv/src/bc.rs` lines 20 to 60
@@ -153,7 +153,7 @@ p0 is B0's order and pc the candidate's, both by the same procedure on the same 
   under 1.5 (R0b: B0 does not show the low order), or if the class on W1 or on W2 differs from the class on W.
 
 The amount **0.1** and the range **[1.5, 2.5]** are the two clauses of the row "Observed order of accuracy" of the
-[tolerance table](../process/tolerances.md) ("within 0.5 of the formal order, or at least the formal order less 0.1"):
+tolerance table ("within 0.5 of the formal order, or at least the formal order less 0.1"):
 0.1 is the resolution with which that row reads an observed order. Against the noise of the window it is wide: on ADR
 0763's sequence the halves gave the orders 1.388 and 1.387 against 1.387 on W, a spread of 0.001. Against the definition
 of h it is not wide (above), and that is why the definition is the same on both sides.
@@ -261,7 +261,7 @@ is not known; a blow-up at the guard makes C3 "does not decide" and is not repea
 
 **A gate check added (G4b).** For C2 and for the corrected C3, the drag after 40 steps on 90 x 70 differs from B0's by
 at least 1e-8 relative: a negative control of the row "Same discrete problem by two routes" of the
-[tolerance table](../process/tolerances.md) (`<= 1e-8` when two routes are the same problem), stated the other way round
+tolerance table (`<= 1e-8` when two routes are the same problem), stated the other way round
 as that table's last paragraph says. It is the check whose absence let the defect through to the gate run only.
 
 **Deviation recorded now.** The test file was written in the worktree before the registration was committed; it was not

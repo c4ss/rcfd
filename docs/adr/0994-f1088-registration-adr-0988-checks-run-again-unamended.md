@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1088-build-mesh-unamended.md` ([the brief](briefs/f1088-build-mesh-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1088-build-mesh-unamended`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1088-build-mesh-unamended`, at
 e965821f. Scratch folder `E:/projects/cfd/w49i-work/f1088-build-mesh-unamended-scratch`, with `CARGO_TARGET_DIR` its
 `target` and `CARGO_BUILD_JOBS=8`. This is a further registration of F-1088 under rule 13; its parent is
 [ADR 0988](0988-f1088-registration-build-mesh-tool-and-the-cavity-2d-family.md), whose checks it runs again.

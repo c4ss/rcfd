@@ -5,7 +5,7 @@ library or test code of this registration was written, compiled or run: the file
 nothing else was done. Results go in the addenda at the end; nothing above them is changed after a run.
 
 This registration answers the brief [docs/adr/briefs/f975-whirl-stability-wheel-sector.md](briefs/f975-whirl-stability-wheel-sector.md)
-and follows `docs/process/agent-rules.md`, version 5 ([the rules](../process/agent-rules.md)). Written by Claude Opus 5.5.
+and follows `docs/process/agent-rules.md`, version 5 (the rules). Written by Claude Opus 5.5.
 Parent record: [ADR 0799](0799-f672-registration-whirl-and-full-rotor-of-a-beam-sector-by-default.md) (F-672, its row E-W
 missed, P7). Read at main 482348e4.
 

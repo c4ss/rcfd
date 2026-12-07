@@ -14,7 +14,7 @@ is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1152-studio-views-quiet-slots.md` ([the brief](briefs/f1152-studio-views-quiet-slots.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6, and G22 of
+`docs/process/agent-rules.md` (the rules), version 6, and G22 of
 `docs/studio-guardrails.md` ([the guardrails](../studio-guardrails.md)). Branch `f1152-studio-views-quiet-slots`, at the
 brief's commit ed53264a (`ed53264a332ce7316303bc904ddfef514af252f1`), the base of every comparison below; a check of
 the files changed is made between that commit and the head of this work, never against `origin/main`. Scratch folder

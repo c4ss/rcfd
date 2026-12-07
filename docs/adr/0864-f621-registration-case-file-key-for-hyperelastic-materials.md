@@ -6,7 +6,7 @@ arithmetic below was done by hand. Results go in the addenda at the end; nothing
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f621-hyperelastic-material-key.md` ([the brief](briefs/f621-hyperelastic-material-key.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch `f621-hyperelastic-material-key`,
+`docs/process/agent-rules.md` (the rules), version 5. Branch `f621-hyperelastic-material-key`,
 at the brief's commit 719fe334. Scratch folder `E:/projects/cfd/w49i-work/f621-hyperelastic-material-key-scratch`. Roadmap
 item F-621 (deps F-425), a follow-up of [ADR 0541](0541-f425-registration-hyperelastic-materials-with-the-mean-dilatation-hex8.md)
 (its open question 3) and of [ADR 0506](0506-f587-registration-b-bar-and-f-bar-hex8-in-the-nonlinear-driver.md) (its open

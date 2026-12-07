@@ -9,7 +9,7 @@ is written; the item stays partial and the lead decides.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f427-contact-unamended.md` ([the brief](briefs/f427-contact-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f427-contact-unamended`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f427-contact-unamended`, at the
 brief's commit 1377d2c6. Scratch folder `E:/projects/cfd/w49i-work/f427-contact-unamended-scratch`. This is a further
 registration of roadmap item F-427 under rule 13; its parent is
 [ADR 0507](0507-f427-registration-frictionless-contact-augmented-lagrangian.md), whose checks it runs again, with the

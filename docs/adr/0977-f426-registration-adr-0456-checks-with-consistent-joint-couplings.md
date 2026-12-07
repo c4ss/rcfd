@@ -7,7 +7,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f426-tied-joints-unamended.md` ([the brief](briefs/f426-tied-joints-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f426-tied-joints-unamended`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f426-tied-joints-unamended`, at
 the brief's commit 1377d2c6. Scratch folder `E:/projects/cfd/w49i-work/f426-tied-joints-unamended-scratch`. This is a
 further registration of roadmap item F-426 under rule 13; its parent is
 [ADR 0456](0456-f426-registration-tied-meshes-joints-cyclic-extensions.md) (work package SA-19 of
@@ -63,7 +63,7 @@ and the two known-miss records, `c1_ring_sector_with_a_2_3_boundary`, `c2_spinni
 checks; the test lists of `sa_tie_default_bits.rs`, `sa_joint_default_bits.rs` and the current X1 copy of `sa_scaffold.rs`;
 in `crates/rcfd-fem/src/tie.rs` `face_points` and `joint_rows` (lines 1092 to 1307) and the lines named by ADR 0456's mutation
 script; ADR 0456's scratch script `w49i-work/f426-scratch/mutate.py` and `mutate.sh` (the eleven search texts and the run);
-`verify_patch` of `scripts/push_main.py`; [the tolerance table](../process/tolerances.md); the list of committed
+`verify_patch` of `scripts/push_main.py`; the tolerance table; the list of committed
 `*.mutation.patch` files (none for `sa_tie*` or `sa_joint*`).
 
 No arithmetic was done for this registration beyond the margins of the check table (limit over the measured number of ADR

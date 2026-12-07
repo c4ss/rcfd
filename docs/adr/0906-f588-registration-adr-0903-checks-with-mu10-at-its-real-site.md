@@ -7,7 +7,7 @@ and ADR 0530), not measured again. Results go in the addenda at the end; nothing
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f588-mu10-real-site.md` ([the brief](briefs/f588-mu10-real-site.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f588-mu10-real-site`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f588-mu10-real-site`, at the
 brief's commit 1837464f (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f588-mu10-real-site-scratch`. This is a further registration of roadmap item F-588; its parent
 is [ADR 0525](0525-f588-registration-hex8-formulations-on-the-remaining-linear-paths.md), and it runs again the checks of

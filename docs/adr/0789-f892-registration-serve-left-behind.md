@@ -8,7 +8,7 @@ above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f892-studio-serve-left-behind.md`
 ([the file](briefs/f892-studio-serve-left-behind.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5, and
+docs/process/agent-rules.md, version 5, and
 [docs/studio-guardrails.md](../studio-guardrails.md). Branch `f892-studio-serve-left-behind` from main c4bd79f3, scratch
 `w49i-work/f892-studio-serve-left-behind-scratch`. This agent runs beyond the limit of 4 at once on the maintainer's
 answer of 2026-11-23 ("Yes, three over"), for this item alone; that is the lead's record in the brief, repeated here.

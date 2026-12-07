@@ -8,7 +8,7 @@ run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f419-shell3-unamended.md` ([the brief](briefs/f419-shell3-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f419-shell3-unamended`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f419-shell3-unamended`, at the
 brief's commit 06fe2c50 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f419-shell3-unamended-scratch`. This is a further registration of roadmap item F-419; its
 parent is [ADR 0454](0454-f419-registration-three-node-flat-shell.md), whose checks it runs again. The one-diagonal
@@ -51,7 +51,7 @@ questions); ADR 0884 in full, for the form; the check table, the mutation table 
 `check_elements`, the Shell3 refusal at 1457; `crates/rcfd-fem/src/shell.rs` `check_shell_model` (1629 to 1709, the block
 test at 1633) and `stresses` (1776 onward, the Shell3 arm at 1795 to 1798); `crates/rcfd-fem/src/thermal.rs`, the shell
 thermal load at 206 to 224 (the Shell3 call at 212); `crates/rcfd-post/src/solid_output.rs` `vtk_from_fem` (48 to 63, the
-Shell3 arm at 57). `verify_patch` of `scripts/push_main.py`; the rows of [the tolerance table](../process/tolerances.md);
+Shell3 arm at 57). `verify_patch` of `scripts/push_main.py`; the rows of the tolerance table;
 the list of committed `*.mutation.patch` files (none for `sa_shell3.rs`).
 
 No arithmetic was done for this registration beyond the margins of the check table.
@@ -141,7 +141,7 @@ line is that of the call that records the row in the file named.
 | PO1 | b8 | `po1b_shell3_in_the_shell_output`: the cell arrays of `shell_fields` equal `shell::stresses` bit for bit, cell types `[9, 5, 5]` (mixed) and `[5, 5, 5, 5]` (T-P, `sa_shell3_output.rs` 135) | as stated | ADR 0454 PO1, amendment 1 | as stated | 1 | code verification |
 | P1 | b5 | SS plate ratios at 0.01 and 0.001 against the prototype (447); N4 and N5 against theirs (457, 469) | `<= 1e-5` each | ADR 0454 P1 | `2.24e-9` largest (N4) | 4.5e3 | code verification |
 | P2 to P6 | b5 | cantilever (496), ring (561), cylinder min and max (625, 626), SS plate `f_1` to `f_4` (655), free plates `f_7`, `f_8` (690, 691) against the prototype | `<= 1e-5` each | ADR 0454 P2 to P6 | `8.2e-11` largest | 1.2e5 | code verification |
-| B1 | b1 | the 13 digests of a Shell4 plate, a beam cantilever and a Hex8 box against `EXPECTED` of 8c1a4db2 (T-B, `sa_shell3_bits.rs` 172) | all equal | [the tolerance table](../process/tolerances.md), "Bit-identity of default output"; ADR 0454 B1 | 13 of 13 | 1 | unchanged default output |
+| B1 | b1 | the 13 digests of a Shell4 plate, a beam cantilever and a Hex8 box against `EXPECTED` of 8c1a4db2 (T-B, `sa_shell3_bits.rs` 172) | all equal | the tolerance table, "Bit-identity of default output"; ADR 0454 B1 | 13 of 13 | 1 | unchanged default output |
 | K1R | b6 | T-K: the copies of the retired scaffold rows, `k1_shell3_kind_after_f419` and `r2b_to_r4b_refusals_after_f428`, and the other tests of `sa_scaffold.rs` that are not ignored | pass | ADR 0454 B2 (b6); ADR 0884 K1, R2c | pass | 1 | code verification |
 | G1 | b1 | `baseline_hashes` passes; the file unchanged | passes | rule 3; ADR 0454 B3 | 3 passed, 1 ignored | 1 | unchanged default output |
 | L | b1 | `cargo test -p rcfd-fem --release --lib` | passes | rule 7 | passes | 1 | unchanged default output |

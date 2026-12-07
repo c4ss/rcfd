@@ -8,7 +8,7 @@ them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f771-body-force-fractional-step-unamended.md` ([the brief](briefs/f771-body-force-fractional-step-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f771-body-force-fractional-step-unamended`, at the brief's commit de129725 (the fixed base of every comparison below;
 never origin/main). Scratch folder `E:/projects/cfd/w49i-work/f771-body-force-fractional-step-unamended-scratch`. This is
 a further registration of roadmap item F-771 under rule 13; its parent is
@@ -46,7 +46,7 @@ decision rule, amendment 1, Addendum 1, the remaining questions and the maintain
 `crates/rcfd-fv/src/pimple/fractional.rs` (lines 125 to 350); ADR 0691's scratch script
 `w49i-work/f771-scratch/mutate.py` (the mutation strings); the committed patch
 `crates/rcfd-fv/tests/coupled_ddt_fractional_bdf2_f757.mutation.patch` (its form); the roadmap entry of F-771 (by a
-script); the tolerance table's row "Bit-identity of default output" ([the tolerance table](../process/tolerances.md)).
+script); the tolerance table's row "Bit-identity of default output" (the tolerance table).
 
 No arithmetic was done for this registration beyond the margins of the check table (limit over the earlier measured
 number, or for a lower bound the measured number over the limit).

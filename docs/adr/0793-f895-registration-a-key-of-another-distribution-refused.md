@@ -6,7 +6,7 @@ reading (below) and searches of the source tree; after the text was written, the
 on this text. Results go in addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f895-dist-foreign-keys.md` ([the file](briefs/f895-dist-foreign-keys.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f895-dist-foreign-keys` from main bc6ddd16,
+docs/process/agent-rules.md, version 5. Branch `f895-dist-foreign-keys` from main bc6ddd16,
 scratch `w49i-work/f895-dist-foreign-keys-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -33,7 +33,7 @@ script); `crates/rcfd-mcp/tests/design_uq_sobol_args_f339.rs` and `f894_one_open
 `crates/rcfd-api/src/design/tools.rs` the helpers, `parse_robust`, `parse_method`, `parse_study`, `parse_axes`, and from
 `object_at` to the end; `Dist` in `uq.rs`; of `crates/rcfd-mcp/src/lib.rs` the two descriptors, `obj`, `validate_args` and the
 two arms of `dispatch`; the section on the two tools of [docs/mcp-tools.md](../mcp-tools.md); the
-[tolerance table](../process/tolerances.md).
+tolerance table.
 
 ## Findings of the reading (before any run)
 

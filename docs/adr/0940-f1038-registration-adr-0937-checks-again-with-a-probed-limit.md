@@ -8,7 +8,7 @@ model that has a reference. Results go in the addenda at the end; nothing above 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1038-orientation-probed-limit.md` ([the brief](briefs/f1038-orientation-probed-limit.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1038-orientation-probed-limit`, at the brief's commit 8c3cb972 (contained in `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f1038-orientation-probed-limit-scratch`. This is a further registration of
 F-1038 under rule 13; its parent is

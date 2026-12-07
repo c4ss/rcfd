@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f578-corotated-shells-unamended.md` ([the brief](briefs/f578-corotated-shells-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f578-corotated-shells-unamended`, at the brief's commit b7185266 (equal to `origin/main` when this was written). Scratch
 folder `E:/projects/cfd/w49i-work/f578-corotated-shells-unamended-scratch`. This is a further registration of roadmap item
 F-578 under rule 13; its parent is
@@ -51,7 +51,7 @@ at its rows that touch ADR 0490 (its X1 supersedes ADR 0490's R1, D4 adds the en
 `crates/rcfd-fem/src/shell_corot.rs` and of the two test files from 584b282a (ADR 0490 amendment 2, the code of run 2) to
 b7185266; the sites of ADR 0490's mutation script `w49i-work/f578-scratch/mutate.py` (copied unchanged to the scratch
 folder as `mutate_adr0490.py`; each of its 13 search strings occurs exactly once in `shell_corot.rs` at b7185266); the
-form of [ADR 0874](0874-f528-registration-adr-0543-checks-run-unamended.md); [the tolerance table](../process/tolerances.md);
+form of [ADR 0874](0874-f528-registration-adr-0543-checks-run-unamended.md); the tolerance table;
 the list of committed `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for `sa_corot_shell`); the roadmap
 entry of F-578 (by a script).
 

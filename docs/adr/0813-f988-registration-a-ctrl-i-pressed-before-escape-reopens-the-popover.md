@@ -4,7 +4,7 @@ REGISTERED 2026-11-26, written before any code of F-988 and before any run of it
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 [briefs/f988-provenance-popover-escape.md](briefs/f988-provenance-popover-escape.md) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f988-provenance-popover-escape`, at the
+docs/process/agent-rules.md, version 5. Branch `f988-provenance-popover-escape`, at the
 brief's commit e7d40a2c (equal to `origin/main`). Scratch folder `E:/projects/cfd/w49i-work/f988-provenance-popover-escape-scratch`.
 
 ## The item

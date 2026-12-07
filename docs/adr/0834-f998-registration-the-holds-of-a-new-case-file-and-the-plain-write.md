@@ -6,7 +6,7 @@ in addenda at the end; nothing above them is changed afterwards. Written by Clau
 background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f998-plain-write.md` ([the file](briefs/f998-plain-write.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f998-plain-write` from e0c235ec (=
+docs/process/agent-rules.md, version 5. Branch `f998-plain-write` from e0c235ec (=
 origin/main), scratch `w49i-work/f998-plain-write-scratch`. It answers Q1 (b) of
 [ADR 0833](0833-f998-registration-the-refused-replace-outside-temp-and-plainly-written.md) as the lead took it.
 

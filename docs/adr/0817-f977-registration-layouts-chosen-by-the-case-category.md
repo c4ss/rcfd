@@ -10,7 +10,7 @@ in addenda at the end; nothing above them is changed afterwards. Written by Clau
 background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f977-category-layouts.md` ([the file](briefs/f977-category-layouts.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f977-category-layouts` from d8b506d8, scratch
+docs/process/agent-rules.md, version 5. Branch `f977-category-layouts` from d8b506d8, scratch
 `w49i-work/f977-category-layouts-scratch`. The decision it comes from is
 [ADR 0803](0803-the-studio-as-claudes-canvas-record.md) (ability 2: results shown in different ways by the category of
 the case); it builds on [ADR 0805](0805-f976-registration-a-view-specification-and-show-view.md) (F-976: the view

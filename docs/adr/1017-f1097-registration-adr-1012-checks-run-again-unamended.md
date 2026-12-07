@@ -7,7 +7,7 @@ E:. Results go in the addenda at the end; nothing above them is changed after a 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the lead's message of
 2026-12-05 (rule 13), within the brief `docs/adr/briefs/f1097-build-recipes-solid.md`
 ([the brief](briefs/f1097-build-recipes-solid.md)), and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f1097-build-recipes-solid`, at 0c86d46ff. Scratch folder
+(the rules), version 6. Branch `f1097-build-recipes-solid`, at 0c86d46ff. Scratch folder
 `E:/projects/cfd/w49i-work/f1097-build-recipes-solid-scratch`; `CARGO_TARGET_DIR` is its `target` (`mut-target` for the
 mutations); `CARGO_BUILD_JOBS=8`.
 

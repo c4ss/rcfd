@@ -6,7 +6,7 @@ Before this text no library code, test, harness or solver run of this work was w
 arithmetic of this page. Results go in addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-frozen-limiter.md`](briefs/f885-frozen-limiter.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A further registration of F-885 under rule 13 (a
+`docs/process/agent-rules.md`, version 5. A further registration of F-885 under rule 13 (a
 remedy of mode A and a diagnosis of mode B of [ADR 0816](0816-f885-registration-the-two-modes-of-the-fans-outer-loop.md)),
 taken as options (a) of ADR 0816's questions 1 and 2 by the lead's decision of 2026-11-26. Branch `f885-frozen-limiter`
 from 61a5de03; scratch `w49i-work/f885-frozen-limiter-scratch`. Written by the model Claude Opus 5.5.

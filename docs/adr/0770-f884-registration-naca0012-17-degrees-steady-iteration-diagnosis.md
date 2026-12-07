@@ -45,7 +45,7 @@ diagnosis shows how; hold the result by a fast test in the gate with the heavy r
 - `crates/rcfd-api/tests/naca0012_lift_curve_f868.rs` lines 1 to 100, 327 to 340 and 447 to 520 (the fast test's
   construction); `scripts/f868_naca0012_lift_curve.py` lines 1 to 80; `scripts/w49d_aoa_sweep_fixed.py` lines 180 to 300
   (run command, D5 `summary`); the committed case `SA-a17.toml` and the runs SA-a15 and SA-a17 of
-  `docs/investigations/f868-naca0012-lift-curve/results.json`; [tolerances.md](../process/tolerances.md) whole;
+  `docs/investigations/f868-naca0012-lift-curve/results.json`; tolerances.md whole;
   `scripts/process_report.py` lines 424 to 523.
 
 ## What the earlier runs show (records read, no run of this work)
@@ -191,12 +191,12 @@ Margin is the limit divided by the expected value.
 | F17-x | acceptance of F-884, for each x in U, S, T, C, G: run Kx-a17 steady by D5 and abs(cl - 1.5516) | steady; <= 0.018 | acceptance of F-884; ADR 0764, U17 (the value); ADR 0167, D5 (the rule) | not known: 0.005 for a change that reaches the attached state, 0.5 otherwise; **a miss is likely for most x** | 3.6 or 0.04 | solution verification |
 | N-x | the cause is named, for each x: run Kx-a17 steady by D5, window range of cl_eff and of cd_eff | <= 0.005 and <= 0.0005 | ADR 0167, D5 (ADR 0159 D4); the brief, task 1 | not known | n/a | solution verification |
 | C15-x | the control, for each x that meets F17-x: run Kx-a15 steady by D5 and abs(cl - 1.4932034) | steady; <= 0.018 | ADR 0764, C15 (the tolerance); ADR 0760, `results.json` (the value) | 0.002 | 9 | solution verification |
-| D0 | K0 reproduces ADR 0760's SA-a17: iterations, exit code, and the window mean, minimum, maximum and final iterate of cl_eff and cd_eff | equal bits | [tolerances.md](../process/tolerances.md), row "Bit-identity of default output" | equal | n/a | unchanged default output |
+| D0 | K0 reproduces ADR 0760's SA-a17: iterations, exit code, and the window mean, minimum, maximum and final iterate of cl_eff and cd_eff | equal bits | tolerances.md, row "Bit-identity of default output" | equal | n/a | unchanged default output |
 | P2 | the mesh is ADR 0167's: sha256 of M1w-far500 | equal | ADR 0167, P2 | equal | n/a | unchanged default output |
 | T1 | the set-up is the registered one: each committed changed case equals the text recorded in `results.json`, names its angle, and differs from ADR 0760's committed case of that angle in the title, the head comment and the registered lines only | all ten files | this registration (the table of causes); the brief, task 1 (each run changes one cause alone) | holds | n/a | code verification |
-| T2 | the record is consistent: for every run, window min <= mean <= max for cl_eff and cd_eff, the history points inside the window lie in [min, max], and the recorded value and verdicts follow from the statistics by D5 | all runs | [tolerances.md](../process/tolerances.md), row "Same discrete problem by two routes" (the driver's and the test's judgement) | holds | n/a | code verification |
+| T2 | the record is consistent: for every run, window min <= mean <= max for cl_eff and cd_eff, the history points inside the window lie in [min, max], and the recorded value and verdicts follow from the statistics by D5 | all runs | tolerances.md, row "Same discrete problem by two routes" (the driver's and the test's judgement) | holds | n/a | code verification |
 | FT-x | fast test, coarse mesh, 17 degrees, 600 iterations, each setting x: cl_eff finite, abs(cl_eff - R_x) | <= 0.018 | ADR 0760, row FT4 (the same construction and tolerance) | 0 on the same build | above 18 | code verification |
-| NC1 | negative control: D5 applied to ADR 0760's committed SA-a17 window (cl_eff range 2.0202, cd_eff 0.6835) says not steady | not steady | D5, the other way round ([tolerances.md](../process/tolerances.md), negative controls) | not steady | 404 | solution verification (negative control) |
+| NC1 | negative control: D5 applied to ADR 0760's committed SA-a17 window (cl_eff range 2.0202, cd_eff 0.6835) says not steady | not steady | D5, the other way round (tolerances.md, negative controls) | not steady | 404 | solution verification (negative control) |
 | NC2 | negative control: the target rejects ADR 0760's steady value at 15 degrees, 1.4932034, and its iteration mean at 17 degrees, 1.0476 | both > 0.018 | the target of F17-x, the other way round | 0.0584 and 0.504 | 3.2 | solution verification (negative control) |
 | NC3 | negative control: the control's tolerance rejects ADR 0760's steady values at 14 and at 16 degrees (1.4235 and 1.5420) against 1.4932034 | both > 0.018 | the tolerance of C15-x, the other way round | 0.070 and 0.049 | 2.7 | solution verification (negative control) |
 | B1 | storage: `docs/investigations/f884-naca0012-17-steady/` | <= 200 000 bytes | ADR 0760, B1 | 90 000 | 2.2 | unchanged default output |

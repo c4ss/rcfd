@@ -6,7 +6,7 @@ at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1110-registry-zone-features.md` ([the brief](briefs/f1110-registry-zone-features.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1110-registry-zone-features`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1110-registry-zone-features`,
 at the brief's commit bb892a3e (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1110-registry-zone-features-scratch`. Parent: the plan
 [ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) (key

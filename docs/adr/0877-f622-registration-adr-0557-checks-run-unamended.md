@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f622-full-hex8-sphere-unamended.md`
 ([the brief](briefs/f622-full-hex8-sphere-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f622-full-hex8-sphere-unamended`, at the brief's commit
+(the rules), version 6. Branch `f622-full-hex8-sphere-unamended`, at the brief's commit
 9fb2f053 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f622-full-hex8-sphere-unamended-scratch`. This is a further registration of roadmap item F-622;
 its parent is [ADR 0557](0557-f622-registration-full-hex8-locking-control-of-the-inflated-sphere.md), whose checks it runs
@@ -49,7 +49,7 @@ mutation sites on main: `crates/rcfd-fem/src/nonlinear.rs` `hex8_evaluate` (line
 `stress_and_tangent` (line 251 on, whose tangent does not call `stress_of`'s volumetric factor); the head of
 [ADR 0874](0874-f528-registration-adr-0543-checks-run-unamended.md) for the form; `verify_patch` of
 `scripts/push_main.py`; the check of registrations in `scripts/process_report.py` (`sec_r`); the classes of
-[the tolerance table](../process/tolerances.md); the list of committed `*.mutation.patch` files under
+the tolerance table; the list of committed `*.mutation.patch` files under
 `crates/rcfd-fem/tests/` (none for `sa_hyper_lock.rs`); the roadmap entry of F-622 (by a script). ADRs 0560 and 0576 were
 not needed: neither changes `sa_hyper_lock.rs`, and the follower load direction of the arc-length step is outside the
 checks run here.

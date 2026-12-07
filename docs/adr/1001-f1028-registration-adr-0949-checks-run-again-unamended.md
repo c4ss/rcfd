@@ -9,7 +9,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1028-node-sets-unamended.md` ([the brief](briefs/f1028-node-sets-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1028-node-sets-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1028-node-sets-unamended`,
 at 8424be61. Scratch folder `E:/projects/cfd/w49i-work/f1028-node-sets-unamended-scratch`, with `CARGO_TARGET_DIR` its
 `target` and `CARGO_BUILD_JOBS=8`. This is a further registration of F-1028 under rule 13; its parent is
 [ADR 0949](0949-f1028-registration-solid-node-sets-by-cylinder-radius-band-and-surface.md), whose checks it runs again.

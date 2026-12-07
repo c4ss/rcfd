@@ -9,7 +9,7 @@ warnings` was clean (exit 0). Results go in the addenda at the end; nothing abov
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1145-wall-force-report-component.md` ([the brief](briefs/f1145-wall-force-report-component.md)) and the
 lead's instruction of 2026-12-05 under rule 13, and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f1145-wall-force-report-component`. Scratch folder
+(the rules), version 6. Branch `f1145-wall-force-report-component`. Scratch folder
 `E:/projects/cfd/w49i-work/f1145-wall-force-report-component-scratch` (logs in `logs1047/`), with `CARGO_TARGET_DIR` its
 `target`, `CARGO_BUILD_JOBS=8` and `TMP`/`TEMP` its `tmp`.
 

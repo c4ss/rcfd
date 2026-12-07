@@ -6,7 +6,7 @@ run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1142-nonlinear-transient-case-key.md` ([the brief](briefs/f1142-nonlinear-transient-case-key.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1142-nonlinear-transient-case-key`, at the brief's commit 068a0a28 (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f1142-nonlinear-transient-case-key-scratch`.
 

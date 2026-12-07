@@ -9,7 +9,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 2026-12-05 (the answers to ADR 1021's open questions 2 and 3, option (a) of 3, on the maintainer's standing instruction of
 2026-11-26), within the brief `docs/adr/briefs/f1029-periodic-pairs-case-key.md`
 ([the brief](briefs/f1029-periodic-pairs-case-key.md)), and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f1029-periodic-pairs-case-key`, at 788cf66ef. Scratch folder
+(the rules), version 6. Branch `f1029-periodic-pairs-case-key`, at 788cf66ef. Scratch folder
 `E:/projects/cfd/w49i-work/f1029-periodic-pairs-case-key-scratch`; `CARGO_TARGET_DIR` is its `target` (`target/mutation`
 for the mutations); `CARGO_BUILD_JOBS=8`; `TMP` and `TEMP` its folder `tmp`.
 

@@ -8,7 +8,7 @@ again. Results go in the addenda at the end; nothing above them is changed after
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f846-three-tests-unamended.md` ([the brief](briefs/f846-three-tests-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f846-three-tests-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f846-three-tests-unamended`,
 at the brief's commit d368d80b1. Scratch folder `E:/projects/cfd/w49i-work/f846-three-tests-unamended-scratch` (below:
 the scratch folder). This is a further registration of roadmap item F-846 under rule 13; its parents are
 [ADR 0985](0985-f846-registration-adr-0727-census-run-again-with-the-heavy-records.md), whose three tests of amendment 1
@@ -55,7 +55,7 @@ lines of `si_eas_local_update_f844`); `crates/rcfd-fem/tests/si_eas_local_update
 lines 13 to 58, the module `trace` from line 983: `block_mesh` line 1086, `ADR0678_TEXT` line 1125, `rebuild_to_rung_4`
 line 2726, `trace_of` line 2813, the three tests lines 3024 to 3151); the roadmap entry of F-846 (by a script); the
 proposal file of ADR 0985; `scripts/process_report.py` (the table of checks it reads); the tolerance table's row
-"Bit-identity of default output" ([the tolerance table](../process/tolerances.md)).
+"Bit-identity of default output" (the tolerance table).
 
 **The code on main against what ADR 0985 measured.** `git diff --stat 094bc854 d368d80b1 -- crates/rcfd-fem/src` is
 empty, and so is the diff of `si_eas_local_update_f844.rs`, `si_eas_warm_default_f846.rs`, `si_eas_default_bits.rs` and

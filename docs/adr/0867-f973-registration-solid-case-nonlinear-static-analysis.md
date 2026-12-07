@@ -6,7 +6,7 @@ and the arithmetic below was done by hand. Results go in the addenda at the end;
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f973-solid-case-nonlinear-static.md` ([the brief](briefs/f973-solid-case-nonlinear-static.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f973-solid-case-nonlinear-static`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f973-solid-case-nonlinear-static`,
 at the brief's commit 15c8e938. Scratch folder `E:/projects/cfd/w49i-work/f973-solid-case-nonlinear-static-scratch`.
 Roadmap item F-973 (deps F-621, F-780), entered on the maintainer's answer of 2026-11-25 to
 [ADR 0780](0780-f842-registration-inertia-and-retry-in-the-solid-case-output.md) question 1, option (c).

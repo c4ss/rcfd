@@ -8,7 +8,7 @@ addenda at the end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f560-newton-order-active-set-unamended.md`
 ([the brief](briefs/f560-newton-order-active-set-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f560-newton-order-active-set-unamended`, at the brief's commit
+(the rules), version 6. Branch `f560-newton-order-active-set-unamended`, at the brief's commit
 4a77d6a9 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f560-newton-order-active-set-unamended-scratch`. This is a further registration of roadmap item
 F-560; its parent is [ADR 0515](0515-f560-registration-newton-order-reading-for-an-active-set-change.md), whose checks it
@@ -48,7 +48,7 @@ files on main `crates/rcfd-fem/tests/sa_j2_order.rs` (446 lines, in full), `crat
 lines, in full) and `crates/rcfd-fem/tests/sa_j2_order_default_bits.rs` (its head, lines 1 to 40, and its body, lines 180
 to 225); `crates/rcfd-fem/src/nonlinear.rs` at the sites of the mutations (`NewtonOptions::record_active_set`, lines 1204,
 1264, 1276 to 1278; `yielded_points`, lines 1520 to 1548; the record in `attempt_with`, lines 1907 and 1987 to 1993);
-`crates/rcfd-fem/src/mat_j2.rs` at the tangent (line 131); [the tolerance table](../process/tolerances.md);
+`crates/rcfd-fem/src/mat_j2.rs` at the tangent (line 131); the tolerance table;
 `verify_patch` of `scripts/push_main.py`; the list of committed `*.mutation.patch` files under `crates/rcfd-fem/tests/`
 (none for `sa_j2_order.rs` or `sa_j2_unload.rs`); the roadmap entry of F-560 (by a script).
 

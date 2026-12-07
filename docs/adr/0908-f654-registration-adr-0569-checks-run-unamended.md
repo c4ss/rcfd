@@ -7,7 +7,7 @@ again. Results go in the addenda at the end; nothing above them is changed after
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f654-spinning-shell-whirl-unamended.md` ([the brief](briefs/f654-spinning-shell-whirl-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f654-spinning-shell-whirl-unamended`, at the brief's commit 1837464f (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f654-spinning-shell-whirl-unamended-scratch`. This is a further registration
 of roadmap item F-654; its parent is
@@ -60,7 +60,7 @@ line 755, and `element_spin_softening_mass`), 852 to 960 (`model_spin_softening_
 branch with `2.0 * omega * v` at line 1017); `rotating/whirl/sparse.rs` lines 30 to 37 (`sparse_for`) and `rotating.rs`
 line 218 (the default `WhirlSolver::Dense`); `geometric_struct.rs` lines 225 to 345 (the dispatch of the geometric
 stiffness and spin-softening mass per kind). ADR 0569's scratch script `w49i-work/f654-scratch/mutate.py` (the texts of
-MU1 to MU6). `verify_patch` of `scripts/push_main.py`; the tolerance table [tolerances.md](../process/tolerances.md); the
+MU1 to MU6). `verify_patch` of `scripts/push_main.py`; the tolerance table tolerances.md; the
 list of committed `*.mutation.patch` files (none beside `sa_ring_whirl_shells.rs`); the roadmap entry of F-654 (by a
 script).
 

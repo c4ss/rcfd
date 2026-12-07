@@ -7,7 +7,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f573-follower-shells-unamended.md` ([the brief](briefs/f573-follower-shells-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f573-follower-shells-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f573-follower-shells-unamended`,
 at the brief's commit b7185266 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f573-follower-shells-unamended-scratch`. This is a further registration of roadmap item F-573
 under rule 13; its parent is [ADR 0487](0487-f573-registration-follower-pressure-on-shells.md), whose checks it runs again,
@@ -47,7 +47,7 @@ and the assertion of `crates/rcfd-fem/tests/sa_shell_follower_default_bits.rs` (
 cylinder of `crates/rcfd-fem/tests/sa_corot_shell.rs` (lines 670 to 748, by search) and its diff since ADR 0490; the
 code of `FollowerPressure` in `crates/rcfd-fem/src/follower.rs` (lines 60 to 345 and `buckling_factors`, lines 484 to 496);
 `verify_patch` of `scripts/push_main.py`; [ADR 0874](0874-f528-registration-adr-0543-checks-run-unamended.md) for the
-form; [the tolerance table](../process/tolerances.md); the list of committed `*.mutation.patch` files under
+form; the tolerance table; the list of committed `*.mutation.patch` files under
 `crates/rcfd-fem/tests/` (none for `sa_shell_follower*`).
 
 No arithmetic was done for this registration beyond the margins of the check table (limit over the measured number of ADR

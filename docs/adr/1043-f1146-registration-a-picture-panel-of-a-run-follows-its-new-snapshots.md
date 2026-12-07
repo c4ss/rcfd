@@ -13,7 +13,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1146-picture-panel-follows-run.md` ([the brief](briefs/f1146-picture-panel-follows-run.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1146-picture-panel-follows-run`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1146-picture-panel-follows-run`,
 at the brief's commit 59b93a20 (`59b93a20c1e485d586f07d65dc257cc0d1918966`), the base of every comparison below. Scratch
 folder `E:/projects/cfd/w49i-work/f1146-picture-panel-follows-run-scratch`.
 

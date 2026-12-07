@@ -8,7 +8,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 2026-12-05, which took the recommendation of
 [ADR 1017](1017-f1097-registration-adr-1012-checks-run-again-unamended.md), within the brief
 `docs/adr/briefs/f1097-build-recipes-solid.md` ([the brief](briefs/f1097-build-recipes-solid.md)), and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1097-build-recipes-solid`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1097-build-recipes-solid`, at
 45aa0f76b. Scratch folder `E:/projects/cfd/w49i-work/f1097-build-recipes-solid-scratch`; `CARGO_TARGET_DIR` is its
 `target`, used by no other worktree; `CARGO_BUILD_JOBS=8`.
 

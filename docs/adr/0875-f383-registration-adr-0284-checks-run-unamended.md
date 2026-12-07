@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f383-mass-modal-unamended.md` ([the brief](briefs/f383-mass-modal-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f383-mass-modal-unamended`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f383-mass-modal-unamended`, at
 the brief's commit 9fb2f053 (equal to `origin/main` when this was written, after a fetch). Scratch folder
 `E:/projects/cfd/w49i-work/f383-mass-modal-unamended-scratch`. This is a further registration of roadmap item F-383; its
 parent is [ADR 0284](0284-mass-matrix-and-modal-analysis.md), whose checks it runs again. The brief names the file
@@ -53,7 +53,7 @@ amendments 1 and 2, Addendum 1 with its measured numbers, its remaining question
 `crates/rcfd-fem/tests/sb_modal_scale.rs` (ADR 0354, F-457); `crates/rcfd-fem/src/mass.rs` in full (165 lines);
 `crates/rcfd-fem/src/modal.rs` lines 1 to 100 by search and 187 to 294 in full; `crates/rcfd-fem/src/element.rs` at the
 mass rules of the four solid elements (lines 364, 400, 425, 454) and at `integration_points` (lines 231 to 239: the weight
-is `w det J`); [the tolerance table](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`; the table parser
+is `w det J`); the tolerance table; `verify_patch` of `scripts/push_main.py`; the table parser
 of `scripts/process_report.py` (`checks_table`, `sec_r`); the list of committed `*.mutation.patch` files under
 `crates/rcfd-fem/tests/` (none for `sb_modal`); the roadmap entry of F-383 (by a script). ADR 0354, ADR 0273 and ADR 0283
 were not read again: the parts this work uses are quoted in ADR 0284 and the note of F-383.

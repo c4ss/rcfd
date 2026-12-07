@@ -7,7 +7,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f588-hex8-linear-paths-unamended.md` ([the brief](briefs/f588-hex8-linear-paths-unamended.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f588-hex8-linear-paths-unamended`, at the brief's commit 874569a4 (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f588-hex8-linear-paths-unamended-scratch`. This is a further registration of
 roadmap item F-588; its parent is
@@ -48,7 +48,7 @@ checks, controls, MU1 to MU15, the decision rule, amendments 1 to 3, Addendum 1 
 (`hex8x.rs` lines 69, 543, 554, 613, 643; `assemble.rs` lines 215 to 260; `recover.rs` line 109; `thermal.rs` line 229;
 `geometric.rs` line 324; `damped.rs` lines 716 to 765 and 980 to 995; `harmonic_direct.rs` lines 540 to 585;
 `estimate.rs` line 602); ADR 0525's mutation script `w49i-work/f588-scratch/mutate.py` and its log `mutations.log`, and
-ADR 0530's `w49i-work/f614-scratch/mut.py`, for the exact texts; the tolerance table [tolerances.md](../process/tolerances.md);
+ADR 0530's `w49i-work/f614-scratch/mut.py`, for the exact texts; the tolerance table tolerances.md;
 the list of committed `*.mutation.patch` files (none beside the F-588 test files); the roadmap entries of F-588 and F-614 (by
 a script).
 

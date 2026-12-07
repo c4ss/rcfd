@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f687-shell-thermal-gradient-unamended.md` ([the brief](briefs/f687-shell-thermal-gradient-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f687-shell-thermal-gradient-unamended`, at the brief's commit a6577eba (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f687-shell-thermal-gradient-unamended-scratch`. This is a further registration
 of roadmap item F-687; its parent is
@@ -47,7 +47,7 @@ ADR 0893 in full, for the form. On main (a6577eba): `crates/rcfd-fem/tests/si_sh
 `si_shell_thermal_gradient.rs`; the mutation sites in `crates/rcfd-fem/src/shell.rs` (lines 861 to 1490, 1860 to 1870,
 2045 to 2070), `shell3.rs` (lines 1068 to 1080, 1210 to 1220), `laminate.rs` (lines 247, 354) and `thermal.rs` (lines 60
 to 70). ADR 0626's mutation script `w49i-work/f687-scratch/mut.py` and its summary log (the exact texts of MU1 to MU13,
-reused below). The tolerance table [tolerances.md](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`;
+reused below). The tolerance table tolerances.md; `verify_patch` of `scripts/push_main.py`;
 the list of committed `*.mutation.patch` files (110; none beside the four F-687 and F-527 test files); the roadmap entry of
 F-687 (by a script).
 

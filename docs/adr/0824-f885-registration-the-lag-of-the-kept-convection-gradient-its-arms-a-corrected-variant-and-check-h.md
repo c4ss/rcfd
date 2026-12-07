@@ -7,7 +7,7 @@ committed F-885 mutation patches at the base 689fab92 (all nine apply), and the 
 addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-kept-gradient-lag.md`](briefs/f885-kept-gradient-lag.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A follow-up of F-885's miss under rule 13: answer 1
+`docs/process/agent-rules.md`, version 5. A follow-up of F-885's miss under rule 13: answer 1
 of [ADR 0822](0822-f885-registration-the-order-floor-of-the-pimple-step-a-finer-order-case-and-check-h.md) (a diagnosis of
 the kept gradient's lag with its arms fixed in advance). Branch `f885-kept-gradient-lag` from 689fab92; scratch
 `w49i-work/f885-kept-gradient-lag-scratch`. Written by the model Claude Opus 5.5.

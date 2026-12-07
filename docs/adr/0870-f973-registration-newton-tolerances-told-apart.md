@@ -8,7 +8,7 @@ changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f973-newton-tolerances-caught.md` ([the brief](briefs/f973-newton-tolerances-caught.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f973-newton-tolerances-caught`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f973-newton-tolerances-caught`, at
 the brief's commit aeacc003 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f973-newton-tolerances-caught-scratch`. A further registration under F-973 by rule 13: it adds no
 acceptance clause and remedies the one miss of [ADR 0867](0867-f973-registration-solid-case-nonlinear-static-analysis.md),
@@ -29,7 +29,7 @@ diagnosis of MU2, the answers); `crates/rcfd-api/tests/solid_case_nonlinear_f973
 `compare`, `bit_row`) and its committed patch; the lines of `crates/rcfd-api/src/solid_case.rs` that read the two tolerances
 (2559 to 2563, 2641, 2642, 2671, 2780, 2781, 2874); `crates/rcfd-api/tests/solid_cases_si/nonlinear_block8.toml`;
 `crates/rcfd-fem/src/nonlinear.rs` lines 1186 to 1270 (`NewtonOptions`, `NewtonOptions::new`) and 1900 to 2165 (the iteration
-of an attempt: the acceptance test and the record of the energies); [the tolerance table](../process/tolerances.md);
+of an attempt: the acceptance test and the record of the energies); the tolerance table;
 `docs/roadmap/proposals/0867-F-973.json` (the form); the checks of the registrations in `scripts/process_report.py` (section r).
 
 ### Finding 1: the two stopping tests

@@ -7,7 +7,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1015-orthotropic-equivalent.md` ([the brief](briefs/f1015-orthotropic-equivalent.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1015-orthotropic-equivalent`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1015-orthotropic-equivalent`,
 at the brief's commit 47f21af0 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1015-orthotropic-equivalent-scratch`. This is a further registration of roadmap item F-1015
 under rule 13 (it adds no acceptance clause of its own); its parent is

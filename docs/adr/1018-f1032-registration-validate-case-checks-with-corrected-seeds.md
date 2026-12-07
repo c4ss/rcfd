@@ -10,7 +10,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 it adds no acceptance clause and re-runs the checks of [ADR 1007](1007-f1032-registration-validate-case-resolved-spec-and-coded-diagnostics.md)
 in corrected form, as that ADR's open question 1, option (a), proposes. It answers the brief
 `docs/adr/briefs/f1032-validate-case.md` ([the brief](briefs/f1032-validate-case.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1032-validate-case`, fixed base
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1032-validate-case`, fixed base
 cbc2f77e461967846d9256269c4dec83bce41e57 (cbc2f77e4, ADR 1007's results commit; never `origin/main`). Scratch folder
 `E:/projects/cfd/w49i-work/f1032-validate-case-scratch`, with its own `CARGO_TARGET_DIR` (`target`) and
 `CARGO_BUILD_JOBS=8`. The lead's instruction for this record, taken on the maintainer's standing instruction of

@@ -7,7 +7,7 @@ code in the scratch folder. Results go in the addenda at the end; nothing above 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1064-controller-connectors.md` ([the brief](briefs/f1064-controller-connectors.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1064-controller-connectors`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1064-controller-connectors`,
 at the brief's commit f3c4a578. Scratch folder `E:/projects/cfd/w49i-work/f1064-controller-connectors-scratch`. Parents:
 the scoping record [ADR 0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md), key
 `controller-connectors`, its decision D2 and its data model's `controller` line; and the registrations of F-1062
@@ -41,7 +41,7 @@ item text of `controller-connectors`. `crates/rcfd-fv/tests/region_dof_f1063.rs`
 B2-A1, MS1 and R2) and the committed patches `region_dof_f1062.mutation.patch` and `region_dof_f1063.mutation.patch`.
 `crates/rcfd-core/src/expr.rs` (F-104's expression language: the lexer, whose names may hold dots, `Expr::parse`,
 `Context::add_var`, `Expr::compile` and its "unknown name" error, `Compiled::eval`, the dimension of a result). The
-[tolerance table](../process/tolerances.md). `scripts/process_report.py` lines 360 to 575. The F-1064 entry of
+tolerance table. `scripts/process_report.py` lines 360 to 575. The F-1064 entry of
 `docs/roadmap.json` (by a script) and the proposal `docs/roadmap/proposals/0950-F-1063.json`.
 
 No published source is read here, and none is needed: every closed form below is derived in this record from first

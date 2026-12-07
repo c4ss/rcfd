@@ -5,7 +5,7 @@ checks.** Results go in the addenda at the end; nothing above them is changed af
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1143-tool-list-tests-unamended.md` ([the brief](briefs/f1143-tool-list-tests-unamended.md)), and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1143-tool-list-tests-unamended`, made by the lead at 4633a0350 (main, with F-1143's code merged at b8b28a672). Scratch
 folder `E:/projects/cfd/w49i-work/f1143-tool-list-tests-unamended-scratch`, cargo target folder `target` in it for the
 worktree and `target-copy` for the copy, used by this work alone, `CARGO_BUILD_JOBS=8`. A further registration of

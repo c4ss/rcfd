@@ -18,8 +18,8 @@ Rules:
   docs/reference-data.md) and the Hysing et al. (2009) case-1 values (read in this wave, below).
 * The acceptance text of every item is unchanged; rewordings are proposals only.
 
-The residual gaps are those of [partials group 6](../audit/partials-group-6.md) (F-143, F-052) and
-[partials group 8](../audit/partials-group-8.md) (F-055). I re-checked each claim before writing this ADR:
+The residual gaps are those of partials group 6 (F-143, F-052) and
+partials group 8 (F-055). I re-checked each claim before writing this ADR:
 
 * `v10` in crates/rcfd-gui/tests/viewport_raster.rs asserts only the sign of the return flow and the row of the speed maximum.
 * In rcfd-api, tests/radiation.rs has no check below tau = 0.1.

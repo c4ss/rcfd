@@ -8,7 +8,7 @@ a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f966-second-order-wall-force.md` ([the brief](briefs/f966-second-order-wall-force.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f966-second-order-wall-force`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f966-second-order-wall-force`,
 based on ba96ee4a. Scratch folder `E:/projects/cfd/w49i-work/f966-second-order-wall-force-scratch`, with
 `CARGO_TARGET_DIR` its `target`, `CARGO_BUILD_JOBS=8` and `TMP`/`TEMP` its `tmp`.
 
@@ -44,7 +44,7 @@ opt-in function, every default bit-identical, with this acceptance.
 - `crates/rcfd-api/tests/f881_cylinder_drag_order.rs` whole: the set-up B0 of the sequence of ADR 0763 (the mesh
   sequence of the acceptance), the C1 wall terms, the window, the Richardson procedure.
 - The entry F-966 of `docs/roadmap.json` (by script); `docs/roadmap/proposals/0771-F-881.json` (the form);
-  [`docs/process/tolerances.md`](../process/tolerances.md), its table of classes; the head of ADR 1008 (the style of a
+  `docs/process/tolerances.md`, its table of classes; the head of ADR 1008 (the style of a
   current registration); `scripts/process_report.py` lines 525 to 575 (what it reads in a registration).
 - `crates/rcfd-mesh/src/mesh.rs` lines 600 to 670 (`owner`, `neighbour`, `cell_faces`, `face_area_vectors`);
   `crates/rcfd-fv/src/bc.rs` the signatures of `FaceCoeffs::from_value`, `value`, `gradient`; `crates/rcfd-fv/src/pimple.rs`

@@ -8,7 +8,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 
 It answers the brief `docs/adr/briefs/f997-runner-no-inherited-handles.md`
 ([the file](briefs/f997-runner-no-inherited-handles.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f997-runner-no-inherited-handles` from
+docs/process/agent-rules.md, version 5. Branch `f997-runner-no-inherited-handles` from
 2cbdfa5f, scratch `w49i-work/f997-runner-no-inherited-handles-scratch`. It builds on
 [ADR 0123](0123-wave47b-run-service.md) (the runner), [ADR 0143](0143-job48i-native-runner-start-unix-zombies-linux-known-misses.md)
 (the native start) and [ADR 0146](0146-job48l-runner-output-early-exit-windows-inherited-handles.md) (the inherited

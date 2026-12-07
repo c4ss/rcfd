@@ -7,7 +7,7 @@ disclosed below). Results go in the addenda at the end; nothing above them is ch
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f566-dirlik-fatigue-unamended.md` ([the brief](briefs/f566-dirlik-fatigue-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f566-dirlik-fatigue-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f566-dirlik-fatigue-unamended`,
 at the brief's commit dc65b63b (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f566-dirlik-fatigue-unamended-scratch`. This is a further registration of roadmap item F-566;
 its parent is [ADR 0497](0497-f566-registration-broadband-fatigue-dirlik-from-spectral-moments.md), whose checks it runs
@@ -47,7 +47,7 @@ the decision rule, amendment 1 and Addendum 1 with its diagnosis of M10); the te
 broadband section) and 252 to 258 (`positive`); `crates/rcfd-fem/src/random.rs` lines 216 to 256 (`Moments` and its
 rate methods); the heads and the broadband calls of `sa_benasciutti_tovo.rs` (F-590, ADR 0524), `sa_random_stress_moments.rs`
 and `sa_random_stress_default_bits.rs` (F-589, ADR 0516); [ADR 0878](0878-f671-registration-adr-0596-checks-run-unamended.md)
-for the form; [the tolerance table](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`; the list of the
+for the form; the tolerance table; `verify_patch` of `scripts/push_main.py`; the list of the
 96 committed `*.mutation.patch` files under `crates/*/tests/` (none for `sa_broadband`); the F-566 entry of the roadmap (by
 a script).
 

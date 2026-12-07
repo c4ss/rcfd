@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f408-advanced-scaffold-unamended.md` ([the brief](briefs/f408-advanced-scaffold-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f408-advanced-scaffold-unamended`, at the brief's commit 0c7b2152 (equal to `origin/main` when this was written). Scratch
 folder `E:/projects/cfd/w49i-work/f408-advanced-scaffold-unamended-scratch`. This is a further registration of roadmap item
 F-408; its parent is [ADR 0440](0440-f408-registration-advanced-tier-scaffold.md), whose checks it runs again. The file
@@ -48,7 +48,7 @@ to 1480: the layup test at 1428 to 1437, the material loop's pending test at 146
 `solve_with` (2975 to 3062: the hook's value at 2998, `failed` at 3035, the halving at 3060) and the reactions (3065 to
 3075); `crates/rcfd-fem/src/material.rs` `PointContext::with_axes` (127 to 131); `crates/rcfd-fem/src/mat_visco.rs`
 `state_size` (40 to 46); `crates/rcfd-linalg/src/complex.rs` `conj` (46 to 51) and `Display` (165 to 171). `verify_patch`
-of `scripts/push_main.py`; the classes of [the tolerance table](../process/tolerances.md); the list of committed
+of `scripts/push_main.py`; the classes of the tolerance table; the list of committed
 `*.mutation.patch` files (none for `sa_scaffold.rs` or `sa_scaffold_bits.rs`); the roadmap entry of F-408 (by a script);
 the list of `sb_` and `si_` test files at d3d05478 (`git ls-tree`: 84 files, 62 in `rcfd-fem`, 16 in `rcfd-post`, 5 in
 `rcfd-linalg`, 1 in `rcfd-io`, all present on main) and `git diff d3d05478 HEAD` of them (no file removed; five changed,

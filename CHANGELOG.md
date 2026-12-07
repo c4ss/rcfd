@@ -8,7 +8,7 @@ Before 1.0 a minor version (0.1 to 0.2) may break command-line options, case fil
 the Python functions, output formats or default numerical results; a patch version (0.1.0 to 0.1.1) does not.
 
 [docs/releasing.md](docs/releasing.md) says what a version number promises and how a release is made.
-[docs/ROADMAP.md](docs/ROADMAP.md) holds the full per-item record, and `docs/adr/` holds the decision records.
+[docs/roadmap.md](docs/roadmap.md) lists the open items; `docs/adr/` holds the frozen decision records.
 
 ## Unreleased
 

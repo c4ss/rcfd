@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f671-nonlinear-state-contributions-unamended.md`
 ([the brief](briefs/f671-nonlinear-state-contributions-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f671-nonlinear-state-contributions-unamended`, at the brief's
+(the rules), version 6. Branch `f671-nonlinear-state-contributions-unamended`, at the brief's
 commit 519cfb3c (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f671-nonlinear-state-contributions-unamended-scratch`. This is a further registration of roadmap
 item F-671; its parent is
@@ -50,7 +50,7 @@ and Addendum 1 (F-677, the blind check, its MC caught by BFD at `1.69e-4`) and t
 (`symmetric_negative`, lines 330 to 344; `tangent_buckling_factors`, `contribution_triplets` and
 `tangent_buckling_factors_with`, lines 601 to 673); `crates/rcfd-fem/src/harmonic_direct.rs` at `about_state_with`, lines
 905 to 935; `add_triplets` of `crates/rcfd-fem/src/nonlinear.rs` (lines 1645 to 1669: it adds in place where the pattern
-holds the entry); [the tolerance table](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`; the list of
+holds the entry); the tolerance table; `verify_patch` of `scripts/push_main.py`; the list of
 committed `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for this test file); the roadmap entries of F-671
 and F-677 (by a script).
 

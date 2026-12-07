@@ -15,7 +15,7 @@ Date: 2026-10-14. Repository state audited: branch `main`, HEAD `ff530c2` (31 co
 locally excluded file, see section 6). Auditor: an independent model-run audit (Claude Sonnet 5.5). This report is model
 output; every number below was read from the repository or from a command run during the audit, but none of it has been
 reviewed by a human. Nothing in the repository other than this file was changed. This is a record of that date and commit;
-for the current status of each item, read the [roadmap](ROADMAP.md). The [glossary](glossary.md) defines F-xxx, wave and
+for the current status of each item, read the [roadmap](roadmap.md). The [glossary](glossary.md) defines F-xxx, wave and
 ADR.
 
 Method:

@@ -8,7 +8,7 @@ end; nothing above them is changed afterwards. Written by Claude Opus 5.5 (`clau
 the lead.
 
 It answers the brief `docs/adr/briefs/f976-canvas-view-spec.md` ([the file](briefs/f976-canvas-view-spec.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f976-canvas-view-spec` from main
+follows docs/process/agent-rules.md, version 5. Branch `f976-canvas-view-spec` from main
 482348e4, scratch `w49i-work/f976-canvas-view-spec-scratch`. The decision it comes from is
 [ADR 0803](0803-the-studio-as-claudes-canvas-record.md) (the Studio as Claude's canvas, guardrail G23 of
 [studio-guardrails.md](../studio-guardrails.md)).

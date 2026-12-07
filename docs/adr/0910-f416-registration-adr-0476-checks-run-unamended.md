@@ -7,7 +7,7 @@ the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f416-rotor-bearings-unamended.md` ([the brief](briefs/f416-rotor-bearings-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f416-rotor-bearings-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f416-rotor-bearings-unamended`,
 at the brief's commit 06fe2c50 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f416-rotor-bearings-unamended-scratch`. This is a further registration of roadmap item F-416;
 its parent is [ADR 0476](0476-f416-registration-flexible-rotor-on-bearings-stationary-frame.md), whose checks it runs
@@ -49,7 +49,7 @@ since ADR 0476 by F-563, F-564 and F-562, up to 3cc06e66): lines 480 to 960 (`ma
 `crates/rcfd-post/src/solid_rotor.rs` (line 18); in `crates/rcfd-fem/tests/sa_scaffold.rs` the X1 copies that name F-416
 (the record at line 1904, the copy at line 1951, the current copy at line 3710); ADR 0476's mutation script
 `w49i-work/f416-scratch/mutate.py` (the texts of MU1 to MU10); `verify_patch` of `scripts/push_main.py`; the tolerance
-table [tolerances.md](../process/tolerances.md); the list of committed `*.mutation.patch` files (124; none beside
+table tolerances.md; the list of committed `*.mutation.patch` files (124; none beside
 `sa_rotor.rs` or `sa_solid_rotor.rs`); the roadmap entry of F-416 (by a script).
 
 Every replacement text of ADR 0476's `mutate.py` was looked for in `rotor.rs` on main and is found exactly once, at the

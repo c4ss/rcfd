@@ -6,7 +6,7 @@ the processor count). Results go in addenda at the end; nothing above them is ch
 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f978-edit-case-refused.md` ([the file](briefs/f978-edit-case-refused.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f978-edit-case-refused` from
+follows docs/process/agent-rules.md, version 5. Branch `f978-edit-case-refused` from
 39d689c6, scratch `w49i-work/f978-edit-case-refused-scratch`. It is registered under F-978 (rule 13) and continues
 [ADR 0826](0826-f978-registration-the-process-view-of-a-case.md) and
 [ADR 0828](0828-f978-registration-process-view-rows-and-runner-teardowns.md) (partial: B1 to B3 not decided, the first

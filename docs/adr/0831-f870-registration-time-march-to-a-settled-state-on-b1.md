@@ -7,7 +7,7 @@ its logs (the wall time), a check of the free memory, and the arithmetic of this
 Results go in addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f870-time-march-b1.md`](briefs/f870-time-march-b1.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. Branch `f870-time-march-b1` from 39d689c6; scratch
+`docs/process/agent-rules.md`, version 5. Branch `f870-time-march-b1` from 39d689c6; scratch
 `w49i-work/f870-time-march-b1-scratch`. Written by the model Claude Opus 5.5. No solver source is changed.
 
 Size (agent): partial; 0; 2; 1; 400000

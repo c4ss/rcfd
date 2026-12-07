@@ -7,7 +7,7 @@ above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1141-discrete-gradient-sources.md` ([the brief](briefs/f1141-discrete-gradient-sources.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1141-discrete-gradient-sources`
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1141-discrete-gradient-sources`
 at the brief's commit 273d4ea3 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1141-discrete-gradient-sources-scratch`. Roadmap item F-1141 (deps F-607). The registrations
 whose sources it reads are [ADR 0523](0523-f607-registration-energy-momentum-step-for-hyperelastic-materials.md) (F-607)

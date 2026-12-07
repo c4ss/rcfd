@@ -7,7 +7,7 @@ done. Results go in the addenda at the end; nothing above them is changed after 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/speedup-100x.md` (the lead's task text of 2026-11-30, which reached the agent as a prompt; no brief file
 existed on main, so the agent writes that text into the brief file in the commit after this one) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `speedup-100x`, at main
+`docs/process/agent-rules.md` (the rules), version 6. Branch `speedup-100x`, at main
 37bf9f69. Worktree `E:/projects/cfd/rcfd/.claude/worktrees/speedup-100x`, scratch folder
 `E:/projects/cfd/w49i-work/speedup-100x-scratch`, target directory in that folder. No roadmap item: the work is the
 maintainer's target "make rcfd's simulations 100x faster", issued by the lead without an F-number.

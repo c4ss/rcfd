@@ -7,7 +7,7 @@ nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1108-feature-registry.md` ([the brief](briefs/f1108-feature-registry.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1108-feature-registry`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1108-feature-registry`, at the
 brief's commit 5b96221e. Scratch folder `E:/projects/cfd/w49i-work/f1108-feature-registry-scratch`. Parent: the plan
 [ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) (key
 `feature-registry`, its A5, questions 5 and 6 answered (a) on 2026-11-30).
@@ -56,7 +56,7 @@ ADR 0944 in full, as the form of a registration. The acceptances of F-1108, F-11
   `sim/sliding.rs` `check`), `udf::load_case_udfs`; `sim/sliding.rs` lines 37 to 70; `dynmesh.rs` lines 300 to 310;
   `cht.rs` the fields of `interfaces_schema`; `particles.rs` lines 285 to 300.
 - The test files of the hash tables by name: `crates/rcfd-api/tests/baseline_hashes.rs`, `case_hashes_w48u.rs`,
-  `w48v_case_hashes.rs`. The [tolerance table](../process/tolerances.md). The registration lint of
+  `w48v_case_hashes.rs`. The tolerance table. The registration lint of
   `scripts/process_report.py` (`checks_table`, `sec_r`).
 
 **Arithmetic beforehand: the tables of the four schemas.** A throw-away test (not committed, deleted after its one run)

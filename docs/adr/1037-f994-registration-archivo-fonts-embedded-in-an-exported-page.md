@@ -8,7 +8,7 @@ release build of the engine binaries at the base (no test run), and one probe of
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f994-export-page-archivo-fonts.md` ([the brief](briefs/f994-export-page-archivo-fonts.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f994-export-page-archivo-fonts`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f994-export-page-archivo-fonts`,
 at the brief's commit c61bfe0bc738684f55f3392e2ee3e0b02694af24 (main plus the brief; the fixed base of every comparison
 below, never origin/main). Scratch folder `E:/projects/cfd/w49i-work/f994-export-page-archivo-fonts-scratch`.
 
@@ -54,7 +54,7 @@ source tree (they read `.ts`, `.tsx` and, in `hand-only-retired.spec.ts`, `.css`
 CSS do not hold). Of the npm package `@fontsource/archivo` 5.3.0 (the version `package.json` pins, installed by `npm ci`):
 `400.css`, `package.json`, `LICENSE` in full, the sizes of `files/archivo-{latin,latin-ext,vietnamese}-{400,500,700}-normal.woff2`.
 `THIRD_PARTY_LICENSES.md` (the `@fontsource/archivo` lines). `docs/mcp-tools.md` (the `export_view` row: it names no
-font, so it is not edited). [The tolerance table](../process/tolerances.md) (its rows); `scripts/process_report.py`
+font, so it is not edited). The tolerance table (its rows); `scripts/process_report.py`
 (`checks_table`, `sec_r`); `scripts/fmt_check.py` (its docstring); the newest registration
 [ADR 1023](1023-f970-registration-blasius-plate-checks-in-the-gate.md) (its form); `docs/roadmap/proposals/0823-F-980.json`.
 Bytes read: about 240 000.

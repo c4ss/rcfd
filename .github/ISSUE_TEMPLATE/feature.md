@@ -6,7 +6,7 @@ labels: enhancement
 
 **What you want to do** (the problem or the simulation, not only the feature)
 
-**What rcfd does today** (and the roadmap item, `F-xxx`, if one covers it: see `docs/ROADMAP.md`)
+**What rcfd does today** (and the roadmap item, `F-xxx`, if one covers it: see `docs/roadmap.md`)
 
 **Published source** (textbook, paper or public standard that describes the method or the data; see the clean-room policy in
 `CONTRIBUTING.md`)

@@ -9,7 +9,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1116-validate-case-feature-rules.md` ([the brief](briefs/f1116-validate-case-feature-rules.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1116-validate-case-feature-rules`, fixed base B = e3e65a071e5bf0b114e382fc8f943f71fca8ddf6 (e3e65a07, the lead's briefs
 commit on main 97400258; never `origin/main`). Scratch folder `E:/projects/cfd/w49i-work/f1116-validate-case-feature-rules-scratch`,
 with its own `CARGO_TARGET_DIR` (`target`), `CARGO_BUILD_JOBS=8` and `TMP`/`TEMP` in it.

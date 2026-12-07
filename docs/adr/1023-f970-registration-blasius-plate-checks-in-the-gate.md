@@ -8,7 +8,7 @@ the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f970-flat-plate-blasius.md` ([the brief](briefs/f970-flat-plate-blasius.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f970-flat-plate-blasius`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f970-flat-plate-blasius`, at
 the brief's commit a7b623fa (main plus the brief; the fixed base of every comparison below, never origin/main). Scratch
 folder `E:/projects/cfd/w49i-work/f970-flat-plate-blasius-scratch`.
 
@@ -43,8 +43,8 @@ its manifest entry `blasius-lal-martin-2022`; the test file on main `crates/rcfd
 (469 lines, in full) and its helper `crates/rcfd-api/tests/validation_common/mod.rs` (in full); of
 `crates/rcfd-fv/src/simple.rs` lines 820 to 1015 (the momentum assembly) and the `uniform_gamma` line 835; of
 `crates/rcfd-fv/src/convection.rs` lines 100 to 160 and the calls of `face_value` in `convection_masked`; of
-`crates/rcfd-fv/src/diffusion.rs` lines 120 to 283 (`laplacian_impl`); [the test process](../test-process.md),
-sections 2 (run times) and 7.3 to 7.5 (what the gate and the push script run); [the tolerance table](../process/tolerances.md)
+`crates/rcfd-fv/src/diffusion.rs` lines 120 to 283 (`laplacian_impl`); the test process,
+sections 2 (run times) and 7.3 to 7.5 (what the gate and the push script run); the tolerance table
 (its rows); `scripts/process_report.py` (`checks_table`, `sec_r`); the form of
 [ADR 1013](1013-f771-registration-adr-0691-checks-run-again-unamended.md) and of a committed mutation patch
 (`crates/rcfd-api/tests/f869_cylinder_re100_mean_drag.mutation.patch`, its first lines); `docs/roadmap/proposals/1013-F-771.json`;

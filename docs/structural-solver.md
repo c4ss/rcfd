@@ -9,7 +9,7 @@ mesh convergence.
 ## Reading list for an agent starting work here
 
 Read first, about 35 KB in all: this page (28 KB without the generated list at its end), `crates/rcfd-fem/src/lib.rs`
-(3 KB, the module list), and the entry of your item in [the roadmap](ROADMAP.md) with its `gap`. Then the ADRs your brief
+(3 KB, the module list), and the entry of your item in [the roadmap](roadmap.md) with its `gap`. Then the ADRs your brief
 names, and the rows of the line "Structural solver" in [the ADR index](adr/index.md) to find the records of neighbouring
 items. The three tier plans are reference, not first reading: [ADR 0270](adr/0270-structural-solver-basic-tier-plan.md)
 (93 KB), [ADR 0290](adr/0290-structural-solver-intermediate-tier-plan.md) (115 KB) and
@@ -33,7 +33,7 @@ still partial by a missed check (F-378, F-381, F-383, F-384, F-386; see "Not the
 
 Packages of the intermediate and advanced tiers (beams, shells, rotating parts, cyclic symmetry, dynamics, nonlinear materials
 and others) have been added one by one. Each is a roadmap item of the category "Structural solver"; the
-[detailed roadmap](ROADMAP.md) gives the status and the limits of each one. There is no CLI command and no MCP tool for the
+[detailed roadmap](roadmap.md) gives the status and the limits of each one. There is no CLI command and no MCP tool for the
 structural solver yet: it is used from Rust or through the solid case file.
 
 ## Shells under pressure on curved meshes
@@ -139,7 +139,7 @@ A hand-written summary of the 307 roadmap items of the line "Structural solver" 
 partial, 26 todo. It was drafted by Claude from the items' titles, acceptances, notes and gaps in `docs/roadmap.json`,
 not from the ADRs; 32 of its numbers were compared with the roadmap by script. It is not regenerated: when the list
 below has grown by the number of items the lead has set, a distillation item rewrites it
-([lead-process.md](process/lead-process.md)). Ids in parentheses are done items, except in the last subsection and
+([lead-process.md](process.md)). Ids in parentheses are done items, except in the last subsection and
 where a base item is named as partial. Numbers are relative errors
 against the reference named, from the item's note. Several base capabilities (modal analysis, Hex20, Shell3, buckling,
 linear transient, the Newton driver, J2, contact, the sparse factorisations) are in the code but their own item is

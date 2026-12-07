@@ -5,7 +5,7 @@ nothing was changed, built or run but reading. Results go in addenda at the end;
 afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f273-reason-on-canvas.md` ([the file](briefs/f273-reason-on-canvas.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f273-reason-on-canvas` from 476de79b.
+docs/process/agent-rules.md, version 5. Branch `f273-reason-on-canvas` from 476de79b.
 Scratch `E:/projects/cfd/w49i-work/f273-reason-on-canvas-scratch`.
 
 ## What was read

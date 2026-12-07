@@ -6,7 +6,7 @@ scratch folder, and the sources of two installed npm packages (below). Results g
 is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f823-linux-e2e.md` (on main, issued 2026-11-26; not on this branch, so not linked)
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5, with [the Studio
+and follows docs/process/agent-rules.md, version 5, with [the Studio
 guardrails](../studio-guardrails.md). It is a further registration of F-823 under rule 13, after
 [ADR 0802](0802-f823-registration-the-studio-web-job-builds-the-engine.md), on the same branch `f823-studio-ci-engine`
 after its commit d5ec1145. Scratch folder `w49i-work/f823-linux-e2e-scratch`. Model: Claude Opus 5.5.

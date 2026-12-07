@@ -8,7 +8,7 @@ target (not a check: the packaging needs them). Results go in addenda at the end
 afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f1003-installers-carry-solid-run.md`
-([the file](briefs/f1003-installers-carry-solid-run.md)) and follows [docs/process/agent-rules.md](../process/agent-rules.md),
+([the file](briefs/f1003-installers-carry-solid-run.md)) and follows docs/process/agent-rules.md,
 version 6. Branch `f1003-installers-carry-solid-run` from 3baa9d62 (origin/main at the start of this work), scratch
 `w49i-work/f1003-installers-carry-solid-run-scratch`. It carries out question 1, option (a), of
 [ADR 0840](0840-f990-registration-structural-runs-in-a-project.md) (F-990), as the lead entered it.

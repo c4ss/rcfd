@@ -6,9 +6,9 @@ Status: written 2026-10-27, before the first release. No version has been tagged
 This page is for the maintainer who cuts a release and for contributors who want to know what the automatic checks on a pull
 request prove. It says what a version number means, what counts as a release, what each check covers and does not, and the steps to
 cut a release. The checks on a pull request do not run the integration tests in `crates/*/tests`, which include every solver
-validation case; the `Full gate` workflow runs the non-ignored ones daily on main (skipped when the commit already passed it) and on demand, and some of those skip there and
-count as passed (see "What the checks prove"). How the gate itself works and how long it takes is in
-[the test process](test-process.md).
+validation case; the `Full gate` workflow runs the non-ignored ones daily on main and on demand, and some of those skip there and
+count as passed (see "What the checks prove"). How the gate itself works is in
+[how to contribute](process.md).
 
 ## Version numbers
 
@@ -48,9 +48,9 @@ is never moved or reused: a broken release is followed by a new one with a highe
 | CI `unit tests` | same; Windows only on `main` and on demand | the tests inside `src/` (`--lib --bins`, release) pass on Linux, and on Windows where run | anything about the integration tests in `crates/*/tests`: about 80 % of the tests, more than 99 % of the test time and every solver validation case |
 | CI `type-checks with Rust 1.90` | same | the whole workspace, tests included, still type-checks (`cargo check`) with the oldest toolchain README promises | that it links or passes tests there; the lower per-crate `rust-version` values are not checked |
 | CI `dependency licences and sources` | same | every dependency's licence is on the allow-list in `deny.toml`, no dependency comes from a git URL or an unknown registry | RustSec advisories (left out so a new advisory cannot fail an unrelated pull request) |
-| CI `script self-tests` | same | the gate runner's time-limit rule, the limit scanner and the release-notes check work | |
-| CI `studio-web` | same, on Linux and Windows | the Electron Studio (`apps/studio-web/`) installs from its lock file, type-checks, builds, and passes its unit and Playwright tests on the packaged app; `THIRD_PARTY_LICENSES.md` matches both lock files ([test process](test-process.md) section 7) | anything about the Rust engine; macOS; installers and signing (F-820) |
-| `Full gate` workflow | daily on main (skipped when the last green Windows gate tested the same commit, ADR 0653) and on demand | fmt, clippy and every non-ignored test plus the doc-tests pass, one process per test (`scripts/gate_test.py`) | the about 660 `#[ignore]` tests; CUDA tests (no device: they skip and count as passed); wgpu tests where the runner offers no adapter (same); the 12 tests that need fetched validation data (they skip and count as passed, [test process](test-process.md) section 6.3); macOS |
+| CI `script self-tests` | same | the release-notes and example-project scripts work | |
+| CI `studio-web` | same, on Linux and Windows | the Electron Studio (`apps/studio-web/`) installs from its lock file, type-checks, builds, and passes its unit and Playwright tests on the packaged app; `THIRD_PARTY_LICENSES.md` matches both lock files | anything about the Rust engine; macOS; installers and signing (F-820) |
+| `Full gate` workflow | daily on main and on demand, split over four jobs | fmt, clippy and every non-ignored test plus the doc-tests pass, one process per test (`cargo nextest`, limits in `.config/nextest.toml`) | the about 660 `#[ignore]` tests; CUDA tests (no device: they skip and count as passed); wgpu tests where the runner offers no adapter (same); the 12 tests that need fetched validation data (they skip and count as passed); macOS |
 | `Studio installers` workflow | on demand and on a version tag | the Studio's NSIS (Windows) and AppImage and .deb (Linux) installers build from a clean checkout with the engine's release binaries inside, Electron is on a supported major; on Windows, a silent per-user install, the same build installed again over it with the user's settings kept, the upgraded app starting, using its shipped engine with no variable set and starting its service with the first project, and a silent uninstall that keeps the settings (`apps/studio-web/scripts/check-nsis-upgrade.ps1`); the installers are workflow artifacts (30 days), not release binaries (ADR 0801 Addendum 19) | an upgrade from an older release (the check installs the same build twice until there is one); the Linux packages installing or starting; signing (off until the maintainer provides a certificate); macOS |
 | `Studio Linux test (Docker)` workflow | weekly (Sundays 04:00 UTC, WebGL 2 on the software rasteriser) and on demand | the Studio's unit and e2e tests on Ubuntu 24.04 with the engine's binaries (which the CI `studio-web` job does not build, so its engine specs skip), Chromium's sandbox on (`apps/studio-web/docker/linux-test`) | anything that needs a GPU: the runner has none, so Linux is recorded as "WebGL 2 on software rendering" (the ADR lists the specs that fail without the software rasteriser) |
 
@@ -97,8 +97,8 @@ Every step has a check; do not go on until it holds. `X.Y.Z` is the new version,
    Commit with the message `release X.Y.Z` and push it.
 4. **CI is green** on that commit: `gh run list --commit <sha> --workflow CI` shows `success`.
 5. **Full gate on that exact commit.** Merge nothing else into `main` until the tag is pushed. Either start the workflow with
-   `gh workflow run gate.yml --ref main` and follow it with `gh run list --workflow gate.yml --limit 1`, or run the gate procedure of
-   [the test process](test-process.md) on a `git archive <sha>` copy. Check: the gate ran on `<sha>`, finished, and reports
+   `gh workflow run gate.yml --ref main` and follow it with `gh run list --workflow gate.yml --limit 1`, or run the gate commands of
+   [how to contribute](process.md) on a `git archive <sha>` copy. Check: the gate ran on `<sha>`, finished, and reports
    0 failed (in the workflow: a green job and its summary). A gate on any other commit does not count: the version change alone
    alters version strings in outputs. If it fails, fix on `main` and start again at step 3; nothing has been tagged.
 6. **Tag and push the tag:**
@@ -116,6 +116,6 @@ If the `Release` workflow fails (step 7), nothing is published. Delete the tag (
 
 ## Where to go next
 
-* [The test process](test-process.md): what the gate runs, where its time goes and how to run it on your own machine.
+* [How to contribute](process.md): what the gate runs and how to run it on your own machine.
 * `CONTRIBUTING.md` in the repository root: what to run before you open a pull request.
 * `CHANGELOG.md` in the repository root: what changed in each release.

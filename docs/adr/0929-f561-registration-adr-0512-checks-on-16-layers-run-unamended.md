@@ -8,7 +8,7 @@ in the addenda at the end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f561-sphere-16-layers-unamended.md`
 ([the brief](briefs/f561-sphere-16-layers-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f561-sphere-16-layers-unamended`, at the brief's commit
+(the rules), version 6. Branch `f561-sphere-16-layers-unamended`, at the brief's commit
 f6abff3f (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f561-sphere-16-layers-unamended-scratch`. This is a further registration of roadmap item F-561;
 its parent is [ADR 0512](0512-f561-registration-sphere-refined-octant-residual-hoop-stress.md), whose checks it runs

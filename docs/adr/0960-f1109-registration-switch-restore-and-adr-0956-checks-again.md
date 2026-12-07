@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1109-switch-restore.md` ([the brief](briefs/f1109-switch-restore.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1109-switch-restore`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1109-switch-restore`, at the
 brief's commit 475d98d0 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1109-switch-restore-scratch`. This is a further registration of roadmap item F-1109 under
 rule 13; its parent is [ADR 0956](0956-f1109-registration-flow-model-requirements-and-conflicts-from-the-checks.md), whose
@@ -51,7 +51,7 @@ records); `feature_registry_f1109.mutation.patch` and `feature_registry_f1108.mu
 `crates/rcfd-api/rules/feature_registry.json` (line 172: `compressible_density_based` switches `solver.algorithm`, off
 `simplec`, on `compressible`); `example-projects/wind-tunnel/cases/cylinder-re100.toml` line 33 (`algorithm = "piso"`);
 ADR 0955's registration as the form of a re-run; `scripts/process_report.py` lines 360 to 575 (the checks of a
-registration); the row "Bit-identity of default output" of the [tolerance table](../process/tolerances.md).
+registration); the row "Bit-identity of default output" of the tolerance table.
 
 **Arithmetic beforehand.** ADR 0956's G4 made 400 round trips on 25 TOML flow case files (398 byte-equal, 2 failed); the
 two failures are the only ones whose off edit wrote a value other than the file's. With the restoring clear, the off edit

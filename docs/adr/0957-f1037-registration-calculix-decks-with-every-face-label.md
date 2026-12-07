@@ -8,7 +8,7 @@ above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1037-calculix-every-face.md` ([the brief](briefs/f1037-calculix-every-face.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1037-calculix-every-face`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1037-calculix-every-face`, at
 the brief's commit 898342fd. Scratch folder `E:/projects/cfd/w49i-work/f1037-calculix-every-face-scratch`. This is a
 further registration of roadmap item F-1037 (rule 13); its parent is
 [ADR 0954](0954-f1037-registration-calculix-inp-reader.md), whose checks it runs again.
@@ -55,7 +55,7 @@ the lead's answers). Code, at 898342fd:
 - The `.inp` branches of `crates/rcfd-api/src/solid_case.rs` (lines 1228 to 1235) and
   `crates/rcfd-workspace/src/meshes.rs` (lines 417 to 435), the sites of M7 and M8.
 - `verify_patch` of `scripts/push_main.py`; section r of `scripts/process_report.py`; the
-  [tolerance table](../process/tolerances.md), rows "Bit-identity of default output" and "Same discrete problem by two
+  tolerance table, rows "Bit-identity of default output" and "Same discrete problem by two
   routes".
 
 ## Sources read (2026-11-30)

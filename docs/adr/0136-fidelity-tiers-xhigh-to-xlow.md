@@ -62,7 +62,7 @@ Naming:
   converts to `i32`).
 * A `fidelity` setting, preset, tier or profile in the case tree, CLI, runner, MCP tools or Studio, other than the ledger's
   three-valued `fidelity`.
-* A transition model ([`docs/audit/partials-group-3.md`](../audit/partials-group-3.md): "No transition or intermittency code exists in
+* A transition model (`docs/audit/partials-group-3.md`: "No transition or intermittency code exists in
   any crate"), wall-modelled LES, IDDES, SAS, transient SST or SA (URANS), any turbulence model with the energy equation. Turbulent
   Nusselt numbers cannot be computed at any tier today.
 * A transient rotor-stator solve, a full-annulus fan transient, MPI, device-resident assembly.
@@ -656,7 +656,7 @@ and the old file is kept. Limit: each within its budget. A failure follows the h
 ## Staged plan
 
 The plan has stages T1 to T6. Each stage is its own branch and ADR (or amendment), gated as in
-[`docs/test-process.md`](../test-process.md). The checks are a proposal, to be fixed before any run. Wave numbers are the
+`docs/test-process.md`. The checks are a proposal, to be fixed before any run. Wave numbers are the
 maintainer's: waves 49 and 50 are planned for the Studio ([`docs/ui-restart-plan.md`](../ui-restart-plan.md) section 4).
 
 ```text

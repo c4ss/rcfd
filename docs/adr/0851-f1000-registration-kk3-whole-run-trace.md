@@ -4,7 +4,7 @@ REGISTERED 2026-11-28, written before any code of F-1000 under this ADR and befo
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1000-kk3-whole-run-trace.md` ([the brief](briefs/f1000-kk3-whole-run-trace.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. It is a follow-up of a miss registered
+`docs/process/agent-rules.md` (the rules), version 5. It is a follow-up of a miss registered
 under F-1000 by rule 13, after [ADR 0850](0850-f1000-registration-ra-deterministic.md), whose question the lead answered
 with option (a). Branch `f1000-kk3-whole-run-trace`, made by the lead at the brief's commit ddbe7b76; ADR 0843's RA and RC,
 ADR 0845's RD and ADR 0850's KK6 are in its tree. Scratch folder `E:/projects/cfd/w49i-work/f1000-kk3-whole-run-trace-scratch`.

@@ -2,7 +2,7 @@
 
 Status: **PROPOSED 2026-11-30 (scoping only).** No code, no test and no check is written or registered here. The items are
 proposed in `docs/roadmap/scope/0942.json`; the lead gives them F ids and enters them. Each item's registration fixes its
-limits and checks before its code (rules 1, 2, 14 and 15 of [agent-rules.md](../process/agent-rules.md), version 6). Read on
+limits and checks before its code (rules 1, 2, 14 and 15 of agent-rules.md, version 6). Read on
 branch `scope-0942-retire-generator-enum` at main 37bf9f69, with the merges of F-1025 (ADR 0936) and F-1038 (ADR 0937) on
 the lead's local main read for their status.
 

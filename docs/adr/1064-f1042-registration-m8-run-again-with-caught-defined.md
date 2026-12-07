@@ -9,7 +9,7 @@ after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1042-wedge-elements.md` ([the brief](briefs/f1042-wedge-elements.md)) and the lead's choice of option (b)
-in ADR 1060's open question 1 (2026-12-05). It follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)),
+in ADR 1060's open question 1 (2026-12-05). It follows `docs/process/agent-rules.md` (the rules),
 version 6, rule 13 (a follow-up of an item's miss, registered under the item). Branch `f1042-wedge-elements`; scratch
 folder `E:/projects/cfd/w49i-work/f1042-wedge-elements-scratch`.
 

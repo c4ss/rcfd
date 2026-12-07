@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f528-direct-harmonic-transformation-unamended.md`
 ([the brief](briefs/f528-direct-harmonic-transformation-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6 (the brief's header line says "Rules version: 5"; its text and the
+(the rules), version 6 (the brief's header line says "Rules version: 5"; its text and the
 lead's notes name version 6, which is the version in the repository, and that is the one followed). Branch
 `f528-direct-harmonic-transformation-unamended`, at the brief's commit e2b749c0 (equal to `origin/main` when this was
 written). Scratch folder `E:/projects/cfd/w49i-work/f528-direct-harmonic-transformation-unamended-scratch`. This is a
@@ -51,7 +51,7 @@ records the bits of ADR 0543's transformation path) and the names and `#[ignore]
 [ADR 0565](0565-f619-registration-direct-harmonic-base-motion-and-reference-response-on-the-transformation-path.md)
 (F-619) at its rows that touch ADR 0543 (its D4 keeps `response_with_base` and its refusal on the transformation path, so
 RT1 is still the code on main); [ADR 0855](0855-f683-registration-adr-0611-checks-run-unamended.md) for the form;
-[the tolerance table](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`; the list of committed
+the tolerance table; `verify_patch` of `scripts/push_main.py`; the list of committed
 `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for this test file); the roadmap entry of F-528 (by a
 script).
 

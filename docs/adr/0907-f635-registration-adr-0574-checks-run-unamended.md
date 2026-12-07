@@ -7,7 +7,7 @@ run 2), not measured again. Results go in the addenda at the end; nothing above 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f635-warping-paths-unamended.md` ([the brief](briefs/f635-warping-paths-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f635-warping-paths-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f635-warping-paths-unamended`,
 at the brief's commit 1837464f (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f635-warping-paths-unamended-scratch`. This is a further registration of roadmap item F-635;
 its parent is [ADR 0574](0574-f635-registration-warping-unknown-on-the-harmonic-and-transient-paths.md), whose checks it
@@ -54,7 +54,7 @@ lines 2422 and 2460 with `"the transient integrator"`), 2300 to 2330 (`WarpingHa
 damped entries, line 2322, on the branch without a pre-stress, `gv` = `None`). The refusal of beams by
 `harmonic_direct.rs` (line 634, `check_supported`) and `transient.rs` (line 454) and the text `beam::FOLLOW_UP`
 (`beam.rs` line 39). ADR 0574's mutation script `w49i-work/f635-scratch/mutate.py` (the texts of Z1 to Z9). `verify_patch`
-of `scripts/push_main.py`; the tolerance table [tolerances.md](../process/tolerances.md); the list of committed
+of `scripts/push_main.py`; the tolerance table tolerances.md; the list of committed
 `*.mutation.patch` files (122; none beside `sa_beam_warping_f635.rs`); the roadmap entry of F-635 (by a script).
 
 Every mutation site of ADR 0574's `mutate.py` was looked for on main: the block `let k = stiffness_aug(model, &lay,

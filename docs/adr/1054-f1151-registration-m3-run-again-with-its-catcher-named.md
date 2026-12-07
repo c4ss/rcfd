@@ -7,7 +7,7 @@ changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the lead's word of
 2026-12-05 on [ADR 1053](1053-f1151-registration-following-views-share-choices.md) and the brief
 `docs/adr/briefs/f1151-following-views-share-choices.md` ([the brief](briefs/f1151-following-views-share-choices.md)),
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6, rule 13 (a follow-up of a
+and follows `docs/process/agent-rules.md` (the rules), version 6, rule 13 (a follow-up of a
 miss, registered under F-1151). Branch `f1151-following-views-share-choices`, at e6c4311f
 (`e6c4311f508559bdf88bdc50ee2856ae512076a5`), the head of ADR 1053's work and the code of every run below. The base of
 the item is 64944c72 (`64944c7298446812820eb6fba8cf5e1a28fb7393`). Scratch folder

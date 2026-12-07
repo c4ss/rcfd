@@ -6,7 +6,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1137-calculix-flow-case.md` ([the brief](briefs/f1137-calculix-flow-case.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1137-calculix-flow-case`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1137-calculix-flow-case`, at
 the brief's commit 00660586. Scratch folder `E:/projects/cfd/w49i-work/f1137-calculix-flow-case-scratch`. Parents:
 [ADR 0954](0954-f1037-registration-calculix-inp-reader.md) (F-1037, its question 3 answered (a)) and
 [ADR 0958](0958-f1127-registration-exodus-flow-case.md) (F-1127, the Exodus dispatch this item extends, and the form of
@@ -30,7 +30,7 @@ pass unedited.
 
 AGENTS.md, the rules (version 6) and the brief, in full, before any other work; ADR 0954 in full (the reading list); ADR
 0958 in full (the form to follow, its design D1 to D6, its checks F1, F2, C1 to C3 and its results); ADR 0957 lines 90 to
-150 (the every-face decks and their twins); the [tolerance table](../process/tolerances.md) rows "Bit-identity of default
+150 (the every-face decks and their twins); the tolerance table rows "Bit-identity of default
 output" and "Same discrete problem by two routes". Code, at 00660586:
 
 - `crates/rcfd-io/src/calculix.rs` lines 1 to 80 (`EXTENSIONS = ["inp"]`, `claims`: the extension in any letter case;

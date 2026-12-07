@@ -7,7 +7,7 @@ at the end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, on the lead's word of 2026-12-05 under
 rule 13 (a follow-up of F-1089 with no acceptance clause of its own, registered under that item). It answers the brief
 `docs/adr/briefs/f1089-inspect-mesh-recipe.md` ([the brief](briefs/f1089-inspect-mesh-recipe.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1089-inspect-mesh-recipe`.
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1089-inspect-mesh-recipe`.
 Scratch folder `E:/projects/cfd/w49i-work/f1089-inspect-mesh-recipe-scratch` (this work's files under its `r1065`).
 
 Size (agent): done; 0; 10; 0; 80000

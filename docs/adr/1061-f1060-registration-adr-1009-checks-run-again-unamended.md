@@ -7,7 +7,7 @@ after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1060-gmsh-periodic-geometric.md` ([the brief](briefs/f1060-gmsh-periodic-geometric.md)) and the lead's
-instruction of 2026-12-05 below, and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)),
+instruction of 2026-12-05 below, and follows `docs/process/agent-rules.md` (the rules),
 version 6. Branch `f1060-gmsh-periodic-geometric`. Scratch folder `E:/projects/cfd/w49i-work/f1060-gmsh-periodic-geometric-scratch`.
 This is a further registration of roadmap item F-1060 under rule 13; its parent is
 [ADR 1009](1009-f1060-registration-gmsh-periodic-links-paired-geometrically.md), whose checks it runs again.

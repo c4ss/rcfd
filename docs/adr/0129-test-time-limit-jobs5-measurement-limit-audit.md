@@ -12,7 +12,7 @@ condition, but its wall time was 13.2 % below the 3-job run, not the required 25
 the mutation spot-check detected 10 of 12, and the two misses (ADR 0123 S7 and ADR 0119 R3) are reported as findings with nothing
 changed. The final gate on 39984a5 recorded 2190 passed, 0 failed and 666 ignored.
 
-This ADR follows [ADR 0127](0127-test-gate-efficiency.md), and [`docs/test-process.md`](../test-process.md) describes the process.
+This ADR follows [ADR 0127](0127-test-gate-efficiency.md), and `docs/test-process.md` describes the process.
 ADR 0128 is taken by branch `wfix`.
 
 ## Context

@@ -8,7 +8,7 @@ changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f397-total-lagrangian-newton-unamended.md` ([the brief](briefs/f397-total-lagrangian-newton-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f397-total-lagrangian-newton-unamended`, at the brief's commit 874569a4 (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f397-total-lagrangian-newton-unamended-scratch`. This is a further registration
 of roadmap item F-397; its parent is
@@ -57,7 +57,7 @@ arithmetic 1 to 7, the checks A, C, N, M, S, the decision rule, amendment 1, Add
 non-convergence returns, the prescribed increment), 2925 to 3110 (`solve`: the load-step loop, the roll-back and the
 halving), 3745 to 3775 (the creep loop's halving). ADR 0404's mutation script `w49i-work/f397-scratch/mutate.py` and
 `runmut.sh`, and ADR 0406's `w49i-work/f497-scratch/mutate.py` (the texts of M1 to M7 and M7b). `verify_patch` of
-`scripts/push_main.py`; the tolerance table [tolerances.md](../process/tolerances.md); the list of committed
+`scripts/push_main.py`; the tolerance table tolerances.md; the list of committed
 `*.mutation.patch` files (116; none beside `si_nonlinear.rs` or `si_nonlinear_rollback.rs`); the roadmap entry of F-397 and
 the items that name it (by a script).
 

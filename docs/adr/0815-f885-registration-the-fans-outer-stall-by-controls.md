@@ -6,7 +6,7 @@ Before this text no library code, test, harness or solver run of this work was w
 Results go in addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-fan-outer-stall.md`](briefs/f885-fan-outer-stall.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A further registration of F-885 under rule 13 (a
+`docs/process/agent-rules.md`, version 5. A further registration of F-885 under rule 13 (a
 diagnosis of the miss of check H in [ADR 0811](0811-f885-registration-a-face-flux-independent-of-alpha-u-then-check-h.md)),
 taken as option (a) of ADR 0811's question 2 by the lead's decision of 2026-11-26. Branch `f885-fan-outer-stall` from main
 3b6cc7cc; scratch `w49i-work/f885-fan-outer-stall-scratch`. Written by the model Claude Opus 5.5.

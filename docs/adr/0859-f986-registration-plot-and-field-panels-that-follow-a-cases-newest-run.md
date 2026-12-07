@@ -9,7 +9,7 @@ lead.
 
 It answers the brief `docs/adr/briefs/f986-panels-follow-newest-run.md`
 ([the file](briefs/f986-panels-follow-newest-run.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f986-panels-follow-newest-run` from main
+docs/process/agent-rules.md, version 5. Branch `f986-panels-follow-newest-run` from main
 44dfba15, scratch `w49i-work/f986-panels-follow-newest-run-scratch`. It builds on
 [ADR 0805](0805-f976-registration-a-view-specification-and-show-view.md) (the view specification `rcfd-view` 1),
 [ADR 0807](0807-f979-registration-live-meshes-settings-and-monitors-on-the-canvas.md) (the live forms, the `monitor

@@ -12,7 +12,7 @@ nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1148-picture-finishes-before-moving.md` ([the brief](briefs/f1148-picture-finishes-before-moving.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1148-picture-finishes-before-moving`, at the brief's commit 57cceefd (`57cceefdb872f9f9cf1bafc674b495b5e6f685c4`), the
 base of every comparison below. Scratch folder `E:/projects/cfd/w49i-work/f1148-picture-finishes-before-moving-scratch`.
 

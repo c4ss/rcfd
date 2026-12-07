@@ -8,7 +8,7 @@ copy of the base (below). Results go in the addenda at the end; nothing above th
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f993-export-page-integer-steps.md` ([the brief](briefs/f993-export-page-integer-steps.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f993-export-page-integer-steps`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f993-export-page-integer-steps`,
 at the brief's commit d61db7d5 (`d61db7d5aaaed4d46651dc28346a9e539159c710`), the base of every comparison below; every
 check of the files changed is made between that base and the head of this work, never against `origin/main`. Scratch
 folder `E:/projects/cfd/w49i-work/f993-export-page-integer-steps-scratch`, `CARGO_TARGET_DIR` its `target`, 8 build jobs.

@@ -6,7 +6,7 @@ reading (below) and searches of the source tree; after the text was written, the
 for, on this text. Results go in addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f889-reduction-keys.md` ([the file](briefs/f889-reduction-keys.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f889-reduction-keys` from main 25311db5,
+docs/process/agent-rules.md, version 5. Branch `f889-reduction-keys` from main 25311db5,
 scratch `w49i-work/f889-reduction-keys-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -40,7 +40,7 @@ setup types, the reader, `build`, the reduction's run); `crates/rcfd-fem/src/cms
 `crates/rcfd-core/src/settings.rs`, the unit table of `units.rs`; `crates/rcfd-fem/tests/sa_cms_enrich.rs` (lines 1 to
 175); `crates/rcfd-api/tests/f616_superelement_case.rs` (the helpers and the refusals) and
 `f616_superelement_case_default_bits.rs` (whole) with their patch; ADR 0793 (the form of the rows, the Linux record); ADR
-0150 (D4, the container); the [tolerance table](../process/tolerances.md).
+0150 (D4, the container); the tolerance table.
 
 No published source is used: nothing numerical is added. The reduction and its options are those of ADRs 0469, 0474, 0511
 and 0532, called as they are.

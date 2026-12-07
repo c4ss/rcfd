@@ -7,7 +7,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f519-sparse-whirl-unamended.md` ([the brief](briefs/f519-sparse-whirl-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f519-sparse-whirl-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f519-sparse-whirl-unamended`,
 at the brief's commit f6abff3f (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f519-sparse-whirl-unamended-scratch`. This is a further registration of roadmap item F-519;
 its parent is [ADR 0428](0428-f519-registration-sparse-whirl-state.md), whose checks it runs again, and the refinement it

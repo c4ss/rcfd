@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1023-inspect-mesh-unamended.md` ([the brief](briefs/f1023-inspect-mesh-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1023-inspect-mesh-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1023-inspect-mesh-unamended`,
 at the brief's commit 5b96221e, which holds `inspect_mesh` (merge 014343ee) and the lead's additive golden edit 1f528915.
 Scratch folder `E:/projects/cfd/w49i-work/f1023-inspect-mesh-unamended-scratch`. This is a further registration of
 roadmap item F-1023 under rule 13; its parent is
@@ -50,7 +50,7 @@ golden `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` by a script (
 seven text replacements are taken below unchanged and each of whose old texts occurs once on 5b96221e (checked by a
 script); `git log` of the inventory, the tool file and the test file (last change 5ef5b453, ADR 0938's own); the sibling
 registration [ADR 0939](0939-f1022-registration-adr-0935-checks-run-unamended.md) for the form; the rows "Bit-identity of
-default output" and "Same discrete problem by two routes" of [the tolerance table](../process/tolerances.md); the roadmap
+default output" and "Same discrete problem by two routes" of the tolerance table; the roadmap
 entry of F-1023 (by a script).
 
 No arithmetic was done for this registration beyond the margins of the check table (limit over ADR 0938's measured

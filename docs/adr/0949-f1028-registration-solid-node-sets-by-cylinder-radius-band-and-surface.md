@@ -7,7 +7,7 @@ nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1028-solid-node-set-selectors.md` ([the brief](briefs/f1028-solid-node-set-selectors.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1028-solid-node-set-selectors`, at the brief's commit cfd91ab4. Scratch folder
 `E:/projects/cfd/w49i-work/f1028-solid-node-set-selectors-scratch`. Parent: the scoping proposal
 [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key
@@ -72,7 +72,7 @@ by a box only (`node_sets`, `crates/rcfd-api/src/solid_case.rs:473`)"; the item 
   `solid_blade.truth.json` (F-1022: a hand-written MSH 2.2 twisted plate of 3 x 1 x 4 hexahedra along z, physical surfaces
   `root` (tag 2) and `wetted` (tag 3), volume `blade`).
 - `docs/solid-case-file.md` (the table of tables, the fan blade section), the
-  [tolerance table](../process/tolerances.md), `crates/rcfd-api/tests/solid_case_fan_blade_f593.mutation.patch` (the form of
+  tolerance table, `crates/rcfd-api/tests/solid_case_fan_blade_f593.mutation.patch` (the form of
   a committed mutation) and ADR 0944 (the form of a registration).
 
 **Run beforehand, on the unchanged library**: `cargo test -p rcfd-api --release --test

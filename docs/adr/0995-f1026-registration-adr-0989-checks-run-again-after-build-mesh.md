@@ -8,7 +8,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1026-list-features.md` ([the brief](briefs/f1026-list-features.md)), as issued at e965821f, and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1026-list-features`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1026-list-features`, at the
 merge commit de91e72a (its parents: ef6dc3fa, the last commit of ADR 0989, and e965821f, `origin/main`). Scratch folder
 `E:/projects/cfd/w49i-work/f1026-rerun-scratch`, cargo target folder `target` in it, used by this work alone,
 `CARGO_BUILD_JOBS=8`. This is a further registration of roadmap item F-1026 (rule 13); its parent is

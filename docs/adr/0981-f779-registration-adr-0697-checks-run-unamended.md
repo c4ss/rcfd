@@ -8,7 +8,7 @@ them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f779-punch-stability-unamended.md` ([the brief](briefs/f779-punch-stability-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f779-punch-stability-unamended`, at the brief's commit 273d4ea3. Scratch folder
 `E:/projects/cfd/w49i-work/f779-punch-stability-unamended-scratch`. This is a further registration of roadmap item F-779
 under rule 13; its parent is
@@ -47,7 +47,7 @@ the header, the constants, `Case`, `analyse`, `continuous`, `attempt`, `bracket`
 `FemCase`, `Toy`, `fast`, `ms`, `heavy`); ADR 0697's scratch scripts `w49i-work/f779-scratch/scripts/mutate.py` and
 `run_mutations.sh`, its `mutations.log` and `mut-MU4.log` (the LPT trials under MU4); the names of the default tests of
 `si_eas_hg14.rs`, `si_eas_hg13.rs` and `si_eas_hg12.rs`; the roadmap entry of F-779 (by a script); the tolerance table's
-row "Bit-identity of default output" ([the tolerance table](../process/tolerances.md)).
+row "Bit-identity of default output" (the tolerance table).
 
 No arithmetic was done for this registration beyond the margins of the check table (limit over the earlier measured
 number, or for a lower bound the measured number over the limit) and the reasoning on MU4 below.

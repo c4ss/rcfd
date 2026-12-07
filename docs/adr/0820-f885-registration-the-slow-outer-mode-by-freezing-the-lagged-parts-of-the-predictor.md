@@ -6,7 +6,7 @@ Before this text no library code, test, harness or solver run of this work was w
 arithmetic of this page. Results go in addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-slow-outer-mode.md`](briefs/f885-slow-outer-mode.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A further diagnosis of F-885 under rule 13 (the slow
+`docs/process/agent-rules.md`, version 5. A further diagnosis of F-885 under rule 13 (the slow
 mode that remains with the opt-ins of [ADR 0811](0811-f885-registration-a-face-flux-independent-of-alpha-u-then-check-h.md)
 and [ADR 0819](0819-f885-registration-a-limiter-factor-kept-from-the-steps-first-outer-iteration-and-mode-b-with-the-term-off.md)
 on), taken as option (a) of ADR 0819's question 1 by the lead's decision of 2026-11-26. Branch `f885-slow-outer-mode` from

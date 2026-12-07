@@ -8,7 +8,7 @@ and, after the text was written, the link check `docs_site` the brief asks for. 
 above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f828-provenance-remaining.md` ([the file](briefs/f828-provenance-remaining.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f828-provenance-remaining` from main
+follows docs/process/agent-rules.md, version 5. Branch `f828-provenance-remaining` from main
 25311db5, scratch `w49i-work/f828-provenance-remaining-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -27,7 +27,7 @@ engine or said not recorded. A number not in that list is reported, not built.
 `AGENTS.md`, the rules and the brief in full; `docs/studio-guardrails.md` (G2, G3, G6, G8, G9, G17, G19, G20, G22 and the
 word budget); [ADR 0734](0734-f828-proposal-run-records-launch-argv-build-id-time-unit-rerun-and-mesh-hash.md);
 [ADR 0801](0801-studio-web-dependencies-and-layout.md), addendum 8 and the sections of F-828 and D-L1 found by search;
-[tolerances.md](../process/tolerances.md). Of `apps/studio-web`: `src/shared/{provenance,project,run}.ts`,
+tolerances.md. Of `apps/studio-web`: `src/shared/{provenance,project,run}.ts`,
 `src/renderer/{provenance,runs,workspace,field,project,settings,ui}`, `src/renderer/first/FirstPath.tsx` (the picture),
 `src/main/{provenance,project,run}`, the specs `provenance`, `field`, `compare`, `f837`, `trash`, `first-path`, `a11y`,
 `word-budget`, `idle-frames` and `project` (unit and e2e, in part) and `tests/support`. Of the engine, only to name a

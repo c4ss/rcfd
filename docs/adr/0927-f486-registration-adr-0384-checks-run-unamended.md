@@ -8,7 +8,7 @@ in the addenda at the end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f486-modal-transformation-unamended.md`
 ([the brief](briefs/f486-modal-transformation-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f486-modal-transformation-unamended`, at the brief's commit
+(the rules), version 6. Branch `f486-modal-transformation-unamended`, at the brief's commit
 f6abff3f (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f486-modal-transformation-unamended-scratch`. This is a further registration of roadmap item
 F-486; its parent is [ADR 0384](0384-f486-registration-modal-analysis-on-the-transformation.md), whose checks it runs

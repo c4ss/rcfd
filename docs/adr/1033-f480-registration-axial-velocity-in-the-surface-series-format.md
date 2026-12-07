@@ -7,7 +7,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f480-surface-series-axial-velocity.md` ([the brief](briefs/f480-surface-series-axial-velocity.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f480-surface-series-axial-velocity`, at the brief's commit b654c2a0 (`b654c2a0401f4ec2acb080db774b48bf90456f36`), the
 base of every comparison below. Scratch folder `E:/projects/cfd/w49i-work/f480-surface-series-axial-velocity-scratch`.
 

@@ -6,7 +6,7 @@ were read, the log of the CI run below was read, the container image was asked f
 done. Results go in the addenda at the end; nothing above them is changed after a run.
 
 This registration answers the brief [docs/adr/briefs/f975-dg1-on-linux.md](briefs/f975-dg1-on-linux.md) and follows
-`docs/process/agent-rules.md`, version 5 ([the rules](../process/agent-rules.md)). Written by Claude Opus 5.5. It is a further
+`docs/process/agent-rules.md`, version 5 (the rules). Written by Claude Opus 5.5. It is a further
 registration under F-975 (rule 13). Parent record: [ADR 0806](0806-f975-registration-normwise-deflation-fallback-of-the-state-qr.md)
 (its rows DG1 to DG3). Read at the branch's base 3b6cc7cc.
 

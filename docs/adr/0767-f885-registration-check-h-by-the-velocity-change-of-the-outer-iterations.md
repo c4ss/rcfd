@@ -6,7 +6,7 @@ script over `docs/roadmap.json`, `git diff` of the source folders since the base
 page. Results go in addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-check-h-outer-record.md`](briefs/f885-check-h-outer-record.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. Branch `f885-check-h-outer-record` from main
+`docs/process/agent-rules.md`, version 5. Branch `f885-check-h-outer-record` from main
 21054b68; scratch `w49i-work/f885-check-h-outer-record-scratch`.
 
 Size (agent): done; 0; 2; 1; 300000

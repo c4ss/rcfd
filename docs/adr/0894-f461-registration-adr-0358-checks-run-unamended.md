@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f461-hex8-moved-patch-unamended.md` ([the brief](briefs/f461-hex8-moved-patch-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f461-hex8-moved-patch-unamended`, at the brief's commit e0a28835 (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f461-hex8-moved-patch-unamended-scratch`. This is a further registration of
 roadmap item F-461; its parent is [ADR 0358](0358-f461-registration-hex8-patch-test-on-moved-mesh.md), whose checks it
@@ -47,7 +47,7 @@ controls C1 and C2, the mutations MU1 to MU9, Addendum 1, its remaining question
 `crates/rcfd-fem/tests/sb_patch_moved_stored.rs` (269 lines); the mutation site in the library on main:
 `crates/rcfd-fem/src/element.rs`, the Hex8 `stiffness_rule` (line 422) returning `quadrature::gauss_2()` (line 423, the
 only `gauss_2` of the file; ADR 0358 named it at line 310 of its commit); the classes of
-[the tolerance table](../process/tolerances.md); the check of registrations in `scripts/process_report.py` (`sec_r`,
+the tolerance table; the check of registrations in `scripts/process_report.py` (`sec_r`,
 `checks_table`); the list of committed `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for either test file
 above); the roadmap entries of F-461 and F-464 (by a script).
 

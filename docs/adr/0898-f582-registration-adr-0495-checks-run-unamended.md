@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f582-viscoelastic-damped-modes-unamended.md` ([the brief](briefs/f582-viscoelastic-damped-modes-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f582-viscoelastic-damped-modes-unamended`, at the brief's commit a6577eba (equal to `origin/main` when this was
 written). Scratch folder `E:/projects/cfd/w49i-work/f582-viscoelastic-damped-modes-unamended-scratch`. This is a further
 registration of roadmap item F-582; its parent is
@@ -49,7 +49,7 @@ refusals) and the `check_supported*` family, `modal.rs` `modal_analysis_with` (l
 `check_supported_with_materials`), `hex8x.rs` `element_stiffness_for`, and
 `crates/rcfd-fem/tests/sa_shells_linear_dynamics_f630.rs` lines 1455 to 1470 and 1545 to 1670 (the X3 rows). ADR 0495's
 mutation script `w49i-work/f582-scratch/mutate.py` (the exact texts of MU1 to MU7, reused below). The tolerance table
-[tolerances.md](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`; the committed `*.mutation.patch`
+tolerances.md; `verify_patch` of `scripts/push_main.py`; the committed `*.mutation.patch`
 files of `crates/rcfd-fem/tests/` (none beside `sa_damped_visco.rs`); the roadmap entry of F-582 (by a script).
 
 No arithmetic was done for this registration beyond the margins of the check table.

@@ -7,7 +7,7 @@ them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1068-set-inertia.md` ([the brief](briefs/f1068-set-inertia.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1068-set-inertia`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1068-set-inertia`, at the
 brief's commit c49701becea0d43f504c5ca0c391e8ecc95da956. Scratch folder `E:/projects/cfd/w49i-work/f1068-set-inertia-scratch`,
 `CARGO_TARGET_DIR` its `target`, `CARGO_BUILD_JOBS=8`. Roadmap item F-1068 (deps F-386, F-1028), scoped by
 [ADR 0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md) (key `inertia-from-solid-region`,

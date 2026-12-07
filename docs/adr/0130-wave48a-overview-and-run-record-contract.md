@@ -78,7 +78,7 @@ No separate plan file is written: no earlier wave has one (wave 47 starts direct
 
 ### Gate and test plan for the wave
 
-* Each sub-wave is its own branch and ADR, gated as in [`docs/test-process.md`](../test-process.md) section 4 (fmt, workspace clippy
+* Each sub-wave is its own branch and ADR, gated as in `docs/test-process.md` section 4 (fmt, workspace clippy
   with `-D warnings`, `scripts/gate_test.py` on a `git archive` copy, one slot). The full gate takes over an hour; nobody runs it on
   this machine while other gates hold both slots.
 * Every GPU test runs on every adapter that `rcfd_render::adapters()` returns (five on the gate machine, ADR 0125 step 0), and prints

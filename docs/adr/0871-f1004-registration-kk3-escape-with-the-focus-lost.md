@@ -4,7 +4,7 @@ REGISTERED 2026-11-29, written before any code of F-1004 and before any run of i
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1004-kk3-whole-run.md` ([the brief](briefs/f1004-kk3-whole-run.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6 (the brief's header names version 5;
+`docs/process/agent-rules.md` (the rules), version 6 (the brief's header names version 5;
 the lead's note and the rules' own date make version 6 the one in force). Branch `f1004-kk3-whole-run`, made by the lead
 at the brief's commit aeacc003. Scratch folder `E:/projects/cfd/w49i-work/f1004-kk3-whole-run-scratch`. No crate is
 touched. The Studio guardrails ([studio-guardrails.md](../studio-guardrails.md)) touched are G8 (keyboard reach, the focus

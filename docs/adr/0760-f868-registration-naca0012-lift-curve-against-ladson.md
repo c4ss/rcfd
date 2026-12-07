@@ -36,8 +36,8 @@ control; state the limits of the claim.
   of its `results.json`.
 - [validation-data.md](../validation-data.md), section `naca0012-tmr` (lines 363 to 378); `docs/reference-data.md`, the
   row "NACA 0012 force and Cp data" (line 1292); `validation-data/reference/w31c_naca0012_ladson1988_80grit_cl_cd.csv`
-  and `w49a_tmr_naca0012_sa_cfl3d_clcd.csv`; [tolerances.md](../process/tolerances.md);
-  [test-process.md](../test-process.md), sections 7.4 and 7.5.
+  and `w49a_tmr_naca0012_sa_cfl3d_clcd.csv`; tolerances.md;
+  test-process.md, sections 7.4 and 7.5.
 - `example-projects/wind-tunnel/notes/naca0012.md` (lines 1 to 80), the case `naca0012-aoa4-rotated.toml` and the recipe
   `naca0012-ogrid.recipe.toml`; in `crates/rcfd-api/src/sim.rs` the functions `run`, `is_converged`,
   `step_report_values` and the stop logic about line 4558; the schema's text of `component`.
@@ -227,7 +227,7 @@ Estimates are ADR 0167's recorded values. Margin is the limit divided by the est
 | FT0 | fast test, coarse mesh, 0 degrees: abs(cl_eff) after the run | <= 0.005 | ADR 0167, L4 | below 1e-4 | above 50 | code verification |
 | FT4 | fast test, coarse mesh, 4 degrees: abs(cl_eff - R4), R4 recorded once as said above | <= 0.018 | the scatter s, as V00 | 0 on the same build; platform differences far below 1e-3 | above 18 | code verification |
 | FT4u | fast test, 4 degrees: cl_eff positive and not above 1.05 x 2 pi x 4 degrees = 0.4606 | 0 < cl_eff <= 0.4606 | ADR 0167, L2 (upper edge of the slope band) | 0.35 to 0.44 | n/a | solution verification |
-| NC1 | negative control: angle of attack offset by one degree; angles of 0 to 16 outside the band | >= 8 of 11 | the band of V00 to V16, the other way round ([tolerances.md](../process/tolerances.md), its paragraph on negative controls) | 10 or 11 | n/a | validation (negative control) |
+| NC1 | negative control: angle of attack offset by one degree; angles of 0 to 16 outside the band | >= 8 of 11 | the band of V00 to V16, the other way round (tolerances.md, its paragraph on negative controls) | 10 or 11 | n/a | validation (negative control) |
 | NC2 | negative control: reference area wrong by 10 % (cl x 1.1); angles of 0 to 16 outside the band | >= 8 of 11 | as NC1 | 10 | n/a | validation (negative control) |
 | D1 | report: cl of each angle against ADR 0167's committed curve, and the reason of any difference | none (reported) | the brief, task 3 | equal or within 1e-3 | n/a | code verification (reported without a limit) |
 | B1 | storage: `docs/investigations/f868-naca0012-lift-curve/` | <= 200 000 bytes | ADR 0167, B1 (400 000 bytes for 28 runs with plots) | 80 000 | 2.5 | unchanged default output |

@@ -13,7 +13,7 @@ them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1149-case-panel-follows-run.md` ([the brief](briefs/f1149-case-panel-follows-run.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1149-case-panel-follows-run`, at the brief's commit d348386a (`d348386aee22693e39ca63a741e30242007ee7c5`), the base of
 every comparison below. Scratch folder `E:/projects/cfd/w49i-work/f1149-case-panel-follows-run-scratch`.
 

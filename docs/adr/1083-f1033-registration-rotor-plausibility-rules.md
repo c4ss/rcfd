@@ -9,7 +9,7 @@ nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1033-rotor-plausibility-rules.md` ([the brief](briefs/f1033-rotor-plausibility-rules.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1033-rotor-plausibility-rules`, fixed base 3565f134a (the lead's brief commit on main 974002582; every file comparison
 of this record is against that base and the head, never `origin/main`). Scratch folder
 `E:/projects/cfd/w49i-work/f1033-rotor-plausibility-rules-scratch`, with its own `CARGO_TARGET_DIR` (`target`),

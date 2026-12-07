@@ -6,7 +6,7 @@ done by hand. Results go in the addenda at the end; nothing above them is change
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1018-elastic-beside-visco-harmonic.md` ([the brief](briefs/f1018-elastic-beside-visco-harmonic.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1018-elastic-beside-visco-harmonic`, at the brief's commit 47f21af0 (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f1018-elastic-beside-visco-harmonic-scratch`. F-1018 comes from
 [ADR 0903](0903-f588-registration-adr-0525-checks-run-unamended.md), question 2 and its answer: the mutation MU10 of that
@@ -26,7 +26,7 @@ unchanged.
 ## What was read
 
 AGENTS.md; the rules (version 6, in full); the brief (in full); ADR 0903 in full (its MU10 restatement, Amendment 1, the
-results and the answers); the head of ADR 0906 for the form; the tolerance table [tolerances.md](../process/tolerances.md).
+results and the answers); the head of ADR 0906 for the form; the tolerance table tolerances.md.
 On 47f21af0: `crates/rcfd-fem/src/harmonic_direct.rs` lines 1 to 140 (the module text) and 461 to 640 (`Damping`,
 `ViscoPart`, `shear_matrix`, `bulk_matrix`, `viscoelastic_parts`, the head of `DirectHarmonic::new`), line 1176
 (`response`); `crates/rcfd-fem/src/hex8x.rs` lines 40 to 100 (`opted`, `refuse_incompatible_viscoelastic`,

@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f683-free-sector-prestress-unamended.md` ([the brief](briefs/f683-free-sector-prestress-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 5. Branch
 `f683-free-sector-prestress-unamended`, at the brief's commit 5f330d8a (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f683-free-sector-prestress-unamended-scratch`. This is a further registration
 of roadmap item F-683; its parent is
@@ -38,7 +38,7 @@ D1 to D3, the arithmetic, the checks, the mutations, the decision rule, amendmen
 questions and roadmap entries); the test file on main
 `crates/rcfd-fem/tests/sa_free_sector_prestress_solids_shells_f683.rs` in full (624 lines); `crates/rcfd-fem/src/rotating.rs` at the sites of the mutations (`RotatingOptions::new`, lines 211 to
 226; `RotatingPart::new`, lines 383 to 394; `free_sector_unit_static`, lines 983 to 1083; `RotatingSector::new`, lines 1244
-to 1264); [the tolerance table](../process/tolerances.md); ADR 0849 (for the form of a registration); the head and the
+to 1264); the tolerance table; ADR 0849 (for the form of a registration); the head and the
 patch application of `scripts/push_main.py` (`verify_patch`); the list of committed `*.mutation.patch` files under
 `crates/rcfd-fem/tests/` (none for this test file); the roadmap entry of F-683 (by a script). ADR 0606
 ([the free-sector pre-stress](0606-f680-registration-the-centrifugal-pre-stress-of-a-free-cyclic-sector.md)) was not read

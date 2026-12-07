@@ -6,7 +6,7 @@ read. Results go in the addenda at the end; nothing above them is changed after 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1088-build-mesh-tool.md` ([the brief](briefs/f1088-build-mesh-tool.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1088-build-mesh-tool`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1088-build-mesh-tool`, at the
 brief's commit d2bcbae8. Scratch folder `E:/projects/cfd/w49i-work/f1088-build-mesh-tool-scratch`. Roadmap item F-1088
 (deps F-272, F-273, F-275, F-1027, F-1087), scoped by
 [ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) (key

@@ -7,7 +7,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f389-hex20-unamended.md` ([the brief](briefs/f389-hex20-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f389-hex20-unamended`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f389-hex20-unamended`, at the
 brief's commit 1377d2c6 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f389-hex20-unamended-scratch`. This is a further registration of roadmap item F-389 under rule
 13; its parent is [ADR 0292](0292-quadratic-hexahedron-hex20.md), whose checks it runs again, and the corrected set-ups of
@@ -74,7 +74,7 @@ D1 to D7, arithmetic 1 to 6, the checks E0 to G1, the negative controls N1 to N4
 rule, amendment 1, Addendum 1 with the diagnosis of the two misses and the remaining questions); ADR 0385 in full (D1,
 D2, the checks C2, R1, T2a, T2b, K1 to K3, S2, R2, N1 to N3, S1, its mutations and Addendum 1); ADR 0383 (the acceptance,
 D1, D2, the checks, the paragraph "Existing tests" and Addendum 1); the form of
-[ADR 0970](0970-f578-registration-adr-0490-checks-run-unamended.md); [the tolerance table](../process/tolerances.md);
+[ADR 0970](0970-f578-registration-adr-0490-checks-run-unamended.md); the tolerance table;
 the test files on main `crates/rcfd-fem/tests/si_hex20.rs` (1429 lines: the test functions, the `Checks` helper and
 every line that records a row) and `crates/rcfd-fem/tests/si_hex20_support_bore.rs` (364 lines); the diff of
 `crates/rcfd-fem/src/hex20.rs` from 6b886605 to 1377d2c6; the shortstats of the shared files of the check paths; ADR

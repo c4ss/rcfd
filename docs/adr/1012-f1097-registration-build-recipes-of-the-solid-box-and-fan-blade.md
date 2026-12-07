@@ -6,7 +6,7 @@ gave 463 GB free on E:. Results go in the addenda at the end; nothing above them
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1097-build-recipes-solid.md` ([the brief](briefs/f1097-build-recipes-solid.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1097-build-recipes-solid`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1097-build-recipes-solid`, at
 the brief's commit ad089b43. Scratch folder `E:/projects/cfd/w49i-work/f1097-build-recipes-solid-scratch`,
 `CARGO_TARGET_DIR` its `target`, `CARGO_BUILD_JOBS=8`. Roadmap item F-1097 (deps F-1088, F-593, F-403), scoped by
 [ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) (key

@@ -6,7 +6,7 @@ done by hand from them. Results go in the addenda at the end; nothing above them
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1017-cyclic-loss-count-rest.md` ([the brief](briefs/f1017-cyclic-loss-count-rest.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1017-cyclic-loss-count-rest`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1017-cyclic-loss-count-rest`,
 at the brief's commit 8c1ff2d9 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1017-cyclic-loss-count-rest-scratch`. F-1017 is a new item (it has an acceptance of its own);
 its dependency is F-500, whose registrations are [ADR 0407](0407-f500-registration-rotating-modes-of-a-cyclic-sector.md)
@@ -39,7 +39,7 @@ T1, T2, T3). `crates/rcfd-fem/src/rotating.rs`: `RotatingOptions` (lines 167 to 
 `zero_shift_refused` (1711 to 1722). `crates/rcfd-linalg/src/eigen.rs`: `Shift` (lines 571 to 578), `AUTO_PIVOT_RATIO`
 (line 28), `combine` (715 to 730) and the automatic shift (781 to 818). ADR 0905's scratch scripts `run_mutations.py` and
 `mutate_0407.py` (in `w49i-work/f500-rotating-cyclic-sector-unamended-scratch`), for the exact texts of M3 and M4. The
-roadmap entry of F-1017 (by a script). The tolerance table [tolerances.md](../process/tolerances.md), rows "Bit-identity of
+roadmap entry of F-1017 (by a script). The tolerance table tolerances.md, rows "Bit-identity of
 default output" and "Same discrete problem by two routes".
 
 The two mutation sites are still there exactly once at 8c1ff2d9: M3 at `rotating.rs` line 1381 (`Ok(negative) => return

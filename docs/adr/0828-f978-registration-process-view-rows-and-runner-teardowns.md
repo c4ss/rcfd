@@ -7,7 +7,7 @@ into the scratch target and `npm ci` in `apps/studio-web` (neither is a check). 
 above them is changed afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f978-process-view-rows.md` ([the file](briefs/f978-process-view-rows.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f978-process-view-rows` from
+follows docs/process/agent-rules.md, version 5. Branch `f978-process-view-rows` from
 2cbdfa5f, scratch `w49i-work/f978-process-view-rows-scratch`. It continues
 [ADR 0826](0826-f978-registration-the-process-view-of-a-case.md) (partial: B1 to B3 not decided, M4 and M5 did not
 build).

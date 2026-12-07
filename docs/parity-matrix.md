@@ -11,8 +11,8 @@ the rcfd statuses are read from the roadmap, not guessed, and the sources sectio
 roadmap item, not a measurement of how much of the vendor capability is covered, and "partial" does not mean half built. All
 descriptions, priorities and gap judgements are the author's.
 
-For a short summary of what rcfd does today, read the [roadmap overview](roadmap-overview.md); for the acceptance text of each item,
-see the [detailed roadmap](ROADMAP.md). The [glossary](glossary.md) defines wave and F-xxx.
+For a short summary of what rcfd does today, read the [roadmap overview](roadmap.md); for the acceptance text of each item,
+see the [detailed roadmap](roadmap.md). The [glossary](glossary.md) defines wave and F-xxx.
 
 Trademarks and independence: all product and company names in this document are trademarks or registered trademarks of their respective owners and are used only to identify the products compared. rcfd is an independent open-source project, not affiliated with, endorsed by or sponsored by any of them.
 

@@ -5,7 +5,7 @@ nothing was changed, built or run but reading and Poisson arithmetic. Results go
 them is changed afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f998-plain-write-cases-only.md` ([the file](briefs/f998-plain-write-cases-only.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f998-plain-write-cases-only`
+and follows docs/process/agent-rules.md, version 5. Branch `f998-plain-write-cases-only`
 from 36e85a20 (ADR 0834's head 5cc8ff79 merged with origin/main c1d9e642), scratch
 `w49i-work/f998-plain-write-cases-only-scratch`. It carries out the lead's answers to Q1 (b) and Q2 (a) of
 [ADR 0834](0834-f998-registration-the-holds-of-a-new-case-file-and-the-plain-write.md), taken on the maintainer's

@@ -6,7 +6,7 @@ work. Results go in addenda at the end; nothing above them is changed after a ru
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, on the lead's word of 2026-12-05
 under rule 13 (a follow-up of F-1158 with no acceptance clause of its own, registered under that item). It answers the
 brief `docs/adr/briefs/f1158-inspect-mesh-new-families.md` ([the brief](briefs/f1158-inspect-mesh-new-families.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1158-inspect-mesh-new-families`, at 8f772d233 (`8f772d2339d0da985981bb62e6521621505d76bc`). Scratch folder
 `E:/projects/cfd/w49i-work/f1158-inspect-mesh-new-families-scratch` (this work's files under its `a1092`).
 

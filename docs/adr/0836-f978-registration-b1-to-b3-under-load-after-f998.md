@@ -6,7 +6,7 @@ applies to 476de79b) and the arithmetic below. Results go in addenda at the end;
 afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f978-process-view-after-f998.md` ([the file](briefs/f978-process-view-after-f998.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f978-process-view-after-f998`
+and follows docs/process/agent-rules.md, version 5. Branch `f978-process-view-after-f998`
 from 476de79b (equal to origin/main), scratch `w49i-work/f978-process-view-after-f998-scratch`. It is registered under
 F-978 (rule 13) and closes the line of [ADR 0826](0826-f978-registration-the-process-view-of-a-case.md),
 [ADR 0828](0828-f978-registration-process-view-rows-and-runner-teardowns.md),

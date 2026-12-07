@@ -10,7 +10,7 @@ lead.
 
 It answers the brief `docs/adr/briefs/f984-derived-and-mesh-picture-panels.md`
 ([the file](briefs/f984-derived-and-mesh-picture-panels.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f984-derived-and-mesh-picture-panels` from
+docs/process/agent-rules.md, version 5. Branch `f984-derived-and-mesh-picture-panels` from
 main 5f330d8a, scratch `w49i-work/f984-derived-and-mesh-picture-panels-scratch`. It builds on
 [ADR 0805](0805-f976-registration-a-view-specification-and-show-view.md) (the view specification `rcfd-view` 1 and
 `show_view`), [ADR 0807](0807-f979-registration-live-meshes-settings-and-monitors-on-the-canvas.md) (the live forms, the

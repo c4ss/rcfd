@@ -8,7 +8,7 @@ were recomputed in arithmetic (below). Results go in the addenda at the end; not
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f537-orthotropic-modal-unamended.md`
 ([the brief](briefs/f537-orthotropic-modal-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f537-orthotropic-modal-unamended`, at the brief's commit
+(the rules), version 6. Branch `f537-orthotropic-modal-unamended`, at the brief's commit
 519cfb3c (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f537-orthotropic-modal-unamended-scratch`. This is a further registration of roadmap item
 F-537; its parent is
@@ -55,7 +55,7 @@ records, continued in `sa_ortho_rotating.rs`); the `#[ignore]` line of `r3_paths
 to 210 and the line of the private `assemble_stiffness` (231), `mat_ortho.rs` lines 270 to 372 and 450 to 560, and
 `buckling.rs` lines 16, 167, 201, 287; `verify_patch` of `scripts/push_main.py`; the list of committed
 `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for `sa_ortho_modal`); the rows of
-[the tolerance table](../process/tolerances.md); the roadmap entries of F-537, F-542 and F-544 (by a script).
+the tolerance table; the roadmap entries of F-537, F-542 and F-544 (by a script).
 
 What has changed on main since ADR 0457's run, as read:
 

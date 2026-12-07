@@ -5,7 +5,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, under the brief
 `docs/adr/briefs/f1143-tool-list-tests-from-golden.md` ([the brief](briefs/f1143-tool-list-tests-from-golden.md)), and
-following `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+following `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1143-tool-list-tests-from-golden`, based on main aa4afb998 (`aa4afb9981759583fdea4e2a2332eb116c02d8c8`). Scratch folder
 `E:/projects/cfd/w49i-work/f1143-tool-list-tests-from-golden-scratch`, with its own `CARGO_TARGET_DIR` (`target`, and
 `target-copy` for the copy below), `CARGO_BUILD_JOBS=8`.

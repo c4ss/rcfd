@@ -6,7 +6,7 @@ at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1109-registry-flow-models.md` ([the brief](briefs/f1109-registry-flow-models.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1109-registry-flow-models`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1109-registry-flow-models`, at
 the brief's commit 898342fd. Scratch folder `E:/projects/cfd/w49i-work/f1109-registry-flow-models-scratch`. Parent: the
 plan [ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) (key
 `registry-group-flow-models`, its A5); the registry of [ADR 0947](0947-f1108-registration-feature-registry-data-file-and-its-schema-checks.md)

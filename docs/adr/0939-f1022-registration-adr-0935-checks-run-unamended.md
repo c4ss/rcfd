@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1022-region-roles-unamended.md` ([the brief](briefs/f1022-region-roles-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1022-region-roles-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1022-region-roles-unamended`,
 at the brief's commit 8c3cb972 (an ancestor of `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1022-region-roles-unamended-scratch`. This is a further registration of roadmap item F-1022
 under rule 13; its parent is
@@ -49,7 +49,7 @@ library module `crates/rcfd-io/src/region_roles.rs` in full (327 lines); in the 
 `# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test f1022_region_role_eval scorer_counts_correct_wrong_missing_and_share`);
 the list of files in the data directory `crates/rcfd-io/tests/data/region_roles/`; the history of these files (last
 change 61ee9e84, ADR 0935's own); ADR 0874 for the form (lines 1 to 240); the rows "Bit-identity of default output" and
-"Same discrete problem by two routes" of [the tolerance table](../process/tolerances.md); the mutation script of ADR 0935
+"Same discrete problem by two routes" of the tolerance table; the mutation script of ADR 0935
 in its scratch folder (`f1022-region-role-eval-set-scratch/mutants.py`), whose text replacements are taken below
 unchanged; the roadmap entry of F-1022 (by a script).
 

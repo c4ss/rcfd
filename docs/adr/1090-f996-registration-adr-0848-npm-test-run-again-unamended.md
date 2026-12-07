@@ -8,7 +8,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 rule 13 (a follow-up of F-996 with no acceptance clause of its own, registered under that item). It answers the brief
 `docs/adr/briefs/f996-process-view-export.md` ([the brief](briefs/f996-process-view-export.md)) and runs L2' of
 [ADR 0848](0848-f996-registration-the-process-panel-in-an-exported-page.md) as its amendment 4 registered it. It follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f996-npm-test-rerun` from
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f996-npm-test-rerun` from
 75f4174e, worktree `E:/projects/cfd/rcfd/.claude/worktrees/f996-npm-test-rerun`, scratch folder
 `E:/projects/cfd/w49i-work/f996-rerun-scratch`.
 

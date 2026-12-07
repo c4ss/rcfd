@@ -9,7 +9,7 @@ end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the lead's instruction of
 2026-12-04 that follows the maintainer's second answer in ADR 0964, on the brief
 `docs/adr/briefs/f1139-exodus-hdf5-refusal.md` ([the brief](briefs/f1139-exodus-hdf5-refusal.md)), and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1139-exodus-hdf5-refusal`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1139-exodus-hdf5-refusal`, at
 fb189db6. Scratch folder `E:/projects/cfd/w49i-work/f1139-rerun-scratch`, a fresh one, with `CARGO_TARGET_DIR` its
 `target` and `CARGO_BUILD_JOBS=8`. This is a further registration of F-1139 under rule 13; its parent is
 [ADR 0964](0964-f1139-registration-exodus-hdf5-refusal.md), whose checks it runs again.

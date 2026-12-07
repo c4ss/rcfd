@@ -6,7 +6,7 @@ clean) that the lead asks for. Results go in the addenda at the end; nothing abo
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1159-calculix-wedges-opt-in.md` ([the brief](briefs/f1159-calculix-wedges-opt-in.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1159-calculix-wedges-opt-in`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1159-calculix-wedges-opt-in`,
 base `ba5798913f814f61f25d4b962fbc7c17c89a6a1a` (the brief's commit, on the lead's record commit cb7b9fb0, which holds the
 wedge elements of F-1042). Scratch folder `E:/projects/cfd/w49i-work/f1159-calculix-wedges-opt-in-scratch`, cargo target
 folder `target` in it, used by this work alone. Parents: [ADR 1000](1000-f1042-registration-wedge6-and-wedge15-elements.md)
@@ -42,7 +42,7 @@ only, of `Vec` fields (`rcfd-mesh/src/mesh.rs` lines 151 to 165). `crates/rcfd-i
 in full (the 32 prisms of the box, the order of the nodes, the `xmin` faces, the shuffled mid-edge nodes and the
 `.nodes` file); `crates/rcfd-io/tests/gmsh_wedge_f1042.rs` lines 1 to 60 (the `Checks` form, `equal` by `==` and
 `to_bits`); the first lines of `calculix_same_shape_f1135.rs` and its mutation patch (the form of a patch); the
-[tolerance table](../process/tolerances.md); `scripts/process_report.py`, section r.
+tolerance table; `scripts/process_report.py`, section r.
 
 The base holds 18 `.inp` files in `crates/rcfd-io/tests/data` (counted with `git ls-tree` at the base).
 

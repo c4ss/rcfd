@@ -6,7 +6,7 @@ test, harness or solver run of F-879 was written or made. What was done: reading
 after a run.
 
 It answers the brief [`docs/adr/briefs/f879-fan01-check-h.md`](briefs/f879-fan01-check-h.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. Branch `f879-fan01-check-h` from main 2bab1863;
+`docs/process/agent-rules.md`, version 5. Branch `f879-fan01-check-h` from main 2bab1863;
 scratch `w49i-work/f879-fan01-check-h-scratch`. No solver source is changed by this work: it adds one test file, record
 files and text.
 

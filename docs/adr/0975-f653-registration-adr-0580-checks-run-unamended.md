@@ -7,7 +7,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f653-beck-flutter-unamended.md` ([the brief](briefs/f653-beck-flutter-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f653-beck-flutter-unamended`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f653-beck-flutter-unamended`, at
 the brief's commit 07831470. Scratch folder `E:/projects/cfd/w49i-work/f653-beck-flutter-unamended-scratch`. This is a
 further registration of roadmap item F-653 under rule 13; its parent is
 [ADR 0580](0580-f653-registration-flutter-of-follower-loads-the-unsymmetric-eigenproblem.md), whose checks it runs again,
@@ -50,7 +50,7 @@ for the form; the F-653 entry of `docs/roadmap.json` (by a script); the tests `c
 (lines 150 to 465); in `crates/rcfd-fem/src/follower.rs` `ComplexModes`, `ComplexBuckling`, `tangent_modes_full` (the
 `add_full` call, line 854) and `buckling_factors_full` (lines 905 to 987); ADR 0580's scratch script
 `w49i-work/f653-scratch/mutate.py` (the six search texts); `verify_patch` of `scripts/push_main.py`;
-[the tolerance table](../process/tolerances.md); the list of committed `*.mutation.patch` files (none for `sa_f653*`,
+the tolerance table; the list of committed `*.mutation.patch` files (none for `sa_f653*`,
 `sa_f664*` or `sa_eigen_pencil_f6*`).
 
 No arithmetic was done for this registration beyond the margins of the check table (limit over the measured number of ADR

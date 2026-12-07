@@ -7,7 +7,7 @@ go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f508-curved-hex20-unamended.md` ([the brief](briefs/f508-curved-hex20-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f508-curved-hex20-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f508-curved-hex20-unamended`,
 at the brief's commit b89125d0 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f508-curved-hex20-unamended-scratch`. This is a further registration of roadmap item F-508; its
 parent is [ADR 0415](0415-f508-registration-curved-hex20-quarter-annulus.md), whose checks it runs again. The file name
@@ -51,7 +51,7 @@ caught by E7, line 272, and its result `reference 0, distorted 6.7e-16`, line 39
 `upgrade_to_hex20_mapped` (line 461) and `face_rule` (lines 230 to 239, line 235); `crates/rcfd-fem/src/mesh.rs`
 `element_volume` (line 855, the Hex20 arm calling `hex20::volume` at line 878) and the 8-node arm of the face tangents
 (lines 949 to 964, line 962); ADR 0415's mutation script `w49i-work/f508-scratch/mutate.py` (for the texts of the
-mutations; read, not run); the classes of [the tolerance table](../process/tolerances.md); the check of registrations in
+mutations; read, not run); the classes of the tolerance table; the check of registrations in
 `scripts/process_report.py` (`sec_r`); `verify_patch` of `scripts/push_main.py`; the list of committed
 `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for `sb_convert_hex20.rs` or `si_hex20.rs`); the roadmap
 entry of F-508 (by a script).

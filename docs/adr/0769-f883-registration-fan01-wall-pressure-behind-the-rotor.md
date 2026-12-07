@@ -8,7 +8,7 @@ arithmetic on the committed LDA transcription of ADR 0765 alone (section "Arithm
 addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f883-fan01-wall-pressure.md`](briefs/f883-fan01-wall-pressure.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. Branch `f883-fan01-wall-pressure` from main
+`docs/process/agent-rules.md`, version 5. Branch `f883-fan01-wall-pressure` from main
 21054b68; scratch `w49i-work/f883-fan01-wall-pressure-scratch`. No solver source is changed and no solve is run: the
 work adds one test file, a transcription with the script that wrote it, a reference fragment, a manifest entry and text.
 
@@ -35,7 +35,7 @@ of ADR 0765 the registration (sections "The measured profiles, traced" to "What 
 addendum 1 with the answers of the maintainer; of `docs/validation-data.md` lines 78 to 152 (FAN-01); the FAN-01 entry
 of `validation-data/manifest.json` and the checks of `crates/rcfd-io/tests/datapack.rs` and
 `crates/rcfd-io/src/datapack.rs` (lines 25 to 210) that a manifest entry must pass; the table of
-[`docs/process/tolerances.md`](../process/tolerances.md); `docs/roadmap/proposals/0765-F-878.json` (the form);
+`docs/process/tolerances.md`; `docs/roadmap/proposals/0765-F-878.json` (the form);
 `docs/investigations/f878-fan01-lda-profiles/lda_profiles.csv` and the summary lines of `analysis.txt` beside it. Of
 `docs/roadmap.json`, by script: F-870, F-882 and F-883.
 

@@ -5,7 +5,7 @@ this text nothing was changed, built or run but reading. Results go in addenda a
 afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f978-replace-hold.md` ([the file](briefs/f978-replace-hold.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f978-replace-hold` from 247a77c3, scratch
+docs/process/agent-rules.md, version 5. Branch `f978-replace-hold` from 247a77c3, scratch
 `w49i-work/f978-replace-hold-scratch`. It is registered under F-978 (rule 13) and is the follow-up (a) of
 [ADR 0830](0830-f978-registration-the-refused-edit-case.md) Q1, as the lead answered it.
 

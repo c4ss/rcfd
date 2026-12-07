@@ -7,7 +7,7 @@ after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1015-visco-clone-refusals.md` ([the brief](briefs/f1015-visco-clone-refusals.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1015-visco-clone-refusals`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1015-visco-clone-refusals`,
 at the brief's commit 8c1ff2d9 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1015-visco-clone-refusals-scratch`. F-1015 was entered on the answer (b) to the question of
 [ADR 0898](0898-f582-registration-adr-0495-checks-run-unamended.md), taken on the maintainer's standing instruction of
@@ -58,7 +58,7 @@ family); `modal.rs` lines 190 to 215; `mat_ortho.rs` lines 185 to 200 (`is_point
 `sa_amg_structural.rs` (lines 200 to 245) and `sa_beam_opt_ins_default_f672.rs` (lines 720 to 790), for the form of a
 Beam2 block with its property; `sa_mat_table.rs` lines 150 to 165 (a tabulated material); the committed patch
 `sa_damped_visco.mutation.patch` and `verify_patch` of `scripts/push_main.py`; the tolerance table
-[tolerances.md](../process/tolerances.md); ADR 0909 lines 1 to 40 and the proposal file `0909-F-654.json`, for the form;
+tolerances.md; ADR 0909 lines 1 to 40 and the proposal file `0909-F-654.json`, for the form;
 the roadmap entry of F-1015 (by a script).
 
 No arithmetic was done: every row is an exact comparison.

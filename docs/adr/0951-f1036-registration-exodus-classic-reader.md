@@ -6,7 +6,7 @@ read. Results go in the addenda at the end; nothing above them is changed after 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1036-exodus-classic-reader.md` ([the brief](briefs/f1036-exodus-classic-reader.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1036-exodus-classic-reader`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1036-exodus-classic-reader`,
 at the brief's commit 44f006db (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1036-exodus-classic-reader-scratch`. Parent: the scoping proposal
 [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key
@@ -34,7 +34,7 @@ and its case hash, and generator meshes give identical results.
 
 AGENTS.md, the rules (version 6) and the brief, in full, before any other work; ADR 0932 in full (the reading list);
 ADR 0944's registration form and its check table; [ADR 0048](0048-wave26c-post-catalogue-export.md) D7 (line 95: no
-pure-Rust HDF5 crate adopted); the [tolerance table](../process/tolerances.md) in full. Code, at 44f006db:
+pure-Rust HDF5 crate adopted); the tolerance table in full. Code, at 44f006db:
 
 - `crates/rcfd-mesh/src/mesh.rs` lines 90 to 790: `Zone`, `BoundarySpec`, `MeshTopology` (serialised, `PartialEq`),
   `Mesh` (private fields, built only in `from_topology`, line 271), `from_cell_faces` (faces keyed by sorted point set,
