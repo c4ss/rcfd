@@ -1,4 +1,4 @@
-//! Boundary-layer inflation for block meshes (F-108): prismatic (here hexahedral) wall layers
+//! Boundary-layer inflation for block meshes: prismatic (here hexahedral) wall layers
 //! from a first-cell height or a target `y+`, with a growth ratio, plus the layer report.
 //!
 //! The first-cell height follows from the friction velocity: the wall-adjacent cell centre sits at

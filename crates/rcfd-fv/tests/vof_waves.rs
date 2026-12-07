@@ -36,11 +36,11 @@ fn tank(height: f64, beach: bool, t_ramp: f64, n_correctors: usize) -> Tank {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
-    p_rgh.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p_rgh.set_bc(&geom, "ymax", FixedValue::scalar(0.0)).unwrap();
     let mut alpha = ScalarField::uniform("alpha", &geom, 0.0);
     alpha.values = indicator_fraction(&geom, 10, |x| x[1] <= DEPTH);
     let mut s = VofSettings::new([1000.0, 1.0], [1e-3, 1.8e-5]);

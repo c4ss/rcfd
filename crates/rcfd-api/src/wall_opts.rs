@@ -10,16 +10,16 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_f, get_s};
-use rcfd_turb::kepsilon::WallFunction;
-use rcfd_turb::sst::{SstVariant, SstWallMode};
+use rcfd_fv::turb::kepsilon::WallFunction;
+use rcfd_fv::turb::sst::{SstVariant, SstWallMode};
 
 /// Whether the simulation build path applies [`WallOptions`] to the model it constructs: it does, through
 /// `TurbulenceModel::apply_wall_options`, called once in `TurbState::new` after `create_model`.
 pub const BUILD_HOOK_INSTALLED: bool = true;
 
-pub use rcfd_turb::model::{apply_kepsilon, apply_sst, WallOptions};
+pub use rcfd_fv::turb::model::{apply_kepsilon, apply_sst, WallOptions};
 
-/// Reading the wall options from a case (the struct itself lives in `rcfd-turb`, which `rcfd-api` depends on).
+/// Reading the wall options from a case (the struct itself lives in `rcfd_fv::turb`).
 pub trait WallOptionsFromCase {
     /// Read the options (schema defaults when absent).
     fn from_case(case: &Case) -> Self;

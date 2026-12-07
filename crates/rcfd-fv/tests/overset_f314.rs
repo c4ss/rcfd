@@ -953,7 +953,7 @@ fn sm_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) -> f64 {
             .faces()
             .map(|f| vec3::sub(tg_u(fc[f], t), vec3::scale(vec3::unit(sf[f]), q / a)))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
     q.abs() / a
 }

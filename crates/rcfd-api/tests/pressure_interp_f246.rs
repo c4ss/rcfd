@@ -207,7 +207,7 @@ fn library(geom: &Arc<FvGeometry>, correctors: usize, v: PressureInterpolation) 
         ("xmax", [0.0; 3]),
         ("ymax", [1.0, 0.0, 0.0]),
     ] {
-        u.set_bc(geom, patch, Box::new(FixedValue::vector(value))).unwrap();
+        u.set_bc(geom, patch, FixedValue::vector(value)).unwrap();
     }
     let p = ScalarField::uniform("p", geom, 0.0);
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);

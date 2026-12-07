@@ -122,8 +122,7 @@ fn k2() -> K2 {
             .faces()
             .map(|f| [smooth(geom.mesh.face_centres()[f]), 0.0, 0.0])
             .collect();
-        t.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        t.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     for (c, v) in t.values.iter_mut().enumerate() {
         *v = smooth(cc[c]) + if c % 2 == 0 { 0.05 } else { -0.05 };

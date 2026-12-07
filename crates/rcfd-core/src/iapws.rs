@@ -1,5 +1,5 @@
 //! Water and steam from the IAPWS Industrial Formulation 1997 (IAPWS-IF97), with the IAPWS viscosity and
-//! thermal-conductivity correlations (F-111).
+//! thermal-conductivity correlations.
 //!
 //! Sources (public IAPWS releases, no third-party licensed data):
 //!
@@ -273,10 +273,10 @@ pub fn saturation_pressure(t: f64) -> Result<f64> {
     Ok(saturation_eq30(t))
 }
 
-/// Lowest temperature (K) of the extrapolated saturation line of [`saturation_pressure_extended`] (F-221, ADR 0217 M3).
+/// Lowest temperature (K) of the extrapolated saturation line of [`saturation_pressure_extended`].
 pub const T_SATURATION_EXTENDED_MIN: f64 = 200.0;
 
-/// Saturation pressure (Pa) from the IF97 Eq. 30 for 200 K to the critical temperature (F-221, ADR 0217 M3). Above 273.15 K
+/// Saturation pressure (Pa) from the IF97 Eq. 30 for 200 K to the critical temperature. Above 273.15 K
 /// this is [`saturation_pressure`] bit for bit; below it the equation is extrapolated (metastable, supercooled vapour in a
 /// condensing-flow transient), which IF97 does not cover.
 pub fn saturation_pressure_extended(t: f64) -> Result<f64> {
@@ -290,7 +290,7 @@ pub fn saturation_pressure_extended(t: f64) -> Result<f64> {
 
 /// Saturation temperature (K) at pressure `p` (Pa): the inverse of [`saturation_pressure_extended`] by a safeguarded Newton
 /// iteration on `ln p_s(T)`, stopped when the step is at most `1e-15 T` (to the last bits, so that `T_s(p)` is smooth at the
-/// level of round-off; ADR 0217 amendment 1), for `p_s(200 K) <= p <= p_s(T_c)` (F-221, ADR 0217 M3).
+/// level of round-off), for `p_s(200 K) <= p <= p_s(T_c)`.
 pub fn saturation_temperature(p: f64) -> Result<f64> {
     let (t_lo, t_hi) = (T_SATURATION_EXTENDED_MIN, T_CRITICAL);
     let (p_lo, p_hi) = (saturation_eq30(t_lo), saturation_eq30(t_hi));
@@ -327,8 +327,8 @@ pub fn saturation_temperature(p: f64) -> Result<f64> {
     Ok(t)
 }
 
-/// IF97 region 1 (compressed liquid) evaluated at `(t, p)` without the region test; for saturated or metastable liquid
-/// (F-221, ADR 0217 M3). `t` must lie in `[200 K, 623.15 K]` and `p` in `(0, 100 MPa]`.
+/// IF97 region 1 (compressed liquid) evaluated at `(t, p)` without the region test; for saturated or metastable liquid.
+/// `t` must lie in `[200 K, 623.15 K]` and `p` in `(0, 100 MPa]`.
 pub fn region1_state(t: f64, p: f64) -> Result<WaterState> {
     if !(T_SATURATION_EXTENDED_MIN..=623.15).contains(&t) || !(p > 0.0 && p <= 100.0e6) {
         return err(format!(
@@ -338,7 +338,7 @@ pub fn region1_state(t: f64, p: f64) -> Result<WaterState> {
     Ok(region1(t, p))
 }
 
-/// IF97 region 2 (vapour) evaluated at `(t, p)` without the region test; for saturated or metastable vapour (F-221, ADR 0217
+/// IF97 region 2 (vapour) evaluated at `(t, p)` without the region test; for saturated or metastable vapour (ADR 0217
 /// M3; IF97 extrapolates its region-2 equation into the metastable region). `t` in `[200 K, 1073.15 K]`, `p` in `(0, 100 MPa]`.
 pub fn region2_state(t: f64, p: f64) -> Result<WaterState> {
     if !(T_SATURATION_EXTENDED_MIN..=1073.15).contains(&t) || !(p > 0.0 && p <= 100.0e6) {
@@ -349,12 +349,12 @@ pub fn region2_state(t: f64, p: f64) -> Result<WaterState> {
     Ok(region2(t, p))
 }
 
-/// Saturated liquid at temperature `t`: region 1 at `(t, p_s(t))` with the extended saturation line (F-221, ADR 0217 M3).
+/// Saturated liquid at temperature `t`: region 1 at `(t, p_s(t))` with the extended saturation line.
 pub fn saturated_liquid(t: f64) -> Result<WaterState> {
     region1_state(t, saturation_pressure_extended(t)?)
 }
 
-/// Saturated vapour at temperature `t`: region 2 at `(t, p_s(t))` with the extended saturation line (F-221, ADR 0217 M3).
+/// Saturated vapour at temperature `t`: region 2 at `(t, p_s(t))` with the extended saturation line.
 pub fn saturated_vapour(t: f64) -> Result<WaterState> {
     region2_state(t, saturation_pressure_extended(t)?)
 }

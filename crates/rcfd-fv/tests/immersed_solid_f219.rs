@@ -99,14 +99,13 @@ fn dfg(xs: Vec<f64>, ys: Vec<f64>, um: f64, modified: bool) -> Dfg {
             [inflow_mean(um, ys[j], ys[j + 1]), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut st = ImmersedSettings::new(K_DFG);
     st.modified = modified;
     let ib = ImmersedForcing::build(&geom, &[cylinder()], st, &uniform_gamma(&geom, NU)).unwrap();
@@ -573,7 +572,7 @@ fn cc_fields(n: usize, modified: bool) -> (Arc<FvGeometry>, VectorField, ScalarF
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(n, n, 2.4, 2.4, false, false).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = ImmersedSettings::new(1e8);
@@ -871,10 +870,9 @@ fn b1_build_errors_are_located() {
 fn small_piso(fractional: bool) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(12, 12, 1.0, 1.0, false, false).unwrap())).unwrap());
     let mut u = VectorField::from_fn("U", &geom, |x| [0.1 * x[1], 0.0, 0.0]);
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     for w in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.01);

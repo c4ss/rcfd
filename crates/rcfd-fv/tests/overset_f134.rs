@@ -172,10 +172,10 @@ fn tr_new(mass: MassMode) -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "ymin", "ymax", "c_cylinder"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -208,7 +208,7 @@ fn bf_new() -> (PimpleSolver, Mesh) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     (PimpleSolver::new(geom, u, p, settings(NU)), mesh0)
@@ -312,10 +312,10 @@ fn u_new() -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, U_FLOW);
     for name in ["xmin", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(U_FLOW)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,

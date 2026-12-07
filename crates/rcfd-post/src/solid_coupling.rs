@@ -1,5 +1,5 @@
 //! In-process fluid face forces on the solid and a static solid as a co-simulation participant (one-way coupling 2).
-//! Declared by ADR 0278; filled by ADR 0286.
+//! Declared; filled.
 //!
 //! The interface nodes of a solid are the nodes of one surface set of a [`SolidModel`] ([`SolidInterface`]). The fluid's
 //! face forces reach them through a given [`InterfaceMap`] (`forces_to_nodes`, the transpose of the consistent
@@ -20,7 +20,7 @@ use rcfd_fem::{SolidModel, SolidResult};
 use rcfd_fv::cosim::{InterfaceMap, MapReport, MapSettings, Participant, Structure};
 
 /// The interface nodes of a surface set of a solid model: the set's nodes in ascending order, their coordinates, and as
-/// interface elements the corner nodes of each face of the set (in interface numbering, the local face order of ADR 0271).
+/// interface elements the corner nodes of each face of the set (in interface numbering, the local face order).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolidInterface {
     set: String,

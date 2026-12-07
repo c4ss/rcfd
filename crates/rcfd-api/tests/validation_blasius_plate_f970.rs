@@ -51,7 +51,7 @@ fn run(n: usize, belt: f64) -> Plate {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let uinf = [1.0, 0.0, 0.0];
     let mut u = VectorField::uniform("U", &geom, uinf);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector(uinf))).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector(uinf)).unwrap();
     let wall_prof: Vec<[f64; 3]> = geom
         .mesh
         .patch("ymin")
@@ -65,33 +65,29 @@ fn run(n: usize, belt: f64) -> Plate {
             }
         })
         .collect();
-    u.set_bc(
-        &geom,
-        "ymin",
-        Box::new(FixedValue(rcfd_fv::Profile::PerFace(wall_prof))),
-    )
-    .unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue(rcfd_fv::Profile::PerFace(wall_prof)))
+        .unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     u.set_bc(
         &geom,
         "ymax",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     p.set_bc(
         &geom,
         "ymax",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut st = SimpleSettings::new(NU, Coupling::Simplec);

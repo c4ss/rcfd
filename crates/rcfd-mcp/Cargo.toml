@@ -23,7 +23,6 @@ rcfd-workspace.workspace = true
 # All lower layers, no third-party crate added.
 rcfd-project.workspace = true
 rcfd-runner = { path = "../rcfd-runner" }
-rcfd-tsstore.workspace = true
 rcfd-post.workspace = true
 
 [[bin]]

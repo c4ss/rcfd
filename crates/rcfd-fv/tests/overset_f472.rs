@@ -149,7 +149,7 @@ fn set_conditions(u: &mut VectorField, geom: &FvGeometry, t: f64) {
             .faces()
             .map(|f| u_ex(geom.mesh.face_centres()[f], t))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 
@@ -660,10 +660,10 @@ fn l4_uniform_flow_with_l() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, u0);
     for name in ["xmin", "ymin", "ymax", "zmin", "zmax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(u0)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let coupling = Some(OversetCoupling { overset: ov, pose: p0 });
     let mut s = OversetSolver::new(geom, u, p, settings(0.0), MassMode::Conservative, coupling).unwrap();
     s.set_geometry_corrections(true);

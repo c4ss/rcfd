@@ -1,4 +1,4 @@
-//! Lumped zone components of steady incompressible flow (F-113, ADR 0012): zone frontal geometry, fan curves,
+//! Lumped zone components of steady incompressible flow: zone frontal geometry, fan curves,
 //! the porous-jump scaling of the Darcy-Forchheimer sink, effectiveness-based heat duty and the lumped network
 //! pressure. The momentum forces reuse [`crate::sources`] (`add_constant_acceleration`, `porous_sink`).
 
@@ -145,7 +145,7 @@ impl ZoneFlow {
     }
 }
 
-/// Pressure jumps at internal faces (fan and porous-jump planes, ADR 0012), used by [`crate::simple::SimpleSolver`].
+/// Pressure jumps at internal faces (fan and porous-jump planes), used by [`crate::simple::SimpleSolver`].
 ///
 /// Across face `f` (flux `phi_f` positive from owner to neighbour) the converged relation is
 /// `p_N - p_P = R_f + smooth`, `R_f = rise_f - resist_f * phi_f` (kinematic pressure): `rise` is an explicit

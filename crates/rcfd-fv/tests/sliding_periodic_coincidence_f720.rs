@@ -121,11 +121,11 @@ fn xhat(x: Vec3) -> Vec3 {
     vec3::unit([x[0], x[1], 0.0])
 }
 
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> Box<FixedValue> {
+fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> FixedValue {
     let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
+    FixedValue(Profile::PerFace(
         g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    )))
+    ))
 }
 
 /// What one step of a run records.
@@ -171,7 +171,7 @@ fn uniform_run(
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings(0.1));
@@ -351,9 +351,9 @@ fn n1_non_symmetric_source_flow_leaves_the_part_means_at_coincidences() {
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::from_fn("U", &g, |c| vec3::scale(xhat(c), 1.0 / c[0].hypot(c[1])));
     u.set_bc(&g, "inner", per_face(&g, "inner", inlet)).unwrap();
-    u.set_bc(&g, "outer", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, "outer", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, "outer", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, "outer", FixedValue::scalar(0.0)).unwrap();
     let mut s = PimpleSolver::new(g, u, p, settings(0.1));
     let mut coinc = Vec::new();
     let mut other: f64 = 0.0;

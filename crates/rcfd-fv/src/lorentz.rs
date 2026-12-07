@@ -1,4 +1,4 @@
-//! Lorentz-force coupling of a liquid conductor in an imposed magnetic field (F-214, ADR 0039 D1).
+//! Lorentz-force coupling of a liquid conductor in an imposed magnetic field.
 //!
 //! Low magnetic Reynolds number approximation: the applied field `B` is given and not changed by the flow. Ohm's law
 //! `J = sigma (E + u x B)` with `E = E_ext - grad phi` and `div J = 0`; the body force on the fluid is `J x B`, handed to
@@ -180,7 +180,7 @@ impl Lorentz {
             match kind {
                 PatchElectric::Potential(v) => {
                     has_fixed = true;
-                    let _ = phi.set_bc(geom, &p.name, Box::new(FixedValue::scalar(*v)));
+                    let _ = phi.set_bc(geom, &p.name, FixedValue::scalar(*v));
                 }
                 PatchElectric::Insulated | PatchElectric::Current(_) => {
                     let j_in = if let PatchElectric::Current(j) = kind { *j } else { 0.0 };
@@ -196,7 +196,7 @@ impl Lorentz {
                             [gr, 0.0, 0.0]
                         })
                         .collect();
-                    let _ = phi.set_bc(geom, &p.name, Box::new(FixedGradient(Profile::PerFace(g))));
+                    let _ = phi.set_bc(geom, &p.name, FixedGradient(Profile::PerFace(g)));
                 }
             }
         }
@@ -205,7 +205,18 @@ impl Lorentz {
             tol_rel: 1e-13,
             max_iter: 5000,
         };
-        let (sf_cond, _) = el::solve_with_source(geom, phi, sigma, Some(&source), !has_fixed, &ctl, 20);
+        let (sf_cond, _) = el::solve(
+            geom,
+            phi,
+            sigma,
+            &ctl,
+            20,
+            el::ElectricTerms {
+                source: Some(&source),
+                pin_reference: !has_fixed,
+                gradient: None,
+            },
+        );
         // face currents leaving the owner: -sigma A dphi/dn plus the driven part
         let flows = el::face_currents(geom, phi, &sf_cond, true);
         let mut jf = vec![0.0; mesh.n_faces()];
@@ -247,7 +258,7 @@ impl Lorentz {
     }
 }
 
-/// Hartmann-flow closed forms (ADR 0039): `ha = B0 a sqrt(sigma/mu)`; `y` in `[-a, a]`.
+/// Hartmann-flow closed forms: `ha = B0 a sqrt(sigma/mu)`; `y` in `[-a, a]`.
 pub mod hartmann {
     /// Velocity of the short-circuited channel (`E_z = 0`) driven by the body force `g` (N/m^3):
     /// `u = g/(sigma B0^2) (1 - cosh(Ha y/a)/cosh Ha)`.

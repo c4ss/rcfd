@@ -427,12 +427,12 @@ fn s1p_scope_of_the_laminar_runs() {
 mod adr0210 {
     use rcfd_api::case::Case;
     use rcfd_api::sim::Simulation;
-    use rcfd_fv::FvGeometry;
-    use rcfd_mesh::gen::box_2d;
-    use rcfd_turb::{
+    use rcfd_fv::turb::{
         create_model, KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel,
         WallTreatment,
     };
+    use rcfd_fv::FvGeometry;
+    use rcfd_mesh::gen::box_2d;
     use std::sync::Arc;
 
     pub fn paths(text: &str) -> Vec<String> {

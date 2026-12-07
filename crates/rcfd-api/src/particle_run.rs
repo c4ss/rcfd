@@ -11,10 +11,10 @@ use crate::case::{Case, Diagnostic};
 use crate::particles::{self, UNSET};
 use crate::sim::Simulation;
 use rcfd_core::vec3::Vec3;
+use rcfd_fv::particles::vtp::write_vtp;
+use rcfd_fv::particles::{Flow, Particle, State, Tracker};
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, VectorField};
-use rcfd_particles::vtp::write_vtp;
-use rcfd_particles::{Flow, Particle, State, Tracker};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -144,7 +144,7 @@ fn origin(from_preset: bool) -> &'static str {
 }
 
 /// The record of the preset in the report (ADR 0197 P6), with the values the tracker uses.
-fn erosion_material_json(c: &particles::ErosionConstants, er: &rcfd_particles::Erosion) -> Value {
+fn erosion_material_json(c: &particles::ErosionConstants, er: &rcfd_fv::particles::Erosion) -> Value {
     let p = c.preset.expect("a preset");
     json!({
         "preset": p.name,
@@ -158,12 +158,12 @@ fn erosion_material_json(c: &particles::ErosionConstants, er: &rcfd_particles::E
             "n": origin(c.from_preset[1]),
             "density": origin(c.from_preset[2]),
         },
-        "provenance": rcfd_particles::PRESET_PROVENANCE,
+        "provenance": rcfd_fv::particles::PRESET_PROVENANCE,
     })
 }
 
 /// The three comment lines `particle_erosion.csv` starts with when a preset is used (ADR 0197 P6).
-fn erosion_csv_preamble(c: &particles::ErosionConstants, er: &rcfd_particles::Erosion) -> String {
+fn erosion_csv_preamble(c: &particles::ErosionConstants, er: &rcfd_fv::particles::Erosion) -> String {
     let p = c.preset.expect("a preset");
     format!(
         "# erosion preset {}: {}, {}\n# values used: k = {:?} ({}), n = {:?} ({}), density = {:?} ({})\n# {}\n",
@@ -176,7 +176,7 @@ fn erosion_csv_preamble(c: &particles::ErosionConstants, er: &rcfd_particles::Er
         origin(c.from_preset[1]),
         er.density(),
         origin(c.from_preset[2]),
-        rcfd_particles::PRESET_PROVENANCE
+        rcfd_fv::particles::PRESET_PROVENANCE
     )
 }
 
@@ -570,7 +570,7 @@ impl ParticleRun {
                 "max_reynolds": f.max_reynolds(),
             });
             let g = f.gas();
-            if g != rcfd_particles::FilmGas::default() {
+            if g != rcfd_fv::particles::FilmGas::default() {
                 // ADR 0206 S3: only with a gas drive
                 v["film"]["gas"] = json!({
                     "buoyancy": g.buoyancy,

@@ -63,7 +63,7 @@ fn aa1_a_clean_stop_writes_the_final_snapshot_status_cancelled_and_exit_7() {
         p.status(&id)
     );
     // negative control: a running run's store is not closed with its footer
-    let live = rcfd_tsstore::Reader::open(&store).unwrap();
+    let live = rcfd_io::tsstore::Reader::open(&store).unwrap();
     let live_source = format!("{:?}", live.index_source());
     eprintln!(
         "AA1 control: the running store: {} snapshots, index {live_source}",
@@ -71,7 +71,7 @@ fn aa1_a_clean_stop_writes_the_final_snapshot_status_cancelled_and_exit_7() {
     );
     assert_ne!(
         *live.index_source(),
-        rcfd_tsstore::IndexSource::Footer,
+        rcfd_io::tsstore::IndexSource::Footer,
         "control: footer before the stop"
     );
     drop(live);
@@ -89,8 +89,8 @@ fn aa1_a_clean_stop_writes_the_final_snapshot_status_cancelled_and_exit_7() {
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    let reader = rcfd_tsstore::Reader::open(&store).unwrap();
-    let footer = *reader.index_source() == rcfd_tsstore::IndexSource::Footer;
+    let reader = rcfd_io::tsstore::Reader::open(&store).unwrap();
+    let footer = *reader.index_source() == rcfd_io::tsstore::IndexSource::Footer;
     let store_count = reader.snapshots().len();
     let store_last = reader.snapshots().last().map(|x| (x.step, x.time.to_bits()));
     drop(reader);

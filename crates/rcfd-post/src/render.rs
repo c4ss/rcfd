@@ -1,4 +1,4 @@
-//! Headless renderer: PNG contour and vector previews of cell fields (F-073).
+//! Headless renderer: PNG contour and vector previews of cell fields.
 //!
 //! Meshes are drawn in the plane normal to `axis` (default: the thinnest
 //! direction of the bounding box, which is z for the usual 2D case).
@@ -10,7 +10,7 @@
 //! fills the image in bands of rows, on [`RenderOptions::threads`] threads. Every
 //! band draws the cells in cell order, as a single thread does, so a later cell
 //! still overwrites an earlier one and the image does not depend on the thread
-//! count (ADR 0151).
+//! count.
 
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};

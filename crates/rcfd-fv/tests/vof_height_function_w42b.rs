@@ -126,7 +126,7 @@ fn solver(mesh: rcfd_mesh::Mesh, h: f64, three_d: bool, c: [f64; 3], r: f64, st:
         &["xmin", "xmax", "ymin", "ymax"]
     };
     for p in names {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     let mut alpha = ScalarField::uniform("alpha", &geom, 1.0);

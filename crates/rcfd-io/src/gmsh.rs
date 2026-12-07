@@ -5,12 +5,12 @@
 //! boundary (or interior) surfaces. Physical group names become patch / zone
 //! names. Format 4.0 is rejected with a clear error.
 //!
-//! A `$Periodic` section (F-1025, ADR 0936) is read by the layout of the Gmsh reference manual, chapter 10 (section 10.1
+//! A `$Periodic` section is read by the layout of the Gmsh reference manual, chapter 10 (section 10.1
 //! for format 4.1, section 10.3.1 for format 2): each surface link whose node map covers two named patches becomes a
 //! translational or rotational periodic pair; a link that cannot be mapped is listed in [`GmshReport::notes`] and left
 //! unpaired. A file without the section reads exactly as before.
 //!
-//! With [`GmshOptions::periodic_without_node_map`] (F-1060, ADR 1009, opt-in), a surface link group whose node map is
+//! With [`GmshOptions::periodic_without_node_map`] (opt-in), a surface link group whose node map is
 //! empty is paired by matching the two patches' points through the link's affine matrix; the default options read every
 //! file as before.
 
@@ -221,7 +221,7 @@ pub struct PeriodicPairMade {
     pub faces: Vec<(usize, usize)>,
 }
 
-/// What the reader reports beside the mesh (F-1025, ADR 0936): notes (empty for a file without `$Periodic`) and the
+/// What the reader reports beside the mesh: notes (empty for a file without `$Periodic`) and the
 /// periodic pairs made.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GmshReport {
@@ -231,11 +231,11 @@ pub struct GmshReport {
     pub periodic: Vec<PeriodicPairMade>,
 }
 
-/// Options of the reader (F-1060, ADR 1009 D2). The default reads every file exactly as [`read_bytes_with_report`].
+/// Options of the reader. The default reads every file exactly as [`read_bytes_with_report`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GmshOptions {
     /// Pair a periodic surface link whose node map is empty by matching the two patches' points through the link's
-    /// affine matrix (ADR 1009 D3); off by default, when such a link is noted and left unpaired.
+    /// affine matrix; off by default, when such a link is noted and left unpaired.
     pub periodic_without_node_map: bool,
 }
 
@@ -260,18 +260,18 @@ pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, GmshReport)> {
     assemble(parse(data)?)
 }
 
-/// Read a `.msh` file with the given options, with the reader's report (ADR 1009 D2).
+/// Read a `.msh` file with the given options, with the reader's report.
 pub fn read_file_with_options(path: impl AsRef<Path>, options: &GmshOptions) -> Result<(Mesh, GmshReport)> {
     let data = std::fs::read(path)?;
     read_bytes_with_options(&data, options)
 }
 
-/// Parse a `.msh` file held in memory with the given options, with the reader's report (ADR 1009 D2).
+/// Parse a `.msh` file held in memory with the given options, with the reader's report.
 pub fn read_bytes_with_options(data: &[u8], options: &GmshOptions) -> Result<(Mesh, GmshReport)> {
     assemble_with(parse(data)?, options).map(|(m, r, _)| (m, r))
 }
 
-/// The parsed sections of a `.msh` file, before the mesh is assembled (ADR 0991 D2: shared with [`crate::gmsh_solid`]).
+/// The parsed sections of a `.msh` file, before the mesh is assembled (shared with [`crate::gmsh_solid`]).
 pub(crate) fn parse(data: &[u8]) -> Result<Raw> {
     let mut r = Reader {
         data,
@@ -397,7 +397,7 @@ fn read_entities(r: &mut Reader, raw: &mut Raw) -> Result<()> {
 }
 
 /// A `$Periodic` section. Format 4.x: the typed layout of the manual's section 10.1 (binary by the declared types). Format
-/// 2.x: ASCII tokens, also in a binary file (Gmsh writes the section as text there; ADR 0936), with an optional `Affine`
+/// 2.x: ASCII tokens, also in a binary file (Gmsh writes the section as text there), with an optional `Affine`
 /// line.
 fn read_periodic(r: &mut Reader, version: f64) -> Result<Vec<Link>> {
     let mut links = Vec::new();
@@ -618,7 +618,7 @@ fn assemble(raw: Raw) -> Result<(Mesh, GmshReport)> {
     assemble_tagged(raw).map(|(m, r, _)| (m, r))
 }
 
-/// [`assemble`], also giving the node tag of each point of the mesh (ADR 0991 D2).
+/// [`assemble`], also giving the node tag of each point of the mesh.
 pub(crate) fn assemble_tagged(raw: Raw) -> Result<(Mesh, GmshReport, Vec<usize>)> {
     assemble_with(raw, &GmshOptions::default())
 }
@@ -703,7 +703,7 @@ fn assemble_with(raw: Raw, options: &GmshOptions) -> Result<(Mesh, GmshReport, V
     Ok((mesh, report, point_tag))
 }
 
-/// Tolerance of the transform tests and of the node-map check, relative (ADR 0936 D4: the tolerance table's row "Same
+/// Tolerance of the transform tests and of the node-map check, relative (the tolerance table's row "Same
 /// discrete problem by two routes").
 const EPS: f64 = 1e-8;
 
@@ -780,7 +780,7 @@ fn apply_affine(a: &[f64], p: Vec3) -> Vec3 {
     [0, 1, 2].map(|i| a[4 * i] * p[0] + a[4 * i + 1] * p[1] + a[4 * i + 2] * p[2] + a[4 * i + 3])
 }
 
-/// The patch name of surface entity `tag` (ADR 0936 D2), or why it has none.
+/// The patch name of surface entity `tag`, or why it has none.
 fn entity_patch(raw: &Raw, mesh: &Mesh, tag: i64) -> std::result::Result<String, String> {
     let mut phys: BTreeSet<i64> = BTreeSet::new();
     let mut any = false;
@@ -905,7 +905,7 @@ fn make_pairs(
                 continue;
             }
         };
-        // ADR 1009 D1: the geometric path, asked for, on a group whose every link has an empty node map
+        // the geometric path, asked for, on a group whose every link has an empty node map
         let geometric = options.periodic_without_node_map && group.iter().all(|l| l.nodes.is_empty());
         if !geometric {
             match check_and_match(mesh, &input, group, a, &transform, slave, master) {
@@ -988,7 +988,7 @@ fn make_pairs(
     }
 }
 
-/// ADR 1009 D3: the node map of a link group without node pairs, as (slave node tag, master node tag) pairs. Each point
+/// the node map of a link group without node pairs, as (slave node tag, master node tag) pairs. Each point
 /// `x` of the master patch's faces is matched to the one point of the slave patch's faces within `EPS l_ref` of its image
 /// `A x`, looked up in a hash of cells of edge `2 EPS l_ref` (the image's cell and its 26 neighbours hold every point
 /// within that distance); no slave point may be the image of two master points.

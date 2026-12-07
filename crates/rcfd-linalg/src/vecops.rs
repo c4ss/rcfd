@@ -5,20 +5,20 @@ use rayon::prelude::*;
 /// Fixed chunk length for reductions and parallel loops.
 pub const CHUNK: usize = 4096;
 
-/// Lengths up to this many entries (eight chunks) run on the calling thread (ADR 0943 D2a).
+/// Lengths up to this many entries (eight chunks) run on the calling thread.
 ///
 /// The serial path computes the same chunks in the same order as the parallel one, so the bits do not change; it saves
 /// the cost of handing a short loop to the thread pool, which is larger than the loop's arithmetic for small meshes.
 pub const SERIAL_LEN: usize = 8 * CHUNK;
 
-/// Whether a loop over `n` items runs on the calling thread: `n <= SERIAL_LEN`, or a pool of one thread (ADR 0943 D2a).
+/// Whether a loop over `n` items runs on the calling thread: `n <= SERIAL_LEN`, or a pool of one thread.
 /// Only for loops whose result does not depend on how the items are split over threads.
 #[inline]
 pub fn run_serial(n: usize) -> bool {
     n <= SERIAL_LEN || rayon::current_num_threads() <= 1
 }
 
-/// `(0..n).map(f).collect()`, over the thread pool when [`run_serial`] is false (ADR 0943 D2a). Each item is computed
+/// `(0..n).map(f).collect()`, over the thread pool when [`run_serial`] is false. Each item is computed
 /// by `f` alone, so the result does not depend on the path.
 pub fn map_indexed<T: Send, F: Fn(usize) -> T + Sync + Send>(n: usize, f: F) -> Vec<T> {
     if run_serial(n) {

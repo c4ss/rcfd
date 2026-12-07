@@ -73,16 +73,15 @@ fn harness(case: &Case, c: Coupling, lag: Option<LagCheck>) -> (PimpleSolver, f6
     let mut u = VectorField::from_fn("U", &geom, |_| [0.0; 3]);
     u.values = (0..n).map(|i| [ux[i], uy[i], 0.0]).collect();
     let uinf = [1.0, 0.0, 0.0];
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     u.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
@@ -90,11 +89,11 @@ fn harness(case: &Case, c: Coupling, lag: Option<LagCheck>) -> (PimpleSolver, f6
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut s = match c.pimple {

@@ -153,7 +153,7 @@ fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64, amp: f64) {
             .faces()
             .map(|f| tg_u(geom.mesh.face_centres()[f], t, amp))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 
@@ -372,8 +372,7 @@ fn run(ov: Overset, pose: Pose, cfg: &Cfg) -> Run {
     tg_conditions(&geom, &mut u, 0.0, cfg.amp);
     if cfg.fixed_outer {
         for name in ["c_xmin", "c_xmax", "c_ymin", "c_ymax"] {
-            u.set_bc(&geom, name, Box::new(FixedValue(Profile::Uniform([0.0; 3]))))
-                .unwrap();
+            u.set_bc(&geom, name, FixedValue(Profile::Uniform([0.0; 3]))).unwrap();
         }
     }
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0, cfg.amp));

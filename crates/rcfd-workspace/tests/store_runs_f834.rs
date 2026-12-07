@@ -27,7 +27,7 @@ fn sod_case() -> String {
 
 /// The last snapshot's `p` of a store, read as the workspace's `field_summary` reads it: (snapshot index, min, max).
 fn last_p(dir: &Path) -> (usize, f64, f64) {
-    let mut r = rcfd_tsstore::Reader::open(dir).unwrap();
+    let mut r = rcfd_io::tsstore::Reader::open(dir).unwrap();
     let n = r.snapshots().len();
     let p = r.read_field(n - 1, "p").unwrap();
     let min = p
@@ -169,7 +169,7 @@ fn cs_a_run_that_new_case_made_is_listed_and_its_store_reads() {
     let done = call(&ws, "list_runs", json!({"state": "finished"}));
     assert_eq!(done["total"], 1, "{done}");
     let dir = p.run_dir(&id).join("fields");
-    let mut r = rcfd_tsstore::Reader::open(&dir).unwrap();
+    let mut r = rcfd_io::tsstore::Reader::open(&dir).unwrap();
     let n = r.snapshots().len();
     let last = r.snapshots().last().map(|s| s.time).expect("snapshots");
     let f = r.read_field(n - 1, "p").unwrap();

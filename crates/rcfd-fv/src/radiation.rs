@@ -1,4 +1,4 @@
-//! Grey radiation in participating media for the steady energy equation (F-130 / F-052, ADR 0012): the Rosseland
+//! Grey radiation in participating media for the steady energy equation: the Rosseland
 //! diffusion approximation (an effective radiative conductivity) and the P1 model with Marshak boundary conditions.
 //!
 //! P1 (isotropic scattering): `div(Gamma grad G) - a G = -4 a sigma n^2 T^4`, `Gamma = 1 / (3 (a + sigma_s))`, radiative
@@ -6,7 +6,7 @@
 //! `eps`: `q.n = -(eps / (2 (2 - eps))) (4 sigma n^2 T_w^4 - G_w)` with `n` the outward normal.
 //! Rosseland: `q = -(16 sigma n^2 T^3 / (3 beta)) grad T`, `beta = a + sigma_s`.
 
-use crate::bc::{Bc, BcCtx, FaceCoeffs};
+use crate::bc::{BcCtx, FaceCoeffs};
 use crate::convection::convection;
 use crate::diffusion::{laplacian, laplacian_opt, uniform_gamma};
 use crate::energy::EnergySolver;
@@ -39,18 +39,12 @@ pub struct MarshakWall {
     pub g_b: Vec<f64>,
 }
 
-impl Bc for MarshakWall {
-    fn type_name(&self) -> &'static str {
-        "marshakWall"
-    }
-    fn coeffs(&self, ctx: &BcCtx, _: usize) -> FaceCoeffs {
+impl MarshakWall {
+    pub(crate) fn coeffs(&self, ctx: &BcCtx) -> FaceCoeffs {
         let i = ctx.local_face;
         let k = self.gamma / ctx.dn;
         let den = k + self.c[i];
         FaceCoeffs::from_value(k / den, self.c[i] * self.g_b[i] / den, ctx.dn)
-    }
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(self.clone())
     }
 }
 
@@ -134,7 +128,7 @@ impl P1Solver {
                     .map(|&f| self.black_body(t_boundary[f - geom.n_internal]))
                     .collect(),
             };
-            let _ = self.g.set_bc(&geom, &w.patch, Box::new(bc));
+            let _ = self.g.set_bc(&geom, &w.patch, bc);
         }
     }
 
@@ -294,7 +288,7 @@ mod tests {
             partner: None,
             is_vector: false,
         };
-        let co = bc.coeffs(&ctx, 0);
+        let co = bc.coeffs(&ctx);
         assert!((co.value(300.0) - 300.0).abs() < 1e-12);
         assert!(co.gradient(300.0).abs() < 1e-9);
         // radiative flux q.n = -Gamma dG/dn = -c (G_b - G_w): for G_P = 0 the wall value is below G_b

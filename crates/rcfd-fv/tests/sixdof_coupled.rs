@@ -36,16 +36,14 @@ fn c1_run(periodic: bool) -> f64 {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let area = 1.0 * 0.25;
     let mut u = VectorField::from_fn("U", &geom, |c| [u0 * c[1] / h, 0.0, 0.0]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([u0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([u0, 0.0, 0.0])).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     if !periodic {
         for name in ["xmin", "xmax"] {
-            u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&geom, name, ZeroGradient).unwrap();
         }
-        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     }
     let mut flow = PimpleSolver::new(geom.clone(), u, p, settings(nu));
     let mut spec = BodySpec::new(mass, [1.0, 1.0, 1.0]);
@@ -61,7 +59,7 @@ fn c1_run(periodic: bool) -> f64 {
         body.advance(dt, Integrator::Rk4, (f, m)).unwrap();
         let g = flow.geom.clone();
         flow.u
-            .set_bc(&g, "ymax", Box::new(FixedValue::vector([body.state.v[0], 0.0, 0.0])))
+            .set_bc(&g, "ymax", FixedValue::vector([body.state.v[0], 0.0, 0.0]))
             .unwrap();
         flow.step(dt);
     }
@@ -101,10 +99,10 @@ impl Piston {
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
         let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
         for name in ["ymin", "ymax", "zmin", "zmax"] {
-            u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&geom, name, ZeroGradient).unwrap();
         }
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
         let classes = mesh0
             .patches()
             .iter()

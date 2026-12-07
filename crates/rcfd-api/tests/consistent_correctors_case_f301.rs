@@ -73,16 +73,15 @@ fn harness(case: &Case, consistent: bool) -> (PimpleSolver, f64) {
     let mut u = VectorField::from_fn("U", &geom, |_| [0.0; 3]);
     u.values = (0..n).map(|i| [ux[i], uy[i], 0.0]).collect();
     let uinf = [1.0, 0.0, 0.0];
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     u.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
@@ -90,11 +89,11 @@ fn harness(case: &Case, consistent: bool) -> (PimpleSolver, f64) {
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut s = PimpleSettings::piso(0.01);
@@ -484,27 +483,26 @@ fn by_setup() -> PimpleSolver {
         let blob = 0.1 * (-((c[0] - 2.0).powi(2) + (c[1] - 0.3).powi(2))).exp();
         [1.0, blob, 0.0]
     });
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     u.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut st = PimpleSettings::piso(NU);

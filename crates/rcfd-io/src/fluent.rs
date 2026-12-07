@@ -1,4 +1,4 @@
-//! Fluent `.msh` / `.cas` mesh reader (F-118), from the publicly documented section layout.
+//! Fluent `.msh` / `.cas` mesh reader, from the publicly documented section layout.
 //!
 //! Source: written from memory of a public description of the section layout. No specification document is named in
 //! the record, so the source is UNVERIFIED (docs/provenance.md). The ASCII 2D layout and the boundary type ids 2, 3, 5

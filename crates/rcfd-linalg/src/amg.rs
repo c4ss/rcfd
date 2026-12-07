@@ -28,9 +28,9 @@ pub struct AmgSettings {
     /// Coarse-grid visits per level: 1 gives a V-cycle, 2 a W-cycle (default; mesh-independent rate).
     pub cycle_index: usize,
     /// The dense coarsest solve applies every row interchange before the forward substitution, as the factorisation's
-    /// whole-row swaps require (`P A = L U`; ADR 0369, F-471/F-474). `true` is the default since ADR 0743 (F-471, the
+    /// whole-row swaps require (`P A = L U`; ADR 0369, F-471/F-474). `true` is the default since ADR 0743 (the
     /// maintainer's approval of 2026-11-18). `false` asks for the interleaved order of before, which is exact only when the
-    /// coarsest factorisation interchanges no row at a step `k >= 1`; it is kept so that the records of ADR 0363 and ADR
+    /// coarsest factorisation interchanges no row at a step `k >= 1`; it is kept so that the records and ADR
     /// 0369 can be reproduced (see `LinearOptions::amg_coarse_lu_interleaved` for the flow solvers).
     pub coarse_lu_interchanges_first: bool,
 }
@@ -122,7 +122,7 @@ impl DenseLu {
         let n = self.n;
         x.copy_from_slice(b);
         if self.interchanges_first {
-            // ADR 0369, the default since ADR 0743: every interchange first, then the unit lower and the upper substitution
+            // the default since ADR 0743: every interchange first, then the unit lower and the upper substitution
             for k in 0..n {
                 x.swap(k, self.piv[k]);
             }
@@ -254,7 +254,7 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
         }
     }
     // A row without any strong coupling and with a zero row sum (Neumann operator) has the filtered diagonal exactly 0
-    // (found on a coarse level of a 1000:1 variable-density pressure matrix, ADR 0052): the Jacobi smoothing below would
+    // (found on a coarse level of a 1000:1 variable-density pressure matrix): the Jacobi smoothing below would
     // divide by it. Such a row keeps its unfiltered coupling; every other row is untouched.
     let keep_row: Vec<bool> = (0..n).map(|i| fdiag[i] <= 1e-10 * diag[i].abs()).collect();
     for i in 0..n {
@@ -426,7 +426,7 @@ impl Amg {
         self.levels.iter().map(|l| l.a.n).collect()
     }
 
-    /// Smallest diagonal entry of every level's operator, finest first (diagnostic, ADR 0363 D3).
+    /// Smallest diagonal entry of every level's operator, finest first (diagnostic).
     pub fn level_min_diagonals(&self) -> Vec<f64> {
         self.levels
             .iter()
@@ -434,7 +434,7 @@ impl Amg {
             .collect()
     }
 
-    /// The pivots of the dense LU of the coarsest level (diagnostic, ADR 0363 D3): the smallest and the largest absolute
+    /// The pivots of the dense LU of the coarsest level (diagnostic): the smallest and the largest absolute
     /// pivot and the number of pivots that the `1e-300` guard replaced. `None` when the coarsest level is above 2000 unknowns
     /// (it is then smoothed, not factorised).
     pub fn coarse_pivots(&self) -> Option<(f64, f64, usize)> {
@@ -450,7 +450,7 @@ impl Amg {
     }
 
     /// The steps `k` of the coarsest dense LU at which a row was interchanged (`piv[k] != k`); empty when none was, or when
-    /// the coarsest level is above 2000 unknowns (diagnostic, ADR 0369 D2).
+    /// the coarsest level is above 2000 unknowns (diagnostic).
     pub fn coarse_interchanges(&self) -> Vec<usize> {
         if self.levels.last().map_or(true, |l| l.a.n > 2000) {
             return Vec::new();
@@ -459,23 +459,23 @@ impl Amg {
         (0..lu.n).filter(|&k| lu.piv[k] != k).collect()
     }
 
-    /// The operator of level `l` (0 is the finest; diagnostic, ADR 0369 D2).
+    /// The operator of level `l` (0 is the finest; diagnostic).
     pub fn level_operator(&self, l: usize) -> &CsrMatrix {
         &self.levels[l].a
     }
 
-    /// The prolongator from level `l + 1` to level `l`; `None` on the coarsest level (diagnostic, ADR 0369 D2).
+    /// The prolongator from level `l + 1` to level `l`; `None` on the coarsest level (diagnostic).
     pub fn level_prolongator(&self, l: usize) -> Option<&CsrMatrix> {
         self.levels[l].p.as_ref()
     }
 
     /// The cycle from level `l` on `A_l x = b`, starting from the given `x` (the operations of the preconditioner's cycle
-    /// below level `l`; diagnostic, ADR 0369 D2).
+    /// below level `l`; diagnostic).
     pub fn cycle_at(&self, l: usize, b: &[f64], x: &mut [f64]) {
         self.cycle(l, b, x);
     }
 
-    /// The dense solve of the coarsest level, as the cycle calls it (diagnostic, ADR 0369 D2).
+    /// The dense solve of the coarsest level, as the cycle calls it (diagnostic).
     pub fn coarse_solve(&self, b: &[f64], x: &mut [f64]) {
         self.coarse_lu.solve(b, x);
     }

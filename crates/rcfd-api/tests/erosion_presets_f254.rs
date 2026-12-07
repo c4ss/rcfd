@@ -8,7 +8,7 @@ use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
 use rcfd_api::{particle_run, particles};
-use rcfd_particles::{Tracker, PRESET_PROVENANCE};
+use rcfd_fv::particles::{Tracker, PRESET_PROVENANCE};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

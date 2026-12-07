@@ -1,8 +1,7 @@
-//! Characteristic boundary conditions of the density-based compressible solver
-//! (ADR 0006): total pressure / total temperature inlet, static-pressure
+//! Characteristic boundary conditions of the density-based compressible solver:
+//! total pressure / total temperature inlet, static-pressure
 //! outlet with subsonic / supersonic switching, partially non-reflecting
-//! outlet and a Riemann-invariant far field; and the impedance wall of F-243
-//! (ADR 0233).
+//! outlet and a Riemann-invariant far field; and the impedance wall of F-243.
 //!
 //! Each condition maps the interior cell state and the outward unit normal to a
 //! boundary *face state*, whose physical flux the solver uses directly. The
@@ -10,7 +9,7 @@
 //! Phys. 68 (1987) 1-24; Poinsot and Lele, J. Comput. Phys. 101 (1992)
 //! 104-129; Blazek, *Computational Fluid Dynamics*, ch. 8).
 //!
-//! [`MsdWall`] is the frequency-dependent wall of F-332 (ADR 0243): a mass-spring-damper wall with its own state per
+//! [`MsdWall`] is the frequency-dependent wall: a mass-spring-damper wall with its own state per
 //! face, which the solver advances with its Runge-Kutta stages.
 
 use crate::riemann::{Gas, Prim};
@@ -94,8 +93,8 @@ pub fn pressure_outlet(gas: Gas, p_target: f64, sigma: f64, interior: &Prim, n: 
 /// Largest number of Newton steps of [`impedance_wall`].
 const IMPEDANCE_ITERATIONS: usize = 100;
 
-/// Face state of a locally reacting wall with the real specific acoustic impedance `z` [Pa s/m], `z >= 0` and finite
-/// (F-243, ADR 0233 DR5): the face keeps the entropy, the tangential velocity and the outgoing invariant
+/// Face state of a locally reacting wall with the real specific acoustic impedance `z` [Pa s/m], `z >= 0` and finite:
+/// the face keeps the entropy, the tangential velocity and the outgoing invariant
 /// `u_n + 2a/(gamma-1)` of the interior and satisfies `p_f - p_ref = z u_n,f`, with `u_n` the normal velocity relative to
 /// the face. A weak plane wave at normal incidence is reflected with `R = (z - rho c)/(z + rho c)`: `z = 0` is the pressure
 /// outlet ([`pressure_outlet`] with `sigma = 1`, bit for bit), `z = rho c` of the ambient state reflects nothing and holds
@@ -160,8 +159,8 @@ pub fn impedance_wall(gas: Gas, p_ref: f64, z: f64, interior: &Prim, n: Vec3) ->
     }
 }
 
-/// Face state of a wall that moves with the normal velocity `v` relative to the face, as a transpiration velocity
-/// (F-332, ADR 0243 DR2): the face keeps the entropy, the tangential velocity and the outgoing invariant
+/// Face state of a wall that moves with the normal velocity `v` relative to the face, as a transpiration velocity:
+/// the face keeps the entropy, the tangential velocity and the outgoing invariant
 /// `u_n + 2a/(gamma-1)` of the interior, as [`impedance_wall`] does, and has the normal velocity `v`. For a weak wave the
 /// face pressure is `p_i + rho c (u_n,i - v)`. A supersonic outflow (normal Mach number >= 1) takes the interior state.
 pub fn piston_face(gas: Gas, interior: &Prim, n: Vec3, v: f64) -> Prim {
@@ -180,10 +179,10 @@ pub fn piston_face(gas: Gas, interior: &Prim, n: Vec3, v: f64) -> Prim {
     }
 }
 
-/// Safety factor of [`MsdWall::dt_limit`] against the edge of the stability disc (ADR 0243 DR5).
+/// Safety factor of [`MsdWall::dt_limit`] against the edge of the stability disc.
 const MSD_DT_SAFETY: f64 = 0.8;
 
-/// Locally reacting mass-spring-damper wall (F-332, ADR 0243): per unit area a plate of mass `m` on a spring `k` and a
+/// Locally reacting mass-spring-damper wall: per unit area a plate of mass `m` on a spring `k` and a
 /// damper `r`, driven by the face pressure: `m dv/dt + r v + k xi = p_face - p`, `d xi/dt = v`, with `xi` the
 /// displacement along the outward normal and the fluid's normal velocity at the face equal to `v`. For a tone
 /// `e^{i omega t}` this is the specific impedance `Z(omega) = r + i (omega m - k/omega)`, and a plane wave at normal
@@ -229,7 +228,7 @@ impl MsdWall {
         })
     }
 
-    /// The largest step for which the explicit integration of the wall equation is stable (ADR 0243 DR5), for the
+    /// The largest step for which the explicit integration of the wall equation is stable, for the
     /// impedance `z0 = rho a` of the gas at the face: `0.8 min(2m/(r + z0), (r + z0)/k)`, each term only when `m > 0` or
     /// `k > 0`; infinite for `m = 0`, `k = 0`. With this step both eigenvalues of the wall equation (with the radiation
     /// damping `z0`) lie in the disc `|1 + dt lambda| <= 1`, which is inside the stability region of the solver's three
@@ -247,7 +246,7 @@ impl MsdWall {
     }
 
     /// The face state and the rates of the wall state `(xi, v)` for the interior cell state `interior` and the outward
-    /// unit normal `n` (ADR 0243 DR2, DR3). `m > 0`: the face is [`piston_face`] at `v` and
+    /// unit normal `n` (DR3). `m > 0`: the face is [`piston_face`] at `v` and
     /// `dv/dt = (p_face - p - r v - k xi)/m`, `d xi/dt = v`. `m = 0`: the face is [`impedance_wall`] with the reference
     /// `p + k xi` and `d xi/dt` is its normal velocity; `v` is not used. `None` when `p + k xi` is not positive (`m = 0`).
     pub fn rates(&self, gas: Gas, interior: &Prim, n: Vec3, xi: f64, v: f64) -> Option<MsdRates> {
@@ -404,7 +403,7 @@ mod tests {
         (prim(rho, [u[0], u[1], 0.3 * a * (rnd(seed) - 0.5)], p), n)
     }
 
-    /// A1 of ADR 0233: a zero impedance is the pressure outlet, bit for bit.
+    /// A1: a zero impedance is the pressure outlet, bit for bit.
     #[test]
     fn f243_a1_zero_impedance_is_the_pressure_outlet() {
         let mut seed = 243;
@@ -418,7 +417,7 @@ mod tests {
         }
     }
 
-    /// A2 of ADR 0233: the impedance relation, the entropy, the outgoing invariant and the tangential velocity.
+    /// A2: the impedance relation, the entropy, the outgoing invariant and the tangential velocity.
     #[test]
     fn f243_a2_impedance_relation_and_invariants() {
         let mut seed = 2430;
@@ -452,7 +451,7 @@ mod tests {
         assert!(worst.iter().all(|&w| w <= 1e-12), "{worst:?}");
     }
 
-    /// A3 of ADR 0233: the linear limit is the plane-wave reflection coefficient `(z - rho c)/(z + rho c)`.
+    /// A3: the linear limit is the plane-wave reflection coefficient `(z - rho c)/(z + rho c)`.
     #[test]
     fn f243_a3_linear_reflection_coefficient() {
         let (rho0, p0) = (1.0, 1.0 / 1.4);
@@ -473,7 +472,7 @@ mod tests {
         assert!(worst <= 1e-5, "{worst}");
     }
 
-    /// A4 and A5 of ADR 0233: a very large impedance stops the normal velocity; a supersonic outflow is left alone.
+    /// A4 and A5: a very large impedance stops the normal velocity; a supersonic outflow is left alone.
     #[test]
     fn f243_a4_a5_stiff_limit_and_supersonic_outflow() {
         let n = [0.6, 0.8, 0.0];
@@ -487,7 +486,7 @@ mod tests {
         assert_eq!(impedance_wall(AIR, 0.4, 2.0, &sup, n), sup);
     }
 
-    /// W1 of ADR 0243: the piston face has the wall's normal velocity and keeps the entropy, the outgoing invariant and
+    /// W1: the piston face has the wall's normal velocity and keeps the entropy, the outgoing invariant and
     /// the tangential velocity.
     #[test]
     fn f332_w1_piston_face_invariants() {
@@ -521,7 +520,7 @@ mod tests {
         assert!(worst.iter().all(|&w| w <= 1e-12), "{worst:?}");
     }
 
-    /// W2 of ADR 0243: at the normal velocity of the impedance wall the piston face is the impedance wall and a wall
+    /// W2: at the normal velocity of the impedance wall the piston face is the impedance wall and a wall
     /// with that damper is in equilibrium.
     #[test]
     fn f332_w2_equilibrium_is_the_impedance_wall() {
@@ -554,7 +553,7 @@ mod tests {
         assert!(worst_face <= 1e-12 && worst_rate <= 1e-12, "{worst_face} {worst_rate}");
     }
 
-    /// The wall M of ADR 0243 D8.
+    /// The wall M.
     fn wall_m() -> MsdWall {
         MsdWall {
             p: 1.0 / 1.4,
@@ -564,7 +563,7 @@ mod tests {
         }
     }
 
-    /// W3 of ADR 0243: the linear limit of the rates is `m dv/dt = w+ - (r + rho c) v - k xi`, `d xi/dt = v`.
+    /// W3: the linear limit of the rates is `m dv/dt = w+ - (r + rho c) v - k xi`, `d xi/dt = v`.
     #[test]
     fn f332_w3_linear_limit_of_the_rates() {
         let (rho0, p0) = (1.0, 1.0 / 1.4);
@@ -583,7 +582,7 @@ mod tests {
         assert!(worst <= 1e-10, "{worst}");
     }
 
-    /// W4 of ADR 0243: without mass the face satisfies the algebraic wall relation, the displacement follows the face,
+    /// W4: without mass the face satisfies the algebraic wall relation, the displacement follows the face,
     /// and without mass and spring the face is the impedance wall bit for bit.
     #[test]
     fn f332_w4_massless_wall() {
@@ -624,7 +623,7 @@ mod tests {
         assert!(wall.rates(AIR, &int, n, -0.7, 0.0).is_none());
     }
 
-    /// W5 of ADR 0243: the step limit of the wall equation and the disc it rests on.
+    /// W5: the step limit of the wall equation and the disc it rests on.
     #[test]
     fn f332_w5_step_limit() {
         let w = |r: f64, m: f64, k: f64| MsdWall { p: 1.0, r, m, k };

@@ -1,5 +1,5 @@
 //! Probes, volume and surface integrals, force/moment coefficients and flux
-//! reports (F-071).
+//! reports.
 //!
 //! Conventions: all fields are kinematic (pressure divided by density); the
 //! `rho` arguments convert to dynamic quantities. Face area vectors point out
@@ -11,10 +11,10 @@
 //!   parts from the cell gradient);
 //! * a flux is positive when it leaves the domain.
 //!
-//! Second-order wall force (opt-in, F-966, ADR 1024). [`wall_force_and_moment`] takes the wall-face pressure of the
+//! Second-order wall force (opt-in). [`wall_force_and_moment`] takes the wall-face pressure of the
 //! pressure condition (on a no-slip wall the wall-cell value) and the wall-normal derivative `(u_w - u_P)/d` of the
-//! velocity condition: both are first order in the wall distance, and on the cylinder sequence of ADR 0763 they hold the
-//! observed order of the mean drag at 1.39 (ADR 0771). [`wall_force_and_moment_second_order`] takes instead, per wall
+//! velocity condition: both are first order in the wall distance, and on the cylinder sequence they hold the
+//! observed order of the mean drag at 1.39. [`wall_force_and_moment_second_order`] takes instead, per wall
 //! face, the pressure extrapolated linearly to the wall from the wall cell P and the next cell Q across the face of P
 //! opposite the wall, and the wall-normal derivative of the quadratic through the wall value, P and Q (exact for a
 //! linear pressure and a quadratic velocity in the wall distance). It is used only where called; every other path keeps
@@ -128,7 +128,7 @@ pub fn wall_force_and_moment(
 /// [`wall_force_and_moment`] with the viscous stress of every face taken with its own kinematic viscosity `nu_face[f]`
 /// (indexed by global face) instead of one molecular value: with the face viscosity of the momentum equation of a RANS
 /// model (molecular plus eddy viscosity, and on wall faces the wall-function value) the viscous part is the wall shear the
-/// momentum equation applies (ADR 0164).
+/// momentum equation applies.
 pub fn wall_force_and_moment_face_viscosity(
     geom: &FvGeometry,
     patch: &str,
@@ -214,7 +214,7 @@ fn force_and_moment(
     ))
 }
 
-/// The second-order wall terms of one face of a patch (F-966, ADR 1024).
+/// The second-order wall terms of one face of a patch.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SecondOrderWallFace {
     /// Global face index.
@@ -244,7 +244,7 @@ fn linear_wall_pressure(p_p: f64, p_q: f64, s_p: f64, s_q: f64) -> f64 {
     p_p - (p_q - p_p) * s_p / (s_q - s_p)
 }
 
-/// The second-order wall terms of every face of `patch` (F-966, ADR 1024), from the velocity `u` (its boundary
+/// The second-order wall terms of every face of `patch`, from the velocity `u` (its boundary
 /// condition gives the wall value) and the cell values `p` of the kinematic pressure. The second cell Q of a face is the
 /// cell across the internal face of the wall cell P whose area vector, oriented out of P, has the least dot product with
 /// the face's outward normal; an error where P has no such face pointing away from the wall or where the distances are
@@ -314,7 +314,7 @@ pub fn second_order_wall_terms(
         .collect()
 }
 
-/// [`wall_force_and_moment`] with second-order wall terms (opt-in, F-966, ADR 1024): the pressure of each wall face is
+/// [`wall_force_and_moment`] with second-order wall terms (opt-in): the pressure of each wall face is
 /// extrapolated linearly from the wall cell and the next cell (`p` are the cell values, kinematic), and the wall-normal
 /// derivative of the velocity is that of the quadratic through the wall value and the two cells
 /// ([`second_order_wall_terms`]). The tangential parts of the stress come from the least-squares cell gradients, as in
@@ -517,7 +517,7 @@ mod tests {
         let g = FvGeometry::new(Arc::new(mesh)).unwrap();
         let (h, uw, nu, rho) = (0.5, 2.0, 1e-3, 1.2);
         let mut u = VectorField::from_fn("U", &g, |c| [uw * c[1] / h, 0.0, 0.0]);
-        u.set_bc(&g, "walls", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&g, "walls", FixedValue::vector([0.0; 3])).unwrap();
         // walls patch holds both walls; split by sign of the normal via the per-face check below
         let pf = vec![0.0; g.mesh.n_boundary_faces()];
         let (f, _) = wall_force_and_moment(&g, "walls", &u, &pf, nu, rho, vec3::ZERO).unwrap();
@@ -537,7 +537,7 @@ mod tests {
         let cd = force_coefficient(f.viscous, [1.0, 0.0, 0.0], rho, uw, a);
         assert!((cd - f.viscous[0] / (0.5 * rho * uw * uw * a)).abs() < 1e-14);
 
-        // ADR 0164: a uniform face viscosity equal to nu gives the same bits; a doubled wall-face value doubles the
+        // a uniform face viscosity equal to nu gives the same bits; a doubled wall-face value doubles the
         // viscous part and leaves the pressure part alone
         let mut nuf = vec![nu; g.mesh.n_faces()];
         let (fe, me) = wall_force_and_moment_face_viscosity(&g, "walls", &u, &pf, &nuf, rho, vec3::ZERO).unwrap();
@@ -561,7 +561,7 @@ mod tests {
         let cf = g.mesh.face_centres();
         for (name, faces) in all_patch_faces(g) {
             let vals: Vec<Vec3> = faces.map(|fc| f(cf[fc])).collect();
-            u.set_bc(g, &name, Box::new(FixedValue(rcfd_fv::bc::Profile::PerFace(vals))))
+            u.set_bc(g, &name, FixedValue(rcfd_fv::bc::Profile::PerFace(vals)))
                 .unwrap();
         }
         u
@@ -618,8 +618,7 @@ mod tests {
         let mesh = channel([6, 4, 1], [3.0, 1.0, 0.2], [Grading::Uniform; 3], true).unwrap();
         let g = FvGeometry::new(Arc::new(mesh)).unwrap();
         let mut u = VectorField::uniform("U", &g, [1.5, 0.0, 0.0]);
-        u.set_bc(&g, "inlet", Box::new(FixedValue::vector([1.5, 0.0, 0.0])))
-            .unwrap();
+        u.set_bc(&g, "inlet", FixedValue::vector([1.5, 0.0, 0.0])).unwrap();
         let bu = u.boundary_values(&g);
         let phi = rcfd_fv::convection::face_flux(&g, &u.values, &bu);
         let q_in = volume_flux(&g, "inlet", &phi).unwrap();
@@ -637,7 +636,7 @@ mod tests {
         let g = FvGeometry::new(Arc::new(mesh)).unwrap();
         // linear temperature T = 300 + 100 y, hot top wall fixed at 400, cold bottom at 300
         let mut t = ScalarField::from_fn("T", &g, |c| 300.0 + 100.0 * c[1]);
-        t.set_bc(&g, "walls", Box::new(FixedValue::scalar(350.0))).unwrap();
+        t.set_bc(&g, "walls", FixedValue::scalar(350.0)).unwrap();
         // fixed 350 on both walls with cell value 300+100y: gradient_n = (350 - T_P)/dn
         let q = conductive_heat_flow(&g, "walls", &t, 0.5).unwrap();
         let dn = 0.0625;

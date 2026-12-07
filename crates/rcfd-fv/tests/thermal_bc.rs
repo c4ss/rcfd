@@ -21,8 +21,8 @@ fn slab(nx: usize, l: f64, k: f64, left: ConvectiveWall, t_right: f64) -> (Energ
     let nl = geom.mesh.patch("xmin").unwrap().faces().len();
     let mut left = left;
     left.k = vec![k; nl];
-    t.set_bc(&geom, "xmin", Box::new(left)).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(t_right))).unwrap();
+    t.set_bc(&geom, "xmin", left).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(t_right)).unwrap();
     let mut en = cht_solver(&geom, t, &mats, ConvScheme::Upwind);
     let phi = vec![0.0; geom.mesh.n_faces()];
     let (_, change) = converge(&mut en, &phi, 1e-11, 400);
@@ -186,18 +186,18 @@ fn fin(nx: usize, ny: usize) -> (f64, f64) {
     let mats = uniform_materials(&geom, k, 1.0);
     let mut t = ScalarField::uniform("T", &geom, 350.0);
     let nf = geom.mesh.patch("ymax").unwrap().faces().len();
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(tb))).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(tb)).unwrap();
     t.set_bc(
         &geom,
         "ymax",
-        Box::new(ConvectiveWall {
+        ConvectiveWall {
             k: vec![k; nf],
             h,
             t_inf: tinf,
             wall_resistance: 0.0,
             emissivity: 0.0,
             t_rad: 0.0,
-        }),
+        },
     )
     .unwrap();
     let mut en = cht_solver(&geom, t, &mats, ConvScheme::LinearUpwind);
@@ -236,14 +236,14 @@ fn a6_lumped_slab_cooling() {
     t.set_bc(
         &geom,
         "xmax",
-        Box::new(ConvectiveWall {
+        ConvectiveWall {
             k: vec![k; nf],
             h,
             t_inf: tinf,
             wall_resistance: 0.0,
             emissivity: 0.0,
             t_rad: 0.0,
-        }),
+        },
     )
     .unwrap();
     let mut en = cht_solver(&geom, t, &mats, ConvScheme::Upwind);

@@ -1,4 +1,4 @@
-//! Material library (F-111): ideal-gas species thermodynamics, mixture rules, air, and open equations of state.
+//! Material library: ideal-gas species thermodynamics, mixture rules, air, and open equations of state.
 //!
 //! Everything here is built from published literature and public data:
 //!
@@ -778,7 +778,7 @@ mod tests {
         ));
     }
 
-    /// KNOWN MISS (F-111). The registered criterion: Sutherland air viscosity within 1 % of the Huber (CRC/NIST) table
+    /// KNOWN MISS. The registered criterion: Sutherland air viscosity within 1 % of the Huber (CRC/NIST) table
     /// at 300, 400, 500 K (18.5, 23.1, 27.1 uPa s). Measured: -0.22, -1.08, -1.46 %, so 400 K and 500 K miss. The
     /// threshold is the registered 1 % and is not loosened; the test is ignored because it fails by design.
     #[test]

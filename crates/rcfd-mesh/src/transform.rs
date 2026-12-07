@@ -1,4 +1,4 @@
-//! Rigid transforms of a mesh's points (ADR 0155): a rotation about an axis parallel to z.
+//! Rigid transforms of a mesh's points: a rotation about an axis parallel to z.
 //!
 //! The rotation turns x and y of every point about the axis through `origin`; z is copied unchanged, so the planes of a
 //! 2D mesh (its `Empty` patches, normal to z) stay exactly where they were. Positive angles turn counter-clockwise seen
@@ -136,7 +136,7 @@ mod tests {
             + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0])
     }
 
-    /// ADR 0155 U1: every registered angle gives an orthogonal matrix of determinant 1 with an exact z row and column;
+    /// every registered angle gives an orthogonal matrix of determinant 1 with an exact z row and column;
     /// control: a column scaled by 1 + 1e-12 fails the orthogonality limit.
     #[test]
     fn u1_rotation_matrices_are_orthogonal_with_determinant_one() {

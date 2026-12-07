@@ -333,10 +333,10 @@ impl Channel {
         let geom = Arc::new(FvGeometry::new(Arc::new(stack.mesh().unwrap())).unwrap());
         let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
         for name in ["ymin", "ymax", "zmin", "zmax"] {
-            u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&geom, name, ZeroGradient).unwrap();
         }
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        p.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmin", FixedValue::scalar(0.0)).unwrap();
         Channel {
             stack,
             solver: PimpleSolver::new(geom, u, p, settings()),

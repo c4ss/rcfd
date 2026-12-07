@@ -1,4 +1,4 @@
-//! Envelope `L D U` factorisation of an unsymmetric matrix without pivoting (F-572, ADR 0560 D4).
+//! Envelope `L D U` factorisation of an unsymmetric matrix without pivoting.
 //!
 //! Crout's form of Gaussian elimination on the envelope of the symmetrised pattern after the ordering of
 //! [`crate::skyline`] (reverse Cuthill-McKee by default): `L` unit lower, stored by rows on columns `first[i] .. i`, `U` unit

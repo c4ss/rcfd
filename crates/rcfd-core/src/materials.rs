@@ -1,4 +1,4 @@
-//! Temperature-dependent property laws (F-053), the base of the material library (F-111).
+//! Temperature-dependent property laws, the base of the material library.
 //!
 //! * `Constant(v)`
 //! * `Polynomial(c)`: `p(T) = c0 + c1 T + c2 T^2 + ...` evaluated by Horner's rule (T in kelvin)
@@ -27,11 +27,11 @@ pub enum PropertyLaw {
         /// Sutherland constant S (K).
         constant: f64,
     },
-    /// Piecewise-linear table in T (F-220).
+    /// Piecewise-linear table in T.
     PiecewiseLinear(PiecewiseLinear),
-    /// Piecewise polynomial in T (F-220).
+    /// Piecewise polynomial in T.
     PiecewisePolynomial(PiecewisePoly),
-    /// `a exp(b / (T - c))` (F-220).
+    /// `a exp(b / (T - c))`.
     Vogel(Vogel),
 }
 

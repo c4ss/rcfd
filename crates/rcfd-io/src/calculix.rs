@@ -1,5 +1,4 @@
-//! CalculiX input deck (`.inp`) reader: nodes, C3D4 and C3D8 elements, node and element sets, element-face surfaces
-//! (F-1037, ADR 0954).
+//! CalculiX input deck (`.inp`) reader: nodes, C3D4 and C3D8 elements, node and element sets, element-face surfaces.
 //!
 //! The format is that of the CalculiX ccx user manual, version 2.22 (G. Dhondt, 2024): section 7 (keywords, parameters,
 //! blanks without significance, case insensitivity), section 5.1 (comment lines start with `**`), sections 7.49
@@ -9,14 +8,14 @@
 //!
 //! Element sets become cell zones, node sets named node sets of the [`Mesh`] and element-face surfaces patches (or face
 //! zones where the faces are interior). F3D4 and DC3D4 are read as C3D4, and C3D8R, C3D8I, F3D8 and DC3D8 as C3D8, each
-//! type with a note that the element formulation is not carried (F-1135, ADR 0959). Every other element type is refused
+//! type with a note that the element formulation is not carried. Every other element type is refused
 //! naming its type and line; every keyword, parameter or nodal surface that is not read is named in the notes.
 //!
 //! The 2D elements S3, CPS3, S4 and CPS4 (the ccx manual, section 7.49 and Figures 66 and 68: three or four corner nodes
 //! in order around the element) are read as faces, not cells: each must be a face of a 3D element of the deck, and each
-//! element set that holds them gives a surface group of its name (F-1136, ADR 0961).
+//! element set that holds them gives a surface group of its name.
 //!
-//! The opt-in entries [`read_str_with_prisms`] and [`read_file_with_prisms`] (F-1159, ADR 1087) also read C3D6 and C3D15
+//! The opt-in entries [`read_str_with_prisms`] and [`read_file_with_prisms`] also read C3D6 and C3D15
 //! (the ccx manual, Figures 64 and 65, and the wedge face table of Figure 157) and give the finite-element mesh: Wedge6, or
 //! Wedge15 with the deck's mid-edge nodes matched to their edges by geometry, as `gmsh_solid::read_file_with_prisms` does.
 //! The default entries refuse C3D6 and C3D15 as before.
@@ -96,7 +95,7 @@ pub fn read_str(text: &str) -> Result<Mesh> {
     read_str_with_report(text).map(|(m, _)| m)
 }
 
-/// Read a CalculiX input deck into a finite-element mesh, C3D6 and C3D15 read as Wedge6 and Wedge15 (ADR 1087): opt-in.
+/// Read a CalculiX input deck into a finite-element mesh, C3D6 and C3D15 read as Wedge6 and Wedge15: opt-in.
 pub fn read_file_with_prisms(path: impl AsRef<Path>) -> Result<(SolidMesh, CalculixReport)> {
     let bytes = std::fs::read(path)?;
     let text = String::from_utf8(bytes).map_err(|e| Error::Io(format!("calculix: the deck is not UTF-8 text: {e}")))?;
@@ -115,7 +114,7 @@ enum Block {
         nset: Option<String>,
     },
     Element {
-        /// `None` for a 2D element read as a face (ADR 0961).
+        /// `None` for a 2D element read as a face.
         shape: Option<Shape>,
         n: usize,
         /// The line of the `*ELEMENT` keyword.
@@ -188,7 +187,7 @@ struct Surface {
 
 struct Element {
     number: i64,
-    /// `None` for a 2D element read as a face (ADR 0961).
+    /// `None` for a 2D element read as a face.
     shape: Option<Shape>,
     /// The line of its `*ELEMENT` keyword.
     key_line: usize,
@@ -240,7 +239,7 @@ fn entries(raw: &str) -> Vec<String> {
         .collect()
 }
 
-/// The element types read (ADR 0954, ADR 0959): the shape, its node count and, for the types the ccx manual gives the
+/// The element types read: the shape, its node count and, for the types the ccx manual gives the
 /// node order and faces of C3D4 or C3D8 (sections 6.2.1, 6.2.2, 6.2.3, 6.2.6 and 7.49), that linear name.
 fn element_type(ty: &str) -> Option<(Shape, usize, Option<&'static str>)> {
     match ty {
@@ -252,7 +251,7 @@ fn element_type(ty: &str) -> Option<(Shape, usize, Option<&'static str>)> {
     }
 }
 
-/// The wedge types of the opt-in path (ADR 1087 D2): their node count. The ccx manual, section 7.49, Figures 64 and 65.
+/// The wedge types of the opt-in path: their node count. The ccx manual, section 7.49, Figures 64 and 65.
 fn wedge_type(ty: &str) -> Option<usize> {
     match ty {
         "C3D6" => Some(6),
@@ -262,9 +261,9 @@ fn wedge_type(ty: &str) -> Option<usize> {
 }
 
 /// The ccx manual, section 6.11, Figure 157 and the list below it (page 391): the corner nodes (1-based) of each face of a
-/// wedge element, read on the opt-in path only (ADR 1087 D3).
+/// wedge element, read on the opt-in path only.
 pub const WEDGE_FACES: [&[usize]; 5] = [&[1, 2, 3], &[4, 5, 6], &[1, 2, 5, 4], &[2, 3, 6, 5], &[3, 1, 4, 6]];
-/// The 2D element types read as faces (ADR 0961 D1): their node count. The ccx manual, section 7.49 (S3, S4, CPS3,
+/// The 2D element types read as faces: their node count. The ccx manual, section 7.49 (S3, S4, CPS3,
 /// CPS4) and Figures 66 and 68 (the corner nodes in order around the element).
 fn face_type(ty: &str) -> Option<usize> {
     match ty {
@@ -279,12 +278,12 @@ fn int(e: &str, line: usize, what: &str) -> Result<i64> {
         .or_else(|_| bad(line, format!("{what} '{e}' is not an integer")))
 }
 
-/// Read a CalculiX input deck from its text, with the report (ADR 0954).
+/// Read a CalculiX input deck from its text, with the report.
 pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
     read(text, false).map(|(m, r, _)| (m, r))
 }
 
-/// What the opt-in path keeps of the deck for its solid mesh (ADR 1087 D4): each 3D element in cell order (number, line,
+/// What the opt-in path keeps of the deck for its solid mesh: each 3D element in cell order (number, line,
 /// type, deck nodes), the deck's node coordinates and the point of each corner node.
 #[derive(Default)]
 struct Deck {
@@ -293,7 +292,7 @@ struct Deck {
     remap: HashMap<i64, usize>,
 }
 
-/// The parse; `prisms` is `false` on every default entry, which then run the code of ADR 0954, 0959 and 0961 unchanged.
+/// The parse; `prisms` is `false` on every default entry, which then run the code unchanged.
 fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
     let mut report = CalculixReport::default();
     let mut coords: HashMap<i64, Vec3> = HashMap::new();
@@ -306,9 +305,9 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
     let mut skipped: Vec<(String, Vec<usize>)> = Vec::new();
     let mut params_not_read: Vec<String> = Vec::new();
     let mut nodal_surfaces: Vec<String> = Vec::new();
-    // types read as the linear shapes (ADR 0959 F2): type, linear name, *ELEMENT lines, in order of first appearance
+    // types read as the linear shapes: type, linear name, *ELEMENT lines, in order of first appearance
     let mut same_shape: Vec<(String, &'static str, Vec<usize>)> = Vec::new();
-    // types read as faces (ADR 0961 D6): type, *ELEMENT lines, in order of first appearance
+    // types read as faces: type, *ELEMENT lines, in order of first appearance
     let mut face_types: Vec<(String, Vec<usize>)> = Vec::new();
     // element sets named by an *ELSET keyword line (upper case), ADR 0961 D4
     let mut elset_keyword: HashSet<String> = HashSet::new();
@@ -626,14 +625,14 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
         return Err(Error::Io("calculix: the deck defines no C3D4 or C3D8 element".into()));
     }
 
-    // points renumbered in order of first use by the elements, as the Gmsh and Exodus readers do (ADR 0954 D5)
+    // points renumbered in order of first use by the elements, as the Gmsh and Exodus readers do
     let mut remap: HashMap<i64, usize> = HashMap::new();
     let mut points: Vec<Vec3> = Vec::new();
     let mut local: Vec<Vec<usize>> = Vec::with_capacity(elements.len());
     let mut cells: Vec<Vec<Vec<usize>>> = Vec::with_capacity(elements.len());
-    // the cell number of each element; `None` for a 2D element (ADR 0961 D5)
+    // the cell number of each element; `None` for a 2D element
     let mut cell_of: Vec<Option<usize>> = Vec::with_capacity(elements.len());
-    // the mid-edge nodes of C3D15 elements (opt-in path only, ADR 1087 D2)
+    // the mid-edge nodes of C3D15 elements (opt-in path only)
     let mut mid_nodes: HashSet<i64> = HashSet::new();
     let mut deck = Deck::default();
     for el in &elements {
@@ -642,7 +641,7 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
             continue;
         };
         cell_of.push(Some(cells.len()));
-        // a C3D15's corners are its first six nodes (ADR 1087 D2); its mid-edge nodes are not points of the flow mesh
+        // a C3D15's corners are its first six nodes; its mid-edge nodes are not points of the flow mesh
         let nc = if shape == Shape::Prism { 6 } else { el.nodes.len() };
         for &n in &el.nodes[nc..] {
             if !coords.contains_key(&n) {
@@ -678,7 +677,7 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
         cells.push(tpl.iter().map(|f| f.iter().map(|&i| nodes[i]).collect()).collect());
         local.push(nodes);
     }
-    // the 2D elements: each a face of a 3D element (ADR 0961 D3), its face the loop of its points
+    // the 2D elements: each a face of a 3D element, its face the loop of its points
     let sorted = |f: &[usize]| -> Vec<usize> {
         let mut k = f.to_vec();
         k.sort_unstable();
@@ -713,7 +712,7 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
         }
         face_of.insert(idx, lp);
     }
-    // the types read as the linear shapes, each with its note (ADR 0959 F2), before the other notes
+    // the types read as the linear shapes, each with its note, before the other notes
     for (ty, lin, lines) in &same_shape {
         let count = elements.iter().filter(|el| el.ty == *ty).count();
         let word = if *lin == "C3D4" { "tetrahedra" } else { "hexahedra" };
@@ -728,7 +727,7 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
              elements, {at})"
         ));
     }
-    // the types read as faces, each with its note (ADR 0961 D6)
+    // the types read as faces, each with its note
     for (ty, lines) in &face_types {
         let count = elements.iter().filter(|el| el.ty == *ty).count();
         let l: Vec<String> = lines.iter().map(|x| x.to_string()).collect();
@@ -792,7 +791,7 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
         });
     }
 
-    // element sets: cell zones in name order (ADR 0954 D5); the 2D members of a set its surface group (ADR 0961 D4)
+    // element sets: cell zones in name order; the 2D members of a set its surface group
     let mut zones: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     // (named by an *ELSET keyword, name, line, 2D element indices)
     let mut sets2d: Vec<(bool, String, usize, Vec<usize>)> = Vec::new();
@@ -852,7 +851,7 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
     }
 
     // surface groups of the 2D elements: the sets of an *ELSET line first, then the others, each in order of first
-    // definition; a face in an earlier set is left out of a later one (ADR 0961 D4)
+    // definition; a face in an earlier set is left out of a later one
     sets2d.sort_by_key(|g| !g.0);
     let mut claimed: HashSet<Vec<usize>> = HashSet::new();
     for (_, name, line, members) in &sets2d {
@@ -976,7 +975,7 @@ fn d2(a: Vec3, b: Vec3) -> f64 {
 /// Read a CalculiX input deck from its text into a finite-element mesh, C3D6 and C3D15 read as Wedge6 and Wedge15 (ADR
 /// 1087 D4): opt-in. The flow mesh of the parse is converted by `from_mesh` with prisms; with C3D15 elements (every 3D
 /// element one) the Wedge6 mesh is upgraded to Wedge15 and each edge takes the element's mid-edge node nearest to its
-/// midpoint (ADR 0991 D4), the deck's order of the mid-edge nodes not used.
+/// midpoint, the deck's order of the mid-edge nodes not used.
 pub fn read_str_with_prisms(text: &str) -> Result<(SolidMesh, CalculixReport)> {
     let (flow, mut report, deck) = read(text, true)?;
     let mut types: Vec<(String, usize)> = Vec::new();
@@ -1066,7 +1065,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    /// ADR 0954 U1: each face of the ccx manual's table (C3D8 6, C3D4 4) is, as a node set, one face of
+    /// each face of the ccx manual's table (C3D8 6, C3D4 4) is, as a node set, one face of
     /// `cell_face_template`, one to one.
     #[test]
     fn face_table_is_the_cell_faces() {
@@ -1099,7 +1098,7 @@ mod tests {
         assert_eq!(matched, 10);
     }
 
-    /// ADR 1087 U3: each row of the wedge face table of the ccx manual (page 391), as a node set, is one face of
+    /// each row of the wedge face table of the ccx manual (page 391), as a node set, is one face of
     /// `cell_face_template(6, Shape::Prism)`, one to one, row `k` the face `k - 1`.
     #[test]
     fn wedge_face_table_is_the_prism_template() {
@@ -1125,7 +1124,7 @@ mod tests {
         assert_eq!(good, 5);
     }
 
-    /// ADR 0961 U2: `face_type` reads S3, CPS3, S4 and CPS4 and no other 2D type of the ccx manual's section 7.49.
+    /// `face_type` reads S3, CPS3, S4 and CPS4 and no other 2D type of the ccx manual's section 7.49.
     #[test]
     fn face_types_are_the_four() {
         let read = [("S3", 3), ("CPS3", 3), ("S4", 4), ("CPS4", 4)];

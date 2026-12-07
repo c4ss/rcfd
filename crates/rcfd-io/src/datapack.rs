@@ -1,4 +1,4 @@
-//! Public validation-data pack manifest (F-125).
+//! Public validation-data pack manifest.
 //!
 //! `validation-data/manifest.json` lists every external benchmark dataset with its upstream URL,
 //! SHA-256, licence record and citation, plus in-repo reference tables with their checksums.

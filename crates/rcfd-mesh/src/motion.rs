@@ -1,4 +1,4 @@
-//! Mesh motion kernels (F-063, ADR 0033): rebuild a mesh with moved points, rigid poses, and the swept volume of
+//! Mesh motion kernels: rebuild a mesh with moved points, rigid poses, and the swept volume of
 //! every face that satisfies the discrete geometric conservation law (GCL).
 //!
 //! # Swept volume

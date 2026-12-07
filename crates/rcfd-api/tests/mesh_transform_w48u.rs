@@ -363,8 +363,8 @@ fn u6_invariants_on_the_aerofoil_mesh() {
     let m0 = mesh(&text);
     let m = mesh(&format!("{text}{}", table(-4.0, [0.25, 0.0, 0.0])));
     assert_eq!(m.n_cells(), 6144);
-    let w0 = rcfd_turb::wall::wall_distance(&m0, &["airfoil"]).unwrap();
-    let w = rcfd_turb::wall::wall_distance(&m, &["airfoil"]).unwrap();
+    let w0 = rcfd_fv::turb::wall::wall_distance(&m0, &["airfoil"]).unwrap();
+    let w = rcfd_fv::turb::wall::wall_distance(&m, &["airfoil"]).unwrap();
     let dw = w.iter().zip(&w0).map(|(a, b)| (a - b).abs() / b).fold(0.0, f64::max);
     let (q0, q) = (rcfd_mesh::quality::check_mesh(&m0), rcfd_mesh::quality::check_mesh(&m));
     let rel = |a: f64, b: f64| (a - b).abs() / b.abs().max(1e-300);

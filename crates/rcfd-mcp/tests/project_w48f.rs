@@ -561,7 +561,7 @@ fn f9_render_field_equals_render_png() {
     assert!(got == want, "render_field differs from render.png");
     // negative control: the snapshot before the last
     let n = meta["snapshot"]["index"].as_u64().unwrap();
-    let prev = rcfd_tsstore::Reader::open(&dir.join("runs").join(&id).join("fields"))
+    let prev = rcfd_io::tsstore::Reader::open(&dir.join("runs").join(&id).join("fields"))
         .unwrap()
         .snapshots()[n as usize - 1]
         .step;
@@ -597,7 +597,7 @@ fn f10_field_summary_is_exact() {
     let (_svc, _s, store) = service_store(&dir.parent().unwrap().join("svc"), 24, 30);
     let id = run_with_store(&dir, &store);
     let s = server(&dir, Policy::default());
-    let mut r = rcfd_tsstore::Reader::open(&dir.join("runs").join(&id).join("fields")).unwrap();
+    let mut r = rcfd_io::tsstore::Reader::open(&dir.join("runs").join(&id).join("fields")).unwrap();
     let vols = r.mesh().unwrap().cell_volumes().to_vec();
     let last = r.snapshots().len() - 1;
     let mut checked = 0;

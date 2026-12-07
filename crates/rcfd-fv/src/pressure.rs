@@ -5,7 +5,7 @@
 
 use crate::bc::FaceCoeffs;
 use crate::diffusion::{
-    laplacian, laplacian_with, secondary_boundary_gradient, secondary_cell_gradient, secondary_face_gradient,
+    laplacian, laplacian_opt, secondary_boundary_gradient, secondary_cell_gradient, secondary_face_gradient,
     BoundaryGradient, GradientOptions,
 };
 use crate::field::rotate;
@@ -183,7 +183,7 @@ pub struct PressureControls {
     pub solver: SolveControl,
     /// Precondition the pressure CG with algebraic multigrid instead of incomplete Cholesky.
     pub amg: bool,
-    /// Linear-solver device (ADR 0038). `device = cpu` (the default) leaves the CPU path untouched.
+    /// Linear-solver device. `device = cpu` (the default) leaves the CPU path untouched.
     pub linear: LinearOptions,
 }
 
@@ -201,7 +201,7 @@ fn device_solve(
     if linear.device == LinearDevice::Cpu {
         return None;
     }
-    let backend: &dyn LinearBackend = match rcfd_gpu::resolve(linear.device, a.n) {
+    let backend: &dyn LinearBackend = match rcfd_linalg::gpu::resolve(linear.device, a.n) {
         Ok(r) => r.backend?,
         Err(e) => panic!("{e}"),
     };
@@ -214,7 +214,7 @@ fn device_solve(
     match res {
         Ok(s) => Some(s),
         Err(e) if linear.device == LinearDevice::Auto => {
-            rcfd_gpu::note_fallback(&e.message);
+            rcfd_linalg::gpu::note_fallback(&e.message);
             x.copy_from_slice(&x0);
             None
         }
@@ -243,8 +243,51 @@ pub fn divergence(geom: &FvGeometry, phi: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-/// Solve `div(gamma grad p) = div(phiHbyA)` starting from `p`. Returns the
-/// normalised initial residual and the total linear iterations.
+/// A cell volume source of the pressure equation: the corrected flux has the net outflow `src[c]` (m^3/s, integrated over
+/// the cell) instead of zero. `Linear` adds the implicit slope `dS/dp = slope[c] <= 0` (`diag -= slope`); the caller then
+/// passes `src = S_k - slope p_k` for a source linearised at `p_k`.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum VolumeSource<'a> {
+    /// No source.
+    #[default]
+    None,
+    /// A source independent of the pressure.
+    Fixed(&'a [f64]),
+    /// A source linear in the pressure.
+    Linear {
+        /// `S_k - slope p_k`.
+        src: &'a [f64],
+        /// `dS/dp <= 0`.
+        slope: &'a [f64],
+    },
+}
+
+impl<'a> VolumeSource<'a> {
+    /// `Fixed` for `Some`, `None` otherwise.
+    pub fn fixed(src: Option<&'a [f64]>) -> Self {
+        src.map_or(VolumeSource::None, VolumeSource::Fixed)
+    }
+}
+
+/// A pressure gradient for the explicit non-orthogonal correction, as a function of the current cell pressures.
+pub type PressureGradientFn<'a> = &'a dyn Fn(&[f64]) -> Vec<Vec3>;
+
+/// The optional terms of [`solve_pressure`]; the default is the plain equation.
+#[derive(Clone, Copy, Default)]
+pub struct PressureTerms<'a> {
+    /// Cell volume source.
+    pub source: VolumeSource<'a>,
+    /// Cell gradient of the explicit non-orthogonal correction (called with the current pressure in every corrector pass);
+    /// `None`: the least-squares gradient of the pressure and its boundary values. Not called without non-orthogonal correctors.
+    pub grad: Option<PressureGradientFn<'a>>,
+    /// Gradient options of the explicit non-orthogonal flux ([`laplacian_opt`] with the pass's pressure and boundary values).
+    pub opts: Option<GradientOptions>,
+    /// Also return the parts of the initial residual (diagnostic; the solution is identical either way).
+    pub want_parts: bool,
+}
+
+/// Solve `div(gamma grad p) = div(phiHbyA)` starting from `p`. Returns the normalised initial residual, the total linear
+/// iterations and (with `terms.want_parts`) the parts of the initial residual.
 pub fn solve_pressure(
     geom: &FvGeometry,
     gamma_p: &[f64],
@@ -252,129 +295,19 @@ pub fn solve_pressure(
     phi_hby_a: &[f64],
     p: &mut [f64],
     ctl: &PressureControls,
-) -> (f64, usize) {
-    let (r, it, _) = solve_pressure_parts(geom, gamma_p, bc, phi_hby_a, p, ctl, false);
-    (r, it)
-}
-
-/// [`solve_pressure`] that can also return the parts of the initial residual (diagnostic, ADR 0023; `None` unless
-/// `want_parts`). The solution is identical either way.
-pub fn solve_pressure_parts(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &mut [f64],
-    ctl: &PressureControls,
-    want_parts: bool,
+    terms: PressureTerms,
 ) -> (f64, usize, Option<crate::simple::ResidualParts>) {
-    solve_pressure_parts_src(geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, None)
-}
-
-/// [`solve_pressure`] for a flow with a volume source: the corrected flux has the net outflow `vol_src[c]` (m^3/s, the
-/// source integrated over the cell) instead of zero, e.g. the volume created by evaporation (ADR 0052). Returns the
-/// normalised initial residual and the total linear iterations.
-pub fn solve_pressure_src(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &mut [f64],
-    ctl: &PressureControls,
-    vol_src: &[f64],
-) -> (f64, usize) {
-    let (r, it, _) = solve_pressure_parts_src(geom, gamma_p, bc, phi_hby_a, p, ctl, false, Some(vol_src));
-    (r, it)
-}
-
-/// [`solve_pressure_parts`] with an optional cell volume source (see [`solve_pressure_src`]); `None` is the unchanged path.
-#[allow(clippy::too_many_arguments)]
-pub fn solve_pressure_parts_src(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &mut [f64],
-    ctl: &PressureControls,
-    want_parts: bool,
-    vol_src: Option<&[f64]>,
-) -> (f64, usize, Option<crate::simple::ResidualParts>) {
-    solve_pressure_parts_src_k(geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, vol_src, None)
-}
-
-/// [`solve_pressure_parts_src`] with a volume source that is linear in the pressure, `S(p) = vol_src + slope (p - 0)`: `slope[c] <= 0`
-/// (m^3/(s Pa)) is `dS/dp` of cell `c`. The term is implicit, `diag -= slope` (positive, so the matrix stays symmetric positive
-/// definite) and the caller passes `vol_src = S_k - slope p_k` for a source linearised at the pressure `p_k` (the implicit
-/// cavitation coupling of ADR 0056). `None` is the unchanged path (no operation is added to it).
-#[allow(clippy::too_many_arguments)]
-pub fn solve_pressure_parts_src_k(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &mut [f64],
-    ctl: &PressureControls,
-    want_parts: bool,
-    vol_src: Option<&[f64]>,
-    slope: Option<&[f64]>,
-) -> (f64, usize, Option<crate::simple::ResidualParts>) {
-    solve_pressure_inner(
-        geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, vol_src, slope, None, None,
-    )
-}
-
-/// A pressure gradient for the explicit non-orthogonal correction, as a function of the current cell pressures.
-pub type PressureGradientFn<'a> = &'a dyn Fn(&[f64]) -> Vec<Vec3>;
-
-/// [`solve_pressure_parts`] whose explicit non-orthogonal correction takes its cell gradient from `grad` (called with the current
-/// pressure in every corrector pass) instead of the least-squares gradient of the pressure and its boundary values (ADR 0193 V2-c).
-/// `None` is [`solve_pressure_parts`]; `grad` is not called without non-orthogonal correctors.
-#[allow(clippy::too_many_arguments)]
-pub fn solve_pressure_parts_grad(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &mut [f64],
-    ctl: &PressureControls,
-    want_parts: bool,
-    grad: Option<PressureGradientFn>,
-) -> (f64, usize, Option<crate::simple::ResidualParts>) {
-    solve_pressure_inner(geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, None, None, grad, None)
-}
-
-/// [`solve_pressure_parts_grad`] with the gradient options on the explicit non-orthogonal flux of the pressure equation (ADR 0204
-/// K3): every corrector pass assembles [`laplacian_with`] with the pass's pressure and its boundary values. `None` is
-/// [`solve_pressure_parts_grad`]; without non-orthogonal correctors there is no secondary flux and the options change nothing.
-#[allow(clippy::too_many_arguments)]
-pub fn solve_pressure_parts_opt(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &mut [f64],
-    ctl: &PressureControls,
-    want_parts: bool,
-    grad: Option<PressureGradientFn>,
-    opts: Option<GradientOptions>,
-) -> (f64, usize, Option<crate::simple::ResidualParts>) {
-    solve_pressure_inner(geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, None, None, grad, opts)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn solve_pressure_inner(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &mut [f64],
-    ctl: &PressureControls,
-    want_parts: bool,
-    vol_src: Option<&[f64]>,
-    slope: Option<&[f64]>,
-    grad_fn: Option<PressureGradientFn>,
-    opts: Option<GradientOptions>,
-) -> (f64, usize, Option<crate::simple::ResidualParts>) {
+    let PressureTerms {
+        source,
+        grad: grad_fn,
+        opts,
+        want_parts,
+    } = terms;
+    let (vol_src, slope) = match source {
+        VolumeSource::None => (None, None),
+        VolumeSource::Fixed(s) => (Some(s), None),
+        VolumeSource::Linear { src, slope } => (Some(src), Some(slope)),
+    };
     let mut parts = None;
     let mut div = divergence(geom, phi_hby_a);
     if let Some(src) = vol_src {
@@ -386,10 +319,10 @@ fn solve_pressure_inner(
     let (own, sf) = (geom.mesh.owner(), geom.mesh.face_area_vectors());
     let (mut res0, mut iters) = (0.0, 0);
     // assembled pressure equation for an optional explicit non-orthogonal correction gradient; `vals` (the cell and boundary
-    // pressures) are given only with the gradient options (ADR 0204 K3)
+    // pressures) are given only with the gradient options
     let assemble = |grad: Option<&[Vec3]>, vals: Option<(&[f64], &[f64])>| -> (FvMatrix, Vec<(usize, usize, f64)>) {
         let mut pm: FvMatrix = match (opts, vals) {
-            (Some(o), Some((cells, bvals))) => laplacian_with(geom, &gamma_eff, &bc.coeffs, grad, cells, bvals, o),
+            (Some(o), Some((cells, bvals))) => laplacian_opt(geom, &gamma_eff, &bc.coeffs, grad, cells, bvals, Some(o)),
             _ => laplacian(geom, &gamma_eff, &bc.coeffs, grad),
         };
         for (b, d) in pm.b.iter_mut().zip(&div) {
@@ -495,8 +428,8 @@ fn solve_pressure_inner(
     (res0, iters, parts)
 }
 
-/// The assembled pressure system of the first pass of [`solve_pressure_src`] (`vol_src` given) or [`solve_pressure`]
-/// (`None`), by the same operations in the same order (F-466, ADR 0363 D2: the replay of a captured solve,
+/// The assembled pressure system of the first pass of [`solve_pressure`] with a fixed volume source (`vol_src` given) or without
+/// (`None`), by the same operations in the same order (the replay of a captured solve,
 /// [`crate::pimple::PressureCapture`]). `None` where that solve takes another path: non-orthogonal correctors, periodic
 /// coupling. Diagnostic; the solvers do not call it.
 pub fn pressure_system_src(
@@ -530,8 +463,35 @@ pub fn pressure_system_src(
     Some(pm)
 }
 
-/// Conservative face flux `phiHbyA - gamma snGrad(p) |S|` (prescribed flux on
-/// fixed-velocity boundary faces, which use `ub`).
+/// The explicit non-orthogonal part of [`corrected_flux`].
+#[derive(Debug, Clone, Copy)]
+pub enum NonOrthFlux<'a> {
+    /// No non-orthogonal part.
+    Off,
+    /// The least-squares gradient of the pressure and its boundary values.
+    LeastSquares,
+    /// The given cell gradient.
+    Gradient(&'a [Vec3]),
+}
+
+impl NonOrthFlux<'_> {
+    /// `LeastSquares` when `on`, `Off` otherwise.
+    pub fn least_squares(on: bool) -> Self {
+        if on {
+            NonOrthFlux::LeastSquares
+        } else {
+            NonOrthFlux::Off
+        }
+    }
+}
+
+/// Conservative face flux `phiHbyA - gamma snGrad(p) |S|` (prescribed flux on fixed-velocity boundary faces, which use `ub`).
+///
+/// With `opts` and a non-orthogonal gradient the explicit non-orthogonal part of every internal face takes the cell gradients
+/// limited as [`laplacian_opt`] limits them ([`secondary_cell_gradient`]) and the face correction ([`secondary_face_gradient`]);
+/// every fixed-pressure boundary face (`a = 0`, neither fixed-velocity nor periodic) takes the non-orthogonal part the equation
+/// has there ([`secondary_boundary_gradient`]). `Some(GradientOptions::default())` is `None`, bit for bit.
+#[allow(clippy::too_many_arguments)]
 pub fn corrected_flux(
     geom: &FvGeometry,
     gamma_p: &[f64],
@@ -539,50 +499,19 @@ pub fn corrected_flux(
     phi_hby_a: &[f64],
     p: &[f64],
     ub: &[Vec3],
-    non_orth: bool,
-) -> Vec<f64> {
-    let grad = if non_orth {
-        let bv = boundary_values_pbc(geom, bc, p);
-        Some(least_squares(geom, p, &bv))
-    } else {
-        None
-    };
-    corrected_flux_with(geom, gamma_p, bc, phi_hby_a, p, ub, grad.as_deref())
-}
-
-/// [`corrected_flux`] with the cell gradient of the explicit non-orthogonal part given (`None`: no non-orthogonal part); ADR 0193
-/// V2-c passes the body-force-weighted gradient. [`corrected_flux`] calls it with the least-squares gradient.
-pub fn corrected_flux_with(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &[f64],
-    ub: &[Vec3],
-    grad: Option<&[Vec3]>,
-) -> Vec<f64> {
-    corrected_flux_impl(geom, gamma_p, bc, phi_hby_a, p, ub, grad, false, None)
-}
-
-/// [`corrected_flux_with`] with the gradient options of the pressure equation (ADR 0204 K3): the explicit non-orthogonal part of
-/// every internal face takes the cell gradients limited as [`laplacian_with`] limits them
-/// ([`secondary_cell_gradient`], with the pressure and its boundary values) and the face correction
-/// ([`secondary_face_gradient`]); every fixed-pressure boundary face (`a = 0`, neither a fixed-velocity nor a periodic face) takes
-/// the non-orthogonal part the equation has there, `gamma_f k_f . g_b` with `g_b` of [`secondary_boundary_gradient`] under the
-/// options' boundary treatment (ADR 0221 D3; none for `Dropped`). So the flux carries the face flux of the pressure operator
-/// assembled with the same options on every face. `None` options, `Some(GradientOptions::default())` (ADR 0221 amendment 2) or no
-/// gradient is [`corrected_flux_with`], bit for bit (whose fixed-pressure faces have no non-orthogonal part, ADR 0204 Q3).
-#[allow(clippy::too_many_arguments)]
-pub fn corrected_flux_opt(
-    geom: &FvGeometry,
-    gamma_p: &[f64],
-    bc: &PressureBc,
-    phi_hby_a: &[f64],
-    p: &[f64],
-    ub: &[Vec3],
-    grad: Option<&[Vec3]>,
+    non_orth: NonOrthFlux,
     opts: Option<GradientOptions>,
 ) -> Vec<f64> {
+    let ls;
+    let grad = match non_orth {
+        NonOrthFlux::Off => None,
+        NonOrthFlux::LeastSquares => {
+            let bv = boundary_values_pbc(geom, bc, p);
+            ls = least_squares(geom, p, &bv);
+            Some(&ls[..])
+        }
+        NonOrthFlux::Gradient(g) => Some(g),
+    };
     match (grad, opts) {
         (Some(gr), Some(o)) => {
             let bv = boundary_values_pbc(geom, bc, p);
@@ -597,16 +526,15 @@ pub fn corrected_flux_opt(
                 ub,
                 Some(g),
                 o.face_correction,
-                // ADR 0221 amendment 2: the default options are the default flux, bit for bit
                 (o != GradientOptions::default()).then_some((o.boundary, &bv[..])),
             )
         }
-        _ => corrected_flux_with(geom, gamma_p, bc, phi_hby_a, p, ub, grad),
+        _ => corrected_flux_impl(geom, gamma_p, bc, phi_hby_a, p, ub, grad, false, None),
     }
 }
 
 /// The face flux of the flux correction. `boundary`: the boundary treatment and the boundary pressures of the options, for the
-/// non-orthogonal part of the fixed-pressure faces (ADR 0221 D3); `None` adds no operation there.
+/// non-orthogonal part of the fixed-pressure faces; `None` adds no operation there.
 #[allow(clippy::too_many_arguments)]
 fn corrected_flux_impl(
     geom: &FvGeometry,
@@ -651,7 +579,7 @@ fn corrected_flux_impl(
         } else {
             let co = &bc.coeffs[f - geom.n_internal];
             phi[f] = phi_hby_a[f] - gamma_p[f] * vec3::norm(sf[f]) * co.gradient(p[own[f]]);
-            // ADR 0221 D3: the non-orthogonal part of the paired equation on a fixed-pressure face, under the options
+            // the non-orthogonal part of the paired equation on a fixed-pressure face, under the options
             if let (Some(gr), Some((kind, bv)), true) = (grad, boundary, co.a == 0.0) {
                 if let Some(gb) = secondary_boundary_gradient(geom, f, gr, p, bv, kind) {
                     let d = geom.delta[f];

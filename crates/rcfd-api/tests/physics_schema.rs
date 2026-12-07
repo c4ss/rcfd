@@ -9,9 +9,9 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::compressible::{CompBc, CompSettings, CompressibleSolver, Gas, Prim};
 use rcfd_fv::riemann::ExactRiemann;
 use rcfd_fv::simple::{BodyForce, Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::turb::{KEpsilon, KEpsilonVariant};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d, box_2d_graded, Grading};
-use rcfd_turb::{KEpsilon, KEpsilonVariant};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -69,7 +69,7 @@ fn library_channel(variant: KEpsilonVariant, iterations: usize) -> (Vec<[f64; 3]
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [17.0, 0.0, 0.0]);
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(nu, Coupling::Simplec);

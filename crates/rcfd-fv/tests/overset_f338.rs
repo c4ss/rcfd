@@ -290,7 +290,7 @@ fn g1_run(dts: &[f64], flux_factor: f64) -> (f64, f64) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, u0);
     for p in mesh.patches() {
-        u.set_bc(&geom, &p.name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, &p.name, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = PimpleSettings::piso(0.01);
@@ -365,10 +365,10 @@ fn u_new_at(pose: Pose) -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, U_FLOW);
     for name in ["xmin", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(U_FLOW)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -751,7 +751,7 @@ fn sm_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
             .faces()
             .map(|f| vec3::sub(tg_u(fc[f], t), vec3::scale(vec3::unit(sf[f]), q / a)))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 

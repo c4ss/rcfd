@@ -1,9 +1,9 @@
-//! Tetrahedral volume meshing of a closed triangle surface (F-132, ADR 0030 part C).
+//! Tetrahedral volume meshing of a closed triangle surface.
 //!
 //! Incremental Delaunay tetrahedralisation (Bowyer-Watson insertion with exact predicates), boundary recovery by
 //! conforming Steiner insertion on missing surface edges and faces, flood-fill classification of the inside, and
 //! Delaunay refinement (circumcentre insertion) for radius-edge ratio and size, bistellar flips. Opt-in quality pass
-//! (`TetOptions::quality_sweeps`, ADR 0104): constrained circumcentre insertion, interior-vertex smoothing and flips,
+//! (`TetOptions::quality_sweeps`): constrained circumcentre insertion, interior-vertex smoothing and flips,
 //! which removes the slivers and most radius-edge failures left next to the surface. Deterministic.
 
 use crate::mesh::{Mesh, PatchKind};
@@ -37,7 +37,7 @@ pub struct TetOptions {
     pub sliver_q: f64,
     /// Cap on Steiner points added by recovery and refinement, as a multiple of the input vertex count plus 10000.
     pub max_steiner_factor: usize,
-    /// Opt-in quality pass (ADR 0104), run last: at most this many sweeps of constrained circumcentre insertion for
+    /// Opt-in quality pass, run last: at most this many sweeps of constrained circumcentre insertion for
     /// tetrahedra over the radius-edge bound, interior-vertex smoothing and flips of interior tetrahedra with volume
     /// quality below 0.06. 0 (the default) leaves the output unchanged.
     pub quality_sweeps: usize,
@@ -448,7 +448,7 @@ impl Del {
     /// Edge removal around `(d, e)`: when 3 to 7 interior tetrahedra share the edge, re-triangulate the ring polygon
     /// (dynamic programming over triangulations, maximising the worst volume quality) and replace the ring by two
     /// tetrahedra per polygon triangle. The 3-2 flip is the case of three. A triangle is used only in the orientation of the
-    /// ring's turning sense, so the new tetrahedra fill the ring and nothing outside it (ADR 0228).
+    /// ring's turning sense, so the new tetrahedra fill the ring and nothing outside it.
     fn try_edge_removal(&mut self, d: usize, e: usize) -> bool {
         let ring: Vec<usize> = self
             .tets_around(d)
@@ -507,7 +507,7 @@ impl Del {
             let oe = orient3d(pa, pb, pc, pe_);
             // a triangle (i < j < k in ring order) of a valid triangulation has d on its side -s and e on its side s; one with
             // the signs the other way round is folded across a reflex corner of the ring, and its cells would overlap the
-            // cells outside the ring (ADR 0228)
+            // cells outside the ring
             if od != -s || oe != s {
                 return None;
             }
@@ -799,7 +799,7 @@ impl Ctx {
         total
     }
 
-    /// Quality-pass smoothing (ADR 0104): each interior vertex (not on the surface, every incident tetrahedron inside) is
+    /// Quality-pass smoothing: each interior vertex (not on the surface, every incident tetrahedron inside) is
     /// moved towards the centroid of its neighbours or the volume-weighted mean of its tetrahedra's circumcentres, with
     /// steps 1, 1/2, 1/4, 1/8. A move is kept only if every incident tetrahedron stays positively oriented (exact
     /// `orient3d`) and the smallest incident volume quality grows. Surface vertices never move. Returns the moves made.
@@ -877,7 +877,7 @@ impl Ctx {
         moves
     }
 
-    /// Quality-pass refinement (ADR 0104): insert the circumcentre of each inside tetrahedron that [`is_bad`] with a
+    /// Quality-pass refinement: insert the circumcentre of each inside tetrahedron that [`is_bad`] with a
     /// cavity constrained to the inside that never crosses a surface face. Skipped when the circumcentre is not inside,
     /// the constrained cavity cannot be made star-shaped or does not contain the tetrahedron. Returns the points inserted.
     fn refine_constrained(&mut self, opt: &TetOptions) -> Result<usize> {
@@ -1192,7 +1192,7 @@ pub struct OutputCheck {
     pub enclosed_volume: f64,
     /// `cell_volume - enclosed_volume`.
     pub difference: f64,
-    /// Rounding bound on the difference of a mesh that fills its surface exactly once (ADR 0231).
+    /// Rounding bound on the difference of a mesh that fills its surface exactly once.
     pub bound: f64,
 }
 
@@ -1228,7 +1228,7 @@ fn centroid(p: &[Vec3]) -> Vec3 {
 }
 
 impl TetMesh {
-    /// Output validity check of [`tetrahedralize`] (ADR 0231): (a) every cell is positively oriented (exact `orient3d`); (b) the
+    /// Output validity check of [`tetrahedralize`]: (a) every cell is positively oriented (exact `orient3d`); (b) the
     /// cell volumes sum to the volume enclosed by the boundary surface within a rigorous rounding bound (Shewchuk's
     /// `orient3d` error bound per simplex, Neumaier summation), so a mesh that fills its surface exactly once always passes and
     /// overlapping or missing cells fail. Reads the mesh only. The error names the first defect found.

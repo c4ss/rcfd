@@ -1,11 +1,11 @@
-//! Body-fitted periodic single-passage hexahedral mesh of an [`AxialFan`] (wave 32A, ADR 0065).
+//! Body-fitted periodic single-passage hexahedral mesh of an [`AxialFan`] (wave 32A).
 //!
 //! One structured index space `(i, j, k)` = (axial column, pitchwise, radial). Every radial node layer is a 2-D grid in the
 //! unrolled plane `(z, s)`: columns are `z = const` lines; the seams follow the camber line inside the chord range and are
 //! axial outside; the solid footprint (chord columns, middle band, layers below the blade tip) is deleted, so the faces of
 //! kept cells next to deleted cells form the `blade` patch. The blade is cut by the planes `z = z_a` and `z = z_b` (chord
 //! fractions `trunc_le`, `trunc_te` along the camber line), giving flat blunt end faces of height about `2 yt`.
-//! This is a lower-fidelity mesh: see the limits in ADR 0065 and `docs/meshing.md`.
+//! This is a lower-fidelity mesh: see the limits and `docs/meshing.md`.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use crate::fan::{AxialFan, FanError, Side, Station};

@@ -1,4 +1,4 @@
-//! Mesh smoothing by displacement diffusion (F-063, ADR 0033 D5): the boundary-driven deformation of the interior
+//! Mesh smoothing by displacement diffusion: the boundary-driven deformation of the interior
 //! mesh.
 //!
 //! The cell displacement `d` of every active direction solves `div(gamma grad d) = 0` (the existing FV Laplacian
@@ -42,7 +42,7 @@ pub enum SmoothingMethod {
     /// `gamma = 1/l^k`, `l` the distance to the nearest prescribed face (brute-force search).
     InverseDistance(f64),
     /// `gamma_f = 1/V_f^k`, `V_f` the mean volume of the two cells of the face (the owner's on boundary faces): small cells
-    /// are stiffer and deform less (F-230, ADR 0090 D4).
+    /// are stiffer and deform less.
     InverseVolume(f64),
 }
 
@@ -99,13 +99,13 @@ pub fn smooth_displacement(
                     })
                     .collect();
                 presc_faces.extend(p.faces());
-                d.set_bc(geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
+                d.set_bc(geom, &p.name, FixedValue(Profile::PerFace(vals)))
                     .map_err(|e| e.to_string())?;
             }
             PatchClass::Fixed => d
-                .set_bc(geom, &p.name, Box::new(FixedValue::vector(vec3::ZERO)))
+                .set_bc(geom, &p.name, FixedValue::vector(vec3::ZERO))
                 .map_err(|e| e.to_string())?,
-            PatchClass::Slip => d.set_bc(geom, &p.name, Box::new(Symmetry)).map_err(|e| e.to_string())?,
+            PatchClass::Slip => d.set_bc(geom, &p.name, Symmetry).map_err(|e| e.to_string())?,
         }
     }
     // diffusivity

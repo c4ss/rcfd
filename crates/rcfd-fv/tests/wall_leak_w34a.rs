@@ -137,10 +137,8 @@ fn solve_mode(n_t: usize, n_r: usize, n_z: usize, project: bool, corrected: bool
     let (proj, tilt) = tangential_projection(&uw, &s_in);
     let wall = if project { proj } else { uw.clone() };
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "inner", Box::new(FixedValue(Profile::PerFace(wall))))
-        .unwrap();
-    u.set_bc(&geom, "outer", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "inner", FixedValue(Profile::PerFace(wall))).unwrap();
+    u.set_bc(&geom, "outer", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);
     s.alpha_u = 0.8;

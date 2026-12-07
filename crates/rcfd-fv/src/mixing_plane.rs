@@ -1,4 +1,4 @@
-//! Mixing-plane (stage) interface: circumferential averaging of flux-conserving profiles in radial bands (F-126, ADR 0055).
+//! Mixing-plane (stage) interface: circumferential averaging of flux-conserving profiles in radial bands.
 //!
 //! Constant density, kinematic pressure `p/rho`. Bands are annuli `[r_k, r_{k+1})` about the rotation axis. The donor side
 //! (faces with area vectors `S_f` oriented in the flow direction, centres `x_f`, ABSOLUTE velocity `u_f`, kinematic
@@ -16,7 +16,7 @@
 //! round-off for any receiving tiling), `u_theta = Gamma / r_g` (angular momentum flux conserved exactly; a free vortex is
 //! reproduced exactly), `u_r`, `h = H`, and the mixed-out pressure `p = (F - Q u_n)/A'_b`. The mechanical energy flux
 //! `sum phi (p + |u|^2/2)` is not conserved (mixing is dissipative); [`mechanical_energy_flux`] gives both sides so the loss is
-//! `E_donor - E_receiver`, which is non-negative for uniform pressure and non-negative normal velocity (ADR 0055 D3).
+//! `E_donor - E_receiver`, which is non-negative for uniform pressure and non-negative normal velocity.
 //! A band whose flux cancels (`|Q| <= 1e-9 sum |phi|`) is a located error: the flux weighting is singular and there is no
 //! silent fallback. Not implemented: compressible mixed-out state, frame-dependent rothalpy constraints, a coupling to the
 //! segregated solver.
@@ -545,7 +545,7 @@ mod tests {
         assert!(worst <= 1e-13 && tot <= 1e-13);
     }
 
-    /// Registered X3 (ADR 0055) as written: it MISSES because the donor and receiver band areas of the mesh pair differ
+    /// Registered X3 as written: it MISSES because the donor and receiver band areas of the mesh pair differ
     /// (addendum 2); kept with its limit intact.
     #[test]
     #[ignore]
@@ -781,7 +781,7 @@ mod tests {
         assert!(worst <= 1e-13);
     }
 
-    /// Registered X7 as written (ADR 0055): 10 bands of width 0.05 on the 48 x 16 donor mesh; the 16 layers do not tile the
+    /// Registered X7 as written: 10 bands of width 0.05 on the 48 x 16 donor mesh; the 16 layers do not tile the
     /// bands (addendum 4 gives the measured value). Kept next to the corrected 8-band test.
     #[test]
     #[ignore]
@@ -803,7 +803,7 @@ mod tests {
 
     #[test]
     fn x7_mesh_geometry_swirl_close_to_the_closed_form() {
-        // ADR 0055 addendum 1: 8 bands of two radial layers each (edges aligned with the 16 layers of the donor mesh)
+        // 8 bands of two radial layers each (edges aligned with the 16 layers of the donor mesh)
         let (omega_s, w) = (3.0, 2.0);
         let mp = MixingPlane::uniform([0.0; 3], AX, 0.5, 1.0, 8).unwrap();
         let (d, _) = mesh_pair();

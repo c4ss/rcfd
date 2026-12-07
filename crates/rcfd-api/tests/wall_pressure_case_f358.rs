@@ -605,7 +605,7 @@ fn sk_errors(g: &FvGeometry, p: &dyn Fn(Vec3) -> f64) -> (f64, f64) {
             .faces()
             .map(|f| [p(cf[f]), 0.0, 0.0])
             .collect();
-        pf.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        pf.set_bc(g, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
     let u = VectorField::uniform("U", g, vec3::ZERO);
     let (ni, nb) = (g.n_internal, g.mesh.n_boundary_faces());
@@ -922,7 +922,7 @@ fn au2_rotor_wall_of_the_sliding_step() {
             .faces()
             .map(|f| rigid(omega, cf[f]))
             .collect();
-        u.set_bc(&g, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(&g, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
     let p = ScalarField::from_fn("p", &g, |c| 0.5 * omega * omega * (c[0] * c[0] + c[1] * c[1]));
     let mut set = PimpleSettings::piso(nu);

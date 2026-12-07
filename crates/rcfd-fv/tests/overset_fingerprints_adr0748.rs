@@ -181,7 +181,7 @@ mod f487 {
                 .faces()
                 .map(|f| u_ex(geom.mesh.face_centres()[f], t))
                 .collect();
-            u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+            u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
         }
     }
 
@@ -436,7 +436,7 @@ mod f472 {
                 .faces()
                 .map(|f| u_ex(geom.mesh.face_centres()[f], t))
                 .collect();
-            u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+            u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
         }
     }
 
@@ -647,10 +647,10 @@ mod f335 {
         let geom = geometry_at(&ov, &pose);
         let mut u = VectorField::uniform("U", &geom, U_FLOW);
         for name in ["xmin", "ymin", "ymax"] {
-            u.set_bc(&geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+            u.set_bc(&geom, name, FixedValue::vector(U_FLOW)).unwrap();
         }
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
         let mut s = OversetSolver::new(
             geom,
             u,
@@ -696,7 +696,7 @@ mod f335 {
                 .faces()
                 .map(|f| tg_u(geom.mesh.face_centres()[f], t))
                 .collect();
-            u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+            u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
         }
     }
 
@@ -784,10 +784,10 @@ mod f335 {
         let geom = geometry_at(&ov, &pose);
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
         for name in ["xmin", "ymin", "ymax", "c_cylinder"] {
-            u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
         }
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
         let mut s = OversetSolver::new(
             geom,
             u,
@@ -918,7 +918,7 @@ mod f442 {
                 .faces()
                 .map(|f| tg_u(geom.mesh.face_centres()[f], t))
                 .collect();
-            u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+            u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
         }
     }
 
@@ -1169,7 +1169,7 @@ mod f338 {
                 .faces()
                 .map(|f| tg_u(geom.mesh.face_centres()[f], t))
                 .collect();
-            u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+            u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
         }
     }
 
@@ -1197,10 +1197,10 @@ mod f338 {
         let geom = geometry_at(&ov, &pose);
         let mut u = VectorField::uniform("U", &geom, U_FLOW);
         for name in ["xmin", "ymin", "ymax"] {
-            u.set_bc(&geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+            u.set_bc(&geom, name, FixedValue::vector(U_FLOW)).unwrap();
         }
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
         OversetSolver::new(
             geom,
             u,
@@ -1456,7 +1456,7 @@ mod f450 {
                 .faces()
                 .map(|f| tg_u(geom.mesh.face_centres()[f], t))
                 .collect();
-            u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+            u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
         }
     }
 
@@ -1688,7 +1688,7 @@ mod f368 {
                 .faces()
                 .map(|f| u_ex(at.mesh.face_centres()[f]))
                 .collect();
-            u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+            u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
         }
     }
 
@@ -1704,10 +1704,10 @@ mod f368 {
     fn uniform_fields(geom: &Arc<FvGeometry>) -> (VectorField, ScalarField) {
         let mut u = VectorField::uniform("U", geom, U0);
         for name in ["xmin", "ymin", "ymax", "zmin", "zmax"] {
-            u.set_bc(geom, name, Box::new(FixedValue::vector(U0))).unwrap();
+            u.set_bc(geom, name, FixedValue::vector(U0)).unwrap();
         }
         let mut p = ScalarField::uniform("p", geom, 0.0);
-        p.set_bc(geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(geom, "xmax", FixedValue::scalar(0.0)).unwrap();
         (u, p)
     }
 
@@ -1995,7 +1995,7 @@ mod f479 {
                 .faces()
                 .map(|f| tg_u(geom.mesh.face_centres()[f], t))
                 .collect();
-            u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+            u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
         }
     }
 

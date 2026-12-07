@@ -67,7 +67,7 @@ fn solve(mesh: Mesh, omega_f: f64, max_iter: usize) -> Run {
             .collect::<Vec<_>>()
     };
     for (name, w) in [("inner", W_I), ("outer", 0.0)] {
-        u.set_bc(&geom, name, Box::new(FixedValue(Profile::PerFace(wall(name, w)))))
+        u.set_bc(&geom, name, FixedValue(Profile::PerFace(wall(name, w))))
             .unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);

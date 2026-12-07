@@ -1,7 +1,7 @@
 //! Bulk field data beside the JSON-RPC service (F-447, ADR 0350 amendment 1): protocol `rcfd-data/1`, service protocol 1.2.
 //!
 //! JSON carries a field of a million cells badly (text numbers or base64). The `data.*` methods read a run's field store
-//! (`rcfd_tsstore`, ADR 0124) and hand the values over a second TCP connection as raw little-endian bytes:
+//! (`rcfd_io::tsstore`, ADR 0124) and hand the values over a second TCP connection as raw little-endian bytes:
 //!
 //! * `data.info`: `{protocol, port, unix_ns}` (the data port; the service's clock in nanoseconds since the Unix epoch).
 //! * `data.open {path}`: sizes, snapshots and fields of the store in the (sandboxed) folder `path`.
@@ -18,7 +18,7 @@
 //! `service.info` and every other method exactly as protocol 1.1 does, and `data.*` with "unknown method".
 
 use crate::service::{code, Rpc, RpcError, Service};
-use rcfd_tsstore::Reader;
+use rcfd_io::tsstore::Reader;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
@@ -241,9 +241,9 @@ pub(crate) fn call(svc: &Service, method: &str, p: &Value) -> Rpc {
                 "protocol": DATA_PROTOCOL, "n_cells": r.n_cells(), "n_points": r.n_points(),
                 "mesh_hash": format!("{:016x}", r.mesh_hash()), "snapshots": snaps, "fields": fields,
                 // ADR 0734 P2: the unit of each snapshot's time (the store does not write it)
-                "time_unit": rcfd_tsstore::TIME_UNIT,
+                "time_unit": rcfd_io::tsstore::TIME_UNIT,
                 // ADR 0738 P5: the unit of the stored mesh's coordinates (the store does not write it)
-                "length_unit": rcfd_tsstore::LENGTH_UNIT,
+                "length_unit": rcfd_io::tsstore::LENGTH_UNIT,
             }))
         }
         "data.field" => {

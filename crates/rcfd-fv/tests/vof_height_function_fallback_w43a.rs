@@ -27,7 +27,7 @@ fn solver(warped: bool, st: VofSettings) -> rcfd_core::Result<VofSolver> {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     let mut alpha = ScalarField::uniform("alpha", &geom, 1.0);

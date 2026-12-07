@@ -248,8 +248,8 @@ fn cavity_settings() -> SimpleSettings {
 
 fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
-    u.set_bc(geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))?;
-    u.set_bc(geom, "walls", Box::new(FixedValue::vector([0.0; 3])))?;
+    u.set_bc(geom, "lid", FixedValue::vector([1.0, 0.0, 0.0]))?;
+    u.set_bc(geom, "walls", FixedValue::vector([0.0; 3]))?;
     let p = ScalarField::uniform("p", geom, 0.0);
     Ok((u, p, cavity_settings()))
 }
@@ -499,12 +499,12 @@ fn e2_a_box_2d_channel_and_a_box_3d_cube_bit_for_bit() {
     .unwrap();
     let setup = |geom: &Arc<FvGeometry>| -> Result<(VectorField, ScalarField, SimpleSettings)> {
         let mut u = VectorField::uniform("U", geom, [0.0; 3]);
-        u.set_bc(geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))?;
-        u.set_bc(geom, "xmax", Box::new(ZeroGradient))?;
-        u.set_bc(geom, "ymin", Box::new(FixedValue::vector([0.0; 3])))?;
-        u.set_bc(geom, "ymax", Box::new(FixedValue::vector([0.0; 3])))?;
+        u.set_bc(geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0]))?;
+        u.set_bc(geom, "xmax", ZeroGradient)?;
+        u.set_bc(geom, "ymin", FixedValue::vector([0.0; 3]))?;
+        u.set_bc(geom, "ymax", FixedValue::vector([0.0; 3]))?;
         let mut p = ScalarField::uniform("p", geom, 0.0);
-        p.set_bc(geom, "xmax", Box::new(FixedValue::scalar(0.0)))?;
+        p.set_bc(geom, "xmax", FixedValue::scalar(0.0))?;
         let mut s = SimpleSettings::new(0.01, Coupling::Simple);
         s.convection = ConvScheme::LinearUpwind;
         Ok((u, p, s))
@@ -527,9 +527,9 @@ fn e2_a_box_2d_channel_and_a_box_3d_cube_bit_for_bit() {
     let setup = |geom: &Arc<FvGeometry>| -> Result<(VectorField, ScalarField, SimpleSettings)> {
         let mut u = VectorField::uniform("U", geom, [0.0; 3]);
         for n in ["xmin", "xmax", "ymin", "zmin", "zmax"] {
-            u.set_bc(geom, n, Box::new(FixedValue::vector([0.0; 3])))?;
+            u.set_bc(geom, n, FixedValue::vector([0.0; 3]))?;
         }
-        u.set_bc(geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))?;
+        u.set_bc(geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0]))?;
         Ok((u, ScalarField::uniform("p", geom, 0.0), cavity_settings()))
     };
     let mut set = adaptive_settings(1, 20);

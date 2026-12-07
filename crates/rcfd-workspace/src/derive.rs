@@ -1,5 +1,5 @@
 //! Derived pictures of a stored field (ADR 0738 P4, F-809): iso-surfaces, streamlines, slices and the Studio's cut with
-//! its arrows, computed from a run's field store (`rcfd_tsstore`) by `rcfd_post` and written as a GLB. One function for
+//! its arrows, computed from a run's field store (`rcfd_io::tsstore`) by `rcfd_post` and written as a GLB. One function for
 //! the MCP project tool `derive_picture` and the command `rcfd post derive` (G16), so both give the same file.
 //!
 //! The arguments are a JSON object (the tool's, or the command's flags made into one):
@@ -15,13 +15,13 @@
 //! [`MAX_STEPS`]); -32602 a bad argument.
 
 use crate::{err, RpcError, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
+use rcfd_io::tsstore::{Location, Pick, Reader};
 use rcfd_mesh::Mesh;
 use rcfd_post::picture::{
     add_triangles, clip_segments, clip_surface, mesh_layers, slice, store_surface, vector_components, vector_glyphs,
     Cut, GlbBuilder, Triangles,
 };
 use rcfd_post::streamlines::{patch_seeds, rake, trace, Directions, TraceOptions};
-use rcfd_tsstore::{Location, Pick, Reader};
 use serde_json::{json, Map, Value};
 
 /// The kinds of picture.
@@ -273,7 +273,7 @@ pub fn derive(r: &mut Reader, i: usize, args: &Value) -> Result<Derived, RpcErro
     summary["kind"] = json!(kind);
     summary["snapshot"] = snapshot;
     summary["mesh_hash"] = json!(mesh_hash);
-    summary["length_unit"] = json!(rcfd_tsstore::LENGTH_UNIT);
+    summary["length_unit"] = json!(rcfd_io::tsstore::LENGTH_UNIT);
     let glb = finish(b, kind, &summary)?;
     Ok(Derived { glb, summary })
 }
@@ -596,7 +596,7 @@ impl crate::Workspace {
     /// The project tool `derive_picture` (ADR 0738 P4): the picture of a stored snapshot of run `run`, written to
     /// `runs/<id>/derived/<kind>-<hash>.glb` with its reply beside it (`.json`); an existing file of that name is reused.
     pub(crate) fn derive_picture(&self, args: &Value) -> Result<Value, RpcError> {
-        use rcfd_tsstore::STORE_FILE;
+        use rcfd_io::tsstore::STORE_FILE;
         let (id, rundir) = self.run_arg(args, "run")?;
         let store = rundir.join("fields");
         if !store.join(STORE_FILE).is_file() {

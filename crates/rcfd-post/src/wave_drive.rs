@@ -1,6 +1,6 @@
-//! A driven boundary of the linear acoustic wave solver built from a sampled surface (F-452, ADR 0372).
+//! A driven boundary of the linear acoustic wave solver built from a sampled surface.
 //!
-//! An `rcfd-surface-series` file (ADR 0066, [`crate::surface_series`]) holds the pressure on a duct section, sampled over a
+//! An `rcfd-surface-series` file ([`crate::surface_series`]) holds the pressure on a duct section, sampled over a
 //! whole number of periods of a fundamental frequency. [`SurfaceDrive::from_series`] takes the harmonics `1..=H` of every
 //! face by a DFT on the file's clock (the mean is not acoustic and is dropped), fits each harmonic's section field on a
 //! basis of hard-walled duct modes ([`crate::duct_modes`]) and keeps the modal amplitudes. [`SurfaceDrive::ghost_state`]
@@ -11,12 +11,12 @@
 //! The sampled pressure is taken to be the entering wave only; one section of pressure cannot separate a returning wave.
 //! A series that does not cover a whole number of periods is refused (the DFT would leak the mean and the harmonics).
 //!
-//! Returning waves (F-478, ADR 0378): [`SurfaceDrive::from_sections`] takes two or more sampled sections of one duct, splits
+//! Returning waves: [`SurfaceDrive::from_sections`] takes two or more sampled sections of one duct, splits
 //! every mode of every harmonic into the wave entering the domain and the one returning from it (`split_axial` with the
 //! closed-form `kz`) and plays back the entering wave only; [`SurfaceDrive::entering_residual`] measures, against a second
 //! sampled section, how far a single-section drive's entering-wave assumption is from the sampled field.
 //!
-//! One section with its velocity (F-480, ADR 1033): [`SurfaceDrive::from_section_with_velocity`] takes the normal
+//! One section with its velocity: [`SurfaceDrive::from_section_with_velocity`] takes the normal
 //! velocity series of the section's faces beside the pressure (the key `un` of the format) and splits every mode of every
 //! harmonic at the section's plane, `P = (a + Z b) / 2`, `M = (a - Z b) / 2` with `Z = rho0 omega / kz`.
 
@@ -224,7 +224,7 @@ impl SurfaceDrive {
             }
             let xi = frame.axial(f.x);
             if (xi - xi_s).abs() > tol {
-                // Name the face farthest from the plane (ADR 0378 D6), found once a face off it is known.
+                // Name the face farthest from the plane, found once a face off it is known.
                 let (far, off) = spec
                     .faces
                     .iter()
@@ -379,10 +379,10 @@ impl SurfaceDrive {
     }
 }
 
-/// The smallest separation `sigma` of the two-wave split accepted by [`SurfaceDrive::from_sections`] (ADR 0378 D3).
+/// The smallest separation `sigma` of the two-wave split accepted by [`SurfaceDrive::from_sections`].
 pub const MIN_SEPARATION: f64 = 0.05;
 
-/// A drive built from two or more sampled sections with the returning wave split off (ADR 0378 D2, D5).
+/// A drive built from two or more sampled sections with the returning wave split off (D5).
 #[derive(Debug, Clone)]
 pub struct SplitDrive {
     /// The drive of the entering wave only, referenced at the plane of the first section.
@@ -413,7 +413,7 @@ fn locate(prefix: &str, e: Error) -> Error {
 }
 
 impl SurfaceDrive {
-    /// Build the drive of the entering wave from two or more sampled sections of one duct (ADR 0378 D2, D3). Each
+    /// Build the drive of the entering wave from two or more sampled sections of one duct (D3). Each
     /// section is read by [`SurfaceDrive::from_series`] (its refusals located as `sections[i]/...`); per harmonic and mode
     /// the waves towards and against the axis are split over the sections' planes with the closed-form `kz`, referenced
     /// at the first section's plane; the split is refused when its separation is below [`MIN_SEPARATION`].
@@ -542,13 +542,13 @@ impl SurfaceDrive {
     }
 }
 
-/// The smallest `|kz| / k` of a mode accepted by [`SurfaceDrive::from_section_with_velocity`] (ADR 1033 D3): at a
+/// The smallest `|kz| / k` of a mode accepted by [`SurfaceDrive::from_section_with_velocity`]: at a
 /// mode's cut-on the entering and returning waves have no axial variation and cannot be split.
 pub const MIN_AXIAL_RATIO: f64 = 1e-6;
 
 impl SurfaceDrive {
     /// Build the drive of the entering wave from one sampled section that carries the normal velocity `un[face][sample]`
-    /// beside the pressure (F-480, ADR 1033 D1, D3). The pressure is read by [`SurfaceDrive::from_series`]; the axial
+    /// beside the pressure (D3). The pressure is read by [`SurfaceDrive::from_series`]; the axial
     /// velocity (`un` times the sign of `n . axis`) by the same code on the same clock; per harmonic and mode the entering
     /// and returning amplitudes at the section's plane are `P = (a + Z b) / 2` and `M = (a - Z b) / 2`, `Z = rho0 omega /
     /// kz`. Refused at a mode's cut-on (`|kz| < MIN_AXIAL_RATIO k`). The report has one section, separation 1 and split

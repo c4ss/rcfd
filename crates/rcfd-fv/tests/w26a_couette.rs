@@ -11,9 +11,8 @@ fn couette(nx: usize, ny: usize, per_x: bool, set: impl FnOnce(&mut PimpleSettin
     let mesh = box_2d(nx, ny, 1.0, 1.0, per_x, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSettings::piso(1.0);
     s.momentum_solver.tol_rel = 1e-12;
@@ -145,10 +144,9 @@ fn closed_box(lid: f64, d: f64, label: &str, set: impl FnOnce(&mut PimpleSetting
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([lid, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([lid, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(1.0);
     st.momentum_solver.tol_rel = 1e-12;
@@ -211,16 +209,12 @@ fn closed_box_locate() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     u.set_bc(
         &geom,
         "ymax",
-        Box::new(FixedValue::vector([
-            std::env::var("LID").map_or(1e-3, |v| v.parse().unwrap()),
-            0.0,
-            0.0,
-        ])),
+        FixedValue::vector([std::env::var("LID").map_or(1e-3, |v| v.parse().unwrap()), 0.0, 0.0]),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);

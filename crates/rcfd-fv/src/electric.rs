@@ -1,11 +1,11 @@
-//! Steady electric conduction `div(sigma grad phi) = 0` and Joule heating (F-213, ADR 0035 D2).
+//! Steady electric conduction `div(sigma grad phi) = 0` and Joule heating.
 //!
 //! The potential is solved with the shared scalar sweep (zero convective flux, steady) on the face conductivity
 //! `sigma_f`, the distance-weighted harmonic mean of the cell values (zero when either cell is an insulator). Insulating
 //! cells (`sigma = 0`) are held at `phi = 0` and decouple. The Joule heat is the face dissipation of the discrete
 //! operator, so that on an orthogonal mesh the total heat equals the electric power `-sum_b F_b phi_b` exactly. With the
 //! gradient options the `_opt` functions use the currents of the solved operator, and the Joule heat the full face power, so
-//! that for a converged potential the total equals the power on any mesh (ADR 0221).
+//! that for a converged potential the total equals the power on any mesh.
 
 use crate::cht::{conductive_face_flows, conductive_face_flows_opt};
 use crate::convection::ConvScheme;
@@ -44,6 +44,19 @@ pub fn face_conductivity(geom: &FvGeometry, sigma: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// The optional terms of [`solve`]; the default is the source-free potential with the plain operator.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ElectricTerms<'a> {
+    /// Volumetric source: `-div(sigma_f grad phi) = source` per cell (A/m^3; e.g. the divergence of the motional current
+    /// `sigma u x B`).
+    pub source: Option<&'a [f64]>,
+    /// Hold the first conducting cell at `phi = 0`, for a problem without any fixed-potential boundary.
+    pub pin_reference: bool,
+    /// Gradient options on the explicit non-orthogonal flux of the potential's diffusion term. The sweep always computes the
+    /// cell gradient (`LinearUpwind` on a zero flux), so the options act on every non-orthogonal face.
+    pub gradient: Option<GradientOptions>,
+}
+
 /// Solve the potential in place for the cell conductivities `sigma` (boundary conditions already set on `phi`). Repeats
 /// the sweep (needed only for the non-orthogonal correction) until the largest change falls below `1e-12` of the potential
 /// range or `max_sweeps` is reached. Returns the face conductivity used and the number of sweeps.
@@ -53,51 +66,13 @@ pub fn solve(
     sigma: &[f64],
     ctl: &SolveControl,
     max_sweeps: usize,
+    terms: ElectricTerms,
 ) -> (Vec<f64>, usize) {
-    solve_with_source(geom, phi, sigma, None, false, ctl, max_sweeps)
-}
-
-/// [`solve`] with the gradient options on the explicit non-orthogonal flux of the potential's diffusion term (ADR 0204 K3, case
-/// value `solver.gradient_equations.electric_potential`); `None` is [`solve`].
-pub fn solve_opt(
-    geom: &FvGeometry,
-    phi: &mut ScalarField,
-    sigma: &[f64],
-    ctl: &SolveControl,
-    max_sweeps: usize,
-    gradient: Option<GradientOptions>,
-) -> (Vec<f64>, usize) {
-    solve_with_source_opt(geom, phi, sigma, None, false, ctl, max_sweeps, gradient)
-}
-
-/// [`solve`] with a volumetric source: `-div(sigma_f grad phi) = source` per cell (A/m^3; ADR 0039 D1: the divergence of the
-/// motional current `sigma u x B`). With `pin_reference` the first conducting cell is held at `phi = 0`, for a problem
-/// without any fixed-potential boundary (the potential is then defined up to a constant).
-pub fn solve_with_source(
-    geom: &FvGeometry,
-    phi: &mut ScalarField,
-    sigma: &[f64],
-    source: Option<&[f64]>,
-    pin_reference: bool,
-    ctl: &SolveControl,
-    max_sweeps: usize,
-) -> (Vec<f64>, usize) {
-    solve_with_source_opt(geom, phi, sigma, source, pin_reference, ctl, max_sweeps, None)
-}
-
-/// [`solve_with_source`] with the gradient options of [`solve_opt`] (ADR 0204 K3); `None` is [`solve_with_source`]. The sweep
-/// always computes the cell gradient (`LinearUpwind` on a zero flux), so the options act on every non-orthogonal face.
-#[allow(clippy::too_many_arguments)]
-pub fn solve_with_source_opt(
-    geom: &FvGeometry,
-    phi: &mut ScalarField,
-    sigma: &[f64],
-    source: Option<&[f64]>,
-    pin_reference: bool,
-    ctl: &SolveControl,
-    max_sweeps: usize,
-    gradient: Option<GradientOptions>,
-) -> (Vec<f64>, usize) {
+    let ElectricTerms {
+        source,
+        pin_reference,
+        gradient,
+    } = terms;
     let sf = face_conductivity(geom, sigma);
     let mut fixed: Vec<Option<f64>> = sigma.iter().map(|&s| (s <= 0.0).then_some(0.0)).collect();
     if pin_reference {
@@ -182,8 +157,8 @@ pub fn boundary_power(geom: &FvGeometry, phi: &ScalarField, sigma_face: &[f64], 
     power_of_flows(geom, phi, &flows)
 }
 
-/// [`face_currents`] of a potential solved with the gradient options `opts` ([`solve_opt`]): the face fluxes of the solved
-/// operator ([`crate::cht::conductive_face_flows_opt`], ADR 0221 D1). `None` is [`face_currents`].
+/// [`face_currents`] of a potential solved with the gradient options `opts` ([`solve`] with [`ElectricTerms::gradient`]): the face fluxes of the solved
+/// operator ([`crate::cht::conductive_face_flows_opt`]). `None` is [`face_currents`].
 pub fn face_currents_opt(
     geom: &FvGeometry,
     phi: &ScalarField,
@@ -194,12 +169,12 @@ pub fn face_currents_opt(
     conductive_face_flows_opt(geom, phi, sigma_face, non_orthogonal, opts)
 }
 
-/// [`joule_heat`] of a potential solved with the gradient options (ADR 0221 D1). `None` is [`joule_heat`]. With `Some`, `F` the
+/// [`joule_heat`] of a potential solved with the gradient options. `None` is [`joule_heat`]. With `Some`, `F` the
 /// currents of [`face_currents_opt`]: each internal face gives half of its power `F_f (phi_o - phi_n)` to each of its cells
 /// and each boundary face `F_b (phi_P - phi_b)` to its owner, so the total is the boundary power plus `sum_c phi_c net_c`
 /// (`net_c` the current leaving cell `c`), exactly; for a converged potential it equals [`boundary_power_opt`]. The face power is
 /// not a square, so on a strongly skewed mesh a cell value can be negative. `Some(GradientOptions::default())` is
-/// [`joule_heat`], bit for bit (ADR 0221 amendment 2).
+/// [`joule_heat`], bit for bit.
 pub fn joule_heat_opt(
     geom: &FvGeometry,
     phi: &ScalarField,
@@ -235,7 +210,7 @@ pub fn joule_heat_opt(
     q
 }
 
-/// [`boundary_power`] with the currents of [`face_currents_opt`] (ADR 0221 D1); `None` and `Some(GradientOptions::default())` are
+/// [`boundary_power`] with the currents of [`face_currents_opt`]; `None` and `Some(GradientOptions::default())` are
 /// [`boundary_power`].
 pub fn boundary_power_opt(
     geom: &FvGeometry,

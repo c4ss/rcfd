@@ -1,7 +1,7 @@
-//! Linear acoustic wave-equation solver on the finite-volume mesh (F-333, ADR 0351).
+//! Linear acoustic wave-equation solver on the finite-volume mesh.
 //!
 //! The unknowns are the pressure perturbation `p` and the velocity `u` of a uniform medium at rest (density `rho0`,
-//! sound speed `c`): `p_t + rho0 c^2 div u = 0`, `rho0 u_t + grad p = 0` (ADR 0351 DR1), the small-amplitude limit of the
+//! sound speed `c`): `p_t + rho0 c^2 div u = 0`, `rho0 u_t + grad p = 0`, the small-amplitude limit of the
 //! Euler equations of [`crate::compressible`] about a state at rest. Every face takes the exact Riemann flux of the
 //! linear system (the upwind flux, DR2) between values extrapolated from the cells with an unlimited least-squares
 //! gradient; time is SSP-RK3 with a step chosen by the caller ([`AcousticWaveSolver::max_dt`]).
@@ -12,7 +12,7 @@
 //! `empty` patches are skipped; cyclic patches are refused.
 //!
 //! Sponge (DR4): [`WaveSpongeForm::Plain`] damps `p` and `u` with the cell rate; [`WaveSpongeForm::Matched`] is the
-//! matched layer of ADR 0237 DR4 in the linear unknowns: `p` and the normal velocity are damped, the tangential velocity is
+//! matched layer in the linear unknowns: `p` and the normal velocity are damped, the tangential velocity is
 //! forced by `-(rate/rho0) grad_t Q` with the memory `Q_t = p` per cell. The rates come from
 //! [`crate::sponge::SpongeLayer`]. The source is explicit: keep `rate dt` well below 2.5.
 //!
@@ -37,7 +37,7 @@ pub struct Medium {
 /// A ghost state `(p, u)` as a function of the face centre and the time.
 pub type GhostState = Arc<dyn Fn(Vec3, f64) -> (f64, Vec3) + Send + Sync>;
 
-/// Boundary condition of a patch (ADR 0351 DR3).
+/// Boundary condition of a patch.
 #[derive(Clone)]
 pub enum WaveBc {
     /// Hard wall or symmetry plane: zero normal velocity.
@@ -58,7 +58,7 @@ impl std::fmt::Debug for WaveBc {
     }
 }
 
-/// The form of the sponge source (ADR 0351 DR4).
+/// The form of the sponge source.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WaveSpongeForm {
     /// `p` and `u` relax to zero with the cell rate.
@@ -241,7 +241,7 @@ impl AcousticWaveSolver {
     }
 
     /// The step for the multi-dimensional acoustic number `cfl`: `cfl min_c 2 V_c / (c sum_f |S_f|)` over the non-empty
-    /// faces of each cell (ADR 0351 DR2).
+    /// faces of each cell.
     pub fn max_dt(&self, cfl: f64) -> f64 {
         let mesh = &self.geom.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());

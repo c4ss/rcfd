@@ -1,47 +1,47 @@
-//! Overset (chimera) PISO step, F-134 (ADR 0219): a component mesh moving rigidly over a static background mesh.
+//! Overset (chimera) PISO step, F-134: a component mesh moving rigidly over a static background mesh.
 //!
 //! The solver works on the composite mesh of `rcfd_mesh::overset` (background and component cells, no face between them).
-//! Every step it moves the component (ALE, ADR 0033), finds the kinds and stencils of the cells
+//! Every step it moves the component (ALE), finds the kinds and stencils of the cells
 //! (`rcfd_mesh::overset::Overset::connectivity`) and takes one implicit-Euler PISO step whose calculated rows are those of
 //! `PimpleSolver::step` (ADR 0219 M5 to M8): the rows of the fringe cells interpolate the other part, the rows of the hole
 //! cells are fixed, and in the conservative mass mode one offset `delta` of the background fringe pressures makes the net
 //! flux into the hole region zero (M7), so the mass of the domain is conserved. With every cell calculated the step is the
 //! library's ALE step (check Q0).
 //!
-//! Outer iterations (F-335, ADR 0238) are an opt-in of the solver, [`OversetSolver::set_outer_iterations`]: the PISO pass
+//! Outer iterations are an opt-in of the solver, [`OversetSolver::set_outer_iterations`]: the PISO pass
 //! is then repeated within the step on the kinds, donors and weights of the new pose, each pass with the convecting flux
 //! and the pressure of the pass before it, as `PimpleSolver::step` does for `n_outer > 1`.
 //!
-//! BDF2 (F-338, ADR 0241) is an opt-in of the solver too, [`OversetSolver::set_time_scheme`]: the three-level backward
+//! BDF2 is an opt-in of the solver too, [`OversetSolver::set_time_scheme`]: the three-level backward
 //! difference of `V u` on the moving cells with the mesh flux `(c0 W^{n+1} - c2 W^n) / dt` of the swept volumes of the
 //! last two steps (the geometric conservation law of the three-level scheme), the first step an implicit Euler step, and
 //! one implicit Euler row for a cell whose old-old value is a hole value.
 //!
-//! A donor interpolation that reproduces quadratic fields (F-336, ADR 0251) is an opt-in of the coupling's
+//! A donor interpolation that reproduces quadratic fields is an opt-in of the coupling's
 //! `rcfd_mesh::overset::Overset`, `set_donor_interpolation(DonorInterpolation::Quadratic)`, made before the solver is
 //! built: the solver takes its stencils from there. [`OversetInfo::n_fallback`] counts the fringe cells that kept the
 //! linear stencil, and a step whose interpolated `rAU` is not positive in a fringe cell is refused (the weights can be
-//! negative and nothing is clipped). The same holds for the pose-continuous moving least-squares interpolation (F-468,
+//! negative and nothing is clipped). The same holds for the pose-continuous moving least-squares interpolation (
 //! ADR 0396), `DonorInterpolation::Continuous`.
 //!
-//! A prescribed flux on the faces between calculated and fringe cells (F-445, ADR 0347) is an opt-in of the solver,
+//! A prescribed flux on the faces between calculated and fringe cells is an opt-in of the solver,
 //! [`OversetSolver::set_fringe_flux`]: the flux of such a face is the face interpolation of the velocity field the
 //! corrector starts from plus one correction per region of calculated cells, the pressure equation of each region is
 //! closed by these fluxes, and (with [`FringeFlux::PrescribedOwnGradient`]) the pressure gradient of a calculated cell
 //! next to a fringe cell is taken from the pressures of its own part. Under that mode the opt-in
-//! [`OversetSolver::set_second_order_ring_gradient`] (F-479, ADR 0409) takes this gradient from a weighted least-squares fit
+//! [`OversetSolver::set_second_order_ring_gradient`] takes this gradient from a weighted least-squares fit
 //! of a quadratic polynomial to the calculated cells of the own part within two face steps: exact for a quadratic pressure,
 //! second order, no fringe value.
 //!
-//! Skewness and non-orthogonal corrections (F-368, ADR 0367) are an opt-in of the solver,
+//! Skewness and non-orthogonal corrections are an opt-in of the solver,
 //! [`OversetSolver::set_geometry_corrections`]: the face flux of a cell field (the Rhie-Chow flux of `HbyA`, the refreshed
 //! and the initial flux, the interpolation of the `ddt_correction` defect) is the exact flux of a linear field through the
 //! mesh's triangulated faces, the convected face value carries the same correction, the momentum diffusion carries the
 //! library's explicit non-orthogonal correction and the pressure equation and its flux the same explicit non-orthogonal
 //! flux; see [`GeometryCorrections`]. With them, the diagnostic opt-in
-//! [`OversetSolver::set_least_squares_pressure_gradient`] (F-472, ADR 0382) replaces the Green-Gauss cell pressure gradient
+//! [`OversetSolver::set_least_squares_pressure_gradient`] replaces the Green-Gauss cell pressure gradient
 //! of the momentum predictor and of the velocity correction by the least-squares gradient of the corrections.
-//! [`OversetSolver::set_consistent_geometry_corrections`] (F-487, ADR 0387) switches the corrections on with a cell
+//! [`OversetSolver::set_consistent_geometry_corrections`] switches the corrections on with a cell
 //! pressure gradient that is exact for linear fields under the step's pressure conditions on any mesh: the least-squares
 //! gradient whose prescribed-gradient boundary faces contribute their normal row only
 //! ([`GeometryCorrections::consistent_pressure_gradients`]).
@@ -58,7 +58,7 @@ use crate::pimple::moving::AleStep;
 use crate::pimple::PimpleSettings;
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc, solve_pressure,
-    PressureBc, PressureControls,
+    NonOrthFlux, PressureBc, PressureControls,
 };
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{bicgstab, gmres, Amg, CsrMatrix, Ilu0, LinearDevice, SolveControl, SolveStats};
@@ -66,7 +66,7 @@ use rcfd_mesh::motion::Pose;
 use rcfd_mesh::overset::{pose_inverse_apply, CellKind, Connectivity, DonorInterpolation, Overset};
 use std::sync::Arc;
 
-/// How the pressure of the background fringe cells is coupled (ADR 0219 M7).
+/// How the pressure of the background fringe cells is coupled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MassMode {
     /// One offset `delta` of the background fringe pressures from their interpolants, chosen so that the net flux into the
@@ -76,7 +76,7 @@ pub enum MassMode {
     Interpolated,
 }
 
-/// How the flux of a face between a calculated and a fringe cell is found (F-445, ADR 0347).
+/// How the flux of a face between a calculated and a fringe cell is found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FringeFlux {
     /// The flux of the pressure equation with the interpolated fringe pressure (ADR 0219 M6 to M8): the default.
@@ -84,15 +84,15 @@ pub enum FringeFlux {
     PressureEquation,
     /// Prescribed (ADR 0347 D1 to D4): the face interpolation of the velocity the corrector starts from, plus one
     /// correction per region. The pressure gradient of a calculated cell next to a fringe cell keeps the interpolated
-    /// fringe pressure (variant P of ADR 0347). **Unstable** in a flow that is not uniform: the Taylor-Green runs of ADR
+    /// fringe pressure (variant P). **Unstable** in a flow that is not uniform: the Taylor-Green runs of ADR
     /// 0347 blow up within five steps (the error grows 11-fold and 60-fold per step on its two meshes). Kept for the
     /// record tests of that ADR; use [`FringeFlux::PrescribedOwnGradient`].
     Prescribed,
     /// Prescribed, and the pressure gradient of a calculated cell next to a fringe cell extrapolates the pressure of its
-    /// own part to the faces it shares with fringe cells (ADR 0347 D5, variant G). The interpolated normal velocity
+    /// own part to the faces it shares with fringe cells (variant G). The interpolated normal velocity
     /// then reaches the calculated cells in full, and with it the truncation of the donor interpolation: with the
-    /// default (linear) stencils the error of ADR 0347's runs is 1.6 to 1.8 times that of the default coupling, with
-    /// the quadratic donor interpolation (ADR 0251) 1.04 to 1.14 times.
+    /// default (linear) stencils the error runs is 1.6 to 1.8 times that of the default coupling, with
+    /// the quadratic donor interpolation 1.04 to 1.14 times.
     PrescribedOwnGradient,
 }
 
@@ -144,8 +144,8 @@ pub struct OversetInfo {
     pub n_fringe_component: usize,
     /// Number of cells whose kind changed in this step.
     pub n_changed: usize,
-    /// Number of fringe cells that kept the linear stencil although the quadratic donor interpolation was asked for
-    /// (ADR 0251 D4); zero without that opt-in.
+    /// Number of fringe cells that kept the linear stencil although the quadratic donor interpolation was asked for;
+    /// zero without that opt-in.
     pub n_fallback: usize,
     /// Offset of the background fringe pressures (zero in the interpolated mode).
     pub delta: f64,
@@ -157,7 +157,7 @@ pub struct OversetInfo {
     pub unconverged: usize,
 }
 
-/// Overset PISO solver state (ADR 0219 S2).
+/// Overset PISO solver state.
 pub struct OversetSolver {
     /// Geometry of the composite mesh at the solver's time.
     pub geom: Arc<FvGeometry>,
@@ -182,35 +182,35 @@ pub struct OversetSolver {
     /// The last offset of the background fringe pressures.
     pub delta: f64,
     step_no: usize,
-    /// Set by [`OversetSolver::set_outer_iterations`]: `settings.n_outer` above 1 is accepted (ADR 0238 D1).
+    /// Set by [`OversetSolver::set_outer_iterations`]: `settings.n_outer` above 1 is accepted.
     outer_opt_in: bool,
-    /// Set by [`OversetSolver::set_time_scheme`]: `settings.time_scheme = Bdf2` is accepted (ADR 0241 D1).
+    /// Set by [`OversetSolver::set_time_scheme`]: `settings.time_scheme = Bdf2` is accepted.
     bdf2_opt_in: bool,
     /// The old-old level, kept while BDF2 is on (`None` before the first step with it).
     bdf2: Option<Bdf2History>,
-    /// Calculated cells of the last step that took the implicit Euler row for their hole history (ADR 0241 D3).
+    /// Calculated cells of the last step that took the implicit Euler row for their hole history.
     euler_fallback: usize,
-    /// Set by [`OversetSolver::set_fringe_flux`] (ADR 0347).
+    /// Set by [`OversetSolver::set_fringe_flux`].
     fringe_flux: FringeFlux,
-    /// Set by [`OversetSolver::set_geometry_corrections`] (ADR 0367).
+    /// Set by [`OversetSolver::set_geometry_corrections`].
     corrections: bool,
     /// With the corrections on: the corrected face interpolation of the velocity at the end of the last step, on its
     /// geometry (the interpolation of the next step's `ddt_correction` defect).
     corrected_old_flux: Option<Vec<f64>>,
-    /// Set by [`OversetSolver::set_least_squares_pressure_gradient`] (ADR 0382).
+    /// Set by [`OversetSolver::set_least_squares_pressure_gradient`].
     ls_pressure_gradient: bool,
-    /// Set by [`OversetSolver::set_consistent_geometry_corrections`] (ADR 0387).
+    /// Set by [`OversetSolver::set_consistent_geometry_corrections`].
     consistent_pressure_gradient: bool,
-    /// Set by [`OversetSolver::set_second_order_ring_gradient`] (ADR 0409).
+    /// Set by [`OversetSolver::set_second_order_ring_gradient`].
     ring_second_order: bool,
-    /// The three-level follow conditions of the moving walls in `prepare` while BDF2 is on (F-345, ADR 0379 D7).
+    /// The three-level follow conditions of the moving walls in `prepare` while BDF2 is on.
     follow: FollowHistory,
 }
 
 /// "No region": the cell is not calculated.
 const NO_REGION: usize = usize::MAX;
 
-/// A face between a calculated and a fringe cell (ADR 0347 D1).
+/// A face between a calculated and a fringe cell.
 struct RingFace {
     face: usize,
     /// `+1` when the calculated cell owns the face.
@@ -221,13 +221,13 @@ struct RingFace {
     area: f64,
 }
 
-/// A calculated cell with faces to fringe cells, and the inverse of the matrix of ADR 0347 D5.
+/// A calculated cell with faces to fringe cells, and the inverse of the matrix.
 struct RingCell {
     cell: usize,
     inv: [[f64; 3]; 3],
     /// Its faces to fringe cells with their signs.
     faces: Vec<(usize, f64)>,
-    /// ADR 0409 D6 (with the opt-in, else empty): the cells of the quadratic fit and their coefficients `c_k`, the
+    /// the cells of the quadratic fit and their coefficients `c_k`, the
     /// gradient being `sum_k c_k (p_k - p_C)`.
     quad: Vec<(usize, Vec3)>,
 }
@@ -248,7 +248,7 @@ struct FringeRing {
     cells: Vec<RingCell>,
 }
 
-/// The inverse of `m`; `None` when its determinant is below 0.05 (ADR 0347 D5).
+/// The inverse of `m`; `None` when its determinant is below 0.05.
 fn inverse3(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     let c = |i: usize, j: usize| {
         let (a, b) = ((i + 1) % 3, (i + 2) % 3);
@@ -268,11 +268,11 @@ fn inverse3(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     Some(inv)
 }
 
-/// ADR 0409 D6: a Cholesky pivot of the quadratic fit below this fraction of the diagonal entry it started from refuses the
+/// a Cholesky pivot of the quadratic fit below this fraction of the diagonal entry it started from refuses the
 /// fit (rank-deficient stencil).
 const FIT_RANK_TOL: f64 = 1e-8;
 
-/// ADR 0409 D6: the coefficients `c_k` of the weighted least-squares fit of a polynomial of degree two in the active
+/// the coefficients `c_k` of the weighted least-squares fit of a polynomial of degree two in the active
 /// directions (no constant: the value at the centre is fitted exactly) to values at the offsets `d[k]` from a cell centre,
 /// so that `sum_k c_k (p_k - p_C)` is the gradient at the centre; exact when `p` is quadratic. The offsets are scaled by
 /// the shortest one, `l`, the weights are `l^2 / abs(d_k)^2`. `None` when the normal matrix is not positive definite to
@@ -359,13 +359,13 @@ fn quadratic_fit(d: &[Vec3], active: [bool; 3]) -> Option<Vec<Vec3>> {
 }
 
 impl FringeRing {
-    /// The ring of ADR 0347 (D5 for the ring cells).
+    /// The ring (D5 for the ring cells).
     #[cfg(test)]
     fn new(g: &FvGeometry, conn: &Connectivity) -> Result<Self, String> {
         Self::new_with(g, conn, false)
     }
 
-    /// The ring of ADR 0347; with `second_order` every ring cell also gets the quadratic fit of ADR 0409 D6 over the
+    /// The ring; with `second_order` every ring cell also gets the quadratic fit over the
     /// calculated cells of its region within two face steps (a rank-deficient fit refuses the step).
     fn new_with(g: &FvGeometry, conn: &Connectivity, second_order: bool) -> Result<Self, String> {
         let mesh = &g.mesh;
@@ -446,7 +446,7 @@ impl FringeRing {
             };
             let mut quad = Vec::new();
             if second_order {
-                // ADR 0409 D6: the calculated cells of the same region within two face steps
+                // the calculated cells of the same region within two face steps
                 let mut near: Vec<usize> = Vec::new();
                 let mut frontier = vec![cell];
                 for _ in 0..2 {
@@ -535,7 +535,7 @@ impl FringeRing {
     }
 }
 
-/// The face geometry of the opt-in skewness and non-orthogonal corrections (F-368, ADR 0367), per internal face `f` with
+/// The face geometry of the opt-in skewness and non-orthogonal corrections, per internal face `f` with
 /// owner `o` and neighbour `n`: the skewness vector `s_f = x_f - (w x_o + (1 - w) x_n)`, the non-orthogonal part `k_f = S_f
 /// - d_f |S_f|^2 / (S_f . d_f)` (as `diffusion::laplacian`) and the warp tensor `W_f[j][i] = sum_t (c_t - x_f)_j (S_t)_i`
 /// over the triangles `t` of the face as `rcfd_mesh` builds its geometry (edge `a b` and the vertex mean `e`: centroid
@@ -595,12 +595,12 @@ impl GeometryCorrections {
 
     /// The cell gradients of the corrections: the weighted least-squares gradient of `cells` with the boundary values
     /// `bvals`; with a connectivity that is not trivial, the donor interpolation of those gradients in a fringe cell and
-    /// zero in a hole cell (ADR 0367 G).
+    /// zero in a hole cell.
     pub fn gradients(g: &FvGeometry, cells: &[f64], bvals: &[f64], conn: Option<&Connectivity>) -> Vec<Vec3> {
         Self::fringe_and_holes(least_squares(g, cells, bvals), conn)
     }
 
-    /// The consistent cell pressure gradient (F-487, ADR 0387 C): the weighted least-squares gradient of `cells` over the
+    /// The consistent cell pressure gradient: the weighted least-squares gradient of `cells` over the
     /// rows of `gradient::least_squares`, except that a boundary face whose condition in `pbc` prescribes the normal
     /// gradient `G` (not coupled, coefficients `a = 1`, `c = 0`, `G = d`) contributes the row of its normal component
     /// only: direction `dn n` (`dn = d_b . n`, `n` the unit area vector), increment `dn G`, weight `1 / dn^2`; every other
@@ -654,7 +654,7 @@ impl GeometryCorrections {
         Self::fringe_and_holes(grad, conn)
     }
 
-    /// ADR 0367 G: with a connectivity that is not trivial, the donor interpolation of the cell gradients `ls` in a fringe
+    /// with a connectivity that is not trivial, the donor interpolation of the cell gradients `ls` in a fringe
     /// cell and zero in a hole cell.
     fn fringe_and_holes(ls: Vec<Vec3>, conn: Option<&Connectivity>) -> Vec<Vec3> {
         let Some(conn) = conn.filter(|c| !c.is_trivial()) else {
@@ -691,7 +691,7 @@ impl GeometryCorrections {
         [0, 1, 2].map(|i| w * grad[o][i] + (1.0 - w) * grad[n][i])
     }
 
-    /// C1 (ADR 0367): adds to the flux `phi` of every internal face the correction `sum_ij G_f,ij (s_f,j S_f,i +
+    /// C1: adds to the flux `phi` of every internal face the correction `sum_ij G_f,ij (s_f,j S_f,i +
     /// W_f[j][i])`, `G_f,ij` the face gradient of component `i` (`grads[i]`) along `j`: the plain face flux becomes the
     /// exact flux of a linear field through the triangulated face.
     pub fn add_flux_correction(&self, g: &FvGeometry, grads: &[Vec<Vec3>; 3], phi: &mut [f64]) {
@@ -721,7 +721,7 @@ impl GeometryCorrections {
         phi
     }
 
-    /// C2 (ADR 0367): the deferred correction of the convected face value of every internal face, `beta [F_f (g_f . s_f) +
+    /// C2: the deferred correction of the convected face value of every internal face, `beta [F_f (g_f . s_f) +
     /// g_f . (W_f (v_f' - m_f))]`, with `flux` the convecting flux `F`, `grad` the cell gradients of the convected
     /// component, `u` the cell velocities (`v_f'` their face interpolation) and `face_velocity` the face-centre velocity
     /// `m_f` of a moving mesh (`None`: at rest).
@@ -763,7 +763,7 @@ impl GeometryCorrections {
         }
     }
 
-    /// C4 (ADR 0367): the explicit non-orthogonal flux `gamma_f k_f . g_f` of every internal face, `grad` the cell
+    /// C4: the explicit non-orthogonal flux `gamma_f k_f . g_f` of every internal face, `grad` the cell
     /// gradients of the pressure.
     pub fn non_orth_flux(&self, g: &FvGeometry, gamma: &[f64], grad: &[Vec3]) -> Vec<f64> {
         (0..g.n_internal)
@@ -772,7 +772,7 @@ impl GeometryCorrections {
     }
 }
 
-/// What a BDF2 step needs of the time before the old one (ADR 0241 D3). The values follow the cells and faces.
+/// What a BDF2 step needs of the time before the old one. The values follow the cells and faces.
 #[derive(Debug, Clone)]
 struct Bdf2History {
     /// Cell velocity at the old-old time (a solved value, a fringe interpolant or, in a hole cell, the rigid velocity).
@@ -901,7 +901,7 @@ fn first_nonfinite(v: &[f64]) -> Option<(usize, f64)> {
 
 /// The system `sys` with the rows of the fringe cells replaced by `s_i (x_i - sum_k w_ik x_k) = 0` (minus `s_i delta` in
 /// the column `extra` when given), the rows of the hole cells by `s_i x_i = s_i hole_value_i`, as compressed rows and a
-/// right-hand side (ADR 0219 M5, M7).
+/// right-hand side (M7).
 fn overset_system(sys: &FvMatrix, conn: &Connectivity, scale: &[f64], hole_value: &[f64]) -> (CsrMatrix, Vec<f64>) {
     let n = sys.b.len();
     let a = &sys.a;
@@ -947,7 +947,7 @@ fn overset_rhs(sys: &FvMatrix, conn: &Connectivity, scale: &[f64], hole_value: &
 }
 
 /// The pressure matrix of a step with its overset rows, its AMG hierarchy and the response `p1` to a unit offset of the
-/// background fringe pressures (ADR 0219 M7); the matrix does not change between the correctors of a step.
+/// background fringe pressures; the matrix does not change between the correctors of a step.
 struct PressureSystem {
     a: CsrMatrix,
     amg: Amg,
@@ -1044,7 +1044,7 @@ impl OversetSolver {
         })
     }
 
-    /// Switch the skewness and non-orthogonal corrections of the step on or off (F-368, ADR 0367), from the next step on.
+    /// Switch the skewness and non-orthogonal corrections of the step on or off, from the next step on.
     /// With them on: the face flux of a cell vector field (the Rhie-Chow flux of `HbyA`, the flux of the faces that do not
     /// keep their flux, the interpolation of the old velocity in the `ddt_correction` defect) carries the correction C1 of
     /// [`GeometryCorrections`], the convected face value the correction C2, the momentum diffusion the explicit
@@ -1071,7 +1071,7 @@ impl OversetSolver {
     }
 
     /// Take the cell pressure gradient of the momentum predictor and of the velocity correction from the least-squares
-    /// gradients of the geometry corrections (F-472, ADR 0382) instead of the Green-Gauss gradient, from the next step on:
+    /// gradients of the geometry corrections instead of the Green-Gauss gradient, from the next step on:
     /// [`GeometryCorrections::gradients`] of the pressure with its boundary values (exact for a linear pressure on any
     /// mesh; donor-interpolated in a fringe cell, zero in a hole cell). A diagnostic opt-in that acts only together with
     /// [`set_geometry_corrections`](Self::set_geometry_corrections): a step with it on and the corrections off is
@@ -1086,7 +1086,7 @@ impl OversetSolver {
     }
 
     /// The geometry corrections of [`set_geometry_corrections`](Self::set_geometry_corrections) with a cell pressure
-    /// gradient that is exact for linear fields on any mesh under the pressure conditions of the step (F-487, ADR 0387):
+    /// gradient that is exact for linear fields on any mesh under the pressure conditions of the step:
     /// `set_geometry_corrections(on)`, and from the next step on the cell pressure gradient of the momentum predictor and
     /// of the velocity correction is [`GeometryCorrections::consistent_pressure_gradients`]. A step with the consistent
     /// gradient on and the corrections switched off afterwards, or with it and
@@ -1103,7 +1103,7 @@ impl OversetSolver {
         self.consistent_pressure_gradient
     }
 
-    /// Choose how the flux of the faces between calculated and fringe cells is found (F-445, ADR 0347), from the next
+    /// Choose how the flux of the faces between calculated and fringe cells is found, from the next
     /// step on. [`FringeFlux::PressureEquation`] is the solver that did not opt in, bit for bit. Under the two
     /// prescribed modes the flux of such a face is the face interpolation of the velocity each pressure corrector
     /// starts from plus one correction per region of calculated cells (the net flux of a region without a fixed
@@ -1126,7 +1126,7 @@ impl OversetSolver {
     /// Under [`FringeFlux::PrescribedOwnGradient`]: take the pressure gradient of the calculated cells next to a fringe
     /// cell (in the momentum predictor, the velocity correction and the pressure levels of the regions) from the weighted
     /// least-squares fit of a quadratic polynomial to the pressures of the calculated cells of the same region within two
-    /// face steps (F-479, ADR 0409 D6): exact for a quadratic pressure, second order, no fringe value; from the next step
+    /// face steps: exact for a quadratic pressure, second order, no fringe value; from the next step
     /// on. A step whose fit is rank-deficient in some cell, or with this on under another fringe-flux mode, is refused.
     /// Off (the default) is the solver that did not opt in, bit for bit.
     pub fn set_second_order_ring_gradient(&mut self, on: bool) {
@@ -1138,7 +1138,7 @@ impl OversetSolver {
         self.ring_second_order
     }
 
-    /// Choose the time scheme (F-338, ADR 0241 D1). `TimeScheme::Bdf2` opts in to the three-level scheme: the next step
+    /// Choose the time scheme. `TimeScheme::Bdf2` opts in to the three-level scheme: the next step
     /// is still an implicit Euler step (there is no old-old level yet), every later one a BDF2 step with the weights of
     /// the two step sizes; the mesh flux is `(c0 W^{n+1} - c2 W^n) / dt` of the swept volumes of the last two steps, and
     /// a cell that was a hole two steps back takes the implicit Euler row once. `TimeScheme::ImplicitEuler` returns to the
@@ -1160,12 +1160,12 @@ impl OversetSolver {
     }
 
     /// The number of calculated cells that took the implicit Euler row in the last step because they were a hole two
-    /// steps back (ADR 0241 D3); zero without BDF2 and on its first step.
+    /// steps back; zero without BDF2 and on its first step.
     pub fn euler_fallback_cells(&self) -> usize {
         self.euler_fallback
     }
 
-    /// Opt in to outer iterations (F-335, ADR 0238 D1): from the next step on every step takes `n_outer` passes of the
+    /// Opt in to outer iterations: from the next step on every step takes `n_outer` passes of the
     /// PISO step on the new pose, each with the convecting flux and the pressure of the pass before it, as
     /// `PimpleSolver::step` does. `alpha_u` and `alpha_p` are the under-relaxation factors of the momentum matrices and of
     /// the pressure on every pass but the last (1 = none). Sets `settings.n_outer`, `settings.alpha_u` and
@@ -1184,7 +1184,7 @@ impl OversetSolver {
         Ok(())
     }
 
-    /// Move the component to `pose` over a step of size `dt` (ADR 0219 M10): the moved composite mesh and its mesh flux
+    /// Move the component to `pose` over a step of size `dt`: the moved composite mesh and its mesh flux
     /// (`ale::move_mesh`), the follow conditions of the moving walls `walls` (set on `u`, as a moving-mesh loop does), and
     /// the kinds and stencils at the new pose.
     pub fn prepare(&mut self, dt: f64, pose: Pose, walls: &[String]) -> Result<OversetStep, String> {
@@ -1210,7 +1210,7 @@ impl OversetSolver {
         let wall_dpdn = if walls.is_empty() {
             Vec::new()
         } else if bdf_on {
-            // ADR 0379 D7: the three-level walls; the first BDF2 step (an Euler step) has the two-level ones
+            // the three-level walls; the first BDF2 step (an Euler step) has the two-level ones
             if self.bdf2.is_none() {
                 self.follow.clear();
             }
@@ -1235,7 +1235,7 @@ impl OversetSolver {
     }
 
     /// One step on a plain moving mesh (no coupling, every cell calculated): the library's
-    /// `PimpleSolver::step_ale_with_walls` (ADR 0219 Q0).
+    /// `PimpleSolver::step_ale_with_walls`.
     pub fn advance_mesh(&mut self, dt: f64, ms: MeshStep, wall_dpdn: Vec<f64>) -> Result<OversetInfo, String> {
         let n = ms.geom.n_cells();
         self.advance(
@@ -1351,7 +1351,7 @@ impl OversetSolver {
             let zero_b = vec![[0.0; 3]; old.mesh.n_boundary_faces()];
             let uold: Vec<Vec3> = self.u.values.clone();
             let fo = if self.corrections {
-                // ADR 0367 C1: the interpolation phiHbyA uses (stored at the end of the last step, on its geometry)
+                // the interpolation phiHbyA uses (stored at the end of the last step, on its geometry)
                 match self.corrected_old_flux.take() {
                     Some(fo) if fo.len() == old.mesh.n_faces() => fo,
                     _ => {
@@ -1380,7 +1380,7 @@ impl OversetSolver {
         };
         let u_old: Vec<Vec3> = self.u.values.clone();
         let n_changed = (0..n).filter(|&c| conn_old.kind[c] != conn.kind[c]).count();
-        // ADR 0241 D3: with BDF2 on, the old level as the next step needs it (taken before the refresh M9)
+        // with BDF2 on, the old level as the next step needs it (taken before the refresh M9)
         let bdf_on = self.bdf2_opt_in && s.time_scheme == TimeScheme::Bdf2;
         let level = bdf_on.then(|| {
             let own = old.mesh.owner();
@@ -1414,7 +1414,7 @@ impl OversetSolver {
         }
         let g = self.geom.clone();
         let active = g.active;
-        // ADR 0367: the face geometry of the corrections on the new mesh and the velocity of the face centres
+        // the face geometry of the corrections on the new mesh and the velocity of the face centres
         let corr: Option<(GeometryCorrections, Vec<Vec3>)> = self.corrections.then(|| {
             let (cf0, cf1) = (old.mesh.face_centres(), g.mesh.face_centres());
             let m = (0..g.n_internal)
@@ -1453,7 +1453,6 @@ impl OversetSolver {
             }
             let zero_b = vec![[0.0; 3]; g.mesh.n_boundary_faces()];
             let fi = match &corr {
-                // ADR 0367 C1
                 Some((gc, _)) => gc.face_flux(&g, &self.u.values, &self.u.boundary_values(&g), Some(&conn)),
                 None => face_flux(&g, &self.u.values, &zero_b),
             };
@@ -1610,7 +1609,7 @@ impl OversetSolver {
     }
 
     /// The faces between a calculated and a fringe background cell with the sign that makes the flux point out of the
-    /// calculated cell (`Gamma_B` of ADR 0219 M7).
+    /// calculated cell (`Gamma_B`).
     fn hole_boundary(&self, conn: &Connectivity) -> Vec<(usize, f64)> {
         let g = &self.geom;
         let (own, nei) = (g.mesh.owner(), g.mesh.neighbour());
@@ -1646,11 +1645,11 @@ impl OversetSolver {
         geo_corr: Option<(&GeometryCorrections, &[Vec3])>,
     ) -> Result<(usize, usize, f64, f64), String> {
         let g = self.geom.clone();
-        // ADR 0367: the connectivity the gradients of the corrections interpolate the fringe cells with
+        // the connectivity the gradients of the corrections interpolate the fringe cells with
         let corr_conn = (!trivial).then_some(conn);
-        // ADR 0382 L: the least-squares cell pressure gradient (only with the corrections, refused otherwise in advance)
+        // the least-squares cell pressure gradient (only with the corrections, refused otherwise in advance)
         let ls_grad = self.ls_pressure_gradient && geo_corr.is_some();
-        // ADR 0387 C: the consistent cell pressure gradient (only with the corrections, refused otherwise in advance)
+        // the consistent cell pressure gradient (only with the corrections, refused otherwise in advance)
         let consistent_grad = self.consistent_pressure_gradient && geo_corr.is_some();
         let beta = match s.convection {
             ConvScheme::Central => 1.0,
@@ -1676,16 +1675,16 @@ impl OversetSolver {
         let gamma_b = (!trivial).then(|| self.hole_boundary(conn));
         let mut delta = 0.0;
         let mut hole_flux = 0.0;
-        // ADR 0347 (opt-in): the regions of calculated cells and their faces to fringe cells
+        // the regions of calculated cells and their faces to fringe cells
         let ring = if trivial || self.fringe_flux == FringeFlux::PressureEquation {
             None
         } else {
             Some(FringeRing::new_with(&g, conn, self.ring_second_order)?)
         };
         let own_gradient = self.fringe_flux == FringeFlux::PrescribedOwnGradient;
-        // ADR 0238 D2: the outer iterations. Every pass re-evaluates the pressure conditions and gradient, the convecting
+        // the outer iterations. Every pass re-evaluates the pressure conditions and gradient, the convecting
         // flux (the flux of the pass before it), the momentum matrices with their overset rows, rAU and the pressure system;
-        // the kinds, donors and weights are those of the new pose throughout. One pass is the PISO step of ADR 0219.
+        // the kinds, donors and weights are those of the new pose throughout. One pass is the PISO step.
         for outer in 0..s.n_outer {
             let last = outer + 1 == s.n_outer;
             let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
@@ -1694,10 +1693,8 @@ impl OversetSolver {
             let ub = self.u.boundary_values(&g);
             let bvals_p = boundary_values_pbc(&g, &pbc, &self.p.values);
             let mut grad_p = if consistent_grad {
-                // ADR 0387 C
                 GeometryCorrections::consistent_pressure_gradients(&g, &self.p.values, &pbc, corr_conn)
             } else if ls_grad {
-                // ADR 0382 L
                 GeometryCorrections::gradients(&g, &self.p.values, &bvals_p, corr_conn)
             } else {
                 green_gauss(&g, &self.p.values, &bvals_p, 0)
@@ -1710,7 +1707,7 @@ impl OversetSolver {
             let mut mats: Vec<Option<FvMatrix>> = vec![None, None, None];
             let mut a_p = vec![0.0; n];
             let u_iter: Vec<Vec3> = self.u.values.clone();
-            // ADR 0241 D4: the first outer iteration of a BDF2 step takes the flux and the cell values extrapolated in time
+            // the first outer iteration of a BDF2 step takes the flux and the cell values extrapolated in time
             let first = if outer == 0 { bdf } else { None };
             let phi_conv = match first {
                 Some(b) => ale.relative_flux(&b.phi_first),
@@ -1783,7 +1780,7 @@ impl OversetSolver {
                         r_au[c] = dt;
                     }
                 }
-                // ADR 0251 D5: the quadratic weights can be negative and nothing is clipped; ADR 0396 D9: nor are the
+                // the quadratic weights can be negative and nothing is clipped; ADR 0396 D9: nor are the
                 // moving least-squares weights guaranteed non-negative
                 if conn.interpolation != DonorInterpolation::Linear {
                     if let Some((c, _)) = conn.stencils.iter().find(|(c, _)| r_au[*c].is_nan() || r_au[*c] <= 0.0) {
@@ -1794,7 +1791,7 @@ impl OversetSolver {
                     }
                 }
             }
-            // ADR 0245 C (opt-in): the face coefficient the carry-over is consistent with
+            // the face coefficient the carry-over is consistent with
             let rc = s.rhie_chow_step_consistent;
             let gamma_p = if rc {
                 crate::pimple::face_consistent::harmonic_face(&g, &r_au)
@@ -1859,7 +1856,7 @@ impl OversetSolver {
                     }
                 }
                 if rc {
-                    // ADR 0245 C: the lagged pressure gradient and rAU times it; at a fringe cell the donor interpolants of
+                    // the lagged pressure gradient and rAU times it; at a fringe cell the donor interpolants of
                     // the calculated values (as HbyA, M6), zero at a hole cell
                     let (x, q) = crate::pimple::face_consistent::overset_lagged_gradient(
                         &g,
@@ -1906,7 +1903,15 @@ impl OversetSolver {
                         amg: s.amg_pressure,
                         linear: s.linear,
                     };
-                    let (_r0, it) = solve_pressure(&g, &gamma_j, &pbc, &phi_hby_a, &mut p_new, &controls);
+                    let (_r0, it, _) = solve_pressure(
+                        &g,
+                        &gamma_j,
+                        &pbc,
+                        &phi_hby_a,
+                        &mut p_new,
+                        &controls,
+                        Default::default(),
+                    );
                     p_iters += it;
                 } else {
                     let gb = gamma_b.as_deref().unwrap_or(&[]);
@@ -1919,13 +1924,11 @@ impl OversetSolver {
                 if let Some((c, v)) = first_nonfinite(&p_new) {
                     return Err(format!("overset: pressure solve: non-finite pressure {v} in cell {c}"));
                 }
-                self.phi = corrected_flux(&g, &gamma_j, &pbc, &phi_hby_a, &p_new, &ub, false);
+                self.phi = corrected_flux(&g, &gamma_j, &pbc, &phi_hby_a, &p_new, &ub, NonOrthFlux::Off, None);
                 let bv_new = boundary_values_pbc(&g, &pbc, &p_new);
                 let mut grad_new = if consistent_grad {
-                    // ADR 0387 C
                     GeometryCorrections::consistent_pressure_gradients(&g, &p_new, &pbc, corr_conn)
                 } else if ls_grad {
-                    // ADR 0382 L
                     GeometryCorrections::gradients(&g, &p_new, &bv_new, corr_conn)
                 } else {
                     green_gauss(&g, &p_new, &bv_new, 0)
@@ -1986,7 +1989,7 @@ impl OversetSolver {
         Ok((p_iters, unconverged, delta, hole_flux))
     }
 
-    /// The pressure solve with the overset rows and, in the conservative mode, the offset `delta` (ADR 0219 M7). `psys`
+    /// The pressure solve with the overset rows and, in the conservative mode, the offset `delta`. `psys`
     /// holds the matrix, its AMG hierarchy and the response to a unit offset, built in the first corrector of the step.
     /// Returns the iterations, the unconverged solves and `delta`.
     #[allow(clippy::too_many_arguments)]
@@ -2024,7 +2027,7 @@ impl OversetSolver {
             Some(_) => overset_rhs(&pm, conn, &scale, &current),
             None => {
                 let (a, b) = overset_system(&pm, conn, &scale, &current);
-                // ADR 0748 (F-471): the settings of the solver's linear options, so that
+                // the settings of the solver's linear options, so that
                 // `linear.amg_coarse_lu_interleaved` gives the coarsest-solve order of before ADR 0743
                 let amg = Amg::new(&a, s.linear.amg_settings());
                 *psys = Some(PressureSystem { a, amg, p1: None });
@@ -2171,7 +2174,7 @@ fn prescribed_pressure(
         Some(_) => overset_rhs(&pm, conn, &scale, &current),
         None => {
             let (a, b) = overset_system(&pm, conn, &scale, &current);
-            // ADR 0748 (F-471): as in `overset_pressure`, the settings of the solver's linear options
+            // as in `overset_pressure`, the settings of the solver's linear options
             let amg = Amg::new(&a, s.linear.amg_settings());
             *psys = Some(PressureSystem { a, amg, p1: None });
             b
@@ -2226,20 +2229,20 @@ mod tests {
 
     /// ADR 0347 G0 as registered (fringe values of the size `1e3`). Run once: the largest error of the gradient is
     /// `2.02e-12` against the limit `1e-12`; it is the round-off of the fringe values that cancel (`500 / h` times the
-    /// machine precision per face). Kept with the limit intact (ADR 0347 amendment 1); G0b is the corrected check.
+    /// machine precision per face). Kept with the limit intact; G0b is the corrected check.
     #[test]
     #[ignore = "known miss, ADR 0347 amendment 1: G0 2.02e-12 (limit 1e-12), round-off of the cancelled fringe values of size 1e3"]
     fn g0_own_gradient_of_a_linear_pressure_ignores_the_fringe_values_known_miss() {
         g0(1e3);
     }
 
-    /// ADR 0347 amendment 1, G0b: G0 with fringe values of the size of the pressure (10 times the fixed sequence).
+    /// G0b: G0 with fringe values of the size of the pressure (10 times the fixed sequence).
     #[test]
     fn g0b_own_gradient_of_a_linear_pressure_ignores_the_fringe_values() {
         g0(10.0);
     }
 
-    /// ADR 0347 G0: on the composite of RE at level 1 (ADR 0340) the gradient of D5 of a linear pressure is exact in
+    /// on the composite of RE at level 1 the gradient of D5 of a linear pressure is exact in
     /// every calculated cell next to a fringe cell whatever the fringe cells hold (`amplitude` times a fixed sequence in
     /// `-0.5..0.5`), and a calculated cell between fringe cells on opposite sides is refused.
     fn g0(amplitude: f64) {
@@ -2329,7 +2332,7 @@ mod tests {
         assert!(err.contains("opposite sides"), "{err}");
     }
 
-    /// ADR 0409 Q0: on the composite of TG_1 (ADR 0219) at the pose of `t = 0.3` (rotated and translated), the gradient of
+    /// on the composite of TG_1 at the pose of `t = 0.3` (rotated and translated), the gradient of
     /// the quadratic fit of D6 is exact in every ring cell of both parts for a quadratic and for a linear pressure, whatever
     /// the fringe cells hold; the control is D5's error for the quadratic pressure.
     #[test]
@@ -2400,7 +2403,7 @@ mod tests {
         assert!(control >= 1e-2, "Q0 control: {control:e}");
     }
 
-    /// ADR 0409 Q1: the fit on the five points of a Cartesian corner stencil is exact for a quadratic; five points on one
+    /// the fit on the five points of a Cartesian corner stencil is exact for a quadratic; five points on one
     /// line through the centre are refused.
     #[test]
     fn q1_quadratic_fit_corner_stencil_and_refusal() {

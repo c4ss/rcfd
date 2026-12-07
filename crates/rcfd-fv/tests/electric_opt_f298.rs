@@ -127,11 +127,9 @@ fn setup() -> (Arc<FvGeometry>, ScalarField, Vec<f64>) {
             .faces()
             .map(|face| [f(fc[face]), 0.0, 0.0])
             .collect();
-        phi.set_bc(&geom, name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        phi.set_bc(&geom, name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
-    phi.set_bc(&geom, "ymin", Box::new(FixedGradient(Profile::scalar(0.3))))
-        .unwrap();
+    phi.set_bc(&geom, "ymin", FixedGradient(Profile::scalar(0.3))).unwrap();
     for (c, v) in phi.values.iter_mut().enumerate() {
         *v = f(cc[c]) + if c % 2 == 0 { 0.05 } else { -0.05 };
     }

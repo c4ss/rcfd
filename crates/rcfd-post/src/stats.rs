@@ -1,4 +1,4 @@
-//! Weighted statistics, flux-weighted averages, vector fluxes and force projections (F-238, ADR 0048 D1, D2).
+//! Weighted statistics, flux-weighted averages, vector fluxes and force projections (D2).
 //!
 //! Conventions follow [`crate::integrals`]: face area vectors point out of the domain, a flux is positive when it
 //! leaves the domain, boundary face values are indexed `f - n_internal` and face fluxes `phi` by the global face index.

@@ -58,8 +58,8 @@ fn cavity_settings() -> SimpleSettings {
 
 fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
-    u.set_bc(geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))?;
-    u.set_bc(geom, "walls", Box::new(FixedValue::vector([0.0; 3])))?;
+    u.set_bc(geom, "lid", FixedValue::vector([1.0, 0.0, 0.0]))?;
+    u.set_bc(geom, "walls", FixedValue::vector([0.0; 3]))?;
     let p = ScalarField::uniform("p", geom, 0.0);
     Ok((u, p, cavity_settings()))
 }

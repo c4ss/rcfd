@@ -1,4 +1,4 @@
-//! Cell registers (regions) for post-processing, source restriction and adaption-style marking (F-124, ADR 0011
+//! Cell registers (regions) for post-processing, source restriction and adaption-style marking (ADR 0011
 //! section 3).
 //!
 //! A [`Register`] is a boolean cell mask over a mesh. Constructors select cells by a box, by a value range of a cell

@@ -10,7 +10,7 @@ publish = false
 # This crate does NOT inherit the workspace lint table: the workspace sets `unsafe_code = "forbid"`, which cannot be
 # relaxed inside a crate. Every other lint entry is copied from the workspace; `unsafe_code` is `deny` here and is
 # allowed only in `src/sys/win_start.rs` (the Windows start with a handle list, F-997, ADR 0865; agent rules version 6,
-# rule 5), as `rcfd-gpu` does for its kernel launches (ADR 0038 D2).
+# rule 5), as `rcfd-linalg` does for its kernel launches (ADR 0038 D2).
 [lints.rust]
 unsafe_code = "deny"
 missing_docs = "warn"

@@ -13,7 +13,7 @@ pub enum TimeScheme {
     Bdf2,
     /// Second-order Crank-Nicolson for the spatial operator.
     CrankNicolson,
-    /// Bounded second-order scheme (ADR 0016, project-defined): per cell a blend `theta BDF2 + (1 - theta) Euler` with
+    /// Bounded second-order scheme (project-defined): per cell a blend `theta BDF2 + (1 - theta) Euler` with
     /// `theta = clamp(rho, 0, 1)`, `rho` the ratio of the last two backward difference quotients; Euler on the first
     /// step, BDF2 on the second.
     Bdf2Bounded,
@@ -186,7 +186,7 @@ impl CflController {
     }
 }
 
-/// Error-estimator time-step controller (ADR 0023 D2, F-209 partial): the local error of the step just taken is estimated from
+/// Error-estimator time-step controller (F-209 partial): the local error of the step just taken is estimated from
 /// the difference between the new state and the linear extrapolation of the two previous states, and the next step follows
 /// `dt (tol / e)^(1/2)` (first-order scheme).
 #[derive(Debug, Clone, Copy)]
@@ -290,7 +290,7 @@ mod tests {
         (phi[0] - (-lambda * t_end).exp()).abs()
     }
 
-    /// ADR 0023 E1: linear decay du/dt = -3u, implicit Euler, tolerance 1e-3. Returns (controlled steps, error,
+    /// linear decay du/dt = -3u, implicit Euler, tolerance 1e-3. Returns (controlled steps, error,
     /// uniform steps for the same error).
     fn e1_run(abs_ref: Option<f64>) -> (usize, f64, usize) {
         let g = FvGeometry::new(Arc::new(box_mesh([2, 2, 2], [1.0; 3], [Grading::Uniform; 3]).unwrap())).unwrap();

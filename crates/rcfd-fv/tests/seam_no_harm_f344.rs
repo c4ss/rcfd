@@ -235,10 +235,8 @@ fn make(prob: Prob, n: usize, outer: usize, c: bool) -> PimpleSolver {
     let mesh = annulus_sector(n, n, RA, RB, std::f64::consts::FRAC_PI_3, Grading::Uniform, 0.1).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::from_fn("U", &geom, |c| u_ex(prob, c, 0.0));
-    u.set_bc(&geom, "inner", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outer", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "inner", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outer", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::from_fn("p", &geom, |c| p_ex(prob, c, 0.0));
     let mut s = PimpleSettings::piso(NU);
     s.convection = ConvScheme::Central;

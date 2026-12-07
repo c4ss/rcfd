@@ -108,8 +108,7 @@ fn manufactured() -> Manufactured {
         let (s, ct) = polar(c);
         [0, 1, 2].map(|k| (A[k] + ALPHA[k] * ct) * s + B[k] * s * s)
     });
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::from_fn("p", &geom, |c| {
         let (s, ct) = polar(c);
         PC + PG * ct + (PE + PH * ct) * s
@@ -215,7 +214,7 @@ fn e1_the_function_refuses_an_unknown_patch_and_a_wall_cell_without_a_second_cel
     let mesh = box_mesh([4, 1, 1], [2.0, 1.0, 0.5], [Grading::Uniform; 3]).unwrap();
     let g = FvGeometry::new(Arc::new(mesh)).unwrap();
     let mut u = VectorField::uniform("U", &g, [1.0, 0.0, 0.0]);
-    u.set_bc(&g, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&g, "ymin", FixedValue::vector([0.0; 3])).unwrap();
     let p = vec![0.0; g.n_cells()];
     let r = wall_force_and_moment_second_order(&g, "ymin", &u, &p, NU, RHO, vec3::ZERO);
     c.is_true(
@@ -237,27 +236,26 @@ fn setup(n_theta: usize, n_r: usize) -> PimpleSolver {
         let blob = 0.1 * (-((c[0] - 2.0).powi(2) + (c[1] - 0.3).powi(2))).exp();
         [1.0, blob, 0.0]
     });
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     u.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut st = PimpleSettings::piso(NU);

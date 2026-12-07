@@ -102,8 +102,8 @@ fn cavity_settings() -> SimpleSettings {
 
 fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
-    u.set_bc(geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))?;
-    u.set_bc(geom, "walls", Box::new(FixedValue::vector([0.0; 3])))?;
+    u.set_bc(geom, "lid", FixedValue::vector([1.0, 0.0, 0.0]))?;
+    u.set_bc(geom, "walls", FixedValue::vector([0.0; 3]))?;
     let p = ScalarField::uniform("p", geom, 0.0);
     Ok((u, p, cavity_settings()))
 }
@@ -141,8 +141,7 @@ fn solver_with(mesh: Mesh, f: fn(Vec3) -> Vec3) -> SimpleSolver {
         })
         .collect();
     for (name, vals) in bnd {
-        u.set_bc(&geom, &name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        u.set_bc(&geom, &name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     u.values = geom.mesh.cell_centres().iter().map(|&c| f(c)).collect();
     let p = ScalarField::uniform("p", &geom, 0.0);
@@ -364,12 +363,12 @@ fn layer_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, Simp
         .faces()
         .map(|f| [u_star(geom.mesh.face_centres()[f][1]), 1.0, 0.0])
         .collect();
-    u.set_bc(geom, "inlet", Box::new(FixedValue(Profile::PerFace(inlet))))?;
-    u.set_bc(geom, "bottom", Box::new(FixedValue::vector([0.0, 1.0, 0.0])))?;
-    u.set_bc(geom, "top", Box::new(FixedValue::vector([1.0, 1.0, 0.0])))?;
-    u.set_bc(geom, "outlet", Box::new(ZeroGradient))?;
+    u.set_bc(geom, "inlet", FixedValue(Profile::PerFace(inlet)))?;
+    u.set_bc(geom, "bottom", FixedValue::vector([0.0, 1.0, 0.0]))?;
+    u.set_bc(geom, "top", FixedValue::vector([1.0, 1.0, 0.0]))?;
+    u.set_bc(geom, "outlet", ZeroGradient)?;
     let mut p = ScalarField::uniform("p", geom, 0.0);
-    p.set_bc(geom, "outlet", Box::new(FixedValue::scalar(0.0)))?;
+    p.set_bc(geom, "outlet", FixedValue::scalar(0.0))?;
     let mut s = SimpleSettings::new(1.0 / R_LAYER, Coupling::Simplec);
     s.convection = ConvScheme::LinearUpwind;
     s.non_orth_correctors = 1;

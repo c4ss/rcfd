@@ -41,13 +41,11 @@ fn solver(f: usize, u0: [f64; 3]) -> SimpleSolver {
             [6.0 * s * (1.0 - s), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof))).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(spec.step / 100.0, Coupling::Simple);
     st.convection = ConvScheme::LinearUpwind;
     st.h_from_solution = true;

@@ -1,5 +1,4 @@
-//! Region roles of an imported mesh: ground-truth files, a scorer for a role assignment and the name-guess baseline
-//! (F-1022, ADR 0935).
+//! Region roles of an imported mesh: ground-truth files, a scorer for a role assignment and the name-guess baseline.
 //!
 //! A truth file names every region of a mesh with its role: the kind, the feature (case key) that uses it and its pair
 //! partner. An assignment, made by a client or by [`guess_kind_assignment`], gives roles by region name; [`score`] counts
@@ -29,7 +28,7 @@ pub const KINDS: &[&str] = &[
     "fixed_support",
     "load_surface",
 ];
-/// Features (case keys of ADR 0932's data model) that use a region.
+/// Features (case keys data model) that use a region.
 pub const FEATURES: &[&str] = &[
     "boundaries",
     "mesh.periodic_pairs",

@@ -64,13 +64,11 @@ fn laminar_step(
             [6.0 * s * (1.0 - s), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof))).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(spec.step / re_h, coupling);
     if let Some((au, ap)) = alphas {
         st.alpha_u = au;

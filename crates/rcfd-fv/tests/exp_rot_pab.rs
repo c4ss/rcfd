@@ -129,13 +129,12 @@ fn sector_run(periodic: bool, nz: usize, height: f64, rotating: bool, mode: Wall
     let mut u = VectorField::uniform("U", &geom, [0.0, 0.0, U]);
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     for w in walls() {
-        u.set_bc(&geom, &w, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, &w, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     if !periodic {
-        u.set_bc(&geom, "zmin", Box::new(FixedValue::vector([0.0, 0.0, U])))
-            .unwrap();
-        u.set_bc(&geom, "zmax", Box::new(ZeroGradient)).unwrap();
-        p.set_bc(&geom, "zmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        u.set_bc(&geom, "zmin", FixedValue::vector([0.0, 0.0, U])).unwrap();
+        u.set_bc(&geom, "zmax", ZeroGradient).unwrap();
+        p.set_bc(&geom, "zmax", FixedValue::scalar(0.0)).unwrap();
     }
     let mut s = PimpleSolver::new(geom, u, p, settings(NU, Some(Limiter::BarthJespersen)));
     let dt = dt_deg();
@@ -277,11 +276,10 @@ fn top_hat_overshoot(lim: Option<Limiter>) -> (f64, Vec<Vec3>) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let h = |x: f64| if (0.1..0.3).contains(&x) { 1.0 } else { 0.0 };
     let mut u = VectorField::from_fn("U", &geom, |c| [1.0, h(c[0]), 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut s = PimpleSolver::new(geom, u, p, settings(1e-6, lim));
     let mut o: f64 = 0.0;
     for _ in 0..80 {
@@ -330,12 +328,11 @@ fn cavity_run(v: Vec3) -> (PimpleSolver, Vec<Vec3>) {
     let mesh = cavity_2d_rect(8, 8, 1.0, 1.0).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, v);
-    u.set_bc(&geom, "walls", Box::new(FixedValue(Profile::Uniform(v))))
-        .unwrap();
+    u.set_bc(&geom, "walls", FixedValue(Profile::Uniform(v))).unwrap();
     u.set_bc(
         &geom,
         "lid",
-        Box::new(FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0])))),
+        FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0]))),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);

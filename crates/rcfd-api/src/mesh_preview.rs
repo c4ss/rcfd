@@ -747,7 +747,7 @@ fn internal(message: String) -> RpcError {
 
 /// True when `dir` holds a store of `mesh` (same hash, cells and points).
 fn holds(dir: &Path, mesh: &Mesh) -> bool {
-    rcfd_tsstore::Reader::open(dir).is_ok_and(|r| {
+    rcfd_io::tsstore::Reader::open(dir).is_ok_and(|r| {
         r.mesh_hash() == mesh.content_hash() && r.n_cells() == mesh.n_cells() && r.n_points() == mesh.n_points()
     })
 }
@@ -767,7 +767,7 @@ fn write_store(dir: &Path, mesh: &Mesh) -> Rpc<(PathBuf, bool)> {
         TMP.fetch_add(1, Ordering::Relaxed)
     ));
     let written = (|| -> Result<(), String> {
-        let w = rcfd_tsstore::Writer::create(&tmp, mesh, rcfd_tsstore::WriteOptions::default())
+        let w = rcfd_io::tsstore::Writer::create(&tmp, mesh, rcfd_io::tsstore::WriteOptions::default())
             .map_err(|e| e.to_string())?;
         w.finish().map_err(|e| e.to_string())?;
         if path.exists() {

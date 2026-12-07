@@ -1,4 +1,4 @@
-//! Eigenpairs of a real unsymmetric pencil nearest a shift (F-653, ADR 0580 D1).
+//! Eigenpairs of a real unsymmetric pencil nearest a shift.
 //!
 //! [`nearest_pencil_eigenpairs`]: the `count` eigenpairs of `A x = lambda B x` (`A`, `B` real, square, sparse; neither need be
 //! symmetric, `B` may be singular) nearest a real shift `sigma`, by Arnoldi's process on the shift-invert operator `T = (A -
@@ -9,7 +9,7 @@
 //! of its Ritz vector). Every returned pair carries its true residual `||A x - lambda B x|| / (||A x|| + |lambda| ||B x||)`.
 //! No restart: the Krylov dimension grows to `max_steps`. Every operation is sequential with a fixed order.
 //!
-//! The backward error (F-664, ADR 0587). Every returned pair also carries its normwise backward error `eta = ||A x - lambda B
+//! The backward error. Every returned pair also carries its normwise backward error `eta = ||A x - lambda B
 //! x|| / ((||A||_F + |lambda| ||B||_F) ||x||)` (2-norms of the vectors, Frobenius norms of the matrices): the smallest `eps`
 //! for which `(A + dA) x = lambda (B + dB) x` with `||dA||_F <= eps ||A||_F` and `||dB||_F <= eps ||B||_F` (attained by a
 //! rank-one pair; ADR 0587 arithmetic 1). The convergence test is the one above: every returned pair has `est = |h_(m+1,m)|
@@ -18,7 +18,7 @@
 //! (||A||_F + |sigma| ||B||_F) / (||A||_F + |lambda| ||B||_F)`; at the shift 0, `rho < 1` and `eta < tolerance`. Rounding adds
 //! a term of the order of the unit roundoff times the growth of the factor and the spread `|lambda - sigma| / min_k
 //! |lambda_k - sigma|` of the returned pairs (ADR 0587 arithmetic 3). The relative measure `residuals` is not a backward
-//! error: it is amplified by `||A - sigma B|| ||x|| / ||A x||`, the spread of the spectrum (ADR 0580 amendment 2).
+//! error: it is amplified by `||A - sigma B|| ||x|| / ||A x||`, the spread of the spectrum.
 
 use crate::complex::C64;
 use crate::eigen_general::{general_eigen, GeneralEigenError};
@@ -28,7 +28,7 @@ use crate::skyline_lu::EnvelopeLu;
 use std::fmt;
 
 /// An Arnoldi vector whose norm after the orthogonalisation is below this fraction of its norm before is taken as the end of
-/// an invariant subspace (ADR 0580 D1).
+/// an invariant subspace.
 pub const BREAKDOWN: f64 = 1e-13;
 
 /// Options of [`nearest_pencil_eigenpairs`].
@@ -160,7 +160,7 @@ pub struct PencilEigen {
     pub vectors: Vec<Vec<C64>>,
     /// `||A x - lambda B x|| / (||A x|| + |lambda| ||B x||)` of each pair.
     pub residuals: Vec<f64>,
-    /// The normwise backward error `||A x - lambda B x|| / ((||A||_F + |lambda| ||B||_F) ||x||)` of each pair (F-664, ADR
+    /// The normwise backward error `||A x - lambda B x|| / ((||A||_F + |lambda| ||B||_F) ||x||)` of each pair (ADR
     /// 0587): at most `rho` times its estimate in exact arithmetic (the module documentation).
     pub backward_errors: Vec<f64>,
     /// The convergence estimate `|h_(m+1,m)| |e_m^T y| / |theta|` of each pair.
@@ -287,7 +287,7 @@ fn cnorm(x: &[C64]) -> f64 {
     x.iter().map(|z| z.norm_sqr()).sum::<f64>().sqrt()
 }
 
-/// The Frobenius norm of the stored values, summed row by row in storage order (ADR 0587 D1).
+/// The Frobenius norm of the stored values, summed row by row in storage order.
 fn frobenius(a: &CsrMatrix) -> f64 {
     let mut s = 0.0;
     for r in 0..a.n {
@@ -298,8 +298,8 @@ fn frobenius(a: &CsrMatrix) -> f64 {
     s.sqrt()
 }
 
-/// The `count` eigenpairs of `A x = lambda B x` nearest `options.shift` (ADR 0580 D1), each with its residual, its
-/// convergence estimate and its normwise backward error (ADR 0587 D1). Converged when every returned pair has the estimate
+/// The `count` eigenpairs of `A x = lambda B x` nearest `options.shift`, each with its residual, its
+/// convergence estimate and its normwise backward error. Converged when every returned pair has the estimate
 /// `|h_(m+1,m)| |e_m^T y| / |theta| <= options.tolerance`, which bounds the backward error by `rho` times the tolerance in exact
 /// arithmetic (`rho = (||A||_F + |sigma| ||B||_F) / (||A||_F + |lambda| ||B||_F)`, below 1 at the shift 0; the module
 /// documentation).

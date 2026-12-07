@@ -76,11 +76,11 @@ fn rigid(omega: f64, x: Vec3) -> Vec3 {
     vec3::scale(vec3::cross(Z, x), omega)
 }
 
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> Box<FixedValue> {
+fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> FixedValue {
     let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
+    FixedValue(Profile::PerFace(
         g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    )))
+    ))
 }
 
 /// GCL residual of a step's data, computed here from its volumes and mesh flux: `max_c abs(V1 - V0 - dt sum sigma m) /
@@ -328,9 +328,9 @@ fn sf_checks(nonorth: usize) -> Fails {
             let mut u = VectorField::from_fn("U", &g, |c| vec3::scale(xhat(c), u_in * RI / c[0].hypot(c[1])));
             u.set_bc(&g, "cylinder", per_face(&g, "cylinder", |x| vec3::scale(xhat(x), u_in)))
                 .unwrap();
-            u.set_bc(&g, "farfield", Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&g, "farfield", ZeroGradient).unwrap();
             let mut p = ScalarField::uniform("p", &g, 0.0);
-            p.set_bc(&g, "farfield", Box::new(FixedValue::scalar(0.0))).unwrap();
+            p.set_bc(&g, "farfield", FixedValue::scalar(0.0)).unwrap();
             PimpleSolver::new(g, u, p, settings_n(nu, nonorth))
         },
         omega,
@@ -473,7 +473,7 @@ fn uniform_run(sc: &SlidingInterface, u0: Vec3, dt: f64, steps: usize, alter: Al
         |g| {
             let mut u = VectorField::uniform("U", &g, u0);
             for n in &names {
-                u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+                u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
             }
             let p = ScalarField::uniform("p", &g, 0.0);
             PimpleSolver::new(g, u, p, settings(0.1))
@@ -842,8 +842,7 @@ fn tc_solver(g: Arc<FvGeometry>, nu: f64, nonorth: usize) -> PimpleSolver {
     let mut u = VectorField::uniform("U", &g, vec3::ZERO);
     u.set_bc(&g, "cylinder", per_face(&g, "cylinder", |x| rigid(1.0, x)))
         .unwrap();
-    u.set_bc(&g, "farfield", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&g, "farfield", FixedValue::vector(vec3::ZERO)).unwrap();
     let p = ScalarField::uniform("p", &g, 0.0);
     PimpleSolver::new(g, u, p, settings_n(nu, nonorth))
 }
@@ -1036,7 +1035,7 @@ fn mode_solver(g: Arc<FvGeometry>, mode: &mut Mode, scale: f64, nu: f64, nonorth
         u.values[c] = vec3::scale(vec3::cross(Z, xhat(*x)), mode.phi(r) / scale);
     }
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&g, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&g, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     PimpleSolver::new(g, u, p, settings_n(nu, nonorth))

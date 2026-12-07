@@ -80,14 +80,12 @@ fn solve(
         Heating::Flux => (0.0, 0.0),
     };
     let mut t = ScalarField::uniform("T", geom, t_init);
-    t.set_bc(geom, inlet, Box::new(FixedValue::scalar(t_in))).unwrap();
-    t.set_bc(geom, outlet, Box::new(ZeroGradient)).unwrap();
+    t.set_bc(geom, inlet, FixedValue::scalar(t_in)).unwrap();
+    t.set_bc(geom, outlet, ZeroGradient).unwrap();
     for w in walls {
         match heating {
-            Heating::WallT => t.set_bc(geom, w, Box::new(FixedValue::scalar(0.0))).unwrap(),
-            Heating::Flux => t
-                .set_bc(geom, w, Box::new(FixedGradient(Profile::scalar(1.0))))
-                .unwrap(),
+            Heating::WallT => t.set_bc(geom, w, FixedValue::scalar(0.0)).unwrap(),
+            Heating::Flux => t.set_bc(geom, w, FixedGradient(Profile::scalar(1.0))).unwrap(),
         }
     }
     let mut en = EnergySolver::new(geom.clone(), t, alpha);

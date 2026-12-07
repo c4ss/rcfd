@@ -234,7 +234,7 @@ fn uniform_full_by(
         .collect();
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings_ps());
@@ -425,7 +425,7 @@ fn uniform_periodic(sc: &PeriodicSlidingInterface, u0: Vec3, dt: f64, steps: usi
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings_ps6());
@@ -493,11 +493,11 @@ fn xhat(x: Vec3) -> Vec3 {
     vec3::unit([x[0], x[1], 0.0])
 }
 
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> Box<FixedValue> {
+fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> FixedValue {
     let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
+    FixedValue(Profile::PerFace(
         g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    )))
+    ))
 }
 
 /// NS's inlet `(1 + 0.5 sin 6 theta) x_hat` (ADR 0641).
@@ -566,9 +566,9 @@ fn k1_non_symmetric_sector_flow_of_adr0641_coupled_equals_f721() {
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::from_fn("U", &g, |c| vec3::scale(xhat(c), 1.0 / c[0].hypot(c[1])));
     u.set_bc(&g, "inner", per_face(&g, "inner", ns_inlet)).unwrap();
-    u.set_bc(&g, "outer", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, "outer", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, "outer", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, "outer", FixedValue::scalar(0.0)).unwrap();
     let mut s = PimpleSolver::new(g, u, p, settings_ps6());
     let mut recs = Vec::new();
     for n in 1..=steps {
@@ -616,9 +616,9 @@ fn k2_known_miss_planar_through_flow_of_adr0641_coupled_equals_f721() {
     let inlet = |x: Vec3| [0.0, 0.5 * (1.0 + 0.5 * (2.0 * PI * x[0]).sin()), 0.0];
     let mut u = VectorField::uniform("U", &g, [0.0, 0.5, 0.0]);
     u.set_bc(&g, "ymin", per_face(&g, "ymin", inlet)).unwrap();
-    u.set_bc(&g, "ymax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, "ymax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, "ymax", FixedValue::scalar(0.0)).unwrap();
     let mut s = PimpleSolver::new(g, u, p, settings_ps6());
     let mut recs = Vec::new();
     for n in 1..=steps {

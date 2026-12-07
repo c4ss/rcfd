@@ -1,18 +1,18 @@
-//! The two-way coupling helper of an elastic solid with the flow solver. Declared by ADR 0291; filled by ADR 0434 (the
-//! registration of F-401; design stub ADR 0304).
+//! The two-way coupling helper of an elastic solid with the flow solver. Declared; filled (the
+//! registration; design stub ADR 0304).
 //!
 //! [`ChannelMotion`] turns the displacement of the wall points of a flow's moving wall (in the order of
 //! `cosim::FlowWall::point_ids`) into the position of every mesh point of a straight channel whose wall is the end face: every
 //! point moves along the channel's axis by the axial displacement of the wall point on its line (the same transverse
 //! coordinates), times a weight that falls linearly from 1 on the wall to 0 at a given distance from it. It is the
-//! `cosim::MeshMotion` of the piston on an elastic bar (ADR 0434 D5). Only the axial component is applied: the transverse
+//! `cosim::MeshMotion` of the piston on an elastic bar. Only the axial component is applied: the transverse
 //! displacement of the interface is not followed (it would move the points of the side walls off their planes).
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::cosim::{FlowWall, MeshMotion};
 use rcfd_mesh::Mesh;
 
-/// The mesh motion of a straight channel whose wall patch is its end face (ADR 0434 D5).
+/// The mesh motion of a straight channel whose wall patch is its end face.
 #[derive(Debug, Clone)]
 pub struct ChannelMotion {
     reference: Vec<Vec3>,

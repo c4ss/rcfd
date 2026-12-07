@@ -213,10 +213,10 @@ struct Rebuilt {
 
 fn rebuild(geom: &FvGeometry, values: Vec<f64>) -> Rebuilt {
     let mut t = ScalarField::uniform("T", geom, 0.5);
-    t.set_bc(geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
+    t.set_bc(geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(geom, "ymin", FixedValue::scalar(0.0)).unwrap();
     for p in ["xmax", "ymax"] {
-        t.set_bc(geom, p, Box::new(ZeroGradient)).unwrap();
+        t.set_bc(geom, p, ZeroGradient).unwrap();
     }
     t.values = values;
     let label: Vec<usize> = geom

@@ -17,9 +17,9 @@
 use rcfd_api::case::Case;
 use rcfd_api::design::ledger;
 use rcfd_api::service::{Service, ServiceConfig};
+use rcfd_io::tsstore::{IndexSource, Precision, Reader};
 use rcfd_project::records::{hash_bytes, ResidualLine, RunState};
 use rcfd_project::{jsonl, Project};
-use rcfd_tsstore::{IndexSource, Precision, Reader};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -320,7 +320,7 @@ fn s1_controls_tampered_copies_are_reported() {
         let s = r.snapshots();
         s[s.len() - 2].end_offset()
     };
-    let store = fields.join(rcfd_tsstore::STORE_FILE);
+    let store = fields.join(rcfd_io::tsstore::STORE_FILE);
     let b = std::fs::read(&store).unwrap();
     std::fs::write(&store, &b[..cut as usize]).unwrap();
     let probs = project_problems(&d, &runs);

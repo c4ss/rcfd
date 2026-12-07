@@ -223,10 +223,8 @@ fn cavity_fs(n: usize, dt: f64, f: FractionalSettings, tight: bool) -> Cavity {
     let mesh = Arc::new(cavity_2d(n, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.01);
     st.convection = ConvScheme::LinearUpwind;
@@ -294,10 +292,8 @@ fn simplec_cavity() -> Cavity {
     let mesh = Arc::new(cavity_2d(40, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(0.01, Coupling::Simplec);
     s.convection = ConvScheme::LinearUpwind;
@@ -392,13 +388,13 @@ fn mode(n: usize, nu: f64, scheme: TimeScheme) -> PimpleSolver {
     let mesh = Arc::new(box_2d(n, n, 1.0, 1.0, false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::from_fn("U", &geom, |c| [0.0, (PI * c[0]).sin(), 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "xmax", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    u.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
-    p.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "ymin", FixedValue::scalar(0.0)).unwrap();
+    p.set_bc(&geom, "ymax", FixedValue::scalar(0.0)).unwrap();
     let mut st = PimpleSettings::piso(nu);
     st.convection = ConvScheme::Central;
     st.time_scheme = scheme;
@@ -535,10 +531,8 @@ fn a1_euler_and_non_periodic_bdf2_unchanged_bitwise() {
     let mesh = Arc::new(cavity_2d(16, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.01);
     st.convection = ConvScheme::LinearUpwind;

@@ -708,25 +708,26 @@ fn open_group_errors(case: &Case, geom: &FvGeometry, contacts: &[cht::Contact]) 
 }
 
 /// Heat-flux boundary condition `FixedGradient(q/k)` with the per-face conductivity (`q` INTO the domain, per face).
-pub fn heat_flux_bc(model: &ChtModel, geom: &FvGeometry, patch: &str, q: &[f64]) -> Box<dyn Bc> {
-    Box::new(FixedGradient(model.flux_profile(geom, patch, q)))
+pub fn heat_flux_bc(model: &ChtModel, geom: &FvGeometry, patch: &str, q: &[f64]) -> Bc {
+    FixedGradient(model.flux_profile(geom, patch, q)).into()
 }
 
 /// The convection / thin-wall / radiation condition of a patch from `boundaries.<patch>`.
-pub fn convective_bc(case: &Case, model: &ChtModel, geom: &FvGeometry, patch: &str) -> Box<dyn Bc> {
+pub fn convective_bc(case: &Case, model: &ChtModel, geom: &FvGeometry, patch: &str) -> Bc {
     let p = |f: &str| format!("boundaries.{patch}.{f}");
     let h = gf(case, &p("heat_transfer_coefficient")).max(0.0);
     let th = list_f(case, &p("wall_thickness"));
     let kw = list_f(case, &p("wall_conductivity"));
     let wall_resistance: f64 = th.iter().zip(&kw).map(|(t, k)| t / k).sum();
-    Box::new(ConvectiveWall {
+    ConvectiveWall {
         k: model.patch_k(geom, patch),
         h,
         t_inf: gf(case, &p("free_stream_temperature")),
         wall_resistance,
         emissivity: gf(case, &p("wall_emissivity")),
         t_rad: gf(case, &p("radiation_temperature")),
-    })
+    }
+    .into()
 }
 
 /// Prescribed face flux `u(x_f) . S_f` from `initial.velocity` and `initial.velocity_expression_x/y/z` at the face centres;

@@ -225,10 +225,10 @@ fn solver(mesh: Mesh, s: PimpleSettings) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut pr = ScalarField::uniform("p", &geom, 0.0);
-    pr.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    pr.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, pr, s)
 }
 
@@ -241,7 +241,7 @@ fn inflow(n: usize, dt: f64) -> f64 {
 /// One step of the fixed-mesh channel with the inflow of step `n`.
 fn step(fl: &mut PimpleSolver, n: usize, dt: f64) {
     let g = fl.geom.clone();
-    fl.u.set_bc(&g, INFLOW, Box::new(FixedValue::vector([inflow(n, dt), 0.0, 0.0])))
+    fl.u.set_bc(&g, INFLOW, FixedValue::vector([inflow(n, dt), 0.0, 0.0]))
         .unwrap();
     fl.step(dt);
 }

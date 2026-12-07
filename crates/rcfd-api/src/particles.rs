@@ -1,6 +1,6 @@
 //! Lagrangian particle tracking in the settings tree (F-056, ADR 0028 D9).
 //!
-//! The numerics live in `rcfd-particles`; this module reads and checks the `particles` section, builds the tracker on the
+//! The numerics live in `rcfd_fv::particles`; this module reads and checks the `particles` section, builds the tracker on the
 //! simulation mesh and runs it on a frozen (converged or prescribed) velocity field or alongside a transient flow. The flow
 //! is never modified (one-way coupling). Every numeric key has an explicit unset sentinel (`-1`) with a located error when it
 //! is needed and unset.
@@ -11,8 +11,8 @@ use crate::case::{Case, Diagnostic};
 use crate::sim::Simulation;
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::Vec3;
-use rcfd_particles::vtp::write_vtp;
-use rcfd_particles::{
+use rcfd_fv::particles::vtp::write_vtp;
+use rcfd_fv::particles::{
     ConeSpec, Dispersion, DragLaw, ErosionSpec, FilmGas, Flow, InjKind, InjectorExt, InjectorSpec, Interp, Options,
     RoughSpec, Scheme, SizeDist, Tracker, VelMode, WallAction,
 };
@@ -77,11 +77,11 @@ pub fn injection_names(case: &Case) -> Vec<String> {
 pub const NO_PRESET: &str = "none";
 
 /// Schema of `particles.erosion.material` (ADR 0197 P1): `"none"` or the name of a preset of
-/// [`rcfd_particles::EROSION_PRESETS`]; left out of the settings hash at its default.
+/// [`rcfd_fv::particles::EROSION_PRESETS`]; left out of the settings hash at its default.
 fn erosion_material_schema() -> Schema {
     let mut names = vec![NO_PRESET];
-    names.extend(rcfd_particles::EROSION_PRESETS.iter().map(|p| p.name));
-    let rows: Vec<String> = rcfd_particles::EROSION_PRESETS
+    names.extend(rcfd_fv::particles::EROSION_PRESETS.iter().map(|p| p.name));
+    let rows: Vec<String> = rcfd_fv::particles::EROSION_PRESETS
         .iter()
         .map(|p| {
             format!(
@@ -93,7 +93,7 @@ fn erosion_material_schema() -> Schema {
     let doc = format!(
         "Preset of k, n and density (ADR 0197): none = no preset (k, n and density must be set); {}. With a preset, k, n and density written with a value other than -1 override it, and k and n are overridden together or not at all; the report and particle_erosion.csv record the preset and the values used. {}",
         rows.join("; "),
-        rcfd_particles::PRESET_PROVENANCE
+        rcfd_fv::particles::PRESET_PROVENANCE
     );
     Schema::enumeration(NO_PRESET, &names).doc(&doc).hash_omit_default()
 }
@@ -380,9 +380,9 @@ pub fn vapour_species(case: &Case) -> String {
 }
 
 /// The evaporation spec of the case table (ADR 0348 D1).
-pub fn evaporation_spec(case: &Case) -> rcfd_particles::EvaporationSpec {
+pub fn evaporation_spec(case: &Case) -> rcfd_fv::particles::EvaporationSpec {
     let p = |k: &str| gf(case, &format!("particles.evaporation.{k}"));
-    rcfd_particles::EvaporationSpec {
+    rcfd_fv::particles::EvaporationSpec {
         latent_heat: p("latent_heat"),
         boiling_temperature: p("boiling_temperature"),
         boiling_pressure: p("boiling_pressure"),
@@ -397,9 +397,9 @@ pub fn evaporation_spec(case: &Case) -> rcfd_particles::EvaporationSpec {
 }
 
 /// The breakup spec of the case table (ADR 0348 D1).
-pub fn breakup_spec(case: &Case) -> rcfd_particles::BreakupSpec {
+pub fn breakup_spec(case: &Case) -> rcfd_fv::particles::BreakupSpec {
     let p = |k: &str| gf(case, &format!("particles.breakup.{k}"));
-    rcfd_particles::BreakupSpec {
+    rcfd_fv::particles::BreakupSpec {
         surface_tension: p("surface_tension"),
         liquid_viscosity: p("liquid_viscosity"),
         c_f: p("c_f"),
@@ -543,7 +543,7 @@ pub(crate) fn model_k_epsilon(
     let eps = k
         .iter()
         .zip(&w.values)
-        .map(|(k, w)| rcfd_turb::sst::BETA_STAR * k * w)
+        .map(|(k, w)| rcfd_fv::turb::sst::BETA_STAR * k * w)
         .collect();
     Ok((k, eps))
 }
@@ -626,7 +626,7 @@ pub struct ErosionConstants {
     /// Density of the wall material [kg/m^3].
     pub density: f64,
     /// The preset named by `particles.erosion.material`, if any.
-    pub preset: Option<rcfd_particles::ErosionPreset>,
+    pub preset: Option<rcfd_fv::particles::ErosionPreset>,
     /// For `k`, `n` and `density`: true when the value is the preset's (the case leaves the key at -1).
     pub from_preset: [bool; 3],
 }
@@ -637,7 +637,7 @@ const EROSION_KEYS: [&str; 3] = ["k", "n", "density"];
 /// The constants of the erosion model (ADR 0197 P3): with a preset, each key the case leaves at -1 takes the preset value
 /// and a written value overrides it; without one, the values as written.
 pub fn erosion_constants(case: &Case) -> ErosionConstants {
-    let preset = rcfd_particles::erosion_preset(&gs(case, "particles.erosion.material")).copied();
+    let preset = rcfd_fv::particles::erosion_preset(&gs(case, "particles.erosion.material")).copied();
     let written = EROSION_KEYS.map(|k| gf(case, &format!("particles.erosion.{k}")));
     let Some(p) = preset else {
         let [k, n, density] = written;
@@ -755,7 +755,7 @@ fn check_rough_wall(case: &Case, out: &mut Vec<Diagnostic>) {
         }
     }
     let s = gf(case, "particles.rough_wall.angle_std");
-    if !(s > 0.0 && s <= rcfd_particles::rough::MAX_ANGLE_STD_DEG) {
+    if !(s > 0.0 && s <= rcfd_fv::particles::rough::MAX_ANGLE_STD_DEG) {
         out.push(d(
             "particles.rough_wall.angle_std",
             "the standard deviation of the roughness angle [degrees] must be set in (0, 30]; -1 means unset",
@@ -1416,7 +1416,7 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
         let t_fluid = sim
             .field("T")
             .map_err(|e| vec![d("particles.heat_transfer", format!("carrier temperature: {e}"))])?;
-        tr.set_thermal(rcfd_particles::Thermal {
+        tr.set_thermal(rcfd_fv::particles::Thermal {
             cp_p: gf(case, "particles.particle_cp"),
             k_f: gf(case, "physics.conductivity"),
             cp_f: gf(case, "physics.cp"),
@@ -1439,7 +1439,7 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
             .map_err(|e| vec![d("particles.breakup", e.to_string())])?;
     }
     if film(case) {
-        let spec = rcfd_particles::FilmSpec {
+        let spec = rcfd_fv::particles::FilmSpec {
             patches: film_patches(case),
             density,
             viscosity: gf(case, "particles.film.viscosity"),

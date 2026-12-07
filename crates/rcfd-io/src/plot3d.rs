@@ -1,4 +1,4 @@
-//! Plot3D structured grids and function files (F-119, ADR 0011 section 2.3).
+//! Plot3D structured grids and function files (ADR 0011 section 2.3).
 //!
 //! Written from the public Plot3D description: a multi-block grid file holds the block count, the `ni nj nk` of
 //! each block (`ni nj` in 2D) and then, block by block, all `x`, all `y`, all `z` (i fastest) and optionally an

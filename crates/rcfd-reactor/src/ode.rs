@@ -1,7 +1,7 @@
 //! Stiff ODE integrator: 3-stage Radau IIA (order 5) with simplified Newton iteration, forward-difference Jacobian,
 //! dense LU, the embedded error estimate and step-size control of Hairer and Wanner (Solving ODEs II, section IV.8).
 //! Written for this repository. An earlier extrapolated linearly implicit Euler version needed about 70000 steps on a
-//! hydrogen ignition and was discarded (ADR 0013, tuning disclosure).
+//! hydrogen ignition and was discarded (tuning disclosure).
 
 use std::fmt;
 

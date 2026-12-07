@@ -5,11 +5,11 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
-use rcfd_fv::FvGeometry;
-use rcfd_mesh::gen::box_2d;
-use rcfd_turb::{
+use rcfd_fv::turb::{
     create_model, KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel, WallTreatment,
 };
+use rcfd_fv::FvGeometry;
+use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -572,7 +572,7 @@ fn ystar_history(lines: Option<&str>, n: usize, y_lam: f64) -> (f64, f64, Vec<f6
 #[test]
 #[ignore = "diagnosis of the S3 k-epsilon BDF2 known miss, report only (ADR 0210 addendum)"]
 fn s3_kepsilon_bdf2_diagnosis() {
-    let y_lam = rcfd_turb::WallConstants::default().y_plus_lam();
+    let y_lam = rcfd_fv::turb::WallConstants::default().y_plus_lam();
     let (lo, hi, cr) = ystar_history(None, 320, y_lam);
     println!(
         "S3 diagnosis: y*_lam {y_lam:.6}; registered start, T/320: wall-cell y* in [{lo:.4}, {hi:.4}], {} steps with a crossing, first at t {:?}, last at t {:?}",

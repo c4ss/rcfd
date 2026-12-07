@@ -8,7 +8,7 @@ use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
 use rcfd_api::{particle_run, particles};
 use rcfd_core::vec3::Vec3;
-use rcfd_particles::{
+use rcfd_fv::particles::{
     DragLaw, FilmGas, FilmSpec, Flow, InjKind, InjectorExt, InjectorSpec, Interp, Options, Scheme, SizeDist, Tracker,
     VelMode, WallAction,
 };
@@ -399,7 +399,7 @@ fn ct2_ct3(name: &str, text: &str, by: impl Fn(&Simulation) -> Tracker, h: f64) 
         "CT3 {name}: row-6 thickness {:e} against {h:e}, relative {e:e}; injected {}, absorbed {}, largest Re_f {:.4}, gas {:?}, opposed {}",
         film.thickness(k6),
         a.injected(),
-        a.count(rcfd_particles::State::Film),
+        a.count(rcfd_fv::particles::State::Film),
         film.max_reynolds(),
         film.gas(),
         film.opposed()

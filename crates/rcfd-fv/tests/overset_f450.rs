@@ -123,7 +123,7 @@ fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
             .faces()
             .map(|f| tg_u(geom.mesh.face_centres()[f], t))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 

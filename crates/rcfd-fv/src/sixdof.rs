@@ -1,4 +1,4 @@
-//! Six-degree-of-freedom rigid body (F-229, ADR 0033 D6/D7): equations of motion with constraints, spring/damper and
+//! Six-degree-of-freedom rigid body (ADR 0033 D6/D7): equations of motion with constraints, spring/damper and
 //! user-force hooks, two time integrators, and the force and moment of the flow on a set of wall patches.
 //!
 //! State: centre of mass `x`, velocity `v` (world), orientation quaternion `q` (body to world), angular velocity `w`
@@ -539,7 +539,7 @@ impl Body {
     }
 }
 
-/// Force and moment of the flow on the body for the wall patches `patches` (ADR 0033 D6):
+/// Force and moment of the flow on the body for the wall patches `patches`:
 /// `F = rho sum_f [p_f S_f - nu ((grad u)_f + (grad u)_f^T) . S_f]`, `M = sum_f (fc_f - x_ref) x dF_f`, where `S_f` are
 /// the outward (from the fluid) area vectors, `p` is the kinematic pressure and `u` the velocity of the fluid. The
 /// boundary velocity gradient replaces the normal derivative of the cell gradient by the one-sided difference
@@ -557,7 +557,7 @@ pub fn patch_force_moment(
 }
 
 /// [`patch_force_moment`] with the wall pressure of the fixed-flux faces taken from their prescribed pressure gradient
-/// (F-351, ADR 0252; opt-in, nothing in the library calls it). `wall_dpdn` is the vector of `ale::set_follow_conditions` for
+/// (opt-in, nothing in the library calls it). `wall_dpdn` is the vector of `ale::set_follow_conditions` for
 /// the flow step that produced `p`: the outward-normal gradient `g = -n . (u_b,new - u_b,old)/dt` per boundary face (index
 /// `f - n_internal`), `NaN` where none is prescribed. On a face with a finite entry
 ///
@@ -592,7 +592,7 @@ pub fn patch_force_moment_wall_gradient(
     force_moment(geom, u, p, rho, nu, patches, x_ref, Some(wall_dpdn))
 }
 
-/// The load of the flow on every wall face of `patches`, in the order of the patches and of their faces (F-139, ADR 0256;
+/// The load of the flow on every wall face of `patches`, in the order of the patches and of their faces (
 /// opt-in, nothing in the library calls it but `cosim`): the terms that [`patch_force_moment`] sums, `rho [p_f S_f - nu
 /// ((grad u)_f + (grad u)_f^T) . S_f]`, zero on an empty face. With `wall_dpdn` the wall pressure is that of
 /// [`patch_force_moment_wall_gradient`]. Fails for a vector that does not have one entry per boundary face.

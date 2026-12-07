@@ -1,4 +1,4 @@
-//! Computer-fan parameter schema, pre-meshing constraint checker and manufacturing perturbations (wave 46A, ADR 0118).
+//! Computer-fan parameter schema, pre-meshing constraint checker and manufacturing perturbations (wave 46A).
 //!
 //! [`ComputerFan`] is one serialisable description of an axial computer fan (40 to 140 mm): rotor, blade control points,
 //! motor hub, frame and material, plus an optional [`Deviation`] that carries the manufacturing errors of one physical
@@ -99,7 +99,7 @@ pub struct Deviation {
     pub blades: Vec<BladeDeviation>,
 }
 
-/// Parametric axial computer fan (ADR 0118).
+/// Parametric axial computer fan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ComputerFan {
@@ -143,7 +143,7 @@ pub struct ParamSpec {
     pub max: f64,
     /// Default of [`ComputerFan::default`] (`None` for list entries, which differ per entry).
     pub default: Option<f64>,
-    /// Whether the existing sector generators (ADR 0065, 0068) realise the parameter.
+    /// Whether the existing sector generators realise the parameter.
     pub meshed: bool,
 }
 
@@ -446,14 +446,14 @@ fn rename_path(path: &str) -> String {
 }
 
 impl ComputerFan {
-    /// The reduced-order reference fan of ADR 0643 (F-722): the 120 mm, 7-blade [`ComputerFan::default`] with its stations
+    /// The reduced-order reference fan: the 120 mm, 7-blade [`ComputerFan::default`] with its stations
     /// replaced by the ones the ADR 0639 rule gives (at span 0, 0.5 and 1 the zero-lift angle that puts the radius at 7.5 deg
     /// of incidence at 40 percent of the free delivery in the ADR 0119 strip model at 3000 rpm), every section a symmetric
     /// NACA 00xx so that the camber line runs downstream at every station (stagger 69.8 / 75.4 / 77.6 deg). A model fan of
     /// low flow coefficient for the reduced-order tier (its stall window asks for it), not a measured fan; every field but
-    /// `stations` is the default's. Measured in ADR 0643 (`RomModel::default()`, 3000 rpm, rho 1.2): free delivery 0.02826
+    /// `stations` is the default's. Measured (`RomModel::default()`, 3000 rpm, rho 1.2): free delivery 0.02826
     /// m^3/s, no stalled strip down to 0.31 of it, static characteristic peaking at 0.457 of it, so operating points against
-    /// `dp = k Q^2` exist for `k` up to 1.61e5 Pa s^2/m^6. h_slit meshes it; the camber_seam_h C-grid does not (ADR 0643).
+    /// `dp = k Q^2` exist for `k` up to 1.61e5 Pa s^2/m^6. h_slit meshes it; the camber_seam_h C-grid does not.
     pub fn rom_reference() -> Self {
         let cp = |span, chord, stagger_deg, thickness, skew_deg| ControlPoint {
             span,

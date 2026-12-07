@@ -3,7 +3,7 @@
 //! its field store; D4: its pre-launch check; N1: the negative controls (an invalid case, amendment 1; a `--set` entry).
 
 use rcfd_api::solid_case::{run_solid_case_file, SolidOutcome, SolidRun};
-use rcfd_tsstore::{Location, Reader};
+use rcfd_io::tsstore::{Location, Reader};
 use rcfd_workspace::solid_run::{FIELDS, MONITORS};
 use serde_json::Value;
 use std::path::{Path, PathBuf};

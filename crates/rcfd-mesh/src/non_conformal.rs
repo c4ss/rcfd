@@ -1,4 +1,4 @@
-//! Non-conformal mesh interfaces (F-114): two meshes whose interface patches do not match face by face are joined into
+//! Non-conformal mesh interfaces: two meshes whose interface patches do not match face by face are joined into
 //! one ordinary conformal polyhedral mesh by intersecting the two patches.
 //!
 //! Design: the finite-volume solver is not touched. Every non-empty overlap of a face of patch A with a face of patch B
@@ -281,7 +281,7 @@ pub fn join_non_conformal(a: &Mesh, patch_a: &str, b: &Mesh, patch_b: &str, tol:
 }
 
 /// Join mesh `b` to mesh `a` across interface patches that lie on one circular cylinder about the axis through `origin`
-/// along `axis` (F-126, ADR 0109), e.g. the outer surface of a rotor drum and the inner surface of the stator around it.
+/// along `axis`, e.g. the outer surface of a rotor drum and the inner surface of the stator around it.
 ///
 /// As [`join_non_conformal`], with the patches mapped to `(r theta, axial)` on the cylinder of radius `r` (the mean
 /// radius of patch A's points) instead of a plane; overlap points are placed on the cylinder. Every overlap face is a
@@ -733,13 +733,13 @@ fn join_impl(
     ))
 }
 
-/// Overlap-face non-orthogonality (degrees) above which a cylindrical interface is rejected before a run (ADR 0112): the
-/// smallest angle at which a steady run diverged in ADR 0109 (72.7 deg), rounded down.
+/// Overlap-face non-orthogonality (degrees) above which a cylindrical interface is rejected before a run: the
+/// smallest angle at which a steady run diverged (72.7 deg), rounded down.
 pub const CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG: f64 = 70.0;
-/// Largest overlap-face non-orthogonality with a converged steady run in ADR 0109 (mesh K2, 48.745 deg, `face_flux`).
+/// Largest overlap-face non-orthogonality with a converged steady run (mesh K2, 48.745 deg, `face_flux`).
 pub const CYLINDRICAL_INTERFACE_VERIFIED_DEG: f64 = 48.75;
 
-/// Worst non-orthogonality of a set of interface faces and what it would take to bring it to a limit (ADR 0112).
+/// Worst non-orthogonality of a set of interface faces and what it would take to bring it to a limit.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct InterfaceOrthogonality {
     /// Worst angle between the face area vector and the owner-to-neighbour centre vector `d`, degrees.
@@ -788,7 +788,7 @@ impl InterfaceOrthogonality {
     }
 }
 
-/// Pre-flight of a joined interface (ADR 0112): the worst non-orthogonality of the internal faces `faces` (normally
+/// Pre-flight of a joined interface: the worst non-orthogonality of the internal faces `faces` (normally
 /// [`JoinReport::interface_faces`]), measured as in [`crate::quality`], against `limit_deg`.
 pub fn interface_non_orthogonality(mesh: &Mesh, faces: &[usize], limit_deg: f64) -> Result<InterfaceOrthogonality> {
     if !(limit_deg > 0.0 && limit_deg < 90.0) {
@@ -826,7 +826,7 @@ pub fn interface_non_orthogonality(mesh: &Mesh, faces: &[usize], limit_deg: f64)
 }
 
 /// Radial size `h` of the interface-adjacent cells on both sides of a cylindrical interface of radius `radius` for which the
-/// geometric bound of the overlap-face non-orthogonality is `max_deg` (ADR 0112). The blocks span `sector_angle` with
+/// geometric bound of the overlap-face non-orthogonality is `max_deg`. The blocks span `sector_angle` with
 /// `n_around` cells and the same axial range `axial_length` with `n_axial` uniform layers; the centre offset along the
 /// interface is below half the sum of the two pitches around (zero for equal counts) and axially (zero for equal layer
 /// counts), the centre distance across is about `h`, so `h = hypot(offset around, offset axially) / tan(max_deg)`. At 45 deg

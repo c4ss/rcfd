@@ -108,14 +108,11 @@ fn channel(sheared: bool, moving_bottom: bool, with_jump: bool, settings: Pimple
     let geom = geom(true, sheared);
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     if moving_bottom {
-        u.set_bc(&geom, "ymin", Box::new(FixedValue(profile(&geom, "ymin"))))
-            .unwrap();
-        u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, "ymin", FixedValue(profile(&geom, "ymin"))).unwrap();
+        u.set_bc(&geom, "ymax", Symmetry).unwrap();
     } else {
-        u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-            .unwrap();
-        u.set_bc(&geom, "ymax", Box::new(FixedValue(profile(&geom, "ymax"))))
-            .unwrap();
+        u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
+        u.set_bc(&geom, "ymax", FixedValue(profile(&geom, "ymax"))).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom.clone(), u, p, settings);
@@ -129,14 +126,11 @@ fn channel(sheared: bool, moving_bottom: bool, with_jump: bool, settings: Pimple
 fn duct(sheared: bool, with_jump: bool, settings: PimpleSettings) -> PimpleSolver {
     let geom = geom(false, sheared);
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([U0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([U0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector(vec3::ZERO)).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut flow = PimpleSolver::new(geom.clone(), u, p, settings);
     if with_jump {
         flow.face_jump = Some(jump(&geom, sheared));

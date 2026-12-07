@@ -1,4 +1,4 @@
-//! In-situ adaptive tabulation (Pope 1997) of a chemistry map `phi -> R(phi)` over one time step (roadmap F-223, ADR 0053 D1).
+//! In-situ adaptive tabulation (Pope 1997) of a chemistry map `phi -> R(phi)` over one time step (roadmap F-223).
 //!
 //! A table record holds `(phi0, R0, A, M, Minv)`: the state, the mapped state, the sensitivity matrix `A = dR/dphi` and the
 //! ellipsoid of accuracy `x^T M x <= 1` in scaled input coordinates `x = (phi - phi0)/s`. A query inside an ellipsoid is answered by
@@ -127,7 +127,7 @@ pub fn scaled_dist(a: &[f64], b: &[f64], s: &[f64]) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// Default error scales: 100 K and 0.01 in mass fraction (ADR 0053).
+/// Default error scales: 100 K and 0.01 in mass fraction.
 pub fn default_scales(n_species: usize) -> Vec<f64> {
     let mut s = vec![0.01; n_species + 1];
     s[0] = 100.0;

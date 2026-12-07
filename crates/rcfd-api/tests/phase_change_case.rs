@@ -144,10 +144,8 @@ fn t1_t2_stefan_through_the_tree_equals_the_library() {
     // the library run of the same set-up
     let geom = s.geom.clone();
     let mut tl = ScalarField::uniform("T", &geom, TM - EPS);
-    tl.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(TM + 1.0)))
-        .unwrap();
-    tl.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(TM - EPS)))
-        .unwrap();
+    tl.set_bc(&geom, "xmin", FixedValue::scalar(TM + 1.0)).unwrap();
+    tl.set_bc(&geom, "xmax", FixedValue::scalar(TM - EPS)).unwrap();
     let law = PhaseLaw {
         solidus: TM - EPS,
         liquidus: TM + EPS,

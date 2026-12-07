@@ -1,4 +1,4 @@
-//! Hand-written toy mechanisms with constant-heat-capacity thermodynamics, for tests and examples (ADR 0027). Nothing here
+//! Hand-written toy mechanisms with constant-heat-capacity thermodynamics, for tests and examples. Nothing here
 //! is data of a published mechanism.
 
 use crate::mech::Mechanism;
@@ -64,7 +64,7 @@ pub fn isomer(a_pre: f64, ea_cal: f64, h0_b: f64, with_inert: bool) -> Mechanism
     Mechanism::from_chemkin(&m, Some(&t)).expect("toy isomer mechanism")
 }
 
-/// M3 of ADR 0027: elements X (20 g/mol), Y (30), Z (14); `X2 + Y2 <=> 2 XY`, inert I = Z2.
+/// M3: elements X (20 g/mol), Y (30), Z (14); `X2 + Y2 <=> 2 XY`, inert I = Z2.
 pub fn exchange_texts() -> (String, String) {
     let mech = "ELEMENTS X/20.0/ Y/30.0/ Z/14.0/ END\nSPECIES X2 Y2 XY I END\nREACTIONS\nX2 + Y2 <=> 2XY  1.0E9 0.0 0.0\nEND\n".to_string();
     let e = vec![
@@ -76,7 +76,7 @@ pub fn exchange_texts() -> (String, String) {
     (mech, thermo_text(&e))
 }
 
-/// M4 of ADR 0027 (eddy dissipation): FU = X2, OX = Y2, PR = XY3, inert DI; `FU + 3 OX => 2 PR`.
+/// M4 (eddy dissipation): FU = X2, OX = Y2, PR = XY3, inert DI; `FU + 3 OX => 2 PR`.
 pub fn burner_texts() -> (String, String) {
     let mech = "ELEMENTS X/12.0/ Y/16.0/ Z/14.0/ END\nSPECIES FU OX PR DI END\nREACTIONS\nFU + 3OX => 2PR  1.0E3 0.0 0.0\nEND\n".to_string();
     let e = vec![

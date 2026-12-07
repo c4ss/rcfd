@@ -62,8 +62,7 @@ fn solve(mesh: &Mesh) -> (Vec<f64>, f64, bool) {
             .faces()
             .map(|f| [exact(geom.mesh.face_centres()[f]), 0.0, 0.0])
             .collect();
-        phi.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        phi.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     phi.values.iter_mut().for_each(|v| *v = 0.0);
     let gam = uniform_gamma(&geom, 1.0);

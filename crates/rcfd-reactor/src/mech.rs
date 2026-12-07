@@ -55,7 +55,7 @@ pub struct Species {
     pub low: [f64; 7],
     /// Coefficients for T >= t_mid.
     pub high: [f64; 7],
-    /// Optional nine-coefficient form (ADR 0027 D6a); when present it replaces the NASA-7 polynomials.
+    /// Optional nine-coefficient form; when present it replaces the NASA-7 polynomials.
     pub nasa9: Option<Vec<Nasa9Range>>,
 }
 

@@ -1,4 +1,4 @@
-//! A Gmsh `.msh` file (format 2.x or 4.1) read into a [`SolidMesh`] (F-1039, ADR 0991): the volume elements become one
+//! A Gmsh `.msh` file (format 2.x or 4.1) read into a [`SolidMesh`]: the volume elements become one
 //! solid block (Tet4, Tet10, Hex8 or Hex20; for Tet10 and Hex20 the file's mid-edge nodes are kept, each matched to its edge
 //! by geometry), and the linear triangles and quadrilaterals of the surface groups the caller names become Shell3 and
 //! Shell4 blocks with an element set and a node set of the group's name. Every other surface group gives the surface and
@@ -6,18 +6,18 @@
 //!
 //! The volume part is the mesh of `from_mesh(gmsh::read_bytes(..))`, built by the same calls, so a file read with no shell
 //! group whose volume elements are linear gives exactly that mesh. Nothing else in rcfd calls this module: the solid case
-//! and the other readers keep calling [`crate::gmsh::read_file`] and `from_mesh` (ADR 0991 D1).
+//! and the other readers keep calling [`crate::gmsh::read_file`] and `from_mesh`.
 //!
-//! Mid-edge nodes (ADR 0991 D4): each edge of an element takes the file element's mid-edge node nearest to the edge's
+//! Mid-edge nodes: each edge of an element takes the file element's mid-edge node nearest to the edge's
 //! midpoint; the file's order of the mid-edge nodes is not used. A node displaced from its midpoint by less than half the
 //! least distance between two edge midpoints of the element is always matched to its own edge.
 //!
-//! Shells (ADR 0991 D5, D6): a shell node is the node of its tag where a solid element or an earlier shell element used that
+//! Shells (D6): a shell node is the node of its tag where a solid element or an earlier shell element used that
 //! tag, otherwise the node already at its position, otherwise a new node. With shell groups named, a group named twice, a
 //! name that is no physical surface group, a physical name of a surface group and a volume group, an element in no physical
 //! group, a quadratic surface element in a shell group and a surface element in two shell groups are refused.
 //!
-//! Prisms (ADR 1000 D6, F-1042), on the opt-in entries [`read_bytes_with_prisms`] and [`read_file_with_prisms`] only: a
+//! Prisms, on the opt-in entries [`read_bytes_with_prisms`] and [`read_file_with_prisms`] only: a
 //! volume of 6-node prisms (Gmsh type 6) gives one Wedge6 block, of 15-node prisms (type 18) one Wedge15 block with the
 //! file's mid-edge nodes matched by geometry as above; 18-node prisms (type 13) and pyramids are refused with their counts
 //! (the pyramids with their cell ids). [`read_bytes`] and [`read_file`] refuse prisms as before.
@@ -62,18 +62,18 @@ pub struct SolidImportReport {
     pub shared_by_position: usize,
 }
 
-/// Reads a `.msh` file into a solid mesh (ADR 0991).
+/// Reads a `.msh` file into a solid mesh.
 pub fn read_file(path: impl AsRef<Path>, options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
     let data = std::fs::read(path)?;
     read_bytes(&data, options)
 }
 
-/// Reads a `.msh` file held in memory into a solid mesh (ADR 0991).
+/// Reads a `.msh` file held in memory into a solid mesh.
 pub fn read_bytes(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
     read(data, options, &rcfd_fem::convert::ConvertOptions::default())
 }
 
-/// [`read_file`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
+/// [`read_file`] with prisms read as Wedge6 or Wedge15: opt-in.
 pub fn read_file_with_prisms(
     path: impl AsRef<Path>,
     options: &SolidImportOptions,
@@ -82,7 +82,7 @@ pub fn read_file_with_prisms(
     read_bytes_with_prisms(&data, options)
 }
 
-/// [`read_bytes`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
+/// [`read_bytes`] with prisms read as Wedge6 or Wedge15: opt-in.
 pub fn read_bytes_with_prisms(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
     read(data, options, &ConvertOptions::with_prisms())
 }
@@ -152,7 +152,7 @@ fn names_of(raw: &Raw, e: &Elem, dim: i64) -> Vec<String> {
         .collect()
 }
 
-/// The refusals of ADR 0991 D6, in their registered order.
+/// The refusals, in their registered order.
 fn check(raw: &Raw, shells: &[&str]) -> Result<()> {
     for (i, s) in shells.iter().enumerate() {
         if shells[..i].contains(s) {
@@ -273,7 +273,7 @@ fn d2(a: Vec3, b: Vec3) -> f64 {
     (0..3).map(|i| (a[i] - b[i]) * (a[i] - b[i])).sum()
 }
 
-/// The file's mid-edge nodes, matched to their edges by geometry (ADR 0991 D4), or the mesh itself for linear elements.
+/// The file's mid-edge nodes, matched to their edges by geometry, or the mesh itself for linear elements.
 fn quadratic(
     raw: &Raw,
     mesh: SolidMesh,
@@ -394,7 +394,7 @@ fn key(p: Vec3) -> [u64; 3] {
     [(p[0] + 0.0).to_bits(), (p[1] + 0.0).to_bits(), (p[2] + 0.0).to_bits()]
 }
 
-/// The shell blocks of the named groups and the rebuilt mesh (ADR 0991 D5).
+/// The shell blocks of the named groups and the rebuilt mesh.
 fn add_shells(
     raw: &Raw,
     solid: SolidMesh,

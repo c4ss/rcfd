@@ -1,19 +1,19 @@
-//! Solution-adaptive steady solves (F-102, ADR 0242): a loop of SIMPLE solves on an [`AmrMesh`], each followed by an indicator
+//! Solution-adaptive steady solves: a loop of SIMPLE solves on an [`AmrMesh`], each followed by an indicator
 //! of the solution, fixed-fraction marks, a refinement step and the transfer of `U` and `p` to the new mesh.
 //!
 //! Nothing outside this module calls it; every existing path is unchanged.
 //!
-//! F-343 (ADR 0247) adds opt-in criteria: target cell count ([`target_count_marks`], [`target_schedule`],
+//! F-343 adds opt-in criteria: target cell count ([`target_count_marks`], [`target_schedule`],
 //! [`run_adaptive_simple_target`]), edge-length weighting ([`edge_length_weighted_indicator`],
 //! [`velocity_edge_length_indicator`]), registers ([`Register`], [`register_marks`], [`restrict_marks`]) and the loop with any
 //! marks ([`run_adaptive_simple_marked`]). [`AmrMesh`] keeps one level per leaf for every axis.
 //!
-//! F-348 (ADR 0267) adds directional refinement on the second lattice [`AnisoMesh`] (one level per axis), opt-in: the per-axis
+//! F-348 adds directional refinement on the second lattice [`AnisoMesh`] (one level per axis), opt-in: the per-axis
 //! variations ([`axis_variations`], [`velocity_axis_variations`]), the choice of the split axes ([`directional_axes`]), target
 //! marks with a split size per cell ([`directional_target_marks`]) and the loop ([`run_adaptive_simple_directional`],
 //! [`run_adaptive_simple_directional_target`]). The functions above are not changed by it.
 //!
-//! F-441 (ADR 0343) adds box coarsening inside the directional loop, opt-in: an axis whose variation is below `phi` times the
+//! F-441 adds box coarsening inside the directional loop, opt-in: an axis whose variation is below `phi` times the
 //! cell's largest is coarsened ([`directional_coarsen_axes`], [`directional_coarsen_marks`], `phi <= theta / 4` for the
 //! hysteresis); each cycle coarsens with [`Coarsening::Box`] and then refines on the coarsened lattice
 //! ([`directional_coarsen_refine_step`], [`merged_gradients`]); the loops are [`run_adaptive_simple_directional_coarsening`]
@@ -267,7 +267,7 @@ where
 }
 
 // -------------------------------------------------------------------------------------------------------------------
-// F-343 (ADR 0247): target cell count
+// target cell count
 // -------------------------------------------------------------------------------------------------------------------
 
 /// Cells made by one split: `2^d`, `d` the number of refined axes.
@@ -287,7 +287,7 @@ fn mark_largest(indicator: &[f64], levels: &[u8], max_level: u8, k: usize) -> Ve
     marks
 }
 
-/// Target cell count (ADR 0247 D2): with `n` cells and `children` cells per split, the `k = ceil((n_target - n) /
+/// Target cell count: with `n` cells and `children` cells per split, the `k = ceil((n_target - n) /
 /// (children - 1))` cells with the largest indicator below `max_level` are marked `Refine` (none when `n_target <= n`; every
 /// eligible cell when fewer than `k` are eligible); ties go to the lower index. Without balance the adapted mesh then has
 /// `n + k (children - 1)` cells, in `[n_target, n_target + children - 2]` whenever enough cells are eligible.
@@ -324,7 +324,7 @@ pub fn target_count_marks(
     Ok(mark_largest(indicator, levels, max_level, k))
 }
 
-/// Intermediate target of cycle `k` of `cycles` (ADR 0247 D2): `round(n0 (n_target / n0)^(k / cycles))` for `0 < k < cycles`,
+/// Intermediate target of cycle `k` of `cycles`: `round(n0 (n_target / n0)^(k / cycles))` for `0 < k < cycles`,
 /// `n0` for `k = 0` and `n_target` for `k >= cycles`.
 pub fn target_schedule(n0: usize, n_target: usize, cycles: usize, k: usize) -> usize {
     if k == 0 {
@@ -371,7 +371,7 @@ where
 }
 
 // -------------------------------------------------------------------------------------------------------------------
-// F-343 (ADR 0247): edge-length weighting
+// edge-length weighting
 // -------------------------------------------------------------------------------------------------------------------
 
 /// Per cell the extent of its vertices along each axis (the edge lengths of a box cell).
@@ -394,7 +394,7 @@ pub fn cell_extents(mesh: &Mesh) -> Vec<Vec3> {
         .collect()
 }
 
-/// Edge-length-weighted indicator (ADR 0247 D3): `eta_c = (sum_a sum_k (g_k[c][a] h_{c,a})^2)^(1/2) (prod_a h_{c,a})^((r -
+/// Edge-length-weighted indicator: `eta_c = (sum_a sum_k (g_k[c][a] h_{c,a})^2)^(1/2) (prod_a h_{c,a})^((r -
 /// 1) / d)` over the `d` active axes, `g_k` the gradient of field component `k` and `h_{c,a}` the [`cell_extents`]. `r = 1` is
 /// the variation across the cell along its edges; `r = 1 + d/2` the cell's contribution to the `L2` norm of that variation.
 pub fn edge_length_weighted_indicator(mesh: &Mesh, grads: &[Vec<Vec3>], axes: [bool; 3], r: f64) -> Result<Vec<f64>> {
@@ -472,7 +472,7 @@ pub fn velocity_edge_length_indicator(solver: &SimpleSolver, axes: [bool; 3], r:
 }
 
 // -------------------------------------------------------------------------------------------------------------------
-// F-343 (ADR 0247): registers
+// registers
 // -------------------------------------------------------------------------------------------------------------------
 
 /// A set of cells (one flag per cell) that drives ([`register_marks`]) or confines ([`restrict_marks`]) the adaptation.
@@ -622,7 +622,7 @@ pub fn restrict_marks(marks: &[Mark], register: &Register) -> Result<Vec<Mark>> 
 }
 
 // -------------------------------------------------------------------------------------------------------------------
-// F-348 (ADR 0267): directional refinement
+// directional refinement
 // -------------------------------------------------------------------------------------------------------------------
 
 /// Result of [`run_adaptive_simple_directional`].
@@ -635,7 +635,7 @@ pub struct DirectionalRun {
     pub cycles: Vec<CycleRecord>,
 }
 
-/// Per-axis variation (ADR 0267 D5): `E_{c,a} = (sum_k g_k[c][a]^2)^(1/2) h_{c,a}` on the active axes (zero elsewhere), `g_k`
+/// Per-axis variation: `E_{c,a} = (sum_k g_k[c][a]^2)^(1/2) h_{c,a}` on the active axes (zero elsewhere), `g_k`
 /// the gradient of field component `k` and `h_{c,a}` the [`cell_extents`]: the first-order change of the field across the cell
 /// along its edge of axis `a`.
 pub fn axis_variations(mesh: &Mesh, grads: &[Vec<Vec3>], axes: [bool; 3]) -> Result<Vec<Vec3>> {
@@ -692,7 +692,7 @@ pub fn velocity_axis_variations(solver: &SimpleSolver, axes: [bool; 3]) -> Resul
     axis_variations(&g.mesh, &grads, axes)
 }
 
-/// The axes along which a cell is split (ADR 0267 D5): axis `a` when it is active, below its `max_level` and its variation is
+/// The axes along which a cell is split: axis `a` when it is active, below its `max_level` and its variation is
 /// at least `theta` times the largest variation over the active axes. `theta = 1/2` keeps the per-axis variations within a
 /// factor two of each other. With no variation at all every eligible axis is returned; if every axis that passes the test is
 /// at its `max_level` none is. `theta` must be finite and in `(0, 1]`.
@@ -717,7 +717,7 @@ pub fn directional_axes(
     Ok([0, 1, 2].map(|a| axes[a] && levels[a] < max_level[a] && variation[a] >= theta * top))
 }
 
-/// Directional target-count marks (ADR 0267 D5): cells are taken in the order of decreasing `indicator` (ties to the lower
+/// Directional target-count marks: cells are taken in the order of decreasing `indicator` (ties to the lower
 /// index), each split along its [`directional_axes`] (cells with no axis to split are skipped), until the planned count `n +
 /// sum (2^|S| - 1)` reaches `n_target`. Without balance the adapted mesh has between `n_target` and `n_target + 2^d - 2` cells
 /// whenever enough cells are eligible.
@@ -831,7 +831,7 @@ where
     })
 }
 
-/// The directional loop with target-count marks (ADR 0267 D5): cycle `k` aims at [`target_schedule`]`(N_0, n_target,
+/// The directional loop with target-count marks: cycle `k` aims at [`target_schedule`]`(N_0, n_target,
 /// settings.cycles, k)`, ranks the cells by [`velocity_edge_length_indicator`] with exponent `r` and splits each marked cell
 /// along its [`directional_axes`] of [`velocity_axis_variations`] with `theta`.
 pub fn run_adaptive_simple_directional_target<F>(
@@ -869,10 +869,10 @@ where
 }
 
 // -------------------------------------------------------------------------------------------------------------------
-// F-441 (ADR 0343): box coarsening inside the directional loop
+// box coarsening inside the directional loop
 // -------------------------------------------------------------------------------------------------------------------
 
-/// The axes along which a cell is coarsened (ADR 0343 D1): axis `a` when it is active, its level is above 0, the largest
+/// The axes along which a cell is coarsened: axis `a` when it is active, its level is above 0, the largest
 /// variation `E_max` over the active axes is positive and `E_a < phi E_max`. The axis of `E_max` is never returned. With
 /// `phi <= theta / 4` a just-split axis is not coarsened back and an axis merged by up to two levels is not split again by
 /// [`directional_axes`] (for an unchanged gradient). `phi` must be finite and in `[0, 1/4]`; `phi = 0` coarsens nothing.
@@ -917,7 +917,7 @@ pub fn directional_coarsen_marks(
     Ok(out)
 }
 
-/// Gradients on an adapted mesh from those of the old mesh (ADR 0343 D2): `Same(i)` and `Descendant(i)` keep cell `i`'s
+/// Gradients on an adapted mesh from those of the old mesh: `Same(i)` and `Descendant(i)` keep cell `i`'s
 /// gradient, `Merged(S)` takes the volume-weighted mean over `S` (volumes of `old`). One list per field component.
 pub fn merged_gradients(old: &Mesh, tr: &Transfer, grads: &[Vec<Vec3>]) -> Result<Vec<Vec<Vec3>>> {
     let n = old.n_cells();
@@ -967,7 +967,7 @@ pub struct DirectionalStep {
     pub report: AdaptReport,
 }
 
-/// Coarsen, then refine on the coarsened lattice (ADR 0343 D2). `coarsen_marks` (coarsening only) are applied with
+/// Coarsen, then refine on the coarsened lattice. `coarsen_marks` (coarsening only) are applied with
 /// [`Coarsening::Box`]; the gradients `grads` of the old mesh `mesh` (one list per field component) are carried to the
 /// coarsened mesh by [`merged_gradients`]; the refinement marks are [`directional_target_marks`] of the
 /// [`edge_length_weighted_indicator`] (exponent `r`) and the [`axis_variations`] on the coarsened mesh, aiming at `n_target`
@@ -1059,7 +1059,7 @@ fn velocity_gradients(solver: &SimpleSolver) -> Result<Vec<Vec<Vec3>>> {
         .collect())
 }
 
-/// The directional loop with coarsening (ADR 0343 D2): every cycle `k >= 1` takes the velocity gradients of the last
+/// The directional loop with coarsening: every cycle `k >= 1` takes the velocity gradients of the last
 /// solution, gives their [`axis_variations`] with the current lattice to `coarsen` for the coarsening marks, makes the
 /// [`directional_coarsen_refine_step`] towards [`target_schedule`]`(N_0, n_target, settings.cycles, k)` (exponent `r`,
 /// `theta`, `settings.balance`), moves `U` and `p` through the coarsening transfer (merged cells: the volume-weighted mean)
@@ -1163,8 +1163,8 @@ where
     })
 }
 
-/// The coarsening loop with [`directional_coarsen_marks`] (ADR 0343): `phi` must be finite and in `[0, theta / 4]` (the
-/// hysteresis of ADR 0343 D1); `phi = 0` asks for no coarsening and gives the run of
+/// The coarsening loop with [`directional_coarsen_marks`]: `phi` must be finite and in `[0, theta / 4]` (the
+/// hysteresis); `phi = 0` asks for no coarsening and gives the run of
 /// [`run_adaptive_simple_directional_target`] bit for bit.
 #[allow(clippy::too_many_arguments)]
 pub fn run_adaptive_simple_directional_coarsen_target<F>(

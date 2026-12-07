@@ -1,4 +1,4 @@
-//! Triangulated surfaces: generators, diagnostics and repair (F-232, ADR 0030 part A).
+//! Triangulated surfaces: generators, diagnostics and repair.
 //!
 //! Triangles are counter-clockwise seen from outside, so the outward normal is `(b - a) x (c - a)` and the divergence
 //! theorem gives the enclosed volume as `1/6 sum a . (b x c)` for a closed component. All iteration is over sorted keys

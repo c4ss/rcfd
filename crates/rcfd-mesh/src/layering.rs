@@ -1,11 +1,11 @@
-//! Dynamic mesh layering (F-230, ADR 0090): a stack of planar cell layers along x whose last plane (the piston) moves.
+//! Dynamic mesh layering: a stack of planar cell layers along x whose last plane (the piston) moves.
 //! Only the layer next to the piston deforms; when its height falls below `a_min h0` it is merged with its neighbour, and
 //! when it exceeds `a_max h0` it is split into a layer of the ideal height `h0` next to the static stack and the rest.
 //! Every change comes with a cell source map, so cell totals (mass, momentum, energy, volume) are carried over exactly.
 //!
-//! shortcut: one moving x plane per stack, planar layers only. [`LayerStack`] is a structured box stack (ADR 0090);
+//! shortcut: one moving x plane per stack, planar layers only. [`LayerStack`] is a structured box stack;
 //! [`ExtrudedStack`] stacks prisms over any planar [`Section`] (for example triangles) and maps the face flux through an
-//! event for the incompressible solver (F-257, ADR 0213). Local remeshing is not implemented.
+//! event for the incompressible solver. Local remeshing is not implemented.
 
 use crate::gen::{axis_coords, box_mesh, warp, Grading};
 use crate::{BoundarySpec, Mesh, PatchKind};
@@ -116,7 +116,7 @@ impl LayerStack {
 
 /// ADR 0090 D3 on the plane coordinates `xs` of a stack with `ncol` cells per layer (cell `i + n col`): apply the
 /// thresholds once and return the event with its cell source map, or `None` when the piston layer is within them. The
-/// events of [`LayerStack`] and [`ExtrudedStack`] are this function (ADR 0213 S1).
+/// events of [`LayerStack`] and [`ExtrudedStack`] are this function.
 fn apply_thresholds(xs: &mut Vec<f64>, h0: f64, a_min: f64, a_max: f64, ncol: usize) -> Option<LayerChange> {
     let n = xs.len() - 1;
     let h = xs[n] - xs[n - 1];
@@ -151,7 +151,7 @@ fn apply_thresholds(xs: &mut Vec<f64>, h0: f64, a_min: f64, a_max: f64, ncol: us
     Some(LayerChange { event, sources })
 }
 
-/// A planar cross-section of an [`ExtrudedStack`] in the `(y, z)` plane (F-257, ADR 0213 M1): points, cells as point
+/// A planar cross-section of an [`ExtrudedStack`] in the `(y, z)` plane: points, cells as point
 /// loops (triangles, quadrilaterals or other convex polygons, any orientation) and the boundary edges of every named patch.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
@@ -237,10 +237,10 @@ fn rect_grid(cross: [usize; 2], size: [f64; 2]) -> Result<Grid> {
     Ok((points, patches))
 }
 
-/// A layer stack whose cells are prisms over the cells of a [`Section`] (F-257, ADR 0213 M1): planes `x = xs[k]`, point
+/// A layer stack whose cells are prisms over the cells of a [`Section`]: planes `x = xs[k]`, point
 /// `j + np k` at `(xs[k], section point j)` (`np` section points), cell `i + n c` over section cell `c` between planes `i`
 /// and `i + 1`; patches `xmin` (plane 0), `xmax` (plane `n`, the piston), then the section's patches, all walls. The
-/// piston and the events are those of [`LayerStack`] (ADR 0090 D3).
+/// piston and the events are those of [`LayerStack`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtrudedStack {
     /// Plane x coordinates (increasing); the last one is the piston.
@@ -255,7 +255,7 @@ pub struct ExtrudedStack {
     pub section: Section,
 }
 
-/// Where the value of a face of the mesh after a layer event comes from (ADR 0213 M3).
+/// Where the value of a face of the mesh after a layer event comes from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FaceSource {
     /// The weighted sum of old face values `(old face, weight)`; the old faces have the orientation of the new one.
@@ -264,7 +264,7 @@ pub enum FaceSource {
     Closure,
 }
 
-/// Identity of a face of an extruded stack (ADR 0213 M2).
+/// Identity of a face of an extruded stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum FaceTag {
     /// Plane index and section cell.
@@ -330,7 +330,7 @@ impl ExtrudedStack {
         Ok(())
     }
 
-    /// Apply the thresholds once (ADR 0090 D3); `None` when the piston layer is within them.
+    /// Apply the thresholds once; `None` when the piston layer is within them.
     pub fn adjust(&mut self) -> Option<LayerChange> {
         let ncol = self.section.cells.len();
         apply_thresholds(&mut self.xs, self.h0, self.a_min, self.a_max, ncol)
@@ -399,7 +399,7 @@ impl ExtrudedStack {
         Ok(mesh)
     }
 
-    /// The identity of every face of `mesh`, a mesh of this stack with `n` layers (ADR 0213 M2).
+    /// The identity of every face of `mesh`, a mesh of this stack with `n` layers.
     fn tags(&self, mesh: &Mesh, n: usize) -> Result<Vec<FaceTag>> {
         let np = self.section.points.len();
         (0..mesh.n_faces())
@@ -465,7 +465,7 @@ impl ExtrudedStack {
                 (LayerEvent::Added, FaceTag::Plane(_, c)) => one(FaceTag::Plane(n_old, c))?,
                 (LayerEvent::Added, FaceTag::Side(i, e)) if i + 1 < n_old => one(FaceTag::Side(i, e))?,
                 (LayerEvent::Added, FaceTag::Side(_, e)) => {
-                    // a child of the split layer: the cell fraction of its owner (ADR 0213 M3)
+                    // a child of the split layer: the cell fraction of its owner
                     let w = match change.sources[new.owner()[f]].as_slice() {
                         [(_, w)] => *w,
                         _ => return Err(Error::Mesh("layering: a split cell has not one source".into())),
@@ -478,7 +478,7 @@ impl ExtrudedStack {
     }
 }
 
-/// Carry a face flux (positive out of the owner) through a layer event (ADR 0213 M3): every [`FaceSource::Sum`] face
+/// Carry a face flux (positive out of the owner) through a layer event: every [`FaceSource::Sum`] face
 /// takes its weighted sum, then every [`FaceSource::Closure`] face closes the balance of its owner cell in `new`.
 pub fn remap_face_flux(sources: &[FaceSource], phi_old: &[f64], new: &Mesh) -> Vec<f64> {
     let mut phi: Vec<f64> = sources
@@ -572,7 +572,7 @@ mod tests {
         assert!((s.piston_height() - (1.2 - 0.6 - 0.2)).abs() < 1e-14);
     }
 
-    // ---- F-257 (ADR 0213): checks F1, F2, F1n, K1, K2 ----------------------------------------------------------
+    // ---- F-257: checks F1, F2, F1n, K1, K2 ----------------------------------------------------------
 
     use rcfd_core::vec3;
 

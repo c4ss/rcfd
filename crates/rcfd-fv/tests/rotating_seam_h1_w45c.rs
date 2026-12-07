@@ -56,12 +56,11 @@ fn solve(mesh: Mesh, walls: [&str; 2], f1: bool, pair_mean: bool, iters: usize) 
     let mut u = VectorField::uniform("U", &geom, [0.0, 0.0, 1.0]);
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     for w in walls {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "zmin", Box::new(FixedValue::vector([0.0, 0.0, 1.0])))
-        .unwrap();
-    u.set_bc(&geom, "zmax", Box::new(ZeroGradient)).unwrap();
-    p.set_bc(&geom, "zmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    u.set_bc(&geom, "zmin", FixedValue::vector([0.0, 0.0, 1.0])).unwrap();
+    u.set_bc(&geom, "zmax", ZeroGradient).unwrap();
+    p.set_bc(&geom, "zmax", FixedValue::scalar(0.0)).unwrap();
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);
     s.alpha_u = 0.8;
     s.alpha_p = 1.0;

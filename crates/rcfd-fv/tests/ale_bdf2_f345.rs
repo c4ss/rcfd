@@ -193,7 +193,7 @@ fn g2_run(motion: &Motion, dts: &[f64], rest_first: bool, scale: f64) -> (f64, f
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, U0);
     for p in mesh.patches() {
-        u.set_bc(&geom, &p.name, Box::new(FixedValue::vector(U0))).unwrap();
+        u.set_bc(&geom, &p.name, FixedValue::vector(U0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSolver::new(geom, u, p, g2_settings(0.01));
@@ -273,9 +273,9 @@ fn cavity(n: usize) -> (PimpleSolver, Mesh) {
     let mesh = cavity_2d_rect(n, n, 1.0, 1.0).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "walls", Box::new(FixedValue(Profile::Uniform([0.0; 3]))))
+    u.set_bc(&geom, "walls", FixedValue(Profile::Uniform([0.0; 3])))
         .unwrap();
-    u.set_bc(&geom, "lid", Box::new(FixedValue(Profile::Uniform([1.0, 0.0, 0.0]))))
+    u.set_bc(&geom, "lid", FixedValue(Profile::Uniform([1.0, 0.0, 0.0])))
         .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     (PimpleSolver::new(geom, u, p, g2_settings(0.05)), mesh)
@@ -372,7 +372,7 @@ fn e1_e4_refusals() {
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
         for name in ["cylinder", "farfield"] {
-            u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
         }
         let ms0 = move_mesh(&geom, shifted(&mesh0, [0.01, 0.0, 0.0]), 0.01).unwrap();
         let ms1 = move_mesh(&ms0.geom, shifted(&mesh0, [0.03, 0.0, 0.0]), 0.01).unwrap();
@@ -560,10 +560,10 @@ fn tr_new(set: PimpleSettings) -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "ymin", "ymax", "c_cylinder"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -581,7 +581,7 @@ fn bf_new(set: PimpleSettings) -> (PimpleSolver, Mesh) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     (PimpleSolver::new(geom, u, p, set), mesh0)
@@ -694,7 +694,7 @@ fn follow_run(points: &dyn Fn(&Mesh, f64) -> Vec<Vec3>, dts: &[f64]) -> Vec<Foll
     let mut geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let w = walls("cylinder");
     let mut h = FollowHistory::new();
@@ -800,7 +800,7 @@ fn f1_f4_three_level_wall_velocity_and_acceleration() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let st = move_mesh(&geom, x3(&mesh0, 0.01), 0.01).unwrap();
     let mut u2 = u.clone();

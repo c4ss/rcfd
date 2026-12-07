@@ -8,8 +8,8 @@
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::make_event;
 use rcfd_api::solid_case::{modal_vtu_string, run, SolidCase, SolidOutcome, SolidRun};
+use rcfd_io::tsstore::{Location, Precision, WriteOptions, Writer};
 use rcfd_post::solid_output::{solid_fields, solid_vtu_string};
-use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};

@@ -737,7 +737,7 @@ fn w48v_dump_stores() {
     let list = std::env::var("W48V_DUMP").expect("W48V_DUMP=<store dir>=<out prefix>;...");
     for spec in list.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         let (dir, prefix) = spec.split_once('=').unwrap_or_else(|| panic!("bad spec {spec}"));
-        let mut r = rcfd_tsstore::Reader::open(Path::new(dir)).unwrap_or_else(|e| panic!("{dir}: {e}"));
+        let mut r = rcfd_io::tsstore::Reader::open(Path::new(dir)).unwrap_or_else(|e| panic!("{dir}: {e}"));
         let mesh = r.mesh().unwrap();
         let n = mesh.n_cells();
         let centres: Vec<f64> = mesh.cell_centres().iter().flat_map(|c| c.iter().copied()).collect();

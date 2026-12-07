@@ -1,8 +1,8 @@
-//! Envelope (skyline) `L D L^T` factorisation of a symmetric matrix after reverse Cuthill-McKee (F-373, ADR 0274).
+//! Envelope (skyline) `L D L^T` factorisation of a symmetric matrix after reverse Cuthill-McKee.
 //!
 //! The factor is computed once and reused for any number of right-hand sides. The unit lower factor `L` is stored row
 //! by row on the envelope of the (reordered) matrix: row `i` holds columns `first[i] .. i`, which is exactly where `L`
-//! can be non-zero (no fill outside the envelope, ADR 0274 D1). Every operation is sequential with a fixed order, so the
+//! can be non-zero (no fill outside the envelope). Every operation is sequential with a fixed order, so the
 //! bits of the factor and of a solution do not depend on the number of threads.
 
 use crate::matrix::CsrMatrix;
@@ -23,7 +23,7 @@ pub enum SkylineOrdering {
     SmallerEnvelope,
 }
 
-/// Which pivots are accepted (ADR 0274 D4).
+/// Which pivots are accepted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PivotRule {
     /// Symmetric positive definite: refuse `d_i <= theta_i`.
@@ -141,7 +141,7 @@ pub struct SkylineLdlt {
     d: Vec<f64>,
 }
 
-/// Dot product with four fixed accumulators (ADR 0274 D3): blocks of four in index order, the tail into the first,
+/// Dot product with four fixed accumulators: blocks of four in index order, the tail into the first,
 /// combined as `(s0 + s1) + (s2 + s3)`.
 #[inline]
 pub(crate) fn dot4(a: &[f64], b: &[f64]) -> f64 {
@@ -179,7 +179,7 @@ pub(crate) fn first_columns(a: &CsrMatrix, inv: &[usize]) -> Vec<usize> {
 }
 
 /// Strict lower envelope `sum_i (i - f_i)` of the square matrix `a` in the order `order` (`None`: the input order).
-/// Every stored entry counts, of either triangle (ADR 0274 D1).
+/// Every stored entry counts, of either triangle.
 pub fn envelope_size(a: &CsrMatrix, order: Option<&[usize]>) -> usize {
     let inv = match order {
         Some(o) => inverse_permutation(o),

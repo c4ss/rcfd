@@ -1,4 +1,4 @@
-//! Planar and sector sliding interfaces with periodic seams (F-304, ADR 0629).
+//! Planar and sector sliding interfaces with periodic seams.
 //!
 //! A rotor block slides against a stator block of the same period: a planar slider periodic in the slide direction
 //! (translation by the period vector `t`), or a rotor sector of pitch `Theta` turning against a stator sector of the same
@@ -13,10 +13,10 @@
 //! the flux across. The merged boundary patches keep the periodic partners and transforms of the blocks (the existing joins
 //! drop them). The two wrap patches come last, so the original boundary faces keep their positions at every offset.
 //!
-//! [`PeriodicSlidingInterface`] builds the joined mesh at an offset (ADR 0629 M4), always from the rotor's reference points,
+//! [`PeriodicSlidingInterface`] builds the joined mesh at an offset, always from the rotor's reference points,
 //! for `0 <= delta < P`; [`PeriodicSlidingMesh`] maps faces across a step and gives the rotor's swept volumes.
 //!
-//! [`PeriodicSlidingInterface::mesh_turned`] takes any turned offset `>= 0` (F-704, ADR 0634 R1): the mesh at the offset
+//! [`PeriodicSlidingInterface::mesh_turned`] takes any turned offset `>= 0`: the mesh at the offset
 //! reduced to one period, with the number of periods taken off in [`PeriodicSlidingMesh::image`]; the step across a change
 //! of image re-images the rotor's state (`rcfd_fv::sliding_periodic`).
 //!
@@ -637,7 +637,7 @@ pub fn join_non_conformal_periodic(
     ))
 }
 
-/// A rotor block that slides against a stator block of the same period (ADR 0629 M4): a planar slider or a rotor sector.
+/// A rotor block that slides against a stator block of the same period: a planar slider or a rotor sector.
 #[derive(Debug, Clone)]
 pub struct PeriodicSlidingInterface {
     rotor: Mesh,
@@ -811,7 +811,7 @@ impl PeriodicSlidingInterface {
 }
 
 impl PeriodicSlidingInterface {
-    /// The image `k` and the reduced offset `r` in `[0, period())` of a turned offset `turned >= 0` (F-704, ADR 0634 R1):
+    /// The image `k` and the reduced offset `r` in `[0, period())` of a turned offset `turned >= 0`:
     /// `turned = r + k . period()`, the rotor at `turned` being the image of the rotor at `r` moved by `k` periods.
     pub fn reduce(&self, turned: f64) -> Result<(i64, f64)> {
         let p = self.period();
@@ -837,10 +837,9 @@ impl PeriodicSlidingInterface {
         Ok((k, r))
     }
 
-    /// The joined mesh with the rotor turned by `turned >= 0` from its reference position, any number of periods (F-704,
+    /// The joined mesh with the rotor turned by `turned >= 0` from its reference position, any number of periods (
     /// ADR 0634 R1): the mesh of [`mesh_at`](Self::mesh_at) at the reduced offset, with [`PeriodicSlidingMesh::image`] the
-    /// number of whole periods taken off. A step between two such meshes whose images differ by one is a re-imaging step
-    /// (ADR 0634 R2).
+    /// number of whole periods taken off. A step between two such meshes whose images differ by one is a re-imaging step.
     pub fn mesh_turned(&self, turned: f64) -> Result<PeriodicSlidingMesh> {
         let (k, r) = self.reduce(turned)?;
         let mut m = self.mesh_at(r)?;
@@ -858,7 +857,7 @@ pub struct PeriodicSlidingMesh {
     pub report: PeriodicJoinReport,
     /// Offset of the rotor.
     pub offset: f64,
-    /// The image of the rotor (F-704, ADR 0634 R1): the rotor stands `image` periods further on than this mesh shows it
+    /// The image of the rotor: the rotor stands `image` periods further on than this mesh shows it
     /// (its turned offset is `offset + image . period`). `0` from [`PeriodicSlidingInterface::mesh_at`].
     pub image: i64,
     n_rotor_cells: usize,
@@ -878,7 +877,7 @@ impl PeriodicSlidingMesh {
         self.per
     }
 
-    /// The turned offset `offset + image . period` (ADR 0634 R1).
+    /// The turned offset `offset + image . period`.
     pub fn turned(&self) -> f64 {
         self.offset + self.image as f64 * self.per.motion_period()
     }
@@ -922,7 +921,7 @@ impl PeriodicSlidingMesh {
         }
     }
 
-    /// For every face of this mesh, the face of `old` it continues (ADR 0629 M4): an internal face off the interface is the
+    /// For every face of this mesh, the face of `old` it continues: an internal face off the interface is the
     /// old face with the same owner and neighbour, a boundary face of an original patch the old face at the same position
     /// after the internal faces (same owner); interface and wrap faces have none. Fails when the meshes are not of one pair
     /// or a face has no partner.
@@ -980,7 +979,7 @@ impl PeriodicSlidingMesh {
         Ok(map)
     }
 
-    /// Volume swept by every rotor face from the offset `old_offset` to this mesh's offset (ADR 0629 M5): ADR 0033's swept
+    /// Volume swept by every rotor face from the offset `old_offset` to this mesh's offset: ADR 0033's swept
     /// volume between the face's point loop of this mesh moved back by `offset - old_offset` and the same loop here
     /// (positive out of the owner). Zero on stator, interface and wrap faces.
     pub fn rotor_swept_volumes(&self, old_offset: f64) -> Result<Vec<f64>> {
@@ -1100,14 +1099,14 @@ mod tests {
         }
     }
 
-    /// K1 (ADR 0629): the face map between consecutive offsets.
+    /// K1: the face map between consecutive offsets.
     #[test]
     fn k1_face_map_between_consecutive_offsets() {
         k1_on(&pair_pp(), "PP");
         k1_on(&pair_ss(), "SS");
     }
 
-    /// K2 (ADR 0629): the rotor's swept volumes.
+    /// K2: the rotor's swept volumes.
     #[test]
     fn k2_rotor_swept_volumes() {
         // (i) planar: W = S . d
@@ -1169,7 +1168,7 @@ mod tests {
         assert!(e3 == 0.0, "K2 (iii) {e3:.3e}");
     }
 
-    /// K3 and K5 (ADR 0629): the total volume against the closed form, tiling and closure, at each offset.
+    /// K3 and K5: the total volume against the closed form, tiling and closure, at each offset.
     #[test]
     fn k3_k5_volume_tiling_and_closure() {
         let cases: [(&str, PeriodicSlidingInterface, [f64; 4], f64); 3] = [
@@ -1211,7 +1210,7 @@ mod tests {
         assert!(kc <= 1e-13, "K5 closure {kc:.3e}");
     }
 
-    /// K6 (ADR 0629): refusals.
+    /// K6: refusals.
     #[test]
     fn k6_refusals() {
         let pp = pair_pp();
@@ -1247,7 +1246,7 @@ mod tests {
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // F-704 (ADR 0634): turned offsets and the re-imaging step
+    // turned offsets and the re-imaging step
     // ---------------------------------------------------------------------------------------------------------------
 
     type MeshBits = (Vec<u64>, Vec<usize>, Vec<usize>, Vec<Vec<usize>>, String);
@@ -1267,7 +1266,7 @@ mod tests {
         m.mesh.cell_faces(c).iter().any(|&f| m.is_interface(f) || m.is_wrap(f))
     }
 
-    /// K1 and K2 (with K2c of amendment 1) of ADR 0634.
+    /// K1 and K2 (with K2c of amendment 1).
     #[test]
     fn f704_k1_k2_turned_offsets() {
         let cases: [(&str, PeriodicSlidingInterface, [f64; 4]); 2] = [
@@ -1320,7 +1319,7 @@ mod tests {
         }
     }
 
-    /// K3 of ADR 0634: the re-imaging step on the mesh.
+    /// K3: the re-imaging step on the mesh.
     #[test]
     fn f704_k3_re_imaging_step_face_map_and_swept_volumes() {
         for (name, s, t0, t1) in [
@@ -1397,7 +1396,7 @@ mod tests {
         }
     }
 
-    /// K4 of ADR 0634: refusals of a turned offset.
+    /// K4: refusals of a turned offset.
     #[test]
     fn f704_k4_refusals() {
         let (pp, ss) = (pair_pp(), pair_ss());

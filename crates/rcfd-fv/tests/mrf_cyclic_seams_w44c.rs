@@ -125,14 +125,12 @@ fn solve(mesh: Mesh, c: &Case) -> Run {
             .faces()
             .map(|f| [-w * cf[f][1], w * cf[f][0], uz])
             .collect();
-        u.set_bc(&geom, name, Box::new(FixedValue(Profile::PerFace(v))))
-            .unwrap();
+        u.set_bc(&geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
     if let Some((inlet, outlet, uz)) = c.through {
-        u.set_bc(&geom, inlet, Box::new(FixedValue::vector([0.0, 0.0, uz])))
-            .unwrap();
-        u.set_bc(&geom, outlet, Box::new(ZeroGradient)).unwrap();
-        p.set_bc(&geom, outlet, Box::new(FixedValue::scalar(0.0))).unwrap();
+        u.set_bc(&geom, inlet, FixedValue::vector([0.0, 0.0, uz])).unwrap();
+        u.set_bc(&geom, outlet, ZeroGradient).unwrap();
+        p.set_bc(&geom, outlet, FixedValue::scalar(0.0)).unwrap();
     }
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);
     s.alpha_u = 0.8;

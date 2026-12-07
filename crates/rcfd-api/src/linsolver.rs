@@ -76,7 +76,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     if o.device == LinearDevice::Cuda {
-        if let Err(e) = rcfd_gpu::resolve(LinearDevice::Cuda, 0) {
+        if let Err(e) = rcfd_linalg::gpu::resolve(LinearDevice::Cuda, 0) {
             out.push(d("linear_solver.device", e.message));
         }
     }

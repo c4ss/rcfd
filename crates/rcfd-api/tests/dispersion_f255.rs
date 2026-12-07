@@ -154,11 +154,11 @@ fn d3_dispersion_run_outputs_match_the_base_record() {
 
 use rcfd_api::case::Diagnostic;
 use rcfd_api::{particle_run, particles};
-use rcfd_particles::{
+use rcfd_fv::particles::{
     drw_msd, taylor_msd, Dispersion, DragLaw, Flow, InjKind, InjectorSpec, Interp, Options, Scheme, SizeDist, State,
     Tracker, VelMode, WallAction,
 };
-use rcfd_turb::sst::BETA_STAR;
+use rcfd_fv::turb::sst::BETA_STAR;
 
 const X0: [f64; 3] = [200.0, 200.0, 200.0];
 /// Viscosity of the carrier, `rho nu`, as `flow_data` forms it.

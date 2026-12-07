@@ -14,25 +14,21 @@ workspace = true
 [features]
 default = []
 # Device linear solvers (CUDA); off by default (ADR 0038).
-cuda = ["rcfd-fv/cuda", "rcfd-gpu/cuda"]
+cuda = ["rcfd-fv/cuda"]
 
 [dependencies]
 rcfd-core.workspace = true
 rcfd-fem.workspace = true
 rcfd-fv.workspace = true
-rcfd-gpu.workspace = true
 rcfd-io.workspace = true
 rcfd-linalg.workspace = true
 rcfd-mesh.workspace = true
-rcfd-particles.workspace = true
 rcfd-post.workspace = true
 # ADR 0737: the project marker and the atomic write of case.save (rcfd-project), the runner's memory rule and default
 # budgets of case.facts and mesh.refine (rcfd-runner); both lower layers, no new external crate.
 rcfd-project.workspace = true
 rcfd-runner = { path = "../rcfd-runner" }
 rcfd-reactor.workspace = true
-rcfd-tsstore.workspace = true
-rcfd-turb.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

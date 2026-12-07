@@ -1,4 +1,4 @@
-//! Co-simulation participant interface for a structural solver (F-139, ADR 0256). Opt-in and in-process: nothing in the
+//! Co-simulation participant interface for a structural solver. Opt-in and in-process: nothing in the
 //! library calls it, and there is no transport, case key or tool. The protocol is described in
 //! `docs/cosimulation-protocol.md`.
 //!
@@ -13,14 +13,14 @@
 //!            f^{k+1} = f^k + w_k r^k                           (w_k fixed or Aitken's)
 //! ```
 //!
-//! or, opt-in, the least-squares (interface quasi-Newton) update of ADR 0261 (`Relaxation::LeastSquares`): after the
+//! or, opt-in, the least-squares (interface quasi-Newton) update (`Relaxation::LeastSquares`): after the
 //! relaxed first update, `f^{k+1} = ft^k + W c` with `c = argmin |V c + r^k|`, `V` and `W` the differences of the residuals
 //! and of the outputs within the step (newest first, nearly dependent columns filtered out, nothing kept across steps).
 //!
 //! `H` takes nodal displacements to the flow's wall points (rows summing to 1: consistent), `B = P H` to the wall faces (`P`
 //! the mean over a face's points), and the forces go back with the transpose `B^T`, so that the work and the resultant are
 //! the same on both meshes. The fixed-point map has the slopes `-lambda_j/2`, `lambda_j` the added-mass to structural-mass
-//! ratios of the coupled modes, so the unrelaxed iteration diverges when the largest exceeds 2 (ADR 0250 D5, ADR 0256 C1).
+//! ratios of the coupled modes, so the unrelaxed iteration diverges when the largest exceeds 2.
 //!
 //! [`FlowWall`] is the fluid participant of this repository (the moving-mesh PISO/PIMPLE step); [`SprungWall`] is a mock
 //! structural participant (lumped nodes on springs).
@@ -58,8 +58,8 @@ pub trait Structure: Participant {
     /// Advance by `dt` [s] under the nodal forces of the fluid on the structure [N], held over the step. Returns the
     /// displacement of every node from the reference configuration [m] at the new time.
     fn advance(&mut self, dt: f64, forces: &[Vec3]) -> Result<Vec<Vec3>, String>;
-    /// The interface elements, 1 to 4 node indices each, for the map builders of ADR 0263 ([`InterfaceMap::build`]);
-    /// empty (the default) when the structure gives none (F-444, ADR 0380).
+    /// The interface elements, 1 to 4 node indices each, for the map builders ([`InterfaceMap::build`]);
+    /// empty (the default) when the structure gives none.
     fn elements(&self) -> Vec<Vec<usize>> {
         Vec::new()
     }
@@ -78,7 +78,7 @@ pub trait Fluid: Participant {
     fn advance(&mut self, dt: f64, displacements: &[Vec3]) -> Result<Vec<Vec3>, String>;
 }
 
-/// The mapping between a structure's interface nodes and a fluid's wall points and faces (ADR 0256 G2, G3).
+/// The mapping between a structure's interface nodes and a fluid's wall points and faces (G3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct InterfaceMap {
     rows: Vec<Vec<(usize, f64)>>,
@@ -125,7 +125,7 @@ impl InterfaceMap {
         })
     }
 
-    /// The map built from the two interface meshes (ADR 0263): the structure's `nodes` and `elements` (1 to 4 node
+    /// The map built from the two interface meshes: the structure's `nodes` and `elements` (1 to 4 node
     /// indices each), the fluid's wall `points` and the points of every wall face, with the weights of
     /// [`interface_rows`]. Returns the map and the builder's report.
     pub fn build(
@@ -261,7 +261,7 @@ pub enum AtCap {
 /// Settings of the coupled iteration.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CouplingSettings {
-    /// Relaxation of the nodal force (one factor for all components), or the least-squares update (ADR 0261).
+    /// Relaxation of the nodal force (one factor for all components), or the least-squares update.
     pub relaxation: Relaxation,
     /// Converged when `|r|/max(|ft|, force_scale) <= tolerance` (Euclidean norms over all nodes and components).
     pub tolerance: f64,
@@ -285,7 +285,7 @@ impl CouplingSettings {
         }
     }
 
-    /// The least-squares update (ADR 0261) with the relaxed first update `initial` and the column filter `1e-2`, tolerance
+    /// The least-squares update with the relaxed first update `initial` and the column filter `1e-2`, tolerance
     /// `1e-8`, no floor, at most 20 iterations, stop at the cap.
     pub fn least_squares(initial: f64) -> Self {
         CouplingSettings {
@@ -387,7 +387,7 @@ pub struct CoupledStep {
     pub face_forces: Vec<Vec3>,
 }
 
-/// Aitken's factor for a sequence of residual vectors (ADR 0250 D6), or a fixed one.
+/// Aitken's factor for a sequence of residual vectors, or a fixed one.
 struct SliceRelaxer {
     relaxation: Relaxation,
     omega: f64,
@@ -430,7 +430,7 @@ impl SliceRelaxer {
     }
 }
 
-/// The least-squares update of ADR 0261 within one coupling step: the previous residual and output, and the difference
+/// The least-squares update within one coupling step: the previous residual and output, and the difference
 /// columns `V` (residuals) and `W` (outputs), newest first.
 #[derive(Default)]
 struct LeastSquaresUpdate {
@@ -480,7 +480,7 @@ fn reflect(h: &[f64], x: &mut [f64]) {
     }
 }
 
-/// `c = argmin |V c + r|` over the columns of `v` that pass the filter (ADR 0261 D5), by Householder QR with the columns in
+/// `c = argmin |V c + r|` over the columns of `v` that pass the filter, by Householder QR with the columns in
 /// the given order: a column is dropped when its part outside the kept columns before it is below `filter` times its norm,
 /// when it is zero or not finite, or when every row is used. Returns the coefficients of the kept columns and their
 /// indices; every pivot is at least `filter` times its column's norm.
@@ -550,7 +550,7 @@ fn checked(v: Vec<Vec3>, n: usize, what: &str) -> Result<Vec<Vec3>, String> {
     Ok(v)
 }
 
-/// One coupling step of size `dt` of a fluid and a structure (ADR 0256, the protocol): both cover `[t, t + dt]`, the
+/// One coupling step of size `dt` of a fluid and a structure (the protocol): both cover `[t, t + dt]`, the
 /// coupler iterates on the nodal force until the force of the flow at the end of the step is the force the structure was
 /// advanced with.
 ///
@@ -748,7 +748,7 @@ pub struct FlowWall {
     pub rho: f64,
     /// Kinematic viscosity of the force evaluation.
     pub nu: f64,
-    /// How the wall pressure of the force is evaluated (ADR 0252). The constructor sets the prescribed gradient.
+    /// How the wall pressure of the force is evaluated. The constructor sets the prescribed gradient.
     pub wall_pressure: WallPressure,
     /// The fixed-flux pressure gradient of the walls of the last flow step (empty before the first); part of the state.
     pub wall_dpdn: Vec<f64>,
@@ -929,7 +929,7 @@ impl Fluid for FlowWall {
     }
 }
 
-/// A mock structural participant (ADR 0256 P1, G1): a wall of lumped nodes that move along one direction, each with its
+/// A mock structural participant (G1): a wall of lumped nodes that move along one direction, each with its
 /// own mass and its own spring about the reference position and nothing between neighbours (an elastic foundation with
 /// mass), advanced by the classical Runge-Kutta scheme with the nodal force held over the step.
 #[derive(Debug, Clone)]

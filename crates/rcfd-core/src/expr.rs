@@ -1,4 +1,4 @@
-//! Expression language for setup and post-processing (F-104).
+//! Expression language for setup and post-processing.
 //!
 //! Syntax (a small, conventional infix grammar written from scratch):
 //!

@@ -244,17 +244,13 @@ dependencies = [
  "rcfd-core",
  "rcfd-fem",
  "rcfd-fv",
- "rcfd-gpu",
  "rcfd-io",
  "rcfd-linalg",
  "rcfd-mesh",
- "rcfd-particles",
  "rcfd-post",
  "rcfd-project",
  "rcfd-reactor",
  "rcfd-runner",
- "rcfd-tsstore",
- "rcfd-turb",
  "serde",
  "serde_json",
  "toml",
@@ -304,24 +300,15 @@ version = "0.1.0"
 dependencies = [
  "rayon",
  "rcfd-core",
- "rcfd-gpu",
  "rcfd-linalg",
  "rcfd-mesh",
-]
-
-[[package]]
-name = "rcfd-gpu"
-version = "0.1.0"
-dependencies = [
- "cudarc",
- "rayon",
- "rcfd-linalg",
 ]
 
 [[package]]
 name = "rcfd-io"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide 0.9.1",
  "rcfd-core",
  "rcfd-fem",
  "rcfd-mesh",
@@ -333,6 +320,7 @@ dependencies = [
 name = "rcfd-linalg"
 version = "0.1.0"
 dependencies = [
+ "cudarc",
  "rayon",
  "rcfd-core",
 ]
@@ -348,7 +336,6 @@ dependencies = [
  "rcfd-post",
  "rcfd-project",
  "rcfd-runner",
- "rcfd-tsstore",
  "rcfd-workspace",
  "serde",
  "serde_json",
@@ -361,14 +348,6 @@ dependencies = [
  "rcfd-core",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "rcfd-particles"
-version = "0.1.0"
-dependencies = [
- "rcfd-core",
- "rcfd-mesh",
 ]
 
 [[package]]
@@ -412,28 +391,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rcfd-tsstore"
-version = "0.1.0"
-dependencies = [
- "miniz_oxide 0.9.1",
- "rcfd-core",
- "rcfd-io",
- "rcfd-mesh",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rcfd-turb"
-version = "0.1.0"
-dependencies = [
- "rcfd-core",
- "rcfd-fv",
- "rcfd-linalg",
- "rcfd-mesh",
-]
-
-[[package]]
 name = "rcfd-workspace"
 version = "0.1.0"
 dependencies = [
@@ -444,7 +401,6 @@ dependencies = [
  "rcfd-post",
  "rcfd-project",
  "rcfd-runner",
- "rcfd-tsstore",
  "serde_json",
  "toml",
 ]

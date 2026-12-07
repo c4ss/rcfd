@@ -397,13 +397,7 @@ pub struct ScalarState {
     balance: String,
 }
 
-fn boundary_condition(
-    case: &Case,
-    geom: &FvGeometry,
-    patch: &str,
-    path: &str,
-    errs: &mut Vec<Diagnostic>,
-) -> Box<dyn Bc> {
+fn boundary_condition(case: &Case, geom: &FvGeometry, patch: &str, path: &str, errs: &mut Vec<Diagnostic>) -> Bc {
     let v = gf(case, &format!("{path}.value"));
     match gs(case, &format!("{path}.type")).as_str() {
         "fixed" => {
@@ -412,7 +406,7 @@ fn boundary_condition(
             match exprs::compile_bc(case, &expr_path, Dimension::NONE, &ctx) {
                 Ok(Some(c)) => {
                     let Some(p) = geom.mesh.patch(patch) else {
-                        return Box::new(ZeroGradient);
+                        return ZeroGradient.into();
                     };
                     let cf = geom.mesh.face_centres();
                     let vals: Vec<[f64; 3]> = p
@@ -426,17 +420,17 @@ fn boundary_condition(
                             message: exprs::NONFINITE_BC.into(),
                         });
                     }
-                    Box::new(FixedValue(Profile::PerFace(vals)))
+                    FixedValue(Profile::PerFace(vals)).into()
                 }
-                Ok(None) => Box::new(FixedValue::scalar(v)),
+                Ok(None) => FixedValue::scalar(v).into(),
                 Err(e) => {
                     errs.extend(e);
-                    Box::new(ZeroGradient)
+                    ZeroGradient.into()
                 }
             }
         }
-        "gradient" => Box::new(FixedGradient(Profile::scalar(v))),
-        _ => Box::new(ZeroGradient),
+        "gradient" => FixedGradient(Profile::scalar(v)).into(),
+        _ => ZeroGradient.into(),
     }
 }
 

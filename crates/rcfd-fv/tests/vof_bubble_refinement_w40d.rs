@@ -78,10 +78,10 @@ fn bubble_with(n: usize, exact: bool, edit: &dyn Fn(&mut VofSettings)) -> VofSol
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     for p in ["xmin", "xmax"] {
-        u.set_bc(&geom, p, Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, p, Symmetry).unwrap();
     }
     let p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     let mut alpha = ScalarField::uniform("alpha", &geom, 1.0);

@@ -1,4 +1,4 @@
-//! Step data of a sliding (rotating) interface for the incompressible PISO/PIMPLE path (F-250, ADR 0216 M3, M4, M6).
+//! Step data of a sliding (rotating) interface for the incompressible PISO/PIMPLE path (M4, M6).
 //!
 //! From the joined mesh `M0` at the old rotor angle to `M1` at the new one ([`rcfd_mesh::sliding`]) the cells are the
 //! same, the faces off the interface are matched, and the interface faces are new. [`sliding_step`] builds what the moving
@@ -14,9 +14,9 @@
 //!
 //! At a rotor angle where rotor and stator nodes coincide the join drops the zero-area overlaps there and the interface
 //! graph falls into parts; when a part's targets do not sum to zero (beyond rounding) the two solves above are made on the
-//! interface faces together with the faces between the parts, whose mapped values receive the correction (ADR 0638).
+//! interface faces together with the faces between the parts, whose mapped values receive the correction.
 //! "Beyond rounding" is measured against the largest target; [`sliding_step_with`] with [`PartCoupling::FluxScale`] measures
-//! it against the term magnitudes of the targets (F-724, ADR 0659 D1, opt-in).
+//! it against the term magnitudes of the targets (opt-in).
 //!
 //! `PimpleSolver::step_sliding` advances one step with it. [`rotating_wall_conditions`] gives a wall on the rotor its
 //! velocity and the fixed-flux pressure gradient (M6).
@@ -48,7 +48,7 @@ pub struct InterfaceSolve {
 /// the mean of its targets removed: `sum_{f in faces(c)} sigma_cf x_f = t_c - mean`, `sigma_cf = +1` when `c` owns `f`.
 /// Of all such values the area-weighted minimum-norm one, `x_f = |S_f| (lambda_owner - lambda_neighbour)` with
 /// `L lambda = t - mean` (`L` the graph Laplacian with the face areas as weights), solved by conjugate gradients with two
-/// passes of refinement on the true residual (ADR 0216 M3).
+/// passes of refinement on the true residual.
 pub fn interface_balance(mesh: &Mesh, faces: &[usize], target: &[f64]) -> Result<InterfaceSolve, String> {
     let nc = mesh.n_cells();
     if target.len() != nc {
@@ -67,7 +67,7 @@ pub fn interface_balance(mesh: &Mesh, faces: &[usize], target: &[f64]) -> Result
     graph_balance(&edges, &w, target)
 }
 
-/// [`interface_balance`] on a given graph (F-304, ADR 0629 M5, M6): edge `e` joins the cells `edges[e] = (a, b)` with the
+/// [`interface_balance`] on a given graph (M6): edge `e` joins the cells `edges[e] = (a, b)` with the
 /// weight `weights[e]`; the value `x_e` counts out of `a` and into `b`. Of all edge values with `sum_e sigma_ce x_e = t_c -
 /// mean` on every cell touched (each connected part with the mean of its targets removed) the weighted minimum-norm one,
 /// `x_e = weights[e] (lambda_a - lambda_b)`. `target` holds one value per cell; the cells not touched are ignored.
@@ -220,11 +220,11 @@ pub fn graph_balance(edges: &[(usize, usize)], weights: &[f64], target: &[f64]) 
     })
 }
 
-/// Relative size of a connected part's target mean above which the parts of the interface graph are coupled (ADR 0638 D3:
+/// Relative size of a connected part's target mean above which the parts of the interface graph are coupled (
 /// more than two decades above the rounding of a part's sum, seven below the mean that coinciding nodes leave).
 const PART_MEAN_TOL: f64 = 1e-10;
 
-/// The coupling faces of the interface graph on the faces `faces` of `mesh` (ADR 0638 D1): the internal faces that are not
+/// The coupling faces of the interface graph on the faces `faces` of `mesh`: the internal faces that are not
 /// in `faces` whose owner and neighbour are both touched by `faces` and lie in different connected parts of the graph.
 fn coupling_faces(mesh: &Mesh, faces: &[usize]) -> Vec<usize> {
     let nc = mesh.n_cells();
@@ -256,18 +256,18 @@ fn coupling_faces(mesh: &Mesh, faces: &[usize]) -> Vec<usize> {
         .collect()
 }
 
-/// When the parts of an interface graph are coupled at coinciding nodes (ADR 0638 D2, ADR 0641 D2): the rule that decides
-/// whether a part's target mean is beyond rounding (ADR 0659 D2).
+/// When the parts of an interface graph are coupled at coinciding nodes: the rule that decides
+/// whether a part's target mean is beyond rounding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartCoupling {
-    /// Never: the uncoupled step (ADR 0216 M3, M4; ADR 0629 M5, M6).
+    /// Never: the uncoupled step (M4; ADR 0629 M5, M6).
     Off,
-    /// A part mean above `1e-10` of the largest target over the graph's cells (ADR 0638 D3; the rule of F-710 and F-721).
+    /// A part mean above `1e-10` of the largest target over the graph's cells (the rule).
     LargestTarget,
     /// A part mean above `1e-10` of the largest term magnitude `a_c` over the graph's cells (and not below the largest
     /// target): `a_c` the sum of the absolute values of the terms of the cell's target, `(V1 + V0)/dt + sum |m_f|` for the
     /// GCL closure and `sum |phi_f|` (the interpolated flux on the new faces) for the remap, which bounds the target's
-    /// rounding (F-724, ADR 0659 D1). A flow whose targets are all rounding stays on the uncoupled path.
+    /// rounding. A flow whose targets are all rounding stays on the uncoupled path.
     FluxScale,
 }
 
@@ -283,7 +283,7 @@ fn largest_at(mesh: &Mesh, faces: &[usize], a: &[f64]) -> f64 {
 /// The coupling faces and the values of the coupled solve (interface faces first), or `None` for the base solve.
 type Coupled = Option<(Vec<usize>, Vec<f64>)>;
 
-/// ADR 0638 D2: when the base solve `base` of [`interface_balance`] on `faces` removed a part mean above
+/// when the base solve `base` of [`interface_balance`] on `faces` removed a part mean above
 /// [`PART_MEAN_TOL`] times the largest target over the graph's cells and coupling faces exist, the solve on the edges
 /// "`faces`, then the coupling faces" (weights the face areas): `Some((coupling faces, values))`, the values in that order.
 /// `None` keeps the base solve.
@@ -292,7 +292,7 @@ fn coupled_balance(mesh: &Mesh, faces: &[usize], target: &[f64], base: &Interfac
     coupled_balance_above(mesh, faces, target, base, PART_MEAN_TOL * tmax)
 }
 
-/// [`coupled_balance`] with the part-mean threshold `threshold` (ADR 0659 D2).
+/// [`coupled_balance`] with the part-mean threshold `threshold`.
 fn coupled_balance_above(
     mesh: &Mesh,
     faces: &[usize],
@@ -315,7 +315,7 @@ fn coupled_balance_above(
     Ok(Some((coupling, sol.values)))
 }
 
-/// What `PimpleSolver::step_sliding` needs for one step from the old to the new joined mesh (ADR 0216 S2). Public so that a
+/// What `PimpleSolver::step_sliding` needs for one step from the old to the new joined mesh. Public so that a
 /// caller can inspect or alter it.
 #[derive(Debug, Clone)]
 pub struct SlidingStep {
@@ -350,8 +350,8 @@ pub struct SlidingStep {
 /// and the cell velocity `u_old`) to the new joined mesh `new` of the same pair, for a step of size `dt` (ADR 0216 M2 to
 /// M4). Fails when the meshes are not of one pair, the sizes do not fit or the new mesh is not a valid geometry.
 ///
-/// The parts of the interface graph at coinciding nodes are coupled by the rule [`PartCoupling::LargestTarget`] (F-710, ADR
-/// 0638 D3); [`sliding_step_with`] takes the rule, among them the opt-in [`PartCoupling::FluxScale`] of F-724 (ADR 0659).
+/// The parts of the interface graph at coinciding nodes are coupled by the rule [`PartCoupling::LargestTarget`] (ADR
+/// 0638 D3); [`sliding_step_with`] takes the rule, among them the opt-in [`PartCoupling::FluxScale`].
 pub fn sliding_step(
     old_geom: &FvGeometry,
     old: &SlidingMesh,
@@ -363,8 +363,8 @@ pub fn sliding_step(
     sliding_step_with(old_geom, old, new, phi_old, u_old, dt, PartCoupling::LargestTarget)
 }
 
-/// [`sliding_step`] with the coupling rule `coupling` at coinciding nodes (ADR 0659 D2): `Off` the uncoupled step of ADR
-/// 0216, `LargestTarget` the step of F-710 (ADR 0638 D3) and of [`sliding_step`], `FluxScale` the opt-in rule of F-724.
+/// [`sliding_step`] with the coupling rule `coupling` at coinciding nodes: `Off` the uncoupled step of ADR
+/// 0216, `LargestTarget` the step and of [`sliding_step`], `FluxScale` the opt-in rule.
 pub fn sliding_step_with(
     old_geom: &FvGeometry,
     old: &SlidingMesh,
@@ -421,7 +421,7 @@ pub fn sliding_step_with(
         PartCoupling::Off => None,
         PartCoupling::LargestTarget => coupled_balance(mesh, &faces, &t, &gcl)?,
         PartCoupling::FluxScale => {
-            // ADR 0659 D1: the term magnitudes of the GCL targets
+            // the term magnitudes of the GCL targets
             let mut a: Vec<f64> = (0..n).map(|c| (vol_new[c].abs() + vol_old[c].abs()) / dt).collect();
             for f in 0..nf {
                 if !new.is_interface(f) {
@@ -441,7 +441,7 @@ pub fn sliding_step_with(
                 m[f] = gcl.values[k];
             }
         }
-        // ADR 0638 D2: a part of the interface graph with a mean above rounding, coupled through the faces between parts
+        // a part of the interface graph with a mean above rounding, coupled through the faces between parts
         Some((coupling, values)) => {
             for (k, &f) in faces.iter().enumerate() {
                 m[f] = values[k];
@@ -493,7 +493,7 @@ pub fn sliding_step_with(
         PartCoupling::Off => None,
         PartCoupling::LargestTarget => coupled_balance(mesh, &faces, &e, &cor)?,
         PartCoupling::FluxScale => {
-            // ADR 0659 D1: the term magnitudes of the remap targets
+            // the term magnitudes of the remap targets
             let mut a = vec![0.0; n];
             for f in 0..nf {
                 let x = if new.is_interface(f) { interp_new[f] } else { phi[f] };
@@ -512,7 +512,7 @@ pub fn sliding_step_with(
                 phi[f] = interp_new[f] + cor.values[k];
             }
         }
-        // ADR 0638 D2: as for the mesh flux; the defect of a coupling face stays its mapped one
+        // as for the mesh flux; the defect of a coupling face stays its mapped one
         Some((coupling, values)) => {
             for (k, &f) in faces.iter().enumerate() {
                 phi[f] = interp_new[f] + values[k];
@@ -551,7 +551,7 @@ pub fn sliding_step_with(
     })
 }
 
-/// Velocity condition of walls on the rotor for the step `step` (ADR 0216 M6): each face of the listed patches gets the
+/// Velocity condition of walls on the rotor for the step `step`: each face of the listed patches gets the
 /// tangential part of the rigid velocity `omega_w a x (x_f - o)` at its new centre (`omega_w` the wall's angular velocity
 /// about the step's axis; 0 for a wall at rest) plus the normal part that carries the face's mesh flux, `u_b . S_f = m_f`.
 /// Returns the fixed-flux pressure gradient `dp/dn = -n . (u_b,new - u_b,old)/dt` per boundary face of the new mesh (index
@@ -589,13 +589,13 @@ pub fn rotating_wall_conditions(
             dpdn[f - ni] = -vec3::dot(nrm, acc);
             v.push(ub);
         }
-        u.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v))))
+        u.set_bc(g, name, FixedValue(Profile::PerFace(v)))
             .map_err(|e| e.to_string())?;
     }
     Ok(dpdn)
 }
 
-/// [`rotating_wall_conditions`] for walls that may hold rotor and stator faces (F-303, ADR 0637 D4): a rotor face of the
+/// [`rotating_wall_conditions`] for walls that may hold rotor and stator faces: a rotor face of the
 /// listed patches (`new.is_rotor_face`, `new` the joined mesh the step was built for) gets the wall velocity of a wall
 /// turning at `omega_w`, a stator face that of a wall at rest (`u_b = 0`, its mesh flux being zero). On a patch of rotor
 /// faces only the values and gradients are those of [`rotating_wall_conditions`], bit for bit.
@@ -636,7 +636,7 @@ pub fn rotor_wall_conditions(
             dpdn[f - ni] = -vec3::dot(nrm, acc);
             v.push(ub);
         }
-        u.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v))))
+        u.set_bc(g, name, FixedValue(Profile::PerFace(v)))
             .map_err(|e| e.to_string())?;
     }
     Ok(dpdn)
@@ -644,7 +644,7 @@ pub fn rotor_wall_conditions(
 
 #[cfg(test)]
 mod tests {
-    //! W1 and W2 of ADR 0637 (registered before this code ran).
+    //! W1 and W2 (registered before this code ran).
     use super::*;
     use rcfd_mesh::gen::{annulus_3d, Grading};
     use rcfd_mesh::sliding::SlidingInterface;
@@ -661,8 +661,7 @@ mod tests {
         // a non-trivial old state u = (x, -y, 0.1 z) with its face flux; every patch a wall at rest (as in the tree)
         let mut u = VectorField::from_fn("U", &g0, |x| [x[0], -x[1], 0.1 * x[2]]);
         for name in ["inner", "outer", "zmin", "zmax"] {
-            u.set_bc(&g0, name, Box::new(FixedValue(Profile::Uniform([0.0; 3]))))
-                .unwrap();
+            u.set_bc(&g0, name, FixedValue(Profile::Uniform([0.0; 3]))).unwrap();
         }
         let phi = face_flux(&g0, &u.values, &vec![vec3::ZERO; g0.mesh.n_boundary_faces()]);
         let st = sliding_step(&g0, &old, &new, &phi, &u.values, 0.005).unwrap();
@@ -723,7 +722,7 @@ mod tests {
         assert!(n_rotor > 0 && n_stator > 0 && bad == 0);
     }
 
-    /// T1 of ADR 0638: two parts of an interface graph whose targets sum to `+1` and `-1`, coupled through the one face
+    /// T1: two parts of an interface graph whose targets sum to `+1` and `-1`, coupled through the one face
     /// between them; the coupled solve meets every target.
     #[test]
     fn t1_coupled_balance_meets_the_targets_of_two_parts() {

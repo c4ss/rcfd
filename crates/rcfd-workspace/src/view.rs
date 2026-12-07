@@ -473,7 +473,7 @@ impl Workspace {
     }
 
     fn field_ref(&self, o: &Map<String, Value>, dir: &Path, at: &str, errors: &mut Vec<ViewError>) {
-        use rcfd_tsstore::{Reader, STORE_FILE};
+        use rcfd_io::tsstore::{Reader, STORE_FILE};
         let key = format!("{at}.field");
         let Some(field) = o.get("field").and_then(Value::as_str) else {
             e(errors, key, "is required: a field stored in the run's field store");
@@ -724,7 +724,7 @@ impl Workspace {
     /// ADR 0854 D1: a `picture` panel: the run's stored field as a `field` panel checks it, the picture it names and
     /// that picture's keys, against the store (what the field view and `derive_picture` would refuse).
     fn picture_ref(&self, o: &Map<String, Value>, at: &str, errors: &mut Vec<ViewError>) {
-        use rcfd_tsstore::{Location, Reader};
+        use rcfd_io::tsstore::{Location, Reader};
         let k = |s: &str| format!("{at}.{s}");
         let before = errors.len();
         let dir = self.run_ref(o.get("run"), &k("run"), errors);
@@ -1174,7 +1174,7 @@ fn templates(id: &str) -> &'static [Template] {
 
 /// The names of the fields of the last snapshot of the store at `dir/fields` (empty when there is none).
 fn last_fields(dir: &Path) -> Vec<String> {
-    use rcfd_tsstore::{Reader, STORE_FILE};
+    use rcfd_io::tsstore::{Reader, STORE_FILE};
     let store = dir.join("fields");
     if !store.join(STORE_FILE).is_file() {
         return Vec::new();
@@ -2426,7 +2426,7 @@ impl Workspace {
             "run" => {
                 let run = s("run");
                 let r = entry(&run);
-                let snaps = rcfd_tsstore::Reader::open(&self.project.root().join(format!("runs/{run}/fields")))
+                let snaps = rcfd_io::tsstore::Reader::open(&self.project.root().join(format!("runs/{run}/fields")))
                     .map(|x| x.snapshots().len().to_string())
                     .unwrap_or_else(|_| "none".into());
                 let case_rel = r["case"].as_str().unwrap_or_default();
@@ -2454,7 +2454,7 @@ impl Workspace {
                 let field = s("field");
                 let rel = format!("runs/{run}/fields");
                 let tserr = |x: &dyn std::fmt::Display| err(INTERNAL, format!("{rel}: {x}"));
-                let mut r = rcfd_tsstore::Reader::open(&self.project.root().join(&rel)).map_err(|x| tserr(&x))?;
+                let mut r = rcfd_io::tsstore::Reader::open(&self.project.root().join(&rel)).map_err(|x| tserr(&x))?;
                 let n = r.snapshots().len();
                 let snap = p["snapshot"]
                     .as_u64()
@@ -3249,7 +3249,7 @@ impl Workspace {
                 "text": format!("run {run}: {lines} samples of residuals and monitors"), "opens": self.opens(panels)}),
             );
         }
-        if let Ok(mut r) = rcfd_tsstore::Reader::open(&dir.join("fields")) {
+        if let Ok(mut r) = rcfd_io::tsstore::Reader::open(&dir.join("fields")) {
             let n = r.snapshots().len();
             if n > 0 {
                 let fields: Vec<String> = r
@@ -4537,7 +4537,7 @@ store_fields = ["alpha", "ux", "uy", "p"]
 
     /// The middle of the finite range of `field` in the last snapshot of `run`'s store (a level inside the range).
     fn mid_level(ws: &Workspace, run: &str, field: &str) -> f64 {
-        let mut r = rcfd_tsstore::Reader::open(&ws.project.root().join(format!("runs/{run}/fields"))).unwrap();
+        let mut r = rcfd_io::tsstore::Reader::open(&ws.project.root().join(format!("runs/{run}/fields"))).unwrap();
         let i = r.snapshots().len() - 1;
         let v = r.read_field(i, field).unwrap();
         let (lo, hi) = v

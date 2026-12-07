@@ -147,8 +147,8 @@ fn electrode_run(dv: f64, ny: usize) -> (f64, f64, f64, f64, f64) {
         let y = cc[c][1] - a;
         *v = [u0 * (1.0 - (y / a) * (y / a)), 0.0, 0.0];
     }
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([0.0; 3])).unwrap();
     let mut phi = ScalarField::uniform("phi", &geom, 0.0);
     let l = Lorentz {
         b: [0.0, 0.0, b0],

@@ -1,5 +1,5 @@
 //! Helpers shared by the cell-based mesh readers, and the result type of the surface readers ([`SurfaceImport`],
-//! F-280, ADR 0184).
+//! F-280).
 
 use rcfd_core::units::{Dimension, Unit};
 use rcfd_core::vec3::Vec3;
@@ -8,10 +8,10 @@ use rcfd_mesh::surface::TriSurface;
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// A triangulated surface read from a surface file (OBJ, glTF), with one patch per named object (ADR 0184 D2).
+/// A triangulated surface read from a surface file (OBJ, glTF), with one patch per named object.
 ///
 /// Coordinates are in metres. Triangle tag `k` is patch `patches[k]`. Boundary types are not part of the result: the
-/// readers never guess them (ADR 0184 D4).
+/// readers never guess them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SurfaceImport {
     /// Welded surface: bitwise-equal vertices merged, unused vertices dropped.
@@ -53,7 +53,7 @@ pub fn length_factor(unit: &str) -> Result<f64> {
     Ok(u.factor)
 }
 
-/// Build a [`SurfaceImport`] from raw reader output (ADR 0184 D7): merge bitwise-equal vertices (`-0.0` equals `0.0`;
+/// Build a [`SurfaceImport`] from raw reader output: merge bitwise-equal vertices (`-0.0` equals `0.0`;
 /// the first used occurrence in vertex order is kept), drop vertices no triangle uses, drop names with no triangle and
 /// renumber the tags in name order. `what` names the format in the error for an empty result.
 pub fn finish_import(

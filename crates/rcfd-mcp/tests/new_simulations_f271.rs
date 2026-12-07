@@ -45,9 +45,9 @@ fn settings_set(dir: &Path, run: &str) -> Vec<String> {
 fn snapshots(dir: &Path, run: &str) -> Option<usize> {
     let store = dir.join("runs").join(run).join("fields");
     store
-        .join(rcfd_tsstore::STORE_FILE)
+        .join(rcfd_io::tsstore::STORE_FILE)
         .is_file()
-        .then(|| rcfd_tsstore::Reader::open(&store).unwrap().snapshots().len())
+        .then(|| rcfd_io::tsstore::Reader::open(&store).unwrap().snapshots().len())
 }
 
 fn run_folders(dir: &Path) -> Vec<String> {
