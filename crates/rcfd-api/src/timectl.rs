@@ -4,11 +4,8 @@
 //! `solver.max_courant` code path runs unchanged.
 
 use crate::case::{Case, Diagnostic};
+use crate::sim::get_f;
 use rcfd_fv::stepctl::{ControlledRun, StepController, StepSettings};
-
-fn num(case: &Case, path: &str) -> f64 {
-    case.get(path).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
 
 fn err(path: &str, message: impl Into<String>) -> Vec<Diagnostic> {
     vec![Diagnostic {
@@ -32,8 +29,8 @@ pub(crate) fn requested(case: &Case) -> bool {
         "output.write_time_interval",
     ]
     .iter()
-    .any(|p| num(case, p) != 0.0)
-        || num(case, "solver.steps_per_period") != 0.0
+    .any(|p| get_f(case, p) != 0.0)
+        || get_f(case, "solver.steps_per_period") != 0.0
         || case.get("solver.extrapolate_initial").ok().and_then(|v| v.as_bool()) == Some(true)
         || case
             .get("output.write_times")
@@ -91,18 +88,18 @@ pub(crate) fn from_case(
         .unwrap_or_default();
     let or = |x: f64, d: f64| if x == 0.0 { d } else { x };
     let st = StepSettings {
-        co_max: num(case, "solver.max_courant"),
-        co_rms: num(case, "solver.max_courant_rms"),
-        safety: or(num(case, "solver.dt_safety"), 0.9),
-        growth: or(num(case, "solver.dt_growth"), 1.2),
-        shrink: or(num(case, "solver.dt_shrink"), 0.5),
-        min_dt: or(num(case, "solver.min_dt"), dt * 1e-3),
-        max_dt: or(num(case, "solver.max_dt"), dt),
-        error_tol: num(case, "solver.error_tolerance"),
-        period: num(case, "solver.period"),
-        steps_per_period: num(case, "solver.steps_per_period") as usize,
+        co_max: get_f(case, "solver.max_courant"),
+        co_rms: get_f(case, "solver.max_courant_rms"),
+        safety: or(get_f(case, "solver.dt_safety"), 0.9),
+        growth: or(get_f(case, "solver.dt_growth"), 1.2),
+        shrink: or(get_f(case, "solver.dt_shrink"), 0.5),
+        min_dt: or(get_f(case, "solver.min_dt"), dt * 1e-3),
+        max_dt: or(get_f(case, "solver.max_dt"), dt),
+        error_tol: get_f(case, "solver.error_tolerance"),
+        period: get_f(case, "solver.period"),
+        steps_per_period: get_f(case, "solver.steps_per_period") as usize,
         write_times: times,
-        write_interval: num(case, "output.write_time_interval"),
+        write_interval: get_f(case, "output.write_time_interval"),
     };
     if let Err((key, message)) = st.validate() {
         let path = match key {

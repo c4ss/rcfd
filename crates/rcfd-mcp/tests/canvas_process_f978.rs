@@ -64,7 +64,7 @@ impl Drop for EndRunner {
     fn drop(&mut self) {
         let exe = Path::new(env!("CARGO_BIN_EXE_rcfd-mcp"))
             .with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
-        let _ = rcfd_runner::client::Client::new(&self.0, exe).shutdown(std::time::Duration::from_secs(10));
+        let _ = rcfd_workspace::runner::client::Client::new(&self.0, exe).shutdown(std::time::Duration::from_secs(10));
     }
 }
 

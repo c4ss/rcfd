@@ -5,6 +5,7 @@
 
 use super::{diag, get_b, get_f, get_i, get_s, get_v, Engine, Simulation, StepSummary};
 use crate::case::{Case, Diagnostic};
+use crate::spec::{Algorithm, Generator};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3;
 use rcfd_core::{Error, Result};
@@ -25,7 +26,7 @@ use std::sync::Arc;
 pub(crate) const TABLE: &str = "mesh.adapt";
 
 /// The generators whose mesh the lattice reproduces (D2).
-const GENERATORS: [&str; 3] = ["cavity_2d", "box_2d", "box_3d"];
+const GENERATORS: [Generator; 3] = [Generator::Cavity2d, Generator::Box2d, Generator::Box3d];
 
 /// Schema of `[mesh.adapt]` (D1): an optional table whose defaults are ADR 0242's cavity run A.
 pub fn schema() -> Schema {
@@ -89,7 +90,7 @@ pub fn schema() -> Schema {
 /// Whether the case writes the table (an absent optional table reads its defaults, so the data is looked at).
 /// Public as `rcfd_api::sim::has_mesh_adapt` (F-475, ADR 0377).
 pub fn present(case: &Case) -> bool {
-    case.tree.get("mesh").ok().is_some_and(|m| m.get("adapt").is_some())
+    case.tree().get("mesh").ok().is_some_and(|m| m.get("adapt").is_some())
 }
 
 fn at(path: &str, message: impl Into<String>) -> Diagnostic {
@@ -113,16 +114,16 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    let generator = get_s(case, "mesh.generator");
-    if get_s(case, "mesh.source") == "file" {
-        out.push(refused("mesh.source", "a mesh file"));
-    } else if !GENERATORS.contains(&generator.as_str()) {
-        out.push(refused(
+    let generator = case.spec().generator();
+    match generator {
+        None => out.push(refused("mesh.source", "a mesh file")),
+        Some(g) if !GENERATORS.contains(&g) => out.push(refused(
             "mesh.generator",
-            &format!("mesh.generator = \"{generator}\" (cavity_2d, box_2d and box_3d are)"),
-        ));
+            &format!("mesh.generator = \"{g}\" (cavity_2d, box_2d and box_3d are)"),
+        )),
+        Some(_) => {}
     }
-    if generator == "box_2d" {
+    if generator == Some(Generator::Box2d) {
         if (get_f(case, "mesh.grading") - 1.0).abs() >= 1e-12 {
             out.push(refused("mesh.grading", "a graded mesh"));
         }
@@ -136,14 +137,14 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     let section = get_s(case, "mesh.box_3d.section");
-    if generator == "box_3d" && !section.is_empty() && section != "box" {
+    if generator == Some(Generator::Box3d) && !section.is_empty() && section != "box" {
         out.push(refused("mesh.box_3d.section", &format!("section = \"{section}\"")));
     }
     if crate::mesh_transform::rotation(case).is_some() {
         out.push(refused("mesh.transform.rotate_z_deg", "a mesh rotation"));
     }
-    let alg = get_s(case, "solver.algorithm");
-    if !matches!(alg.as_str(), "simple" | "simplec") {
+    let alg = case.spec().algorithm;
+    if !matches!(alg, Algorithm::Simple | Algorithm::Simplec) {
         out.push(refused(
             "solver.algorithm",
             &format!("solver.algorithm = \"{alg}\" (simple and simplec are)"),
@@ -178,7 +179,11 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     let models: [(bool, &str, &str); 19] = [
-        (crate::turb::enabled(case), "turbulence.model", "a turbulence model"),
+        (
+            case.spec().turbulence.enabled(),
+            "turbulence.model",
+            "a turbulence model",
+        ),
         (get_b(case, "energy.enabled"), "energy.enabled", "the energy equation"),
         (crate::scalars::enabled(case), "scalars", "transported scalars"),
         (crate::chemistry::enabled(case), "chemistry.model", "chemistry"),
@@ -227,7 +232,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             out.push(refused(path, what));
         }
     }
-    if !case.tree.names("udf").unwrap_or_default().is_empty() {
+    if !case.tree().names("udf").unwrap_or_default().is_empty() {
         out.push(refused("udf", "a user function"));
     }
     let options: [(bool, &str, &str); 11] = [
@@ -295,13 +300,13 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if crate::init::method(case) != "uniform" {
         out.push(refused("initial.method", "an initial method other than uniform"));
     }
-    for n in case.tree.names("convergence").unwrap_or_default() {
+    for n in case.tree().names("convergence").unwrap_or_default() {
         out.push(refused(
             &format!("convergence.{n}"),
             "a convergence condition (a solve of the loop stops by mesh.adapt.tolerance)",
         ));
     }
-    for n in case.tree.names("boundaries").unwrap_or_default() {
+    for n in case.tree().names("boundaries").unwrap_or_default() {
         let b = format!("boundaries.{n}");
         for c in ["x", "y", "z"] {
             let k = format!("{b}.velocity_expression_{c}");
@@ -328,18 +333,17 @@ pub(crate) fn base_lattice(case: &Case) -> std::result::Result<AmrMesh, Vec<Diag
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly) = (get_f(case, "mesh.lx"), get_f(case, "mesh.ly"));
     let max_level = get_i(case, "mesh.adapt.max_level").clamp(0, 10) as u8;
-    let generator = get_s(case, "mesh.generator");
     let named = |n: &str, k: PatchKind| (n.to_string(), k);
     let wall = |n: &str| (n.to_string(), PatchKind::Wall);
-    let (coords, axes, patches) = match generator.as_str() {
-        "cavity_2d" | "box_2d" => {
+    let (coords, axes, patches) = match case.spec().generator() {
+        Some(Generator::Cavity2d | Generator::Box2d) => {
             let coords = [
                 axis_coords(nx, lx, Grading::Uniform).map_err(me)?,
                 axis_coords(ny, ly, Grading::Uniform).map_err(me)?,
                 // the slab of the generator: one cell of lx / nx (gen::cavity_2d_rect, gen::box_2d_graded)
                 axis_coords(1, lx / nx as f64, Grading::Uniform).map_err(me)?,
             ];
-            let sides = if generator == "cavity_2d" {
+            let sides = if case.spec().generator() == Some(Generator::Cavity2d) {
                 [wall("walls"), wall("walls"), wall("walls"), wall("lid")]
             } else {
                 [wall("xmin"), wall("xmax"), wall("ymin"), wall("ymax")]
@@ -358,7 +362,7 @@ pub(crate) fn base_lattice(case: &Case) -> std::result::Result<AmrMesh, Vec<Diag
                 ],
             )
         }
-        "box_3d" => {
+        Some(Generator::Box3d) => {
             let nz = get_i(case, "mesh.nz").max(1) as usize;
             let coords = [
                 axis_coords(nx, lx, Grading::Uniform).map_err(me)?,
@@ -381,7 +385,10 @@ pub(crate) fn base_lattice(case: &Case) -> std::result::Result<AmrMesh, Vec<Diag
         other => {
             return Err(diag(
                 "mesh.generator",
-                format!("[mesh.adapt] needs mesh.generator = cavity_2d, box_2d or box_3d, not \"{other}\""),
+                format!(
+                    "[mesh.adapt] needs mesh.generator = cavity_2d, box_2d or box_3d, not \"{}\"",
+                    other.map_or("file", Generator::name)
+                ),
             ))
         }
     };

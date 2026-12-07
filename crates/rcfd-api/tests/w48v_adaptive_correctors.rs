@@ -34,7 +34,7 @@ fn parse(text: &str) -> Case {
 
 fn with_sets(mut case: Case, sets: &[(&str, Value)]) -> Case {
     for (k, v) in sets {
-        case.tree.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
+        case.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
     }
     case
 }
@@ -45,20 +45,20 @@ fn with_sets(mut case: Case, sets: &[(&str, Value)]) -> Case {
 fn w48v_key_defaults_to_fixed_and_its_default_leaves_the_case_hash_unchanged() {
     let c0 = parse(&example_text());
     assert_eq!(c0.get("solver.corrector_control").unwrap(), json!("fixed"));
-    let h0 = c0.tree.content_hash();
+    let h0 = c0.tree().content_hash();
     let explicit = parse(&example_with("corrector_control = \"fixed\""));
     let adaptive = parse(&example_with("corrector_control = \"adaptive\""));
     let set = with_sets(parse(&example_text()), &[("solver.corrector_control", json!("fixed"))]);
     println!(
         "hash: default {h0:016x}, written fixed {:016x}, set fixed {:016x}, adaptive {:016x}",
-        explicit.tree.content_hash(),
-        set.tree.content_hash(),
-        adaptive.tree.content_hash()
+        explicit.tree().content_hash(),
+        set.tree().content_hash(),
+        adaptive.tree().content_hash()
     );
-    assert_eq!(explicit.tree.to_json(), c0.tree.to_json());
-    assert_eq!(explicit.tree.content_hash(), h0);
-    assert_eq!(set.tree.content_hash(), h0);
-    assert_ne!(adaptive.tree.content_hash(), h0);
+    assert_eq!(explicit.tree().to_json(), c0.tree().to_json());
+    assert_eq!(explicit.tree().content_hash(), h0);
+    assert_eq!(set.tree().content_hash(), h0);
+    assert_ne!(adaptive.tree().content_hash(), h0);
     assert!(Case::parse_toml(&example_with("corrector_control = \"converged\"")).is_err());
     let js = rcfd_api::schema::case_schema().to_json_schema();
     assert_eq!(

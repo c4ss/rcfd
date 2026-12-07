@@ -13,7 +13,7 @@ const GOLDEN: &str = include_str!("golden/tools_list_project_f270.json");
 fn every_live_tool_is_in_the_golden_and_every_added_entry_is_live() {
     let dir = std::env::temp_dir().join(format!("rcfd-mcp-f1001-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    rcfd_project::Project::create(&dir, "f1001", "test").unwrap();
+    rcfd_workspace::project::Project::create(&dir, "f1001", "test").unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_rcfd-mcp"))
         .arg("--project")
         .arg(&dir)

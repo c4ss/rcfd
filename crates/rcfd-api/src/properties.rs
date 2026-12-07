@@ -12,26 +12,16 @@
 //! model. `T_f` is the linear interpolation of the cell temperatures (boundary value on boundary faces).
 
 use crate::case::{Case, Diagnostic};
+use crate::sim::{get_f, get_s};
+use crate::spec::Algorithm;
 use rcfd_core::materials::PropertyLaw;
 use rcfd_core::tabular::{Extrapolation, PiecewiseLinear, PiecewisePoly, Vogel};
 use rcfd_fv::{FvGeometry, ScalarField};
 
 const NAMES: [&str; 3] = ["viscosity", "conductivity", "specific_heat"];
 
-fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
-fn gs(c: &Case, p: &str) -> String {
-    c.tree
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
 fn coefficients(c: &Case, p: &str) -> Vec<f64> {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| {
@@ -43,15 +33,15 @@ fn coefficients(c: &Case, p: &str) -> Vec<f64> {
 
 fn law(case: &Case, name: &str) -> Option<PropertyLaw> {
     let p = |f: &str| format!("properties.{name}.{f}");
-    match gs(case, &p("law")).as_str() {
+    match get_s(case, &p("law")).as_str() {
         "polynomial" => Some(PropertyLaw::Polynomial(coefficients(case, &p("coefficients")))),
         "sutherland" => Some(PropertyLaw::Sutherland {
-            reference_value: gf(case, &p("reference_value")),
-            reference_temperature: gf(case, &p("reference_temperature")),
-            constant: gf(case, &p("sutherland_constant")),
+            reference_value: get_f(case, &p("reference_value")),
+            reference_temperature: get_f(case, &p("reference_temperature")),
+            constant: get_f(case, &p("sutherland_constant")),
         }),
         "piecewise_linear" => {
-            let ex = Extrapolation::parse(&gs(case, &p("extrapolation"))).unwrap_or_default();
+            let ex = Extrapolation::parse(&get_s(case, &p("extrapolation"))).unwrap_or_default();
             // an invalid table still selects the law; `check` reports the located error
             Some(
                 PiecewiseLinear::new(
@@ -64,7 +54,7 @@ fn law(case: &Case, name: &str) -> Option<PropertyLaw> {
             )
         }
         "piecewise_polynomial" => {
-            let ex = Extrapolation::parse(&gs(case, &p("extrapolation"))).unwrap_or_default();
+            let ex = Extrapolation::parse(&get_s(case, &p("extrapolation"))).unwrap_or_default();
             Some(
                 piece_lists(case, name)
                     .and_then(|(b, c)| PiecewisePoly::new(b, c, ex).map_err(|e| e.to_string()))
@@ -73,9 +63,9 @@ fn law(case: &Case, name: &str) -> Option<PropertyLaw> {
             )
         }
         "vogel" => Some(PropertyLaw::Vogel(Vogel {
-            a: gf(case, &p("vogel_a")),
-            b: gf(case, &p("vogel_b")),
-            c: gf(case, &p("vogel_c")),
+            a: get_f(case, &p("vogel_a")),
+            b: get_f(case, &p("vogel_b")),
+            c: get_f(case, &p("vogel_c")),
         })),
         _ => None,
     }
@@ -85,7 +75,7 @@ fn law(case: &Case, name: &str) -> Option<PropertyLaw> {
 fn piece_lists(case: &Case, name: &str) -> Result<(Vec<f64>, Vec<Vec<f64>>), String> {
     let p = |f: &str| format!("properties.{name}.{f}");
     let order = case
-        .tree
+        .tree()
         .get(&p("piece_order"))
         .ok()
         .and_then(|v| v.as_i64())
@@ -110,8 +100,8 @@ fn piece_lists(case: &Case, name: &str) -> Result<(Vec<f64>, Vec<Vec<f64>>), Str
 /// Located message of an invalid table law (`None` when the law is valid or not tabular).
 fn table_error(case: &Case, name: &str) -> Option<(String, String)> {
     let p = |f: &str| format!("properties.{name}.{f}");
-    let ex = Extrapolation::parse(&gs(case, &p("extrapolation"))).unwrap_or_default();
-    match gs(case, &p("law")).as_str() {
+    let ex = Extrapolation::parse(&get_s(case, &p("extrapolation"))).unwrap_or_default();
+    match get_s(case, &p("law")).as_str() {
         "piecewise_linear" => {
             let (x, y) = (coefficients(case, &p("temperatures")), coefficients(case, &p("values")));
             PiecewiseLinear::new(x.clone(), y, ex).err().map(|e| {
@@ -166,9 +156,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !enabled(case) {
         return out;
     }
-    let alg = gs(case, "solver.algorithm");
+    let alg = case.spec().algorithm;
     let energy = case
-        .tree
+        .tree()
         .get("energy.enabled")
         .ok()
         .and_then(|v| v.as_bool())
@@ -176,7 +166,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     for n in NAMES {
         let Some(l) = law(case, n) else { continue };
         let p = |f: &str| format!("properties.{n}.{f}");
-        if !matches!(alg.as_str(), "simple" | "simplec") {
+        if !matches!(alg, Algorithm::Simple | Algorithm::Simplec) {
             bad(
                 p("law"),
                 format!("temperature-dependent properties need the steady algorithms (simple, simplec) with the energy equation, not \"{alg}\""),
@@ -200,7 +190,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     if law(case, "viscosity").is_some() {
-        if gf(case, "physics.rho") <= 0.0 {
+        if get_f(case, "physics.rho") <= 0.0 {
             bad(
                 "physics.rho".into(),
                 "a temperature-dependent dynamic viscosity needs a positive physics.rho".into(),
@@ -212,15 +202,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "cannot be combined with rheology.model / rheology.shift: both set the face viscosity".into(),
             );
         }
-        if crate::turb::enabled(case) {
+        if case.spec().turbulence.enabled() {
             bad(
                 "properties.viscosity.law".into(),
                 "cannot be combined with a turbulence model in this version".into(),
             );
         }
-        for n in case.tree.names("udf").unwrap_or_default() {
+        for n in case.tree().names("udf").unwrap_or_default() {
             if case
-                .tree
+                .tree()
                 .get(&format!("udf.{n}.viscosity"))
                 .ok()
                 .and_then(|v| v.as_bool())
@@ -234,9 +224,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     if law(case, "conductivity").is_some() || law(case, "specific_heat").is_some() {
-        for n in case.tree.names("udf").unwrap_or_default() {
+        for n in case.tree().names("udf").unwrap_or_default() {
             if case
-                .tree
+                .tree()
                 .get(&format!("udf.{n}.conductivity"))
                 .ok()
                 .and_then(|v| v.as_bool())
@@ -250,7 +240,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     for n in ["conductivity", "specific_heat"] {
-        if law(case, n).is_some() && (gf(case, "physics.rho") <= 0.0) {
+        if law(case, n).is_some() && (get_f(case, "physics.rho") <= 0.0) {
             bad(
                 "physics.rho".into(),
                 "temperature-dependent conductivity or specific heat needs a positive physics.rho".into(),
@@ -298,9 +288,9 @@ impl Properties {
             mu: law(case, "viscosity"),
             k: law(case, "conductivity"),
             cp: law(case, "specific_heat"),
-            rho: gf(case, "physics.rho"),
-            k0: gf(case, "physics.conductivity"),
-            cp0: gf(case, "physics.cp"),
+            rho: get_f(case, "physics.rho"),
+            k0: get_f(case, "physics.conductivity"),
+            cp0: get_f(case, "physics.cp"),
             seam: None,
         })
     }

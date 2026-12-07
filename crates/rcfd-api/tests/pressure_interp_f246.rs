@@ -297,7 +297,7 @@ fn t4_i_key_at_its_default_changes_nothing() {
             cavity_text(correctors, true, &steady(""), ""),
             cavity_text(correctors, true, &steady(DEFAULT_KEY), ""),
         );
-        let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+        let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
         assert_eq!(ha, hb, "T4 (i) correctors {correctors}: settings hash");
         let (_, fa) = tree(&a);
         let (_, fb) = tree(&b);

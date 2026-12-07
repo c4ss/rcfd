@@ -7,10 +7,10 @@
 //! removed with that crate by F-449).
 
 use rcfd_api::case::Case;
-use rcfd_project::records::{hash_bytes, EventKind, RunEvent, RunState};
-use rcfd_project::Project;
 use rcfd_workspace::feed::{Change, Feed, EXTERNAL, JOURNAL, KEEP, RUN};
 use rcfd_workspace::journal::{put_list, Actor, Origin, Reader, MAX_CHANGES, MCP, STUDIO};
+use rcfd_workspace::project::records::{hash_bytes, EventKind, RunEvent, RunState};
+use rcfd_workspace::project::Project;
 use rcfd_workspace::save::save_case_by;
 use rcfd_workspace::{Answer, RpcError, SaveForm, Workspace};
 use serde_json::{json, Value};
@@ -263,7 +263,7 @@ fn c3j_each_command_writes_one_numbered_line_with_its_actor_changes_and_reason()
 fn studio_bytes(edit: impl FnOnce(&mut Case)) -> Vec<u8> {
     let mut c = Case::parse_toml(CAVITY).unwrap();
     edit(&mut c);
-    Case::from_json(&c.tree.to_json()).unwrap().to_toml().into_bytes()
+    Case::from_json(&c.tree().to_json()).unwrap().to_toml().into_bytes()
 }
 
 #[test]
@@ -440,7 +440,7 @@ fn c3f3_a_line_that_comes_after_the_watcher_saw_its_file_explains_it() {
     let root = project("c3f3");
     let mut feed = Feed::open(&root).unwrap();
     let new = CAVITY.replace("nu = 0.01", "nu = 0.05");
-    rcfd_project::atomic::atomic_write(&root.join(REL), new.as_bytes()).unwrap();
+    rcfd_workspace::project::atomic::atomic_write(&root.join(REL), new.as_bytes()).unwrap();
     // the race of J6, made on purpose: the watcher sees the file before its journal line exists. The file's time is set
     // ahead so that the order of this test does not depend on how fast it runs.
     let f = std::fs::OpenOptions::new().write(true).open(root.join(REL)).unwrap();
@@ -449,9 +449,9 @@ fn c3f3_a_line_that_comes_after_the_watcher_saw_its_file_explains_it() {
     let first = feed.poll().unwrap();
     assert_eq!(first.paths, [REL]);
     assert!(first.changes.is_empty(), "{:?}", first.changes);
-    rcfd_project::journal::append(
+    rcfd_workspace::project::journal::append(
         &root,
-        json!({"t": rcfd_project::time::now(), "kind": "edit", "who": "edit_case", "path": REL,
+        json!({"t": rcfd_workspace::project::time::now(), "kind": "edit", "who": "edit_case", "path": REL,
             "old_hash": hash_bytes(CAVITY.as_bytes()), "new_hash": hash_bytes(new.as_bytes())}),
     );
     let (got, _) = poll_until(&mut feed, 4, |_| false);
@@ -467,7 +467,7 @@ fn c3f4_run_events_enter_by_kind_and_run_files_are_never_external() {
     let p = Project::open(&root).unwrap();
     let rec = p.create_run(REL, None, "test", json!({})).unwrap();
     let ev = |kind| RunEvent {
-        t: rcfd_project::time::now(),
+        t: rcfd_workspace::project::time::now(),
         kind,
     };
     p.append_event(
@@ -561,7 +561,7 @@ fn c3f5_reading_writes_nothing_and_c3f6_old_entries_are_dropped() {
     );
     // (6) more entries than are kept
     for i in 0..KEEP + 5 {
-        rcfd_project::journal::append(&root, json!({"kind": "test", "who": "test", "i": i}));
+        rcfd_workspace::project::journal::append(&root, json!({"kind": "test", "who": "test", "i": i}));
     }
     let got = feed.poll().unwrap().changes;
     assert_eq!(got.len(), KEEP + 5);
@@ -583,11 +583,11 @@ fn c3f7_read_feed_returns_a_too_large_entry_without_its_values() {
     let big: Vec<Value> = (0..30)
         .map(|i| json!({"path": format!("s{i}"), "old": "x".repeat(990), "new": "y".repeat(990)}))
         .collect();
-    rcfd_project::journal::append(
+    rcfd_workspace::project::journal::append(
         &root,
         json!({"kind": "edit", "who": "test", "path": REL, "changes": big, "reason": "large"}),
     );
-    rcfd_project::journal::append(&root, json!({"kind": "edit", "who": "test", "path": "notes/after.md"}));
+    rcfd_workspace::project::journal::append(&root, json!({"kind": "edit", "who": "test", "path": "notes/after.md"}));
     let f = call(&ws, "read_feed", json!({"since": cursor})).unwrap();
     let e = f["entries"].as_array().unwrap();
     eprintln!(

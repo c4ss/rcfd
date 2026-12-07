@@ -4,7 +4,7 @@
 //! K3 (Windows): while `create_with` makes new cases, the case files never appear as temp files and the data files do
 //! (they stay on the temp file and hard link); N4: its negative control, `write_new` seen as temp files.
 
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::{Answer, RpcError, Workspace};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -74,7 +74,7 @@ mod lister {
                     if let Ok(rd) = std::fs::read_dir(&dir) {
                         for e in rd.flatten() {
                             let name = e.file_name().to_string_lossy().into_owned();
-                            if rcfd_project::atomic::is_temp_name(&name) {
+                            if rcfd_workspace::project::atomic::is_temp_name(&name) {
                                 seen.lock().unwrap().insert(name);
                             }
                         }
@@ -128,7 +128,7 @@ fn n4_negative_control_write_new_is_seen_as_temp_files() {
     let d = dir.join("cases");
     let (case, other, _) = lister::watch(&d, || {
         for i in 0..20 {
-            rcfd_project::atomic::write_new(&d.join(format!("n-{i}.bin")), &big).unwrap();
+            rcfd_workspace::project::atomic::write_new(&d.join(format!("n-{i}.bin")), &big).unwrap();
         }
     });
     assert!(case + other >= 1, "N4: no temp file seen");

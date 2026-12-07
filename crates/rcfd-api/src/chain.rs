@@ -132,7 +132,7 @@ fn diag(path: String, message: String) -> Diagnostic {
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let seq = sequence(case);
-    let stages = case.tree.names("chain.stages").unwrap_or_default();
+    let stages = case.tree().names("chain.stages").unwrap_or_default();
     if seq.is_empty() {
         return out;
     }

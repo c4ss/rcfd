@@ -143,7 +143,7 @@ fn r2_print_settings_equals_the_resolved_tree_and_runs_nothing() {
     let o = rcfd_in(&d, &["run", &case, "--print-settings"]);
     assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
     let got: Value = serde_json::from_slice(&o.stdout).expect("stdout is JSON");
-    let want = rcfd_api::case::Case::load(&case).unwrap().tree.to_json();
+    let want = rcfd_api::case::Case::load(&case).unwrap().tree().to_json();
     assert_eq!(got, want);
     let entries: Vec<_> = std::fs::read_dir(&d)
         .unwrap()

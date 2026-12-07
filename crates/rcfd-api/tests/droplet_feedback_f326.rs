@@ -598,12 +598,12 @@ fn z2a_tables_absent_from_case_texts() {
     let (a, b) = (has_table(&without), has_table(&with));
     eprintln!(
         "Z2a: without {a:?}, with {b:?}; hashes {:016x} {:016x}",
-        without.tree.content_hash(),
-        with.tree.content_hash()
+        without.tree().content_hash(),
+        with.tree().content_hash()
     );
     assert_eq!(a, (false, false, false, false), "Z2a without");
     assert_eq!(b, (true, true, true, true), "Z2a with");
-    assert_ne!(without.tree.content_hash(), with.tree.content_hash(), "Z2a hash");
+    assert_ne!(without.tree().content_hash(), with.tree().content_hash(), "Z2a hash");
 }
 
 fn has(e: &[Diagnostic], path: &str) -> bool {

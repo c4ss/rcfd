@@ -10,7 +10,7 @@ use common::*;
 use rcfd_api::case::Case;
 use rcfd_mcp::policy::Policy;
 use rcfd_mesh::Mesh;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -165,7 +165,7 @@ fn fnv(b: &[u8]) -> u64 {
 
 /// The case's JSON with `edit` applied to its `mesh` table, read again against the case's folder.
 fn with_mesh(c: &Case, edit: impl FnOnce(&mut Map<String, Value>)) -> Case {
-    let mut v = c.tree.to_json();
+    let mut v = c.tree().to_json();
     if let Some(m) = v.get_mut("mesh").and_then(Value::as_object_mut) {
         edit(m);
     }
@@ -199,7 +199,7 @@ fn built_inventory(tag: &str) -> Vec<(String, Case, Mesh, PathBuf)> {
 /// K_file as a result: `Err` with the diagnostics when the case reader refuses it. Every key of K but the family's is
 /// kept, `[mesh.transform]` included.
 fn try_k_file(k: &Case, file: &Path) -> Result<Case, Vec<rcfd_api::case::Diagnostic>> {
-    let mut v = k.tree.to_json();
+    let mut v = k.tree().to_json();
     if let Some(m) = v.get_mut("mesh").and_then(Value::as_object_mut) {
         for key in ["generator", "nx", "ny", "lx", "ly"] {
             m.remove(key);
@@ -224,7 +224,7 @@ const NAMED: [&str; 9] = [
     "baseline_hashes inline coupled",
     "baseline_hashes inline piso",
     "baseline_hashes inline pimple",
-    "crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/cavity.toml",
+    "crates/rcfd-workspace/tests/fixtures/legacy_runner_1248a76/cavity.toml",
     "example-projects/quick-start/cases/cavity-re100.toml",
     "example-projects/quick-start/cases/cavity-re400.toml",
     "cases/cavity/adapt_re100.toml",

@@ -23,6 +23,8 @@ use crate::create::invalid;
 use crate::import_report::{self, DEFAULT_LENGTH_UNIT, LENGTH_UNITS, SIDECAR_SUFFIX};
 use crate::inventory::{exodus_tags, file_tags, inventory, Frame, Tags};
 use crate::journal::{append, reason_arg};
+use crate::project::atomic;
+use crate::project::records::hash_bytes;
 use crate::{
     err, project_error as perr, str_arg, text_len, u64_arg, Answer, RpcError, Workspace, INTERNAL, NOT_FOUND, PARAMS,
     REFUSED, TEXT_BUDGET, VALIDATION,
@@ -31,8 +33,6 @@ use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::service::base64;
 use rcfd_mesh::quality::{check_mesh, compute_metrics, QualityReport};
 use rcfd_mesh::Mesh;
-use rcfd_project::atomic;
-use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 use std::path::{Component, Path, PathBuf};
 
@@ -116,7 +116,7 @@ fn bounds(mesh: &Mesh) -> Option<([f64; 3], [f64; 3])> {
 
 /// Where a case's mesh file is, confined to the project (ADR 0187 M2): `file` as the case writes it, joined to the
 /// case's folder `base` when relative (as `build_mesh` joins it) and normalised (`.` dropped, `..` removing one
-/// component, refused when it would leave the project root), then checked with `rcfd_project::paths::resolve_in` (no
+/// component, refused when it would leave the project root), then checked with `crate::project::paths::resolve_in` (no
 /// links, no drive or stream syntax). An absolute name must lie under the root. Returns the path and its
 /// project-relative form, or the reason of the refusal.
 pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBuf, String), String> {
@@ -124,7 +124,7 @@ pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBu
     let given = Path::new(file);
     let rel_parts: Vec<String> = if given.is_absolute() {
         let full = if given.exists() {
-            rcfd_project::paths::canonicalize(given).map_err(|e| format!("mesh.file = {file:?}: {e}"))?
+            crate::project::paths::canonicalize(given).map_err(|e| format!("mesh.file = {file:?}: {e}"))?
         } else {
             normalise(given).ok_or_else(outside)?
         };
@@ -153,7 +153,7 @@ pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBu
         return Err(format!("mesh.file = {file:?} names the project folder itself"));
     }
     let rel = rel_parts.join("/");
-    let path = rcfd_project::paths::resolve_in(root, &rel).map_err(|e| format!("mesh.file = {file:?}: {e}"))?;
+    let path = crate::project::paths::resolve_in(root, &rel).map_err(|e| format!("mesh.file = {file:?}: {e}"))?;
     Ok((path, rel))
 }
 
@@ -805,7 +805,7 @@ fn write_file(target: &Path, rel: &str, bytes: &[u8]) -> Result<bool, RpcError> 
         std::fs::create_dir_all(dir).map_err(|e| err(INTERNAL, format!("import_mesh: {}: {e}", dir.display())))?;
     }
     atomic::write_new(target, bytes).map_err(|e| match e {
-        rcfd_project::ProjectError::Exists { .. } => err(REFUSED, format!("import_mesh: {rel} exists")),
+        crate::project::ProjectError::Exists { .. } => err(REFUSED, format!("import_mesh: {rel} exists")),
         e => err(INTERNAL, format!("import_mesh: {rel}: {e}")),
     })?;
     Ok(true)
@@ -888,7 +888,7 @@ fn mesh_entries(root: &Path) -> Vec<Entry> {
                 continue;
             }
             let p = e.path();
-            let Some(rel) = rcfd_project::paths::rel_string(root, &p) else {
+            let Some(rel) = crate::project::paths::rel_string(root, &p) else {
                 continue;
             };
             match e.file_type() {

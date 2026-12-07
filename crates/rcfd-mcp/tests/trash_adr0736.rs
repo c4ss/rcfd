@@ -11,8 +11,8 @@ mod common;
 
 use common::*;
 use rcfd_mcp::policy::{Access, Policy};
-use rcfd_project::records::{hash_bytes, RunState, RunStatus};
-use rcfd_project::Project;
+use rcfd_workspace::project::records::{hash_bytes, RunState, RunStatus};
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -88,7 +88,7 @@ fn t1_trash_and_restore_a_run_and_its_results() {
     valid(&dir);
     let r = ok(&call(&s, "trash_run", json!({"run": id, "reason": "an old try"})));
     let token = r["token"].as_str().unwrap().to_string();
-    assert!(rcfd_project::trash::is_token(&token), "{r}");
+    assert!(rcfd_workspace::project::trash::is_token(&token), "{r}");
     assert_eq!(r["kind"], "run");
     assert_eq!(r["path"], format!("runs/{id}"));
     assert!(r["bytes"].as_u64().unwrap() > 0);

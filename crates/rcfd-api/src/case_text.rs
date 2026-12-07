@@ -257,11 +257,11 @@ pub fn lines_text(dir: &Path, sandbox: Option<&Path>, is_json: bool, disk: &[u8]
     };
     let text = std::str::from_utf8(disk).ok()?;
     let old = parse(text).ok()?;
-    let want = parse(std::str::from_utf8(saved).ok()?).ok()?.tree.to_json();
+    let want = parse(std::str::from_utf8(saved).ok()?).ok()?.tree().to_json();
     let mut set = Vec::new();
-    changed_settings(&old, &old.tree.to_json(), &want, "", &mut set)?;
+    changed_settings(&old, &old.tree().to_json(), &want, "", &mut set)?;
     let out = apply_sets(text, is_json, set.iter().map(|(k, v)| (k.as_str(), v)))?;
-    parse(&out).ok().filter(|c| c.tree.to_json() == want).map(|_| out)
+    parse(&out).ok().filter(|c| c.tree().to_json() == want).map(|_| out)
 }
 
 /// The settings of `new` (a settings tree, at `prefix`) whose values differ from the case `old` (a setting under an

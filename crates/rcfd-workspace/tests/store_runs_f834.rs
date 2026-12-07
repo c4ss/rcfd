@@ -7,7 +7,7 @@
 mod f834;
 
 use f834::{call, RunnerProject, RUN_CASE};
-use rcfd_project::RunState;
+use rcfd_workspace::project::RunState;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;

@@ -13,6 +13,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
+use crate::spec::{Algorithm, Generator};
 use rcfd_core::expr::{Compiled, Expr};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
@@ -143,7 +144,7 @@ fn force_reports_schema() -> Schema {
 
 /// True when the case writes the table `[dynamic_mesh.force_reports]`.
 fn force_reports_written(case: &Case) -> bool {
-    case.tree.to_json().pointer("/dynamic_mesh/force_reports").is_some()
+    case.tree().to_json().pointer("/dynamic_mesh/force_reports").is_some()
 }
 
 /// True when the force reports take the corrected wall pressure (ADR 0342 D1). ADR 0346 D2: without the table the
@@ -178,7 +179,10 @@ fn check_force_reports(case: &Case, out: &mut Vec<Diagnostic>) {
 
 /// True when the case writes the table `[dynamic_mesh.six_dof.coupling]`.
 fn written(case: &Case) -> bool {
-    case.tree.to_json().pointer("/dynamic_mesh/six_dof/coupling").is_some()
+    case.tree()
+        .to_json()
+        .pointer("/dynamic_mesh/six_dof/coupling")
+        .is_some()
 }
 
 /// The wall pressure of the body force (ADR 0269 D1; `prescribed_gradient` without the key since ADR 0346; with a
@@ -344,7 +348,7 @@ pub fn enabled(case: &Case) -> bool {
 }
 
 fn strings(case: &Case, path: &str) -> Vec<String> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -355,7 +359,7 @@ fn strings(case: &Case, path: &str) -> Vec<String> {
 }
 
 fn floats(case: &Case, path: &str) -> Vec<f64> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -390,10 +394,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     out.extend(crate::sim::sliding_check(case));
     // ADR 0257 D5 N2: the cross-section belongs to the generator box_3d (checked with or without a moving mesh)
     let section = get_s(case, SECTION);
-    if !section.is_empty()
-        && section != "box"
-        && (get_s(case, "mesh.source") == "file" || get_s(case, "mesh.generator") != "box_3d")
-    {
+    if !section.is_empty() && section != "box" && case.spec().generator() != Some(Generator::Box3d) {
         out.push(d(
             SECTION,
             format!("section = \"{section}\" belongs to mesh.generator = \"box_3d\"; remove the table [mesh.box_3d] or use that generator"),
@@ -528,14 +529,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         // ADR 0191 W5: the compressible checks (turbulence and energy are refused at their own keys by comp::check)
         check_compressible(case, &mut out);
     } else {
-        if !matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple") {
+        if !matches!(case.spec().algorithm, Algorithm::Piso | Algorithm::Pimple) {
             out.push(conflict("solver.algorithm other than piso / pimple"));
         }
         if get_s(case, "solver.time_scheme") != "euler" {
             out.push(conflict("solver.time_scheme other than euler"));
         }
-        let tm = get_s(case, "turbulence.model");
-        if !tm.is_empty() && tm != "laminar" {
+        if case.spec().turbulence.enabled() {
             out.push(conflict("a turbulence model"));
         }
         if get_b(case, "energy.enabled") {
@@ -596,7 +596,7 @@ fn check_compressible(case: &Case, out: &mut Vec<Diagnostic>) {
 /// ADR 0191 W5 E6 to E12 and ADR 0257 D5 N4: `deformation = "layering"`.
 fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
     if !compressible {
-        if !matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple") {
+        if !matches!(case.spec().algorithm, Algorithm::Piso | Algorithm::Pimple) {
             out.push(d(
                 "dynamic_mesh.deformation",
                 "layering is available with solver.algorithm = \"compressible\", \"piso\" or \"pimple\"",
@@ -614,12 +614,13 @@ fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
             ));
         }
     }
-    if get_s(case, "mesh.source") == "file" {
+    let generator = case.spec().generator();
+    if generator.is_none() {
         out.push(d(
             "mesh.source",
             "layering needs the generated mesh mesh.generator = \"box_3d\" (ADR 0191 W3)",
         ));
-    } else if get_s(case, "mesh.generator") != "box_3d" {
+    } else if generator != Some(Generator::Box3d) {
         out.push(d(
             "mesh.generator",
             "layering needs mesh.generator = \"box_3d\": a uniform stack of nx layers along x whose last plane, the patch xmax, is the piston (ADR 0191 W3)",
@@ -940,7 +941,7 @@ impl DynMesh {
             }
             for k in ["x", "y", "z"] {
                 let key = format!("{b}.velocity_expression_{k}");
-                if case.tree.get(&key).is_ok() && !get_s(case, &key).trim().is_empty() {
+                if case.tree().get(&key).is_ok() && !get_s(case, &key).trim().is_empty() {
                     errs.push(d(&key, "a wall at rest has no velocity expression"));
                 }
             }
@@ -991,7 +992,7 @@ impl DynMesh {
                 spec.inertia[2][1] = inertia[5];
             }
             let locked = case
-                .tree
+                .tree()
                 .get(&p("translation_locked"))
                 .ok()
                 .and_then(|v| v.as_array().cloned())

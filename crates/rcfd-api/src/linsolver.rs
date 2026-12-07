@@ -6,9 +6,6 @@ use crate::sim::{get_i, get_s};
 use rcfd_core::settings::Schema;
 use rcfd_linalg::{GpuPrecond, LinearDevice, LinearOptions};
 
-/// Algorithms whose pressure equation goes through the segregated pressure solve that supports a device.
-const SUPPORTED_ALGORITHMS: [&str; 4] = ["simple", "simplec", "piso", "pimple"];
-
 fn d(path: &str, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
         path: path.into(),
@@ -55,8 +52,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if o.device == LinearDevice::Cpu {
         return out;
     }
-    let alg = get_s(case, "solver.algorithm");
-    if !SUPPORTED_ALGORITHMS.contains(&alg.as_str()) {
+    let alg = case.spec().algorithm;
+    if !(alg.is_simple() || alg.is_transient()) {
         out.push(d(
             "linear_solver.device",
             format!(

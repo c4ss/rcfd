@@ -705,7 +705,7 @@ const ALL: [K; 9] = [K::M1, K::M2, K::P1, K::P2, K::P3, K::T1, K::T2b, K::T3b, K
 fn g4_i_keys_and_table_at_their_defaults_change_nothing() {
     for k in ALL {
         let (a, b) = (k.text("", ""), k.text(DEFAULT_KEYS, DEFAULT_TABLE));
-        let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+        let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
         assert_eq!(ha, hb, "G4 (i) {k:?}: settings hash");
         let (_, fa) = tree(k, &a);
         let (_, fb) = tree(k, &b);

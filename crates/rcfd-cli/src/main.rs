@@ -1103,7 +1103,7 @@ fn cmd_site(args: &[String]) -> u8 {
     if flag(args, "--stdio") {
         return usage_error("the site agent is `rcfd-runner site --stdio --work <dir>`");
     }
-    match rcfd_runner::site::cmd::run(args) {
+    match rcfd_workspace::runner::site::cmd::run(args) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: {e}");

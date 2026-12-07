@@ -8,7 +8,9 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::cht::ChtModel;
-use crate::sources::{gf, gs};
+use crate::sim::{get_f, get_s};
+
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_fv::solidification::{PhaseChange, PhaseLaw, StepStats};
 use rcfd_fv::{FvGeometry, ScalarField};
@@ -25,7 +27,7 @@ fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
 }
 
 fn flag(case: &Case, path: &str) -> bool {
-    case.tree.get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    case.tree().get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Is the phase change active?
@@ -66,16 +68,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !enabled(case) {
         for k in ["solidus", "liquidus", "latent_heat", "momentum_constant"] {
             let p = format!("phase_change.{k}");
-            if gf(case, &p) != UNSET {
+            if get_f(case, &p) != UNSET {
                 out.push(d(p, "only used with phase_change.enabled = true"));
             }
         }
         return out;
     }
     let (ts, tl, l) = (
-        gf(case, "phase_change.solidus"),
-        gf(case, "phase_change.liquidus"),
-        gf(case, "phase_change.latent_heat"),
+        get_f(case, "phase_change.solidus"),
+        get_f(case, "phase_change.liquidus"),
+        get_f(case, "phase_change.latent_heat"),
     );
     if !(ts > 0.0 && ts.is_finite()) {
         out.push(d(
@@ -100,7 +102,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             format!("set the latent heat [J/kg] (>= 0); found {l} (-1 means unset)"),
         ));
     }
-    if gf(case, "phase_change.momentum_constant") != UNSET {
+    if get_f(case, "phase_change.momentum_constant") != UNSET {
         out.push(d(
             "phase_change.momentum_constant",
             "the Carman-Kozeny damping is not available in the case tree (library only, ADR 0035 D3); remove it",
@@ -116,14 +118,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !flag(case, "energy.enabled") {
         out.push(d(here, "needs energy.enabled = true"));
     }
-    let alg = gs(case, "solver.algorithm");
-    if alg != "piso" && alg != "pimple" {
+    let alg = case.spec().algorithm;
+    if alg != Algorithm::Piso && alg != Algorithm::Pimple {
         out.push(d(
             "solver.algorithm",
             format!("the phase change needs a transient algorithm (piso or pimple), not \"{alg}\" (no steady solidification)"),
         ));
     }
-    if gs(case, "solver.time_scheme") != "euler" {
+    if get_s(case, "solver.time_scheme") != "euler" {
         out.push(d(
             "solver.time_scheme",
             "the phase change is implicit Euler only; set solver.time_scheme = \"euler\"",
@@ -138,14 +140,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if crate::electric::enabled(case) {
         out.push(d(here, "cannot be combined with electric.enabled"));
     }
-    for z in case.tree.names("zone_sources").unwrap_or_default() {
-        if gf(case, &format!("zone_sources.{z}.linear_coefficient")) != 0.0 {
+    for z in case.tree().names("zone_sources").unwrap_or_default() {
+        if get_f(case, &format!("zone_sources.{z}.linear_coefficient")) != 0.0 {
             out.push(d(
                 format!("zone_sources.{z}.linear_coefficient"),
                 "an implicit linear part is not combined with phase_change.enabled (use a constant source)",
             ));
         }
-        if gs(case, &format!("zone_sources.{z}.kind")) == "fixed_value" {
+        if get_s(case, &format!("zone_sources.{z}.kind")) == "fixed_value" {
             out.push(d(
                 format!("zone_sources.{z}.kind"),
                 "fixed_value zone sources cannot be combined with phase_change.enabled (use a source)",
@@ -171,9 +173,9 @@ impl PhaseState {
         if !enabled(case) {
             return Ok(None);
         }
-        let cp = gf(case, "physics.cp");
-        let rho = gf(case, "physics.rho");
-        let k = gf(case, "physics.conductivity");
+        let cp = get_f(case, "physics.cp");
+        let rho = get_f(case, "physics.rho");
+        let k = get_f(case, "physics.conductivity");
         let mut errs = Vec::new();
         if !(cp > 0.0 && rho > 0.0 && k > 0.0) {
             errs.push(d(
@@ -197,13 +199,13 @@ impl PhaseState {
         }
         Ok(Some(PhaseState {
             law: PhaseLaw {
-                solidus: gf(case, "phase_change.solidus"),
-                liquidus: gf(case, "phase_change.liquidus"),
-                latent_k: gf(case, "phase_change.latent_heat") / cp,
+                solidus: get_f(case, "phase_change.solidus"),
+                liquidus: get_f(case, "phase_change.liquidus"),
+                latent_k: get_f(case, "phase_change.latent_heat") / cp,
             },
             alpha: k / (rho * cp),
             newton_max: case
-                .tree
+                .tree()
                 .get("phase_change.newton_max")
                 .ok()
                 .and_then(|v| v.as_i64())

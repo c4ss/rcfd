@@ -274,7 +274,13 @@ pub fn cmd_sample(args: &[String]) -> u8 {
             return INVALID;
         }
     };
-    if spec.is_none() && case.tree.names("postprocessing.samples").unwrap_or_default().is_empty() {
+    if spec.is_none()
+        && case
+            .tree()
+            .names("postprocessing.samples")
+            .unwrap_or_default()
+            .is_empty()
+    {
         return usage_error("give --line or --plane, or define postprocessing.samples in the case");
     }
     let n = sim.run(max_iter.unwrap_or(usize::MAX));

@@ -5,7 +5,7 @@ use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_mcp::policy::Policy;
 use rcfd_mcp::project::ProjectTools;
 use rcfd_mcp::McpServer;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};

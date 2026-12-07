@@ -21,8 +21,6 @@ serde_json.workspace = true
 rcfd-workspace.workspace = true
 # Project folder, run service client, field store reader, and the CPU renderer of render_image (amendment 1 item 13).
 # All lower layers, no third-party crate added.
-rcfd-project.workspace = true
-rcfd-runner = { path = "../rcfd-runner" }
 rcfd-post.workspace = true
 
 [[bin]]

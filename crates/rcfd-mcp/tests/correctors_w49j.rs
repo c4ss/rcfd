@@ -5,7 +5,7 @@ mod common;
 
 use common::*;
 use rcfd_mcp::policy::Policy;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 
 fn line(step: u64, n: Option<(u64, u64)>) -> String {

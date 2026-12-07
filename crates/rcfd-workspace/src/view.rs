@@ -385,7 +385,7 @@ impl Workspace {
             );
             return;
         }
-        match rcfd_project::paths::resolve_in(self.project.root(), &norm) {
+        match crate::project::paths::resolve_in(self.project.root(), &norm) {
             Ok(f) if f.is_file() => {}
             Ok(_) => e(errors, key, format!("{p}: no such case file")),
             Err(x) => e(errors, key, format!("{p}: {x}")),
@@ -400,7 +400,7 @@ impl Workspace {
             return None;
         }
         let p = v.and_then(Value::as_str).unwrap_or_default().replace('\\', "/");
-        let path = rcfd_project::paths::resolve_in(self.project.root(), &p).ok()?;
+        let path = crate::project::paths::resolve_in(self.project.root(), &p).ok()?;
         match self.read_case_text(&path) {
             Ok((case, _)) => Some(case),
             Err(x) => {
@@ -419,7 +419,7 @@ impl Workspace {
             }
             let case = p["case"].as_str().unwrap_or_default().replace('\\', "/");
             let setting = p["setting"].as_str().unwrap_or_default();
-            let read = rcfd_project::paths::resolve_in(self.project.root(), &case)
+            let read = crate::project::paths::resolve_in(self.project.root(), &case)
                 .map_err(|x| x.to_string())
                 .and_then(|f| self.read_case_text(&f).map_err(|x| x.message))
                 .and_then(|(c, _)| c.get(setting).map_err(|x| x.to_string()));
@@ -603,7 +603,7 @@ impl Workspace {
         let mut file = Map::new();
         file.insert("format".into(), json!("rcfd-view-shown"));
         file.insert("version".into(), json!(VERSION));
-        file.insert("shown".into(), json!(rcfd_project::time::now()));
+        file.insert("shown".into(), json!(crate::project::time::now()));
         if let Some(a) = &self.actor {
             file.insert("actor".into(), a.to_json());
         }
@@ -618,8 +618,8 @@ impl Workspace {
         let path = self.project.root().join(CURRENT);
         std::fs::create_dir_all(path.parent().expect("has a parent"))
             .map_err(|x| err(INTERNAL, format!("{CURRENT}: {x}")))?;
-        rcfd_project::atomic::atomic_write(&path, &bytes).map_err(project_error)?;
-        let hash = rcfd_project::records::hash_bytes(&bytes);
+        crate::project::atomic::atomic_write(&path, &bytes).map_err(project_error)?;
+        let hash = crate::project::records::hash_bytes(&bytes);
         let kinds: Vec<Value> = view["panels"]
             .as_array()
             .into_iter()
@@ -651,7 +651,7 @@ impl Workspace {
             Err(x) => return Err(err(INTERNAL, format!("{CURRENT}: {x}"))),
         };
         let v: Value = serde_json::from_slice(&bytes).map_err(|x| err(INTERNAL, format!("{CURRENT}: {x}")))?;
-        let hash = rcfd_project::records::hash_bytes(&bytes);
+        let hash = crate::project::records::hash_bytes(&bytes);
         let mut out = json!({"exists": true, "path": CURRENT, "id": hash, "hash": hash, "shown": v["shown"],
             "actor": v.get("actor").cloned().unwrap_or(Value::Null), "reason": v.get("reason").cloned().unwrap_or(Value::Null),
             "view": v["view"]});
@@ -1057,7 +1057,7 @@ fn text_of(case: &Case, path: &str) -> String {
 }
 
 fn names(case: &Case, collection: &str) -> Vec<String> {
-    let mut n = case.tree.names(collection).unwrap_or_default();
+    let mut n = case.tree().names(collection).unwrap_or_default();
     n.sort();
     n
 }
@@ -1200,16 +1200,18 @@ impl Workspace {
         let snap = dir.join("case.snapshot");
         let (text, from) = match std::fs::read(&snap) {
             Ok(b) => (b, format!("runs/{run}/case.snapshot")),
-            Err(_) => match rcfd_project::paths::resolve_in(root, kase).and_then(|f| rcfd_project::atomic::read(&f)) {
-                Ok(b) => (b, kase.to_string()),
-                Err(x) => {
-                    return (
-                        None,
-                        category("general", format!("the case of the run does not read ({x})")),
-                        kase.to_string(),
-                    )
+            Err(_) => {
+                match crate::project::paths::resolve_in(root, kase).and_then(|f| crate::project::atomic::read(&f)) {
+                    Ok(b) => (b, kase.to_string()),
+                    Err(x) => {
+                        return (
+                            None,
+                            category("general", format!("the case of the run does not read ({x})")),
+                            kase.to_string(),
+                        )
+                    }
                 }
-            },
+            }
         };
         let Ok(text) = String::from_utf8(text) else {
             return (
@@ -1300,7 +1302,7 @@ impl Workspace {
 
 /// The registry folder of the canvases of the project at canonical `root` (ADR 0805 D3).
 pub fn registry_dir(root: &Path) -> PathBuf {
-    let h = rcfd_project::records::hash_bytes(root.display().to_string().as_bytes());
+    let h = crate::project::records::hash_bytes(root.display().to_string().as_bytes());
     let hex = h.trim_start_matches("fnv64:");
     std::env::temp_dir().join("rcfd-canvas").join(hex)
 }
@@ -1323,7 +1325,7 @@ pub fn register_canvas(root: &Path) -> std::io::Result<Canvas> {
     std::fs::create_dir_all(&dir)?;
     let pid = std::process::id();
     let file = dir.join(format!("{pid}.json"));
-    let body = json!({"pid": pid, "root": root.display().to_string(), "started": rcfd_project::time::now()});
+    let body = json!({"pid": pid, "root": root.display().to_string(), "started": crate::project::time::now()});
     std::fs::write(&file, body.to_string())?;
     Ok(Canvas { file })
 }
@@ -1341,7 +1343,7 @@ pub fn live_canvases(root: &Path) -> usize {
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .and_then(|v| v["pid"].as_u64());
         match pid {
-            Some(pid) if rcfd_runner::sys::pid_alive(pid as u32, CANVAS_EXE) => n += 1,
+            Some(pid) if crate::runner::sys::pid_alive(pid as u32, CANVAS_EXE) => n += 1,
             _ => {
                 let _ = std::fs::remove_file(&p);
             }
@@ -2089,7 +2091,7 @@ impl Workspace {
         let (view, id, shown_actor) = match args.get("view") {
             Some(v) => {
                 let bytes = serde_json::to_vec(v).map_err(|x| err(INTERNAL, x.to_string()))?;
-                (v.clone(), rcfd_project::records::hash_bytes(&bytes), None)
+                (v.clone(), crate::project::records::hash_bytes(&bytes), None)
             }
             None => {
                 let shown = self.read_view()?;
@@ -2135,8 +2137,8 @@ impl Workspace {
         let path = self.project.root().join(&rel);
         std::fs::create_dir_all(path.parent().expect("has a parent"))
             .map_err(|x| err(INTERNAL, format!("{EXPORTS}: {x}")))?;
-        rcfd_project::atomic::atomic_write(&path, &bytes).map_err(project_error)?;
-        let hash = rcfd_project::records::hash_bytes(&bytes);
+        crate::project::atomic::atomic_write(&path, &bytes).map_err(project_error)?;
+        let hash = crate::project::records::hash_bytes(&bytes);
         let kinds: Vec<Value> = view["panels"]
             .as_array()
             .into_iter()
@@ -2215,7 +2217,7 @@ impl Workspace {
             esc(&project),
             esc(heading),
             esc(&project),
-            esc(&rcfd_project::time::now()),
+            esc(&crate::project::time::now()),
             esc(&actor),
             esc(id),
             esc(&spec)
@@ -2231,7 +2233,7 @@ impl Workspace {
             let mut hashes = Vec::new();
             for s in &panel.sources {
                 let b = std::fs::read(self.project.root().join(s)).unwrap_or_default();
-                hashes.push(rcfd_project::records::hash_bytes(&b));
+                hashes.push(crate::project::records::hash_bytes(&b));
             }
             h.push_str(&format!(
                 "<div class=\"cv-panel\" data-canvas-panel=\"{i}\" data-kind=\"{}\" data-sources=\"{}\" data-hashes=\"{}\">\n",
@@ -2751,7 +2753,7 @@ impl Workspace {
         }
         out.push_str("</ol>\n");
         if steps.iter().any(|s| s["source"] == "journal") {
-            sources.push(rcfd_project::atomic::EDIT_LOG.to_string());
+            sources.push(crate::project::atomic::EDIT_LOG.to_string());
         }
         for (r, residuals, results) in &runs {
             if self.project.root().join(format!("runs/{r}/events.jsonl")).is_file() {

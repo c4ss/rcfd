@@ -328,19 +328,19 @@ fn t0_a_case_without_the_table_keeps_its_text() {
     let (tw, jw) = (without.to_toml(), without.to_json_string());
     println!(
         "T0: settings hash without {:016x}, with {:016x}",
-        without.tree.content_hash(),
-        with.tree.content_hash()
+        without.tree().content_hash(),
+        with.tree().content_hash()
     );
     assert!(!tw.contains("coupling") && !jw.contains("coupling"));
     assert!(without
-        .tree
+        .tree()
         .to_json()
         .pointer("/dynamic_mesh/six_dof/coupling")
         .is_none());
     assert_eq!(without.get(&format!("{COUPLING}.scheme")).unwrap(), "loose");
     assert!(with.to_toml().contains("[dynamic_mesh.six_dof.coupling]"));
     assert!(with.to_json_string().contains("\"coupling\""));
-    assert_ne!(without.tree.content_hash(), with.tree.content_hash());
+    assert_ne!(without.tree().content_hash(), with.tree().content_hash());
 }
 
 /// ADR 0266 Z: `scheme = "loose"` with every other key away from its default equals no table, bit for bit.

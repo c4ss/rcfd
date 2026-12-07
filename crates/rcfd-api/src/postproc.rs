@@ -6,6 +6,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v, Simulation};
+use crate::spec::Turbulence;
 use crate::{comp, rheology, vd};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{self, Vec3};
@@ -76,7 +77,7 @@ pub fn schema() -> Schema {
 }
 
 fn list_of(case: &Case, path: &str) -> Vec<String> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -93,7 +94,12 @@ pub fn derived_list(case: &Case) -> Vec<String> {
 
 /// Does the case request any postprocessing output beyond the standard files?
 pub fn is_active(case: &Case) -> bool {
-    !derived_list(case).is_empty() || !case.tree.names("postprocessing.samples").unwrap_or_default().is_empty()
+    !derived_list(case).is_empty()
+        || !case
+            .tree()
+            .names("postprocessing.samples")
+            .unwrap_or_default()
+            .is_empty()
 }
 
 fn field_known(case: &Case, name: &str) -> bool {
@@ -102,8 +108,18 @@ fn field_known(case: &Case, name: &str) -> bool {
             name,
             "vorticity_x" | "vorticity_y" | "vorticity_z" | "q_criterion" | "p_abs" | "nuTilda"
         )
-        || case.tree.names("scalars").unwrap_or_default().iter().any(|n| n == name)
-        || case.tree.names("species").unwrap_or_default().iter().any(|n| n == name);
+        || case
+            .tree()
+            .names("scalars")
+            .unwrap_or_default()
+            .iter()
+            .any(|n| n == name)
+        || case
+            .tree()
+            .names("species")
+            .unwrap_or_default()
+            .iter()
+            .any(|n| n == name);
     base
 }
 
@@ -124,7 +140,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         match name.as_str() {
             "wall_shear" | "wall_y_plus" => {
-                if get_s(case, "turbulence.model") != "laminar" {
+                if !matches!(case.spec().turbulence, Turbulence::Laminar) {
                     out.push(d(p, format!("'{name}' is the laminar-viscosity estimate and is not available with a turbulence model (wall-function shear is not reconstructed)")));
                 }
                 if dens_based {
@@ -151,7 +167,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             _ => {}
         }
     }
-    for n in case.tree.names("postprocessing.samples").unwrap_or_default() {
+    for n in case.tree().names("postprocessing.samples").unwrap_or_default() {
         let b = format!("postprocessing.samples.{n}");
         let ty = get_s(case, &format!("{b}.type"));
         if ty == "plane" {
@@ -203,7 +219,7 @@ pub fn check_sim(sim: &Simulation) -> Vec<Diagnostic> {
             _ => {}
         }
     }
-    for n in case.tree.names("postprocessing.samples").unwrap_or_default() {
+    for n in case.tree().names("postprocessing.samples").unwrap_or_default() {
         for f in sample_fields(case, &format!("postprocessing.samples.{n}")) {
             if !f.starts_with("vorticity_") && f != "q_criterion" {
                 if let Err(e) = sim.field(&f) {
@@ -525,7 +541,7 @@ pub fn sample_csv(sim: &Simulation, spec: &SampleSpec) -> Result<String, String>
 
 /// Write `sample_<name>.csv` for every `postprocessing.samples.<name>` of the case.
 pub fn write_samples(sim: &Simulation, dir: &Path) -> Result<Vec<PathBuf>, String> {
-    let names = sim.case.tree.names("postprocessing.samples").unwrap_or_default();
+    let names = sim.case.tree().names("postprocessing.samples").unwrap_or_default();
     let mut written = Vec::new();
     if names.is_empty() {
         return Ok(written);

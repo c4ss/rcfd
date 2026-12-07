@@ -8,7 +8,9 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
-use crate::sources::{check_zone, gf, gs, zone_cells};
+use crate::sim::{get_f, get_s};
+use crate::sources::{check_zone, zone_cells};
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3;
@@ -32,7 +34,7 @@ fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
 }
 
 fn list_f(case: &Case, path: &str) -> Vec<f64> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -41,17 +43,17 @@ fn list_f(case: &Case, path: &str) -> Vec<f64> {
 }
 
 fn flag(case: &Case, path: &str) -> bool {
-    case.tree.get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    case.tree().get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Names of the configured solids.
 pub fn solid_names(case: &Case) -> Vec<String> {
-    case.tree.names("solids").unwrap_or_default()
+    case.tree().names("solids").unwrap_or_default()
 }
 
 /// Names of the configured thermal interfaces.
 pub fn interface_names(case: &Case) -> Vec<String> {
-    case.tree.names("thermal_interfaces").unwrap_or_default()
+    case.tree().names("thermal_interfaces").unwrap_or_default()
 }
 
 /// Is the flow prescribed (`solver.frozen_flow`)?
@@ -60,11 +62,11 @@ pub fn frozen(case: &Case) -> bool {
 }
 
 fn convection_patches(case: &Case) -> Vec<String> {
-    case.tree
+    case.tree()
         .names("boundaries")
         .unwrap_or_default()
         .into_iter()
-        .filter(|b| gs(case, &format!("boundaries.{b}.temperature")) == "convection")
+        .filter(|b| get_s(case, &format!("boundaries.{b}.temperature")) == "convection")
         .collect()
 }
 
@@ -149,11 +151,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let solids = solid_names(case);
     let ifaces = interface_names(case);
-    let alg = gs(case, "solver.algorithm");
+    let alg = case.spec().algorithm;
     let frozen_flow = frozen(case);
     let energy_on = flag(case, "energy.enabled");
     // a solved flow with the block-coupled algorithm may share the domain with solid zones (ADR 0029)
-    let solved_coupled = alg == "coupled" && !frozen_flow;
+    let solved_coupled = alg == Algorithm::Coupled && !frozen_flow;
     if frozen_flow {
         if !energy_on {
             out.push(d(
@@ -161,7 +163,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "a prescribed flow field is for the energy equation: set energy.enabled = true",
             ));
         }
-        if !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        if !matches!(
+            alg,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
+        ) {
             out.push(d(
                 "solver.frozen_flow",
                 format!("solver.frozen_flow is available with the simple, simplec, piso and pimple algorithms, not \"{alg}\""),
@@ -196,7 +201,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !solids.is_empty() || frozen_flow {
         let scalar_present = ["scalars", "species"]
             .iter()
-            .any(|c| !case.tree.names(c).unwrap_or_default().is_empty());
+            .any(|c| !case.tree().names(c).unwrap_or_default().is_empty());
         if scalar_present {
             out.push(d(
                 "scalars",
@@ -215,7 +220,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "the radiation model",
             ),
             (
-                !matches!(gs(case, "turbulence.model").as_str(), "" | "laminar"),
+                case.spec().turbulence.enabled(),
                 "turbulence.model",
                 "a turbulence model",
             ),
@@ -228,14 +233,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             // the coupled algorithm solves the flow with the solid cells excluded (ADR 0029 D3); with a prescribed flow it
             // has nothing to prescribe
             (
-                alg == "coupled" && frozen_flow,
+                alg == Algorithm::Coupled && frozen_flow,
                 "solver.algorithm",
                 "the coupled algorithm",
             ),
             (
                 !solved_coupled
                     && flag(case, "energy.buoyancy")
-                    && gf(case, "physics.thermal_expansion") != 0.0
+                    && get_f(case, "physics.thermal_expansion") != 0.0
                     && list_f(case, "physics.gravity").iter().any(|g| *g != 0.0),
                 "energy.buoyancy",
                 "buoyancy (physics.thermal_expansion with physics.gravity)",
@@ -246,7 +251,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "non-Newtonian rheology",
             ),
             (
-                !case.tree.names("udf").unwrap_or_default().is_empty(),
+                !case.tree().names("udf").unwrap_or_default().is_empty(),
                 "udf",
                 "user functions",
             ),
@@ -260,7 +265,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
         }
         for n in crate::zone_sources::names(case) {
-            if gs(case, &format!("zone_sources.{n}.kind")) == "fixed_value" {
+            if get_s(case, &format!("zone_sources.{n}.kind")) == "fixed_value" {
                 out.push(d(
                     format!("zone_sources.{n}.kind"),
                     "fixed_value zone sources are not combined with solid zones or a prescribed flow (use a source)",
@@ -281,7 +286,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     }
     for n in &solids {
         let p = |f: &str| format!("solids.{n}.{f}");
-        match gs(case, &p("zone")).as_str() {
+        match get_s(case, &p("zone")).as_str() {
             "unset" | "" => out.push(d(
                 p("zone"),
                 "set zone to all, box, cell_zone or register (a solid has no default zone)",
@@ -293,7 +298,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ("density", "density [kg/m^3]"),
             ("specific_heat", "specific heat [J/kg/K]"),
         ] {
-            let v = gf(case, &p(key));
+            let v = get_f(case, &p(key));
             if !(v > 0.0 && v.is_finite()) {
                 out.push(d(
                     p(key),
@@ -301,7 +306,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 ));
             }
         }
-        let ti = gf(case, &p("initial_temperature"));
+        let ti = get_f(case, &p("initial_temperature"));
         if ti != UNSET && !(ti > 0.0 && ti.is_finite()) {
             out.push(d(
                 p("initial_temperature"),
@@ -319,7 +324,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         let mut names_ok = Vec::new();
         for f in ["solid_a", "solid_b"] {
-            let v = gs(case, &p(f));
+            let v = get_s(case, &p(f));
             if v.is_empty() {
                 out.push(d(p(f), "name a solids entry or \"fluid\""));
             } else if v != "fluid" && !solids.contains(&v) {
@@ -334,10 +339,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         if names_ok.len() == 2 && names_ok[0] == names_ok[1] {
             out.push(d(p("solid_b"), "the two materials of an interface must differ"));
         }
-        let r = gf(case, &p("resistance"));
+        let r = get_f(case, &p("resistance"));
         let lt = list_f(case, &p("layer_thickness"));
         let lk = list_f(case, &p("layer_conductivity"));
-        let open = gs(case, &p("connection")) == "open";
+        let open = get_s(case, &p("connection")) == "open";
         if lt.len() != lk.len() {
             out.push(d(
                 p("layer_conductivity"),
@@ -370,15 +375,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     // thermal wall conditions
-    for b in case.tree.names("boundaries").unwrap_or_default() {
+    for b in case.tree().names("boundaries").unwrap_or_default() {
         let p = |f: &str| format!("boundaries.{b}.{f}");
-        let kind = gs(case, &p("temperature"));
-        let h = gf(case, &p("heat_transfer_coefficient"));
-        let tinf = gf(case, &p("free_stream_temperature"));
+        let kind = get_s(case, &p("temperature"));
+        let h = get_f(case, &p("heat_transfer_coefficient"));
+        let tinf = get_f(case, &p("free_stream_temperature"));
         let th = list_f(case, &p("wall_thickness"));
         let kw = list_f(case, &p("wall_conductivity"));
-        let eps = gf(case, &p("wall_emissivity"));
-        let trad = gf(case, &p("radiation_temperature"));
+        let eps = get_f(case, &p("wall_emissivity"));
+        let trad = get_f(case, &p("radiation_temperature"));
         if kind != "convection" {
             for (set, key) in [
                 (h != UNSET, "heat_transfer_coefficient"),
@@ -485,8 +490,8 @@ impl ChtModel {
         let mut errs = Vec::new();
         let names = solid_names(case);
         let n = geom.n_cells();
-        let rho_cp_ref = gf(case, "physics.rho") * gf(case, "physics.cp");
-        let k_fluid = gf(case, "physics.conductivity");
+        let rho_cp_ref = get_f(case, "physics.rho") * get_f(case, "physics.cp");
+        let k_fluid = get_f(case, "physics.conductivity");
         let mut label = vec![0usize; n];
         let mut k_cell = vec![k_fluid; n];
         let mut rho_cp_cell = vec![rho_cp_ref; n];
@@ -502,9 +507,9 @@ impl ChtModel {
                 }
             };
             let (k, rho, cp) = (
-                gf(case, &p("conductivity")),
-                gf(case, &p("density")),
-                gf(case, &p("specific_heat")),
+                get_f(case, &p("conductivity")),
+                get_f(case, &p("density")),
+                get_f(case, &p("specific_heat")),
             );
             for c in 0..n {
                 if !mask[c] {
@@ -524,7 +529,7 @@ impl ChtModel {
                 k_cell[c] = k;
                 rho_cp_cell[c] = rho * cp;
             }
-            let ti = gf(case, &p("initial_temperature"));
+            let ti = get_f(case, &p("initial_temperature"));
             init_t.push((ti != UNSET).then_some(ti));
         }
         if !errs.is_empty() {
@@ -540,10 +545,10 @@ impl ChtModel {
                     names.iter().position(|x| *x == m).map(|i| i + 1)
                 }
             };
-            let (Some(a), Some(b)) = (find(gs(case, &p("solid_a"))), find(gs(case, &p("solid_b")))) else {
+            let (Some(a), Some(b)) = (find(get_s(case, &p("solid_a"))), find(get_s(case, &p("solid_b")))) else {
                 continue; // reported by the settings check
             };
-            let r = if gs(case, &p("connection")) == "open" {
+            let r = if get_s(case, &p("connection")) == "open" {
                 f64::INFINITY
             } else {
                 let layers: f64 = list_f(case, &p("layer_thickness"))
@@ -551,7 +556,7 @@ impl ChtModel {
                     .zip(&list_f(case, &p("layer_conductivity")))
                     .map(|(t, k)| t / k)
                     .sum();
-                gf(case, &p("resistance")).max(0.0) + layers
+                get_f(case, &p("resistance")).max(0.0) + layers
             };
             let found = cht::contact_faces(geom, &label, a, b, r);
             if found.is_empty() {
@@ -646,8 +651,8 @@ fn open_group_errors(case: &Case, geom: &FvGeometry, contacts: &[cht::Contact]) 
         .filter(|c| c.resistance.is_infinite())
         .map(|c| c.face)
         .collect();
-    let alg = gs(case, "solver.algorithm");
-    if open.is_empty() || !matches!(alg.as_str(), "simple" | "simplec") {
+    let alg = case.spec().algorithm;
+    if open.is_empty() || !matches!(alg, Algorithm::Simple | Algorithm::Simplec) {
         return Vec::new();
     }
     let n = geom.n_cells();
@@ -672,12 +677,12 @@ fn open_group_errors(case: &Case, geom: &FvGeometry, contacts: &[cht::Contact]) 
     let mut anchored = vec![false; n];
     for patch in geom.mesh.patches() {
         let b = format!("boundaries.{}", patch.name);
-        let kind = gs(case, &format!("{b}.temperature"));
+        let kind = get_s(case, &format!("{b}.temperature"));
         let active = match kind.as_str() {
             "fixed" => true,
             "convection" => {
-                gf(case, &format!("{b}.heat_transfer_coefficient")) > 0.0
-                    || gf(case, &format!("{b}.wall_emissivity")) > 0.0
+                get_f(case, &format!("{b}.heat_transfer_coefficient")) > 0.0
+                    || get_f(case, &format!("{b}.wall_emissivity")) > 0.0
             }
             _ => false,
         };
@@ -690,7 +695,7 @@ fn open_group_errors(case: &Case, geom: &FvGeometry, contacts: &[cht::Contact]) 
     }
     let mut out = Vec::new();
     for name in interface_names(case) {
-        if gs(case, &format!("thermal_interfaces.{name}.connection")) != "open" {
+        if get_s(case, &format!("thermal_interfaces.{name}.connection")) != "open" {
             continue;
         }
         let bad = open.iter().any(|&f| {
@@ -715,17 +720,17 @@ pub fn heat_flux_bc(model: &ChtModel, geom: &FvGeometry, patch: &str, q: &[f64])
 /// The convection / thin-wall / radiation condition of a patch from `boundaries.<patch>`.
 pub fn convective_bc(case: &Case, model: &ChtModel, geom: &FvGeometry, patch: &str) -> Bc {
     let p = |f: &str| format!("boundaries.{patch}.{f}");
-    let h = gf(case, &p("heat_transfer_coefficient")).max(0.0);
+    let h = get_f(case, &p("heat_transfer_coefficient")).max(0.0);
     let th = list_f(case, &p("wall_thickness"));
     let kw = list_f(case, &p("wall_conductivity"));
     let wall_resistance: f64 = th.iter().zip(&kw).map(|(t, k)| t / k).sum();
     ConvectiveWall {
         k: model.patch_k(geom, patch),
         h,
-        t_inf: gf(case, &p("free_stream_temperature")),
+        t_inf: get_f(case, &p("free_stream_temperature")),
         wall_resistance,
-        emissivity: gf(case, &p("wall_emissivity")),
-        t_rad: gf(case, &p("radiation_temperature")),
+        emissivity: get_f(case, &p("wall_emissivity")),
+        t_rad: get_f(case, &p("radiation_temperature")),
     }
     .into()
 }
@@ -735,7 +740,7 @@ pub fn convective_bc(case: &Case, model: &ChtModel, geom: &FvGeometry, patch: &s
 fn frozen_face_flux(case: &Case, geom: &FvGeometry, label: &[usize]) -> Result<Vec<f64>, Vec<Diagnostic>> {
     let ctx = exprs::spatial_context(case);
     let base = match case
-        .tree
+        .tree()
         .get("initial.velocity")
         .ok()
         .as_ref()
@@ -775,14 +780,14 @@ fn frozen_face_flux(case: &Case, geom: &FvGeometry, label: &[usize]) -> Result<V
         let b = format!("boundaries.{}", patch.name);
         // a patch carries no prescribed flux when it is empty, a symmetry plane, a wall of any kind, or a fixed zero velocity
         let none = patch.kind == PatchKind::Empty
-            || match gs(case, &format!("{b}.velocity")).as_str() {
+            || match get_s(case, &format!("{b}.velocity")).as_str() {
                 "symmetry" | "moving_wall" | "shear" | "partial_slip" | "marangoni" => true,
                 "fixed" => {
                     let zero = list_f(case, &format!("{b}.velocity_value")).iter().all(|v| *v == 0.0);
                     let exprs = ["x", "y", "z"]
                         .iter()
-                        .any(|c| !gs(case, &format!("{b}.velocity_expression_{c}")).is_empty());
-                    zero && !exprs && gs(case, &format!("{b}.velocity_udf")).is_empty()
+                        .any(|c| !get_s(case, &format!("{b}.velocity_expression_{c}")).is_empty());
+                    zero && !exprs && get_s(case, &format!("{b}.velocity_udf")).is_empty()
                 }
                 _ => false,
             };

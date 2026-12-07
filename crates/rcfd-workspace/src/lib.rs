@@ -9,11 +9,11 @@
 //! [`RpcError`]s with the codes of ADR 0135 ([`CONFLICT`], [`LOCK_BUSY`], [`NOT_FOUND`] and the service codes). The MCP
 //! descriptors (names, schemas, access classes) stay in `rcfd-mcp`, which wraps these answers as MCP results.
 //!
-//! Paths are project-relative and resolved with `rcfd_project::paths::resolve_in` (refusals are error 1004); run
+//! Paths are project-relative and resolved with `crate::project::paths::resolve_in` (refusals are error 1004); run
 //! arguments must be run ids. Results stay under [`TEXT_BUDGET`] bytes of text: lists are paged, series decimated
 //! (the min/max rule of the frozen GUI's monitors, ADR 0025 M3), files read in pages, and a residual set or image
 //! over the budget is written under `runs/<id>/` and returned as a path. Writes of existing files use the base-hash
-//! compare-and-replace of `rcfd_project::atomic::replace_if_hash` (ADR 0135 W48-15 (a)): under the file's edit lock,
+//! compare-and-replace of `crate::project::atomic::replace_if_hash` (ADR 0135 W48-15 (a)): under the file's edit lock,
 //! one `.rcfd/edits.jsonl` line per accepted write ([`write`]; the Studio's save, [`save`]). New case files are created
 //! without ever replacing one ([`cases`]), from the shipped [`examples`], the built-in [`templates`], text, settings or a
 //! copy (`new_case`, ADR 0186). A case's mesh is checked, drawn, imported into `meshes/` and listed by [`meshes`]
@@ -44,8 +44,10 @@ pub mod inventory;
 pub mod journal;
 pub mod meshes;
 pub mod plan;
+pub mod project;
 mod queries;
 pub mod recipes;
+pub mod runner;
 pub mod runner_config;
 pub mod runs;
 pub mod save;
@@ -56,17 +58,17 @@ pub mod trash;
 pub mod view;
 pub mod write;
 
-use rcfd_project::{Project, ProjectError, Watcher};
+use crate::project::{Project, ProjectError, Watcher};
 use runs::RunService;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+/// ADR 0734 P4: the mesh hash rule of `hash_project_file`, `rcfd project hash` and the runner's `run.json` `mesh_hash`.
+pub use crate::project::filehash;
 pub use create::SOURCES;
 pub use init::{create_project, MAX_NAME, SOLVER_VERSION};
 pub use rcfd_api::service::RpcError;
-/// ADR 0734 P4: the mesh hash rule of `hash_project_file`, `rcfd project hash` and the runner's `run.json` `mesh_hash`.
-pub use rcfd_project::filehash;
 pub use save::{save_case, SaveError, SaveForm, Saved};
 pub use series::{decimate_minmax, residual_series};
 
@@ -315,7 +317,7 @@ impl Workspace {
     }
 
     fn rel(&self, p: &Path) -> String {
-        rcfd_project::paths::rel_string(self.project.root(), p).unwrap_or_else(|| p.display().to_string())
+        crate::project::paths::rel_string(self.project.root(), p).unwrap_or_else(|| p.display().to_string())
     }
 
     /// A run argument: a run id whose folder holds `run.json`.

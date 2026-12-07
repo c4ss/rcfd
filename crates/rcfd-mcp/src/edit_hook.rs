@@ -58,7 +58,7 @@ pub fn message(tool: &str, rel: &str) -> String {
 
 /// `p` with `.` dropped and `..` removing one component (never above the root), separators `/` and `\` alike.
 fn normalize(p: &str) -> PathBuf {
-    let plain = rcfd_project::paths::strip_verbatim(p).unwrap_or_else(|| p.to_string());
+    let plain = rcfd_workspace::project::paths::strip_verbatim(p).unwrap_or_else(|| p.to_string());
     let plain = if cfg!(windows) { plain } else { plain.replace('\\', "/") };
     let mut out = PathBuf::new();
     let mut roots = 0;
@@ -101,7 +101,7 @@ fn resolved(p: &Path) -> Option<PathBuf> {
     let mut rest = Vec::new();
     loop {
         if base.exists() {
-            let mut c = rcfd_project::paths::canonicalize(&base).ok()?;
+            let mut c = rcfd_workspace::project::paths::canonicalize(&base).ok()?;
             for r in rest.iter().rev() {
                 c.push(r);
             }
@@ -151,7 +151,7 @@ pub fn decide(input: &[u8], folder: Option<&str>, env_dir: Option<&str>) -> Outc
         return allow();
     };
     let root = normalize(dir);
-    if !root.join(rcfd_project::project::MANIFEST).is_file() {
+    if !root.join(rcfd_workspace::project::project::MANIFEST).is_file() {
         return allow(); // not an rcfd project: the plugin may be on in any folder
     }
     let key = if tool == "NotebookEdit" {

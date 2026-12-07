@@ -3,7 +3,7 @@
 //! The examples were made by `scripts/make_example_projects.py` (the real solver through the real run service). These
 //! tests fail when a committed example goes stale: a case changed after its run, a run record or field store that the
 //! readers refuse, a ledger that no longer matches its runs, notes naming files that are gone, or a folder that grew past
-//! its registered size cap. The crate already depends on `rcfd-project`, `rcfd-api`, `rcfd-tsstore` and `rcfd-io`, so the
+//! its registered size cap. The crate already depends on `rcfd-workspace`, `rcfd-api` and `rcfd-io`, so the
 //! tests add no edge to the crate graph. Negative controls tamper a temporary copy.
 //!
 //! ADR 0150: the projects exist twice. `example-projects/` holds runs built on Windows (ADR 0142); `example-projects-linux/`
@@ -18,8 +18,8 @@ use rcfd_api::case::Case;
 use rcfd_api::design::ledger;
 use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_io::tsstore::{IndexSource, Precision, Reader};
-use rcfd_project::records::{hash_bytes, ResidualLine, RunState};
-use rcfd_project::{jsonl, Project};
+use rcfd_workspace::project::records::{hash_bytes, ResidualLine, RunState};
+use rcfd_workspace::project::{jsonl, Project};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -264,7 +264,7 @@ fn tmp(tag: &str) -> PathBuf {
 
 // ------------------------------------------------------------------------------------------------ S1, S2: records
 
-/// S1: every project opens with `rcfd-project`'s reader, schema version current, 0 validate issues, 0 skipped runs,
+/// S1: every project opens with `rcfd_workspace::project`'s reader, schema version current, 0 validate issues, 0 skipped runs,
 /// every committed run listed as finished with its case, the case unchanged since the run, every field store opens
 /// with its footer, verifies, and agrees with its `index.json`.
 #[test]

@@ -52,11 +52,7 @@ fn merge(a: &Value, b: &Value) -> Value {
 fn case_of(seed: &Value) -> Case {
     let tree = SettingsTree::from_json(rcfd_api::schema::case_schema(), seed)
         .unwrap_or_else(|e| panic!("seed {seed} is not valid settings: {e}"));
-    Case {
-        tree,
-        base_dir: PathBuf::from("."),
-        sandbox: None,
-    }
+    Case::with_tree(tree).expect("the seed reads")
 }
 
 /// The group's features.
@@ -616,7 +612,7 @@ fn compare(reg: &FeatureRegistry, s: &Seed) -> (usize, String) {
     let mut detail = Vec::new();
     for (name, seed) in [("violating", &s.fire), ("holding", &s.hold)] {
         let case = case_of(seed);
-        let settings = case.tree.to_json();
+        let settings = case.tree().to_json();
         let mesh = if c.when.to_string().contains("$mesh.") {
             Some(mesh_properties(&case, &geom_of(&case)))
         } else {
@@ -774,7 +770,7 @@ fn flow_cases() -> Vec<(PathBuf, String, bool, Value)> {
             Case::parse_json_in(&text, &dir)
         };
         if let Ok(c) = parsed {
-            out.push((p, text, toml, c.tree.to_json()));
+            out.push((p, text, toml, c.tree().to_json()));
         }
     }
     out

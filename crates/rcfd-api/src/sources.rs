@@ -3,6 +3,8 @@
 //! named mesh cell zone). The physics is in `rcfd_fv::sources`.
 
 use crate::case::{Case, Diagnostic};
+use crate::sim::{get_f, get_s};
+use crate::spec::Algorithm;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::actuator::{ActuatorDisk, DiskProfile};
 use rcfd_fv::lorentz::{Lorentz, LorentzResult, PatchElectric, PotentialMode};
@@ -11,21 +13,9 @@ use rcfd_fv::sources::{self as fvs, MrfZone, RotatingFrame};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use std::sync::Mutex;
 
-pub(crate) fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
-pub(crate) fn gs(c: &Case, p: &str) -> String {
-    c.tree
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
 /// A 3-vector setting; `None` when the list is empty, `Some(Err)` when it has the wrong length.
 pub(crate) fn gv(c: &Case, p: &str) -> Option<Option<Vec3>> {
-    let v = c.tree.get(p).ok()?;
+    let v = c.tree().get(p).ok()?;
     let a = v.as_array()?;
     match a.len() {
         0 => None,
@@ -40,7 +30,7 @@ pub(crate) fn gv(c: &Case, p: &str) -> Option<Option<Vec3>> {
 
 /// Names of the configured sources.
 pub fn names(case: &Case) -> Vec<String> {
-    case.tree.names("sources").unwrap_or_default()
+    case.tree().names("sources").unwrap_or_default()
 }
 
 /// Is any source configured?
@@ -58,16 +48,19 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             message,
         })
     };
-    let alg = gs(case, "solver.algorithm");
+    let alg = case.spec().algorithm;
     for n in names(case) {
         let p = |f: &str| format!("sources.{n}.{f}");
-        let kind = gs(case, &p("type"));
-        if !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        let kind = get_s(case, &p("type"));
+        if !matches!(
+            alg,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
+        ) {
             bad(
                 p("type"),
                 format!("momentum sources are available with the algorithms simple, simplec, piso and pimple, not with \"{alg}\" (it has no momentum-source hook)"),
             );
-        } else if matches!(alg.as_str(), "piso" | "pimple") {
+        } else if matches!(alg, Algorithm::Piso | Algorithm::Pimple) {
             // transient hook (ADR 0045): the frame-flux offset and component-diagonal correction of MRF zones exist in the
             // steady kernel only; the fractional-step advance has no outer iteration to hook into. A relative-velocity
             // rotating frame runs with pimple, its Coriolis term re-evaluated every outer iteration (ADR 0183 P-C); piso would
@@ -77,13 +70,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     p("type"),
                     format!("\"{kind}\" sources are available with the steady algorithms (simple, simplec) only, not with \"{alg}\""),
                 );
-            } else if kind == "rotating_frame" && alg == "piso" {
+            } else if kind == "rotating_frame" && alg == Algorithm::Piso {
                 bad(
                     p("type"),
                     "\"rotating_frame\" sources are available with simple, simplec and pimple (ADR 0183 P-C: the Coriolis term is re-evaluated every outer iteration), not with \"piso\"; use pimple".into(),
                 );
             }
-            if gs(case, "solver.time_advance") == "fractional_step" {
+            if get_s(case, "solver.time_advance") == "fractional_step" {
                 bad(
                     p("type"),
                     "momentum sources are not available with solver.time_advance = \"fractional_step\" (no outer iteration to re-evaluate them in; use iterative)".into(),
@@ -102,23 +95,23 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         match kind.as_str() {
             "porous" => {
-                let model = gs(case, &p("model"));
+                let model = get_s(case, &p("model"));
                 if model == "ergun" {
-                    let e = gf(case, &p("porosity"));
+                    let e = get_f(case, &p("porosity"));
                     if !(e > 0.0 && e < 1.0) {
                         bad(
                             p("porosity"),
                             "the Ergun model needs a porosity strictly between 0 and 1".into(),
                         );
                     }
-                    if gf(case, &p("particle_diameter")) <= 0.0 {
+                    if get_f(case, &p("particle_diameter")) <= 0.0 {
                         bad(
                             p("particle_diameter"),
                             "the Ergun model needs a positive particle diameter [m]".into(),
                         );
                     }
                 } else {
-                    let (k, c2) = (gf(case, &p("permeability")), gf(case, &p("inertial_resistance")));
+                    let (k, c2) = (get_f(case, &p("permeability")), get_f(case, &p("inertial_resistance")));
                     if k <= 0.0 && c2 <= 0.0 {
                         bad(
                             p("permeability"),
@@ -150,11 +143,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 if let Err(m) = vec3_of("rotation_origin") {
                     bad(p("rotation_origin"), m);
                 }
-                if !gf(case, &p("angular_velocity")).is_finite() {
+                if !get_f(case, &p("angular_velocity")).is_finite() {
                     bad(p("angular_velocity"), "must be finite".into());
                 }
                 if kind == "rotating_frame"
-                    && case.tree.get(&p("cyclic_seams")).ok().and_then(|v| v.as_bool()) == Some(true)
+                    && case.tree().get(&p("cyclic_seams")).ok().and_then(|v| v.as_bool()) == Some(true)
                 {
                     bad(
                         p("cyclic_seams"),
@@ -164,7 +157,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             "actuator_disk" => {
-                if !gf(case, &p("thrust")).is_finite() {
+                if !get_f(case, &p("thrust")).is_finite() {
                     bad(p("thrust"), "must be finite".into());
                 }
                 let dir = vec3_of("direction");
@@ -190,13 +183,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 if matches!(&axis, Ok(Some(a)) if vec3::norm(*a) == 0.0) {
                     bad(p("disk_axis"), "must be non-zero (or empty to use direction)".into());
                 }
-                if gs(case, &p("profile")) == "linear_r" && !centre_given {
+                if get_s(case, &p("profile")) == "linear_r" && !centre_given {
                     bad(
                         p("disk_centre"),
                         "profile = \"linear_r\" needs disk_centre (a point on the disk axis)".into(),
                     );
                 }
-                let torque = gf(case, &p("torque"));
+                let torque = get_f(case, &p("torque"));
                 if !torque.is_finite() {
                     bad(p("torque"), "must be finite".into());
                 } else if torque != 0.0 {
@@ -213,11 +206,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                         );
                     }
                 }
-                let rho = gf(case, &p("density"));
+                let rho = get_f(case, &p("density"));
                 if rho < 0.0 {
                     bad(p("density"), "must not be negative (0 = physics.rho)".into());
                 }
-                if rho == 0.0 && gf(case, "physics.rho") <= 0.0 {
+                if rho == 0.0 && get_f(case, "physics.rho") <= 0.0 {
                     bad(p("density"), "set a positive density or physics.rho".into());
                 }
             }
@@ -237,18 +230,18 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     Ok(_) => {}
                     Err(m) => bad(p("applied_electric_field"), m),
                 }
-                let sigma = gf(case, &p("conductivity"));
+                let sigma = get_f(case, &p("conductivity"));
                 if !(sigma > 0.0 && sigma.is_finite()) {
                     bad(
                         p("conductivity"),
                         format!("set the electrical conductivity [S/m] (> 0); found {sigma} (-1 means unset)"),
                     );
                 }
-                if gf(case, "physics.rho") <= 0.0 {
+                if get_f(case, "physics.rho") <= 0.0 {
                     bad(p("type"), "a Lorentz source needs a positive physics.rho".into());
                 }
                 if case
-                    .tree
+                    .tree()
                     .get("electric.enabled")
                     .ok()
                     .and_then(|v| v.as_bool())
@@ -273,7 +266,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
 /// Does a Lorentz source with `potential = "solve"` exist (it reads the `boundaries.<p>.electric` keys)?
 pub fn lorentz_potential(case: &Case) -> bool {
     names(case).iter().any(|n| {
-        gs(case, &format!("sources.{n}.type")) == "lorentz" && gs(case, &format!("sources.{n}.potential")) == "solve"
+        get_s(case, &format!("sources.{n}.type")) == "lorentz"
+            && get_s(case, &format!("sources.{n}.potential")) == "solve"
     })
 }
 
@@ -295,7 +289,7 @@ pub(crate) fn check_zone(case: &Case, prefix: &str) -> Vec<Diagnostic> {
         Some(Some(v)) => Ok(Some(v)),
         None => Ok(None),
     };
-    match gs(case, &p("zone")).as_str() {
+    match get_s(case, &p("zone")).as_str() {
         "box" => {
             let (lo, hi) = (vec3_of("box_min"), vec3_of("box_max"));
             for (f, r) in [("box_min", &lo), ("box_max", &hi)] {
@@ -313,7 +307,7 @@ pub(crate) fn check_zone(case: &Case, prefix: &str) -> Vec<Diagnostic> {
                 _ => {}
             }
         }
-        "register" if !crate::registers::names(case).contains(&gs(case, &p("register"))) => {
+        "register" if !crate::registers::names(case).contains(&get_s(case, &p("register"))) => {
             bad(
                 p("register"),
                 format!(
@@ -322,7 +316,7 @@ pub(crate) fn check_zone(case: &Case, prefix: &str) -> Vec<Diagnostic> {
                 ),
             );
         }
-        "cell_zone" if gs(case, &p("cell_zone")).is_empty() => {
+        "cell_zone" if get_s(case, &p("cell_zone")).is_empty() => {
             bad(
                 p("cell_zone"),
                 "zone = \"cell_zone\" needs the name of a mesh cell zone".into(),
@@ -344,7 +338,7 @@ pub(crate) fn zone_cells(
     let p = |f: &str| format!("{prefix}.{f}");
     let n_cells = geom.n_cells();
     let cc = geom.mesh.cell_centres();
-    let zone: Vec<bool> = match gs(case, &p("zone")).as_str() {
+    let zone: Vec<bool> = match get_s(case, &p("zone")).as_str() {
         "box" => {
             let lo = gv(case, &p("box_min")).flatten().unwrap_or([0.0; 3]);
             let hi = gv(case, &p("box_max")).flatten().unwrap_or([0.0; 3]);
@@ -354,7 +348,7 @@ pub(crate) fn zone_cells(
         }
         "register" => crate::registers::zone_from_setting(case, &p("register"), &geom.mesh, fields)?,
         "cell_zone" => {
-            let name = gs(case, &p("cell_zone"));
+            let name = get_s(case, &p("cell_zone"));
             match geom.mesh.cell_zone(&name) {
                 Some(z) => {
                     let mut m = vec![false; n_cells];
@@ -443,22 +437,25 @@ impl Sources {
                     continue;
                 }
             };
-            let kind = match gs(case, &p("type")).as_str() {
+            let kind = match get_s(case, &p("type")).as_str() {
                 "porous" => {
-                    let (inv_k, c2) = if gs(case, &p("model")) == "ergun" {
-                        fvs::ergun_coefficients(gf(case, &p("porosity")), gf(case, &p("particle_diameter")))
+                    let (inv_k, c2) = if get_s(case, &p("model")) == "ergun" {
+                        fvs::ergun_coefficients(get_f(case, &p("porosity")), get_f(case, &p("particle_diameter")))
                     } else {
-                        let k = gf(case, &p("permeability"));
-                        (if k > 0.0 { 1.0 / k } else { 0.0 }, gf(case, &p("inertial_resistance")))
+                        let k = get_f(case, &p("permeability"));
+                        (
+                            if k > 0.0 { 1.0 / k } else { 0.0 },
+                            get_f(case, &p("inertial_resistance")),
+                        )
                     };
                     Kind::Porous { inv_k, c2 }
                 }
                 "rotating_frame" => Kind::Rotating(RotatingFrame {
                     origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
                     axis: vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
-                    omega: gf(case, &p("angular_velocity")),
+                    omega: get_f(case, &p("angular_velocity")),
                     centrifugal: case
-                        .tree
+                        .tree()
                         .get(&p("centrifugal"))
                         .ok()
                         .and_then(|v| v.as_bool())
@@ -468,9 +465,9 @@ impl Sources {
                     let m = MrfZone {
                         origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
                         axis: vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
-                        omega: gf(case, &p("angular_velocity")),
+                        omega: get_f(case, &p("angular_velocity")),
                         cyclic_seams: case
-                            .tree
+                            .tree()
                             .get(&p("cyclic_seams"))
                             .ok()
                             .and_then(|v| v.as_bool())
@@ -496,21 +493,21 @@ impl Sources {
                 "actuator_disk" => {
                     let direction = vec3::unit(gv(case, &p("direction")).flatten().unwrap_or([1.0, 0.0, 0.0]));
                     let d = ActuatorDisk {
-                        thrust: gf(case, &p("thrust")),
+                        thrust: get_f(case, &p("thrust")),
                         direction,
-                        profile: if gs(case, &p("profile")) == "linear_r" {
+                        profile: if get_s(case, &p("profile")) == "linear_r" {
                             DiskProfile::LinearR
                         } else {
                             DiskProfile::Uniform
                         },
                         centre: gv(case, &p("disk_centre")).flatten().unwrap_or([0.0; 3]),
                         axis: gv(case, &p("disk_axis")).flatten().map_or(direction, vec3::unit),
-                        torque: gf(case, &p("torque")),
-                        smooth: gs(case, &p("distribution")) != "cell",
-                        density: if gf(case, &p("density")) > 0.0 {
-                            gf(case, &p("density"))
+                        torque: get_f(case, &p("torque")),
+                        smooth: get_s(case, &p("distribution")) != "cell",
+                        density: if get_f(case, &p("density")) > 0.0 {
+                            get_f(case, &p("density"))
                         } else {
-                            gf(case, "physics.rho")
+                            get_f(case, "physics.rho")
                         },
                     };
                     if let Err(m) = d.cell_forces(geom, &zone) {
@@ -527,10 +524,10 @@ impl Sources {
                     let mut patches = Vec::new();
                     for patch in geom.mesh.patches() {
                         let bp = |f: &str| format!("boundaries.{}.{f}", patch.name);
-                        match gs(case, &bp("electric")).as_str() {
+                        match get_s(case, &bp("electric")).as_str() {
                             "potential" => patches.push((
                                 patch.name.clone(),
-                                PatchElectric::Potential(gf(case, &bp("electric_potential"))),
+                                PatchElectric::Potential(get_f(case, &bp("electric_potential"))),
                             )),
                             "current" => {
                                 let sf = geom.mesh.face_area_vectors();
@@ -549,7 +546,7 @@ impl Sources {
                                 }
                                 patches.push((
                                     patch.name.clone(),
-                                    PatchElectric::Current(gf(case, &bp("electric_current")) / area),
+                                    PatchElectric::Current(get_f(case, &bp("electric_current")) / area),
                                 ))
                             }
                             _ => {}
@@ -558,10 +555,10 @@ impl Sources {
                     Kind::Lorentz(Box::new(LorentzItem {
                         law: Lorentz {
                             b: gv(case, &p("magnetic_field")).flatten().unwrap_or([0.0; 3]),
-                            sigma: gf(case, &p("conductivity")),
+                            sigma: get_f(case, &p("conductivity")),
                             e_ext: gv(case, &p("applied_electric_field")).flatten().unwrap_or([0.0; 3]),
-                            rho: gf(case, "physics.rho"),
-                            mode: if gs(case, &p("potential")) == "solve" {
+                            rho: get_f(case, "physics.rho"),
+                            mode: if get_s(case, &p("potential")) == "solve" {
                                 PotentialMode::Solve
                             } else {
                                 PotentialMode::None
@@ -620,7 +617,7 @@ impl Sources {
             wall_pressure_trapezoid,
             cyclic_seams,
             items,
-            nu: gf(case, "physics.nu"),
+            nu: get_f(case, "physics.nu"),
             frame_flux,
         }))
     }

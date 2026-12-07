@@ -116,24 +116,24 @@ fn k1_spellings_give_equal_settings_and_meshes() {
         ),
     ];
     let first = case(&spellings[0].1);
-    let want = first.tree.to_json();
+    let want = first.tree().to_json();
     let hash = build_mesh(&first).unwrap().content_hash();
     for (what, text) in &spellings {
         let c = case(text);
-        assert_eq!(c.tree.to_json(), want, "{what}");
+        assert_eq!(c.tree().to_json(), want, "{what}");
         assert_eq!(build_mesh(&c).unwrap().content_hash(), hash, "{what}");
     }
     // JSON: the same settings as a JSON document
-    let mut doc: Value = case(&base).tree.to_json();
+    let mut doc: Value = case(&base).tree().to_json();
     doc["mesh"]["transform"] = json!({"rotate_z_deg": -4.0, "rotate_origin": [0.25, 0.0, 0.0]});
     let j = Case::parse_json(&doc.to_string()).unwrap_or_else(|d| panic!("{d:?}"));
-    assert_eq!(j.tree.to_json(), want, "json");
+    assert_eq!(j.tree().to_json(), want, "json");
     assert_eq!(build_mesh(&j).unwrap().content_hash(), hash, "json");
     // the `--set` path
     let mut s = case(&base);
     s.set("mesh.transform.rotate_z_deg", json!(-4.0)).unwrap();
     s.set("mesh.transform.rotate_origin", json!([0.25, 0.0, 0.0])).unwrap();
-    assert_eq!(s.tree.to_json(), want, "Case::set");
+    assert_eq!(s.tree().to_json(), want, "Case::set");
     assert_eq!(build_mesh(&s).unwrap().content_hash(), hash, "Case::set");
     // the JSON and TOML writers round trip the table
     for text in [first.to_toml(), first.to_json_string()] {
@@ -143,11 +143,11 @@ fn k1_spellings_give_equal_settings_and_meshes() {
             Case::parse_toml(&text)
         }
         .unwrap();
-        assert_eq!(back.tree.to_json(), want);
+        assert_eq!(back.tree().to_json(), want);
     }
     println!(
         "K1: 6 spellings equal, settings {:016x}, mesh {hash:016x}",
-        first.tree.content_hash()
+        first.tree().content_hash()
     );
 }
 
@@ -216,11 +216,11 @@ fn k3_the_json_schema_lists_the_optional_table() {
     assert_eq!(t["properties"]["rotate_z_deg"]["maximum"], json!(360.0));
     assert_eq!(t["properties"]["rotate_origin"]["x-rcfd-unit"], json!("m"));
     let d = Case::new();
-    assert!(d.tree.to_json()["mesh"].get("transform").is_none());
-    rcfd_core::settings::validate_json_schema(&js, &d.tree.to_json()).unwrap();
+    assert!(d.tree().to_json()["mesh"].get("transform").is_none());
+    rcfd_core::settings::validate_json_schema(&js, &d.tree().to_json()).unwrap();
     // a case that sets the table validates too
     let c = case("[mesh.transform]\nrotate_z_deg = -4.0\n");
-    rcfd_core::settings::validate_json_schema(&js, &c.tree.to_json()).unwrap();
+    rcfd_core::settings::validate_json_schema(&js, &c.tree().to_json()).unwrap();
     // an absent table reads as its defaults
     assert_eq!(d.get("mesh.transform.rotate_z_deg").unwrap(), json!(0.0));
     assert_eq!(d.get("mesh.transform.rotate_origin").unwrap(), json!([]));

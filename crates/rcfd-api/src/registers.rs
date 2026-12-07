@@ -6,6 +6,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
+use crate::sim::{get_f, get_s};
 use rcfd_core::expr::Expr;
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::Vec3;
@@ -42,7 +43,7 @@ pub struct InitialFields {
 pub fn uses_fields(case: &Case) -> bool {
     names(case)
         .iter()
-        .any(|n| gs(case, &format!("registers.{n}.type")) == "field")
+        .any(|n| get_s(case, &format!("registers.{n}.type")) == "field")
 }
 const OPS: [&str; 4] = ["union", "intersection", "difference", "complement"];
 
@@ -133,24 +134,12 @@ pub const TURBULENCE_VARIABLES: [&str; 4] = ["k", "epsilon", "omega", "nutilde"]
 
 /// Names of the configured registers.
 pub fn names(case: &Case) -> Vec<String> {
-    case.tree.names("registers").unwrap_or_default()
-}
-
-fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
-fn gs(c: &Case, p: &str) -> String {
-    c.tree
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
+    case.tree().names("registers").unwrap_or_default()
 }
 
 /// A 3-vector setting; `None` unless the list has exactly three numbers.
 fn gv(c: &Case, p: &str) -> Option<Option<Vec3>> {
-    let a = c.tree.get(p).ok()?.as_array()?.clone();
+    let a = c.tree().get(p).ok()?.as_array()?.clone();
     if a.len() != 3 {
         return Some(None);
     }
@@ -170,7 +159,7 @@ fn d(path: String, message: String) -> Diagnostic {
 }
 
 fn strings(case: &Case, path: &str) -> Vec<String> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -179,7 +168,7 @@ fn strings(case: &Case, path: &str) -> Vec<String> {
 }
 
 fn int(case: &Case, path: &str) -> i64 {
-    case.tree.get(path).ok().and_then(|v| v.as_i64()).unwrap_or(0)
+    case.tree().get(path).ok().and_then(|v| v.as_i64()).unwrap_or(0)
 }
 
 fn vec3_setting(case: &Case, path: &str) -> Result<Vec3, String> {
@@ -195,7 +184,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let known = names(case);
     for n in &known {
         let p = |f: &str| format!("registers.{n}.{f}");
-        match gs(case, &p("type")).as_str() {
+        match get_s(case, &p("type")).as_str() {
             "box" => {
                 let lo = vec3_setting(case, &p("box_min"));
                 let hi = vec3_setting(case, &p("box_max"));
@@ -211,13 +200,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             "expression" => {
-                let src = gs(case, &p("expression"));
+                let src = get_s(case, &p("expression"));
                 if src.trim().is_empty() {
                     out.push(d(p("expression"), "type = \"expression\" needs an expression".into()));
                 } else if let Err(m) = compile_expression(case, &src) {
                     out.push(d(p("expression"), m));
                 }
-                let (lo, hi) = (gf(case, &p("above")), gf(case, &p("below")));
+                let (lo, hi) = (get_f(case, &p("above")), get_f(case, &p("below")));
                 if lo > hi {
                     out.push(d(
                         p("above"),
@@ -226,14 +215,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             "field" => {
-                let (lo, hi) = (gf(case, &p("above")), gf(case, &p("below")));
+                let (lo, hi) = (get_f(case, &p("above")), get_f(case, &p("below")));
                 if lo > hi {
                     out.push(d(
                         p("above"),
                         format!("above ({lo}) exceeds below ({hi}): the register is always empty"),
                     ));
                 }
-                let method = gs(case, "initial.method");
+                let method = get_s(case, "initial.method");
                 if !method.is_empty() && method != "uniform" {
                     out.push(d(
                         p("type"),
@@ -250,7 +239,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             "cell_zone" => {
-                if gs(case, &p("cell_zone")).is_empty() {
+                if get_s(case, &p("cell_zone")).is_empty() {
                     out.push(d(
                         p("cell_zone"),
                         "type = \"cell_zone\" needs the name of a mesh cell zone".into(),
@@ -259,7 +248,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
             "combine" => {
                 let ops = strings(case, &p("operands"));
-                let op = gs(case, &p("operation"));
+                let op = get_s(case, &p("operation"));
                 if ops.is_empty() {
                     out.push(d(p("operands"), "combine needs at least one operand".into()));
                 }
@@ -288,9 +277,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     // references from sources and initial patches
-    for s in case.tree.names("sources").unwrap_or_default() {
-        if gs(case, &format!("sources.{s}.zone")) == "register" {
-            let r = gs(case, &format!("sources.{s}.register"));
+    for s in case.tree().names("sources").unwrap_or_default() {
+        if get_s(case, &format!("sources.{s}.zone")) == "register" {
+            let r = get_s(case, &format!("sources.{s}.register"));
             if !known.contains(&r) {
                 out.push(d(
                     format!("sources.{s}.register"),
@@ -299,18 +288,22 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
         }
     }
-    for n in case.tree.names("initial.patches").unwrap_or_default() {
+    for n in case.tree().names("initial.patches").unwrap_or_default() {
         let p = |f: &str| format!("initial.patches.{n}.{f}");
-        let r = gs(case, &p("register"));
+        let r = get_s(case, &p("register"));
         if !known.contains(&r) {
             out.push(d(
                 p("register"),
                 format!("unknown register '{r}' (registers: {})", known.join(", ")),
             ));
         }
-        let want = if gs(case, &p("variable")) == "velocity" { 3 } else { 1 };
+        let want = if get_s(case, &p("variable")) == "velocity" {
+            3
+        } else {
+            1
+        };
         let have = case
-            .tree
+            .tree()
             .get(&p("value"))
             .ok()
             .and_then(|v| v.as_array().map(Vec::len))
@@ -320,7 +313,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 p("value"),
                 format!(
                     "expected {want} component(s) for {}, found {have}",
-                    gs(case, &p("variable"))
+                    get_s(case, &p("variable"))
                 ),
             ));
         }
@@ -334,7 +327,7 @@ fn find_cycle(case: &Case, n: &str, stack: &mut Vec<String>) -> Option<Vec<Strin
         c.push(n.into());
         return Some(c);
     }
-    if gs(case, &format!("registers.{n}.type")) != "combine" {
+    if get_s(case, &format!("registers.{n}.type")) != "combine" {
         return None;
     }
     stack.push(n.into());
@@ -388,16 +381,16 @@ fn build_rec(
         rcfd_core::Error::InvalidValue { path, reason } => d(p(&path), reason),
         other => d(format!("registers.{name}"), other.to_string()),
     };
-    let mut reg = match gs(case, &p("type")).as_str() {
+    let mut reg = match get_s(case, &p("type")).as_str() {
         "box" => {
             let lo = vec3_setting(case, &p("box_min")).map_err(|m| d(p("box_min"), m))?;
             let hi = vec3_setting(case, &p("box_max")).map_err(|m| d(p("box_max"), m))?;
             Register::in_box(mesh, lo, hi).map_err(loc)?
         }
         "expression" => {
-            let src = gs(case, &p("expression"));
+            let src = get_s(case, &p("expression"));
             let ex = compile_expression(case, &src).map_err(|m| d(p("expression"), m))?;
-            let (lo, hi) = (gf(case, &p("above")), gf(case, &p("below")));
+            let (lo, hi) = (get_f(case, &p("above")), get_f(case, &p("below")));
             let (lo, hi) = (
                 if lo <= -UNBOUNDED { f64::NEG_INFINITY } else { lo },
                 if hi >= UNBOUNDED { f64::INFINITY } else { hi },
@@ -425,7 +418,7 @@ fn build_rec(
                     "a field register is evaluated on the initial fields and can only be used by sources.<n> (zone = \"register\") and initial.patches of velocity, pressure or temperature".into(),
                 ));
             };
-            let values: Vec<f64> = match gs(case, &p("field")).as_str() {
+            let values: Vec<f64> = match get_s(case, &p("field")).as_str() {
                 "ux" => f.u.iter().map(|v| v[0]).collect(),
                 "uy" => f.u.iter().map(|v| v[1]).collect(),
                 "uz" => f.u.iter().map(|v| v[2]).collect(),
@@ -433,7 +426,7 @@ fn build_rec(
                 "temperature" => f.t.clone(),
                 _ => f.u.iter().map(|v| rcfd_core::vec3::norm(*v)).collect(),
             };
-            let (lo, hi) = (gf(case, &p("above")), gf(case, &p("below")));
+            let (lo, hi) = (get_f(case, &p("above")), get_f(case, &p("below")));
             let (lo, hi) = (
                 if lo <= -UNBOUNDED { f64::NEG_INFINITY } else { lo },
                 if hi >= UNBOUNDED { f64::INFINITY } else { hi },
@@ -449,7 +442,7 @@ fn build_rec(
             }
             Register::boundary_adjacent(mesh, &refs, layers as usize).map_err(loc)?
         }
-        "cell_zone" => Register::cell_zone(mesh, &gs(case, &p("cell_zone"))).map_err(loc)?,
+        "cell_zone" => Register::cell_zone(mesh, &get_s(case, &p("cell_zone"))).map_err(loc)?,
         "combine" => {
             let ops = strings(case, &p("operands"));
             stack.push(name.into());
@@ -469,7 +462,7 @@ fn build_rec(
                 return Err(d(p("operands"), "combine needs at least one operand".into()));
             };
             let mut acc = first.clone();
-            match gs(case, &p("operation")).as_str() {
+            match get_s(case, &p("operation")).as_str() {
                 "complement" => {
                     if regs.len() != 1 {
                         return Err(d(p("operands"), "complement takes exactly one operand".into()));
@@ -495,7 +488,7 @@ fn build_rec(
         int(case, &p("grow")).max(0) as usize,
         int(case, &p("shrink")).max(0) as usize,
     );
-    let points = gs(case, &p("neighbours")) == "points";
+    let points = get_s(case, &p("neighbours")) == "points";
     if grow > 0 {
         reg = if points {
             reg.grow_points(mesh, grow)
@@ -544,7 +537,7 @@ pub fn zone_from_setting(
     mesh: &Mesh,
     fields: Option<&InitialFields>,
 ) -> Result<Vec<bool>, Diagnostic> {
-    let name = gs(case, register_path);
+    let name = get_s(case, register_path);
     let known = names(case);
     if !known.contains(&name) {
         return Err(d(
@@ -567,9 +560,9 @@ pub fn apply_initial_patches(
 ) -> Vec<Diagnostic> {
     // every register is built once so that errors in unused ones are reported too
     let mut errs = build_all(case, mesh, fields).err().unwrap_or_default();
-    for n in case.tree.names("initial.patches").unwrap_or_default() {
+    for n in case.tree().names("initial.patches").unwrap_or_default() {
         let path = |f: &str| format!("initial.patches.{n}.{f}");
-        let rname = gs(case, &path("register"));
+        let rname = get_s(case, &path("register"));
         let reg = match zone_from_setting(case, &path("register"), mesh, fields) {
             Ok(m) => Register::from_mask(m),
             Err(e) => {
@@ -578,13 +571,13 @@ pub fn apply_initial_patches(
             }
         };
         let vals: Vec<f64> = case
-            .tree
+            .tree()
             .get(&path("value"))
             .ok()
             .and_then(|v| v.as_array().cloned())
             .map(|a| a.iter().filter_map(|x| x.as_f64()).collect())
             .unwrap_or_default();
-        let var = gs(case, &path("variable"));
+        let var = get_s(case, &path("variable"));
         if TURBULENCE_VARIABLES.contains(&var.as_str()) {
             // applied to the turbulence model's own fields once it is built (crate::init)
             continue;

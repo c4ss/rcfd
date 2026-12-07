@@ -62,7 +62,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test-hooks feature stays out of the workspace build
         run: |
-          { cargo tree --workspace --locked -e features; cargo tree --workspace --locked -e features -i rcfd-project; } > "$RUNNER_TEMP/tree.txt"
+          { cargo tree --workspace --locked -e features; cargo tree --workspace --locked -e features -i rcfd-workspace; } > "$RUNNER_TEMP/tree.txt"
           if grep -n "test-hooks" "$RUNNER_TEMP/tree.txt"; then echo "test-hooks is enabled in the workspace build"; exit 1; fi
       - name: tests
         id: tests
@@ -75,7 +75,7 @@ jobs:
           cp target/nextest/default/junit.xml target/nextest/junit-tests.xml || true
           rc=0
           cargo test --workspace --release --locked --doc || rc=1
-          cargo nextest run --release --locked -p rcfd-project --features test-hooks --test edit_lock_f755 || rc=1
+          cargo nextest run --release --locked -p rcfd-workspace --features test-hooks --test edit_lock_f755 || rc=1
           exit $rc
       - name: upload test report
         if: always()

@@ -4,6 +4,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3;
 use rcfd_fv::cavitation::Cavitation;
@@ -139,7 +140,7 @@ fn waves_schema() -> Schema {
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let lst = |p: &str| -> usize {
-        case.tree
+        case.tree()
             .get(p)
             .ok()
             .and_then(|v| v.as_array().map(|a| a.len()))
@@ -275,8 +276,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     }
     check_extensions(case, &mut out);
     // solver
-    let alg = get_s(case, "solver.algorithm");
-    if !matches!(alg.as_str(), "piso" | "pimple") {
+    let alg = case.spec().algorithm;
+    if !matches!(alg, Algorithm::Piso | Algorithm::Pimple) {
         out.push(d(
             "solver.algorithm",
             format!(
@@ -300,7 +301,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
         }
     };
-    unsupported(crate::turb::enabled(case), "turbulence.model", "a turbulence model");
+    unsupported(
+        case.spec().turbulence.enabled(),
+        "turbulence.model",
+        "a turbulence model",
+    );
     unsupported(get_b(case, "energy.enabled"), "energy.enabled", "the energy equation");
     unsupported(
         crate::rheology::enabled(case),
@@ -382,7 +387,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "ignored with multiphase.enabled (the phase viscosities are multiphase.viscosity_1/2); remove it",
         ));
     }
-    for n in case.tree.names("boundaries").unwrap_or_default() {
+    for n in case.tree().names("boundaries").unwrap_or_default() {
         let b = format!("boundaries.{n}");
         let v = get_s(case, &format!("{b}.velocity"));
         if !matches!(v.as_str(), "fixed" | "zero_gradient") {
@@ -411,7 +416,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
 /// Keys of `mass_transfer` and `waves` that differ from their defaults while the model is off.
 fn extension_inert(case: &Case, out: &mut Vec<Diagnostic>) {
     let nonempty = |p: &str| {
-        case.tree
+        case.tree()
             .get(p)
             .ok()
             .and_then(|v| v.as_array().map(|a| !a.is_empty()))
@@ -598,7 +603,7 @@ fn check_mixture_cavitation(case: &Case, out: &mut Vec<Diagnostic>) {
             ));
         }
         let has_pressure_patch = case
-            .tree
+            .tree()
             .names("boundaries")
             .unwrap_or_default()
             .iter()
@@ -615,7 +620,7 @@ fn check_mixture_cavitation(case: &Case, out: &mut Vec<Diagnostic>) {
 /// Settings checks of the mass-transfer and wave sections (multiphase enabled).
 fn check_extensions(case: &Case, out: &mut Vec<Diagnostic>) {
     let nonempty_len = |p: &str| {
-        case.tree
+        case.tree()
             .get(p)
             .ok()
             .and_then(|v| v.as_array().map(|a| a.len()))
@@ -694,7 +699,7 @@ fn check_extensions(case: &Case, out: &mut Vec<Diagnostic>) {
             }
         }
         let has_pressure_patch = case
-            .tree
+            .tree()
             .names("boundaries")
             .unwrap_or_default()
             .iter()
@@ -721,7 +726,7 @@ fn check_extensions(case: &Case, out: &mut Vec<Diagnostic>) {
         }
         let b = format!("boundaries.{inlet}");
         if case
-            .tree
+            .tree()
             .names("boundaries")
             .unwrap_or_default()
             .iter()
@@ -820,7 +825,7 @@ impl VofState {
         s.height_function = get_s(case, "multiphase.curvature") == "height_function";
         s.height_function_csf_fallback = s.height_function;
         s.convection = crate::sim::solver_conv_scheme(case);
-        s.n_outer = if get_s(case, "solver.algorithm") == "pimple" {
+        s.n_outer = if matches!(case.spec().algorithm, Algorithm::Pimple) {
             get_i(case, "solver.n_outer").max(1) as usize
         } else {
             1

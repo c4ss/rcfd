@@ -599,7 +599,7 @@ impl FeatureRegistry {
         out
     }
 
-    /// Whether the feature is on in the resolved settings (`case.tree.to_json()` for a flow case).
+    /// Whether the feature is on in the resolved settings (`case.tree().to_json()` for a flow case).
     pub fn is_on(feature: &Feature, settings: &Value) -> bool {
         let v = walk(settings, &feature.switch.path);
         match (&feature.switch.off, v) {
@@ -1031,12 +1031,13 @@ fn merge_group_conditions(doc: &Value, key: &str, group: &str, features: &mut [F
 /// zone built as [`crate::sources::Sources::from_case`] builds them; an entry whose zone cannot be built is left out, and `w`
 /// is 0 without an MRF entry. Nothing in a case or a run calls it.
 pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> Value {
-    use crate::sources::{gf, gs, gv};
+    use crate::sim::{get_f, get_s};
+    use crate::sources::gv;
     let mut worst = 0.0_f64;
     for n in crate::sources::names(case) {
         let prefix = format!("sources.{n}");
         let p = |f: &str| format!("{prefix}.{f}");
-        if gs(case, &p("type")) != "mrf" {
+        if get_s(case, &p("type")) != "mrf" {
             continue;
         }
         let Ok(zone) = crate::sources::zone_cells(case, &prefix, geom, None) else {
@@ -1045,9 +1046,9 @@ pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> 
         let m = rcfd_fv::sources::MrfZone {
             origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
             axis: rcfd_core::vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
-            omega: gf(case, &p("angular_velocity")),
+            omega: get_f(case, &p("angular_velocity")),
             cyclic_seams: case
-                .tree
+                .tree()
                 .get(&p("cyclic_seams"))
                 .ok()
                 .and_then(|v| v.as_bool())

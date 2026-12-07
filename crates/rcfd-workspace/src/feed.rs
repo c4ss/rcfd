@@ -4,7 +4,7 @@
 //!
 //! One [`Feed::poll`]:
 //!
-//! 1. the watcher's poll (`rcfd_project::Watcher`; `.rcfd/` is not watched);
+//! 1. the watcher's poll (`crate::project::Watcher`; `.rcfd/` is not watched);
 //! 2. the journal's new lines, each an entry with its actor, command, changes and reason;
 //! 3. the new lines of each changed `runs/<id>/events.jsonl`: `state`, `warning` and `stop` events enter, other kinds
 //!    (`solver`, `launched`, ...) and progress do not;
@@ -17,9 +17,9 @@
 //! file order, external paths in path order); the last [`KEEP`] are kept. The feed writes nothing.
 
 use crate::journal::{read_lines, Actor, Reader};
+use crate::project::records::{hash_bytes, EventKind, RunEvent};
+use crate::project::{ProjectError, Watcher};
 use crate::queries::state_name;
-use rcfd_project::records::{hash_bytes, EventKind, RunEvent};
-use rcfd_project::{ProjectError, Watcher};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -374,7 +374,7 @@ impl Feed {
         self.cases
             .entry(id.to_string())
             .or_insert_with(|| {
-                rcfd_project::atomic::read_json::<Value>(&root.join("runs").join(id).join("run.json"))
+                crate::project::atomic::read_json::<Value>(&root.join("runs").join(id).join("run.json"))
                     .ok()
                     .and_then(|v| s(&v, "case"))
             })

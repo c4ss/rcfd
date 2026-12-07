@@ -2,17 +2,17 @@
 //! (`rcfd_io::recipe`), creating the recipe over a mesh of `meshes/` when it does not exist yet.
 //!
 //! The recipe with the step appended is built first (source hash checked, every step applied); only if that succeeds is
-//! it written, by the write rule (`rcfd_project::atomic::replace_if_hash_with`: the edit lock, the base hash, one line of
+//! it written, by the write rule (`crate::project::atomic::replace_if_hash_with`: the edit lock, the base hash, one line of
 //! `.rcfd/edits.jsonl` naming `define_region`, the actor, the reason, the step and the region). A refusal is error 1003
 //! with the place in the recipe as a JSON pointer in `data.diagnostics`; a stale base hash is error 1200; in both,
 //! nothing is written. The reply carries the new region's entry of the region inventory (`crate::inventory`).
 
 use crate::inventory::{inventory, Frame, Tags};
 use crate::journal::reason_arg;
+use crate::project::atomic;
+use crate::project::records::hash_bytes;
 use crate::{err, project_error as perr, str_arg, RpcError, Workspace, PARAMS, REFUSED, VALIDATION};
 use rcfd_io::recipe::{self, Recipe};
-use rcfd_project::atomic;
-use rcfd_project::records::hash_bytes;
 use serde_json::{json, Value};
 
 /// The refusal of a recipe that does not build: 1003 with the pointer and message in `data.diagnostics`.

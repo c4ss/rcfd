@@ -377,7 +377,11 @@ pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> R
     let sets = |p: &str| match in_text {
         InText::Text(raw) => text_sets(raw, &p.split('.').collect::<Vec<_>>()),
         InText::NotDefault => {
-            let default = case.tree.schema_at(p).map(|s| s.default_value()).unwrap_or(Value::Null);
+            let default = case
+                .tree()
+                .schema_at(p)
+                .map(|s| s.default_value())
+                .unwrap_or(Value::Null);
             get(p) != default
         }
     };
@@ -406,7 +410,7 @@ pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> R
     let bounds = bounds(&mesh);
     let two_d = mesh.patches().iter().any(|p| p.kind == PatchKind::Empty && p.size > 0);
     let mut f = CaseFacts {
-        case_hash: format!("{:016x}", case.tree.content_hash()),
+        case_hash: format!("{:016x}", case.tree().content_hash()),
         algorithm: get("solver.algorithm").as_str().unwrap_or_default().to_string(),
         dt: num("solver.dt"),
         dt_in_text: sets("solver.dt"),
@@ -852,16 +856,32 @@ pub fn plan_json(case: &str, f: &CaseFacts, rt: &RunTime) -> Value {
 
 // ---------------------------------------------------------------- memory
 
-/// The runner's budgets (`rcfd-runner`'s `Config`), for [`memory_mb`]; `Budgets::default()` is the runner's defaults.
-pub use rcfd_runner::runner::Config as Budgets;
+/// The runner's memory rule of a run without a declared `mem_mb` (the runner's `Config` holds the project's values);
+/// `Budgets::default()` is the runner's defaults.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Budgets {
+    /// Base memory of a run, MB.
+    pub mem_base_mb: f64,
+    /// KB per cell on top of the base.
+    pub mem_kb_per_cell: f64,
+}
 
-/// The runner's memory estimate of a run of `cells` cells, MB (`rcfd-runner`'s rule: base plus KB per cell, rounded up).
-pub fn memory_mb(cells: u64, budgets: &rcfd_runner::runner::Config) -> u64 {
+impl Default for Budgets {
+    fn default() -> Self {
+        Budgets {
+            mem_base_mb: 64.0,
+            mem_kb_per_cell: 4.0,
+        }
+    }
+}
+
+/// The runner's memory estimate of a run of `cells` cells, MB (base plus KB per cell, rounded up).
+pub fn memory_mb(cells: u64, budgets: &Budgets) -> u64 {
     (budgets.mem_base_mb + cells as f64 * budgets.mem_kb_per_cell / 1024.0).ceil() as u64
 }
 
 /// [`memory_mb`] as JSON with the rule and where the budgets came from (`project` or `runner_defaults`, ADR 0737 Q7).
-pub fn memory_json(cells: u64, budgets: &rcfd_runner::runner::Config, from: &str) -> Value {
+pub fn memory_json(cells: u64, budgets: &Budgets, from: &str) -> Value {
     json!({
         "mb": memory_mb(cells, budgets),
         "rule": format!("{} MB + {} KB per cell", budgets.mem_base_mb, budgets.mem_kb_per_cell),

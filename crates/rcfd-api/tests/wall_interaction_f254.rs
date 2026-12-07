@@ -440,7 +440,7 @@ fn d4_report_and_erosion_csv() {
 #[test]
 fn e4_absent_tables_leave_data_and_hash_unchanged() {
     let without = parse(R4_CASE);
-    let data = without.tree.to_json();
+    let data = without.tree().to_json();
     assert!(data["particles"].get("erosion").is_none(), "E4: erosion in the data");
     assert!(
         data["particles"].get("rough_wall").is_none(),
@@ -450,14 +450,14 @@ fn e4_absent_tables_leave_data_and_hash_unchanged() {
         let with = parse(&format!("{R4_CASE}\n[particles.{table}]\nenabled = false\n"));
         println!(
             "E4 {table}: hash without {:016x}, with an inert table {:016x}",
-            without.tree.content_hash(),
-            with.tree.content_hash()
+            without.tree().content_hash(),
+            with.tree().content_hash()
         );
         assert!(
-            with.tree.to_json()["particles"].get(table).is_some(),
+            with.tree().to_json()["particles"].get(table).is_some(),
             "E4 set-up: the table was not read"
         );
-        assert_eq!(without.tree.content_hash(), with.tree.content_hash(), "E4 {table}");
+        assert_eq!(without.tree().content_hash(), with.tree().content_hash(), "E4 {table}");
     }
 }
 

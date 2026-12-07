@@ -25,7 +25,7 @@ impl Workspace {
     /// The case file at `path` (project-resolved) as `rcfd run` reads it, with the parsed document of its text.
     pub(crate) fn read_case_text(&self, path: &Path) -> Result<(Case, Value), RpcError> {
         let rel = self.rel(path);
-        let bytes = rcfd_project::atomic::read(path).map_err(crate::project_error)?;
+        let bytes = crate::project::atomic::read(path).map_err(crate::project_error)?;
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
         let root = self.project.root();
@@ -48,10 +48,10 @@ impl Workspace {
 
     /// The runner's budgets of this project (`.rcfd/runner-config.json` over the defaults), or the defaults when the file
     /// does not read.
-    pub(crate) fn budgets(&self) -> (rcfd_runner::runner::Config, &'static str) {
-        match rcfd_runner::runner::Config::load(self.project.root()) {
-            Ok(c) => (c, "project"),
-            Err(_) => (rcfd_runner::runner::Config::default(), "runner_defaults"),
+    pub(crate) fn budgets(&self) -> (facts::Budgets, &'static str) {
+        match crate::runner::runner::Config::load(self.project.root()) {
+            Ok(c) => (c.budgets(), "project"),
+            Err(_) => (facts::Budgets::default(), "runner_defaults"),
         }
     }
 

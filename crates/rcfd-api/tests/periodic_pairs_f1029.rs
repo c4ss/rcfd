@@ -639,12 +639,12 @@ fn k1_the_json_schema_lists_the_optional_table() {
     let d = Case::new();
     rows.push((
         "Case::new() data holds no periodic_pairs".into(),
-        d.tree.to_json()["mesh"].get("periodic_pairs").is_none(),
+        d.tree().to_json()["mesh"].get("periodic_pairs").is_none(),
     ));
     let s = parse(&sector_mesh(40.0));
     rows.push((
         "the generator case of S holds no periodic_pairs".into(),
-        s.tree.to_json()["mesh"].get("periodic_pairs").is_none() && !s.to_toml().contains("periodic_pairs"),
+        s.tree().to_json()["mesh"].get("periodic_pairs").is_none() && !s.to_toml().contains("periodic_pairs"),
     ));
     assert!(report("K1", &rows));
 }

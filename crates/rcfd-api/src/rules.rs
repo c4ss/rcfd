@@ -1,7 +1,7 @@
 //! Declarative setup-validation rules (F-240, ADR 0031 D6).
 //!
 //! The rules are data (`rules/setup_rules.json`, format `rcfd-setup-rules` version 1), not code. Each
-//! rule is a condition over the resolved settings JSON (`case.tree.to_json()`, so defaults are
+//! rule is a condition over the resolved settings JSON (`case.tree().to_json()`, so defaults are
 //! visible) and, when a mesh is available, a `mesh` context taken from the serialised quality report.
 //! A rule that fires yields a categorised diagnostic (error, warning or info) with a located path,
 //! before anything is solved. Evaluation is pure and deterministic.
@@ -584,7 +584,7 @@ fn compare_count(n: f64, op: &str, b: &Option<Value>) -> bool {
 /// Evaluate the built-in rules for `case`, with the mesh context when `mesh` is given (a serialised
 /// quality report).
 pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
-    let mut out = RuleSet::builtin().evaluate(&case.tree.to_json(), mesh);
+    let mut out = RuleSet::builtin().evaluate(&case.tree().to_json(), mesh);
     // ADR 0155 D6: MT101, emitted by code (not a data rule), only while the case rotates its mesh
     let mt = crate::mesh_transform::world_coordinate_warnings(case);
     if !mt.is_empty() {

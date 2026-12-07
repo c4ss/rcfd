@@ -15,6 +15,9 @@ use crate::radiation::Radiation;
 use crate::rheology::Rheology;
 use crate::scalars::{ScalarState, StepCtx};
 use crate::sources::Sources;
+use crate::spec::{
+    Algorithm, Generator, Mesh as MeshSpec, PressureBc, Reader, TemperatureBc, Turbulence, VelocityBc, WallMotion,
+};
 use crate::stats::{self, Statistics};
 use crate::turb::{self, TurbState};
 use crate::udf::Udf;
@@ -74,36 +77,25 @@ pub(crate) fn diag(path: &str, message: impl Into<String>) -> Vec<Diagnostic> {
     }]
 }
 
+/// The lenient readers of the case (a missing or mistyped value reads as `0.0`, `0`, `""`, `false`, or `default`).
 pub(crate) fn get_f(c: &Case, path: &str) -> f64 {
-    c.tree.get(path).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    Reader(c.tree()).f(path)
 }
 
 pub(crate) fn get_i(c: &Case, path: &str) -> i64 {
-    c.tree.get(path).ok().and_then(|v| v.as_i64()).unwrap_or(0)
+    Reader(c.tree()).i(path)
 }
 
 pub(crate) fn get_s(c: &Case, path: &str) -> String {
-    c.tree
-        .get(path)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
+    Reader(c.tree()).s(path)
 }
 
 pub(crate) fn get_b(c: &Case, path: &str) -> bool {
-    c.tree.get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    Reader(c.tree()).b(path)
 }
 
-/// A 3-vector setting; an empty list yields `default`.
 pub(crate) fn get_v(c: &Case, path: &str, default: Vec3) -> Vec3 {
-    match c.tree.get(path).ok().as_ref().and_then(Value::as_array) {
-        Some(a) if a.len() == 3 => [
-            a[0].as_f64().unwrap_or(0.0),
-            a[1].as_f64().unwrap_or(0.0),
-            a[2].as_f64().unwrap_or(0.0),
-        ],
-        _ => default,
-    }
+    Reader(c.tree()).v(path, default)
 }
 
 /// Convection scheme from its settings name.
@@ -426,7 +418,7 @@ fn wall_layer_grading(case: &Case) -> std::result::Result<Option<Grading>, Vec<D
 }
 
 /// Reject mesh options the chosen generator does not apply (instead of silently ignoring them).
-fn check_mesh_options(case: &Case, generator: &str) -> std::result::Result<(), Vec<Diagnostic>> {
+fn check_mesh_options(case: &Case, generator: Generator) -> std::result::Result<(), Vec<Diagnostic>> {
     let mut out = Vec::new();
     let mut bad = |path: &str, what: &str| {
         out.push(
@@ -437,17 +429,22 @@ fn check_mesh_options(case: &Case, generator: &str) -> std::result::Result<(), V
             .remove(0),
         );
     };
-    if get_i(case, "mesh.wall_layers") > 0 && !matches!(generator, "box_2d" | "channel_2d") {
+    if get_i(case, "mesh.wall_layers") > 0 && !matches!(generator, Generator::Box2d | Generator::Channel2d) {
         bad(
             "mesh.wall_layers",
             "boundary-layer inflation (box_2d and channel_2d only)",
         );
     }
     let graded = (get_f(case, "mesh.grading") - 1.0).abs() > 1e-12;
-    if graded && matches!(generator, "cavity_2d" | "wedge_2d" | "nozzle_2d" | "box_3d") {
+    if graded
+        && matches!(
+            generator,
+            Generator::Cavity2d | Generator::Wedge2d | Generator::Nozzle2d | Generator::Box3d
+        )
+    {
         bad("mesh.grading", "grading");
     }
-    if generator != "pipe_sweep" {
+    if generator != Generator::PipeSweep {
         if get_b(case, "mesh.periodic_z") {
             bad("mesh.periodic_z", "a periodic z pair (pipe_sweep only)");
         }
@@ -457,7 +454,7 @@ fn check_mesh_options(case: &Case, generator: &str) -> std::result::Result<(), V
     }
     if !matches!(
         generator,
-        "annulus_3d_cylindrical_interface" | "annulus_3d_sector_cylindrical_interface"
+        Generator::Annulus3dCylindricalInterface | Generator::Annulus3dSectorCylindricalInterface
     ) {
         if get_f(case, "mesh.r_interface") != 0.0 {
             bad(
@@ -474,12 +471,12 @@ fn check_mesh_options(case: &Case, generator: &str) -> std::result::Result<(), V
     }
     if !matches!(
         generator,
-        "annulus_3d_sector" | "annulus_3d_sector_cylindrical_interface"
+        Generator::Annulus3dSector | Generator::Annulus3dSectorCylindricalInterface
     ) && get_f(case, "mesh.sector_angle") != 0.0
     {
         bad("mesh.sector_angle", "a sector angle (annulus_3d_sector only)");
     }
-    if generator != "box_2d" {
+    if generator != Generator::Box2d {
         for p in ["mesh.periodic_x", "mesh.periodic_y"] {
             if get_b(case, p) {
                 bad(p, "periodic pairs (box_2d only)");
@@ -672,7 +669,7 @@ fn sector_interface_mesh(
 /// The blocks of `annulus_3d_cylindrical_interface` as `build_mesh` reads the case (its generator checks first), for the
 /// sliding interface of `[mesh.sliding]` (F-303, ADR 0637 D2).
 fn sliding_blocks(case: &Case) -> std::result::Result<(Mesh, Mesh), Vec<Diagnostic>> {
-    check_mesh_options(case, &get_s(case, "mesh.generator"))?;
+    check_mesh_options(case, Generator::Annulus3dCylindricalInterface)?;
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     cylindrical_interface_blocks(case, nx, ny, get_f(case, "mesh.grading"), None)
 }
@@ -682,7 +679,7 @@ fn sliding_blocks(case: &Case) -> std::result::Result<(Mesh, Mesh), Vec<Diagnost
 fn sliding_sector_pair(
     case: &Case,
 ) -> std::result::Result<rcfd_mesh::sliding_periodic::PeriodicSlidingInterface, Vec<Diagnostic>> {
-    check_mesh_options(case, &get_s(case, "mesh.generator"))?;
+    check_mesh_options(case, Generator::Annulus3dSectorCylindricalInterface)?;
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     sector_interface_pair(case, nx, ny, get_f(case, "mesh.grading"))
 }
@@ -739,60 +736,66 @@ fn is_hdf5_exodus(path: &Path) -> bool {
         && head == rcfd_io::exodus::HDF5_SIGNATURE
 }
 
+/// The mesh of `mesh.file` (relative to the case directory) scaled by `mesh.scale`, with the pairs of `mesh.periodic_pairs`.
+fn file_mesh(case: &Case, file: &str, scale: f64) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    let me = |e: Error| diag("mesh", e.to_string());
+    let path = if Path::new(file).is_absolute() {
+        PathBuf::from(file)
+    } else {
+        case.base_dir.join(file)
+    };
+    let mesh = if path.is_dir() {
+        rcfd_io::openfoam::read_dir(&path)
+    } else if rcfd_io::recipe::is_recipe(&path) {
+        // F-1027 (ADR 0946 D5): a mesh recipe, recognised by its name `*.recipe.json`; its source is read and its
+        // steps applied. Any other file takes the readers below unchanged. The message names the recipe and the place.
+        Ok(rcfd_io::recipe::build_file(&path).map_err(|e| diag("mesh.file", e.to_string()))?)
+    } else if rcfd_io::native_mesh::has_magic(&path) {
+        // F-1087 (ADR 0944 D6): a native mesh file, recognised by the container magic before the Fluent and Gmsh
+        // dispatch; any other file takes the reader below unchanged.
+        // The reader's messages already name the file.
+        Ok(rcfd_io::native_mesh::read_file(&path)
+            .and_then(|nm| {
+                nm.mesh.ok_or_else(|| {
+                    Error::Io(format!(
+                        "{}: the native mesh file holds no finite-volume mesh (section 'fv/mesh')",
+                        path.display()
+                    ))
+                })
+            })
+            .map_err(|e| diag("mesh.file", e.to_string()))?)
+    } else if starts_with_netcdf_magic(&path) {
+        // F-1127 (ADR 0958 D3): an Exodus II file, recognised by the netCDF magic `CDF` before the Fluent and Gmsh
+        // dispatch, which refuse every such file; any other file takes the reader below unchanged.
+        rcfd_io::exodus::read_file(&path)
+    } else if is_calculix_deck(&path) {
+        // F-1137 (ADR 0962 D3): a CalculiX deck, in the dispatch F-1127 adds for Exodus; any other file takes the
+        // reader below unchanged.
+        rcfd_io::calculix::read_file(&path)
+    } else if is_hdf5_exodus(&path) {
+        // F-1139 (ADR 0964 D3): a netCDF-4 Exodus file goes to the Exodus reader, whose refusal names ADR 0048 D7.
+        rcfd_io::exodus::read_file(&path)
+    } else {
+        rcfd_io::read_msh_file(&path)
+    }
+    .map_err(|e| diag("mesh.file", format!("{}: {e}", path.display())))?;
+    let s = scale;
+    let mesh = if (s - 1.0).abs() > 1e-15 {
+        gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(me)?
+    } else {
+        mesh
+    };
+    // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
+    crate::periodic_pairs::apply(case, mesh)
+}
+
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
-    if get_s(case, "mesh.source") == "file" {
-        let file = get_s(case, "mesh.file");
-        let path = if Path::new(&file).is_absolute() {
-            PathBuf::from(&file)
-        } else {
-            case.base_dir.join(&file)
-        };
-        let mesh = if path.is_dir() {
-            rcfd_io::openfoam::read_dir(&path)
-        } else if rcfd_io::recipe::is_recipe(&path) {
-            // F-1027 (ADR 0946 D5): a mesh recipe, recognised by its name `*.recipe.json`; its source is read and its
-            // steps applied. Any other file takes the readers below unchanged. The message names the recipe and the place.
-            Ok(rcfd_io::recipe::build_file(&path).map_err(|e| diag("mesh.file", e.to_string()))?)
-        } else if rcfd_io::native_mesh::has_magic(&path) {
-            // F-1087 (ADR 0944 D6): a native mesh file, recognised by the container magic before the Fluent and Gmsh
-            // dispatch; any other file takes the reader below unchanged.
-            // The reader's messages already name the file.
-            Ok(rcfd_io::native_mesh::read_file(&path)
-                .and_then(|nm| {
-                    nm.mesh.ok_or_else(|| {
-                        Error::Io(format!(
-                            "{}: the native mesh file holds no finite-volume mesh (section 'fv/mesh')",
-                            path.display()
-                        ))
-                    })
-                })
-                .map_err(|e| diag("mesh.file", e.to_string()))?)
-        } else if starts_with_netcdf_magic(&path) {
-            // F-1127 (ADR 0958 D3): an Exodus II file, recognised by the netCDF magic `CDF` before the Fluent and Gmsh
-            // dispatch, which refuse every such file; any other file takes the reader below unchanged.
-            rcfd_io::exodus::read_file(&path)
-        } else if is_calculix_deck(&path) {
-            // F-1137 (ADR 0962 D3): a CalculiX deck, in the dispatch F-1127 adds for Exodus; any other file takes the
-            // reader below unchanged.
-            rcfd_io::calculix::read_file(&path)
-        } else if is_hdf5_exodus(&path) {
-            // F-1139 (ADR 0964 D3): a netCDF-4 Exodus file goes to the Exodus reader, whose refusal names ADR 0048 D7.
-            rcfd_io::exodus::read_file(&path)
-        } else {
-            rcfd_io::read_msh_file(&path)
-        }
-        .map_err(|e| diag("mesh.file", format!("{}: {e}", path.display())))?;
-        let s = get_f(case, "mesh.scale");
-        let mesh = if (s - 1.0).abs() > 1e-15 {
-            gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(me)?
-        } else {
-            mesh
-        };
-        // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
-        return crate::periodic_pairs::apply(case, mesh);
-    }
+    let generator = match &case.spec().mesh {
+        MeshSpec::Generator(g) => *g,
+        MeshSpec::File { path: file, scale } => return file_mesh(case, file, *scale),
+    };
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly, depth) = (
         get_f(case, "mesh.lx"),
@@ -800,10 +803,10 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         get_f(case, "mesh.depth"),
     );
     let grading = get_f(case, "mesh.grading");
-    check_mesh_options(case, &get_s(case, "mesh.generator"))?;
-    match get_s(case, "mesh.generator").as_str() {
-        "cavity_2d" => gen::cavity_2d_rect(nx, ny, lx, ly).map_err(me),
-        "box_2d" => {
+    check_mesh_options(case, generator)?;
+    match generator {
+        Generator::Cavity2d => gen::cavity_2d_rect(nx, ny, lx, ly).map_err(me),
+        Generator::Box2d => {
             // grading != 1 clusters cells towards both walls of each direction (symmetric grading)
             let g = if (grading - 1.0).abs() < 1e-12 {
                 Grading::Uniform
@@ -822,7 +825,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             )
             .map_err(me)
         }
-        "channel_2d" => {
+        Generator::Channel2d => {
             let gy = if (grading - 1.0).abs() < 1e-12 {
                 Grading::Uniform
             } else {
@@ -837,7 +840,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             )
             .map_err(me)
         }
-        "channel_2d_interface" => {
+        Generator::Channel2dInterface => {
             // two channel blocks meeting at x = lx/2 through a non-conformal interface (F-114)
             let (nxr, nyr) = (
                 get_i(case, "mesh.nx_right") as usize,
@@ -864,7 +867,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
                 .map(|(m, _)| m)
                 .map_err(me)
         }
-        "wedge_2d" => {
+        Generator::Wedge2d => {
             // box_2d whose lower wall turns upward by ramp_angle at ramp_start (the top boundary stays flat)
             let base = gen::box_2d(nx, ny, lx, ly, false, false).map_err(me)?;
             let (x0, th) = (
@@ -877,7 +880,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             })
             .map_err(me)
         }
-        "nozzle_2d" => {
+        Generator::Nozzle2d => {
             // upper half of a converging-diverging duct: cosine wall from the inlet half-height ly through the
             // throat half-height to the exit half-height (the flat-top box_2d scaled in y)
             let ht = get_f(case, "mesh.throat_height");
@@ -891,7 +894,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             })
             .map_err(me)
         }
-        "annulus_3d" | "annulus_3d_interface" | "annulus_3d_stage" => {
+        Generator::Annulus3d | Generator::Annulus3dInterface | Generator::Annulus3dStage => {
             // cylindrical annulus about z (F-031 MRF); the interface variant joins two blocks at z = lz/2; the stage
             // variant (F-126, ADR 0059) leaves them unconnected for a mixing plane
             let g = if (grading - 1.0).abs() < 1e-12 {
@@ -905,9 +908,9 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
                 get_f(case, "mesh.lz"),
             );
             let nz = get_i(case, "mesh.nz").max(1) as usize;
-            if get_s(case, "mesh.generator") == "annulus_3d" {
+            if generator == Generator::Annulus3d {
                 gen::annulus_3d(nx, ny, nz, r_in, r_out, lz, 0.0, g).map_err(me)
-            } else if get_s(case, "mesh.generator") == "annulus_3d_stage" {
+            } else if generator == Generator::Annulus3dStage {
                 let pick = |key: &str, same: usize| match get_i(case, key) {
                     0 => same,
                     n => n as usize,
@@ -939,9 +942,9 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
                     .map_err(me)
             }
         }
-        "annulus_3d_cylindrical_interface" => cylindrical_interface_mesh(case, nx, ny, grading),
-        "annulus_3d_sector_cylindrical_interface" => sector_interface_mesh(case, nx, ny, grading),
-        "annulus_3d_sector" => {
+        Generator::Annulus3dCylindricalInterface => cylindrical_interface_mesh(case, nx, ny, grading),
+        Generator::Annulus3dSectorCylindricalInterface => sector_interface_mesh(case, nx, ny, grading),
+        Generator::Annulus3dSector => {
             // annulus_3d cut to a rotationally cyclic sector with planar faces (ADR 0116)
             let (r_in, r_out, angle) = (
                 get_f(case, "mesh.r_in"),
@@ -968,7 +971,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             let nz = get_i(case, "mesh.nz").max(1) as usize;
             gen::annulus_3d_sector(nx, ny, nz, r_in, r_out, get_f(case, "mesh.lz"), angle.to_radians(), g).map_err(me)
         }
-        "pipe_sweep" => {
+        Generator::PipeSweep => {
             // all-hex circular pipe along z: multizone O-grid + core disc swept in nz layers (F-235, ADR 0047)
             for (path, v) in [
                 ("mesh.nx", nx as i64),
@@ -996,10 +999,10 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             )
             .map_err(me)
         }
-        "axial_fan_sector" => crate::fan_case::build(case),
+        Generator::AxialFanSector => crate::fan_case::build(case),
         // F-259, ADR 0191 W3: the uniform six-patch box of `rcfd_mesh::gen::box_mesh`, the mesh of a layered piston
         // ADR 0257 D2: with `[mesh.box_3d] section = "rectangles"` or `"triangles"`, the mesh of the extruded layer stack
-        "box_3d" => match crate::dynmesh::extruded_stack(case)? {
+        Generator::Box3d => match crate::dynmesh::extruded_stack(case)? {
             Some(stack) => stack.mesh().map_err(me),
             None => gen::box_mesh(
                 [nx, ny, get_i(case, "mesh.nz").max(1) as usize],
@@ -1008,7 +1011,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             )
             .map_err(me),
         },
-        "cylinder_ogrid" => {
+        Generator::CylinderOgrid => {
             let g = if (grading - 1.0).abs() < 1e-12 {
                 Grading::Uniform
             } else {
@@ -1016,7 +1019,6 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             };
             gen::cylinder_ogrid(nx, ny, get_f(case, "mesh.r_in"), get_f(case, "mesh.r_out"), g, depth).map_err(me)
         }
-        other => Err(diag("mesh.generator", format!("unknown generator '{other}'"))),
     }
 }
 
@@ -1109,7 +1111,7 @@ pub struct ReportDef {
 impl ReportDef {
     /// Read all report definitions of a case.
     pub fn from_case(case: &Case) -> Vec<ReportDef> {
-        let names = case.tree.names("reports").unwrap_or_default();
+        let names = case.tree().names("reports").unwrap_or_default();
         names
             .into_iter()
             .map(|n| {
@@ -1562,7 +1564,7 @@ impl Simulation {
         };
         let (udf_monitors, udf_at_end) = (all_flagged("monitor"), all_flagged("at_end"));
         let udf_scalar: Vec<(String, String)> = case
-            .tree
+            .tree()
             .names("scalars")
             .unwrap_or_default()
             .into_iter()
@@ -1620,17 +1622,17 @@ impl Simulation {
                 continue;
             }
             let b = format!("boundaries.{}", patch.name);
-            if case.tree.get(&b).is_err() {
+            let Some(bc) = case.spec().boundaries.get(&patch.name) else {
                 errs.push(Diagnostic {
                     path: b,
                     line: None,
                     message: format!("no boundary condition for mesh patch '{}'", patch.name),
                 });
                 continue;
-            }
-            let vval = get_v(case, &format!("{b}.velocity_value"), [0.0; 3]);
+            };
+            let vval = bc.velocity_value;
             let mut comps: [Option<Compiled>; 3] = [None, None, None];
-            if get_s(case, &format!("{b}.velocity")) == "fixed" {
+            if bc.velocity == VelocityBc::Fixed {
                 for (k, c) in ["x", "y", "z"].iter().enumerate() {
                     match exprs::compile_bc(
                         case,
@@ -1643,8 +1645,7 @@ impl Simulation {
                     }
                 }
             }
-            let udf_name =
-                Some(get_s(case, &format!("{b}.velocity_udf"))).filter(|n| !n.is_empty() && udfs.contains_key(n));
+            let udf_name = Some(bc.velocity_udf.clone()).filter(|n| !n.is_empty() && udfs.contains_key(n));
             let ubc: Bc = if comps.iter().any(Option::is_some) || udf_name.is_some() {
                 let eb = ExprBc {
                     patch: patch.name.clone(),
@@ -1676,20 +1677,20 @@ impl Simulation {
                 expr_bcs.push(eb);
                 bc.into()
             } else {
-                match get_s(case, &format!("{b}.velocity")).as_str() {
-                    "zero_gradient" => ZeroGradient.into(),
-                    "symmetry" => Symmetry.into(),
-                    "freestream" => Freestream {
+                match bc.velocity {
+                    VelocityBc::ZeroGradient => ZeroGradient.into(),
+                    VelocityBc::Symmetry => Symmetry.into(),
+                    VelocityBc::Freestream => Freestream {
                         u_ref: vval,
                         value: vval,
                         fixed_on_inflow: true,
                     }
                     .into(),
-                    k if wall_motion::KINDS.contains(&k) => {
-                        if k == "marangoni" {
+                    VelocityBc::Wall(k) => {
+                        if k == WallMotion::Marangoni {
                             if !matches!(
-                                get_s(case, "solver.algorithm").as_str(),
-                                "simple" | "simplec" | "piso" | "pimple"
+                                case.spec().algorithm,
+                                Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
                             ) {
                                 errs.push(Diagnostic {
                                     path: format!("{b}.velocity"),
@@ -1715,19 +1716,19 @@ impl Simulation {
                             }
                         }
                     }
-                    _ => FixedValue::vector(vval).into(),
+                    VelocityBc::Fixed => FixedValue::vector(vval).into(),
                 }
             };
-            let pval = get_f(case, &format!("{b}.pressure_value"));
-            let pbc: Bc = match get_s(case, &format!("{b}.pressure")).as_str() {
-                "fixed" => FixedValue::scalar(pval).into(),
-                "freestream" => Freestream {
+            let pval = bc.pressure_value;
+            let pbc: Bc = match bc.pressure {
+                PressureBc::Fixed => FixedValue::scalar(pval).into(),
+                PressureBc::Freestream => Freestream {
                     u_ref: vval,
                     value: [pval, 0.0, 0.0],
                     fixed_on_inflow: false,
                 }
                 .into(),
-                _ => ZeroGradient.into(),
+                PressureBc::ZeroGradient => ZeroGradient.into(),
             };
             if energy_on {
                 let kth = get_f(case, "physics.conductivity");
@@ -1743,8 +1744,8 @@ impl Simulation {
                     nonfinite |= v.iter().any(|x| !x[0].is_finite());
                     Profile::PerFace(v)
                 };
-                let tbc: Bc = match get_s(case, &format!("{b}.temperature")).as_str() {
-                    "fixed" => {
+                let tbc: Bc = match bc.temperature {
+                    TemperatureBc::Fixed => {
                         match exprs::compile_bc(
                             case,
                             &format!("{b}.temperature_expression"),
@@ -1774,10 +1775,10 @@ impl Simulation {
                             }
                         }
                     }
-                    "convection" if cht.is_some() => {
+                    TemperatureBc::Convection if cht.is_some() => {
                         crate::cht::convective_bc(case, cht.as_ref().expect("checked"), &geom, &patch.name)
                     }
-                    "heat_flux" => {
+                    TemperatureBc::HeatFlux => {
                         if kth <= 0.0 {
                             errs.push(Diagnostic {
                                 path: "physics.conductivity".into(),
@@ -1864,7 +1865,7 @@ impl Simulation {
         if let Some(c) = &mut catalogue {
             c.refresh(&geom, &mut u, &mut p, &vec![0.0; geom.mesh.n_faces()]);
         }
-        if let Ok(names) = case.tree.names("boundaries") {
+        if let Ok(names) = case.tree().names("boundaries") {
             for n in names {
                 if geom.mesh.patch(&n).is_none() {
                     let known: Vec<&str> = geom.mesh.patches().iter().map(|p| p.name.as_str()).collect();
@@ -1877,7 +1878,7 @@ impl Simulation {
             }
         }
         let mut conditions = Vec::new();
-        for n in case.tree.names("convergence").unwrap_or_default() {
+        for n in case.tree().names("convergence").unwrap_or_default() {
             let p = |f: &str| format!("convergence.{n}.{f}");
             let monitor = get_s(case, &p("monitor"));
             let known = [
@@ -1891,9 +1892,9 @@ impl Simulation {
                 "res_rho",
             ]
             .contains(&monitor.as_str())
-                || case.tree.names("reports").unwrap_or_default().contains(&monitor)
+                || case.tree().names("reports").unwrap_or_default().contains(&monitor)
                 || ["scalars", "species"].iter().any(|s| {
-                    case.tree
+                    case.tree()
                         .names(s)
                         .unwrap_or_default()
                         .iter()
@@ -1977,10 +1978,10 @@ impl Simulation {
             return Err(errs);
         }
         let nu = get_f(case, "physics.nu");
-        let alg = get_s(case, "solver.algorithm");
+        let alg = case.spec().algorithm;
         let conv = solver_conv_scheme(case);
-        let coupled_alg = alg == "coupled";
-        let steady_alg = matches!(alg.as_str(), "simple" | "simplec");
+        let coupled_alg = alg == Algorithm::Coupled;
+        let steady_alg = matches!(alg, Algorithm::Simple | Algorithm::Simplec);
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
         if !compressible && p_ref_cell >= n_cells {
@@ -1989,9 +1990,9 @@ impl Simulation {
                 format!("cell {p_ref_cell} does not exist (the mesh has {n_cells} cells)"),
             ));
         }
-        let turb = if turb::enabled(case) {
+        let turb = if case.spec().turbulence.enabled() {
             let mut speeds: Vec<(String, Vec<f64>)> = Vec::new();
-            for n in case.tree.names("boundaries").unwrap_or_default() {
+            for n in case.tree().names("boundaries").unwrap_or_default() {
                 if turb::role(case, &n) == turb::Role::Inlet {
                     if let Some(patch) = geom.mesh.patch(&n) {
                         let nf = patch.faces().count();
@@ -2008,7 +2009,8 @@ impl Simulation {
                             Some(Profile::PerFace(v)) => v.iter().map(|x| vec3::norm(*x)).collect(),
                             Some(Profile::Uniform(v)) => vec![vec3::norm(v); nf],
                             None => {
-                                vec![vec3::norm(get_v(case, &format!("boundaries.{n}.velocity_value"), [0.0; 3])); nf]
+                                let v = case.spec().boundaries.get(&n).map_or([0.0; 3], |b| b.velocity_value);
+                                vec![vec3::norm(v); nf]
                             }
                         };
                         speeds.push((n, v));
@@ -2095,7 +2097,7 @@ impl Simulation {
             }
             Engine::Coupled(Box::new(solver))
         } else if steady_alg {
-            let coupling = if alg == "simple" {
+            let coupling = if alg == Algorithm::Simple {
                 Coupling::Simple
             } else {
                 Coupling::Simplec
@@ -2184,7 +2186,7 @@ impl Simulation {
             }
             Engine::Steady(Box::new(solver))
         } else {
-            let mut s = if alg == "pimple" {
+            let mut s = if alg == Algorithm::Pimple {
                 PimpleSettings::pimple(nu, get_i(case, "solver.n_outer") as usize)
             } else {
                 PimpleSettings::piso(nu)
@@ -2276,7 +2278,7 @@ impl Simulation {
             ));
         }
         let steady = steady_alg || coupled_alg || matches!(&engine, Engine::Compressible(c) if c.steady);
-        let transient_alg = matches!(alg.as_str(), "piso" | "pimple");
+        let transient_alg = matches!(alg, Algorithm::Piso | Algorithm::Pimple);
         let energy = if energy_on && !vdens && (steady_alg || transient_alg || coupled_alg) {
             let rho = get_f(case, "physics.rho");
             let (cp, kth) = (get_f(case, "physics.cp"), get_f(case, "physics.conductivity"));
@@ -2353,12 +2355,11 @@ impl Simulation {
             }
         }
         if let Some(n) = &udf_conductivity {
-            if let Some(b) = case
-                .tree
-                .names("boundaries")
-                .unwrap_or_default()
-                .into_iter()
-                .find(|b| get_s(case, &format!("boundaries.{b}.temperature")) == "heat_flux")
+            if let Some((b, _)) = case
+                .spec()
+                .boundaries
+                .iter()
+                .find(|(_, b)| b.temperature == TemperatureBc::HeatFlux)
             {
                 return Err(diag(
                     &format!("udf.{n}.conductivity"),
@@ -2526,7 +2527,7 @@ impl Simulation {
             }
         }
         if get_s(case, "solver.time_advance") == "fractional_step" {
-            let why = if !matches!(&engine, Engine::Transient(_)) || alg != "piso" {
+            let why = if !matches!(&engine, Engine::Transient(_)) || alg != Algorithm::Piso {
                 Some("needs solver.algorithm = \"piso\" (a non-iterative step has no outer iterations)")
             } else if energy.is_some() {
                 Some("is not available with energy.enabled (no body-force term in the projection)")
@@ -2551,7 +2552,8 @@ impl Simulation {
         }
         if get_s(case, "solver.corrector_control") == "adaptive" {
             // ADR 0156 D5: a property of the incompressible PISO/PIMPLE corrector loop
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
+            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg, Algorithm::Piso | Algorithm::Pimple)
+            {
                 Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF")
             } else if get_s(case, "solver.time_advance") == "fractional_step" {
                 Some("is not available with solver.time_advance = \"fractional_step\" (a non-iterative step has no correctors)")
@@ -2568,7 +2570,8 @@ impl Simulation {
         }
         if get_b(case, "solver.consistent_correctors.enabled") {
             // ADR 0223 E5: the combinations the consistent correctors refuse (ADR 0214 F0), as located errors
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
+            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg, Algorithm::Piso | Algorithm::Pimple)
+            {
                 Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible")
             } else if get_s(case, "solver.time_advance") == "fractional_step" {
                 Some("is not available with solver.time_advance = \"fractional_step\" (ADR 0214)")
@@ -2587,7 +2590,8 @@ impl Simulation {
         }
         if get_b(case, "solver.rhie_chow.step_consistent") {
             // ADR 0352 T: the combinations the step-consistent face coefficient is not checked or has no effect with
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
+            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg, Algorithm::Piso | Algorithm::Pimple)
+            {
                 Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible")
             } else if get_s(case, "solver.time_advance") == "fractional_step" {
                 Some("is not available with solver.time_advance = \"fractional_step\" (its face coefficient is uniform, so it would change nothing; ADR 0352 D5)")
@@ -2797,14 +2801,14 @@ impl Simulation {
     /// (potential flow, coarse pre-solve); ADR 0019 D1.
     fn apply_initial_method(&mut self, case: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
         let mut errs = Vec::new();
-        for n in case.tree.names("initial.patches").unwrap_or_default() {
+        for n in case.tree().names("initial.patches").unwrap_or_default() {
             let path = |f: &str| format!("initial.patches.{n}.{f}");
             let var = get_s(case, &path("variable"));
             if !crate::registers::TURBULENCE_VARIABLES.contains(&var.as_str()) {
                 continue;
             }
             let vals: Vec<f64> = case
-                .tree
+                .tree()
                 .get(&path("value"))
                 .ok()
                 .and_then(|v| v.as_array().cloned())
@@ -3588,7 +3592,7 @@ impl Simulation {
                 "this simulation was built without a RANS turbulence model: rebuild it to switch from laminar",
             ));
         };
-        if !turb::enabled(new_case) {
+        if !new_case.spec().turbulence.enabled() {
             return Err(diag(
                 "turbulence.model",
                 "a running RANS simulation cannot be switched to laminar: rebuild it",
@@ -3606,10 +3610,16 @@ impl Simulation {
             .filter(|(n, _)| turb::role(new_case, n) == turb::Role::Inlet)
             .cloned()
             .collect();
-        for n in new_case.tree.names("boundaries").unwrap_or_default() {
+        for n in new_case.tree().names("boundaries").unwrap_or_default() {
             if turb::freestream_role(new_case, &n) && !speeds.iter().any(|(m, _)| *m == n) {
                 if let Some(patch) = self.geom.mesh.patch(&n) {
-                    let u = vec3::norm(get_v(new_case, &format!("boundaries.{n}.velocity_value"), [0.0; 3]));
+                    let u = vec3::norm(
+                        new_case
+                            .spec()
+                            .boundaries
+                            .get(&n)
+                            .map_or([0.0; 3], |b| b.velocity_value),
+                    );
                     speeds.push((n, vec![u; patch.faces().count()]));
                 }
             }
@@ -5315,7 +5325,7 @@ impl Simulation {
     pub fn html_report(&self) -> String {
         let summary = vec![
             ("Case".to_string(), get_s(&self.case, "title")),
-            ("Algorithm".to_string(), get_s(&self.case, "solver.algorithm")),
+            ("Algorithm".to_string(), self.case.spec().algorithm.to_string()),
             (
                 "Turbulence".to_string(),
                 match &self.turb {
@@ -5340,7 +5350,7 @@ impl Simulation {
     pub fn status_json(&self) -> Value {
         let l = self.last;
         json!({
-            "algorithm": get_s(&self.case, "solver.algorithm"),
+            "algorithm": self.case.spec().algorithm.name(),
             "steady": self.is_steady(),
             "cells": self.geom.n_cells(),
             "iteration": self.iteration(),
@@ -5355,13 +5365,13 @@ impl Simulation {
             "turbulence": self.turb.as_ref().map(|t| {
                 let y = t.y_plus_faces();
                 json!({
-                    "model": get_s(&self.case, "turbulence.model"),
-                    "key": turb::model_key(&self.case),
-                    "variant": match get_s(&self.case, "turbulence.model").as_str() {
-                        "k_omega_sst" => "menter_2003".to_string(),
-                        "spalart_allmaras" => "sa_noft2".to_string(),
-                        m @ ("smagorinsky" | "wale" | "mixing_length") => m.to_string(),
-                        "plugin" => get_s(&self.case, "turbulence.plugin"),
+                    "model": self.case.spec().turbulence.name(),
+                    "key": self.case.spec().turbulence.key(),
+                    "variant": match &self.case.spec().turbulence {
+                        Turbulence::KOmegaSst => "menter_2003".to_string(),
+                        Turbulence::SpalartAllmaras { .. } => "sa_noft2".to_string(),
+                        m @ (Turbulence::Smagorinsky | Turbulence::Wale | Turbulence::MixingLength) => m.name().to_string(),
+                        Turbulence::Plugin(k) => k.clone(),
                         _ => get_s(&self.case, "turbulence.variant"),
                     },
                     "wall_patches": t.walls,
@@ -6027,8 +6037,8 @@ field = "T"
     #[test]
     fn missing_or_unknown_boundaries_are_reported_with_paths() {
         let mut case = Case::parse_toml(CAVITY).unwrap();
-        case.tree.remove_named("boundaries", "walls").unwrap();
-        case.tree.add_named("boundaries", "bogus").unwrap();
+        case.remove_named("boundaries", "walls").unwrap();
+        case.add_named("boundaries", "bogus").unwrap();
         let errs = Simulation::new(&case).err().unwrap();
         assert!(errs.iter().any(|e| e.path == "boundaries.walls"), "{errs:?}");
         assert!(errs.iter().any(|e| e.path == "boundaries.bogus"), "{errs:?}");
@@ -6037,7 +6047,7 @@ field = "T"
     #[test]
     fn report_on_missing_patch_is_rejected() {
         let mut case = Case::parse_toml(CAVITY).unwrap();
-        case.tree.set("reports.lid_drag.patch", json!("nowhere")).unwrap();
+        case.set("reports.lid_drag.patch", json!("nowhere")).unwrap();
         let errs = Simulation::new(&case).err().unwrap();
         assert_eq!(errs[0].path, "reports.lid_drag.patch");
     }
@@ -6053,7 +6063,7 @@ field = "T"
             ("solver.dt", json!(0.05)),
             ("solver.end_time", json!(30.0)),
         ] {
-            case.tree.set(k, v).unwrap();
+            case.set(k, v).unwrap();
         }
         let mut sim = Simulation::new(&case).unwrap();
         let n = sim.run(10_000);
@@ -6078,7 +6088,7 @@ field = "T"
             ("solver.end_time", json!(3.0)),
             ("solver.max_courant", json!(0.4)),
         ] {
-            case.tree.set(k, v).unwrap();
+            case.set(k, v).unwrap();
         }
         let mut sim = Simulation::new(&case).unwrap();
         sim.run(10_000);
@@ -6123,9 +6133,9 @@ velocity = "fixed"
             ("heat", json!({"type": "heat_flow", "patch": "walls"})),
         ];
         for (n, d) in defs {
-            case.tree.add_named("reports", n).unwrap();
+            case.add_named("reports", n).unwrap();
             for (k, v) in d.as_object().unwrap() {
-                case.tree.set(&format!("reports.{n}.{k}"), v.clone()).unwrap();
+                case.set(&format!("reports.{n}.{k}"), v.clone()).unwrap();
             }
         }
         let sim = Simulation::new(&case).unwrap();
@@ -6182,7 +6192,7 @@ expression = "u_in / u_peak"
         let case = Case::parse_toml(CHANNEL_EXPR).unwrap();
         // expressions serialise in the settings tree and survive a round trip
         let again = Case::parse_toml(&case.to_toml()).unwrap();
-        assert_eq!(again.tree.to_json(), case.tree.to_json());
+        assert_eq!(again.tree().to_json(), case.tree().to_json());
         assert_eq!(case.get("expressions.u_peak.definition").unwrap(), json!("1.5 [m/s]"));
         let sim = Simulation::new(&case).unwrap();
         let get = |n: &str| {
@@ -6312,10 +6322,10 @@ velocity_expression_x = \"1 [m/s]\"
     fn report_driven_convergence_condition_stops_the_run_and_records_why() {
         let mut case = Case::parse_toml(CAVITY).unwrap();
         // make the residual targets unreachable so only the drag condition can stop the run
-        case.tree.set("solver.tolerance_u", json!(1e-14)).unwrap();
-        case.tree.set("solver.tolerance_p", json!(1e-14)).unwrap();
-        case.tree.set("solver.max_iterations", json!(3000)).unwrap();
-        case.tree.add_named("convergence", "drag_flat").unwrap();
+        case.set("solver.tolerance_u", json!(1e-14)).unwrap();
+        case.set("solver.tolerance_p", json!(1e-14)).unwrap();
+        case.set("solver.max_iterations", json!(3000)).unwrap();
+        case.add_named("convergence", "drag_flat").unwrap();
         for (k, v) in [
             ("monitor", json!("lid_drag")),
             ("type", json!("window_range")),
@@ -6323,7 +6333,7 @@ velocity_expression_x = \"1 [m/s]\"
             ("window", json!(10)),
             ("relative", json!(true)),
         ] {
-            case.tree.set(&format!("convergence.drag_flat.{k}"), v).unwrap();
+            case.set(&format!("convergence.drag_flat.{k}"), v).unwrap();
         }
         let mut sim = Simulation::new(&case).unwrap();
         assert!(sim.stop_reason().is_none());
@@ -6350,17 +6360,17 @@ velocity_expression_x = \"1 [m/s]\"
     fn interrupt_condition_and_builtin_reasons_are_recorded() {
         // interrupt: stop when the momentum residual exceeds a threshold (immediately, here)
         let mut case = Case::parse_toml(CAVITY).unwrap();
-        case.tree.add_named("convergence", "guard").unwrap();
-        case.tree.set("convergence.guard.monitor", json!("res_u")).unwrap();
-        case.tree.set("convergence.guard.type", json!("above")).unwrap();
-        case.tree.set("convergence.guard.tolerance", json!(0.0)).unwrap();
+        case.add_named("convergence", "guard").unwrap();
+        case.set("convergence.guard.monitor", json!("res_u")).unwrap();
+        case.set("convergence.guard.type", json!("above")).unwrap();
+        case.set("convergence.guard.tolerance", json!(0.0)).unwrap();
         let mut sim = Simulation::new(&case).unwrap();
         sim.run(100);
         assert!(sim.is_done() && !sim.is_converged());
         assert_eq!(sim.iteration(), 1);
         assert!(sim.stop_reason().unwrap().starts_with("interrupt condition 'guard'"));
         // min_iterations delays the check
-        case.tree.set("solver.min_iterations", json!(7)).unwrap();
+        case.set("solver.min_iterations", json!(7)).unwrap();
         let mut sim = Simulation::new(&case).unwrap();
         sim.run(100);
         assert_eq!(sim.iteration(), 7);
@@ -6369,7 +6379,7 @@ velocity_expression_x = \"1 [m/s]\"
         sim.run(1000);
         assert!(sim.stop_reason().unwrap().starts_with("residual targets met"));
         let mut capped = Case::parse_toml(CAVITY).unwrap();
-        capped.tree.set("solver.max_iterations", json!(5)).unwrap();
+        capped.set("solver.max_iterations", json!(5)).unwrap();
         let mut sim = Simulation::new(&capped).unwrap();
         sim.run(100);
         assert!(sim.stop_reason().unwrap().starts_with("iteration limit 5"));
@@ -6386,22 +6396,20 @@ monitor = \"nope\"
     #[test]
     fn all_combination_waits_for_every_condition() {
         let mut case = Case::parse_toml(CAVITY).unwrap();
-        case.tree.set("solver.tolerance_u", json!(1e-14)).unwrap();
-        case.tree.set("solver.tolerance_p", json!(1e-14)).unwrap();
+        case.set("solver.tolerance_u", json!(1e-14)).unwrap();
+        case.set("solver.tolerance_p", json!(1e-14)).unwrap();
         for (n, mon, tol) in [("a", "res_u", 1e-3), ("b", "res_p", 1e-5)] {
-            case.tree.add_named("convergence", n).unwrap();
-            case.tree.set(&format!("convergence.{n}.monitor"), json!(mon)).unwrap();
-            case.tree.set(&format!("convergence.{n}.type"), json!("below")).unwrap();
-            case.tree
-                .set(&format!("convergence.{n}.tolerance"), json!(tol))
-                .unwrap();
+            case.add_named("convergence", n).unwrap();
+            case.set(&format!("convergence.{n}.monitor"), json!(mon)).unwrap();
+            case.set(&format!("convergence.{n}.type"), json!("below")).unwrap();
+            case.set(&format!("convergence.{n}.tolerance"), json!(tol)).unwrap();
         }
         let first_any = {
             let mut sim = Simulation::new(&case).unwrap();
             sim.run(2000);
             sim.iteration()
         };
-        case.tree.set("solver.stop_when", json!("all")).unwrap();
+        case.set("solver.stop_when", json!("all")).unwrap();
         let mut sim = Simulation::new(&case).unwrap();
         sim.run(2000);
         assert!(sim.iteration() >= first_any, "{} vs {first_any}", sim.iteration());

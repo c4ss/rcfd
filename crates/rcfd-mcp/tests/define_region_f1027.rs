@@ -14,7 +14,7 @@ use rcfd_api::case::Case;
 use rcfd_mcp::policy::Policy;
 use rcfd_mcp::McpServer;
 use rcfd_mesh::Mesh;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -108,7 +108,7 @@ fn patch_ids(m: &Mesh, name: &str) -> Vec<usize> {
 
 /// Write `meshes/<file>` as a recipe over `meshes/<source>` with `steps`, the source's hash by `filehash`.
 fn write_recipe(root: &Path, file: &str, source: &str, steps: Value) -> PathBuf {
-    let hash = rcfd_project::filehash::hash_path(&root.join("meshes").join(source))
+    let hash = rcfd_workspace::project::filehash::hash_path(&root.join("meshes").join(source))
         .unwrap()
         .hash;
     let v = json!({"form": 1, "source": {"path": source, "hash": hash}, "steps": steps});
@@ -287,8 +287,8 @@ fn c2_a_case_builds_its_recipe() {
 }
 
 fn run_json(root: &Path, case: &Path) -> Value {
-    use rcfd_runner::records::RunSettings;
-    use rcfd_runner::store::{FsStore, RunTags};
+    use rcfd_workspace::runner::records::RunSettings;
+    use rcfd_workspace::runner::store::{FsStore, RunTags};
     let id = FsStore::new(root)
         .create_run_tagged(case, &RunSettings::default(), None, &RunTags::default())
         .unwrap();
@@ -298,7 +298,7 @@ fn run_json(root: &Path, case: &Path) -> Value {
 /// C3: the run record's mesh_hash of a recipe covers recipe and source.
 #[test]
 fn c3_run_record_mesh_hash_covers_recipe_and_source() {
-    use rcfd_project::filehash::hash_path;
+    use rcfd_workspace::project::filehash::hash_path;
     let root = setup("c3");
     let p = write_recipe(
         &root,
@@ -314,7 +314,7 @@ fn c3_run_record_mesh_hash_covers_recipe_and_source() {
     )
     .unwrap();
     let want = |r: &Path, s: &Path| {
-        rcfd_project::records::hash_bytes(
+        rcfd_workspace::project::records::hash_bytes(
             format!(
                 "recipe\0{}\nsource\0{}\n",
                 hash_path(r).unwrap().hash,
@@ -680,7 +680,7 @@ fn c7_other_step_kinds_are_refused() {
 /// C8: the source's path and hash rules.
 #[test]
 fn c8_source_path_and_hash_rules() {
-    use rcfd_project::filehash::hash_path;
+    use rcfd_workspace::project::filehash::hash_path;
     let root = setup("c8");
     let s = server(&root, Policy::default());
     let mut all = true;
@@ -690,7 +690,7 @@ fn c8_source_path_and_hash_rules() {
         println!("C8 source_hash of {src}: {a}, filehash {b}: {}", met(a == b));
         all &= a == b;
     }
-    let good = rcfd_project::filehash::hash_path(&root.join("meshes/cad_export.msh"))
+    let good = rcfd_workspace::project::filehash::hash_path(&root.join("meshes/cad_export.msh"))
         .unwrap()
         .hash;
     let step = r_export_steps()[0].clone();

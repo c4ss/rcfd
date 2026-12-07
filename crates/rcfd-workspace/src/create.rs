@@ -8,10 +8,10 @@
 use crate::cases::{check_name, create_by};
 use crate::examples::EXAMPLES;
 use crate::journal::reason_arg;
+use crate::project::records::hash_bytes;
 use crate::templates::TEMPLATES;
 use crate::{err, project_error, str_arg, RpcError, Workspace, INTERNAL, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
 use rcfd_api::case::{Case, Diagnostic};
-use rcfd_project::records::hash_bytes;
 use serde_json::{json, Value};
 
 /// The sources of a new case, one of which `new_case` takes.

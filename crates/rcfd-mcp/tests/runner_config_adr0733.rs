@@ -36,7 +36,7 @@ fn set_runner_config_writes_through_the_runner_and_refuses_as_it_does() {
     assert_eq!(w["values"], json!({"max_runs": 3, "mem_budget_mb": 2048}));
     let h1 = w["hash"].as_str().unwrap().to_string();
     assert!(h1.starts_with("fnv64:"));
-    assert_eq!(rcfd_runner::runner::Config::load(&dir).unwrap().max_runs, 3);
+    assert_eq!(rcfd_workspace::runner::runner::Config::load(&dir).unwrap().max_runs, 3);
     // R5: one journal line with the actor, the reason and the changes
     let j = journal(&dir);
     let lines = j.iter().filter(|l| l["path"] == ".rcfd/runner-config.json").count();

@@ -22,6 +22,10 @@
 //! one `design_created` line.
 
 use crate::journal::{append, put_list, Origin};
+use crate::project::records::hash_bytes;
+use crate::runner::client::state_name;
+use crate::runner::records::{LaunchSettings, RunRecord, RunSettings, RunState, RunStatus};
+use crate::runner::store::{extra, RunTags};
 use crate::runs::RunService;
 use crate::{err, Workspace, INTERNAL};
 use rcfd_api::case::Case;
@@ -32,10 +36,6 @@ use rcfd_api::design::study::{Condition, Evaluator, StudyDef};
 use rcfd_api::design::tools::{call_with, EvaluatorSource, MapRun, StudyRun};
 use rcfd_api::runctl::exit;
 use rcfd_api::service::{RpcError, Service};
-use rcfd_project::records::hash_bytes;
-use rcfd_runner::client::state_name;
-use rcfd_runner::records::{LaunchSettings, RunRecord, RunSettings, RunState, RunStatus};
-use rcfd_runner::store::{extra, RunTags};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -285,15 +285,15 @@ impl RunIndex {
         let mut ids: Vec<String> = std::fs::read_dir(&root)
             .map(|rd| {
                 rd.filter_map(|e| e.ok()?.file_name().into_string().ok())
-                    .filter(|n| rcfd_project::runid::is_run_id(n))
+                    .filter(|n| crate::project::runid::is_run_id(n))
                     .collect()
             })
             .unwrap_or_default();
         ids.sort();
         let read = |id: &str| -> Option<(RunRecord, RunStatus)> {
             let dir = root.join(id);
-            let rec: RunRecord = rcfd_project::atomic::read_json(&dir.join("run.json")).ok()?;
-            let st: RunStatus = rcfd_project::atomic::read_json(&dir.join("status.json")).ok()?;
+            let rec: RunRecord = crate::project::atomic::read_json(&dir.join("run.json")).ok()?;
+            let st: RunStatus = crate::project::atomic::read_json(&dir.join("status.json")).ok()?;
             Some((rec, st))
         };
         RunIndex {
@@ -419,7 +419,7 @@ impl Queue<'_> {
     /// Check that the base case file with `set` gives the settings tree of `want` (ADR 0189 S4).
     fn check_tree(&self, want: &Case, set: &[String], whose: &str) -> Result<(), String> {
         let got = self.case_of(set)?;
-        match first_difference(&want.tree.to_json(), &got.tree.to_json(), "") {
+        match first_difference(&want.tree().to_json(), &got.tree().to_json(), "") {
             Some(at) => Err(format!(
                 "the run's settings would differ from the {whose} case at {at}; no run was made"
             )),
@@ -793,11 +793,11 @@ impl PointEvaluator for RunnerMapEvaluator<'_> {
 /// `path` relative to the project `root`, both canonical (`None` when outside it); a path that does not exist yet is taken
 /// from its nearest existing folder.
 fn in_project(root: &Path, path: &Path) -> Option<String> {
-    let root = rcfd_project::paths::canonicalize(root).ok()?;
+    let root = crate::project::paths::canonicalize(root).ok()?;
     let mut rest = Vec::new();
     let mut at = path;
     let p = loop {
-        match rcfd_project::paths::canonicalize(at) {
+        match crate::project::paths::canonicalize(at) {
             Ok(c) => break rest.iter().rev().fold(c, |c: PathBuf, n| c.join(n)),
             Err(_) => {
                 rest.push(at.file_name()?.to_os_string());
@@ -805,7 +805,7 @@ fn in_project(root: &Path, path: &Path) -> Option<String> {
             }
         }
     };
-    rcfd_project::paths::rel_string(&root, &p).filter(|r| !r.is_empty())
+    crate::project::paths::rel_string(&root, &p).filter(|r| !r.is_empty())
 }
 
 /// The bytes of `path` and their hash.
@@ -1104,12 +1104,12 @@ impl<'w> RunnerSource<'w> {
             case: self
                 .in_project(base_path)
                 .unwrap_or_else(|| base_path.display().to_string()),
-            case_snapshot_hash: rcfd_project::records::hash_bytes(&bytes),
+            case_snapshot_hash: crate::project::records::hash_bytes(&bytes),
             solver_version: self
                 .ws
                 .runs
                 .solver_version()
-                .unwrap_or_else(|| rcfd_project::records::UNKNOWN_SOLVER_VERSION.to_string()),
+                .unwrap_or_else(|| crate::project::records::UNKNOWN_SOLVER_VERSION.to_string()),
         })
     }
 

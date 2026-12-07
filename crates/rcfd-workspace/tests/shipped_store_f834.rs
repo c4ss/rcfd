@@ -104,7 +104,7 @@ fn d1_the_store_of_every_non_adaptive_shipped_case_is_unchanged() {
     let mut measured = Vec::new();
     for (i, (rel, path)) in f834::shipped("toml").iter().enumerate() {
         let (case, _) = planned(rel, path);
-        if case.tree.get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
+        if case.tree().get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
             continue;
         }
         let dir = tmp.join(format!("run{i}"));

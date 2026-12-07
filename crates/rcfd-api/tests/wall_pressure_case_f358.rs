@@ -357,12 +357,12 @@ fn t0_a_case_without_the_table_keeps_its_text() {
     let (tw, jw) = (without.to_toml(), without.to_json_string());
     println!(
         "T0: settings hash without {:016x}, with {:016x}",
-        without.tree.content_hash(),
-        with.tree.content_hash()
+        without.tree().content_hash(),
+        with.tree().content_hash()
     );
     assert!(!tw.contains("wall_pressure") && !jw.contains("wall_pressure"));
     assert!(without
-        .tree
+        .tree()
         .to_json()
         .pointer("/dynamic_mesh/six_dof/coupling")
         .is_none());
@@ -370,7 +370,7 @@ fn t0_a_case_without_the_table_keeps_its_text() {
     assert_eq!(with.get(KEY).unwrap(), "prescribed_gradient");
     assert!(with.to_toml().contains("wall_pressure = \"prescribed_gradient\""));
     assert!(with.to_json_string().contains("\"wall_pressure\""));
-    assert_ne!(without.tree.content_hash(), with.tree.content_hash());
+    assert_ne!(without.tree().content_hash(), with.tree().content_hash());
 }
 
 /// ADR 0269 Z0: a table with only the default value of `wall_pressure` equals no table, bit for bit (loose). ADR 0346:

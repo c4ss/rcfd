@@ -330,7 +330,7 @@ fn na0_state(initial: &str) -> (Vec<Vec3>, Arc<FvGeometry>, Vec<f64>) {
 fn k0_l0_the_optional_table() {
     let mut fails = Fails::new();
     let c0 = case(&na0());
-    let json0 = c0.tree.to_json();
+    let json0 = c0.tree().to_json();
     let toml0 = c0.to_toml();
     check(
         &mut fails,
@@ -343,11 +343,11 @@ fn k0_l0_the_optional_table() {
         ),
     );
     let c1 = case(&na("rest"));
-    let walls = c1.tree.get("mesh.sliding.rotor_walls").unwrap();
+    let walls = c1.tree().get("mesh.sliding.rotor_walls").unwrap();
     let empty = case(&text("\n[mesh.sliding]\n", "0.01", STRAIN, WALL, WALL));
     let (w0, d0) = (
-        empty.tree.get("mesh.sliding.angular_velocity").unwrap(),
-        empty.tree.get("mesh.sliding.rotor_walls").unwrap(),
+        empty.tree().get("mesh.sliding.angular_velocity").unwrap(),
+        empty.tree().get("mesh.sliding.rotor_walls").unwrap(),
     );
     let typo = Case::parse_toml(&text(
         "\n[mesh.sliding]\nangular_velocty = 1.0\n",

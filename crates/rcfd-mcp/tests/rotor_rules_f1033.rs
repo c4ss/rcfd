@@ -60,7 +60,7 @@ fn run() -> &'static Run {
     static RUN: OnceLock<Run> = OnceLock::new();
     RUN.get_or_init(|| {
         let dir = scratch("f1033").join("proj");
-        rcfd_project::Project::create(&dir, "f1033", "test").unwrap();
+        rcfd_workspace::project::Project::create(&dir, "f1033", "test").unwrap();
         let mesh = here().join("../rcfd-io/tests/data/region_roles/rotor_stator_360");
         let meshes = dir.join("meshes");
         let seeds = here().join("tests/rotor_rules_f1033");

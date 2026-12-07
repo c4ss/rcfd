@@ -3,6 +3,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
+use crate::spec::Algorithm;
 use rcfd_core::eos_data::critical_data;
 use rcfd_core::fluids::{CubicEos, CubicKind, R_UNIVERSAL};
 use rcfd_core::vec3;
@@ -143,11 +144,11 @@ const FLUID_DEFAULT_STRINGS: [(&str, &str); 4] = [
 /// Semantic checks: combinations the variable-density solver does not support, with located messages.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let names = case.tree.names("boundaries").unwrap_or_default();
+    let names = case.tree().names("boundaries").unwrap_or_default();
     if enabled(case) {
         // the variable-density heat_flow evaluation takes the conductivity from fluid.* and never reads the report key
         // (ADR 0021 D6): a positive value would be silently ignored
-        for r in case.tree.names("reports").unwrap_or_default() {
+        for r in case.tree().names("reports").unwrap_or_default() {
             let base = format!("reports.{r}");
             if get_s(case, &format!("{base}.type")) == "heat_flow" && get_f(case, &format!("{base}.conductivity")) > 0.0
             {
@@ -212,7 +213,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     get_s(case, &p) == "none"
                 } else {
                     // total_pressure_value also serves compressible_bc = total_inlet (ADR 0006)
-                    get_f(case, &p) == 0.0 || get_s(case, "solver.algorithm") == "compressible"
+                    get_f(case, &p) == 0.0 || matches!(case.spec().algorithm, Algorithm::Compressible)
                 };
                 if !unset {
                     out.push(diag(&p, "needs fluid.density = \"ideal_gas\""));
@@ -221,8 +222,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         return out;
     }
-    let alg = get_s(case, "solver.algorithm");
-    if !matches!(alg.as_str(), "simple" | "simplec" | "pimple") {
+    let alg = case.spec().algorithm;
+    if !matches!(alg, Algorithm::Simple | Algorithm::Simplec | Algorithm::Pimple) {
         out.push(diag(
             "solver.algorithm",
             format!(
@@ -230,7 +231,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ),
         ));
     }
-    if alg == "pimple" {
+    if alg == Algorithm::Pimple {
         if get_f(case, "solver.max_courant") > 0.0 {
             out.push(diag(
                 "solver.max_courant",
@@ -288,7 +289,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
         }
     };
-    unsupported(crate::turb::enabled(case), "turbulence.model", "a turbulence model");
+    unsupported(
+        case.spec().turbulence.enabled(),
+        "turbulence.model",
+        "a turbulence model",
+    );
     unsupported(
         crate::rheology::enabled(case),
         "rheology.model",
@@ -322,7 +327,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     for f in ["mesh.periodic_x", "mesh.periodic_y"] {
         unsupported(get_b(case, f), f, "periodic meshes");
     }
-    for n in case.tree.names("udf").unwrap_or_default() {
+    for n in case.tree().names("udf").unwrap_or_default() {
         for f in ["momentum_source", "viscosity"] {
             let p = format!("udf.{n}.{f}");
             unsupported(get_b(case, &p), &p, "a user-function momentum source or viscosity");
@@ -445,7 +450,7 @@ impl VdState {
             };
             (Property::Constant(mu_ref), Property::Constant(k))
         };
-        let coupling = if get_s(case, "solver.algorithm") == "simple" {
+        let coupling = if matches!(case.spec().algorithm, Algorithm::Simple) {
             Coupling::Simple
         } else {
             Coupling::Simplec
@@ -472,7 +477,7 @@ impl VdState {
         };
         s.viscous_heating = get_b(case, "energy.viscous_heating");
         s.heat_source = get_f(case, "energy.heat_source");
-        if get_s(case, "solver.algorithm") == "pimple" {
+        if matches!(case.spec().algorithm, Algorithm::Pimple) {
             s.transient = Some(TransientSettings {
                 scheme: crate::sim::solver_time_scheme(case),
                 max_inner: get_i(case, "fluid.inner_iterations").max(1) as usize,
@@ -510,7 +515,7 @@ impl VdState {
             s.pressure_solver.max_iter = pi as usize;
         }
         // stagnation inlets: zero-gradient velocity, fixed total pressure and temperature as the boundary values
-        for n in case.tree.names("boundaries").unwrap_or_default() {
+        for n in case.tree().names("boundaries").unwrap_or_default() {
             let b = format!("boundaries.{n}");
             if get_s(case, &format!("{b}.inlet")) != "stagnation" || geom.mesh.patch(&n).is_none() {
                 continue;

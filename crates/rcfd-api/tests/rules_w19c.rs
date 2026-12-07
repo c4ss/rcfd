@@ -326,9 +326,11 @@ fn rebuilt_in_reverse(c: &Case) -> Case {
             x => x.clone(),
         }
     }
-    let mut out = c.clone();
-    out.tree = rcfd_core::settings::SettingsTree::from_json(rcfd_api::schema::case_schema(), &rev(&c.tree.to_json()))
+    let tree = rcfd_core::settings::SettingsTree::from_json(rcfd_api::schema::case_schema(), &rev(&c.tree().to_json()))
         .expect("tree from reversed json");
+    let mut out = Case::with_tree(tree).expect("reversed tree reads");
+    out.base_dir = c.base_dir.clone();
+    out.sandbox = c.sandbox.clone();
     out
 }
 
@@ -676,7 +678,7 @@ fn e4_the_rule_file_is_validated_strictly() {
         {"id":"X9","name":"title must not be empty","severity":"warning","category":"setup","when":{"path":"title","op":"eq","value":"untitled"},"path":"title","message":"give the case a title"}]}"#;
     let d = RuleSet::parse(custom)
         .unwrap()
-        .evaluate(&Case::new().tree.to_json(), None);
+        .evaluate(&Case::new().tree().to_json(), None);
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].id, "X9");
 }
@@ -715,7 +717,7 @@ const SV202_NO_SLIP: &str = "no boundary conditions are set: this solver refuses
 #[test]
 fn e5_sv202_names_the_default_of_the_solver_adr0196() {
     let sv202 = |c: &Case| -> Vec<RuleDiagnostic> { eval(c, &None).into_iter().filter(|d| d.id == "SV202").collect() };
-    let algorithms = Case::new().tree.allowed_values("solver.algorithm").unwrap();
+    let algorithms = Case::new().tree().allowed_values("solver.algorithm").unwrap();
     assert!(algorithms.iter().any(|a| a == "compressible"), "{algorithms:?}");
     let mut checked = Vec::new();
     // the default algorithm, then every value of the enum
@@ -759,7 +761,7 @@ fn e4b_message_first_of_is_validated_strictly_adr0196() {
         let mut c = Case::new();
         c.set("solver.algorithm", json!(algorithm)).unwrap();
         c.set("reports.r.type", json!("volume_average")).unwrap();
-        let d = set.evaluate(&c.tree.to_json(), None);
+        let d = set.evaluate(&c.tree().to_json(), None);
         assert_eq!(d.len(), 1, "{algorithm}: {d:?}");
         assert_eq!(
             (d[0].message.as_str(), d[0].path.as_str()),

@@ -1,5 +1,5 @@
 //! ADR 0038 check P1: `unsafe` is confined to `rcfd-linalg/src/gpu/cuda/launch.rs`, and every block there has a SAFETY comment.
-//! Since agent rules version 6 (rule 5, ADR 0865) the only other exception is `rcfd-runner/src/sys/win_start.rs`, whose
+//! Since agent rules version 6 (rule 5, ADR 0865) the only other exception is `rcfd-workspace/src/runner/sys/win_start.rs`, whose
 //! blocks clippy's `undocumented_unsafe_blocks = "deny"` in that crate holds to a SAFETY comment.
 
 use std::path::{Path, PathBuf};
@@ -122,8 +122,9 @@ fn p1_unsafe_is_confined_to_the_launch_module() {
         .join("launch.rs");
     // rule 5 of the agent rules, version 6: the second reviewed exception
     let win_start = crates_dir
-        .join("rcfd-runner")
+        .join("rcfd-workspace")
         .join("src")
+        .join("runner")
         .join("sys")
         .join("win_start.rs");
     assert!(win_start.is_file(), "{} is missing", win_start.display());

@@ -9,10 +9,10 @@ mod common;
 
 use common::*;
 use rcfd_mcp::policy::Policy;
-use rcfd_project::records::hash_bytes;
-use rcfd_project::Project;
 use rcfd_workspace::feed::{Change, Feed, EXTERNAL, JOURNAL};
 use rcfd_workspace::journal::{Actor, Origin, STUDIO};
+use rcfd_workspace::project::records::hash_bytes;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::save::save_case_by;
 use rcfd_workspace::SaveForm;
 use serde_json::{json, Value};
@@ -151,7 +151,7 @@ impl Drop for Runner {
     fn drop(&mut self) {
         let exe = Path::new(env!("CARGO_BIN_EXE_rcfd-mcp"))
             .with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
-        let _ = rcfd_runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
+        let _ = rcfd_workspace::runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
     }
 }
 

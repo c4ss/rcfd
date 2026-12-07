@@ -488,12 +488,16 @@ fn s1_cases_without_the_tables_write_neither() {
         let present = tb.contains(&table) && jb.pointer(pointer).is_some();
         println!(
             "S1 {name} {pointer}: absent without {absent}, present with {present}, hashes {:016x} / {:016x}",
-            a.tree.content_hash(),
-            b.tree.content_hash()
+            a.tree().content_hash(),
+            b.tree().content_hash()
         );
         assert!(absent, "S1 {name}: a table is written without being set\n{ta}");
         assert!(present, "S1 {name}: {table} is not written\n{tb}");
-        assert_ne!(a.tree.content_hash(), b.tree.content_hash(), "S1 {name} {pointer} hash");
+        assert_ne!(
+            a.tree().content_hash(),
+            b.tree().content_hash(),
+            "S1 {name} {pointer} hash"
+        );
     }
 }
 
@@ -529,7 +533,7 @@ fn u_moving_characteristic_faces_equal_the_library_run() {
         }
     });
     // the library run: the conditions by the formulas of the case documentation, from the case's own numbers
-    let num = |k: &str| case.tree.get(k).unwrap().as_f64().unwrap();
+    let num = |k: &str| case.tree().get(k).unwrap().as_f64().unwrap();
     let state = Prim {
         rho: 1.0,
         u: U0,

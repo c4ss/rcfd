@@ -345,7 +345,7 @@ fn r1_r2_r3_r4_r7_the_pages_of_the_registered_set() {
         assert_eq!(r["exported"], true);
         assert!(r["path"].as_str().unwrap().starts_with("exports/"));
         assert_eq!(r["bytes"], json!(bytes.len()));
-        assert_eq!(r["hash"], json!(rcfd_project::records::hash_bytes(&bytes)));
+        assert_eq!(r["hash"], json!(rcfd_workspace::project::records::hash_bytes(&bytes)));
         assert_eq!(r["panels"], json!(n));
         let page = String::from_utf8(bytes).unwrap();
         assert!(page.starts_with("<!doctype html>"));
@@ -575,7 +575,7 @@ fn r1_r2_r3_r4_r7_a1_the_pages_of_the_registered_set() {
         assert_eq!(r["exported"], true);
         assert!(r["path"].as_str().unwrap().starts_with("exports/"));
         assert_eq!(r["bytes"], json!(bytes.len()));
-        assert_eq!(r["hash"], json!(rcfd_project::records::hash_bytes(&bytes)));
+        assert_eq!(r["hash"], json!(rcfd_workspace::project::records::hash_bytes(&bytes)));
         assert_eq!(r["panels"], json!(n));
         let page = String::from_utf8(bytes).unwrap();
         assert!(page.starts_with("<!doctype html>"));
@@ -804,7 +804,7 @@ fn r1_r2_r3_r4_r7_a2_the_pages_of_the_registered_set() {
         assert_eq!(r["exported"], true);
         assert!(r["path"].as_str().unwrap().starts_with("exports/"));
         assert_eq!(r["bytes"], json!(bytes.len()));
-        assert_eq!(r["hash"], json!(rcfd_project::records::hash_bytes(&bytes)));
+        assert_eq!(r["hash"], json!(rcfd_workspace::project::records::hash_bytes(&bytes)));
         assert_eq!(r["panels"], json!(n));
         let page = String::from_utf8(bytes).unwrap();
         assert!(page.starts_with("<!doctype html>"));

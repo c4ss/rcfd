@@ -303,7 +303,7 @@ fn pt14_disabled_section_leaves_the_cavity_run_bit_identical() {
     )
     .unwrap();
     assert!(c.semantic_errors().is_empty());
-    assert_eq!(c.tree.get("particles.enabled").unwrap(), serde_json::json!(false));
+    assert_eq!(c.tree().get("particles.enabled").unwrap(), serde_json::json!(false));
     let plain = cavity_hash("");
     assert_eq!(plain, (60, CAVITY_SIMPLE_HASH));
     let disabled = cavity_hash(
@@ -332,5 +332,5 @@ fn pt14_known_miss_tree_hash_unchanged() {
 ",
     )
     .unwrap();
-    assert!(c.tree.to_json().get("particles").is_none());
+    assert!(c.tree().to_json().get("particles").is_none());
 }

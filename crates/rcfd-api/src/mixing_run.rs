@@ -20,6 +20,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile};
@@ -80,8 +81,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "the upstream and downstream patches must differ",
         ));
     }
-    let alg = get_s(case, "solver.algorithm");
-    if !matches!(alg.as_str(), "simple" | "simplec") {
+    let alg = case.spec().algorithm;
+    if !matches!(alg, Algorithm::Simple | Algorithm::Simplec) {
         out.push(d(
             "mixing_plane.enabled",
             format!("the mixing plane is available with the steady simple and simplec algorithms, not \"{alg}\""),
@@ -111,7 +112,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     for (key, def) in [("axis", [0.0, 0.0, 1.0]), ("origin", [0.0; 3])] {
         let p = format!("mixing_plane.{key}");
         let n = case
-            .tree
+            .tree()
             .get(&p)
             .ok()
             .and_then(|v| v.as_array().map(|a| a.len()))
@@ -143,7 +144,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         out.push(d("mixing_plane.tolerance", "the tolerance must be positive"));
     }
     for (name, role) in [(&up, "upstream"), (&dn, "downstream")] {
-        if name.is_empty() || !case.tree.names("boundaries").unwrap_or_default().contains(name) {
+        if name.is_empty() || !case.tree().names("boundaries").unwrap_or_default().contains(name) {
             continue;
         }
         let b = format!("boundaries.{name}");
@@ -227,7 +228,7 @@ impl MixingRun {
         let up_faces = faces("mixing_plane.upstream_patch");
         let dn_faces = faces("mixing_plane.downstream_patch");
         if errs.is_empty() {
-            let listed = case.tree.names("boundaries").unwrap_or_default();
+            let listed = case.tree().names("boundaries").unwrap_or_default();
             for key in ["mixing_plane.upstream_patch", "mixing_plane.downstream_patch"] {
                 let name = get_s(case, key);
                 if !listed.contains(&name) {

@@ -102,7 +102,7 @@ fn flist(doc: &str) -> Schema {
 
 /// The numbers of the list `mesh.fan.<key>` (empty when unset).
 fn list_of(case: &Case, key: &str) -> Vec<f64> {
-    case.tree
+    case.tree()
         .get(&format!("mesh.fan.{key}"))
         .ok()
         .as_ref()

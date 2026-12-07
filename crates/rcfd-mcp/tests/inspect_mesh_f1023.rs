@@ -13,7 +13,7 @@ use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_io::region_roles::{parse_truth, score, Assignment, Role, FEATURES, KINDS};
 use rcfd_mcp::policy::Policy;
 use rcfd_mcp::McpServer;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

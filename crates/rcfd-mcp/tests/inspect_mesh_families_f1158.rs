@@ -15,7 +15,7 @@ use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_mcp::policy::Policy;
 use rcfd_mcp::McpServer;
 use rcfd_mesh::Mesh;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

@@ -4,8 +4,8 @@
 //! Studio's form) writes the text it is given, and a removal in `Lines` is written whole (Q2 (a)).
 
 use rcfd_api::case::Case;
-use rcfd_project::records::hash_bytes;
-use rcfd_project::Project;
+use rcfd_workspace::project::records::hash_bytes;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::{SaveError, SaveForm, Workspace, CONFLICT};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ fn project(tag: &str) -> (PathBuf, Workspace) {
 fn studio_bytes(edit: impl FnOnce(&mut Case)) -> Vec<u8> {
     let mut c = Case::parse_toml(CASE).unwrap();
     edit(&mut c);
-    Case::from_json(&c.tree.to_json()).unwrap().to_toml().into_bytes()
+    Case::from_json(&c.tree().to_json()).unwrap().to_toml().into_bytes()
 }
 
 fn journal(root: &Path) -> Vec<Value> {
@@ -73,7 +73,7 @@ fn disk(root: &Path) -> Vec<u8> {
 fn settings(text: &[u8]) -> Value {
     Case::parse_toml(std::str::from_utf8(text).unwrap())
         .unwrap()
-        .tree
+        .tree()
         .to_json()
 }
 
@@ -209,7 +209,7 @@ fn a5_control_whole_loses_the_comment_line() {
 fn a5_a_removed_report_in_lines_is_written_whole() {
     let (root, ws) = project("a5-removal");
     let h0 = hash_bytes(CASE.as_bytes());
-    let save = studio_bytes(|c| c.tree.remove_named("reports", "lid_drag").unwrap());
+    let save = studio_bytes(|c| c.remove_named("reports", "lid_drag").unwrap());
     let s = ws.save_case(REL, &h0, &save, SaveForm::Lines).unwrap();
     assert_eq!(s.form, SaveForm::Whole);
     assert_eq!(disk(&root), save);

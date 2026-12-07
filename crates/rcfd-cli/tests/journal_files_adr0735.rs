@@ -160,7 +160,10 @@ fn j3_changed_case_file_is_refused_unless_asked() {
     let (_svc, _id, file) = recorded(&case, &d.join("journals"));
     let recorded_hash = hash_bytes(CASE.as_bytes());
     // the spelling of the project records (rcfd-project), which rcfd-api does not depend on
-    assert_eq!(recorded_hash, rcfd_project::records::hash_bytes(CASE.as_bytes()));
+    assert_eq!(
+        recorded_hash,
+        rcfd_workspace::project::records::hash_bytes(CASE.as_bytes())
+    );
     // unchanged: runs (check only, to be quick)
     let o = rcfd(&["run", "--journal", file.to_str().unwrap(), "--check-only"]);
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));

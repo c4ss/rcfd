@@ -11,8 +11,6 @@ members = [
     "crates/rcfd-cli",
     "crates/rcfd-api",
     "crates/rcfd-mcp",
-    "crates/rcfd-project",
-    "crates/rcfd-runner",
     "crates/rcfd-workspace",
     "crates/rcfd-fem",
 ]
@@ -42,7 +40,6 @@ rcfd-post = { path = "crates/rcfd-post" }
 rcfd-reactor = { path = "crates/rcfd-reactor" }
 rcfd-api = { path = "crates/rcfd-api" }
 rcfd-mcp = { path = "crates/rcfd-mcp" }
-rcfd-project = { path = "crates/rcfd-project" }
 rcfd-workspace = { path = "crates/rcfd-workspace" }
 rcfd-fem = { path = "crates/rcfd-fem" }
 

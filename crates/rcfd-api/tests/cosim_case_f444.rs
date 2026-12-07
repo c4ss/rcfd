@@ -334,7 +334,7 @@ fn has_error_at(v: &Value, path: &str, needle: &str) -> bool {
 #[test]
 fn k1_the_case_names_the_wall_patch_and_errors_are_located() {
     assert!(!present(&Case::new()));
-    assert!(Case::new().tree.to_json().get("cosim").is_none());
+    assert!(Case::new().tree().to_json().get("cosim").is_none());
     let case = cwc();
     assert!(present(&case));
     let fluid = cwc_fluid();
