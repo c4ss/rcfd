@@ -18,7 +18,7 @@ import { caseHash } from '../case/hash.js';
 import { closeProject } from '../case/closeGuard.js';
 import { commandFact, commandHandler, whenRegistered } from './host.js';
 import { setTheme } from '../theme/theme.js';
-import type { ThemeSetting } from '../../shared/theme.js';
+import { isThemeSetting } from '../../shared/theme.js';
 
 /** What the palette knows of the window when it asks. */
 export interface PaletteEnv {
@@ -386,7 +386,10 @@ async function studio(e: PaletteEntry, values: Values): Promise<Outcome> {
     case 'view.theme_dark':
     case 'view.theme_contrast':
     case 'view.theme_system':
-      return close(() => void setTheme(e.id.slice('view.theme_'.length) as ThemeSetting));
+    {
+      const t = e.id.slice('view.theme_'.length);
+      return isThemeSetting(t) ? close(() => void setTheme(t)) : failed([`${e.id} names no theme.`]);
+    }
     case 'runs.report':
     case 'field.save_png': {
       const h = commandHandler(e.id);
