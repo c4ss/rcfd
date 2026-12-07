@@ -162,6 +162,20 @@ impl Prestress {
         self.shell_rotation
     }
 
+    /// The pre-stress times `factor`.
+    pub fn scaled(&self, factor: f64) -> Prestress {
+        Prestress {
+            offsets: self.offsets.clone(),
+            stress: self.stress.iter().map(|s| s.map(|v| factor * v)).collect(),
+            beam_forces: self
+                .beam_forces
+                .as_ref()
+                .map(|f| f.iter().map(|r| r.map(|v| factor * v)).collect()),
+            beam_wagner: self.beam_wagner,
+            shell_rotation: self.shell_rotation,
+        }
+    }
+
     /// The same pre-stress with the stresses of every element `e` for which `keep(e)` is false set to zero: the stress
     /// of one part of a model alone.
     pub fn masked<F: Fn(usize) -> bool>(&self, keep: F) -> Prestress {

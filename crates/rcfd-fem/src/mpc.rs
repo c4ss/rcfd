@@ -163,7 +163,6 @@ pub struct DroppedRow {
 
 /// A force and a moment at the reference point of a rigid set.
 #[derive(Debug, Clone, Copy, PartialEq)]
-#[non_exhaustive]
 pub struct ReferenceLoad {
     /// Index of the rigid set in [`SolidModel::constraints`].
     pub constraint: usize,
@@ -172,8 +171,6 @@ pub struct ReferenceLoad {
     /// Moment about the reference point, N m.
     pub moment: Vec3,
 }
-
-impl ReferenceLoad {}
 
 /// The motion of the reference point of a rigid set.
 #[derive(Debug, Clone, Copy, PartialEq)]

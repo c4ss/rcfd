@@ -155,13 +155,15 @@ pub enum LossFactor {
 /// A viscous dashpot along one component: to the ground, or between two nodes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Dashpot {
-    node: usize,
-    other: Option<usize>,
-    component: usize,
-    c: f64,
+    /// The first end.
+    pub node: usize,
+    /// The second end (`None`: the ground).
+    pub other: Option<usize>,
+    /// The component along which it acts.
+    pub component: usize,
+    /// The coefficient, N s/m.
+    pub c: f64,
 }
-
-impl Dashpot {}
 
 /// Harmonic displacements `G` of prescribed equations (the base motion), by node and component.
 #[derive(Debug, Clone, PartialEq, Default)]
