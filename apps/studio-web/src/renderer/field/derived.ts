@@ -35,6 +35,11 @@ export const DERIVED_NAME: Record<DerivedKind, string> = {
  */
 export const FRONT_SIGN: readonly [1 | -1, 1 | -1, 1 | -1] = [1, -1, 1];
 
+type Vec3 = readonly [number, number, number];
+const AXES = [0, 1, 2] as const;
+/** A vector of three made axis by axis, in the order 0, 1, 2. */
+const v3 = (f: (k: Axis) => number): [number, number, number] => [f(0), f(1), f(2)];
+
 /** T1: the stored mesh's layers along its thinnest direction. */
 export interface Layers {
   /** One cell layer (render_field's "2D case"). */
@@ -51,9 +56,9 @@ export interface Layers {
  */
 export function meshLayers(s: SurfaceArrays, nCells: number): Layers {
   const b = bounds(s.points);
-  const ext = [0, 1, 2].map((k) => b.max[k]! - b.min[k]!);
+  const ext = v3((k) => b.max[k] - b.min[k]);
   let thin: Axis = 0;
-  for (const k of [1, 2] as const) if (ext[k]! < ext[thin]!) thin = k;
+  for (const k of [1, 2] as const) if (ext[k] < ext[thin]) thin = k;
   const lo = b.min[thin];
   const hi = b.max[thin];
   const onLo = new Uint8Array(nCells);
@@ -138,9 +143,9 @@ export interface Rake {
 
 /** The rake's two ends, 2% inside the box along `axis`, at the middle of the other two (the mid-plane of a 2D case). */
 export function rakeEnds(layers: Layers, rake: Rake): { p0: [number, number, number]; p1: [number, number, number] } {
-  const mid = [0, 1, 2].map((k) => 0.5 * (layers.min[k]! + layers.max[k]!)) as [number, number, number];
-  const p0 = [...mid] as [number, number, number];
-  const p1 = [...mid] as [number, number, number];
+  const mid = v3((k) => 0.5 * (layers.min[k] + layers.max[k]));
+  const p0: [number, number, number] = [...mid];
+  const p1: [number, number, number] = [...mid];
   const a = rake.axis;
   const span = layers.max[a] - layers.min[a];
   p0[a] = layers.min[a] + 0.02 * span;
@@ -150,9 +155,9 @@ export function rakeEnds(layers: Layers, rake: Rake): { p0: [number, number, num
 
 /** The first axis a rake runs along: the longest in-plane one. */
 export function startRake(layers: Layers): Rake {
-  const axes = ([0, 1, 2] as const).filter((k) => !layers.twoD || k !== layers.thin);
+  const axes = AXES.filter((k) => !layers.twoD || k !== layers.thin);
   const ext = (k: Axis) => layers.max[k] - layers.min[k];
-  const longest = axes.reduce((b, k) => (ext(k) > ext(b) ? k : b), axes[0]!);
+  const longest = axes.reduce<Axis>((b, k) => (ext(k) > ext(b) ? k : b), axes[0] ?? 0);
   // seeds across the flow's main direction: the in-plane axis other than the longest (2D), else the longest's next
   const across = axes.find((k) => k !== longest) ?? longest;
   return { axis: across, n: 15 };
@@ -210,7 +215,7 @@ export interface Glyphs {
  */
 export function vectorGlyphs(s: SurfaceArrays, components: readonly (Float32Array | null)[], layers: Layers, nCells: number): Glyphs {
   const use = vectorComponents(layers);
-  const comp = (c: number, k: number): number => (use.includes(k as Axis) ? components[k]![c]! : 0);
+  const comp = (c: number, k: Axis): number => (use.includes(k) ? (components[k]?.[c] ?? 0) : 0);
   const mag = (c: number): number => Math.hypot(comp(c, 0), comp(c, 1), comp(c, 2));
   let vmax = 0;
   for (let c = 0; c < nCells; c++) {
@@ -237,39 +242,40 @@ export function vectorGlyphs(s: SurfaceArrays, components: readonly (Float32Arra
       const a = layers.thin;
       if (corner(3 * i, a) !== front || corner(3 * i + 1, a) !== front || corner(3 * i + 2, a) !== front) continue;
     }
-    const centre = [0, 1, 2].map((k) => (corner(3 * i, k) + corner(3 * i + 1, k) + corner(3 * i + 2, k)) / 3);
+    const centre = v3((k) => (corner(3 * i, k) + corner(3 * i + 1, k) + corner(3 * i + 2, k)) / 3);
     // the lattice bin, as overlay_vectors: (x - lo) / extent * density, truncated; an empty extent is bin 0
     let key = 0;
-    for (let k = 2; k >= 0; k--) {
-      const bin = Math.floor(((centre[k]! - lo[k]!) / Math.max(hi[k]! - lo[k]!, 1e-300)) * VECTOR_DENSITY);
+    for (const k of [2, 1, 0] as const) {
+      const bin = Math.floor(((centre[k] - lo[k]) / Math.max(hi[k] - lo[k], 1e-300)) * VECTOR_DENSITY);
       key = key * (VECTOR_DENSITY + 1) + Math.max(0, bin);
     }
     if (taken.has(key)) continue;
     taken.add(key);
-    const v = [comp(c, 0), comp(c, 1), comp(c, 2)];
-    const m = Math.hypot(v[0]!, v[1]!, v[2]!);
+    const v: Vec3 = [comp(c, 0), comp(c, 1), comp(c, 2)];
+    const m = Math.hypot(v[0], v[1], v[2]);
     if (!(m > 0) || !Number.isFinite(m) || !(vmax > 0)) continue;
-    const d = v.map((x) => x / m);
+    const d = v3((k) => v[k] / m);
     const len = (longest * m) / vmax;
-    const tip = centre.map((x, k) => x + len * d[k]!);
+    const tip = v3((k) => centre[k] + len * d[k]);
     // the head's side: the triangle's normal crossed with the arrow (in the face), else any perpendicular
-    const e1 = [0, 1, 2].map((k) => corner(3 * i + 1, k) - corner(3 * i, k));
-    const e2 = [0, 1, 2].map((k) => corner(3 * i + 2, k) - corner(3 * i, k));
+    const e1 = v3((k) => corner(3 * i + 1, k) - corner(3 * i, k));
+    const e2 = v3((k) => corner(3 * i + 2, k) - corner(3 * i, k));
     const nrm = cross(e1, e2);
     let side = cross(nrm, d);
-    let sl = Math.hypot(side[0]!, side[1]!, side[2]!);
-    if (!(sl > 1e-9 * Math.hypot(nrm[0]!, nrm[1]!, nrm[2]!))) {
-      const ax = [0, 1, 2].reduce((best, k) => (Math.abs(d[k]!) < Math.abs(d[best]!) ? k : best), 0);
-      const e = [0, 0, 0];
+    let sl = Math.hypot(side[0], side[1], side[2]);
+    if (!(sl > 1e-9 * Math.hypot(nrm[0], nrm[1], nrm[2]))) {
+      const ax = AXES.reduce<Axis>((best, k) => (Math.abs(d[k]) < Math.abs(d[best]) ? k : best), 0);
+      const e: [number, number, number] = [0, 0, 0];
       e[ax] = 1;
       side = cross(d, e);
-      sl = Math.hypot(side[0]!, side[1]!, side[2]!);
+      sl = Math.hypot(side[0], side[1], side[2]);
     }
-    side = side.map((x) => x / sl);
+    const unscaled = side;
+    side = v3((k) => unscaled[k] / sl);
     const back = VECTOR_HEAD_BACK * len;
     const out = VECTOR_HEAD_SIDE * back;
-    const h1 = tip.map((x, k) => x - back * d[k]! + out * side[k]!);
-    const h2 = tip.map((x, k) => x - back * d[k]! - out * side[k]!);
+    const h1 = v3((k) => tip[k] - back * d[k] + out * side[k]);
+    const h2 = v3((k) => tip[k] - back * d[k] - out * side[k]);
     segs.push(...centre, ...tip, ...tip, ...h1, ...tip, ...h2);
     tris.push(i);
     cells.push(c);
@@ -277,8 +283,8 @@ export function vectorGlyphs(s: SurfaceArrays, components: readonly (Float32Arra
   return { triangles: Uint32Array.from(tris), cells: Uint32Array.from(cells), segments: Float32Array.from(segs), vmax, step };
 }
 
-function cross(a: readonly number[], b: readonly number[]): number[] {
-  return [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
 /** The glyphs of the derived-picture controls, on the 14-unit pictogram grid (DESIGN.md Shapes; 0, 45, 90 degrees). */
