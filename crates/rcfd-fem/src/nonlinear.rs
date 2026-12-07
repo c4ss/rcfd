@@ -1,53 +1,52 @@
-//! Geometric nonlinearity: total Lagrangian internal force and tangent, Newton driver with load steps. Declared by ADR
-//! 0291; filled by ADR 0404 (the registration of ADR 0300, F-397).
+//! Geometric nonlinearity: total Lagrangian internal force and tangent, Newton driver with load steps.
 //!
-//! * Kinematics (ADR 0404 D1): `F = I + sum_a u_a (x) g_a` with the reference gradients `g_a = dN_a/dX`, the Green-Lagrange
+//! * Kinematics: `F = I + sum_a u_a (x) g_a` with the reference gradients `g_a = dN_a/dX`, the Green-Lagrange
 //!   strain `E = (F^T F - I) / 2`, computed as `(H + H^T + H^T H) / 2` with `H = F - I` (amendment 1; Voigt, engineering
 //!   shear), the second Piola-Kirchhoff stress and the material tangent from
 //!   [`Material::stress`] (St. Venant-Kirchhoff for the linear elastic material, `S = D E`).
-//! * Element (D2): `f_int = sum_q w_q det J_q B_NL^T S` at the points of the element's stiffness rule, `B_NL` the variation of
+//! * Element: `f_int = sum_q w_q det J_q B_NL^T S` at the points of the element's stiffness rule, `B_NL` the variation of
 //!   `E`; the tangent `K_T = sum_q w_q det J_q B_NL^T D B_NL + K_sigma(S)`, the geometric part by
-//!   [`crate::geometric::element_geometric_stiffness`] (ADR 0390 D1). A point with `det F <= 0` is refused (key
+//!   [`crate::geometric::element_geometric_stiffness`]. A point with `det F <= 0` is refused (key
 //!   `"deformation gradient"`). [`crate::element::Element::internal_force`] and
 //!   [`crate::element::Element::tangent`] call these functions.
-//! * Assembly (D4): [`internal_force`] and [`tangent`], in element order, independent of the thread count.
-//! * Driver (D5): [`solve`], load control of the model's dead loads with its prescribed displacements scaled by the same
+//! * Assembly: [`internal_force`] and [`tangent`], in element order, independent of the thread count.
+//! * Driver: [`solve`], load control of the model's dead loads with its prescribed displacements scaled by the same
 //!   factor, Newton with a residual and an energy criterion, step halving on a failed attempt and a located error when the
 //!   halvings are exhausted; element states committed per converged attempt and rolled back on a failed one.
-//! * Extension points (ADR 0440 D7): [`solve_with`] takes [`DriverExtensions`], a list of extra [`Contribution`]s (force and
+//! * Extension points: [`solve_with`] takes [`DriverExtensions`], a list of extra [`Contribution`]s (force and
 //!   tangent: contact, follower loads) and a [`StepControl`] hook that sets the target of each attempt; with neither, it is
-//!   [`solve`] and executes the operations of ADR 0404. [`StateLayout`] is the per-element layout of the material states
-//!   (ADR 0440 D3).
-//! * History (ADR 0475 D3): a material with history (J2, [`crate::mat_j2`]) gives the trial state of each point from the
+//!   [`solve`] and executes the operations. [`StateLayout`] is the per-element layout of the material states
+//!   .
+//! * History: a material with history (J2, [`crate::mat_j2`]) gives the trial state of each point from the
 //!   committed state of the attempt with its stress; the attempt keeps the trial states of its latest evaluation and the
 //!   driver commits them on convergence ([`element_trial_state`] gives them for one element).
-//! * One attempt from a given state (ADR 0479 D2): [`solve_from`] runs the attempt of [`solve_with`] once, from a start
+//! * One attempt from a given state: [`solve_from`] runs the attempt of [`solve_with`] once, from a start
 //!   displacement and committed states, with a full load vector and contributions; the nonlinear transient step of
 //!   [`crate::nl_transient`] calls it with its inertia contribution, at the point context of its step ([`solve_from_at`],
 //!   ADR 0485 D4: time, time increment and temperature for every point, read by the viscoelastic material of
 //!   [`crate::mat_visco`] only; [`solve_from`] is the default context). The static driver [`solve_with`] has no time and
 //!   refuses the viscoelastic material. A contribution may ask to enter the reference of the
-//!   relative residual ([`Contribution::in_residual_reference`]); by default the reference is that of ADR 0404. When one
+//!   relative residual ([`Contribution::in_residual_reference`]); by default the reference is that. When one
 //!   does, an attempt whose relative residual is still above the tolerance at its last iteration is accepted if the
-//!   residual is within the rounding bound `eps |(|K| |u|)|` of the iterate and the energy test holds (ADR 0604 D1, D2:
+//!   residual is within the rounding bound `eps |(|K| |u|)|` of the iterate and the energy test holds (
 //!   the floor a translating or rotating body reaches); every attempt that converged before converges as before.
-//! * Creep (ADR 0489): the creep material of [`crate::mat_creep`] gives its trial state as J2 and the viscoelastic material;
+//! * Creep: the creep material of [`crate::mat_creep`] gives its trial state as J2 and the viscoelastic material;
 //!   the static driver refuses it; [`solve_in_time`] is a quasi-static time-stepping driver over [`solve_from_at`] with
 //!   constant loads, a limit of the creep-strain increment of a step and step halving; a non-converged local creep iteration
 //!   is a located error, as an inverted point.
-//! * Histories (ADR 0499): [`solve_in_time_with`] is that driver with load and displacement histories against time
+//! * Histories: [`solve_in_time_with`] is that driver with load and displacement histories against time
 //!   ([`TimeLoading`]: fixed patterns times piecewise linear factors, taken at the end time of every attempt, halved or not)
 //!   and a uniform temperature ([`TimeSteppingOptions::temperature`]); [`solve_in_time`] is it without histories.
 //!   [`internal_force_at`] is the assembled internal force at a point context.
-//! * The B-bar Hex8 (ADR 0506): a Hex8 of a block of the `BBar` formulation ([`crate::hex8x`]) takes the variational
+//! * The B-bar Hex8: a Hex8 of a block of the `BBar` formulation ([`crate::hex8x`]) takes the variational
 //!   F-bar element on the same kinematics, `F_bar = (J_bar / det F)^(1/3) F` with `J_bar` the element mean of `det F`, the
 //!   material at `E_bar = (F_bar^T F_bar - I)/2`, `f = sum_q w_q Bbar_NL^T S_bar` and its consistent, symmetric tangent
-//!   (ADR 0506 arithmetic 1 and 2); at `u = 0` its tangent is the B-bar stiffness of ADR 0493. Every driver takes it through
+//!   (ADR 0506 arithmetic 1 and 2); at `u = 0` its tangent is the B-bar stiffness. Every driver takes it through
 //!   the assembly; [`hex8_force_and_tangent_at`], [`hex8_internal_force_at`], [`hex8_second_piola_kirchhoff`] and
 //!   [`hex8_strains`] give one element.
-//! * The incompatible-modes Hex8 (ADR 0608): a Hex8 of a block of the `Incompatible` formulation takes the enhanced
+//! * The incompatible-modes Hex8: a Hex8 of a block of the `Incompatible` formulation takes the enhanced
 //!   deformation gradient of [`crate::nl_incompatible`], its nine modes condensed by a local Newton iteration at every
-//!   evaluation; at `u = 0` its tangent is the condensed stiffness of ADR 0493. Every driver takes it through the assembly;
+//!   evaluation; at `u = 0` its tangent is the condensed stiffness. Every driver takes it through the assembly;
 //!   [`hex8_force_and_tangent_at`], [`hex8_internal_force_at`] and [`hex8_second_piola_kirchhoff`] give one element, its
 //!   strain [`crate::nl_incompatible::modes_and_strains`].
 
@@ -72,7 +71,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::sync::Mutex;
 
-/// The key of the refusal of an inverted point (ADR 0404 D2).
+/// The key of the refusal of an inverted point.
 pub const INVERSION_KEY: &str = "deformation gradient";
 
 /// The solver name of the Newton driver in [`SolverStats`] (ADR 0404 D5 step 6).
@@ -83,7 +82,7 @@ pub(crate) struct Evaluation {
     pub(crate) force: Vec<f64>,
     pub(crate) tangent: Option<ElementMatrix>,
     pub(crate) stress: Vec<[f64; 6]>,
-    /// The new state values of a material with history (ADR 0475 D3), empty otherwise.
+    /// The new state values of a material with history, empty otherwise.
     pub(crate) state: Vec<f64>,
 }
 
@@ -116,13 +115,13 @@ fn det3(f: &[[f64; 3]; 3]) -> f64 {
 }
 
 /// The Green-Lagrange strain `(F^T F - I) / 2 = (H + H^T + H^T H) / 2` in Voigt order with engineering shear, from `H`
-/// without forming `F^T F - I` (ADR 0404 amendment 1: the rounding is relative to `H`, not to 1).
+/// without forming `F^T F - I` (the rounding is relative to `H`, not to 1).
 pub(crate) fn green_lagrange(h: &[[f64; 3]; 3]) -> [f64; 6] {
     let e = |i: usize, j: usize| h[i][j] + h[j][i] + h[0][i] * h[0][j] + h[1][i] * h[1][j] + h[2][i] * h[2][j];
     [0.5 * e(0, 0), 0.5 * e(1, 1), 0.5 * e(2, 2), e(0, 1), e(1, 2), e(2, 0)]
 }
 
-/// `B_NL` (6 x 3n, row-major): `delta E = B_NL delta u` (ADR 0404 D1).
+/// `B_NL` (6 x 3n, row-major): `delta E = B_NL delta u`.
 pub(crate) fn b_nonlinear(grad: &[[f64; 3]], f: &[[f64; 3]; 3]) -> Vec<f64> {
     let cols = 3 * grad.len();
     let mut b = vec![0.0; 6 * cols];
@@ -162,7 +161,7 @@ fn evaluate<E: Element + ?Sized>(
     )
 }
 
-/// The nodal temperatures of one element in its node order, the reference and whether the thermal strain acts (ADR 0534 D2).
+/// The nodal temperatures of one element in its node order, the reference and whether the thermal strain acts.
 #[derive(Debug, Clone, Copy)]
 struct ElementTemperatures<'a> {
     nodal: &'a [f64],
@@ -170,9 +169,9 @@ struct ElementTemperatures<'a> {
     expansion: bool,
 }
 
-/// [`evaluate`] with an optional nodal temperature field of the element (ADR 0534 D2): without one the operations of the
-/// base; with one every point takes the context with its temperature and, when the expansion acts, the multiplicative
-/// thermal stretch of [`thermal_point_update`].
+/// [`evaluate`] with an optional nodal temperature field of the element: without one the operations of the base; with
+/// one every point takes the context with its temperature and, when the expansion acts, the multiplicative thermal
+/// stretch of [`thermal_point_update`].
 #[allow(clippy::too_many_arguments)]
 fn evaluate_with<E: Element + ?Sized>(
     element: &E,
@@ -297,19 +296,19 @@ pub(crate) fn point_update(
     new_state: &mut Vec<f64>,
 ) -> Result<([f64; 6], Matrix6)> {
     Ok(match material {
-        // ADR 0475 D3: the return map from the committed state gives the trial state of the point.
+        // The return map from the committed state gives the trial state of the point.
         Material::J2 { .. } => {
             let u = crate::mat_j2::update(material, strain, committed)?;
             new_state.extend_from_slice(&u.state);
             (u.stress, u.tangent)
         }
-        // ADR 0485 D3: the Prony update over the step of the point context gives the trial state of the point.
+        // The Prony update over the step of the point context gives the trial state of the point.
         Material::Viscoelastic { .. } if material.state_size() > 0 => {
             let u = crate::mat_visco::update(material, strain, committed, context)?;
             new_state.extend_from_slice(&u.state);
             (u.stress, u.tangent)
         }
-        // ADR 0489 D3: the creep return over the step of the point context gives the trial state of the point.
+        // The creep return over the step of the point context gives the trial state of the point.
         Material::Creep { .. } => {
             let u = crate::mat_creep::update(material, strain, committed, context)?;
             new_state.extend_from_slice(&u.state);
@@ -320,9 +319,9 @@ pub(crate) fn point_update(
 }
 
 /// The material at one point with a nodal temperature field (ADR 0534 arithmetic 1 and 2): the point context with the
-/// temperature `T_q = sum_b N_b T_b`; with the expansion acting and `a = alpha dT_q` not zero the multiplicative thermal
-/// stretch `theta = 1 + a`: the material at `E_e = (E - (a + a^2/2) I)/theta^2` gives `S_e`, `D_e`, and the point gives `S =
-/// theta S_e`, `D = D_e/theta`. A point with `theta <= 0` is refused (key `"temperature"`).
+/// temperature `T_q = sum_b N_b T_b`; with the expansion acting and `a = alpha dT_q` not zero the multiplicative
+/// thermal stretch `theta = 1 + a`: the material at `E_e = (E - (a + a^2/2) I)/theta^2` gives `S_e`, `D_e`, and the
+/// point gives `S = theta S_e`, `D = D_e/theta`. A point with `theta <= 0` is refused (key `"temperature"`).
 fn thermal_point_update(
     material: &Material,
     strain: &[f64; 6],
@@ -362,7 +361,7 @@ fn thermal_point_update(
 /// The unknowns of a Hex8.
 const HEX8: usize = 24;
 
-/// One point of the F-bar Hex8 (ADR 0506 D1).
+/// One point of the F-bar Hex8.
 struct FbarPoint {
     weight: f64,
     grad: Vec<[f64; 3]>,
@@ -384,7 +383,7 @@ struct FbarElement {
     dbar: [f64; HEX8],
 }
 
-/// `det(I + H) - 1 = tr H + i2(H) + det H`, without the subtraction (ADR 0506 D1).
+/// `det(I + H) - 1 = tr H + i2(H) + det H`, without the subtraction.
 fn jacobian_minus_one(h: &[[f64; 3]; 3]) -> f64 {
     let tr = h[0][0] + h[1][1] + h[2][2];
     let mut tr2 = 0.0;
@@ -417,7 +416,7 @@ pub(crate) fn check_hex8_fields(coords: &[Vec3], displacement: &[f64]) -> Result
     Ok(())
 }
 
-/// The F-bar kinematics of a Hex8 at the points of its stiffness rule (ADR 0506 arithmetic 1, D1).
+/// The F-bar kinematics of a Hex8 at the points of its stiffness rule.
 fn fbar_kinematics(coords: &[Vec3], displacement: &[f64]) -> Result<FbarElement> {
     check_hex8_fields(coords, displacement)?;
     let ips = Hex8.integration_points(coords, Hex8.stiffness_rule())?;
@@ -481,7 +480,7 @@ fn fbar_kinematics(coords: &[Vec3], displacement: &[f64]) -> Result<FbarElement>
     Ok(FbarElement { points, omega, dbar })
 }
 
-/// The F-bar Hex8 (ADR 0506 D1): the force `sum_q w_q Bbar_NL^T S_bar` and the tangent of arithmetic 2.
+/// The F-bar Hex8: the force `sum_q w_q Bbar_NL^T S_bar` and the tangent of arithmetic 2.
 fn evaluate_fbar(
     coords: &[Vec3],
     material: &Material,
@@ -592,7 +591,7 @@ fn evaluate_fbar(
 }
 
 /// One Hex8 of a formulation: `Full` [`evaluate`], `BBar` [`evaluate_fbar`], `Incompatible` the condensed element of
-/// [`crate::nl_incompatible`] (ADR 0608 D3).
+/// [`crate::nl_incompatible`].
 fn hex8_evaluate(
     formulation: SolidFormulation,
     coords: &[Vec3],
@@ -614,15 +613,15 @@ fn hex8_evaluate(
             context,
             crate::nl_incompatible::IncompatibleStabilisation::Off,
             false,
-            // ADR 0729 D2: a state with the nine committed modes after the material state is the driver's warm evaluation.
+            // A state with the nine committed modes after the material state is the driver's warm evaluation.
             crate::nl_incompatible::given_warm(material, state),
         ),
     }
 }
 
-/// The internal force and the tangent of a Hex8 of a formulation at the point context `context` (ADR 0506 D5): `Full` is
-/// [`element_force_and_tangent_at`] with the Hex8 element, `BBar` the F-bar element of ADR 0506 D1, `Incompatible` the
-/// condensed element of ADR 0608 D2.
+/// The internal force and the tangent of a Hex8 of a formulation at the point context `context`: `Full` is
+/// [`element_force_and_tangent_at`] with the Hex8 element, `BBar` the F-bar element, `Incompatible` the condensed
+/// element.
 pub fn hex8_force_and_tangent_at(
     formulation: SolidFormulation,
     coords: &[Vec3],
@@ -635,7 +634,7 @@ pub fn hex8_force_and_tangent_at(
     Ok((ev.force, ev.tangent.expect("tangent requested")))
 }
 
-/// The internal force of a Hex8 of a formulation at the point context `context` (ADR 0506 D5).
+/// The internal force of a Hex8 of a formulation at the point context `context`.
 pub fn hex8_internal_force_at(
     formulation: SolidFormulation,
     coords: &[Vec3],
@@ -647,8 +646,8 @@ pub fn hex8_internal_force_at(
     Ok(hex8_evaluate(formulation, coords, material, displacement, state, false, context)?.force)
 }
 
-/// The second Piola-Kirchhoff stress at the points of the stiffness rule of a Hex8 of a formulation, at the default point
-/// context (ADR 0506 D5): for `BBar` the stress of the material at `E_bar`.
+/// The second Piola-Kirchhoff stress at the points of the stiffness rule of a Hex8 of a formulation, at the default
+/// point context: for `BBar` the stress of the material at `E_bar`.
 pub fn hex8_second_piola_kirchhoff(
     formulation: SolidFormulation,
     coords: &[Vec3],
@@ -668,9 +667,9 @@ pub fn hex8_second_piola_kirchhoff(
     .stress)
 }
 
-/// The Green-Lagrange strain (Voigt, engineering shear) at the points of the stiffness rule of a Hex8 of a formulation
-/// (ADR 0506 D5): of `F` for `Full`, of `F_bar` for `BBar`; `Incompatible` refused (key `"formulation"`: its strain depends
-/// on the material through the condensed modes, [`crate::nl_incompatible::modes_and_strains`], ADR 0608 D3).
+/// The Green-Lagrange strain (Voigt, engineering shear) at the points of the stiffness rule of a Hex8 of a formulation:
+/// of `F` for `Full`, of `F_bar` for `BBar`; `Incompatible` refused (key `"formulation"`: its strain depends on the
+/// material through the condensed modes, [`crate::nl_incompatible::modes_and_strains`]).
 pub fn hex8_strains(formulation: SolidFormulation, coords: &[Vec3], displacement: &[f64]) -> Result<Vec<[f64; 6]>> {
     match formulation {
         SolidFormulation::Full => {
@@ -695,12 +694,12 @@ pub fn hex8_strains(formulation: SolidFormulation, coords: &[Vec3], displacement
     }
 }
 
-/// Whether element `e` of `model` is a Hex8 of the BBar formulation (ADR 0506 D2).
+/// Whether element `e` of `model` is a Hex8 of the BBar formulation.
 fn is_fbar(model: &SolidModel, e: usize) -> bool {
     crate::hex8x::opted(model.mesh(), e) == Some(SolidFormulation::BBar)
 }
 
-/// Whether element `e` of `model` is a Hex8 of the Incompatible formulation (ADR 0608 D3).
+/// Whether element `e` of `model` is a Hex8 of the Incompatible formulation.
 fn is_incompatible(model: &SolidModel, e: usize) -> bool {
     crate::hex8x::opted(model.mesh(), e) == Some(SolidFormulation::Incompatible)
 }
@@ -726,7 +725,7 @@ pub fn element_second_piola_kirchhoff<E: Element + ?Sized>(
     .stress)
 }
 
-/// The total Lagrangian internal force `sum_q w_q det J_q B_NL^T S` of an element (ADR 0404 D2).
+/// The total Lagrangian internal force `sum_q w_q det J_q B_NL^T S` of an element.
 pub fn element_internal_force<E: Element + ?Sized>(
     element: &E,
     coords: &[Vec3],
@@ -746,7 +745,7 @@ pub fn element_internal_force<E: Element + ?Sized>(
     .force)
 }
 
-/// The tangent `K_mat(F) + K_sigma(S)` of an element (ADR 0404 D2). Both triangles are computed.
+/// The tangent `K_mat(F) + K_sigma(S)` of an element. Both triangles are computed.
 pub fn element_tangent<E: Element + ?Sized>(
     element: &E,
     coords: &[Vec3],
@@ -786,8 +785,8 @@ pub fn element_force_and_tangent<E: Element + ?Sized>(
     Ok((ev.force, ev.tangent.expect("tangent requested")))
 }
 
-/// [`element_force_and_tangent`] at the point context `context` (ADR 0489 D3): the material evaluations of the element get
-/// its time, time increment and temperature.
+/// [`element_force_and_tangent`] at the point context `context`: the material evaluations of the element get its time,
+/// time increment and temperature.
 pub fn element_force_and_tangent_at<E: Element + ?Sized>(
     element: &E,
     coords: &[Vec3],
@@ -800,9 +799,9 @@ pub fn element_force_and_tangent_at<E: Element + ?Sized>(
     Ok((ev.force, ev.tangent.expect("tangent requested")))
 }
 
-/// The trial state of an element at `displacement` from the committed `state` (ADR 0475 D3): for a material with
-/// history (J2; the viscoelastic material at the default point context, an increment of zero length, ADR 0485 D3) the state
-/// after the update at every point of the stiffness rule; for the others the empty state.
+/// The trial state of an element at `displacement` from the committed `state`: for a material with history (J2; the
+/// viscoelastic material at the default point context, an increment of zero length) the state after the update at every
+/// point of the stiffness rule; for the others the empty state.
 pub fn element_trial_state<E: Element + ?Sized>(
     element: &E,
     coords: &[Vec3],
@@ -824,10 +823,10 @@ pub fn element_trial_state<E: Element + ?Sized>(
     ))
 }
 
-/// The refusals of ADR 0404 D5 step 1 that concern the model: a block that is not a solid of the `Full` formulation, the
+/// The refusals step 1 that concern the model: a block that is not a solid of the `Full` formulation, the
 /// transformation path and a temperature load (key `"nonlinear"`).
 fn check_model(model: &SolidModel) -> Result<()> {
-    // ADR 0490 D3: Shell4 and Shell3 blocks take the corotated shell element.
+    // Shell4 and Shell3 blocks take the corotated shell element.
     model.check_elements_supported_nonlinear_shells()?;
     let mut shells = false;
     for (b, block) in model.mesh().blocks().iter().enumerate() {
@@ -836,7 +835,7 @@ fn check_model(model: &SolidModel) -> Result<()> {
             continue;
         }
         if !block.kind().is_solid() || block.formulation() != SolidFormulation::Full {
-            // ADR 0506 D2: a BBar block takes the F-bar Hex8; ADR 0608 D3: an Incompatible block the enhanced Hex8.
+            // A BBar block takes the F-bar Hex8; An Incompatible block the enhanced Hex8.
             if block.kind().is_solid() {
                 match block.formulation() {
                     SolidFormulation::BBar | SolidFormulation::Incompatible => continue,
@@ -856,7 +855,7 @@ fn check_model(model: &SolidModel) -> Result<()> {
     Ok(())
 }
 
-/// A Shell4 or Shell3 element: evaluated by [`crate::shell_corot`] (ADR 0490 D3).
+/// A Shell4 or Shell3 element: evaluated by [`crate::shell_corot`].
 fn is_shell(kind: ElementKind) -> bool {
     matches!(kind, ElementKind::Shell4 | ElementKind::Shell3)
 }
@@ -925,14 +924,14 @@ fn check_fields(model: &SolidModel, u: &[f64], states: &[ElementState]) -> Resul
     Ok(())
 }
 
-/// The assembled internal force of `model` at the global displacement `u` with the element states (ADR 0404 D4), element
-/// by element in element order. An element's error is located (`FemError::Element`).
+/// The assembled internal force of `model` at the global displacement `u` with the element states, element by element
+/// in element order. An element's error is located (`FemError::Element`).
 pub fn internal_force(model: &SolidModel, u: &[f64], states: &[ElementState]) -> Result<Vec<f64>> {
     internal_force_at(model, u, states, &PointContext::default())
 }
 
-/// [`internal_force`] at the point context `context` (ADR 0499 D4): every material evaluation gets its time, time increment
-/// and temperature. With the default context it is [`internal_force`].
+/// [`internal_force`] at the point context `context`: every material evaluation gets its time, time increment and
+/// temperature. With the default context it is [`internal_force`].
 pub fn internal_force_at(
     model: &SolidModel,
     u: &[f64],
@@ -942,9 +941,9 @@ pub fn internal_force_at(
     internal_force_field(model, u, states, context, None)
 }
 
-/// [`internal_force_at`] with a nodal temperature field and its thermal strain (ADR 0534 D2): `temperatures` one value per
-/// node, K, `reference` the stress-free temperature. Refused: the models of ADR 0534 D4 (a shell or BBar block, a material
-/// without a single expansion coefficient, a field of another length, a non-positive thermal stretch).
+/// [`internal_force_at`] with a nodal temperature field and its thermal strain: `temperatures` one value per node, K,
+/// `reference` the stress-free temperature. Refused: the models (a shell or BBar block, a material without a single
+/// expansion coefficient, a field of another length, a non-positive thermal stretch).
 pub fn internal_force_with_field(
     model: &SolidModel,
     u: &[f64],
@@ -957,8 +956,7 @@ pub fn internal_force_with_field(
     internal_force_field(model, u, states, context, Some(&field))
 }
 
-/// [`tangent_at`] with a nodal temperature field and its thermal strain (ADR 0534 D2), refused as
-/// [`internal_force_with_field`].
+/// [`tangent_at`] with a nodal temperature field and its thermal strain, refused as [`internal_force_with_field`].
 pub fn tangent_with_field(
     model: &SolidModel,
     u: &[f64],
@@ -972,7 +970,7 @@ pub fn tangent_with_field(
     Ok(force_and_tangent(model, u, states, threads, context, Some(&field))?.1)
 }
 
-/// One nodal field checked against the model (ADR 0534 D4), with the expansion acting.
+/// One nodal field checked against the model, with the expansion acting.
 fn checked_field(model: &SolidModel, temperatures: &[f64], reference: f64) -> Result<FieldAt> {
     let history = TemperatureFieldHistory::constant(reference, temperatures.to_vec(), 0.0, 1.0)?;
     crate::thermal::check_field_model(model, &history)?;
@@ -999,7 +997,7 @@ fn element_field<'a>(
     })
 }
 
-/// The assembled internal force at a context with an optional nodal field (ADR 0534 D2).
+/// The assembled internal force at a context with an optional nodal field.
 pub(crate) fn internal_force_field(
     model: &SolidModel,
     u: &[f64],
@@ -1062,14 +1060,14 @@ pub(crate) fn internal_force_field(
     Ok(out)
 }
 
-/// The assembled tangent of `model` at `u` (ADR 0404 D4) on the pattern of the stiffness, with `threads` workers (`None`:
-/// the available parallelism); bit-identical for any value.
+/// The assembled tangent of `model` at `u` on the pattern of the stiffness, with `threads` workers (`None`: the
+/// available parallelism); bit-identical for any value.
 pub fn tangent(model: &SolidModel, u: &[f64], states: &[ElementState], threads: Option<usize>) -> Result<CsrMatrix> {
     tangent_at(model, u, states, threads, &PointContext::default())
 }
 
-/// [`tangent`] at the point context `context` (ADR 0526 D4: the Rayleigh stiffness tangent of the nonlinear transient
-/// integrator at its temperature); with the default context it is [`tangent`].
+/// [`tangent`] at the point context `context` (the Rayleigh stiffness tangent of the nonlinear transient integrator at
+/// its temperature); with the default context it is [`tangent`].
 pub fn tangent_at(
     model: &SolidModel,
     u: &[f64],
@@ -1080,7 +1078,7 @@ pub fn tangent_at(
     Ok(force_and_tangent(model, u, states, threads, context, None)?.1)
 }
 
-/// [`tangent_at`] with an optional nodal field (ADR 0534 D5: the damping tangent at the field's temperatures).
+/// [`tangent_at`] with an optional nodal field (the damping tangent at the field's temperatures).
 pub(crate) fn tangent_field(
     model: &SolidModel,
     u: &[f64],
@@ -1092,8 +1090,8 @@ pub(crate) fn tangent_field(
     Ok(force_and_tangent(model, u, states, threads, context, field)?.1)
 }
 
-/// The internal force and the tangent in one pass: element matrices by [`assemble_with`], element forces stored per element
-/// and added in element order; with them the trial states of the elements (ADR 0475 D3, empty for a material without
+/// The internal force and the tangent in one pass: element matrices by [`assemble_with`], element forces stored per
+/// element and added in element order; with them the trial states of the elements (empty for a material without
 /// history).
 fn force_and_tangent(
     model: &SolidModel,
@@ -1170,7 +1168,7 @@ fn force_and_tangent(
     Ok((out, k, trial))
 }
 
-/// Options of the Newton driver (ADR 0404 D5).
+/// Options of the Newton driver.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct NewtonOptions {
@@ -1186,29 +1184,30 @@ pub struct NewtonOptions {
     pub max_halvings: usize,
     /// Worker threads of the assembly (`None`: the available parallelism); the result does not depend on it.
     pub threads: Option<usize>,
-    /// The factor of the reduced tangent of every attempt without a load-factor control (ADR 0542 D1, D2):
-    /// [`DirectFactor::Envelope`] (the default, the envelope `L D L^T` after reverse Cuthill-McKee) or
-    /// [`DirectFactor::SupernodalNestedDissection`] (the supernodal multifrontal `L D L^T` after nested dissection by level
-    /// structures of the tangent's pattern), each with the same pivot tests; any other value is refused (key `"solver"`).
+    /// The factor of the reduced tangent of every attempt without a load-factor control: [`DirectFactor::Envelope`]
+    /// (the default, the envelope `L D L^T` after reverse Cuthill-McKee) or
+    /// [`DirectFactor::SupernodalNestedDissection`] (the supernodal multifrontal `L D L^T` after nested dissection by
+    /// level structures of the tangent's pattern), each with the same pivot tests; any other value is refused (key
+    /// `"solver"`).
     pub factor: DirectFactor,
-    /// The stagnation acceptance (ADR 0619 D1): with a contribution in the residual reference, an attempt is also accepted
-    /// at an iterate `k` with `3 <= k < max_iterations` whose residual and those of the two iterates before it are within
-    /// the rounding bound `eps |(|K| |u|)|_free` of ADR 0604 D1, whose residual is above half of the one two iterates
-    /// before (the last two corrections did not halve it), and whose energy test holds. Off by default; the relative test
-    /// is tried first at every iterate, and the acceptance of ADR 0604 D2 at the last iterate is kept either way.
+    /// The stagnation acceptance: with a contribution in the residual reference, an attempt is also accepted at an
+    /// iterate `k` with `3 <= k < max_iterations` whose residual and those of the two iterates before it are within the
+    /// rounding bound `eps |(|K| |u|)|_free`, whose residual is above half of the one two iterates before (the last two
+    /// corrections did not halve it), and whose energy test holds. Off by default; the relative test is tried first at
+    /// every iterate, and the acceptance at the last iterate is kept either way.
     pub stagnation: bool,
-    /// The indefinite tangent (ADR 0694 D2): every factor of an attempt without a load-factor control takes the `L D L^T`
-    /// with non-zero pivots (`PivotRule::NonZero`), a pivot refused only when `|d| <= 1e-10 |a_ii|` or not finite (the test
-    /// of the arc-length correction, ADR 0480), so that Newton's method also iterates on a regular tangent that is not
-    /// positive definite. Off by default.
+    /// The indefinite tangent: every factor of an attempt without a load-factor control takes the `L D L^T` with
+    /// non-zero pivots (`PivotRule::NonZero`), a pivot refused only when `|d| <= 1e-10 |a_ii|` or not finite (the test
+    /// of the arc-length correction), so that Newton's method also iterates on a regular tangent that is not positive
+    /// definite. Off by default.
     pub indefinite_tangent: bool,
-    /// The retry with the indefinite tangent (ADR 0719 D1): read only by [`solve`] and [`solve_with`]. An attempt that fails
-    /// with a refused factor (its cause starts with `"singular tangent"`) is made once more from the same committed state to
-    /// the same load factor with [`NewtonOptions::indefinite_tangent`]; a retry that also fails is the attempt's failure, its
-    /// cause followed by `"; retried with the indefinite tangent (ADR 0719 D1) after: "` and the first cause, and the driver
-    /// halves as without it. Every accepted state's inertia is recorded in [`LoadStep::inertia`] (ADR 0719 D2). Off by
-    /// default; refused (key `"indefinite_retry"`) with `indefinite_tangent`, with a contribution, and by
-    /// every other entry point that takes the options.
+    /// The retry with the indefinite tangent: read only by [`solve`] and [`solve_with`]. An attempt that fails with a
+    /// refused factor (its cause starts with `"singular tangent"`) is made once more from the same committed state to
+    /// the same load factor with [`NewtonOptions::indefinite_tangent`]; a retry that also fails is the attempt's
+    /// failure, its cause followed by `"; retried with the indefinite tangent after: "` and the first cause, and the
+    /// driver halves as without it. Every accepted state's inertia is recorded in [`LoadStep::inertia`]. Off by
+    /// default; refused (key `"indefinite_retry"`) with `indefinite_tangent`, with a contribution, and by every other
+    /// entry point that takes the options.
     pub indefinite_retry: bool,
 }
 
@@ -1238,29 +1237,28 @@ impl NewtonOptions {
         self.max_iterations = n;
         self
     }
-    /// The same options with another factor of the reduced tangent (ADR 0542 D1).
+    /// The same options with another factor of the reduced tangent.
     pub fn factor(mut self, factor: DirectFactor) -> NewtonOptions {
         self.factor = factor;
         self
     }
-    /// The same options with the stagnation acceptance at the rounding bound switched on or off (ADR 0619 D1).
+    /// The same options with the stagnation acceptance at the rounding bound switched on or off.
     pub fn stagnation(mut self, on: bool) -> NewtonOptions {
         self.stagnation = on;
         self
     }
-    /// The same options with the indefinite tangent switched on or off (ADR 0694 D2).
+    /// The same options with the indefinite tangent switched on or off.
     pub fn indefinite_tangent(mut self, on: bool) -> NewtonOptions {
         self.indefinite_tangent = on;
         self
     }
-    /// The same options with the retry with the indefinite tangent switched on or off (ADR 0719 D1).
+    /// The same options with the retry with the indefinite tangent switched on or off.
     pub fn indefinite_retry(mut self, on: bool) -> NewtonOptions {
         self.indefinite_retry = on;
         self
     }
 
-    /// ADR 0719 D1: the refusal of [`NewtonOptions::indefinite_retry`] by an entry point that does not read it (`entry`
-    /// names it).
+    /// The refusal of [`NewtonOptions::indefinite_retry`] by an entry point that does not read it (`entry` names it).
     pub(crate) fn refuse_indefinite_retry(&self, entry: &str) -> Result<()> {
         if self.indefinite_retry {
             return Err(invalid("indefinite_retry", format!(
@@ -1321,12 +1319,12 @@ pub struct LoadStep {
     pub energies: Vec<f64>,
     /// Halvings of the user step before this increment converged.
     pub halvings: usize,
-    /// With [`NewtonOptions::indefinite_retry`], the inertia of the accepted state (ADR 0719 D2): the number of negative
-    /// pivots of the `L D L^T` with non-zero pivots of the reduced tangent at the converged iterate, `None` when that factor
+    /// With [`NewtonOptions::indefinite_retry`], the inertia of the accepted state: the number of negative pivots of
+    /// the `L D L^T` with non-zero pivots of the reduced tangent at the converged iterate, `None` when that factor
     /// refuses a pivot; `None` without the option.
     pub inertia: Option<usize>,
-    /// With [`NewtonOptions::indefinite_retry`], whether the increment was accepted by the retry with the indefinite tangent
-    /// (ADR 0719 D1); `false` otherwise.
+    /// With [`NewtonOptions::indefinite_retry`], whether the increment was accepted by the retry with the indefinite
+    /// tangent; `false` otherwise.
     pub retried: bool,
 }
 
@@ -1352,7 +1350,7 @@ enum Failure {
 }
 
 fn classify(e: FemError) -> Failure {
-    // ADR 0489 D4: a non-converged local creep iteration stays located, as an inverted point.
+    // A non-converged local creep iteration stays located, as an inverted point.
     let inverted = matches!(&e, FemError::Element { source, .. }
         if matches!(source.as_ref(), FemError::InvalidValue { key, .. }
             if *key == INVERSION_KEY || *key == crate::mat_creep::ITERATION_KEY));
@@ -1368,7 +1366,7 @@ struct Attempt {
     states: Vec<ElementState>,
     residuals: Vec<f64>,
     energies: Vec<f64>,
-    /// The internal force of the converged iterate, without the contributions (ADR 0479 D2).
+    /// The internal force of the converged iterate, without the contributions.
     fint: Vec<f64>,
 }
 
@@ -1376,9 +1374,9 @@ fn norm(v: impl Iterator<Item = f64>) -> f64 {
     v.map(|x| x * x).sum::<f64>().sqrt()
 }
 
-/// An extra contribution to the Newton driver (ADR 0440 D7): a force added to the internal force and a tangent added to
-/// the tangent at every iteration. An external load that depends on the displacement (a follower pressure) enters with a
-/// minus sign; a contact force enters as it is.
+/// An extra contribution to the Newton driver: a force added to the internal force and a tangent added to the tangent
+/// at every iteration. An external load that depends on the displacement (a follower pressure) enters with a minus
+/// sign; a contact force enters as it is.
 pub trait Contribution {
     /// The name used in the driver's errors.
     fn name(&self) -> &str;
@@ -1387,20 +1385,20 @@ pub trait Contribution {
     /// equations. Triplets off the tangent's pattern extend it.
     fn add(&self, u: &[f64], load_factor: f64, force: &mut [f64], tangent: &mut Vec<(usize, usize, f64)>)
         -> Result<()>;
-    /// Whether the reference of the driver's relative residual is also at least the norm of this contribution's force and
-    /// of the internal force without the contributions (ADR 0479 D2: an inertia force that balances the internal force of
-    /// a free body). `false` (the default) keeps the reference of ADR 0404.
+    /// Whether the reference of the driver's relative residual is also at least the norm of this contribution's force
+    /// and of the internal force without the contributions (an inertia force that balances the internal force of a free
+    /// body). `false` (the default) keeps the reference.
     fn in_residual_reference(&self) -> bool {
         false
     }
-    /// An extra lower bound of the reference of the driver's relative residual at `(u, load_factor)` (ADR 0603 D3), read
-    /// only when [`Contribution::in_residual_reference`] is `true` and taken only when `> 0`: the scale of the terms whose
-    /// cancellation the contribution's force is. The default `0.0` keeps the reference of ADR 0479 D2 bit for bit.
+    /// An extra lower bound of the reference of the driver's relative residual at `(u, load_factor)`, read only when
+    /// [`Contribution::in_residual_reference`] is `true` and taken only when `> 0`: the scale of the terms whose
+    /// cancellation the contribution's force is. The default `0.0` keeps the reference bit for bit.
     fn residual_reference_terms(&self, _u: &[f64], _load_factor: f64) -> f64 {
         0.0
     }
-    /// The contribution with its full (possibly unsymmetric) tangent, called instead of [`Contribution::add`] when
-    /// [`NewtonOptions::unsymmetric`] is set (ADR 0560 D1, D4). The default is [`Contribution::add`].
+    /// The contribution with its full (possibly unsymmetric) tangent, used by the arc-length tangents.
+    /// The default is [`Contribution::add`].
     fn add_full(
         &self,
         u: &[f64],
@@ -1410,21 +1408,21 @@ pub trait Contribution {
     ) -> Result<()> {
         self.add(u, load_factor, force, tangent)
     }
-    /// Whether the contribution has a tangent without its curvature part, taken by the driver for an iteration whose exact
-    /// tangent fails the pivot test (ADR 0570 D1, D2). The default is `false`: the driver then never changes its matrix.
+    /// Whether the contribution has a tangent without its curvature part, taken by the driver for an iteration whose
+    /// exact tangent fails the pivot test. The default is `false`: the driver then never changes its matrix.
     fn has_fallback_tangent(&self) -> bool {
         false
     }
-    /// The triplets of the tangent without the curvature part at `(u, load_factor)` (no force; ADR 0570 D1). Called only
-    /// when [`Contribution::has_fallback_tangent`] is true; the default adds nothing.
+    /// The triplets of the tangent without the curvature part at `(u, load_factor)` (no force). Called only when
+    /// [`Contribution::has_fallback_tangent`] is true; the default adds nothing.
     fn add_fallback_tangent(&self, u: &[f64], load_factor: f64, tangent: &mut Vec<(usize, usize, f64)>) -> Result<()> {
         let _ = (u, load_factor, tangent);
         Ok(())
     }
 }
 
-/// The step-control hook of the Newton driver (ADR 0440 D7): it sets the load factor each attempt aims at and is told the
-/// outcome. Halving and the load steps stay the driver's.
+/// The step-control hook of the Newton driver: it sets the load factor each attempt aims at and is told the outcome.
+/// Halving and the load steps stay the driver's.
 pub trait StepControl {
     /// The name used in the driver's errors.
     fn name(&self) -> &str;
@@ -1451,8 +1449,8 @@ pub struct DriverExtensions<'a> {
     pub step_control: Option<&'a mut dyn StepControl>,
 }
 
-/// Adds `triplets` to `a`: entries on the pattern in place, in triplet order; if any entry is off the pattern, the matrix
-/// is rebuilt on the union pattern by [`CsrMatrix::from_triplets`] of every entry (ADR 0440 D7).
+/// Adds `triplets` to `a`: entries on the pattern in place, in triplet order; if any entry is off the pattern, the
+/// matrix is rebuilt on the union pattern by [`CsrMatrix::from_triplets`] of every entry.
 pub fn add_triplets(a: &mut CsrMatrix, triplets: &[(usize, usize, f64)]) {
     let mut outside = Vec::new();
     for &(r, c, v) in triplets {
@@ -1479,9 +1477,9 @@ pub fn add_triplets(a: &mut CsrMatrix, triplets: &[(usize, usize, f64)]) {
     *a = CsrMatrix::from_triplets(n, all);
 }
 
-/// The contributions at `u` and `load_factor`: the force added to `fint` and the triplets to `k` (if given). Returns the
-/// extra reference of the relative residual (ADR 0479 D2): if a contribution is in the reference, the largest of the norm
-/// of `fint` on entry and of the forces of those contributions, else 0.
+/// The contributions at `u` and `load_factor`: the force added to `fint` and the triplets to `k` (if given). Returns
+/// the extra reference of the relative residual: if a contribution is in the reference, the largest of the norm of
+/// `fint` on entry and of the forces of those contributions, else 0.
 fn contribute(
     contributions: &[&dyn Contribution],
     u: &[f64],
@@ -1492,8 +1490,7 @@ fn contribute(
     contribute_with(contributions, u, load_factor, fint, k).map(|(r, _)| r)
 }
 
-/// [`contribute`], also whether a contribution entered the reference (ADR 0604 D2: the rounding bound of the last iterate
-/// applies).
+/// [`contribute`], also whether a contribution entered the reference (the rounding bound of the last iterate applies).
 fn contribute_with(
     contributions: &[&dyn Contribution],
     u: &[f64],
@@ -1514,7 +1511,7 @@ fn contribute_with(
         if c.in_residual_reference() {
             bounded = true;
             reference = reference.max(norm(force.iter().copied()));
-            // ADR 0603 D3: the contribution's terms, only when it gives a positive bound.
+            // The contribution's terms, only when it gives a positive bound.
             let terms = c.residual_reference_terms(u, load_factor);
             if terms > 0.0 {
                 reference = reference.max(terms);
@@ -1530,9 +1527,9 @@ fn contribute_with(
     Ok((reference, bounded))
 }
 
-/// [`contribute`] for the fallback of ADR 0570 D2: the same forces, the same reference and the same triplets added to `k`
-/// in the same order, and also the matrix `k` before the contributions, each contribution's own triplets and whether a
-/// contribution entered the reference (ADR 0604 D2).
+/// [`contribute`] for the fallback: the same forces, the same reference and the same triplets added to `k` in the same
+/// order, and also the matrix `k` before the contributions, each contribution's own triplets and whether a contribution
+/// entered the reference.
 #[allow(clippy::type_complexity)]
 fn contribute_split(
     contributions: &[&dyn Contribution],
@@ -1556,7 +1553,7 @@ fn contribute_split(
         if c.in_residual_reference() {
             bounded = true;
             reference = reference.max(norm(force.iter().copied()));
-            // ADR 0603 D3: the contribution's terms, only when it gives a positive bound.
+            // The contribution's terms, only when it gives a positive bound.
             let terms = c.residual_reference_terms(u, load_factor);
             if terms > 0.0 {
                 reference = reference.max(terms);
@@ -1571,9 +1568,9 @@ fn contribute_split(
     Ok((reference, before, per, bounded))
 }
 
-/// The rounding bound of the residual at the iterate `u` (ADR 0604 D1): `eps |(|K| |u|)|` over the free equations, `K` the
-/// assembled tangent with the contributions. The residual that one unit roundoff in every displacement and an equal
-/// evaluation error can produce; no float vector is expected to do better.
+/// The rounding bound of the residual at the iterate `u`: `eps |(|K| |u|)|` over the free equations, `K` the assembled
+/// tangent with the contributions. The residual that one unit roundoff in every displacement and an equal evaluation
+/// error can produce; no float vector is expected to do better.
 fn rounding_bound(k: &CsrMatrix, u: &[f64], free: &[usize]) -> f64 {
     let mut s = 0.0f64;
     for &i in free {
@@ -1585,10 +1582,9 @@ fn rounding_bound(k: &CsrMatrix, u: &[f64], free: &[usize]) -> f64 {
     f64::EPSILON * s.sqrt()
 }
 
-/// The per-element layout of the material states of a model (ADR 0440 D3): per element the number of points of its
-/// stiffness rule and the values per point (`Material::state_size`). With the warm start of ADR 0660 D1 the state of an
-/// Incompatible Hex8 carries its nine committed modes after these `points x values_per_point` values (ADR 0668 D2): the
-/// layout describes the material part only.
+/// The per-element layout of the material states of a model: per element the number of points of its stiffness rule and
+/// the values per point (`Material::state_size`). With the warm start the state of an Incompatible Hex8 carries its
+/// nine committed modes after these `points x values_per_point` values: the layout describes the material part only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StateLayout {
     points: Vec<usize>,
@@ -1653,11 +1649,11 @@ struct Problem<'a> {
     free: Vec<usize>,
     options: &'a NewtonOptions,
     contributions: &'a [&'a dyn Contribution],
-    /// The cached analysis of the supernodal factor (ADR 0566 D2); not read by the envelope factor.
+    /// The cached analysis of the supernodal factor; not read by the envelope factor.
     reuse: &'a FactorReuse,
-    /// The point context of every evaluation (ADR 0485 D3); the default for the static driver.
+    /// The point context of every evaluation; the default for the static driver.
     context: PointContext,
-    /// A nodal temperature field of the attempt (ADR 0534 D2); `None` for every path without one.
+    /// A nodal temperature field of the attempt; `None` for every path without one.
     field: Option<&'a FieldAt>,
 }
 
@@ -1676,9 +1672,9 @@ impl Problem<'_> {
         let mut energies = Vec::new();
         let (mut e_first, mut e_last) = (0.0, 0.0);
         let dofs = self.model.dof_map();
-        // ADR 0534 amendment 1: with a field whose expansion acts, the thermal force f_int(0) at the empty states enters the
-        // reference of the residual.
-        // ADR 0570 D2: a contribution with a tangent without its curvature part makes the attempt keep the element tangent.
+        // With a field whose expansion acts, the thermal force f_int(0) at the empty states enters the reference of the
+        // residual. A contribution with a tangent without its curvature part makes the attempt keep the element
+        // tangent.
         let fallback = self.contributions.iter().any(|c| c.has_fallback_tangent());
         let thermal_reference = match self.field {
             Some(field) if field.expansion => {
@@ -1689,15 +1685,15 @@ impl Problem<'_> {
             }
             _ => 0.0,
         };
-        // ADR 0619 D1: the residual of each iterate and whether it was within the rounding bound (only with the opt-in).
+        // The residual of each iterate and whether it was within the rounding bound (only with the opt-in).
         let mut floor: Vec<(f64, bool)> = Vec::new();
         for k in 0..=o.max_iterations {
-            // The trial states: a material with history updates them, always from the committed states (ADR 0475 D3);
-            // the linear material has none (D5).
+            // The trial states: a material with history updates them, always from the committed states; the linear
+            // material has none.
             let (mut fint, mut kt, trial) =
                 force_and_tangent(self.model, &u, states_c, o.threads, &self.context, self.field).map_err(classify)?;
-            // ADR 0479 D2: the internal force without the contributions is kept for the converged iterate, and a
-            // contribution may extend the reference of the residual.
+            // The internal force without the contributions is kept for the converged iterate, and a contribution may
+            // extend the reference of the residual.
             let mut elastic = None;
             let mut extra_reference = 0.0;
             let mut split = None;
@@ -1736,8 +1732,8 @@ impl Problem<'_> {
                     fint: elastic.unwrap_or(fint),
                 });
             }
-            // ADR 0619 D1: the stagnation acceptance (opt-in): this iterate and the two before it within the rounding bound,
-            // the last two corrections did not halve the residual, the energy test holds.
+            // The stagnation acceptance (opt-in): this iterate and the two before it within the rounding bound, the
+            // last two corrections did not halve the residual, the energy test holds.
             if o.stagnation {
                 let within = bounded && rn <= rounding_bound(&kt, &u, &self.free);
                 floor.push((rn, within));
@@ -1758,8 +1754,8 @@ impl Problem<'_> {
                     });
                 }
             }
-            // ADR 0604 D2: at the last iterate, a residual at the rounding bound of a step with a contribution in the
-            // reference is accepted (the relative test above is unchanged).
+            // At the last iterate, a residual at the rounding bound of a step with a contribution in the reference is
+            // accepted (the relative test above is unchanged).
             if k == o.max_iterations
                 && k >= 1
                 && bounded
@@ -1801,8 +1797,8 @@ impl Problem<'_> {
                 );
                 match exact {
                     Ok(du) => du,
-                    // ADR 0570 D2: the exact tangent failed the pivot test; this iteration takes the contributions'
-                    // tangents without their curvature part.
+                    // The exact tangent failed the pivot test; this iteration takes the contributions' tangents without
+                    // their curvature part.
                     Err(Failure::SingularTangent(_)) => {
                         let mut trip = Vec::new();
                         for (c, t) in self.contributions.iter().zip(per) {
@@ -1866,9 +1862,9 @@ impl Problem<'_> {
         unreachable!("the loop returns at k = max_iterations")
     }
 
-    /// ADR 0719 D2: the inertia of the state `u` with the trial states from the committed `states_c`: the reduced tangent
-    /// there (the driver's assembly, zero increments on the prescribed equations) by [`negative_pivots`]; `Some(0)` with no
-    /// free equation, `None` when the assembly fails or a pivot is refused.
+    /// The inertia of the state `u` with the trial states from the committed `states_c`: the reduced tangent there (the
+    /// driver's assembly, zero increments on the prescribed equations) by [`negative_pivots`]; `Some(0)` with no free
+    /// equation, `None` when the assembly fails or a pivot is refused.
     fn inertia_at(&self, u: &[f64], states_c: &[ElementState]) -> Option<usize> {
         let (_, kt, _) =
             force_and_tangent(self.model, u, states_c, self.options.threads, &self.context, self.field).ok()?;
@@ -1881,8 +1877,8 @@ impl Problem<'_> {
     }
 }
 
-/// The nested dissection order and symbolic analysis of the supernodal factor kept between the factorisations of the Newton
-/// driver (ADR 0566 D2): the analysis of the last reduced tangent's pattern, used again while the pattern is unchanged and
+/// The nested dissection order and symbolic analysis of the supernodal factor kept between the factorisations of the
+/// Newton driver: the analysis of the last reduced tangent's pattern, used again while the pattern is unchanged and
 /// made again when it changes. The factor's bits are those without the reuse. The envelope factor does not use it.
 #[derive(Debug, Default)]
 pub struct FactorReuse {
@@ -1908,9 +1904,9 @@ impl FactorReuse {
     }
 }
 
-/// The envelope `L D L^T` solve of the reduced tangent with the pivot test of the static solve (ADR 0275 arithmetic 4), or
-/// with `factor` [`DirectFactor::SupernodalNestedDissection`] the supernodal one with the same tests and texts (ADR 0542 D2),
-/// its order and symbolic analysis taken from `reuse` while the pattern is unchanged (ADR 0566 D2).
+/// The envelope `L D L^T` solve of the reduced tangent with the pivot test of the static solve, or with `factor`
+/// [`DirectFactor::SupernodalNestedDissection`] the supernodal one with the same tests and texts, its order and
+/// symbolic analysis taken from `reuse` while the pattern is unchanged.
 #[allow(clippy::too_many_arguments)]
 fn factor_solve(
     a: &CsrMatrix,
@@ -1978,8 +1974,8 @@ fn factor_solve(
     Ok(ldlt.solve(b))
 }
 
-/// ADR 0694 D2: the solve of [`factor_solve`] with the `L D L^T` of non-zero pivots (the same orders: reverse Cuthill-McKee
-/// for the envelope, nested dissection for the supernodal factor, made without the analysis cache) and the pivot test of the
+/// The solve of [`factor_solve`] with the `L D L^T` of non-zero pivots (the same orders: reverse Cuthill-McKee for the
+/// envelope, nested dissection for the supernodal factor, made without the analysis cache) and the pivot test of the
 /// arc-length correction, `|d| <= PIVOT_TOLERANCE |a_ii|` refused, with the texts of [`factor_solve`].
 fn factor_solve_indefinite(
     a: &CsrMatrix,
@@ -2027,8 +2023,8 @@ fn factor_solve_indefinite(
     Ok(ldlt.solve(b))
 }
 
-/// ADR 0719 D1: the attempt of `problem`, and when it fails with a refused factor the same attempt of `retry` (the options
-/// with the indefinite tangent); `true` with an attempt accepted by the retry. A retry that fails gives its failure with the
+/// The attempt of `problem`, and when it fails with a refused factor the same attempt of `retry` (the options with the
+/// indefinite tangent); `true` with an attempt accepted by the retry. A retry that fails gives its failure with the
 /// first cause appended.
 fn retrying(
     problem: &Problem<'_>,
@@ -2048,8 +2044,8 @@ fn retrying(
     }
 }
 
-/// ADR 0719 D1: the failure of a retry after the refused factor `first`, with that cause at the end of its own (the reason of
-/// a located inversion, or the text).
+/// The failure of a retry after the refused factor `first`, with that cause at the end of its own (the reason of a
+/// located inversion, or the text).
 fn retried_failure(failure: Failure, first: &str) -> Failure {
     let note = format!("; retried with the indefinite tangent (ADR 0719 D1) after: {first}");
     match failure {
@@ -2065,8 +2061,8 @@ fn retried_failure(failure: Failure, first: &str) -> Failure {
     }
 }
 
-/// ADR 0719 D2: the number of negative pivots of the `L D L^T` with non-zero pivots of `a` by the factor `factor` (the
-/// factors of [`factor_solve_indefinite`]); `None` when a pivot is refused (`|d| <= PIVOT_TOLERANCE |a_ii|` or not finite).
+/// The number of negative pivots of the `L D L^T` with non-zero pivots of `a` by the factor `factor` (the factors of
+/// [`factor_solve_indefinite`]); `None` when a pivot is refused (`|d| <= PIVOT_TOLERANCE |a_ii|` or not finite).
 fn negative_pivots(a: &CsrMatrix, factor: DirectFactor) -> Option<usize> {
     let diag = a.diag();
     let passes = |order: &[usize], pivots: &[f64]| {
@@ -2092,11 +2088,11 @@ fn negative_pivots(a: &CsrMatrix, factor: DirectFactor) -> Option<usize> {
     passes(ldlt.order(), ldlt.pivots()).then(|| ldlt.inertia().0)
 }
 
-/// The nonlinear static solve (ADR 0404 D5): total Lagrangian solids, the model's dead loads and `forces` times the load
-/// factor `lambda`, its prescribed displacements and `prescribed` times `lambda`, `lambda` from 0 to 1 in `options.steps`
-/// equal steps, each solved by Newton's method with the consistent tangent. A failed attempt halves the increment; after
-/// `options.max_halvings` halvings of one step the error names the inverted element (`FemError::Element`, key `"deformation
-/// gradient"`) or the step (`FemError::Solver { solver: "newton" }`).
+/// The nonlinear static solve: total Lagrangian solids, the model's dead loads and `forces` times the load factor
+/// `lambda`, its prescribed displacements and `prescribed` times `lambda`, `lambda` from 0 to 1 in `options.steps`
+/// equal steps, each solved by Newton's method with the consistent tangent. A failed attempt halves the increment;
+/// after `options.max_halvings` halvings of one step the error names the inverted element (`FemError::Element`, key
+/// `"deformation gradient"`) or the step (`FemError::Solver { solver: "newton" }`).
 pub fn solve(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -2106,9 +2102,9 @@ pub fn solve(
     solve_with(model, prescribed, forces, options, DriverExtensions::default())
 }
 
-/// [`solve`] with the extension points of ADR 0440 D7: the contributions are added to the internal force and the tangent
-/// at every iteration (and to the reactions), and the step-control hook sets the target of each attempt. With an empty list
-/// and no hook it is [`solve`].
+/// [`solve`] with the extension points: the contributions are added to the internal force and the tangent at every
+/// iteration (and to the reactions), and the step-control hook sets the target of each attempt. With an empty list and
+/// no hook it is [`solve`].
 pub fn solve_with(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -2123,7 +2119,7 @@ pub fn solve_with(
     model.validate()?;
     model.check_supported_nonlinear_shells()?;
     check_driver_model(model)?;
-    // ADR 0485 D4: the static driver has no time; the viscoelastic material needs one.
+    // The static driver has no time; the viscoelastic material needs one.
     if let Some((i, (set, m))) = model
         .materials()
         .iter()
@@ -2137,7 +2133,7 @@ pub fn solve_with(
             package: crate::mat_visco::FOLLOW_UP,
         });
     }
-    // ADR 0489 D3: nor the creep material.
+    // Nor the creep material.
     if let Some((i, (set, m))) = model
         .materials()
         .iter()
@@ -2152,7 +2148,7 @@ pub fn solve_with(
         });
     }
     options.check()?;
-    // ADR 0719 D1: the retry's inertia would need the contributions' tangents.
+    // The retry's inertia would need the contributions' tangents.
     if options.indefinite_retry && !contributions.is_empty() {
         return Err(invalid(
             "indefinite_retry",
@@ -2183,7 +2179,7 @@ pub fn solve_with(
         context: PointContext::default(),
         field: None,
     };
-    // ADR 0719 D1: the retry's options and problem, only with the opt-in.
+    // The retry's options and problem, only with the opt-in.
     let retry_options = options.indefinite_retry.then(|| NewtonOptions {
         indefinite_tangent: true,
         indefinite_retry: false,
@@ -2237,7 +2233,7 @@ pub fn solve_with(
             };
             match outcome {
                 Ok((a, retried)) => {
-                    // ADR 0719 D2: the inertia of the accepted state, before its states are committed.
+                    // The inertia of the accepted state, before its states are committed.
                     let inertia = match &retry {
                         None => None,
                         Some(_) => problem.inertia_at(&a.u, &states),
@@ -2327,10 +2323,10 @@ pub struct Equilibrium {
     pub energies: Vec<f64>,
 }
 
-/// One attempt of [`solve_with`] from a committed state (ADR 0688 D2): from the committed displacement `committed` (which
-/// must carry `lc` times the value of every prescribed equation, bit for bit), the committed element `states` and the
-/// committed load factor `lc`, to the load factor `lt` (`0 <= lc < lt`), with the load vector `load` at factor 1: the
-/// driver's predictor with the prescribed increment `(lt - lc) v`, then its Newton iteration, with its options and criteria
+/// One attempt of [`solve_with`] from a committed state: from the committed displacement `committed` (which must carry
+/// `lc` times the value of every prescribed equation, bit for bit), the committed element `states` and the committed
+/// load factor `lc`, to the load factor `lt` (`0 <= lc < lt`), with the load vector `load` at factor 1: the driver's
+/// predictor with the prescribed increment `(lt - lc) v`, then its Newton iteration, with its options and criteria
 /// (`options.steps` and `options.max_halvings` are not used: one attempt, no halving). The iterates are those of the
 /// attempt of [`solve_with`] from the same committed state, bit for bit. A failed attempt gives the located inversion
 /// (`FemError::Element`) or `FemError::Solver { solver: "newton" }` with the cause.
@@ -2416,12 +2412,12 @@ pub fn solve_increment(
     }
 }
 
-/// One attempt of the Newton driver (ADR 0479 D2): `f_int(u) + sum of the contributions(u) = load` on the free equations,
-/// from the displacement `start` and the committed element `states`, the model's prescribed equations and `prescribed`
-/// held at their values (load factor 1 from 1: `start` must carry them). The iteration is the attempt of [`solve_with`]
-/// (ADR 0404 D5 step 4) with its convergence criteria and options (`options.steps` and `options.max_halvings` are not
-/// used: one attempt, no halving). The prescribed equations need not remove the rigid-body motions (a contribution such as
-/// an inertia term may make the tangent regular); a singular tangent is refused by the pivot test. A failed attempt gives
+/// One attempt of the Newton driver: `f_int(u) + sum of the contributions(u) = load` on the free equations, from the
+/// displacement `start` and the committed element `states`, the model's prescribed equations and `prescribed` held at
+/// their values (load factor 1 from 1: `start` must carry them). The iteration is the attempt of [`solve_with`] (ADR
+/// 0404 D5 step 4) with its convergence criteria and options (`options.steps` and `options.max_halvings` are not used:
+/// one attempt, no halving). The prescribed equations need not remove the rigid-body motions (a contribution such as an
+/// inertia term may make the tangent regular); a singular tangent is refused by the pivot test. A failed attempt gives
 /// the located inversion (`FemError::Element`, key `"deformation gradient"`) or `FemError::Solver { solver: "newton" }`
 /// with the cause.
 pub fn solve_from(
@@ -2445,8 +2441,8 @@ pub fn solve_from(
     )
 }
 
-/// [`solve_from`] at the point context `context` (ADR 0485 D4): every material evaluation of the attempt gets it (time,
-/// time increment and temperature of the step), so that the viscoelastic material of [`crate::mat_visco`] relaxes over the
+/// [`solve_from`] at the point context `context`: every material evaluation of the attempt gets it (time, time
+/// increment and temperature of the step), so that the viscoelastic material of [`crate::mat_visco`] relaxes over the
 /// step; the other materials do not read the time. With the default context it is [`solve_from`].
 #[allow(clippy::too_many_arguments)]
 pub fn solve_from_at(
@@ -2472,9 +2468,9 @@ pub fn solve_from_at(
     )
 }
 
-/// [`solve_from`] with the analysis of the supernodal factor kept in `reuse` (ADR 0566 D2): a sequence of attempts given
-/// the same `reuse` analyses each pattern of the reduced tangent once while it is unchanged. The result is bit for bit that
-/// of [`solve_from`]; with the envelope factor `reuse` is not used.
+/// [`solve_from`] with the analysis of the supernodal factor kept in `reuse`: a sequence of attempts given the same
+/// `reuse` analyses each pattern of the reduced tangent once while it is unchanged. The result is bit for bit that of
+/// [`solve_from`]; with the envelope factor `reuse` is not used.
 #[allow(clippy::too_many_arguments)]
 pub fn solve_from_reusing(
     model: &SolidModel,
@@ -2500,8 +2496,8 @@ pub fn solve_from_reusing(
     )
 }
 
-/// [`solve_from_at`] with an optional nodal temperature field of the attempt and its thermal strain (ADR 0534 D2; the
-/// model is checked against the field by the caller).
+/// [`solve_from_at`] with an optional nodal temperature field of the attempt and its thermal strain (the model is
+/// checked against the field by the caller).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn solve_from_field(
     model: &SolidModel,
@@ -2528,7 +2524,7 @@ pub(crate) fn solve_from_field(
     )
 }
 
-/// [`solve_from_field`] with the cached analysis `reuse` (ADR 0566 D2).
+/// [`solve_from_field`] with the cached analysis `reuse`.
 #[allow(clippy::too_many_arguments)]
 fn solve_from_field_reusing(
     model: &SolidModel,
@@ -2543,7 +2539,7 @@ fn solve_from_field_reusing(
     reuse: &FactorReuse,
 ) -> Result<Equilibrium> {
     model.validate()?;
-    // ADR 0522 D4: Shell4 and Shell3 take the corotated element of ADR 0490.
+    // Shell4 and Shell3 take the corotated element.
     model.check_supported_nonlinear_shells()?;
     check_driver_model(model)?;
     options.check()?;
@@ -2601,8 +2597,8 @@ fn solve_from_field_reusing(
     }
 }
 
-/// The options of [`solve_in_time`] (ADR 0489 D5): the Newton options of each attempt, the largest equivalent creep-strain
-/// increment of a step at any point of a creep material (`f64::INFINITY`: no limit), and the halvings of one step.
+/// The options of [`solve_in_time`]: the Newton options of each attempt, the largest equivalent creep-strain increment
+/// of a step at any point of a creep material (`f64::INFINITY`: no limit), and the halvings of one step.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct TimeSteppingOptions {
@@ -2612,13 +2608,13 @@ pub struct TimeSteppingOptions {
     pub max_creep_increment: f64,
     /// The halvings of one step before the step is refused.
     pub max_halvings: usize,
-    /// A uniform temperature of every point, K (ADR 0499 D2; `None`: no temperature in the point context).
+    /// A uniform temperature of every point, K (`None`: no temperature in the point context).
     pub temperature: Option<f64>,
-    /// A uniform temperature against time, K (ADR 0526 D2): a piecewise linear table taken at the end time of every attempt
-    /// (`None`: none; refused together with `temperature`).
+    /// A uniform temperature against time, K: a piecewise linear table taken at the end time of every attempt (`None`:
+    /// none; refused together with `temperature`).
     pub temperature_history: Option<LoadTable>,
-    /// A nodal temperature field against time with the thermal strain of the materials' expansion (ADR 0534 D3): taken at the
-    /// end time of every attempt (`None`: none; refused together with `temperature` or `temperature_history`).
+    /// A nodal temperature field against time with the thermal strain of the materials' expansion: taken at the end
+    /// time of every attempt (`None`: none; refused together with `temperature` or `temperature_history`).
     pub temperature_field: Option<TemperatureFieldHistory>,
 }
 
@@ -2644,18 +2640,17 @@ impl TimeSteppingOptions {
         self.max_halvings = halvings;
         self
     }
-    /// With a uniform temperature of every point, K (ADR 0499 D2).
+    /// With a uniform temperature of every point, K.
     pub fn temperature(mut self, temperature: f64) -> TimeSteppingOptions {
         self.temperature = Some(temperature);
         self
     }
-    /// With a uniform temperature against time, K (ADR 0526 D2), taken at the end time of every attempt.
+    /// With a uniform temperature against time, K, taken at the end time of every attempt.
     pub fn temperature_history(mut self, table: LoadTable) -> TimeSteppingOptions {
         self.temperature_history = Some(table);
         self
     }
-    /// With a nodal temperature field against time and its thermal strain (ADR 0534 D3), taken at the end time of every
-    /// attempt.
+    /// With a nodal temperature field against time and its thermal strain, taken at the end time of every attempt.
     pub fn temperature_field(mut self, field: TemperatureFieldHistory) -> TimeSteppingOptions {
         self.temperature_field = Some(field);
         self
@@ -2695,8 +2690,8 @@ pub struct TimeStep {
     pub time: f64,
     /// The displacement, one value per equation.
     pub u: Vec<f64>,
-    /// The committed element states (with the warm start of ADR 0660 D1 an Incompatible Hex8's state ends with its nine
-    /// committed modes, ADR 0668 D2).
+    /// The committed element states (with the warm start an Incompatible Hex8's state ends with its nine committed
+    /// modes).
     pub states: Vec<ElementState>,
     /// The internal force at `u` with those states.
     pub internal_force: Vec<f64>,
@@ -2717,15 +2712,15 @@ pub struct TimeHistory {
     pub steps: Vec<TimeStep>,
 }
 
-/// Whether an error is the located non-converged local creep iteration (ADR 0489 D4).
+/// Whether an error is the located non-converged local creep iteration.
 fn is_creep_iteration(e: &FemError) -> bool {
     matches!(e, FemError::Element { source, .. }
         if matches!(source.as_ref(), FemError::InvalidValue { key, .. } if *key == crate::mat_creep::ITERATION_KEY))
 }
 
-/// The largest increment of the equivalent creep strain between two sets of element states, over the points of the elements
-/// marked in `creep`. With `cut` (the model's warm start, ADR 0668 D1) the values of element `e` are cut to their first
-/// `cut[e]` values, the material part, first: the committed modes of ADR 0660 D1 after it are not points.
+/// The largest increment of the equivalent creep strain between two sets of element states, over the points of the
+/// elements marked in `creep`. With `cut` (the model's warm start) the values of element `e` are cut to their first
+/// `cut[e]` values, the material part, first: the committed modes after it are not points.
 fn creep_increment(creep: &[bool], cut: Option<&[usize]>, old: &[ElementState], new: &[ElementState]) -> f64 {
     let ns = crate::mat_creep::STATE_SIZE;
     let mut worst = 0.0f64;
@@ -2747,8 +2742,8 @@ fn creep_increment(creep: &[bool], cut: Option<&[usize]>, old: &[ElementState], 
     worst
 }
 
-/// The load and displacement histories of [`solve_in_time_with`] (ADR 0499 D1): each a fixed pattern times a piecewise
-/// linear factor of time, taken at the end time of every attempt.
+/// The load and displacement histories of [`solve_in_time_with`]: each a fixed pattern times a piecewise linear factor
+/// of time, taken at the end time of every attempt.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TimeLoading {
     /// Load histories: `pattern s(t)` (one value per equation) added to the model's dead loads, in list order.
@@ -2774,15 +2769,15 @@ impl TimeLoading {
     }
 }
 
-/// The quasi-static time-stepping driver (ADR 0489 D5): the model's dead loads and its prescribed displacements and
-/// `prescribed`, constant in time, applied at `t = 0` by one attempt of [`solve_from_at`] (the instantaneous response, the
-/// first entry), then the steps to the end times `times` (finite, strictly increasing, the first positive; key `"times"`),
-/// each in sub-steps of one attempt of [`solve_from_at`] at the context of the sub-step's end time and length. A sub-step
-/// whose largest equivalent creep-strain increment exceeds `options.max_creep_increment`, or whose attempt fails, is
-/// discarded and its length halved (kept to the end of the step); after `options.max_halvings` halvings of one step the error
-/// is `FemError::Solver { solver: "creep time stepping" }` naming the step. A non-converged local creep iteration is
-/// returned at once with its element (`FemError::Element`, key [`crate::mat_creep::ITERATION_KEY`]). It is
-/// [`solve_in_time_with`] without histories.
+/// The quasi-static time-stepping driver: the model's dead loads and its prescribed displacements and `prescribed`,
+/// constant in time, applied at `t = 0` by one attempt of [`solve_from_at`] (the instantaneous response, the first
+/// entry), then the steps to the end times `times` (finite, strictly increasing, the first positive; key `"times"`),
+/// each in sub-steps of one attempt of [`solve_from_at`] at the context of the sub-step's end time and length. A
+/// sub-step whose largest equivalent creep-strain increment exceeds `options.max_creep_increment`, or whose attempt
+/// fails, is discarded and its length halved (kept to the end of the step); after `options.max_halvings` halvings of
+/// one step the error is `FemError::Solver { solver: "creep time stepping" }` naming the step. A non-converged local
+/// creep iteration is returned at once with its element (`FemError::Element`, key [`crate::mat_creep::ITERATION_KEY`]).
+/// It is [`solve_in_time_with`] without histories.
 pub fn solve_in_time(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -2792,17 +2787,17 @@ pub fn solve_in_time(
     solve_in_time_with(model, prescribed, &TimeLoading::default(), times, options)
 }
 
-/// [`solve_in_time`] with load and displacement histories (ADR 0499 D1): every attempt (the instantaneous one at `t = 0` and
-/// every sub-step, halved or not, to its end time `t1`) takes the load `f_dead + sum_j pattern_j s_j(t1)` and the prescribed
+/// [`solve_in_time`] with load and displacement histories: every attempt (the instantaneous one at `t = 0` and every
+/// sub-step, halved or not, to its end time `t1`) takes the load `f_dead + sum_j pattern_j s_j(t1)` and the prescribed
 /// values of the model and `prescribed` (constant) and of each motion, `value s_j(t1)` (written into the start of the
-/// attempt). With `options.temperature` every point context carries that uniform temperature (D2); with
-/// `options.temperature_history` the table's value at the attempt's end time `t1` (ADR 0526 D2: the material relaxes over
-/// the attempt at that temperature); with `options.temperature_field` the nodal field's value at `t1` and its thermal strain
-/// (ADR 0534 D3). Refused before any attempt: a load pattern of the wrong length or with a non-finite
-/// value (key `"load pattern"`), a table that does not cover `[0, t_last]` (keys `"load history"`, `"motion history"`,
-/// `"temperature"`), a motion of an equation already prescribed by the model, by `prescribed` or by an earlier motion (key
-/// `"motion history"`), a temperature together with a temperature history (key `"temperature"`), a temperature field not
-/// covering `[0, t_last]` or together with either, and the models of ADR 0534 D4.
+/// attempt). With `options.temperature` every point context carries that uniform temperature; with
+/// `options.temperature_history` the table's value at the attempt's end time `t1` (the material relaxes over the
+/// attempt at that temperature); with `options.temperature_field` the nodal field's value at `t1` and its thermal
+/// strain. Refused before any attempt: a load pattern of the wrong length or with a non-finite value (key `"load
+/// pattern"`), a table that does not cover `[0, t_last]` (keys `"load history"`, `"motion history"`, `"temperature"`),
+/// a motion of an equation already prescribed by the model, by `prescribed` or by an earlier motion (key `"motion
+/// history"`), a temperature together with a temperature history (key `"temperature"`), a temperature field not
+/// covering `[0, t_last]` or together with either, and the models.
 pub fn solve_in_time_with(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -2814,7 +2809,7 @@ pub fn solve_in_time_with(
     model.check_supported_nonlinear()?;
     check_driver_model(model)?;
     options.check()?;
-    // ADR 0558 D3: a creep material with the Arrhenius factor needs a temperature, refused before any attempt.
+    // A creep material with the Arrhenius factor needs a temperature, refused before any attempt.
     if options.temperature.is_none() && options.temperature_history.is_none() && options.temperature_field.is_none() {
         if let Some((i, (set, _))) = model.materials().iter().enumerate().find(|(_, (_, m))| {
             matches!(
@@ -2830,7 +2825,7 @@ pub fn solve_in_time_with(
                 )));
         }
     }
-    // ADR 0578 D2: a non-positive constant temperature or history point of a factor material, refused before any attempt.
+    // A non-positive constant temperature or history point of a factor material, refused before any attempt.
     crate::mat_creep::check_factor_temperature(
         model,
         options.temperature,
@@ -2862,7 +2857,7 @@ pub fn solve_in_time_with(
             ));
         }
     }
-    // ADR 0534 D3, D4: the field covers the run and the model takes it.
+    // The field covers the run and the model takes it.
     if let Some(field) = &options.temperature_field {
         if !field.covers(0.0, t_last) {
             let (lo, hi) = field.range();
@@ -2873,7 +2868,7 @@ pub fn solve_in_time_with(
         }
         crate::thermal::check_field_model(model, field)?;
     }
-    // ADR 0534 D3: the field at the end time of an attempt, with the thermal strain.
+    // The field at the end time of an attempt, with the thermal strain.
     let field_at = |t: f64| options.temperature_field.as_ref().map(|f| FieldAt::of(f, t, true));
     let mut u = vec![0.0; n];
     for &(eq, v) in &fixed {
@@ -2884,7 +2879,7 @@ pub fn solve_in_time_with(
         .iter()
         .map(|&m| matches!(model.materials()[m].1, Material::Creep { .. }))
         .collect();
-    // ADR 0668 D1: with the warm start the creep reading is cut to the material part of each element.
+    // With the warm start the creep reading is cut to the material part of each element.
     let cut: Option<Vec<usize>> = if model.incompatible_mode_warm_start() {
         let layout = StateLayout::of(model)?;
         Some(
@@ -2897,7 +2892,7 @@ pub fn solve_in_time_with(
     };
     let context = |t: f64, h: f64| -> Result<PointContext> {
         let c = PointContext::new().with_time(t, h)?;
-        // ADR 0526 D2: the temperature history at the end time of the attempt.
+        // The temperature history at the end time of the attempt.
         if let Some(table) = &options.temperature_history {
             return c.with_temperature(table.value(t).expect("temperature coverage checked"));
         }
@@ -2911,7 +2906,7 @@ pub fn solve_in_time_with(
     let eq = {
         let (f, p, s) = histories.at(0.0, &load, prescribed, &u);
         let field = field_at(0.0);
-        // ADR 0539 D6: the attempt at t = 0 starts from the undeformed reference state.
+        // The attempt at t = 0 starts from the undeformed reference state.
         let s = thermal_start(model, options, &p, &s, None, 0.0)?;
         solve_from_field(model, &p, &f, &s, &start, &options.newton, &[], &at0, field.as_ref())?
     };
@@ -2939,7 +2934,7 @@ pub fn solve_in_time_with(
             let attempt = {
                 let (f, p, s) = histories.at(t1, &load, prescribed, &u);
                 let field = field_at(t1);
-                // ADR 0539 D6: from the committed time `t` to the end of the attempt.
+                // From the committed time `t` to the end of the attempt.
                 let s = thermal_start(model, options, &p, &s, Some(t), t1)?;
                 solve_from_field(model, &p, &f, &s, &states, &options.newton, &[], &ctx, field.as_ref())
             };
@@ -2991,9 +2986,9 @@ pub fn solve_in_time_with(
     Ok(TimeHistory { steps })
 }
 
-/// The start of an attempt (ADR 0539 D6): `start` itself, or with the thermal predictor of the field of the options on, `start`
-/// plus the free thermal expansion increment of the change of the field from the committed time `from` (`None`: the reference
-/// state, `T = T_ref` everywhere) to the end time `to` of the attempt.
+/// The start of an attempt: `start` itself, or with the thermal predictor of the field of the options on, `start` plus
+/// the free thermal expansion increment of the change of the field from the committed time `from` (`None`: the
+/// reference state, `T = T_ref` everywhere) to the end time `to` of the attempt.
 fn thermal_start<'b>(
     model: &SolidModel,
     options: &TimeSteppingOptions,
@@ -3096,7 +3091,7 @@ impl<'a> Histories<'a> {
     }
 
     /// The load vector, the prescribed list and the start displacement of an attempt to the time `t` from the committed
-    /// displacement `u`; without histories the inputs themselves (the operations of ADR 0489 D5).
+    /// displacement `u`; without histories the inputs themselves (the operations).
     fn at<'b>(&self, t: f64, load: &'b [f64], prescribed: &'b [Prescribed], u: &'b [f64]) -> AttemptInputs<'b> {
         let f = if self.loads.is_empty() {
             Cow::Borrowed(load)

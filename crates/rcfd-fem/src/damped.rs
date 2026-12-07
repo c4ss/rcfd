@@ -1,8 +1,7 @@
-//! Damped and complex modes. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by ADR 0450 (F-414, design stub
-//! ADR 0317).
+//! Damped and complex modes.
 //!
 //! The roots `lambda` of `(lambda^2 M + lambda C + K + i H) x = 0` projected on `m` undamped modes `Phi` of
-//! [`crate::modal::modal_analysis`] (ADR 0450 D3): `K_r = Phi^T K Phi`, `M_r = Phi^T M Phi` (computed, not assumed diagonal),
+//! [`crate::modal::modal_analysis`]: `K_r = Phi^T K Phi`, `M_r = Phi^T M Phi` (computed, not assumed diagonal),
 //! `C_r = a M_r + b K_r` (Rayleigh) plus the projected [`Dashpot`]s, `H_r = sum eta_s Phi^T K_s Phi` of constant loss factors
 //! per element set; the `2 m` roots by [`rcfd_linalg::eigen_general::quadratic_eigen_with`]. Reporting: a root is oscillating
 //! when `Im lambda > REAL_TOLERANCE |lambda|`; each oscillating pair is reported once by its root with `Im lambda > 0`
@@ -11,35 +10,35 @@
 //! |lambda|`. The elimination path of the modal analysis only (no linear constraints, rigid sets or supports). The assembly
 //! takes the thread count; the dense algebra is sequential, so the result is bit-identical for any.
 //!
-//! ADR 0464 (F-532): with [`DampedOptions::residual_vectors`] the basis gains one static residual vector per dashpot,
-//! `K^-1 f_i` of its influence vector `f_i`, M-orthogonalised (classical Gram-Schmidt, twice) against the undamped modes and
-//! the vectors kept before it, and M-normalised; a vector whose M-norm falls to `RESIDUAL_DROP` of its own is dropped. Off
-//! (the default) the computation is that of ADR 0450, operation for operation.
+//! With [`DampedOptions::residual_vectors`] the basis gains one static residual vector per dashpot, `K^-1 f_i` of its
+//! influence vector `f_i`, M-orthogonalised (classical Gram-Schmidt, twice) against the undamped modes and the vectors
+//! kept before it, and M-normalised; a vector whose M-norm falls to `RESIDUAL_DROP` of its own is dropped. Off (the
+//! default) the computation is that, operation for operation.
 //!
-//! ADR 0467 (F-548): each mode reports `residual_share`, the M-weighted share of its shape in the residual-vector coordinates
-//! (0 without residual vectors), and `pseudo` when it exceeds `PSEUDO_SHARE`; the flagged roots are those of the strongly
-//! damped coordinates the vectors add, not of the continuum.
+//! Each mode reports `residual_share`, the M-weighted share of its shape in the residual-vector coordinates (0 without
+//! residual vectors), and `pseudo` when it exceeds `PSEUDO_SHARE`; the flagged roots are those of the strongly damped
+//! coordinates the vectors add, not of the continuum.
 //!
-//! ADR 0491 (F-577): the viscoelastic material, whose complex modulus depends on the frequency, is refused (through
+//! The viscoelastic material, whose complex modulus depends on the frequency, is refused (through
 //! [`SolidModel::check_supported`], naming [`crate::mat_visco::FOLLOW_UP`]); the direct harmonic solve takes it.
 //!
-//! ADR 0495 (F-582): with [`DampedOptions::viscoelastic_reference`] (a circular frequency `omega_ref`, and the temperature of
-//! a shifted material) the viscoelastic material is taken at that one frequency. The basis is the undamped modes of the model
+//! With [`DampedOptions::viscoelastic_reference`] (a circular frequency `omega_ref`, and the temperature of a shifted
+//! material) the viscoelastic material is taken at that one frequency. The basis is the undamped modes of the model
 //! with each viscoelastic material replaced by the isotropic elastic material of its storage shear and bulk moduli at
-//! `omega_ref`; its loss stiffness `int B^T D'' B`, `D'' = 2 G'' I_dev + K'' 1 (x) 1` of the loss moduli, is projected on that
-//! basis and added to the loss stiffness `H` of the equation. Every root carries the moduli at `omega_ref`. Without the option
-//! the material is refused as before; the option on a model without the material is refused.
+//! `omega_ref`; its loss stiffness `int B^T D'' B`, `D'' = 2 G'' I_dev + K'' 1 (x) 1` of the loss moduli, is projected
+//! on that basis and added to the loss stiffness `H` of the equation. Every root carries the moduli at `omega_ref`.
+//! Without the option the material is refused as before; the option on a model without the material is refused.
 //!
-//! ADR 0520 (F-586): with [`DampedOptions::viscoelastic_own_frequency`] as well, each of the lowest reported roots of that
-//! frozen solve is iterated to its own frequency: on the same basis (the storage modes at `omega_ref`) the projected problem
-//! at `w` takes `K_r(w) = K_rest + sum (G'(w) P^G + K'(w) P^K)` and `H_r(w) = H_eta + sum (G''(w) P^G + K''(w) P^K)`, where
-//! `P^G`, `P^K` are the projections of the stiffness of each viscoelastic material for unit shear and bulk moduli, `K_rest`
-//! that of the other materials and `H_eta` their constant loss factors; `C_r` (Rayleigh on the storage stiffness at
-//! `omega_ref`, dashpots) is kept. Start `w = omega_ref` (the frozen root), update `w <- Im lambda` of the root nearest the
-//! previous one, converged when `|dw| <= tolerance w`; not converged within the maximum count is refused. The reported
-//! roots are the converged ones, with [`DampedModes::own_frequency`] in the same order.
-//! ADR 0529 (F-609): with `OwnFrequency::skip_pseudo(true)` the roots flagged `pseudo` (ADR 0467) in the frozen solve are not
-//! iterated: they are reported as the frozen solve gave them, at `omega_ref`, with `OwnFrequencyRoot::skipped` set.
+//! With [`DampedOptions::viscoelastic_own_frequency`] as well, each of the lowest reported roots of that frozen solve
+//! is iterated to its own frequency: on the same basis (the storage modes at `omega_ref`) the projected problem at `w`
+//! takes `K_r(w) = K_rest + sum (G'(w) P^G + K'(w) P^K)` and `H_r(w) = H_eta + sum (G''(w) P^G + K''(w) P^K)`, where
+//! `P^G`, `P^K` are the projections of the stiffness of each viscoelastic material for unit shear and bulk moduli,
+//! `K_rest` that of the other materials and `H_eta` their constant loss factors; `C_r` (Rayleigh on the storage
+//! stiffness at `omega_ref`, dashpots) is kept. Start `w = omega_ref` (the frozen root), update `w <- Im lambda` of the
+//! root nearest the previous one, converged when `|dw| <= tolerance w`; not converged within the maximum count is
+//! refused. The reported roots are the converged ones, with [`DampedModes::own_frequency`] in the same order. With
+//! `OwnFrequency::skip_pseudo(true)` the roots flagged `pseudo` in the frozen solve are not iterated: they are reported
+//! as the frozen solve gave them, at `omega_ref`, with `OwnFrequencyRoot::skipped` set.
 
 use crate::assemble::{assemble_with, stiffness_with};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
@@ -56,17 +55,17 @@ use rcfd_linalg::eigen_general::{quadratic_eigen_with, Defect, GeneralEigenOptio
 use rcfd_linalg::sparse_chol::SparseLdlt;
 use rcfd_linalg::CsrMatrix;
 
-/// `|Im lambda| <= REAL_TOLERANCE |lambda|` is a real (non-oscillating) root (ADR 0450 D3.4).
+/// `|Im lambda| <= REAL_TOLERANCE |lambda|` is a real (non-oscillating) root.
 pub const REAL_TOLERANCE: f64 = 1e-6;
 
-/// A root whose shape carries a share above `PSEUDO_SHARE` in the residual-vector coordinates is flagged as a pseudo-mode of
-/// the truncation (ADR 0467).
+/// A root whose shape carries a share above `PSEUDO_SHARE` in the residual-vector coordinates is flagged as a
+/// pseudo-mode of the truncation.
 pub const PSEUDO_SHARE: f64 = 0.1;
 
-/// A residual vector whose M-norm after the orthogonalisation is at most `RESIDUAL_DROP` times its own is dropped (ADR 0464).
+/// A residual vector whose M-norm after the orthogonalisation is at most `RESIDUAL_DROP` times its own is dropped.
 pub const RESIDUAL_DROP: f64 = 1e-8;
 
-/// The fixed point of each root of a viscoelastic material on its own frequency (ADR 0520 D1).
+/// The fixed point of each root of a viscoelastic material on its own frequency.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct OwnFrequency {
@@ -76,7 +75,7 @@ pub struct OwnFrequency {
     pub tolerance: f64,
     /// The most solves after the frozen one; not converged by then is refused.
     pub max_iterations: usize,
-    /// Leave the roots flagged `pseudo` (ADR 0467) in the frozen solve at the reference frequency, not iterated (ADR 0529).
+    /// Leave the roots flagged `pseudo` in the frozen solve at the reference frequency, not iterated.
     pub skip_pseudo: bool,
 }
 
@@ -90,7 +89,7 @@ impl OwnFrequency {
             skip_pseudo: false,
         }
     }
-    /// With the roots flagged as pseudo-modes of the residual vectors left at the reference frequency (ADR 0529).
+    /// With the roots flagged as pseudo-modes of the residual vectors left at the reference frequency.
     pub fn skip_pseudo(mut self, skip: bool) -> OwnFrequency {
         self.skip_pseudo = skip;
         self
@@ -107,7 +106,7 @@ impl OwnFrequency {
     }
 }
 
-/// The record of one root iterated to its own frequency (ADR 0520).
+/// The record of one root iterated to its own frequency.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct OwnFrequencyRoot {
@@ -119,7 +118,7 @@ pub struct OwnFrequencyRoot {
     pub iterations: usize,
     /// The last relative change of the frequency, `|Im lambda - omega| / Im lambda` (0 when equal).
     pub change: f64,
-    /// The root was flagged `pseudo` and left at the reference frequency, not iterated (ADR 0529).
+    /// The root was flagged `pseudo` and left at the reference frequency, not iterated.
     pub skipped: bool,
 }
 
@@ -135,13 +134,13 @@ pub struct DampedOptions {
     pub dashpots: Vec<Dashpot>,
     /// Constant loss factors per element set (the set of a material of the model).
     pub loss_factors: Vec<(String, LossFactor)>,
-    /// Static residual vectors of the dashpots in the basis (ADR 0464; default off).
+    /// Static residual vectors of the dashpots in the basis (default off).
     pub residual_vectors: bool,
-    /// The circular frequency, rad/s, at which a viscoelastic material is taken (ADR 0495; default none: refused).
+    /// The circular frequency, rad/s, at which a viscoelastic material is taken (default none: refused).
     pub reference_omega: Option<f64>,
-    /// The temperature, K, of a viscoelastic material with a time-temperature shift (ADR 0495; default none).
+    /// The temperature, K, of a viscoelastic material with a time-temperature shift (default none).
     pub reference_temperature: Option<f64>,
-    /// Each root iterated to its own frequency (ADR 0520; default none: every root at the reference frequency).
+    /// Each root iterated to its own frequency (default none: every root at the reference frequency).
     pub own_frequency: Option<OwnFrequency>,
 }
 
@@ -164,14 +163,14 @@ impl DampedOptions {
         }
     }
     /// With the viscoelastic material of the model taken at the circular frequency `omega` (rad/s) and, for a shifted
-    /// material, the temperature (ADR 0495): the basis from its storage moduli there, its loss moduli as loss stiffness.
+    /// material, the temperature: the basis from its storage moduli there, its loss moduli as loss stiffness.
     pub fn viscoelastic_reference(mut self, omega: f64, temperature: Option<f64>) -> DampedOptions {
         self.reference_omega = Some(omega);
         self.reference_temperature = temperature;
         self
     }
-    /// With each of the lowest roots of a viscoelastic material iterated to its own frequency, on the basis of the storage
-    /// moduli at the reference frequency (ADR 0520; needs [`DampedOptions::viscoelastic_reference`]).
+    /// With each of the lowest roots of a viscoelastic material iterated to its own frequency, on the basis of the
+    /// storage moduli at the reference frequency (needs [`DampedOptions::viscoelastic_reference`]).
     pub fn viscoelastic_own_frequency(mut self, own: OwnFrequency) -> DampedOptions {
         self.own_frequency = Some(own);
         self
@@ -192,7 +191,7 @@ impl DampedOptions {
         self
     }
     /// With (or without) the static residual vectors `K^-1 f_i` of the dashpots' influence vectors, M-orthogonalised
-    /// against the undamped modes, in the basis (ADR 0464).
+    /// against the undamped modes, in the basis.
     pub fn residual_vectors(mut self, on: bool) -> DampedOptions {
         self.residual_vectors = on;
         self
@@ -224,14 +223,14 @@ pub struct DampedMode {
     pub shape: Vec<C64>,
     /// The backward residual of the projected quadratic problem.
     pub residual: f64,
-    /// The M-weighted share of the shape carried by the residual-vector coordinates of the basis, in `[0, 1]`
-    /// (exactly 0 without residual vectors; ADR 0467).
+    /// The M-weighted share of the shape carried by the residual-vector coordinates of the basis, in `[0, 1]` (exactly
+    /// 0 without residual vectors).
     pub residual_share: f64,
-    /// Whether `residual_share > PSEUDO_SHARE`: a pseudo-mode of the truncation, not a root of the continuum (ADR 0467).
+    /// Whether `residual_share > PSEUDO_SHARE`: a pseudo-mode of the truncation, not a root of the continuum.
     pub pseudo: bool,
 }
 
-/// The damped modes of a model (ADR 0450 D3).
+/// The damped modes of a model.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct DampedModes {
@@ -249,14 +248,14 @@ pub struct DampedModes {
     pub oscillating: usize,
     /// Reported real (non-oscillating) roots.
     pub non_oscillating: usize,
-    /// Reported roots flagged as pseudo-modes (ADR 0467).
+    /// Reported roots flagged as pseudo-modes.
     pub pseudo_modes: usize,
     /// Defective groups of `roots` (indices into `roots`).
     pub defects: Vec<Defect>,
     /// Plain statements on the result, for example the non-oscillating roots.
     pub notes: Vec<String>,
-    /// With [`DampedOptions::viscoelastic_own_frequency`], one record per reported mode in the same order (ADR 0520); `roots`
-    /// and `defects` are then those of the frozen solve at the reference frequency. Empty otherwise.
+    /// With [`DampedOptions::viscoelastic_own_frequency`], one record per reported mode in the same order; `roots` and
+    /// `defects` are then those of the frozen solve at the reference frequency. Empty otherwise.
     pub own_frequency: Vec<OwnFrequencyRoot>,
     dofs: DofMap,
 }
@@ -298,8 +297,8 @@ fn m_norm(mass: &CsrMatrix, x: &[f64], y: &mut [f64]) -> f64 {
     x.iter().zip(y.iter()).map(|(a, b)| a * b).sum::<f64>().sqrt()
 }
 
-/// The M-weighted share of the Ritz vector `x` (coordinates on the basis, projected mass `mr` of order `m`) carried by the
-/// last `r` coordinates: `x_R^H (M_r)_RR x_R / x^H M_r x` (ADR 0467).
+/// The M-weighted share of the Ritz vector `x` (coordinates on the basis, projected mass `mr` of order `m`) carried by
+/// the last `r` coordinates: `x_R^H (M_r)_RR x_R / x^H M_r x`.
 fn coordinate_share(mr: &[f64], m: usize, r: usize, x: &[C64]) -> f64 {
     let quad = |lo: usize| -> f64 {
         let mut s = 0.0;
@@ -319,8 +318,8 @@ fn coordinate_share(mr: &[f64], m: usize, r: usize, x: &[C64]) -> f64 {
     }
 }
 
-/// The static residual vectors of the dashpots (ADR 0464 D1): `r_i = K^-1 f_i`, M-orthogonalised twice against the modes
-/// and the vectors kept, M-normalised; the count of dropped vectors.
+/// The static residual vectors of the dashpots: `r_i = K^-1 f_i`, M-orthogonalised twice against the modes and the
+/// vectors kept, M-normalised; the count of dropped vectors.
 fn residual_vectors(
     k: &CsrMatrix,
     mass: &CsrMatrix,
@@ -363,8 +362,8 @@ fn residual_vectors(
 }
 
 /// `r` M-orthogonalised against `basis` (classical Gram-Schmidt in the inner product `x^T M y`, made twice) and
-/// M-normalised (ADR 0464 D1 step 3, shared with the residual vectors of ADR 0474). `false` (the vector dropped) when its
-/// M-norm before is zero or not finite, or after is at most [`RESIDUAL_DROP`] times before. `y` is work space of `r`'s size.
+/// M-normalised (ADR 0464 D1 step 3, shared with the residual vectors). `false` (the vector dropped) when its M-norm
+/// before is zero or not finite, or after is at most [`RESIDUAL_DROP`] times before. `y` is work space of `r`'s size.
 pub(crate) fn m_orthonormalise(mass: &CsrMatrix, r: &mut [f64], basis: &[&[f64]], y: &mut [f64]) -> bool {
     let own = m_norm(mass, r, y);
     if own == 0.0 || !own.is_finite() {
@@ -392,7 +391,7 @@ pub(crate) fn m_orthonormalise(mass: &CsrMatrix, r: &mut [f64], basis: &[&[f64]]
     true
 }
 
-/// The reported mode of the root `lam` with Ritz vector `x` (ADR 0450 D3.4), `None` for a root that is not reported.
+/// The reported mode of the root `lam` with Ritz vector `x`, `None` for a root that is not reported.
 #[allow(clippy::too_many_arguments)]
 fn report(
     lam: C64,
@@ -439,7 +438,7 @@ fn by_frequency(p: &DampedMode, q: &DampedMode) -> std::cmp::Ordering {
         .then(p.eigenvalue.abs().total_cmp(&q.eigenvalue.abs()))
 }
 
-/// The own-frequency options checked (ADR 0520 D1).
+/// The own-frequency options checked.
 fn check_own_frequency(options: &DampedOptions) -> Result<()> {
     let Some(own) = &options.own_frequency else {
         return Ok(());
@@ -464,8 +463,8 @@ fn check_own_frequency(options: &DampedOptions) -> Result<()> {
     Ok(())
 }
 
-/// The viscoelastic materials taken at the reference frequency (ADR 0495 D1): the model with each replaced by the elastic
-/// material of its storage moduli, and per material index the loss matrix `D''`.
+/// The viscoelastic materials taken at the reference frequency: the model with each replaced by the elastic material of
+/// its storage moduli, and per material index the loss matrix `D''`.
 struct ViscoReference {
     storage: SolidModel,
     loss: Vec<Option<Matrix6>>,
@@ -527,8 +526,8 @@ fn viscoelastic_reference(model: &SolidModel, options: &DampedOptions) -> Result
     }))
 }
 
-/// The damped modes of a model with Rayleigh damping, dashpots and constant loss factors, on its lowest undamped modes. A
-/// viscoelastic material is taken at the reference frequency of the options (ADR 0495).
+/// The damped modes of a model with Rayleigh damping, dashpots and constant loss factors, on its lowest undamped modes.
+/// A viscoelastic material is taken at the reference frequency of the options.
 pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<DampedModes> {
     model.validate()?;
     check_own_frequency(options)?;
@@ -539,7 +538,7 @@ pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<Dampe
         None => model,
     };
     model.check_supported()?;
-    // ADR 0525 D2: the damped modes take the formulations; Incompatible with a viscoelastic material is refused.
+    // The damped modes take the formulations; Incompatible with a viscoelastic material is refused.
     crate::hex8x::refuse_incompatible_viscoelastic(original, "the damped modes")?;
     if crate::mpc::uses_transformation(model) {
         return Err(invalid(
@@ -615,7 +614,7 @@ pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<Dampe
         };
         pots.push((ea, eb, c));
     }
-    // ADR 0464: the residual vectors need a nonsingular stiffness.
+    // The residual vectors need a nonsingular stiffness.
     let residual = options.residual_vectors && !pots.is_empty();
     let fixed = if residual {
         let fixed = prescribed_equations(model, &[])?;
@@ -911,8 +910,8 @@ pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<Dampe
 /// A viscoelastic material of the model with the projections `P^G`, `P^K` of its stiffness for unit shear and bulk moduli.
 type ViscoPart<'a> = (&'a Material, Vec<f64>, Vec<f64>);
 
-/// The projected pieces of the own-frequency iteration (ADR 0520 D1): the viscoelastic materials; `K_rest` of the other
-/// materials; `H_eta` of their constant loss factors.
+/// The projected pieces of the own-frequency iteration: the viscoelastic materials; `K_rest` of the other materials;
+/// `H_eta` of their constant loss factors.
 struct OwnSetup<'a> {
     visco: Vec<ViscoPart<'a>>,
     k_rest: Option<Vec<f64>>,

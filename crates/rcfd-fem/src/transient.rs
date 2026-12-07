@@ -1,29 +1,28 @@
 //! Linear transient dynamics: Newmark and generalised-alpha integration, damping, load histories, integrator state.
-//! Declared by ADR 0291; filled by ADR 0389 (the registration of F-398; design stub ADR 0301).
 //!
-//! `M a + C v + K u = f(t)` on the system reduced by the model's zero prescribed displacements ([`crate::constraint::reduce`]
-//! of [`crate::assemble::stiffness_with`] and [`crate::mass::consistent_with`]), `C = alpha_R M + beta_R K` (Rayleigh) and
-//! `f(t) = sum_j table_j(t) pattern_j` ([`LoadHistory`]). The methods (ADR 0389 D1): Newmark (1959) with `beta`, `gamma`
-//! (average acceleration `1/4, 1/2` by default) and the generalised-alpha method of Chung and Hulbert (1993) with the
-//! high-frequency spectral radius `rho_inf`:
-//! `alpha_m = (2 rho - 1)/(rho + 1)`, `alpha_f = rho/(rho + 1)`, `gamma = 1/2 - alpha_m + alpha_f`, `beta = (1 - alpha_m +
-//! alpha_f)^2/4`, equilibrium `M a_{n+1-alpha_m} + C v_{n+1-alpha_f} + K u_{n+1-alpha_f} = (1 - alpha_f) f_{n+1} + alpha_f
-//! f_n`. Newmark is the case `alpha_m = alpha_f = 0`. One step solves `S a_{n+1} = r` with the effective matrix `S = c_M M +
-//! c_K K`, formed and factored once.
+//! `M a + C v + K u = f(t)` on the system reduced by the model's zero prescribed displacements
+//! ([`crate::constraint::reduce`] of [`crate::assemble::stiffness_with`] and [`crate::mass::consistent_with`]), `C =
+//! alpha_R M + beta_R K` (Rayleigh) and `f(t) = sum_j table_j(t) pattern_j` ([`LoadHistory`]). The methods: Newmark
+//! (1959) with `beta`, `gamma` (average acceleration `1/4, 1/2` by default) and the generalised-alpha method of Chung
+//! and Hulbert (1993) with the high-frequency spectral radius `rho_inf`: `alpha_m = (2 rho - 1)/(rho + 1)`, `alpha_f =
+//! rho/(rho + 1)`, `gamma = 1/2 - alpha_m + alpha_f`, `beta = (1 - alpha_m + alpha_f)^2/4`, equilibrium `M
+//! a_{n+1-alpha_m} + C v_{n+1-alpha_f} + K u_{n+1-alpha_f} = (1 - alpha_f) f_{n+1} + alpha_f f_n`. Newmark is the case
+//! `alpha_m = alpha_f = 0`. One step solves `S a_{n+1} = r` with the effective matrix `S = c_M M + c_K K`, formed and
+//! factored once.
 //!
 //! The state ([`TransientState`]: `t0`, the step index `n`, `u`, `v`, `a`) is saved and restored bit for bit; the time is
 //! `t0 + n dt`, never accumulated. The steps use no threads; the assembly is bit-identical for any thread count.
 //!
-//! The transformation path (ADR 0393): a model with linear constraints, rigid sets or elastic supports, or with prescribed
-//! motion histories ([`MotionHistory`]), is integrated on `x = T q + g(t)` of [`crate::mpc`], `g(t) = sum_j s_j(t) g_j`:
-//! `M_r q'' + C_r q' + K_r q = T^T f - sum_j (s_j T^T K g_j + s_j' T^T C g_j + s_j'' T^T M g_j)`, `M_r = T^T M T`, `K_r =
+//! The transformation path: a model with linear constraints, rigid sets or elastic supports, or with prescribed motion
+//! histories ([`MotionHistory`]), is integrated on `x = T q + g(t)` of [`crate::mpc`], `g(t) = sum_j s_j(t) g_j`: `M_r
+//! q'' + C_r q' + K_r q = T^T f - sum_j (s_j T^T K g_j + s_j' T^T C g_j + s_j'' T^T M g_j)`, `M_r = T^T M T`, `K_r =
 //! T^T K T` (the supports added), `C_r = alpha_R M_r + beta_R K_r`. The derivatives of a motion table are its central
-//! differences with the step, `s' = (s(t + dt) - s(t - dt))/(2 dt)`, `s'' = (s(t + dt) - 2 s(t) + s(t - dt))/dt^2` (second
-//! order), so a motion table covers one step beyond each end of the run. A model without these features runs the lines of
-//! ADR 0389 unchanged.
+//! differences with the step, `s' = (s(t + dt) - s(t - dt))/(2 dt)`, `s'' = (s(t + dt) - 2 s(t) + s(t - dt))/dt^2`
+//! (second order), so a motion table covers one step beyond each end of the run. A model without these features runs
+//! the lines unchanged.
 //!
-//! ADR 0459 (F-542): the orthotropic and the tabulated material of ADR 0452 on solid elements, both paths, through the
-//! per-point stiffness (a table at the model's temperature field); not with a cyclic constraint.
+//! The orthotropic and the tabulated material on solid elements, both paths, through the per-point stiffness (a table
+//! at the model's temperature field); not with a cyclic constraint.
 
 use crate::assemble::point_stiffness;
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
@@ -68,7 +67,7 @@ impl Method {
         Method::Newmark { beta: 0.25, gamma: 0.5 }
     }
 
-    /// The four parameters `(alpha_m, alpha_f, beta, gamma)` (ADR 0389 D1).
+    /// The four parameters `(alpha_m, alpha_f, beta, gamma)`.
     pub fn parameters(&self) -> Result<[f64; 4]> {
         match *self {
             Method::Newmark { beta, gamma } => {
@@ -229,9 +228,9 @@ impl LoadHistory {
     }
 }
 
-/// A prescribed motion history (ADR 0393): the displacement of each listed node component is its value (an amplitude, m)
-/// times the table's factor, `u(t) = value s(t)`. The table must cover one step beyond each end of the run (its first and
-/// second derivatives are central differences with the step).
+/// A prescribed motion history: the displacement of each listed node component is its value (an amplitude, m) times the
+/// table's factor, `u(t) = value s(t)`. The table must cover one step beyond each end of the run (its first and second
+/// derivatives are central differences with the step).
 #[derive(Debug, Clone, PartialEq)]
 pub struct MotionHistory {
     /// The moved node components with their amplitudes.
@@ -258,14 +257,14 @@ struct ReducedMotion {
     table: LoadTable,
 }
 
-/// The transformation path (ADR 0393).
+/// The transformation path.
 #[derive(Debug, Clone)]
 struct MotionPath {
     tr: Transformation,
     motions: Vec<ReducedMotion>,
 }
 
-/// Relative tolerance of the admissibility of an initial state on the transformation path (ADR 0393 D3).
+/// Relative tolerance of the admissibility of an initial state on the transformation path.
 const ADMISSIBLE_TOLERANCE: f64 = 1e-9;
 
 fn motion_error(reason: String) -> FemError {
@@ -410,7 +409,7 @@ impl TransientState {
     }
 }
 
-/// The time integrator of a linear model (ADR 0389).
+/// The time integrator of a linear model.
 #[derive(Debug, Clone)]
 pub struct Integrator {
     k: CsrMatrix,
@@ -427,8 +426,7 @@ pub struct Integrator {
     motion: Option<MotionPath>,
 }
 
-/// The model check of both paths (ADR 0459 D1, D3): solid elements and, with the shells option, Shell4 and Shell3 (ADR 0798
-/// D1).
+/// The model check of both paths: solid elements and, with the shells option, Shell4 and Shell3.
 fn check_entry(model: &SolidModel) -> Result<()> {
     model.check_supported_solids_with_materials()?;
     crate::mat_ortho::refuse_with_cyclic(model)
@@ -461,16 +459,16 @@ fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
 }
 
 impl Integrator {
-    /// The integrator of a model with its zero prescribed displacements, the load histories (full patterns) and the options.
-    /// A model with linear constraints, rigid sets or elastic supports is integrated on the transformation (ADR 0393).
+    /// The integrator of a model with its zero prescribed displacements, the load histories (full patterns) and the
+    /// options. A model with linear constraints, rigid sets or elastic supports is integrated on the transformation.
     pub fn new(model: &SolidModel, loads: &[LoadHistory], options: &TransientOptions) -> Result<Integrator> {
         Integrator::with_motion(model, loads, &[], options)
     }
 
-    /// The integrator of a model with prescribed motion histories (ADR 0393). Without motions and without linear
-    /// constraints, rigid sets and supports this is ADR 0389's integrator (the same lines). Otherwise the transformation
-    /// path: every constraint value of the model must be zero, a moved node component must not be prescribed by the model
-    /// nor named twice; load patterns have one value per mesh equation or per unknown of the transformation.
+    /// The integrator of a model with prescribed motion histories. Without motions and without linear constraints,
+    /// rigid sets and supports this is ADR 0389's integrator (the same lines). Otherwise the transformation path: every
+    /// constraint value of the model must be zero, a moved node component must not be prescribed by the model nor named
+    /// twice; load patterns have one value per mesh equation or per unknown of the transformation.
     pub fn with_motion(
         model: &SolidModel,
         loads: &[LoadHistory],
@@ -491,7 +489,7 @@ impl Integrator {
     ) -> Result<Integrator> {
         check_time_step(options.time_step)?;
         model.validate()?;
-        // ADR 0459 D1, D3: solid elements, also of the orthotropic and the tabulated material; not with a cyclic constraint.
+        // Solid elements, also of the orthotropic and the tabulated material; not with a cyclic constraint.
         check_entry(model)?;
         let parameters = options.method.parameters()?;
         let damping = options.damping.unwrap_or(Rayleigh {
@@ -768,13 +766,13 @@ impl Integrator {
         })
     }
 
-    /// The free equations (reduced index `i` is full equation `free()[i]`); on the transformation path the independent
-    /// unknowns of `x = T q + g` (ADR 0393).
+    /// The free equations (reduced index `i` is full equation `free[i]`); on the transformation path the independent
+    /// unknowns of `x = T q + g`.
     pub fn free(&self) -> &[usize] {
         &self.free
     }
 
-    /// The transformation, on the transformation path (ADR 0393).
+    /// The transformation, on the transformation path.
     pub fn transformation(&self) -> Option<&Transformation> {
         self.motion.as_ref().map(|mp| &mp.tr)
     }
@@ -827,7 +825,7 @@ impl Integrator {
         Ok(())
     }
 
-    /// The reduced load at `t` (the tables cover `t`), with the terms of the motion histories (ADR 0393 D1).
+    /// The reduced load at `t` (the tables cover `t`), with the terms of the motion histories.
     fn load(&self, t: f64) -> Vec<f64> {
         let mut f = vec![0.0; self.free.len()];
         for (pattern, table) in &self.loads {
@@ -952,7 +950,7 @@ impl Integrator {
     }
 
     /// Starts at `t0` from the reduced displacement and velocity (one value per entry of [`Integrator::free`]); the
-    /// acceleration solves `M a0 = f(t0) - C v0 - K u0` (ADR 0393).
+    /// acceleration solves `M a0 = f(t0) - C v0 - K u0`.
     pub fn start_reduced(&mut self, t0: f64, q0: &[f64], qdot0: &[f64]) -> Result<()> {
         if !t0.is_finite() {
             return Err(invalid("initial state", format!("start time {t0:e} is not finite")));
@@ -1075,11 +1073,11 @@ impl Integrator {
         self.run(1)
     }
 
-    /// Advances `steps` steps with, in addition to the load histories, the force `force` held over them: added to the load
-    /// at both ends of every step (ADR 0410 D1, the interface force of a co-simulation participant). One value per entry of
+    /// Advances `steps` steps with, in addition to the load histories, the force `force` held over them: added to the
+    /// load at both ends of every step (the interface force of a co-simulation participant). One value per entry of
     /// [`Integrator::n_unknowns`] (on the transformation path a vector of the mesh equations is also taken, as for load
-    /// patterns); reduced like a load pattern. Refuses, before any step, a wrong length, a non-finite value and a table that
-    /// does not cover the run.
+    /// patterns); reduced like a load pattern. Refuses, before any step, a wrong length, a non-finite value and a table
+    /// that does not cover the run.
     pub fn run_with_force(&mut self, steps: u64, force: &[f64]) -> Result<()> {
         let (t0, n) = {
             let s = self.current()?;
@@ -1168,8 +1166,8 @@ impl Integrator {
         full
     }
 
-    /// A full vector of the state (`which`: 0 displacement, 1 velocity, 2 acceleration); on the transformation path `T x +
-    /// sum_j c_j g_j` (ADR 0393 D1).
+    /// A full vector of the state (`which`: 0 displacement, 1 velocity, 2 acceleration); on the transformation path `T
+    /// x + sum_j c_j g_j`.
     fn full(&self, which: usize) -> Result<Vec<f64>> {
         let s = self.current()?;
         let x = [&s.u, &s.v, &s.a][which];

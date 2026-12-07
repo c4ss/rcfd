@@ -1,29 +1,24 @@
-//! Two-node shear-flexible beam (Beam2): sections, stiffness, mass and section forces. Declared by ADR 0291; filled by
-//! ADR 0417 (F-391, the package of ADR 0294).
+//! Two-node shear-flexible beam (Beam2): sections, stiffness, mass and section forces.
 //!
 //! A Beam2 element joins two nodes with six unknowns each, `(u_x, u_y, u_z, theta_x, theta_y, theta_z)` in global axes
-//! (small rotations). Its local frame ([`frame`]): `e_1` along the axis from node 0 to node 1, `e_3 = e_1 x v / |e_1 x v|`
-//! with the block's orientation vector `v`, `e_2 = e_3 x e_1`; the section axes y and z are `e_2` and `e_3`. In local axes
-//! the element is the exact prismatic Timoshenko beam (ADR 0417 arithmetic 2 and 3): axial `E A / L`, torsion `G J / L`, and in
-//! each bending plane the stiffness of the cantilever flexibility with shear, `Phi = 12 E I / (kappa G A L^2)`, which is also
-//! the energy of the "interdependent" shape functions (cubic deflection, quadratic section rotation, constant shear strain,
-//! [`plane_shape_coefficients`]). The consistent mass is the kinetic energy of the same interpolation with rotary inertia
-//! `rho I` in bending and `rho (I_y + I_z)` in torsion. The global matrices are `T^T K_l T`, `T` four copies of the rotation
-//! with rows `e_1, e_2, e_3`.
+//! (small rotations). Its local frame ([`frame`]): `e_1` along the axis from node 0 to node 1, `e_3 = e_1 x v / |e_1 x
+//! v|` with the block's orientation vector `v`, `e_2 = e_3 x e_1`; the section axes y and z are `e_2` and `e_3`. In
+//! local axes the element is the exact prismatic Timoshenko beam (ADR 0417 arithmetic 2 and 3): axial `E A / L`,
+//! torsion `G J / L`, and in each bending plane the stiffness of the cantilever flexibility with shear, `Phi = 12 E I /
+//! (kappa G A L^2)`, which is also the energy of the "interdependent" shape functions (cubic deflection, quadratic
+//! section rotation, constant shear strain, [`plane_shape_coefficients`]). The consistent mass is the kinetic energy of
+//! the same interpolation with rotary inertia `rho I` in bending and `rho (I_y + I_z)` in torsion. The global matrices
+//! are `T^T K_l T`, `T` four copies of the rotation with rows `e_1, e_2, e_3`.
 //!
-//! The solid-element routines of the [`Element`] trait (an isoparametric volume map, a 6 x 6 elasticity matrix) do not apply:
-//! [`element`] is a placeholder that refuses naming [`SOLID_ROUTINES`], so the solid body loads, the thermal load and stress
-//! recovery refuse a beam. The assembly calls [`element_stiffness`] and [`element_mass`] for Beam2 (ADR 0417 D6). Uniform
-//! line loads and gravity on beams have the consistent load [`line_load_vector`] (ADR 0422), the centrifugal load that of
-//! [`centrifugal_load_vector`] (ADR 0473); a nodal body force and the thermal load still refuse.
+//! The solid-element routines of the [`Element`] trait (an isoparametric volume map, a 6 x 6 elasticity matrix) do not
+//! apply: [`element`] is a placeholder that refuses naming [`SOLID_ROUTINES`], so the solid body loads, the thermal
+//! load and stress recovery refuse a beam. The assembly calls [`element_stiffness`] and [`element_mass`] for Beam2.
+//! Uniform line loads and gravity on beams have the consistent load [`line_load_vector`], the centrifugal load that of
+//! [`centrifugal_load_vector`]; a nodal body force and the thermal load still refuse.
 //!
-//! ADR 0473 (F-420): the geometric stiffness of the axial force ([`local_geometric_stiffness`], with the deflection functions
-//! of the interdependent element and Wagner's torsion term), the element-average axial force ([`axial_force`]) and the
+//! The geometric stiffness of the axial force ([`local_geometric_stiffness`], with the deflection functions of the
+//! interdependent element and Wagner's torsion term), the element-average axial force ([`axial_force`]) and the
 //! spin-softening mass of the section's kinematics ([`local_spin_softening_mass`]).
-//!
-//! ADR 0598 (F-675): the Coriolis matrix per unit speed of the same kinematics ([`local_coriolis`], [`element_coriolis`]),
-//! skew bit for bit, taken by the whirl paths with [`crate::rotating::RotatingOptions::beams`] or
-//! [`crate::model::CyclicOptions::shells`].
 
 use crate::assemble::element_dofs;
 use crate::element::{Element, ElementMatrix, Pending};
@@ -33,19 +28,19 @@ use crate::mesh::{BeamSection, BlockProperty, ElementKind, SolidMesh};
 use crate::model::{Load, Material, SolidModel};
 use rcfd_core::vec3::{cross, norm, Vec3};
 
-/// The package named when a path that does not take beams is given a beam model (ADR 0417 D4).
+/// The package named when a path that does not take beams is given a beam model.
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0417";
 
-/// The package named by the solid-element routines of Beam2 (ADR 0417 D7).
+/// The package named by the solid-element routines of Beam2.
 pub const SOLID_ROUTINES: &str =
     "a follow-up of ADR 0417 (the solid-element routines of Beam2; its matrices are in rcfd_fem::beam)";
 
-/// An orientation vector within this angle (rad) of the beam axis is refused (ADR 0417 arithmetic 1).
+/// An orientation vector within this angle (rad) of the beam axis is refused.
 pub const PARALLEL_TOLERANCE: f64 = 1e-6;
 
 static ELEMENT: Pending = Pending::new(ElementKind::Beam2, SOLID_ROUTINES);
 
-/// The element of the kind for the solid-element routines: a placeholder that refuses (ADR 0417 D7).
+/// The element of the kind for the solid-element routines: a placeholder that refuses.
 pub fn element() -> &'static dyn Element {
     &ELEMENT
 }
@@ -95,8 +90,8 @@ pub struct BeamFrame {
     pub axes: [Vec3; 3],
 }
 
-/// The frame of the element from node `x0` to node `x1` with the orientation vector `v` (ADR 0417 arithmetic 1). Refuses a
-/// zero length and an orientation within [`PARALLEL_TOLERANCE`] of the axis.
+/// The frame of the element from node `x0` to node `x1` with the orientation vector `v`. Refuses a zero length and an
+/// orientation within [`PARALLEL_TOLERANCE`] of the axis.
 pub fn frame(x0: Vec3, x1: Vec3, v: Vec3) -> Result<BeamFrame> {
     let d = [x1[0] - x0[0], x1[1] - x0[1], x1[2] - x0[2]];
     let length = norm(d);
@@ -127,10 +122,10 @@ pub fn frame(x0: Vec3, x1: Vec3, v: Vec3) -> Result<BeamFrame> {
     })
 }
 
-/// The coefficients `C` (4 x 4, row-major by coefficient) of the interdependent shape functions of one bending plane with
-/// the shear parameter `phi`: the deflection is `d(xi) = sum_j (sum_i C[j][i] q_i) xi^j` and the section rotation
-/// `psi(xi) = (b_1 + 2 b_2 xi + b_3 (3 xi^2 + phi / 2)) / L` for the end values `q = (d_0, L psi_0, d_1, L psi_1)`, `xi = x /
-/// L` (ADR 0417 arithmetic 2: `C = A^{-1}`).
+/// The coefficients `C` (4 x 4, row-major by coefficient) of the interdependent shape functions of one bending plane
+/// with the shear parameter `phi`: the deflection is `d(xi) = sum_j (sum_i C[j][i] q_i) xi^j` and the section rotation
+/// `psi(xi) = (b_1 + 2 b_2 xi + b_3 (3 xi^2 + phi / 2)) / L` for the end values `q = (d_0, L psi_0, d_1, L psi_1)`, `xi
+/// = x / L` (`C = A^{-1}`).
 pub fn plane_shape_coefficients(phi: f64) -> [[f64; 4]; 4] {
     let mut a = [
         [1.0, 0.0, 0.0, 0.0],
@@ -169,7 +164,7 @@ pub fn plane_shape_coefficients(phi: f64) -> [[f64; 4]; 4] {
     inv
 }
 
-/// The bending stiffness of one plane in `(d_0, psi_0, d_1, psi_1)` (ADR 0417 arithmetic 2).
+/// The bending stiffness of one plane in `(d_0, psi_0, d_1, psi_1)`.
 pub(crate) fn plane_stiffness(ei: f64, ks: f64, l: f64) -> [[f64; 4]; 4] {
     let phi = 12.0 * ei / (ks * l * l);
     let c = ei / ((1.0 + phi) * l * l * l);
@@ -238,7 +233,7 @@ pub(crate) fn plane_mass(m_a: f64, m_i: f64, ei: f64, ks: f64, l: f64) -> [[f64;
     m
 }
 
-/// `G = E / (2 (1 + nu))` and `E` of the material (ADR 0584 D2: `E`, `nu` of [`Material::structural_young_poisson`]).
+/// `G = E / (2 (1 + nu))` and `E` of the material (`E`, `nu` of [`Material::structural_young_poisson`]).
 pub(crate) fn moduli(material: &Material) -> (f64, f64) {
     let (e, nu) = material.structural_young_poisson();
     (e, e / (2.0 * (1.0 + nu)))
@@ -266,8 +261,7 @@ fn place_pair(k: &mut ElementMatrix, a: usize, m: [[f64; 2]; 2]) {
     }
 }
 
-/// The 12 x 12 stiffness in local axes, unknowns `(u, v, w, theta_x, theta_y, theta_z)` of node 0 then node 1 (ADR 0417
-/// arithmetic 2, 3).
+/// The 12 x 12 stiffness in local axes, unknowns `(u, v, w, theta_x, theta_y, theta_z)` of node 0 then node 1 (3).
 pub fn local_stiffness(length: f64, section: &BeamSection, material: &Material) -> ElementMatrix {
     let (e, g) = moduli(material);
     let l = length;
@@ -286,7 +280,7 @@ pub fn local_stiffness(length: f64, section: &BeamSection, material: &Material) 
     k
 }
 
-/// The 12 x 12 consistent mass in local axes (ADR 0417 arithmetic 3).
+/// The 12 x 12 consistent mass in local axes.
 pub fn local_mass(length: f64, section: &BeamSection, material: &Material) -> ElementMatrix {
     let (e, g) = moduli(material);
     let rho = material.density();
@@ -331,7 +325,7 @@ fn to_global(a: &ElementMatrix, axes: &[Vec3; 3]) -> ElementMatrix {
     out
 }
 
-/// `T^T A T` with `T` four copies of the rotation `axes`, not symmetrised (ADR 0598 D2: the congruence of [`to_global`]).
+/// `T^T A T` with `T` four copies of the rotation `axes`, not symmetrised (the congruence of [`to_global`]).
 fn congruence(a: &ElementMatrix, axes: &[Vec3; 3]) -> ElementMatrix {
     // B = A T, then T^T B, block by block.
     let mut b = [[0.0; 12]; 12];
@@ -396,7 +390,7 @@ pub(crate) fn frame_of(coords: &[Vec3], orientation: Vec3) -> Result<BeamFrame> 
     frame(coords[0], coords[1], orientation)
 }
 
-// ------------------------------------------------------------------------------------- stress stiffening (ADR 0473)
+// ------------------------------------------------------------------------------------- stress stiffening
 
 /// The slopes `d'(xi)` of the deflection functions of a plane at `xi`, for the end unknowns `(d_0, psi_0, d_1, psi_1)`.
 fn plane_slopes(c: &[[f64; 4]; 4], l: f64, xi: f64) -> [f64; 4] {
@@ -411,8 +405,8 @@ fn plane_slopes(c: &[[f64; 4]; 4], l: f64, xi: f64) -> [f64; 4] {
     s
 }
 
-/// The geometric stiffness of one bending plane, `N int d'^T d' dx` with the deflection functions of the plane (ADR 0473 D1),
-/// by four-point Gauss (exact, degree 4).
+/// The geometric stiffness of one bending plane, `N int d'^T d' dx` with the deflection functions of the plane, by
+/// four-point Gauss (exact, degree 4).
 fn plane_geometric(n: f64, ei: f64, ks: f64, l: f64) -> [[f64; 4]; 4] {
     let phi = 12.0 * ei / (ks * l * l);
     let c = plane_shape_coefficients(phi);
@@ -435,9 +429,9 @@ fn plane_geometric(n: f64, ei: f64, ks: f64, l: f64) -> [[f64; 4]; 4] {
     m
 }
 
-/// The 12 x 12 geometric stiffness in local axes of the axial force `axial_force` (N, positive in tension; ADR 0473 D1 and
-/// arithmetic 1): `N int (u'^2 + v'^2 + w'^2) dx + N (I_y + I_z)/A int theta_x'^2 dx`, the lateral terms with the deflection
-/// functions of each bending plane (interdependent, with its shear parameter), the axial and torsion terms with the linear
+/// The 12 x 12 geometric stiffness in local axes of the axial force `axial_force` (N, positive in tension): `N int
+/// (u'^2 + v'^2 + w'^2) dx + N (I_y + I_z)/A int theta_x'^2 dx`, the lateral terms with the deflection functions of
+/// each bending plane (interdependent, with its shear parameter), the axial and torsion terms with the linear
 /// functions. The bending rotations take no term.
 pub fn local_geometric_stiffness(
     length: f64,
@@ -460,11 +454,11 @@ pub fn local_geometric_stiffness(
     k
 }
 
-// ------------------------------------------------------------ moment, shear and Wagner terms (ADR 0508, F-558, opt-in)
+// ------------------------------------------------------------ moment, shear and Wagner terms (opt-in)
 
-/// The twelve local unknowns' rows of the fields of one element at `xi` (ADR 0508 D1): the section rotations `theta = (phi,
-/// theta_y, theta_z)` and their derivatives, and the slopes `(u', v', w')` of the translations (the deflection functions of
-/// each plane, as the axial-force term of [`local_geometric_stiffness`]).
+/// The twelve local unknowns' rows of the fields of one element at `xi`: the section rotations `theta = (phi, theta_y,
+/// theta_z)` and their derivatives, and the slopes `(u', v', w')` of the translations (the deflection functions of each
+/// plane, as the axial-force term of [`local_geometric_stiffness`]).
 pub(crate) struct SecondOrderRows {
     pub(crate) theta: [[f64; 12]; 3],
     pub(crate) theta_p: [[f64; 12]; 3],
@@ -542,9 +536,9 @@ fn add_product(k: &mut ElementMatrix, c: f64, a: &[f64; 12], b: &[f64; 12]) {
     }
 }
 
-/// The bending-moment and torsion-moment terms of the geometric stiffness in local axes (ADR 0508 D1): the Hessian of `int M .
-/// K_2 dx`, `K_2 = -(1/2) theta x theta'`, with the section moments `(T, M_y, M_z)` of the twelve local end forces `end_forces`
-/// varying linearly between the ends; four-point Gauss (exact).
+/// The bending-moment and torsion-moment terms of the geometric stiffness in local axes: the Hessian of `int M. K_2
+/// dx`, `K_2 = -(1/2) theta x theta'`, with the section moments `(T, M_y, M_z)` of the twelve local end forces
+/// `end_forces` varying linearly between the ends; four-point Gauss (exact).
 pub fn local_moment_geometric_stiffness(
     length: f64,
     section: &BeamSection,
@@ -572,9 +566,9 @@ pub fn local_moment_geometric_stiffness(
     k
 }
 
-/// The shear-force terms of the geometric stiffness in local axes (ADR 0508 D1): the Hessian of `int [V_y ((1/2) phi theta_y -
-/// theta_z u' + phi w') + V_z ((1/2) phi theta_z - phi v' + theta_y u')] dx` with the shear forces of the end forces varying
-/// linearly.
+/// The shear-force terms of the geometric stiffness in local axes: the Hessian of `int [V_y ((1/2) phi theta_y -
+/// theta_z u' + phi w') + V_z ((1/2) phi theta_z - phi v' + theta_y u')] dx` with the shear forces of the end forces
+/// varying linearly.
 pub fn local_shear_geometric_stiffness(
     length: f64,
     section: &BeamSection,
@@ -601,8 +595,9 @@ pub fn local_shear_geometric_stiffness(
     k
 }
 
-/// The Wagner terms of the geometric stiffness in local axes (ADR 0508 D1): the Hessian of `(1/2) int (beta_y M_y - beta_z M_z)
-/// phi'^2 dx`, `wagner = (beta_y, beta_z)` the section's cubic coefficients (zero for a section with two axes of symmetry).
+/// The Wagner terms of the geometric stiffness in local axes: the Hessian of `(1/2) int (beta_y M_y - beta_z M_z)
+/// phi'^2 dx`, `wagner = (beta_y, beta_z)` the section's cubic coefficients (zero for a section with two axes of
+/// symmetry).
 pub fn local_wagner_geometric_stiffness(length: f64, end_forces: &[f64; 12], wagner: [f64; 2]) -> ElementMatrix {
     let (r0, r1) = end_resultants(end_forces);
     let mut k = ElementMatrix::zeros(12);
@@ -613,7 +608,7 @@ pub fn local_wagner_geometric_stiffness(length: f64, end_forces: &[f64; 12], wag
     k
 }
 
-/// The sum of the moment, shear-force and Wagner terms in local axes (ADR 0508 D1).
+/// The sum of the moment, shear-force and Wagner terms in local axes.
 pub fn local_resultant_geometric_stiffness(
     length: f64,
     section: &BeamSection,
@@ -634,7 +629,7 @@ pub fn local_resultant_geometric_stiffness(
     k
 }
 
-/// The global matrix of [`local_resultant_geometric_stiffness`] of a beam element (ADR 0508 D4).
+/// The global matrix of [`local_resultant_geometric_stiffness`] of a beam element.
 pub fn element_resultant_geometric_stiffness(
     coords: &[Vec3],
     section: &BeamSection,
@@ -656,8 +651,8 @@ pub fn element_resultant_geometric_stiffness(
     ))
 }
 
-/// The twelve local end forces `K_loc u_loc` of a beam element for its twelve global unknowns `ue` (ADR 0508 D3): the forces
-/// of the nodes on the element, in local axes.
+/// The twelve local end forces `K_loc u_loc` of a beam element for its twelve global unknowns `ue`: the forces of the
+/// nodes on the element, in local axes.
 pub fn local_end_forces(
     coords: &[Vec3],
     section: &BeamSection,
@@ -709,8 +704,8 @@ pub(crate) fn normal_stress(s: &[f64; 6], e: Vec3) -> f64 {
     v
 }
 
-/// The global geometric stiffness of a beam element for the stress `stress` (global Voigt, tensor shear) of its one pre-stress
-/// point: the axial force `N = A e_1 . S e_1` (ADR 0473 D1, D4); the other components are not read. A non-finite stress is
+/// The global geometric stiffness of a beam element for the stress `stress` (global Voigt, tensor shear) of its one
+/// pre-stress point: the axial force `N = A e_1. S e_1`; the other components are not read. A non-finite stress is
 /// refused (key `"stress"`).
 pub fn element_geometric_stiffness(
     coords: &[Vec3],
@@ -728,8 +723,8 @@ pub fn element_geometric_stiffness(
     ))
 }
 
-/// The element-average axial force `E A e_1 . (u_1 - u_0)/L` of a beam element for its twelve global unknowns `ue` (ADR 0473
-/// D4; exact for a bar under any axial load with its consistent nodal load).
+/// The element-average axial force `E A e_1. (u_1 - u_0)/L` of a beam element for its twelve global unknowns `ue`
+/// (exact for a bar under any axial load with its consistent nodal load).
 pub fn axial_force(
     coords: &[Vec3],
     section: &BeamSection,
@@ -750,9 +745,9 @@ pub fn axial_force(
     Ok(moduli(material).0 * section.area() * du / f.length)
 }
 
-/// The rows over the twelve local unknowns of the fields `(u_1, u_2, u_3, theta_1, theta_2, theta_3)` at `xi` (ADR 0473 D3): the
-/// axial and torsion fields linear, the lateral fields and the bending rotations the functions of each plane with the signs of
-/// [`local_stiffness`].
+/// The rows over the twelve local unknowns of the fields `(u_1, u_2, u_3, theta_1, theta_2, theta_3)` at `xi`: the
+/// axial and torsion fields linear, the lateral fields and the bending rotations the functions of each plane with the
+/// signs of [`local_stiffness`].
 fn field_rows(length: f64, section: &BeamSection, material: &Material, xi: f64) -> [[f64; 12]; 6] {
     let (e, g) = moduli(material);
     let a = section.area();
@@ -778,9 +773,9 @@ fn field_rows(length: f64, section: &BeamSection, material: &Material, xi: f64) 
     r
 }
 
-/// The 12 x 12 spin-softening mass in local axes for the unit axis `a` in local components (ADR 0473 D3, arithmetic 4): the
-/// consistent mass minus `int (rho A (a . u_c)^2 + rho I_z (theta . (e_2 x a))^2 + rho I_y (theta . (e_3 x a))^2) dx`, the kinetic
-/// energy of the motion along the axis of the section `u_c + theta x s`.
+/// The 12 x 12 spin-softening mass in local axes for the unit axis `a` in local components: the consistent mass minus
+/// `int (rho A (a. u_c)^2 + rho I_z (theta. (e_2 x a))^2 + rho I_y (theta. (e_3 x a))^2) dx`, the kinetic energy of the
+/// motion along the axis of the section `u_c + theta x s`.
 pub fn local_spin_softening_mass(length: f64, section: &BeamSection, material: &Material, a: Vec3) -> ElementMatrix {
     let mut m = local_mass(length, section, material);
     let rho = material.density();
@@ -807,7 +802,7 @@ pub fn local_spin_softening_mass(length: f64, section: &BeamSection, material: &
     m
 }
 
-/// The global spin-softening mass of a beam element for a rotation about `axis` (any non-zero length; ADR 0473 D3).
+/// The global spin-softening mass of a beam element for a rotation about `axis` (any non-zero length).
 pub fn element_spin_softening_mass(
     coords: &[Vec3],
     section: &BeamSection,
@@ -836,10 +831,10 @@ fn unit_or_error(axis: Vec3) -> Result<Vec3> {
     Ok([axis[0] / n, axis[1] / n, axis[2] / n])
 }
 
-/// The consistent nodal load (forces and moments, global axes, the element's unknown order) of the centrifugal load of a
-/// rotation about `axis` through `origin` at `omega2 = Omega^2` on a beam element (ADR 0473 D5, arithmetic 5): the force per
-/// unit length `rho A Omega^2 P (x - p)`, linear along the element, with the deflection functions of each plane and the linear
-/// axial functions, and the section's distributed moment `-rho Omega^2 (a_2 I_z (e_2 x a) + a_3 I_y (e_3 x a))` with the
+/// The consistent nodal load (forces and moments, global axes, the element's unknown order) of the centrifugal load of
+/// a rotation about `axis` through `origin` at `omega2 = Omega^2` on a beam element: the force per unit length `rho A
+/// Omega^2 P (x - p)`, linear along the element, with the deflection functions of each plane and the linear axial
+/// functions, and the section's distributed moment `-rho Omega^2 (a_2 I_z (e_2 x a) + a_3 I_y (e_3 x a))` with the
 /// rotation functions; four-point Gauss (exact).
 pub fn centrifugal_load_vector(
     coords: &[Vec3],
@@ -905,9 +900,9 @@ pub fn centrifugal_load_vector(
 }
 
 /// The consistent nodal load of a uniform force per unit length `q` (global axes) on a beam element from `coords[0]` to
-/// `coords[1]`, in the element's unknown order (node 0: force, moment; node 1: force, moment). ADR 0422 arithmetic 1: in each
-/// bending plane the interdependent shape functions integrate to `q L (1/2, L/12, 1/2, -L/12)` whatever the shear parameter,
-/// so node 0 gets `q L / 2` and `(L^2 / 12) e_1 x q`, node 1 gets `q L / 2` and `-(L^2 / 12) e_1 x q`. Refuses other than two
+/// `coords[1]`, in the element's unknown order (node 0: force, moment; node 1: force, moment). In each bending plane
+/// the interdependent shape functions integrate to `q L (1/2, L/12, 1/2, -L/12)` whatever the shear parameter, so node
+/// 0 gets `q L / 2` and `(L^2 / 12) e_1 x q`, node 1 gets `q L / 2` and `-(L^2 / 12) e_1 x q`. Refuses other than two
 /// coordinates and a zero or non-finite length.
 pub fn line_load_vector(coords: &[Vec3], q: Vec3) -> Result<[f64; 12]> {
     if coords.len() != 2 {
@@ -942,8 +937,8 @@ pub fn line_load_vector(coords: &[Vec3], q: Vec3) -> Result<[f64; 12]> {
     Ok(f)
 }
 
-/// The uniform force per unit length on a beam element from the model's loads (ADR 0422 D4): the sum of every line load
-/// whose set holds the element and of gravity (`rho A g`); `None` when there is none.
+/// The uniform force per unit length on a beam element from the model's loads: the sum of every line load whose set
+/// holds the element and of gravity (`rho A g`); `None` when there is none.
 fn element_line_load(model: &SolidModel, element: usize, section: &BeamSection, density: f64) -> Option<Vec3> {
     let mut q = [0.0; 3];
     let mut any = false;
@@ -992,9 +987,9 @@ fn property_or_error(mesh: &SolidMesh, element: usize) -> Result<(BeamSection, V
     })
 }
 
-/// The checks of a model with beams (ADR 0417 D5): every Beam2 block has a Beam property, no node of a beam element is a
-/// node of a solid element (refused with [`FemError::BeamSolidNode`], the first in element and node order), every beam
-/// element has a frame.
+/// The checks of a model with beams: every Beam2 block has a Beam property, no node of a beam element is a node of a
+/// solid element (refused with [`FemError::BeamSolidNode`], the first in element and node order), every beam element
+/// has a frame.
 pub fn check_beam_model(model: &SolidModel) -> Result<()> {
     let mesh = model.mesh();
     let mut any = false;
@@ -1078,8 +1073,8 @@ pub struct SectionForces {
 }
 
 /// The section forces of every beam element of a model for a displacement vector (one value per unknown of
-/// `model.dof_map()`), as (element, forces) in element order: `f = K_l T u_e - T f_e`, `start = -f_0`, `end = f_1`, with
-/// `f_e` the element's consistent load of the model's line loads and gravity (ADR 0422 D4; none for an element without them).
+/// `model.dof_map`), as (element, forces) in element order: `f = K_l T u_e - T f_e`, `start = -f_0`, `end = f_1`, with
+/// `f_e` the element's consistent load of the model's line loads and gravity (none for an element without them).
 pub fn section_forces(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, SectionForces)>> {
     let dofs = model.dof_map();
     if displacement.len() != dofs.n_equations() {
@@ -1120,7 +1115,7 @@ pub fn section_forces(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(u
         let material = &model.materials()[materials[e]].1;
         let kl = local_stiffness(f.length, &s, material);
         let mut fl = kl.matvec(&ul);
-        // ADR 0422 D4: the end forces are K_l u_l minus the element's consistent load.
+        // The end forces are K_l u_l minus the element's consistent load.
         if let Some(q) = element_line_load(model, e, &s, material.density()) {
             let coords = [mesh.nodes()[nodes[0]], mesh.nodes()[nodes[1]]];
             let fg = line_load_vector(&coords, q).map_err(located)?;

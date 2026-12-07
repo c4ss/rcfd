@@ -1,6 +1,6 @@
-//! Six- and fifteen-node wedges (Wedge6, Wedge15): shape functions, the collapsed product rules, faces, stiffness and mass
-//! through the [`Element`] trait, and the quadratic upgrade of a mesh of Wedge6. Registered by ADR 1000 (F-1042); derived
-//! there from first principles (D1 to D4), no published source used.
+//! Six- and fifteen-node wedges (Wedge6, Wedge15): shape functions, the collapsed product rules, faces, stiffness and
+//! mass through the [`Element`] trait, and the quadratic upgrade of a mesh of Wedge6. Registered; derived there from
+//! first principles, no published source used.
 //!
 //! Reference wedge (D1): `(xi, eta)` in the triangle `xi, eta >= 0`, `xi + eta <= 1`, `zeta` in `[-1, 1]`; area coordinates
 //! `L1 = 1 - xi - eta`, `L2 = xi`, `L3 = eta`. Nodes 0, 1, 2 are the corners `(0,0)`, `(1,0)`, `(0,1)` at `zeta = -1`, nodes
@@ -246,7 +246,7 @@ impl Element for Wedge15 {
 }
 
 /// Upgrades a mesh of Wedge6 to Wedge15 with one new node per edge at `0.5 (p_a + p_b)` (as
-/// [`crate::hex20::upgrade_to_hex20`] does for Hex8; ADR 1000 D5).
+/// [`crate::hex20::upgrade_to_hex20`] does for Hex8).
 pub fn upgrade_to_wedge15(mesh: &SolidMesh) -> Result<(SolidMesh, Vec<MidEdgeNode>)> {
     upgrade_to_wedge15_mapped(mesh, |x| x)
 }

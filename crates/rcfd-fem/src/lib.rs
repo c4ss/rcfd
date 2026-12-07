@@ -1,10 +1,10 @@
-//! Finite-element structural solver (ADR 0270, basic tier; ADR 0290, intermediate tier).
+//! Finite-element structural solver (basic tier; ADR 0290, intermediate tier).
 //!
-//! This crate holds the data model of a solid model (ADR 0271): the mesh of finite elements with its node, element and
-//! surface sets ([`mesh`]), the materials, constraints, loads, the model and its result ([`model`]), and the structured
-//! builders ([`builders`]). The other modules hold the element kinds, materials and analyses: the intermediate tier of
-//! ADR 0290 (the elements [`hex20`], [`hex8x`], [`beam`], [`shell`], the constraints [`mpc`], [`cyclic`], and [`geometric`],
-//! [`buckling`], [`rotating`], [`nonlinear`], [`transient`], [`harmonic`]) and the advanced tier of ADR 0310 (the materials
+//! This crate holds the data model of a solid model: the mesh of finite elements with its node, element and surface
+//! sets ([`mesh`]), the materials, constraints, loads, the model and its result ([`model`]), and the structured
+//! builders ([`builders`]). The other modules hold the element kinds, materials and analyses: the intermediate tier
+//! (the elements [`hex20`], [`hex8x`], [`beam`], [`shell`], the constraints [`mpc`], [`cyclic`], and [`geometric`],
+//! [`buckling`], [`rotating`], [`nonlinear`], [`transient`], [`harmonic`]) and the advanced tier (the materials
 //! [`mat_ortho`], [`mat_table`], [`mat_visco`], [`mat_creep`], [`mat_j2`], [`mat_hyper`]; [`shell3`], [`laminate`],
 //! [`geometric_struct`], [`nonlinear_md`], [`nl_transient`], [`follower`], [`tie`], [`harmonic_direct`], [`damped`],
 //! [`gyro`], [`rotor`], [`random`], [`fatigue`], [`cms`]). A combination a path does not take is refused with
@@ -12,7 +12,8 @@
 //!
 //! Conventions (ADR 0270 section 2.2): SI units, global Cartesian axes; unknowns are numbered through
 //! [`model::DofMap`]; symmetric tensors are six numbers in the order xx, yy, zz, xy, yz, zx, strains with engineering
-//! shear; a surface set's normal points out of the solid; every refusal is an error naming the element, node, set or key.
+//! shear; a surface set's normal points out of the solid; every refusal is an error naming the element, node, set or
+//! key.
 
 pub mod assemble;
 pub mod beam;

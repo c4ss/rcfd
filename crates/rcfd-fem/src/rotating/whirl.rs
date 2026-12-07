@@ -1,5 +1,5 @@
-//! Coriolis coupling of a rotating part: the gyroscopic matrix, the whirl direction of a mode and the Campbell table with
-//! directions (ADR 0411).
+//! Coriolis coupling of a rotating part: the gyroscopic matrix, the whirl direction of a mode and the Campbell table
+//! with directions.
 //!
 //! The kinetic energy has the term `Omega u_t^T C u`, `C[(a, i), (b, j)] = int rho N_a N_b [a x]_ij`, skew; the free vibration
 //! about the pre-stressed state is `M u_tt + G u_t + K_eff u = 0`, `G = 2 Omega C` ([`coriolis_matrix`]). The whirl number
@@ -17,13 +17,13 @@ use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
-/// `|kappa|` at or below which a mode has no whirl direction (ADR 0411 D3).
+/// `|kappa|` at or below which a mode has no whirl direction.
 pub const WHIRL_TOLERANCE: f64 = 1e-6;
 
-/// `max|Re s| / max|s|` at or below which a speed is stable (ADR 0416 D3).
+/// `max|Re s| / max|s|` at or below which a speed is stable.
 pub const STABILITY_TOLERANCE: f64 = 1e-8;
 
-/// The stability of a speed (ADR 0416 D3).
+/// The stability of a speed.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Stability {
     /// Every eigenvalue imaginary within [`STABILITY_TOLERANCE`]: every frequency real.
@@ -42,8 +42,8 @@ impl Stability {
     }
 }
 
-/// The Coriolis matrix per unit speed `C[(a, i), (b, j)] = 1/2 (m_ab + m_ba) [a x]_ij` of a rotation about `axis` (ADR 0411
-/// D1), `m_ab` the scalar consistent mass of each element's mass rule, on the stiffness pattern; `G = 2 Omega C`. Skew bit
+/// The Coriolis matrix per unit speed `C[(a, i), (b, j)] = 1/2 (m_ab + m_ba) [a x]_ij` of a rotation about `axis`,
+/// `m_ab` the scalar consistent mass of each element's mass rule, on the stiffness pattern; `G = 2 Omega C`. Skew bit
 /// for bit; bit-identical for any thread count. A zero or non-finite axis is refused (key `"axis"`).
 pub fn coriolis_matrix(model: &SolidModel, axis: Vec3, threads: Option<usize>) -> Result<CsrMatrix> {
     let a = unit_axis(axis)?;
@@ -69,7 +69,7 @@ pub fn coriolis_matrix(model: &SolidModel, axis: Vec3, threads: Option<usize>) -
     })
 }
 
-/// The direction of a whirl mode (ADR 0411 D3).
+/// The direction of a whirl mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whirl {
     /// `kappa > WHIRL_TOLERANCE`: the orbit turns in the sense of the rotation about the axis.
@@ -101,7 +101,7 @@ impl Whirl {
     }
 }
 
-/// One whirl mode `u = Re((re + i im) e^{i omega t})` (ADR 0411 D2, D3).
+/// One whirl mode `u = Re((re + i im) e^{i omega t})`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct WhirlMode {
@@ -134,8 +134,8 @@ pub struct WhirlMode {
 pub struct WhirlModes {
     /// The lowest modes, ascending.
     pub modes: Vec<WhirlMode>,
-    /// Every positive frequency of the reduced problem, ascending, rad/s (at rest, and with the sparse solver of ADR 0427,
-    /// only those of the returned modes).
+    /// Every positive frequency of the reduced problem, ascending, rad/s (at rest, and with the sparse solver, only
+    /// those of the returned modes).
     pub frequencies_all: Vec<f64>,
     /// The number of reduced unknowns.
     pub unknowns: usize,
@@ -146,10 +146,6 @@ pub struct WhirlModes {
 
 impl<'a> RotatingPart<'a> {
     /// The Coriolis matrix per unit speed `C` of the part ([`coriolis_matrix`] about its axis; `G = 2 Omega C`).
-    /// With [`crate::rotating::RotatingOptions::shells`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`]
-    /// the shells take the matrix of their director ([`coriolis_matrix_with_shells`], ADR 0561 D1). With
-    /// [`crate::rotating::RotatingOptions::beams`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`] the
-    /// Beam2 elements take the matrix of their section ([`crate::beam::element_coriolis`], ADR 0598 D1, ADR 0799 D1).
     pub fn coriolis(&self) -> Result<CsrMatrix> {
         coriolis_matrix(self.model, self.axis, self.options.modal.threads)
     }
@@ -165,8 +161,8 @@ fn complex_line(re: &[f64], im: &[f64]) -> Vec<Vec<f64>> {
     vec![a, b]
 }
 
-/// The tracked whirl branches over the speeds of a [`WhirlCampbell`]: the table of F-396 (ADR 0403 D4) with the whirl
-/// number, the direction and the wave sense of each track at each speed (ADR 0411 D4).
+/// The tracked whirl branches over the speeds of a [`WhirlCampbell`]: the table with the whirl number, the direction
+/// and the wave sense of each track at each speed.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct WhirlCampbell {
@@ -268,9 +264,9 @@ pub(crate) fn track_whirl(speeds: &[f64], entries: &[WhirlModes], m: &CsrMatrix)
     }
 }
 
-/// The speeds, rad/s, at which a whirl branch `omega(Omega)` (rad/s, `None` where it has no value) given at increasing speeds
-/// crosses the engine-order line `omega = order Omega`: on each interval with values at both ends, `omega` linear in
-/// `Omega`, the root of `omega - order Omega` (ADR 0411 D4). Exact for `omega_0 -/+ Omega`.
+/// The speeds, rad/s, at which a whirl branch `omega(Omega)` (rad/s, `None` where it has no value) given at increasing
+/// speeds crosses the engine-order line `omega = order Omega`: on each interval with values at both ends, `omega`
+/// linear in `Omega`, the root of `omega - order Omega`. Exact for `omega_0 -/+ Omega`.
 pub fn whirl_order_crossings(speeds: &[f64], omegas: &[Option<f64>], order: u32) -> Vec<f64> {
     let k = f64::from(order);
     let n = speeds.len().min(omegas.len());

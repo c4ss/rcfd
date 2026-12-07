@@ -1,46 +1,45 @@
-//! Nonlinear time integration (Newton inside the Newmark and generalised-alpha step). Declared by ADR 0440 (F-408, the
-//! scaffold of ADR 0311); filled by ADR 0479 (the registration of ADR 0326, F-423).
+//! Nonlinear time integration (Newton inside the Newmark and generalised-alpha step).
 //!
 //! `M a + C v + f_int(u) = f(t)` for the total Lagrangian solids of [`crate::nonlinear`] (with the J2 history of
-//! [`crate::mat_j2`]), the consistent mass `M`, Rayleigh damping `C = alpha_R M + beta_R K_0` (`K_0` the tangent at `u = 0`)
-//! and the load histories of [`crate::transient`]. The step (ADR 0479 D1) with the parameters `(alpha_m, alpha_f, beta,
-//! gamma)` of [`Method::parameters`]: the unknown is `u_{n+1}`, `a_{n+1} = (u_{n+1} - u~)/(beta h^2)` with `u~ = u_n + h v_n +
-//! h^2 (1/2 - beta) a_n`, `v_{n+1} = v~ + gamma h a_{n+1}` with `v~ = v_n + h (1 - gamma) a_n`, and
-//! `M a_m + C v_f + (1 - alpha_f) f_int(u_{n+1}) + alpha_f f_int,n = (1 - alpha_f) f_{n+1} + alpha_f f_n`, `a_m = (1 - alpha_m)
-//! a_{n+1} + alpha_m a_n`, `v_f = (1 - alpha_f) v_{n+1} + alpha_f v_n` (the internal force averaged at its end values, so that
-//! `rho_inf = 1` is the trapezoidal rule and the linear case is the equation of ADR 0389). The equation divided by `1 -
-//! alpha_f` is solved by one attempt of the Newton driver ([`nonlinear::solve_from`], no second loop) with the inertia as a
-//! driver contribution in the residual reference. A step that fails is taken in `2^l` equal sub-steps, `l = 1 ..
-//! max_halvings` (D4); after the last level the error names the step and its times. The state ([`NlTransientState`]: time,
-//! step, `u`, `v`, `a`, the internal force and the material states) is saved and restored bit for bit. Each attempt is made
-//! at the point context of its sub-step, its end time and length ([`nonlinear::solve_from_at`], ADR 0485 D5), so that the
-//! viscoelastic material of [`crate::mat_visco`] relaxes over the step. A uniform temperature
-//! ([`NlTransientOptions::temperature`], ADR 0499 D3) enters that context, the start and the strain energy, and so reaches the
-//! materials that read it (the time-temperature shift of the viscoelastic material, the base of a tabulated material); without
-//! one no temperature is given. A uniform temperature against time ([`NlTransientOptions::temperature_history`], ADR 0526
-//! D3) is a piecewise linear table taken at the end time of every sub-step (and at the start, and at the time of the state
-//! for the strain energy); the stiffness part of the Rayleigh damping then takes its tangent at that temperature (ADR 0526
-//! D4; with the constant temperature at that one). A nodal temperature field against time
-//! ([`NlTransientOptions::temperature_field`], ADR 0534 D5) is taken at the same times with the thermal strain of the
-//! materials' expansion (the multiplicative stretch of [`crate::thermal::TemperatureFieldHistory`]); the damping tangent is
-//! then taken at the field's temperatures without the thermal strain.
+//! [`crate::mat_j2`]), the consistent mass `M`, Rayleigh damping `C = alpha_R M + beta_R K_0` (`K_0` the tangent at `u
+//! = 0`) and the load histories of [`crate::transient`]. The step with the parameters `(alpha_m, alpha_f, beta, gamma)`
+//! of [`Method::parameters`]: the unknown is `u_{n+1}`, `a_{n+1} = (u_{n+1} - u~)/(beta h^2)` with `u~ = u_n + h v_n +
+//! h^2 (1/2 - beta) a_n`, `v_{n+1} = v~ + gamma h a_{n+1}` with `v~ = v_n + h (1 - gamma) a_n`, and `M a_m + C v_f + (1 -
+//! alpha_f) f_int(u_{n+1}) + alpha_f f_int,n = (1 - alpha_f) f_{n+1} + alpha_f f_n`, `a_m = (1 - alpha_m) a_{n+1} +
+//! alpha_m a_n`, `v_f = (1 - alpha_f) v_{n+1} + alpha_f v_n` (the internal force averaged at its end values, so that
+//! `rho_inf = 1` is the trapezoidal rule and the linear case is the equation). The equation divided by `1 - alpha_f` is
+//! solved by one attempt of the Newton driver ([`nonlinear::solve_from`], no second loop) with the inertia as a driver
+//! contribution in the residual reference. A step that fails is taken in `2^l` equal sub-steps, `l = 1.. max_halvings`;
+//! after the last level the error names the step and its times. The state ([`NlTransientState`]: time, step, `u`, `v`,
+//! `a`, the internal force and the material states) is saved and restored bit for bit. Each attempt is made at the
+//! point context of its sub-step, its end time and length ([`nonlinear::solve_from_at`]), so that the viscoelastic
+//! material of [`crate::mat_visco`] relaxes over the step. A uniform temperature ([`NlTransientOptions::temperature`])
+//! enters that context, the start and the strain energy, and so reaches the materials that read it (the
+//! time-temperature shift of the viscoelastic material, the base of a tabulated material); without one no temperature
+//! is given. A uniform temperature against time ([`NlTransientOptions::temperature_history`]) is a piecewise linear
+//! table taken at the end time of every sub-step (and at the start, and at the time of the state for the strain
+//! energy); the stiffness part of the Rayleigh damping then takes its tangent at that temperature (with the constant
+//! temperature at that one). A nodal temperature field against time ([`NlTransientOptions::temperature_field`]) is
+//! taken at the same times with the thermal strain of the materials' expansion (the multiplicative stretch of
+//! [`crate::thermal::TemperatureFieldHistory`]); the damping tangent is then taken at the field's temperatures without
+//! the thermal strain.
 //!
-//! The energy-momentum step ([`StepKind::EnergyMomentum`], ADR 0514, Simo and Tarnow) is opt-in: the midpoint step with the
-//! internal force `B_NL(F_{n+1/2})^T (S_n + S_{n+1})/2`, which conserves the energy and the linear and angular momenta of an
-//! isotropic St. Venant-Kirchhoff solid up to the Newton residual. The default [`StepKind::Method`] is the step above,
-//! unchanged. With the energy-momentum step a neo-Hookean material is taken and its algorithmic stress is the discrete
-//! gradient of Gonzalez ([`AlgorithmicStress`], ADR 0523), which conserves the energy of any stored energy.
+//! The energy-momentum step ([`StepKind::EnergyMomentum`], ADR 0514, Simo and Tarnow) is opt-in: the midpoint step with
+//! the internal force `B_NL(F_{n+1/2})^T (S_n + S_{n+1})/2`, which conserves the energy and the linear and angular
+//! momenta of an isotropic St. Venant-Kirchhoff solid up to the Newton residual. The default [`StepKind::Method`] is
+//! the step above, unchanged. With the energy-momentum step a neo-Hookean material is taken and its algorithmic stress
+//! is the discrete gradient of Gonzalez ([`AlgorithmicStress`]), which conserves the energy of any stored energy.
 //!
-//! The reference of the relative residual of the `Method` step is the driver's with the inertia force (ADR 0479 D2); the
-//! opt-in [`ResidualReference::InertiaTerms`] (ADR 0603) also takes the largest norm of the products the inertia and damping
-//! force is a sum of, so that a converged step of a free vibration is not rejected at the rounding floor of the internal
-//! force near a zero crossing (the test is then a relative tolerance on the step's displacement). The energy-momentum step
-//! takes the same option with the products of its midpoint inertia force (ADR 0609).
+//! The reference of the relative residual of the `Method` step is the driver's with the inertia force; the opt-in
+//! [`ResidualReference::InertiaTerms`] also takes the largest norm of the products the inertia and damping force is a
+//! sum of, so that a converged step of a free vibration is not rejected at the rounding floor of the internal force
+//! near a zero crossing (the test is then a relative tolerance on the step's displacement). The energy-momentum step
+//! takes the same option with the products of its midpoint inertia force.
 //!
-//! Shell4 and Shell3 (ADR 0522, F-585) take the corotated element of [`crate::shell_corot`] (ADR 0490) with the constant
-//! consistent shell mass on the additive unknowns: the translations exactly, the rotations with the rotary inertia of the rate
-//! of the rotation vector (`rho t^3/12`, isotropic; exact at small rotation, no gyroscopic terms). Their strain energy is the
-//! potential of the corotated element; [`Integrator::momentum`] gives the translational momenta only.
+//! Shell4 and Shell3 take the corotated element of [`crate::shell_corot`] with the constant consistent shell mass on
+//! the additive unknowns: the translations exactly, the rotations with the rotary inertia of the rate of the rotation
+//! vector (`rho t^3/12`, isotropic; exact at small rotation, no gyroscopic terms). Their strain energy is the potential
+//! of the corotated element; [`Integrator::momentum`] gives the translational momenta only.
 
 use crate::constraint::{prescribed_equations, reduce};
 use crate::element::{element_for, ElementState};
@@ -59,11 +58,11 @@ use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::borrow::Cow;
 
-/// The solver name of the errors of the time step (ADR 0479 D4).
+/// The solver name of the errors of the time step.
 pub const SOLVER_NAME: &str = "nl_transient";
 
 const MAGIC: &[u8; 8] = b"RCFDNLT1";
-/// The magic of a state of the energy-momentum step (ADR 0514 D5).
+/// The magic of a state of the energy-momentum step.
 const MAGIC_EMC: &[u8; 8] = b"RCFDNLE1";
 
 mod dg;
@@ -71,32 +70,32 @@ mod emc;
 
 pub use dg::AlgorithmicStress;
 
-/// The step of the nonlinear integrator (ADR 0514 D3).
+/// The step of the nonlinear integrator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum StepKind {
-    /// The Newmark or generalised-alpha step of the method (ADR 0479 D1), the default.
+    /// The Newmark or generalised-alpha step of the method, the default.
     #[default]
     Method,
-    /// The energy-momentum conserving midpoint step of Simo and Tarnow (ADR 0514 D1): isotropic elastic solids of the
-    /// `Full` formulation only; the method's parameters are not used by the step.
+    /// The energy-momentum conserving midpoint step of Simo and Tarnow: isotropic elastic solids of the `Full`
+    /// formulation only; the method's parameters are not used by the step.
     EnergyMomentum,
 }
 
-/// The reference of the relative residual of each Newton attempt of the `Method` step (ADR 0603 D1, D2) and of each iterate
-/// of the energy-momentum step (ADR 0609 D1).
+/// The reference of the relative residual of each Newton attempt of the `Method` step and of each iterate of the
+/// energy-momentum step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum ResidualReference {
-    /// The driver's reference with the inertia force of ADR 0479 D2, the default.
+    /// The driver's reference with the inertia force, the default.
     #[default]
     Driver,
-    /// Also at least the largest norm of the products the inertia and damping force is a sum of (ADR 0603 D1): `c_m M
-    /// u_{n+1}`, `c_m M u_n`, `c_m h M v_n`, `c_m h^2 |1/2 - beta| M a_n`, `alpha_m/(1 - alpha_f) M a_n`, `alpha_f/(1 -
-    /// alpha_f) f_int,n` and the damping products, `c_m = (1 - alpha_m)/((1 - alpha_f) beta h^2)`; so that a converged step
-    /// of a free vibration is not rejected at the rounding floor of the internal force near a zero crossing. With the
-    /// energy-momentum step (ADR 0609 D1) the products of its midpoint inertia and damping force: `(2/h^2) M u_{n+1}`,
-    /// `(2/h^2) M u_n`, `(2/h) M v_n`, `C u_{n+1}/h`, `C u_n/h`.
+    /// Also at least the largest norm of the products the inertia and damping force is a sum of: `c_m M u_{n+1}`, `c_m
+    /// M u_n`, `c_m h M v_n`, `c_m h^2 |1/2 - beta| M a_n`, `alpha_m/(1 - alpha_f) M a_n`, `alpha_f/(1 - alpha_f)
+    /// f_int,n` and the damping products, `c_m = (1 - alpha_m)/((1 - alpha_f) beta h^2)`; so that a converged step of a
+    /// free vibration is not rejected at the rounding floor of the internal force near a zero crossing. With the
+    /// energy-momentum step the products of its midpoint inertia and damping force: `(2/h^2) M u_{n+1}`, `(2/h^2) M
+    /// u_n`, `(2/h) M v_n`, `C u_{n+1}/h`, `C u_n/h`.
     InertiaTerms,
 }
 
@@ -110,24 +109,24 @@ pub struct NlTransientOptions {
     pub time_step: f64,
     /// Rayleigh damping (`None`: undamped); the stiffness part with the tangent at `u = 0`.
     pub damping: Option<Rayleigh>,
-    /// The Newton options of each step: iterations, tolerances, threads; `max_halvings` are the halvings of the time step
-    /// (ADR 0479 D4); `steps` is not used.
+    /// The Newton options of each step: iterations, tolerances, threads; `max_halvings` are the halvings of the time
+    /// step; `steps` is not used.
     pub newton: NewtonOptions,
-    /// A uniform temperature of every point, K (ADR 0499 D3; `None`: no temperature in the point context).
+    /// A uniform temperature of every point, K (`None`: no temperature in the point context).
     pub temperature: Option<f64>,
-    /// A uniform temperature against time, K (ADR 0526 D3): a piecewise linear table taken at the end time of every
-    /// sub-step (`None`: none; refused together with `temperature`).
+    /// A uniform temperature against time, K: a piecewise linear table taken at the end time of every sub-step (`None`:
+    /// none; refused together with `temperature`).
     pub temperature_history: Option<LoadTable>,
-    /// A nodal temperature field against time with the thermal strain of the materials' expansion (ADR 0534 D5): taken at
-    /// the end time of every sub-step (`None`: none; refused together with `temperature` or `temperature_history`, with the
-    /// energy-momentum step and with the models of ADR 0534 D4).
+    /// A nodal temperature field against time with the thermal strain of the materials' expansion: taken at the end
+    /// time of every sub-step (`None`: none; refused together with `temperature` or `temperature_history`, with the
+    /// energy-momentum step and with the models).
     pub temperature_field: Option<TemperatureFieldHistory>,
-    /// The step (ADR 0514 D3; default [`StepKind::Method`]).
+    /// The step (default [`StepKind::Method`]).
     pub step: StepKind,
-    /// The algorithmic stress of the energy-momentum step (ADR 0523 D4; default [`AlgorithmicStress::Auto`]); not read by
-    /// the `Method` step.
+    /// The algorithmic stress of the energy-momentum step (default [`AlgorithmicStress::Auto`]); not read by the
+    /// `Method` step.
     pub stress: AlgorithmicStress,
-    /// The reference of the relative residual (ADR 0603 D2; default [`ResidualReference::Driver`]).
+    /// The reference of the relative residual (default [`ResidualReference::Driver`]).
     pub residual_reference: ResidualReference,
 }
 
@@ -168,38 +167,38 @@ impl NlTransientOptions {
         self.newton = self.newton.threads(threads);
         self
     }
-    /// The same options with a uniform temperature of every point, K (ADR 0499 D3).
+    /// The same options with a uniform temperature of every point, K.
     pub fn temperature(mut self, temperature: f64) -> NlTransientOptions {
         self.temperature = Some(temperature);
         self
     }
-    /// The same options with a uniform temperature against time, K (ADR 0526 D3), taken at the end time of every sub-step.
+    /// The same options with a uniform temperature against time, K, taken at the end time of every sub-step.
     pub fn temperature_history(mut self, table: LoadTable) -> NlTransientOptions {
         self.temperature_history = Some(table);
         self
     }
-    /// The same options with a nodal temperature field against time and its thermal strain (ADR 0534 D5), taken at the end
-    /// time of every sub-step.
+    /// The same options with a nodal temperature field against time and its thermal strain, taken at the end time of
+    /// every sub-step.
     pub fn temperature_field(mut self, field: TemperatureFieldHistory) -> NlTransientOptions {
         self.temperature_field = Some(field);
         self
     }
-    /// The same options with the energy-momentum step (ADR 0514 D3).
+    /// The same options with the energy-momentum step.
     pub fn energy_momentum(mut self) -> NlTransientOptions {
         self.step = StepKind::EnergyMomentum;
         self
     }
-    /// The same options with a step kind (ADR 0514 D3).
+    /// The same options with a step kind.
     pub fn step_kind(mut self, step: StepKind) -> NlTransientOptions {
         self.step = step;
         self
     }
-    /// The same options with an algorithmic stress of the energy-momentum step (ADR 0523 D4).
+    /// The same options with an algorithmic stress of the energy-momentum step.
     pub fn algorithmic_stress(mut self, stress: AlgorithmicStress) -> NlTransientOptions {
         self.stress = stress;
         self
     }
-    /// The same options with a reference of the relative residual (ADR 0603 D2).
+    /// The same options with a reference of the relative residual.
     pub fn residual_reference(mut self, reference: ResidualReference) -> NlTransientOptions {
         self.residual_reference = reference;
         self
@@ -238,15 +237,15 @@ impl NlTransientState {
         self.dt
     }
 
-    /// The step the state was made with (ADR 0514 D5).
+    /// The step the state was made with.
     pub fn step_kind(&self) -> StepKind {
         self.kind
     }
 
-    /// The bytes of the state (ADR 0479 D3): magic `RCFDNLT1`, little-endian `u64` length, step and element count, the
-    /// `f64` bits of `t0`, `dt`, the four parameters `(alpha_m, alpha_f, beta, gamma)`, `u`, `v`, `a`, the internal force,
-    /// then per element its value count (`u64`) and its values. A state of the energy-momentum step has the magic
-    /// `RCFDNLE1` and the same layout (ADR 0514 D5).
+    /// The bytes of the state: magic `RCFDNLT1`, little-endian `u64` length, step and element count, the `f64` bits of
+    /// `t0`, `dt`, the four parameters `(alpha_m, alpha_f, beta, gamma)`, `u`, `v`, `a`, the internal force, then per
+    /// element its value count (`u64`) and its values. A state of the energy-momentum step has the magic `RCFDNLE1` and
+    /// the same layout.
     pub fn to_bytes(&self) -> Vec<u8> {
         let n = self.u.len();
         let mut b = Vec::with_capacity(8 * (10 + 4 * n));
@@ -357,7 +356,7 @@ pub struct StepReport {
     pub residual: f64,
 }
 
-/// The time integrator of a nonlinear solid model (ADR 0479).
+/// The time integrator of a nonlinear solid model.
 #[derive(Debug, Clone)]
 pub struct Integrator {
     model: SolidModel,
@@ -372,22 +371,22 @@ pub struct Integrator {
     layout: Vec<usize>,
     history: bool,
     temperature: Option<f64>,
-    /// The temperature against time (ADR 0526 D3).
+    /// The temperature against time.
     temperature_history: Option<LoadTable>,
-    /// The Rayleigh coefficients (ADR 0526 D4: the damping is re-formed at another temperature of the history).
+    /// The Rayleigh coefficients (the damping is re-formed at another temperature of the history).
     damping: Rayleigh,
-    /// The temperature at which `c` was formed (ADR 0526 D4).
+    /// The temperature at which `c` was formed.
     c_temperature: Option<f64>,
-    /// The nodal temperature field against time (ADR 0534 D5).
+    /// The nodal temperature field against time.
     temperature_field: Option<TemperatureFieldHistory>,
-    /// The nodal temperatures at which `c` was formed with a field (ADR 0534 D5).
+    /// The nodal temperatures at which `c` was formed with a field.
     c_field: Option<Vec<f64>>,
     step: StepKind,
-    /// The algorithmic stress of the energy-momentum step (ADR 0523 D4).
+    /// The algorithmic stress of the energy-momentum step.
     stress: AlgorithmicStress,
-    /// A model with a neo-Hookean material in the energy-momentum step (ADR 0523 D5).
+    /// A model with a neo-Hookean material in the energy-momentum step.
     hyper: bool,
-    /// The reference of the relative residual (ADR 0603 D2).
+    /// The reference of the relative residual.
     residual_reference: ResidualReference,
     state: Option<NlTransientState>,
 }
@@ -415,8 +414,8 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-/// Whether a failure of one driver attempt may be retried with a smaller step (ADR 0479 D4): the driver's own failure or a
-/// located inversion.
+/// Whether a failure of one driver attempt may be retried with a smaller step: the driver's own failure or a located
+/// inversion.
 fn retryable(e: &FemError) -> bool {
     match e {
         FemError::Solver { solver, .. } => *solver == "newton",
@@ -427,19 +426,18 @@ fn retryable(e: &FemError) -> bool {
     }
 }
 
-/// The inertia and damping of one step as a driver contribution (ADR 0479 D1): force `(M a_m + C v_f + alpha_f f_int,n)/(1
+/// The inertia and damping of one step as a driver contribution: force `(M a_m + C v_f + alpha_f f_int,n)/(1
 /// - alpha_f)`, tangent `[(1 - alpha_m)/(beta h^2) M + (1 - alpha_f) gamma/(beta h) C]/(1 - alpha_f)`.
 struct Inertia<'a> {
     m: &'a CsrMatrix,
     c: Option<&'a CsrMatrix>,
     kin: &'a Kinematics<'a>,
     fint_n: &'a [f64],
-    /// The inertia-term reference of ADR 0603 D1 (`None`: the driver's reference).
+    /// The inertia-term reference (`None`: the driver's reference).
     terms: Option<InertiaTerms>,
 }
 
-/// The products of ADR 0603 D1 that do not depend on the iterate: their largest norm and the factors of `M u_{n+1}` and
-/// `C u_{n+1}`.
+/// The products that do not depend on the iterate: their largest norm and the factors of `M u_{n+1}` and `C u_{n+1}`.
 struct InertiaTerms {
     fixed: f64,
     cm: f64,
@@ -447,7 +445,7 @@ struct InertiaTerms {
 }
 
 impl InertiaTerms {
-    /// The products of the start of the sub-step (ADR 0603 D1).
+    /// The products of the start of the sub-step.
     fn new(m: &CsrMatrix, c: Option<&CsrMatrix>, kin: &Kinematics<'_>, u_n: &[f64], fint_n: &[f64]) -> InertiaTerms {
         let [am, af, beta, gamma] = kin.parameters;
         let h = kin.h;
@@ -482,7 +480,7 @@ impl InertiaTerms {
     }
 }
 
-/// The step's kinematics: `a_{n+1}` and `v_{n+1}` of `u_{n+1}` (ADR 0479 D1).
+/// The step's kinematics: `a_{n+1}` and `v_{n+1}` of `u_{n+1}`.
 struct Kinematics<'a> {
     ut: Vec<f64>,
     vt: Vec<f64>,
@@ -594,19 +592,19 @@ struct Advanced {
 
 impl Integrator {
     /// The integrator of a nonlinear solid model with its zero prescribed displacements, the load histories (full
-    /// patterns) and the options (ADR 0479 D3). Refuses the transformation path and a temperature load (key
-    /// `"nl_transient"`), a non-zero prescribed value (`"constraint"`), what the nonlinear driver refuses, a non-positive
-    /// step (`"time step"`), `beta = 0` (`"method"`), invalid damping (`"damping"`) and a load pattern of the wrong length
-    /// or with a non-finite value (`"load pattern"`), and a creep material with the Arrhenius factor without a temperature
-    /// option or with a constant temperature or history point that is not positive and finite (`"temperature"`, ADR 0578 D2).
+    /// patterns) and the options. Refuses the transformation path and a temperature load (key `"nl_transient"`), a
+    /// non-zero prescribed value (`"constraint"`), what the nonlinear driver refuses, a non-positive step (`"time
+    /// step"`), `beta = 0` (`"method"`), invalid damping (`"damping"`) and a load pattern of the wrong length or with a
+    /// non-finite value (`"load pattern"`), and a creep material with the Arrhenius factor without a temperature option
+    /// or with a constant temperature or history point that is not positive and finite (`"temperature"`).
     pub fn new(model: &SolidModel, loads: &[LoadHistory], options: &NlTransientOptions) -> Result<Integrator> {
         let dt = options.time_step;
         if !(dt.is_finite() && dt > 0.0) {
             return Err(invalid("time step", format!("{dt:e} (must be finite and > 0)")));
         }
-        // ADR 0523 D5 and amendment 1: a neo-Hookean model of the energy-momentum step with a stress other than `Auto` is
-        // checked and given its mass and K_0 through the isotropic surrogate of its small-strain moduli, then holds its own
-        // materials (with `Auto` it is refused as before).
+        // A neo-Hookean model of the energy-momentum step with a stress other than `Auto` is checked and given its mass
+        // and K_0 through the isotropic surrogate of its small-strain moduli, then holds its own materials (with `Auto`
+        // it is refused as before).
         if options.step == StepKind::EnergyMomentum && options.stress != AlgorithmicStress::Auto {
             if let Some(surrogate) = dg::surrogate(model, options.stress)? {
                 let mut it = Integrator::new(&surrogate, loads, options)?;
@@ -615,9 +613,9 @@ impl Integrator {
                 return Ok(it);
             }
         }
-        // ADR 0609 D2: the energy-momentum step takes the inertia-term reference too (the refusal of ADR 0603 D2 lifted).
+        // The energy-momentum step takes the inertia-term reference too (the refusal lifted).
         model.validate()?;
-        // ADR 0522 D4: Shell4 and Shell3 take the corotated element of ADR 0490 with the consistent shell mass (D2).
+        // Shell4 and Shell3 take the corotated element with the consistent shell mass.
         model.check_supported_nonlinear_shells()?;
         if crate::mpc::uses_transformation(model) {
             return Err(invalid(
@@ -647,8 +645,7 @@ impl Integrator {
             ));
         }
         nonlinear::check_driver_model(model)?;
-        // ADR 0555 D4: the Method step takes the hyperelastic material through the driver's functions (ADR 0541 D4
-        // refused it here).
+        // The Method step takes the hyperelastic material through the driver's functions (ADR 0541 D4 refused it here).
         if options.step == StepKind::EnergyMomentum {
             emc::check_model(model)?;
         }
@@ -661,7 +658,7 @@ impl Integrator {
                 "a constant temperature and a temperature history together (ADR 0526 D1)".to_string(),
             ));
         }
-        // ADR 0534 D4, D5: the field alone, on the Method step, and a model that takes it.
+        // The field alone, on the Method step, and a model that takes it.
         if let Some(field) = &options.temperature_field {
             if options.temperature.is_some() || options.temperature_history.is_some() {
                 return Err(invalid(
@@ -679,7 +676,7 @@ impl Integrator {
             }
             crate::thermal::check_field_model(model, field)?;
         }
-        // ADR 0578 D2: a creep material with the Arrhenius factor needs a positive temperature option, refused before any step.
+        // A creep material with the Arrhenius factor needs a positive temperature option, refused before any step.
         crate::mat_creep::check_factor_temperature(
             model,
             options.temperature,
@@ -748,12 +745,12 @@ impl Integrator {
         let threads = options.newton.threads;
         let m = consistent_with(model, threads)?;
         let initial = nonlinear::initial_states(model)?;
-        // ADR 0526 D4: the stiffness part at the temperature (the constant one, or the history's first value).
+        // The stiffness part at the temperature (the constant one, or the history's first value).
         let c_temperature = match &options.temperature_history {
             Some(table) => Some(table.points()[0].1),
             None => options.temperature,
         };
-        // ADR 0534 D5: with a field, K_0 at its first values without the thermal strain.
+        // With a field, K_0 at its first values without the thermal strain.
         let c_field = options
             .temperature_field
             .as_ref()
@@ -819,7 +816,7 @@ impl Integrator {
         self.dt
     }
 
-    /// The step kind (ADR 0514 D3).
+    /// The step kind.
     pub fn step_kind(&self) -> StepKind {
         self.step
     }
@@ -876,8 +873,8 @@ impl Integrator {
         f
     }
 
-    /// The temperature of the points at `t` (ADR 0526 D3): the history's value (the table covers `t`), else the constant
-    /// temperature, else none.
+    /// The temperature of the points at `t`: the history's value (the table covers `t`), else the constant temperature,
+    /// else none.
     fn temperature_at(&self, t: f64) -> Option<f64> {
         match &self.temperature_history {
             Some(table) => Some(table.value(t).expect("temperature coverage checked")),
@@ -885,15 +882,15 @@ impl Integrator {
         }
     }
 
-    /// The damping matrix at the temperature of `t` (ADR 0526 D4): the stored one, unless a temperature history gives
-    /// another temperature and the damping has a stiffness part; then `alpha M + beta K_0` at `u = 0`, the empty states and
+    /// The damping matrix at the temperature of `t`: the stored one, unless a temperature history gives another
+    /// temperature and the damping has a stiffness part; then `alpha M + beta K_0` at `u = 0`, the empty states and
     /// that temperature. The neo-Hookean integrator keeps the stored one (its surrogate's `K_0` does not read the
     /// temperature).
     fn damping_at(&self, t: f64) -> Result<Option<Cow<'_, CsrMatrix>>> {
         let Some(c) = &self.c else {
             return Ok(None);
         };
-        // ADR 0534 D5: with a field, re-formed at nodal temperatures other than those of the stored matrix.
+        // With a field, re-formed at nodal temperatures other than those of the stored matrix.
         if let Some(field) = &self.temperature_field {
             if self.damping.stiffness == 0.0 {
                 return Ok(Some(Cow::Borrowed(c)));
@@ -982,22 +979,22 @@ impl Integrator {
             ));
         }
         self.check_coverage(t0, t0)?;
-        // ADR 0523 amendment 2: a neo-Hookean integrator takes the empty states of its surrogate's layout.
+        // A neo-Hookean integrator takes the empty states of its surrogate's layout.
         let states = if self.hyper {
             self.layout.iter().map(|&k| ElementState::new(vec![0.0; k])).collect()
         } else {
             nonlinear::initial_states(&self.model)?
         };
         let fint = match self.temperature_at(t0) {
-            // ADR 0523 D5: the neo-Hookean internal force of the energy-momentum step.
+            // The neo-Hookean internal force of the energy-momentum step.
             _ if self.hyper => emc::internal_force(&self.model, u0, &PointContext::default(), self.stress)?,
-            // ADR 0534 D5: the start at the field with its thermal strain.
+            // The start at the field with its thermal strain.
             _ if self.temperature_field.is_some() => {
                 let field = FieldAt::of(self.temperature_field.as_ref().expect("checked"), t0, true);
                 nonlinear::internal_force_field(&self.model, u0, &states, &PointContext::default(), Some(&field))?
             }
             None => nonlinear::internal_force(&self.model, u0, &states)?,
-            // ADR 0499 D3: the start at the temperature (a shifted material needs it).
+            // The start at the temperature (a shifted material needs it).
             Some(t) => {
                 nonlinear::internal_force_at(&self.model, u0, &states, &PointContext::new().with_temperature(t)?)?
             }
@@ -1056,7 +1053,7 @@ impl Integrator {
                 )));
             }
         }
-        // ADR 0666 D3: with the warm start an Incompatible element may carry its nine committed modes after its layout.
+        // With the warm start an Incompatible element may carry its nine committed modes after its layout.
         let warm = self.model.incompatible_mode_warm_start();
         if state.states.len() != self.layout.len() {
             return Err(state_error(format!(
@@ -1065,7 +1062,7 @@ impl Integrator {
                 self.layout.len()
             )));
         }
-        // ADR 0729 D3: the first element whose length is not accepted, named with its two lengths.
+        // The first element whose length is not accepted, named with its two lengths.
         let modes_allowed = |e: usize| {
             warm && crate::hex8x::opted(self.model.mesh(), e) == Some(crate::mesh::SolidFormulation::Incompatible)
         };
@@ -1167,7 +1164,7 @@ impl Integrator {
         Ok(reports)
     }
 
-    /// One step `n -> n+1` with the halvings of ADR 0479 D4.
+    /// One step `n -> n+1` with the halvings.
     fn advance(&mut self, contributions: &[&dyn Contribution]) -> Result<StepReport> {
         let committed = self.state.as_ref().expect("state checked");
         let n = committed.step;
@@ -1237,7 +1234,7 @@ impl Integrator {
         })
     }
 
-    /// One driver attempt of size `h` from `t_a` to `t_b` (ADR 0479 D1).
+    /// One driver attempt of size `h` from `t_a` to `t_b`.
     #[allow(clippy::too_many_arguments)]
     fn substep(
         &self,
@@ -1261,9 +1258,9 @@ impl Integrator {
             .map(|i| ((1.0 - af) * f1[i] + af * f0[i]) / (1.0 - af))
             .collect();
         let kin = Kinematics::new(u, v, a, self.parameters, h);
-        // ADR 0526 D4: the damping at the temperature of the sub-step's end.
+        // The damping at the temperature of the sub-step's end.
         let c = self.damping_at(t_b)?;
-        // ADR 0603 D1: the inertia-term reference, opt-in.
+        // The inertia-term reference, opt-in.
         let terms = match self.residual_reference {
             ResidualReference::Driver => None,
             ResidualReference::InertiaTerms => Some(InertiaTerms::new(&self.m, c.as_deref(), &kin, u, fint)),
@@ -1278,16 +1275,16 @@ impl Integrator {
         let mut list: Vec<&dyn Contribution> = Vec::with_capacity(1 + contributions.len());
         list.push(&inertia);
         list.extend_from_slice(contributions);
-        // ADR 0485 D5: the point context of the sub-step (its end time and length), read by the viscoelastic material only.
+        // The point context of the sub-step (its end time and length), read by the viscoelastic material only.
         let mut context = PointContext::new().with_time(t_b, h)?;
-        // ADR 0526 D3: the temperature at the sub-step's end.
+        // The temperature at the sub-step's end.
         if let Some(t) = self.temperature_at(t_b) {
             context = context.with_temperature(t)?;
         }
-        // ADR 0534 D5: the nodal field at the sub-step's end with its thermal strain.
+        // The nodal field at the sub-step's end with its thermal strain.
         let field = self.temperature_field.as_ref().map(|f| FieldAt::of(f, t_b, true));
-        // ADR 0539 D6: with the thermal predictor the Newton start is the committed displacement plus the free expansion
-        // increment of the change of the field from `t_a` to `t_b`.
+        // With the thermal predictor the Newton start is the committed displacement plus the free expansion increment
+        // of the change of the field from `t_a` to `t_b`.
         let start: Cow<[f64]> = match self.temperature_field.as_ref().filter(|f| f.thermal_predictor()) {
             Some(f) => {
                 let old = FieldAt::of(f, t_a, true).nodal;
@@ -1347,10 +1344,10 @@ impl Integrator {
         Ok(0.5 * dot(v, &matvec(&self.m, v)))
     }
 
-    /// The strain energy `sum_q w_q S . E/2` at the points of the stiffness rule (the St. Venant-Kirchhoff potential of an
-    /// elastic material; `E` the F-bar strain for a BBar Hex8, ADR 0506 D3, the enhanced strain for an Incompatible Hex8,
-    /// ADR 0608 D4; the neo-Hookean energy of a hyperelastic
-    /// material in the energy-momentum step, ADR 0523 D5); refused for a material with history (key `"strain energy"`).
+    /// The strain energy `sum_q w_q S. E/2` at the points of the stiffness rule (the St. Venant-Kirchhoff potential of
+    /// an elastic material; `E` the F-bar strain for a BBar Hex8, ADR 0506 D3, the enhanced strain for an Incompatible
+    /// Hex8, ADR 0608 D4; the neo-Hookean energy of a hyperelastic material in the energy-momentum step); refused for a
+    /// material with history (key `"strain energy"`).
     pub fn strain_energy(&self) -> Result<f64> {
         let s = self.current()?;
         if self.history {
@@ -1382,21 +1379,21 @@ impl Integrator {
                 .map(|&q| s.u[q])
                 .collect();
             let material = &model.materials()[materials[e]].1;
-            // ADR 0522 D4: a shell element takes the energy of the corotated element.
+            // A shell element takes the energy of the corotated element.
             if matches!(mesh.element_kind(e), ElementKind::Shell4 | ElementKind::Shell3) {
                 w += crate::shell_corot::model_strain_energy(mesh, e, &coords, material, &ue)?;
                 continue;
             }
             let el = element_for(mesh.element_kind(e));
-            // ADR 0506 D3: an opted Hex8 takes the strain of its formulation (the F-bar strain of a BBar block); ADR 0608 D4:
-            // the enhanced strain of an Incompatible block at its condensed modes.
-            // ADR 0614 D4: a stabilised model's element at its stabilised modes, with the energy of the stabilisation.
+            // An opted Hex8 takes the strain of its formulation (the F-bar strain of a BBar block); The enhanced strain
+            // of an Incompatible block at its condensed modes. A stabilised model's element at its stabilised modes,
+            // with the energy of the stabilisation.
             let opted = match crate::hex8x::opted(mesh, e) {
                 Some(crate::mesh::SolidFormulation::Incompatible) => {
-                    // ADR 0630 D4: the modes and the energy of the model's rule.
+                    // The modes and the energy of the model's rule.
                     let stabilised = model.incompatible_stabilisation_rule();
-                    // ADR 0655 D1: with the model's backtracking of the modes (default false, the modes of before); ADR 0658
-                    // D1: the model's local update; ADR 0666 D2: with the warm start, from the committed modes.
+                    // With the model's backtracking of the modes (default false, the modes of before); The model's
+                    // local update; With the warm start, from the committed modes.
                     let (modes, strains) = self.energy_modes(s, e, &coords, material, &ue, &context)?;
                     if stabilised != crate::nl_incompatible::IncompatibleStabilisation::Off {
                         w += crate::nl_incompatible::stabilisation_energy_with(
@@ -1420,8 +1417,8 @@ impl Integrator {
                         nonlinear::green_lagrange(&h)
                     }
                 };
-                // ADR 0523 D5: the neo-Hookean energy of the energy-momentum step; F-425's energy with
-                // `MaterialDiscreteGradient` (ADR 0544 D3) and on the Method step (ADR 0555 D4).
+                // The neo-Hookean energy of the energy-momentum step; F-425's energy with `MaterialDiscreteGradient`
+                // and on the Method step.
                 if let Material::Hyperelastic { energy, .. } = material {
                     w += ip.weight
                         * if self.stress == AlgorithmicStress::MaterialDiscreteGradient || self.step == StepKind::Method
@@ -1439,9 +1436,9 @@ impl Integrator {
         Ok(w)
     }
 
-    /// The modes and the enhanced strains at which the energy record evaluates the Incompatible Hex8 `e` of the state `s`
-    /// (ADR 0608 D4, ADR 0655 D1, ADR 0658 D1): without the model's warm start from an empty state (cold, the call of
-    /// before); with it from the committed modes of `s.states[e]` (ADR 0666 D2, the start rule of ADR 0660 D1).
+    /// The modes and the enhanced strains at which the energy record evaluates the Incompatible Hex8 `e` of the state
+    /// `s`: without the model's warm start from an empty state (cold, the call of before); with it from the committed
+    /// modes of `s.states[e]` (the start rule).
     fn energy_modes(
         &self,
         s: &NlTransientState,
@@ -1476,7 +1473,7 @@ impl Integrator {
         }
     }
 
-    /// Per element the modes at which [`Integrator::strain_energy`] evaluates it (ADR 0666 D2, for checks): `Some` for an
+    /// Per element the modes at which [`Integrator::strain_energy`] evaluates it (for checks): `Some` for an
     /// Incompatible Hex8, `None` for another element.
     pub fn strain_energy_modes(&self) -> Result<Vec<Option<[f64; 9]>>> {
         let s = self.current()?;
@@ -1506,8 +1503,8 @@ impl Integrator {
         Ok(out)
     }
 
-    /// The linear momentum `P = sum over the nodes of (M v)_node` and the angular momentum about the origin `J = sum over
-    /// the nodes of (X + u)_node x (M v)_node` (ADR 0479 arithmetic 3).
+    /// The linear momentum `P = sum over the nodes of (M v)_node` and the angular momentum about the origin `J = sum
+    /// over the nodes of (X + u)_node x (M v)_node`.
     pub fn momentum(&self) -> Result<([f64; 3], [f64; 3])> {
         let s = self.current()?;
         let p = matvec(&self.m, &s.v);

@@ -1,15 +1,15 @@
-//! Iterative refinement of the direct static solve with a compensated residual, and residual statistics (ADR 0397).
+//! Iterative refinement of the direct static solve with a compensated residual, and residual statistics.
 //!
 //! The residual `b - A x` of a refinement step is evaluated as if in twice the working precision by error-free
-//! transformations: Knuth's TwoSum, the product with its exact error by a fused multiply-add, and the dot product Dot2 of
-//! Ogita, Rump and Oishi (SIAM J. Sci. Comput. 26 (2005) 1955), `|dot2 - x.y| <= u |x.y| + gamma_n^2 sum |x_i y_i|`
-//! (ADR 0397 D2). The correction is solved with the existing `L D L^T` factor and added in double precision (classical
-//! iterative refinement, ADR 0397 D3).
+//! transformations: Knuth's TwoSum, the product with its exact error by a fused multiply-add, and the dot product Dot2
+//! of Ogita, Rump and Oishi (SIAM J. Sci. Comput. 26 (2005) 1955), `|dot2 - x.y| <= u |x.y| + gamma_n^2 sum |x_i y_i|`.
+//! The correction is solved with the existing `L D L^T` factor and added in double precision (classical iterative
+//! refinement).
 //!
-//! In double precision a relative residual `|b - A x| / |b|` cannot be made smaller than about the representability floor
-//! `phi_rep` of [`ResidualStatistics`], and, evaluated in working precision, not smaller than the evaluation floor `phi_w`
-//! (ADR 0397 arithmetic 1 and 2). One refinement step reaches the first; the backward-error statistic `omega` and the energy
-//! defect [`energy_defect`] show what the step achieves.
+//! In double precision a relative residual `|b - A x| / |b|` cannot be made smaller than about the representability
+//! floor `phi_rep` of [`ResidualStatistics`], and, evaluated in working precision, not smaller than the evaluation
+//! floor `phi_w` (ADR 0397 arithmetic 1 and 2). One refinement step reaches the first; the backward-error statistic
+//! `omega` and the energy defect [`energy_defect`] show what the step achieves.
 
 use rcfd_linalg::skyline::SkylineLdlt;
 use rcfd_linalg::CsrMatrix;
@@ -48,8 +48,8 @@ pub fn dot2(x: &[f64], y: &[f64]) -> f64 {
     p + s
 }
 
-/// `r = b - A x`, each row as the compensated dot product of `(b_i, -a_i1, ..., -a_in)` with `(1, x_1, ..., x_n)`
-/// (ADR 0397 D2); rows in order, no threads.
+/// `r = b - A x`, each row as the compensated dot product of `(b_i, -a_i1,..., -a_in)` with `(1, x_1,..., x_n)`; rows
+/// in order, no threads.
 pub fn residual_compensated(a: &CsrMatrix, b: &[f64], x: &[f64]) -> Vec<f64> {
     assert_eq!(b.len(), a.n, "residual_compensated: right-hand side length");
     assert_eq!(x.len(), a.ncols, "residual_compensated: solution length");
@@ -83,7 +83,7 @@ fn norm2(v: &[f64]) -> f64 {
     v.iter().map(|t| t * t).sum::<f64>().sqrt()
 }
 
-/// Residual statistics of a solution `x` of `A x = b` (ADR 0397 D1). Norms are 2-norms.
+/// Residual statistics of a solution `x` of `A x = b`. Norms are 2-norms.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ResidualStatistics {
     /// `|b - A x| / |b|` with the residual in working precision (`CsrMatrix::residual`), as the static solve reports it.
@@ -129,9 +129,9 @@ pub fn residual_statistics(a: &CsrMatrix, b: &[f64], x: &[f64]) -> ResidualStati
     }
 }
 
-/// `|x^T A x - b^T x| / (b^T x) = |x . r_x| / (b . x)` by [`dot2`] and [`residual_compensated`]: the defect of "the strain
-/// energy `x^T A x / 2` equals half the work `b^T x`" of the reduced system (ADR 0397 D1). `b . x = 0` gives infinity
-/// unless the numerator is zero.
+/// `|x^T A x - b^T x| / (b^T x) = |x. r_x| / (b. x)` by [`dot2`] and [`residual_compensated`]: the defect of "the
+/// strain energy `x^T A x / 2` equals half the work `b^T x`" of the reduced system. `b. x = 0` gives infinity unless
+/// the numerator is zero.
 pub fn energy_defect(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
     let r = residual_compensated(a, b, x);
     let num = dot2(x, &r).abs();

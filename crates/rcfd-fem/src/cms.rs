@@ -1,45 +1,47 @@
-//! Static condensation and component mode synthesis. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by ADR
-//! 0469 (F-430, design stub ADR 0333).
+//! Static condensation and component mode synthesis.
 //!
-//! A part is a [`SolidModel`] with its constraints, supports and loads, and a node set, its interface. Its unknowns are those
-//! of the transformation `x = T q` of ADR 0296 (zero constraint values only): `K_q = T^T K T`, `M_q = T^T M T`, `f_q = T^T f`.
-//! The boundary unknowns `b` are the independent unknowns of the interface nodes (nodes ascending, components ascending; a
-//! fixed one is left out, a dependent of a constraint refused); every other independent unknown is interior `i`.
+//! A part is a [`SolidModel`] with its constraints, supports and loads, and a node set, its interface. Its unknowns are
+//! those of the transformation `x = T q` (zero constraint values only): `K_q = T^T K T`, `M_q = T^T M T`, `f_q = T^T
+//! f`. The boundary unknowns `b` are the independent unknowns of the interface nodes (nodes ascending, components
+//! ascending; a fixed one is left out, a dependent of a constraint refused); every other independent unknown is
+//! interior `i`.
 //!
 //! Static condensation (Guyan, AIAA J. 3 (1965) 380, cited from memory): `Psi = -K_ii^{-1} K_ib`, `K_hat = K_bb + K_bi Psi`,
 //! `f_hat = f_b + Psi^T f_i`, and the exact recovery `u_i = Psi u_b + K_ii^{-1} f_i` (block elimination).
 //!
-//! Fixed-interface component mode synthesis (Craig and Bampton, AIAA J. 6 (1968) 1313, cited from memory): the lowest `m`
-//! M-normalised modes `Phi` of `K_ii phi = omega^2 M_ii phi` and `(u_b, u_i) = T_cb (u_b, eta)`, `T_cb = [[I, 0], [Psi, Phi]]`,
-//! give `K_r = [[K_hat, 0], [0, Lambda]]` and `M_r = [[M_hat, M_bq], [M_bq^T, Phi^T M_ii Phi]]` with `M_hat = M_bb + M_bi Psi +
-//! Psi^T M_ib + Psi^T M_ii Psi` and `M_bq = (M_bi + Psi^T M_ii) Phi`; the reduced load is `T_cb^T f_q`. `K_hat` and `M_r` are
-//! symmetrised after the products (the asymmetry before is reported). The reduction is a Rayleigh-Ritz projection (ADR 0469).
+//! Fixed-interface component mode synthesis (Craig and Bampton, AIAA J. 6 (1968) 1313, cited from memory): the lowest
+//! `m` M-normalised modes `Phi` of `K_ii phi = omega^2 M_ii phi` and `(u_b, u_i) = T_cb (u_b, eta)`, `T_cb = [[I, 0],
+//! [Psi, Phi]]`, give `K_r = [[K_hat, 0], [0, Lambda]]` and `M_r = [[M_hat, M_bq], [M_bq^T, Phi^T M_ii Phi]]` with
+//! `M_hat = M_bb + M_bi Psi + Psi^T M_ib + Psi^T M_ii Psi` and `M_bq = (M_bi + Psi^T M_ii) Phi`; the reduced load is
+//! `T_cb^T f_q`. `K_hat` and `M_r` are symmetrised after the products (the asymmetry before is reported). The reduction
+//! is a Rayleigh-Ritz projection.
 //!
 //! [`Assembly`] joins reduced parts at boundary unknowns of equal position and component; [`ReducedPart::write`] and
 //! [`ReducedPart::read`] store a part as text with the bits of every float.
 //!
-//! Options of ADR 0474 (F-552), both off by default (the reduction is then that of ADR 0469, bit for bit):
-//! [`CmsOptions::cutoff`] keeps every fixed-interface mode with `omega_k < omega_c`; [`CmsOptions::residual_vectors`] adds
-//! the static residual vector of the part's interior load, `K_ii^{-1} f_i` M-orthogonalised (twice, ADR 0464) against the
-//! kept modes and M-normalised, as a column `[0; R]` of the transformation: `T = [[I, 0, 0], [Psi, Phi, R]]`. Its blocks are
-//! `K_qR = Phi^T K_ii R`, `K_RR = R^T K_ii R` (the coupling with the constraint modes is zero exactly), `M_bR = M_bi R +
-//! Psi^T M_ii R`, `M_qR = Phi^T M_ii R`, `M_RR = R^T M_ii R`, and the load `R^T f_i`; with it the static solution of an
-//! interior load lies in the range of `T` and the reduced statics are exact.
+//! Options, both off by default (the reduction is then that, bit for bit): [`CmsOptions::cutoff`] keeps every
+//! fixed-interface mode with `omega_k < omega_c`; [`CmsOptions::residual_vectors`] adds the static residual vector of
+//! the part's interior load, `K_ii^{-1} f_i` M-orthogonalised (twice) against the kept modes and M-normalised, as a
+//! column `[0; R]` of the transformation: `T = [[I, 0, 0], [Psi, Phi, R]]`. Its blocks are `K_qR = Phi^T K_ii R`, `K_RR
+//! = R^T K_ii R` (the coupling with the constraint modes is zero exactly), `M_bR = M_bi R + Psi^T M_ii R`, `M_qR =
+//! Phi^T M_ii R`, `M_RR = R^T M_ii R`, and the load `R^T f_i`; with it the static solution of an interior load lies in
+//! the range of `T` and the reduced statics are exact.
 //!
-//! Load patterns of ADR 0511 (F-559): [`CmsOptions::load_pattern`] gives vectors over the part's mesh equations; each asks for
-//! its own residual vector `K_ii^{-1} p_i`, M-orthogonalised (twice) against the kept modes and the vectors before it (after
-//! the vector of the model's load when that is asked), and dropped when it lies in their span. [`ReducedPart::reduce_load`]
-//! reduces any load vector to the part's unknowns; [`Assembly::load_from`] and [`Assembly::harmonic_with_load`] use it.
+//! Load patterns: [`CmsOptions::load_pattern`] gives vectors over the part's mesh equations; each asks for its own
+//! residual vector `K_ii^{-1} p_i`, M-orthogonalised (twice) against the kept modes and the vectors before it (after
+//! the vector of the model's load when that is asked), and dropped when it lies in their span.
+//! [`ReducedPart::reduce_load`] reduces any load vector to the part's unknowns; [`Assembly::load_from`] and
+//! [`Assembly::harmonic_with_load`] use it.
 //!
-//! Interface enrichment of ADR 0532 (F-603): [`CmsOptions::interface_enrichment`] with `p` blocks adds, after the vectors
-//! above, the Krylov blocks of `(K_ii, M_ii)` started from the constraint modes: block 1 is `K_ii^{-1} (M_ib + M_ii Psi)` (one
-//! candidate per boundary unknown; after the M-orthogonalisation against the kept modes it is the residual flexibility of the
-//! omitted fixed-interface modes applied to the inertia load of the constraint modes), block `j + 1` is `K_ii^{-1} M_ii r` of
-//! the vectors kept in block `j`. Each candidate is M-orthonormalised (twice) against the kept modes and every vector before
-//! it and dropped when it lies in their span; the kept vectors are columns of `R`.
+//! Interface enrichment: [`CmsOptions::interface_enrichment`] with `p` blocks adds, after the vectors above, the Krylov
+//! blocks of `(K_ii, M_ii)` started from the constraint modes: block 1 is `K_ii^{-1} (M_ib + M_ii Psi)` (one candidate
+//! per boundary unknown; after the M-orthogonalisation against the kept modes it is the residual flexibility of the
+//! omitted fixed-interface modes applied to the inertia load of the constraint modes), block `j + 1` is `K_ii^{-1} M_ii
+//! r` of the vectors kept in block `j`. Each candidate is M-orthonormalised (twice) against the kept modes and every
+//! vector before it and dropped when it lies in their span; the kept vectors are columns of `R`.
 //!
-//! Superelements of ADR 0536 (F-553): [`superelement::SuperelementModel`] attaches reduced parts to an ordinary model at its
-//! interface nodes for the static solve, the modal analysis and the direct harmonic solve.
+//! Superelements: [`superelement::SuperelementModel`] attaches reduced parts to an ordinary model at its interface
+//! nodes for the static solve, the modal analysis and the direct harmonic solve.
 
 use crate::assemble::stiffness_with_materials;
 use crate::error::invalid;
@@ -70,11 +72,11 @@ pub const MATCH_TOLERANCE: f64 = 1e-9;
 /// The first line of a part file.
 pub const FILE_HEADER: &str = "rcfd-cms-part 1";
 
-/// The first line of the file of a part with residual vectors (ADR 0474: four sizes and a section `residual`).
+/// The first line of the file of a part with residual vectors (four sizes and a section `residual`).
 pub const FILE_HEADER_2: &str = "rcfd-cms-part 2";
 
-/// The first number of fixed-interface pairs asked of the subspace solver to find the modes below a cutoff (doubled until
-/// one at or above it is found, ADR 0474).
+/// The first number of fixed-interface pairs asked of the subspace solver to find the modes below a cutoff (doubled
+/// until one at or above it is found).
 pub const CUTOFF_FIRST_PAIRS: usize = 8;
 
 /// Options of [`reduce`].
@@ -87,14 +89,14 @@ pub struct CmsOptions {
     pub threads: Option<usize>,
     /// Interior size up to which the eigen-solution is dense ([`DENSE_LIMIT`]).
     pub dense_limit: usize,
-    /// Add the static residual vector of the part's interior load (ADR 0474; default `false`).
+    /// Add the static residual vector of the part's interior load (default `false`).
     pub residual_vectors: bool,
-    /// Keep every fixed-interface mode with `omega_k < cutoff` (rad/s) instead of a mode count (ADR 0474; default `None`).
+    /// Keep every fixed-interface mode with `omega_k < cutoff` (rad/s) instead of a mode count (default `None`).
     pub cutoff: Option<f64>,
-    /// Load patterns given by the caller (ADR 0511): vectors over the part's mesh equations, each asking for its static residual
+    /// Load patterns given by the caller: vectors over the part's mesh equations, each asking for its static residual
     /// vector (default empty).
     pub load_patterns: Vec<Vec<f64>>,
-    /// Krylov blocks of the interface enrichment (ADR 0532; default 0, none).
+    /// Krylov blocks of the interface enrichment (default 0, none).
     pub interface_blocks: usize,
 }
 
@@ -121,31 +123,30 @@ impl CmsOptions {
         self.dense_limit = limit;
         self
     }
-    /// The same options with (or without) the static residual vector of the interior load (ADR 0474).
+    /// The same options with (or without) the static residual vector of the interior load.
     pub fn residual_vectors(mut self, on: bool) -> CmsOptions {
         self.residual_vectors = on;
         self
     }
-    /// The same options keeping every fixed-interface mode with `omega_k < omega` (rad/s; ADR 0474). The mode count must
-    /// then be 0.
+    /// The same options keeping every fixed-interface mode with `omega_k < omega` (rad/s). The mode count must then be 0.
     pub fn cutoff(mut self, omega: f64) -> CmsOptions {
         self.cutoff = Some(omega);
         self
     }
-    /// The same options with one more load pattern (ADR 0511): a vector over the part's mesh equations (the length of
+    /// The same options with one more load pattern: a vector over the part's mesh equations (the length of
     /// [`crate::loads::nodal_load_vector`]), whose static residual vector is added after those before it.
     pub fn load_pattern(mut self, pattern: Vec<f64>) -> CmsOptions {
         self.load_patterns.push(pattern);
         self
     }
-    /// The same options with the list of load patterns replaced (ADR 0511).
+    /// The same options with the list of load patterns replaced.
     pub fn load_patterns(mut self, patterns: Vec<Vec<f64>>) -> CmsOptions {
         self.load_patterns = patterns;
         self
     }
-    /// The same options with `blocks` Krylov blocks of interface enrichment (ADR 0532): block 1 from the inertia load of the
-    /// constraint modes `K_ii^{-1} (M_ib + M_ii Psi)`, each later block `K_ii^{-1} M_ii` of the vectors kept in the block
-    /// before; `0` adds none.
+    /// The same options with `blocks` Krylov blocks of interface enrichment: block 1 from the inertia load of the
+    /// constraint modes `K_ii^{-1} (M_ib + M_ii Psi)`, each later block `K_ii^{-1} M_ii` of the vectors kept in the
+    /// block before; `0` adds none.
     pub fn interface_enrichment(mut self, blocks: usize) -> CmsOptions {
         self.interface_blocks = blocks;
         self
@@ -163,8 +164,8 @@ pub struct BoundaryUnknown {
     pub position: Vec3,
 }
 
-/// A part reduced to its interface (ADR 0469). Matrices are dense and row-major; the reduced unknowns are the boundary
-/// unknowns followed by the modal coordinates and then the residual-vector coordinates (ADR 0474).
+/// A part reduced to its interface. Matrices are dense and row-major; the reduced unknowns are the boundary unknowns
+/// followed by the modal coordinates and then the residual-vector coordinates.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReducedPart {
     boundary: Vec<BoundaryUnknown>,
@@ -360,7 +361,7 @@ fn check_model(model: &SolidModel) -> Result<()> {
     refuse_nonzero_values(model, "a substructure reduction")
 }
 
-/// The boundary unknowns of `interface` on the transformation `tr` (ADR 0469).
+/// The boundary unknowns of `interface` on the transformation `tr`.
 fn boundary_unknowns(
     model: &SolidModel,
     tr: &Transformation,
@@ -420,7 +421,7 @@ fn boundary_unknowns(
     Ok((out, qs))
 }
 
-/// The subspace options of the fixed-interface modes (ADR 0469).
+/// The subspace options of the fixed-interface modes.
 fn subspace_options() -> SubspaceOptions {
     SubspaceOptions {
         shift: Shift::Value(0.0),
@@ -444,9 +445,9 @@ fn dense_interior(kii: &CsrMatrix, mii: &CsrMatrix, ni: usize) -> Result<DenseEi
 /// Kept eigenvalues, kept vectors and the first omitted eigenvalue.
 type Modes = (Vec<f64>, Vec<Vec<f64>>, Option<f64>);
 
-/// The fixed-interface modes with eigenvalue below `c2` (ADR 0474): from the dense solution when `ni <= dense_limit`,
-/// otherwise from the subspace solver with [`CUTOFF_FIRST_PAIRS`] + 1 pairs, the count doubled until a pair at or above
-/// `c2` is found (the dense solution once `k + 1 >= ni`).
+/// The fixed-interface modes with eigenvalue below `c2`: from the dense solution when `ni <= dense_limit`, otherwise
+/// from the subspace solver with [`CUTOFF_FIRST_PAIRS`] + 1 pairs, the count doubled until a pair at or above `c2` is
+/// found (the dense solution once `k + 1 >= ni`).
 fn modes_below(kii: &CsrMatrix, mii: &CsrMatrix, ni: usize, c2: f64, dense_limit: usize) -> Result<Modes> {
     fn split(values: &[f64], vectors: &[Vec<f64>], c2: f64) -> Modes {
         let k = values.iter().take_while(|&&l| l < c2).count();
@@ -469,13 +470,12 @@ fn modes_below(kii: &CsrMatrix, mii: &CsrMatrix, ni: usize, c2: f64, dense_limit
     }
 }
 
-/// The reduction of `model` to the interface node set `interface` with `options.modes` fixed-interface modes (ADR 0469):
-/// static condensation for `modes = 0`, the Craig-Bampton reduction otherwise; with [`CmsOptions::cutoff`] the modes below
-/// it, with [`CmsOptions::residual_vectors`] the residual vector of the interior load (ADR 0474), then the vectors of the
-/// load patterns (ADR 0511) and of the interface enrichment (ADR 0532). Refuses an unknown or
-/// empty interface, an interface without a free unknown, `modes` above the interior size, an interior that the interface
-/// and the constraints do not hold, a non-zero constraint value, a cyclic constraint, a cutoff that is not finite and
-/// positive, and a cutoff with a mode count.
+/// The reduction of `model` to the interface node set `interface` with `options.modes` fixed-interface modes: static
+/// condensation for `modes = 0`, the Craig-Bampton reduction otherwise; with [`CmsOptions::cutoff`] the modes below it,
+/// with [`CmsOptions::residual_vectors`] the residual vector of the interior load, then the vectors of the load
+/// patterns and of the interface enrichment. Refuses an unknown or empty interface, an interface without a free
+/// unknown, `modes` above the interior size, an interior that the interface and the constraints do not hold, a non-zero
+/// constraint value, a cyclic constraint, a cutoff that is not finite and positive, and a cutoff with a mode count.
 pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Result<ReducedPart> {
     check_model(model)?;
     let cutoff2 = match options.cutoff {
@@ -612,8 +612,8 @@ pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Resu
             phi[r * nm + c] = v[r];
         }
     }
-    // The residual vector of the interior load (ADR 0474), M-orthonormalised against the kept modes.
-    // ADR 0511: then those of the load patterns given, in the order given, each against the modes and the vectors before it.
+    // The residual vector of the interior load, M-orthonormalised against the kept modes. Then those of the load
+    // patterns given, in the order given, each against the modes and the vectors before it.
     let mut candidates: Vec<Vec<f64>> = Vec::new();
     if options.residual_vectors {
         candidates.push(static_interior.clone());
@@ -633,7 +633,7 @@ pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Resu
             residual_cols.push(r);
         }
     }
-    // ADR 0532: the Krylov blocks of the interface enrichment, each candidate against the modes and every vector before it.
+    // The Krylov blocks of the interface enrichment, each candidate against the modes and every vector before it.
     if options.interface_blocks > 0 {
         let mii_psi = csr_dense(&mii, &psi, nb);
         let mut starts: Vec<Vec<f64>> = (0..nb)
@@ -790,7 +790,7 @@ impl ReducedPart {
     pub fn modes(&self) -> usize {
         self.modes
     }
-    /// Residual vectors kept `p` (ADR 0474; 0 without the option).
+    /// Residual vectors kept `p` (0 without the option).
     pub fn residual_vectors(&self) -> usize {
         self.n_residual
     }
@@ -830,7 +830,7 @@ impl ReducedPart {
     pub fn phi(&self) -> &[f64] {
         &self.phi
     }
-    /// `R`, the M_ii-orthonormal residual vectors, `n_i x p`, row-major (ADR 0474).
+    /// `R`, the M_ii-orthonormal residual vectors, `n_i x p`, row-major.
     pub fn residual(&self) -> &[f64] {
         &self.residual
     }
@@ -915,8 +915,8 @@ impl ReducedPart {
         self.expand_with(model, ub, &self.static_interior)
     }
 
-    /// The reduced load `[p_b + Psi^T p_i; Phi^T p_i; R^T p_i]` of a load vector `pattern` over the mesh equations of `model`
-    /// (ADR 0511); for the model's own load vector it is [`ReducedPart::load`]. Refuses a model that is not the part's, a
+    /// The reduced load `[p_b + Psi^T p_i; Phi^T p_i; R^T p_i]` of a load vector `pattern` over the mesh equations of
+    /// `model`; for the model's own load vector it is [`ReducedPart::load`]. Refuses a model that is not the part's, a
     /// pattern of another length and a non-finite entry.
     pub fn reduce_load(&self, model: &SolidModel, pattern: &[f64]) -> Result<Vec<f64>> {
         let tr = self.transformation_of(model)?;
@@ -975,9 +975,9 @@ impl ReducedPart {
         self.expand_with(model, &coordinates[..nb], &interior)
     }
 
-    /// The part as text (ADR 0469): header [`FILE_HEADER`], then one line per section, every float as the 16 hexadecimal
-    /// digits of its bits. A part with residual vectors (ADR 0474) has header [`FILE_HEADER_2`], four sizes (the fourth the
-    /// count of residual vectors) and a section `residual` after `phi`.
+    /// The part as text: header [`FILE_HEADER`], then one line per section, every float as the 16 hexadecimal digits of
+    /// its bits. A part with residual vectors has header [`FILE_HEADER_2`], four sizes (the fourth the count of
+    /// residual vectors) and a section `residual` after `phi`.
     pub fn to_text(&self) -> String {
         fn ints(out: &mut String, name: &str, v: &[usize]) {
             out.push_str(name);
@@ -1193,9 +1193,9 @@ impl ReducedPart {
     }
 }
 
-/// Reduced parts joined at their boundary unknowns (ADR 0469): the unknowns are the distinct boundary unknowns (matched by
-/// position within [`MATCH_TOLERANCE`] of the largest interface extent and by component), in the order met, then the interior
-/// coordinates of each part in order (its modal coordinates, then its residual-vector coordinates, ADR 0474).
+/// Reduced parts joined at their boundary unknowns: the unknowns are the distinct boundary unknowns (matched by
+/// position within [`MATCH_TOLERANCE`] of the largest interface extent and by component), in the order met, then the
+/// interior coordinates of each part in order (its modal coordinates, then its residual-vector coordinates).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Assembly {
     parts: Vec<ReducedPart>,
@@ -1331,9 +1331,9 @@ impl Assembly {
     pub fn harmonic(&self, omega: f64, loss: f64) -> Result<(Vec<f64>, Vec<f64>)> {
         self.harmonic_with_load(omega, loss, &self.load)
     }
-    /// The assembly load of one reduced load per part (ADR 0511; for example [`ReducedPart::reduce_load`] of a pattern): part
-    /// `p`'s entries go to its map; an empty vector adds nothing. Refuses a count of loads other than the parts' and a load of
-    /// the wrong length.
+    /// The assembly load of one reduced load per part (for example [`ReducedPart::reduce_load`] of a pattern): part
+    /// `p`'s entries go to its map; an empty vector adds nothing. Refuses a count of loads other than the parts' and a
+    /// load of the wrong length.
     pub fn load_from(&self, part_loads: &[Vec<f64>]) -> Result<Vec<f64>> {
         if part_loads.len() != self.parts.len() {
             return Err(FemError::FieldLength {
@@ -1360,7 +1360,7 @@ impl Assembly {
         }
         Ok(load)
     }
-    /// [`Assembly::harmonic`] for the assembly load `load` (ADR 0511), `n_unknowns` entries.
+    /// [`Assembly::harmonic`] for the assembly load `load`, `n_unknowns` entries.
     pub fn harmonic_with_load(&self, omega: f64, loss: f64, load: &[f64]) -> Result<(Vec<f64>, Vec<f64>)> {
         if load.len() != self.n {
             return Err(FemError::FieldLength {

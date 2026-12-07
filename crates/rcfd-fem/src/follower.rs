@@ -1,8 +1,7 @@
-//! Follower pressure and its load stiffness, the deformation-dependent centrifugal load, buckling with the load stiffness,
-//! and the modes about a nonlinear equilibrium. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by ADR 0480
-//! (the registration of ADR 0327, F-424).
+//! Follower pressure and its load stiffness, the deformation-dependent centrifugal load, buckling with the load
+//! stiffness, and the modes about a nonlinear equilibrium.
 //!
-//! * [`FollowerPressure`] (ADR 0480 D1): a uniform pressure on the current (deformed) faces of a surface set of solid
+//! * [`FollowerPressure`]: a uniform pressure on the current (deformed) faces of a surface set of solid
 //!   elements, `f_a = -p int N_a (x_u x x_v) du dv` with the rule and the functions of the dead `Load::Pressure`
 //!   ([`crate::loads::face_rule`], [`crate::loads::face_shape_functions`]), so that at zero displacement it is the dead load
 //!   bit for bit; its load stiffness `K_p = d f / d u` from `d(x_u x x_v)/d x_bj = N_b,u (e_j x x_v) + N_b,v (x_u x e_j)`
@@ -10,24 +9,24 @@
 //!   `-f` and the symmetric part `-(K_p + K_p^T)/2`: exact when the antisymmetric part, a term on the edges of the loaded
 //!   surface, couples only held unknowns (a closed surface, or edges on symmetry planes with the normal component and the
 //!   out-of-plane component held); elsewhere the iteration converges at a reduced rate to the same solution.
-//! * [`FollowerPressure::on_shells`] (ADR 0487, F-573): the follower form of the shell pressure on the current mid-surface of
+//! * [`FollowerPressure::on_shells`]: the follower form of the shell pressure on the current mid-surface of
 //!   Shell4 and Shell3 elements, `f_a = +p int N_a (x_u x x_v) du dv` on the translations, with the same load stiffness; the
-//!   Newton driver does not take shells yet (ADR 0487 D0), the linear buckling path does.
-//! * [`CentrifugalFollower`] (D2): the part `Omega^2 M_perp u` of the centrifugal load on the deformed position, with its
+//!   Newton driver does not take shells yet, the linear buckling path does.
+//! * [`CentrifugalFollower`]: the part `Omega^2 M_perp u` of the centrifugal load on the deformed position, with its
 //!   load stiffness `-Omega^2 M_perp` (the spin softening of [`crate::rotating`]) for the model's `Load::Centrifugal`.
-//! * [`buckling_factors`] (D3): `(K + mu (K_sigma - K_p,sym)) x = 0` by the path of [`crate::buckling::factors`].
-//! * [`tangent_modes`] (D7): the modes of the tangent of a converged nonlinear state (with the contributions' tangents), `K_T
+//! * [`buckling_factors`]: `(K + mu (K_sigma - K_p,sym)) x = 0` by the path of [`crate::buckling::factors`].
+//! * [`tangent_modes`]: the modes of the tangent of a converged nonlinear state (with the contributions' tangents), `K_T
 //!   phi = omega^2 M phi`, by the eigensolver of [`crate::geometric::prestressed_modes`].
-//! * [`tangent_buckling_factors`] (ADR 0590, F-669): `(K_T + mu K_sigma) x = 0` about a nonlinear state, the driver's
+//! * [`tangent_buckling_factors`]: `(K_T + mu K_sigma) x = 0` about a nonlinear state, the driver's
 //!   tangent in place of the stiffness at rest of [`crate::buckling::factors`].
-//! * [`tangent_buckling_factors_with`] (ADR 0596, F-671): the same with the driver's contributions, their tangents at the
+//! * [`tangent_buckling_factors_with`]: the same with the driver's contributions, their tangents at the
 //!   state in `K_T` and their derivative with the load factor in the increment (the symmetric part of a follower load).
-//! * [`tangent_modes_full`] and [`buckling_factors_full`] (ADR 0580, F-653): the same with the full (unsymmetric) load
+//! * [`tangent_modes_full`] and [`buckling_factors_full`]: the same with the full (unsymmetric) load
 //!   stiffness, complex eigenvalues by the shift-invert Arnoldi solver of [`rcfd_linalg::eigen_pencil`]: the flutter of
 //!   follower loads (Beck's column).
-//! * [`tangent_buckling_factors_full_with`] (ADR 0600, F-676): the buckling factors about a nonlinear state with the full
+//! * [`tangent_buckling_factors_full_with`]: the buckling factors about a nonlinear state with the full
 //!   (unsymmetric) tangents of the contributions, complex in general, by the same pencil solver.
-//! * [`FollowerTipForce`] and [`prestressed_modes_full`] (ADR 0589, F-665): a tangential follower force on Beam2 nodes,
+//! * [`FollowerTipForce`] and [`prestressed_modes_full`]: a tangential follower force on Beam2 nodes,
 //!   turning with the node rotation, with its load stiffness `K_f`, and the complex modes of `(K + lambda (K_sigma - K_f))
 //!   phi = omega^2 M phi` about a linear pre-stress (no Newton tangent, so beams take it).
 
@@ -57,15 +56,15 @@ struct Face {
     x0: Vec<Vec3>,
 }
 
-/// A uniform pressure on the deformed faces of a surface set (ADR 0480 D1), positive when it presses on the solid, scaled
-/// by the load factor.
+/// A uniform pressure on the deformed faces of a surface set, positive when it presses on the solid, scaled by the load
+/// factor.
 #[derive(Debug, Clone)]
 pub struct FollowerPressure {
     name: String,
     pressure: f64,
     faces: Vec<Face>,
     n: usize,
-    /// The faces are Shell4 or Shell3 elements (ADR 0487 D1): the face routines receive the pressure negated.
+    /// The faces are Shell4 or Shell3 elements: the face routines receive the pressure negated.
     shell: bool,
 }
 
@@ -119,15 +118,15 @@ impl FollowerPressure {
         })
     }
 
-    /// The pressure `pressure` on the current mid-surface of the elements of the element set `set` of `model`, each a Shell4
-    /// or a Shell3 (ADR 0487 D1): the follower form of [`Load::ShellPressure`], positive pushing the surface towards `+e_3`
-    /// (the right-hand normal of the node order, as the dead load). On the interpolated current mid-surface `x = sum N_a (X_a
-    /// + u_a)` the forces are `f_a = +p int N_a (x_u x x_v) du dv` on the translations, no moments; the load stiffness the
-    /// same derivative as for solid faces. Another element kind is refused (key `"follower pressure"`), a non-finite pressure
-    /// (key `"pressure"`).
+    /// The pressure `pressure` on the current mid-surface of the elements of the element set `set` of `model`, each a
+    /// Shell4 or a Shell3: the follower form of [`Load::ShellPressure`], positive pushing the surface towards `+e_3`
+    /// (the right-hand normal of the node order, as the dead load). On the interpolated current mid-surface `x = sum
+    /// N_a (X_a + u_a)` the forces are `f_a = +p int N_a (x_u x x_v) du dv` on the translations, no moments; the load
+    /// stiffness the same derivative as for solid faces. Another element kind is refused (key `"follower pressure"`), a
+    /// non-finite pressure (key `"pressure"`).
     ///
-    /// The Newton driver of [`crate::nonlinear`] does not take shell models (it has no geometrically nonlinear shell;
-    /// ADR 0487 D0), so on shells the [`Contribution`] waits for a driver that takes them; [`FollowerPressure::force`],
+    /// The Newton driver of [`crate::nonlinear`] does not take shell models (it has no geometrically nonlinear shell),
+    /// so on shells the [`Contribution`] waits for a driver that takes them; [`FollowerPressure::force`],
     /// [`FollowerPressure::load_stiffness`] and [`buckling_factors`] (the linear buckling path takes shells) serve now.
     pub fn on_shells(model: &SolidModel, set: &str, pressure: f64) -> Result<FollowerPressure> {
         if !pressure.is_finite() {
@@ -347,7 +346,7 @@ impl Contribution for FollowerPressure {
         }
         self.symmetric_negative(u, load_factor, tangent)
     }
-    /// ADR 0560 D2: the force as [`Contribution::add`] and the full load stiffness `-K_p` (unsymmetric).
+    /// The force as [`Contribution::add`] and the full load stiffness `-K_p` (unsymmetric).
     fn add_full(
         &self,
         u: &[f64],
@@ -366,9 +365,9 @@ impl Contribution for FollowerPressure {
     }
 }
 
-/// The part of the centrifugal load that depends on the displacement (ADR 0480 D2): `lambda Omega^2 M_perp u` for the
-/// model's `Load::Centrifugal`, with the load stiffness `lambda Omega^2 M_perp`. Given to the Newton driver with that load,
-/// the two make the centrifugal force on the deformed position.
+/// The part of the centrifugal load that depends on the displacement: `lambda Omega^2 M_perp u` for the model's
+/// `Load::Centrifugal`, with the load stiffness `lambda Omega^2 M_perp`. Given to the Newton driver with that load, the
+/// two make the centrifugal force on the deformed position.
 #[derive(Debug, Clone)]
 pub struct CentrifugalFollower {
     m_perp: CsrMatrix,
@@ -436,10 +435,10 @@ impl Contribution for CentrifugalFollower {
     }
 }
 
-/// The lowest positive buckling factors with the load stiffness of follower pressures (ADR 0480 D3): `(K + mu (K_sigma -
-/// sum K_p,sym)) x = 0`, `K_p` of each pressure at zero displacement and load factor 1, by the path of
-/// [`crate::buckling::factors`] (its refusals; not on the transformation path). The pre-stress is that of the same reference
-/// pressure (for instance the linear static solve with the dead pressure).
+/// The lowest positive buckling factors with the load stiffness of follower pressures: `(K + mu (K_sigma - sum
+/// K_p,sym)) x = 0`, `K_p` of each pressure at zero displacement and load factor 1, by the path of
+/// [`crate::buckling::factors`] (its refusals; not on the transformation path). The pre-stress is that of the same
+/// reference pressure (for instance the linear static solve with the dead pressure).
 pub fn buckling_factors(
     model: &SolidModel,
     prestress: &Prestress,
@@ -454,12 +453,12 @@ pub fn buckling_factors(
     crate::buckling::factors_with(model, prestress, &extra, options)
 }
 
-/// The modes about a nonlinear state (ADR 0480 D7): `K_T phi = omega^2 M phi` with `K_T` the tangent of the driver at the
-/// displacement `u` and the element `states` ([`crate::nonlinear::tangent`]) plus the tangent of each contribution at `(u,
-/// load_factor)`, `M` the consistent mass, both reduced on the model's prescribed equations and `prescribed` (the motions
-/// about the state hold them; their values are not used). The shift rule, the mass test and the result are those of
-/// [`crate::geometric::prestressed_modes`]; a tangent that is not symmetric after the reduction is refused by the
-/// eigensolver.
+/// The modes about a nonlinear state: `K_T phi = omega^2 M phi` with `K_T` the tangent of the driver at the
+/// displacement `u` and the element `states` ([`crate::nonlinear::tangent`]) plus the tangent of each contribution at
+/// `(u, load_factor)`, `M` the consistent mass, both reduced on the model's prescribed equations and `prescribed` (the
+/// motions about the state hold them; their values are not used). The shift rule, the mass test and the result are
+/// those of [`crate::geometric::prestressed_modes`]; a tangent that is not symmetric after the reduction is refused by
+/// the eigensolver.
 #[allow(clippy::too_many_arguments)]
 pub fn tangent_modes(
     model: &SolidModel,
@@ -547,13 +546,13 @@ pub fn tangent_modes(
     Ok(ModalResult::from_parts(eig, modes, nf, rigid_free, dofs))
 }
 
-/// The buckling factors about a nonlinear state (ADR 0590 D1): the lowest positive `mu` of `(K_T + mu K_sigma) x = 0`, `K_T`
-/// the tangent of the driver at the displacement `u` and the element `states` ([`crate::nonlinear::tangent`]), `K_sigma` the
-/// geometric stiffness of `prestress` (the increment of the reference load), both reduced on the model's prescribed
+/// The buckling factors about a nonlinear state: the lowest positive `mu` of `(K_T + mu K_sigma) x = 0`, `K_T` the
+/// tangent of the driver at the displacement `u` and the element `states` ([`crate::nonlinear::tangent`]), `K_sigma`
+/// the geometric stiffness of `prestress` (the increment of the reference load), both reduced on the model's prescribed
 /// equations and `prescribed` with zero values (their values are not used). The model check is the driver's (the
-/// transformation path and temperature loads are refused); the rigid-motion test, the zero-shift pivot rule of ADR 0402,
-/// the eigensolver, its options and the result are those of [`crate::buckling::factors`]. At `u = 0` with the initial states
-/// it is that path's problem.
+/// transformation path and temperature loads are refused); the rigid-motion test, the zero-shift pivot rule, the
+/// eigensolver, its options and the result are those of [`crate::buckling::factors`]. At `u = 0` with the initial
+/// states it is that path's problem.
 pub fn tangent_buckling_factors(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -581,14 +580,15 @@ fn contribution_triplets(
     Ok(())
 }
 
-/// [`tangent_buckling_factors`] with the driver's contributions (ADR 0596 D1, F-671): `(K_T + K_c(u, lambda) + mu (K_sigma +
-/// K_c(u, 1) - K_c(u, 0))) x = 0`, `K_c(u, lambda)` the sum of the contributions' tangents at the displacement `u` and
-/// `load_factor` (the triplets of [`Contribution::add`], for a [`FollowerPressure`] the symmetric part `-(K_p + K_p^T)/2`),
-/// and `K_c(u, 1) - K_c(u, 0)` their derivative with the load factor at fixed `u`, exact for a contribution linear in the
-/// load factor (both of this module; another gets the secant over `[0, 1]`), added to the geometric stiffness of
-/// `prestress`. The pencil stays symmetric: where the antisymmetric part of a follower load couples free unknowns (a
-/// free-edged loaded surface) the factors are those of the symmetric approximation and flutter is not represented
-/// ([`buckling_factors_full`] at rest). With no contribution it is [`tangent_buckling_factors`] (the same operations).
+/// [`tangent_buckling_factors`] with the driver's contributions: `(K_T + K_c(u, lambda) + mu (K_sigma + K_c(u, 1) -
+/// K_c(u, 0))) x = 0`, `K_c(u, lambda)` the sum of the contributions' tangents at the displacement `u` and
+/// `load_factor` (the triplets of [`Contribution::add`], for a [`FollowerPressure`] the symmetric part `-(K_p +
+/// K_p^T)/2`), and `K_c(u, 1) - K_c(u, 0)` their derivative with the load factor at fixed `u`, exact for a contribution
+/// linear in the load factor (both of this module; another gets the secant over `[0, 1]`), added to the geometric
+/// stiffness of `prestress`. The pencil stays symmetric: where the antisymmetric part of a follower load couples free
+/// unknowns (a free-edged loaded surface) the factors are those of the symmetric approximation and flutter is not
+/// represented ([`buckling_factors_full`] at rest). With no contribution it is [`tangent_buckling_factors`] (the same
+/// operations).
 #[allow(clippy::too_many_arguments)]
 pub fn tangent_buckling_factors_with(
     model: &SolidModel,
@@ -612,7 +612,7 @@ pub fn tangent_buckling_factors_with(
     let mut k = crate::nonlinear::tangent(model, u, states, options.threads)?;
     let mut kg = crate::geometric::assemble_geometric(model, prestress, options.threads)?;
     if !contributions.is_empty() {
-        // ADR 0596 D1: the tangents at the state, and their derivative with the load factor in the increment.
+        // The tangents at the state, and their derivative with the load factor in the increment.
         let mut at_state = Vec::new();
         contribution_triplets(contributions, u, load_factor, &mut at_state)?;
         add_triplets(&mut k, &at_state);
@@ -675,7 +675,7 @@ pub fn tangent_buckling_factors_with(
     Ok(BucklingResult::from_parts(eig, modes, nf, dofs))
 }
 
-/// The complex modes about a nonlinear state with the full (unsymmetric) tangent (ADR 0580 D3).
+/// The complex modes about a nonlinear state with the full (unsymmetric) tangent.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ComplexModes {
@@ -685,8 +685,8 @@ pub struct ComplexModes {
     pub modes: Vec<Vec<C64>>,
     /// `||K_T phi - omega^2 M phi|| / (||K_T phi|| + |omega^2| ||M phi||)` of each pair.
     pub residuals: Vec<f64>,
-    /// The normwise backward error `||K_T phi - omega^2 M phi|| / ((||K_T||_F + |omega^2| ||M||_F) ||phi||)` of each pair, of
-    /// the reduced pencil (ADR 0587 D2; [`rcfd_linalg::eigen_pencil::PencilEigen::backward_errors`]).
+    /// The normwise backward error `||K_T phi - omega^2 M phi|| / ((||K_T||_F + |omega^2| ||M||_F) ||phi||)` of each
+    /// pair, of the reduced pencil ([`rcfd_linalg::eigen_pencil::PencilEigen::backward_errors`]).
     pub backward_errors: Vec<f64>,
     /// The Arnoldi steps.
     pub steps: usize,
@@ -702,7 +702,7 @@ impl ComplexModes {
     }
 }
 
-/// The complex buckling factors with the full load stiffness (ADR 0580 D4).
+/// The complex buckling factors with the full load stiffness.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ComplexBuckling {
@@ -712,8 +712,8 @@ pub struct ComplexBuckling {
     pub modes: Vec<Vec<C64>>,
     /// `||K x + mu G x|| / (||K x|| + |mu| ||G x||)` of each pair.
     pub residuals: Vec<f64>,
-    /// The normwise backward error `||K x + mu G x|| / ((||K||_F + |mu| ||G||_F) ||x||)` of each pair, of the reduced pencil
-    /// (ADR 0587 D2; [`rcfd_linalg::eigen_pencil::PencilEigen::backward_errors`]).
+    /// The normwise backward error `||K x + mu G x|| / ((||K||_F + |mu| ||G||_F) ||x||)` of each pair, of the reduced
+    /// pencil ([`rcfd_linalg::eigen_pencil::PencilEigen::backward_errors`]).
     pub backward_errors: Vec<f64>,
     /// The Arnoldi steps.
     pub steps: usize,
@@ -744,12 +744,12 @@ fn pencil_failed(e: PencilError) -> FemError {
     }
 }
 
-/// The modes about a nonlinear state with the full tangent of the contributions (ADR 0580 D3): [`tangent_modes`] with
-/// [`Contribution::add_full`] in place of [`Contribution::add`] (for a [`FollowerPressure`] the unsymmetric `-K_p`), the
-/// pencil `K_T phi = omega^2 M phi` solved by [`rcfd_linalg::eigen_pencil::nearest_pencil_eigenpairs`] for the
-/// `options.modes` eigenvalues nearest the shift, complex in general (a pair `omega^2 = a +/- i b`, `b != 0`, is flutter).
-/// The shift: `options.shift` `None` is 0 when the constraints hold every rigid motion and refused otherwise (key
-/// `"shift"`), `Some(Shift::Value(s))` is `s`, `Some(Shift::Auto)` is refused (key `"shift"`); the tolerance is
+/// The modes about a nonlinear state with the full tangent of the contributions: [`tangent_modes`] with
+/// [`Contribution::add_full`] in place of [`Contribution::add`] (for a [`FollowerPressure`] the unsymmetric `-K_p`),
+/// the pencil `K_T phi = omega^2 M phi` solved by [`rcfd_linalg::eigen_pencil::nearest_pencil_eigenpairs`] for the
+/// `options.modes` eigenvalues nearest the shift, complex in general (a pair `omega^2 = a +/- i b`, `b != 0`, is
+/// flutter). The shift: `options.shift` `None` is 0 when the constraints hold every rigid motion and refused otherwise
+/// (key `"shift"`), `Some(Shift::Value(s))` is `s`, `Some(Shift::Auto)` is refused (key `"shift"`); the tolerance is
 /// `options.tolerance` on the Arnoldi estimate; the residual measure, the iteration cap, the subspace size and the
 /// factorisation of `options` are not used. The model checks, the reduction and the mass test are those of
 /// [`tangent_modes`].
@@ -842,12 +842,12 @@ pub fn tangent_modes_full(
     })
 }
 
-/// The buckling factors with the full (unsymmetric) load stiffness of follower pressures (ADR 0580 D4): `(K + mu (K_sigma -
-/// sum K_p)) x = 0`, `K_p` of each pressure at zero displacement and load factor 1 in full, the `options.factors` factors of
-/// smallest modulus, complex in general, by [`rcfd_linalg::eigen_pencil::nearest_pencil_eigenpairs`] on `K x = mu B x`, `B =
-/// -(K_sigma - sum K_p)`, shift 0, tolerance `options.tolerance`. The model checks, the zero-value prescribed equations, the
-/// rigid-motion test and the zero-shift pivot rule are those of [`crate::buckling::factors`]; the transformation path is
-/// refused (key `"load stiffness"`).
+/// The buckling factors with the full (unsymmetric) load stiffness of follower pressures: `(K + mu (K_sigma - sum K_p))
+/// x = 0`, `K_p` of each pressure at zero displacement and load factor 1 in full, the `options.factors` factors of
+/// smallest modulus, complex in general, by [`rcfd_linalg::eigen_pencil::nearest_pencil_eigenpairs`] on `K x = mu B x`,
+/// `B = -(K_sigma - sum K_p)`, shift 0, tolerance `options.tolerance`. The model checks, the zero-value prescribed
+/// equations, the rigid-motion test and the zero-shift pivot rule are those of [`crate::buckling::factors`]; the
+/// transformation path is refused (key `"load stiffness"`).
 pub fn buckling_factors_full(
     model: &SolidModel,
     prestress: &Prestress,
@@ -927,17 +927,18 @@ pub fn buckling_factors_full(
     })
 }
 
-/// The buckling factors about a nonlinear state with the full tangents of the contributions (ADR 0600 D1, F-676): `(K_T +
-/// K_c(u, lambda) + mu (K_sigma + K_c(u, 1) - K_c(u, 0))) x = 0`, `K_T` the driver's tangent at the displacement `u` and the
-/// element `states`, `K_c(u, lambda)` the sum of the contributions' full tangents at `(u, load_factor)` (the triplets of
-/// [`Contribution::add_full`], for a [`FollowerPressure`] the unsymmetric `-K_p`), `K_c(u, 1) - K_c(u, 0)` their derivative
-/// with the load factor at fixed `u` (exact for a contribution linear in the load factor) added to the geometric stiffness of
-/// `prestress`, all reduced on the model's prescribed equations and `prescribed` (zero values). The `options.factors` factors
-/// of smallest modulus of `A x = mu B x`, `A = K_T + K_c`, `B = -(K_sigma + K_c')`, complex in general, by
-/// [`rcfd_linalg::eigen_pencil::nearest_pencil_eigenpairs`] at shift 0 with `options.tolerance`; the other options are not
-/// used. The model checks and the rigid-motion test are those of [`tangent_buckling_factors_with`]; there is no zero-shift
-/// pivot test (a singular `A` is refused by the pencil's factor). At `u = 0`, the initial states and `load_factor = 0` with
-/// follower pressures it is the problem of [`buckling_factors_full`].
+/// The buckling factors about a nonlinear state with the full tangents of the contributions: `(K_T + K_c(u, lambda) +
+/// mu (K_sigma + K_c(u, 1) - K_c(u, 0))) x = 0`, `K_T` the driver's tangent at the displacement `u` and the element
+/// `states`, `K_c(u, lambda)` the sum of the contributions' full tangents at `(u, load_factor)` (the triplets of
+/// [`Contribution::add_full`], for a [`FollowerPressure`] the unsymmetric `-K_p`), `K_c(u, 1) - K_c(u, 0)` their
+/// derivative with the load factor at fixed `u` (exact for a contribution linear in the load factor) added to the
+/// geometric stiffness of `prestress`, all reduced on the model's prescribed equations and `prescribed` (zero values).
+/// The `options.factors` factors of smallest modulus of `A x = mu B x`, `A = K_T + K_c`, `B = -(K_sigma + K_c')`,
+/// complex in general, by [`rcfd_linalg::eigen_pencil::nearest_pencil_eigenpairs`] at shift 0 with `options.tolerance`;
+/// the other options are not used. The model checks and the rigid-motion test are those of
+/// [`tangent_buckling_factors_with`]; there is no zero-shift pivot test (a singular `A` is refused by the pencil's
+/// factor). At `u = 0`, the initial states and `load_factor = 0` with follower pressures it is the problem of
+/// [`buckling_factors_full`].
 #[allow(clippy::too_many_arguments)]
 pub fn tangent_buckling_factors_full_with(
     model: &SolidModel,
@@ -1010,9 +1011,9 @@ pub fn tangent_buckling_factors_full_with(
     })
 }
 
-/// A tangential follower force on Beam2 nodes (ADR 0589 D1, F-665): the force `F` of the reference load (load factor 1) on
-/// each node of a node set, fixed in the end section so that it turns with the node's rotation, `f_a = lambda (F + theta_a x
-/// F)` on the translations of node `a` (`theta_a` the node's rotation unknowns; linear in `theta`, the small-rotation
+/// A tangential follower force on Beam2 nodes: the force `F` of the reference load (load factor 1) on each node of a
+/// node set, fixed in the end section so that it turns with the node's rotation, `f_a = lambda (F + theta_a x F)` on
+/// the translations of node `a` (`theta_a` the node's rotation unknowns; linear in `theta`, the small-rotation
 /// kinematics of Beam2). Its load stiffness `K_f = d f / d u` has the entries `lambda eps_ijk F_k` at (translation `i`,
 /// rotation `j`) of each node, unsymmetric and independent of `u`. Beck's load is `F = -P e_1` at the free end of a
 /// cantilever.
@@ -1026,9 +1027,9 @@ pub struct FollowerTipForce {
 }
 
 impl FollowerTipForce {
-    /// The force `force` (N, global axes) on each node of the node set `set` of `model` (ADR 0589 D1). Refused: an unknown
-    /// node set, a non-finite component (key `"force"`), a node that is not a node of a Beam2 element (key `"follower
-    /// force"`), a node without six components (`MissingComponent`).
+    /// The force `force` (N, global axes) on each node of the node set `set` of `model`. Refused: an unknown node set,
+    /// a non-finite component (key `"force"`), a node that is not a node of a Beam2 element (key `"follower force"`), a
+    /// node without six components (`MissingComponent`).
     pub fn new(model: &SolidModel, set: &str, force: Vec3) -> Result<FollowerTipForce> {
         if force.iter().any(|v| !v.is_finite()) {
             return Err(invalid("force", format!("{force:?} is not finite")));
@@ -1102,8 +1103,8 @@ impl FollowerTipForce {
         Ok(out)
     }
 
-    /// The load stiffness `K_f = d f / d u` at the load factor (ADR 0589 D1): per loaded node the six entries `lambda
-    /// eps_ijk F_k`, `i != j`, at (translation `i`, rotation `j`), as triplets `(row, column, value)`.
+    /// The load stiffness `K_f = d f / d u` at the load factor: per loaded node the six entries `lambda eps_ijk F_k`,
+    /// `i != j`, at (translation `i`, rotation `j`), as triplets `(row, column, value)`.
     pub fn load_stiffness(&self, load_factor: f64) -> Vec<(usize, usize, f64)> {
         let f = self.force;
         let mut out = Vec::with_capacity(6 * self.nodes.len());
@@ -1124,15 +1125,15 @@ impl FollowerTipForce {
     }
 }
 
-/// The modes about a linear pre-stress with follower tip forces (ADR 0589 D2, F-665): `(K + lambda (K_sigma - sum K_f)) phi
-/// = omega^2 M phi`, `K` the stiffness, `K_sigma` the geometric stiffness of `prestress` (the pre-stress of the reference
-/// load, for instance [`Prestress::from_static`] of the linear static solve with the dead forces; no Newton iteration, so
-/// beams take it), `K_f` the load stiffness of each force at load factor 1 ([`FollowerTipForce::load_stiffness`]), `M` the
+/// The modes about a linear pre-stress with follower tip forces: `(K + lambda (K_sigma - sum K_f)) phi = omega^2 M
+/// phi`, `K` the stiffness, `K_sigma` the geometric stiffness of `prestress` (the pre-stress of the reference load, for
+/// instance [`Prestress::from_static`] of the linear static solve with the dead forces; no Newton iteration, so beams
+/// take it), `K_f` the load stiffness of each force at load factor 1 ([`FollowerTipForce::load_stiffness`]), `M` the
 /// consistent mass, `lambda = load_factor`; solved by [`rcfd_linalg::eigen_pencil::nearest_pencil_eigenpairs`] for the
-/// `options.modes` eigenvalues nearest the shift, complex in general (a pair `omega^2 = a +/- i b`, `b != 0`, is flutter).
-/// The shift rule and the result are those of [`tangent_modes_full`]; zero prescribed values only (key `"constraint"`); a
-/// non-finite load factor (key `"load factor"`) and the transformation path (key `"load stiffness"`) are refused; the model
-/// checks are those of [`crate::geometric::prestressed_modes`].
+/// `options.modes` eigenvalues nearest the shift, complex in general (a pair `omega^2 = a +/- i b`, `b != 0`, is
+/// flutter). The shift rule and the result are those of [`tangent_modes_full`]; zero prescribed values only (key
+/// `"constraint"`); a non-finite load factor (key `"load factor"`) and the transformation path (key `"load stiffness"`)
+/// are refused; the model checks are those of [`crate::geometric::prestressed_modes`].
 pub fn prestressed_modes_full(
     model: &SolidModel,
     prestress: &Prestress,

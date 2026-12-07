@@ -1,14 +1,13 @@
-//! Element library: shape functions, strain-displacement matrices and element matrices of Tet4, Hex8, Tet10 (ADR 0273
-//! D1, D2, D4). Declared by ADR 0271; filled by ADR 0273.
+//! Element library: shape functions, strain-displacement matrices and element matrices of Tet4, Hex8, Tet10.
 //!
-//! Reference coordinates and node orders are those of [`crate::mesh`] (ADR 0271 D2). Element unknowns are node-major,
-//! `(u_x, u_y, u_z)` of node 0, then node 1, and so on; strains are in the Voigt order xx, yy, zz, xy, yz, zx with
-//! engineering shear (ADR 0270 section 2.2).
+//! Reference coordinates and node orders are those of [`crate::mesh`]. Element unknowns are node-major, `(u_x, u_y,
+//! u_z)` of node 0, then node 1, and so on; strains are in the Voigt order xx, yy, zz, xy, yz, zx with engineering
+//! shear (ADR 0270 section 2.2).
 //!
-//! The trait leaves room for the later packages without an edit of this file: the mass matrix (ADR 0284) and body loads
-//! (ADR 0276) are sums over [`Element::integration_points`] with [`Element::mass_rule`] or the stiffness rule; stresses at
-//! the integration points (ADR 0277) come from [`Element::strain_at`] at the rule's points. The intermediate tier adds
-//! provided methods that refuse by default (ADR 0291).
+//! The trait leaves room for the later packages without an edit of this file: the mass matrix and body loads are sums
+//! over [`Element::integration_points`] with [`Element::mass_rule`] or the stiffness rule; stresses at the integration
+//! points come from [`Element::strain_at`] at the rule's points. The intermediate tier adds provided methods that
+//! refuse by default.
 
 use crate::error::invalid;
 use crate::error::{FemError, Result};
@@ -103,8 +102,8 @@ fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
     inv
 }
 
-/// The history of an element for the nonlinear entry points (ADR 0291 D4; ADR 0300 gives it its layout): plain values,
-/// committed or rolled back per load step by the Newton driver.
+/// The history of an element for the nonlinear entry points (ADR 0300 gives it its layout): plain values, committed or
+/// rolled back per load step by the Newton driver.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ElementState {
     values: Vec<f64>,
@@ -134,7 +133,7 @@ fn entry_point_refusal(kind: ElementKind, entry: &'static str, package: &'static
     }
 }
 
-/// The strain-displacement matrix (6 x 3n, row-major) from physical gradients (ADR 0273 D2).
+/// The strain-displacement matrix (6 x 3n, row-major) from physical gradients.
 pub fn b_matrix(grad: &[[f64; 3]]) -> Vec<f64> {
     let cols = 3 * grad.len();
     let mut b = vec![0.0; 6 * cols];
@@ -296,15 +295,14 @@ pub trait Element: Sync {
         Ok(eps)
     }
 
-    /// The geometric (initial-stress) stiffness for the stress at the points of the stiffness rule (ADR 0298). Refuses by
-    /// default (ADR 0291 D4).
+    /// The geometric (initial-stress) stiffness for the stress at the points of the stiffness rule. Refuses by default.
     fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
         let _ = (coords, stress);
         Err(entry_point_refusal(self.kind(), "geometric_stiffness", "ADR 0298"))
     }
 
-    /// The internal force of the element for a displacement and a state (total Lagrangian, ADR 0300; filled by ADR 0404:
-    /// [`crate::nonlinear::element_internal_force`]). A placeholder kind refuses through [`Element::point`].
+    /// The internal force of the element for a displacement and a state (total Lagrangian, ADR 0300; A placeholder kind
+    /// refuses through [`Element::point`].
     fn internal_force(
         &self,
         coords: &[Vec3],
@@ -315,8 +313,8 @@ pub trait Element: Sync {
         crate::nonlinear::element_internal_force(self, coords, material, displacement, state)
     }
 
-    /// The tangent stiffness of the element for a displacement and a state (ADR 0300; filled by ADR 0404:
-    /// [`crate::nonlinear::element_tangent`]). A placeholder kind refuses through [`Element::point`].
+    /// The tangent stiffness of the element for a displacement and a state (A placeholder kind refuses through
+    /// [`Element::point`].
     fn tangent(
         &self,
         coords: &[Vec3],
@@ -328,7 +326,7 @@ pub trait Element: Sync {
     }
 }
 
-/// The placeholder element of a kind whose work package has not landed (ADR 0291 D4): it has no shape functions, and its
+/// The placeholder element of a kind whose work package has not landed: it has no shape functions, and its
 /// [`Element::point`], through which every fallible entry point goes, refuses naming the kind and the package.
 #[derive(Debug, Clone, Copy)]
 pub struct Pending {

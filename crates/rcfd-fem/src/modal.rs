@@ -1,15 +1,15 @@
-//! Modal analysis. Declared by ADR 0271; filled by ADR 0284.
+//! Modal analysis.
 //!
 //! The lowest natural frequencies and mass-normalised mode shapes of `K phi = lambda M phi`, `lambda = omega^2`, of a
-//! model at rest (ADR 0284 D2 to D4): the stiffness ([`crate::assemble::stiffness_with`]) and the consistent mass
+//! model at rest: the stiffness ([`crate::assemble::stiffness_with`]) and the consistent mass
 //! ([`crate::mass::consistent_with`]) are reduced by the symmetric elimination of the model's zero prescribed
 //! displacements ([`crate::constraint::reduce`]), and the lowest pairs come from the subspace iteration of
-//! [`rcfd_linalg::eigen::lowest_eigenpairs`] (ADR 0283), verified by its Sturm count. The shift is `sigma = 0` when the
+//! [`rcfd_linalg::eigen::lowest_eigenpairs`], verified by its Sturm count. The shift is `sigma = 0` when the
 //! constraints hold every rigid motion, and `Shift::Auto` otherwise (a free or partly free body). Loads are ignored.
 //!
-//! A model with a linear constraint, a rigid set or an elastic support is reduced instead by the transformation `x = T q` of
-//! [`crate::mpc`] (`T^T K T`, `T^T M T`, the modes expanded by `T`; zero values only): [`crate::mpc::modal_analysis_mpc`]
-//! (ADR 0384).
+//! A model with a linear constraint, a rigid set or an elastic support is reduced instead by the transformation `x = T
+//! q` of [`crate::mpc`] (`T^T K T`, `T^T M T`, the modes expanded by `T`; zero values only):
+//! [`crate::mpc::modal_analysis_mpc`].
 
 use crate::assemble::stiffness_with_materials;
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce, Prescribed};
@@ -26,11 +26,11 @@ pub struct ModalOptions {
     /// Number of modes wanted (the lowest).
     pub modes: usize,
     /// Shift of the eigensolver; `None`: `Shift::Value(0.0)` if the constraints hold every rigid motion, `Shift::Auto`
-    /// otherwise (ADR 0284 D4).
+    /// otherwise.
     pub shift: Option<Shift>,
-    /// Residual tolerance of each pair (ADR 0283 D6).
+    /// Residual tolerance of each pair.
     pub tolerance: f64,
-    /// Residual measure of the tolerance (default [`ResidualTest::Relative`]; ADR 0354).
+    /// Residual measure of the tolerance (default [`ResidualTest::Relative`]).
     pub residual_test: ResidualTest,
     /// Iteration cap of the subspace iteration.
     pub max_iterations: usize,
@@ -38,7 +38,7 @@ pub struct ModalOptions {
     pub subspace_size: Option<usize>,
     /// Worker threads of the assembly (`None`: the available parallelism); the result does not depend on it.
     pub threads: Option<usize>,
-    /// The factorisation of the eigensolver (default [`Factorisation::Envelope`]; ADR 0447).
+    /// The factorisation of the eigensolver (default [`Factorisation::Envelope`]).
     pub factorisation: Factorisation,
 }
 
@@ -62,14 +62,14 @@ impl ModalOptions {
         self.shift = Some(shift);
         self
     }
-    /// The same options with a residual tolerance. A slender model needs more than the default 1e-10: the residual of the
-    /// lowest pair cannot fall below about `c eps lambda_max / lambda_1` (ADR 0283 D6, ADR 0284 amendment 1).
+    /// The same options with a residual tolerance. A slender model needs more than the default 1e-10: the residual of
+    /// the lowest pair cannot fall below about `c eps lambda_max / lambda_1`.
     pub fn tolerance(mut self, tolerance: f64) -> ModalOptions {
         self.tolerance = tolerance;
         self
     }
     /// The same options with a residual measure: [`ResidualTest::Backward`] measures each pair against `(||A|| + |mu|
-    /// ||M||) ||x||`, so that a slender model converges at a tolerance near 1e-12 (ADR 0354).
+    /// ||M||) ||x||`, so that a slender model converges at a tolerance near 1e-12.
     pub fn residual_test(mut self, test: ResidualTest) -> ModalOptions {
         self.residual_test = test;
         self
@@ -79,7 +79,7 @@ impl ModalOptions {
         self.threads = Some(threads);
         self
     }
-    /// The same options with a factorisation of the eigensolver (ADR 0447).
+    /// The same options with a factorisation of the eigensolver.
     pub fn factorisation(mut self, factorisation: Factorisation) -> ModalOptions {
         self.factorisation = factorisation;
         self
@@ -96,7 +96,7 @@ pub struct ModalResult {
     pub frequencies: Vec<f64>,
     /// Mode shapes, M-orthonormal, one value per equation of the model's `DofMap` (0 at prescribed equations).
     pub modes: Vec<Vec<f64>>,
-    /// Relative residuals of the pairs (ADR 0283 D6).
+    /// Relative residuals of the pairs.
     pub residuals: Vec<f64>,
     /// Iterations of the subspace iteration.
     pub iterations: usize,
@@ -107,8 +107,8 @@ pub struct ModalResult {
     /// Number of free unknowns.
     pub unknowns: usize,
     /// Whether the constraints leave a rigid motion free (and the automatic shift was used). On the transformation path
-    /// ([`crate::mpc::modal_analysis_mpc`]): whether the factor of `T^T K T` at zero shift was not accepted by the rule of
-    /// `Shift::Auto` (a free rigid motion or another zero-energy motion; ADR 0384).
+    /// ([`crate::mpc::modal_analysis_mpc`]): whether the factor of `T^T K T` at zero shift was not accepted by the rule
+    /// of `Shift::Auto` (a free rigid motion or another zero-energy motion).
     pub rigid_free: bool,
     dofs: DofMap,
 }
@@ -156,10 +156,10 @@ pub fn modal_analysis(model: &SolidModel, options: &ModalOptions) -> Result<Moda
 /// The modal analysis with, in addition to the model's constraints, per-node prescribed values (all zero).
 pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &ModalOptions) -> Result<ModalResult> {
     model.validate()?;
-    // ADR 0417 D4, ADR 0432 D3, ADR 0435 D1: the elimination path and the transformation path take beams and shells (the
-    // transformation has its own check). ADR 0457 D2: also the orthotropic and the tabulated material.
+    // The elimination path and the transformation path take beams and shells (the transformation has its own check).
+    // Also the orthotropic and the tabulated material.
     model.check_supported_with_materials()?;
-    // Linear constraints, rigid sets and supports: the reduction by the transformation of ADR 0296 (ADR 0384).
+    // Linear constraints, rigid sets and supports: the reduction by the transformation.
     if crate::mpc::uses_transformation(model) {
         return crate::mpc::modal_analysis_mpc(model, extra, options).map(|s| s.result);
     }

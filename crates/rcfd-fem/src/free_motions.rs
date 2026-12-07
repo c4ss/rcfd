@@ -1,19 +1,19 @@
-//! The free rigid motions of a model, counted from its prescribed displacements, linear constraints, rigid sets and elastic
-//! supports (ADR 0399).
+//! The free rigid motions of a model, counted from its prescribed displacements, linear constraints, rigid sets and
+//! elastic supports.
 //!
-//! A small rigid motion `u(x) = t0 + w x (x - x_c)` stores no energy in the elements. It is a free motion of the model if
-//! every constraint row holds on it (a prescribed equation `u_i = 0`, a linear row `sum a_k u_k = 0`, each row
-//! `u_a - t - w x (x_a - x_R) = 0` of a rigid set, with the reference point moving with the body) and the supports store no
-//! energy on it (`u^T K_s u = 0`, equivalently `K_s u = 0`, `K_s` being positive semidefinite). Over the six scaled rigid
-//! fields `X_j` these conditions are the rows of a matrix `G` with six columns, and the number of free rigid motions is
-//! `6 - rank(G)`, the rank taken from the singular values of `G` (one-sided Jacobi) with the relative threshold
-//! [`COUNT_TOLERANCE`]. The rows of a rigid set hold identically on the extended rigid fields (derived in ADR 0399): a
+//! A small rigid motion `u(x) = t0 + w x (x - x_c)` stores no energy in the elements. It is a free motion of the model
+//! if every constraint row holds on it (a prescribed equation `u_i = 0`, a linear row `sum a_k u_k = 0`, each row `u_a -
+//! t - w x (x_a - x_R) = 0` of a rigid set, with the reference point moving with the body) and the supports store no
+//! energy on it (`u^T K_s u = 0`, equivalently `K_s u = 0`, `K_s` being positive semidefinite). Over the six scaled
+//! rigid fields `X_j` these conditions are the rows of a matrix `G` with six columns, and the number of free rigid
+//! motions is `6 - rank(G)`, the rank taken from the singular values of `G` (one-sided Jacobi) with the relative
+//! threshold [`COUNT_TOLERANCE`]. The rows of a rigid set hold identically on the extended rigid fields (derived): a
 //! rigid set never holds a rigid motion. Mechanisms (zero-energy motions that are not rigid) are not counted.
 //!
-//! Rotational unknowns (ADR 0426): the rigid field `t0 + w x (x - x_c)` has the rotation `w` at every point, so at a
-//! rotational unknown the scaled fields take their rotation; a six-unknown node of a rigid set adds the rows
-//! `theta_a - w = 0`, which hold identically on the rigid fields as the translation rows do. The rule is per node and
-//! covers the six-unknown nodes of Shell4 elements as well (ADR 0435 D3).
+//! Rotational unknowns: the rigid field `t0 + w x (x - x_c)` has the rotation `w` at every point, so at a rotational
+//! unknown the scaled fields take their rotation; a six-unknown node of a rigid set adds the rows `theta_a - w = 0`,
+//! which hold identically on the rigid fields as the translation rows do. The rule is per node and covers the
+//! six-unknown nodes of Shell4 elements as well.
 
 use crate::constraint::{prescribed_equations, Prescribed};
 use crate::error::invalid;
@@ -23,8 +23,8 @@ use crate::mpc::support_triplets;
 use rcfd_core::vec3::Vec3;
 use std::collections::BTreeMap;
 
-/// Relative threshold of the rank of `G` (ADR 0399): a singular value `s_i <= tau_c s_max` is a free direction, and an
-/// entry of a row below `tau_c` times the sum of the magnitudes it is made of is a rounding residue.
+/// Relative threshold of the rank of `G`: a singular value `s_i <= tau_c s_max` is a free direction, and an entry of a
+/// row below `tau_c` times the sum of the magnitudes it is made of is a rounding residue.
 pub const COUNT_TOLERANCE: f64 = 1e-8;
 
 /// Orthogonality reached by the one-sided Jacobi sweeps: `|g_p . g_q| <= 1e-15 |g_p| |g_q|`.
@@ -32,7 +32,7 @@ const JACOBI_ORTHOGONALITY: f64 = 1e-15;
 /// Cap of the one-sided Jacobi sweeps.
 const JACOBI_SWEEPS: usize = 60;
 
-/// The free rigid motions of a model (ADR 0399).
+/// The free rigid motions of a model.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct FreeRigidMotions {
@@ -73,9 +73,9 @@ impl FreeRigidMotions {
     }
 }
 
-/// The value of scaled rigid field `j` at point `p` (component `comp`): `e_j` for `j < 3`, `e_(j-3) x (p - centre) / length`
-/// for `j >= 3`; at a rotational component `3 + a` the rotation of the field, `0` for `j < 3` and `delta_(a, j-3) / length`
-/// for `j >= 3` (ADR 0426).
+/// The value of scaled rigid field `j` at point `p` (component `comp`): `e_j` for `j < 3`, `e_(j-3) x (p - centre) /
+/// length` for `j >= 3`; at a rotational component `3 + a` the rotation of the field, `0` for `j < 3` and `delta_(a,
+/// j-3) / length` for `j >= 3`.
 fn field_at(p: Vec3, centre: Vec3, length: f64, j: usize, comp: usize) -> f64 {
     if comp > 2 {
         // Rotation e_(j-3) / length of field j >= 3 at component 3 + (j - 3) = j.
@@ -97,7 +97,7 @@ fn field_at(p: Vec3, centre: Vec3, length: f64, j: usize, comp: usize) -> f64 {
     }
 }
 
-/// The scaled rigid field `j` (ADR 0399) over the mesh unknowns of the model.
+/// The scaled rigid field `j` over the mesh unknowns of the model.
 pub fn rigid_field(model: &SolidModel, centre: Vec3, length: f64, j: usize) -> Vec<f64> {
     let dofs = model.dof_map();
     let nodes = model.mesh().nodes();
@@ -193,10 +193,10 @@ fn singular_values(g: &[[f64; 6]]) -> ([f64; 6], [[f64; 6]; 6]) {
     (sorted, vectors)
 }
 
-/// The free rigid motions of a model with the per-node prescribed displacements `extra` (ADR 0399): the rank of the
-/// prescribed equations, the linear constraints, the rows of the rigid sets and the support stiffness on the six scaled
-/// rigid fields. The constraint values are not used (the homogeneous rows are counted). Rotational unknowns take the
-/// rotation of the fields (ADR 0426). Refused: a cyclic constraint, a mesh without nodes.
+/// The free rigid motions of a model with the per-node prescribed displacements `extra`: the rank of the prescribed
+/// equations, the linear constraints, the rows of the rigid sets and the support stiffness on the six scaled rigid
+/// fields. The constraint values are not used (the homogeneous rows are counted). Rotational unknowns take the rotation
+/// of the fields. Refused: a cyclic constraint, a mesh without nodes.
 pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<FreeRigidMotions> {
     let dofs = model.dof_map();
     let mesh = model.mesh();
@@ -273,7 +273,7 @@ pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<Fr
                         }
                         push_row(&mut g, &row);
                     }
-                    // ADR 0426: a node with rotations turns with the set, theta_c - w_c = 0.
+                    // A node with rotations turns with the set, theta_c - w_c = 0.
                     if dofs.components(node) == 6 {
                         for comp in 0..3 {
                             let eq = dofs.equation(node, 3 + comp).expect("rotation unknown");

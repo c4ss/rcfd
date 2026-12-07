@@ -1,5 +1,4 @@
-//! High-cycle fatigue: stress-life curves, mean-stress corrections, counting, damage. Declared by ADR 0440 (F-408, the scaffold
-//! of ADR 0311); filled by ADR 0449 (F-413, stub ADR 0316).
+//! High-cycle fatigue: stress-life curves, mean-stress corrections, counting, damage.
 //!
 //! * Curves (D1): [`SnCurve`], Basquin `sigma_a = sigma_f (2 N)^b` (so `N = (sigma_a/sigma_f)^(1/b)/2`), a power law
 //!   `N = c S^-m`, or a table interpolated in log-log, each with an optional endurance limit.
@@ -26,7 +25,7 @@ use rcfd_core::vec3::Vec3;
 const BROADBAND: &str = "broadband";
 
 /// The coefficients of Dirlik's density of the normalised amplitude `Z = a/sqrt(m0)` of a Gaussian stationary process,
-/// `p(Z) = D1/Q exp(-Z/Q) + D2 Z/R^2 exp(-Z^2/(2 R^2)) + D3 Z exp(-Z^2/2)` (ADR 0497; T. Dirlik, PhD thesis, University of
+/// `p(Z) = D1/Q exp(-Z/Q) + D2 Z/R^2 exp(-Z^2/(2 R^2)) + D3 Z exp(-Z^2/2)` (T. Dirlik, PhD thesis, University of
 /// Warwick, 1985, cited from memory).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
@@ -124,9 +123,9 @@ pub fn dirlik_coefficients(m0: f64, m1: f64, m2: f64, m4: f64) -> Result<DirlikC
     })
 }
 
-/// The broadband damage rate (1/s) of a Gaussian stationary zero-mean stress with the one-sided spectral moments `m0, m1, m2,
-/// m4` (Hz) on the curve `N = c S^-m`: `sqrt(m4/m2) m0^(m/2) E[Z^m]/c` with Dirlik's density (ADR 0497). The moments feed it
-/// as given; the refusals are those of [`dirlik_coefficients`] and of a non-positive `m` or `c`.
+/// The broadband damage rate (1/s) of a Gaussian stationary zero-mean stress with the one-sided spectral moments `m0,
+/// m1, m2, m4` (Hz) on the curve `N = c S^-m`: `sqrt(m4/m2) m0^(m/2) E[Z^m]/c` with Dirlik's density. The moments feed
+/// it as given; the refusals are those of [`dirlik_coefficients`] and of a non-positive `m` or `c`.
 pub fn broadband_damage_rate(m0: f64, m1: f64, m2: f64, m4: f64, m: f64, c: f64) -> Result<f64> {
     positive(BROADBAND, "exponent m", m)?;
     positive(BROADBAND, "constant c", c)?;
@@ -150,7 +149,7 @@ pub fn broadband_damage_rate_curve(m0: f64, m1: f64, m2: f64, m4: f64, curve: &S
 const BT: &str = "benasciutti-tovo";
 
 /// The bandwidth parameters `alpha1 = m1/sqrt(m0 m2)`, `alpha2 = m2/sqrt(m0 m4)` and the weight `b` of the
-/// Benasciutti-Tovo rate (ADR 0524).
+/// Benasciutti-Tovo rate.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BenasciuttiTovo {
     /// `m1/sqrt(m0 m2)`.
@@ -161,8 +160,8 @@ pub struct BenasciuttiTovo {
     pub b: f64,
 }
 
-/// The coefficients of the Benasciutti-Tovo rate from the moments `m0, m1, m2, m4` (Hz). `b` is the fitted expression of
-/// Benasciutti and Tovo, Int. J. Fatigue 27 (2005), recalled from memory and unverified (ADR 0524 Q1); it is `0` for
+/// The coefficients of the Benasciutti-Tovo rate from the moments `m0, m1, m2, m4` (Hz). `b` is the fitted expression
+/// of Benasciutti and Tovo, Int. J. Fatigue 27 (2005), recalled from memory and unverified (ADR 0524 Q1); it is `0` for
 /// `alpha2 = 1` (the rate does not depend on it there).
 pub fn benasciutti_tovo_coefficients(m0: f64, m1: f64, m2: f64, m4: f64) -> Result<BenasciuttiTovo> {
     positive(BT, "moment m0", m0)?;
@@ -203,9 +202,9 @@ pub fn benasciutti_tovo_coefficients(m0: f64, m1: f64, m2: f64, m4: f64) -> Resu
     })
 }
 
-/// The Benasciutti-Tovo damage rate (1/s) on the curve `N = c S^-m`: `[b + (1 - b) alpha2^(m-1)] D_NB` with the narrow-band
-/// rate `D_NB` of [`narrow_band_damage_rate`] at the zero up-crossing rate `sqrt(m2/m0)` (ADR 0524). The refusals are those of
-/// [`benasciutti_tovo_coefficients`] and of a non-positive `m` or `c`.
+/// The Benasciutti-Tovo damage rate (1/s) on the curve `N = c S^-m`: `[b + (1 - b) alpha2^(m-1)] D_NB` with the
+/// narrow-band rate `D_NB` of [`narrow_band_damage_rate`] at the zero up-crossing rate `sqrt(m2/m0)`. The refusals are
+/// those of [`benasciutti_tovo_coefficients`] and of a non-positive `m` or `c`.
 pub fn benasciutti_tovo_damage_rate(m0: f64, m1: f64, m2: f64, m4: f64, m: f64, c: f64) -> Result<f64> {
     positive(BT, "exponent m", m)?;
     positive(BT, "constant c", c)?;
@@ -234,7 +233,7 @@ enum Law {
     Table { ln_n: Vec<f64>, ln_s: Vec<f64> },
 }
 
-/// A stress-life curve: the life in cycles of a fully reversed stress amplitude (ADR 0449 D1).
+/// A stress-life curve: the life in cycles of a fully reversed stress amplitude.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SnCurve {
     law: Law,
@@ -397,7 +396,7 @@ impl SnCurve {
 
 // --------------------------------------------------------------------------------------------------------- mean stress
 
-/// The kind of mean-stress correction (ADR 0449 D2).
+/// The kind of mean-stress correction.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MeanStress {
     /// No correction: the amplitude is used as it is.
@@ -479,8 +478,8 @@ impl MeanStressCorrection {
     }
 }
 
-/// The safety factor: the factor `lambda` on the whole stress (amplitude `sa` and mean `sm` together) at which the life is
-/// `design_life` cycles (ADR 0449 D2); `f64::INFINITY` when no factor reaches it.
+/// The safety factor: the factor `lambda` on the whole stress (amplitude `sa` and mean `sm` together) at which the life
+/// is `design_life` cycles; `f64::INFINITY` when no factor reaches it.
 pub fn safety_factor(
     curve: &SnCurve,
     correction: &MeanStressCorrection,
@@ -635,7 +634,7 @@ pub fn equivalent_history(history: &[[f64; 6]], equivalent: Equivalent) -> Vec<f
 
 // ------------------------------------------------------------------------------------------------------------- fields
 
-/// What a fatigue evaluation uses (ADR 0449 D3).
+/// What a fatigue evaluation uses.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FatigueSpec {
     /// The stress-life curve.
@@ -714,7 +713,7 @@ impl FatigueSpec {
     }
 }
 
-/// The fatigue result at every point of a mean and a harmonic stress field (ADR 0449 D3).
+/// The fatigue result at every point of a mean and a harmonic stress field.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FatigueField {
     /// The harmonic frequency, Hz.
@@ -881,8 +880,8 @@ fn four_point(points: &[f64]) -> Counts {
     Counts { cycles, residue: stack }
 }
 
-/// Rainflow count of a history (ADR 0449 D4: the four-point closing of hysteresis loops of Downing and Socie, ASTM E1049-85
-/// 5.4.4): the closed cycles and the residue.
+/// Rainflow count of a history (the four-point closing of hysteresis loops of Downing and Socie, ASTM E1049-85 5.4.4):
+/// the closed cycles and the residue.
 pub fn rainflow(history: &[f64]) -> Result<Counts> {
     Ok(four_point(&turning_points(history)?))
 }
@@ -921,7 +920,7 @@ pub fn rainflow_periodic(history: &[f64]) -> Result<Counts> {
             ),
         ));
     }
-    // the residue of a closed sequence started at a global extreme is [M, v, M] (ADR 0449, closed forms (i))
+    // the residue of a closed sequence started at a global extreme is [M, v, M] (closed forms (i))
     for pair in res.windows(3).step_by(2) {
         counts.cycles.push(Cycle {
             range: (pair[1] - pair[0]).abs(),
@@ -956,7 +955,7 @@ pub fn miner(cycles: &[Cycle], curve: &SnCurve, correction: &MeanStressCorrectio
 
 // --------------------------------------------------------------------------------------------------------- narrow band
 
-/// `ln Gamma(x)`, `x > 0`: Stirling's series with `B_2 .. B_14` at `x + n >= 15` and the recurrence below (ADR 0449 D5).
+/// `ln Gamma(x)`, `x > 0`: Stirling's series with `B_2.. B_14` at `x + n >= 15` and the recurrence below.
 pub fn ln_gamma(x: f64) -> Result<f64> {
     positive("gamma", "argument", x)?;
     let (z, ln_p) = shift(x);
@@ -1007,7 +1006,7 @@ fn stirling(z: f64) -> f64 {
 const NARROW: &str = "narrow band";
 
 /// The narrow-band (Rayleigh) damage rate `nu0 (sqrt 2 rms)^m Gamma(1 + m/2)/c` of a Gaussian stress with standard
-/// deviation `rms` and zero up-crossing rate `nu0` on the curve `N = c S^-m` (ADR 0449 D5).
+/// deviation `rms` and zero up-crossing rate `nu0` on the curve `N = c S^-m`.
 pub fn narrow_band_damage_rate(nu0: f64, rms: f64, m: f64, c: f64) -> Result<f64> {
     if !(nu0.is_finite() && nu0 >= 0.0) {
         return Err(invalid(

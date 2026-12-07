@@ -1,4 +1,4 @@
-//! The split Campbell table: the Coriolis term on the modal subspace of the rotating modes (ADR 0472, ADR 0481).
+//! The split Campbell table: the Coriolis term on the modal subspace of the rotating modes.
 //!
 //! In the frame rotating at `Omega` about the axis `a` the free vibration about the pre-stressed state is `M u_tt + G u_t +
 //! K_eff(Omega) u = 0`, `K_eff` the operator of [`RotatingPart::operator`] and `G = 2 Omega C` (`C` the Coriolis matrix,
@@ -35,7 +35,7 @@ fn check_speed(omega: f64) -> Result<()> {
     }
 }
 
-/// One split mode of a dense problem (ADR 0472 D4): `x e^{lambda t}`, `lambda = growth + i omega`.
+/// One split mode of a dense problem: `x e^{lambda t}`, `lambda = growth + i omega`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct DenseSplitMode {
@@ -49,13 +49,13 @@ pub struct DenseSplitMode {
     pub q: Vec<C64>,
     /// The whirl number `2 Re(x)^T C Im(x) / x^H M x`.
     pub whirl: f64,
-    /// Its direction (ADR 0411 D3).
+    /// Its direction.
     pub direction: Whirl,
     /// The relative residual of the root (the solver's, on the scaled problem).
     pub residual: f64,
 }
 
-/// The roots of a dense gyroscopic problem (ADR 0472 D3, D4).
+/// The roots of a dense gyroscopic problem.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct DenseSplit {
@@ -84,9 +84,9 @@ fn check_dense(a: &[f64], n: usize, what: &str) -> Result<()> {
     Ok(())
 }
 
-/// The split modes of `(lambda^2 M + lambda G + K) x = 0`, `G = 2 omega C`, for dense row-major `n x n` matrices (ADR 0472 D3,
-/// D4): `M`, `K` symmetrised, `C` skew-symmetrised, solved by the quadratic eigensolver of ADR 0450 in the scaled time. Refuses
-/// `n = 0`, a wrong length or a non-finite entry (`"matrix"`), a negative or non-finite speed (`"speed"`) and a mass that is not
+/// The split modes of `(lambda^2 M + lambda G + K) x = 0`, `G = 2 omega C`, for dense row-major `n x n` matrices: `M`,
+/// `K` symmetrised, `C` skew-symmetrised, solved by the quadratic eigensolver in the scaled time. Refuses `n = 0`, a
+/// wrong length or a non-finite entry (`"matrix"`), a negative or non-finite speed (`"speed"`) and a mass that is not
 /// positive definite (`"mass"`).
 pub fn split_modes_dense(m: &[f64], c: &[f64], omega: f64, k: &[f64], n: usize) -> Result<DenseSplit> {
     if n == 0 {
@@ -179,7 +179,7 @@ pub fn split_modes_dense(m: &[f64], c: &[f64], omega: f64, k: &[f64], n: usize) 
     })
 }
 
-/// The basis of the projection at one speed (ADR 0472 D2).
+/// The basis of the projection at one speed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Basis {
     /// The F-396 modes at the speed (`K_eff` positive definite).
@@ -188,7 +188,7 @@ pub enum Basis {
     Rest,
 }
 
-/// One split mode of a part, `u = Re((re + i im) e^{lambda t})`, `lambda = growth + i omega` (ADR 0472 D4).
+/// One split mode of a part, `u = Re((re + i im) e^{lambda t})`, `lambda = growth + i omega`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct SplitMode {
@@ -204,7 +204,7 @@ pub struct SplitMode {
     pub re: Vec<f64>,
     /// The imaginary part.
     pub im: Vec<f64>,
-    /// The whirl number `kappa` (ADR 0411 D3; 0 without the option).
+    /// The whirl number `kappa` (0 without the option).
     pub whirl: f64,
     /// Its direction.
     pub direction: Whirl,
@@ -212,7 +212,7 @@ pub struct SplitMode {
     pub residual: f64,
 }
 
-/// The split modes of a part at one speed (ADR 0472 D4, D5).
+/// The split modes of a part at one speed.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct SplitModes {
@@ -228,7 +228,7 @@ pub struct SplitModes {
     pub stability: Option<Stability>,
     /// The basis used (`None` without the option).
     pub basis: Option<Basis>,
-    /// The loss of stiffness of F-396 at this speed, if any.
+    /// The loss of stiffness at this speed, if any.
     pub loss: Option<LossOfStiffness>,
     /// `max |a_ij - a_ji| / max |a|` of the projected `K_eff` and `M` before the symmetrisation (the larger).
     pub asymmetry: f64,
@@ -248,18 +248,18 @@ pub struct SplitSpeed {
     pub stability: Option<Stability>,
     /// The basis (`None` without the option).
     pub basis: Option<Basis>,
-    /// The loss of stiffness of F-396, if any.
+    /// The loss of stiffness, if any.
     pub loss: Option<LossOfStiffness>,
 }
 
-/// The split Campbell table (ADR 0472 D5): the tracked split modes over the speeds with their whirl numbers and directions, the
-/// growth rate per track and speed, the stability per speed. Without the option `campbell.table` is the table of F-396.
+/// The split Campbell table: the tracked split modes over the speeds with their whirl numbers and directions, the
+/// growth rate per track and speed, the stability per speed. Without the option `campbell.table` is the table.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct SplitCampbell {
     /// Whether the Coriolis term was included.
     pub coriolis: bool,
-    /// The tracks (the table of F-396 and the whirl numbers and directions of ADR 0411 D4).
+    /// The tracks (the table and the whirl numbers and directions).
     pub campbell: WhirlCampbell,
     /// Per track and speed, the growth rate `Re lambda`, 1/s (`None` without the option or where the track has no mode).
     pub growth: Vec<Vec<Option<f64>>>,
@@ -268,7 +268,7 @@ pub struct SplitCampbell {
 }
 
 impl SplitCampbell {
-    /// `(speed, growth)` of every unstable speed (ADR 0472 D4, clause c11).
+    /// `(speed, growth)` of every unstable speed (clause c11).
     pub fn unstable(&self) -> Vec<(f64, f64)> {
         self.speeds
             .iter()
@@ -349,8 +349,8 @@ fn defect(a: &[f64], m: usize, s: f64) -> f64 {
     d / big
 }
 
-/// The projection on the basis `phi` (`K_r`, `M_r` symmetrised, `C_r` skew-symmetrised, the defects before that) and the
-/// dense solve (ADR 0472 D2, D3; ADR 0481 D1 on the expanded harmonic modes with the doubled matrices).
+/// The projection on the basis `phi` (`K_r`, `M_r` symmetrised, `C_r` skew-symmetrised, the defects before that) and
+/// the dense solve (ADR 0481 D1 on the expanded harmonic modes with the doubled matrices).
 fn project_and_solve(
     phi: &[Vec<f64>],
     keff: &CsrMatrix,
@@ -378,7 +378,7 @@ fn project_and_solve(
     Ok((d, asymmetry, skew_defect))
 }
 
-/// The split mode of a reduced root on the basis `phi`: the shape `Phi q` (ADR 0472 D4).
+/// The split mode of a reduced root on the basis `phi`: the shape `Phi q`.
 fn split_mode_of(phi: &[Vec<f64>], dm: &DenseSplitMode) -> SplitMode {
     let n = phi.first().map_or(0, Vec::len);
     let mut re = vec![0.0; n];
@@ -403,10 +403,10 @@ fn split_mode_of(phi: &[Vec<f64>], dm: &DenseSplitMode) -> SplitMode {
 }
 
 impl<'a> RotatingPart<'a> {
-    /// The split modes at the speed `omega`, rad/s (ADR 0472 D2 to D5). With `options.coriolis` the roots of the gyroscopic
-    /// problem on the modal subspace (the speed basis, or the rest basis at a loss of stiffness) with the stability flag;
-    /// without it the F-396 modes at the speed as real modes. Refuses a negative or non-finite speed (`"speed"`) and a model
-    /// with a cyclic constraint (`"cyclic"`).
+    /// The split modes at the speed `omega`, rad/s. With `options.coriolis` the roots of the gyroscopic problem on the
+    /// modal subspace (the speed basis, or the rest basis at a loss of stiffness) with the stability flag; without it
+    /// the F-396 modes at the speed as real modes. Refuses a negative or non-finite speed (`"speed"`) and a model with
+    /// a cyclic constraint (`"cyclic"`).
     pub fn split_modes(&self, omega: f64) -> Result<SplitModes> {
         check_speed(omega)?;
         check_not_cyclic(self.model())?;
@@ -486,9 +486,9 @@ impl<'a> RotatingPart<'a> {
         })
     }
 
-    /// The split Campbell table over a list of speeds, rad/s (finite, `>= 0`, strictly increasing; key `"speeds"`) (ADR 0472
-    /// D5). Without `options.coriolis` the table of [`RotatingPart::campbell`] itself; with it the split modes of every speed
-    /// tracked by the complex-line tracker of ADR 0411 D4, with the growth per track and the stability per speed. Refuses a
+    /// The split Campbell table over a list of speeds, rad/s (finite, `>= 0`, strictly increasing; key `"speeds"`).
+    /// Without `options.coriolis` the table of [`RotatingPart::campbell`] itself; with it the split modes of every
+    /// speed tracked by the complex-line tracker, with the growth per track and the stability per speed. Refuses a
     /// model with a cyclic constraint (`"cyclic"`).
     pub fn split_campbell(&self, speeds: &[f64]) -> Result<SplitCampbell> {
         check_speeds(speeds)?;
@@ -591,9 +591,9 @@ impl SplitSpeedList {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------
-// ADR 0481 (F-555): the split modes of a cyclic sector on the harmonic modes of each index.
+// ADR 0481: the split modes of a cyclic sector on the harmonic modes of each index.
 
-/// The split modes of one harmonic index of a sector at one speed (ADR 0481 D1, D4).
+/// The split modes of one harmonic index of a sector at one speed.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct HarmonicSplitModes {
@@ -603,11 +603,11 @@ pub struct HarmonicSplitModes {
     pub multiplicity: usize,
     /// The split modes of the index; for a pair each shape is the cosine part then the sine part (length `2 n`).
     pub modes: SplitModes,
-    /// Per split mode, the wave sense `tau` of ADR 0411 D5 for a pair (`None` for a single index).
+    /// Per split mode, the wave sense `tau` for a pair (`None` for a single index).
     pub waves: Vec<Option<f64>>,
 }
 
-/// The split Campbell table of a sector (ADR 0481 D2): one [`SplitCampbell`] per harmonic index.
+/// The split Campbell table of a sector: one [`SplitCampbell`] per harmonic index.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct SectorSplitCampbell {
@@ -644,7 +644,7 @@ fn harmonic_refused(harmonic: usize, sectors: usize) -> FemError {
     )
 }
 
-/// The wave sense `tau = 2 (a_r^T M b_i - a_i^T M b_r) / (|a|_M^2 + |b|_M^2)` of a pair mode (ADR 0411 D5).
+/// The wave sense `tau = 2 (a_r^T M b_i - a_i^T M b_r) / (|a|_M^2 + |b|_M^2)` of a pair mode.
 fn wave_sense(m: &CsrMatrix, re: &[f64], im: &[f64]) -> f64 {
     let n = m.n;
     let bil = |x: &[f64], y: &[f64]| -> f64 {
@@ -674,12 +674,11 @@ fn sector_basis(h: &HarmonicModes) -> Vec<Vec<f64>> {
 }
 
 impl<'a> RotatingSector<'a> {
-    /// The split modes of harmonic index `harmonic` at the speed `omega`, rad/s (ADR 0481 D1, D2). With
-    /// `options.coriolis` the gyroscopic problem of ADR 0472 on the F-396 harmonic modes of the index (the speed basis
-    /// [`RotatingSector::modes`], or the rest basis at a loss of stiffness of the index), with `K_eff`, `M` and the Coriolis
-    /// matrix doubled for a pair; without it the F-396 modes of the index as real split modes. A sector exists only for
-    /// materials whose axes pass the check of ADR 0462 (D3). Refuses a harmonic above `N / 2` (`"harmonic"`) and a negative
-    /// or non-finite speed (`"speed"`).
+    /// The split modes of harmonic index `harmonic` at the speed `omega`, rad/s. With `options.coriolis` the gyroscopic
+    /// problem on the F-396 harmonic modes of the index (the speed basis [`RotatingSector::modes`], or the rest basis
+    /// at a loss of stiffness of the index), with `K_eff`, `M` and the Coriolis matrix doubled for a pair; without it
+    /// the F-396 modes of the index as real split modes. A sector exists only for materials whose axes pass the check.
+    /// Refuses a harmonic above `N / 2` (`"harmonic"`) and a negative or non-finite speed (`"speed"`).
     pub fn split_modes(&self, harmonic: usize, omega: f64) -> Result<HarmonicSplitModes> {
         check_speed(omega)?;
         if 2 * harmonic > self.sectors() {
@@ -796,10 +795,11 @@ impl<'a> RotatingSector<'a> {
         })
     }
 
-    /// The split Campbell table over the harmonic indices `harmonics` (as [`RotatingSector::campbell`]; key `"harmonics"`)
-    /// and the speeds `speeds` (key `"speeds"`) (ADR 0481 D2): without `options.coriolis` each family's table is the table of
-    /// [`RotatingSector::campbell`] itself; with it the split modes of every index and speed ([`RotatingSector::split_modes`])
-    /// tracked per index by the complex-line tracker of ADR 0411 D4, with the growth per track and the stability per speed.
+    /// The split Campbell table over the harmonic indices `harmonics` (as [`RotatingSector::campbell`]; key
+    /// `"harmonics"`) and the speeds `speeds` (key `"speeds"`): without `options.coriolis` each family's table is the
+    /// table of [`RotatingSector::campbell`] itself; with it the split modes of every index and speed
+    /// ([`RotatingSector::split_modes`]) tracked per index by the complex-line tracker, with the growth per track and
+    /// the stability per speed.
     pub fn split_campbell(&self, harmonics: &[usize], speeds: &[f64]) -> Result<SectorSplitCampbell> {
         check_harmonics(harmonics, self.sectors())?;
         check_speeds(speeds)?;

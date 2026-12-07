@@ -1,16 +1,16 @@
-//! The energy-momentum conserving step (ADR 0514; J. C. Simo and N. Tarnow, ZAMP 43 (1992) 757, cited from memory, the
+//! The energy-momentum conserving step (J. C. Simo and N. Tarnow, ZAMP 43 (1992) 757, cited from memory, the
 //! conservation derived in the ADR).
 //!
 //! The midpoint step of length `h` from `(u_n, v_n)`: `v_{n+1} = 2 (u_{n+1} - u_n)/h - v_n` and on the free equations
 //! `R = (2/h^2) M (u_{n+1} - u_n - h v_n) + C (u_{n+1} - u_n)/h + f_alg - (f_n + f_{n+1})/2 = 0`, with the algorithmic
-//! internal force `f_alg = sum_q w_q B_NL(F_m)^T S_alg`, `F_m = I + (H_n + H_{n+1})/2`, `S_alg = (S(E_n) + S(E_{n+1}))/2`
-//! (D1). For the isotropic St. Venant-Kirchhoff solid `u_{n+1} - u_n` dotted with `f_alg` is the change of the strain
-//! energy, `sum_a f_alg,a = 0` and `sum_a x_m,a x f_alg,a = 0`: energy and momenta change only by the residual (ADR 0514).
-//! Newton's iteration with the symmetric tangent `(2/h^2) M + C/h + sum_q w_q [B_m^T (D/2) B_m + G^T (S_alg/2) G]` (D2).
-//! The neo-Hookean material and the discrete gradient of Gonzalez for `S_alg` (ADR 0523, [`super::dg`]) are chosen by
-//! [`super::AlgorithmicStress`]; the isotropic material with `Auto` is the average above, unchanged. With
-//! [`super::ResidualReference::InertiaTerms`] the reference of the relative residual is also at least the largest norm of the
-//! products of the midpoint inertia and damping force (ADR 0609 D1).
+//! internal force `f_alg = sum_q w_q B_NL(F_m)^T S_alg`, `F_m = I + (H_n + H_{n+1})/2`, `S_alg = (S(E_n) +
+//! S(E_{n+1}))/2`. For the isotropic St. Venant-Kirchhoff solid `u_{n+1} - u_n` dotted with `f_alg` is the change of
+//! the strain energy, `sum_a f_alg,a = 0` and `sum_a x_m,a x f_alg,a = 0`: energy and momenta change only by the
+//! residual. Newton's iteration with the symmetric tangent `(2/h^2) M + C/h + sum_q w_q [B_m^T (D/2) B_m + G^T
+//! (S_alg/2) G]`. The neo-Hookean material and the discrete gradient of Gonzalez for `S_alg` ([`super::dg`]) are chosen
+//! by [`super::AlgorithmicStress`]; the isotropic material with `Auto` is the average above, unchanged. With
+//! [`super::ResidualReference::InertiaTerms`] the reference of the relative residual is also at least the largest norm
+//! of the products of the midpoint inertia and damping force.
 
 use super::dg::{self, AlgorithmicStress};
 use super::{factor, invalid, Advanced, Integrator};
@@ -29,8 +29,8 @@ use std::sync::Mutex;
 /// The registration named in the refusals of this step.
 pub(super) const ADR: &str = "ADR 0514";
 
-/// The refusals of ADR 0514 D4 that concern the model (key `"nl_transient"`): a block that is not a solid of the `Full`
-/// formulation and a material other than the isotropic elastic one.
+/// The refusals that concern the model (key `"nl_transient"`): a block that is not a solid of the `Full` formulation
+/// and a material other than the isotropic elastic one.
 pub(super) fn check_model(model: &SolidModel) -> Result<()> {
     for (b, block) in model.mesh().blocks().iter().enumerate() {
         if !block.kind().is_solid() || block.formulation() != SolidFormulation::Full {
@@ -65,7 +65,7 @@ fn det3(f: &[[f64; 3]; 3]) -> f64 {
         + f[0][2] * (f[1][0] * f[2][1] - f[1][1] * f[2][0])
 }
 
-/// `B_NL` (6 x 3n, row-major) of the deformation gradient `f`: `delta E = B_NL delta u` (ADR 0404 D1).
+/// `B_NL` (6 x 3n, row-major) of the deformation gradient `f`: `delta E = B_NL delta u`.
 fn b_nonlinear(grad: &[[f64; 3]], f: &[[f64; 3]; 3]) -> Vec<f64> {
     let cols = 3 * grad.len();
     let mut b = vec![0.0; 6 * cols];
@@ -98,8 +98,8 @@ fn inverted(det: f64, q: usize, which: &str, element: &dyn Element) -> Option<Fe
     }
 }
 
-/// The algorithmic stress and the material tangent of one point: the F-570 average for the isotropic material with `Auto`
-/// or `Average` (ADR 0514 D1, the same operations), the discrete gradient or the average of ADR 0523 D3, D4 otherwise.
+/// The algorithmic stress and the material tangent of one point: the F-570 average for the isotropic material with
+/// `Auto` or `Average` (the same operations), the discrete gradient or the average otherwise.
 fn algorithmic_stress(
     material: &Material,
     e0: &[f64; 6],
@@ -108,7 +108,7 @@ fn algorithmic_stress(
     mode: AlgorithmicStress,
 ) -> Result<([f64; 6], crate::material::Matrix6)> {
     if let Material::Hyperelastic { energy, .. } = material {
-        // ADR 0544 D1: F-425's energy with `MaterialDiscreteGradient`.
+        // F-425's energy with `MaterialDiscreteGradient`.
         if mode == AlgorithmicStress::MaterialDiscreteGradient {
             return dg::material_stress(energy, e0, e1);
         }
@@ -251,9 +251,9 @@ fn force_and_tangent(
     Ok((out, k))
 }
 
-/// The internal force `sum_q w B_NL(F)^T S(E)` of a model with a neo-Hookean material at `u` (ADR 0523 D5): the element
-/// routine with `u_0 = u_1`, whose algorithmic stress is `S(E)` (the midpoint branch at `dE = 0`), in element order; in the
-/// mode `MaterialDiscreteGradient` with F-425's stress, in `Auto` (the step-local stress) otherwise (ADR 0544 D3).
+/// The internal force `sum_q w B_NL(F)^T S(E)` of a model with a neo-Hookean material at `u`: the element routine with
+/// `u_0 = u_1`, whose algorithmic stress is `S(E)` (the midpoint branch at `dE = 0`), in element order; in the mode
+/// `MaterialDiscreteGradient` with F-425's stress, in `Auto` (the step-local stress) otherwise.
 pub(super) fn internal_force(
     model: &SolidModel,
     u: &[f64],
@@ -316,13 +316,13 @@ pub(super) fn substep(
     let f1 = it.load(t_b);
     let fm: Vec<f64> = (0..n).map(|i| 0.5 * (f0[i] + f1[i])).collect();
     let mut context = PointContext::new().with_time(t_b, h)?;
-    // ADR 0526 D3, D4: the temperature and the damping at the sub-step's end.
+    // The temperature and the damping at the sub-step's end.
     if let Some(t) = it.temperature_at(t_b) {
         context = context.with_temperature(t)?;
     }
     let damping = it.damping_at(t_b)?;
     let ci = 2.0 / (h * h);
-    // ADR 0609 D1: with the inertia-term reference the products of the start, formed once per sub-step.
+    // With the inertia-term reference the products of the start, formed once per sub-step.
     let start_terms = match it.residual_reference {
         super::ResidualReference::Driver => None,
         super::ResidualReference::InertiaTerms => {
@@ -354,7 +354,7 @@ pub(super) fn substep(
         let mut reference = norm(it.free.iter().map(|&i| fm[i]))
             .max(norm(fa.iter().copied()))
             .max(norm(inertia.iter().copied()));
-        // ADR 0609 D1: the products of the iterate, opt-in.
+        // The products of the iterate, opt-in.
         if let Some(t) = start_terms {
             let mut r1 = t.max(ci * norm(super::matvec(&it.m, &u1).into_iter()));
             if let Some(c) = damping.as_deref() {

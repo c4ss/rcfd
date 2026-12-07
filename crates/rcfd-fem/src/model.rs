@@ -1,8 +1,8 @@
-//! The solid model (ADR 0271 D5): numbering of the unknowns, materials, constraints, loads, the model and its result.
+//! The solid model: numbering of the unknowns, materials, constraints, loads, the model and its result.
 //!
 //! Every type is built through a constructor that validates; structs have private fields and enums are non-exhaustive,
-//! so that a field or variant added by a later tier breaks no caller (the request of ADR 0290 section 2.4). Loads and
-//! constraints are plain data naming sets, readable from a file; there are no closures.
+//! so that a field or variant added by a later tier breaks no caller (the request section 2.4). Loads and constraints
+//! are plain data naming sets, readable from a file; there are no closures.
 
 use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
@@ -39,8 +39,8 @@ impl DofMap {
     }
 
     /// The numbering a mesh needs: three translations per node, and six unknowns (the translations, then the small
-    /// rotations about x, y, z) at each node of a Beam2 element (ADR 0417 D1), of a Shell4 element (ADR 0432 D1) or of a
-    /// Shell3 element (ADR 0440 D4). A mesh without a Beam2, Shell4 or Shell3 block gets `DofMap::uniform(n, 3)`.
+    /// rotations about x, y, z) at each node of a Beam2 element, of a Shell4 element or of a Shell3 element. A mesh
+    /// without a Beam2, Shell4 or Shell3 block gets `DofMap::uniform(n, 3)`.
     pub fn for_mesh(mesh: &SolidMesh) -> DofMap {
         use crate::mesh::ElementKind::{Beam2, Shell3, Shell4};
         if mesh
@@ -91,9 +91,7 @@ impl DofMap {
     }
 }
 
-/// A material. Non-exhaustive. The isotropic elastic material is the one of the earlier tiers; the advanced tier's variants
-/// (ADR 0310 section 2.3, declared by ADR 0440 D2) are plain data refused by every solve until their package lands
-/// ([`Material::pending`]).
+/// A material. Non-exhaustive.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Material {
@@ -109,7 +107,7 @@ pub enum Material {
         /// Linear expansion coefficient, 1/K.
         expansion: f64,
     },
-    /// Orthotropic linear elasticity in material axes (ADR 0312, F-409).
+    /// Orthotropic linear elasticity in material axes.
     #[non_exhaustive]
     Orthotropic {
         /// `E_1, E_2, E_3`, Pa.
@@ -125,7 +123,7 @@ pub enum Material {
         /// The rule giving the material axes.
         axes: MaterialAxes,
     },
-    /// An elastic base with properties against temperature (ADR 0312, F-409): named columns over increasing temperatures.
+    /// An elastic base with properties against temperature: named columns over increasing temperatures.
     #[non_exhaustive]
     Tabulated {
         /// The elastic base (isotropic or orthotropic).
@@ -135,7 +133,7 @@ pub enum Material {
         /// `(property, values at the temperatures)`.
         columns: Vec<(String, Vec<f64>)>,
     },
-    /// Linear viscoelasticity: an elastic base relaxing by a Prony series (ADR 0313, F-410).
+    /// Linear viscoelasticity: an elastic base relaxing by a Prony series.
     #[non_exhaustive]
     Viscoelastic {
         /// The instantaneous elastic base.
@@ -145,7 +143,7 @@ pub enum Material {
         /// The time-temperature shift, if any.
         shift: Option<TimeTemperatureShift>,
     },
-    /// Power-law creep with time hardening, `d eps_c / dt = a sigma^n t^m`, on an elastic base (ADR 0314, F-411).
+    /// Power-law creep with time hardening, `d eps_c / dt = a sigma^n t^m`, on an elastic base.
     #[non_exhaustive]
     Creep {
         /// The elastic base.
@@ -156,11 +154,11 @@ pub enum Material {
         n: f64,
         /// The time exponent `m`.
         m: f64,
-        /// The activation energy `Q`, J/mol, of the Arrhenius factor `exp(-Q/(R T))` multiplying `a`, with the temperature
-        /// of the point context (ADR 0558 D1); `None`: no factor.
+        /// The activation energy `Q`, J/mol, of the Arrhenius factor `exp(-Q/(R T))` multiplying `a`, with the
+        /// temperature of the point context; `None`: no factor.
         activation: Option<f64>,
     },
-    /// J2 plasticity with linear isotropic and kinematic hardening on an isotropic base (ADR 0325, F-422).
+    /// J2 plasticity with linear isotropic and kinematic hardening on an isotropic base.
     #[non_exhaustive]
     J2 {
         /// The isotropic elastic base.
@@ -172,7 +170,7 @@ pub enum Material {
         /// Kinematic hardening modulus, Pa.
         kinematic: f64,
     },
-    /// A hyperelastic material (ADR 0328, F-425; ADR 0541: taken by the nonlinear driver).
+    /// A hyperelastic material (taken by the nonlinear driver).
     #[non_exhaustive]
     Hyperelastic {
         /// The strain energy.
@@ -258,9 +256,9 @@ impl Material {
         })
     }
 
-    /// An orthotropic material (ADR 0440 D2): refuses a modulus that is not positive and finite, a non-finite ratio or
-    /// expansion, a negative or non-finite density, and (ADR 0452 F2) constants whose compliance is not positive definite,
-    /// naming the ratio ([`crate::mat_ortho::check_positive_definite`]).
+    /// An orthotropic material: refuses a modulus that is not positive and finite, a non-finite ratio or expansion, a
+    /// negative or non-finite density, and (ADR 0452 F2) constants whose compliance is not positive definite, naming
+    /// the ratio ([`crate::mat_ortho::check_positive_definite`]).
     pub fn orthotropic(
         e: [f64; 3],
         nu: [f64; 3],
@@ -293,9 +291,9 @@ impl Material {
         })
     }
 
-    /// An elastic base with property columns against temperature (ADR 0440 D2): refuses a base that is not isotropic or
-    /// orthotropic, fewer than two temperatures, temperatures not finite or not strictly increasing, no column, an empty
-    /// column name, a column of the wrong length or with a non-finite entry.
+    /// An elastic base with property columns against temperature: refuses a base that is not isotropic or orthotropic,
+    /// fewer than two temperatures, temperatures not finite or not strictly increasing, no column, an empty column
+    /// name, a column of the wrong length or with a non-finite entry.
     pub fn tabulated(base: Material, temperatures: Vec<f64>, columns: Vec<(String, Vec<f64>)>) -> Result<Material> {
         elastic_base(&base, false)?;
         let bad = |key: &'static str, reason: String| invalid(key, reason);
@@ -336,9 +334,9 @@ impl Material {
         })
     }
 
-    /// A viscoelastic material (ADR 0440 D2, ADR 0485 D2): refuses a base that is not isotropic or orthotropic and a sum of
-    /// shear or of bulk weights of 1 or more (a long-term modulus that is not positive, ADR 0485 arithmetic 8). An empty
-    /// list of terms is a material without branches: its base.
+    /// A viscoelastic material: refuses a base that is not isotropic or orthotropic and a sum of shear or of bulk
+    /// weights of 1 or more (a long-term modulus that is not positive). An empty list of terms is a material without
+    /// branches: its base.
     pub fn viscoelastic(
         base: Material,
         terms: Vec<PronyTerm>,
@@ -364,8 +362,8 @@ impl Material {
         })
     }
 
-    /// A creeping material (ADR 0440 D2): refuses a base that is not isotropic or orthotropic, `a` or `n` not positive
-    /// and finite, `m` not finite or `m <= -1`.
+    /// A creeping material: refuses a base that is not isotropic or orthotropic, `a` or `n` not positive and finite,
+    /// `m` not finite or `m <= -1`.
     pub fn creep(base: Material, a: f64, n: f64, m: f64) -> Result<Material> {
         elastic_base(&base, false)?;
         positive_material("a", a)?;
@@ -386,8 +384,8 @@ impl Material {
         })
     }
 
-    /// A creeping material with the Arrhenius factor `exp(-Q/(R T))` on `a` (ADR 0558 D1): the checks of
-    /// [`Material::creep`], and the activation energy `Q`, J/mol, positive and finite (key `"activation"`).
+    /// A creeping material with the Arrhenius factor `exp(-Q/(R T))` on `a`: the checks of [`Material::creep`], and the
+    /// activation energy `Q`, J/mol, positive and finite (key `"activation"`).
     pub fn creep_arrhenius(base: Material, a: f64, n: f64, m: f64, activation: f64) -> Result<Material> {
         let mut material = Material::creep(base, a, n, m)?;
         positive_material("activation", activation)?;
@@ -397,8 +395,8 @@ impl Material {
         Ok(material)
     }
 
-    /// A J2 plastic material (ADR 0440 D2): refuses a base that is not isotropic, a yield stress not positive and finite,
-    /// a hardening modulus negative or not finite.
+    /// A J2 plastic material: refuses a base that is not isotropic, a yield stress not positive and finite, a hardening
+    /// modulus negative or not finite.
     pub fn j2(base: Material, yield_stress: f64, isotropic: f64, kinematic: f64) -> Result<Material> {
         elastic_base(&base, true)?;
         positive_material("yield_stress", yield_stress)?;
@@ -419,7 +417,7 @@ impl Material {
         })
     }
 
-    /// A hyperelastic material (ADR 0440 D2): the energy (validated by its constructor) and a non-negative density.
+    /// A hyperelastic material: the energy (validated by its constructor) and a non-negative density.
     pub fn hyperelastic(energy: HyperelasticEnergy, density: f64) -> Result<Material> {
         density_ok(density)?;
         Ok(Material::Hyperelastic { energy, density })
@@ -480,7 +478,7 @@ impl Material {
     }
 }
 
-/// A constraint. Non-exhaustive: the intermediate tier adds multi-point, rigid and cyclic constraints (ADR 0290).
+/// A constraint. Non-exhaustive: the intermediate tier adds multi-point, rigid and cyclic constraints.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Constraint {
@@ -494,7 +492,7 @@ pub enum Constraint {
         /// Prescribed value, m.
         value: f64,
     },
-    /// A linear constraint `sum_i a_i u_i = b` over (node, component) pairs (ADR 0296; refused until it lands).
+    /// A linear constraint `sum_i a_i u_i = b` over (node, component) pairs (refused until it lands).
     #[non_exhaustive]
     Linear {
         /// The terms `a_i u_i`.
@@ -502,7 +500,7 @@ pub enum Constraint {
         /// The right-hand side `b`, m.
         value: f64,
     },
-    /// The nodes of a node set follow a reference point rigidly, with small rotations (ADR 0296; refused until it lands).
+    /// The nodes of a node set follow a reference point rigidly, with small rotations (refused until it lands).
     #[non_exhaustive]
     RigidSet {
         /// Node set name.
@@ -652,7 +650,7 @@ pub enum Load {
         /// Force on each node.
         force: Vec3,
     },
-    /// The same moment on each node of a node set, N m; every node must carry rotations (ADR 0417 D2).
+    /// The same moment on each node of a node set, N m; every node must carry rotations.
     #[non_exhaustive]
     NodalMoment {
         /// Node set name.
@@ -660,8 +658,8 @@ pub enum Load {
         /// Moment on each node, about the global axes.
         moment: Vec3,
     },
-    /// A uniform force per unit length, N/m, about the global axes, on every element of an element set; every element of
-    /// the set must be a Beam2 element (ADR 0422 D1). Its nodal loads are the consistent loads of
+    /// A uniform force per unit length, N/m, about the global axes, on every element of an element set; every element
+    /// of the set must be a Beam2 element. Its nodal loads are the consistent loads of
     /// [`crate::beam::line_load_vector`].
     #[non_exhaustive]
     LineLoad {
@@ -671,7 +669,7 @@ pub enum Load {
         force: Vec3,
     },
     /// A uniform pressure, Pa, on every element of an element set of Shell4 elements, along each element's normal `e_3`
-    /// (positive pushes the surface towards `+e_3`; ADR 0432 D5). Its nodal loads are the consistent loads of
+    /// (positive pushes the surface towards `+e_3`). Its nodal loads are the consistent loads of
     /// [`crate::shell::pressure_load_vector`].
     #[non_exhaustive]
     ShellPressure {
@@ -680,9 +678,9 @@ pub enum Load {
         /// Pressure on each element.
         pressure: f64,
     },
-    /// The uniform pressure of [`Load::ShellPressure`] with each Shell3 element's force `p A e_3` shared among its nodes in
-    /// proportion to the interior angles (ADR 0461; [`crate::shell3::pressure_load_vector_angle_weighted`]); Shell4 elements
-    /// take their consistent load as in [`Load::ShellPressure`]. Opt-in, for curved facet meshes.
+    /// The uniform pressure of [`Load::ShellPressure`] with each Shell3 element's force `p A e_3` shared among its
+    /// nodes in proportion to the interior angles ([`crate::shell3::pressure_load_vector_angle_weighted`]); Shell4
+    /// elements take their consistent load as in [`Load::ShellPressure`]. Opt-in, for curved facet meshes.
     #[non_exhaustive]
     ShellPressureAngleWeighted {
         /// Element set name.
@@ -737,12 +735,12 @@ pub enum Load {
         reference: f64,
     },
     /// A nodal temperature gradient through the thickness of shells, K/m: `dT/dz` with `z` along each element's facet
-    /// normal `e_3` (ADR 0612 D1). A Shell4 element of a Shell block takes the curvature thermal load `int B_b^T D_b kappa_th
-    /// dA`, `kappa_th = alpha g (1, 1, 0)` ([`crate::shell::thermal_gradient_load_vector`]); a Shell4 element of a Layup
+    /// normal `e_3`. A Shell4 element of a Shell block takes the curvature thermal load `int B_b^T D_b kappa_th dA`,
+    /// `kappa_th = alpha g (1, 1, 0)` ([`crate::shell::thermal_gradient_load_vector`]); a Shell4 element of a Layup
     /// block the ply-integrated force and moment of lamination theory
     /// ([`crate::shell::layup_thermal_gradient_load_vector`]); a Shell3 element that of its constant curvature
-    /// ([`crate::shell3::thermal_gradient_load_vector`]) (ADR 0626); any other element with a non-zero value at one of its
-    /// nodes is refused. Independent of [`Load::Temperature`]; opt-in.
+    /// ([`crate::shell3::thermal_gradient_load_vector`]); any other element with a non-zero value at one of its nodes
+    /// is refused. Independent of [`Load::Temperature`]; opt-in.
     #[non_exhaustive]
     ShellTemperatureGradient {
         /// One gradient per node, K/m.
@@ -765,21 +763,21 @@ impl Load {
             moment,
         }
     }
-    /// A uniform force per unit length on every element of an element set of Beam2 elements (ADR 0422).
+    /// A uniform force per unit length on every element of an element set of Beam2 elements.
     pub fn line_load(set: &str, force: Vec3) -> Load {
         Load::LineLoad {
             set: set.to_string(),
             force,
         }
     }
-    /// A uniform pressure along the element normals on every element of an element set of Shell4 elements (ADR 0432).
+    /// A uniform pressure along the element normals on every element of an element set of Shell4 elements.
     pub fn shell_pressure(set: &str, pressure: f64) -> Load {
         Load::ShellPressure {
             set: set.to_string(),
             pressure,
         }
     }
-    /// The uniform shell pressure with the angle-weighted split of each Shell3 element's force (ADR 0461).
+    /// The uniform shell pressure with the angle-weighted split of each Shell3 element's force.
     pub fn shell_pressure_angle_weighted(set: &str, pressure: f64) -> Load {
         Load::ShellPressureAngleWeighted {
             set: set.to_string(),
@@ -816,7 +814,7 @@ impl Load {
     pub fn temperature(nodal: Vec<f64>, reference: f64) -> Load {
         Load::Temperature { nodal, reference }
     }
-    /// A nodal temperature gradient through the thickness of shells, K/m along each element's normal (ADR 0612).
+    /// A nodal temperature gradient through the thickness of shells, K/m along each element's normal.
     pub fn shell_temperature_gradient(gradient: Vec<f64>) -> Load {
         Load::ShellTemperatureGradient { gradient }
     }
@@ -854,19 +852,18 @@ pub struct SolidModel {
     constraints: Vec<Constraint>,
     loads: Vec<Load>,
     supports: Vec<ElasticSupport>,
-    /// ADR 0614 D2: the nonlinear driver evaluates an Incompatible Hex8 with the stabilisation of its modes (default `Off`);
-    /// ADR 0630 D3: by the rule of its coefficient.
+    /// The nonlinear driver evaluates an Incompatible Hex8 with the stabilisation of its modes (default `Off`); By the
+    /// rule of its coefficient.
     incompatible_stabilisation: crate::nl_incompatible::IncompatibleStabilisation,
-    /// ADR 0655 D1: the local iteration of the modes of an Incompatible Hex8 halves a step that inverts a point (default
-    /// `false`).
+    /// The local iteration of the modes of an Incompatible Hex8 halves a step that inverts a point (default `false`).
     incompatible_mode_backtracking: bool,
-    /// ADR 0658 D1: with the backtracking, a step of the modes is also halved without a sufficient decrease of the mode
-    /// residual (default `false`).
+    /// With the backtracking, a step of the modes is also halved without a sufficient decrease of the mode residual
+    /// (default `false`).
     incompatible_mode_decrease: bool,
-    /// ADR 0660 D1: the local iteration of the modes of an Incompatible Hex8 starts from the committed modes, kept in the
-    /// element state (default `false`).
+    /// The local iteration of the modes of an Incompatible Hex8 starts from the committed modes, kept in the element
+    /// state (default `false`).
     incompatible_mode_warm_start: bool,
-    /// ADR 0660 D2: the local iteration of the modes of an Incompatible Hex8 takes the trust-region step (default `false`).
+    /// The local iteration of the modes of an Incompatible Hex8 takes the trust-region step (default `false`).
     incompatible_mode_trust_region: bool,
 }
 
@@ -887,48 +884,48 @@ impl SolidModel {
         }
     }
 
-    /// Whether the nonlinear driver stabilises the modes of an Incompatible Hex8 (ADR 0614 D2).
+    /// Whether the nonlinear driver stabilises the modes of an Incompatible Hex8.
     pub fn incompatible_stabilisation(&self) -> bool {
         self.incompatible_stabilisation != crate::nl_incompatible::IncompatibleStabilisation::Off
     }
-    /// The rule of the coefficient of the stabilisation of the modes of an Incompatible Hex8 (ADR 0630 D3; `Off` without the
+    /// The rule of the coefficient of the stabilisation of the modes of an Incompatible Hex8 (`Off` without the
     /// opt-in).
     pub fn incompatible_stabilisation_rule(&self) -> crate::nl_incompatible::IncompatibleStabilisation {
         self.incompatible_stabilisation
     }
-    /// Opts in (`true`) to the stabilisation of the modes of the Incompatible Hex8 at finite strain (ADR 0614 D1, D2,
-    /// [`crate::nl_incompatible`]): against the spurious hourglass mode of the element under large compression. Off (the
-    /// default), the nonlinear driver evaluates the element of ADR 0608. The linear paths are the same either way (the
-    /// stabilisation vanishes at rest). ADR 0630 D3: a rule of [`crate::nl_incompatible::IncompatibleStabilisation`] selects
-    /// the coefficient (`true` is `RestStress`, the coefficient of ADR 0614; `false` is `Off`).
+    /// Opts in (`true`) to the stabilisation of the modes of the Incompatible Hex8 at finite strain
+    /// ([`crate::nl_incompatible`]): against the spurious hourglass mode of the element under large compression. Off
+    /// (the default), the nonlinear driver evaluates the element. The linear paths are the same either way (the
+    /// stabilisation vanishes at rest). A rule of [`crate::nl_incompatible::IncompatibleStabilisation`] selects the
+    /// coefficient (`true` is `RestStress`, the coefficient; `false` is `Off`).
     pub fn set_incompatible_stabilisation(&mut self, on: impl Into<crate::nl_incompatible::IncompatibleStabilisation>) {
         self.incompatible_stabilisation = on.into();
     }
 
-    /// Whether the nonlinear driver backtracks the mode update of an Incompatible Hex8 (ADR 0655 D1).
+    /// Whether the nonlinear driver backtracks the mode update of an Incompatible Hex8.
     pub fn incompatible_mode_backtracking(&self) -> bool {
         self.incompatible_mode_backtracking
     }
-    /// Opts in (`true`) to the backtracking of the local mode update of the Incompatible Hex8 at finite strain (ADR 0655 D1,
-    /// [`crate::nl_incompatible`]): a Newton step of the modes whose iterate makes `det F <= 0` at a point is halved, at most
-    /// [`crate::nl_incompatible::MODE_HALVINGS`] times, instead of refusing the evaluation. Off (the default), the element of
-    /// ADR 0608, 0614 and 0630 unchanged.
+    /// Opts in (`true`) to the backtracking of the local mode update of the Incompatible Hex8 at finite strain
+    /// ([`crate::nl_incompatible`]): a Newton step of the modes whose iterate makes `det F <= 0` at a point is halved,
+    /// at most [`crate::nl_incompatible::MODE_HALVINGS`] times, instead of refusing the evaluation. Off (the default),
+    /// the element unchanged.
     pub fn set_incompatible_mode_backtracking(&mut self, on: bool) {
         self.incompatible_mode_backtracking = on;
     }
 
-    /// Whether the backtracking of the mode update also tests a sufficient decrease of the mode residual (ADR 0658 D1).
+    /// Whether the backtracking of the mode update also tests a sufficient decrease of the mode residual.
     pub fn incompatible_mode_decrease(&self) -> bool {
         self.incompatible_mode_decrease
     }
-    /// Opts in (`true`) to the sufficient-decrease test of the backtracking of the mode update of the Incompatible Hex8 (ADR
-    /// 0658 D1): with [`SolidModel::set_incompatible_mode_backtracking`] on, a step of the modes whose iterate does not
-    /// satisfy `|r|_2^2 <= (1 - 2 c t) |r_j|_2^2` ([`crate::nl_incompatible::DECREASE_FRACTION`]) is halved as well. Without
-    /// the backtracking it has no effect. Off (the default), the backtracking of ADR 0655 D1 unchanged.
+    /// Opts in (`true`) to the sufficient-decrease test of the backtracking of the mode update of the Incompatible
+    /// Hex8: with [`SolidModel::set_incompatible_mode_backtracking`] on, a step of the modes whose iterate does not
+    /// satisfy `|r|_2^2 <= (1 - 2 c t) |r_j|_2^2` ([`crate::nl_incompatible::DECREASE_FRACTION`]) is halved as well.
+    /// Without the backtracking it has no effect. Off (the default), the backtracking unchanged.
     pub fn set_incompatible_mode_decrease(&mut self, on: bool) {
         self.incompatible_mode_decrease = on;
     }
-    /// The local update of the modes of an Incompatible Hex8 the nonlinear driver uses (ADR 0658 D1): `Plain` without the
+    /// The local update of the modes of an Incompatible Hex8 the nonlinear driver uses: `Plain` without the
     /// backtracking (the default), `Backtracking` with it, `BacktrackingWithDecrease` with it and the decrease test.
     /// ADR 0660 D2: `TrustRegion` with [`SolidModel::set_incompatible_mode_trust_region`] on, whatever the other flags.
     pub fn incompatible_mode_update(&self) -> crate::nl_incompatible::IncompatibleModeUpdate {
@@ -943,26 +940,26 @@ impl SolidModel {
         }
     }
 
-    /// Whether the local iteration of the modes of an Incompatible Hex8 starts from the committed modes (ADR 0660 D1).
+    /// Whether the local iteration of the modes of an Incompatible Hex8 starts from the committed modes.
     pub fn incompatible_mode_warm_start(&self) -> bool {
         self.incompatible_mode_warm_start
     }
-    /// Opts in (`true`) to the warm start of the local mode iteration of the Incompatible Hex8 at finite strain (ADR 0660
-    /// D1): the element's trial state gains its nine converged modes after the material state, the driver commits them with
-    /// the state, and the next evaluation starts its local iteration from them (from `alpha = 0` if the state has none or that
-    /// iteration fails). Off (the default), every evaluation starts from `alpha = 0` and the element state is the material
-    /// state alone.
+    /// Opts in (`true`) to the warm start of the local mode iteration of the Incompatible Hex8 at finite strain: the
+    /// element's trial state gains its nine converged modes after the material state, the driver commits them with the
+    /// state, and the next evaluation starts its local iteration from them (from `alpha = 0` if the state has none or
+    /// that iteration fails). Off (the default), every evaluation starts from `alpha = 0` and the element state is the
+    /// material state alone.
     pub fn set_incompatible_mode_warm_start(&mut self, on: bool) {
         self.incompatible_mode_warm_start = on;
     }
 
-    /// Whether the local iteration of the modes of an Incompatible Hex8 takes the trust-region step (ADR 0660 D2).
+    /// Whether the local iteration of the modes of an Incompatible Hex8 takes the trust-region step.
     pub fn incompatible_mode_trust_region(&self) -> bool {
         self.incompatible_mode_trust_region
     }
-    /// Opts in (`true`) to the trust-region (Levenberg-Marquardt) step of the local mode iteration of the Incompatible Hex8
-    /// at finite strain (ADR 0660 D2, [`crate::nl_incompatible::IncompatibleModeUpdate::TrustRegion`]), in place of the
-    /// update of the backtracking and decrease flags. Off (the default), the update of those flags unchanged.
+    /// Opts in (`true`) to the trust-region (Levenberg-Marquardt) step of the local mode iteration of the Incompatible
+    /// Hex8 at finite strain ([`crate::nl_incompatible::IncompatibleModeUpdate::TrustRegion`]), in place of the update
+    /// of the backtracking and decrease flags. Off (the default), the update of those flags unchanged.
     pub fn set_incompatible_mode_trust_region(&mut self, on: bool) {
         self.incompatible_mode_trust_region = on;
     }
@@ -975,8 +972,8 @@ impl SolidModel {
     pub fn materials(&self) -> &[(String, Material)] {
         &self.materials
     }
-    /// The model with every viscoelastic material replaced by its elastic base (ADR 0494 D1): the base stress of the
-    /// harmonic stress of a viscoelastic material.
+    /// The model with every viscoelastic material replaced by its elastic base: the base stress of the harmonic stress
+    /// of a viscoelastic material.
     pub(crate) fn with_viscoelastic_bases(&self) -> SolidModel {
         let mut m = self.clone();
         for (_, material) in m.materials.iter_mut() {
@@ -998,7 +995,7 @@ impl SolidModel {
     pub fn supports(&self) -> &[ElasticSupport] {
         &self.supports
     }
-    /// A copy of the model with the material list replaced (ADR 0495 D2); the sets and the rest are those of this model.
+    /// A copy of the model with the material list replaced; the sets and the rest are those of this model.
     pub(crate) fn with_materials(&self, materials: Vec<(String, Material)>) -> SolidModel {
         let mut m = self.clone();
         m.materials = materials;
@@ -1144,32 +1141,31 @@ impl SolidModel {
         Ok(())
     }
 
-    /// Refuses an element kind or a solid formulation whose work package has not landed, naming it and its block (ADR
-    /// 0291 D6), a Beam2 block, which only the paths of ADR 0417 D4 take, naming [`crate::beam::FOLLOW_UP`], and a Shell4
-    /// block, which only the paths of ADR 0432 D3 take, naming [`crate::shell::FOLLOW_UP`]. A model of the basic kinds with
-    /// the default formulation passes.
+    /// Refuses an element kind or a solid formulation whose work package has not landed, naming it and its block, a
+    /// Beam2 block, which only the paths take, naming [`crate::beam::FOLLOW_UP`], and a Shell4 block, which only the
+    /// paths take, naming [`crate::shell::FOLLOW_UP`]. A model of the basic kinds with the default formulation passes.
     pub fn check_elements_supported(&self) -> Result<()> {
         self.check_elements(false, false, false, false)
     }
 
-    /// As [`SolidModel::check_elements_supported`] for a path that takes beams (ADR 0417 D4): a Beam2 block passes, and the
-    /// model's beams are checked by [`crate::beam::check_beam_model`] (a Beam property on every Beam2 block, no node shared
+    /// As [`SolidModel::check_elements_supported`] for a path that takes beams: a Beam2 block passes, and the model's
+    /// beams are checked by [`crate::beam::check_beam_model`] (a Beam property on every Beam2 block, no node shared
     /// with a solid element, a frame for every beam element). A Shell4 block is refused.
     pub fn check_elements_supported_with_beams(&self) -> Result<()> {
         self.check_elements(true, false, false, false)?;
         crate::beam::check_beam_model(self)
     }
 
-    /// As [`SolidModel::check_elements_supported_with_beams`] for a path that also takes shells (ADR 0432 D3): a Shell4
-    /// block passes, and the model's shells are checked by [`crate::shell::check_shell_model`].
+    /// As [`SolidModel::check_elements_supported_with_beams`] for a path that also takes shells: a Shell4 block passes,
+    /// and the model's shells are checked by [`crate::shell::check_shell_model`].
     pub fn check_elements_supported_with_structures(&self) -> Result<()> {
         self.check_elements(true, true, false, false)?;
         crate::beam::check_beam_model(self)?;
         crate::shell::check_shell_model(self)
     }
 
-    /// As [`SolidModel::check_elements_supported_with_structures`] for the static solve, which also takes the orthotropic
-    /// and the tabulated material on solid elements (ADR 0452 D6), then [`crate::mat_ortho::check_model`].
+    /// As [`SolidModel::check_elements_supported_with_structures`] for the static solve, which also takes the
+    /// orthotropic and the tabulated material on solid elements, then [`crate::mat_ortho::check_model`].
     pub fn check_elements_supported_with_materials(&self) -> Result<()> {
         self.check_elements(true, true, true, false)?;
         crate::beam::check_beam_model(self)?;
@@ -1177,26 +1173,25 @@ impl SolidModel {
         crate::mat_ortho::check_model(self)
     }
 
-    /// As [`SolidModel::check_elements_supported`] for the nonlinear static solve, which also takes the J2 material
-    /// (ADR 0475 D2), and for the nonlinear driver at a point context, which also takes the viscoelastic material (ADR 0485
-    /// D2) and the creep material (ADR 0489 D2).
+    /// As [`SolidModel::check_elements_supported`] for the nonlinear static solve, which also takes the J2 material,
+    /// and for the nonlinear driver at a point context, which also takes the viscoelastic material and the creep
+    /// material.
     pub(crate) fn check_elements_supported_nonlinear(&self) -> Result<()> {
         self.check_elements(false, false, false, true)
     }
 
-    /// [`SolidModel::check_elements_supported_nonlinear`], then the supports (ADR 0475 D2).
+    /// [`SolidModel::check_elements_supported_nonlinear`], then the supports.
     pub(crate) fn check_supported_nonlinear(&self) -> Result<()> {
         self.check_elements_supported_nonlinear()?;
         self.check_supports()
     }
 
-    /// As [`SolidModel::check_elements_supported_nonlinear`] for the Newton driver, which also takes Shell4 and Shell3
-    /// (ADR 0490 D3).
+    /// As [`SolidModel::check_elements_supported_nonlinear`] for the Newton driver, which also takes Shell4 and Shell3.
     pub(crate) fn check_elements_supported_nonlinear_shells(&self) -> Result<()> {
         self.check_elements(false, true, false, true)
     }
 
-    /// [`SolidModel::check_elements_supported_nonlinear_shells`], then the supports (ADR 0490 D3).
+    /// [`SolidModel::check_elements_supported_nonlinear_shells`], then the supports.
     pub(crate) fn check_supported_nonlinear_shells(&self) -> Result<()> {
         self.check_elements_supported_nonlinear_shells()?;
         self.check_supports()
@@ -1204,7 +1199,7 @@ impl SolidModel {
 
     fn check_elements(&self, beams: bool, shells: bool, point_materials: bool, history: bool) -> Result<()> {
         for (b, block) in self.mesh.blocks().iter().enumerate() {
-            // ADR 0417 D4: a path that does not take beams refuses them.
+            // A path that does not take beams refuses them.
             if !beams && block.kind() == crate::mesh::ElementKind::Beam2 {
                 return Err(FemError::NotYetSupported {
                     item: "element kind",
@@ -1213,7 +1208,7 @@ impl SolidModel {
                     package: crate::beam::FOLLOW_UP,
                 });
             }
-            // ADR 0432 D3: a path that does not take shells refuses them.
+            // A path that does not take shells refuses them.
             if !shells && block.kind() == crate::mesh::ElementKind::Shell4 {
                 return Err(FemError::NotYetSupported {
                     item: "element kind",
@@ -1222,7 +1217,7 @@ impl SolidModel {
                     package: crate::shell::FOLLOW_UP,
                 });
             }
-            // ADR 0454 D3: and Shell3 as Shell4.
+            // And Shell3 as Shell4.
             if !shells && block.kind() == crate::mesh::ElementKind::Shell3 {
                 return Err(FemError::NotYetSupported {
                     item: "element kind",
@@ -1232,9 +1227,9 @@ impl SolidModel {
                 });
             }
         }
-        // ADR 0440 D5: a material variant whose package has not landed is refused naming it and its set.
+        // A material variant whose package has not landed is refused naming it and its set.
         for (i, (set, m)) in self.materials.iter().enumerate() {
-            // ADR 0475 D2: a path that does not take a material with history refuses J2.
+            // A path that does not take a material with history refuses J2.
             if !history && matches!(m, Material::J2 { .. }) {
                 return Err(FemError::NotYetSupported {
                     item: "material",
@@ -1243,7 +1238,7 @@ impl SolidModel {
                     package: crate::mat_j2::FOLLOW_UP,
                 });
             }
-            // ADR 0485 D2: and the viscoelastic material.
+            // And the viscoelastic material.
             if !history && matches!(m, Material::Viscoelastic { .. }) {
                 return Err(FemError::NotYetSupported {
                     item: "material",
@@ -1252,7 +1247,7 @@ impl SolidModel {
                     package: crate::mat_visco::FOLLOW_UP,
                 });
             }
-            // ADR 0489 D2: and the creep material.
+            // And the creep material.
             if !history && matches!(m, Material::Creep { .. }) {
                 return Err(FemError::NotYetSupported {
                     item: "material",
@@ -1261,9 +1256,9 @@ impl SolidModel {
                     package: crate::mat_creep::FOLLOW_UP,
                 });
             }
-            // ADR 0555 D3: the linear paths take the hyperelastic material as its linearised material, without a temperature
-            // load (ADR 0541 D3 refused it on every linear path). ADR 0746 D1: on Beam2, Shell4 and Shell3 elements too, by
-            // default (the refusal of ADR 0555 D3 on a structural element, an opt-in since ADR 0584 D1, is lifted).
+            // The linear paths take the hyperelastic material as its linearised material, without a temperature load
+            // (ADR 0541 D3 refused it on every linear path). On Beam2, Shell4 and Shell3 elements too, by default (the
+            // refusal on a structural element, an opt-in, is lifted).
             if !history
                 && matches!(m, Material::Hyperelastic { .. })
                 && self.loads.iter().any(|l| matches!(l, Load::Temperature { .. }))
@@ -1275,7 +1270,7 @@ impl SolidModel {
                     package: crate::mat_hyper::LINEAR_FOLLOW_UP,
                 });
             }
-            // ADR 0452 D6: a path that does not take the per-point materials refuses them.
+            // A path that does not take the per-point materials refuses them.
             if !point_materials && crate::mat_ortho::is_point_material(m) {
                 return Err(FemError::NotYetSupported {
                     item: "material",
@@ -1289,40 +1284,40 @@ impl SolidModel {
     }
 
     /// [`SolidModel::check_elements_supported`], then refuses an elastic support whose work package has not landed,
-    /// naming it and its set (ADR 0291 D6). Constraints are refused where they are read
+    /// naming it and its set. Constraints are refused where they are read
     /// ([`crate::constraint::prescribed_equations`]).
     pub fn check_supported(&self) -> Result<()> {
         self.check_elements_supported()?;
         self.check_supports()
     }
 
-    /// As [`SolidModel::check_supported`] for a path that takes beams (ADR 0417 D4).
+    /// As [`SolidModel::check_supported`] for a path that takes beams.
     pub fn check_supported_with_beams(&self) -> Result<()> {
         self.check_elements_supported_with_beams()?;
         self.check_supports()
     }
 
-    /// As [`SolidModel::check_supported`] for a path that takes beams and shells (ADR 0432 D3).
+    /// As [`SolidModel::check_supported`] for a path that takes beams and shells.
     pub fn check_supported_with_structures(&self) -> Result<()> {
         self.check_elements_supported_with_structures()?;
         self.check_supports()
     }
 
-    /// As [`SolidModel::check_supported_with_structures`] for the static solve, which also takes the orthotropic and the
-    /// tabulated material on solid elements (ADR 0452 D6).
+    /// As [`SolidModel::check_supported_with_structures`] for the static solve, which also takes the orthotropic and
+    /// the tabulated material on solid elements.
     pub fn check_supported_with_materials(&self) -> Result<()> {
         self.check_elements_supported_with_materials()?;
         self.check_supports()
     }
 
-    /// As [`SolidModel::check_elements_supported`] (solid elements only) for a path that also takes the orthotropic and the
-    /// tabulated material (ADR 0457 D2: the pre-stressed modes, a uniform pre-stress), then [`crate::mat_ortho::check_model`].
+    /// As [`SolidModel::check_elements_supported`] (solid elements only) for a path that also takes the orthotropic and
+    /// the tabulated material (the pre-stressed modes, a uniform pre-stress), then [`crate::mat_ortho::check_model`].
     pub(crate) fn check_elements_solids_with_materials(&self) -> Result<()> {
         self.check_elements(false, false, true, false)?;
         crate::mat_ortho::check_model(self)
     }
 
-    /// [`SolidModel::check_elements_solids_with_materials`], then the supports (ADR 0457 D2).
+    /// [`SolidModel::check_elements_solids_with_materials`], then the supports.
     pub(crate) fn check_supported_solids_with_materials(&self) -> Result<()> {
         self.check_elements_solids_with_materials()?;
         self.check_supports()
@@ -1527,7 +1522,7 @@ impl SolverStats {
 }
 
 /// The result of a solve: displacement and reactions per unknown, strain and stress at the integration points, solver
-/// statistics. Derived fields come from `recover` (ADR 0277).
+/// statistics. Derived fields come from `recover`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolidResult {
     dofs: DofMap,

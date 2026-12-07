@@ -1,15 +1,14 @@
-//! Geometric (initial-stress) stiffness and pre-stressed modal analysis. Declared by ADR 0291; filled by ADR 0390 (the
-//! registration of ADR 0298, F-395).
+//! Geometric (initial-stress) stiffness and pre-stressed modal analysis.
 //!
-//! * [`element_geometric_stiffness`]: `K_sigma[(a, i), (b, j)] = delta_ij sum_q w_q det J_q (g_a . S_q g_b)`, the second
-//!   variation of the Green-Lagrange strain energy at the fixed stress `S` (ADR 0390 D1), with the stress at the points of
+//! * [`element_geometric_stiffness`]: `K_sigma[(a, i), (b, j)] = delta_ij sum_q w_q det J_q (g_a. S_q g_b)`, the second
+//!   variation of the Green-Lagrange strain energy at the fixed stress `S`, with the stress at the points of
 //!   the element's stiffness rule; the elements of [`crate::element`] and [`crate::hex20`] call it from
 //!   [`crate::element::Element::geometric_stiffness`].
 //! * [`Prestress`]: the stress per element and rule point, from a static result ([`Prestress::from_static`], the stress of
-//!   [`crate::recover::IntegrationPointField`]) or uniform (D2).
-//! * [`geometric_stiffness`]: the assembled matrix on the pattern of [`crate::assemble::stiffness_with`] (D3), bit-identical
+//!   [`crate::recover::IntegrationPointField`]) or uniform.
+//! * [`geometric_stiffness`]: the assembled matrix on the pattern of [`crate::assemble::stiffness_with`], bit-identical
 //!   for any thread count.
-//! * [`prestressed_modes`]: `(K + K_sigma) phi = omega^2 M phi` by the steps of [`crate::modal::modal_analysis_with`] (D4).
+//! * [`prestressed_modes`]: `(K + K_sigma) phi = omega^2 M phi` by the steps of [`crate::modal::modal_analysis_with`].
 //!
 //! Linear buckling, `(K + lambda K_sigma) x = 0`, is [`crate::buckling::factors`].
 
@@ -26,8 +25,8 @@ use rcfd_core::vec3::Vec3;
 use rcfd_linalg::eigen::{lowest_eigenpairs, Shift, SubspaceOptions};
 use rcfd_linalg::CsrMatrix;
 
-/// The geometric stiffness of one element for the Voigt stresses `[xx, yy, zz, xy, yz, zx]` (tensor shear) at the points of
-/// its stiffness rule, in the rule's order (ADR 0390 D1). Both triangles are computed. A stress list of the wrong length
+/// The geometric stiffness of one element for the Voigt stresses `[xx, yy, zz, xy, yz, zx]` (tensor shear) at the
+/// points of its stiffness rule, in the rule's order. Both triangles are computed. A stress list of the wrong length
 /// (`FieldLength`, key `"stress"`) and a non-finite stress (`InvalidValue`, key `"stress"`) are refused.
 pub fn element_geometric_stiffness<E: Element + ?Sized>(
     element: &E,
@@ -82,14 +81,14 @@ pub fn element_geometric_stiffness<E: Element + ?Sized>(
 }
 
 /// The pre-stress of a model: one Voigt stress (tensor shear) per point of each element's stiffness rule, element by
-/// element in element order (ADR 0390 D2).
+/// element in element order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prestress {
     offsets: Vec<usize>,
     stress: Vec<[f64; 6]>,
-    /// ADR 0508 (F-558, opt-in): per element the twelve local end forces of a Beam2 element (zeros for other kinds).
+    /// ADR 0508 (opt-in): per element the twelve local end forces of a Beam2 element (zeros for other kinds).
     beam_forces: Option<Vec<[f64; 12]>>,
-    /// ADR 0508: the Wagner coefficients `(beta_y, beta_z)` of the beam elements.
+    /// The Wagner coefficients `(beta_y, beta_z)` of the beam elements.
     beam_wagner: [f64; 2],
     /// ADR 0508 (opt-in): the `t^2/12` rotation terms of the shell elements.
     shell_rotation: bool,
@@ -101,9 +100,9 @@ impl Prestress {
         Prestress::from_parts(field.offsets().to_vec(), field.stress().to_vec())
     }
 
-    /// The stress of a static result of `model` (`D (eps - eps_th)` at the points of the stiffness rules). A model with a
-    /// Beam2, Shell4 or Shell3 element takes [`crate::geometric_struct::prestress_from_static`] (ADR 0473 D4), also with solid
-    /// elements beside them (ADR 0486 D1).
+    /// The stress of a static result of `model` (`D (eps - eps_th)` at the points of the stiffness rules). A model with
+    /// a Beam2, Shell4 or Shell3 element takes [`crate::geometric_struct::prestress_from_static`], also with solid
+    /// elements beside them.
     pub fn from_static(model: &SolidModel, result: &SolidResult) -> Result<Prestress> {
         if crate::geometric_struct::has_structures(model) {
             return crate::geometric_struct::prestress_from_static(model, result);
@@ -113,10 +112,9 @@ impl Prestress {
         )?))
     }
 
-    /// The same stress at every point of every element of `model` (a Beam2, Shell4 or Shell3 element has one point; ADR 0473
-    /// D4).
+    /// The same stress at every point of every element of `model` (a Beam2, Shell4 or Shell3 element has one point).
     pub fn uniform(model: &SolidModel, stress: [f64; 6]) -> Result<Prestress> {
-        // ADR 0457 D2: also a model of the orthotropic or the tabulated material; ADR 0473 D4: also beams and shells.
+        // Also a model of the orthotropic or the tabulated material; Also beams and shells.
         model.check_elements_supported_with_materials()?;
         let mesh = model.mesh();
         let mut offsets = Vec::with_capacity(mesh.n_elements() + 1);
@@ -129,8 +127,8 @@ impl Prestress {
         Ok(Prestress::from_parts(offsets, vec![stress; total]))
     }
 
-    /// A pre-stress of the given point offsets and stresses (ADR 0473 D4), checked against a model by
-    /// [`Prestress::check_fits`] where it is used.
+    /// A pre-stress of the given point offsets and stresses, checked against a model by [`Prestress::check_fits`] where
+    /// it is used.
     pub(crate) fn from_parts(offsets: Vec<usize>, stress: Vec<[f64; 6]>) -> Prestress {
         Prestress {
             offsets,
@@ -155,11 +153,11 @@ impl Prestress {
         }
     }
 
-    /// The same pre-stress with the moment, shear-force and Wagner terms of the beam geometric stiffness (ADR 0508 D3, D4,
-    /// F-558): the local end forces of every Beam2 element for the displacement `displacement` (one value per unknown of
-    /// `model.dof_map()`, the static result the pre-stress comes from) and the Wagner coefficients `wagner = (beta_y, beta_z)`
-    /// of the beam sections (zero for sections with two axes of symmetry). Opt-in: a pre-stress without it has the geometric
-    /// stiffness of ADR 0473.
+    /// The same pre-stress with the moment, shear-force and Wagner terms of the beam geometric stiffness: the local end
+    /// forces of every Beam2 element for the displacement `displacement` (one value per unknown of `model.dof_map`, the
+    /// static result the pre-stress comes from) and the Wagner coefficients `wagner = (beta_y, beta_z)` of the beam
+    /// sections (zero for sections with two axes of symmetry). Opt-in: a pre-stress without it has the geometric
+    /// stiffness.
     pub fn with_beam_resultants(
         &self,
         model: &SolidModel,
@@ -173,31 +171,30 @@ impl Prestress {
         Ok(out)
     }
 
-    /// The same pre-stress with the `t^2/12` rotation terms of the Shell4 and Shell3 geometric stiffness (ADR 0508 D2, F-558).
-    /// Opt-in.
+    /// The same pre-stress with the `t^2/12` rotation terms of the Shell4 and Shell3 geometric stiffness. Opt-in.
     pub fn with_shell_rotation_terms(&self) -> Prestress {
         let mut out = self.clone();
         out.shell_rotation = true;
         out
     }
 
-    /// Whether an option of ADR 0508 is set.
+    /// Whether an option is set.
     pub fn has_structural_options(&self) -> bool {
         self.beam_forces.is_some() || self.shell_rotation
     }
 
-    /// The local end forces and the Wagner coefficients of a Beam2 element `e` when the beam terms are set (ADR 0508).
+    /// The local end forces and the Wagner coefficients of a Beam2 element `e` when the beam terms are set.
     pub fn beam_terms(&self, e: usize) -> Option<(&[f64; 12], [f64; 2])> {
         self.beam_forces.as_ref().map(|f| (&f[e], self.beam_wagner))
     }
 
-    /// Whether the `t^2/12` rotation terms of the shells are set (ADR 0508).
+    /// Whether the `t^2/12` rotation terms of the shells are set.
     pub fn shell_rotation_terms(&self) -> bool {
         self.shell_rotation
     }
 
-    /// The same pre-stress with the stresses of every element `e` for which `keep(e)` is false set to zero (ADR 0486 D2): the
-    /// stress of one part of a model alone.
+    /// The same pre-stress with the stresses of every element `e` for which `keep(e)` is false set to zero: the stress
+    /// of one part of a model alone.
     pub fn masked<F: Fn(usize) -> bool>(&self, keep: F) -> Prestress {
         let mut stress = self.stress.clone();
         for e in 0..self.offsets.len().saturating_sub(1) {
@@ -276,16 +273,16 @@ impl Prestress {
     }
 }
 
-/// The assembled geometric stiffness of `model` for a pre-stress, on the pattern of the stiffness matrix (ADR 0390 D3),
-/// with `threads` workers (`None`: the available parallelism); bit-identical for any value.
+/// The assembled geometric stiffness of `model` for a pre-stress, on the pattern of the stiffness matrix, with
+/// `threads` workers (`None`: the available parallelism); bit-identical for any value.
 pub fn geometric_stiffness(model: &SolidModel, prestress: &Prestress, threads: Option<usize>) -> Result<CsrMatrix> {
-    // ADR 0473 D6: also beams and shells.
+    // Also beams and shells.
     model.check_elements_supported_with_structures()?;
     assemble_geometric(model, prestress, threads)
 }
 
-/// The assembly of [`geometric_stiffness`] after its entry check (ADR 0457 D2: the pre-stressed modes make their own; ADR
-/// 0459 D1: the rotating part and the buckling factors too).
+/// The assembly of [`geometric_stiffness`] after its entry check (the pre-stressed modes make their own; The rotating
+/// part and the buckling factors too).
 pub(crate) fn assemble_geometric(
     model: &SolidModel,
     prestress: &Prestress,
@@ -293,10 +290,10 @@ pub(crate) fn assemble_geometric(
 ) -> Result<CsrMatrix> {
     prestress.check_fits(model)?;
     assemble_with(model, threads, |ctx| {
-        // ADR 0473 D6: a Beam2, Shell4 or Shell3 element takes the structural geometric stiffness.
+        // A Beam2, Shell4 or Shell3 element takes the structural geometric stiffness.
         if crate::geometric_struct::is_structural(ctx.kind) {
             if prestress.has_structural_options() {
-                // ADR 0508: the opt-in terms.
+                // The opt-in terms.
                 return crate::geometric_struct::element_geometric_stiffness_with(
                     model.mesh(),
                     ctx.element,
@@ -327,20 +324,20 @@ pub(crate) fn add_on_pattern(k: &CsrMatrix, kg: &CsrMatrix) -> CsrMatrix {
     out
 }
 
-/// The modes of the pre-stressed model, `(K + K_sigma) phi = omega^2 M phi` (ADR 0390 D4): the steps of
-/// [`crate::modal::modal_analysis_with`] with `K + K_sigma` in place of `K`. With a zero pre-stress the result has the bits
-/// of [`crate::modal::modal_analysis`]. Beyond the buckling load the factorisation refuses (`FemError::Solver`).
+/// The modes of the pre-stressed model, `(K + K_sigma) phi = omega^2 M phi`: the steps of
+/// [`crate::modal::modal_analysis_with`] with `K + K_sigma` in place of `K`. With a zero pre-stress the result has the
+/// bits of [`crate::modal::modal_analysis`]. Beyond the buckling load the factorisation refuses (`FemError::Solver`).
 ///
-/// A model with linear constraints, rigid sets or elastic supports is solved on the transformation `x = T q` (ADR 0398):
-/// `T^T (K_ext + K_sigma) T q = omega^2 T^T M T q`, `K_ext` with the supports, zero constraint values only, the default
-/// shift `Shift::Auto` (ADR 0384), each mode expanded, `x = T q`; a negative eigenvalue (beyond the buckling load) is
-/// refused (`FemError::Solver`). A cyclic constraint with an orthotropic or tabulated material is taken only when every
+/// A model with linear constraints, rigid sets or elastic supports is solved on the transformation `x = T q`: `T^T
+/// (K_ext + K_sigma) T q = omega^2 T^T M T q`, `K_ext` with the supports, zero constraint values only, the default
+/// shift `Shift::Auto`, each mode expanded, `x = T q`; a negative eigenvalue (beyond the buckling load) is refused
+/// (`FemError::Solver`). A cyclic constraint with an orthotropic or tabulated material is taken only when every
 /// material with its own axes has cylindrical axes about the cyclic axis and origin; other axes are refused by name
-/// ([`crate::mat_ortho::check_cyclic_axes`], ADR 0465).
+/// ([`crate::mat_ortho::check_cyclic_axes`]).
 pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &ModalOptions) -> Result<ModalResult> {
     model.validate()?;
-    // ADR 0457 D2: solid elements, also of the orthotropic and the tabulated material (the per-point stiffness); ADR 0473 D6:
-    // also beams and shells.
+    // Solid elements, also of the orthotropic and the tabulated material (the per-point stiffness); Also beams and
+    // shells.
     model.check_supported_with_materials()?;
     if crate::mpc::uses_transformation(model) {
         return prestressed_modes_on_transformation(model, prestress, options);
@@ -421,15 +418,15 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
 /// semidefinite on the admissible motions (ADR 0398 D2 step 5).
 const NEGATIVE_EIGENVALUE_RATIO: f64 = 1e-8;
 
-/// [`prestressed_modes`] on the transformation (ADR 0398 D2): the steps of [`crate::mpc::modal_analysis_mpc`] with `K_ext +
-/// K_sigma` in place of `K_ext`.
+/// [`prestressed_modes`] on the transformation: the steps of [`crate::mpc::modal_analysis_mpc`] with `K_ext + K_sigma`
+/// in place of `K_ext`.
 fn prestressed_modes_on_transformation(
     model: &SolidModel,
     prestress: &Prestress,
     options: &ModalOptions,
 ) -> Result<ModalResult> {
-    // ADR 0465 D1: a material with its own axes is taken with a cyclic constraint only with cylindrical axes about the
-    // constraint's axis and origin (ADR 0462 D1), as on the other paths of the transformation.
+    // A material with its own axes is taken with a cyclic constraint only with cylindrical axes about the constraint's
+    // axis and origin, as on the other paths of the transformation.
     crate::mat_ortho::check_cyclic_axes(model)?;
     crate::mpc::refuse_nonzero_values(model, "a pre-stressed modal analysis")?;
     let dofs = model.dof_map();

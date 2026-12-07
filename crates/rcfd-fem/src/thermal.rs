@@ -1,14 +1,15 @@
-//! Thermal strain load (ADR 0281). Declared by ADR 0271; filled by ADR 0281.
+//! Thermal strain load.
 //!
-//! The isotropic thermal strain `eps_th = alpha (T - T_ref) (1, 1, 1, 0, 0, 0)` (Voigt, engineering shear, no shear part)
-//! of a nodal temperature field ([`crate::Load::Temperature`]), interpolated with each element's own functions from the
-//! nodal differences `T_b - T_ref`. Its equivalent nodal load `f = int B^T D eps_th dV` is taken at the points of each
-//! element's stiffness rule, the points at which `recover` evaluates the stress `sigma = D (eps - eps_th)`, so the recovered
-//! stress is in discrete equilibrium with the loads (ADR 0281 arithmetic 2). A Shell4 element takes the membrane thermal
-//! load of [`crate::shell::thermal_load_vector`], uniform through the thickness (ADR 0445 D2). A model has at most one
-//! temperature field; a second one is refused. A through-thickness gradient ([`crate::Load::ShellTemperatureGradient`]) on
-//! Shell4 takes the curvature thermal load of [`crate::shell::thermal_gradient_load_vector`] ([`add_thermal_gradient_load`],
-//! ADR 0612), on a Layup Shell4 the ply-integrated load and on Shell3 its own (ADR 0626). Every sum is sequential in a fixed order (elements, points, nodes): no dependence on threads.
+//! The isotropic thermal strain `eps_th = alpha (T - T_ref) (1, 1, 1, 0, 0, 0)` (Voigt, engineering shear, no shear
+//! part) of a nodal temperature field ([`crate::Load::Temperature`]), interpolated with each element's own functions
+//! from the nodal differences `T_b - T_ref`. Its equivalent nodal load `f = int B^T D eps_th dV` is taken at the points
+//! of each element's stiffness rule, the points at which `recover` evaluates the stress `sigma = D (eps - eps_th)`, so
+//! the recovered stress is in discrete equilibrium with the loads. A Shell4 element takes the membrane thermal load of
+//! [`crate::shell::thermal_load_vector`], uniform through the thickness. A model has at most one temperature field; a
+//! second one is refused. A through-thickness gradient ([`crate::Load::ShellTemperatureGradient`]) on Shell4 takes the
+//! curvature thermal load of [`crate::shell::thermal_gradient_load_vector`] ([`add_thermal_gradient_load`]), on a Layup
+//! Shell4 the ply-integrated load and on Shell3 its own. Every sum is sequential in a fixed order (elements, points,
+//! nodes): no dependence on threads.
 
 use crate::constraint::{prescribed_equations, Prescribed};
 use crate::element::{b_matrix, element_for};
@@ -38,13 +39,13 @@ pub fn temperature_field(model: &SolidModel) -> Result<Option<(&[f64], f64)>> {
     Ok(found)
 }
 
-/// The package named when an element that does not take a through-thickness temperature gradient is given one (ADR 0612 L1
-/// to L3).
+/// The package named when an element that does not take a through-thickness temperature gradient is given one (ADR 0612
+/// L1 to L3).
 pub const GRADIENT_FOLLOW_UP: &str =
     "a follow-up of ADR 0612 and ADR 0626 (a through-thickness temperature gradient on beams and solids)";
 
-/// The nodal gradients of the model's through-thickness temperature gradient load, `None` without one (ADR 0612 D1).
-/// Refuses a second gradient load (`InvalidValue { key: "gradient" }`).
+/// The nodal gradients of the model's through-thickness temperature gradient load, `None` without one. Refuses a second
+/// gradient load (`InvalidValue { key: "gradient" }`).
 pub fn temperature_gradient_field(model: &SolidModel) -> Result<Option<&[f64]>> {
     let mut found: Option<&[f64]> = None;
     for load in model.loads() {
@@ -62,13 +63,12 @@ pub fn temperature_gradient_field(model: &SolidModel) -> Result<Option<&[f64]>> 
     Ok(found)
 }
 
-/// Whether element `e` takes the gradient load: a Shell4 element (a `Shell` or a `Layup` block) or a Shell3 element (ADR
-/// 0612 D2, ADR 0626 D2).
+/// Whether element `e` takes the gradient load: a Shell4 element (a `Shell` or a `Layup` block) or a Shell3 element.
 fn takes_gradient(mesh: &crate::mesh::SolidMesh, e: usize) -> bool {
     matches!(mesh.element_kind(e), ElementKind::Shell4 | ElementKind::Shell3)
 }
 
-/// Refuses element `e` if it does not take the gradient load and a node of it has a non-zero gradient (ADR 0612 D2, D3).
+/// Refuses element `e` if it does not take the gradient load and a node of it has a non-zero gradient.
 pub(crate) fn refuse_gradient_unless_taken(mesh: &crate::mesh::SolidMesh, e: usize, gradient: &[f64]) -> Result<()> {
     if takes_gradient(mesh, e) || mesh.element_nodes(e).iter().all(|&n| gradient[n] == 0.0) {
         return Ok(());
@@ -84,12 +84,12 @@ pub(crate) fn refuse_gradient_unless_taken(mesh: &crate::mesh::SolidMesh, e: usi
     })
 }
 
-/// Adds the curvature thermal load of the through-thickness gradient `gradient` (one value per node, K/m) to `f`, element by
-/// element in element order (ADR 0612 D2, ADR 0626 D2): a Shell4 element of a Shell block takes
+/// Adds the curvature thermal load of the through-thickness gradient `gradient` (one value per node, K/m) to `f`,
+/// element by element in element order: a Shell4 element of a Shell block takes
 /// [`crate::shell::thermal_gradient_load_vector`], of a Layup block its ply-integrated load
 /// ([`crate::shell::layup_thermal_gradient_load_vector`]; one isotropic ply the homogeneous one), a Shell3 element
-/// [`crate::shell3::thermal_gradient_load_vector`]; any other element with a non-zero value at one of its nodes is refused,
-/// one whose values are all zero is skipped.
+/// [`crate::shell3::thermal_gradient_load_vector`]; any other element with a non-zero value at one of its nodes is
+/// refused, one whose values are all zero is skipped.
 pub(crate) fn add_thermal_gradient_load(
     f: &mut [f64],
     dofs: &DofMap,
@@ -147,7 +147,7 @@ pub fn element_thermal_load(
     delta_t_nodal: &[f64],
 ) -> Result<Vec<f64>> {
     if crate::mat_ortho::is_point_material(material) {
-        // ADR 0452 D5: the per-point materials need the element and the reference temperature (the model path).
+        // The per-point materials need the element and the reference temperature (the model path).
         return Err(FemError::NotYetSupported {
             item: "material",
             variant: material.name(),
@@ -192,7 +192,7 @@ pub(crate) fn add_thermal_load(
     let materials = model.material_indices()?;
     let mesh = model.mesh();
     let delta: Vec<f64> = nodal.iter().map(|t| t - reference).collect();
-    // ADR 0452 D5: the per-point data, only for a model with an orthotropic or tabulated material.
+    // The per-point data, only for a model with an orthotropic or tabulated material.
     let points = if crate::mat_ortho::uses_point_materials(model) {
         Some(crate::mat_ortho::MaterialPoints::new(model)?)
     } else {
@@ -204,8 +204,8 @@ pub(crate) fn add_thermal_load(
         let dte: Vec<f64> = nodes.iter().map(|&n| delta[n]).collect();
         let material = &model.materials()[materials[e]].1;
         if matches!(mesh.element_kind(e), ElementKind::Shell4 | ElementKind::Shell3) {
-            // ADR 0445 D2, ADR 0454 D2: the membrane thermal load of a shell, forces and moments at its nodes.
-            // ADR 0496 D4: a Shell4 element takes its block's layup through the shell's model function.
+            // The membrane thermal load of a shell, forces and moments at its nodes. A Shell4 element takes its block's
+            // layup through the shell's model function.
             let fe: Vec<f64> = if mesh.element_kind(e) == ElementKind::Shell3 {
                 crate::shell::thickness_or_error(mesh, e).and_then(|t| {
                     let membrane = crate::shell3::model_membrane(mesh, e);
@@ -225,7 +225,7 @@ pub(crate) fn add_thermal_load(
             continue;
         }
         let fe = match &points {
-            // ADR 0525 D1: a Hex8 element of a BBar or Incompatible block takes the formulation's load.
+            // A Hex8 element of a BBar or Incompatible block takes the formulation's load.
             _ if crate::hex8x::opted(mesh, e).is_some() => {
                 let f = crate::hex8x::opted(mesh, e).expect("checked");
                 crate::hex8x::element_data(material, points.as_ref(), e, &coords, Some(&dte)).and_then(|(ds, eth)| {
@@ -254,13 +254,13 @@ pub(crate) fn add_thermal_load(
     Ok(())
 }
 
-/// A nodal temperature field against time (ADR 0534 D1): a reference temperature (the stress-free temperature, K) and points
-/// `(t_k, field_k)`, each field one temperature in K per node of the mesh, the times strictly increasing. Every node is
-/// interpolated in time by the rule of [`crate::transient::LoadTable::value`] (the point value at a point time, `v_i + s (v_j -
-/// v_i)` between), so a uniform field has at every time the bits of the table of its values. Taken by the quasi-static driver
-/// ([`crate::nonlinear::TimeSteppingOptions::temperature_field`]) and the nonlinear transient integrator
-/// ([`crate::nl_transient::NlTransientOptions::temperature_field`]) at the end time of every attempt or sub-step, with the
-/// multiplicative thermal stretch `F_th = (1 + alpha (T - T_ref)) I` of the material's expansion (ADR 0534 arithmetic 1).
+/// A nodal temperature field against time: a reference temperature (the stress-free temperature, K) and points `(t_k,
+/// field_k)`, each field one temperature in K per node of the mesh, the times strictly increasing. Every node is
+/// interpolated in time by the rule of [`crate::transient::LoadTable::value`] (the point value at a point time, `v_i +
+/// s (v_j - v_i)` between), so a uniform field has at every time the bits of the table of its values. Taken by the
+/// quasi-static driver ([`crate::nonlinear::TimeSteppingOptions::temperature_field`]) and the nonlinear transient
+/// integrator ([`crate::nl_transient::NlTransientOptions::temperature_field`]) at the end time of every attempt or
+/// sub-step, with the multiplicative thermal stretch `F_th = (1 + alpha (T - T_ref)) I` of the material's expansion.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct TemperatureFieldHistory {
@@ -327,16 +327,16 @@ impl TemperatureFieldHistory {
         TemperatureFieldHistory::new(reference, vec![(t_start, field.clone()), (t_end, field)])
     }
 
-    /// With the thermal predictor on or off (ADR 0539 D1; default off): each attempt of the quasi-static driver and of the
-    /// nonlinear transient integrator then starts at the committed displacement plus the free thermal expansion increment of
-    /// the change of the field ([`free_expansion_start`]). The converged results do not depend on it beyond the Newton
+    /// With the thermal predictor on or off (default off): each attempt of the quasi-static driver and of the nonlinear
+    /// transient integrator then starts at the committed displacement plus the free thermal expansion increment of the
+    /// change of the field ([`free_expansion_start`]). The converged results do not depend on it beyond the Newton
     /// tolerance; without it the runs keep the bits they had before.
     pub fn with_thermal_predictor(mut self, on: bool) -> TemperatureFieldHistory {
         self.predictor = on;
         self
     }
 
-    /// Whether the thermal predictor is on (ADR 0539 D1).
+    /// Whether the thermal predictor is on.
     pub fn thermal_predictor(&self) -> bool {
         self.predictor
     }
@@ -384,8 +384,8 @@ impl TemperatureFieldHistory {
     }
 }
 
-/// The nodal temperatures of a field at the time of one attempt (ADR 0534 D2): the values, the reference and whether the
-/// thermal strain acts (off for the damping tangent of the integrator, D5).
+/// The nodal temperatures of a field at the time of one attempt: the values, the reference and whether the thermal
+/// strain acts (off for the damping tangent of the integrator, D5).
 #[derive(Debug, Clone)]
 pub(crate) struct FieldAt {
     pub nodal: Vec<f64>,
@@ -404,8 +404,8 @@ impl FieldAt {
     }
 }
 
-/// The point temperature `T_q = sum_b N_b T_b` and change `dT_q = sum_b N_b (T_b - T_ref)` of an element (ADR 0534
-/// arithmetic 2); an element whose nodal values have the same bits `T_0` gives `(T_0, T_0 - T_ref)`, the exact interpolant.
+/// The point temperature `T_q = sum_b N_b T_b` and change `dT_q = sum_b N_b (T_b - T_ref)` of an element; an element
+/// whose nodal values have the same bits `T_0` gives `(T_0, T_0 - T_ref)`, the exact interpolant.
 pub(crate) fn point_temperature(n: &[f64], nodal: &[f64], reference: f64) -> (f64, f64) {
     let t0 = nodal[0];
     if nodal.iter().all(|t| t.to_bits() == t0.to_bits()) {
@@ -416,11 +416,11 @@ pub(crate) fn point_temperature(n: &[f64], nodal: &[f64], reference: f64) -> (f6
     (t, dt)
 }
 
-/// The models a temperature field is offered to (ADR 0534 D4): solids of the `Full` formulation with a material of one
-/// finite expansion coefficient; a field of one value per node with `1 + alpha (T_b - T_ref) > 0` at every node of every
-/// element at every time of the history. Refused: a field of another length (`FieldLength`, key `"temperature"`), a shell
-/// block and a block of another formulation (key `"temperature"`), a material without a single finite coefficient (key
-/// `"expansion"`), a non-positive thermal stretch at a node (key `"temperature"`).
+/// The models a temperature field is offered to: solids of the `Full` formulation with a material of one finite
+/// expansion coefficient; a field of one value per node with `1 + alpha (T_b - T_ref) > 0` at every node of every
+/// element at every time of the history. Refused: a field of another length (`FieldLength`, key `"temperature"`), a
+/// shell block and a block of another formulation (key `"temperature"`), a material without a single finite coefficient
+/// (key `"expansion"`), a non-positive thermal stretch at a node (key `"temperature"`).
 pub(crate) fn check_field_model(model: &SolidModel, history: &TemperatureFieldHistory) -> Result<()> {
     let mesh = model.mesh();
     if history.n_nodes() != mesh.nodes().len() {
@@ -472,8 +472,8 @@ pub(crate) fn check_field_model(model: &SolidModel, history: &TemperatureFieldHi
     Ok(())
 }
 
-/// The start of an attempt with the thermal predictor (ADR 0539 D2 to D5): the committed displacement `committed` (one value per
-/// equation, carrying the prescribed values) plus the free thermal expansion increment of the change of the field from the nodal
+/// The start of an attempt with the thermal predictor: the committed displacement `committed` (one value per equation,
+/// carrying the prescribed values) plus the free thermal expansion increment of the change of the field from the nodal
 /// temperatures `old` (those of the committed state) to `new` (those of the attempt), both in K, one per node, with the
 /// reference temperature `reference`.
 ///

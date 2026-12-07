@@ -1,18 +1,18 @@
-//! Geometrically nonlinear Shell4 and Shell3: the corotated facet element of the Newton driver (ADR 0490, F-578).
+//! Geometrically nonlinear Shell4 and Shell3: the corotated facet element of the Newton driver.
 //!
-//! * Unknowns (ADR 0490 D1): per node `(u_x, u_y, u_z, theta_x, theta_y, theta_z)`, the last three the total rotation
+//! * Unknowns: per node `(u_x, u_y, u_z, theta_x, theta_y, theta_z)`, the last three the total rotation
 //!   pseudo-vector of the node, updated additively by the driver; the nodal triad is `R(theta) = exp([theta]_x)` times its
 //!   reference (Rodrigues). The map is singular at `|theta| = 2 pi k`, `k >= 1`.
-//! * Kinematics (D2): the reference facet of the linear element ([`crate::shell::facet`], [`crate::shell3::facet`]), the
+//! * Kinematics: the reference facet of the linear element ([`crate::shell::facet`], [`crate::shell3::facet`]), the
 //!   current projected points `p_a = X_a + u_a + R(theta_a) r_a` (the rigid offset link of the warped Shell4 turned with its
 //!   node), the current frame from the projected points by the rule of the facet, the local deformational translations
 //!   `d_a = Lambda (p_a - c) - Y_a` and rotations `phi_a = log(Lambda R(theta_a) Lambda_0^T)`.
-//! * Energy (D2): `Pi = (1/2) d^T K_r d + Pi_m`. For the default membranes (the bilinear Shell4 membrane, the constant-strain
+//! * Energy: `Pi = (1/2) d^T K_r d + Pi_m`. For the default membranes (the bilinear Shell4 membrane, the constant-strain
 //!   Shell3 membrane) `K_r` is the linear local stiffness with the membrane matrix of the section set to zero (bending,
 //!   transverse shear, drilling penalty) and `Pi_m` the total Lagrangian Green-strain membrane of the same interpolation and
 //!   rule (St. Venant-Kirchhoff); for the drilling membranes (ANDES, Allman) `K_r` is the whole linear local stiffness and
 //!   `Pi_m = 0` (the corotated linear membrane).
-//! * Force and tangent (D2): `f = dPi/dq` and `K = d^2 Pi/dq^2` by forward differentiation of second order over the element
+//! * Force and tangent: `f = dPi/dq` and `K = d^2 Pi/dq^2` by forward differentiation of second order over the element
 //!   unknowns; the tangent is formed on its upper triangle and mirrored, so it is symmetric bit for bit.
 //!
 //! [`crate::nonlinear`] evaluates Shell4 and Shell3 elements through [`model_force_and_tangent`] and
@@ -27,10 +27,10 @@ use crate::shell::{SectionStiffness, Shell4Membrane, ShellOptions};
 use crate::shell3::{Shell3Membrane, Shell3Options};
 use rcfd_core::vec3::Vec3;
 
-/// Below this value of `t^2` the Rodrigues coefficients take their Taylor series (ADR 0490 arithmetic 1).
+/// Below this value of `t^2` the Rodrigues coefficients take their Taylor series.
 pub const RODRIGUES_SERIES_BELOW: f64 = 1e-2;
 
-/// Below this value of `sin^2 t` the factor `t / sin t` of the logarithm takes its Taylor series (ADR 0490 arithmetic 1).
+/// Below this value of `sin^2 t` the factor `t / sin t` of the logarithm takes its Taylor series.
 pub const LOG_SERIES_BELOW: f64 = 1e-2;
 
 // ------------------------------------------------------------------------------------------ second-order forward values
@@ -199,7 +199,7 @@ fn v_unit(a: &V3, what: &str) -> Result<V3> {
     Ok(v_scale(a, &l2.sqrt().recip()))
 }
 
-/// `sum_k (-s)^k / (2k + 1)!`, `k <= 5` (ADR 0490 arithmetic 1).
+/// `sum_k (-s)^k / (2k + 1)!`, `k <= 5`.
 const SERIES_A: [f64; 6] = [
     1.0,
     -1.0 / 6.0,
@@ -438,7 +438,7 @@ fn evaluate(c: &Corotated, ue: &[f64], want_tangent: bool) -> Result<(Vec<f64>, 
 enum Want {
     Force,
     Tangent,
-    /// The energy only (ADR 0522 D4): every value with the derivative dimension zero.
+    /// The energy only: every value with the derivative dimension zero.
     Energy,
 }
 
@@ -461,7 +461,7 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     if let Some(i) = ue.iter().position(|v| !v.is_finite()) {
         return Err(invalid("displacement", format!("element unknown {i} is not finite")));
     }
-    // ADR 0522 D4: the energy alone carries no derivatives (the value parts are the same arithmetic).
+    // The energy alone carries no derivatives (the value parts are the same arithmetic).
     let energy_only = want == Want::Energy;
     let nd = if energy_only { 0 } else { m };
     let q: Vec<Hd> = ue
@@ -498,8 +498,8 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
         w.push(wa.try_into().expect("three components"));
         rot.push(r);
     }
-    // ADR 0490 amendment 2: the positions relative to the first projected point, each a difference of displacements plus
-    // a difference of reference points, so that the rounding is relative to the element and not to the coordinates.
+    // The positions relative to the first projected point, each a difference of displacements plus a difference of
+    // reference points, so that the rounding is relative to the element and not to the coordinates.
     let w_rel: Vec<V3> = w.iter().map(|wa| v_sub(wa, &w[0])).collect();
     let p: Vec<V3> = (0..nn)
         .map(|a| {
@@ -572,13 +572,13 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     for (si, di) in s.iter().zip(&d) {
         acc.axpy(*si, di);
     }
-    // ADR 0522 D4: `Pi = (1/2) s . d + Pi_m`, the membrane part summed separately.
+    // `Pi = (1/2) s. d + Pi_m`, the membrane part summed separately.
     let bending = acc.v;
     let mut membrane_energy = 0.0;
     if let Some((a, points)) = &c.membrane {
         for pt in points {
-            // ADR 0490 amendment 2: the Green strain from the displacement gradients `h_X = sum N_a,X w_a` (the reference
-            // tangents are `e_1`, `e_2` of the facet), without forming `g . g - 1`.
+            // The Green strain from the displacement gradients `h_X = sum N_a,X w_a` (the reference tangents are `e_1`,
+            // `e_2` of the facet), without forming `g. g - 1`.
             let mut hx: Vec<Hd> = (0..3).map(|_| Hd::constant(nd, 0.0)).collect();
             let mut hy: Vec<Hd> = (0..3).map(|_| Hd::constant(nd, 0.0)).collect();
             for (b, wb) in w_rel.iter().enumerate() {
@@ -662,8 +662,8 @@ fn locate(element: usize) -> impl Fn(FemError) -> FemError {
     }
 }
 
-/// The internal force and the tangent of the shell element `element` of a mesh with the node coordinates `coords` and its
-/// material, at the element unknowns `ue` (node-major, six per node) (ADR 0490 D2).
+/// The internal force and the tangent of the shell element `element` of a mesh with the node coordinates `coords` and
+/// its material, at the element unknowns `ue` (node-major, six per node).
 pub fn model_force_and_tangent(
     mesh: &SolidMesh,
     element: usize,
@@ -692,7 +692,7 @@ pub fn model_internal_force(
 }
 
 /// The strain energy `Pi = (1/2) d^T K_r d + Pi_m` (ADR 0490 D2 step 4) of the shell element `element` of a mesh at the
-/// element unknowns `ue` (as [`model_force_and_tangent`]), the potential whose gradient is the internal force (ADR 0522 D4).
+/// element unknowns `ue` (as [`model_force_and_tangent`]), the potential whose gradient is the internal force.
 pub fn model_strain_energy(
     mesh: &SolidMesh,
     element: usize,
@@ -723,12 +723,13 @@ pub fn element_force_and_tangent(model: &SolidModel, element: usize, ue: &[f64])
         .map_err(locate(element))
 }
 
-/// The refusals of the Newton driver for a model with shells (ADR 0490 D3): the shell checks of the linear path
-/// ([`crate::shell::check_shell_model`]) and a shell element whose material is not `IsotropicElastic` (key `"nonlinear"`).
+/// The refusals of the Newton driver for a model with shells: the shell checks of the linear path
+/// ([`crate::shell::check_shell_model`]) and a shell element whose material is not `IsotropicElastic` (key
+/// `"nonlinear"`).
 pub(crate) fn check_model(model: &SolidModel) -> Result<()> {
     crate::shell::check_shell_model(model)?;
     let mesh = model.mesh();
-    // ADR 0496 D7: the corotated shell does not take a layup.
+    // The corotated shell does not take a layup.
     for (b, block) in mesh.blocks().iter().enumerate() {
         if let Some(crate::mesh::BlockProperty::Layup { .. }) = block.property() {
             return Err(FemError::NotYetSupported {

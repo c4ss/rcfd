@@ -1,16 +1,15 @@
-//! Random vibration: spectral response, root-mean-square stress, spectral moments. Declared by ADR 0440 (F-408, the scaffold of
-//! ADR 0311); filled by ADR 0477 (F-417, stub ADR 0320).
+//! Random vibration: spectral response, root-mean-square stress, spectral moments.
 //!
-//! A stationary input with a one-sided spectral density `G(f)` in Hz ([`Spectrum`]) through a linear system with the complex
-//! frequency response `Y(f)` gives the output density `|Y|^2 G` and the mean square `m_0 = int |Y|^2 G df`; several inputs with
-//! the cross-densities `G_ab = rho_ab sqrt(G_a G_b)` (a constant real correlation `rho`, ADR 0477 D4) give `S_ij = sum_ab G_ab
-//! Re(Y_ia conj Y_jb)` between outputs `i` and `j`.
+//! A stationary input with a one-sided spectral density `G(f)` in Hz ([`Spectrum`]) through a linear system with the
+//! complex frequency response `Y(f)` gives the output density `|Y|^2 G` and the mean square `m_0 = int |Y|^2 G df`;
+//! several inputs with the cross-densities `G_ab = rho_ab sqrt(G_a G_b)` (a constant real correlation `rho`) give `S_ij
+//! = sum_ab G_ab Re(Y_ia conj Y_jb)` between outputs `i` and `j`.
 //!
-//! * [`ModalChannels`] (D2): outputs of a modal system, `Y_oa = sum_r u_oar H_r(omega) + s_oa`, `H_r = 1/(lambda_r - omega^2 + i
+//! * [`ModalChannels`]: outputs of a modal system, `Y_oa = sum_r u_oar H_r(omega) + s_oa`, `H_r = 1/(lambda_r - omega^2 + i
 //!   c_r omega)`, times `(i omega)^k` for the [`Quantity`], plus an absolute term for a base acceleration;
 //!   [`spectral_response`] integrates them on the grid of [`frequency_grid`] (D3: steps of a quarter of the local scale, the
 //!   distance to the nearest half-power peak or the frequency itself, 3-point Gauss-Legendre on each step).
-//! * [`RandomSolver`] (D6): the solid-model path on the F-399 [`HarmonicSolver`] (its modal damping and static correction)
+//! * [`RandomSolver`]: the solid-model path on the F-399 [`HarmonicSolver`] (its modal damping and static correction)
 //!   under force patterns or a base acceleration ([`Excitation`]): moments and densities at chosen equations, and per
 //!   integration point the stress covariance ([`RandomStress`]) with the root-mean-square von Mises stress
 //!   ([`von_mises_mean_square`], D5).
@@ -31,13 +30,13 @@ use crate::recover::IntegrationPointField;
 use rcfd_core::vec3::Vec3;
 use std::f64::consts::PI;
 
-/// The steps per local scale of the registered grid ([`frequency_grid`] at refinement 1; ADR 0477 D3).
+/// The steps per local scale of the registered grid ([`frequency_grid`] at refinement 1).
 pub const STEPS_PER_SCALE: usize = 4;
 
 /// The largest number of quadrature nodes of a grid.
 pub const MAX_NODES: usize = 4_000_000;
 
-/// A correlation matrix `rho` is accepted when `rho + CORRELATION_TOLERANCE I` has a Cholesky factor (ADR 0477 D4).
+/// A correlation matrix `rho` is accepted when `rho + CORRELATION_TOLERANCE I` has a Cholesky factor.
 pub const CORRELATION_TOLERANCE: f64 = 1e-12;
 
 const SPECTRUM: &str = "spectrum";
@@ -61,7 +60,7 @@ pub enum Interpolation {
     LogLog,
 }
 
-/// A one-sided spectral density table `(f_i, G_i)`, frequencies in Hz, zero outside `[f_0, f_n-1]` (ADR 0477 D1).
+/// A one-sided spectral density table `(f_i, G_i)`, frequencies in Hz, zero outside `[f_0, f_n-1]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spectrum {
     frequencies: Vec<f64>,
@@ -233,13 +232,13 @@ impl Moments {
         Ok(spectral_rate(self.m0, self.m2)?.1)
     }
 
-    /// The broadband (Dirlik) damage rate on the curve `N = c S^-m` from `m0, m1, m2, m4` as they are (ADR 0497), by
+    /// The broadband (Dirlik) damage rate on the curve `N = c S^-m` from `m0, m1, m2, m4` as they are, by
     /// [`crate::fatigue::broadband_damage_rate`].
     pub fn broadband_damage_rate(&self, m: f64, c: f64) -> Result<f64> {
         crate::fatigue::broadband_damage_rate(self.m0, self.m1, self.m2, self.m4, m, c)
     }
 
-    /// The Benasciutti-Tovo damage rate on the curve `N = c S^-m` from `m0, m1, m2, m4` as they are (ADR 0524), by
+    /// The Benasciutti-Tovo damage rate on the curve `N = c S^-m` from `m0, m1, m2, m4` as they are, by
     /// [`crate::fatigue::benasciutti_tovo_damage_rate`].
     pub fn benasciutti_tovo_damage_rate(&self, m: f64, c: f64) -> Result<f64> {
         crate::fatigue::benasciutti_tovo_damage_rate(self.m0, self.m1, self.m2, self.m4, m, c)
@@ -283,9 +282,9 @@ const GAUSS_X: f64 = 0.774_596_669_241_483_4; // sqrt(3/5)
 const GAUSS_W_OUTER: f64 = 5.0 / 9.0;
 const GAUSS_W_CENTRE: f64 = 8.0 / 9.0;
 
-/// The quadrature nodes (Hz) and weights of ADR 0477 D3 for spectra and modes (`lambda_r`, `c_r = 2 zeta_r omega_r`):
-/// between consecutive table frequencies, steps `ell(f)/(STEPS_PER_SCALE refinement)` with `ell(f) = min(max(f, f_ref),
-/// min_r sqrt((f - f_r)^2 + b_r^2))`, `f_r = sqrt(lambda_r)/(2 pi)`, `b_r = c_r/(4 pi)`, and 3-point Gauss-Legendre on each
+/// The quadrature nodes (Hz) and weights for spectra and modes (`lambda_r`, `c_r = 2 zeta_r omega_r`): between
+/// consecutive table frequencies, steps `ell(f)/(STEPS_PER_SCALE refinement)` with `ell(f) = min(max(f, f_ref), min_r
+/// sqrt((f - f_r)^2 + b_r^2))`, `f_r = sqrt(lambda_r)/(2 pi)`, `b_r = c_r/(4 pi)`, and 3-point Gauss-Legendre on each
 /// step. Refused: an undamped mode inside the band, a refinement of 0, more than [`MAX_NODES`] nodes.
 pub fn frequency_grid(
     spectra: &[Spectrum],
@@ -309,8 +308,8 @@ pub fn frequency_grid(
     grid_from_breaks(breaks, eigenvalues, damping, refinement)
 }
 
-/// The grid of [`frequency_grid`] from the break frequencies themselves (ADR 0510 D4: the cross-spectra of F-567 have breaks
-/// other than the spectra's).
+/// The grid of [`frequency_grid`] from the break frequencies themselves (the cross-spectra have breaks other than the
+/// spectra's).
 fn grid_from_breaks(
     mut breaks: Vec<f64>,
     eigenvalues: &[f64],
@@ -385,7 +384,7 @@ fn grid_from_breaks(
 
 // --------------------------------------------------------------------------------------------------------- correlation
 
-/// Checks a correlation matrix of `n` patterns (ADR 0477 D4).
+/// Checks a correlation matrix of `n` patterns.
 fn check_correlation(rho: &[Vec<f64>], n: usize) -> Result<()> {
     const KEY: &str = "correlation";
     if rho.len() != n || rho.iter().any(|row| row.len() != n) {
@@ -440,7 +439,7 @@ fn check_correlation(rho: &[Vec<f64>], n: usize) -> Result<()> {
 
 // -------------------------------------------------------------------------------------------------------- the channels
 
-/// Outputs of a modal system (ADR 0477 D2): for pattern `a` and output `o`, `Y_oa = sum_r u_oar H_r + s_oa`.
+/// Outputs of a modal system: for pattern `a` and output `o`, `Y_oa = sum_r u_oar H_r + s_oa`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModalChannels {
     eigenvalues: Vec<f64>,
@@ -612,14 +611,14 @@ pub struct ChannelResponse {
     pub covariance: Vec<Vec<f64>>,
     /// The covariance `C_2` weighted by `f^2`, row-major.
     pub rate_covariance: Vec<Vec<f64>>,
-    /// The covariance `C_1` weighted by `f`, row-major (ADR 0516).
+    /// The covariance `C_1` weighted by `f`, row-major.
     pub first_covariance: Vec<Vec<f64>>,
-    /// The covariance `C_4` weighted by `f^4`, row-major (ADR 0516).
+    /// The covariance `C_4` weighted by `f^4`, row-major.
     pub fourth_covariance: Vec<Vec<f64>>,
 }
 
-/// The response of modal channels to spectra `G_a` (one per pattern) with a correlation (`None`: uncorrelated), integrated
-/// on the grid of [`frequency_grid`] (ADR 0477 D2 to D4).
+/// The response of modal channels to spectra `G_a` (one per pattern) with a correlation (`None`: uncorrelated),
+/// integrated on the grid of [`frequency_grid`].
 pub fn spectral_response(
     channels: &ModalChannels,
     spectra: &[Spectrum],
@@ -779,7 +778,7 @@ pub fn spectral_response(
 // ------------------------------------------------------------------------------------------------------------- stress
 
 /// `E[sigma_vm^2] = tr(A C)` of a zero-mean random stress with the covariance `C` (Voigt xx, yy, zz, xy, yz, zx, tensor
-/// shear): `C_11 + C_22 + C_33 - C_12 - C_23 - C_31 + 3 (C_44 + C_55 + C_66)` (ADR 0477 D5).
+/// shear): `C_11 + C_22 + C_33 - C_12 - C_23 - C_31 + 3 (C_44 + C_55 + C_66)`.
 pub fn von_mises_mean_square(c: &[[f64; 6]; 6]) -> f64 {
     c[0][0] + c[1][1] + c[2][2] - c[0][1] - c[1][2] - c[2][0] + 3.0 * (c[3][3] + c[4][4] + c[5][5])
 }
@@ -794,9 +793,9 @@ pub struct RandomStress {
     pub rate_covariance: Vec<[[f64; 6]; 6]>,
     /// The positions of the points.
     pub positions: Vec<Vec3>,
-    /// The covariance `C_1` weighted by `f` at each point (ADR 0516).
+    /// The covariance `C_1` weighted by `f` at each point.
     pub first_covariance: Vec<[[f64; 6]; 6]>,
-    /// The covariance `C_4` weighted by `f^4` at each point (ADR 0516).
+    /// The covariance `C_4` weighted by `f^4` at each point.
     pub fourth_covariance: Vec<[[f64; 6]; 6]>,
 }
 
@@ -829,8 +828,8 @@ impl RandomStress {
         Ok(())
     }
 
-    /// The spectral moments `m_0, m_1, m_2, m_4` of stress component `component` (Voigt xx, yy, zz, xy, yz, zx) at point `p`:
-    /// the diagonal entries of `C_0`, `C_1`, `C_2`, `C_4` (ADR 0516). A point or component out of range is refused.
+    /// The spectral moments `m_0, m_1, m_2, m_4` of stress component `component` (Voigt xx, yy, zz, xy, yz, zx) at
+    /// point `p`: the diagonal entries of `C_0`, `C_1`, `C_2`, `C_4`. A point or component out of range is refused.
     pub fn moments(&self, p: usize, component: usize) -> Result<Moments> {
         self.check_point(p)?;
         if component >= 6 {
@@ -844,7 +843,7 @@ impl RandomStress {
         })
     }
 
-    /// The moments of the linear combination `w . sigma` at point `p`, `m_k = w^T C_k w` (ADR 0516): a Gaussian stress, as a
+    /// The moments of the linear combination `w. sigma` at point `p`, `m_k = w^T C_k w`: a Gaussian stress, as a
     /// component is. Non-finite weights are refused.
     pub fn combination_moments(&self, p: usize, weights: &[f64; 6]) -> Result<Moments> {
         self.check_point(p)?;
@@ -871,16 +870,16 @@ impl RandomStress {
         })
     }
 
-    /// The broadband damage rate of F-566 of stress component `component` at point `p` on the power law `N = c S^-m`: the
-    /// moments of [`RandomStress::moments`] fed to [`Moments::broadband_damage_rate`] unchanged (ADR 0516).
+    /// The broadband damage rate of stress component `component` at point `p` on the power law `N = c S^-m`: the
+    /// moments of [`RandomStress::moments`] fed to [`Moments::broadband_damage_rate`] unchanged.
     pub fn broadband_damage_rate(&self, p: usize, component: usize, m: f64, c: f64) -> Result<f64> {
         self.moments(p, component)?.broadband_damage_rate(m, c)
     }
 
-    /// The broadband damage rate of the von Mises equivalent stress: always refused (ADR 0516). The equivalent `sqrt(s^T A s)`
-    /// of a Gaussian stress is a non-negative square root of a quadratic form, not a Gaussian process, so the spectral moments
-    /// of its square do not give those of its amplitude and the Dirlik density of F-566, fitted to Gaussian processes, does
-    /// not apply. Use a component or [`RandomStress::combination_moments`].
+    /// The broadband damage rate of the von Mises equivalent stress: always refused. The equivalent `sqrt(s^T A s)` of
+    /// a Gaussian stress is a non-negative square root of a quadratic form, not a Gaussian process, so the spectral
+    /// moments of its square do not give those of its amplitude and the Dirlik density, fitted to Gaussian processes,
+    /// does not apply. Use a component or [`RandomStress::combination_moments`].
     pub fn von_mises_broadband_damage_rate(&self, p: usize, m: f64, c: f64) -> Result<f64> {
         self.check_point(p)?;
         let _ = (m, c);
@@ -916,7 +915,7 @@ enum Kind {
     },
 }
 
-/// The random input of a solid model (ADR 0477 D6).
+/// The random input of a solid model.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Excitation {
     kind: Kind,
@@ -934,7 +933,7 @@ impl Excitation {
         }
     }
 
-    /// Several patterns, one spectrum each, with a correlation matrix (`None`: uncorrelated; ADR 0477 D4).
+    /// Several patterns, one spectrum each, with a correlation matrix (`None`: uncorrelated).
     pub fn forces(
         patterns: Vec<Vec<f64>>,
         spectra: Vec<Spectrum>,
@@ -962,7 +961,7 @@ impl Excitation {
         })
     }
 
-    /// Several patterns with a complex cross-spectral matrix or a frequency-dependent coherence (ADR 0510 D2).
+    /// Several patterns with a complex cross-spectral matrix or a frequency-dependent coherence.
     pub fn cross(patterns: Vec<Vec<f64>>, cross: CrossSpectrum) -> Result<Excitation> {
         if patterns.is_empty() || patterns.len() != cross.n_patterns() {
             return Err(invalid(
@@ -1056,7 +1055,7 @@ pub struct RandomResponse {
     pub stress: Option<RandomStress>,
 }
 
-/// The spectral input of a response: the real spectra with their constant correlation (ADR 0477) or a cross-spectrum (ADR 0510).
+/// The spectral input of a response: the real spectra with their constant correlation or a cross-spectrum.
 enum Input {
     Real(Vec<Spectrum>, Option<Vec<Vec<f64>>>),
     Cross(CrossSpectrum),
@@ -1071,7 +1070,7 @@ impl Input {
     }
 }
 
-/// Random response of a solid model by mode superposition on the F-399 solver (ADR 0477 D6).
+/// Random response of a solid model by mode superposition on the F-399 solver.
 #[derive(Debug, Clone)]
 pub struct RandomSolver {
     harmonic: HarmonicSolver,
@@ -1079,8 +1078,8 @@ pub struct RandomSolver {
 }
 
 impl RandomSolver {
-    /// The solver of a model from a basis of its modes: the F-399 [`HarmonicSolver`] with these options (its modal damping
-    /// and static correction, and its refusals).
+    /// The solver of a model from a basis of its modes: the F-399 [`HarmonicSolver`] with these options (its modal
+    /// damping and static correction, and its refusals).
     pub fn new(model: &SolidModel, basis: ModalBasis, options: &HarmonicOptions) -> Result<RandomSolver> {
         Ok(RandomSolver {
             harmonic: HarmonicSolver::new(model, basis, options)?,
@@ -1240,7 +1239,7 @@ impl RandomSolver {
         })
     }
 
-    /// The load `-M r` of a unit base acceleration and the translation `r` (ADR 0477 D6).
+    /// The load `-M r` of a unit base acceleration and the translation `r`.
     fn base_load(&self, model: &SolidModel, d: Vec3) -> Result<(Vec<f64>, Vec<f64>)> {
         const KEY: &str = "base excitation";
         if crate::mpc::uses_transformation(model) {
