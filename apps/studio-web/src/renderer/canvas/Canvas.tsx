@@ -103,6 +103,7 @@ import { whyOf } from '../project/activity.js';
 import '../case/case.css';
 import './canvas.css';
 import { lifetime } from '../../shared/lifetime.js';
+import { obj } from '../../shared/json.js';
 
 const noop = () => undefined;
 
@@ -152,9 +153,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
     case 'run':
       return <RunWorkspace view={view} selected={panel.run} onSelect={noop} />;
     case 'field':
-      if (panel.case !== undefined) return <CaseFieldPanel view={view} panel={panel} />;
-      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run} field={panel.field} />;
-      return <FieldPanel folder={view.folder} run={panel.run} field={panel.field} snapshot={panel.snapshot} />;
+      return <FieldKindPanel view={view} panel={panel} />;
     case 'plot':
     case 'monitor':
       return <SeriesPanel view={view} panel={panel} />;
@@ -168,6 +167,13 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
   }
 }
 
+/** A field panel: a case's newest run followed, a run followed, or a run at one snapshot. */
+function FieldKindPanel({ view, panel }: { view: ProjectView; panel: Extract<CanvasPanel, { kind: 'field' }> }) {
+  if (panel.case !== undefined) return <CaseFieldPanel view={view} panel={panel} />;
+  if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run} field={panel.field} />;
+  return <FieldPanel folder={view.folder} run={panel.run} field={panel.field} snapshot={panel.snapshot} />;
+}
+
 /**
  * A mesh of meshes/ drawn by MeshPreview, on a session of the case that names the
  * file as its mesh; the session is closed when the panel goes.
@@ -179,7 +185,7 @@ function MeshFilePanel({ folder, mesh }: { folder: string; mesh: string }) {
     const life = lifetime();
     let made: string | null = null;
     void dispatch('session.create', { settings: { mesh: { source: 'file', file: mesh } }, base_dir: folder }, { undo: false }).then((r) => {
-      const s = r.ok ? (r.result as { session?: unknown }).session : null;
+      const s = r.ok ? obj(r.result)['session'] : null;
       if (typeof s !== 'string') {
         if (life.alive()) setFailure(r.ok ? 'session.create answered without a session' : r.error.message);
         return;
@@ -229,72 +235,88 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
   // The steps whose audit layer (who and why, facts) is shown
   const [audit, setAudit] = useState<ReadonlySet<number>>(() => new Set());
   const steps = got?.steps ?? [];
+  const toggleAudit = (i: number) =>
+    setAudit((a) => {
+      const next = new Set(a);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
   return (
     <ol className="cv-process" data-steps={steps.length} data-steps-total={got?.steps_total ?? 0}>
-      {steps.map((s) => {
-        const actor = s.actor?.client;
-        const pid = s.actor?.pid ?? null;
-        const why = whyOf(s.reason);
-        const opened = open === s.i ? s.opens : null;
-        const facts = stepFacts(s);
-        const line = s.source === 'journal' || ((typeof actor === 'string' || !!s.reason) && s.step !== 'state');
-        const shownAudit = audit.has(s.i);
-        return (
-          <li key={s.i} className="cv-step" data-step={s.i} data-step-kind={s.step} data-phase={s.phase} data-source={s.source} data-seq={s.source === 'journal' ? s.seq : undefined} data-run={s.run} data-t={s.t ?? undefined}>
-            <button type="button" className="cv-step-pick" aria-expanded={opened !== null} disabled={s.opens === null} onClick={() => setOpen(open === s.i ? null : s.i)} data-words="data">
-              <span className="cv-step-phase">{s.phase}</span> {runIdParts(s.text).map((part, k) => (part.hidden ? <Quiet key={k}>{part.text}</Quiet> : part.text))}
-            </button>
-            {holdsRunId(s.text) && <SlotProvenance facts={{ text: s.text }} />}
-            {(line || facts.length > 0) && (
-              // In a span, so that the pick button stays the step's one direct-child button
-              <span className="cv-step-audit">
-              <AuditToggle
-                of={`step ${s.i + 1}`}
-                open={shownAudit}
-                onToggle={() =>
-                  setAudit((a) => {
-                    const next = new Set(a);
-                    if (next.has(s.i)) next.delete(s.i);
-                    else next.add(s.i);
-                    return next;
-                  })
-                }
-              />
-              </span>
-            )}
-            {s.source === 'journal' ? (
-              // Who and why of every journaled step; the reason only as text (D3)
-              <p hidden={!shownAudit} className="cv-change" data-words="data" data-actor={typeof actor === 'string' ? actor : undefined} data-pid={pid ?? undefined} data-why={why.given ? 'given' : 'none'} data-reason-cut={why.cut ? 'true' : undefined}>
-                {typeof actor === 'string' && `by ${actor}${pid !== null ? ` (pid ${pid})` : ''}; `}
-                <span className="cv-change-reason">why: {why.text}</span>
-              </p>
-            ) : (
-              (typeof actor === 'string' || s.reason) &&
-              s.step !== 'state' && (
-                <p hidden={!shownAudit} className="cv-change" data-words="data">
-                  {typeof actor === 'string' && `by ${actor}`}
-                  {s.reason && <span className="cv-change-reason"> : {s.reason}</span>}
-                </p>
-              )
-            )}
-            {facts.map((f, j) => (
-              <p key={j} hidden={!shownAudit} className="cv-step-fact" data-words="data">
-                {f}
-              </p>
-            ))}
-            {opened && (
-              <div className="cv-opened" data-opened-step={s.i} data-panels={opened.panels.length}>
-                {opened.panels.map((p, j) => (
-                  <div key={`${canvas.id}-${s.i}-${j}`} className="cv-panel" data-opened-panel={j} data-canvas-kind={p.kind}>
-                    <Panel view={view} panel={p} index={-1} canvas={canvas} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </li>
-        );
-      })}
+      {steps.map((s) => (
+        <ProcessStepItem
+          key={s.i}
+          s={s}
+          opened={open === s.i ? s.opens : null}
+          onPick={() => setOpen(open === s.i ? null : s.i)}
+          shownAudit={audit.has(s.i)}
+          onAudit={() => toggleAudit(s.i)}
+          view={view}
+          canvas={canvas}
+        />
+      ))}
     </ol>
+  );
+}
+
+function ProcessStepItem(p: { s: ProcessStep; opened: ProcessStep['opens']; onPick: () => void; shownAudit: boolean; onAudit: () => void; view: ProjectView; canvas: CanvasView }) {
+  const { s, opened, shownAudit } = p;
+  const facts = stepFacts(s);
+  const actor = s.actor?.client;
+  const line = s.source === 'journal' || ((typeof actor === 'string' || !!s.reason) && s.step !== 'state');
+  return (
+    <li className="cv-step" data-step={s.i} data-step-kind={s.step} data-phase={s.phase} data-source={s.source} data-seq={s.source === 'journal' ? s.seq : undefined} data-run={s.run} data-t={s.t ?? undefined}>
+      <button type="button" className="cv-step-pick" aria-expanded={opened !== null} disabled={s.opens === null} onClick={p.onPick} data-words="data">
+        <span className="cv-step-phase">{s.phase}</span> {runIdParts(s.text).map((part, k) => (part.hidden ? <Quiet key={k}>{part.text}</Quiet> : part.text))}
+      </button>
+      {holdsRunId(s.text) && <SlotProvenance facts={{ text: s.text }} />}
+      {(line || facts.length > 0) && (
+        // In a span, so that the pick button stays the step's one direct-child button
+        <span className="cv-step-audit">
+          <AuditToggle of={`step ${s.i + 1}`} open={shownAudit} onToggle={p.onAudit} />
+        </span>
+      )}
+      <StepChange s={s} hidden={!shownAudit} />
+      {facts.map((f, j) => (
+        <p key={j} hidden={!shownAudit} className="cv-step-fact" data-words="data">
+          {f}
+        </p>
+      ))}
+      {opened && (
+        <div className="cv-opened" data-opened-step={s.i} data-panels={opened.panels.length}>
+          {opened.panels.map((panel, j) => (
+            <div key={`${p.canvas.id}-${s.i}-${j}`} className="cv-panel" data-opened-panel={j} data-canvas-kind={panel.kind}>
+              <Panel view={p.view} panel={panel} index={-1} canvas={p.canvas} />
+            </div>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function JournalChange({ by, pid, reason, hidden }: { by: string | undefined; pid: number | null; reason: unknown; hidden: boolean }) {
+  const why = whyOf(reason);
+  return (
+    <p hidden={hidden} className="cv-change" data-words="data" data-actor={by} data-pid={pid ?? undefined} data-why={why.given ? 'given' : 'none'} data-reason-cut={why.cut ? 'true' : undefined}>
+      {by !== undefined && `by ${by}${pid !== null ? ` (pid ${pid})` : ''}; `}
+      <span className="cv-change-reason">why: {why.text}</span>
+    </p>
+  );
+}
+
+/** Who and why of a step: of every journaled step, the reason only as text (D3); of another step, who and its reason when there is one. */
+function StepChange({ s, hidden }: { s: ProcessStep; hidden: boolean }) {
+  const actor = s.actor?.client;
+  const by = typeof actor === 'string' ? actor : undefined;
+  if (s.source === 'journal') return <JournalChange by={by} pid={s.actor?.pid ?? null} reason={s.reason} hidden={hidden} />;
+  if ((by === undefined && !s.reason) || s.step === 'state') return null;
+  return (
+    <p hidden={hidden} className="cv-change" data-words="data">
+      {by !== undefined && `by ${by}`}
+      {s.reason && <span className="cv-change-reason"> : {s.reason}</span>}
+    </p>
   );
 }
 
@@ -427,18 +449,20 @@ type Settled = { readonly run: string; readonly a: number | null; readonly b: nu
  * shown snapshot so that it is ready for the next; once the run is not live and the shown snapshot is the last, it goes.
  */
 function nextPair(p: Pair, settled: Settled, n: number, active: boolean): Pair {
-  if (p[p.front] === null || n === 0) return p;
-  const fk = p.front;
-  const bk: Slot = fk === 'a' ? 'b' : 'a';
-  const front = p[fk]!;
+  const front = p[p.front];
+  if (front === null || n === 0) return p;
+  const bk: Slot = p.front === 'a' ? 'b' : 'a';
   const back = p[bk];
   const latest = n - 1;
-  const backDone = back !== null && settled[bk] === back.snapshot;
-  if (back !== null && backDone && back.snapshot > front.snapshot) return { ...p, front: bk };
-  if (latest > front.snapshot && (back === null || backDone)) return { ...p, [bk]: { snapshot: latest, reopen: n } };
-  if (active && back === null) return { ...p, [bk]: { snapshot: front.snapshot, reopen: n } };
-  if (!active && back !== null && backDone && latest === front.snapshot) return { ...p, [bk]: null };
-  return p;
+  if (back === null) {
+    if (latest > front.snapshot) return { ...p, [bk]: { snapshot: latest, reopen: n } };
+    return active ? { ...p, [bk]: { snapshot: front.snapshot, reopen: n } } : p;
+  }
+  // the back view is not moved before it has finished with its snapshot
+  if (settled[bk] !== back.snapshot) return p;
+  if (back.snapshot > front.snapshot) return { ...p, front: bk };
+  if (latest > front.snapshot) return { ...p, [bk]: { snapshot: latest, reopen: n } };
+  return !active && latest === front.snapshot ? { ...p, [bk]: null } : p;
 }
 
 /**
@@ -508,7 +532,7 @@ function CaseMeshPanel({ view, panel, kase }: { view: ProjectView; panel: Canvas
   useEffect(() => {
     const life = lifetime();
     void dispatch('session.create', { path: caseFile(view.folder, kase) }, { undo: false }).then((r) => {
-      const s = r.ok ? (r.result as { session?: unknown }).session : null;
+      const s = r.ok ? obj(r.result)['session'] : null;
       if (typeof s !== 'string') {
         if (life.alive()) setFailure(r.ok ? 'session.create answered without a session' : r.error.message);
         return;
@@ -547,32 +571,44 @@ function CaseMeshPanel({ view, panel, kase }: { view: ProjectView; panel: Canvas
 function SettingPanel({ view, panel, index, canvas }: { view: ProjectView; panel: Extract<CanvasPanel, { kind: 'setting' }>; index: number; canvas: CanvasView }) {
   const got = canvas.settings.find((s) => s.panel === index) ?? null;
   const entry = useMemo(() => changeOf(panel, view.changes), [panel, view.changes]);
-  const value = got && got.error === undefined ? JSON.stringify(got.value) : null;
+  const read = got && got.error === undefined ? { value: got.value } : null;
+  const value = read ? JSON.stringify(read.value) : null;
   const path = panel.setting;
-  // A number through SlotKpi, a string or a boolean as its text, anything else in the provenance
-  const shown = got && got.error === undefined ? settingGlance(got.value) : null;
   return (
     <div className="cv-setting" data-setting={panel.setting} data-value={value ?? undefined}>
       <div className="cv-setting-value" data-words="data">
-        {got && got.error === undefined && typeof got.value === 'number' ? (
-          <SlotKpi label={path} value={got.value} />
-        ) : (
-          <>
-            <SlotLabel label={path} />
-            {shown !== null && (
-              <>
-                {' '}
-                <span className="gl-value">{shown}</span>
-              </>
-            )}
-            {value !== null && shown === null && <SlotProvenance facts={{ value }} />}
-          </>
-        )}
+        <SettingValue path={path} read={read} />
       </div>
       {got?.error !== undefined && <SlotException text={got.error} />}
       <ChangeLine entry={entry} setting={panel.setting} of={panel.title ?? path} />
     </div>
   );
+}
+
+/** A number through SlotKpi, a string or a boolean as its text, anything else in the provenance. */
+function SettingValue({ path, read }: { path: string; read: { value: unknown } | null }) {
+  if (read && typeof read.value === 'number') return <SlotKpi label={path} value={read.value} />;
+  const value = read ? JSON.stringify(read.value) : null;
+  const shown = read ? settingGlance(read.value) : null;
+  return (
+    <>
+      <SlotLabel label={path} />
+      {shown !== null && (
+        <>
+          {' '}
+          <span className="gl-value">{shown}</span>
+        </>
+      )}
+      {value !== null && shown === null && <SlotProvenance facts={{ value }} />}
+    </>
+  );
+}
+
+/** The last sample of a line, or null. */
+function lastOf(line: RunSeries['series'][number] | null): { step: number; value: number } | null {
+  const step = line?.x.at(-1);
+  const value = line?.y.at(-1);
+  return step !== undefined && value !== undefined ? { step, value } : null;
 }
 
 /**
@@ -600,8 +636,7 @@ function SeriesPanel({ view, panel }: { view: ProjectView; panel: Extract<Canvas
   const series = got.run === run ? got.series : null;
   const residuals = useSeriesMap(series, got.version, residualStyles, 'residual');
   const monitors = useSeriesMap(series, got.version, (n) => new Map(n.map((k) => [k, MONITOR_STYLE])), 'monitor', monitor ?? '');
-  const line = monitor === null ? null : (series?.series.find((s) => s.kind === 'monitor' && s.name === monitor) ?? null);
-  const last = line && line.x.length > 0 ? { step: line.x[line.x.length - 1]!, value: line.y[line.y.length - 1]! } : null;
+  const last = lastOf(monitor === null ? null : (series?.series.find((s) => s.kind === 'monitor' && s.name === monitor) ?? null));
   const entry = useMemo(() => changeOf(panel, view.changes, run), [panel, view.changes, run]);
   return (
     <div className="cv-series" data-run={run ?? undefined} data-state={row?.state} data-last-step={last?.step} data-last-value={last ? String(last.value) : undefined}>
