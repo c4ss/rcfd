@@ -149,7 +149,7 @@ fn c1_to_c3_thin_ring_in_plane_bending() {
     let mut ch = Checks::new();
     let mut rf = model_on(polar_sector(R - T / 2.0, T, -W / 2.0, W, alpha_of(N), [1, 6, 1]), 0.0);
     rf.add_constraint(cyclic_of(N)).unwrap();
-    let m = consistent(&rf).unwrap();
+    let m = consistent(&rf, None).unwrap();
     let dofs = rf.dof_map();
     let opts = ModalOptions::new(2)
         .residual_test(ResidualTest::Backward)

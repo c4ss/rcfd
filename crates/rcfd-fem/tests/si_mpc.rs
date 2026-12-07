@@ -166,7 +166,7 @@ fn a1_prescribed_only_keeps_the_basic_tier() {
             assert!(!mpc::uses_transformation(&m), "{name}");
             let r = solve_static_with(&m, &pres, &[], &StaticOptions::default().threads(1)).unwrap();
             let fixed = prescribed_equations(&m, &pres).unwrap();
-            let k = stiffness(&m).unwrap();
+            let k = stiffness(&m, None).unwrap();
             let f = rcfd_fem::loads::nodal_load_vector(&m, &[]).unwrap();
             let sys = reduce(&k, &f, &fixed).unwrap();
             let uf = SkylineLdlt::factor(&sys.matrix).unwrap().solve(&sys.rhs);

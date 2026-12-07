@@ -188,7 +188,7 @@ pub fn nodal_load(load: &HarmonicLoad) -> [C64; 4] {
 /// mass off the `z` axis by more than [`AXISYMMETRY_TOLERANCE`] of the part's size (`"centre"`) and inertias that are not
 /// axisymmetric within that tolerance of `I_xx + I_yy` (`"inertia"`).
 pub fn disc_from_solid(model: &SolidModel) -> Result<SolidDisc> {
-    let m = consistent(model)?;
+    let m = consistent(model, None)?;
     let p = mass_properties(model, &m)?;
     let nodes = model.mesh().nodes();
     let mut lo = [f64::INFINITY; 3];

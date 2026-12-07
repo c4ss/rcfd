@@ -5,11 +5,11 @@
 
 mod common;
 use common::same_bits;
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cms::{self, reduce, CmsOptions, ReducedPart};
 use rcfd_fem::loads::nodal_load_vector;
-use rcfd_fem::mass::consistent_with;
+use rcfd_fem::mass::consistent;
 use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::symmetric_eigen;
 use rcfd_linalg::CsrMatrix;
@@ -196,8 +196,8 @@ struct Interior {
 
 impl Interior {
     fn of(model: &SolidModel, p: &ReducedPart) -> Interior {
-        let k = stiffness_with(model, Some(1)).unwrap();
-        let m = consistent_with(model, Some(1)).unwrap();
+        let k = stiffness(model, Some(1)).unwrap();
+        let m = consistent(model, Some(1)).unwrap();
         let ii = interior_equations(model, p);
         let dofs = model.dof_map();
         let bb: Vec<usize> = p

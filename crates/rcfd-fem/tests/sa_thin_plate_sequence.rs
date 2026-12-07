@@ -174,7 +174,7 @@ fn ss_plate(tri: bool, n: usize, t: f64) -> Case {
 // ---------------------------------------------------------------------------------------------------------- harness
 
 fn system(case: &Case) -> ReducedSystem {
-    let k = stiffness(&case.model).unwrap();
+    let k = stiffness(&case.model, None).unwrap();
     let f = nodal_load_vector(&case.model, &[]).unwrap();
     let fixed = prescribed_equations(&case.model, &case.prescribed).unwrap();
     reduce(&k, &f, &fixed).unwrap()

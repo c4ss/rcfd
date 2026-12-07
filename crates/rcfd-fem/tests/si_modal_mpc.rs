@@ -264,7 +264,7 @@ fn axial_shares(model: &SolidModel, m: &CsrMatrix, r: &ModalResult) -> Vec<f64> 
 
 /// `max_ij |phi_i^T M phi_j - delta_ij|` with the full mesh mass.
 fn m_orthonormality(model: &SolidModel, r: &ModalResult) -> f64 {
-    let m = consistent(model).unwrap();
+    let m = consistent(model, None).unwrap();
     let mphi: Vec<Vec<f64>> = r.modes.iter().map(|p| mv(&m, p)).collect();
     let mut w: f64 = 0.0;
     for (i, a) in r.modes.iter().enumerate() {
@@ -331,8 +331,8 @@ fn p1_prescribed_only_keeps_the_bits() {
     let r = modal_analysis(&m, &ModalOptions::new(4)).unwrap();
     print_run("CP", &r);
     let fixed = prescribed_equations(&m, &[]).unwrap();
-    let k = stiffness(&m).unwrap();
-    let mm = consistent(&m).unwrap();
+    let k = stiffness(&m, None).unwrap();
+    let mm = consistent(&m, None).unwrap();
     let zero = vec![0.0; k.n];
     let kr = reduce(&k, &zero, &fixed).unwrap();
     let mr = reduce(&mm, &zero, &fixed).unwrap();
@@ -376,9 +376,9 @@ fn l1_clamp_written_as_linear_constraints() {
 /// D1: the reduction done in the test, against the library.
 fn reduction_in_test(m: &SolidModel, modes: usize, r: &ModalResult) -> bool {
     let tr = mpc::transformation(m, &[]).unwrap();
-    let mut k = stiffness(m).unwrap();
+    let mut k = stiffness(m, None).unwrap();
     mpc::add_supports(&mut k, m).unwrap();
-    let mm = consistent(m).unwrap();
+    let mm = consistent(m, None).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];
     let (kr, _) = tr.reduce(&k, &zero).unwrap();
     let (mr, _) = tr.reduce(&mm, &zero).unwrap();
@@ -444,7 +444,7 @@ fn b1_b2_o1_h1_a2_bar_on_an_end_spring_and_n3() {
     let s = mpc_modes(&m, 4);
     let r = &s.result;
     print_run("KB", r);
-    let mm = consistent(&m).unwrap();
+    let mm = consistent(&m, None).unwrap();
     let ax = axial_shares(&m, &mm, r);
     println!("KB axial shares {ax:?}");
     let f0 = r.frequencies[0];
@@ -476,7 +476,7 @@ fn a1_o1_h1_springs_only_and_n1_known_miss() {
     let s = mpc_modes(&m, 8);
     let r = &s.result;
     print_run("KF", r);
-    let mm = consistent(&m).unwrap();
+    let mm = consistent(&m, None).unwrap();
     let ax = axial_shares(&m, &mm, r);
     println!("KF axial shares {ax:?}");
     let zero = inf(&r.frequencies[..3]) / r.frequencies[3];
@@ -510,7 +510,7 @@ fn b3_o1_h1_a2_rigid_end() {
     let r = &s.result;
     print_run("RB", r);
     println!("RB dropped rows {}", s.transformation.dropped().len());
-    let mm = consistent(&m).unwrap();
+    let mm = consistent(&m, None).unwrap();
     let ax = axial_shares(&m, &mm, r);
     println!("RB axial shares {ax:?}");
     let f0 = r.frequencies[0];
@@ -623,7 +623,7 @@ fn a1_o1_h1_springs_only_and_n1_met_parts() {
     let m = kf();
     let s = mpc_modes(&m, 8);
     let r = &s.result;
-    let mm = consistent(&m).unwrap();
+    let mm = consistent(&m, None).unwrap();
     let ax = axial_shares(&m, &mm, r);
     let f_kb = mpc_modes(&kb(), 4).result.frequencies[0];
     let axial = ax.iter().position(|&a| a >= 0.99);

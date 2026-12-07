@@ -6,7 +6,7 @@ mod common;
 use common::same_bits;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cms::{self, reduce, CmsOptions, ReducedPart};
-use rcfd_fem::mass::consistent_with;
+use rcfd_fem::mass::consistent;
 use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::symmetric_eigen;
 
@@ -139,7 +139,7 @@ fn d3_option_inert() {
 fn o_sp2_t2_the_residual_vector() {
     let mut c = Checks::new();
     let bm = part_b_model();
-    let mass = consistent_with(&bm, Some(1)).unwrap();
+    let mass = consistent(&bm, Some(1)).unwrap();
     let dofs = bm.dof_map();
     for (name, o) in [("option", option()), ("m = 5 with the vectors", m5_vectors())] {
         let p = reduce(&bm, "xmin", &o).unwrap();

@@ -13,8 +13,6 @@
 //! doubled block-diagonally for a pair.
 
 use crate::cyclic::{doubled_matrix, HarmonicModes};
-use crate::damped::project;
-use crate::damped::REAL_TOLERANCE;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::{Constraint, SolidModel};
@@ -826,4 +824,62 @@ impl RotatingSector<'_> {
             families,
         })
     }
+}
+
+// ------------------------------------------------------------------------------------------- projections
+
+/// `|Im lambda| <= REAL_TOLERANCE |lambda|` is a real (non-oscillating) root.
+pub const REAL_TOLERANCE: f64 = 1e-6;
+
+/// A residual vector whose M-norm after the orthogonalisation is at most `RESIDUAL_DROP` times its own is dropped.
+pub const RESIDUAL_DROP: f64 = 1e-8;
+
+/// `Phi^T A Phi` (dense `m x m`, row-major).
+pub(crate) fn project(a: &CsrMatrix, phi: &[Vec<f64>]) -> Vec<f64> {
+    let m = phi.len();
+    let mut out = vec![0.0; m * m];
+    let mut y = vec![0.0; a.n];
+    for j in 0..m {
+        a.matvec(&phi[j], &mut y);
+        for i in 0..m {
+            out[i * m + j] = phi[i].iter().zip(&y).map(|(p, q)| p * q).sum();
+        }
+    }
+    out
+}
+
+/// `sqrt(x^T M x)`, with `y` as work space.
+fn m_norm(mass: &CsrMatrix, x: &[f64], y: &mut [f64]) -> f64 {
+    mass.matvec(x, y);
+    x.iter().zip(y.iter()).map(|(a, b)| a * b).sum::<f64>().sqrt()
+}
+
+/// `r` M-orthogonalised against `basis` (classical Gram-Schmidt in the inner product `x^T M y`, made twice) and
+/// M-normalised (ADR 0464 D1 step 3, shared with the residual vectors). `false` (the vector dropped) when its M-norm
+/// before is zero or not finite, or after is at most [`RESIDUAL_DROP`] times before. `y` is work space of `r`'s size.
+pub(crate) fn m_orthonormalise(mass: &CsrMatrix, r: &mut [f64], basis: &[&[f64]], y: &mut [f64]) -> bool {
+    let own = m_norm(mass, r, y);
+    if own == 0.0 || !own.is_finite() {
+        return false;
+    }
+    for _pass in 0..2 {
+        mass.matvec(r, y);
+        let coefs: Vec<f64> = basis
+            .iter()
+            .map(|p| p.iter().zip(y.iter()).map(|(a, b)| a * b).sum())
+            .collect();
+        for (p, a) in basis.iter().zip(coefs) {
+            for (ri, pi) in r.iter_mut().zip(p.iter()) {
+                *ri -= a * pi;
+            }
+        }
+    }
+    let after = m_norm(mass, r, y);
+    if after <= RESIDUAL_DROP * own {
+        return false;
+    }
+    for v in r.iter_mut() {
+        *v /= after;
+    }
+    true
 }

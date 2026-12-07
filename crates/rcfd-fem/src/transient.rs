@@ -1,7 +1,7 @@
 //! Linear transient dynamics: Newmark and generalised-alpha integration, damping, load histories, integrator state.
 //!
 //! `M a + C v + K u = f(t)` on the system reduced by the model's zero prescribed displacements
-//! ([`crate::constraint::reduce`] of [`crate::assemble::stiffness_with`] and [`crate::mass::consistent_with`]), `C =
+//! ([`crate::constraint::reduce`] of [`crate::assemble::stiffness`] and [`crate::mass::consistent`]), `C =
 //! alpha_R M + beta_R K` (Rayleigh) and `f(t) = sum_j table_j(t) pattern_j` ([`LoadHistory`]). The methods: Newmark
 //! (1959) with `beta`, `gamma` (average acceleration `1/4, 1/2` by default) and the generalised-alpha method of Chung
 //! and Hulbert (1993) with the high-frequency spectral radius `rho_inf`: `alpha_m = (2 rho - 1)/(rho + 1)`, `alpha_f =
@@ -30,7 +30,7 @@ use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::{add_supports, transformation, Transformation};
 use crate::solve::PIVOT_TOLERANCE;
@@ -523,7 +523,7 @@ impl Integrator {
         let nn = tr.n_unknowns();
         let mut k = point_stiffness(model, options.threads)?;
         add_supports(&mut k, model)?;
-        let m = consistent_with(model, options.threads)?;
+        let m = consistent(model, options.threads)?;
         let zero = vec![0.0; nn];
         let (kr, _) = tr.reduce(&k, &zero)?;
         let (mr, _) = tr.reduce(&m, &zero)?;
@@ -604,7 +604,7 @@ impl Integrator {
             ));
         }
         let k = point_stiffness(model, options.threads)?;
-        let m = consistent_with(model, options.threads)?;
+        let m = consistent(model, options.threads)?;
         let zero = vec![0.0; k.n];
         let kr = reduce(&k, &zero, &fixed)?;
         let mr = reduce(&m, &zero, &fixed)?;

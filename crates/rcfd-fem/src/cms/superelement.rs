@@ -17,7 +17,7 @@ use super::{check_model, invalid, ReducedPart, MATCH_TOLERANCE};
 use crate::assemble::stiffness_with_materials;
 use crate::error::{FemError, Result};
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::modal::ModalOptions;
 use crate::model::SolidModel;
 use crate::mpc::{add_supports, transformation, Transformation};
@@ -211,7 +211,7 @@ impl SuperelementModel {
     fn host_matrices(&self, threads: Option<usize>) -> Result<(CsrMatrix, CsrMatrix, Vec<f64>)> {
         let mut k = stiffness_with_materials(&self.host, threads)?;
         add_supports(&mut k, &self.host)?;
-        let m = consistent_with(&self.host, threads)?;
+        let m = consistent(&self.host, threads)?;
         let mut f = nodal_load_vector(&self.host, &[])?;
         f.resize(self.tr.n_unknowns(), 0.0);
         let (kq, fq) = self.tr.reduce(&k, &f)?;

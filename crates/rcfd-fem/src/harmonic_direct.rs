@@ -43,14 +43,14 @@
 //! unchanged), `A_r Q = T^T (F - A_ext G)`, and returns the reference unknowns of the rigid sets with the response
 //! ([`DirectHarmonicSolution`]). [`DirectHarmonic::response_with_base`] keeps refusing base motion on that path.
 
-use crate::assemble::{assemble_with, stiffness_with};
+use crate::assemble::{assemble_with, stiffness};
 use crate::constraint::prescribed_equations;
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::harmonic::{HarmonicLoad, HarmonicResponse, HarmonicStress};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::mat_visco::{bulk_matrix, shear_matrix};
 use crate::material::{isotropic_elasticity, Matrix6};
 use crate::model::Constraint;
@@ -634,12 +634,12 @@ impl DirectHarmonic {
         // matrices on the mesh pattern
         let (k_total_m, mass_m, k_parts, k_total) = if visco {
             let (k_total_m, k_parts) = viscoelastic_parts(model, &damping, options)?;
-            let mass_m = consistent_with(model, options.threads)?;
+            let mass_m = consistent(model, options.threads)?;
             let k_total = k_total_m.val.clone();
             (k_total_m, mass_m, k_parts, k_total)
         } else {
-            let k_total_m = stiffness_with(model, options.threads)?;
-            let mass_m = consistent_with(model, options.threads)?;
+            let k_total_m = stiffness(model, options.threads)?;
+            let mass_m = consistent(model, options.threads)?;
             let k_parts: Vec<(Vec<f64>, Damping)> = if materials.len() == 1 {
                 vec![(k_total_m.val.clone(), damping[0].clone())]
             } else {

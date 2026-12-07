@@ -6,7 +6,7 @@
 //!   [`crate::element::Element::geometric_stiffness`].
 //! * [`Prestress`]: the stress per element and rule point, from a static result ([`Prestress::from_static`], the stress of
 //!   [`crate::recover::IntegrationPointField`]) or uniform.
-//! * [`geometric_stiffness`]: the assembled matrix on the pattern of [`crate::assemble::stiffness_with`], bit-identical
+//! * [`geometric_stiffness`]: the assembled matrix on the pattern of [`crate::assemble::stiffness`], bit-identical
 //!   for any thread count.
 //! * [`prestressed_modes`]: `(K + K_sigma) phi = omega^2 M phi` by the steps of [`crate::modal::modal_analysis_with`].
 //!
@@ -18,7 +18,7 @@ use crate::element::{element_for, Element, ElementMatrix};
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{SolidModel, SolidResult};
 use crate::recover::IntegrationPointField;
@@ -329,7 +329,7 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     };
     let kg = assemble_geometric(model, prestress, options.threads)?;
     let k = add_on_pattern(&point_stiffness(model, options.threads)?, &kg);
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let zero = vec![0.0; k.n];
     let kr = reduce(&k, &zero, &fixed)?;
     let mr = reduce(&m, &zero, &fixed)?;
@@ -405,7 +405,7 @@ fn prestressed_modes_on_transformation(
     crate::mpc::add_supports(&mut k, model)?;
     let kg = assemble_geometric(model, prestress, options.threads)?;
     let a = add_on_pattern(&k, &kg);
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let zero = vec![0.0; tr.n_unknowns()];
     let (ar, _) = tr.reduce(&a, &zero)?;
     let (mr, _) = tr.reduce(&m, &zero)?;

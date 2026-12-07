@@ -611,7 +611,7 @@ fn an_small_angle_refused_with_the_element() {
     c.holds("AN1 solve_static_with refuses element 1", ok, &msg);
     let (ok, msg) = is_angle(&modal_analysis_with(&m, &pres, &ModalOptions::new(2)).map(|_| ()));
     c.holds("AN1 modal_analysis_with refuses element 1", ok, &msg);
-    let (ok, msg) = is_angle(&stiffness(&m).map(|_| ()));
+    let (ok, msg) = is_angle(&stiffness(&m, None).map(|_| ()));
     c.holds("AN1 stiffness refuses element 1", ok, &msg);
     let (m, pres) = angle_model(0.5 * 1.1f64.to_radians().tan());
     let r = solve_static_with(&m, &pres, &[], &StaticOptions::default());
@@ -623,7 +623,7 @@ fn an_small_angle_refused_with_the_element() {
     );
     mesh.add_node_set("x", vec![0]).unwrap();
     let m = model_of(mesh, material(0.3, RHO));
-    let r = stiffness(&m).map(|_| ());
+    let r = stiffness(&m, None).map(|_| ());
     c.holds(
         "AN3 collinear triangle refused (geometry) naming element 1",
         matches!(&r, Err(FemError::Element { element: 1, source }) if matches!(source.as_ref(), FemError::InvalidValue { key: "geometry", .. })),
@@ -690,7 +690,7 @@ fn s1_n2_n3_refusals() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid Shell3 model on the other paths.
     let base = cantilever_model();
@@ -823,7 +823,7 @@ fn s1_n2_n3_refusals_after_f578() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid Shell3 model on the other paths.
     let base = cantilever_model();
@@ -1081,7 +1081,7 @@ fn ld_m1_loads_thermal_and_mass() {
     };
     let x: Vec<Vec3> = tri.iter().map(|&p| place(p)).collect();
     let m = model_of(tri_mesh(x, &[[0, 1, 2]], t), material(0.3, RHO));
-    let mp = mass_properties(&m, &consistent(&m).unwrap()).unwrap();
+    let mp = mass_properties(&m, &consistent(&m, None).unwrap()).unwrap();
     let area =
         0.5 * ((tri[1][0] - tri[0][0]) * (tri[2][1] - tri[0][1]) - (tri[2][0] - tri[0][0]) * (tri[1][1] - tri[0][1]));
     c.at_most("M1 mass", rel(mp.mass, RHO * t * area), 1e-12);

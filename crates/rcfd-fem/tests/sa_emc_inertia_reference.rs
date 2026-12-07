@@ -370,7 +370,7 @@ fn spin() -> (SolidModel, Vec<f64>, Vec<f64>) {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&model).unwrap(),
+        m: consistent(&model, None).unwrap(),
         offset,
         omega,
     };

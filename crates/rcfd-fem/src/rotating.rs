@@ -23,7 +23,7 @@ use crate::element::{element_for, ElementMatrix};
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::{assemble_geometric, Prestress};
-use crate::mass::{consistent_with, element_mass};
+use crate::mass::{consistent, element_mass};
 use crate::modal::{modal_analysis, ModalOptions, ModalResult};
 use crate::model::{Load, SolidModel};
 use crate::mpc::Transformation;
@@ -275,7 +275,7 @@ impl<'a> RotatingPart<'a> {
             }
         };
         let kg1 = assemble_geometric(model, &prestress, threads)?;
-        let m = consistent_with(model, threads)?;
+        let m = consistent(model, threads)?;
         let m_perp = spin_softening_mass(model, axis, threads)?;
         Ok(RotatingPart {
             model,

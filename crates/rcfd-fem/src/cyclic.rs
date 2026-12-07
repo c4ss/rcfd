@@ -20,11 +20,11 @@
 //! The modal and the static harmonic paths take the orthotropic and the tabulated material when every material with its
 //! own axes has cylindrical axes about the cyclic axis and origin (the material is then the same in every sector);
 //! other axes are refused by name ([`crate::mat_ortho::check_cyclic_axes`]).
-use crate::assemble::{point_stiffness, stiffness_with};
+use crate::assemble::{point_stiffness, stiffness};
 use crate::constraint::Prescribed;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::modal::{frequency, ModalOptions};
 use crate::model::{Constraint, SolidModel};
 use crate::mpc::{self, Transformation, REFERENCE_UNKNOWNS};
@@ -326,12 +326,12 @@ fn check_cyclic_model(model: &SolidModel) -> Result<bool> {
     }
 }
 
-/// The sector stiffness: the per-point stiffness for a model with either material, else [`stiffness_with`].
+/// The sector stiffness: the per-point stiffness for a model with either material, else [`stiffness`].
 fn cyclic_stiffness(model: &SolidModel, points: bool, threads: Option<usize>) -> Result<CsrMatrix> {
     if points {
         point_stiffness(model, threads)
     } else {
-        stiffness_with(model, threads)
+        stiffness(model, threads)
     }
 }
 
@@ -398,7 +398,7 @@ pub fn modal_analysis_harmonic(
     let multiplicity = if 2 * harmonic < sectors { 2 } else { 1 };
     let mut k = cyclic_stiffness(model, points, options.threads)?;
     mpc::add_supports(&mut k, model)?;
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let (k2, m2) = if multiplicity == 2 {
         (doubled_matrix(&k), doubled_matrix(&m))
     } else {

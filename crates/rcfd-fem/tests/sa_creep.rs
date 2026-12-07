@@ -527,7 +527,7 @@ fn n2_n3_refusals_and_no_time_no_creep() {
                 "element set 'all'",
             ),
         ),
-        ("stiffness", not_yet(&stiffness(&cm), "element set 'all'")),
+        ("stiffness", not_yet(&stiffness(&cm, None), "element set 'all'")),
         (
             "elasticity_matrix",
             not_yet(&mat.elasticity_matrix(), "the element-constant elasticity matrix"),

@@ -160,7 +160,7 @@ fn w1_w2_w4_strain_energy_and_n2() {
             let work: f64 = f.iter().zip(u).map(|(a, b)| a * b).sum();
             let w1 = (u_energy - work / 2.0).abs() / (work / 2.0);
             let n2 = (u_energy - work).abs() / work;
-            let k = stiffness(&model).unwrap();
+            let k = stiffness(&model, None).unwrap();
             let mut ku = vec![0.0; u.len()];
             k.matvec(u, &mut ku);
             let utku: f64 = u.iter().zip(&ku).map(|(a, b)| a * b).sum();

@@ -57,15 +57,10 @@ pub fn element_mass_with_rule(
     Ok(m)
 }
 
-/// The consistent mass matrix of a model, with the available parallelism.
-pub fn consistent(model: &SolidModel) -> Result<CsrMatrix> {
-    consistent_with(model, None)
-}
-
 /// The consistent mass matrix with `threads` workers (`None`: the available parallelism); bit-identical for any value.
 /// A Beam2 element gives [`crate::beam::element_mass`], a Shell4 element [`crate::shell::element_mass`], a Shell3
 /// element [`crate::shell3::element_mass`].
-pub fn consistent_with(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
+pub fn consistent(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
     assemble_with(model, threads, |ctx| {
         if ctx.kind == crate::mesh::ElementKind::Beam2 {
             return crate::beam::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);

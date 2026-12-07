@@ -116,7 +116,7 @@ fn box_closed() -> Vec<(&'static str, f64)> {
 fn c1_c2_c4_c5_box_mesh() {
     for (what, g) in [("B", Grading::Uniform), ("BG", Grading::Expansion(3.0))] {
         let fv = box_mesh([3, 4, 5], [1.0, 2.0, 3.0], [g, Grading::Uniform, Grading::Uniform]).unwrap();
-        let m = from_mesh(&fv).unwrap();
+        let m = from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default()).unwrap();
         check_counts_and_cells(what, &m, &fv, ElementKind::Hex8);
         let v = rel(volume(&m), 6.0);
         println!("{what}: C2 volume rel {v:.3e}");
@@ -142,7 +142,7 @@ fn c1_c3_c3b_c4_c5_c12_annulus() {
     // AQ: quarter annulus, 24 chords of pi / 48.
     let mut fv = annulus_3d_sector(24, 3, 2, 1.0, 2.0, 1.0, PI / 2.0, Grading::Uniform).unwrap();
     fv.add_cell_zone("half", (0..72).collect()).unwrap();
-    let m = from_mesh(&fv).unwrap();
+    let m = from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default()).unwrap();
     assert_eq!(fv.n_points(), 300);
     check_counts_and_cells("AQ", &m, &fv, ElementKind::Hex8);
     let v = volume(&m);
@@ -160,7 +160,7 @@ fn c1_c3_c3b_c4_c5_c12_annulus() {
     );
     // AF: full ring, 96 chords.
     let fv = annulus_3d(96, 2, 2, 1.0, 2.0, 1.0, 0.0, Grading::Uniform).unwrap();
-    let m = from_mesh(&fv).unwrap();
+    let m = from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default()).unwrap();
     assert_eq!(fv.n_points(), 864);
     check_counts_and_cells("AF", &m, &fv, ElementKind::Hex8);
     let v = volume(&m);
@@ -208,7 +208,12 @@ fn c7_prism_pyramid_polyhedron_and_mixed_refused() {
             vec![2, 0, 3, 5],
         ]],
     );
-    expect_cell("prism", from_mesh(&prism), 0, "prism");
+    expect_cell(
+        "prism",
+        from_mesh(&prism, &rcfd_fem::convert::ConvertOptions::default()),
+        0,
+        "prism",
+    );
     let pyramid = single(
         vec![
             [0.0, 0.0, 0.0],
@@ -225,7 +230,12 @@ fn c7_prism_pyramid_polyhedron_and_mixed_refused() {
             vec![3, 0, 4],
         ]],
     );
-    expect_cell("pyramid", from_mesh(&pyramid), 0, "pyramid");
+    expect_cell(
+        "pyramid",
+        from_mesh(&pyramid, &rcfd_fem::convert::ConvertOptions::default()),
+        0,
+        "pyramid",
+    );
     let mut pts = Vec::new();
     for z in [0.0, 1.0] {
         for i in 0..6 {
@@ -238,7 +248,12 @@ fn c7_prism_pyramid_polyhedron_and_mixed_refused() {
         let j = (i + 1) % 6;
         faces.push(vec![i, j, j + 6, i + 6]);
     }
-    expect_cell("hexagonal prism", from_mesh(&single(pts, vec![faces])), 0, "polyhedron");
+    expect_cell(
+        "hexagonal prism",
+        from_mesh(&single(pts, vec![faces]), &rcfd_fem::convert::ConvertOptions::default()),
+        0,
+        "polyhedron",
+    );
     // Mixed: a tetrahedron (cell 0) and a hexahedron (cell 1), not touching.
     let mut pts = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for c in 0..8 {
@@ -255,5 +270,10 @@ fn c7_prism_pyramid_polyhedron_and_mixed_refused() {
     ];
     let tet = vec![vec![0, 1, 2], vec![0, 1, 3], vec![1, 2, 3], vec![0, 2, 3]];
     let mixed = single(pts, vec![tet, hex]);
-    expect_cell("mixed", from_mesh(&mixed), 1, "hexahedron in a mesh of tetrahedra");
+    expect_cell(
+        "mixed",
+        from_mesh(&mixed, &rcfd_fem::convert::ConvertOptions::default()),
+        1,
+        "hexahedron in a mesh of tetrahedra",
+    );
 }

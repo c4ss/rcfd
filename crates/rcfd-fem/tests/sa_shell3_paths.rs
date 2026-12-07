@@ -327,7 +327,7 @@ fn tr6_free_rigid_motions_with_shell3_nodes() {
     let z6b = count(&h2);
     c.holds("TR6 (Z6) the H2 model", z6b == 0, &format!("{z6b}"));
     let frm = free_rigid_motions(&free, &[]).unwrap();
-    let k = stiffness(&free).unwrap();
+    let k = stiffness(&free, None).unwrap();
     let kmax = max_abs(k.val.iter().copied());
     let mut worst = 0.0f64;
     for x in frm.fields(&free) {

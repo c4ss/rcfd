@@ -5,7 +5,7 @@
 mod common;
 use common::{boundary_nodes, rebuild};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::assemble::{assemble_with, stiffness_with};
+use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::element_for;
@@ -312,14 +312,14 @@ fn s1_d1_symmetry_and_thread_identity() {
     let mut worst: f64 = 0.0;
     for kind in KINDS {
         let pm = model_of(patch_mesh(kind));
-        let k1 = stiffness_with(&pm, Some(1)).unwrap();
-        let k8 = stiffness_with(&pm, Some(8)).unwrap();
+        let k1 = stiffness(&pm, Some(1)).unwrap();
+        let k8 = stiffness(&pm, Some(8)).unwrap();
         let same = k1.row_ptr == k8.row_ptr
             && k1.col == k8.col
             && k1.val.iter().zip(&k8.val).all(|(a, b)| a.to_bits() == b.to_bits());
         let s_p = symmetry(&k1);
-        let s_u = symmetry(&stiffness_with(&model_of(uniaxial_mesh(kind)), None).unwrap());
-        let s_r = symmetry(&stiffness_with(&reaction_case(kind).0, None).unwrap());
+        let s_u = symmetry(&stiffness(&model_of(uniaxial_mesh(kind)), None).unwrap());
+        let s_r = symmetry(&stiffness(&reaction_case(kind).0, None).unwrap());
         println!(
             "S1/D1 {:?}: patch K {} x {} ({} entries), 1 and 8 threads bit-equal {}; symmetry patch {:.3e}, uniaxial {:.3e}, \
              reactions {:.3e} (limit 1e-13)",

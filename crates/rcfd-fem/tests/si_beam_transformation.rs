@@ -471,7 +471,7 @@ fn z1_to_z6_free_rigid_motions_with_rotations() {
     c.holds("Z5 joined model", z5 == 0, &format!("{z5}"));
     // Z6: the free fields of Z1 are in the null space of the beam stiffness.
     let frm = free_rigid_motions(&free, &[]).unwrap();
-    let k = stiffness(&free).unwrap();
+    let k = stiffness(&free, None).unwrap();
     let kmax = max_abs(k.val.iter().copied());
     let mut worst = 0.0f64;
     for x in frm.fields(&free) {

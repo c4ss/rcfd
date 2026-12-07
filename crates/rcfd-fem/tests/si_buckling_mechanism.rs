@@ -248,7 +248,7 @@ struct InTest {
 
 fn in_test(m: &SolidModel) -> InTest {
     let tr = mpc::transformation(m, &[]).unwrap();
-    let mut k = stiffness(m).unwrap();
+    let mut k = stiffness(m, None).unwrap();
     mpc::add_supports(&mut k, m).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];
     let (kr, _) = tr.reduce(&k, &zero).unwrap();
@@ -434,7 +434,7 @@ fn a3_c1_c5_soft_spring_solved() {
     );
     // C5: bit-equal to the reduction in the test.
     let tr = mpc::transformation(&m, &[]).unwrap();
-    let mut kk = stiffness(&m).unwrap();
+    let mut kk = stiffness(&m, None).unwrap();
     mpc::add_supports(&mut kk, &m).unwrap();
     let kg = geometric_stiffness(&m, &p, None).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];

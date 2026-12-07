@@ -6,7 +6,7 @@
 mod common;
 use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::assemble::{assemble_with, stiffness, stiffness_with};
+use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::{b_matrix, element_for, ElementMatrix};
@@ -839,7 +839,7 @@ fn d1_d2_rf4_dispatch_is_the_element() {
         mesh.add_block(ElementKind::Hex8, (0..8).collect()).unwrap();
         mesh.add_element_set("all", vec![0]).unwrap();
         let model = model_of(with_formulation(mesh, f), 0.3);
-        let k = stiffness(&model).unwrap();
+        let k = stiffness(&model, None).unwrap();
         let ke = element_stiffness(f, &coords, &d).unwrap();
         let mut same = true;
         for i in 0..24 {
@@ -854,8 +854,8 @@ fn d1_d2_rf4_dispatch_is_the_element() {
         );
         // D1: threads.
         let c = tip_shear(cantilever(2.0, 0.3, f, Support::Beam));
-        let k1 = stiffness_with(&c, Some(1)).unwrap();
-        let k8 = stiffness_with(&c, Some(8)).unwrap();
+        let k1 = stiffness(&c, Some(1)).unwrap();
+        let k8 = stiffness(&c, Some(8)).unwrap();
         let bits = k1.val.iter().zip(&k8.val).all(|(a, b)| a.to_bits() == b.to_bits()) && k1.col == k8.col;
         ch.holds(&format!("D1 {name} cantilever 1 and 8 threads bit for bit"), bits, "");
         // D2: the recovered strains are point_strains.

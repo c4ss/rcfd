@@ -275,7 +275,7 @@ fn s0_s1_s2_free_spinning_bar() {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&model).unwrap(),
+        m: consistent(&model, None).unwrap(),
         offset,
         omega,
     };
@@ -632,7 +632,7 @@ fn s0c_s1c_s2c_free_spinning_bar_known_miss() {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&model).unwrap(),
+        m: consistent(&model, None).unwrap(),
         offset,
         omega,
     };

@@ -109,7 +109,7 @@ fn split_ok(model: &SolidModel, rep: &RankReport) -> bool {
 
 fn reduce_of(model: &SolidModel) -> Vec<usize> {
     let fixed = prescribed_equations(model, &[]).unwrap();
-    let k = rcfd_fem::assemble::stiffness_with(model, None).unwrap();
+    let k = rcfd_fem::assemble::stiffness(model, None).unwrap();
     let f = vec![0.0; k.n];
     reduce(&k, &f, &fixed).unwrap().free().to_vec()
 }
@@ -332,7 +332,7 @@ fn r10_a_stalling_rank_ends_the_solve_with_a_located_time_out() {
 fn n1_a_split_node_is_refused_naming_the_node() {
     let model = cube(4);
     let fixed = prescribed_equations(&model, &[]).unwrap();
-    let k = rcfd_fem::assemble::stiffness_with(&model, None).unwrap();
+    let k = rcfd_fem::assemble::stiffness(&model, None).unwrap();
     let f = vec![0.0; k.n];
     let sys = reduce(&k, &f, &fixed).unwrap();
     let dofs = model.dof_map();

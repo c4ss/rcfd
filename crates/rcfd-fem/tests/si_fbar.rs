@@ -413,7 +413,7 @@ fn ss1_n3_tangent_at_rest_is_the_b_bar_stiffness() {
         ("4 x 2 x 2 box", box_mesh(BBAR), box_mesh(FULL)),
     ] {
         let n = bbar.dof_map().n_equations();
-        let k_lin = stiffness(&bbar).unwrap();
+        let k_lin = stiffness(&bbar, None).unwrap();
         let kt = tangent(&bbar, &vec![0.0; n], &initial_states(&bbar).unwrap(), Some(4)).unwrap();
         ch.at_most(
             &format!("SS1 {name}: max |K_T(0) - K_Bbar| / max |K_Bbar|"),

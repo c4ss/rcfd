@@ -1,7 +1,7 @@
 //! The linear static solve (solver choice: ADR 0282).
 //!
 //! Steps: the load vector ([`crate::loads::nodal_load_vector`]), the prescribed equations and the check of free
-//! rigid-body motions ([`crate::constraint`]), the stiffness ([`crate::assemble::stiffness_with`]), the symmetric
+//! rigid-body motions ([`crate::constraint`]), the stiffness ([`crate::assemble::stiffness`]), the symmetric
 //! elimination ([`crate::constraint::reduce`]), the solve of `K_FF u_F = f_F - K_FP g` by the envelope `L D L^T`
 //! (default) or by CG with Jacobi, and the reactions `K u - f`. A pivot `d_i <= 1e-10 a_ii` of the direct solve is
 //! refused as a singular stiffness (a mechanism the constraint check cannot see).

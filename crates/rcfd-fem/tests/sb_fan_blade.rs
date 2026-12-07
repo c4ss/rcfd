@@ -352,7 +352,7 @@ fn tip_displacement(model: &SolidModel, r: &SolidResult) -> f64 {
 
 /// Effective mass fractions of each mode for the six rigid motions about the origin.
 fn effective_fractions(model: &SolidModel, r: &ModalResult) -> Vec<[f64; 6]> {
-    let m = consistent(model).unwrap();
+    let m = consistent(model, None).unwrap();
     let rig = rigid_motions(model, [0.0; 3]);
     let mr: Vec<Vec<f64>> = rig.iter().map(|v| mv(&m, v)).collect();
     let dotv = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();

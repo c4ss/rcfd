@@ -649,7 +649,7 @@ fn r1_n3_refusals() {
             "modal_analysis_with",
             modal_analysis_with(&m, &[], &ModalOptions::new(2)).map(|_| ()),
         ),
-        ("stiffness", stiffness(&m).map(|_| ())),
+        ("stiffness", stiffness(&m, None).map(|_| ())),
         (
             "Integrator::new",
             Integrator::new(&m, &[], &TransientOptions::new(1e-4)).map(|_| ()),

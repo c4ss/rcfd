@@ -15,7 +15,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_dist::comm::{CommError, Communicator, Tag, DEFAULT_TIMEOUT};
 use rcfd_dist::krylov::{self, gnorm2};
 use rcfd_dist::{run_ranks_with_timeout, DistCsr, DistOperator, HaloPlan};
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::constraint::{check_rigid_body_motions, prescribed_equations, reactions, reduce, Prescribed};
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::solve::MAX_RESTARTS;
@@ -68,7 +68,7 @@ fn prepare(
     let f = nodal_load_vector(model, forces)?;
     let fixed = prescribed_equations(model, prescribed)?;
     check_rigid_body_motions(model, &fixed)?;
-    let k = stiffness_with(model, threads)?;
+    let k = stiffness(model, threads)?;
     let sys = reduce(&k, &f, &fixed)?;
     Ok(Prepared {
         dofs,

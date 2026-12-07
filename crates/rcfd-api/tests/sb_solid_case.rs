@@ -174,7 +174,7 @@ fn gmsh_lib(file: &str) -> SolidModel {
         .join("../rcfd-io/tests/data")
         .join(file);
     let fv = rcfd_io::gmsh::read_file(path).unwrap();
-    let mut mesh = rcfd_fem::convert::from_mesh(&fv).unwrap();
+    let mut mesh = rcfd_fem::convert::from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default()).unwrap();
     let a = node_at(&mesh, [0.0, 0.0, 0.0]);
     let b = node_at(&mesh, [0.0, 1.0, 0.0]);
     mesh.add_node_set("corner_a", vec![a]).unwrap();
@@ -361,7 +361,7 @@ fn a10_a7_k3_bar_hex8() {
     let model = &r.setup.model;
     let m = modal_of(&r);
     println!("bar frequencies {:?}, iterations {}", m.frequencies, m.iterations);
-    let mass = consistent(model).unwrap();
+    let mass = consistent(model, None).unwrap();
     let dofs = model.dof_map();
     let ax: Vec<f64> = m
         .modes

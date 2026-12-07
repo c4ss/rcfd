@@ -258,7 +258,7 @@ fn cases() -> Vec<(Case, usize, usize)> {
 // ---------------------------------------------------------------------------------------------------------- harness
 
 fn system(case: &Case) -> ReducedSystem {
-    let k = stiffness(&case.model).unwrap();
+    let k = stiffness(&case.model, None).unwrap();
     system_of(case, k)
 }
 

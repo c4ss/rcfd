@@ -412,7 +412,7 @@ fn d5_to_d8_contributions() {
         }
     }
     let reference = solve(&bar, &[], &[], &NewtonOptions::new(1)).unwrap();
-    let k0 = stiffness(&bar).unwrap();
+    let k0 = stiffness(&bar, None).unwrap();
     // The first and the last free equation: the constrained components are x at xmin, y at ymin, z at zmin.
     let dofs = bar.dof_map();
     let fixed: Vec<bool> = {
@@ -691,7 +691,7 @@ fn entries(
             "E3 modal_analysis",
             modal_analysis_with(model, pres, &ModalOptions::new(2)).map(|_| ()),
         ),
-        ("E4 stiffness", stiffness(model).map(|_| ())),
+        ("E4 stiffness", stiffness(model, None).map(|_| ())),
         (
             "E5 nonlinear::solve",
             solve(model, pres, &[], &NewtonOptions::new(1)).map(|_| ()),
@@ -783,7 +783,7 @@ fn d6b_off_pattern_contribution() {
     let mut c = Checks::new();
     let bar = stretch_bar(E_MOD);
     let reference = solve(&bar, &[], &[], &NewtonOptions::new(1)).unwrap();
-    let k0 = stiffness(&bar).unwrap();
+    let k0 = stiffness(&bar, None).unwrap();
     let dofs = bar.dof_map();
     let mut fixed = vec![false; dofs.n_equations()];
     for (set, comp) in [("xmin", 0), ("ymin", 1), ("zmin", 2)] {
@@ -997,7 +997,7 @@ fn d6c_off_pattern_contribution() {
     let mut c = Checks::new();
     let bar = stretch_bar(E_MOD);
     let reference = solve(&bar, &[], &[], &NewtonOptions::new(1)).unwrap();
-    let k0 = stiffness(&bar).unwrap();
+    let k0 = stiffness(&bar, None).unwrap();
     let dofs = bar.dof_map();
     let mut fixed = vec![false; dofs.n_equations()];
     for (set, comp) in [("xmin", 0), ("ymin", 1), ("zmin", 2)] {

@@ -310,7 +310,7 @@ fn start(model: &SolidModel, nl: &NlTransientSetup, text: &str) -> Result<Start,
                 ),
             ));
         }
-        let m = consistent(model).map_err(|e| diag(text, "nonlinear.initial", e.to_string()))?;
+        let m = consistent(model, None).map_err(|e| diag(text, "nonlinear.initial", e.to_string()))?;
         let spin = SteadySpin { m, offset, omega };
         let ext = DriverExtensions {
             contributions: vec![&spin],

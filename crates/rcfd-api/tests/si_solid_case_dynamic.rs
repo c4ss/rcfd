@@ -318,7 +318,7 @@ fn b3_t1_to_t4_free_vibration_of_the_bar() {
             let mut it = Integrator::new(&lib, &[], &o).unwrap();
             let u0: Vec<f64> = phi.iter().map(|x| 1.0 * x).collect();
             it.start(0.0, &u0, &vec![0.0; phi.len()]).unwrap();
-            let mp = mv(&consistent(&lib).unwrap(), &phi);
+            let mp = mv(&consistent(&lib, None).unwrap(), &phi);
             let (mut ke, mut se, mut q, mut p) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             for s in 0..=steps {
                 if s > 0 {

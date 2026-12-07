@@ -337,7 +337,7 @@ fn zero_rotation_rows(modes: &mut [Vec<f64>], components: &[usize]) {
 fn nn_six_rigid_fields_with_rotation_components() {
     let mut c = Checks::new();
     for (name, m) in nn_models() {
-        let k = stiffness(&m).unwrap();
+        let k = stiffness(&m, None).unwrap();
         let all: Vec<usize> = (0..m.dof_map().n_equations()).collect();
         let (points, components) = rows(&m, &all);
         let modes = structural_rigid_body_modes(&points, &components);
@@ -415,7 +415,7 @@ fn it_plates_strips_and_beam_against_the_direct_solve() {
             }
         }
         // IT5: the hierarchy of S1.
-        let k = stiffness(&model).unwrap();
+        let k = stiffness(&model, None).unwrap();
         let f = nodal_load_vector(&model, &forces).unwrap();
         let fixed = prescribed_equations(&model, &prescribed).unwrap();
         let sys = reduce(&k, &f, &fixed).unwrap();
@@ -439,7 +439,7 @@ fn nc1_rotation_components_change_the_count() {
     let mut c = Checks::new();
     for case in [beam(), strip("C4 Shell4 strip", false)] {
         let m = &case.model;
-        let k = stiffness(m).unwrap();
+        let k = stiffness(m, None).unwrap();
         let f = nodal_load_vector(m, &case.forces).unwrap();
         let fixed = prescribed_equations(m, &case.prescribed).unwrap();
         let sys = reduce(&k, &f, &fixed).unwrap();
@@ -487,7 +487,7 @@ fn solid_cantilever() -> SolidModel {
 fn b2_solid_only_bits_unchanged() {
     let mut c = Checks::new();
     let m = solid_cantilever();
-    let k = stiffness(&m).unwrap();
+    let k = stiffness(&m, None).unwrap();
     let f = nodal_load_vector(&m, &[]).unwrap();
     let fixed = prescribed_equations(&m, &[]).unwrap();
     let sys = reduce(&k, &f, &fixed).unwrap();

@@ -133,7 +133,7 @@ struct Rod {
 fn rod_modes() -> Rod {
     let m = rod(base(0.0));
     let modal = modal_analysis(&m, &ModalOptions::new(2)).unwrap();
-    let mass = consistent(&m).unwrap();
+    let mass = consistent(&m, None).unwrap();
     let mut phi = modal.modes[0].clone();
     let norm = dot(&phi, &mv(&mass, &phi)).sqrt();
     for x in phi.iter_mut() {

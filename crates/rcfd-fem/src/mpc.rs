@@ -34,7 +34,7 @@ use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{Constraint, ElasticSupport, SolidModel, SolidResult, SolverStats};
 use crate::solve::conjugate_gradient;
@@ -1445,7 +1445,7 @@ pub fn modal_analysis_mpc(model: &SolidModel, extra: &[Prescribed], options: &Mo
     let n = tr.n_mesh();
     let mut k = crate::assemble::stiffness_with_materials(model, options.threads)?;
     add_supports(&mut k, model)?;
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let zero = vec![0.0; tr.n_unknowns()];
     let (kr, _) = tr.reduce(&k, &zero)?;
     let (mr, _) = tr.reduce(&m, &zero)?;

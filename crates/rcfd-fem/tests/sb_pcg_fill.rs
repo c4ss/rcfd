@@ -2,7 +2,7 @@
 //! on the cantilevers of ADR 0282. Checks A0 to A4, C3, F1, F2, S1, P1, R1, the negative controls N1 to N3 and the record
 //! X1; H1 is the heavy record (`#[ignore]`). The set-up helpers are copied from `sb_pcg.rs` (ADR 0282).
 
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
 use rcfd_fem::solve::{
@@ -125,7 +125,7 @@ fn print(tag: &str, r: &SolidResult, rep: &SolveReport, secs: f64) {
 fn reduced(model: &SolidModel) -> (CsrMatrix, CsrMatrix, Vec<usize>, DofMap) {
     let dofs = model.dof_map();
     let fixed = prescribed_equations(model, &[]).unwrap();
-    let k = stiffness_with(model, None).unwrap();
+    let k = stiffness(model, None).unwrap();
     let f = vec![0.0; dofs.n_equations()];
     let sys = reduce(&k, &f, &fixed).unwrap();
     let free = sys.free().to_vec();

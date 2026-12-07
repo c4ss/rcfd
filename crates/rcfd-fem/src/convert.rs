@@ -4,7 +4,7 @@
 //! stays acyclic). Boundary patches become surface sets (normals out of the solid) and node sets of the patch's name;
 //! cell zones become element sets; every converted mesh has the element set `all` and the node set `all`. Prisms,
 //! pyramids and general polyhedra are refused naming the cell ([`FemError::UnsupportedCell`]), never split or
-//! approximated. On the opt-in entry [`from_mesh_with`] with [`ConvertOptions::prisms`] a mesh of prisms gives one
+//! approximated. On the opt-in entry [`from_mesh`] with [`ConvertOptions::prisms`] a mesh of prisms gives one
 //! Wedge6 block, and pyramids are refused together with their ids and count.
 
 use crate::builders::MidEdgeNode;
@@ -23,7 +23,7 @@ enum Shape {
     Wedge,
 }
 
-/// What the caller asks of [`from_mesh_with`]. The default is [`from_mesh`] exactly.
+/// What the caller asks of [`from_mesh`]. The default is [`from_mesh`] exactly.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ConvertOptions {
@@ -212,19 +212,6 @@ fn boundary_face(inc: &BTreeMap<Vec<usize>, Vec<FaceRef>>, key: &[usize], what: 
     }
 }
 
-/// A [`SolidMesh`] from a finite-volume mesh whose cells are all tetrahedra or all hexahedra. Node `i` is point `i`
-/// (same coordinates), element `i` is cell `i`, in one Tet4 or Hex8 block; the node order of each element is recovered
-/// from the cell's face loops (topologically: warped cells are recovered as well; an element the order makes inverted
-/// is refused by [`SolidMesh::add_block`]). Each patch with at least one face gives a surface set and a node set of its
-/// name; each cell zone with at least one cell an element set of its name; each node set of the mesh a node set of its
-/// name; plus the sets `all`.
-///
-/// Refused: a prism, a pyramid or any other polyhedron, and a cell of the other shape than cell 0
-/// ([`FemError::UnsupportedCell`] naming the cell); a mesh without cells; a patch or zone named `all` (a duplicate set).
-pub fn from_mesh(mesh: &Mesh) -> Result<SolidMesh> {
-    from_mesh_with(mesh, &ConvertOptions::default())
-}
-
 // The ids of the pyramid cells of a mesh (five faces: four triangles and one quadrilateral, five points).
 fn pyramid_cells(mesh: &Mesh) -> Vec<usize> {
     (0..mesh.n_cells())
@@ -241,12 +228,22 @@ fn pyramid_cells(mesh: &Mesh) -> Vec<usize> {
         .collect()
 }
 
-/// [`from_mesh`] with options. With the default options it is [`from_mesh`] (the same code path). With
+/// A [`SolidMesh`] from a finite-volume mesh whose cells are all tetrahedra or all hexahedra. Node `i` is point `i`
+/// (same coordinates), element `i` is cell `i`, in one Tet4 or Hex8 block; the node order of each element is recovered
+/// from the cell's face loops (topologically: warped cells are recovered as well; an element the order makes inverted
+/// is refused by [`SolidMesh::add_block`]). Each patch with at least one face gives a surface set and a node set of its
+/// name; each cell zone with at least one cell an element set of its name; each node set of the mesh a node set of its
+/// name; plus the sets `all`.
+///
+/// Refused: a prism, a pyramid or any other polyhedron, and a cell of the other shape than cell 0
+/// ([`FemError::UnsupportedCell`] naming the cell); a mesh without cells; a patch or zone named `all` (a duplicate set).
+///
+/// With
 /// [`ConvertOptions::prisms`] a mesh whose cells are all prisms gives one Wedge6 block (the bottom triangle the first
 /// triangular face loop reversed, each top node the neighbour of its bottom corner off the bottom triangle); a mesh
 /// with pyramids is refused before any cell is converted, naming every pyramid cell and their count; a mixed mesh is
-/// refused as by [`from_mesh`] (the shape of cell 0 decides).
-pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh> {
+/// refused as without (the shape of cell 0 decides).
+pub fn from_mesh(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh> {
     let nc = mesh.n_cells();
     if options.prisms {
         let pyramids = pyramid_cells(mesh);

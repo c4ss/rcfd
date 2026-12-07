@@ -899,7 +899,7 @@ fn d1_d2_diagnosis_after_amendment1() {
             mmax / moment_scale(t, GRAD),
             1e-13,
         );
-        let kk = stiffness(&m).unwrap();
+        let kk = stiffness(&m, None).unwrap();
         let f = nodal_load_vector(&m, &[]).unwrap();
         let dofs = m.dof_map();
         let held: Vec<usize> = (0..6).map(|i| dofs.equation(0, i).unwrap()).collect();

@@ -141,7 +141,7 @@ fn f618_h_halvings_cantilever() {
     let (m, eq) = cantilever();
     let plain = nl_solve(&m, &[], &[], &NewtonOptions::new(2)).unwrap();
     let tau = 0.35 * plain.result.displacement_values()[eq];
-    let kick = 10.0 * rcfd_fem::assemble::stiffness(&m).unwrap().diag()[eq];
+    let kick = 10.0 * rcfd_fem::assemble::stiffness(&m, None).unwrap().diag()[eq];
     println!(
         "H: tip deflection {:e}, tau {tau:e}, kick {kick:e}",
         plain.result.displacement_values()[eq]

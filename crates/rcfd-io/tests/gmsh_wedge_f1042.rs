@@ -1,4 +1,4 @@
-//! ADR 1000, F-1042: prisms read into Wedge6 and Wedge15 through the opt-in entries `convert::from_mesh_with` (with
+//! ADR 1000, F-1042: prisms read into Wedge6 and Wedge15 through the opt-in entries `convert::from_mesh` (with
 //! `ConvertOptions::prisms`) and `gmsh_solid::read_file_with_prisms`; pyramids refused with their ids and count.
 //!
 //! Rows R1 to R3 of the registration. The files are the four `prism_*.msh` the repository held and those of
@@ -6,7 +6,7 @@
 //! and `met` or `MISSED` per row before its one assertion.
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::convert::{from_mesh_with, ConvertOptions};
+use rcfd_fem::convert::{from_mesh, ConvertOptions};
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, SolidMesh};
 use rcfd_io::gmsh;
@@ -64,7 +64,7 @@ fn r1_prism_files_read_as_wedge6() {
         "prism_v4.1_bin.msh",
     ] {
         let flow = gmsh::read_file(data(file)).unwrap();
-        let m = match from_mesh_with(&flow, &prisms()) {
+        let m = match from_mesh(&flow, &prisms()) {
             Ok(m) => m,
             Err(e) => {
                 c.holds(&format!("R1 {file}"), false, &format!("refused: {e}"));
@@ -149,13 +149,13 @@ fn node_list(name: &str) -> NodeList {
 fn r2_gmsh_wedge_files() {
     let mut c = Checks(Vec::new());
     let none = SolidImportOptions::default();
-    // The Wedge6 file against from_mesh_with of its flow mesh.
+    // The Wedge6 file against from_mesh of its flow mesh.
     let w6_file = data("gmsh_f1042_wedge6_v4.1.msh");
-    let old = from_mesh_with(&gmsh::read_file(&w6_file).unwrap(), &prisms()).unwrap();
+    let old = from_mesh(&gmsh::read_file(&w6_file).unwrap(), &prisms()).unwrap();
     let new = gmsh_solid::read_file_with_prisms(&w6_file, &none).map(|x| x.0);
     let ok = new.as_ref().is_ok_and(|n| equal(n, &old));
     c.holds(
-        "R2 Wedge6 file against from_mesh_with of its flow mesh",
+        "R2 Wedge6 file against from_mesh of its flow mesh",
         ok,
         &format!(
             "{} nodes, {} elements: {}",
@@ -384,12 +384,12 @@ fn r3_pyramids_refused_with_ids_and_count() {
         got.is_err() && ids.len() == 2 && msg.contains("2 pyramid cells") && msg.contains(&want),
         &format!("expected '2 pyramid cells' and '{want}'; got: {msg}"),
     );
-    // 2. A cube of 6 pyramids about its centre, from_mesh_with.
+    // 2. A cube of 6 pyramids about its centre, from_mesh.
     let flow = gmsh::read_bytes(&pyramid_cube()).unwrap();
-    let got = from_mesh_with(&flow, &prisms()).map(|_| ());
+    let got = from_mesh(&flow, &prisms()).map(|_| ());
     let msg = got.as_ref().err().map(|e| e.to_string()).unwrap_or_default();
     c.holds(
-        "R3 cube of 6 pyramids, from_mesh_with",
+        "R3 cube of 6 pyramids, from_mesh",
         got.is_err() && msg.contains("6 pyramid cells") && msg.contains("cells 0, 1, 2, 3, 4, 5"),
         &format!("expected '6 pyramid cells' and 'cells 0, 1, 2, 3, 4, 5'; got: {msg}"),
     );
@@ -403,10 +403,10 @@ fn r3_pyramids_refused_with_ids_and_count() {
     );
     // 4. Negative control: a prism and a hexahedron in one mesh, the mixed refusal.
     let flow = gmsh::read_bytes(&prism_and_hexahedron()).unwrap();
-    let got = from_mesh_with(&flow, &prisms()).map(|_| ());
+    let got = from_mesh(&flow, &prisms()).map(|_| ());
     let msg = got.as_ref().err().map(|e| format!("{e:?}")).unwrap_or_default();
     c.holds(
-        "R3 prism and hexahedron, from_mesh_with",
+        "R3 prism and hexahedron, from_mesh",
         got.is_err() && msg.contains("UnsupportedCell") && msg.contains("prism"),
         &format!("expected UnsupportedCell naming the prism; got: {msg}"),
     );

@@ -191,7 +191,7 @@ fn spin(material: Material) -> Start {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&svk).unwrap(),
+        m: consistent(&svk, None).unwrap(),
         offset,
         omega,
     };

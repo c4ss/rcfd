@@ -402,7 +402,7 @@ fn s1_s2_stretched_strips() {
         let r = solve_static(&loaded, &StaticOptions::default()).unwrap();
         let pre = Prestress::from_static(&loaded, &r).unwrap();
         let res = prestressed_modes(&m, &pre, &opts(6, 1e-12)).unwrap();
-        let mass = rcfd_fem::mass::consistent(&m).unwrap();
+        let mass = rcfd_fem::mass::consistent(&m, None).unwrap();
         let bending: Vec<f64> = (0..res.modes.len())
             .filter(|&i| share(&m, &mass, &res.modes[i], 2) > 0.5)
             .map(|i| res.eigenvalues[i])

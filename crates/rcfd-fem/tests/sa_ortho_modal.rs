@@ -354,7 +354,7 @@ fn c2_n3_isotropic_constants() {
 /// D8: `max_k |lambda'_k / lambda_k - 1|` over the first three modes, `lambda' = phi^T M phi / phi^T M K^-1 M phi` with the
 /// static solve of the same model.
 fn identity(m: &SolidModel, r: &ModalResult) -> f64 {
-    let mass = consistent(m).unwrap();
+    let mass = consistent(m, None).unwrap();
     let dofs = r.dofs();
     let mut worst: f64 = 0.0;
     for k in 0..3 {
@@ -577,7 +577,7 @@ fn r1_r2_paths_after_f537() {
             );
         }
         let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
-            ("E4 stiffness", stiffness(&m).map(|_| ())),
+            ("E4 stiffness", stiffness(&m, None).map(|_| ())),
             (
                 "E5 nonlinear::solve",
                 solve(&m, &[], &[], &NewtonOptions::new(1)).map(|_| ()),

@@ -21,14 +21,14 @@
 //! the reduced solve `T K_r^{-1} T^T F`; and with a pre-stressed basis by the stiffness `K + K_sigma` the modes were
 //! computed with ([`HarmonicOptions::prestress`], D3). Models without these features take the code unchanged.
 
-use crate::assemble::stiffness_with;
+use crate::assemble::stiffness;
 use crate::constraint::{prescribed_equations, reduce};
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::free_motions::free_rigid_motions;
 use crate::geometric::{add_on_pattern, geometric_stiffness, Prestress};
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::modal::ModalResult;
 use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::Transformation;
@@ -462,7 +462,7 @@ impl HarmonicSolver {
                             format!("mode {r} has the eigenvalue {l:e} (a rigid motion: K^-1 does not exist)"),
                         ));
                     }
-                    let k = stiffness_with(model, options.threads)?;
+                    let k = stiffness(model, options.threads)?;
                     let k = match &options.prestress {
                         Some(p) => add_on_pattern(&k, &geometric_stiffness(model, p, options.threads)?),
                         None => k,
@@ -717,7 +717,7 @@ fn relief_correction(
     for &(e, _) in fixed {
         is_fixed[e] = true;
     }
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     // R: the free rigid fields, 0 at the prescribed equations, M-orthonormal (modified Gram-Schmidt, two passes).
     let mut rigid: Vec<Vec<f64>> = Vec::with_capacity(frm.count);
     let mut m_rigid: Vec<Vec<f64>> = Vec::with_capacity(frm.count);
@@ -814,7 +814,7 @@ fn relief_correction(
     let mut removed: Vec<(usize, f64)> = fixed.to_vec();
     removed.extend(support.iter().map(|&e| (e, 0.0)));
     removed.sort_by_key(|&(e, _)| e);
-    let k = stiffness_with(model, options.threads)?;
+    let k = stiffness(model, options.threads)?;
     let kc = reduce(&k, &vec![0.0; k.n], &removed)?;
     let kept = kc.free().to_vec();
     let ldlt = factor(&kc.matrix, &kept, &dofs)?;
@@ -870,7 +870,7 @@ fn transformation_correction(
         ));
     }
     let tr = crate::mpc::transformation(model, &[])?;
-    let mut k = stiffness_with(model, options.threads)?;
+    let mut k = stiffness(model, options.threads)?;
     crate::mpc::add_supports(&mut k, model)?;
     let k = match &options.prestress {
         Some(p) => add_on_pattern(&k, &geometric_stiffness(model, p, options.threads)?),

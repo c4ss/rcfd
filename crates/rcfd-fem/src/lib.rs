@@ -6,8 +6,7 @@
 //! (the elements [`hex20`], [`hex8x`], [`beam`], [`shell`], the constraints [`mpc`], [`cyclic`], and [`geometric`],
 //! [`buckling`], [`rotating`], [`nonlinear`], [`transient`], [`harmonic`]) and the advanced tier (the materials
 //! [`mat_ortho`], [`mat_table`], [`mat_visco`], [`mat_creep`], [`mat_j2`], [`mat_hyper`]; [`shell3`], [`laminate`],
-//! [`geometric_struct`], [`nonlinear_md`], [`nl_transient`], [`follower`], [`tie`], [`harmonic_direct`], [`damped`],
-//! [`gyro`], [`rotor`], [`random`], [`fatigue`], [`cms`]). A combination a path does not take is refused with
+//! [`geometric_struct`], [`nonlinear_md`], [`nl_transient`], [`harmonic_direct`], [`gyro`], [`rotor`], [`random`], [`fatigue`], [`cms`]). A combination a path does not take is refused with
 //! [`FemError::NotYetSupported`] naming the follow-up.
 //!
 //! Conventions (ADR 0270 section 2.2): SI units, global Cartesian axes; unknowns are numbered through
@@ -59,11 +58,9 @@ pub mod cms;
 pub mod constraint;
 pub mod convert;
 pub mod cyclic;
-pub mod damped;
 pub mod element;
 pub mod error;
 pub mod fatigue;
-pub mod follower;
 pub mod free_motions;
 pub mod geometric;
 pub mod geometric_struct;
@@ -113,7 +110,6 @@ pub mod shell3;
 pub mod shell_corot;
 pub mod solve;
 pub mod thermal;
-pub mod tie;
 pub mod transient;
 pub mod wedge;
 

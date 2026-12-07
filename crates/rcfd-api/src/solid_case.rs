@@ -1310,7 +1310,8 @@ impl SolidCase {
                 rcfd_io::gmsh::read_file(&path)
             }
             .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
-            let mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+            let mesh = rcfd_fem::convert::from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default())
+                .map_err(|e| diag(t, "mesh.file", e.to_string()))?;
             if m["quadratic"].as_bool().unwrap_or(false) {
                 return upgrade_to_tet10(&mesh)
                     .map(|(m, _)| m)
@@ -4275,7 +4276,7 @@ pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
                         .modes()
                         .get(m - 1)
                         .ok_or_else(|| vec![diag(t, "harmonic.mode", "above the modes found")])?;
-                    HarmonicLoad::real(matvec(&consistent(model).map_err(err)?, phi)).map_err(err)?
+                    HarmonicLoad::real(matvec(&consistent(model, None).map_err(err)?, phi)).map_err(err)?
                 }
             };
             let options =
@@ -4359,7 +4360,7 @@ fn run_transient(
         omega.get_or_insert(w);
         let phi = result.as_ref().and_then(|r| r.modes.get(m - 1)).ok_or(Err(missing))?;
         u0 = phi.iter().map(|x| amplitude * x).collect();
-        mphi = Some(matvec(&consistent(model).map_err(Ok)?, phi));
+        mphi = Some(matvec(&consistent(model, None).map_err(Ok)?, phi));
     }
     let loads = if model.loads().is_empty() {
         Vec::new()

@@ -390,20 +390,20 @@ fn ss1_ss2_ss3_n3_small_strain_limit() {
     };
     ch.at_most(
         "SS1 patch: nonlinear::tangent(0) against assemble::stiffness",
-        csr_rel_diff(&zero_tangent(&patch), &stiffness(&patch).unwrap()),
+        csr_rel_diff(&zero_tangent(&patch), &stiffness(&patch, None).unwrap()),
         1e-13,
     );
     let cant = small_cantilever(1.0);
     ch.at_most(
         "SS1 cantilever: nonlinear::tangent(0) against assemble::stiffness",
-        csr_rel_diff(&zero_tangent(&cant), &stiffness(&cant).unwrap()),
+        csr_rel_diff(&zero_tangent(&cant), &stiffness(&cant, None).unwrap()),
         1e-13,
     );
     // N3: the Full patch's tangent at 0 against the Incompatible stiffness.
     let full = patch_model(mat.clone(), FULL);
     ch.at_least(
         "N3 Full patch tangent(0) against the Incompatible stiffness",
-        csr_rel_diff(&zero_tangent(&full), &stiffness(&patch).unwrap()),
+        csr_rel_diff(&zero_tangent(&full), &stiffness(&patch, None).unwrap()),
         1e-3,
     );
 

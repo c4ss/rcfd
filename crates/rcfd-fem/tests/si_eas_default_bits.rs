@@ -259,7 +259,7 @@ fn digests() -> Vec<(&'static str, u64)> {
         m.add_load(Load::traction("xmax", [0.0, 0.0, -1.0e5])).unwrap();
         let r = solve_static(&m, &StaticOptions::default()).unwrap();
         let mut v = r.displacement_values().to_vec();
-        v.extend_from_slice(&stiffness(&m).unwrap().val);
+        v.extend_from_slice(&stiffness(&m, None).unwrap().val);
         out.push(("Incompatible cantilever solve_static and stiffness", digest(&v)));
     }
     out

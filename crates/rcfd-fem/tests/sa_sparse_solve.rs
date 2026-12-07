@@ -7,7 +7,7 @@
 
 mod common;
 use common::bits;
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
@@ -182,7 +182,7 @@ fn s6_refused_on_the_transformation_path_and_with_refinement() {
 fn reduced(model: &SolidModel) -> (CsrMatrix, Vec<f64>) {
     let f = nodal_load_vector(model, &[]).unwrap();
     let fixed = prescribed_equations(model, &[]).unwrap();
-    let k = stiffness_with(model, None).unwrap();
+    let k = stiffness(model, None).unwrap();
     let sys = reduce(&k, &f, &fixed).unwrap();
     (sys.matrix.clone(), sys.rhs.clone())
 }

@@ -685,7 +685,7 @@ fn b1_b2_box_mass_properties_and_bar_frequency() {
     let mut ch = Checks::new();
     let (o, l) = ([0.1, -0.2, 0.3], [1.2, 1.0, 0.8]);
     let model = model_of(hex20_box(o, l, [4, 3, 3]), NU);
-    let mp = mass_properties(&model, &consistent(&model).unwrap()).unwrap();
+    let mp = mass_properties(&model, &consistent(&model, None).unwrap()).unwrap();
     let m = RHO * l[0] * l[1] * l[2];
     let c = [0, 1, 2].map(|k| o[k] + l[k] / 2.0);
     // Inertia about the centre of a box: m (l_j^2 + l_k^2) / 12 on the diagonal, 0 off it.
@@ -712,7 +712,7 @@ fn b1_b2_box_mass_properties_and_bar_frequency() {
     bar.add_constraint(Constraint::displacement("ymin", 1, 0.0)).unwrap();
     bar.add_constraint(Constraint::displacement("zmin", 2, 0.0)).unwrap();
     let r = modal_analysis(&bar, &ModalOptions::new(4)).unwrap();
-    let mm = consistent(&bar).unwrap();
+    let mm = consistent(&bar, None).unwrap();
     let dofs = bar.dof_map();
     let fractions: Vec<f64> = r
         .modes

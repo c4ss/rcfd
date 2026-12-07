@@ -46,7 +46,7 @@ use crate::element::{element_for, ElementState};
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::material::PointContext;
 use crate::mesh::ElementKind;
 use crate::model::{Load, Material, SolidModel};
@@ -722,7 +722,7 @@ impl Integrator {
             table.push((l.pattern.clone(), l.table.clone()));
         }
         let threads = options.newton.threads;
-        let m = consistent_with(model, threads)?;
+        let m = consistent(model, threads)?;
         let initial = nonlinear::initial_states(model)?;
         // The stiffness part at the temperature (the constant one, or the history's first value).
         let c_temperature = match &options.temperature_history {

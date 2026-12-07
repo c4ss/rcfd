@@ -123,8 +123,8 @@ fn hex8_box() -> SolidModel {
 fn b1_models_without_shell3_give_their_former_bits() {
     let mut got: Vec<(&str, u64)> = Vec::new();
     let p = shell4_plate();
-    got.push(("Shell4 stiffness", digest(&stiffness(&p).unwrap().val)));
-    got.push(("Shell4 mass", digest(&consistent(&p).unwrap().val)));
+    got.push(("Shell4 stiffness", digest(&stiffness(&p, None).unwrap().val)));
+    got.push(("Shell4 mass", digest(&consistent(&p, None).unwrap().val)));
     got.push(("Shell4 loads", digest(&nodal_load_vector(&p, &[]).unwrap())));
     let r = solve_static(&p, &StaticOptions::default()).unwrap();
     got.push(("Shell4 solution", digest(r.displacement_values())));
@@ -149,12 +149,12 @@ fn b1_models_without_shell3_give_their_former_bits() {
         digest(&modal_analysis(&p, &opts).unwrap().frequencies),
     ));
     let b = beam_cantilever();
-    got.push(("Beam2 stiffness", digest(&stiffness(&b).unwrap().val)));
+    got.push(("Beam2 stiffness", digest(&stiffness(&b, None).unwrap().val)));
     let r = solve_static(&b, &StaticOptions::default()).unwrap();
     got.push(("Beam2 solution", digest(r.displacement_values())));
     let h = hex8_box();
-    got.push(("Hex8 stiffness", digest(&stiffness(&h).unwrap().val)));
-    got.push(("Hex8 mass", digest(&consistent(&h).unwrap().val)));
+    got.push(("Hex8 stiffness", digest(&stiffness(&h, None).unwrap().val)));
+    got.push(("Hex8 mass", digest(&consistent(&h, None).unwrap().val)));
     got.push(("Hex8 loads", digest(&nodal_load_vector(&h, &[]).unwrap())));
     let r = solve_static(&h, &StaticOptions::default()).unwrap();
     got.push(("Hex8 solution", digest(r.displacement_values())));

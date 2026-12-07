@@ -140,7 +140,7 @@ fn all_digests() -> Vec<(String, u64)> {
         );
         let field = IntegrationPointField::from_result(&model, &r).unwrap();
         push(format!("{name} stress"), digest(flat6(field.stress())));
-        let k = stiffness(&model).unwrap();
+        let k = stiffness(&model, None).unwrap();
         push(
             format!("K {name} pattern"),
             digest_usize(&k.row_ptr) ^ digest_usize(&k.col).rotate_left(1),
@@ -177,7 +177,7 @@ fn all_digests() -> Vec<(String, u64)> {
             digest(nodal.iter().flat_map(|s| s.unwrap_or([f64::NAN; 6]))),
         );
     }
-    let k = stiffness(&c).unwrap();
+    let k = stiffness(&c, None).unwrap();
     push(
         "K C pattern".into(),
         digest_usize(&k.row_ptr) ^ digest_usize(&k.col).rotate_left(1),

@@ -92,7 +92,7 @@ fn b1_to_b4_n3_spring_bar_free_vibration() {
     let phi = modal.modes[0].clone();
     let omega = modal.eigenvalues[0].sqrt();
     let period = 2.0 * PI / omega;
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     let mp = mv(&m, &phi);
     println!("KB: omega_1 = {omega:.9e} rad/s, f_1 = {:.6} Hz", modal.frequencies[0]);
     let mut ch = Checks::new();

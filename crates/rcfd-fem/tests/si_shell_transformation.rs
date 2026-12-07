@@ -639,7 +639,7 @@ fn z1_to_z7_free_rigid_motions_with_shell_nodes() {
     c.holds("Z6 the H2 model", z6b == 0, &format!("{z6b}"));
     // Z7: the free fields of Z1 are in the null space of the shell stiffness.
     let frm = free_rigid_motions(&free, &[]).unwrap();
-    let k = stiffness(&free).unwrap();
+    let k = stiffness(&free, None).unwrap();
     let kmax = max_abs(k.val.iter().copied());
     let mut worst = 0.0f64;
     for x in frm.fields(&free) {

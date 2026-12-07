@@ -47,7 +47,7 @@ use crate::assemble::stiffness_with_materials;
 use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::model::{Constraint, SolidModel};
 use crate::mpc::{add_supports, refuse_nonzero_values, transformation, Transformation};
 use rcfd_core::vec3::Vec3;
@@ -514,7 +514,7 @@ pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Resu
     }
     let mut k = stiffness_with_materials(model, options.threads)?;
     add_supports(&mut k, model)?;
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let mut f = nodal_load_vector(model, &[])?;
     f.resize(nn, 0.0);
     let (kq, fq) = tr.reduce(&k, &f)?;
@@ -623,7 +623,7 @@ pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Resu
     for mut r in candidates {
         let mut y = vec![0.0; ni];
         let basis: Vec<&[f64]> = phi_cols.iter().chain(residual_cols.iter()).map(Vec::as_slice).collect();
-        if crate::damped::m_orthonormalise(&mii, &mut r, &basis, &mut y) {
+        if crate::gyro::m_orthonormalise(&mii, &mut r, &basis, &mut y) {
             residual_cols.push(r);
         }
     }
@@ -639,7 +639,7 @@ pub fn reduce(model: &SolidModel, interface: &str, options: &CmsOptions) -> Resu
                 let mut r = fac.solve(g);
                 let mut y = vec![0.0; ni];
                 let basis: Vec<&[f64]> = phi_cols.iter().chain(residual_cols.iter()).map(Vec::as_slice).collect();
-                if crate::damped::m_orthonormalise(&mii, &mut r, &basis, &mut y) {
+                if crate::gyro::m_orthonormalise(&mii, &mut r, &basis, &mut y) {
                     residual_cols.push(r);
                 }
             }

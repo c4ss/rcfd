@@ -7,7 +7,7 @@
 mod common;
 use common::steel;
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::assemble::{assemble_with, stiffness, stiffness_with};
+use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::{element_for, ElementMatrix};
@@ -165,10 +165,10 @@ fn hook(model: &SolidModel, threads: usize, scale: f64) -> CsrMatrix {
 #[test]
 fn h1_generic_hook_reproduces_stiffness() {
     for (name, model) in hook_models() {
-        let k = stiffness(&model).unwrap();
+        let k = stiffness(&model, None).unwrap();
         for t in [1, 8] {
             let h = hook(&model, t, 1.0);
-            let s = stiffness_with(&model, Some(t)).unwrap();
+            let s = stiffness(&model, Some(t)).unwrap();
             let ok = bits_equal(&h, &k) && bits_equal(&h, &s);
             println!(
                 "H1 {name} threads {t}: {} ({} entries)",
@@ -183,7 +183,7 @@ fn h1_generic_hook_reproduces_stiffness() {
 #[test]
 fn n2_hook_comparison_sees_one_ulp() {
     let (_, model) = hook_models().remove(0);
-    let k = stiffness(&model).unwrap();
+    let k = stiffness(&model, None).unwrap();
     let h = hook(&model, 1, 1.0 + f64::EPSILON);
     let ok = bits_equal(&h, &k);
     println!(
@@ -216,7 +216,7 @@ fn n3_basic_model_is_not_refused() {
     let c = cantilever();
     assert!(solve_static(&c, &StaticOptions::default()).is_ok());
     assert!(modal_analysis(&c, &ModalOptions::new(2)).is_ok());
-    assert!(stiffness(&c).is_ok());
+    assert!(stiffness(&c, None).is_ok());
     println!("N3: static, modal and stiffness of C accepted");
 }
 
@@ -467,7 +467,7 @@ fn r11_modal_and_stiffness_refuse() {
     let (name, model, item, variant, location, package) = get("R4");
     expect_refusal(
         &format!("{name} stiffness"),
-        stiffness(model),
+        stiffness(model, None),
         item,
         variant,
         location,
@@ -665,7 +665,7 @@ fn r11_modal_and_stiffness_refuse_after_landed() {
     );
     expect_refusal(
         &format!("{name} stiffness"),
-        stiffness(model),
+        stiffness(model, None),
         item,
         variant,
         location,
@@ -700,7 +700,7 @@ fn r11_modal_and_stiffness_refuse_after_modal_landed() {
     );
     expect_refusal(
         &format!("{name} stiffness"),
-        stiffness(model),
+        stiffness(model, None),
         item,
         variant,
         location,
@@ -1040,6 +1040,6 @@ fn r4_formulations_taken_after_f390() {
             "{name} report"
         );
         assert!(modal_analysis(&model, &ModalOptions::new(2)).is_ok(), "{name} modal");
-        assert!(stiffness(&model).is_ok(), "{name} stiffness");
+        assert!(stiffness(&model, None).is_ok(), "{name} stiffness");
     }
 }

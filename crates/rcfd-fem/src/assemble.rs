@@ -175,23 +175,18 @@ fn scatter(k: &mut CsrMatrix, dofs: &DofMap, nodes: &[usize], ke: &ElementMatrix
     Ok(())
 }
 
-/// The global stiffness matrix of a model, with the available parallelism.
-pub fn stiffness(model: &SolidModel) -> Result<CsrMatrix> {
-    stiffness_with(model, None)
-}
-
 /// The global stiffness matrix with `threads` workers (`None`: the available parallelism); the result is bit-identical
 /// for any value. Each element gives `element_for(kind).stiffness(coords, D)` with the elasticity matrix of its
 /// material. An element kind or a formulation whose package has not landed is refused, never assembled as another. A
 /// Beam2 element gives [`crate::beam::element_stiffness`] with its block's section and orientation and a Shell4 element
 /// [`crate::shell::element_stiffness`] with its block's thickness, a Shell3 element
 /// [`crate::shell3::element_stiffness`], after the checks of [`SolidModel::check_elements_supported_with_structures`].
-pub fn stiffness_with(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
+pub fn stiffness(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
     model.check_elements_supported(crate::model::ElementScope::Structures)?;
     assemble_stiffness(model, threads, None)
 }
 
-/// As [`stiffness_with`] for the static solve: the checks of [`SolidModel::check_elements_supported_with_materials`],
+/// As [`stiffness`] for the static solve: the checks of [`SolidModel::check_elements_supported_with_materials`],
 /// and an element of the orthotropic or tabulated material takes [`crate::mat_ortho::element_stiffness`] with the
 /// elasticity at each integration point.
 pub(crate) fn stiffness_with_materials(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
@@ -200,7 +195,7 @@ pub(crate) fn stiffness_with_materials(model: &SolidModel, threads: Option<usize
 }
 
 /// The assembly of [`stiffness_with_materials`] without its entry check, for a caller that made its own (the
-/// pre-stressed modes). Without the orthotropic or tabulated material it is the assembly of [`stiffness_with`].
+/// pre-stressed modes). Without the orthotropic or tabulated material it is the assembly of [`stiffness`].
 pub(crate) fn point_stiffness(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
     if crate::mat_ortho::uses_point_materials(model) {
         let points = crate::mat_ortho::MaterialPoints::new(model)?;

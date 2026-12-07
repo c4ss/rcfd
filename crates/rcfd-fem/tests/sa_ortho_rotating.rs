@@ -835,7 +835,7 @@ fn r1_r2_paths_after_f542() {
             );
         }
         let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
-            ("E4 stiffness", stiffness(&m).map(|_| ())),
+            ("E4 stiffness", stiffness(&m, None).map(|_| ())),
             (
                 "E5 nonlinear::solve",
                 solve(&m, &[], &[], &NewtonOptions::new(1)).map(|_| ()),

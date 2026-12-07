@@ -192,7 +192,7 @@ fn clamped_box(material: Material) -> SolidModel {
 }
 
 fn static_digests(got: &mut Vec<(String, u64)>, tag: &str, m: &SolidModel) -> SolidResult {
-    got.push((format!("{tag} stiffness"), digest(&stiffness(m).unwrap().val)));
+    got.push((format!("{tag} stiffness"), digest(&stiffness(m, None).unwrap().val)));
     got.push((format!("{tag} loads"), digest(&nodal_load_vector(m, &[]).unwrap())));
     let r = solve_static(m, &StaticOptions::default()).unwrap();
     got.push((format!("{tag} solution"), digest(r.displacement_values())));
@@ -217,7 +217,7 @@ fn b1_default_hex8_paths_give_their_former_bits() {
             pres.push(Prescribed::new(n, k, uk));
         }
     }
-    got.push(("patch stiffness".into(), digest(&stiffness(&pm).unwrap().val)));
+    got.push(("patch stiffness".into(), digest(&stiffness(&pm, None).unwrap().val)));
     let r = solve_static_with(&pm, &pres, &[], &StaticOptions::default()).unwrap();
     got.push(("patch solution".into(), digest(r.displacement_values())));
     let field = IntegrationPointField::from_result(&pm, &r).unwrap();
@@ -274,9 +274,15 @@ fn b1_default_hex8_paths_give_their_former_bits() {
 
     // The other solid kinds.
     let t4 = with_material(patch_mesh(true), steel(0.3));
-    got.push(("Tet4 patch stiffness".into(), digest(&stiffness(&t4).unwrap().val)));
+    got.push((
+        "Tet4 patch stiffness".into(),
+        digest(&stiffness(&t4, None).unwrap().val),
+    ));
     let t10 = with_material(upgrade_to_tet10(&patch_mesh(true)).unwrap().0, steel(0.3));
-    got.push(("Tet10 patch stiffness".into(), digest(&stiffness(&t10).unwrap().val)));
+    got.push((
+        "Tet10 patch stiffness".into(),
+        digest(&stiffness(&t10, None).unwrap().val),
+    ));
 
     for (name, d) in &got {
         println!(

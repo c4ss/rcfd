@@ -23,7 +23,7 @@ use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::fatigue::spectral_rate;
 use crate::harmonic::{HarmonicOptions, HarmonicSolver, ModalBasis};
-use crate::mass::{consistent_with, rigid_motions};
+use crate::mass::{consistent, rigid_motions};
 
 use crate::model::SolidModel;
 use crate::recover::IntegrationPointField;
@@ -997,7 +997,7 @@ impl RandomSolver {
                 format!("prescribed value {v:e} at equation {eq}: a base excitation takes zero values only"),
             ));
         }
-        let m = consistent_with(model, self.threads)?;
+        let m = consistent(model, self.threads)?;
         let rigid = rigid_motions(model, [0.0; 3]);
         let r: Vec<f64> = (0..m.n)
             .map(|i| d[0] * rigid[0][i] + d[1] * rigid[1][i] + d[2] * rigid[2][i])

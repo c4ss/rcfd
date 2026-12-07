@@ -588,7 +588,7 @@ fn w_warped_facet_refused_with_the_element() {
     c.holds("W1 solve_static refuses the warped element 1", ok, &msg);
     let (ok, msg) = is_warp(&modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("W1 modal_analysis refuses the warped element 1", ok, &msg);
-    let (ok, msg) = is_warp(&stiffness(&m).map(|_| ()));
+    let (ok, msg) = is_warp(&stiffness(&m, None).map(|_| ()));
     c.holds("W1 stiffness refuses the warped element 1", ok, &msg);
     let ok = solve_static(&lifted_strip(0.18), &StaticOptions::default());
     c.holds(
@@ -660,7 +660,7 @@ fn s1_n2_n3_refusals() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid shell model on the paths that do not take shells.
     let base = cantilever_model();
@@ -767,7 +767,7 @@ fn s1_n2_n3_refusals_after_landed() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid shell model on the paths that do not take shells.
     let base = cantilever_model();
@@ -910,7 +910,7 @@ fn s1_n2_n3_refusals_f525_after_landed() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid shell model on the paths that do not take shells.
     let base = cantilever_model();
@@ -1062,7 +1062,7 @@ fn s1_n2_n3_refusals_f525_after_landed_after_f578() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid shell model on the paths that do not take shells.
     let base = cantilever_model();

@@ -105,7 +105,7 @@ fn fluid_tube(uniform: bool) -> (Mesh, Vec<f64>) {
 /// (`|y| <= 1e-12`) and `x0` (`|x| <= 1e-12`) of the symmetry rollers.
 fn solid_tube(n_theta: usize, n_r: usize, n_z: usize, height: f64, z0: f64) -> (Mesh, SolidMesh) {
     let fv = annulus_3d(n_theta, n_r, n_z, A_IN, B_OUT, height, z0, Grading::Expansion(7.0)).unwrap();
-    let mut s = from_mesh(&fv).unwrap();
+    let mut s = from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default()).unwrap();
     let y0: Vec<usize> = (0..s.nodes().len())
         .filter(|&n| s.nodes()[n][1].abs() <= 1e-12)
         .collect();

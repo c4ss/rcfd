@@ -416,7 +416,7 @@ struct Rod {
 fn rod_modes() -> Rod {
     let m = rod(base(0.0));
     let modal = modal_analysis(&m, &ModalOptions::new(2)).unwrap();
-    let mass = consistent(&m).unwrap();
+    let mass = consistent(&m, None).unwrap();
     let mut phi = modal.modes[0].clone();
     let norm = dot(&phi, &mv(&mass, &phi)).sqrt();
     for x in phi.iter_mut() {
@@ -707,7 +707,7 @@ fn rf1_t1_n2_refusals_tangent_and_negative_controls() {
                 "element set 'all'",
             ),
         ),
-        ("stiffness", not_yet(&stiffness(&vm), "element set 'all'")),
+        ("stiffness", not_yet(&stiffness(&vm, None), "element set 'all'")),
         (
             "elasticity_matrix",
             not_yet(&three().elasticity_matrix(), "the element-constant elasticity matrix"),

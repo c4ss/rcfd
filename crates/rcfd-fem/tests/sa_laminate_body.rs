@@ -464,7 +464,7 @@ fn g1_g2_c1_c2_nb1_ng_layup_body_loads() {
     let t_total = 2.0e-3;
     let area = 0.5;
     let base = shell_model(nodes, &el, BlockProperty::layup(plies).unwrap(), steel());
-    let mass = consistent(&base).unwrap();
+    let mass = consistent(&base, None).unwrap();
     let centroid = map([0.5, 0.25, 0.0]);
     let o = map([0.0; 3]);
     let ez = map([0.0, 0.0, 1.0]);
@@ -559,7 +559,7 @@ fn ss1_ss2_ns_layup_spin_softening() {
     let (nodes, el) = grid_mapped(1.0, 0.5, 0.0, 4, 2, &|x| x);
     let flat = shell_model(nodes, &el, BlockProperty::layup(plies.clone()).unwrap(), steel());
     let dofs = flat.dof_map();
-    let mass = entries(&consistent(&flat).unwrap());
+    let mass = entries(&consistent(&flat, None).unwrap());
     let mut sum: HashMap<(usize, usize), f64> = HashMap::new();
     for axis in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
         for (k, v) in entries(&spin_softening_mass(&flat, axis, None).unwrap()) {

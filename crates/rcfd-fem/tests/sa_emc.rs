@@ -182,7 +182,7 @@ fn spin() -> Spin {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&model).unwrap(),
+        m: consistent(&model, None).unwrap(),
         offset,
         omega,
     };
@@ -554,8 +554,8 @@ fn l2e_ramp_load_against_f398() {
     model.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
     let modal = modal_analysis(&model, &ModalOptions::new(2)).unwrap();
     let phi = modal.modes[0].clone();
-    let mass = consistent(&model).unwrap();
-    let k = rcfd_fem::assemble::stiffness(&model).unwrap();
+    let mass = consistent(&model, None).unwrap();
+    let k = rcfd_fem::assemble::stiffness(&model, None).unwrap();
     let omega = (dot(&phi, &mv(&k, &phi)) / dot(&phi, &mv(&mass, &phi))).sqrt();
     let period = 2.0 * PI / omega;
     let dt = period / 40.0;

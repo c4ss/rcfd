@@ -188,10 +188,13 @@ fn c2_straight_quadratic_files_give_the_upgrade_bits() {
     let mut c = Checks(Vec::new());
     let new = gmsh_solid::read_file(data("gmsh_f1039_tet10_straight_v4.1.msh"), &opts(&[])).map(|x| x.0);
     // the solid case's path with quadratic = true (solid_case.rs lines 1286 to 1294)
-    let old = from_mesh(&gmsh::read_file(data("gmsh_f1039_tet4_v4.1.msh")).unwrap())
-        .and_then(|m| upgrade_to_tet10(&m))
-        .map(|x| x.0)
-        .unwrap();
+    let old = from_mesh(
+        &gmsh::read_file(data("gmsh_f1039_tet4_v4.1.msh")).unwrap(),
+        &rcfd_fem::convert::ConvertOptions::default(),
+    )
+    .and_then(|m| upgrade_to_tet10(&m))
+    .map(|x| x.0)
+    .unwrap();
     let ok = new.as_ref().is_ok_and(|n| equal(n, &old));
     c.holds(
         "C2 Tet10 straight against Tet4 with quadratic = true",
@@ -204,10 +207,13 @@ fn c2_straight_quadratic_files_give_the_upgrade_bits() {
         ),
     );
     let new = gmsh_solid::read_file(data("gmsh_f1039_hex20_straight_v4.1.msh"), &opts(&[])).map(|x| x.0);
-    let old = from_mesh(&gmsh::read_file(data("gmsh_f1039_hex8_v4.1.msh")).unwrap())
-        .and_then(|m| upgrade_to_hex20(&m))
-        .map(|x| x.0)
-        .unwrap();
+    let old = from_mesh(
+        &gmsh::read_file(data("gmsh_f1039_hex8_v4.1.msh")).unwrap(),
+        &rcfd_fem::convert::ConvertOptions::default(),
+    )
+    .and_then(|m| upgrade_to_hex20(&m))
+    .map(|x| x.0)
+    .unwrap();
     let ok = new.as_ref().is_ok_and(|n| equal(n, &old));
     c.holds(
         "C2 Hex20 straight against upgrade_to_hex20 of Hex8",
@@ -341,7 +347,11 @@ fn read_len(file: &str) -> usize {
 #[test]
 fn c4_shells_and_solids_share_one_node_per_point() {
     let mut c = Checks(Vec::new());
-    let hex8 = from_mesh(&gmsh::read_file(data("gmsh_f1039_hex8_v4.1.msh")).unwrap()).unwrap();
+    let hex8 = from_mesh(
+        &gmsh::read_file(data("gmsh_f1039_hex8_v4.1.msh")).unwrap(),
+        &rcfd_fem::convert::ConvertOptions::default(),
+    )
+    .unwrap();
     for (file, groups, shared) in [
         ("gmsh_f1039_mixed_v2.2.msh", &["skin", "fin"][..], 3usize),
         ("gmsh_f1039_mixed_v4.1.msh", &["skin", "fin"][..], 3),
@@ -790,7 +800,10 @@ fn old_path_digests(path: &Path) -> (u64, u64) {
     let data = std::fs::read(path).unwrap();
     let flow = rcfd_io::gmsh::read_bytes_with_report(&data);
     let solid = match &flow {
-        Ok((m, _)) => format!("{:?}", rcfd_fem::convert::from_mesh(m)),
+        Ok((m, _)) => format!(
+            "{:?}",
+            rcfd_fem::convert::from_mesh(m, &rcfd_fem::convert::ConvertOptions::default())
+        ),
         Err(e) => format!("read refused: {e:?}"),
     };
     (fnv(&format!("{flow:?}")), fnv(&solid))
@@ -821,7 +834,7 @@ fn c6_new_reader_without_shell_groups_gives_the_old_path() {
     for (name, _, _) in &files {
         let bytes = std::fs::read(data(name)).unwrap();
         let old: Result<SolidMesh, String> = match gmsh::read_bytes(&bytes) {
-            Ok(m) => from_mesh(&m).map_err(|e| e.to_string()),
+            Ok(m) => from_mesh(&m, &rcfd_fem::convert::ConvertOptions::default()).map_err(|e| e.to_string()),
             Err(e) => Err(text(&e)),
         };
         let new = gmsh_solid::read_bytes(&bytes, &opts(&[]))
