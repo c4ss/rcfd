@@ -6,7 +6,7 @@
 //! diagnostics.
 
 use crate::schema::case_schema;
-use crate::spec::CaseSpec;
+use crate::spec::{Algorithm, CaseSpec, Mesh, Reader};
 use rcfd_core::settings::{coerce, Kind, Schema, SettingsTree};
 use rcfd_core::{Error, Result};
 use serde::Serialize;
@@ -438,37 +438,24 @@ impl Case {
                 }
             }
         }
-        let alg = self
-            .tree
-            .get("solver.algorithm")
-            .ok()
-            .and_then(|v| v.as_str().map(String::from))
-            .unwrap_or_default();
+        let alg = self.spec.algorithm;
+        let r = Reader(&self.tree);
         // ADR 0124: the field store reads the run; it cannot follow a moving mesh or a steady run's time
-        let num = |p: &str| self.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let store_dt = num("output.store_time_interval");
-        if store_dt > 0.0 && matches!(alg.as_str(), "simple" | "simplec" | "coupled") {
+        let store_dt = r.f("output.store_time_interval");
+        if store_dt > 0.0 && alg.is_steady() {
             err(
                 "output.store_time_interval",
                 format!("a steady run (solver.algorithm = \"{alg}\") has no simulated time; use output.store_interval"),
             );
         }
-        if (store_dt > 0.0 || num("output.store_interval") > 0.0)
-            && self.tree.get("dynamic_mesh.enabled").ok().and_then(|v| v.as_bool()) == Some(true)
-        {
+        if (store_dt > 0.0 || r.f("output.store_interval") > 0.0) && r.b("dynamic_mesh.enabled") {
             err(
                 "output.store_interval",
                 "the field store keeps the mesh once and does not support dynamic_mesh.enabled".into(),
             );
         }
-        if matches!(alg.as_str(), "piso" | "pimple") {
-            let dt = self.tree.get("solver.dt").ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let end = self
-                .tree
-                .get("solver.end_time")
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0);
+        if alg.is_transient() {
+            let (dt, end) = (r.f("solver.dt"), r.f("solver.end_time"));
             if end > 0.0 && dt > end {
                 err("solver.dt", format!("time step {dt} exceeds end_time {end}"));
             }
@@ -488,14 +475,8 @@ impl Case {
                 );
             }
         }
-        if matches!(alg.as_str(), "piso" | "pimple" | "compressible") {
-            let bv = self
-                .tree
-                .get("solver.bulk_velocity")
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0);
-            if bv != 0.0 {
+        if alg.is_transient() || alg == Algorithm::Compressible {
+            if r.f("solver.bulk_velocity") != 0.0 {
                 err(
                     "solver.bulk_velocity",
                     format!("the bulk-velocity driver is available with the steady algorithms (simple, simplec) only, not with \"{alg}\""),
@@ -514,46 +495,20 @@ impl Case {
                 );
             }
         }
-        if alg == "coupled" {
+        if alg == Algorithm::Coupled {
             let why =
                 "is not supported by solver.algorithm = \"coupled\" (laminar flow of a constant-property fluid only)";
-            if self
-                .tree
-                .get("solver.bulk_velocity")
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0)
-                != 0.0
-            {
+            if r.f("solver.bulk_velocity") != 0.0 {
                 err("solver.bulk_velocity", format!("the bulk-velocity driver {why}"));
             }
-            if self
-                .tree
-                .get("solver.non_orthogonal_correctors")
-                .ok()
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0)
-                > 0
-            {
+            if r.i("solver.non_orthogonal_correctors") > 0 {
                 err(
                     "solver.non_orthogonal_correctors",
                     format!("non-orthogonal correction {why}"),
                 );
             }
         }
-        if self
-            .tree
-            .get("mesh.source")
-            .ok()
-            .and_then(|v| v.as_str().map(String::from))
-            == Some("file".into())
-            && self
-                .tree
-                .get("mesh.file")
-                .ok()
-                .and_then(|v| v.as_str().map(str::is_empty))
-                .unwrap_or(true)
-        {
+        if matches!(&self.spec.mesh, Mesh::File { path, .. } if path.is_empty()) {
             err("mesh.file", "mesh.source = \"file\" requires mesh.file".into());
         }
         if let Ok(names) = self.tree.names("convergence") {
