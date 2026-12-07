@@ -1,5 +1,6 @@
 // ESLint flat config of the Studio: typescript-eslint strict-type-checked plus a few size and safety rules.
-// Run with `npm run lint`. Not part of CI yet: the existing code still has many findings to fix first.
+// `npm run lint` checks src, as CI does (the studio-web job); the tests are covered by this config but not held to it
+// (`node lint/node_modules/eslint/bin/eslint.js tests`).
 // typescript-eslint does not support TypeScript 7 yet, so ESLint, typescript-eslint and TypeScript 6 live in their own
 // package, lint/ (installed by `npm run lint:install`), and are loaded from there.
 import { createRequire } from "node:module";

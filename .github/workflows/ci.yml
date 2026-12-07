@@ -154,9 +154,18 @@ jobs:
           node-version: ${{ env.STUDIO_NODE_VERSION }}
           # npm's download cache only, keyed on the lock file; node_modules, builds and test results are never cached.
           cache: npm
-          cache-dependency-path: apps/studio-web/package-lock.json
+          cache-dependency-path: |
+            apps/studio-web/package-lock.json
+            apps/studio-web/lint/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      # ESLint on src (eslint.config.mjs); its own package, lint/, because typescript-eslint needs TypeScript 6. The tests
+      # are not held to it. Once: the result does not depend on the system.
+      - name: lint (src)
+        if: runner.os == 'Linux'
+        run: |
+          npm run lint:install
+          npm run lint
       - run: npm run build
       - name: let Chromium use its user-namespace sandbox (Ubuntu 24.04 AppArmor)
         if: runner.os == 'Linux'
