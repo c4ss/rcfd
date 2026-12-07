@@ -26,6 +26,10 @@ rust-version = "1.75"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "1"
+# The Studio's TypeScript of the view specification is generated from its Rust types (rcfd-workspace view/spec.rs).
+ts-rs = { version = "11", default-features = false, features = ["serde-compat", "no-serde-warnings"] }
+# The located key of a view specification serde does not read (rcfd-workspace view.rs).
+serde_path_to_error = "0.1"
 toml = { version = "1", default-features = false, features = ["parse", "display", "serde"] }
 png = "0.18"
 rayon = "1"

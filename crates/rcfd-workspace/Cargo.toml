@@ -20,8 +20,11 @@ too_many_arguments = "allow"
 undocumented_unsafe_blocks = "deny"
 
 # ADR 0173 D1 (a): above api and below mcp and the Studio. All workspace crates already used by rcfd-mcp's project
-# tools; no third-party crate added (rcfd-io and rcfd-mesh joined with the mesh commands of W4, ADR 0187).
+# tools (rcfd-io and rcfd-mesh joined with the mesh commands of W4, ADR 0187).
 [dependencies]
+# The view specification as types: serde_path_to_error locates what serde refuses, ts-rs writes the Studio's types.
+serde_path_to_error.workspace = true
+ts-rs.workspace = true
 rcfd-api.workspace = true
 rcfd-post.workspace = true
 serde.workspace = true

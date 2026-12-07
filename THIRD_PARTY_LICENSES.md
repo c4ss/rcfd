@@ -41,20 +41,20 @@ For the npm packages of the Electron Studio (`apps/studio-web/`):
   distribution. Of the installed packages (Windows x64) only `typescript` ships a `NOTICE.txt`, and it is a build tool.
 * MIT, ISC, BSD-3-Clause, 0BSD and BlueOak-1.0.0 packages: keep their copyright and licence texts in distributions.
 
-## Licence summary (58 packages)
+## Licence summary (67 packages)
 
 | Licence (as declared) | Packages |
 |---|---|
-| `MIT OR Apache-2.0` | 34 |
+| `MIT OR Apache-2.0` | 39 |
+| `MIT` | 7 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 5 |
-| `MIT` | 5 |
 | `MIT/Apache-2.0` | 5 |
+| `Unlicense OR MIT` | 3 |
 | `Apache-2.0 OR MIT` | 2 |
 | `MIT OR Zlib OR Apache-2.0` | 2 |
 | `Zlib` | 2 |
 | `(MIT OR Apache-2.0) AND Unicode-3.0` | 1 |
 | `0BSD OR MIT OR Apache-2.0` | 1 |
-| `Unlicense OR MIT` | 1 |
 
 ## Packages
 
@@ -92,18 +92,24 @@ For the npm packages of the Electron Studio (`apps/studio-web/`):
 | serde_core | 1.0.229 | `MIT OR Apache-2.0` |
 | serde_derive | 1.0.229 | `MIT OR Apache-2.0` |
 | serde_json | 1.0.154 | `MIT OR Apache-2.0` |
+| serde_path_to_error | 0.1.20 | `MIT OR Apache-2.0` |
 | serde_spanned | 1.1.3 | `MIT OR Apache-2.0` |
 | simd-adler32 | 0.3.10 | `MIT` |
 | spin | 0.9.9 | `MIT` |
 | string-interner | 0.19.0 | `MIT/Apache-2.0` |
 | syn | 2.0.119 | `MIT OR Apache-2.0` |
 | syn | 3.0.9 | `MIT OR Apache-2.0` |
+| termcolor | 1.4.1 | `Unlicense OR MIT` |
 | thiserror | 1.0.69 | `MIT OR Apache-2.0` |
+| thiserror | 2.0.21 | `MIT OR Apache-2.0` |
 | thiserror-impl | 1.0.69 | `MIT OR Apache-2.0` |
+| thiserror-impl | 2.0.21 | `MIT OR Apache-2.0` |
 | toml | 1.2.1+spec-1.1.0 | `MIT OR Apache-2.0` |
 | toml_datetime | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` |
 | toml_parser | 1.1.5+spec-1.1.0 | `MIT OR Apache-2.0` |
 | toml_writer | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` |
+| ts-rs | 11.1.0 | `MIT` |
+| ts-rs-macros | 11.1.0 | `MIT` |
 | unicode-ident | 1.0.27 | `(MIT OR Apache-2.0) AND Unicode-3.0` |
 | unicode-width | 0.2.2 | `MIT OR Apache-2.0` |
 | wasm-encoder | 0.263.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
@@ -115,6 +121,9 @@ For the npm packages of the Electron Studio (`apps/studio-web/`):
 | wasmparser | 0.263.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | wast | 263.0.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | wat | 1.263.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
+| winapi-util | 0.1.11 | `Unlicense OR MIT` |
+| windows-link | 0.2.1 | `MIT OR Apache-2.0` |
+| windows-sys | 0.61.2 | `MIT OR Apache-2.0` |
 | winnow | 1.0.4 | `MIT` |
 | zlib-rs | 0.6.8 | `Zlib` |
 | zmij | 1.0.23 | `MIT` |

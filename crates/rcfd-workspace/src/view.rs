@@ -23,6 +23,8 @@ use rcfd_api::case::Case;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 mod pictures;
+pub mod spec;
+pub use spec::{AxisName, Keep, PictureKind, PicturePanel, ViewLayout, ViewPanel, ViewSpec};
 
 /// The version of the specification this engine reads.
 pub const VERSION: u64 = 1;
@@ -78,281 +80,302 @@ fn e(errors: &mut Vec<ViewError>, key: impl Into<String>, reason: impl Into<Stri
     });
 }
 
-/// Keys of `o` that are not in `allowed`, each an error at `<at>.<key>`.
-fn extra_keys(o: &Map<String, Value>, allowed: &[&str], at: &str, errors: &mut Vec<ViewError>) {
-    for k in o.keys().filter(|k| !allowed.contains(&k.as_str())) {
-        let key = if at.is_empty() { k.clone() } else { format!("{at}.{k}") };
+/// `<at>.<k>`, or `k` at the top.
+fn at_key(at: &str, k: &str) -> String {
+    if at.is_empty() {
+        k.to_string()
+    } else {
+        format!("{at}.{k}")
+    }
+}
+
+fn title(t: Option<&str>, at: &str, errors: &mut Vec<ViewError>) {
+    let Some(t) = t else { return };
+    let n = t.chars().count();
+    if n == 0 || n > MAX_TITLE || t.chars().any(char::is_control) {
         e(
             errors,
-            key,
-            format!(
-                "is not a key of the view specification here (allowed: {})",
-                allowed.join(", ")
-            ),
+            at_key(at, "title"),
+            format!("a title is 1 to {MAX_TITLE} characters with no control character"),
         );
     }
 }
 
-fn title(o: &Map<String, Value>, at: &str, errors: &mut Vec<ViewError>) {
-    let key = if at.is_empty() {
-        "title".to_string()
-    } else {
-        format!("{at}.title")
+/// View specification `v` as its type, or the located error of its shape (the first serde meets).
+pub fn parse_view(v: &Value) -> Result<ViewSpec, ViewError> {
+    let err = |key: String, reason: &str| ViewError {
+        key,
+        reason: reason.to_string(),
     };
-    match o.get("title") {
-        None => {}
-        Some(Value::String(t)) => {
-            let n = t.chars().count();
-            if n == 0 || n > MAX_TITLE || t.chars().any(char::is_control) {
-                e(
-                    errors,
-                    key,
-                    format!("a title is 1 to {MAX_TITLE} characters with no control character"),
-                );
-            }
-        }
-        Some(_) => e(errors, key, "a title is a string"),
+    if !v.is_object() {
+        return Err(err(String::new(), "a view specification is a JSON object"));
     }
+    // serde reads an array as a struct or a tagged panel; a layout and a panel are objects
+    if v["layout"].is_array() {
+        return Err(err("layout".into(), "a layout is an object {columns}"));
+    }
+    if let Some(i) = v["panels"]
+        .as_array()
+        .and_then(|p| p.iter().position(|p| !p.is_object()))
+    {
+        return Err(err(format!("panels[{i}]"), "a panel is a JSON object with a kind"));
+    }
+    serde_path_to_error::deserialize(v).map_err(|x| shape_error(v, &x))
+}
+
+/// The key and reason of serde's error `x` reading `v`. Inside a panel serde gives the panel's path; the key is taken
+/// from its message (the unknown or missing key, or the key whose string is the unknown name).
+fn shape_error(v: &Value, x: &serde_path_to_error::Error<serde_json::Error>) -> ViewError {
+    use serde_path_to_error::Segment;
+    let (mut at, mut o) = (String::new(), v);
+    for s in x.path().iter() {
+        match s {
+            Segment::Seq { index } => {
+                at.push_str(&format!("[{index}]"));
+                o = &o[*index];
+            }
+            Segment::Map { key } => {
+                at = at_key(&at, key);
+                o = &o[key.as_str()];
+            }
+            _ => {}
+        }
+    }
+    let msg = x.inner().to_string();
+    let named = |rest: &str| -> (String, String) {
+        let (name, tail) = rest.split_once('`').unwrap_or((rest, ""));
+        (name.to_string(), tail.trim_start_matches(", ").replace('`', ""))
+    };
+    let (key, reason) = if let Some(rest) = msg.strip_prefix("unknown field `") {
+        let (name, expected) = named(rest);
+        // a struct's path ends at the unknown key; a panel's at the panel
+        let in_panel = !(at == name || at.ends_with(&format!(".{name}")));
+        (
+            if in_panel { at_key(&at, &name) } else { at },
+            format!("is not a key of the view specification here ({expected})"),
+        )
+    } else if let Some(rest) = msg.strip_prefix("missing field `") {
+        (at_key(&at, &named(rest).0), "is required".to_string())
+    } else if let Some(rest) = msg.strip_prefix("unknown variant `") {
+        let (name, expected) = named(rest);
+        let key = key_of(&at, o, |x| x.as_str() == Some(name.as_str()));
+        let what = match key.rsplit('.').next() {
+            Some("kind") => "a kind",
+            Some("picture") => "a picture",
+            Some("axis") => "an axis",
+            Some("keep") => "a side",
+            _ => "a choice of this key",
+        };
+        (key, format!("'{name}' is not {what} ({expected})"))
+    } else if let Some((given, expected)) = msg
+        .strip_prefix("invalid type: ")
+        .and_then(|m| m.split_once(", expected "))
+    {
+        // a value of the wrong type is a required value not given (as the specification's reasons say)
+        let key = key_of(&at, o, |x| serde_name(x) == given);
+        (key, format!("is required: {expected}, not {given}"))
+    } else {
+        (at, msg)
+    };
+    ViewError { key, reason }
+}
+
+/// `at` itself, or the key of object `o` at `at` whose value `pick` picks first (serde names a panel, not its key).
+fn key_of(at: &str, o: &Value, pick: impl Fn(&Value) -> bool) -> String {
+    match o.as_object().and_then(|m| m.iter().find(|(_, x)| pick(x))) {
+        Some((k, _)) => at_key(at, k),
+        None => at.to_string(),
+    }
+}
+
+/// How serde's invalid-type error names value `v`.
+fn serde_name(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => format!("boolean `{b}`"),
+        Value::Number(n) if n.is_f64() => format!("floating point `{n}`"),
+        Value::Number(n) => format!("integer `{n}`"),
+        Value::String(s) => format!("string {s:?}"),
+        Value::Array(_) => "sequence".into(),
+        Value::Object(_) => "map".into(),
+    }
+}
+
+/// The kinds of the panels of valid view `v`, in order.
+fn kinds(v: &Value) -> Vec<&'static str> {
+    let panels = parse_view(v).ok().and_then(|s| s.panels).unwrap_or_default();
+    panels.iter().map(ViewPanel::kind).collect()
 }
 
 impl Workspace {
     /// The located errors of view specification `v` against this project (empty: valid), in the order of the keys.
     pub fn view_errors(&self, v: &Value) -> Vec<ViewError> {
         let mut errors = Vec::new();
-        let Some(o) = v.as_object() else {
-            e(&mut errors, "", "a view specification is a JSON object");
-            return errors;
-        };
-        // ADR 0817 D3: the key `run` is checked below; every other key as F-976 checks it, with F-976's reason
-        let mut top = o.clone();
-        top.remove("run");
-        extra_keys(&top, &["version", "title", "layout", "panels"], "", &mut errors);
-        match o.get("version") {
-            None => e(&mut errors, "version", "is required (1)"),
-            Some(x) if x.as_u64() == Some(VERSION) => {}
-            Some(x) => e(
-                &mut errors,
-                "version",
-                format!("{x} is not a version this engine reads (1)"),
-            ),
-        }
-        title(o, "", &mut errors);
-        match o.get("layout") {
-            None => {}
-            Some(Value::Object(l)) => {
-                extra_keys(l, &["columns"], "layout", &mut errors);
-                match l.get("columns") {
-                    None => {}
-                    Some(c) if c.as_u64().is_some_and(|c| (1..=MAX_COLUMNS).contains(&c)) => {}
-                    Some(c) => e(
-                        &mut errors,
-                        "layout.columns",
-                        format!("{c} is not an integer 1 to {MAX_COLUMNS}"),
-                    ),
-                }
-            }
-            Some(_) => e(&mut errors, "layout", "a layout is an object {columns}"),
-        }
-        match (o.get("panels"), o.get("run")) {
-            // ADR 0817 D3: a view of a run takes the layout of its case's category
-            (Some(_), Some(_)) => e(
-                &mut errors,
-                "panels",
-                "a view with run takes the layout of its case's category: give run or panels, not both",
-            ),
-            (None, Some(r)) => {
-                self.run_ref(Some(r), "run", &mut errors);
-            }
-            _ => self.panels_errors(o, &mut errors),
+        match parse_view(v) {
+            Ok(spec) => self.spec_errors(&spec, &mut errors),
+            Err(x) => errors.push(x),
         }
         errors
     }
 
-    fn panels_errors(&self, o: &Map<String, Value>, errors: &mut Vec<ViewError>) {
-        match o.get("panels") {
-            None => e(errors, "panels", "is required: an array of 1 to 8 panels"),
-            Some(Value::Array(p)) if p.is_empty() || p.len() > MAX_PANELS => e(
+    fn spec_errors(&self, spec: &ViewSpec, errors: &mut Vec<ViewError>) {
+        if spec.version != VERSION {
+            e(
+                errors,
+                "version",
+                format!("{} is not a version this engine reads (1)", spec.version),
+            );
+        }
+        title(spec.title.as_deref(), "", errors);
+        if let Some(c) = spec.layout.as_ref().and_then(|l| l.columns) {
+            if !(1..=MAX_COLUMNS).contains(&c) {
+                e(
+                    errors,
+                    "layout.columns",
+                    format!("{c} is not an integer 1 to {MAX_COLUMNS}"),
+                );
+            }
+        }
+        match (&spec.panels, &spec.run) {
+            // ADR 0817 D3: a view of a run takes the layout of its case's category
+            (Some(_), Some(_)) => e(
+                errors,
+                "panels",
+                "a view with run takes the layout of its case's category: give run or panels, not both",
+            ),
+            (None, Some(r)) => {
+                self.run_ref(r, "run", errors);
+            }
+            (None, None) => e(errors, "panels", "is required: an array of 1 to 8 panels"),
+            (Some(p), None) if p.is_empty() || p.len() > MAX_PANELS => e(
                 errors,
                 "panels",
                 format!("holds {} panels; a view has 1 to {MAX_PANELS}", p.len()),
             ),
-            Some(Value::Array(p)) => {
+            (Some(p), None) => {
                 for (i, panel) in p.iter().enumerate() {
                     self.panel_errors(panel, &format!("panels[{i}]"), errors);
                 }
             }
-            Some(_) => e(errors, "panels", "is an array of panels"),
         }
     }
 
-    fn panel_errors(&self, panel: &Value, at: &str, errors: &mut Vec<ViewError>) {
-        let Some(o) = panel.as_object() else {
-            e(errors, at, "a panel is a JSON object with a kind");
-            return;
-        };
-        let all = || {
-            format!(
-                "{}, {}, {}, {}",
-                KINDS.join(", "),
-                KINDS_F979.join(", "),
-                KINDS_F978.join(", "),
-                KINDS_F984.join(", ")
+    fn panel_errors(&self, panel: &ViewPanel, at: &str, errors: &mut Vec<ViewError>) {
+        let k = |s: &str| format!("{at}.{s}");
+        let both = |errors: &mut Vec<ViewError>, what: &str| {
+            e(
+                errors,
+                k("case"),
+                format!("a {} panel names its {what} or its case, not both", panel.kind()),
             )
         };
-        let kind = match o.get("kind").and_then(Value::as_str) {
-            Some(k)
-                if KINDS.contains(&k)
-                    || KINDS_F979.contains(&k)
-                    || KINDS_F978.contains(&k)
-                    || KINDS_F984.contains(&k) =>
-            {
-                k
-            }
-            Some(k) => {
-                e(
-                    errors,
-                    format!("{at}.kind"),
-                    format!("'{k}' is not a kind (one of {})", all()),
-                );
-                return;
-            }
-            None => {
-                e(errors, format!("{at}.kind"), format!("is required, one of {}", all()));
-                return;
-            }
-        };
-        let picture_keys;
-        let keys: &[&str] = match kind {
-            // ADR 0854 D1: a derived picture's keys are those of the picture it names
-            "picture" => {
-                picture_keys = picture_keys_of(o);
-                &picture_keys
-            }
-            "mesh_picture" => &["kind", "title", "mesh"],
-            "case" => &["kind", "title", "case"],
+        title(panel.title(), at, errors);
+        match panel {
+            ViewPanel::Picture(p) => self.picture_ref(p, at, errors),
+            ViewPanel::MeshPicture { mesh, .. } => self.mesh_picture_ref(mesh, &k("mesh"), errors),
+            ViewPanel::Case { case, .. } => self.case_ref(case, &k("case"), errors),
             // ADR 0807 D1: a mesh panel names a mesh of meshes/ or a case whose mesh is drawn
-            "mesh" => &["kind", "title", "mesh", "case"],
-            "run" => &["kind", "title", "run"],
-            // ADR 0859 D1: a plot or field panel names a run, or a case whose newest run it follows
-            "plot" => &["kind", "title", "run", "case"],
-            "field" => &["kind", "title", "run", "field", "snapshot", "case"],
-            // ADR 0807 D1: a monitor panel names a run, or a case whose newest run it follows
-            "monitor" => &["kind", "title", "run", "monitor", "case"],
-            "setting" => &["kind", "title", "case", "setting"],
+            ViewPanel::Mesh { mesh, case, .. } => match (mesh, case) {
+                (Some(_), Some(_)) => both(errors, "mesh"),
+                (None, Some(c)) => {
+                    self.case_read(c, &k("case"), errors);
+                }
+                (Some(m), None) => self.mesh_ref(m, &k("mesh"), errors),
+                (None, None) => e(errors, k("mesh"), "is required: a mesh of meshes/ (see list_meshes)"),
+            },
+            ViewPanel::Run { run, .. } => {
+                self.run_ref(run, &k("run"), errors);
+            }
             // ADR 0826 D1: the process of a case
-            "process" => &["kind", "title", "case"],
-            _ => &["kind", "title", "runs"],
-        };
-        extra_keys(o, keys, at, errors);
-        title(o, at, errors);
-        match kind {
-            "picture" => self.picture_ref(o, at, errors),
-            "mesh_picture" => self.mesh_picture_ref(o.get("mesh"), &format!("{at}.mesh"), errors),
-            "case" => self.case_ref(o.get("case"), &format!("{at}.case"), errors),
-            "mesh" if o.contains_key("case") => {
-                if o.contains_key("mesh") {
-                    e(
-                        errors,
-                        format!("{at}.case"),
-                        "a mesh panel names its mesh or its case, not both",
-                    );
-                } else {
-                    self.case_read(o.get("case"), &format!("{at}.case"), errors);
+            ViewPanel::Process { case, .. } => {
+                self.case_read(case, &k("case"), errors);
+            }
+            ViewPanel::Setting { case, setting, .. } => {
+                if let Some(case) = self.case_read(case, &k("case"), errors) {
+                    setting_ref(&case, setting, &k("setting"), errors);
                 }
             }
-            "mesh" => self.mesh_ref(o.get("mesh"), &format!("{at}.mesh"), errors),
-            "process" => {
-                self.case_read(o.get("case"), &format!("{at}.case"), errors);
-            }
-            "setting" => {
-                if let Some(case) = self.case_read(o.get("case"), &format!("{at}.case"), errors) {
-                    setting_ref(&case, o.get("setting"), &format!("{at}.setting"), errors);
+            // ADR 0807 D1, ADR 0859 D1: a plot, monitor or field panel names a run, or a case whose newest run it follows
+            ViewPanel::Plot { run, case, .. } => match (run, case) {
+                (Some(_), Some(_)) => both(errors, "run"),
+                (None, Some(c)) => {
+                    self.case_read(c, &k("case"), errors);
                 }
-            }
-            "monitor" if o.contains_key("case") => {
-                if o.contains_key("run") {
+                (r, None) => {
+                    self.run_opt(r.as_deref(), &k("run"), errors);
+                }
+            },
+            ViewPanel::Monitor { run, case, monitor, .. } => match (run, case) {
+                (Some(_), Some(_)) => both(errors, "run"),
+                (None, Some(c)) => {
+                    if let Some(case) = self.case_read(c, &k("case"), errors) {
+                        report_ref(&case, monitor, &k("monitor"), errors);
+                    }
+                }
+                (r, None) => {
+                    if let Some(dir) = self.run_opt(r.as_deref(), &k("run"), errors) {
+                        self.monitor_ref(monitor, &dir, &k("monitor"), errors);
+                    }
+                }
+            },
+            ViewPanel::Field {
+                run,
+                case,
+                field,
+                snapshot,
+                ..
+            } => match (run, case) {
+                (Some(_), Some(_)) => both(errors, "run"),
+                (None, Some(_)) if snapshot.is_some() => e(
+                    errors,
+                    k("snapshot"),
+                    "a field panel of a case shows the latest snapshot of the case's newest run; name a run to show a chosen snapshot",
+                ),
+                (None, Some(c)) => {
+                    if let Some(case) = self.case_read(c, &k("case"), errors) {
+                        store_field_ref(&case, field, &k("field"), errors);
+                    }
+                }
+                (r, None) => {
+                    if let Some(dir) = self.run_opt(r.as_deref(), &k("run"), errors) {
+                        self.field_ref(&dir, field, *snapshot, at, errors);
+                    }
+                }
+            },
+            ViewPanel::Table { runs, .. } => {
+                if runs.is_empty() || runs.len() > MAX_TABLE_RUNS {
                     e(
                         errors,
-                        format!("{at}.case"),
-                        "a monitor panel names its run or its case, not both",
+                        k("runs"),
+                        format!("holds {} runs; a table has 1 to {MAX_TABLE_RUNS}", runs.len()),
                     );
-                } else if let Some(case) = self.case_read(o.get("case"), &format!("{at}.case"), errors) {
-                    report_ref(&case, o.get("monitor"), &format!("{at}.monitor"), errors);
+                    return;
                 }
-            }
-            "plot" if o.contains_key("case") => {
-                if o.contains_key("run") {
-                    e(
-                        errors,
-                        format!("{at}.case"),
-                        "a plot panel names its run or its case, not both",
-                    );
-                } else {
-                    self.case_read(o.get("case"), &format!("{at}.case"), errors);
-                }
-            }
-            "field" if o.contains_key("case") => {
-                if o.contains_key("run") {
-                    e(
-                        errors,
-                        format!("{at}.case"),
-                        "a field panel names its run or its case, not both",
-                    );
-                } else if o.contains_key("snapshot") {
-                    e(
-                        errors,
-                        format!("{at}.snapshot"),
-                        "a field panel of a case shows the latest snapshot of the case's newest run; name a run to show a chosen snapshot",
-                    );
-                } else if let Some(case) = self.case_read(o.get("case"), &format!("{at}.case"), errors) {
-                    store_field_ref(&case, o.get("field"), &format!("{at}.field"), errors);
-                }
-            }
-            "table" => {
-                let key = format!("{at}.runs");
-                match o.get("runs").and_then(Value::as_array) {
-                    None => e(
-                        errors,
-                        key,
-                        format!("is required: an array of 1 to {MAX_TABLE_RUNS} run ids"),
-                    ),
-                    Some(r) if r.is_empty() || r.len() > MAX_TABLE_RUNS => e(
-                        errors,
-                        key,
-                        format!("holds {} runs; a table has 1 to {MAX_TABLE_RUNS}", r.len()),
-                    ),
-                    Some(r) => {
-                        for (j, id) in r.iter().enumerate() {
-                            let k = format!("{key}[{j}]");
-                            if r[..j].contains(id) {
-                                e(errors, k, format!("{id} is named twice"));
-                            } else {
-                                self.run_ref(Some(id), &k, errors);
-                            }
-                        }
+                for (j, id) in runs.iter().enumerate() {
+                    let key = format!("{at}.runs[{j}]");
+                    if runs[..j].contains(id) {
+                        e(errors, key, format!("\"{id}\" is named twice"));
+                    } else {
+                        self.run_ref(id, &key, errors);
                     }
                 }
             }
-            _ => {
-                let key = format!("{at}.run");
-                let Some(dir) = self.run_ref(o.get("run"), &key, errors) else {
-                    return;
-                };
-                if kind == "field" {
-                    self.field_ref(o, &dir, at, errors);
-                } else if kind == "monitor" {
-                    self.monitor_ref(o.get("monitor"), &dir, &format!("{at}.monitor"), errors);
-                }
+        }
+    }
+
+    /// A run id where one is required: as [`Self::run_ref`], or an error at `key` when there is none.
+    fn run_opt(&self, id: Option<&str>, key: &str, errors: &mut Vec<ViewError>) -> Option<PathBuf> {
+        match id {
+            Some(id) => self.run_ref(id, key, errors),
+            None => {
+                e(errors, key, "is required: a run id (see list_runs)");
+                None
             }
         }
     }
 
     /// A run id whose `runs/<id>/run.json` exists: its folder, or an error at `key`.
-    fn run_ref(&self, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) -> Option<PathBuf> {
-        let Some(id) = v.and_then(Value::as_str) else {
-            e(errors, key, "is required: a run id (see list_runs)");
-            return None;
-        };
+    fn run_ref(&self, id: &str, key: &str, errors: &mut Vec<ViewError>) -> Option<PathBuf> {
         match self.project.run_dir(id) {
             Ok(d) if d.join("run.json").is_file() => Some(d),
             Ok(_) => {
@@ -370,11 +393,7 @@ impl Workspace {
         }
     }
 
-    fn case_ref(&self, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
-        let Some(p) = v.and_then(Value::as_str) else {
-            e(errors, key, "is required: a project-relative case file under cases/");
-            return;
-        };
+    fn case_ref(&self, p: &str, key: &str, errors: &mut Vec<ViewError>) {
         let norm = p.replace('\\', "/");
         let ext = Path::new(&norm).extension().and_then(|x| x.to_str()).unwrap_or("");
         if !norm.starts_with("cases/") || !(ext == "toml" || ext == "json") {
@@ -393,13 +412,13 @@ impl Workspace {
     }
 
     /// ADR 0807 D1: a case as `case_ref` checks it that also reads as a case (`read_case_text`): the case, or errors at `key`.
-    fn case_read(&self, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) -> Option<Case> {
+    fn case_read(&self, p: &str, key: &str, errors: &mut Vec<ViewError>) -> Option<Case> {
         let before = errors.len();
-        self.case_ref(v, key, errors);
+        self.case_ref(p, key, errors);
         if errors.len() > before {
             return None;
         }
-        let p = v.and_then(Value::as_str).unwrap_or_default().replace('\\', "/");
+        let p = p.replace('\\', "/");
         let path = crate::project::paths::resolve_in(self.project.root(), &p).ok()?;
         match self.read_case_text(&path) {
             Ok((case, _)) => Some(case),
@@ -410,15 +429,14 @@ impl Workspace {
         }
     }
 
-    /// ADR 0807 D2: the value of each `setting` panel of view `v`, read from its case file now.
-    fn setting_values(&self, v: &Value) -> Vec<Value> {
+    /// ADR 0807 D2: the value of each `setting` panel of `panels`, read from its case file now.
+    fn setting_values(&self, panels: &[ViewPanel]) -> Vec<Value> {
         let mut out = Vec::new();
-        for (i, p) in v["panels"].as_array().into_iter().flatten().enumerate() {
-            if p["kind"] != "setting" {
+        for (i, p) in panels.iter().enumerate() {
+            let ViewPanel::Setting { case, setting, .. } = p else {
                 continue;
-            }
-            let case = p["case"].as_str().unwrap_or_default().replace('\\', "/");
-            let setting = p["setting"].as_str().unwrap_or_default();
+            };
+            let case = case.replace('\\', "/");
             let read = crate::project::paths::resolve_in(self.project.root(), &case)
                 .map_err(|x| x.to_string())
                 .and_then(|f| self.read_case_text(&f).map_err(|x| x.message))
@@ -433,11 +451,7 @@ impl Workspace {
         out
     }
 
-    fn mesh_ref(&self, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
-        let Some(p) = v.and_then(Value::as_str) else {
-            e(errors, key, "is required: a mesh of meshes/ (see list_meshes)");
-            return;
-        };
+    fn mesh_ref(&self, p: &str, key: &str, errors: &mut Vec<ViewError>) {
         let want = p.replace('\\', "/");
         let mut offset = 0u64;
         for _ in 0..MESH_PAGES {
@@ -472,13 +486,9 @@ impl Workspace {
         );
     }
 
-    fn field_ref(&self, o: &Map<String, Value>, dir: &Path, at: &str, errors: &mut Vec<ViewError>) {
+    fn field_ref(&self, dir: &Path, field: &str, snapshot: Option<u64>, at: &str, errors: &mut Vec<ViewError>) {
         use rcfd_io::tsstore::{Reader, STORE_FILE};
         let key = format!("{at}.field");
-        let Some(field) = o.get("field").and_then(Value::as_str) else {
-            e(errors, key, "is required: a field stored in the run's field store");
-            return;
-        };
         let store = dir.join("fields");
         if !store.join(STORE_FILE).is_file() {
             e(
@@ -508,19 +518,17 @@ impl Workspace {
             );
             return;
         }
-        let i = match o.get("snapshot") {
+        let i = match snapshot {
             None => n - 1,
-            Some(s) => match s.as_u64() {
-                Some(s) if (s as usize) < n => s as usize,
-                _ => {
-                    e(
-                        errors,
-                        format!("{at}.snapshot"),
-                        format!("{s} is not a snapshot index (0 to {})", n - 1),
-                    );
-                    return;
-                }
-            },
+            Some(s) if (s as usize) < n => s as usize,
+            Some(s) => {
+                e(
+                    errors,
+                    format!("{at}.snapshot"),
+                    format!("{s} is not a snapshot index (0 to {})", n - 1),
+                );
+                return;
+            }
         };
         match r.fields(i) {
             Ok(f) if f.iter().any(|f| f.name == field) => {}
@@ -536,15 +544,7 @@ impl Workspace {
         }
     }
 
-    fn monitor_ref(&self, v: Option<&Value>, dir: &Path, key: &str, errors: &mut Vec<ViewError>) {
-        let Some(name) = v.and_then(Value::as_str) else {
-            e(
-                errors,
-                key,
-                "is required: a monitor of the run (monitors.<name> of read_residuals)",
-            );
-            return;
-        };
+    fn monitor_ref(&self, name: &str, dir: &Path, key: &str, errors: &mut Vec<ViewError>) {
         let bytes = std::fs::read(dir.join("residuals.jsonl")).unwrap_or_default();
         let (series, _, _) = crate::residual_series(&bytes, 0, Some(2));
         let full = format!("monitors.{name}");
@@ -561,20 +561,7 @@ impl Workspace {
     /// `show_view {view, reason?}` (ADR 0805 D2): validate, count the open Studios, write the view and its journal line.
     pub fn show_view(&self, args: &Value) -> Result<Value, RpcError> {
         let reason = journal::reason_arg(args)?;
-        let view = args.get("view").cloned().unwrap_or(Value::Null);
-        let errors = self.view_errors(&view);
-        if let Some(first) = errors.first() {
-            let list: Vec<Value> = errors
-                .iter()
-                .take(MAX_ERRORS)
-                .map(|x| json!({"key": x.key, "reason": x.reason}))
-                .collect();
-            return Err(RpcError {
-                code: VALIDATION,
-                message: format!("view.{}: {}", first.key, first.reason).replace("view.: ", "view: "),
-                data: Some(json!({"errors": list, "errors_total": errors.len()})),
-            });
-        }
+        let (view, chosen) = self.checked_view(args.get("view").cloned().unwrap_or(Value::Null))?;
         let studios = live_canvases(self.project.root());
         if studios == 0 {
             return Err(err(
@@ -582,24 +569,6 @@ impl Workspace {
                 "no Studio has this project open, so there is nowhere to show the view: open the project folder in the Studio, then call show_view again (nothing was written)",
             ));
         }
-        // ADR 0817 D3: a view of a run is shown as the layout of its case's category
-        let (view, chosen) = match view.get("run").and_then(Value::as_str) {
-            Some(run) => {
-                let (v, c) = self.layout_of_run(run, view.get("title"), view.get("layout"))?;
-                let errors = self.view_errors(&v);
-                if let Some(first) = errors.first() {
-                    return Err(err(
-                        INTERNAL,
-                        format!(
-                            "the layout of {run} is not a valid view: {}: {}",
-                            first.key, first.reason
-                        ),
-                    ));
-                }
-                (v, Some(c))
-            }
-            None => (view, None),
-        };
         let mut file = Map::new();
         file.insert("format".into(), json!("rcfd-view-shown"));
         file.insert("version".into(), json!(VERSION));
@@ -620,12 +589,7 @@ impl Workspace {
             .map_err(|x| err(INTERNAL, format!("{CURRENT}: {x}")))?;
         crate::project::atomic::atomic_write(&path, &bytes).map_err(project_error)?;
         let hash = crate::project::records::hash_bytes(&bytes);
-        let kinds: Vec<Value> = view["panels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|p| p["kind"].clone())
-            .collect();
+        let kinds = kinds(&view);
         let mut line = Map::new();
         line.insert("path".into(), json!(CURRENT));
         line.insert("hash".into(), json!(hash));
@@ -638,6 +602,29 @@ impl Workspace {
             out["rule"] = c["rule"].clone();
         }
         Ok(out)
+    }
+
+    /// View `view` checked (refused with its located errors) and, for a view of a run, the layout of its case's
+    /// category (ADR 0817 D3) with the record of that choice.
+    fn checked_view(&self, view: Value) -> Result<(Value, Option<Value>), RpcError> {
+        let errors = self.view_errors(&view);
+        if !errors.is_empty() {
+            return Err(refusal(&errors));
+        }
+        let Some(run) = view.get("run").and_then(Value::as_str) else {
+            return Ok((view, None));
+        };
+        let (v, c) = self.layout_of_run(run, view.get("title"), view.get("layout"))?;
+        if let Some(first) = self.view_errors(&v).first() {
+            return Err(err(
+                INTERNAL,
+                format!(
+                    "the layout of {run} is not a valid view: {}: {}",
+                    first.key, first.reason
+                ),
+            ));
+        }
+        Ok((v, Some(c)))
     }
 
     /// `read_view {}` (ADR 0805 D2): the view shown last, or `exists: false`.
@@ -655,8 +642,9 @@ impl Workspace {
         let mut out = json!({"exists": true, "path": CURRENT, "id": hash, "hash": hash, "shown": v["shown"],
             "actor": v.get("actor").cloned().unwrap_or(Value::Null), "reason": v.get("reason").cloned().unwrap_or(Value::Null),
             "view": v["view"]});
+        let panels = parse_view(&v["view"]).ok().and_then(|s| s.panels).unwrap_or_default();
         // ADR 0807 D2: each shown setting's value, only for a view that has a setting panel
-        let settings = self.setting_values(&v["view"]);
+        let settings = self.setting_values(&panels);
         if !settings.is_empty() {
             out["settings"] = Value::Array(settings);
         }
@@ -665,16 +653,16 @@ impl Workspace {
             out["chosen"] = c.clone();
         }
         // ADR 0826 D5: the steps of each process panel, only for a view that has one
-        let process: Vec<Value> = v["view"]["panels"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let process: Vec<Value> = panels
+            .iter()
             .enumerate()
-            .filter(|(_, p)| p["kind"] == "process")
-            .map(|(i, p)| {
-                let mut one = self.process_steps(p["case"].as_str().unwrap_or_default());
-                one["panel"] = json!(i);
-                one
+            .filter_map(|(i, p)| match p {
+                ViewPanel::Process { case, .. } => {
+                    let mut one = self.process_steps(case);
+                    one["panel"] = json!(i);
+                    Some(one)
+                }
+                _ => None,
             })
             .collect();
         if !process.is_empty() {
@@ -684,75 +672,38 @@ impl Workspace {
     }
 }
 
-/// ADR 0854 D1: the keys a `picture` panel may have, by the picture it names.
-fn picture_keys_of(o: &Map<String, Value>) -> Vec<&'static str> {
-    let mut keys = vec!["kind", "title", "run", "field", "snapshot", "picture"];
-    keys.extend_from_slice(match o.get("picture").and_then(Value::as_str) {
-        Some("iso") => &["level"][..],
-        Some("slice") => &["axis", "at"][..],
-        Some("cut_surface") => &["axis", "at", "keep", "vectors"][..],
-        Some("streamlines") => &["axis", "seeds"][..],
-        _ => &[][..],
-    });
-    keys
-}
-
-/// ADR 0854 D1: an axis key, `x`, `y` or `z`: its index, `None` when absent, or an error at `key`.
-fn axis_key(v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) -> Option<usize> {
-    let a = v?;
-    match a.as_str() {
-        Some("x") => Some(0),
-        Some("y") => Some(1),
-        Some("z") => Some(2),
-        _ => {
-            e(errors, key, format!("{a} is not an axis (x, y or z)"));
-            None
-        }
-    }
-}
-
-/// ADR 0854 D1: a finite number, or an error at `key`.
-fn finite_key(v: &Value, key: &str, errors: &mut Vec<ViewError>) -> Option<f64> {
-    let x = v.as_f64().filter(|x| x.is_finite());
-    if x.is_none() {
-        e(errors, key, format!("{v} is not a finite number"));
-    }
-    x
-}
-
 impl Workspace {
     /// ADR 0854 D1: a `picture` panel: the run's stored field as a `field` panel checks it, the picture it names and
     /// that picture's keys, against the store (what the field view and `derive_picture` would refuse).
-    fn picture_ref(&self, o: &Map<String, Value>, at: &str, errors: &mut Vec<ViewError>) {
+    fn picture_ref(&self, p: &PicturePanel, at: &str, errors: &mut Vec<ViewError>) {
         use rcfd_io::tsstore::{Location, Reader};
         let k = |s: &str| format!("{at}.{s}");
-        let before = errors.len();
-        let dir = self.run_ref(o.get("run"), &k("run"), errors);
-        if let Some(dir) = &dir {
-            self.field_ref(o, dir, at, errors);
+        // ADR 0854 D1: a derived picture's keys are those of the picture it names
+        let pic = p.picture.name();
+        let allowed = p.picture.keys();
+        let given = [
+            ("level", p.level.is_some()),
+            ("axis", p.axis.is_some()),
+            ("at", p.at.is_some()),
+            ("keep", p.keep.is_some()),
+            ("vectors", p.vectors.is_some()),
+            ("seeds", p.seeds.is_some()),
+        ];
+        for (name, _) in given.iter().filter(|(n, g)| *g && !allowed.contains(n)) {
+            e(
+                errors,
+                k(name),
+                format!(
+                    "is not a key of the view specification here (allowed: kind, title, run, field, snapshot, picture, {})",
+                    allowed.join(", ")
+                ),
+            );
         }
-        let pic = match o.get("picture") {
-            None => {
-                e(
-                    errors,
-                    k("picture"),
-                    format!("is required: one of {}", PICTURES.join(", ")),
-                );
-                return;
-            }
-            Some(p) => match p.as_str() {
-                Some(s) if PICTURES.contains(&s) => s,
-                _ => {
-                    e(
-                        errors,
-                        k("picture"),
-                        format!("{p} is not a picture (one of {})", PICTURES.join(", ")),
-                    );
-                    return;
-                }
-            },
+        let before = errors.len();
+        let Some(dir) = self.run_ref(&p.run, &k("run"), errors) else {
+            return;
         };
-        let Some(dir) = dir else { return };
+        self.field_ref(&dir, &p.field, p.snapshot, at, errors);
         if errors.len() > before {
             return;
         }
@@ -761,11 +712,8 @@ impl Workspace {
             return;
         };
         let n = r.snapshots().len();
-        let i = o
-            .get("snapshot")
-            .and_then(Value::as_u64)
-            .map_or(n.saturating_sub(1), |s| s as usize);
-        let field = o.get("field").and_then(Value::as_str).unwrap_or_default().to_string();
+        let i = p.snapshot.map_or(n.saturating_sub(1), |s| s as usize);
+        let field = &p.field;
         let (Ok(fields), Ok(mesh)) = (r.fields(i), r.mesh()) else {
             return;
         };
@@ -775,14 +723,15 @@ impl Workspace {
                 .iter()
                 .any(|f| f.name == name && f.location == Location::Cell && f.n == n_cells)
         };
-        let cell = is_cell(&field);
+        let cell = is_cell(field);
         let velocity = is_cell("ux") && is_cell("uy");
         let Ok(surface) = rcfd_post::picture::store_surface(&mesh) else {
             return;
         };
         let layers = rcfd_post::picture::mesh_layers(&surface, n_cells);
         // `at` strictly inside the stored surface's bounds along `axis`, compared as the f32 a cut holds
-        let at_inside = |axis: usize, x: f64, errors: &mut Vec<ViewError>| {
+        let at_inside = |axis: AxisName, x: f64, errors: &mut Vec<ViewError>| {
+            let axis = axis as usize;
             let (lo, hi, a) = (layers.min[axis] as f32, layers.max[axis] as f32, x as f32);
             if !(a > lo && a < hi) {
                 e(
@@ -803,8 +752,8 @@ impl Workspace {
             );
         };
         let no_velocity = format!("need the stored velocity (cell fields ux and uy) at snapshot {i}");
-        match pic {
-            "iso" => {
+        match p.picture {
+            PictureKind::Iso => {
                 if !cell {
                     point_field(errors);
                 }
@@ -815,88 +764,69 @@ impl Workspace {
                         "a 2D store (one cell layer) has no volume for an iso-surface",
                     );
                 }
-                match o.get("level") {
+                match p.level {
                     None => e(
                         errors,
                         k("level"),
                         "is required for an iso-surface: a value inside the field's range",
                     ),
-                    Some(v) => {
-                        if let (Some(level), true) = (finite_key(v, &k("level"), errors), cell) {
-                            let Ok(values) = r.read_field(i, &field) else {
-                                return;
-                            };
-                            let (lo, hi) = values
-                                .iter()
-                                .filter(|x| x.is_finite())
-                                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
-                            if !(level > lo && level < hi) {
-                                e(
-                                    errors,
-                                    k("level"),
-                                    format!(
-                                        "{level} is not inside the range of '{field}' at snapshot {i}, {lo} to {hi}"
-                                    ),
-                                );
-                            }
+                    Some(level) if cell => {
+                        let Ok(values) = r.read_field(i, field) else {
+                            return;
+                        };
+                        let (lo, hi) = values
+                            .iter()
+                            .filter(|x| x.is_finite())
+                            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+                        if !(level > lo && level < hi) {
+                            e(
+                                errors,
+                                k("level"),
+                                format!("{level} is not inside the range of '{field}' at snapshot {i}, {lo} to {hi}"),
+                            );
                         }
                     }
+                    Some(_) => {}
                 }
             }
-            "slice" => {
+            PictureKind::Slice => {
                 if !cell {
                     point_field(errors);
                 }
-                let axis = axis_key(o.get("axis"), &k("axis"), errors);
-                if !o.contains_key("axis") {
+                if p.axis.is_none() {
                     e(errors, k("axis"), "is required for a slice: x, y or z");
                 }
-                match o.get("at") {
-                    None => e(errors, k("at"), "is required for a slice: the plane's coordinate (m)"),
-                    Some(v) => {
-                        if let (Some(x), Some(a)) = (finite_key(v, &k("at"), errors), axis) {
-                            at_inside(a, x, errors);
-                        }
-                    }
-                }
-            }
-            "cut_surface" => {
-                let axis = axis_key(o.get("axis"), &k("axis"), errors);
-                match (o.contains_key("axis"), o.contains_key("at")) {
-                    (true, false) => e(errors, k("at"), "a cut names its plane by axis and at together"),
-                    (false, true) => e(errors, k("axis"), "a cut names its plane by axis and at together"),
+                match (p.at, p.axis) {
+                    (None, _) => e(errors, k("at"), "is required for a slice: the plane's coordinate (m)"),
+                    (Some(x), Some(a)) => at_inside(a, x, errors),
                     _ => {}
                 }
-                if let Some(a) = axis {
+            }
+            PictureKind::CutSurface => {
+                match (p.axis, p.at) {
+                    (Some(_), None) => e(errors, k("at"), "a cut names its plane by axis and at together"),
+                    (None, Some(_)) => e(errors, k("axis"), "a cut names its plane by axis and at together"),
+                    _ => {}
+                }
+                if let Some(a) = p.axis {
                     if layers.two_d {
                         e(
                             errors,
                             k("axis"),
                             "a 2D store (one cell layer) is drawn whole: a cut plane would only hide part of it",
                         );
-                    } else if let Some(x) = o.get("at").and_then(|v| finite_key(v, &k("at"), errors)) {
+                    } else if let Some(x) = p.at {
                         at_inside(a, x, errors);
                     }
                 }
-                if let Some(keep) = o.get("keep") {
-                    if !o.contains_key("axis") {
-                        e(errors, k("keep"), "is given with a cut (axis and at)");
-                    } else if keep != "below" && keep != "above" {
-                        e(errors, k("keep"), format!("{keep} is not a side (below or above)"));
-                    }
+                if p.keep.is_some() && p.axis.is_none() {
+                    e(errors, k("keep"), "is given with a cut (axis and at)");
                 }
-                let vectors = match o.get("vectors") {
-                    None => false,
-                    Some(Value::Bool(b)) => *b,
-                    Some(v) => {
-                        e(errors, k("vectors"), format!("{v} is not a boolean"));
-                        false
-                    }
-                };
+                let vectors = p.vectors == Some(true);
                 if vectors && !velocity {
                     e(errors, k("vectors"), format!("arrows {no_velocity}"));
                 }
-                if !o.contains_key("axis") && !o.contains_key("at") && !vectors {
+                if p.axis.is_none() && p.at.is_none() && !vectors {
                     e(
                         errors,
                         k("picture"),
@@ -904,16 +834,13 @@ impl Workspace {
                     );
                 }
             }
-            _ => {
-                axis_key(o.get("axis"), &k("axis"), errors);
-                if let Some(s) = o.get("seeds") {
-                    if !s.as_u64().is_some_and(|n| (1..=MAX_PICTURE_SEEDS).contains(&n)) {
-                        e(
-                            errors,
-                            k("seeds"),
-                            format!("{s} is not an integer 1 to {MAX_PICTURE_SEEDS}"),
-                        );
-                    }
+            PictureKind::Streamlines => {
+                if let Some(s) = p.seeds.filter(|n| !(1..=MAX_PICTURE_SEEDS).contains(n)) {
+                    e(
+                        errors,
+                        k("seeds"),
+                        format!("{s} is not an integer 1 to {MAX_PICTURE_SEEDS}"),
+                    );
                 }
                 if !velocity {
                     e(errors, k("picture"), format!("streamlines {no_velocity}"));
@@ -924,13 +851,13 @@ impl Workspace {
 
     /// ADR 0854 D1 and amendment 1: a `mesh_picture` panel's mesh, an entry of `list_meshes` that builds as the mesh of
     /// the case `{mesh: {source: "file", file}}`.
-    fn mesh_picture_ref(&self, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
+    fn mesh_picture_ref(&self, mesh: &str, key: &str, errors: &mut Vec<ViewError>) {
         let before = errors.len();
-        self.mesh_ref(v, key, errors);
+        self.mesh_ref(mesh, key, errors);
         if errors.len() > before {
             return;
         }
-        let m = v.and_then(Value::as_str).unwrap_or_default().replace('\\', "/");
+        let m = mesh.replace('\\', "/");
         let built = Case::from_json_in(&json!({"mesh": {"source": "file", "file": m}}), self.project.root())
             .map_err(|d| d.first().map(|d| d.message.clone()).unwrap_or_default())
             .and_then(|case| {
@@ -949,15 +876,7 @@ impl Workspace {
 }
 
 /// ADR 0807 D1: `setting` of a `setting` panel, a path that `Case::get` reads in `case`.
-fn setting_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
-    let Some(s) = v.and_then(Value::as_str) else {
-        e(
-            errors,
-            key,
-            "is required: a dotted setting path of the case (as edit_case takes it)",
-        );
-        return;
-    };
+fn setting_ref(case: &Case, s: &str, key: &str, errors: &mut Vec<ViewError>) {
     if s.is_empty() || s.chars().count() > MAX_SETTING || s.chars().any(char::is_control) {
         e(
             errors,
@@ -971,18 +890,17 @@ fn setting_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<ViewE
     }
 }
 
-/// ADR 0807 D1: `monitor` of a `monitor` panel with `case`, a report of the case (`reports.<monitor>`).
 /// ADR 0859 D1: the field of a field panel of a case: a non-empty name, one of the case's `output.store_fields` where
 /// the case gives a list of names.
-fn store_field_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
-    let Some(f) = v.and_then(Value::as_str).filter(|f| !f.is_empty()) else {
+fn store_field_ref(case: &Case, f: &str, key: &str, errors: &mut Vec<ViewError>) {
+    if f.is_empty() {
         e(
             errors,
             key,
             "is required: a field the case stores (output.store_fields)",
         );
         return;
-    };
+    }
     if let Ok(Value::Array(a)) = case.get("output.store_fields") {
         let names: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
         if !names.is_empty() && !names.contains(&f) {
@@ -998,11 +916,8 @@ fn store_field_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<V
     }
 }
 
-fn report_ref(case: &Case, v: Option<&Value>, key: &str, errors: &mut Vec<ViewError>) {
-    let Some(name) = v.and_then(Value::as_str) else {
-        e(errors, key, "is required: a report of the case (reports.<name>)");
-        return;
-    };
+/// ADR 0807 D1: `monitor` of a `monitor` panel with `case`, a report of the case (`reports.<monitor>`).
+fn report_ref(case: &Case, name: &str, key: &str, errors: &mut Vec<ViewError>) {
     if name.is_empty() || name.contains('.') || case.get(&format!("reports.{name}")).is_err() {
         let have: Vec<String> = case
             .get("reports")
@@ -1243,10 +1158,10 @@ impl Workspace {
         let (case, cat, from) = self.run_category(run, &dir, &kase);
         let mut none = Vec::new();
         let case_ok = {
-            self.case_ref(Some(&json!(kase)), "case", &mut none);
+            self.case_ref(&kase, "case", &mut none);
             none.is_empty()
         };
-        let mesh_ok = case_ok && self.case_read(Some(&json!(kase)), "case", &mut none).is_some();
+        let mesh_ok = case_ok && self.case_read(&kase, "case", &mut none).is_some();
         let fields = last_fields(&dir);
         let residuals = std::fs::read(dir.join("residuals.jsonl")).unwrap_or_default();
         let (series, _, _) = crate::residual_series(&residuals, 0, Some(2));
@@ -2105,29 +2020,8 @@ impl Workspace {
                 (shown["view"].clone(), id, Some(shown["actor"].clone()))
             }
         };
-        // ADR 0848 D1 (F-996): a process panel is drawn (D2), no longer refused
-        let errors = self.view_errors(&view);
-        if !errors.is_empty() {
-            return Err(refusal(&errors));
-        }
-        // ADR 1070 (F-1006): the kinds of F-984 and a field panel of a case are drawn (pictures.rs), no longer refused
-        let view = match view.get("run").and_then(Value::as_str) {
-            Some(run) => {
-                let (v, _) = self.layout_of_run(run, view.get("title"), view.get("layout"))?;
-                let errors = self.view_errors(&v);
-                if let Some(first) = errors.first() {
-                    return Err(err(
-                        INTERNAL,
-                        format!(
-                            "the layout of {run} is not a valid view: {}: {}",
-                            first.key, first.reason
-                        ),
-                    ));
-                }
-                v
-            }
-            None => view,
-        };
+        // ADR 0848 D1 (F-996), ADR 1070 (F-1006): every kind is drawn
+        let (view, _) = self.checked_view(view)?;
         let page = self.page_of(&view, &id, shown_actor.as_ref())?;
         let rel = match args.get("out").and_then(Value::as_str) {
             Some(o) => o.to_string(),
@@ -2139,12 +2033,7 @@ impl Workspace {
             .map_err(|x| err(INTERNAL, format!("{EXPORTS}: {x}")))?;
         crate::project::atomic::atomic_write(&path, &bytes).map_err(project_error)?;
         let hash = crate::project::records::hash_bytes(&bytes);
-        let kinds: Vec<Value> = view["panels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|p| p["kind"].clone())
-            .collect();
+        let kinds = kinds(&view);
         let mut line = Map::new();
         line.insert("path".into(), json!(rel));
         line.insert("hash".into(), json!(hash));
@@ -2167,14 +2056,16 @@ impl Workspace {
     fn page_of(&self, view: &Value, id: &str, shown_actor: Option<&Value>) -> Result<String, RpcError> {
         let info = self.answer("project_info", &json!({}))?;
         let project = info["name"].as_str().unwrap_or("project").to_string();
-        let panels = view["panels"].as_array().cloned().unwrap_or_default();
-        let columns = view["layout"]["columns"]
-            .as_u64()
+        let spec = parse_view(view).map_err(|x| err(INTERNAL, format!("{}: {}", x.key, x.reason)))?;
+        let panels = spec.panels.unwrap_or_default();
+        let columns = spec
+            .layout
+            .and_then(|l| l.columns)
             .unwrap_or_else(|| panels.len().min(2) as u64)
             .clamp(1, MAX_COLUMNS);
-        let title = view["title"].as_str();
+        let title = spec.title.as_deref();
         let runs = self.run_entries()?;
-        let settings = self.setting_values(view);
+        let settings = self.setting_values(&panels);
         let version = env!("CARGO_PKG_VERSION");
         let mut actor = self
             .actor
@@ -2237,11 +2128,11 @@ impl Workspace {
             }
             h.push_str(&format!(
                 "<div class=\"cv-panel\" data-canvas-panel=\"{i}\" data-kind=\"{}\" data-sources=\"{}\" data-hashes=\"{}\">\n",
-                esc(p["kind"].as_str().unwrap_or_default()),
+                esc(p.kind()),
                 esc(&panel.sources.join(" ")),
                 hashes.join(" ")
             ));
-            if let Some(t) = p["title"].as_str() {
+            if let Some(t) = p.title() {
                 h.push_str(&format!("<h3 class=\"cv-panel-title\">{}</h3>\n", esc(t)));
             }
             h.push_str(&panel.glance);
@@ -2273,8 +2164,8 @@ impl Workspace {
     }
 
     /// The typed glance/audit markup of panel `p` (index `i`) and the project-relative files it read (G22 Layer 3).
-    fn panel_html(&self, p: &Value, i: usize, runs: &[Value], settings: &[Value]) -> Result<PanelOutput, RpcError> {
-        let s = |k: &str| p[k].as_str().unwrap_or_default().replace('\\', "/");
+    fn panel_html(&self, p: &ViewPanel, i: usize, runs: &[Value], settings: &[Value]) -> Result<PanelOutput, RpcError> {
+        let norm = |x: &str| x.replace('\\', "/");
         let run_files = |run: &str| {
             let mut v = vec![format!("runs/{run}/run.json")];
             if self.project.root().join(format!("runs/{run}/status.json")).exists() {
@@ -2288,9 +2179,9 @@ impl Workspace {
                 .cloned()
                 .unwrap_or(Value::Null)
         };
-        Ok(match p["kind"].as_str().unwrap_or_default() {
-            "case" => {
-                let kase = s("case");
+        Ok(match p {
+            ViewPanel::Case { case, .. } => {
+                let kase = norm(case);
                 let text = std::fs::read_to_string(self.project.root().join(&kase)).unwrap_or_default();
                 PanelOutput {
                     glance: format!(
@@ -2302,11 +2193,11 @@ impl Workspace {
                     sources: vec![kase],
                 }
             }
-            "mesh" if p.get("case").is_some() => {
-                let kase = s("case");
+            ViewPanel::Mesh { case: Some(case), .. } => {
+                let kase = norm(case);
                 let mut none = Vec::new();
                 let case = self
-                    .case_read(Some(&json!(kase)), "case", &mut none)
+                    .case_read(&kase, "case", &mut none)
                     .ok_or_else(|| err(INTERNAL, format!("{kase}: does not read as a case")))?;
                 let (mesh, _) = self.build_case_mesh(&kase, &case)?;
                 let surf = rcfd_post::picture::store_surface(&mesh).map_err(|x| err(INTERNAL, x.to_string()))?;
@@ -2345,8 +2236,8 @@ impl Workspace {
                     sources: vec![kase],
                 }
             }
-            "mesh" => {
-                let m = s("mesh");
+            ViewPanel::Mesh { mesh, .. } => {
+                let m = norm(mesh.as_deref().unwrap_or_default());
                 PanelOutput {
                     glance: format!(
                         "<div class=\"xv-meshentry\" data-path=\"{}\"><span class=\"xv-keys\">{}</span></div>\n",
@@ -2357,15 +2248,15 @@ impl Workspace {
                     sources: vec![m],
                 }
             }
-            "setting" => {
+            ViewPanel::Setting { case, setting, .. } => {
                 let got = settings.iter().find(|x| x["panel"] == json!(i));
                 let value = got.and_then(|g| g.get("value")).map(js_json);
                 let error = got.and_then(|g| g.get("error")).and_then(Value::as_str);
                 let mut out = format!(
                     "<div class=\"cv-setting\" data-setting=\"{}\"{}><div class=\"cv-setting-value\"><span class=\"cv-setting-path\">{}</span> = <output>{}</output></div>",
-                    esc(&s("setting")),
+                    esc(&norm(setting)),
                     value.as_ref().map(|v| format!(" data-value=\"{}\"", esc(v))).unwrap_or_default(),
-                    esc(&s("setting")),
+                    esc(&norm(setting)),
                     esc(value.as_deref().unwrap_or(""))
                 );
                 if let Some(x) = error {
@@ -2375,16 +2266,10 @@ impl Workspace {
                 PanelOutput {
                     glance: out,
                     audit_facts: None,
-                    sources: vec![s("case")],
+                    sources: vec![norm(case)],
                 }
             }
-            "table" => {
-                let want: Vec<String> = p["runs"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|r| r.as_str().map(String::from))
-                    .collect();
+            ViewPanel::Table { runs: want, .. } => {
                 let mut out = String::from(
                     "<table class=\"xv-table\"><thead><tr><th scope=\"col\">Case</th><th scope=\"col\">State</th><th scope=\"col\">Step</th><th scope=\"col\">Time</th></tr></thead><tbody>",
                 );
@@ -2425,8 +2310,8 @@ impl Workspace {
                     sources: files,
                 }
             }
-            "run" => {
-                let run = s("run");
+            ViewPanel::Run { run, .. } => {
+                let run = norm(run);
                 let r = entry(&run);
                 let snaps = rcfd_io::tsstore::Reader::open(&self.project.root().join(format!("runs/{run}/fields")))
                     .map(|x| x.snapshots().len().to_string())
@@ -2448,20 +2333,23 @@ impl Workspace {
                     sources: run_files(&run),
                 }
             }
-            "picture" => self.picture_html(p)?,
-            "mesh_picture" => self.mesh_picture_html(p)?,
-            "field" if p.get("case").is_some() => self.case_field_html(p, i, runs, settings)?,
-            "field" => {
-                let run = s("run");
-                let field = s("field");
+            ViewPanel::Picture(p) => self.picture_html(p)?,
+            ViewPanel::MeshPicture { mesh, .. } => self.mesh_picture_html(mesh)?,
+            ViewPanel::Field {
+                case: Some(case),
+                field,
+                ..
+            } => self.case_field_html(case, field, i, runs, settings)?,
+            ViewPanel::Field {
+                run, field, snapshot, ..
+            } => {
+                let run = norm(run.as_deref().unwrap_or_default());
+                let field = norm(field);
                 let rel = format!("runs/{run}/fields");
                 let tserr = |x: &dyn std::fmt::Display| err(INTERNAL, format!("{rel}: {x}"));
                 let mut r = rcfd_io::tsstore::Reader::open(&self.project.root().join(&rel)).map_err(|x| tserr(&x))?;
                 let n = r.snapshots().len();
-                let snap = p["snapshot"]
-                    .as_u64()
-                    .map(|x| x as usize)
-                    .unwrap_or(n.saturating_sub(1));
+                let snap = snapshot.map_or(n.saturating_sub(1), |x| x as usize);
                 let (step, time) = (r.snapshots()[snap].step, r.snapshots()[snap].time);
                 let unit = r
                     .fields(snap)
@@ -2552,10 +2440,10 @@ impl Workspace {
                     sources: vec![format!("{rel}/store.rts")],
                 }
             }
-            kind @ ("plot" | "monitor") => {
-                let run = match p.get("run").and_then(Value::as_str) {
-                    Some(r) => r.to_string(),
-                    None => followed_run(runs, &s("case")).unwrap_or_default(),
+            ViewPanel::Plot { run, case, .. } | ViewPanel::Monitor { run, case, .. } => {
+                let run = match run {
+                    Some(r) => r.clone(),
+                    None => followed_run(runs, &norm(case.as_deref().unwrap_or_default())).unwrap_or_default(),
                 };
                 let series = if run.is_empty() {
                     Vec::new()
@@ -2567,7 +2455,7 @@ impl Workspace {
                 } else {
                     vec![format!("runs/{run}/residuals.jsonl")]
                 };
-                if kind == "plot" {
+                if let ViewPanel::Plot { .. } = p {
                     let res: Vec<&Series> = series.iter().filter(|x| x.name.starts_with("residuals.")).collect();
                     let (mut d, mut k) = (0, 0);
                     for x in &res {
@@ -2610,7 +2498,10 @@ impl Workspace {
                         sources: files,
                     }
                 } else {
-                    let m = s("monitor");
+                    let m = match p {
+                        ViewPanel::Monitor { monitor, .. } => norm(monitor),
+                        _ => String::new(),
+                    };
                     let one = series.iter().find(|x| x.name == format!("monitors.{m}"));
                     let last = one.and_then(|x| Some((*x.x.last()?, *x.y.last()?)));
                     let (d, k) = one.map(|x| counts(x, false)).unwrap_or((0, 0));
@@ -2639,8 +2530,7 @@ impl Workspace {
                     }
                 }
             }
-            "process" => self.process_html(&s("case")),
-            other => return Err(err(INTERNAL, format!("'{other}' is not a kind the page draws"))),
+            ViewPanel::Process { case, .. } => self.process_html(&norm(case)),
         })
     }
 
