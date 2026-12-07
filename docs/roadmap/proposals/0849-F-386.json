@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0849",
-  "item": "F-386",
-  "base": "1cd51d8ab21c677891a92b86a60e5f55821f8a68",
-  "status": "partial",
-  "note": "ADR 0849, 2026-11-28, partial: the CG stall of the Tet10 file cantilever is the floor of the residual in double precision (H1): the direct solve's relative residual is 6.3e-10 (evaluation floor phi_w 1.59e-9), any exact correction of a CG result by the direct factor gives 4.6e-10 to 6.3e-10, no vector of 24 tried is below 4.55e-10, and even evaluated exactly the best double is at 1.285e-10 (representability floor 1.78e-10), so ADR 0438's A14 limit of 1e-10 is unattainable on this model; no library change, three of three mutations caught.",
-  "gap": "ADR 0438's A14 (relative residual 1e-10 for the six CG keys on the Tet10 file cantilever) is below this model's representability floor (ADR 0849: best double 1.285e-10, f64 evaluation at least 4.55e-10); it stays a recorded miss until the maintainer amends the limit (ADR 0849 open question 1). The CLI subcommand and MCP tool are F-405's."
-}

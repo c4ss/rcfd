@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0906",
-  "item": "F-588",
-  "base": "1837464f1863361d3fa82e74de26469da12e3b2c",
-  "status": "done",
-  "note": "ADR 0906, 2026-11-30, done: ADR 0903's checks run again on main with no change of library or test and MU10 registered at its real site (the multi-set closure of the direct harmonic solve) from the start; every row met unamended (free thermal expansion worst 7.35e-11 against 1e-10, orthotropic patch 1.7e-14, Euler strip 5.1e-4, damped and direct harmonic paths, Incompatible viscoelastic refused, patch recovery 1.8e-12), defaults bit-identical and baseline_hashes pass; 15 of 15 mutations caught, MU10 by DH1 (0.266, 0.626)."
-}

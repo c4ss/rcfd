@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1079",
-  "item": "F-1123",
-  "base": "61d8d26a067277bfc734ac15f917660741c6b763",
-  "status": "done",
-  "note": "ADR 1079, 2026-12-05, done: the analysis set-up file cases/<name>.setup.toml with its own schema, reader and located checks (SU100 to SU150) in rcfd_api::analysis_setup; 15 of 15 seeded set-ups refused at their file and path, the three clean set-ups pass, the same region names in the three modes, nothing written, baseline_hashes and case_hashes_w48u pass unedited, 6 of 6 mutations caught.",
-  "follow_ups": []
-}

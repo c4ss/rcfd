@@ -1,0 +1,420 @@
+# Roadmap
+
+Open items, one line each, hand-edited. Remove a line when the item is done; add a line for new work.
+The item ids (F-nnn) are the ones the frozen [ADRs](adr/index.md) and old commits use. The full history of every item,
+including the acceptance criteria and the notes of the old `docs/roadmap.json`, is in git (last at commit c7260ba40).
+
+## Partly done (232)
+
+- F-001: Cargo workspace layout (crates: rcfd-core, -mesh, -linalg, -fv, -turb, -io, -post, -cli, -api, -mcp)
+- F-002: CI, lint, formatting, license (AGPL-3.0) and clean-room policy doc
+- F-004: Architecture decision records: state-tree model, field storage, parallel strategy (rayon now, MPI later)
+- F-014: Mesh readers: OpenFOAM polyMesh, CGNS (unstructured), Fluent .msh ASCII (publicly documented layout)
+- F-027: Algebraic multigrid (aggregation AMG) as preconditioner and solver
+- F-041: Spalart-Allmaras one-equation model
+- F-042: k-epsilon family (standard, realizable, RNG) with scalable wall functions
+- F-043: k-omega SST (and BSL) with low-Re wall treatment
+- F-045: LES (Smagorinsky, WALE) and SAS/DES-class hybrids
+- F-046: Reynolds stress model (LRR/SSG) and gamma-family transition model
+- F-054: Finite-rate and eddy-dissipation combustion with CHEMKIN-format reduced mechanism reader
+- F-055: Volume-of-fluid free-surface multiphase (interface compression) and surface tension
+- F-056: Lagrangian particle tracking (one-way coupled, drag, gravity, wall reflect/trap)
+- F-062: Compressible BCs: total pressure/temperature, characteristic far-field, non-reflecting
+- F-083: Python bindings (PyO3) mirroring the settings tree, commands and field access (numpy)
+- F-092: Optional extra: Claude Code mod panel shell (case tree, schema-driven settings editor, run controls)
+- F-093: Optional extra: Claude Code mod live monitors (residual/force sparklines, run status, log tail, field raster)
+- F-096: Documentation, tutorials and example gallery for the desktop app, the assistant sidebar and MCP usage
+- F-103: CGNS/EnSight export and read-only HDF5 interoperability using public specs
+- F-106: Pseudo-transient (local time-stepping) steady solver option with automatic timescale selection
+- F-108: Boundary-layer inflation: prismatic wall layers from a first-layer height or y+ target with growth ratio
+- F-111: Material property library: temperature-dependent polynomials, Sutherland, ideal-mixture rules and open real-gas EOS (ideal, Peng-Robinson, Redlich-Kwong, IAPWS-IF97 from public papers)
+- F-112: 0D reactor toolkit: constant-volume/pressure ignition delay, PSR, equilibrium and 1D flame speed using the mechanism reader
+- F-115: Interpolate a previous solution onto a new mesh and restart from it
+- F-117: glTF/GLB export of surfaces with scalar/vector field colouring for browser and sidebar preview
+- F-123: Turbomachinery post-processing: turbo surfaces (constant span/streamwise), pitch-averaged profiles, performance (head/efficiency/pressure ratio) reports
+- F-125: Public-data validation pack: fetch scripts and manifests for open benchmark data (cavity, step, flat plate, NACA 0012, damBreak, GRI-Mech, NASA Rotor 37, Hannover compressor)
+- F-126: Turbomachinery rotating interfaces: frozen-rotor and stage (mixing-plane) interfaces with sector periodicity
+- F-127: Eulerian-Eulerian and mixture multiphase with interphase forces, plus cavitation mass transfer
+- F-129: Combustion extensions: non-premixed flamelet/mixture-fraction PDF and premixed progress-variable models
+- F-130: Radiation extensions: Monte Carlo, Rosseland, spectral bands/WSGG, scattering and solar load
+- F-132: Tet/polyhedral volume mesh generation from a closed surface mesh, with polyhedral dual conversion
+- F-133: Blade-passage mesher for turbomachinery (template topologies from hub/shroud/profile curves)
+- F-134: Overset (chimera) mesh coupling
+- F-135: Viscoelastic constitutive models (Oldroyd-B, Giesekus, PTT, FENE-P) with log-conformation stabilisation
+- F-137: Adjoint-based sensitivities and shape morphing for gradient-based design
+- F-150: Offline and local-model path: local OpenAI-compatible endpoint presets (Ollama, LM Studio, llama.cpp server, vLLM), connectivity probe, and no-model quick actions that run the setup tools directly
+- F-200: Boundary-condition catalogue completion: mass-flow inlets/outlets, total-pressure inlet with direction and swirl, outflow with flow-rate weights, vents with loss coefficients, outlet-to-inlet recirculation pair, backflow direction and pressure options, target-mass-flow and radial-equilibrium pressure outlets, reverse-flow prevention, opening/entrainment-type boundaries, outlet pressure averaging and mass-flow update options
+- F-206: Additional RANS closures and modifiers: algebraic zero-equation and mixing-length, v2-f, explicit algebraic Reynolds-stress variants, generalised two-equation model with tunable coefficients, curvature correction, production limiters, turbulent Prandtl and Schmidt options
+- F-207: LES and hybrid RANS-LES catalogue: dynamic Smagorinsky, Vreman, sigma, wall-modelled LES, delayed and improved-delayed DES, stress-blended hybrid, embedded LES zones, bounded central differencing, and synthetic turbulence inflow generators
+- F-209: Adaptive time stepping and convergence accelerators: error-estimator steps, period-based steps, RMS/MAX Courant criteria, local timescale factors, residual smoothing, extrapolated step initialisation, nonlinear (Aitken-type) acceleration, stretched-mesh pseudo-time acceleration
+- F-212: Enthalpy-porosity solidification and melting: liquid fraction, mushy-zone damping, pull velocity
+- F-216: Per-region model sets: assign energy, turbulence, species and radiation models per region and couple regions through interfaces
+- F-218: Actuator-disk (virtual blade) momentum source for rotors and propellers: blade-element lookup, tip loss, trim
+- F-219: Immersed (non-conforming) solid domain with modified forcing
+- F-222: Pollutant post-processing: thermal NOx (extended Zeldovich), prompt, fuel and N2O paths, moment-based soot
+- F-223: Stiff chemistry acceleration: in-situ tabulation, dynamic mechanism reduction, clustering of similar cells
+- F-224: Chemistry input formats: thermo, transport and surface decks, YAML mechanism import, nine-coefficient thermodynamic polynomials
+- F-225: Reactor networks and mechanism analysis: plug-flow reactor, shock tube, network composition, sensitivity ranking, premixed flame-speed library
+- F-226: Interfacial mass transfer catalogue: evaporation-condensation (temperature or pressure driven), species-equilibrium transfer (Raoult, Henry), wall condensation
+- F-227: Free-surface wave generation and absorption: linear and Stokes wave inlets, irregular spectrum waves, numerical beach damping
+- F-232: Surface mesh diagnostics, repair and wrapping: free and multi-connected edges, self-intersections, slivers, spikes, leak-tolerant shrink-wrap with material points
+- F-234: Cartesian-core volume fill with prism layers: octree fill, hex-dominant boundary-layer extrusion with uniform, aspect-ratio and last-ratio offsets
+- F-236: Partitioning strategies and reordering: graph partitioner, coordinate-bisection variants, radial and circumferential partitioning, node weighting, partition smoothing, reverse Cuthill-McKee reordering
+- F-237: Format registry and one-way structural load export: conformance case per supported format, finite-element deck export of pressure and temperature loads
+- F-239: User-function hook catalogue v2: scalar and vector profiles, material-property, energy, species and turbulence source hooks, initialise, adjust, execute-at-end and exit hooks, reaction-rate and wall-heat-flux hooks, dynamic-zone motion, particle hooks
+- F-243: Acoustic boundary and source options: impedance boundary, non-reflecting forcing, broadband-noise estimates, wave-equation solver with sponge layers, modal export
+- F-246: Pressure-interpolation variants for poor meshes
+- F-249: Parametric studies, remaining scope: multi-objective optimiser, Nelder-Mead robustness, warm start beyond steady SIMPLE/SIMPLEC
+- F-250: Sliding interface (AMI): arbitrary mesh interface between non-conforming moving or rotating zones
+- F-253: Particle wall film (Nusselt thickness, mass conservation)
+- F-254: Particle wall interaction: erosion and rough-wall rebound
+- F-255: Particle dispersion from turbulence-model fields and particle reactions
+- F-259: Case-tree and CLI wiring of layering and compressible ALE
+- F-260: Parametric studies: CMA-ES and a real-fan study
+- F-261: Studio project folder library (rcfd-project)
+- F-262: Studio run service (rcfd-runner)
+- F-263: Studio time-series field store (rcfd-tsstore)
+- F-264: Studio wgpu render core v0 (rcfd-render)
+- F-265: Claude Code bridge library (rcfd-claude)
+- F-269: Test gate speed and strictness
+- F-292: Gas buoyancy and gas shear in the particle wall film
+- F-294: Transient k-epsilon and Spalart-Allmaras (without DES) on pimple
+- F-299: PISO/PIMPLE instability at large cell diffusion number across a thin gap
+- F-300: Transient RANS follow-ups from F-294
+- F-301: PISO consistent correctors: moving-mesh lag estimate, case key and benchmarks
+- F-303: Sliding interface in the case tree: rotor-stator generator, simulation loop and a non-axisymmetric check
+- F-308: Moving immersed shapes
+- F-314: Overset: close the observed-order miss
+- F-322: Consistent correctors: fold the flags into one key and extend the refused combinations
+- F-331: Sponge layer for the compressible solver
+- F-332: Frequency-dependent wall impedance (time-domain model)
+- F-334: Overset: the first-order error term of the calculated component cells
+- F-335: Overset: outer iterations on the overset path
+- F-338: Overset: a second-order time scheme on the overset path (BDF2, opt-in)
+- F-340: Matched sponge layer: memory decay, damping along the layer, corners
+- F-343: Further adaptation criteria (target cell count, edge-length weighting, anisotropic, register-based) and a case where adaptation pays
+- F-344: BDF2 PISO: the step-size-dependent remainder of the library's BDF2 step
+- F-345: BDF2 for the library's moving-mesh step and the follow conditions of a moving wall
+- F-346: Immersed solid: force and moment in unsteady flow
+- F-348: Anisotropic (directional) refinement: a lattice with per-axis levels
+- F-349: Overset: the response to the truncation of the background-fringe interpolation
+- F-350: Strong body-flow coupling selectable from the case tree
+- F-354: Immersed solid: DFG 2D-2 force extrema, mesh and time-step convergence
+- F-355: Second-order immersed forcing: transient PISO at Re 100
+- F-359: Overset: a non-uniform closed-form flow on a warped three-dimensional overset mesh
+- F-363: Second-order immersed forcing: the single PISO corrector
+- F-367: Consistent correctors: the new combinations with periodic faces
+- F-378: Verification by a manufactured solution: observed order of displacement and stress for the three elements
+- F-381: Iterative route for larger models: CG with block Jacobi and incomplete Cholesky on the stiffness matrix
+- F-395: Geometric (initial-stress) stiffness of solid elements: pre-stressed modal analysis and linear buckling
+- F-396: Modes of a rotating part: stress stiffening by the centrifugal pre-stress, spin softening, Campbell diagram
+- F-398: Linear transient dynamics: Newmark and generalised-alpha integration, Rayleigh damping, load histories
+- F-400: Dynamic solid as a co-simulation participant, on interface weights built from the two surfaces
+- F-401: Two-way coupling of an elastic solid with the incompressible flow solver: the piston on an elastic bar
+- F-402: Aggregation multigrid for elasticity: rigid-body modes as near-null space, as a preconditioner of CG
+- F-407: Matched sponge on a mesh moving along the layer or rotating
+- F-415: Coriolis term of a rotating part: gyroscopic matrix in the rotating frame and the Campbell table with split modes
+- F-418: Radiated sound of a vibrating surface: equivalent radiated power and the Rayleigh integral of a baffled plane
+- F-420: Stress stiffening of beams and shells: buckling, pre-stressed modes and the Campbell table of a shell blade
+- F-421: Aerodynamic damping and added mass of a mode by prescribed motion of the wall (energy method)
+- F-422: J2 plasticity with isotropic and kinematic hardening: radial return and consistent tangent
+- F-423: Nonlinear transient dynamics: Newton iteration inside the Newmark and generalised-alpha step
+- F-425: Hyperelastic materials (neo-Hookean, Mooney-Rivlin) with a mean-dilatation element for near incompressibility
+- F-430: Substructuring: static condensation and fixed-interface component mode synthesis (Craig-Bampton)
+- F-431: Sparse L D L^T with a fill-reducing ordering, and its use by the static, buckling and modal solves
+- F-432: Stress recovery by element patches and an energy-norm error estimate
+- F-442: Overset BDF2: the step-size-dependent remainder made by the motion through the coupling
+- F-444: Co-simulation participants from the case, hosted by rcfd serve
+- F-445: Overset: prescribed flux on the faces between calculated and fringe cells
+- F-447: Electron over the rcfd APIs: performance spike (control, live events, field transfer, scrubbing, WebGPU draw)
+- F-450: Overset: the prescribed fringe flux with a moving component
+- F-453: Circular and three-dimensional ducts through the wave solver
+- F-454: Fractional step: a step-consistent face flux for the projection
+- F-455: Residual of the direct static solve on slender models, and iterative refinement
+- F-470: Elasticity multigrid on quadratic tetrahedra: aggregation that coarsens Tet10 like Hex8
+- F-472: Overset: the geometry corrections with a varying pressure on B3d
+- F-474: AMG pressure preconditioner: loss of definiteness on the immersed T system
+- F-482: Second-order immersed forcing: the single-corrector mode by a linearisation of the whole step
+- F-483: Pressure-lag estimate at an immersed body
+- F-494: Second-order immersed forcing: the single-corrector growth over several steps
+- F-525: Nodal body-force fields and thermal loads on Shell4
+- F-527: Through-thickness temperature gradient on Shell4
+- F-530: Stability of the non-iterated PISO step at large diffusion numbers
+- F-531: Viscous flux of the Symmetry condition for flow tangential to the plane
+- F-535: Opt-in refusal of the PISO step at the pressure-lag onset, naming the diffusion number
+- F-536: Outer-iteration criterion for the consistent-corrector step at large diffusion numbers
+- F-538: The averaged component diagonal in the relaxed PIMPLE loop
+- F-539: Allman membrane for Shell3
+- F-541: Shell3 on the remaining paths
+- F-550: A non-vanishing scale for the outer-iteration criterion
+- F-551: Radiation reactance and surface pressure of a baffled plane: analytic self-face integrals of the Rayleigh kernel
+- F-552: Craig-Bampton with residual vectors of the interior loads and kept modes chosen by a cutoff frequency
+- F-556: Diagnosis of the Shell3 rest stiffness of a twisted strip against Hex20
+- F-558: Moment, shear and Wagner terms of the beam geometric stiffness and the t^2/12 rotation terms of the shells
+- F-559: Craig-Bampton residual vectors of given load patterns and a harmonic acceptance at resonances
+- F-562: Damped massless unknowns of a rotor solved as first-order unknowns
+- F-568: Error indicator per unit volume and the effectivity criterion near one
+- F-569: Static correction vectors for the split modes of a sector index
+- F-584: Corrected frequency and cheaper second-order Ritz error of the sector split modes
+- F-585: Corotated shells in the arc-length continuation and the nonlinear transient
+- F-586: The viscoelastic damped modes at each root's own frequency
+- F-587: B-bar and F-bar Hex8 in the nonlinear driver (J2, creep, viscoelastic, geometric nonlinearity)
+- F-590: Benasciutti-Tovo broadband damage rate as a second method
+- F-597: A finite-strain reference for the B-bar creep cylinder growth bound, and a Full-solve BBar-recovery locking control
+- F-601: Contact search and targets: bucket search, rigid cylinder and sphere targets, Hex20 and Tet faces
+- F-604: Press fit of a finite hub on a longer shaft: edge pressure peaks and a bore-cell rule for the fan hub
+- F-612: Accuracy indicator and fallback of the perturbation Schur Ritz error of the sector split modes
+- F-618: The factor choice for the total Lagrangian contact body
+- F-620: Hyperelastic materials on the nonlinear transient Method step and the linear paths
+- F-623: Mortar contactor for quadratic faces
+- F-637: Pressure drift of the F-bar Hex8 under creep at finite strain
+- F-648: Shells with interpolated cyclic boundaries and nodes on the axis
+- F-673: Load height on the pre-stressed modes of a monosymmetric warping beam
+- F-682: Interaction integral on curved crack fronts
+- F-685: Hourglass stability of the incompatible-modes Hex8 at finite strain in compression
+- F-690: Early acceptance at the rounding bound of the Newton residual (a stagnation test)
+- F-695: Hole criterion of the error density on a plate graded uniformly along the hole
+- F-698: Surrogate model for the design loop: Gaussian-process regression over the design ledger and an expected-improvement proposal of the next variant
+- F-699: Fidelity management driver: screen with the reduced-order fan model, confirm with a higher-fidelity source, log the disagreement and correct the screening (H7)
+- F-701: Long-horizon design loop (fan breakdown H6): a durable hypothesis record in the design ledger, tests registered before their runs, verdicts scoped to evaluator version and fidelity, and a lessons query
+- F-703: A deviatoric coefficient for the stabilised incompatible-modes Hex8 near incompressibility
+- F-704: Sector and planar sliding beyond one period (re-imaging of the rotor)
+- F-707: Moving immersed shapes: a transversely oscillating cylinder in a stream
+- F-712: Symmetry planes and a uniform in-plane flow on the annulus interface pair
+- F-713: Schema default fan usable in the reduced-order model
+- F-715: Robust expected improvement on multimodal functions
+- F-718: Gaussian-process discrepancy rung R3 for the fidelity driver
+- F-719: The stabilised incompatible-modes Hex8 (LinearStress) under load on distorted meshes
+- F-721: Periodic sliding at coinciding nodes for flows without the parts' symmetry
+- F-722: Reduced-order reference fan in the schema
+- F-724: Threshold scale of the coupled interface solves
+- F-725: Sector against full annulus with a non-axisymmetric inlet
+- F-726: camber_seam_h C-grid on strongly staggered blades
+- F-731: Moving immersed shapes at lock-in: a transversely oscillating cylinder shedding vortices
+- F-733: Basin restart on a second multimodal function and on the fan
+- F-734: Fidelity driver R3: the leave-one-out standard deviation through the Cholesky factor
+- F-737: Wave-tag mapping and a primary ADR in the test-to-ADR index
+- F-739: The line search with the backtracking of the incompatible-mode update as a registered remedy on distorted meshes (ADR 0655 question 1)
+- F-740: A warm start of the incompatible-mode iteration from the committed modes, measured beside a trust region on the mode step, for the seeds of ADR 0658 where the line search with the backtracking fails
+- F-742: The warm start of the incompatible-mode iteration on a history material and on the transient and rotating paths
+- F-744: Non-orthogonal correction on coupled faces
+- F-747: Rule L against F-bar with a J2 material on a refined reference
+- F-750: Moving immersed shapes at lock-in where the lift does not cancel
+- F-751: The two failures of the first daily gate (2026-11-16, run 43919555816)
+- F-756: Moving immersed shapes at lock-in near the natural frequency at the smaller amplitude
+- F-759: Primary ADR only from registering evidence in the test-to-ADR index
+- F-762: A J2 punch reference without the edge jump
+- F-763: Rule L loses positive definiteness on the refined neo-Hookean punch block
+- F-767: The failing Newton iterate of rule L at the punch corner
+- F-768: Primary ADR of file-citation-only tests from the commit that adds the file
+- F-769: ADRs for the five feature groups that no ADR describes (the assistant setup helpers and workflow engine, the F-040 wall-function channel, the shipped turbulence and compressible examples through the binary, the mesh generator parameters, tables called from expressions)
+- F-772: Retro-registration ADRs and ADR paths in file headers as primary evidence for file-citation-only tests
+- F-773: A git commit that names an ADR or an item as evidence of the files it adds
+- F-777: construction S without the first-cell stretch on strongly staggered blades
+- F-783: The bifurcated branch of rule L's 16^3 punch path
+- F-784: ramp length of the S'' wake-stack remap from the wake line spacing
+- F-785: Restrict or remove rule H3 of the retro-registration rule
+- F-786: A second reader for the primary-ADR samples of the test-to-ADR index
+- F-789: The subcritical branch of rule L's 16^3 punch path past 0.9645
+- F-797: The arc-length driver from a given state under prescribed-displacement loading
+- F-813: Electron Studio: a learner's first path
+- F-814: Electron Studio: Claude Code, registered with Claude Code and followed live
+- F-817: Electron Studio: performance regression bench for the product shell
+- F-821: Electron Studio: Linux and macOS
+- F-823: Electron Studio: npm tests in CI
+- F-828: Electron Studio: provenance inspector and reproduce-from-CLI
+- F-830: Electron Studio: explain in place from the engine's docs
+- F-855: The edit lock's F2 failed once in a full gate: 4 of 10000 probe calls ended in LockBusy
+- F-864: The roadmap as one file per item, in shadow mode: two independent item changes reach one candidate without re-entry by the lead
+- F-870: FAN-01 at its design point: pressure rise and shaft power against the measured characteristic
+- F-878: FAN-01 rotor alone: the solved field against the measured LDA profiles behind the trailing edge and the Euler work from them
+- F-882: FAN-01 rotor: the loss of total pressure of the simulated rotor up to the measured plane, where it arises and what a finer mesh makes of it
+- F-890: Studio: responsiveness.spec.ts:260 fails on the lead's machine with one task of 400 to 440 ms when the workspace tab opens
+- F-970: Laminar flat plate: the skin friction and the velocity profile against the Blasius solution
+- F-981: Retire G15's coverage test and the Studio's hand-only surfaces
+- F-995: Studio and Canvas GUI compliance with G22 four-layer quiet architecture (Layers 1 to 4)
+- F-996: Claude's canvas: the process view in an exported page
+- F-1019: Read the sources of the Shell3 MITC3 tying and shear stabilisation
+- F-1068: Mass, centre of mass and inertia tensor of a solid case's set, and a motion's inertia taken from it
+- F-1128: Speed-up of the default path, bit-identical: short kernels serial in the same chunk order, and an opt-in AMG pressure for steady SIMPLE
+- F-1141: The sources of the discrete-gradient step for hyperelastic materials (Gonzalez; Simo and Tarnow; Holzapfel), read and recorded against ADR 0523
+
+## Not started (177)
+
+- F-100: Distributed-memory parallelism via MPI (halo exchange, parallel linear solvers)
+- F-138: Harmonic balance and transient blade row (profile/time/Fourier transformation) for turbomachinery unsteady cases
+- F-151: 3D viewport (wgpu): surfaces, slices, iso-surfaces, vectors and picking; selection feeds assistant context
+- F-221: Non-equilibrium condensing (wet) steam in transonic flow
+- F-242: Functional-mock-up (FMI) function import and generic co-simulation function types
+- F-252: Spray penetration of a vaporising spray against a public data set
+- F-266: Studio application shell (egui on wgpu)
+- F-267: Claude Code plugin with project tools
+- F-284: Particle splash and rebound at a wall film (impact regime maps)
+- F-293: Studio follow-ups that wait on the maintainer's Studio worktree
+- F-305: Local remeshing in the case tree (compressible solver)
+- F-307: Immersed solids in the case tree: optional immersed_solids table
+- F-310: NSGA-II: exchange crossover as the default for new studies, and the tool description
+- F-311: Default Joule heat and fixed-pressure flux correction: lift the bit-identity rule
+- F-312: Overset meshes in the case tree
+- F-313: Overset: several components, a moving background, hole cutting
+- F-315: Real-fan parametric study with CMA-ES
+- F-316: Wet steam in the case tree
+- F-317: Wet steam: real-gas vapour model
+- F-318: Wet steam: viscous terms
+- F-319: Wet steam: polydisperse droplets
+- F-321: Consistent correctors on the moving-mesh case path
+- F-325: Tet mesher: Linux fingerprint records for the F-306 checks
+- F-330: Compressible impedance boundary, sponge layer and mass-spring-damper wall: case-schema wiring
+- F-347: Vendor heat-flux card for the structural load deck from a cited open specification
+- F-364: Second-order immersed forcing: one constructor with bounded weights
+- F-365: Mesh-speed time step as the default of moving compressible tree runs
+- F-366: Consistent correctors: the case table carries every flag
+- F-369: Overset: the coupling's share of the error of a linear field on the planar B3
+- F-404: A [solid] table in the flow case and the library entry that runs the coupled case
+- F-406: Demonstration on the fan rotor: Campbell diagram of the blade, the bladed disc by cyclic symmetry, response to blade-passing forcing
+- F-434: Public coupled benchmark (the elastic flag behind a cylinder): structural tests CSM1 to CSM3 and the steady coupled case FSI1 (needs the maintainer: reference values)
+- F-436: Demonstration on the 120 mm fan: a polymer blade (orthotropy, temperature, creep, fatigue at a Campbell crossing) and the radiated power of the frame
+- F-438: Directional lattice in the case key [mesh.adapt]
+- F-446: Lab-frame memory as the behaviour of the attached matched sponge
+- F-448: Electron Studio to parity with rcfd-studio
+- F-462: Scale-aware default of the modal analysis
+- F-467: Consistent correctors: fold the periodic opt-in into the flags
+- F-509: Bilinear projection selectable in the cosimulation case file
+- F-517: Case-file key for the immersed start projection
+- F-533: Fatigue block in the solid case file: life, damage rate and safety-factor fields
+- F-565: Random response in the case file and the CLI
+- F-605: Case-file key and output for the broadband fatigue life of a stress component
+- F-625: Case-file key for the Beam2 warping unknown, with geometric_terms (NEEDS THE USER: schema golden)
+- F-640: Existing smoothed-aggregation CG takes structures (retire N2 refusal tests; NEEDS THE USER)
+- F-652: Case-file keys for the follower load, continuation and unsymmetric tangent (NEEDS THE USER: schema golden)
+- F-658: Opt-in J-based volumetric part of the creep law on the F-bar Hex8 (NEEDS THE USER: material schema golden)
+- F-660: Case-file key for the structural smoothed aggregation with the vertex-patch smoother
+- F-678: Consistent mass of warping sections with a shear-centre offset
+- F-688: Case-file key for the shell temperature gradient
+- F-692: Case-file keys for the outer-iteration criterion and its window
+- F-694: The stagnation acceptance of ADR 0619 on by default
+- F-702: MCP tools for the design loop (objective, surrogate, fidelity driver, hypothesis record, ledger logging), together with the tools of F-339
+- F-714: Gaussian-process study method and MCP tool
+- F-716: Stall pre-check for the fan initial design
+- F-736: First GitHub runs of the daily gate (ADR 0653 checks on the runner)
+- F-738: Corrected component diagonal as the default
+- F-741: Stall pre-check: the named point and the saving against a dearer model
+- F-746: Implicit rotational periodic pairs by default and as a case key
+- F-764: Check the first real run of the feature-gated gate step
+- F-765: Moving immersed shapes at lock-in above the natural frequency with the frequency allowance bounded
+- F-775: Fractional-step coupled-face opt-ins as defaults
+- F-778: case value camber_seam_s for mesh.fan.c_grid_construction
+- F-787: A retro-registration unit that says no ADR describes the file gives no primary
+- F-788: A third reading of the primary-ADR samples against one written criterion
+- F-793: Primary ADR of the files that a retro-registration ADR describes (group ADRs 0706 to 0710 outranking the list notes of ADRs 0067, 0123 and 0685)
+- F-798: Hinged cylindrical roof of thickness 6.35 through its snap-back against the published table
+- F-840: Items named in a commit subject whose ADRs are named only in the roadmap note as evidence of the files the commit adds
+- F-842: The inertia and the retry of the nonlinear driver in the solid case's output
+- F-848: Runs on a remote site: a remote simulation service for the Studio, the CLI and the MCP server
+- F-857: Linux values of w49r_default_meshes_are_bit_identical, rebuilt on current main from the draft of pull request 19
+- F-858: The gate runs the edit-lock controls of ADR 0751 and keeps the project folder of a failed edit-lock test
+- F-859: A forced control of the second resolve under the edit lock (ADR 0669 D1)
+- F-872: FAN-01 characteristic curve: pressure rise and efficiency over the measured flow range by an operating map
+- F-873: Fan noise estimate on the operating curve: blade-passing tones and a stated broadband proxy
+- F-874: One assistant-driven design iteration on a fan through the MCP tools, with its measured limitations
+- F-877: FAN-01 measurement: its stated uncertainty and air density, read from the thesis of the measurement and recorded
+- F-880: FAN-01 outlet as on the rig: a hub that ends and the diffuser contour in the passage generator, the pressure rise taken as measured
+- F-969: Laminar backward-facing step at Re_D 800: the reattachment length against the published values
+- F-971: Structural fan rotor: a published rotating blade or bladed disc read, recorded and compared
+- F-972: Fan rotor at speed by a cyclic sector: the Campbell table of the bladed hub against the full rotor
+- F-974: Electron Studio: provenance of the values of a run that are still without it
+- F-982: Shells on the linear dynamic paths by default
+- F-983: The random response and the harmonic stress of shells
+- F-985: Retire the case editor and the settings surface; the Studio's README after the canvas
+- F-991: A self-hosted runner for the Studio's timing specs, run only for main and workflow_dispatch
+- F-992: The Studio's CI keeps Playwright traces on failure, with their effect on the timing specs measured
+- F-1009: show_view's description and docs/mcp-tools.md name the plot and field panels of a case
+- F-1011: Solid case file: the stress at finite strain in the report and the .vtu of [nonlinear]
+- F-1012: packaged-solid-run-f1003 launches its packaged Studio without the caller's RCFD_BIN
+- F-1020: Shell3 shear stabilisation factor against the triangle value of Lyly and Stenberg
+- F-1030: Named interface pairs on imported meshes: a frozen non-conformal rotor-stator join by case key
+- F-1031: [mesh.sliding] on a named interface pair instead of the generator name
+- F-1034: Immutable case revisions bound to their validation, and start_run gated on it
+- F-1035: MCP tasks as an option for start_run and run waits, with start_run, run_status and wait_run kept as the fallback
+- F-1040: Region-restricted shell sections in the solid case file: thickness or layup, orientation reference, per element set
+- F-1041: Ply stresses, failure indices and the layup's centrifugal options in the solid case output
+- F-1043: Sliding rotor zone whose wall surfaces deform: the composed motion and its GCL in the library
+- F-1044: Rotation and wall deformation in one flow case on an imported mesh with a declared rotor zone and interface pair
+- F-1045: A structural participant moves the walls of a turning rotor zone: coupled step, frames and the added mass
+- F-1046: k-omega SST with its wall treatments on the sliding rotor-stator path
+- F-1047: BDF2 on the sliding step and in the case tree
+- F-1048: k-omega SST on the deforming-mesh path and on the turning and deforming rotor
+- F-1049: Validation: an enclosed rotating disc on a sliding mesh with SST against a published moment coefficient
+- F-1050: Aerodynamic damping by the energy method for a wall moving in a general mode shape on a deforming mesh
+- F-1051: Mode shapes of a solid-case result mapped to a named CFD wall on a non-matching mesh
+- F-1052: Driver: per mode and operating point, prescribe the mode's wall motion, run the flow, return aerodynamic damping and stiffness
+- F-1053: Aeroelastic stability table: aerodynamic-damping Campbell diagram over rpm and wind speed with the zero crossing
+- F-1054: Stress and strain of a mode scaled to a stated amplitude, alone and with the static centrifugal state
+- F-1055: Pitching thin section against Theodorsen's closed form: lift, moment and pitch damping (verification)
+- F-1056: S809 pitch damping and unsteady lift against the open OSU/NREL pitch-oscillation data (validation; needs the maintainer: reference values)
+- F-1057: Demonstration: frequency-domain flutter of a rotating three-bladed rotor with the stress of the critical mode
+- F-1058: Flutter study file, rcfd flutter subcommand and MCP tools on the region layer
+- F-1059: Two-way time-domain flutter of the blade, checked against the frequency-domain onset
+- F-1061: Shell4 under a non-uniform temperature independent of the node order
+- F-1065: One interface from a motion (prescribed or solved) to the mesh techniques: sliding join and dynamic mesh
+- F-1066: A solved rotation drives the sliding rotor zone, explicit coupling
+- F-1067: Sub-iterated coupling of a solved rotation with Aitken, least squares and added inertia: light rotors in dense fluid
+- F-1069: Optional [motions] and [connectors] tables, and [mesh.sliding] motion =
+- F-1070: A named motion drives a dynamic mesh: today's six_dof table as a case of the general model
+- F-1071: A rotating frame whose speed comes from a motion, with the angular-acceleration term
+- F-1072: The motion history as a result, and spin-up, balance speed, overspeed, runaway and oscillation classified from it
+- F-1073: A speed history on the solid case's transient rotating path: centrifugal, angular-acceleration and Coriolis loads
+- F-1074: The solid case reads a flow run's motion history
+- F-1075: list_features lists motion kinds, connector types and techniques with what each needs
+- F-1076: validate_case returns the set-up graph of regions, motions, DOFs, connectors, techniques, pairs and couplings
+- F-1077: Diagnostics MO: floating, undriven and over-constrained DOFs, dangling connectors, axes that miss their region
+- F-1078: Diagnostics CP: interface gaps and overlaps, moving regions without an interface, unpartnered wet surfaces, unit mismatch
+- F-1079: Diagnostics MG: empty regions, disconnected cell regions, inconsistent normals, open or non-manifold surfaces, duplicated nodes
+- F-1080: Diagnostic SD: free rigid-body motions of a solid model found before the solve, and declared free-free analyses
+- F-1081: Diagnostics TS: time step against rotation per step, connector and coupled frequencies, explicit stability
+- F-1082: A mesh-build tool for a bladed rotor head that writes a region-annotated mesh into the project, imported like any other mesh
+- F-1083: A mesh-build tool for the same blade as a solid mesh, with the root and wetted sets the coupling and the inertia need
+- F-1084: A torsionally sprung flap in a stream: equilibrium and divergence against the solver's own moment curve
+- F-1085: Validation of a free-running rotor's spin-up against measured data (needs the maintainer: the source)
+- F-1086: Demonstration: a bladed rotor head driven by a stream against a table resistance, with the structural history
+- F-1090: Build recipes of the 2-D block family: cavity_2d, box_2d, channel_2d, wedge_2d, nozzle_2d, channel_2d_interface
+- F-1092: Periodic sector sliding on a named interface pair: the sector half of F-1031 (amends its clause that the sector form stays generator-only)
+- F-1093: Build recipes of the rotor-stator pair: annulus_3d_cylindrical_interface and its sector form, written as two blocks with a declared interface
+- F-1094: Build recipe of box_3d with its sections, and layering accepted on a built box by its recorded layer stack
+- F-1095: [mesh.adapt] on a built cavity_2d, box_2d or box_3d mesh by its recorded lattice
+- F-1096: Build recipe of the axial fan passage (h_slit and c_grid) from the mesh.fan parameters
+- F-1099: refine_case_mesh, the coarse pre-solve and the cell estimates of a built mesh from its recipe
+- F-1100: The canvas's flow category from the mesh's regions and recipe instead of mesh.generator = axial_fan_sector
+- F-1101: Parameter studies and design variants that vary a build parameter rebuild the mesh file per variant
+- F-1102: Translator of a generator case to a built mesh file and a mesh.file case, in the library, the CLI and a project tool
+- F-1103: A located deprecation warning for mesh.generator in validate_case and the project tools, with the translation as its suggestion
+- F-1104: The shipped example cases on built mesh files, beside the legacy texts that the hash tables keep
+- F-1105: The lid_driven_cavity template and the example projects on built mesh files
+- F-1106: start_run refuses a project case whose meshes are not built or imported files of meshes/ and validated
+- F-1107: Retire mesh.generator from the case contract of the project tools: writes refused, legacy texts still read
+- F-1111: Registry group 3: mesh motion, interfaces and coupling (dynamic mesh and six-DOF, layering, sliding, mixing plane, periodic and interface pairs, adaptation, co-simulation, the coupled case; overset listed as not in the tree)
+- F-1114: list_features built from the feature registry
+- F-1115: set_feature: switch a feature on or off for a case and attach it to named regions through the MCP server
+- F-1117: Region roles per physics derived from the features attached: fluid, solid, porous or excluded for the flow; deformable, rigid, excluded or load-only for the solid
+- F-1118: Checks of region participation: an excluded region on a coupling path, a rigid region with a solved motion and no inertia, boundaries on excluded patches
+- F-1119: A flow cell region excluded from the flow: its cells removed before the run and the cut faces made a named patch
+- F-1120: A solid element set excluded from the structural model
+- F-1121: A solid region made rigid (infinite stiffness) through the rigid sets of F-403
+- F-1122: A solid region that carries load but no stiffness: its mass lumped onto the nodes it shares with deformable regions
+- F-1124: Run a set-up in its mode: cfd runs the flow case, fea the solid case, coupled the coupled case, switched by one key
+- F-1125: F-404's coupled entry takes its cases and coupling pairs from a set-up
+- F-1126: The LLM harness end to end: from an empty project to a validated run on built and imported meshes through the MCP tools only, measured
+- F-1129: Large-mesh benchmark set for parallel scaling
+- F-1130: Coupled pressure-velocity steady solver with AMG, opt-in
+- F-1131: Reuse of the AMG hierarchy across solves
+- F-1132: 32-bit sparse indices and fused IC0 and LDU kernels, bit-preserving
+- F-1133: GPU-resident pressure solve for large meshes, opt-in
+- F-1134: Modified Newton for nonlinear structural solves, opt-in
+- F-1138: The help of rcfd check-mesh and convert names the Exodus suffixes .exo and .e
+- F-1152: Studio views through the quiet slots and the one number formatter (ADR 1056 surface group 1)
+- F-1157: Gmsh solid reader: the wedge (type 13) refusal text without its run of spaces
+- F-1160: Solid case key that reads prism meshes through the opt-in wedge entries
+- F-1161: The show_view section of docs/mcp-tools.md after F-1006 (needs the maintainer's allowance)
+- F-1162: errors_catalogue_adr0730 leaves out test sources by their path below crates/, not by the checkout's path
+- F-1163: push_main also runs the tests of a crate and its dependents when its src/ names a changed docs page
+- F-1164: runs.spec.ts G7 (a run's true state after a Studio restart) failed once in a whole npm test run

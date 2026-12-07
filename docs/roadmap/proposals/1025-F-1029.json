@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1025",
-  "item": "F-1029",
-  "base": "e772fb1fb2b274293346261f1577dfb0756771d5",
-  "status": "done",
-  "note": "ADR 1025, 2026-12-05, done: ADR 1021's checks run again unamended (rule 13), with step 0 by scripts/fmt_check.py from the start; every check met (paired annulus sector geometry and steady and implicit-mode runs bit-equal to the generator's, refusals with the worst mismatch and its place, defaults unchanged), 7 of 7 mutations caught; the additive schema golden edit of the eight mesh.periodic_pairs keys waits for the maintainer.",
-  "follow_ups": []
-}

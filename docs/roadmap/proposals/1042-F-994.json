@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1042",
-  "item": "F-994",
-  "base": "426bad2353db17ad138fd81ac912e0ae1d6937c7",
-  "status": "done",
-  "note": "ADR 1042, 2026-12-05, done: ADR 1037's checks run again unamended at 426bad23 all met: the Studio's build writes the Archivo faces it shows (400, 500, 700) and export_view's page carries the nine woff2 files as data with their OFL licence (K1 to K3, S1); opened offline in the Studio's Electron the page is drawn in the Studio's own Archivo faces at each weight with no request beyond its file (F1, F2), its payloads are the build's files at the build's weights and code points (F3a), and without them it is drawn in Arial (F4); M1 to M4 each caught from a fresh target.",
-  "follow_ups": []
-}

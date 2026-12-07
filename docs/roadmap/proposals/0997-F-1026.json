@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0997",
-  "item": "F-1026",
-  "base": "aa4afb9981759583fdea4e2a2332eb116c02d8c8",
-  "status": "done",
-  "note": "ADR 0997, 2026-12-05, done: ADR 0995's checks run again unamended on main with list_features merged; L1b to L6, N1, G1 on the corrected golden, DE, B1, P1 and S1 met in one run, 36 entries, 87 enumerations equal the schemas, 7 of 7 mutations caught.",
-  "follow_ups": []
-}

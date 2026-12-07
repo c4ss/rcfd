@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1051",
-  "item": "F-1149",
-  "base": "d348386aee22693e39ca63a741e30242007ee7c5",
-  "status": "done",
-  "note": "ADR 1051, 2026-12-05, done: a field panel naming a case draws its newest run with the two field views of ADR 1049 (the store it reads handed to them), so while the run is live it finishes each picture before it moves; with a run writing 6.5 snapshots per picture, the panel had a complete picture in 218 of 218 samples, two views in 191, every snapshot drawn within 363 ms (limit 1.6 s) and equal to field_summary, the last 11 ms after the end, one view after it; panels naming a run or a snapshot unchanged; 31 existing canvas specs and baseline_hashes pass; M1 to M4 caught.",
-  "follow_ups": []
-}

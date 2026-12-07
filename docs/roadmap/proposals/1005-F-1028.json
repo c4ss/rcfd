@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1005",
-  "item": "F-1028",
-  "base": "8424be61f165aec040be7f49e9d7ac75e1a2bd4b",
-  "status": "done",
-  "note": "ADR 1005, 2026-12-05, done: K2'' of ADR 1001 run once with its set-up count corrected to 16 insertions in 7 files: by = \"box\" gives the same node sets, reports and diagnostics (path, message, shifted line) as no by in 9 of 9 solid case files, without any source line number; ADR 1001's other rows stand and the mutation aimed at it was caught.",
-  "follow_ups": []
-}

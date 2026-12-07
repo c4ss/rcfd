@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1009",
-  "item": "F-1060",
-  "base": "e3af6ab8a7bacbf71398703cbdbc99393db125ee",
-  "status": "done",
-  "note": "ADR 1009, 2026-12-05, done: Gmsh surface links with an empty node map paired through the link's matrix behind the opt-in reader option periodic_without_node_map (the maintainer's answer (a)); hex channel paired in 4 of 4 flavours with offset and face-centre errors 0, stripped sector 4.2e-16 of L_ref (limit 1e-12); non-matching links noted and left unpaired; 42 of 42 files with node maps unchanged, defaults bit-identical; 5 of 5 mutations caught.",
-  "follow_ups": []
-}

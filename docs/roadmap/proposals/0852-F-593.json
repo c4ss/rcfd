@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0852",
-  "item": "F-593",
-  "base": "2a6d443511bb56e713e854f00e17c4bed847f129",
-  "status": "done",
-  "note": "ADR 0852, 2026-11-29, done: the solid case file takes the mesh source generator = \"fan_blade\" (fan as the fan design's own table or its defaults, blade, divisions default [12, 2, 8]) and the load kind = \"centrifugal\" (axis, origin, speed in rad/s); the F-387 blade from a file equals the library run in bits (mesh and sets, centrifugal and pressure displacements, four frequencies, blade 1 of a deviated fan), the rotating bar from a file is within 1.1e-15 of rho omega^2 L^3/(3E) and its reaction within 4e-15 of rho omega^2 b^2 L^2/2, 27 refusals name key and line (two set-ups corrected by amendment 1), the schema diff is additive only (its two digest tests of F-616 and F-889 fail on that diff alone and are to be re-recorded), eight of eight mutations caught."
-}

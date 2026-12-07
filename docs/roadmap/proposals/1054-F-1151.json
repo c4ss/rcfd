@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1054",
-  "item": "F-1151",
-  "base": "64944c7298446812820eb6fba8cf5e1a28fb7393",
-  "status": "done",
-  "note": "ADR 1054, 2026-12-05, done: mutation M3 of ADR 1053 (one set of choices for every following panel), run again on the code of e6c4311f with its catcher named S1, failed the e2e test at S1's reading just after the choices (spec line 266), as E3 cannot be reached under it; ADR 1053's existing specs (60 e2e, 194 unit) pass again; with ADR 1053's checks, M1 to M4 are each caught by their named check.",
-  "follow_ups": []
-}

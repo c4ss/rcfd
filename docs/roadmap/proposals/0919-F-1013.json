@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0919",
-  "item": "F-1013",
-  "base": "1eb376be117dd0e4b7beae2305b595e144196ade",
-  "status": "done",
-  "note": "ADR 0919, 2026-11-30, done: Dirlik's coefficients x_m, gamma, D1, D2, D3, Q, R of F-566 equal, in every bit on five block spectra, Eq. 8 of a published statement that was read (Sun et al., arXiv:2311.07114v1, pp. 5 to 7), and the density, E[Z^k] and rate agree with its Eqs. 7 and 9 and with the range density of arXiv:2311.15411 Eq. 10 to 5.1e-16 (abs(R)^k where R < 0, where the printed R^k is not the moment of the density); recorded in docs/reference-data.d/0919-F-1013.part; no defect, no library change; defaults bit-identical; five of five mutations caught (M1 committed)."
-}

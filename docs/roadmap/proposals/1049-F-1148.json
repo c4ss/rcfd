@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1049",
-  "item": "F-1148",
-  "base": "57cceefdb872f9f9cf1bafc674b495b5e6f685c4",
-  "status": "done",
-  "note": "ADR 1049, 2026-12-05, done: a field or picture panel naming a run and no snapshot holds a second field view while the run is live, which makes the newest snapshot's picture out of sight and replaces the shown one only once that picture is finished; with a run writing 11.6 snapshots per picture drawn, panels 0 and 1 had a complete picture in 142 and 141 of 142 and 141 samples, each picture equal to derive_picture or field_summary, the last snapshot shown 169 ms after the end (limit 1.6 s); panels naming a snapshot and of a finished run unchanged; 30 existing canvas specs and baseline_hashes pass; M1 to M4 caught.",
-  "follow_ups": []
-}

@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "1045",
-  "item": "F-967",
-  "base": "e24e19c296c7cad6cfd11161584b844b92f18527",
-  "status": "done",
-  "note": "ADR 1045, 2026-12-05, done by its registered rule: ADR 1027's checks run a fourth time unamended on the code of 7d27439c, every check met with the same numbers (fmt and clippy clean first, the plate rows, the diagnosis and the switches, the known misses P-S2, Z13 and Z16 as registered), and all four mutations caught on fresh builds with a guard on the mutated text, the committed M1 applied by git apply from its committed path and caught by FT1."
-}

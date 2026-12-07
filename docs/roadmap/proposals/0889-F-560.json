@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0889",
-  "item": "F-560",
-  "base": "4a77d6a9f4703102a9b9a731830730440d94c477",
-  "status": "done",
-  "note": "ADR 0889, 2026-11-30, done: ADR 0515's checks run again on main as registered, with A1 of F-606 (ADR 0521) registered from the start as the catcher of MR4, no amendment and no change of library or test; the bound Q(10, 1e-13) holds on every increment of S1, S2, S3 and the six P1 beams (0 violations in 265 read pairs, largest r_{k+1}/r_k^2 3.32), the continuum tangent MU1 fails it on all nine solves (S3 does not converge), the defaults bit-identical (B0 5 digests, record on and off, baseline_hashes pass), five of five mutations caught (MR4 by A1, 1 of 70 and 4 of 14 mismatches, committed as a patch)."
-}

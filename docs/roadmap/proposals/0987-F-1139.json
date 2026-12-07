@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0987",
-  "item": "F-1139",
-  "base": "70c3b9a4e9eda9112da0f6e7ccd699b28106c46d",
-  "status": "done",
-  "note": "ADR 0987, 2026-12-04, done: ADR 0964's checks run again unamended, K3 with F-1137's decks and G1 against main registered from the start and two approved edits of existing tests (ADR 0958's F2, ADR 0962's F2 row of exodus_netcdf4_signature.exo); a file named .exo or .e whose first 8 bytes are the HDF5 signature goes to the Exodus reader's refusal naming ADR 0048 D7 in the flow case (5 of 5) and the command line (6 of 6); other HDF5 names keep their refusals (7 of 7, 5 of 5); 64 data files keep their paths; defaults bit-identical; 4 of 4 mutations caught.",
-  "follow_ups": []
-}

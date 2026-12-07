@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0961",
-  "item": "F-1136",
-  "base": "8aa82b72ee26a6dbac193c490ae5cf5f910cbf57",
-  "status": "done",
-  "note": "ADR 0961, 2026-12-04, done: rcfd_io::calculix reads S3, S4, CPS3 and CPS4 elements whose nodes form faces of the deck's 3D elements as surface groups named by their element sets (an *ELSET keyword's sets before those named on *ELEMENT lines); the Gmsh-written deck with the physical surface xmin gives the MSH 2.2 twin's patches with faces equal and coordinates within 2.0e-14 of the diagonal; a 2D element that is no face is refused naming it (16 of 16); the samples of ADR 0954 keep their results, with ADR 0954's R1 and ADR 0959's N3 edited by the maintainer's answer (a) of 2026-12-04; 7 of 7 mutations caught.",
-  "follow_ups": []
-}

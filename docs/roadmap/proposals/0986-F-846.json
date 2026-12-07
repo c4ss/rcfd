@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0986",
-  "item": "F-846",
-  "base": "21f1ad1f880988d5b99373d3b2908366ed016c76",
-  "status": "done",
-  "note": "ADR 0986, 2026-12-04, done: the three si_eas_local_update_f844 trace tests of ADR 0985's census run again with no amendment (log names checked before the run, none refused): at the defaults all three pass; under the warm start all three fail as ADR 0985 measured (ADR 0678's error text in the pivot's last digits, ADR 0711's rung-5 numbers by up to 3.3e-6, one refusal of a warm state); 21 of 21 switched results change bits by at most 2.9e-14. Defaults bit-identical (baseline_hashes, DF 9 of 9); 5 of 5 mutations caught. With ADR 0985's other rows, every check of F-846 is met unamended.",
-  "follow_ups": []
-}

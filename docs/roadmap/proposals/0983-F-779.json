@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0983",
-  "item": "F-779",
-  "base": "c07c52cf8970276834c63545f6e66d12bdce328c",
-  "status": "done",
-  "note": "ADR 0983, 2026-12-04, done: a far-root control of the bracket's continuity test, f779_mu4_far_root_control appended to si_eas_hg15.rs on the maintainer's word: the fold toy started at u_0 = -3 converges past the fold to u_0 = -2.0110 and every trial is rejected (upper end lost); MU4 (the continuity test dropped) now fails it and is committed as si_eas_hg15_mu4.mutation.patch; MU1 to MU3, MU5, MU6 still caught by f779_fast_amended; library unchanged, baseline_hashes pass; ADR 0981's rows cited.",
-  "follow_ups": []
-}

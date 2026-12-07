@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0876",
-  "item": "F-593",
-  "base": "9fb2f0534664e08d45561f509298f6750eb254d3",
-  "status": "done",
-  "note": "ADR 0876, 2026-11-29, done: ADR 0852's checks run again on main as registered, with the corrected RF 8 and RF 12 registered from the start, no amendment and no change of library or test; the builder's checks of ADR 0505 pass, the F-387 blade from a file equals the library run in bits (mesh and sets, centrifugal and pressure displacements, four frequencies, blade 1 of a deviated fan), the rotating bar from a file is within 1.1e-15 of rho omega^2 L^3/(3E) and its reaction within 4e-15, 27 of 27 refusals name key and line, the schema less the keys equals main's digests, the existing solid-case tests and baseline_hashes pass, eight of eight mutations caught."
-}

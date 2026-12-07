@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "1050",
-  "item": "F-1147",
-  "base": "57cceefdb872f9f9cf1bafc674b495b5e6f685c4",
-  "status": "done",
-  "note": "ADR 1050, 2026-12-05, done: ADR 1048's checks as amended run again unamended with rcfd-runner built: the mesh preview, the case facts and refine x2 read a case with the planar sliding pair as the run's mesh (288, 34, 48, 48 cells, refinements 4x exactly, stator_nx doubled), list_features names box_2d as the run accepts it, cases without the pair give the same bytes (181 lines at base and head, the catalogue's need the one change; baseline_hashes and the named suites pass); MU1 to MU8 caught."
-}

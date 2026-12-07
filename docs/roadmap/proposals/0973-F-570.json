@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0973",
-  "item": "F-570",
-  "base": "078314708692169992cf3ad5156984f11c6b8ab5",
-  "status": "done",
-  "note": "ADR 0973, 2026-12-01, done: ADR 0514's checks run again on main as registered, with no amendment and no change of library or test, F1e in its corrected form F1ec and L2e registered from the start; spinning bar over ten turns: linear momentum 1.8e-13 (1e-10), angular momentum 6.6e-13 (1e-6), energy 1.6e-13 (1e-6); trapezoidal control drifts 8.8e-6 in energy; linear limit 7.6e-14 and ramp load 2.4e-14 (1e-9); pendulum energy 1.2e-14, damped balance 1.7e-14 (1e-6); default bits (B1, baseline_hashes) and the step's own bits (B3) unchanged; MU1 to MU8 caught by registered checks (MU4 by L2e, committed as a patch; MU8 by the bit record B3).",
-  "follow_ups": []
-}

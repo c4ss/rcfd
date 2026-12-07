@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "1065",
-  "item": "F-1089",
-  "base": "1fb2d63c52a3d0e46a42b5d793dcc639a2c47ff3",
-  "status": "done",
-  "note": "ADR 1065, 2026-12-05, done: ADR 1003's checks as amended run again with no amendment on the code merged with main (1fb2d63c5): inspect_mesh gives a native .rcfdmesh file's mesh_origin, its recipe as stored and its provided structures, equal to the file's own and the recipe file's on 4 cavity_2d builds, list_meshes gives origin on .rcfdmesh rows only (ADR 1003 question 1, option (a)); 13 other replies equal byte for byte to 965ae3b7's; baseline_hashes and 10 existing test files pass; 7 of 7 mutations caught by their named catchers."
-}

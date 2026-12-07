@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0959",
-  "item": "F-1135",
-  "base": "475d98d0241b55c9b354754a3096d243b1c633ce",
-  "status": "done",
-  "note": "ADR 0959, 2026-11-30, done: rcfd_io::calculix reads C3D8R, C3D8I, F3D8 and DC3D8 as linear hexahedra and F3D4 and DC3D4 as linear tetrahedra, one note per type that the element formulation is not carried; seven decks (each type, and C3D8 mixed with C3D8R) equal their C3D8 or C3D4 twins of ADR 0957 bit for bit, 64 of 64 other types and controls refused naming type and line, ADR 0954's and 0957's tests pass with R1's C3D8R entry changed to S8R (question 1 (a)); 7 of 7 mutations caught.",
-  "follow_ups": []
-}

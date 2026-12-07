@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0856",
-  "item": "F-633",
-  "base": "5bc1acaa4f1f3f2ea63cd79980bcbf4cfee9048c",
-  "status": "done",
-  "note": "ADR 0856, 2026-11-29, done: ADR 0567's checks run again on main as registered, with no amendment and no change of library or test (S1 measured as ADR 0567 amendment 1 fixed it, named before the run); the opt-in curvature Shell3 pressure gives the radial displacement of the unstructured sphere octant within 2.98e-14 (n = 16) and 7.76e-14 (n = 32) of p R^2 (1 - nu)/(2 E t) at every node (limit 2 %), the one-diagonal cylinder O1 within 2.03e-10 (limit 1 %), S1 exact, the defaults bit-identical (additions only, bit records, baseline_hashes pass), seven of seven mutations caught (MU6 committed as a patch)."
-}

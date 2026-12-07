@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1036",
-  "item": "F-993",
-  "base": "d61db7d5aaaed4d46651dc28346a9e539159c710",
-  "status": "done",
-  "note": "ADR 1036, 2026-12-05, done: ADR 1032's checks run again unamended on its head (rule 13): fmt (scripts/fmt_check.py) and clippy clean; T1, T2 and the existing tests pass; baseline_hashes unchanged; the new spec runs ADR 0823's E1 to E6 on X1 to X5 each on its own, 78 values equal, every step and count integer text, 0 requests beyond the page's file, the theme equal, N1 counted; ADR 0823's spec passes unedited; M1 to M3 caught.",
-  "follow_ups": []
-}

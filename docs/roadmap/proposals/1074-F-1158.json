@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1074",
-  "item": "F-1158",
-  "base": "7a8190ea7e77ce6a1d849ed7a9bbb09ea675ef39",
-  "status": "done",
-  "note": "ADR 1074, 2026-12-05, done: inspect_mesh reports a native file holding a solid mesh only (its counts and blocks under solid, its node, element and surface sets as regions, with mesh_origin, recipe and provided) instead of refusing it; on all 9 build families at the base (cavity_2d, the six of F-1091, box and fan_blade) mesh_origin, recipe and provided equal the file's own and the recipe file's, list_meshes gives origin built on each; 17 other replies equal byte for byte to the base's; baseline_hashes and 17 existing test files pass; 6 of 6 mutations caught.",
-  "follow_ups": []
-}
