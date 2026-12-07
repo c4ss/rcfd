@@ -627,9 +627,7 @@ pub fn render_table(plan: &Plan, rows: &[Row]) -> (String, String) {
 }
 
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    crate::case_save::write_atomic(path, text.as_bytes())
 }
 
 /// Options of a study run.

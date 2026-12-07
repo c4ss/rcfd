@@ -57,7 +57,7 @@ impl Service {
         let f = facts::case_facts(&case, InText::NotDefault, Some(self.cfg.max_cells as u64)).map_err(facts_error)?;
         let mut out = f.to_json();
         out["run_time"] = facts::plan_json(&case_name(&s), &f, &rt);
-        out["memory"] = facts::memory_json(f.cells, &rcfd_runner::runner::Config::default(), "runner_defaults");
+        out["memory"] = facts::memory_json(f.cells, &facts::Budgets::default(), "runner_defaults");
         Ok(out)
     }
 
@@ -93,7 +93,7 @@ impl Service {
         let mut out = r.to_json();
         out["memory_after"] = facts::memory_json(
             r.cells_after,
-            &rcfd_runner::runner::Config::default(),
+            &facts::Budgets::default(),
             "runner_defaults",
         );
         out["over_limit"] = json!((r.cells_after > self.cfg.max_cells as u64).then_some(self.cfg.max_cells));

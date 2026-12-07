@@ -54,8 +54,8 @@ impl Default for Config {
             max_runs: 2,
             cpu_threads: (cores / 2).max(1),
             mem_budget_mb: 4096,
-            mem_base_mb: 64.0,
-            mem_kb_per_cell: 4.0,
+            mem_base_mb: rcfd_api::facts::Budgets::default().mem_base_mb,
+            mem_kb_per_cell: rcfd_api::facts::Budgets::default().mem_kb_per_cell,
             poll_ms: 100,
             adopt_probe_ms: 1000,
             cancel_grace_ms: 10_000,
@@ -77,6 +77,14 @@ pub fn config_path(project: &Path) -> PathBuf {
 }
 
 impl Config {
+    /// The memory rule of these budgets.
+    pub fn budgets(&self) -> rcfd_api::facts::Budgets {
+        rcfd_api::facts::Budgets {
+            mem_base_mb: self.mem_base_mb,
+            mem_kb_per_cell: self.mem_kb_per_cell,
+        }
+    }
+
     /// Read the project's config file (defaults when it does not exist); errors name the file.
     pub fn load(project: &Path) -> Result<Config, String> {
         let p = config_path(project);

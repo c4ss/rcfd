@@ -48,10 +48,10 @@ impl Workspace {
 
     /// The runner's budgets of this project (`.rcfd/runner-config.json` over the defaults), or the defaults when the file
     /// does not read.
-    pub(crate) fn budgets(&self) -> (rcfd_runner::runner::Config, &'static str) {
+    pub(crate) fn budgets(&self) -> (facts::Budgets, &'static str) {
         match rcfd_runner::runner::Config::load(self.project.root()) {
-            Ok(c) => (c, "project"),
-            Err(_) => (rcfd_runner::runner::Config::default(), "runner_defaults"),
+            Ok(c) => (c.budgets(), "project"),
+            Err(_) => (facts::Budgets::default(), "runner_defaults"),
         }
     }
 

@@ -4,16 +4,40 @@
 //! * A path inside a project (a folder above it holds `rcfd-project.json`) is refused (Q5 (a)): project files are
 //!   written by the project's write rule (`edit_case`), with its edit lock and its journal line.
 //! * The file is replaced only if it still has the base hash (`fnv64:`; none: there is no file yet), by
-//!   write-then-rename ([`rcfd_project::atomic::atomic_write`]). The compare and the rename happen under an exclusive
+//!   write-then-rename ([`write_atomic`]). The compare and the rename happen under an exclusive
 //!   lock file beside the file, `<file>.rcfd-lock` (Q6 (a)), made with create-new and removed afterwards; a lock older
 //!   than [`STALE_LOCK`] is taken as left by a writer that stopped, and broken.
 //! * `.toml` or `.json` by the extension. [`Form::Lines`] keeps the file's own comments and layout where it can
 //!   ([`crate::case_text::lines_text`], the rule of `save_case`'s `Lines` form); otherwise the whole case is written.
 
 use crate::case::Case;
-use rcfd_project::records::{hash_bytes, hash_matches};
+use crate::session_journal::hash_bytes;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+/// The marker file of a project folder.
+pub const PROJECT_MANIFEST: &str = "rcfd-project.json";
+
+/// Does the recorded hash string name `bytes`? `fnv64:<hex>` and the legacy `fnv1a64:<hex>` are the same hash.
+pub fn hash_matches(recorded: &str, bytes: &[u8]) -> bool {
+    let want = hash_bytes(bytes);
+    match recorded.strip_prefix("fnv1a64:") {
+        Some(hex) => want.strip_prefix("fnv64:") == Some(hex),
+        None => recorded == want,
+    }
+}
+
+/// Replace `path` with `bytes` by writing `<path>.tmp` and renaming it over `path`, so a reader sees the old or the
+/// new content, never a part.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
 
 /// The suffix of the lock file beside the file being written.
 pub const LOCK_SUFFIX: &str = ".rcfd-lock";
@@ -100,7 +124,7 @@ pub fn project_of(path: &Path) -> Option<PathBuf> {
     let abs = crate::session_journal::absolute(path);
     let mut d = abs.parent();
     while let Some(dir) = d {
-        if dir.join(rcfd_project::project::MANIFEST).is_file() {
+        if dir.join(PROJECT_MANIFEST).is_file() {
             return Some(dir.to_path_buf());
         }
         d = dir.parent();
@@ -193,7 +217,7 @@ pub fn save(path: &Path, base: Option<&str>, case: &Case, form: Form) -> Result<
         }
         _ => (whole.into_bytes(), Form::Whole),
     };
-    rcfd_project::atomic::atomic_write(path, &bytes)
+    write_atomic(path, &bytes)
         .map_err(|e| SaveError::Failed(format!("{} not written (nothing replaced): {e}", path.display())))?;
     Ok(Saved {
         path: path.to_path_buf(),

@@ -90,15 +90,9 @@ pub fn source_summary(create_entry: &Value) -> Value {
 
 /// Write a JSON document to `path` by writing `<path>.tmp` and renaming it over `path`.
 pub fn write_atomic(path: &Path, doc: &Value) -> std::io::Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
     let mut text = serde_json::to_string_pretty(doc).map_err(std::io::Error::other)?;
     text.push('\n');
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    crate::case_save::write_atomic(path, text.as_bytes())
 }
 
 /// The case file a journal's `path` source names, read relative to `base_dir` (the journal file's folder), as

@@ -381,7 +381,7 @@ fn c3_refusals_and_apply() {
 }
 
 fn hash(p: &Path) -> String {
-    rcfd_project::records::hash_bytes(&std::fs::read(p).unwrap())
+    rcfd_api::session_journal::hash_bytes(&std::fs::read(p).unwrap())
 }
 
 /// C4: case.save writes what Case::load reads to the session's case hash; a stale base is 1008 with the file unchanged;
