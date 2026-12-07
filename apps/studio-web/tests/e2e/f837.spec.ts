@@ -3,9 +3,6 @@
 // beside its run list, field view and project view, rebuilt on the engine (the runner's budgets through's
 // runner_config and set_runner_config). One test per capability;
 // screenshots go to test-results-visual/f837/.
-//
-// The quick-start copy gets, as fixtures: a solver warning at the end of the Re 100 run's events.jsonl (the shape the
-// solver writes, {"event":"warning","message":...}), a data file in cases/ and a folder in designs/.
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';

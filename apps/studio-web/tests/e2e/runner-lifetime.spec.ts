@@ -1,23 +1,4 @@
 // The record of this spec, by the commit that added it (1b22c503, 2026-11-17).
-// (the maintainer: "the runner should close with studio by default if no external (existing)
-// runner env var is specified"; for active runs: ask), in the packaged Studio against the real engine (rcfd-mcp,
-// rcfd-runner, rcfd). Each test has its own copy of the quick-start project, and long runs (never converging) so a run
-// is still going at the close.
-//
-// - A run the Studio started, the window closed: the panel names the run; Escape is Cancel; Stop runs and close cancels
-//   it through the engine (its records stay) and the runner is gone.
-// - Keep them running and close: the runner and its run go on; a new Studio adopts the runner (does not own it) and its
-//   close leaves it alone, with no question.
-// - A runner the Studio started that holds no run: gone after the close, with no question; the Studio's own rcfd serve
-//   is gone too.
-// - A runner started from the CLI before the Studio opened the project: no question about it, still alive after.
-// -: the runner records who started it in .rcfd/runner.json. A runner the Studio
-//   started says "studio" with the Studio's pid; one the CLI started while the Studio has the project open says "cli" and
-// is not the Studio's.
-// - Changes not saved and a run going: one panel asks both.
-// - --keep-runner, and the setting "Keep the runner going after the Studio closes": no question, the runner stays.
-//
-// Every process a test starts is stopped by it (the runner cleanly, through its CLI; whatever is left, killed).
 import { expect, test, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';

@@ -1,14 +1,6 @@
 // The run list and run state in the packaged Studio, against the real engine: the project server (rcfd-mcp)
 // and the project's runner (rcfd-runner), which owns every run. A copy of the quick-start project; runs started from the
 // runner's CLI, as a user or Claude Code would start them.
-//
-// - The runs table lists the runs as the engine lists them, with the state pictogram and word, the result and the time
-//   in words where the engine has no simulated time (a steady run's solver reports 0); sort, filter and selection from
-//   the keyboard; selection fades the other rows by colour and never a failure.
-// -: a long run started from the CLI; the Studio is closed during it, then killed during it; after each restart the
-//   run has gone on (its step, from the runner's own status.json, is past where it was) and the table shows its true
-//   state, live; pause, resume and cancel from the CLI show in the table as the runner writes them.
-// Screenshots at 1440 by 900 go to test-results-visual/f806/ for the maintainer's view-and-report.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

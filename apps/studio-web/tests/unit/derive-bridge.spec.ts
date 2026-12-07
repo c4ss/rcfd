@@ -2,14 +2,6 @@
 // local store inside a data root and hands back the GLB it wrote, byte for byte (the file the CLI writes, which the
 // project tool `derive_picture` writes too); the page's arguments are checked member by member before anything
 // runs, and become the command's flags only.
-//
-// - parseDataRequest takes `derive` in its exact shape and refuses every other one, with the reason;
-// - deriveFlags: the arguments as flags; deriveEngine: the chosen engine (locate.ts), else RCFD_STUDIO_RCFD or beside RCFD_STUDIO_MCP;
-// - StudioData: the GLB is the CLI's own file of the same arguments; outside the data roots `not_allowed`; the service
-//   route and a Studio without an engine refuse with the reason; the engine's errors keep their codes (1003, 1202);
-//   a cancel answers at once.
-//
-// Needs the worktree's rcfd (tests/support/rcfd.ts: RCFD_BIN); without it the engine tests are skipped and say why.
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';

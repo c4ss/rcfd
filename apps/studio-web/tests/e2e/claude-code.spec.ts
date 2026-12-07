@@ -1,16 +1,5 @@
 // Claude Code is used in its own terminal, with the engine's project server
 // registered with it, not embedded. In the packaged Studio, against the real engine:
-//
-// - Use with Claude Code: the panel says the folder is not registered, shows the exact command, and Register runs
-//   `claude mcp add rcfd-project --scope local -- <rcfd-mcp> --project <folder>` in the folder (the fake claude records
-//   each call; the real CLI's answers were checked by hand, see tests/unit/claude-code.spec.ts); a registration of
-//   another engine reads "different engine path" and Re-register removes it first.
-// - Open Claude Code here: in test mode the terminal is recorded, never opened.
-// - Live update: the test is the MCP client Claude Code would be. It spawns `rcfd-mcp --project <folder>` itself and calls
-//   new_case, edit_case, start_run and trash_case over stdio; the open Studio shows each change without a reload, and
-//   the header's activity line names the latest one with a link. The Studio's own writes never show there.
-//
-// Needs rcfd-mcp and rcfd-runner (tests/support/project.ts, tests/support/runner.ts); without them the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';

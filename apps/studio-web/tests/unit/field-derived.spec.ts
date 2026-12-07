@@ -2,23 +2,6 @@
 // the f447 boxes made afresh by the Rust example `f447_bench gen` (3D, with the Rust reader's reference bytes), the
 // quick-start cavity (2D) and the axial-fan passage (3D) of example-projects, read by the TypeScript reader of
 // store.rts.
-//
-// - T1: the Studio's 2D verdict equals the engine's (`render_field` of the project server draws 2D cases only and
-//   refuses a 3D one), on the quick-start and axial-fan runs;
-// - availability: a cut plane and an iso-surface on a 2D case, vectors and streamlines without their components, and
-// every derived picture of a store read through the service are
-// unavailable, each with its reason in words; the rest are available;
-// - T2: the cut-plane rule of the removed rcfd-render (n. p <= d removed the crate and the check of its shader
-// text), and the Studio's statement of it;
-// - T3: the constants of overlay_vectors and render.png read from the Rust source; every arrow against an independent
-//   f64 recomputation (the same arrows, each point within 2^-20 of the largest extent) and the stored components bit
-//   for bit (the Rust reader's reference bytes);
-// - the controls' pictograms are on the 14-unit grid;
-// -: the engine's `cut_surface` (`rcfd post derive`) is the Studio's T2 and T3 sets: the surface
-//   triangles, the triangles the cut keeps whole, and the arrows, on the quick-start cavity and the axial-fan passage.
-//
-// The tolerances are the ones registered, before the code. Needs `f447_bench` for the boxes
-// and `rcfd-mcp` for the engine's verdict; without them those tests are skipped and say why.
 import { expect, test } from '@playwright/test';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';

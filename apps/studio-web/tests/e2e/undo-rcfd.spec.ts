@@ -1,10 +1,5 @@
 // Undo and redo against the real `rcfd serve`: the history of src/shared/actions/history.ts on the
 // dispatcher, through the main process's client and port bridge (tests/support/action-transport.ts), as in the Studio.
-// Round trips of settings.set, settings.remove, a named entry made from its first key and a new session; a value set
-// by another writer (a second connection, as `rcfd call` or Claude Code would) is a conflict and stays; an undo that
-// would discard results asks first. No Electron. The same against the fake service: tests/unit/history.spec.ts.
-//
-// Needs the rcfd binary (tests/support/rcfd.ts); without it the tests are skipped and say why.
 import { expect, test } from '@playwright/test';
 import { History, type RecordOptions } from '../../src/shared/actions/index.js';
 import { RecordingDispatcher } from '../support/action-transport.js';

@@ -8,9 +8,6 @@
 // count hook integer text on both sides, 0 requests other than the page's own file. E6: X1 shown and exported in the
 // test, the page's canvas in the Studio's font, ink and ground, export.css with no colour literal. N1: the request
 // counter counts a page's http: image (the negative control).
-//
-// Not serial: a miss of one test does not stop the others. Needs rcfd-mcp, with rcfd-runner and rcfd beside
-// it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';

@@ -2,7 +2,6 @@
 // `cargo build --release -p rcfd-mcp`): a project folder opened through the main process's folder dialog (stubbed here),
 // its cases, meshes, runs and notes listed as the engine lists them, edits made outside the Studio shown within 2 s
 // without a reload, the empty and failure states, the port's refusals, and the folder left exactly as it was.
-// Screenshots at 1440 by 900 go to test-results-visual/f805/ for the maintainer's view-and-report.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';

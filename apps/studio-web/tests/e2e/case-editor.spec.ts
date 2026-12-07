@@ -5,8 +5,6 @@
 // conflict with both values and nothing is overwritten, then each choice does what it says; a new case from the
 // engine's template, a duplicate, the checks, closing with unsaved changes; an invalid case file names the key, the
 // problem and the fix; the keyboard path with visible focus. Screenshots at 1440 by 900 to test-results-visual/f812/.
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';

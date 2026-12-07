@@ -2,16 +2,6 @@
 // The packaged Studio has a copy of the axial-fan example open, with meshes/hex.msh (a Gmsh hex mesh of rcfd-io's tests)
 // added; the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and shows the picture
 // view P: an iso-surface, a slice, a cut with arrows and streamlines of the run's pressure, and the picture of the mesh.
-//
-// - E1: within 1.6 s of show_view's result the canvas has P's id and 5 panels: 4 field views and the mesh preview.
-// - E2: each picture drawn, waiting at most 120 s: the iso-surface's and the slice's triangles, the cut and its arrows
-//   equal to what derive_picture gives the client for the same arguments; streamlines from the 10 seeds; the mesh drawn
-//   with its 64 cells (amendment 1).
-// - E3: the theme: the field view's and the mesh preview's font and ink are the canvas's; Canvas.tsx names no colour.
-// - E4: a view with an iso level outside the field's range is refused at panels[0].level; 1.6 s later the canvas still
-//   shows E1's view.
-//
-// Needs rcfd-mcp, with rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

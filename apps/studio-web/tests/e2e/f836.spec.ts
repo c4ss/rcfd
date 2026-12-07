@@ -4,8 +4,6 @@
 // project's .rcfd/previews/<mesh hash>/; patch visibility; an edit of the session (not saved) draws the new mesh; a mesh
 // that cannot be built shows the engine's located message. The case editor's visible chrome words at rest stay within
 // its budget with the preview drawn. Screenshots at 1440 by 900 to test-results-visual/f836/.
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';

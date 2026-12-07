@@ -5,25 +5,6 @@
 // cases/cavity-re100.toml (its newest run, the fixed example run), 1 the fixed run with no snapshot, 2 the fixed run at
 // snapshot 0; then it starts a run L of the case on 64 x 64 cells that writes a snapshot every 5 steps (the case's own
 // store interval), far faster than a picture is made. The panels are read every 50 ms, all three in one read of the page.
-//
-// - E1: the view is shown within 1.6 s of show_view's result; panel 0 shows the fixed run's last snapshot as
-//   field_summary gives it, with one field view in its wrapper.
-// - E2: within 1.6 s of start_run's result, panel 0's wrapper names L.
-// - S1 (set-up): L wrote at least two snapshots for each snapshot panel 0 drew while L ran; otherwise E3 does not decide.
-// - E3: from panel 0's first complete sample of L on, it shows a complete picture of L in every sample (data-ready,
-//   data-snapshot); in some sample while L ran it held two field views; in every sample its field views are direct
-//   children of its wrapper, at most two, the first shown and the second hidden.
-// - E4: every snapshot of L the test first sees in the store after panel 0's first picture of L is drawn (it or a later
-//   one) within 1.6 s of the test seeing it; each snapshot drawn is field_summary's; at least two past the first and
-//   before the last drawn while L ran.
-// - E5: within 1.6 s of the client reading L's end, panel 0 shows L's last snapshot as field_summary gives it; 1.6 s
-//   later it holds one field view.
-// - E6: panel 1 shows the fixed run's last snapshot and panel 2 its snapshot 0, as field_summary gives them, in every
-//   sample, each holding one field view as a direct child, with no wrapper.
-//
-// Every time limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms):-St, ADR
-// 1031 D2 and take it. The runner start_run starts is ended in afterAll. Needs rcfd-mcp, with
-// rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';

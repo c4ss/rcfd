@@ -6,23 +6,6 @@
 // in the store it shows a view of five panels: 0 the slice of p at y = 0.5 m of L with no snapshot, 1 the field p of L
 // with no snapshot, 2 the slice of L at snapshot 0, 3 the slice of the fixed example run with no snapshot, 4 its field p.
 // The panels are read every 50 ms, all five in one read of the page.
-//
-// - S1 (set-up): L wrote at least two snapshots for each picture panel 0 drew while L ran (snapshots come faster than
-//   a picture is made); otherwise the run does not decide E2.
-// - E1: the view is shown within 1.6 s of show_view's result (the time of each panel's first picture recorded).
-// - E2: from its first complete sample on, panels 0 and 1 show a complete picture in every sample: panel 0 its field
-//   drawn and the engine's slice of the shown snapshot drawn (data-ready, data-snapshot, data-slice), panel 1 its field
-//   drawn (data-ready, data-snapshot).
-// - E3: each distinct picture panel 0 drew is derive_picture's of its snapshot, each snapshot panel 1 drew field_summary's;
-//   each panel drew at least two snapshots past its first and before L's last while L ran.
-// - E4: within 1.6 s of the client reading L's end, panels 0 and 1 show L's last snapshot as the engine gives it.
-// - E5: panel 2 keeps snapshot 0 and its picture in every sample, holding one field view.
-// - E6: panels 3 and 4 show the fixed run's last snapshot as the engine gives it in every sample, each holding one field
-// view; no panel has a wrapper.
-//
-// Every time limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms):-St and ADR
-// 1043 D2 take it. The runner start_run starts is ended in afterAll. Needs rcfd-mcp, with rcfd-runner and
-// rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';

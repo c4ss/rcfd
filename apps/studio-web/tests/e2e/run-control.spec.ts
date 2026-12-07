@@ -2,20 +2,6 @@
 // --project, start_run, pause_run, resume_run, cancel_run) and the project's runner (rcfd-runner), which owns every run.
 // A copy of the quick-start project whose runner holds one run at a time (.rcfd/runner-config.json max_runs 1), so a
 // second run stays queued.
-//
-// - Each action from the window, by keyboard: quick run from the Runs view and from the project home, queue with
-// per-run settings, pause, resume, stop and cancel; each shows in
-//   the run list (the request at once, P2 measured from the engine's answer; then the runner's state), and the runner's
-//   own status.json agrees.
-// - Refusals name the problem and the way out: a control that cannot apply is an unavailable chip with its reason,
-//   the main process refuses the same action sent past the page, and the engine's own refusal (a case deleted under the
-//   Studio, a run that is not there) comes back in its words with a recovery.
-// - No runner alive: a request the runner does not act on is marked after 3 s, and Start the runner (rcfd-runner ensure)
-//   lets the runner act on it.
-// -: a run started from the Studio goes on when the Studio is closed, and the next start shows it.
-// Screenshots at 1440 by 900 go to test-results-visual/f807/; the P2 numbers to test-results-visual/f807/p2.json.
-// The pause test reads the run list's note as it appeared and the runner's acting from the panel; the
-// clean-up ends every run of the project, not only the ones a test noted.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { copyFile, mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

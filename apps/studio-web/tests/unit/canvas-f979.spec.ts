@@ -1,10 +1,4 @@
 // The live canvas's pure parts and its session, without Electron.
-//
-// - U1: a ProjectSession on a fake project server, with a shown view holding a setting panel of cases/a.toml: a feed
-//   entry of cases/a.toml makes the session read read_view again, so the view's canvas.settings is the engine's new
-//   value as the change arrives; an entry of cases/b.toml reads nothing; the change entries keep the feed's reason and
-//   changes.
-// - U2: followedRun (the newest run of a case), changeOf (the change each panel shows) and actorOf (who made it).
 import { expect, test } from '@playwright/test';
 import type { CanvasPanel } from '../../src/shared/canvas.js';
 import type { ChangeEntry, ProjectTool, RunEntry } from '../../src/shared/project.js';

@@ -3,9 +3,6 @@
 // settings.get/set/remove/validate) and a long-polled event log. Its case schema is a test schema with the shapes the engine's
 // Schema::to_json_schema writes (crates/rcfd-core/src/settings.rs), and a test may change it while the Studio runs: that
 // is how the tests show a key added to the schema appearing with no Studio code change.
-//
-// It is not the engine: it checks nothing. A test tells it which change to refuse and with which words, and which
-// problems settings.validate reports; the Studio must show those words as they are.
 import net from 'node:net';
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };

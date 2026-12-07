@@ -6,8 +6,6 @@
 // controls (E6 a case of no known category, E7 a run without its field store). Each view is checked within 1.6 s (4
 // periods of the feed poll, FEED_POLL_MS 400 ms:-St) for its panels in order (kind, field, monitor) and its
 // title, then for each panel's existing view. E8 (structural) cannot run: no project run of a solid case exists.
-//
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { cp, rm } from 'node:fs/promises';

@@ -1,23 +1,6 @@
 // The derived pictures of the field viewport in the packaged Studio, at
 // #/dev/field, on real stores read by route R2: the f447 boxes made afresh by `f447_bench gen` (3D, the Rust reader's
 // reference bytes) and a copy of the quick-start cavity's store (2D).
-//
-// -: on the 2D case the cut plane and the iso-surface are disabled, each with its reason in its accessible
-//   name and in the tooltip its keyboard focus shows; no reason stands on the screen; on the 3D box all four apply;
-// -: every derived picture is the engine's (`rcfd post derive`, run by main; the worktree's rcfd by
-//   RCFD_STUDIO_RCFD): the frame names the cut it shows (data-cut) once the engine's cut surface is drawn;
-// - T2, pixels: with the cut plane on, at grid points away from edges, every coloured pixel is the table colour of the
-//   stored value of the cell the readout names, the readout's point is on the kept side, and each point whose unclipped
-//   hit was on the cut-away side now reads a different triangle on the kept side (or the ground);
-// - T3, pixels: the arrows change only pixels to deep ink; their number is the recomputation's (derived.ts on the
-//   surface the page got and the Rust reader's components), which is the engine's count;
-// - the engine's iso-surface of the 1e5 box and streamlines of the box and the 2D cavity: drawn (data-iso,
-//   data-streamlines are the engine's counts), the level and the seeds set from the keyboard;
-// - keyboard: the controls are reached by Tab, toggled by Space, the cut plane's axis, position and side are set from
-//   the keyboard; focus is visible;
-// - screenshots at 1440 x 900 in test-results-visual/f809/ for the maintainer's view-and-report.
-//
-// Needs `f447_bench` (tests/support/f447.ts); without it these tests are skipped and say why.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';

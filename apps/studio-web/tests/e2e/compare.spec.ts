@@ -1,15 +1,6 @@
 // Comparing two runs in the packaged Studio, against the real engine: the project server (rcfd-mcp, read-only)
 // and the project's runner (rcfd-runner). A copy of the quick-start project (its runs store f32 fields), plus two short
 // runs started here that store f64 fields (output.store_precision = "f64"), on the one cavity mesh.
-//
-// - Side by side: both views read the same snapshot time (the same iteration for steady runs), in one colour range that
-//   is exactly the union of the two views' ranges, with one legend; the scrubber moves both.
-// - A stop where the compared run has no snapshot: its view says so in words.
-// - The difference field: equal, bit for bit, to an independent f64 computation from the stored bytes (and the decode
-//   agrees with the engine's field_summary); drawn as f32, the readout the f32 of that value.
-// - Different meshes: the difference is refused, saying why.
-// - The residual plot overlays both runs; compare_runs' metrics; the keyboard; the palette's Compare runs.
-// Screenshots at 1440 by 900 go to test-results-visual/f815/ for the maintainer's view-and-report.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

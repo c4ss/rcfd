@@ -2,9 +2,6 @@
 // `rcfd-mcp --project`, a copy of the quick-start project): the history is the session's, opening the file is not a
 // step, an undone change leaves the list of what a save writes, the file is never touched by undo (a save is the
 // file's own, hash-guarded step), and a value another writer set in the session is a conflict, not overwritten.
-// Screenshot at 1440 by 900 to test-results-visual/f829/.
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';

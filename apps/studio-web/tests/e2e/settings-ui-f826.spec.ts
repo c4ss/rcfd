@@ -2,8 +2,6 @@
 // by the engine's labels, the advanced keys one step away behind Show all, and a key's focus detail with the
 // engine's help line and a usual range with its source. Screenshots at 1440 by 900 to test-results-visual/f826/ for the
 // maintainer's view-and-report.
-//
-// Needs the rcfd binary (tests/support/rcfd.ts); without it the tests are skipped and say why.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';

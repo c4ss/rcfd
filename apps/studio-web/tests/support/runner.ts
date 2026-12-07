@@ -1,9 +1,6 @@
 // The runs e2e support: the project's runner, started and driven from its CLI the way
 // a user or Claude Code would, outside the Studio. The runner owns the runs
 // : the tests close and kill the Studio and read the run's true state from the runner's own records.
-//
-// Each Runner notes its project folder in the run's registry (leftovers.ts, rule 3), so that the global
-// teardown ends a solver under it that outlives the test; endAll() ends every run of the project that is not over.
 import { test } from '@playwright/test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';

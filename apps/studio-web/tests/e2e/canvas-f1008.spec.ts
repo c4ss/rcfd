@@ -4,21 +4,6 @@
 // --project <folder>`, starts a run L of cases/cavity-re100.toml that writes a snapshot every 40 steps, and once the test
 // sees L's first snapshot in the store it shows a view of three field panels: 0 L with no snapshot, 1 L at snapshot 0,
 // 2 the fixed example run with no snapshot.
-//
-// - E1: the view is shown within 1.6 s of show_view's result (the time of panel 0's first drawing recorded).
-// - E2: every snapshot of L the test first sees in the store after panel 0's first drawing is drawn in panel 0 (it or a
-//   later one) within 1.6 s of the test seeing it (its own read of store.rts every 50 ms).
-// - E3: at least two snapshots past panel 0's first and before L's last are drawn while L runs, and every snapshot panel
-//   0 drew has the engine's step and range (field_summary).
-// - E4: within 1.6 s of the client reading L's end, panel 0 shows L's last snapshot as field_summary gives it.
-// - E5: panel 1 keeps snapshot 0 (the engine's step and range of it) in every sample, while panel 0 moves past it and
-//   1.6 s after E4.
-// - E6: panel 2 shows the fixed run's last snapshot as field_summary gives it, the same at the start and the end, and
-// panels 0 to 2 hold the field view alone.
-//
-// Every limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms):-St
-// D3 take it. The runner start_run starts is ended in afterAll. Needs rcfd-mcp, with rcfd-runner and rcfd
-// beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';

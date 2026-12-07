@@ -1,8 +1,5 @@
 // Session journals on disk: the folder the Studio starts `rcfd serve` with (`--journal-dir <state dir>/journals`), and a
 // service so started keeping a session's journal file there. The Studio writes no journal file itself.
-//
-// The test with the real rcfd needs the binary (tests/support/rcfd.ts says where it is looked for); without it that
-// test is skipped with that reason.
 import { expect, test } from '@playwright/test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';

@@ -1,15 +1,6 @@
 // The project home's ways to a project folder that stay when the learner's first path was
 // retired, carried over from tests/e2e/first-path.spec.ts with their
 // steps unchanged, in the packaged Studio against the real engine (rcfd-mcp, rcfd-runner and rcfd beside rcfd-mcp):
-//
-// - No project open: the disclaimer in the footer, as the first case of the old file checked it.
-// - An empty folder: the engine refuses it as no project; the page says what is missing (the project file) and the next
-// step, Make a project here, which runs the engine's `rcfd project init` and opens the new project.
-// Nothing in this file writes rcfd-project.json: the engine does.
-// - New project… from the command palette in a folder that holds other files: they stay, and the project opens.
-//
-// The Studio is launched in beforeAll (the old file's first case did it); the `rcfd serve --ui` the old file started
-// served only the first path's glossary terms and is not started. Screenshots go to test-results-visual/f813/ as before.
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';

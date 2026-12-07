@@ -6,8 +6,6 @@
 // the Studio's Electron in a session of its own where every request other than the page's own file: URL is cancelled
 // and counted, and reads the page's values (E1 to E5: equal, numbers within 1e-12 relative; 0 requests). E6: the page's
 // canvas has the Studio's font, ink and ground, and export.css names no colour literal.
-//
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';

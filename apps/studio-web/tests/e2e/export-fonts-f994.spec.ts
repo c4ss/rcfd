@@ -7,8 +7,6 @@
 // other request; nine Archivo faces, none in error, one loaded per weight. F3: the page's nine payloads are the woff2
 // files of the Studio's build (dist/renderer/assets), with the weight and unicode-range of the built rules. F4 (negative
 // control): the page without its faces is not drawn in Archivo, so no Archivo is installed.
-//
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

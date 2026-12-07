@@ -1,15 +1,4 @@
 // The packaged Studio carries rcfd-solid-run and runs a solid case with its own engine.
-// P0: out/packaged's engine folder (<resources>/bin, scripts/package-dir.mjs) holds exactly the four programs of
-// ENGINE_BINARIES (scripts/installer-config.mjs), each byte for byte the checkout's engine's file. P1: the packaged
-// Studio, started with no engine variable (so it takes <resources>/bin, "bundled"), opens a copy of quick-start with
-// cases/cantilever-hex8.toml (a byte copy of crates/rcfd-api/tests/solid_cases/cantilever_hex8.toml); the test, as the
-// MCP client, runs the packaged rcfd-mcp, starts the cantilever (start_run, wait_run), checks that the run was launched
-// with the packaged rcfd-solid-run, and calls show_view with that run and
-// no layout. Within 1.6 s the canvas shows the structural
-// layout's six panels in order and its title; then each panel holds its view, each monitor the report's value.
-//
-// Skipped only when out/packaged has no engine (packaged with --no-engine); scripts/package-dir.mjs refuses to package
-// an engine folder without rcfd-solid-run.
 import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';

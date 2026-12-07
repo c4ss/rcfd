@@ -8,18 +8,6 @@
 // the test moves panel 0's camera with the pointer (the wheel zooms, the middle button pans: the cavity is 2D, so its
 // view pans and zooms only) and panel 1's from the keyboard (+ zooms, the arrows pan). The panels
 // are read every 50 ms, all five in one read of the page, the camera from the shown view's canvas (data-camera-*).
-//
-// - S1 (set-up): each move is made while L runs and while its panel holds two field views, and it moves the camera
-//   (moved, and not the camera read before it); otherwise the run does not decide E1 and E2.
-// - E1: in every sample after its move in which the panel is drawn, panels 0 and 1 show the camera read just after the
-//   move (eye, forward, up, pivot, zoom, moved), whichever view is shown.
-// - E2: each of panels 0 and 1 shows at least 5 snapshots after the one shown at its move before the client reads L's
-//   end (each a swap of its two views); at the end, at L's last snapshot, it shows that camera.
-// - E3: panels 2 and 3 (a finished run, no snapshot) and 4 (a snapshot named) are not moved by the moves of panels 0 and
-//   1: in every drawn sample their camera is not moved, each holds one field view, at its snapshot.
-//
-// The runner start_run starts is ended in afterAll. Needs rcfd-mcp, with rcfd-runner and rcfd beside it
-// (tests/support/project.ts); without rcfd-mcp the tests are skipped. No wait here is a limit: each waits for a state.
 import { expect, test, type Page } from '@playwright/test';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';

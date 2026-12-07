@@ -1,10 +1,4 @@
 // The record of this spec, by the commit that added it (1b22c503, 2026-11-17).
-// (the maintainer: "the runner should close with studio by default if no external (existing)
-// runner env var is specified"): the ownership and close rules of src/shared/runner-lifetime.ts as pure functions, the
-// main process's watch of the project's runner (src/main/project/runner-lifetime.ts) with a fake engine, the runner
-// setting kept in studio-preferences.json, and the project port's close with the runs' answer. (the maintainer,
-// 2026-11-17): a runner record with `started_by` decides ownership by itself (this Studio's pid or not); only a record
-// without it falls back to the looks.
 import { expect, test } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

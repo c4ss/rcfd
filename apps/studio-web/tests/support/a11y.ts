@@ -1,21 +1,6 @@
 // The keyboard and assistive-technology checks of the packaged Studio, from the DOM, the keyboard and the
 // browser's own accessibility tree (Chromium's, through the DevTools protocol). No checker library: the rules are
 // written here, each one stated where it is checked.
-//
-// - The Tab walk: Tab (or Shift+Tab) pressed until the focus comes back to where it started. Each stop is recorded with
-//   the focus indicator it shows: the outline, box shadow or border that the element (or the part that draws its ring:
-//   a switch's track, a table row's cells, the scrubber's line) has while focused and not once the focus has moved on.
-// That is a check that an indicator is drawn, not of its colour or contrast (the maintainer removed the contrast
-//   requirement on 2026-11-16).
-// - Composite widgets (a list box, a grid, a tab list, a radio group) are one Tab stop; their members are reached with
-//   the arrow keys (the ARIA pattern React Aria implements). `arrowWalk` checks that.
-// - Reachable: every interactive element of a surface is a Tab stop, or a member of a composite that is one.
-// - Pointer-only targets: an element with a React click or pointer handler that no key reaches (React keeps an element's
-//   props on the element; the check reads them, so a `div` with `onClick` and no keyboard path is found).
-// - Names and roles: every node of the accessibility tree with an interactive role has a non-empty accessible name, and
-//   every Tab stop has a role that is not generic.
-// - Motion: the CSS animations and transitions declared on every element (and its ::before and ::after), and the
-//   document's running animations.
 import type { CDPSession, Page } from '@playwright/test';
 
 /** One element the walk saw: its identity in the page (`id`) and what the checks need. */

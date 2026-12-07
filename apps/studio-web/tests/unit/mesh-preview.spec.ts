@@ -3,8 +3,6 @@
 // triangle (M5's Studio side: the same mesh hash, cell and point counts, and the same triangles as the reader's plain
 // surface, whose bits's data.spec.ts checks against the Rust reader), and the pure helpers of
 // src/renderer/case/preview.ts. Without --ui the method is the same -32601 as any unknown method.
-//
-// Needs rcfd (tests/support/rcfd.ts); without it the engine tests are skipped.
 import { expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';

@@ -1,8 +1,6 @@
 // The action layer against the real `rcfd serve`: every action's method is one the service
 // offers; the undo hooks of settings.set and settings.remove restore what was there. No Electron: the requests cross the main
 // process's client and port bridge as in the Studio (tests/support/action-transport.ts).
-//
-// Needs the rcfd binary (tests/support/rcfd.ts); without it the tests are skipped and say why.
 import { expect, test } from '@playwright/test';
 import { ACTIONS } from '../../src/shared/actions/index.js';
 import { RpcConnection } from '../../src/main/service/rpc.js';

@@ -4,10 +4,6 @@
 // the existing Rust example `f447_bench gen` (the 1e5-cell box and a tiny one, raw and deflated, 20
 // snapshots, four fields). The reader's own checks are the Rust reader's: damaged checksums are refused, an unfinished
 // store is scanned to the same snapshots as Rust scans it, and the negative controls NC2 and M3 are caught.
-// The Electron path to the page is tests/e2e/data.spec.ts.
-//
-// Needs `f447_bench` (tests/support/f447.ts says where it is looked for) and the built worker (dist/, `npm run build`);
-// without the example these tests are skipped and say why.
 import { expect, test } from '@playwright/test';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, readSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import os from 'node:os';

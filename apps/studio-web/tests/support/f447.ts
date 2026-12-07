@@ -1,14 +1,5 @@
 // The data sets (amendment 1, A1.2) for the bulk data tests, made by the existing Rust example
 // `crates/rcfd-api/examples/f447_bench.rs`:
-//
-//   gen <folder> <sizes>   the lid-driven box run through the run path (raw store), its deflated copy written by the Rust
-//                          writer, and the reference bytes ref/<size>/<snapshot>-<field>.f32: `Reader::read_field` cast
-//                          to f32, little-endian (what P12 compares against)
-//   serve <folder>         a solver service confined to <folder> with the data.* methods on (route R1)
-//
-// Built by `cargo build --release -p rcfd-api --example f447_bench`; looked for in RCFD_F447_BENCH, then
-// $CARGO_TARGET_DIR/release/examples, then target/release/examples of this checkout or of any folder above it. The tests
-// generate their data afresh in a temporary folder on every run (nothing is cached between runs).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';

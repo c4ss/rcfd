@@ -1,14 +1,4 @@
 // in the Studio: the project trash and compare-and-set for the settings writes.
-// - the main process: every trash operation goes to the engine's run-control server under the tool TRASH_OPS names,
-//   with only the arguments that operation takes; a case is sent with the engine's hash read just before as its base, a
-//   run's results with the parts the run holds; the engine's refusal comes back in its words; the trash is read on the
-//   read-only server (list_trash) and is in the view; the project port checks the request's shape;
-// - the history: a move to the trash is an outside step whose undo restores and whose redo moves again, both through
-//   the engine; an undo or redo of a settings write carries the value it expects as its base (base_value), so a value
-//   another writer set between the history's read and its write is the engine's 1007, shown as the same conflict;
-//   a forced undo sends no base;
-// - the service: a settings.set whose base is stale is refused with 1007 and changes nothing (the fake service models
-//   the engine's answer; crates/rcfd-api/tests/settings_cas_adr0736.rs holds the engine to it).
 import { expect, test } from '@playwright/test';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

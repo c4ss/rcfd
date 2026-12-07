@@ -4,8 +4,6 @@
 // ground and the plots' ground are the theme's tokens, redrawn at once on a change, while the field keeps its colour
 // map (the same pixels inside the frame in every theme, except where the ground shows). The theme is chosen through the
 // palette's Theme commands; the setting is kept in a scratch file (RCFD_STUDIO_PREFERENCES).
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { rm } from 'node:fs/promises';

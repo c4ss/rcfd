@@ -6,22 +6,6 @@
 // it shows a view of three picture panels, each the slice of p at y = 0.5 m (the registered
 // iso-surface p = 0 is refused on the 2D cavity and its test is kept, skipped, as the record): 0 L with no snapshot,
 // 1 L at snapshot 0, 2 the fixed example run with no snapshot.
-//
-// - E1: the view is shown within 1.6 s of show_view's result (the time of panel 0's first picture recorded).
-// - E2: every snapshot of L the test first sees in the store after panel 0's first picture has its picture drawn in
-//   panel 0 (it or a later one's) within 1.6 s of the test seeing it (its own read of store.rts every 50 ms).
-// - E3: the pictures of at least two snapshots past panel 0's first and before L's last are drawn while L runs, and
-//   every picture panel 0 drew has the triangles and step of derive_picture of its snapshot.
-// - E4: within 1.6 s of the client reading L's end, panel 0 shows the picture of L's last snapshot, as derive_picture
-//   gives it.
-// - E5: panel 1 keeps snapshot 0 and its picture (derive_picture of snapshot 0) in every sample, while panel 0 moves
-//   past it and 1.6 s after E4.
-// - E6: panel 2 shows the picture of the fixed run's last snapshot as derive_picture gives it in every sample, and
-// panels 0 to 2 hold the field view alone.
-//
-// Every limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms):-St
-// D3 and take it. The runner start_run starts is ended in afterAll. Needs rcfd-mcp, with
-// rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';

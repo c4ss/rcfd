@@ -5,14 +5,6 @@
 // hooks, calls export_view {}, opens the page in a window of the Studio's Electron in a session of its own where every
 // request other than the page's own file: URL is cancelled and counted (as export-view-f980.spec.ts does), and reads the
 // page's hooks.
-//
-// - E1: equal: the pictures' data-iso, data-slice, data-cut, data-arrows, data-streamlines; the mesh picture's
-//   data-triangles and cell count; the case field panels' follow run, data-snapshot, data-step, and lo and hi within
-//   1e-12 relative of the Studio's data-range.
-// - E2: no request of the offline window other than the page's own file: URL.
-// - E3: the canvas root holds Y's id and 8 panels within 30 s of show_view; each panel drawn within 300 s (recorded).
-//
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { copyFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';

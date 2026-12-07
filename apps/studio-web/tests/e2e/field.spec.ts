@@ -1,24 +1,6 @@
 // The field viewport in the packaged Studio, on stores made afresh by the Rust
 // example `f447_bench gen`, read by route R2 through the
 // data door, at #/dev/field:
-//
-// - drawn by three.js WebGPURenderer, the back end named on screen (WebGL 2 only where this window has no WebGPU, or when
-//   the view asks for it); no Content Security Policy violation and no console error;
-// -, pixels: screenshots of the canvas read back in Node; at a grid of points inside flat triangles, the pixel is
-//   exactly the table colour of the stored value of the cell under it (the value from the Rust reader's reference
-//   bytes, the cell from the hover readout), within rcfd-render's colour of that value by the stated tolerance; the
-//   viewport ground is exactly its token colour (the read-back path converts no colour). Both back ends.
-// -, values: every corner of every surface triangle of both stores gets the table colour of its stored value, within
-//   the stated tolerance of rcfd-render's colour; the legend bar's pixels are the table;
-// - the hover readout equals the stored value (bit for bit, and its shortest text);
-// - the mesh grid toggle (keyboard), reset view (pointer and keyboard), keyboard orbit with the readout at the centre;
-// -, the camera (Unity's scene view), read through the canvas's data-camera-* attributes: the right
-//   button looks about the eye and flies with W A S D, the middle button pans, Alt and the left button orbit about the
-//   point under the cursor, the wheel dollies toward it, a double-click sets the pivot there, F frames, O turns face on
-//   (zoom and centre kept), Home resets; the plain left button moves nothing (it is the readout's);
-// - screenshots at 1440 x 900 in test-results-visual/f808/ for the maintainer's view-and-report.
-//
-// Needs `f447_bench` (tests/support/f447.ts); without it these tests are skipped and say why. Nothing is timed here.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';

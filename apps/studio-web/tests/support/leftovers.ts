@@ -1,24 +1,4 @@
 // What a run of the tests left behind, and its end.
-//
-// A Studio that quits while the `rcfd serve` it started still runs leaves that service: it is detached, Playwright's
-// forced end (`taskkill /pid <Studio> /T /F`) finds no Studio any more whose children it could walk, and nothing else
-// knows the service's pid. The Studio's quit ends its own service (src/main/service/client.ts); this module is the
-// harness's part, whatever a test does: launchStudio notes each launch in the run's registry file, and the global
-// teardown (global-teardown.ts) ends, and prints, what is still there when the run is over:
-//
-//   1. the main process of each rcfd-studio whose executable is this checkout's packaged one (out/packaged.json);
-//   2. then processes named rcfd with `serve` in the command line
-//      a. whose command line names a folder of the registry (`--journal-dir <state folder>/journals`), or
-//      b. whose pid is in the service.json of such a folder, or
-//      c. whose executable is in this checkout's packaged engine folder.
-//
-//   3. then processes named rcfd whose command is `run` and whose command line names a registered project folder
-// (: a test's runner notes its temporary project; a solver that outlives the test's own clean-up, its
-//      runner shut down or killed, is the test's).
-//
-// Rules 1 and 2c apply only when the registry has a launch (a run of the unit tests alone touches no packaged copy).
-// A project line takes no part in rules 1 and 2. A process of another name is never chosen (a pid can be reused), and
-// neither is rcfd-runner or rcfd-mcp: the runner has a life of its own.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, readlinkSync } from 'node:fs';
 import path from 'node:path';

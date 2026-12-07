@@ -5,20 +5,6 @@
 // server is the project's canvas); the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project
 // <folder>`, shows a view of a field and a plot panel of cases/cavity-re100.toml and the same two panels of its run,
 // then starts a run of the case that writes snapshots, and reads each change in the open Studio.
-//
-// - E5: the view is shown within 1.6 s; the field panels show the fixed run's last snapshot (step and range equal to
-//   the engine's field_summary), the plot panels its residuals (the count of drawn samples equal to read_residuals').
-// - E6: start_run: within 1.6 s the field and the plot panel of the case follow the new run.
-// - E7: while it runs, every snapshot of its store is drawn (that one or a later) within 1.6 s of the test first
-//   seeing it in the store (its own read of store.rts every 50 ms).
-// - E8: at least two snapshots before the last are drawn while it runs, each with the engine's step and range.
-// - E9: within 1.6 s of the client reading the run's end, its last snapshot and its residuals as the engine gives them;
-//   the panels of the fixed run unchanged.
-// - E10: a field panel of a case with a snapshot is refused at panels[0].snapshot; the shown view stays.
-//
-// Every limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms):-St and ADR
-// 0859 D3 register it. The runner start_run starts is ended in afterAll. Needs rcfd-mcp, with rcfd-runner
-// and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';

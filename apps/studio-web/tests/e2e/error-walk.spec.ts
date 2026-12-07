@@ -3,12 +3,6 @@
 // catalogue (`help.errors`) a Studio user can reach, and checks that each shows the catalogue's recovery line for its
 // code, as the engine wrote it. Another writer (a second connection to the same service, as Claude Code or `rcfd call`
 // would be, or a file written beside the Studio) sets up the state where a user's action gets the error.
-//
-// The catalogue's other rows are listed below, each with why the walk does not provoke it; the test fails when the
-// catalogue gains a row that is in neither list, so the walk is kept up with the engine. Screenshots at 1440 by 900 to
-// test-results-visual/f830-errors/.
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';

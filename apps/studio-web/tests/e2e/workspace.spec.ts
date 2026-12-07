@@ -1,15 +1,6 @@
 // The run workspace in the packaged Studio, against the real engine: the project server (rcfd-mcp, read-only)
 // and the project's runner (rcfd-runner). A copy of the quick-start project, whose runs are real runner runs with saved
 // fields (runs/<id>/fields/store.rts, a snapshot every 5 iterations), plus runs started here from the runner's CLI.
-//
-// - One snapshot: at a scrub position the field (its stored values, read back with the Studio's reader and summarised
-//   by the engine's field_summary), the residual cursor and the monitor readout (the line of residuals.jsonl at that
-//   snapshot's step) and the snapshot counter all belong to the same snapshot.
-// - The run bands: every run on one axis, each end with its pictogram and word; One Live Thing.
-// - Follow live: a running run's line stays on its newest snapshot as the runner writes them, and stops following when
-//   moved; Follow live brings it back.
-// - The keyboard: the scrubber is a slider (arrow keys, Page Up and Down, Home and End), focus visible.
-// Screenshots at 1440 by 900 go to test-results-visual/f810/ for the maintainer's view-and-report.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

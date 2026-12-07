@@ -3,9 +3,6 @@
 // A reload does not touch the service, and a service the Studio started outlives the Studio while a session of it
 // has a solve going (: one whose sessions run nothing closes with the Studio, unless
 // --keep-runner or the setting keeps the old rule, kept while it holds any session).
-//
-// Needs the rcfd binary (tests/support/rcfd.ts says where it is looked for); without it these tests are skipped with
-// that reason.
 import { expect, test } from '@playwright/test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';

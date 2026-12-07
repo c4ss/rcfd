@@ -2,12 +2,6 @@
 // binary. The packaged Studio has the f990 project open: a copy of quick-start with cases/cantilever-hex8.toml, a byte
 // copy of crates/rcfd-api/tests/solid_cases/cantilever_hex8.toml. The test is the MCP client: it spawns
 // `rcfd-mcp --project <folder>`, runs the cantilever (start_run, wait_run) and calls show_view with that run and no layout.
-// Within 1.6 s the canvas shows the structural layout's
-// panels in order (case, the stored u_magnitude and von_mises, the report's displacement_max_magnitude and von_mises_max,
-// the run's table) and its title; then each panel holds its view, each monitor the report's value.
-//
-// Needs rcfd-mcp, with rcfd-runner, rcfd and rcfd-solid-run beside it (tests/support/project.ts); without rcfd-mcp the
-// tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { copyFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';

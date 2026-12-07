@@ -1,8 +1,6 @@
 // Unit tests of the plots' data layer against a fake service that holds monitor
 // histories (tests/support/fake-monitors.ts), through the same path the renderer's calls take: the action dispatcher,
 // the main process's client, the port bridge (which packs monitors.get into Float64Arrays) and its checks.
-// The contract: the histories are fetched once and then by increments, and after every poll
-// the feed holds exactly the service's samples, no sample twice and none missing; a run never gets another run's data.
 import { expect, test } from '@playwright/test';
 import { Dispatcher } from '../../src/shared/actions/index.js';
 import { MonitorFeed, runKey, type MonitorsGet, type RunRef } from '../../src/renderer/plots/feed.js';

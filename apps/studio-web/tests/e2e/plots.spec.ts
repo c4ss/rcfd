@@ -3,8 +3,6 @@
 // plot range holding every value drawn (checked against a monitors.get of the test's own), the drawing on three.js,
 // runs without series said in words with their pictogram, names and keyboard reach, no Content Security Policy
 // violation, and screenshots at 1440 by 900 in test-results-visual/f811/ for the maintainer's view-and-report.
-//
-// Needs the rcfd binary (tests/support/rcfd.ts); without it the tests are skipped with that reason.
 import { expect, test, type Page } from '@playwright/test';
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';

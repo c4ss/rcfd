@@ -1,13 +1,6 @@
 // Axe-core run on a surface of the packaged Studio. The maintainer's
 // word of 2026-11-17: keep axe-core, without going on to full accessibility work. So the check fails only on violations
 // of impact "serious" or "critical", and leaves out:
-//
-// - color-contrast (and its enhanced form): there is no contrast requirement, and the
-// colours of DESIGN.md change only with the maintainer's approval;
-// - the rules of EXCLUDED below, each with its reason: a violation whose fix would change DESIGN.md or a visible design.
-//
-// axe is put into the page by the DevTools protocol (Playwright's evaluate), which the page's Content-Security-Policy
-// does not govern; nothing is added to the app itself.
 import type { Page } from '@playwright/test';
 import type { AxeResults, ImpactValue } from 'axe-core';
 import { readFileSync } from 'node:fs';

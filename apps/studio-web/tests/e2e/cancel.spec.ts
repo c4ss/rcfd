@@ -1,20 +1,6 @@
 // Every long operation shows its progress after PROGRESS_AFTER_MS, with a Cancel, and a cancel leaves no
 // partial state. In the packaged Studio at 1440 x 900, with RCFD_STUDIO_TEST_DELAY (src/main/work/delay.ts) making
 // each operation last long enough to be cancelled on any machine:
-//
-// - opening a project: Cancel leaves no project open, the recent list as it was, no failure, no project server;
-// - opening a run: Cancel goes back to the run selected before, its picture and stop as they were;
-// - a field load while the line scrubs: Cancel keeps the picture shown before (the same pixels) and puts the line back
-//   on its stop; on the field viewport's own page, likewise;
-// - saving a case: Cancel before the engine is asked writes nothing (the file's bytes unchanged) and the changes stay
-//   pending; a save not cancelled writes them;
-// - checking the saved file: Cancel shows no result; a check not cancelled shows one.
-//
-// The progress is found by role and name. Screenshots of the
-// progress states at 1440 x 900 go to test-results-visual/f832/.
-//
-// Needs rcfd and rcfd-mcp (the case editor's part), f447_bench and rcfd-mcp (the run workspace's part); each part is
-// skipped, with the reason, without them.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';

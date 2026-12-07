@@ -3,8 +3,6 @@
 // example `f447_bench gen`; the main process's worker reads `store.rts`), and every value it receives equals the Rust reader's, bit for bit: SHA-256 of every field computed in the page against the
 // reference bytes, and the differing bits counted in the page for all
 // snapshots of `p`, with the negative control NC2. Also: the bridge's shape, the refusals, cancellation, a reload.
-//
-// Needs `f447_bench` (tests/support/f447.ts); without it these tests are skipped and say why.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';

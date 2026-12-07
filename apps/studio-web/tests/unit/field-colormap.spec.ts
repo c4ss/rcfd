@@ -2,13 +2,6 @@
 // Field Rule). The reference is read from the Rust source (tests/support/rcfd-render-map.ts): rcfd_post's stops, and
 // rcfd-render's ColorMap::eval repeated
 // operation for operation.
-//
-// - Every one of the 256 entries equals rcfd-render's colour at k / 255, and both ends equal its end colours.
-// - How a value finds its entry (lutIndex, the shader's arithmetic in f32): over the full range the Studio's colour is
-//   rcfd-render's colour at the nearest table point, equal to rcfd-render's colour of the value itself within the stated
-//   tolerance (LUT_TOLERANCE_LEVELS, 3 of 255) and exactly at the table points and at and beyond both ends.
-// - The legend's tick labels are rcfd-studio's `{:.4e}`; the readout's text reads back as the same f32.
-// - field.css uses only defined tokens and no colour literals.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

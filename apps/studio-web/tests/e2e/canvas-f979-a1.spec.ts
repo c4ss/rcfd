@@ -3,20 +3,6 @@
 // quick-start project open (its reading server is the project's canvas); the test is the MCP client Claude Code would be:
 // it spawns `rcfd-mcp --project <folder>`, shows a view of a mesh, two settings and two monitors, then refines the mesh,
 // edits a setting with a reason and runs a short case, and reads each change in the open Studio.
-//
-// - E0: the view is shown: the mesh of cases/cavity-re100.toml drawn (1,024 cells), its physics.nu 0.01 and that of
-//   cavity-re400 0.0025, and the lid_drag monitor of the newest run of the case and of a fixed run, each equal to the
-//   engine's last point (read_residuals).
-// - E1: refine_case_mesh with a reason: within 1.6 s the mesh is drawn again (another mesh hash, 4,096 cells) and its
-//   change line names edit_case, the client mcp with its pid, and the reason.
-// - E2: edit_case of physics.nu with a reason: within 1.6 s the setting shows 0.005 with its change (old and new, actor,
-//   reason); the other case's setting and the mesh are unchanged.
-// - E3: start_run with max_steps 300: (a) within 1.6 s the monitor follows the new run; (b) it shows a step of the run
-//   while it runs; (c) within 1.6 s of the client reading the run's end, its final step and value equal the engine's,
-//   with the runner and the reason of its last state change; the fixed run's monitor is unchanged.
-//
-// Every limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms):-St registers it.
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';

@@ -9,21 +9,6 @@
 // on, the fixed colour range (which starts as the range drawn then), and a derived picture: the arrows in panel 0, the
 // streamlines in panel 1 (the cavity is 2D, so it has no cut plane or iso-surface: src/renderer/field/derived.ts). The
 // panels are read every 50 ms, all five in one read of the page, each from its shown (first) view.
-//
-// - S1 (set-up): each panel's choices are made while L runs and while the panel holds two field views, and they change
-//   its shown view (before: grid off, the snapshot's range, no such picture; after: all three); otherwise the run does
-//   not decide E1 and E2.
-// - E1: in every sample after its choices in which the panel is drawn, panels 0 and 1 show them: the mesh grid pressed,
-//   the fixed range with the two ends read just after the choices, and the derived picture drawn, whichever view is
-//   shown.
-// - E2: each of panels 0 and 1 shows at least 5 snapshots after the one shown just after its choices before the client
-//   reads L's end (each a swap of its two views); at the end, at L's last snapshot, it shows the three choices.
-// - E3: panels 2 and 3 (a finished run, no snapshot) and 4 (a snapshot named) take none of the choices: in every drawn
-//   sample their grid is off, their range is the snapshot's, they draw no arrows or streamlines, each holds one field
-//   view, at its snapshot.
-//
-// The runner start_run starts is ended in afterAll. Needs rcfd-mcp, with rcfd-runner and rcfd beside it
-// (tests/support/project.ts); without rcfd-mcp the tests are skipped. No wait here is a limit: each waits for a state.
 import { expect, test, type Page } from '@playwright/test';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';

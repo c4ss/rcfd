@@ -2,25 +2,6 @@
 // PerformanceObserver on `longtask` and `long-animation-frame` installed before the measurement, the test opens a
 // project, opens a run of 1e5 cells in the run workspace, scrubs through its 20 snapshots (one stop at a time, each
 // drawn, then a held key), changes the field, and loads fields of the same store on the field viewport's own page.
-// It fails on any task over
-// LONG_TASK_LIMIT_MS and any frame over LONG_FRAME_LIMIT_MS (src/shared/work.ts). The entries, their phases and the machine's load go to
-// test-results-visual/f832/long-tasks.json.
-//
-// A probe first: a deliberate 130 ms task in the page must be recorded, so the recorder cannot pass by seeing nothing.
-//
-// The limits are wall-clock times, and on a machine whose processors are all busy with other work the renderer's thread
-// is sometimes not scheduled for tens of milliseconds, which a frame then counts as its own. So the whole scenario is
-// one pass in a fresh Studio window, and up to PASSES passes are made: a task the Studio's own code makes is over the
-// limit in every pass and fails the test; one the machine's other load makes does not repeat. Every pass is reported
-// (test-results-visual/f832/long-tasks.json) with the machine's load before and after it.
-//
-// A long animation frame is held against LONG_FRAME_LIMIT_MS when the renderer's thread held it up: its
-// blockingDuration is over 0 (a task in it over 50 ms, or its rendering after one). A frame whose tasks were all short
-// and whose rendering simply came late (blockingDuration 0: the thread was free for input all along, and the wait was
-// the GPU process's or the system's; on this loaded machine one such frame lasted 13.5 s with no script in it) is
-// reported as `notHeld`, not failed.
-//
-// Needs f447_bench (tests/support/f447.ts) and rcfd-mcp (tests/support/project.ts); skipped, with the reason, without.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';

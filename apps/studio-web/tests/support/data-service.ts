@@ -1,14 +1,5 @@
 // Test support only: a client of the bulk data methods (`data.*`, rcfd-data/1) of the f447 bench server, the Rust
 // reference the Studio's own store reader (src/main/data/) is checked against in data-routes.spec.ts.
-// Route R1 in the main process: the opt-in `data.*` methods of the connected service (`rcfd-data/1`, protocol
-// 1.2; docs/service-protocol.md, Bulk data methods). The call goes on the service client's call connection; the bytes
-// come over one more TCP connection to the service's data port: write the ticket as 8 bytes little-endian, read per
-// section the byte length as u64 little-endian and then the values. Everything is asynchronous.
-//
-// One request at a time: the service keeps at most 8 tickets and drops the oldest, so a ticket is redeemed before the
-// next call. The data port is asked for (`data.info`) once per service instance; a restart of the service (a new
-// ServiceState.instance) or a closed data connection starts over. The bytes are checked against the sections the call
-// announced (name, dtype, count, byte length) before they are handed on.
 import net from 'node:net';
 import type { DataWireResult, FieldInfo, StoreInfo } from '../../src/shared/data.js';
 import type { ServiceState } from '../../src/shared/service.js';

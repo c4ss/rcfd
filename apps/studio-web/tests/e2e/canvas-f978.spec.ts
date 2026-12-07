@@ -2,17 +2,6 @@
 // has a copy of the quick-start project open; the test is the MCP client Claude Code would be: it spawns
 // `rcfd-mcp --project <folder>`, builds a case from new to a finished run (new_case, a mesh edit, a set-up edit,
 // start_run and wait_run, a set-up edit after the run), and shows the case's process.
-//
-// - E1: within 1.6 s of show_view's result the list is shown; its journal steps' data-seq equal, in order, the seq of
-// the lines of .rcfd/edits.jsonl that concern the case (read here by rules (a) to (c)); its steps equal
-//   read_view's process steps one for one; its times never decrease; the residuals step's values are read_residuals'
-//   last points.
-// - E2: each step picked in turn opens the view of its state: as many panels as its `opens`, each of its kind with that
-//   kind's existing view in it.
-// - E3: one more edit_case with a reason: within 1.6 s a new last step `setup` with that line's seq and reason.
-//
-// Each time limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms):-St registers it.
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

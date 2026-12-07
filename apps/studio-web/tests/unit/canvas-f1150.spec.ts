@@ -1,13 +1,6 @@
 // U1: the camera shared by the two field views of a following panel (src/renderer/field/sharedCamera.ts)
 // as pure maths, without a window. Two controllers of ./camera.ts on the same domain with different aspects, the second
 // following the first as FieldCanvas.tsx makes it follow (adopt the shared pose, or reset when there is none):
-//
-// - 3D: after an orbit, a pan and a wheel of the first, published, the second has the same eye, orientation and pivot
-//   (exactly) and the same camera attributes as the canvas writes them, its own aspect kept; a reset published resets
-//   the second to its own framed start;
-// - 2D (orthographic): after a pan and a zoom, the same eye, pivot and height;
-// - a view whose surface is set later (setDomain, then adopt) takes the pose; with no pose it is framed as before;
-// - a follower no longer following is not told.
 import { expect, test } from '@playwright/test';
 import { ViewCamera, cameraAttributes } from '../../src/renderer/field/camera.js';
 import type { Axis } from '../../src/shared/data.js';

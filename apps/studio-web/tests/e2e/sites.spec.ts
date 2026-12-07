@@ -1,22 +1,6 @@
 // Run sites in the packaged Studio, against the real engine and the fake remote of
 // 's tests: sites of kind `exec` (RCFD_TEST_EXEC_SITES=1), whose agent `rcfd-runner site --stdio --work <dir>`
 // is spawned directly instead of through ssh, a second folder on this machine being the remote.
-//
-// - Start on a site: the Where choice of the run bar (shown because the sites file lists sites), Run on the confirmed
-//   site `fake`; the run's row has the site badge and its link state (connected, then done), its run.json names the
-//   site, its residuals.jsonl is the site's byte for byte, and the workspace reads the copied-back files unchanged: the
-//   residual readout is the solver's line, the field is drawn from the downloaded store.
-// - Pause, resume and stop of a remote run through the existing controls: each reaches the site's run and the local
-//   status follows.
-// - The remembered choice: after a restart the run bar's Where is the last site used, kept in the Studio's user data
-//   (site-choices.json beside the recent list), and the project folder holds no site.
-// - A confirm prompt: the unconfirmed site `fresh` asks in the decision panel (host key, the engines); Keep it here
-//   starts nothing and sends nothing; Confirm and run records the yes in the sites file and starts the run there.
-// - The Sites section of the Studio settings: the sites with their state, Check, and Open the sites file (the system's
-//   editor, stubbed here).
-// - No sites file: no Where choice, no Sites section; the remote runs keep their badge (P7), the local runs have none.
-//
-// Screenshots at 1440 by 900 go to test-results-visual/f848/.
 import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

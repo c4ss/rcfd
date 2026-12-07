@@ -1,16 +1,4 @@
 // A choice in a select by keyboard, then Tab, where the animation frames come slowly.
-//
-// The quick-run test (run-control.spec.ts:192) received "inactive" on the Run button on the lead's machine: the
-// Tab after the choice of the case was sent before the frame in which the closed listbox gives the focus back to the
-// select, so it started from the body. Here every requestAnimationFrame callback of the page is delayed by 300 ms, which
-// makes that order certain on any machine, and the shared step (tests/support/keyboard.ts, chooseByKeyboard) must still
-// leave the focus on the select before the next key.
-//
-// The run bar of the Runs view on a copy of the quick-start project (skipped without the engine): the tab order of
-//   run-control.spec.ts:192, the case, Run, Queue…, Start the runner, the filter, and the focus ring on Run. No run and
-//   no runner is started.
-// The mutation beside this file (run-bar-keyboard.spec.mutation.patch) removes the wait of the shared step; the test
-// must then fail.
 import { expect, test } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

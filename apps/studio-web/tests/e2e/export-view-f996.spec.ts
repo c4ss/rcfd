@@ -7,9 +7,6 @@
 // (the view shown last), opens the page in a new window of the Studio's Electron in a session of its own where every
 // request other than the page's own file: URL is cancelled and counted, and reads the page's values (E1 to E4: every
 // value equal as text; 0 requests). P1: a PNG of V1's page is written into the test's output folder.
-//
-// No runner is started's teardown runs in afterAll as a guard.
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';

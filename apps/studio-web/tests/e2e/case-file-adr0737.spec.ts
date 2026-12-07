@@ -7,8 +7,6 @@
 // with the engine's reason and the error catalogue's line of its code, 1009 MESH_FILE (restated for's change of
 // 2026-11-17: it was 1004, whose line is about paths and limits), the estimate line's "No estimate" with its code's line.
 // Screenshots at 1440 by 900 to test-results-visual/adr0737/.
-//
-// Needs rcfd (tests/support/rcfd.ts); without it the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';

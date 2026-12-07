@@ -1,11 +1,5 @@
 // The project trash in the packaged Studio, against the real engine (rcfd-mcp --project): on a copy of
 // the quick-start project, by the window's own controls.
-// - Move a finished run to the trash: the decision panel names what moves, the engine moves runs/<id>/ into
-// .rcfd/trash/, the home lists it in Trash; Undo puts it back byte for byte.
-// - Move a run's results: fields/ and output/ go, the run's record stays; Empty trash, behind the decision panel, has the
-//   engine remove them for good.
-// - Move a case file, then Restore it from the Trash list.
-// The Studio itself moves and removes nothing (every change is the engine's journal line, who: a trash tool).
 import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';

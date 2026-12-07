@@ -2,22 +2,6 @@
 // real engine (rcfd serve, rcfd-mcp, the fake claude of Use with Claude Code), at 1440 by 900. Every surface is reached
 // and operated with the keyboard alone (Tab, Shift+Tab, the arrow keys, Enter, Space, Escape and the Studio's
 // shortcuts); the folder dialog is the only thing stubbed, as the other e2e tests do. On each surface:
-//
-// - the Tab walk goes round the whole window and comes back to where it started (no trap); Shift+Tab goes round the
-//   same stops in the opposite order;
-// - every stop shows a focus indicator on the screen (an outline, shadow or border it has only while focused; no colour
-// or contrast rule, by the maintainer's decision of 2026-11-16);
-// - every interactive element of the surface is a Tab stop or a member of a composite that is one, and the arrow keys
-//   reach every member of each composite;
-// - no element has a click or pointer handler that no key reaches;
-// - every node of Chromium's accessibility tree with an interactive role has a name, and every Tab stop has a role;
-// - a dialog (the command palette, a select's list, the decision panel) keeps the focus inside
-//   while open, closes on Escape and gives the focus back to what opened it.
-//
-// The reduced-motion and colour-alone checks are the last tests of the file. Screenshots of focus states go to
-// test-results-visual/f816/, with report.json (every stop and finding) for the maintainer's view-and-report.
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';

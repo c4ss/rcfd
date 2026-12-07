@@ -1,20 +1,4 @@
 // The first opening of the workspace does not wait on the main thread for the GPU process.
-//
-// The task of 400 to 440 ms that failed responsiveness.spec.ts on a machine with free processors was the field legend's
-// first use of a 2D canvas: Chromium then creates the renderer's shared GPU context by a synchronous call to the GPU
-// process, and the main thread waits for the rest of whatever task the GPU process's main thread is running, which at
-// that moment is the Studio's own WebGPU work. How long that is depends on the machine's load, so this test makes the
-// state itself (tests/support/gpu-hold.ts): it holds the GPU process's main thread for at least HOLD_MS with a pipeline
-// of its own, started in the task that clicks the Workspace tab, and checks that the legend's bar arrived while the hold
-// was running. With the context created ahead (src/renderer/ui/canvasContext.ts) nothing waits; without it the legend's
-// effect is one task as long as the rest of the hold.
-//
-// It holds LONG_TASK_LIMIT_MS in the phase from the click to the small run drawn. It does
-// not hold LONG_FRAME_LIMIT_MS: while the test itself keeps the GPU process busy, frames wait for the GPU by the test's
-// doing (responsiveness.spec.ts holds that limit, unchanged). One pass: the state is made here and does not depend on
-// the machine's load. A probe first, as in responsiveness.spec.ts: a deliberate task of 130 ms must be recorded.
-//
-// Needs f447_bench (tests/support/f447.ts) and rcfd-mcp (tests/support/project.ts); skipped, with the reason, without.
 import { expect, test } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';

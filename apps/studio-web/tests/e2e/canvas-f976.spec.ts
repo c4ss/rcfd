@@ -1,14 +1,6 @@
 // Claude's canvas, driven from the rcfd-mcp binary. The packaged Studio has a copy of the quick-start
 // project open (its reading server is the project's canvas, `--canvas`); the test is the MCP client Claude Code would be:
 // it spawns `rcfd-mcp --project <folder>` and calls show_view.
-//
-// - E1: a view of the seven kinds is shown in the open Studio within 1.6 s of the tool's result (4 periods of the feed
-// poll, FEED_POLL_MS 400 ms:-St), each panel holding its kind's existing view.
-// - E2: an invalid view is refused with the key and the reason, and 1.6 s later the canvas still shows the first view.
-// - E3: the canvas is drawn in the Studio's theme: the same font, ink and ground as the open project's view, and its
-//   style sheet names tokens only.
-//
-// Needs rcfd-mcp (tests/support/project.ts); without it the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';

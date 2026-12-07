@@ -1,17 +1,6 @@
 // The reason (why) of a change shown with who and what, read from the feed, in the header's activity
 // line and in the process view's rows on Claude's canvas. The packaged Studio has a copy of the quick-start project
 // open; the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and makes
-//
-//   S1 new_case with a reason, S2 edit_case without one, S3 edit_case with a reason holding markup, S4 start_run with a
-//   reason; then show_view of the case's process; then appends to .rcfd/edits.jsonl, with the server's actor, what no
-//   tool writes: S5 a reason of 600 code points, S6 a reason that is a number.
-//
-// A1: after S1 to S4 the activity line shows who (Claude Code, data-actor mcp, data-pid the server's), what (the verb and
-// the thing) and why (the reason, or "not given"). A2: every journaled step of the case shows "by mcp (pid N); why: ...".
-// A3: S3's markup shows as its characters and makes no element. A4: S5 is cut after 500 code points with an ellipsis
-// . A5: S6 reads "not given" and the view keeps working. Each within L = 4 periods of the Studio's feed poll
-// , from the tool's result or the append.
-// Needs rcfd-mcp with rcfd-runner beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
