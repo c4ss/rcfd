@@ -400,7 +400,7 @@ impl AmrMesh {
                 }
             }
             if let Some(i) = found {
-                sources.push(Source::Descendant(i))
+                sources.push(Source::Descendant(i));
             } else {
                 let kids = self.children(n);
                 let mut idx = Vec::new();
