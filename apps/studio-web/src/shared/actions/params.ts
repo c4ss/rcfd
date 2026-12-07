@@ -52,9 +52,16 @@ export type ParamsOf<P extends ParamsSpec> = { [K in RequiredKeys<P>]: ValueOf<P
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto = Object.getPrototypeOf(v);
+  const proto: unknown = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
 };
+
+/** Whether `v` is a plain object of JSON values. */
+export const isJsonObject = (v: unknown): v is JsonObject => isPlainObject(v) && isJsonValue(v);
+
+/** `v` when it is a JSON value, else null. */
+const isJsonValue = (v: unknown): v is JsonValue => jsonValueProblem(v, '') === null;
+export const jsonOrNull = (v: unknown): JsonValue => (isJsonValue(v) ? v : null);
 
 /** Null when `v` is made of JSON values only. */
 function jsonValueProblem(v: unknown, where: string, depth = 0): string | null {
@@ -79,22 +86,28 @@ function jsonValueProblem(v: unknown, where: string, depth = 0): string | null {
   return `${where} is not a JSON value`;
 }
 
+function stringProblem(name: string, spec: Extract<ParamSpec, { readonly type: 'session' | 'string' }>, v: unknown): string | null {
+  if (spec.type === 'session') return typeof v === 'string' && v.length > 0 ? null : `${name} must be a session id (a non-empty string)`;
+  if (typeof v !== 'string') return `${name} must be a string`;
+  return spec.enum && !spec.enum.includes(v) ? `${name} must be one of ${spec.enum.join(', ')}` : null;
+}
+
+function numberProblem(name: string, spec: Extract<ParamSpec, { readonly type: 'integer' | 'number' }>, v: unknown): string | null {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return `${name} must be a number`;
+  if (spec.type === 'integer' && !Number.isSafeInteger(v)) return `${name} must be an integer`;
+  if (spec.minimum !== undefined && v < spec.minimum) return `${name} must be at least ${spec.minimum}`;
+  if (spec.maximum !== undefined && v > spec.maximum) return `${name} must be at most ${spec.maximum}`;
+  return null;
+}
+
 function valueProblem(name: string, spec: ParamSpec, v: unknown): string | null {
   switch (spec.type) {
     case 'session':
-      return typeof v === 'string' && v.length > 0 ? null : `${name} must be a session id (a non-empty string)`;
     case 'string':
-      if (typeof v !== 'string') return `${name} must be a string`;
-      if (spec.enum && !spec.enum.includes(v)) return `${name} must be one of ${spec.enum.join(', ')}`;
-      return null;
+      return stringProblem(name, spec, v);
     case 'integer':
-    case 'number': {
-      if (typeof v !== 'number' || !Number.isFinite(v)) return `${name} must be a number`;
-      if (spec.type === 'integer' && !Number.isSafeInteger(v)) return `${name} must be an integer`;
-      if (spec.minimum !== undefined && v < spec.minimum) return `${name} must be at least ${spec.minimum}`;
-      if (spec.maximum !== undefined && v > spec.maximum) return `${name} must be at most ${spec.maximum}`;
-      return null;
-    }
+    case 'number':
+      return numberProblem(name, spec, v);
     case 'boolean':
       return typeof v === 'boolean' ? null : `${name} must be true or false`;
     case 'string-array':

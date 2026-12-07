@@ -6,7 +6,7 @@
 // Transport-agnostic and free of Node and DOM types, so the unit tests drive it against the fake service and the real
 // `rcfd serve`, and the main process could use it too.
 import type { CallOptions, ServiceError, ServiceMethod, ServiceReply } from '../service.js';
-import type { JsonObject } from './params.js';
+import { isJsonObject, type JsonObject } from './params.js';
 import {
   actionParamsProblem,
   availability,
@@ -24,10 +24,9 @@ export interface ActionTransport {
   call(method: ServiceMethod, params?: Record<string, unknown>, options?: CallOptions): Promise<ServiceReply>;
 }
 
-type ActionErrorCode = ServiceError['code'] | 'unknown_action' | 'unavailable';
-
 interface ActionError {
-  readonly code: ActionErrorCode;
+  /** A service error code, or the dispatcher's own `unknown_action` and `unavailable`. */
+  readonly code: ServiceError['code'];
   readonly message: string;
   readonly data?: unknown;
 }
@@ -93,8 +92,8 @@ export class Dispatcher {
 
   /** Whether `id` can be dispatched now, and why not. */
   availability(id: ActionId, params: Record<string, unknown> = {}, context: ActionContext = {}) {
-    const a = findAction(id, 'service')!;
-    return availability(a, { ...this.context(), ...context }, params);
+    const a = findAction(id, 'service');
+    return a ? availability(a, { ...this.context(), ...context }, params) : { available: false, reason: `'${id}' is not a registered action` };
   }
 
   /** Dispatches a registered action with typed parameters. */
@@ -120,12 +119,7 @@ export class Dispatcher {
     const av = availability(a, { ...this.context(), ...options.context }, params);
     if (!av.available) return refuse({ code: 'unavailable', message: av.reason }, a.effect);
 
-    let before: ServiceReply | null = null;
-    const pre = a.undo?.before?.(params) ?? null;
-    if (pre) {
-      const b = findAction(pre.action, 'service');
-      before = b ? await this.send(b, pre.params, undefined) : null;
-    }
+    const before = await this.before(a, params);
     const reply = await this.send(a, params, options.timeoutMs);
     const base = { seq, action: a.id, params, effect: a.effect, origin, at: started.toISOString(), ms: Date.now() - t0, sent: true } as const;
     if (!reply.ok) {
@@ -140,6 +134,13 @@ export class Dispatcher {
       ...(a.undo ? { inverse: a.undo.inverse(params, reply.result, before) } : {}),
     };
     return { ok: true, result: reply.result, entry };
+  }
+
+  /** The reply of the read the undo of `a` needs before `a` runs, if any. */
+  private async before(a: RegisteredAction, params: JsonObject): Promise<ServiceReply | null> {
+    const pre = a.undo?.before?.(params);
+    const b = pre ? findAction(pre.action, 'service') : undefined;
+    return pre && b ? this.send(b, pre.params, undefined) : null;
   }
 
   private async send(a: RegisteredAction, params: JsonObject, timeoutMs: number | undefined): Promise<ServiceReply> {
@@ -157,7 +158,8 @@ export class Dispatcher {
 function clean(params: unknown): JsonObject {
   if (typeof params !== 'object' || params === null || Array.isArray(params)) return {};
   try {
-    return JSON.parse(JSON.stringify(params)) as JsonObject;
+    const v: unknown = JSON.parse(JSON.stringify(params));
+    return isJsonObject(v) ? v : {};
   } catch {
     return {};
   }

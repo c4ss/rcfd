@@ -21,12 +21,12 @@
 // restore_trash, through the main process, never by the Studio touching a file.
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
-import type { JsonValue } from './params.js';
-import type { ActionReply, Dispatcher } from './dispatcher.js';
+import { jsonOrNull, type JsonValue } from './params.js';
+import type { ActionReply, Dispatcher, LogEntry } from './dispatcher.js';
 import { SETTINGS_CONFLICT, type ActionCall } from './registry.js';
 import { findAction } from './all.js';
 import { lossOf, NO_INVERSE, statusFacts, type SessionFacts } from './loss.js';
-import { isObj } from '../json.js';
+import { arr, isObj, obj, str } from '../json.js';
 
 /** What a surface may say about a step it records (dispatch's `undo` option in the renderer). */
 export interface RecordOptions {
@@ -182,20 +182,36 @@ function left(call: ActionCall, result: unknown): Expectation[] {
   // An applied Refine x2 left each count of its reply's edits at `after`; its undo (a settings.set of each
   // count back to `before`) is checked against them and sends them as `base_value`, as a settings.set step's undo does
   if (call.action === 'mesh.refine') {
-    if (call.params['apply'] !== true || !isObj(result) || !Array.isArray(result['edits'])) return [];
-    return (result['edits'] as unknown[])
+    if (call.params['apply'] !== true) return [];
+    return arr(obj(result)['edits'])
       .filter(isObj)
-      .filter((e) => typeof e['path'] === 'string')
-      .map((e) => ({ path: e['path'] as string, value: (e['after'] ?? null) as JsonValue }));
+      .flatMap((e) => (typeof e['path'] === 'string' ? [{ path: e['path'], value: jsonOrNull(e['after']) }] : []));
   }
   const path = typeof call.params['path'] === 'string' ? call.params['path'] : null;
   if (path === null) return [];
-  if (call.action === 'settings.set') return [{ path, value: isObj(result) && 'value' in result ? ((result['value'] ?? null) as JsonValue) : null }];
+  if (call.action === 'settings.set') return [{ path, value: jsonOrNull(obj(result)['value']) }];
   if (call.action === 'settings.remove') return [{ path, value: null }];
   return [];
 }
 
 const sessionOfCall = (c: ActionCall): string | null => (typeof c.params['session'] === 'string' ? c.params['session'] : null);
+
+type Done = Extract<ActionReply, { readonly ok: true }>;
+
+/** Moves `step`, the top of `dir`'s stack, to the other stack. */
+function shift(st: Stacks, step: Step, dir: Direction): void {
+  (dir === 'undo' ? st.undo : st.redo).pop();
+  (dir === 'undo' ? st.redo : st.undo).push(step);
+}
+
+/** The outcome of a call of a step that the engine refused, after `done` calls of the step went through. */
+function refusal(dir: Direction, step: Step, scope: string, c: ActionCall, error: Extract<ActionReply, { readonly ok: false }>['error'], done: number): HistoryOutcome {
+  if (error.code !== SETTINGS_CONFLICT || done > 0) return { kind: 'failed', direction: dir, title: step.title, message: error.message, done };
+  const data = obj(error.data);
+  const path = str(data['path'], str(c.params['path']));
+  const x = (dir === 'undo' ? step.after : step.before).find((e) => e.path === path);
+  return { kind: 'conflict', direction: dir, title: step.title, scope, rows: [{ path, expected: x?.value ?? null, now: jsonOrNull(data['current_value']) }] };
+}
 
 export class History {
   private readonly scopes = new Map<string, Stacks>();
@@ -217,23 +233,30 @@ export class History {
       if (s) this.forget(s);
       return;
     }
-    const a = findAction(e.action, 'service');
-    if (!a?.undo) return;
+    const undo = findAction(e.action, 'service')?.undo;
     const scope = e.action === 'session.create' ? (e.session ?? null) : sessionOfCall(e);
-    if (!scope) return;
+    if (undo && scope) this.push(scope, this.step(e, reply.result, undo.note, options));
+  }
+
+  /** The step of a recorded edit. */
+  private step(e: LogEntry, result: unknown, note: string | undefined, options: RecordOptions): Step {
     const call: ActionCall = { action: e.action, params: e.params };
-    const backward = options.inverse ? [...options.inverse] : e.inverse ? [...e.inverse] : null;
-    const step: Step = {
+    const backward = options.inverse ?? e.inverse;
+    return {
       id: this.nextId++,
       action: e.action,
       title: options.title ?? stepTitle(call, e.session),
       forward: call,
-      backward,
+      backward: backward ? [...backward] : null,
       fixed: options.inverse !== undefined,
-      note: backward ? null : (a.undo.note ?? 'The engine gives no way back for this change.'),
-      after: left(call, reply.result),
+      note: backward ? null : (note ?? 'The engine gives no way back for this change.'),
+      after: left(call, result),
       before: [],
     };
+  }
+
+  /** Puts a new step on the undo stack of `scope`; the redo stack goes. */
+  private push(scope: string, step: Step): void {
     const st = this.stacks(scope);
     st.undo.push(step);
     if (st.undo.length > MAX_STEPS) st.undo.shift();
@@ -246,11 +269,7 @@ export class History {
    * (the project trash: restore_trash, then the move again). Its scope is the surface's (`project:<folder>`).
    */
   recordStep(scope: string, step: OutsideStep): void {
-    const st = this.stacks(scope);
-    st.undo.push({ id: this.nextId++, action: 'outside', title: step.title, forward: { action: 'outside', params: {} }, backward: [], fixed: true, note: null, after: [], before: [], outside: step });
-    if (st.undo.length > MAX_STEPS) st.undo.shift();
-    st.redo = [];
-    this.emit({ kind: 'changed' });
+    this.push(scope, { id: this.nextId++, action: 'outside', title: step.title, forward: { action: 'outside', params: {} }, backward: [], fixed: true, note: null, after: [], before: [], outside: step });
   }
 
   /** What the controls of a scope show. */
@@ -336,67 +355,62 @@ export class History {
     if (!calls) return { kind: 'unavailable', direction: dir, title: step.title, reason: step.note ?? 'This step cannot be undone.' };
     this.running = true;
     try {
-      if (step.outside) {
-        const r = dir === 'undo' ? await step.outside.undo() : await step.outside.redo();
-        if (!r.ok) return { kind: 'failed', direction: dir, title: step.title, message: r.message, done: 0 };
-        (dir === 'undo' ? st.undo : st.redo).pop();
-        (dir === 'undo' ? st.redo : st.undo).push(step);
-        this.emit({ kind: 'changed' });
-        return { kind: 'done', direction: dir, title: step.title, scope };
-      }
-      // 1. what the step (or its undo) left must still be there
-      if (!options.force) {
-        const rows = await this.changedSince(scope, dir === 'undo' ? step.after : step.before);
-        if (rows === 'gone') return { kind: 'failed', direction: dir, title: step.title, message: `Session ${scope} is no longer on the service.`, done: 0 };
-        if (rows.length) return { kind: 'conflict', direction: dir, title: step.title, scope, rows };
-      }
-      // 2. what would be lost
-      if (!options.confirmed) {
-        const loss = await this.lossOf(scope, step, calls);
-        if (loss) return { kind: 'confirm', direction: dir, title: step.title, scope, loss };
-      }
-      // 3. the calls, through the dispatcher, each settings write with the value it expects as its base
-      const expect = dir === 'undo' ? step.after : step.before;
-      const replies: ActionReply[] = [];
-      for (const c of calls) {
-        const r = await this.dispatcher.dispatchCall(withBase(c, expect, options.force === true), { origin: dir });
-        if (!r.ok) {
-          if (r.error.code === SETTINGS_CONFLICT && replies.length === 0) {
-            const data = isObj(r.error.data) ? r.error.data : {};
-            const path = typeof data['path'] === 'string' ? data['path'] : String(c.params['path'] ?? '');
-            const x = expect.find((e) => e.path === path);
-            return { kind: 'conflict', direction: dir, title: step.title, scope, rows: [{ path, expected: x?.value ?? null, now: (data['current_value'] ?? null) as JsonValue }] };
-          }
-          return { kind: 'failed', direction: dir, title: step.title, message: r.error.message, done: replies.length };
-        }
-        replies.push(r);
-      }
-      let target = scope;
-      if (dir === 'undo') {
-        step.before = replies.flatMap((r, i) => left(calls[i]!, r.ok ? r.result : null));
-        st.undo.pop();
-        st.redo.push(step);
-      } else {
-        const r = replies[0]!;
-        step.after = left(step.forward, r.ok ? r.result : null);
-        if (!step.fixed) step.backward = r.entry.inverse ? [...r.entry.inverse] : step.backward;
-        st.redo.pop();
-        st.undo.push(step);
-        // a session made again has a new id: the scope follows it
-        const made = r.entry.session;
-        if (step.action === 'session.create' && made && made !== scope) {
-          target = made;
-          this.follow(scope, made);
-          step.title = stepTitle(step.forward, made);
-          step.backward = r.entry.inverse ? [...r.entry.inverse] : null;
-        }
-      }
-      this.emit({ kind: 'changed' });
-      if (target !== scope) this.emit({ kind: 'renamed', from: scope, to: target });
-      return { kind: 'done', direction: dir, title: step.title, scope: target };
+      if (step.outside) return await this.moveOutside(scope, st, step, step.outside, dir);
+      return (await this.blocked(scope, dir, step, calls, options)) ?? (await this.run(scope, st, step, calls, dir, options.force === true));
     } finally {
       this.running = false;
     }
+  }
+
+  private async moveOutside(scope: string, st: Stacks, step: Step, outside: OutsideStep, dir: Direction): Promise<HistoryOutcome> {
+    const r = dir === 'undo' ? await outside.undo() : await outside.redo();
+    if (!r.ok) return { kind: 'failed', direction: dir, title: step.title, message: r.message, done: 0 };
+    shift(st, step, dir);
+    this.emit({ kind: 'changed' });
+    return { kind: 'done', direction: dir, title: step.title, scope };
+  }
+
+  /** What stops the step before its calls: a conflict with another writer, or a loss to confirm. */
+  private async blocked(scope: string, dir: Direction, step: Step, calls: readonly ActionCall[], options: HistoryOptions): Promise<HistoryOutcome | null> {
+    // 1. what the step (or its undo) left must still be there
+    if (!options.force) {
+      const rows = await this.changedSince(scope, dir === 'undo' ? step.after : step.before);
+      if (rows === 'gone') return { kind: 'failed', direction: dir, title: step.title, message: `Session ${scope} is no longer on the service.`, done: 0 };
+      if (rows.length) return { kind: 'conflict', direction: dir, title: step.title, scope, rows };
+    }
+    // 2. what would be lost
+    const loss = options.confirmed ? null : await this.lossOf(scope, step, calls);
+    return loss ? { kind: 'confirm', direction: dir, title: step.title, scope, loss } : null;
+  }
+
+  /** 3. The calls, through the dispatcher, each settings write with the value it expects as its base. */
+  private async run(scope: string, st: Stacks, step: Step, calls: readonly ActionCall[], dir: Direction, force: boolean): Promise<HistoryOutcome> {
+    const expect = dir === 'undo' ? step.after : step.before;
+    const done: { readonly call: ActionCall; readonly reply: Done }[] = [];
+    for (const call of calls) {
+      const reply = await this.dispatcher.dispatchCall(withBase(call, expect, force), { origin: dir });
+      if (!reply.ok) return refusal(dir, step, scope, call, reply.error, done.length);
+      done.push({ call, reply });
+    }
+    shift(st, step, dir);
+    let target = scope;
+    if (dir === 'undo') step.before = done.flatMap((d) => left(d.call, d.reply.result));
+    else if (done[0]) target = this.redone(scope, step, done[0].reply);
+    this.emit({ kind: 'changed' });
+    if (target !== scope) this.emit({ kind: 'renamed', from: scope, to: target });
+    return { kind: 'done', direction: dir, title: step.title, scope: target };
+  }
+
+  /** Updates a step that was redone by `r`; returns its scope, which follows a session made again under a new id. */
+  private redone(scope: string, step: Step, r: Done): string {
+    step.after = left(step.forward, r.result);
+    if (!step.fixed) step.backward = r.entry.inverse ? [...r.entry.inverse] : step.backward;
+    const made = r.entry.session;
+    if (step.action !== 'session.create' || !made || made === scope) return scope;
+    this.follow(scope, made);
+    step.title = stepTitle(step.forward, made);
+    step.backward = r.entry.inverse ? [...r.entry.inverse] : null;
+    return made;
   }
 
   /** The settings of `expect` whose value now differs, or 'gone' when the session is not on the service. */
@@ -406,7 +420,7 @@ export class History {
       const r = await this.dispatcher.dispatchCall({ action: 'settings.get', params: { session: scope, path: x.path } }, { origin: 'undo' });
       if (!r.ok && r.error.code === 1001) return 'gone';
       // a path the engine does not find is absent (it answers -32602), like a value of null
-      const now = r.ok && isObj(r.result) ? ((r.result['value'] ?? null) as JsonValue) : null;
+      const now = r.ok ? jsonOrNull(obj(r.result)['value']) : null;
       if (canonical(now) !== canonical(x.value)) rows.push({ path: x.path, expected: x.value, now });
     }
     return rows;

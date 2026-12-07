@@ -62,8 +62,11 @@ export interface StudioError {
 export type Reply<T = unknown> = { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: StudioError };
 
 /** The arguments of one operation of a part: its request without `op` and `id` (and without `what`, which is in the name). */
-type A<R extends { readonly op: string }, K extends R['op']> = Omit<Extract<R, { readonly op: K }>, 'op' | 'id'>;
-type W<R extends { readonly op: string }, K extends R['op']> = Omit<A<R, K>, 'what'>;
+type A<R extends { readonly op: string }, K extends R['op']> = NonEmpty<Omit<Extract<R, { readonly op: K }>, 'op' | 'id'>>;
+type W<R extends { readonly op: string }, K extends R['op']> = NonEmpty<Omit<Extract<R, { readonly op: K }>, 'op' | 'id' | 'what'>>;
+/** The arguments of an operation that takes none: `{}`, which nothing else fits. */
+type NoArgs = Readonly<Record<string, never>>;
+type NonEmpty<T> = [keyof T] extends [never] ? NoArgs : T;
 type D<K extends DataWireResult['kind']> = Extract<DataWireResult, { readonly kind: K }>;
 
 /** Every operation: its arguments and its result. `a.b.c` is part `a`, operation `b` with `what` `c`. */
