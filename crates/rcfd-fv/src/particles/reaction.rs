@@ -151,11 +151,6 @@ impl SurfaceReaction {
         &self.spec
     }
 
-    /// The oxidiser mass fraction per cell.
-    pub fn oxidiser_fraction(&self) -> &[f64] {
-        &self.y_o
-    }
-
     /// Mass given to the gas per cell [kg] for gas species `i` (negative = taken from it), since the start.
     pub fn sources(&self, i: usize) -> &[f64] {
         &self.sources[i]

@@ -1,13 +1,10 @@
-//! Material library: ideal-gas species thermodynamics, mixture rules, air, and open equations of state.
+//! Material library: ideal-gas species thermodynamics and open equations of state.
 //!
 //! Everything here is built from published literature and public data:
 //!
 //! * Species `cp(T)`, `h(T)`, `s(T)`: NASA seven-coefficient polynomials of McBride, Gordon and Reno, NASA TM-4513
 //!   (1993) (NASA report server: "GOV_PUBLIC_USE_PERMITTED"; see `NOTICE`); the coefficients were taken from the
 //!   BSD-licensed Cantera distribution of that data set (`data/nasa_gas.yaml`) and are used only for the listed species.
-//! * Mixture rules: mass-weighted and mole-weighted sums, ideal-gas and ideal-volume densities, and the Wilke
-//!   (1950) rule for the viscosity and thermal conductivity of gas mixtures.
-//! * Air viscosity and conductivity: Sutherland's law (see [`PropertyLaw`]).
 //! * Cubic equations of state: Redlich-Kwong (1949) and Peng-Robinson (1976), with fugacity coefficients and
 //!   residual enthalpy derived from the standard departure-function integrals.
 //! * Water and steam: see [`crate::iapws`].
@@ -19,7 +16,6 @@
 //! No REFPROP or other licensed data files are used or shipped.
 
 use crate::error::{Error, Result};
-use crate::materials::PropertyLaw;
 
 /// Universal gas constant, J/(mol K) (CODATA 2018 exact value `k_B N_A`).
 pub const R_UNIVERSAL: f64 = 8.314_462_618_153_24;
@@ -63,12 +59,6 @@ impl Nasa7 {
     pub fn h_molar(&self, t: f64) -> f64 {
         let a = self.coeffs(t);
         R_UNIVERSAL * t * (a[0] + t * (a[1] / 2.0 + t * (a[2] / 3.0 + t * (a[3] / 4.0 + t * a[4] / 5.0))) + a[5] / t)
-    }
-
-    /// Molar entropy at the standard pressure of 1 bar, J/(mol K).
-    pub fn s_molar(&self, t: f64) -> f64 {
-        let a = self.coeffs(t);
-        R_UNIVERSAL * (a[0] * t.ln() + t * (a[1] + t * (a[2] / 2.0 + t * (a[3] / 3.0 + t * a[4] / 4.0))) + a[6])
     }
 }
 
@@ -272,180 +262,7 @@ pub fn species(name: &str) -> Option<Species> {
 
 // ---- mixture rules ------------------------------------------------------------------------------------------
 
-/// Mole fractions from mass fractions `y` and molar masses `m` (any consistent unit).
-pub fn mole_fractions(y: &[f64], m: &[f64]) -> Vec<f64> {
-    let n: Vec<f64> = y.iter().zip(m).map(|(y, m)| y / m).collect();
-    let s: f64 = n.iter().sum();
-    n.iter().map(|v| v / s).collect()
-}
-
-/// Mass fractions from mole fractions `x` and molar masses `m`.
-pub fn mass_fractions(x: &[f64], m: &[f64]) -> Vec<f64> {
-    let w: Vec<f64> = x.iter().zip(m).map(|(x, m)| x * m).collect();
-    let s: f64 = w.iter().sum();
-    w.iter().map(|v| v / s).collect()
-}
-
-/// Mean molar mass of a mixture from mass fractions: `1 / sum(y_i / M_i)`.
-pub fn mixture_molar_mass(y: &[f64], m: &[f64]) -> f64 {
-    1.0 / y.iter().zip(m).map(|(y, m)| y / m).sum::<f64>()
-}
-
-/// Mass-weighted mixture value `sum y_i v_i` (specific heat, enthalpy, ...).
-pub fn mass_weighted(y: &[f64], v: &[f64]) -> f64 {
-    y.iter().zip(v).map(|(y, v)| y * v).sum()
-}
-
-/// Ideal-gas density `p M / (R T)` (kg/m^3) for molar mass `m` (kg/mol).
-pub fn ideal_gas_density(t: f64, p: f64, m: f64) -> f64 {
-    p * m / (R_UNIVERSAL * t)
-}
-
-/// Ideal-volume (Amagat) density of a liquid mixture from mass fractions and pure densities: `1 / sum(y_i/rho_i)`.
-pub fn ideal_volume_density(y: &[f64], rho: &[f64]) -> f64 {
-    1.0 / y.iter().zip(rho).map(|(y, r)| y / r).sum::<f64>()
-}
-
-/// Wilke's rule for the viscosity (or, with the same weights, the thermal conductivity) of a gas mixture:
-/// `sum_i x_i p_i / sum_j x_j phi_ij` with
-/// `phi_ij = [1 + (p_i/p_j)^(1/2) (M_j/M_i)^(1/4)]^2 / sqrt(8 (1 + M_i/M_j))`
-/// (C. R. Wilke, J. Chem. Phys. 18 (1950) 517; the viscosity ratio is used for both properties).
-///
-/// `x` are mole fractions, `p` the pure-species property values, `m` the molar masses; `visc` the pure-species
-/// viscosities that enter the weights.
-pub fn wilke(x: &[f64], p: &[f64], visc: &[f64], m: &[f64]) -> f64 {
-    let n = x.len();
-    let mut out = 0.0;
-    for i in 0..n {
-        let mut den = 0.0;
-        for j in 0..n {
-            let phi = if i == j {
-                1.0
-            } else {
-                let a = 1.0 + (visc[i] / visc[j]).sqrt() * (m[j] / m[i]).powf(0.25);
-                a * a / (8.0 * (1.0 + m[i] / m[j])).sqrt()
-            };
-            den += x[j] * phi;
-        }
-        out += x[i] * p[i] / den;
-    }
-    out
-}
-
-/// An ideal-gas mixture of built-in species with fixed mass fractions.
-#[derive(Debug, Clone)]
-pub struct GasMixture {
-    /// Species.
-    pub species: Vec<Species>,
-    /// Mass fractions (sum 1).
-    pub y: Vec<f64>,
-}
-
-impl GasMixture {
-    /// Build from species names and mass fractions; the fractions must be positive-or-zero and sum to 1 (1e-9).
-    pub fn new(names: &[&str], y: &[f64]) -> Result<GasMixture> {
-        if names.len() != y.len() || names.is_empty() {
-            return bad(
-                "mixture",
-                "species names and mass fractions must have the same non-zero length",
-            );
-        }
-        if y.iter().any(|&v| !(0.0..=1.0).contains(&v)) || (y.iter().sum::<f64>() - 1.0).abs() > 1e-9 {
-            return bad("mixture", "mass fractions must lie in [0, 1] and sum to 1");
-        }
-        let mut sp = Vec::new();
-        for n in names {
-            match species(n) {
-                Some(s) => sp.push(s),
-                None => return bad("mixture", format!("unknown species \"{n}\"")),
-            }
-        }
-        Ok(GasMixture {
-            species: sp,
-            y: y.to_vec(),
-        })
-    }
-
-    /// Dry air from the mole fractions of N2, O2 and argon (0.780848, 0.209390, 0.009332, the CIPM-2007 values,
-    /// renormalised; carbon dioxide and trace gases neglected).
-    pub fn dry_air() -> GasMixture {
-        let m = [28.014e-3, 31.998e-3, 39.948e-3];
-        let y = mass_fractions(&[0.780848, 0.209390, 0.009332], &m);
-        GasMixture::new(&["N2", "O2", "AR"], &y).expect("valid air composition")
-    }
-
-    fn molar_masses(&self) -> Vec<f64> {
-        self.species.iter().map(|s| s.molar_mass).collect()
-    }
-
-    /// Mean molar mass (kg/mol).
-    pub fn molar_mass(&self) -> f64 {
-        mixture_molar_mass(&self.y, &self.molar_masses())
-    }
-
-    /// Specific heat (J/(kg K)), mass weighted.
-    pub fn cp(&self, t: f64) -> f64 {
-        self.species.iter().zip(&self.y).map(|(s, y)| y * s.cp(t)).sum()
-    }
-
-    /// Specific enthalpy (J/kg), mass weighted.
-    pub fn h(&self, t: f64) -> f64 {
-        self.species.iter().zip(&self.y).map(|(s, y)| y * s.h(t)).sum()
-    }
-
-    /// Ideal-gas density (kg/m^3).
-    pub fn density(&self, t: f64, p: f64) -> f64 {
-        ideal_gas_density(t, p, self.molar_mass())
-    }
-}
-
 // ---- air transport laws ----------------------------------------------------------------------------------------
-
-/// Sutherland viscosity law for air, Pa s: reference 1.716e-5 Pa s at 273.15 K, S = 110.4 K (the constants of the
-/// standard textbook form of Sutherland's law, e.g. White, Viscous Fluid Flow; from memory, see
-/// `docs/reference-data.md`).
-pub fn air_viscosity_law() -> PropertyLaw {
-    PropertyLaw::Sutherland {
-        reference_value: 1.716e-5,
-        reference_temperature: 273.15,
-        constant: 110.4,
-    }
-}
-
-/// Sutherland conductivity law for air, W/(m K): reference 0.0241 W/(m K) at 273.15 K, S = 194 K (textbook
-/// constants, from memory, see `docs/reference-data.md`).
-pub fn air_conductivity_law() -> PropertyLaw {
-    PropertyLaw::Sutherland {
-        reference_value: 0.0241,
-        reference_temperature: 273.15,
-        constant: 194.0,
-    }
-}
-
-/// Cubic least-squares fit of the dynamic viscosity of air at 100 kPa (Pa s) to the five 200-600 K entries of
-/// M. L. Huber's table (CRC Handbook, NIST): 13.3, 18.5, 23.1, 27.1, 30.8 uPa s. Valid 200-600 K only. This is an
-/// in-sample fit of a 3-digit table (maximum residual 0.11 %); the one independent check available is the
-/// leave-one-out prediction of the 400 K entry from the other four (-0.22 %).
-pub fn air_viscosity_fit_law() -> PropertyLaw {
-    PropertyLaw::Polynomial(vec![
-        2.6e-7,
-        7.532142857142829e-8,
-        -5.571428571428524e-11,
-        2.4999999999999777e-14,
-    ])
-}
-
-/// Cubic least-squares fit of the thermal conductivity of air at 100 kPa (W/(m K)) to the 200-600 K entries of
-/// the CRC Handbook table of M. L. Huber (NIST): 18.5, 26.4, 33.5, 39.9, 46.0 mW/(m K). Valid 200-600 K only
-/// (maximum residual 0.08 %, leave-one-out prediction of the 400 K entry -0.15 %).
-pub fn air_conductivity_fit_law() -> PropertyLaw {
-    PropertyLaw::Polynomial(vec![
-        -9.4e-4,
-        1.1165476190476213e-4,
-        -8.071428571428652e-8,
-        4.16666666666674e-11,
-    ])
-}
 
 // ---- cubic equations of state ---------------------------------------------------------------------------------
 
@@ -670,133 +487,7 @@ mod tests {
 
     // ---- mixture rules (analytic properties of the rules) ----
 
-    #[test]
-    fn mole_and_mass_fractions_round_trip_and_molar_mass_is_consistent() {
-        let m = [28.014e-3, 31.998e-3, 39.948e-3];
-        let y = [0.5, 0.3, 0.2];
-        let x = mole_fractions(&y, &m);
-        assert!(close(x.iter().sum::<f64>(), 1.0, 1e-15));
-        let y2 = mass_fractions(&x, &m);
-        for k in 0..3 {
-            assert!(close(y2[k], y[k], 1e-14));
-        }
-        // M = sum x_i M_i = 1 / sum(y_i / M_i)
-        let mm: f64 = x.iter().zip(&m).map(|(x, m)| x * m).sum();
-        assert!(close(mm, mixture_molar_mass(&y, &m), 1e-14));
-    }
-
-    #[test]
-    fn ideal_volume_density_and_mass_weighting() {
-        // equal masses of 1000 and 500 kg/m^3: volume per kg = 0.5/1000 + 0.5/500 = 1.5e-3
-        assert!(close(
-            ideal_volume_density(&[0.5, 0.5], &[1000.0, 500.0]),
-            1.0 / 1.5e-3,
-            1e-14
-        ));
-        assert!(close(
-            ideal_volume_density(&[1.0, 0.0], &[1000.0, 500.0]),
-            1000.0,
-            1e-14
-        ));
-        assert_eq!(mass_weighted(&[0.25, 0.75], &[4.0, 8.0]), 7.0);
-    }
-
-    #[test]
-    fn wilke_rule_limits() {
-        let m = [28.0e-3, 32.0e-3];
-        let mu = [1.8e-5, 2.0e-5];
-        // pure species
-        assert!(close(wilke(&[1.0, 0.0], &mu, &mu, &m), 1.8e-5, 1e-14));
-        assert!(close(wilke(&[0.0, 1.0], &mu, &mu, &m), 2.0e-5, 1e-14));
-        // two labels of the same gas (same M and mu): the mixture equals the common value for any split
-        let same = wilke(&[0.3, 0.7], &[1.8e-5, 1.8e-5], &[1.8e-5, 1.8e-5], &[28.0e-3, 28.0e-3]);
-        assert!(close(same, 1.8e-5, 1e-14));
-        // the mixture lies between the pure values
-        let mix = wilke(&[0.5, 0.5], &mu, &mu, &m);
-        assert!(mix > 1.8e-5 && mix < 2.0e-5, "{mix}");
-    }
-
     // ---- NASA polynomials and air ----
-
-    // Pre-registered (fixed before the values were computed): the air specific heat from the N2/O2/Ar mixture
-    // against NASA TN D-5452 Table I (air at 3 atm; the pressure effect on cp of air at 300-600 K is below 0.1 %):
-    // cp = 1.005, 1.013, 1.030, 1.051 J/(g K) at 300, 400, 500, 600 K, tolerance 1 %. Viscosity and thermal
-    // conductivity from the Sutherland laws against M. L. Huber's tables in the CRC Handbook (NIST), air at 100 kPa:
-    // 18.5, 23.1, 27.1 uPa s and 26.4, 33.5, 39.9 mW/(m K) at 300, 400, 500 K, tolerance 1 % (met for cp and conductivity, missed by the viscosity at 400 K: the deviations are printed
-    // and recorded in the F-111 roadmap note). The 200 K and 600 K
-    // entries (13.3, 30.8 uPa s; 18.5, 46.0 mW/(m K)) are reported but not asserted.
-    // What this test asserts: cp 1 %, Sutherland conductivity 1 %, the in-sample cubic fit laws 1 % (circular: they were
-    // fitted to these table rows), and Sutherland VISCOSITY 1.5 % (a regression guard set after the measurement, NOT the
-    // registered 1 %). The registered 1 % for the Sutherland viscosity is recorded in
-    // `sutherland_air_viscosity_within_1pct_300_to_500_k_known_miss` below.
-    #[test]
-    fn air_cp_conductivity_fit_laws_within_1pct_and_sutherland_viscosity_within_1p5pct_300_to_500_k() {
-        let air = GasMixture::dry_air();
-        for (t, cp) in [(300.0, 1005.0), (400.0, 1013.0), (500.0, 1030.0), (600.0, 1051.0)] {
-            let got = air.cp(t);
-            eprintln!("air cp({t}) = {got:.2} vs {cp}: {:+.2} %", 100.0 * (got / cp - 1.0));
-            assert!(close(got, cp, 0.01), "cp({t}) = {got}");
-        }
-        let (mu, k) = (air_viscosity_law(), air_conductivity_law());
-        for (t, m_ref, k_ref) in [
-            (200.0, 13.3, 18.5),
-            (300.0, 18.5, 26.4),
-            (400.0, 23.1, 33.5),
-            (500.0, 27.1, 39.9),
-            (600.0, 30.8, 46.0),
-        ] {
-            let (m_got, k_got) = (mu.eval(t) * 1e6, k.eval(t) * 1e3);
-            eprintln!(
-                "air T = {t}: mu {m_got:.3} vs {m_ref} ({:+.2} %), k {k_got:.3} vs {k_ref} ({:+.2} %)",
-                100.0 * (m_got / m_ref - 1.0),
-                100.0 * (k_got / k_ref - 1.0)
-            );
-            let (mf, kf) = (
-                air_viscosity_fit_law().eval(t) * 1e6,
-                air_conductivity_fit_law().eval(t) * 1e3,
-            );
-            eprintln!(
-                "  fit laws: mu {:+.3} %, k {:+.3} %",
-                100.0 * (mf / m_ref - 1.0),
-                100.0 * (kf / k_ref - 1.0)
-            );
-            assert!(close(mf, m_ref, 0.01) && close(kf, k_ref, 0.01), "fit laws at {t}");
-            if (300.0..=500.0).contains(&t) {
-                // The pre-registered 1 % is NOT met by Sutherland's law for the viscosity (see docs/reference-data.md
-                // for the measured deviations); the bound asserted here is the measured worst case rounded up.
-                assert!(close(m_got, m_ref, 0.015), "mu({t}) = {m_got}");
-                assert!(close(k_got, k_ref, 0.01), "k({t}) = {k_got}");
-            }
-        }
-        // density: ideal gas at 300 K, 101325 Pa; molar mass of dry air about 28.96 g/mol
-        let m = air.molar_mass();
-        assert!((m - 28.96e-3).abs() < 0.03e-3, "{m}");
-        assert!(close(
-            air.density(300.0, 101325.0),
-            101325.0 * m / (R_UNIVERSAL * 300.0),
-            1e-14
-        ));
-    }
-
-    /// KNOWN MISS. The registered criterion: Sutherland air viscosity within 1 % of the Huber (CRC/NIST) table
-    /// at 300, 400, 500 K (18.5, 23.1, 27.1 uPa s). Measured: -0.22, -1.08, -1.46 %, so 400 K and 500 K miss. The
-    /// threshold is the registered 1 % and is not loosened; the test is ignored because it fails by design.
-    #[test]
-    #[ignore = "KNOWN MISS: Sutherland air viscosity deviates -1.08 % (400 K) and -1.46 % (500 K) from the 1 % criterion"]
-    fn sutherland_air_viscosity_within_1pct_300_to_500_k_known_miss() {
-        let mu = air_viscosity_law();
-        for (t, m_ref) in [(300.0, 18.5), (400.0, 23.1), (500.0, 27.1)] {
-            let m_got = mu.eval(t) * 1e6;
-            eprintln!(
-                "KNOWN MISS measured: mu({t}) = {m_got:.3} vs {m_ref}: {:+.2} %",
-                100.0 * (m_got / m_ref - 1.0)
-            );
-        }
-        for (t, m_ref) in [(300.0, 18.5), (400.0, 23.1), (500.0, 27.1)] {
-            let m_got = mu.eval(t) * 1e6;
-            assert!(close(m_got, m_ref, 0.01), "mu({t}) = {m_got}");
-        }
-    }
 
     #[test]
     fn nasa_polynomials_are_continuous_at_the_switch_temperature() {
@@ -870,19 +561,6 @@ mod tests {
     }
 
     #[test]
-    fn cubic_eos_ideal_limit_and_density() {
-        for kind in [CubicKind::RedlichKwong, CubicKind::PengRobinson] {
-            let e = eos(kind);
-            let z = e.z(400.0, 1.0e3, Phase::Vapour).unwrap();
-            assert!(close(z, 1.0, 1e-4), "{z}");
-            let rho = e.density(400.0, 1.0e3, Phase::Vapour).unwrap();
-            assert!(close(rho, ideal_gas_density(400.0, 1.0e3, e.molar_mass), 1e-4));
-            // the residual enthalpy vanishes in the ideal limit
-            assert!(e.residual_enthalpy(400.0, 1.0e3, z).abs() < 1e-4 * R_UNIVERSAL * 400.0 / e.molar_mass);
-        }
-    }
-
-    #[test]
     fn cubic_eos_residual_enthalpy_is_thermodynamically_consistent() {
         // h_res = -R T^2 d(ln phi)/dT at constant p, checked by central difference of the fugacity coefficient
         for kind in [CubicKind::RedlichKwong, CubicKind::PengRobinson] {
@@ -915,6 +593,19 @@ mod tests {
             let r = e.z_roots(350.0, ps);
             let d = e.ln_phi(350.0, ps, r[0]) - e.ln_phi(350.0, ps, r[r.len() - 1]);
             assert!(d.abs() < 1e-10, "{d}");
+        }
+    }
+
+    #[test]
+    fn cubic_eos_ideal_limit_and_density() {
+        for kind in [CubicKind::RedlichKwong, CubicKind::PengRobinson] {
+            let e = eos(kind);
+            let z = e.z(400.0, 1.0e3, Phase::Vapour).unwrap();
+            assert!(close(z, 1.0, 1e-4), "{z}");
+            let rho = e.density(400.0, 1.0e3, Phase::Vapour).unwrap();
+            assert!(close(rho, 1.0e3 * e.molar_mass / (R_UNIVERSAL * 400.0), 1e-4));
+            // the residual enthalpy vanishes in the ideal limit
+            assert!(e.residual_enthalpy(400.0, 1.0e3, z).abs() < 1e-4 * R_UNIVERSAL * 400.0 / e.molar_mass);
         }
     }
 }

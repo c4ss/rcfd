@@ -170,14 +170,6 @@ pub fn note_fallback(reason: &str) {
     }
 }
 
-/// Number of device solves that fell back to the CPU, and the last reason.
-pub fn fallbacks() -> (usize, String) {
-    (
-        FALLBACKS.load(Ordering::SeqCst),
-        LAST_FALLBACK.lock().map(|g| g.clone()).unwrap_or_default(),
-    )
-}
-
 static LIVE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static LIVE_BUFS: AtomicUsize = AtomicUsize::new(0);
 static PEAK_BYTES: AtomicUsize = AtomicUsize::new(0);

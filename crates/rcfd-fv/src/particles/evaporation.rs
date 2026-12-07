@@ -178,13 +178,6 @@ impl Evaporation {
         s.boiling_pressure / s.pressure * (a * (1.0 / s.boiling_temperature - 1.0 / t)).exp()
     }
 
-    /// Surface vapour mass fraction `X/(X + (1 - X) W_b/W_f)`.
-    pub fn surface_mass_fraction(&self, t: f64) -> f64 {
-        let s = &self.spec;
-        let x = self.surface_mole_fraction(t);
-        x / (x + (1.0 - x) * s.gas_molar_mass / s.vapour_molar_mass)
-    }
-
     /// The rates of a droplet of diameter `d`, liquid density `rho_l` and temperature `t_p` in `cell`, seeing the relative
     /// speed `rel_speed`, with the mean-state carrier density `rho_g` and viscosity `mu_g` and the heat-transfer data `th`.
     /// An error when the droplet is at or above its boiling point at the carrier pressure (Q5).

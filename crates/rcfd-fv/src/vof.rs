@@ -30,8 +30,8 @@ use crate::gradient::{green_gauss, least_squares};
 use crate::masstransfer::{HertzKnudsen, R_UNIVERSAL};
 use crate::mixture::{MixtureSettings, SlipTransport};
 use crate::pressure::{
-    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc, solve_pressure,
-    NonOrthFlux, PressureBc, PressureControls, PressureTerms, VolumeSource,
+    boundary_hby_a, corrected_flux, divergence, face_interpolate, pressure_bc, solve_pressure, NonOrthFlux, PressureBc,
+    PressureControls, PressureTerms, VolumeSource,
 };
 use crate::waves::{liquid_fraction, ramp, relax, zone_chi, Blend, Wave};
 use rcfd_core::vec3::{self, Vec3};
@@ -1955,12 +1955,6 @@ impl VofSolver {
     /// Volume of phase 1.
     pub fn phase_volume(&self) -> f64 {
         self.transport.phase_volume()
-    }
-
-    /// Boundary-face values of `p_rgh` under the pressure conditions (diagnostic).
-    pub fn boundary_p_rgh(&self) -> Vec<f64> {
-        let pbc = pressure_bc(&self.geom, &self.u, &self.p_rgh);
-        boundary_values_pbc(&self.geom, &pbc, &self.p_rgh.values)
     }
 }
 

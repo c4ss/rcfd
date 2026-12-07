@@ -30,9 +30,6 @@ use crate::reorder::inverse_permutation;
 use crate::skyline::{check_permutation, validate, PivotRule, SkylineError};
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, Sub, SubAssign};
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 const NONE: usize = usize::MAX;
 
 /// Order in which the unknowns are eliminated by [`SparseLdlt`].

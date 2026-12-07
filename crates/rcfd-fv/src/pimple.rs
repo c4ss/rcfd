@@ -18,7 +18,7 @@
 
 use crate::bc::FixedValue;
 use crate::convection::{convection, face_flux, ConvScheme};
-use crate::ddt::{add_ddt, max_courant, CflController, History, TimeScheme};
+use crate::ddt::{add_ddt, max_courant, History, TimeScheme};
 use crate::diffusion::{laplacian_opt, uniform_gamma, GradientOptions};
 use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
@@ -2538,19 +2538,6 @@ impl PimpleSolver {
                 self.correctors.mark_landing_step();
             }
             out.push(self.step(d));
-        }
-        out
-    }
-
-    /// Advance to `t_end` with a Courant-controlled step starting from `dt0`.
-    pub fn run_adaptive(&mut self, t_end: f64, dt0: f64, ctl: &CflController) -> Vec<StepInfo> {
-        let mut out = Vec::new();
-        let mut dt = dt0;
-        while self.time < t_end - 1e-12 {
-            let d = dt.min(t_end - self.time);
-            let info = self.step(d);
-            dt = ctl.next_dt(&self.geom, &self.phi, d);
-            out.push(info);
         }
         out
     }

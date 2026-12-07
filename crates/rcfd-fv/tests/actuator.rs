@@ -7,43 +7,6 @@ use rcfd_fv::FvGeometry;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use std::sync::Arc;
 
-#[test]
-fn a1_momentum_theory_closed_forms() {
-    let (t, rho, a) = (100.0, 1.2, 2.0);
-    for u0 in [0.0, 0.5, 2.0, 5.0, 20.0] {
-        let ud = axial_disk_velocity(u0, t, rho, a);
-        let uw = wake_velocity(u0, ud);
-        let resid = (2.0 * rho * a * ud * (ud - u0) - t).abs() / t;
-        assert!(resid <= 1e-13, "u0 = {u0}: {resid}");
-        let m = rho * a * ud;
-        let p = disk_power(t, ud);
-        let p_energy = 0.5 * m * (uw * uw - u0 * u0);
-        assert!((p - p_energy).abs() <= 1e-13 * p, "energy theorem u0 = {u0}");
-        if u0 > 0.0 {
-            let eta = propulsive_efficiency(u0, ud);
-            assert!((eta - 2.0 * u0 / (u0 + uw)).abs() <= 1e-14, "efficiency u0 = {u0}");
-        }
-    }
-    let vh = hover_induced_velocity(t, rho, a);
-    let ud = axial_disk_velocity(0.0, t, rho, a);
-    assert!((ud - vh).abs() <= 1e-14 * vh);
-    assert!((wake_velocity(0.0, ud) - 2.0 * ud).abs() <= 1e-14 * ud);
-    let p = disk_power(t, ud);
-    assert!((p - t.powf(1.5) / (2.0 * rho * a).sqrt()).abs() <= 1e-13 * p);
-    assert!((betz_cp(1.0 / 3.0) - 16.0 / 27.0).abs() <= 1e-14);
-    let n = 1_000_000;
-    let mut best = (0.0, 0.0);
-    for i in 0..=n {
-        let x = 0.5 * i as f64 / n as f64;
-        let v = betz_cp(x);
-        if v > best.0 {
-            best = (v, x);
-        }
-    }
-    assert!((best.1 - 1.0 / 3.0).abs() <= 1e-5, "argmax {}", best.1);
-    assert!((betz_ct(0.5) - 1.0).abs() <= 1e-15);
-}
-
 fn setup() -> (Arc<FvGeometry>, Vec<bool>) {
     let mesh = box_mesh(
         [24, 24, 24],

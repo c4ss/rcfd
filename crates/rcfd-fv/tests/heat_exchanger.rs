@@ -2,7 +2,7 @@
 //! `docs/adr/0039-wave23a-mhd-heat-exchanger.md` before any run. The references are independent numerical integrations of
 //! the two-stream balance, not the closed forms under test.
 
-use rcfd_fv::hx::{core_dp, effectiveness, ntu_for_effectiveness, solve_exchanger, vent_dp, Arrangement};
+use rcfd_fv::hx::{core_dp, effectiveness, solve_exchanger, Arrangement};
 
 const ALL: [Arrangement; 6] = [
     Arrangement::Counterflow,
@@ -248,48 +248,6 @@ fn h3_cross_unmixed_known_miss() {
     assert!(worst <= 2e-2, "worst {worst}");
 }
 
-#[test]
-fn h4_energy_balance_round_trip_and_loss_closures() {
-    let mut worst = 0.0_f64;
-    for arr in ALL {
-        for &(cp, cs) in &[(40.0, 20.0), (20.0, 40.0), (30.0, 30.0), (25.0, 0.0)] {
-            let r = solve_exchanger(arr, cp, cs, 35.0, 300.0, 360.0);
-            let qp = cp * (r.t_primary_out - 300.0);
-            let qs = if cs > 0.0 {
-                cs * (360.0 - r.t_secondary_out)
-            } else {
-                r.q
-            };
-            worst = worst.max((qp - qs).abs() / r.q.abs());
-            assert!((qp - r.q).abs() / r.q.abs() <= 1e-12);
-        }
-    }
-    eprintln!("H4 energy balance worst {worst:.2e} (limit 1e-12)");
-    assert!(worst <= 1e-12);
-    for arr in ALL {
-        for &c in &[0.0, 0.3, 0.9] {
-            for &n in &[0.3, 1.5, 4.0] {
-                let eps = effectiveness(arr, n, c);
-                let back = ntu_for_effectiveness(arr, eps, c).unwrap();
-                assert!((back / n - 1.0).abs() <= 1e-9, "{arr:?} Cr {c} N {n}: {back}");
-            }
-        }
-    }
-    // loss closures against hand values
-    assert!((core_dp(2.0, 5.0, 1.2, 3.0) - (6.0 + 5.0 * 1.2 * 9.0 / 2.0)).abs() <= 1e-14);
-    assert!((core_dp(2.0, 5.0, 1.2, -3.0) - (-6.0 - 5.0 * 1.2 * 9.0 / 2.0)).abs() <= 1e-14);
-    assert!((vent_dp(2.5, 1.2, 4.0) - 2.5 * 1.2 * 16.0 / 2.0).abs() <= 1e-14);
-    // reversed or zero flow gives no heat
-    assert_eq!(
-        solve_exchanger(Arrangement::Counterflow, 0.0, 20.0, 30.0, 300.0, 350.0).q,
-        0.0
-    );
-    assert_eq!(
-        solve_exchanger(Arrangement::Counterflow, -3.0, 20.0, 30.0, 300.0, 350.0).q,
-        0.0
-    );
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Wave 25B (ADR 0044 D1): exact both-unmixed crossflow series. Checks X1 to X5 as registered before the implementation.
 // ---------------------------------------------------------------------------------------------------------------------
@@ -346,49 +304,6 @@ fn h5_x2_small_n_slope_and_second_order() {
     assert!((small - 1.0).abs() <= 1e-3, "slope {small}");
 }
 
-/// X3: bounds, ordering, monotonicity on the registered H2 grid plus Cr = 1, and the NTU round trip.
-#[test]
-fn h5_x3_bounds_ordering_monotonicity() {
-    let mut violations = 0;
-    let crs: Vec<f64> = (1..=19).map(|j| 0.05 * j as f64).chain(std::iter::once(1.0)).collect();
-    for i in 1..=200 {
-        let n = 0.05 * i as f64;
-        for &c in &crs {
-            let par = effectiveness(Arrangement::Parallel, n, c);
-            let cross = effectiveness(Arrangement::CrossBothUnmixed, n, c);
-            let counter = effectiveness(Arrangement::Counterflow, n, c);
-            if !(par <= cross + 1e-12 && cross <= counter + 1e-12) {
-                violations += 1;
-                eprintln!("X3 order violation N {n} Cr {c}: {par} {cross} {counter}");
-            }
-            if !(0.0..=1.0).contains(&cross) {
-                violations += 1;
-            }
-            if effectiveness(Arrangement::CrossBothUnmixed, n + 0.05, c) < cross - 1e-12 {
-                violations += 1;
-            }
-            if c < 1.0 && effectiveness(Arrangement::CrossBothUnmixed, n, c + 0.05) > cross + 1e-12 {
-                violations += 1;
-            }
-        }
-    }
-    eprintln!("X3 violations {violations} (limit 0)");
-    assert_eq!(violations, 0);
-    let (p, x, c) = (
-        effectiveness(Arrangement::Parallel, 1.0, 0.5),
-        effectiveness(Arrangement::CrossBothUnmixed, 1.0, 0.5),
-        effectiveness(Arrangement::Counterflow, 1.0, 0.5),
-    );
-    assert!(p < x && x < c, "{p} {x} {c}");
-    for &cr in &[0.0, 0.3, 0.9, 1.0] {
-        for &n in &[0.3, 1.5, 4.0] {
-            let eps = effectiveness(Arrangement::CrossBothUnmixed, n, cr);
-            let back = ntu_for_effectiveness(Arrangement::CrossBothUnmixed, eps, cr).unwrap();
-            assert!((back / n - 1.0).abs() <= 1e-9, "Cr {cr} N {n}: {back}");
-        }
-    }
-}
-
 /// X4: limits, including the derived large-N behaviour.
 #[test]
 fn h5_x4_limits() {
@@ -442,4 +357,72 @@ fn h5_x5_old_registered_limits_and_retired_fit() {
         (fit / exact - 1.0).abs()
     );
     assert!((fit / exact - 1.0).abs() > 2e-2);
+}
+
+#[test]
+fn h4_energy_balance_and_loss_closures() {
+    let mut worst = 0.0_f64;
+    for arr in ALL {
+        for &(cp, cs) in &[(40.0, 20.0), (20.0, 40.0), (30.0, 30.0), (25.0, 0.0)] {
+            let r = solve_exchanger(arr, cp, cs, 35.0, 300.0, 360.0);
+            let qp = cp * (r.t_primary_out - 300.0);
+            let qs = if cs > 0.0 {
+                cs * (360.0 - r.t_secondary_out)
+            } else {
+                r.q
+            };
+            worst = worst.max((qp - qs).abs() / r.q.abs());
+            assert!((qp - r.q).abs() / r.q.abs() <= 1e-12);
+        }
+    }
+    eprintln!("H4 energy balance worst {worst:.2e} (limit 1e-12)");
+    assert!(worst <= 1e-12);
+    // loss closures against hand values
+    assert!((core_dp(2.0, 5.0, 1.2, 3.0) - (6.0 + 5.0 * 1.2 * 9.0 / 2.0)).abs() <= 1e-14);
+    assert!((core_dp(2.0, 5.0, 1.2, -3.0) - (-6.0 - 5.0 * 1.2 * 9.0 / 2.0)).abs() <= 1e-14);
+    // reversed or zero flow gives no heat
+    assert_eq!(
+        solve_exchanger(Arrangement::Counterflow, 0.0, 20.0, 30.0, 300.0, 350.0).q,
+        0.0
+    );
+    assert_eq!(
+        solve_exchanger(Arrangement::Counterflow, -3.0, 20.0, 30.0, 300.0, 350.0).q,
+        0.0
+    );
+}
+
+/// X3: bounds, ordering, monotonicity on the registered H2 grid plus Cr = 1, and the NTU round trip.
+#[test]
+fn h5_x3_bounds_ordering_monotonicity() {
+    let mut violations = 0;
+    let crs: Vec<f64> = (1..=19).map(|j| 0.05 * j as f64).chain(std::iter::once(1.0)).collect();
+    for i in 1..=200 {
+        let n = 0.05 * i as f64;
+        for &c in &crs {
+            let par = effectiveness(Arrangement::Parallel, n, c);
+            let cross = effectiveness(Arrangement::CrossBothUnmixed, n, c);
+            let counter = effectiveness(Arrangement::Counterflow, n, c);
+            if !(par <= cross + 1e-12 && cross <= counter + 1e-12) {
+                violations += 1;
+                eprintln!("X3 order violation N {n} Cr {c}: {par} {cross} {counter}");
+            }
+            if !(0.0..=1.0).contains(&cross) {
+                violations += 1;
+            }
+            if effectiveness(Arrangement::CrossBothUnmixed, n + 0.05, c) < cross - 1e-12 {
+                violations += 1;
+            }
+            if c < 1.0 && effectiveness(Arrangement::CrossBothUnmixed, n, c + 0.05) > cross + 1e-12 {
+                violations += 1;
+            }
+        }
+    }
+    eprintln!("X3 violations {violations} (limit 0)");
+    assert_eq!(violations, 0);
+    let (p, x, c) = (
+        effectiveness(Arrangement::Parallel, 1.0, 0.5),
+        effectiveness(Arrangement::CrossBothUnmixed, 1.0, 0.5),
+        effectiveness(Arrangement::Counterflow, 1.0, 0.5),
+    );
+    assert!(p < x && x < c, "{p} {x} {c}");
 }

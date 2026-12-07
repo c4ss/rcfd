@@ -21,11 +21,6 @@ pub enum Level {
 static LEVEL: AtomicU8 = AtomicU8::new(Level::Info as u8);
 static SINK: Mutex<Option<Vec<String>>> = Mutex::new(None);
 
-/// Set the maximum level that is emitted.
-pub fn set_level(l: Level) {
-    LEVEL.store(l as u8, Ordering::Relaxed);
-}
-
 /// Whether messages at `l` are currently emitted.
 pub fn enabled(l: Level) -> bool {
     (l as u8) <= LEVEL.load(Ordering::Relaxed)
@@ -70,9 +65,9 @@ macro_rules! rcfd_debug { ($($a:tt)*) => { $crate::log::emit($crate::log::Level:
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn level_filter_and_capture() {
-        set_level(Level::Info);
         capture_start();
         crate::rcfd_info!("hello {}", 1);
         crate::rcfd_debug!("hidden");

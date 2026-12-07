@@ -463,19 +463,6 @@ impl ExprSet {
             ctx.add_named(n, e.clone());
         }
     }
-
-    /// Compile every expression against `ctx` (plus the others of the set), returning
-    /// `(name, dimension)` or the first error with its name.
-    pub fn check_all(&self, ctx: &Context) -> Result<Vec<(String, Dimension)>, (String, ExprError)> {
-        let mut c = ctx.clone();
-        self.install(&mut c);
-        let mut out = Vec::new();
-        for (n, e) in &self.defs {
-            let comp = e.compile(&c).map_err(|err| (n.clone(), err))?;
-            out.push((n.clone(), comp.dimension()));
-        }
-        Ok(out)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1044,7 +1031,7 @@ mod tests {
     }
 
     #[test]
-    fn named_expressions_constants_and_cycles() {
+    fn named_expressions_and_constants() {
         let mut set = ExprSet::new();
         set.define("u_mean", "1.5 [m/s]").unwrap();
         set.define("u_in", "u_mean * (1 - (y / h)^2)").unwrap();
@@ -1053,9 +1040,6 @@ mod tests {
         let iy = ctx.add_var("y", Dimension::LENGTH);
         ctx.add_const("h", q(0.5, Dimension::LENGTH));
         ctx.add_const("nu", q(0.01, Dimension::KINEMATIC_VISCOSITY));
-        let dims = set.check_all(&ctx).unwrap();
-        assert_eq!(dims.iter().find(|d| d.0 == "u_in").unwrap().1, Dimension::VELOCITY);
-        assert!(dims.iter().find(|d| d.0 == "re").unwrap().1.is_dimensionless());
         set.install(&mut ctx);
         let c = Expr::parse("u_in").unwrap().compile(&ctx).unwrap();
         let mut slots = vec![0.0; 1];
@@ -1063,20 +1047,5 @@ mod tests {
         assert!((c.eval(&slots) - 1.125).abs() < 1e-12);
         let re = Expr::parse("re").unwrap().compile(&ctx).unwrap();
         assert!(re.is_constant() && (re.constant_value().unwrap() - 150.0).abs() < 1e-9);
-        // cycle detection
-        let mut bad = ExprSet::new();
-        bad.define("a", "b + 1").unwrap();
-        bad.define("b", "a * 2").unwrap();
-        let (name, err) = bad.check_all(&Context::new()).unwrap_err();
-        assert!(err.message.contains("itself"), "{name}: {err:?}");
-        // errors in a referenced expression are attributed to it
-        let mut bad = ExprSet::new();
-        bad.define("v", "1 [m/s] + 2 [K]").unwrap();
-        bad.define("w", "v * 2").unwrap();
-        let (name, err) = bad.check_all(&Context::new()).unwrap_err();
-        assert!(
-            name == "v" || err.message.contains("named expression 'v'"),
-            "{name}: {err:?}"
-        );
     }
 }

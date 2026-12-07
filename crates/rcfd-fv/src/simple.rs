@@ -307,10 +307,6 @@ pub struct ResidualParts {
 }
 
 impl ResidualParts {
-    /// Reference-normalised residual.
-    pub fn res_ref(&self) -> f64 {
-        self.num / (self.norm_ref + 1e-30)
-    }
     /// Backward-error residual.
     pub fn res_bwd(&self) -> f64 {
         self.num / (self.scale + 1e-30)

@@ -18,9 +18,6 @@ use crate::reorder::{inverse_permutation, rcm_order};
 use crate::skyline::SkylineOrdering;
 use std::fmt;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// A square complex sparse matrix in compressed rows, columns sorted (strictly ascending) within rows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComplexCsr {

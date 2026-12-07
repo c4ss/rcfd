@@ -17,9 +17,6 @@
 use crate::complex::C64;
 use std::fmt;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// Francis iterations allowed per eigenvalue: the cap is `ITERATIONS_PER_EIGENVALUE n` in total (ADR 0450 D1.3).
 pub const ITERATIONS_PER_EIGENVALUE: usize = 30;
 

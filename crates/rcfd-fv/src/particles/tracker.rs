@@ -523,11 +523,6 @@ impl Tracker {
         self.film.as_ref()
     }
 
-    /// The wall film, mutable.
-    pub fn film_mut(&mut self) -> Option<&mut Film> {
-        self.film.as_mut()
-    }
-
     /// Book the erosion of every parcel hit on the patches of `spec` (ADR 0194 E1 to E4). An observation: the parcels do not
     /// change. Refused when erosion is already set and on a face of the wall film.
     pub fn set_erosion(&mut self, spec: ErosionSpec) -> Result<()> {

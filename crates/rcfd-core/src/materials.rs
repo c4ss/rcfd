@@ -55,11 +55,6 @@ impl PropertyLaw {
         }
     }
 
-    /// True when the value depends on temperature.
-    pub fn depends_on_temperature(&self) -> bool {
-        !matches!(self, PropertyLaw::Constant(_))
-    }
-
     /// Check that the law is usable: finite coefficients, positive reference data.
     pub fn validate(&self) -> Result<()> {
         let bad = |reason: &str| {
@@ -98,6 +93,19 @@ mod tests {
     }
 
     #[test]
+    fn invalid_laws_are_rejected() {
+        assert!(PropertyLaw::Polynomial(vec![]).validate().is_err());
+        assert!(PropertyLaw::Polynomial(vec![f64::NAN]).validate().is_err());
+        assert!(PropertyLaw::Sutherland {
+            reference_value: 0.0,
+            reference_temperature: 300.0,
+            constant: 100.0
+        }
+        .validate()
+        .is_err());
+    }
+
+    #[test]
     fn sutherland_returns_the_reference_value_and_the_closed_form() {
         let s = PropertyLaw::Sutherland {
             reference_value: 1.716e-5,
@@ -109,20 +117,5 @@ mod tests {
         let t = 2.0 * 273.15;
         let want = 1.716e-5 * 2f64.powf(1.5) * (273.15 + 110.4) / (t + 110.4);
         assert!((s.eval(t) - want).abs() < 1e-15 * want);
-        assert!(s.depends_on_temperature());
-        assert!(!PropertyLaw::Constant(1.0).depends_on_temperature());
-    }
-
-    #[test]
-    fn invalid_laws_are_rejected() {
-        assert!(PropertyLaw::Polynomial(vec![]).validate().is_err());
-        assert!(PropertyLaw::Polynomial(vec![f64::NAN]).validate().is_err());
-        assert!(PropertyLaw::Sutherland {
-            reference_value: 0.0,
-            reference_temperature: 300.0,
-            constant: 100.0
-        }
-        .validate()
-        .is_err());
     }
 }

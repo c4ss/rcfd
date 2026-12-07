@@ -4,8 +4,7 @@
 use crate::equil::{equilibrium, Constraint};
 use crate::mech::{Mechanism, R_GAS};
 use crate::reactors::{
-    ignition_delay_max_dtdt, psr_blowout, psr_steady, run_batch, run_plug_flow, BatchKind, Energy, Psr, Stop, Tol,
-    Trajectory,
+    psr_blowout, psr_steady, run_batch, run_plug_flow, BatchKind, Energy, Psr, Stop, Tol, Trajectory,
 };
 use serde_json::{json, Map, Value};
 use std::path::Path;
@@ -392,9 +391,4 @@ pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
             Ok(CaseResult { summary, csv: None })
         }
     }
-}
-
-/// Convenience used by tests and the CLI: run the ignition-delay helper on a parsed case state.
-pub fn ignition_delay(mech: &Mechanism, kind: BatchKind, p: f64, y0: &[f64], t_end: f64, tol: Tol) -> Option<f64> {
-    ignition_delay_max_dtdt(mech, kind, p, y0, t_end, tol).ok().flatten()
 }
