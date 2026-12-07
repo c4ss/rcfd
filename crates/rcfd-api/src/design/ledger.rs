@@ -98,7 +98,6 @@ impl Fidelity {
             _ => return None,
         })
     }
-
 }
 
 /// A named value with a unit (`"1"` for dimensionless).
@@ -857,4 +856,3 @@ pub fn indexed_json(i: usize, e: &Entry) -> Value {
 #[cfg(test)]
 #[path = "ledger_tests.rs"]
 mod tests;
-

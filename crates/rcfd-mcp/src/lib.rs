@@ -914,7 +914,11 @@ impl McpServer {
     /// (ADR 0189 S1, ADR 0200 S8), and what the design tools store has its journal lines (ADR 0794).
     fn design(&self, method: &str, args: Args) -> Result<Value, RpcError> {
         let p = Value::Object(args);
-        match self.project.as_ref().filter(|_| rcfd_workspace::design::JOURNALED.contains(&method)) {
+        match self
+            .project
+            .as_ref()
+            .filter(|_| rcfd_workspace::design::JOURNALED.contains(&method))
+        {
             Some(proj) => proj.workspace().design_call(&self.svc, method, &p),
             None => self.svc.call(method, &p),
         }
@@ -990,7 +994,10 @@ impl McpServer {
                 }
                 svc.call("run.start", &p)?;
                 let wait = wait_seconds.unwrap_or(30.0);
-                svc.call("run.wait", &json!({"session": id, "timeout_ms": (wait * 1000.0) as u64}))?
+                svc.call(
+                    "run.wait",
+                    &json!({"session": id, "timeout_ms": (wait * 1000.0) as u64}),
+                )?
             }
             Command::Status(a) => {
                 let mut st = self.forward("run.status", a.clone())?;
