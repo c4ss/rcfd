@@ -1,6 +1,6 @@
-// F-888 (ADR 0786): a choice in a select by keyboard, then Tab, where the animation frames come slowly.
+// A choice in a select by keyboard, then Tab, where the animation frames come slowly.
 //
-// The quick-run test of F-807 (run-control.spec.ts:192) received "inactive" on the Run button on the lead's machine: the
+// The quick-run test (run-control.spec.ts:192) received "inactive" on the Run button on the lead's machine: the
 // Tab after the choice of the case was sent before the frame in which the closed listbox gives the focus back to the
 // select, so it started from the body. Here every requestAnimationFrame callback of the page is delayed by 300 ms, which
 // makes that order certain on any machine, and the shared step (tests/support/keyboard.ts, chooseByKeyboard) must still
@@ -20,7 +20,7 @@ import { copyExample, findMcp, mcpPids, NO_MCP, stubDialog } from '../support/pr
 import { killPid } from '../support/rcfd.js';
 import { launchStudio, type Studio } from '../support/studio.js';
 
-/** Later than the Tab by a factor of more than 10, and inside the 5 s of the wait by the same (ADR 0786). */
+/** Later than the Tab by a factor of more than 10, and inside the 5 s of the wait by the same. */
 const FRAME_DELAY_MS = 300;
 
 let studio: Studio | null = null;

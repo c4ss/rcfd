@@ -1,5 +1,5 @@
-// The one shortcut table (F-831; G20, G8): no two shortcuts collide within a scope (or across scopes that are live
-// together), none takes a key the Electron menu, Chromium, Windows or another Studio item (F-829 undo and redo, F-810
+// The one shortcut table: no two shortcuts collide within a scope (or across scopes that are live
+// together), none takes a key the Electron menu, Chromium, Windows or another Studio item ( undo and redo
 // the time panel) holds, the keys the surfaces bind are the ones the table lists, and chords are read the same way on
 // every keyboard layout. The running Electron menu is checked against the table by tests/e2e/commands.spec.ts.
 import { FLY_KEYS } from '../../src/renderer/field/camera.js';
@@ -75,8 +75,8 @@ test.describe('no two shortcuts collide', () => {
     expect(add({ keys: 'Ctrl+K' })).toHaveLength(1); // the same chord twice in one scope
     expect(add({ keys: 'Ctrl+K', scope: 'case-editor' })).toHaveLength(1); // a surface's key under a global one
     expect(add({ keys: 'Ctrl+R' })).toHaveLength(1); // the Electron menu's reload
-    expect(add({ keys: 'Ctrl+Z' })).toHaveLength(1); // F-829's undo
-    expect(add({ keys: 'Home', scope: 'time-panel' })).toHaveLength(1); // F-810's scrub to the start
+    expect(add({ keys: 'Ctrl+Z' })).toHaveLength(1); // 's undo
+    expect(add({ keys: 'Home', scope: 'time-panel' })).toHaveLength(1); // 's scrub to the start
     expect(add({ keys: 'Ctrl+ArrowLeft', scope: 'case-editor' })).toHaveLength(1); // a text field's word move
     expect(add({ keys: 'Escape', scope: 'palette' })).toHaveLength(1); // the palette's own Escape
     expect(add({ keys: 'Enter', scope: 'field-view' })).toEqual([]); // field view and palette are never live together
@@ -121,7 +121,7 @@ test.describe('the table is the one the window uses', () => {
     const canvas = readFileSync(path.join(renderer, 'field', 'FieldCanvas.tsx'), 'utf8');
     const block = canvas.slice(canvas.indexOf('key(key) {'), canvas.indexOf('default:', canvas.indexOf('key(key) {')));
     const cases = [...block.matchAll(/case '([^']+)':/g)].map((m) => chord(m[1]!));
-    // ADR 0801 Addendum 22: and the fly keys, live while the right button is held (FLY_KEYS of field/camera.ts)
+    // And the fly keys, live while the right button is held (FLY_KEYS of field/camera.ts)
     const fly = [...FLY_KEYS].map((code) => chord(code.replace(/^Key/, '')));
     const listed = SHORTCUTS.filter((s) => s.scope === 'field-view').map((s) => s.keys).sort();
     expect([...cases, ...fly].sort()).toEqual(listed);

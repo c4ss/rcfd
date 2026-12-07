@@ -1,5 +1,5 @@
-// Run sites in the packaged Studio (F-848, ADR 0739 phase 1, test S11), against the real engine and the fake remote of
-// ADR 0739's tests: sites of kind `exec` (RCFD_TEST_EXEC_SITES=1), whose agent `rcfd-runner site --stdio --work <dir>`
+// Run sites in the packaged Studio, against the real engine and the fake remote of
+// 's tests: sites of kind `exec` (RCFD_TEST_EXEC_SITES=1), whose agent `rcfd-runner site --stdio --work <dir>`
 // is spawned directly instead of through ssh, a second folder on this machine being the remote.
 //
 // - Start on a site: the Where choice of the run bar (shown because the sites file lists sites), Run on the confirmed
@@ -119,7 +119,7 @@ test.beforeAll(async () => {
       `[site.fresh]\nkind = "exec"\nengine = ${tomlPath(bin)}\nwork = ${tomlPath(work)}\n`,
   );
   // the runner is started from the test (as run-control.spec.ts does: one the window starts would inherit Playwright's
-  // pipes on Windows, ADR 0146), with the sites file and the exec sites in its environment
+  // pipes on Windows), with the sites file and the exec sites in its environment
   for (const k of ['RCFD_SITES_FILE', 'RCFD_TEST_EXEC_SITES']) envBefore[k] = process.env[k];
   process.env['RCFD_SITES_FILE'] = sitesFile;
   process.env['RCFD_TEST_EXEC_SITES'] = '1';
@@ -354,7 +354,7 @@ test('no sites file: no Where choice, no Sites section, the Studio as before', a
   await openProject(studio);
   await expect(bar(page).getByRole('button', { name: /Run cavity/ })).toBeVisible();
   await expect(where(page)).toHaveCount(0);
-  // the remote runs keep their site's name (ADR 0739 P7); the local runs have no badge
+  // the remote runs keep their site's name; the local runs have no badge
   await expect(page.locator('.rv-table .st-badge[data-site="fake"]').first()).toBeVisible({ timeout: 20_000 });
   const local = (await projectState(page)).project!.runs.items.filter((r) => !started.includes(r.id)).map((r) => r.id);
   expect(local.length).toBeGreaterThan(0);

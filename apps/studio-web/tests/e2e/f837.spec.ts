@@ -1,6 +1,6 @@
-// F-837 in the packaged Studio at 1440 by 900, against the real engine (rcfd serve for the case editor, rcfd-mcp for the
+// in the packaged Studio at 1440 by 900, against the real engine (rcfd serve for the case editor, rcfd-mcp for the
 // project, rcfd-runner for the run started again): what the removed egui Studio offered
-// beside its run list, field view and project view, rebuilt on the engine (the runner's budgets through ADR 0733's
+// beside its run list, field view and project view, rebuilt on the engine (the runner's budgets through's
 // runner_config and set_runner_config). One test per capability;
 // screenshots go to test-results-visual/f837/.
 //
@@ -39,7 +39,7 @@ let rerun: string | null = null;
 
 const shot = (name: string) => page.screenshot({ path: path.join(SHOTS, `${name}.png`), scale: 'css' });
 const aside = () => page.locator(`aside.rv-run[data-run="${RE100}"]`);
-/** F-891: the change feed's entries about the runner's budgets file, as the Studio has received them (newest first). */
+/** The change feed's entries about the runner's budgets file, as the Studio has received them (newest first). */
 const budgetsEntries = async () => ((await projectState(page)).project?.changes ?? []).filter((c) => c.path === '.rcfd/runner-config.json');
 
 async function toRuns(): Promise<void> {
@@ -217,7 +217,7 @@ test('the runner’s budgets: read and written by the runner (ADR 0733), refused
     .filter((l) => l['path'] === '.rcfd/runner-config.json');
   expect(edits.map((l) => l['who'])).toEqual(['set_runner_config']);
   await shot('05-runner-budgets-written');
-  // another writer since: the Studio does not write over it. The value is typed first (F-891, ADR 0788): the feed's
+  // another writer since: the Studio does not write over it. The value is typed first: the feed's
   // entry of the Write above reaches the panel up to a feed poll later, and a panel with nothing typed then reads the
   // file again, the other writer's change with it, which leaves nothing to refuse
   await panel.getByRole('textbox', { name: 'cpu_threads' }).fill('2');
@@ -237,14 +237,14 @@ test('the runner’s budgets: read and written by the runner (ADR 0733), refused
   await panel.getByRole('button', { name: 'Undo the write' }).click();
   await panel.getByRole('button', { name: 'Undo anyway' }).click();
   await expect(panel.getByRole('status')).toContainText('is as it was');
-  // no file before the write: undone to no key set (the runner's defaults); the Studio removes no file (house rule)
+  // no file before the write: undone to no key set (the runner's defaults); the Studio removes no file
   expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({});
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  // a file the runner cannot read (ADR 0733 Q4): refused as it is, replaced whole on purpose
+  // a file the runner cannot read: refused as it is, replaced whole on purpose
   await writeFile(file, '{"gpu": 1}\n');
   await page.getByRole('button', { name: 'Runner budgets (.rcfd/runner-config.json)' }).click();
-  // F-891: the feed's entries of this window's two writes (the Write and the undo) have reached the reopened panel, the
+  // The feed's entries of this window's two writes (the Write and the undo) have reached the reopened panel, the
   // undo's perhaps after it read the file; they are not another writer's change, and the refused file's alert is the only one
   await expect.poll(async () => (await budgetsEntries()).length).toBe(2);
   await expect(panel).toHaveAttribute('data-file-change', String((await budgetsEntries())[0]!.n));
@@ -302,7 +302,7 @@ test('the field view: whole-run and fixed colour ranges; the snapshot’s range 
 
 test('the field view face on: the 2D plane straight on, a scale bar in metres, the domain in the caption', async () => {
   await expect(page.locator('.fv-domain')).toHaveAttribute('data-domain', '1 × 1');
-  // ADR 0801 Addendum 22: a 2D case opens face on, orthographic along its thin axis, so its scale bar is there at once
+  // A 2D case opens face on, orthographic along its thin axis, so its scale bar is there at once
   const canvas = page.locator('.fv-frame canvas').first();
   await expect(canvas).toHaveAttribute('data-camera', 'orthographic');
   await expect(canvas).toHaveAttribute('data-camera-forward', '0.00000 0.00000 -1.00000');
@@ -312,7 +312,7 @@ test('the field view face on: the 2D plane straight on, a scale bar in metres, t
   const m = length / 10 ** Math.floor(Math.log10(length) + 1e-12);
   expect([1, 2, 5].some((x) => Math.abs(m - x) < 1e-9)).toBe(true);
   await expect(bar).toContainText(/m$/);
-  // ADR 0738 P5: a local store names no length unit, so the bar says the engine's documented store unit, and why
+  // A local store names no length unit, so the bar says the engine's documented store unit, and why
   await expect(bar).toHaveAttribute('data-length-unit', 'documented');
   await expect(bar).toHaveAttribute('title', /the engine stores the mesh in metres, after mesh\.scale and \[mesh\.transform\]/);
   const zoom0 = Number(await canvas.getAttribute('data-camera-zoom'));
@@ -410,7 +410,7 @@ test('a project folder given on the command line opens at start', async () => {
       ...env,
       RCFD_STUDIO_MCP: mcp!,
       RCFD_STUDIO_RECENT: path.join(dir, 'recent-argv.json'),
-      // the rcfd beside rcfd-mcp starts with the project (ADR 0801 Addendum 21): its record stays in the test's folder
+      // the rcfd beside rcfd-mcp starts with the project: its record stays in the test's folder
       RCFD_STUDIO_STATE_DIR: path.join(dir, 'service-argv'),
     },
   });

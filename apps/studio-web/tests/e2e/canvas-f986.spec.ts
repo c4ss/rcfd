@@ -1,4 +1,4 @@
-// F-986 (ADR 0859): plot and field panels that follow a case's newest run and a live run's snapshot, on Claude's
+// Plot and field panels that follow a case's newest run and a live run's snapshot, on Claude's
 // canvas, driven from the rcfd-mcp binary. The packaged Studio has a copy of the quick-start project open (its reading
 // server is the project's canvas); the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project
 // <folder>`, shows a view of a field and a plot panel of cases/cavity-re100.toml and the same two panels of its run,
@@ -14,27 +14,21 @@
 //   the panels of the fixed run unchanged.
 // - E10: a field panel of a case with a snapshot is refused at panels[0].snapshot; the shown view stays.
 //
-// Every limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms): ADR 0188 C3-St, as ADR 0807 D4 and ADR
-// 0859 D3 register it. The runner start_run starts is ended in afterAll (ADR 0828). Needs rcfd-mcp, with rcfd-runner
+// Every limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms):-St and ADR
+// 0859 D3 register it. The runner start_run starts is ended in afterAll. Needs rcfd-mcp, with rcfd-runner
 // and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
-import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
-import { endProjectRunner } from '../support/runner.js';
-import { Store } from '../../src/main/data/tsstore.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch, storeCount } from '../support/project.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
 test.skip(true, 'ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts');
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 0859 D3: 4 periods of the Studio's feed poll. */
+/** 4 periods of the Studio's feed poll. */
 const LIMIT_MS = 4 * FEED_POLL_MS;
 const RE100 = 'cases/cavity-re100.toml';
 const FIXED = 'r-20261028T152641-f8c2';
@@ -62,57 +56,8 @@ let live = '';
 let fixedField = { snapshot: '', range: '' };
 let fixedDrawn = '';
 
-/** A minimal MCP client over stdio (as in canvas-f979-a1.spec.ts): the part of Claude Code this test stands in for. */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 90 s`)), 90_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  /** The tool's result; an error result fails the test with the engine's words. */
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  /** The error of a refused call (null when it was not refused). */
-  async refused(name: string, args: Record<string, unknown>): Promise<Record<string, unknown> | null> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: { error?: Record<string, unknown> } } | undefined;
-    return r?.isError ? (r.structuredContent?.error ?? {}) : null;
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
-/** ADR 0859: the plot count of a run, the samples with a finite value above 0 of its residuals.* series. */
+/** The plot count of a run, the samples with a finite value above 0 of its residuals.* series. */
 async function plotCount(run: string): Promise<number> {
   const r = await client!.ok('read_residuals', { run, max_points: 800 });
   let n = 0;
@@ -130,17 +75,7 @@ async function summary(run: string, step?: number): Promise<{ index: number; ste
   return { index: s.index, step: s.step, range: `${String(r['min'])} ${String(r['max'])}` };
 }
 
-/** The number of snapshots of a run's store as the Studio's reader reads it now (0 while it cannot be read). */
-function storeCount(run: string): number {
-  try {
-    const s = new Store(path.join(quick, 'runs', run, 'fields'));
-    const n = s.snapshots.length;
-    s.close();
-    return n;
-  } catch {
-    return 0;
-  }
-}
+const runSnapshots = (run: string): number => storeCount(quick, run);
 
 /** What a field panel shows now (run in the page). */
 function fieldOf(i: number): { run: string | null; ready: boolean; snapshot: string | null; step: string | null; range: string | null } {
@@ -160,31 +95,17 @@ const field = (i: number) => page.evaluate(fieldOf, i);
 test.beforeAll(async () => {
   dir = await scratch('canvas-f986');
   quick = await copyExample('quick-start', dir);
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, quick);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, quick);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, quick));
 });
 
 test.afterAll(async () => {
-  try {
-    client?.close();
-    await studio?.app.close();
-    for (const p of mcpPids(quick)) killPid(p);
-  } finally {
-    // ADR 0828: the runner start_run started (detached, no idle exit), ended before the folder is removed
-    await endProjectRunner(quick);
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  await closeWithClient(client, studio, quick, dir);
 });
 
 test('E5: the view of a case is shown within 1.6 s, its field and plot those of its newest run as the engine gives them', async () => {
   const sum = await summary(FIXED);
   const count = await plotCount(FIXED);
-  const n = storeCount(FIXED);
+  const n = runSnapshots(FIXED);
   const r = await client!.ok('show_view', { view: VIEW, reason: 'F-986 e2e' });
   const t0 = Date.now();
   viewId = String(r['id']);
@@ -232,7 +153,7 @@ test('E6 to E9: a run started by an MCP client is followed within 1.6 s, each sn
   let sampling = true;
   const storeLoop = (async () => {
     while (sampling) {
-      const n = storeCount(live);
+      const n = runSnapshots(live);
       const now = Date.now();
       while (seenAt.length < n) seenAt.push(now);
       await new Promise((r) => setTimeout(r, 50));
@@ -258,7 +179,7 @@ test('E6 to E9: a run started by an MCP client is followed within 1.6 s, each sn
       if (w['terminal'] === true) break;
     }
     tEnd = Date.now();
-    n = storeCount(live);
+    n = runSnapshots(live);
     last = await summary(live);
     count = await plotCount(live);
     // E9: the end, from the client's reading of it

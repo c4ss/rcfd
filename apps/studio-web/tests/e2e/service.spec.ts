@@ -1,7 +1,7 @@
-// The service client against the real `rcfd serve` (F-803): service.info and an events.poll event from the renderer,
+// The service client against the real `rcfd serve`: service.info and an events.poll event from the renderer,
 // reconnection after the service is killed and started again (attached to it, and started by the Studio itself), and
-// G7: a reload does not touch the service, and a service the Studio started outlives the Studio while a session of it
-// has a solve going (G7 as amended 2026-11-17: one whose sessions run nothing closes with the Studio, unless
+// A reload does not touch the service, and a service the Studio started outlives the Studio while a session of it
+// has a solve going (: one whose sessions run nothing closes with the Studio, unless
 // --keep-runner or the setting keeps the old rule, kept while it holds any session).
 //
 // Needs the rcfd binary (tests/support/rcfd.ts says where it is looked for); without it these tests are skipped with
@@ -44,9 +44,9 @@ test.describe('rcfd serve without the Studio', () => {
     c.close();
     await s.stop();
     expect(info.protocol).toBe('rcfd-service/1');
-    // restated for ADR 0732 (F-836) and ADR 0737: mesh.preview, case.facts and mesh.refine are --ui methods too
+    // restated for: mesh.preview, case.facts and mesh.refine are --ui methods too
     expect(SERVICE_METHODS.filter((m) => !info.methods.includes(m))).toEqual(['data.info', 'help.glossary', 'help.errors', 'mesh.preview', 'case.facts', 'mesh.refine']);
-    // ADR 0730: the switch the Studio's spawn passes adds the help methods (and, ADR 0732, mesh.preview) and the ui key
+    // The switch the Studio's spawn passes adds the help methods and the ui key
     const u = await startRcfd(rcfd!, 0, ['--ui']);
     leftovers.add(u.pid);
     const cu = await RpcConnection.connectTcp('127.0.0.1', u.port);
@@ -163,7 +163,7 @@ test.describe('a service the Studio starts itself', () => {
       expect(created.ok).toBe(true);
       const e = await until(async () => (await pageEvents(studio.page)).find((x) => x.kind === 'created' && x.instance === 2), 10_000, 'the created event');
       expect(e.seq).toBe(1);
-      // it holds a session that runs nothing: G7 as amended 2026-11-17, it closes with the Studio
+      // it holds a session that runs nothing:, it closes with the Studio
       const { closed } = await quitLeavingService(studio);
       await until(() => (!alive(second.pid!) ? true : null), 10_000, 'the service to stop with the Studio');
       expect(existsSync(path.join(stateDir, 'service.json'))).toBe(false);
@@ -219,10 +219,10 @@ test.describe('a service the Studio starts itself', () => {
   });
 });
 
-// F-820 (ADR 0801 Addendum 19): an installed Studio, no engine variable set, uses the engine it ships with in
-// <resources>/bin. Since Addendum 21 out/packaged has that folder too (scripts/package-dir.mjs copies the built engine
+// An installed Studio, no engine variable set, uses the engine it ships with in
+// <resources>/bin. Since out/packaged has that folder too (scripts/package-dir.mjs copies the built engine
 // there), so this is the packaged copy's own engine, not a stand-in. Its service waits for the first project instead of
-// starting at launch, and G7 still holds.
+// starting at launch, and still holds.
 test.describe('an installed Studio with its shipped engine', () => {
   const bin = packagedBin();
   const mcpExe = process.platform === 'win32' ? 'rcfd-mcp.exe' : 'rcfd-mcp';
@@ -231,8 +231,8 @@ test.describe('an installed Studio with its shipped engine', () => {
     const stateDir = tempDir();
     const folder = await emptyProject(tempDir(), 'F-820 bundled');
     const env = { RCFD_STUDIO_STATE_DIR: stateDir, RCFD_STUDIO_RECENT: path.join(stateDir, 'recent.json') };
-    // --keep-runner: the old rule of G7 for the Studio's own service (kept while it holds a session); without it, a
-    // session that runs nothing would not keep it (G7 as amended 2026-11-17; the tests above)
+    // --keep-runner: the old rule for the Studio's own service (kept while it holds a session); without it, a
+    // session that runs nothing would not keep it
     let studio = await launchStudio(env, ['--keep-runner']);
     try {
       // the engine from the shipped folder; the service waits, nothing is started at launch

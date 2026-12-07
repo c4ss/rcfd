@@ -1,4 +1,4 @@
-// The run list and run state (F-806) without a window: the engine's answers as the Studio reads them (src/main/project/
+// The run list and run state without a window: the engine's answers as the Studio reads them (src/main/project/
 // runs.ts), what the runs table shows of them (src/renderer/runs/model.ts: the state, the result, the time in words where
 // the engine has no simulated time, sort and filter), the session's live reads of active runs, the paused and cancelled
 // pictograms on the DESIGN.md grid, and the stylesheet's tokens.
@@ -129,7 +129,7 @@ test.describe('the runs table', () => {
   });
 
   test('G3: time is the engine number only where it is a simulated time; otherwise words, never 0', () => {
-    // the F-805 finding: a steady run's solver reports time 0.0
+    // the finding: a steady run's solver reports time 0.0
     expect(timeText(row('finished', { steady: true }))).toBe('none, steady');
     expect(timeText(row('running', { steady: true }))).toBe('none, steady');
     expect(timeText(row('finished', { steady: false, time: 80 }, { time: 80 }))).toBe('80');

@@ -1,8 +1,8 @@
-// The runs e2e support (F-806): the project's runner (`rcfd-runner`, ADR 0123), started and driven from its CLI the way
-// a user or Claude Code would, outside the Studio (the Studio cannot start runs until F-807). The runner owns the runs
-// (G7): the tests close and kill the Studio and read the run's true state from the runner's own records.
+// The runs e2e support: the project's runner, started and driven from its CLI the way
+// a user or Claude Code would, outside the Studio. The runner owns the runs
+// : the tests close and kill the Studio and read the run's true state from the runner's own records.
 //
-// F-893 (ADR 0790): each Runner notes its project folder in the run's registry (leftovers.ts, rule 3), so that the global
+// Each Runner notes its project folder in the run's registry (leftovers.ts, rule 3), so that the global
 // teardown ends a solver under it that outlives the test; endAll() ends every run of the project that is not over.
 import { test } from '@playwright/test';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -60,7 +60,7 @@ export class Runner {
 
   /**
    * Starts the project's runner, detached, unless one runs. No pipe is handed to it: on Windows the service inherits
-   * every inheritable handle of the command that starts it (ADR 0146), so a pipe would stay open as long as it runs.
+   * every inheritable handle of the command that starts it, so a pipe would stay open as long as it runs.
    */
   ensure(): void {
     const r = spawnSync(this.exe, ['ensure', '--project', this.project, '--quiet'], { cwd: this.project, stdio: 'ignore', windowsHide: true });
@@ -90,7 +90,7 @@ export class Runner {
   /**
    * Ends what the test started: cancels the run if it is not over, waits for it, and stops the runner cleanly; whatever is
    * still alive after that (the solver, the runner) is killed, and waited for, at most 10 s, since a signal is not
-   * synchronous (ADR 0804). Only processes this test started are touched.
+   * synchronous. Only processes this test started are touched.
    */
   async cleanUp(id: string | null): Promise<void> {
     if (id) {
@@ -153,7 +153,7 @@ export class Runner {
   }
 
   /**
-   * F-893 (ADR 0790): ends every run of the project that is not over, whether a test noted its id or failed before it
+   * Ends every run of the project that is not over, whether a test noted its id or failed before it
    * could, then the runner. Each such run is cancelled (`rcfd-runner cancel`; where the command fails, the solver's stop
    * file is written directly) and waited for until it is over or its solver is gone, at most `limitMs` for all; a solver
    * still alive then is ended by its pid if it is still an rcfd process. Then the runner is shut down, and killed if it is
@@ -208,7 +208,7 @@ export class Runner {
 }
 
 /**
- * ADR 0828 (F-978): ends the runner that a run started through the MCP tools left for `project` (`start_run` starts
+ * Ends the runner that a run started through the MCP tools left for `project` (`start_run` starts
  * `rcfd-runner serve` detached, and it has no idle exit): `Runner.endAll` cancels a run not over, runs `rcfd-runner
  * shutdown --project <project>` and kills the runner if it is still alive. For an `afterAll`, before the folder is
  * removed; it never throws (a failure is printed), so the rest of the teardown runs.

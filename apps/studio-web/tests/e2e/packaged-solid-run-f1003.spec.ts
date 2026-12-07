@@ -1,21 +1,19 @@
-// F-1003 (ADR 0868, P0 and P1): the packaged Studio carries rcfd-solid-run and runs a solid case with its own engine.
+// The packaged Studio carries rcfd-solid-run and runs a solid case with its own engine.
 // P0: out/packaged's engine folder (<resources>/bin, scripts/package-dir.mjs) holds exactly the four programs of
 // ENGINE_BINARIES (scripts/installer-config.mjs), each byte for byte the checkout's engine's file. P1: the packaged
 // Studio, started with no engine variable (so it takes <resources>/bin, "bundled"), opens a copy of quick-start with
 // cases/cantilever-hex8.toml (a byte copy of crates/rcfd-api/tests/solid_cases/cantilever_hex8.toml); the test, as the
 // MCP client, runs the packaged rcfd-mcp, starts the cantilever (start_run, wait_run), checks that the run was launched
-// with the packaged rcfd-solid-run (found beside the packaged runner, ADR 0840 D1), and calls show_view with that run and
-// no layout. Within 1.6 s (ADR 0840 E1: 4 periods of the feed poll, ADR 0188 C3-St) the canvas shows the structural
+// with the packaged rcfd-solid-run, and calls show_view with that run and
+// no layout. Within 1.6 s the canvas shows the structural
 // layout's six panels in order and its title; then each panel holds its view, each monitor the report's value.
 //
 // Skipped only when out/packaged has no engine (packaged with --no-engine); scripts/package-dir.mjs refuses to package
 // an engine folder without rcfd-solid-run.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
 import path from 'node:path';
 import { launchStudio, packagedBin, type Studio } from '../support/studio.js';
 import { copyExample, mcpPids, projectState, repoRoot, scratch, stubDialog } from '../support/project.js';
@@ -24,14 +22,15 @@ import { endProjectRunner } from '../support/runner.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
 import { checkoutRelease } from '../../src/main/engine/locate.js';
 import { ENGINE_BINARIES, engineFile } from '../../scripts/installer-config.mjs';
+import { McpClient } from '../support/mcp-client.js';
 
 const bin = packagedBin();
 test.skip(!existsSync(path.join(bin, engineFile('rcfd-mcp'))), `out/packaged has no engine (${bin}): packaged with --no-engine`);
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 0868 P1: ADR 0840 E1's limit, 4 periods of the Studio's feed poll. */
+/** 's limit, 4 periods of the Studio's feed poll. */
 const LIMIT_MS = 4 * FEED_POLL_MS;
-/** ADR 0868 P1: ADR 0840 S1's limit for the run. */
+/** 's limit for the run. */
 const RUN_LIMIT_MS = 60_000;
 const CASE = 'cases/cantilever-hex8.toml';
 
@@ -42,49 +41,6 @@ let studio: Studio | null = null;
 let page: Page;
 let client: McpClient | null = null;
 
-/** A minimal MCP client over stdio (as in structural-run-f990.spec.ts). */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 60 s`)), 60_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  /** The tool's structured result; a tool error throws with its content. */
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError === true) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 type Want = { kind: string; field?: string; monitor?: string };
 
@@ -146,7 +102,7 @@ test.afterAll(async () => {
       if (typeof pid === 'number') killIfRcfd(pid);
     }
   } finally {
-    // ADR 0828: the runner start_run started is shut down (and killed only if still alive) before the folder is removed
+    // The runner start_run started is shut down (and killed only if still alive) before the folder is removed
     await endProjectRunner(project);
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }

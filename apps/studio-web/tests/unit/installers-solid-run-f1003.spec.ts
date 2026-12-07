@@ -1,5 +1,5 @@
-// F-1003 (ADR 0868, U1 to U4): the Studio's packaging and installers carry rcfd-solid-run, the runner's solid driver
-// (ADR 0840 D1), beside rcfd-mcp, rcfd and rcfd-runner. One list, ENGINE_BINARIES of scripts/installer-config.mjs, names
+// The Studio's packaging and installers carry rcfd-solid-run, the runner's solid driver
+// , beside rcfd-mcp, rcfd and rcfd-runner. One list, ENGINE_BINARIES of scripts/installer-config.mjs, names
 // the programs scripts/package-dir.mjs (out/packaged) and scripts/package-installers.mjs (the stage every installer
 // copies whole as <resources>/bin) check and copy; the Studio's own lookup (ENGINE_PARTS of src/main/engine/locate.ts)
 // is unchanged. Both scripts are run here only with an empty engine folder, so they stop at their check and never

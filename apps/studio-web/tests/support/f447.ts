@@ -1,4 +1,4 @@
-// The data sets of ADR 0350 (amendment 1, A1.2) for the bulk data tests (F-804), made by the existing Rust example
+// The data sets (amendment 1, A1.2) for the bulk data tests, made by the existing Rust example
 // `crates/rcfd-api/examples/f447_bench.rs`:
 //
 //   gen <folder> <sizes>   the lid-driven box run through the run path (raw store), its deflated copy written by the Rust
@@ -112,7 +112,7 @@ export function refBytes(root: string, size: string, i: number, f: string): Buff
 
 export const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
 
-/** Number of bits in which two byte arrays differ (XOR and population count over 32-bit words; ADR 0350 P12). */
+/** Number of bits in which two byte arrays differ. */
 export function differingBits(a: Uint8Array, b: Uint8Array): number {
   if (a.byteLength !== b.byteLength) return Number.POSITIVE_INFINITY;
   let n = 0;

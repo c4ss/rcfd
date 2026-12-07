@@ -1,4 +1,4 @@
-// F-890 (ADR 0787; G21): the first opening of the workspace does not wait on the main thread for the GPU process.
+// The first opening of the workspace does not wait on the main thread for the GPU process.
 //
 // The task of 400 to 440 ms that failed responsiveness.spec.ts on a machine with free processors was the field legend's
 // first use of a 2D canvas: Chromium then creates the renderer's shared GPU context by a synchronous call to the GPU
@@ -9,7 +9,7 @@
 // was running. With the context created ahead (src/renderer/ui/canvasContext.ts) nothing waits; without it the legend's
 // effect is one task as long as the rest of the hold.
 //
-// It holds LONG_TASK_LIMIT_MS (src/shared/work.ts, F-832) in the phase from the click to the small run drawn. It does
+// It holds LONG_TASK_LIMIT_MS in the phase from the click to the small run drawn. It does
 // not hold LONG_FRAME_LIMIT_MS: while the test itself keeps the GPU process busy, frames wait for the GPU by the test's
 // doing (responsiveness.spec.ts holds that limit, unchanged). One pass: the state is made here and does not depend on
 // the machine's load. A probe first, as in responsiveness.spec.ts: a deliberate task of 130 ms must be recorded.
@@ -69,7 +69,7 @@ test('no task over LONG_TASK_LIMIT_MS when the workspace first opens while the G
     const { page, app } = studio;
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
     await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1440, 900]);
-    // ADR 0818 amendment 3: the premise, a WebGPU adapter in the GPU process (the hold needs one), checked before anything is
+    // The premise, a WebGPU adapter in the GPU process (the hold needs one), checked before anything is
     // measured; without it the test is reported as such (ci.yml STUDIO_PREMISE_SKIPS), never failed or skipped silently
     const adapter = await page.evaluate(async () => (await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()) != null);
     test.skip(!adapter, 'premise not met: no WebGPU adapter in this window’s GPU process (a machine without a GPU); the GPU process cannot be held (ADR 0818 amendment 3, ADR 0787)');

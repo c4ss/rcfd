@@ -1,4 +1,4 @@
-// Undo and redo in the case editor (F-829 on F-812) in the packaged Studio, against the real engine (`rcfd serve` and
+// Undo and redo in the case editor in the packaged Studio, against the real engine (`rcfd serve` and
 // `rcfd-mcp --project`, a copy of the quick-start project): the history is the session's, opening the file is not a
 // step, an undone change leaves the list of what a save writes, the file is never touched by undo (a save is the
 // file's own, hash-guarded step), and a value another writer set in the session is a conflict, not overwritten.

@@ -1,4 +1,4 @@
-// F-830 (G19): a walk through the Studio's real surfaces, against the real engine (`rcfd serve --ui` for the sessions,
+// A walk through the Studio's real surfaces, against the real engine (`rcfd serve --ui` for the sessions,
 // `rcfd-mcp --project` for a copy of the quick-start project), that provokes every error of the engine's error
 // catalogue (`help.errors`) a Studio user can reach, and checks that each shows the catalogue's recovery line for its
 // code, as the engine wrote it. Another writer (a second connection to the same service, as Claude Code or `rcfd call`

@@ -1,5 +1,5 @@
-// A stand-in for `rcfd serve` for the settings surface (F-825): newline-delimited JSON-RPC 2.0 over TCP with the
-// methods the surface calls (service.info, settings.schema, session.create/list/close (close: F-829), run.status,
+// A stand-in for `rcfd serve` for the settings surface: newline-delimited JSON-RPC 2.0 over TCP with the
+// methods the surface calls (service.info, settings.schema, session.create/list/close, run.status,
 // settings.get/set/remove/validate) and a long-polled event log. Its case schema is a test schema with the shapes the engine's
 // Schema::to_json_schema writes (crates/rcfd-core/src/settings.rs), and a test may change it while the Studio runs: that
 // is how the tests show a key added to the schema appearing with no Studio code change.
@@ -219,7 +219,7 @@ export class FakeCaseService {
       if (!sess) fail(1001, `unknown session '${String(p['session'])}'`);
       return sess;
     };
-    // ADR 0736 P2: a base_value the session no longer holds is refused with 1007 and the value now
+    // A base_value the session no longer holds is refused with 1007 and the value now
     const stale = (tree: Json, path: string): boolean => {
       if (!('base_value' in p)) return false;
       const now = (getAt(tree, path) ?? null);
@@ -237,7 +237,7 @@ export class FakeCaseService {
         return ok({ session: id });
       }
       case 'session.close': {
-        // F-829 (undo of a new session, Close session): the session and its tree are gone
+        // (undo of a new session, Close session): the session and its tree are gone
         if (!needSession()) return;
         this.sessions.delete(String(p['session']));
         this.emit(String(p['session']), 'closed', {});
@@ -280,7 +280,7 @@ export class FakeCaseService {
         return ok({ removed: path });
       }
       case 'mesh.refine': {
-        // ADR 0737: every count of mesh.nx, mesh.ny, mesh.nz the session holds, doubled; {apply: true} sets them
+        // Every count of mesh.nx, mesh.ny, mesh.nz the session holds, doubled; {apply: true} sets them
         const x = needSession();
         if (!x) return;
         const edits = ['mesh.nx', 'mesh.ny', 'mesh.nz'].flatMap((path) => {

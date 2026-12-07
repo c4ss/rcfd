@@ -1,4 +1,4 @@
-// F-979 (ADR 0807): the live canvas's pure parts and its session, without Electron.
+// The live canvas's pure parts and its session, without Electron.
 //
 // - U1: a ProjectSession on a fake project server, with a shown view holding a setting panel of cases/a.toml: a feed
 //   entry of cases/a.toml makes the session read read_view again, so the view's canvas.settings is the engine's new
@@ -140,7 +140,7 @@ test('U2: the run a case panel follows, the change each panel shows, and who mad
   expect(changeOf(mesh, changes)?.n).toBe(4);
   expect(changeOf(mesh, changes.filter((c) => c.n !== 4))?.n).toBe(2);
   expect(changeOf(mesh, changes.filter((c) => c.n < 2))?.n).toBe(1);
-  // the F-976 mesh panel of a file shows no change; a monitor panel the entries of its run
+  // the mesh panel of a file shows no change; a monitor panel the entries of its run
   expect(changeOf({ kind: 'mesh', mesh: 'meshes/m.msh' }, changes)).toBeNull();
   expect(changeOf(monitorOfCase, changes, 'r-3')?.n).toBe(6);
   expect(changeOf(monitorOfCase, changes, 'r-1')).toBeNull();

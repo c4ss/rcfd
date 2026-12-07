@@ -20,13 +20,13 @@ export interface Studio {
  * these arguments (the engine switches of src/main/project/argv.ts, `--no-engine` for the tests of a Studio without an
  * engine, or a project folder).
  *
- * out/packaged has its engine in resources/bin (scripts/package-dir.mjs, ADR 0801 Addendum 21), so a Studio started
+ * out/packaged has its engine in resources/bin, so a Studio started
  * here can start an rcfd serve of its own when a project opens. Unless the test names one (RCFD_STUDIO_STATE_DIR, or a
  * whole --user-data-dir), that service's record goes to a fresh temporary folder, never to the user data folder the
  * packaged copy shares with an installed Studio. Unless the test names one, RCFD_STUDIO_CLAUDE names a file that is not
  * there, so no test runs the claude of the machine.
  *
- * F-892 (ADR 0789): the folder that holds this Studio's service record, and then the pid Playwright has for it, go to
+ * The folder that holds this Studio's service record, and then the pid Playwright has for it, go to
  * the run's registry (leftovers.ts), so that the global teardown can end a service this Studio leaves behind.
  */
 export async function launchStudio(serviceEnv: Record<string, string>, args: readonly string[] = []): Promise<Studio> {
@@ -34,9 +34,9 @@ export async function launchStudio(serviceEnv: Record<string, string>, args: rea
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('RCFD_STUDIO_')) env[k] = v;
   const own: Record<string, string> = serviceEnv['RCFD_STUDIO_STATE_DIR'] || args.some((a) => a.startsWith('--user-data-dir')) ? {} : { RCFD_STUDIO_STATE_DIR: scratchState() };
-  // F-848: the user's own sites file never reaches a test; a test of sites names its own
+  // The user's own sites file never reaches a test; a test of sites names its own
   if (!serviceEnv['RCFD_SITES_FILE'] && !env['RCFD_SITES_FILE']) own['RCFD_SITES_FILE'] = path.join(tmpdir(), 'rcfd-studio-tests-no-sites-file.toml');
-  // ADR 0801 Addendum 23: a test never reaches the real claude in the installer's folder; one that needs claude names the
+  // A test never reaches the real claude in the installer's folder; one that needs claude names the
   // fake (tests/support/fake-claude-mcp.mjs) itself
   if (!serviceEnv['RCFD_STUDIO_CLAUDE']) own['RCFD_STUDIO_CLAUDE'] = path.join(tmpdir(), 'rcfd-studio-no-claude', 'claude.exe');
   const all = { ...env, ...own, ...serviceEnv };
@@ -120,7 +120,7 @@ export const pageStates = (page: Page): Promise<ServiceState[]> =>
   page.evaluate(() => (window as unknown as { __states: ServiceState[] }).__states);
 
 /**
- * Quits a Studio whose own service is left running (it holds sessions, G7), without waiting for that service.
+ * Quits a Studio whose own service is left running, without waiting for that service.
  *
  * On Windows a child process inherits every inheritable handle of its parent. Playwright starts the Studio with pipes
  * as its standard streams, so the service the Studio starts holds those pipes open too, and Playwright's `close()`

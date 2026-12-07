@@ -1,4 +1,4 @@
-// F-803: the item of this spec, by the commit that added it (afee363a, 2026-11-16).
+// The item of this spec, by the commit that added it (afee363a, 2026-11-16).
 // Unit tests of the service client (src/main/service/client.ts, config.ts, spawn.ts) against the fake service: the
 // connection state, the events.poll loop, and reconnection after a dropped connection and after a restart.
 import { expect, test } from '@playwright/test';
@@ -201,7 +201,7 @@ test.describe('ServiceClient (attach mode, fake service)', () => {
       expect(client.state).toMatchObject({ pid: holder.pid, adopted: true });
       client.start(); // the first project: already connected, nothing more happens
       expect(client.state.status).toBe('connected');
-      // it holds a session: left running (G7)
+      // it holds a session: left running
       await client.call('session.create', {});
       expect(await client.shutdown()).toEqual({ leftRunning: true });
     } finally {

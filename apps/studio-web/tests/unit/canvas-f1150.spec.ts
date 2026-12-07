@@ -1,4 +1,4 @@
-// F-1150 (ADR 1052), U1: the camera shared by the two field views of a following panel (src/renderer/field/sharedCamera.ts)
+// U1: the camera shared by the two field views of a following panel (src/renderer/field/sharedCamera.ts)
 // as pure maths, without a window. Two controllers of ./camera.ts on the same domain with different aspects, the second
 // following the first as FieldCanvas.tsx makes it follow (adopt the shared pose, or reset when there is none):
 //

@@ -1,7 +1,7 @@
-// An independent decoder of one field of a `store.rts` (F-815's tests): written from the format comment of
+// An independent decoder of one field of a `store.rts`: written from the format comment of
 // crates/rcfd-tsstore/src/lib.rs, sharing no code with the Studio's reader (src/main/data/tsstore.ts), so that the
-// difference field can be checked against an f64 computation made straight from the stored bytes (ADR 0801, addendum
-// F-815, C3). It walks the frames from the header on, takes the SNAP directories in order, and decodes the DATA blocks
+// difference field can be checked against an f64 computation made straight from the stored bytes (addendum
+// C3). It walks the frames from the header on, takes the SNAP directories in order, and decodes the DATA blocks
 // of one field (raw little-endian, or byte-shuffled then raw-deflated). No checksum is checked: the reader's own tests
 // do that; this only has to read the same numbers by another path.
 import { readFileSync } from 'node:fs';

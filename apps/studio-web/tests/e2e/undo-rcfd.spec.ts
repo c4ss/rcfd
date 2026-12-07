@@ -1,4 +1,4 @@
-// Undo and redo against the real `rcfd serve` (F-829, G18): the history of src/shared/actions/history.ts on the
+// Undo and redo against the real `rcfd serve`: the history of src/shared/actions/history.ts on the
 // dispatcher, through the main process's client and port bridge (tests/support/action-transport.ts), as in the Studio.
 // Round trips of settings.set, settings.remove, a named entry made from its first key and a new session; a value set
 // by another writer (a second connection, as `rcfd call` or Claude Code would) is a conflict and stays; an undo that

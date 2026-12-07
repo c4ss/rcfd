@@ -1,4 +1,4 @@
-// F-832 (G21): every long operation shows its progress after PROGRESS_AFTER_MS, with a Cancel, and a cancel leaves no
+// Every long operation shows its progress after PROGRESS_AFTER_MS, with a Cancel, and a cancel leaves no
 // partial state. In the packaged Studio at 1440 x 900, with RCFD_STUDIO_TEST_DELAY (src/main/work/delay.ts) making
 // each operation last long enough to be cancelled on any machine:
 //
@@ -10,7 +10,7 @@
 //   pending; a save not cancelled writes them;
 // - checking the saved file: Cancel shows no result; a check not cancelled shows one.
 //
-// The progress is found by role and name (G13, G22: the words are in the accessible names). Screenshots of the
+// The progress is found by role and name. Screenshots of the
 // progress states at 1440 x 900 go to test-results-visual/f832/.
 //
 // Needs rcfd and rcfd-mcp (the case editor's part), f447_bench and rcfd-mcp (the run workspace's part); each part is

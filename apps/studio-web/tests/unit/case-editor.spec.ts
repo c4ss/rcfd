@@ -1,8 +1,8 @@
-// Unit tests of the case editor's main-process side (F-812, src/main/case/) against a fake service and a fake project
+// Unit tests of the case editor's main-process side against a fake service and a fake project
 // server: what a save writes (the settings set since the last save, with the session's values, compared against the
 // hash the editor read), the conflict and refusal outcomes, the removals the engine's edit cannot write, the binding
 // checks, the allow-list of tools, and the port's message checks. Plus the static rules of src/renderer/case/: no table
-// of case keys (G2), tokens-only CSS, and one door to window.studioCase.
+// of case keys, tokens-only CSS, and one door to window.studioCase.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

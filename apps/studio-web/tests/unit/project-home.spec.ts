@@ -1,4 +1,4 @@
-// Unit tests of the project home's main-process parts (src/main/project/, F-805): where the engine comes from, the
+// Unit tests of the project home's main-process parts: where the engine comes from, the
 // recent list, the case and note names, the port's checks, and a session and the home driven by a fake project server.
 // The home's own stylesheet is checked like the others of tests/unit/tokens.spec.ts.
 import { expect, test } from '@playwright/test';
@@ -134,7 +134,7 @@ test.describe('parseProjectRequest', () => {
     for (const op of ['state', 'pick', 'close', 'refresh', 'dismiss'] as const) expect(parseProjectRequest({ op, id: 3 })).toEqual({ ok: true, request: { op, id: 3 } });
     expect(parseProjectRequest({ op: 'open', id: 4, path: abs('/p') })).toEqual({ ok: true, request: { op: 'open', id: 4, path: abs('/p') } });
     expect(parseProjectRequest({ op: 'forget', id: 5, path: abs('/p') })).toEqual({ ok: true, request: { op: 'forget', id: 5, path: abs('/p') } });
-    // F-835: create takes exactly where, pick or here; the page names no path
+    // Create takes exactly where, pick or here; the page names no path
     for (const where of ['pick', 'here'] as const) expect(parseProjectRequest({ op: 'create', id: 6, where })).toEqual({ ok: true, request: { op: 'create', id: 6, where } });
   });
   test('F-835: create is refused in any other shape', () => {
@@ -270,7 +270,7 @@ test.describe('readLists and the session', () => {
     const broken = await readLists(s, '/f', names([], []));
     expect(broken.meshes).toEqual({ items: [], total: 0, error: 'meshes/ cannot be read' });
     expect(broken.runs.error).toBeNull();
-    // the Studio asks only read tools (ADR 0736: list_trash, the project trash)
+    // the Studio asks only read tools
     expect(new Set(s.calls.map((c) => c.tool))).toEqual(new Set(['project_info', 'list_runs', 'list_meshes', 'list_trash']));
   });
 

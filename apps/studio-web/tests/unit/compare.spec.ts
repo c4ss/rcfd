@@ -1,4 +1,4 @@
-// Comparing two runs (F-815) without a window: the rules of ADR 0801, addendum F-815 (src/shared/compare.ts) on the
+// Comparing two runs without a window: the rules (src/shared/compare.ts) on the
 // stores of the example projects; the mesh rule read from rcfd-post's source; the difference through the main
 // process's reader worker against an independent f64 decode of the stored bytes (tests/support/rts-decode.ts); the
 // data and run ports' new requests; compare_runs through the real project server; the palette's Compare runs; the
@@ -200,7 +200,7 @@ test.describe('the difference through the reader worker', () => {
       }
     }
     expect(n).toBeGreaterThan(60);
-    // the stores hold f32: the widened values are the f32 the Studio draws elsewhere (F-804), exactly
+    // the stores hold f32: the widened values are the f32 the Studio draws elsewhere, exactly
     const s = open(RE100);
     try {
       const f32 = new Float32Array(s.field(3, 'p'));

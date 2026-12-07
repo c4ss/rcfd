@@ -1,4 +1,4 @@
-// ADR 0736 in the Studio (F-829; G12, G16, G18): the project trash and compare-and-set for the settings writes.
+// in the Studio: the project trash and compare-and-set for the settings writes.
 // - the main process: every trash operation goes to the engine's run-control server under the tool TRASH_OPS names,
 //   with only the arguments that operation takes; a case is sent with the engine's hash read just before as its base, a
 //   run's results with the parts the run holds; the engine's refusal comes back in its words; the trash is read on the

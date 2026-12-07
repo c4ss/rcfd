@@ -1,4 +1,4 @@
-// F-890 (ADR 0787, amendment 3): holding the GPU process's main thread for a known time, to test that nothing on the
+// Holding the GPU process's main thread for a known time, to test that nothing on the
 // page's main thread waits for the GPU process meanwhile.
 //
 // The first use of a 2D canvas in a page makes Chromium create the renderer's shared GPU context by a synchronous call

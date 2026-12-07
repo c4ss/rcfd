@@ -1,4 +1,4 @@
-// Keyboard steps the e2e tests share (F-888, ADR 0786).
+// Keyboard steps the e2e tests share.
 //
 // When a listbox, a menu or a dialog of the component library closes, the focus goes back to the control that opened it
 // in the next animation frame, and only if nothing else took the focus meanwhile (react-aria's FocusScope). Until that
@@ -9,7 +9,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * Chooses an option of a Select by keyboard: Enter on the select opens its listbox, Enter on the option chooses it and
- * closes the listbox. Returns once the select shows `shows` and has the focus again (G8: the focus returns to the
+ * closes the listbox. Returns once the select shows `shows` and has the focus again (: the focus returns to the
  * control that opened the listbox), so the next key starts from the select.
  */
 export async function chooseByKeyboard(select: Locator, option: string | RegExp, shows: string | RegExp = option): Promise<void> {

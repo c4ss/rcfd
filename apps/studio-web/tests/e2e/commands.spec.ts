@@ -1,4 +1,4 @@
-// The command palette and the keyboard shortcuts (F-831; G20, G8) in the packaged Studio, from the keyboard alone, against
+// The command palette and the keyboard shortcuts in the packaged Studio, from the keyboard alone, against
 // the fake service (tests/support/fake-service.ts) and the engine's project server (rcfd-mcp) on a copy of the
 // quick-start project:
 //
@@ -11,8 +11,8 @@
 // - F5 and Ctrl+. ask which case and which run, from the project's lists, and say why a finished run cannot be stopped;
 // - the "Keyboard shortcuts" listing holds the whole table and is reached from the palette and by Ctrl+/;
 // - no shortcut takes a key of the running application menu, and F5 does not reload the window.
-// Screenshots at 1440 by 900 go to test-results-visual/f831/ for the maintainer's view-and-report (G13).
-// ADR 0804: the focus given back after Escape is polled; React Aria puts it back in the next animation frame.
+// Screenshots at 1440 by 900 go to test-results-visual/f831/ for the maintainer's view-and-report.
+// The focus given back after Escape is polled; React Aria puts it back in the next animation frame.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';

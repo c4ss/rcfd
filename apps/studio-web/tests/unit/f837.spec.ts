@@ -1,4 +1,4 @@
-// F-837 without a window: the run's log and events (warnings named), the runner's budgets through the engine (ADR 0733:
+// without a window: the run's log and events (warnings named), the runner's budgets through the engine (:
 // the engine's answers as the panel shows them, a conflict, a refusal, undo by the values before, and nothing under
 // src/main writing the file), the run port's new requests, the project argument, Save PNG's file, the
 // field view's range, domain and scale bar, the latest residuals of run_status, and the palette's new commands.
@@ -291,7 +291,7 @@ test.describe('the field view’s range, domain and scale bar', () => {
   });
 
   test('the length unit is the engine’s: data.open’s, else a derived picture’s, else the engine’s documented store unit', () => {
-    // ADR 0738 P5: crates/rcfd-tsstore/src/lib.rs LENGTH_UNIT, named in replies as length_unit, not written in store.rts
+    // Crates/rcfd-tsstore/src/lib.rs LENGTH_UNIT, named in replies as length_unit, not written in store.rts
     const tsstore = readFileSync(path.join(appRoot, '..', '..', 'crates', 'rcfd-tsstore', 'src', 'lib.rs'), 'utf8');
     expect(tsstore).toContain(`pub const LENGTH_UNIT: &str = "${STORE_LENGTH_UNIT}";`);
     expect(lengthUnitOf('m', 'mm')).toMatchObject({ unit: 'm', from: 'data.open' });
@@ -325,7 +325,7 @@ test.describe('the palette and the run action', () => {
     for (const n of ['log', 'report', 'image', 'budgets', 'range-snapshot', 'range-run', 'range-fixed', 'face-on', 'log-scale', 'stored']) expect(ICON_NAMES).toContain(n);
   });
 
-  // restated for ADR 0737: the Studio's own start is the store plan by default now; none stays an explicit choice
+  // restated for: the Studio's own start is the store plan by default now; none stays an explicit choice
   test('Run again with fields stored is start_run’s store plan; the default is store plan (ADR 0737)', () => {
     const q = getRunAction('project.queue_case')!;
     expect(runEquivalents(q, { case: 'cases/a.toml', store: 'plan' }, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } });

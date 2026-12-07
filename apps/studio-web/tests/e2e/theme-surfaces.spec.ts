@@ -1,6 +1,6 @@
-// F-818: the main surfaces in each theme, in the packaged Studio at 1440 by 900 against the real engine (rcfd serve,
+// The main surfaces in each theme, in the packaged Studio at 1440 by 900 against the real engine (rcfd serve,
 // rcfd-mcp, the fake claude for Use with Claude Code), screenshotted to test-results-visual/f818/<theme>/ for the
-// maintainer's view-and-report (G13). On the run workspace the three.js canvases are checked too: the field viewport's
+// maintainer's view-and-report. On the run workspace the three.js canvases are checked too: the field viewport's
 // ground and the plots' ground are the theme's tokens, redrawn at once on a change, while the field keeps its colour
 // map (the same pixels inside the frame in every theme, except where the ground shows). The theme is chosen through the
 // palette's Theme commands; the setting is kept in a scratch file (RCFD_STUDIO_PREFERENCES).
@@ -130,7 +130,7 @@ test('the project home of an open project, and its Use with Claude Code panel', 
   await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.ph-group[data-group="runs"] tr[data-run]').first()).toBeVisible({ timeout: 20_000 });
   await everyTheme('home-open');
-  // ADR 0801 Addendum 23: the registration panel under the band (the fake claude: not registered yet)
+  // The registration panel under the band (the fake claude: not registered yet)
   await page.getByRole('button', { name: 'Use with Claude Code' }).click();
   const panel = page.getByRole('region', { name: 'Use with Claude Code' });
   await expect(panel.getByText('Not registered with Claude Code for this folder.')).toBeVisible({ timeout: 20_000 });

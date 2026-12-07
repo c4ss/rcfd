@@ -1,4 +1,4 @@
-// The run workspace (F-810) without a window: the scrubber's stops and the shared axis (src/renderer/workspace/model.ts),
+// The run workspace without a window: the scrubber's stops and the shared axis (src/renderer/workspace/model.ts),
 // the run bands of DESIGN.md with One Live Thing, the run port's request check and the reading of a run's histories
 // through the engine's read_residuals and read_project_file (src/main/run/), the one renderer module that names
 // window.studioRunData, and the stylesheet's tokens.

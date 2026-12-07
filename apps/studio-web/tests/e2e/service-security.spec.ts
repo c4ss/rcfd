@@ -1,4 +1,4 @@
-// The renderer reaches the solver service only through the allow-list (docs/studio-guardrails.md G10, F-803): the
+// The renderer reaches the solver service only through the allow-list: the
 // packaged Studio attached to a fake service that records every line it receives, so a refused call can be shown never
 // to have arrived. The real service is in service.spec.ts.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -160,7 +160,7 @@ test('the port stays in the preload script: the page never sees it, and a reload
     return { ports: (window as unknown as { __portsSeen: number }).__portsSeen, r, studio: Object.keys(window.studio).sort() };
   });
   expect(seen).toEqual({ ports: 0, r: { ok: true, result: { echo: { after: 'reload' } } }, studio: ['offPush', 'onPush', 'request'] });
-  // the reload did not touch the main process's connections (G7)
+  // the reload did not touch the main process's connections
   expect(fake.connections).toBe(2);
   const s = await untilState(page, (x) => x.status === 'connected');
   expect(s.instance).toBe(1);
@@ -174,7 +174,7 @@ test('the shell\'s ipcMain channels are still app.info and app.ready only: the s
       listeners: ipcMain.eventNames().map(String).filter((n) => n !== 'error'),
     };
   });
-  // F-818 and F-837: the shell's channels are app.info, app.ready, the close answer and the theme's two
+  // : the shell's channels are app.info, app.ready, the close answer and the theme's two
   expect(names).toEqual({ handlers: [], listeners: [] });
 });
 

@@ -1,5 +1,5 @@
 // The global teardown of the Playwright run (playwright.config.ts): ends, and prints, a packaged Studio or an
-// `rcfd serve` the run left behind (F-892, ADR 0789; the rules are in leftovers.ts). It prints and does not fail the run.
+// `rcfd serve` the run left behind. It prints and does not fail the run.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { REGISTRY_VARIABLE, sweepLeftovers } from './leftovers.js';

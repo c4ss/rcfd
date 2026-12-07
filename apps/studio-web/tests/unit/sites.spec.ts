@@ -1,6 +1,6 @@
-// Unit tests of run sites in the Studio (F-848, ADR 0739 phase 1): the engine's answers as the Studio reads them (rcfd
+// Unit tests of run sites in the Studio: the engine's answers as the Studio reads them (rcfd
 // site list --json, rcfd site check), the Where choice and its store in the user data, the link state of a remote run
-// from its folder, the action that starts a run on a site (its engine entry point and CLI line, G16; the store plan
+// from its folder, the action that starts a run on a site (its engine entry point and CLI line; the store plan
 // from start_run's dry run; nothing sent when the engine refuses), the project port's `sites` operation, and that the
 // Studio does nothing while the user has no sites file. The real engine (target/release) answers the check of an exec
 // site when it is built.
@@ -299,7 +299,7 @@ test.describe('the action that starts a run on a site (G16)', () => {
   });
 });
 
-// ---- the real engine on an exec site (the fake remote of ADR 0739's tests)
+// ---- the real engine on an exec site
 
 const mcp = findMcp();
 const bin = mcp ? path.dirname(mcp) : null;

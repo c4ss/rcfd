@@ -1,6 +1,6 @@
-// Unit tests of what stays of a learner's first path (F-813) after ADR 0808 (F-981) retired its surface (the maintainer's
-// answer of 2026-11-26, ADR 0803): the path's run action first.run_example against the engine's own sources and inventory
-// (G16) and through run control with a fake project server (start_run with the engine's start plan); the home's watch of
+// Unit tests of what stays of a learner's first path after retired its surface (the maintainer's
+// answer of 2026-11-26): the path's run action first.run_example against the engine's own sources and inventory
+// and through run control with a fake project server (start_run with the engine's start plan); the home's watch of
 // a folder that is not a project yet (it says what the folder holds, opens it once its project file appears, and stops on
 // dismiss). The tests of the surface (the step a project is at, the words of the path, its stylesheet) went with it.
 import { expect, test } from '@playwright/test';
@@ -104,7 +104,7 @@ test.describe('first.run_example (G16)', () => {
     expect(calls).toEqual([{ tool: 'start_run', args: { case: FIRST_CASE, store: 'plan' } }]);
     expect(r.ok && r.request.run).toBe('r-20261116T120000-abcd');
     expect(r.ok && (r.result['store'] as { set: string[] }).set).toEqual(['output.store_interval=6', 'output.store_precision=f32']);
-    // settled once the list holds the run (the F-807 rule, found through the joined lookup)
+    // settled once the list holds the run
     const listed = view([FIRST_CASE], [{ state: 'queued' }]);
     const asked = { ...(r.ok ? r.request : null)!, run: listed.runs.items[0]!.id };
     expect(settle([asked], listed, asked.answeredAt + 10)[0]!.settled).toBe(true);

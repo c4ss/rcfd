@@ -1,7 +1,7 @@
-// Static checks of the settings surface (F-825):
-// - no Studio-side table of case keys (G2, G15): no string in src/renderer/settings names a section of the engine's case
-//   schema or a key path of it (the F-824 inventory lists them); the surface learns them from settings.schema at run time
-// - its stylesheet keeps the rules of the F-802 stylesheets (tests/unit/tokens.spec.ts): defined tokens only, no colour
+// Static checks of the settings surface:
+// - no Studio-side table of case keys: no string in src/renderer/settings names a section of the engine's case
+// schema or a key path of it; the surface learns them from settings.schema at run time
+// - its stylesheet keeps the rules of the stylesheets (tests/unit/tokens.spec.ts): defined tokens only, no colour
 //   literal, square corners, no drop shadow (DESIGN.md, the Flat Field Rule; an inset 1px line is the selected-row edge)
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';

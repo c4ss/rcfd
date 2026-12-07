@@ -1,4 +1,4 @@
-// F-273 (ADR 0837): the reason (why) of a change shown with who and what, read from the feed, in the header's activity
+// The reason (why) of a change shown with who and what, read from the feed, in the header's activity
 // line and in the process view's rows on Claude's canvas. The packaged Studio has a copy of the quick-start project
 // open; the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and makes
 //
@@ -9,26 +9,22 @@
 // A1: after S1 to S4 the activity line shows who (Claude Code, data-actor mcp, data-pid the server's), what (the verb and
 // the thing) and why (the reason, or "not given"). A2: every journaled step of the case shows "by mcp (pid N); why: ...".
 // A3: S3's markup shows as its characters and makes no element. A4: S5 is cut after 500 code points with an ellipsis
-// (ADR 0188 J4). A5: S6 reads "not given" and the view keeps working. Each within L = 4 periods of the Studio's feed poll
-// (ADR 0188 C3-St, as ADR 0826 registers it), from the tool's result or the append.
+// . A5: S6 reads "not given" and the view keeps working. Each within L = 4 periods of the Studio's feed poll
+// , from the tool's result or the append.
 // Needs rcfd-mcp with rcfd-runner beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
-import { endProjectRunner } from '../support/runner.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 0837: 4 periods of the Studio's feed poll. */
+/** 4 periods of the Studio's feed poll. */
 const LIMIT_MS = 4 * FEED_POLL_MS;
 const CASE = 'cases/why-cavity.toml';
 const VIEW = { version: 1, title: 'Why of the cavity', panels: [{ kind: 'process', case: CASE }] };
@@ -44,50 +40,8 @@ let page: Page;
 let client: McpClient | null = null;
 const times: Record<string, number> = {};
 
-/** A minimal MCP client over stdio (as in canvas-f978.spec.ts): the part of Claude Code this test stands in for. */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Json) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Json;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Json> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 90 s`)), 90_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  async ok(name: string, args: Json): Promise<Json> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Json } | undefined;
-    if (!r || r.isError) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
-/** The why this test expects of a journal line's reason, by ADR 0837 D2, written here apart from the Studio's code. */
+/** The why this test expects of a journal line's reason, written here apart from the Studio's code. */
 function expectWhy(r: unknown): string {
   if (typeof r !== 'string' || r.trim() === '') return 'not given';
   const p = [...r];
@@ -177,25 +131,11 @@ function appendLine(reason: unknown): number {
 test.beforeAll(async () => {
   dir = await scratch('reason-f273');
   quick = await copyExample('quick-start', dir);
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, quick);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, quick);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, quick));
 });
 
 test.afterAll(async () => {
-  try {
-    client?.close();
-    await studio?.app.close();
-    for (const p of mcpPids(quick)) killPid(p);
-  } finally {
-    // ADR 0828: the runner start_run started (detached, no idle exit), ended before the folder is removed
-    await endProjectRunner(quick);
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  await closeWithClient(client, studio, quick, dir);
   console.log(`F-273 times (ms, limit ${LIMIT_MS}): ${JSON.stringify(times)}`);
 });
 
@@ -233,7 +173,7 @@ test('A2, A3: every journaled step of the case shows who and why in the process 
 });
 
 test('A4, A5: a reason over 500 code points is cut, a reason that is not a string reads "not given"', async () => {
-  // ADR 0837 amendment 1: the record of the first set-up, which looked for the activity line on the Canvas tab (it is
+  // The record of the first set-up, which looked for the activity line on the Canvas tab (it is
   // drawn on the Home tab only); see reason-f273-a1.spec.ts
   test.skip(true, 'ADR 0837 amendment 1: the defective set-up of A4 and A5; see reason-f273-a1.spec.ts');
   test.setTimeout(120_000);

@@ -1,11 +1,11 @@
-// F-816 (G8): the keyboard and assistive-technology checks of the packaged Studio, from the DOM, the keyboard and the
-// browser's own accessibility tree (Chromium's, through the DevTools protocol). No checker library (G5): the rules are
+// The keyboard and assistive-technology checks of the packaged Studio, from the DOM, the keyboard and the
+// browser's own accessibility tree (Chromium's, through the DevTools protocol). No checker library: the rules are
 // written here, each one stated where it is checked.
 //
 // - The Tab walk: Tab (or Shift+Tab) pressed until the focus comes back to where it started. Each stop is recorded with
 //   the focus indicator it shows: the outline, box shadow or border that the element (or the part that draws its ring:
 //   a switch's track, a table row's cells, the scrubber's line) has while focused and not once the focus has moved on.
-//   That is a check that an indicator is drawn, not of its colour or contrast (the maintainer removed the contrast
+// That is a check that an indicator is drawn, not of its colour or contrast (the maintainer removed the contrast
 //   requirement on 2026-11-16).
 // - Composite widgets (a list box, a grid, a tab list, a radio group) are one Tab stop; their members are reached with
 //   the arrow keys (the ARIA pattern React Aria implements). `arrowWalk` checks that.

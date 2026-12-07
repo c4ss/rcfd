@@ -1,4 +1,4 @@
-// F-852 (ADR 0781): the session Redo makes again is shown although its `created` event reaches the page late.
+// The session Redo makes again is shown although its `created` event reaches the page late.
 //
 // The cause of the time-out of undo.spec.ts:268 on Windows in CI: the settings page learned of the session Redo made
 // only by the service's event `created`, and it replaced its events listener when the session in the hash changed. An
@@ -12,7 +12,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { FakeCaseService } from '../support/fake-case-service.js';
 import { launchStudio, type Studio } from '../support/studio.js';
 
-/** ADR 0781: about ten renders of the page, a seventeenth of the 5 s an expectation waits. */
+/** About ten renders of the page, a seventeenth of the 5 s an expectation waits. */
 const DELAY_MS = 300;
 
 let fake: FakeCaseService;

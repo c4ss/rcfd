@@ -1,4 +1,4 @@
-// F-832 (G21): recording the renderer main thread's long tasks and long animation frames in the packaged Studio, and the
+// Recording the renderer main thread's long tasks and long animation frames in the packaged Studio, and the
 // machine's load while they are measured. The recorder is a PerformanceObserver on `longtask` and
 // `long-animation-frame` installed in the page; each entry is assigned to the phase (opening the project, opening a run,
 // loading a field, scrubbing, ...) whose time range holds its start.

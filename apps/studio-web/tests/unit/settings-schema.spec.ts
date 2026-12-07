@@ -1,6 +1,6 @@
-// The schema model and the learner-first disclosure of the settings surface (F-825; G2, G15; PRODUCT Principle 5), as
+// The schema model and the learner-first disclosure of the settings surface, as
 // pure functions: built from a test schema with the engine's shapes, from that schema with a key added (it appears with
-// no code change), and from the real engine's settings.schema, where every case key of the F-824 inventory must get
+// no code change), and from the real engine's settings.schema, where every case key of the inventory must get
 // exactly one control. The real-engine test needs the rcfd binary and is skipped, with the reason, without it.
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
@@ -183,7 +183,7 @@ test.describe('the engine’s UI metadata (F-826, ADR 0730)', () => {
     expect([alpha.label, alpha.help, alpha.see, alpha.advanced]).toEqual(['Velocity relaxation', 'How much of each new velocity a steady run takes.', 'case-schema.md#solver', false]);
     expect(recommendedText(alpha)).toEqual({ range: '0.5 to 0.8', source: 'A. Author, A Book, 1999' });
     expect(unitOf(leafAt(m.leaves, 'solver.max_iterations'))).toBe('iterations');
-    // a range without its source is not a recommendation (ADR 0730 Q5: no source, no range)
+    // a range without its source is not a recommendation
     const bare = withMeta();
     bare['properties']['solver']['properties']['alpha_u']['x-rcfd-recommended'] = { minimum: 0.5, maximum: 0.8 };
     expect(recommendedText(leafAt(caseModel(bare).leaves, 'solver.alpha_u'))).toBeNull();
@@ -251,7 +251,7 @@ test.describe('the real engine', () => {
     expect(m.leaves.filter((l) => l.advanced).length).toBeGreaterThan(50);
     expect(leafAt(m.leaves, 'solver.alpha_u').label).toBeTruthy();
     expect(leafAt(m.leaves, 'solver.alpha_u').advanced).toBe(false);
-    // G15: every key of every section has its place, shown or one step away
+    // Every key of every section has its place, shown or one step away
     for (const s of sections(m)) {
       if (s.node.kind !== 'group') continue;
       const k = ownKeys(s.node, {}, s.id, true);

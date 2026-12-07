@@ -1,4 +1,4 @@
-// What a run of the tests left behind, and its end (F-892, ADR 0789; the solvers, F-893, ADR 0790).
+// What a run of the tests left behind, and its end.
 //
 // A Studio that quits while the `rcfd serve` it started still runs leaves that service: it is detached, Playwright's
 // forced end (`taskkill /pid <Studio> /T /F`) finds no Studio any more whose children it could walk, and nothing else
@@ -13,12 +13,12 @@
 //      c. whose executable is in this checkout's packaged engine folder.
 //
 //   3. then processes named rcfd whose command is `run` and whose command line names a registered project folder
-//      (F-893, ADR 0790: a test's runner notes its temporary project; a solver that outlives the test's own clean-up, its
+// (: a test's runner notes its temporary project; a solver that outlives the test's own clean-up, its
 //      runner shut down or killed, is the test's).
 //
 // Rules 1 and 2c apply only when the registry has a launch (a run of the unit tests alone touches no packaged copy).
 // A project line takes no part in rules 1 and 2. A process of another name is never chosen (a pid can be reused), and
-// neither is rcfd-runner or rcfd-mcp: the runner has a life of its own (G7).
+// neither is rcfd-runner or rcfd-mcp: the runner has a life of its own.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, readlinkSync } from 'node:fs';
 import path from 'node:path';
@@ -44,7 +44,7 @@ export interface Launch {
   readonly studioPid?: number;
   /** The spec file that launched it. */
   readonly spec?: string;
-  /** F-893: the line is a test's project folder (tests/support/runner.ts), not a Studio's launch. */
+  /** The line is a test's project folder (tests/support/runner.ts), not a Studio's launch. */
   readonly project?: true;
 }
 
@@ -113,7 +113,7 @@ export function chooseLeftovers(procs: readonly ProcessRow[], ctx: SweepContext)
     } else if (ctx.packagedBin && p.exe !== '' && within(p.exe, ctx.packagedBin, platform)) rule = 'packaged-engine';
     if (rule) out.push({ pid: p.pid, kind: 'service', cmd: p.cmd, rule, spec });
   }
-  // F-893 (ADR 0790): a solver under a test's project folder (its --case-dir, --pause-file and --stop-file are there)
+  // A solver under a test's project folder (its --case-dir, --pause-file and --stop-file are there)
   const sep = platform === 'win32' ? '\\' : '/';
   for (const p of procs) {
     if (baseName(p.name, platform) !== 'rcfd' || !RUN_COMMAND.test(p.cmd)) continue;
@@ -168,7 +168,7 @@ export function noteLaunch(launch: Launch, file: string | undefined = process.en
   }
 }
 
-/** F-893: notes a test's project folder in the run's registry (rule 3); `spec` is the spec file that uses it. */
+/** Notes a test's project folder in the run's registry (rule 3); `spec` is the spec file that uses it. */
 export function noteProject(dir: string, spec: string | null, file: string | undefined = process.env[REGISTRY_VARIABLE]): void {
   noteLaunch({ dir, project: true, ...(spec ? { spec } : {}) }, file);
 }

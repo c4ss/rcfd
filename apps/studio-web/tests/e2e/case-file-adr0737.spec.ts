@@ -1,10 +1,10 @@
-// ADR 0737 (F-837) in the packaged Studio, against the real engine (`rcfd serve --ui`): a case file outside any project
+// in the packaged Studio, against the real engine (`rcfd serve --ui`): a case file outside any project
 // opened with Open a case file (the main process's dialog, stubbed to answer the file), the estimate line from the
 // engine's case.facts, Refine x2 (the doubled counts as unsaved changes), the save by the service's case.save (the
 // changed lines, the comment kept, no lock file left), a file changed outside shown as a conflict with nothing written,
 // an undo of Refine x2 after another writer set a count shown as
-// the conflict panel (ADR 0736 P2: the counts it left are checked and sent as base_value), and a mesh-file case refused
-// with the engine's reason and the error catalogue's line of its code, 1009 MESH_FILE (restated for ADR 0737's change of
+// the conflict panel, and a mesh-file case refused
+// with the engine's reason and the error catalogue's line of its code, 1009 MESH_FILE (restated for's change of
 // 2026-11-17: it was 1004, whose line is about paths and limits), the estimate line's "No estimate" with its code's line.
 // Screenshots at 1440 by 900 to test-results-visual/adr0737/.
 //

@@ -1,4 +1,4 @@
-// F-832 (G21, G9): no engine or data work on the renderer's main thread. In the packaged Studio at 1440 x 900, with a
+// No engine or data work on the renderer's main thread. In the packaged Studio at 1440 x 900, with a
 // PerformanceObserver on `longtask` and `long-animation-frame` installed before the measurement, the test opens a
 // project, opens a run of 1e5 cells in the run workspace, scrubs through its 20 snapshots (one stop at a time, each
 // drawn, then a held key), changes the field, and loads fields of the same store on the field viewport's own page.

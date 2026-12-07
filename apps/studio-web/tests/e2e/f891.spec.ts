@@ -1,4 +1,4 @@
-// F-891, ADR 0788 (check E1) in the packaged Studio, against the real engine: the runner-budgets panel and the
+// (check E1) in the packaged Studio, against the real engine: the runner-budgets panel and the
 // project's change feed. The feed has an entry for every journal line that names .rcfd/runner-config.json, this window's
 // own writes among them, and the entry reaches the panel up to a feed poll after the write. The panel looks at the file
 // then and acts only if it is not the file it holds; it calls values typed only when a field differs from the file.

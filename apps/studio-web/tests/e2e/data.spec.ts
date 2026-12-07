@@ -1,7 +1,7 @@
-// Bulk field data in the packaged Studio (F-804; guardrails G2, G3 (P12), G10, G21): the page asks `window.studioData`
-// for every field of every snapshot of the ADR 0350 data set of 1e5 cells (raw and deflated, made afresh by the Rust
+// Bulk field data in the packaged Studio ( (P12)): the page asks `window.studioData`
+// for every field of every snapshot of the data set of 1e5 cells (raw and deflated, made afresh by the Rust
 // example `f447_bench gen`; the main process's worker reads `store.rts`), and every value it receives equals the Rust reader's, bit for bit: SHA-256 of every field computed in the page against the
-// reference bytes, and the differing bits counted in the page (XOR and population count, as ADR 0350 did) for all
+// reference bytes, and the differing bits counted in the page for all
 // snapshots of `p`, with the negative control NC2. Also: the bridge's shape, the refusals, cancellation, a reload.
 //
 // Needs `f447_bench` (tests/support/f447.ts); without it these tests are skipped and say why.

@@ -97,7 +97,7 @@ export function alive(pid: number): boolean {
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
-  // ADR 0804: on Linux a process that has ended but is not yet reaped (state Z of /proc/<pid>/stat) still answers signal 0
+  // On Linux a process that has ended but is not yet reaped (state Z of /proc/<pid>/stat) still answers signal 0
   if (process.platform === 'linux') {
     try {
       const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
@@ -109,7 +109,7 @@ export function alive(pid: number): boolean {
   return true;
 }
 
-/** A lid-driven box case (the case of ADR 0350's spike, written here): `n` cells per direction. */
+/** A lid-driven box case: `n` cells per direction. */
 export function boxToml(n: [number, number, number]): string {
   const walls = ['xmin', 'xmax', 'ymin', 'zmin', 'zmax'].map((p) => `[boundaries.${p}]\nvelocity = "fixed"\n`).join('');
   return `title = "F-803 lid-driven box"

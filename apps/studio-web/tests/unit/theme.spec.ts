@@ -1,7 +1,7 @@
-// F-818, the themes: each theme is a value for every DESIGN.md colour, the light theme is DESIGN.md's palette and its
+// The themes: each theme is a value for every DESIGN.md colour, the light theme is DESIGN.md's palette and its
 // CSS is the unchanged :root block, each themed colour keeps its hue (so its one job, the Colour Has a Job Rule), the
 // field's colour map is not a token, and the setting is parsed, kept and mapped to the native theme as documented.
-// No contrast requirement is checked (G8: none is imposed).
+// No contrast requirement is checked.
 import { expect, test } from '@playwright/test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';

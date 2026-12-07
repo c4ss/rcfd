@@ -1,4 +1,4 @@
-// ADR 0801 Addendum 21, "Engine found without setup": where the Studio finds its engine (src/main/engine/locate.ts),
+// "Engine found without setup": where the Studio finds its engine (src/main/engine/locate.ts),
 // the switches a shortcut can carry (src/main/project/argv.ts), and what the project server (src/main/project/config.ts)
 // and the service (src/main/service/config.ts) make of it. Pure functions with fake file checks; no Electron.
 //

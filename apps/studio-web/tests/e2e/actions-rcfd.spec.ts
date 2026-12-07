@@ -1,4 +1,4 @@
-// The action layer against the real `rcfd serve` (F-827; G16, G17, G18): every action's method is one the service
+// The action layer against the real `rcfd serve`: every action's method is one the service
 // offers; the undo hooks of settings.set and settings.remove restore what was there. No Electron: the requests cross the main
 // process's client and port bridge as in the Studio (tests/support/action-transport.ts).
 //
@@ -25,8 +25,8 @@ async function serve(): Promise<RunningRcfd> {
 
 test.describe('actions on the real service', () => {
   test('every action calls a method the service offers (data.info only with data.* on)', async () => {
-    // restated 2026-11-17 (ADR 0732): the service as the Studio starts it, with --ui, whose methods (help.* of ADR 0730,
-    // mesh.preview of ADR 0732) have actions; without it this list also held the --ui methods
+    // restated 2026-11-17: the service as the Studio starts it, with --ui, whose methods (help.*,
+    // mesh.preview) have actions; without it this list also held the --ui methods
     const s = await startRcfd(rcfd!, 0, ['--ui']);
     leftovers.add(s.pid);
     const c = await RpcConnection.connectTcp('127.0.0.1', s.port);
@@ -47,7 +47,7 @@ test.describe('actions on the real service', () => {
         const r = await d.dispatch('settings.get', { session, path: p });
         return r.ok ? (r.result as { value: unknown }).value : r.error;
       };
-      /** Dispatches the inverse of an entry in order (what F-829's undo will do): whether each step succeeded. */
+      /** Dispatches the inverse of an entry in order: whether each step succeeded. */
       const undo = async (steps: readonly { action: string; params: object }[] | null | undefined) => {
         const out: boolean[] = [];
         for (const c of steps ?? []) {

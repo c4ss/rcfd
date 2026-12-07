@@ -1,5 +1,5 @@
-// The design tokens (F-802): tokens.css is exactly what tokens.ts generates, every stylesheet uses only defined tokens
-// and no colour literals, and tokens.ts holds DESIGN.md's values (its frontmatter and .impeccable/design.json), with no
+// The design tokens: tokens.css is exactly what tokens.ts generates, every stylesheet uses only defined tokens
+// and no colour literals, and tokens.ts holds DESIGN.md's values, with no
 // deviations; where DESIGN.md is silent (text selection, scrollbar) the values are the prototype's.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -74,7 +74,7 @@ const sidecar = JSON.parse(read(repo, '.impeccable', 'design.json')) as {
 };
 const ext = sidecar.extensions;
 /** The colour roles DESIGN.md names in its frontmatter beside the palette (role: the palette colour it is). */
-// none since ADR 0801 Addendum 23 removed the Claude Code panel and its claude-head role; kept for the next one
+// none removed the Claude Code panel and its claude-head role; kept for the next one
 const FRONTMATTER_ROLES: Readonly<Record<string, keyof typeof palette>> = {};
 const named = <T extends { name: string }>(list: T[], name: string): T => {
   const hit = list.find((x) => x.name === name);
@@ -89,7 +89,7 @@ test.describe('tokens.css and tokens.ts', () => {
   });
 
   test('tokens.css declares each custom property once, and every one is a token of tokens.ts', () => {
-    // the :root block (DESIGN.md's light theme); the theme blocks after it are tests/unit/theme.spec.ts's (F-818)
+    // the:root block (DESIGN.md's light theme); the theme blocks after it are tests/unit/theme.spec.ts's
     const file = read(renderer, 'design', 'tokens.css').split('\n}\n')[0]!;
     const declared = [...file.matchAll(/^\s*(--[a-z0-9-]+):\s*(.+);$/gm)].map((m) => [m[1]!, m[2]!] as const);
     expect(declared).toEqual(cssCustomProperties());

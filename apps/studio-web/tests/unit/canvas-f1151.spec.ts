@@ -1,4 +1,4 @@
-// F-1151 (ADR 1053), U1: the choices shared by the two field views of a following panel
+// U1: the choices shared by the two field views of a following panel
 // (src/renderer/field/sharedChoices.ts), without a window. Two views follow one SharedChoices as FieldViewport.tsx's
 // useChoice makes them follow (each holds its own value, starts from the choice made, else its default, and takes every
 // later choice of its key):

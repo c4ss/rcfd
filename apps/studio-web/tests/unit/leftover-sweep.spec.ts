@@ -1,4 +1,4 @@
-// F-892, ADR 0789 (T2): what the global teardown ends after a run (tests/support/leftovers.ts). (a) the choice, as a
+// (T2): what the global teardown ends after a run (tests/support/leftovers.ts). (a) the choice, as a
 // pure function over a list of processes and the run's registry; (b) with the real `rcfd serve` where it is built: one
 // started with its journal folder under a registered state folder, and no service.json, is ended and named; one whose
 // state folder is not registered is left alone.

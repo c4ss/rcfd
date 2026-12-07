@@ -1,8 +1,8 @@
-// F-994 (ADR 1037): the page of export_view carries the Studio's Archivo faces (400, 500, 700) as data, and is drawn in
-// them, in the e2e set-up of ADR 0823. The packaged Studio has the f994 project open (a copy of quick-start with
-// meshes/box.msh); the test is the MCP client (`rcfd-mcp --project`): show_view of X1 (ADR 0823), export_view {}, the
+// The page of export_view carries the Studio's Archivo faces (400, 500, 700) as data, and is drawn in
+// them, in the e2e set-up. The packaged Studio has the f994 project open (a copy of quick-start with
+// meshes/box.msh); the test is the MCP client (`rcfd-mcp --project`): show_view of X1, export_view {}, the
 // page opened in a new window of the Studio's Electron in a session of its own where every request other than the page's
-// own file: URL is cancelled and counted (ADR 0823's openOffline). F1: for each weight the page's text is drawn in a
+// own file: URL is cancelled and counted. F1: for each weight the page's text is drawn in a
 // font of the page (CDP CSS.getPlatformFontsForNode: isCustomFont) named Archivo, the Studio's for that weight. F2: no
 // other request; nine Archivo faces, none in error, one loaded per weight. F3: the page's nine payloads are the woff2
 // files of the Studio's build (dist/renderer/assets), with the weight and unicode-range of the built rules. F4 (negative
@@ -10,14 +10,12 @@
 //
 // Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { appRoot, killPid } from '../support/rcfd.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
+import { appRoot } from '../support/rcfd.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
@@ -28,7 +26,7 @@ const OTHER = 'r-20261028T152641-5cc1';
 const RE100 = 'cases/cavity-re100.toml';
 const WEIGHTS = ['400', '500', '700'] as const;
 
-/** X1 of ADR 0823: ADR 0805 V2's view. */
+/** X1:'s view. */
 const X1 = {
   version: 1,
   title: 'Cavity',
@@ -44,48 +42,6 @@ const X1 = {
   ],
 };
 
-/** A minimal MCP client over stdio (as in export-view-f980.spec.ts). */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 120 s`)), 120_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError === true) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 type Font = { familyName: string; postScriptName?: string; isCustomFont: boolean; glyphCount: number };
 type Fonts = Record<string, Font[]>;
@@ -164,7 +120,7 @@ async function openOffline(f: string): Promise<{ page: Page; requests: string[] 
   return { page: pg, requests: await studio.app.evaluate(() => (globalThis as unknown as { f994Requests: string[] }).f994Requests) };
 }
 
-/** Requests other than the page's own file: URL (the rule of ADR 0823 E1). */
+/** Requests other than the page's own file: URL. */
 const others = (r: string[]) => r.filter((u) => u !== r[0] || !u.startsWith('file:'));
 
 /** The @font-face rules of a stylesheet's text: weight, style, unicode-range (whitespace out, upper case) and woff2 source. */
@@ -181,13 +137,7 @@ test.beforeAll(async () => {
   dir = await scratch('export-f994');
   project = await copyExample('quick-start', dir);
   writeFileSync(path.join(project, 'meshes', 'box.msh'), '$MeshFormat\n2.2 0 8\n$EndMeshFormat\n');
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, project);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, project);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, project));
   const shown = await client.ok('show_view', { view: X1, reason: 'F-994 e2e' });
   const id = shown['id'] as string;
   const root = `[data-canvas-view="${id}"]`;
@@ -217,10 +167,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  client?.close();
-  await studio?.app.close();
-  for (const p of mcpPids(project)) killPid(p);
-  await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  await closeWithClient(client, studio, project, dir);
 });
 
 test('F1: the page is drawn in the Studio’s Archivo faces, 400, 500 and 700', () => {
@@ -249,10 +196,10 @@ test('F2: no request beyond the page’s own file; nine Archivo faces, none in e
   expect(loaded).toEqual(['400', '500', '700']);
 });
 
-// ADR 1037 amendment 2: a known-miss record (the ranges compared as text; the build's minifier writes them shorter), skipped
+// A known-miss record (the ranges compared as text; the build's minifier writes them shorter), skipped
 test.skip('F3: the nine payloads are the woff2 files of the Studio’s build, with its weights and ranges', () => {
   const html = readFileSync(file, 'utf8');
-  // ADR 1037 amendment 1: from the first <style> to the first </style> after it (base.css names <style> in a comment)
+  // From the first <style> to the first </style> after it (base.css names <style> in a comment)
   const at = html.indexOf('<style>') + '<style>'.length;
   const style = html.slice(at, html.indexOf('</style>', at));
   const pageRules = rulesOf(style).map((r) => ({ ...r, bytes: Buffer.from(r.src.replace('data:font/woff2;base64,', ''), 'base64') }));
@@ -284,7 +231,7 @@ test.skip('F3: the nine payloads are the woff2 files of the Studio’s build, wi
   expect(builtHeld).toBe(9);
 });
 
-/** ADR 1037 amendment 2: the code points a unicode-range names (U+X, U+X-Y, U+X? with ? any hex digit), as a sorted list. */
+/** The code points a unicode-range names (U+X, U+X-Y, U+X? with ? any hex digit), as a sorted list. */
 function codePoints(range: string): number[] {
   const out = new Set<number>();
   for (const part of range.split(',').filter((x) => x !== '')) {
@@ -299,7 +246,7 @@ function codePoints(range: string): number[] {
 
 test('F3a: the nine payloads are the woff2 files of the Studio’s build, with its weights and code points', () => {
   const html = readFileSync(file, 'utf8');
-  // ADR 1037 amendment 1: from the first <style> to the first </style> after it (base.css names <style> in a comment)
+  // From the first <style> to the first </style> after it (base.css names <style> in a comment)
   const at = html.indexOf('<style>') + '<style>'.length;
   const style = html.slice(at, html.indexOf('</style>', at));
   const pageRules = rulesOf(style).map((r) => ({ ...r, bytes: Buffer.from(r.src.replace('data:font/woff2;base64,', ''), 'base64') }));

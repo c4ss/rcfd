@@ -1,23 +1,23 @@
-// The derived pictures of the field viewport (F-809; guardrails G3, G6), in Node, against the engine, on real stores:
+// The derived pictures of the field viewport, in Node, against the engine, on real stores:
 // the f447 boxes made afresh by the Rust example `f447_bench gen` (3D, with the Rust reader's reference bytes), the
 // quick-start cavity (2D) and the axial-fan passage (3D) of example-projects, read by the TypeScript reader of
-// store.rts (route R2, bit for bit the Rust reader's, F-804).
+// store.rts.
 //
 // - T1: the Studio's 2D verdict equals the engine's (`render_field` of the project server draws 2D cases only and
 //   refuses a 3D one), on the quick-start and axial-fan runs;
 // - availability: a cut plane and an iso-surface on a 2D case, vectors and streamlines without their components, and
-//   every derived picture of a store read through the service (the engine makes them of a local store, ADR 0738) are
-//   unavailable, each with its reason in words (G6); the rest are available;
-// - T2: the cut-plane rule of the removed rcfd-render (n . p <= d; F-838 removed the crate and the check of its shader
-//   text), and the Studio's statement of it (the mesh grid's mask; the cut surface is the engine's, G2 below);
+// every derived picture of a store read through the service are
+// unavailable, each with its reason in words; the rest are available;
+// - T2: the cut-plane rule of the removed rcfd-render (n. p <= d removed the crate and the check of its shader
+// text), and the Studio's statement of it;
 // - T3: the constants of overlay_vectors and render.png read from the Rust source; every arrow against an independent
 //   f64 recomputation (the same arrows, each point within 2^-20 of the largest extent) and the stored components bit
 //   for bit (the Rust reader's reference bytes);
 // - the controls' pictograms are on the 14-unit grid;
-// - G2 (ADR 0738): the engine's `cut_surface` (`rcfd post derive`) is the Studio's T2 and T3 sets: the surface
+// -: the engine's `cut_surface` (`rcfd post derive`) is the Studio's T2 and T3 sets: the surface
 //   triangles, the triangles the cut keeps whole, and the arrows, on the quick-start cavity and the axial-fan passage.
 //
-// The tolerances are the ones registered in ADR 0801, addendum F-809, before the code. Needs `f447_bench` for the boxes
+// The tolerances are the ones registered, before the code. Needs `f447_bench` for the boxes
 // and `rcfd-mcp` for the engine's verdict; without them those tests are skipped and say why.
 import { expect, test } from '@playwright/test';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -138,7 +138,7 @@ test('T1: the f447 boxes are 3D', () => {
   }
 });
 
-// ---- availability (G6) -----------------------------------------------------------------------------------------------
+// ---- availability -----------------------------------------------------------------------------------------------
 
 test('a cut plane and an iso-surface on a 2D case, vectors and streamlines without components, and the service route are unavailable, with the reason', () => {
   const qs = open(exampleRun('quick-start').dir);
@@ -148,7 +148,7 @@ test('a cut plane and an iso-surface on a 2D case, vectors and streamlines witho
   const cut2 = availability('cut', ctx2);
   expect(cut2.ok).toBe(false);
   if (!cut2.ok) expect(cut2.reason).toMatch(/2D case \(one cell layer, thinnest along z\)/);
-  // the quick-start store holds ux, uy, p: the in-plane arrows and the streamlines (ADR 0738) apply
+  // the quick-start store holds ux, uy, p: the in-plane arrows and the streamlines apply
   expect(availability('vectors', ctx2)).toEqual({ ok: true });
   expect(availability('streamlines', ctx2)).toEqual({ ok: true });
   const iso2 = availability('iso', ctx2);
@@ -175,7 +175,7 @@ test('on a 3D store the cut plane and the arrows apply; without uz the arrows do
   const noUz = availability('vectors', { ...ctx, fields: b.fields.filter((f) => f.name !== 'uz') });
   expect(noUz.ok).toBe(false);
   if (!noUz.ok) expect(noUz.reason).toMatch(/no cell field uz.*arrows of a 3D case need ux, uy, uz/);
-  // ADR 0738: the engine's iso-surface and streamlines apply; an iso-surface of values that are not one stored field
+  // The engine's iso-surface and streamlines apply; an iso-surface of values that are not one stored field
   // (a difference of two runs) does not, nor any picture on the service route
   expect(availability('iso', ctx)).toEqual({ ok: true });
   expect(availability('streamlines', ctx)).toEqual({ ok: true });
@@ -187,7 +187,7 @@ test('on a 3D store the cut plane and the arrows apply; without uz the arrows do
 // ---- T2 ------------------------------------------------------------------------------------------------------------
 
 test('T2: the cut plane is rcfd-render’s rule, only points with n . p <= d are drawn', () => {
-  // the reference was rcfd-render's shader (discard where dot(n, p) > d); the crate was removed (F-838), the rule stays
+  // the reference was rcfd-render's shader (discard where dot(n, p) > d); the crate was removed, the rule stays
   // the Studio's shader mask says the same (FieldCanvas.tsx)
   expect(rust('apps/studio-web/src/renderer/field/FieldCanvas.tsx')).toContain('dot(vec3(n), positionWorld).lessThanEqual(d)');
   // the planes: n = e_a keeps p[a] <= d; n = -e_a keeps p[a] >= d; d is the f32 of the position
@@ -349,7 +349,7 @@ test('the derived-picture pictograms are on the 14-unit grid, at 0, 45 and 90 de
   }
 });
 
-// ---- G2 (ADR 0738): the engine's cut and arrows are the Studio's ------------------------------------------------------
+// ----: the engine's cut and arrows are the Studio's ------------------------------------------------------
 
 interface GlbPrimitive {
   readonly mode: number;

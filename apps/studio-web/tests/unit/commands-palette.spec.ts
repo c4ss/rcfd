@@ -1,4 +1,4 @@
-// The command palette's model (F-831; G20, G16): generated from the action registries, so every registered action and
+// The command palette's model: generated from the action registries, so every registered action and
 // Studio command is in it exactly once and is found by its name and by its id; each shows its CLI and Claude Code
 // equivalent or says why there is none; the palette's stylesheet keeps to the design tokens.
 import { expect, test } from '@playwright/test';

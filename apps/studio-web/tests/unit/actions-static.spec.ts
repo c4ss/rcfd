@@ -1,4 +1,4 @@
-// A static check over src/renderer (F-827, G16): the engine is reached only through the action dispatcher. One module,
+// A static check over src/renderer: the engine is reached only through the action dispatcher. One module,
 // src/renderer/actions/index.ts, may ask the service part of window.studio; no other renderer file may name its ops, reach the window's
 // members by computed name, or call a service method by name. A surface calls `dispatch('<action id>', params)`.
 import { expect, test } from '@playwright/test';

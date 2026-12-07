@@ -1,6 +1,6 @@
-// ADR 0738 (F-809, E-809d): the data port's `derive` operation, in Node. Main runs the engine's `rcfd post derive` on a
+// The data port's `derive` operation, in Node. Main runs the engine's `rcfd post derive` on a
 // local store inside a data root and hands back the GLB it wrote, byte for byte (the file the CLI writes, which the
-// project tool `derive_picture` writes too, G16); the page's arguments are checked member by member before anything
+// project tool `derive_picture` writes too); the page's arguments are checked member by member before anything
 // runs, and become the command's flags only.
 //
 // - parseDataRequest takes `derive` in its exact shape and refuses every other one, with the reason;
@@ -87,7 +87,7 @@ test('deriveFlags and deriveEngine', () => {
   expect(deriveEngine({ RCFD_STUDIO_RCFD: path.join('E:', 'r', exe) }, isFile, vars)).toEqual({ ok: true, rcfd: path.join('E:', 'r', exe) });
   expect(deriveEngine({ RCFD_STUDIO_RCFD: path.join('E:', 'q', exe) }, isFile, vars).ok).toBe(false);
   expect(deriveEngine({ RCFD_STUDIO_MCP: path.join('E:', 'm', 'rcfd-mcp.exe') }, isFile, vars)).toEqual({ ok: true, rcfd: path.join('E:', 'm', exe) });
-  // The engine the Studio chose (ADR 0801 Addendum 21): a complete folder gives its rcfd, an incomplete one its reason.
+  // The engine the Studio chose: a complete folder gives its rcfd, an incomplete one its reason.
   expect(deriveEngine({}, isFile, { from: 'bundled', dir: path.join('E:', 'b'), missing: [] })).toEqual({ ok: true, rcfd: path.join('E:', 'b', exe) });
   const gap = deriveEngine({}, isFile, { from: 'checkout', dir: path.join('E:', 't'), missing: [{ name: 'rcfd', pkg: 'rcfd-cli' }] });
   expect(gap.ok).toBe(false);
@@ -111,7 +111,7 @@ test('StudioData derive: the CLI’s file, the data roots, the refusals and the 
     const r = (await ask(args).promise) as Extract<DataWireResult, { kind: 'derive' }>;
     expect(r.kind).toBe('derive');
     const summary = JSON.parse(r.summary);
-    // the engine's unit of the stored mesh is the one the Studio shows before a reply names it (ADR 0738 P5)
+    // the engine's unit of the stored mesh is the one the Studio shows before a reply names it
     expect(summary.length_unit).toBe(STORE_LENGTH_UNIT);
     expect(summary.snapshot.index).toBe(0);
     // the same file the CLI writes of the same arguments

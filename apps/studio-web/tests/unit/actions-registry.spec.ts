@@ -1,4 +1,4 @@
-// Unit tests of the action registry (F-827, src/shared/actions/): every action has an engine equivalent (G16), the
+// Unit tests of the action registry: every action has an engine equivalent, the
 // allow-list has no method without an action, the parameter schemas and their types, the availability rules, and the
 // CLI and MCP equivalents. The engine side is read from the engine's own sources (the method list of service.info, the
 // CLI's `call` command, the MCP server's tools); tests/e2e/actions-rcfd.spec.ts checks the method list against the real
@@ -34,7 +34,7 @@ function rustList(src: string, name: string): string[] {
 
 /** What the engine offers, from its sources. */
 function engine() {
-  // the opt-in families: data.* (protocol 1.2) and help.* (rcfd serve --ui, ADR 0730)
+  // the opt-in families: data.* (protocol 1.2) and help.*
   const methods = new Set([
     ...rustList(rust('crates/rcfd-api/src/service.rs'), 'METHODS'),
     ...rustList(rust('crates/rcfd-api/src/data_service.rs'), 'DATA_METHODS'),
@@ -57,7 +57,7 @@ function engine() {
   return { methods, hasCall, mcpCalls };
 }
 
-/** Why an action has no engine equivalent (G16), or an empty list. */
+/** Why an action has no engine equivalent, or an empty list. */
 function engineProblems(a: RegisteredAction, e: ReturnType<typeof engine>): string[] {
   const out: string[] = [];
   if (!(SERVICE_METHODS as readonly string[]).includes(a.id)) out.push(`${a.id}: ${a.id} is not on the service allow-list`);
@@ -102,7 +102,7 @@ test.describe('the registry', () => {
   });
 
   test('the actions that F-829 can undo, and how', () => {
-    // restated for ADR 0737: mesh.refine {apply: true} is undone by setting each count back (its reply's edits)
+    // restated for: mesh.refine {apply: true} is undone by setting each count back (its reply's edits)
     expect(ACTIONS.filter((a) => a.undo).map((a) => a.id)).toEqual(['session.create', 'session.close', 'settings.set', 'settings.remove', 'mesh.refine']);
     const refine = getAction('mesh.refine')!;
     const edits = { edits: [{ path: 'mesh.nx', before: 8, after: 16 }, { path: 'mesh.ny', before: 8, after: 16 }] };
@@ -199,7 +199,7 @@ test.describe('availability', () => {
 
   test('no service or no connection: nothing is available, and the reason says why (G19)', () => {
     for (const a of ACTIONS) {
-      // ADR 0801 Addendum 21: the reason is the service's own (what was looked for and what is missing)
+      // The reason is the service's own (what was looked for and what is missing)
       expect(availability(a, { service: { status: 'off', lastError: 'The Studio was started without an engine (--no-engine).' } }, { session: 's1' })).toEqual({
         available: false,
         reason: 'No rcfd service: The Studio was started without an engine (--no-engine).',

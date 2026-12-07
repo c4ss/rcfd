@@ -1,7 +1,7 @@
-// The project trash (ADR 0736, F-829) in the packaged Studio, against the real engine (rcfd-mcp --project): on a copy of
+// The project trash in the packaged Studio, against the real engine (rcfd-mcp --project): on a copy of
 // the quick-start project, by the window's own controls.
 // - Move a finished run to the trash: the decision panel names what moves, the engine moves runs/<id>/ into
-//   .rcfd/trash/, the home lists it in Trash; Undo (the F-829 history step) puts it back byte for byte.
+// .rcfd/trash/, the home lists it in Trash; Undo puts it back byte for byte.
 // - Move a run's results: fields/ and output/ go, the run's record stays; Empty trash, behind the decision panel, has the
 //   engine remove them for good.
 // - Move a case file, then Restore it from the Trash list.

@@ -1,4 +1,4 @@
-// ADR 0737 (F-837) in the Studio, without the engine: a case file outside a project bound with the hash the service's
+// in the Studio, without the engine: a case file outside a project bound with the hash the service's
 // journal recorded and saved by the service's `case.save` (the changed lines, the hash compared; 1008 is the conflict,
 // never an overwrite), only files the open dialog gave; the case port's two new operations; the #/case/file route; the
 // estimate line read from a `case.facts` reply (the Studio computes no part of the run-time rule); the new methods on
@@ -188,7 +188,7 @@ test.describe('the estimate line and Refine x2 (ADR 0737)', () => {
     walk(src);
     for (const f of files) {
       const t = readFileSync(f, 'utf8');
-      // ADR 0153's constants, by value and by name
+      // 's constants, by value and by name
       expect(t, f).not.toMatch(/4\.7e-6|COURANT_TARGET|CELL_STEP_SECONDS|MIN_STEPS/);
     }
   });
