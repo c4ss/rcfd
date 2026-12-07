@@ -12,17 +12,15 @@ import {
   SERVICE_METHODS,
   type PortRequest,
   type ServiceError,
-  type ServiceMethod,
   type ServiceReply,
   type ServiceState,
 } from '../../shared/service.js';
 import type { ClientEventBatch } from './client.js';
 import { RpcError } from './rpc.js';
 import { packResult } from '../../shared/monitors.js';
-import type { PartPort } from '../port.js';
+import { exactKeys, isId, isPlainObject, type PartPort } from '../port.js';
+import { isOneOf, type Obj } from '../../shared/json.js';
 import type { PortMessage } from '../../shared/ipc.js';
-
-const ALLOWED = new Set<string>(SERVICE_METHODS);
 
 /** Limits of the parameters of one call: nesting depth and number of values. */
 const MAX_PARAM_DEPTH = 64;
@@ -35,14 +33,6 @@ export interface BridgeClient {
   onState(listener: (s: ServiceState) => void): () => void;
   onEvents(listener: (b: ClientEventBatch) => void): () => void;
 }
-
-const isPlainObject = (v: unknown): v is Record<string, unknown> => {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-};
-
-const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
 /** Null when `v` is made of JSON values only (null, booleans, finite numbers, strings, arrays, plain objects). */
 export function jsonProblem(v: unknown): string | null {
@@ -72,67 +62,57 @@ export function jsonProblem(v: unknown): string | null {
   return walk(v, 0, 'params');
 }
 
-const exactKeys = (o: Record<string, unknown>, required: readonly string[], optional: readonly string[]): string | null => {
-  for (const k of required) if (!Object.hasOwn(o, k)) return `missing '${k}'`;
-  for (const k of Object.keys(o)) if (!required.includes(k) && !optional.includes(k)) return `unexpected '${k}'`;
-  return null;
-};
-
 type Parsed = { readonly ok: true; readonly request: PortRequest } | { readonly ok: false; readonly id: number | null; readonly error: ServiceError };
+
+type Bad = (message: string, code?: ServiceError['code']) => Parsed;
+
+/** A `call`: a method on the Studio's list, JSON parameters, a bounded time limit. */
+function parseCall(raw: Obj, id: number, bad: Bad): Parsed {
+  const k = exactKeys(raw, ['op', 'id', 'method'], ['params', 'timeoutMs']);
+  if (k) return bad(`call: ${k}`);
+  const { method, params, timeoutMs: t } = raw;
+  if (typeof method !== 'string') return bad('call: the method must be a string');
+  if (!isOneOf(SERVICE_METHODS, method)) return bad(`call: '${method.slice(0, 80)}' is not on the Studio's list of service methods`, 'not_allowed');
+  if (params !== undefined) {
+    if (!isPlainObject(params)) return bad('call: params must be an object');
+    const p = jsonProblem(params);
+    if (p) return bad(`call: ${p}`);
+  }
+  if (t !== undefined && !(typeof t === 'number' && Number.isInteger(t) && t >= MIN_CALL_TIMEOUT_MS && t <= MAX_CALL_TIMEOUT_MS)) {
+    return bad(`call: timeoutMs must be an integer from ${MIN_CALL_TIMEOUT_MS} to ${MAX_CALL_TIMEOUT_MS}`);
+  }
+  const request: PortRequest = { op: 'call', id, method, ...(params !== undefined ? { params } : {}), ...(t !== undefined ? { timeoutMs: t } : {}) };
+  return { ok: true, request };
+}
+
+/** A `subscribe` or `unsubscribe` of event batches. */
+function parseSubscription(raw: Obj, id: number, bad: Bad): Parsed {
+  const op = raw['op'] === 'subscribe' ? 'subscribe' : 'unsubscribe';
+  const k = exactKeys(raw, ['op', 'id', 'subscription'], op === 'subscribe' ? ['session'] : []);
+  if (k) return bad(`${op}: ${k}`);
+  const { subscription, session } = raw;
+  if (!isId(subscription)) return bad(`${op}: subscription must be a non-negative integer`);
+  if (op === 'unsubscribe') return { ok: true, request: { op, id, subscription } };
+  if (session !== undefined && (typeof session !== 'string' || session.length > 256)) return bad('subscribe: session must be a string');
+  return { ok: true, request: { op, id, subscription, ...(session !== undefined ? { session } : {}) } };
+}
 
 /** Checks one message from the port. Anything not exactly a PortRequest is refused, with the reason. */
 export function parseRequest(raw: unknown): Parsed {
   if (!isPlainObject(raw)) return { ok: false, id: null, error: { code: 'bad_request', message: 'a request is a plain object' } };
   const id = isId(raw['id']) ? raw['id'] : null;
-  const bad = (message: string, code: ServiceError['code'] = 'bad_request'): Parsed => ({ ok: false, id, error: { code, message } });
+  const bad: Bad = (message, code = 'bad_request') => ({ ok: false, id, error: { code, message } });
   if (id === null) return bad("'id' must be a non-negative integer");
   switch (raw['op']) {
-    case 'call': {
-      const k = exactKeys(raw, ['op', 'id', 'method'], ['params', 'timeoutMs']);
-      if (k) return bad(`call: ${k}`);
-      const method = raw['method'];
-      if (typeof method !== 'string') return bad('call: the method must be a string');
-      if (!ALLOWED.has(method)) return bad(`call: '${method.slice(0, 80)}' is not on the Studio's list of service methods`, 'not_allowed');
-      const params = raw['params'];
-      if (params !== undefined) {
-        if (!isPlainObject(params)) return bad('call: params must be an object');
-        const p = jsonProblem(params);
-        if (p) return bad(`call: ${p}`);
-      }
-      const t = raw['timeoutMs'];
-      if (t !== undefined && !(Number.isInteger(t) && (t as number) >= MIN_CALL_TIMEOUT_MS && (t as number) <= MAX_CALL_TIMEOUT_MS)) {
-        return bad(`call: timeoutMs must be an integer from ${MIN_CALL_TIMEOUT_MS} to ${MAX_CALL_TIMEOUT_MS}`);
-      }
-      const request: PortRequest = {
-        op: 'call',
-        id,
-        method: method as ServiceMethod,
-        ...(params !== undefined ? { params: params } : {}),
-        ...(t !== undefined ? { timeoutMs: t as number } : {}),
-      };
-      return { ok: true, request };
-    }
+    case 'call':
+      return parseCall(raw, id, bad);
     case 'state': {
       const k = exactKeys(raw, ['op', 'id'], []);
       return k ? bad(`state: ${k}`) : { ok: true, request: { op: 'state', id } };
     }
-    case 'subscribe': {
-      const k = exactKeys(raw, ['op', 'id', 'subscription'], ['session']);
-      if (k) return bad(`subscribe: ${k}`);
-      if (!isId(raw['subscription'])) return bad('subscribe: subscription must be a non-negative integer');
-      const session = raw['session'];
-      if (session !== undefined && (typeof session !== 'string' || session.length > 256)) return bad('subscribe: session must be a string');
-      return {
-        ok: true,
-        request: { op: 'subscribe', id, subscription: raw['subscription'], ...(session !== undefined ? { session } : {}) },
-      };
-    }
-    case 'unsubscribe': {
-      const k = exactKeys(raw, ['op', 'id', 'subscription'], []);
-      if (k) return bad(`unsubscribe: ${k}`);
-      if (!isId(raw['subscription'])) return bad('unsubscribe: subscription must be a non-negative integer');
-      return { ok: true, request: { op: 'unsubscribe', id, subscription: raw['subscription'] } };
-    }
+    case 'subscribe':
+    case 'unsubscribe':
+      return parseSubscription(raw, id, bad);
     default:
       return bad(`unknown op '${String(raw['op']).slice(0, 40)}'`);
   }
