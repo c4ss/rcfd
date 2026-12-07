@@ -1404,6 +1404,8 @@ pub struct NonlinearResult {
 enum Failure {
     /// An inverted point: the located error.
     Inverted(FemError),
+    /// A tangent factor refused by the pivot test: the text naming the pivot.
+    SingularTangent(String),
     /// Any other failure, described.
     Other(String),
 }
@@ -1868,7 +1870,7 @@ impl Problem<'_> {
                     Ok(du) => du,
                     // ADR 0570 D2: the exact tangent failed the pivot test; this iteration takes the contributions'
                     // tangents without their curvature part.
-                    Err(Failure::Other(m)) if m.starts_with("singular tangent") => {
+                    Err(Failure::SingularTangent(_)) => {
                         let mut trip = Vec::new();
                         for (c, t) in self.contributions.iter().zip(per) {
                             if c.has_fallback_tangent() {
@@ -1891,7 +1893,9 @@ impl Problem<'_> {
                             o.indefinite_tangent,
                         )
                         .map_err(|f| match f {
-                            Failure::Other(m) => Failure::Other(format!("without the curvature part: {m}")),
+                            Failure::Other(m) | Failure::SingularTangent(m) => {
+                                Failure::Other(format!("without the curvature part: {m}"))
+                            }
                             other => other,
                         })?
                     }
@@ -2003,7 +2007,7 @@ fn factor_solve(
         let analysis = slot.as_ref().expect("the analysis of this pattern");
         reuse.factorisations.set(reuse.factorisations.get() + 1);
         let ldlt = SupernodalLdlt::factor_analysed(a, analysis).map_err(|e| match e {
-            SkylineError::Pivot { row, pivot, .. } => Failure::Other(format!(
+            SkylineError::Pivot { row, pivot, .. } => Failure::SingularTangent(format!(
                 "singular tangent: pivot {pivot:e} at {} (diagonal {:e})",
                 at(row),
                 diag[row]
@@ -2012,7 +2016,7 @@ fn factor_solve(
         })?;
         for (&row, &d) in ldlt.order().iter().zip(ldlt.pivots()) {
             if d.is_nan() || d <= PIVOT_TOLERANCE * diag[row] {
-                return Err(Failure::Other(format!(
+                return Err(Failure::SingularTangent(format!(
                     "singular tangent: pivot {d:e} at {} (diagonal {:e})",
                     at(row),
                     diag[row]
@@ -2022,7 +2026,7 @@ fn factor_solve(
         return Ok(ldlt.solve(b));
     }
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
-        SkylineError::Pivot { row, pivot, .. } => Failure::Other(format!(
+        SkylineError::Pivot { row, pivot, .. } => Failure::SingularTangent(format!(
             "singular tangent: pivot {pivot:e} at {} (diagonal {:e})",
             at(row),
             diag[row]
@@ -2031,7 +2035,7 @@ fn factor_solve(
     })?;
     for (&row, &d) in ldlt.order().iter().zip(ldlt.pivots()) {
         if d.is_nan() || d <= PIVOT_TOLERANCE * diag[row] {
-            return Err(Failure::Other(format!(
+            return Err(Failure::SingularTangent(format!(
                 "singular tangent: pivot {d:e} at {} (diagonal {:e})",
                 at(row),
                 diag[row]
@@ -2052,7 +2056,7 @@ fn factor_solve_indefinite(
     factor: DirectFactor,
 ) -> std::result::Result<Vec<f64>, Failure> {
     let pivot_error = |e: SkylineError| match e {
-        SkylineError::Pivot { row, pivot, .. } => Failure::Other(format!(
+        SkylineError::Pivot { row, pivot, .. } => Failure::SingularTangent(format!(
             "singular tangent: pivot {pivot:e} at {} (diagonal {:e})",
             at(row),
             diag[row]
@@ -2062,7 +2066,7 @@ fn factor_solve_indefinite(
     let check = |order: &[usize], pivots: &[f64]| -> std::result::Result<(), Failure> {
         for (&row, &d) in order.iter().zip(pivots) {
             if d.is_nan() || d.abs() <= PIVOT_TOLERANCE * diag[row].abs() {
-                return Err(Failure::Other(format!(
+                return Err(Failure::SingularTangent(format!(
                     "singular tangent: pivot {d:e} at {} (diagonal {:e})",
                     at(row),
                     diag[row]
@@ -2103,12 +2107,10 @@ fn retrying(
 ) -> std::result::Result<(Attempt, bool), Failure> {
     match problem.attempt(u_c, lc, lt, states_c) {
         Ok(a) => Ok((a, false)),
-        Err(Failure::Other(first)) if first.starts_with("singular tangent") => {
-            match retry.attempt(u_c, lc, lt, states_c) {
-                Ok(a) => Ok((a, true)),
-                Err(failure) => Err(retried_failure(failure, &first)),
-            }
-        }
+        Err(Failure::SingularTangent(first)) => match retry.attempt(u_c, lc, lt, states_c) {
+            Ok(a) => Ok((a, true)),
+            Err(failure) => Err(retried_failure(failure, &first)),
+        },
         Err(failure) => Err(failure),
     }
 }
@@ -2118,7 +2120,7 @@ fn retrying(
 fn retried_failure(failure: Failure, first: &str) -> Failure {
     let note = format!("; retried with the indefinite tangent (ADR 0719 D1) after: {first}");
     match failure {
-        Failure::Other(cause) => Failure::Other(format!("{cause}{note}")),
+        Failure::Other(cause) | Failure::SingularTangent(cause) => Failure::Other(format!("{cause}{note}")),
         Failure::Inverted(FemError::Element { element, source }) => Failure::Inverted(FemError::Element {
             element,
             source: Box::new(match *source {
@@ -2174,7 +2176,7 @@ fn factor_solve_unsymmetric(
         format!("node {n} component {c}")
     };
     let lu = EnvelopeLu::factor(a).map_err(|e| match e {
-        SkylineError::Pivot { row, pivot, .. } => Failure::Other(format!(
+        SkylineError::Pivot { row, pivot, .. } => Failure::SingularTangent(format!(
             "singular tangent: pivot {pivot:e} at {} (diagonal {:e})",
             at(row),
             diag[row]
@@ -2183,7 +2185,7 @@ fn factor_solve_unsymmetric(
     })?;
     for (&row, &d) in lu.order().iter().zip(lu.pivots()) {
         if d.is_nan() || d <= PIVOT_TOLERANCE * diag[row] {
-            return Err(Failure::Other(format!(
+            return Err(Failure::SingularTangent(format!(
                 "singular tangent: pivot {d:e} at {} (diagonal {:e})",
                 at(row),
                 diag[row]
@@ -2385,7 +2387,7 @@ pub fn solve_with(
                                 }),
                             },
                             Failure::Inverted(other) => other,
-                            Failure::Other(cause) => FemError::Solver {
+                            Failure::Other(cause) | Failure::SingularTangent(cause) => FemError::Solver {
                                 solver: "newton",
                                 reason: format!("{at}: {cause}"),
                             },
@@ -2523,7 +2525,7 @@ pub fn solve_increment(
             energies: a.energies,
         }),
         Err(Failure::Inverted(e)) => Err(e),
-        Err(Failure::Other(cause)) => Err(FemError::Solver {
+        Err(Failure::Other(cause) | Failure::SingularTangent(cause)) => Err(FemError::Solver {
             solver: "newton",
             reason: cause,
         }),
@@ -2714,7 +2716,7 @@ fn solve_from_field_reusing(
             energies: a.energies,
         }),
         Err(Failure::Inverted(e)) => Err(e),
-        Err(Failure::Other(cause)) => Err(FemError::Solver {
+        Err(Failure::Other(cause) | Failure::SingularTangent(cause)) => Err(FemError::Solver {
             solver: "newton",
             reason: cause,
         }),
