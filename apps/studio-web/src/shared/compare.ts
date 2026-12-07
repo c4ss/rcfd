@@ -41,16 +41,10 @@ export type Counterpart =
  */
 export function counterpart(at: Snap, aKind: TimeKind, b: readonly Snap[], bKind: TimeKind): Counterpart {
   if (aKind !== bKind) return { kind: 'kinds', a: aKind, b: bKind };
-  let found = -1;
-  for (let i = 0; i < b.length; i++) {
-    const s = b[i]!;
-    if (aKind === 'iteration' ? s.step === at.step : s.time === at.time) {
-      found = i;
-      if (aKind === 'iteration') break;
-    }
-  }
-  if (found < 0) return { kind: 'none', by: aKind, step: at.step, time: at.time };
-  return { kind: 'match', snapshot: found, step: b[found]!.step, time: b[found]!.time };
+  const found = aKind === 'iteration' ? b.findIndex((s) => s.step === at.step) : b.findLastIndex((s) => s.time === at.time);
+  const s = b[found];
+  if (!s) return { kind: 'none', by: aKind, step: at.step, time: at.time };
+  return { kind: 'match', snapshot: found, step: s.step, time: s.time };
 }
 
 /** The text of a time in C1's terms: "it 45" or "t = 1.25 s". */
@@ -104,12 +98,14 @@ export function fieldsMatch(field: string, a: FieldFacts | undefined, b: FieldFa
  */
 export function difference(a: Float64Array, b: Float64Array): { values: Float64Array<ArrayBuffer> } | { values: null; reason: string } {
   if (a.length !== b.length) return { values: null, reason: `the fields have ${a.length} and ${b.length} values` };
-  for (let i = 0; i < a.length; i++) {
-    if (!Number.isFinite(a[i]!)) return { values: null, reason: `the baseline value of cell ${i} is not finite (${a[i]})` };
-    if (!Number.isFinite(b[i]!)) return { values: null, reason: `the compared value of cell ${i} is not finite (${b[i]})` };
-  }
   const d = new Float64Array(a.length);
-  for (let i = 0; i < a.length; i++) d[i] = b[i]! - a[i]!;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] ?? Number.NaN;
+    const y = b[i] ?? Number.NaN;
+    if (!Number.isFinite(x)) return { values: null, reason: `the baseline value of cell ${i} is not finite (${x})` };
+    if (!Number.isFinite(y)) return { values: null, reason: `the compared value of cell ${i} is not finite (${y})` };
+    d[i] = y - x;
+  }
   return { values: d };
 }
 

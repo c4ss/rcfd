@@ -16,7 +16,7 @@
 // - The link state of a remote run comes from what the local runner wrote into the run folder (site.json, site.jsonl,
 //   and the events it copied), read in the main process; nothing in the Studio talks to a site (P4). run.json's site is
 //   read whether or not the sites file is there, so a run whose site was removed keeps its badge (P7).
-import { obj, str, strOrNull } from './json.js';
+import { arr, obj, str, strOrNull } from './json.js';
 
 /** The local machine, always there: today's runs. */
 export const LOCAL = 'local';
@@ -80,7 +80,7 @@ export type SiteOp = (typeof SITE_OPS)[number];
 /** The sites of `rcfd site list --json`; entries without a valid name are dropped. */
 export function parseSiteList(v: unknown): SiteListing[] {
   const out: SiteListing[] = [];
-  for (const x of (obj(v)['sites'] as unknown[] | undefined) ?? []) {
+  for (const x of arr(obj(v)['sites'])) {
     const o = obj(x);
     if (!isSiteName(o['name']) || o['name'] === LOCAL) continue;
     out.push({
@@ -91,7 +91,7 @@ export function parseSiteList(v: unknown): SiteListing[] {
       work: str(o['work']),
       assistant: o['assistant'] === true,
       confirmed: o['confirmed'] === true,
-      acceptEngines: ((o['accept_engines'] as unknown[] | undefined) ?? []).filter((e): e is string => typeof e === 'string'),
+      acceptEngines: arr(o['accept_engines']).filter((e): e is string => typeof e === 'string'),
     });
   }
   return out;

@@ -130,7 +130,7 @@ export function diagnosticsOf(data: unknown): Diagnostic[] {
   return d.map(obj).map((x) => ({
     path: str(x['path']),
     line: typeof x['line'] === 'number' ? x['line'] : null,
-    message: typeof x['message'] === 'string' ? x['message'] : String(x['message'] ?? ''),
+    message: typeof x['message'] === 'string' ? x['message'] : JSON.stringify(x['message'] ?? ''),
   }));
 }
 

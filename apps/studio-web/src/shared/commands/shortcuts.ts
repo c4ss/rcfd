@@ -218,8 +218,7 @@ export function chord(text: string): string {
   // split on '+' but keep a '+' key ("Ctrl++", "+")
   const parts: string[] = [];
   let cur = '';
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
+  for (const c of text) {
     if (c === '+' && cur !== '') {
       parts.push(cur);
       cur = '';
@@ -246,7 +245,8 @@ export function chord(text: string): string {
   }
   if (key === null) {
     // a lone modifier is a key of its own ("Alt" opens the menu bar)
-    if (mods.size === 1) return [...mods][0]!;
+    const [only] = mods;
+    if (mods.size === 1 && only !== undefined) return only;
     throw new Error(`chord '${text}' names no key`);
   }
   return [...MODIFIERS.filter((m) => mods.has(m)), key].join('+');
@@ -278,16 +278,21 @@ export interface KeyLike {
  */
 export function eventChord(e: KeyLike): string | null {
   if (['Control', 'Meta', 'Alt', 'Shift', 'AltGraph', 'OS'].includes(e.key)) return null;
-  let key = e.key;
-  const code = e.code ?? '';
-  const letter = /^Key([A-Z])$/.exec(code);
-  const digit = /^Digit(\d)$/.exec(code);
-  if (letter && !/^[a-z]$/i.test(key)) key = letter[1]!;
-  else if (digit && (e.ctrlKey || e.metaKey || e.altKey)) key = digit[1]!;
+  const key = layoutKey(e);
   // a printable symbol carries its Shift already ("?", "+"); a name ("Enter", "F5") or a letter does not
   const symbol = key.length === 1 && !/^[a-z0-9]$/i.test(key);
   const mods = [e.ctrlKey || e.metaKey ? 'Ctrl' : null, e.altKey ? 'Alt' : null, e.shiftKey && !symbol ? 'Shift' : null].filter(Boolean);
   return chord([...mods, key === '+' ? 'Plus' : key].join('+'));
+}
+
+/** The key of an event, its letter or digit read from `code` where the layout names it otherwise (see eventChord). */
+function layoutKey(e: KeyLike): string {
+  const code = e.code ?? '';
+  const letter = /^Key([A-Z])$/.exec(code)?.[1];
+  const digit = /^Digit(\d)$/.exec(code)?.[1];
+  if (letter !== undefined && !/^[a-z]$/i.test(e.key)) return letter;
+  if (digit !== undefined && (e.ctrlKey || e.metaKey || e.altKey)) return digit;
+  return e.key;
 }
 
 /** A chord as the listing and the palette show it ("Ctrl+Shift+P", "↑"). */
@@ -326,10 +331,8 @@ export function globalCommandFor(e: KeyLike): string | null {
 /** Every pair of entries that collide (the test keeps it empty), as words. */
 export function shortcutConflicts(table: readonly Shortcut[] = SHORTCUTS): string[] {
   const out: string[] = [];
-  for (let i = 0; i < table.length; i++) {
-    for (let j = i + 1; j < table.length; j++) {
-      const a = table[i]!;
-      const b = table[j]!;
+  for (const [i, a] of table.entries()) {
+    for (const b of table.slice(i + 1)) {
       if (a.keys !== b.keys || !scopesOverlap(a.scope, b.scope)) continue;
       out.push(`${a.keys}: '${a.does}' (${a.scope}, ${a.owner}) and '${b.does}' (${b.scope}, ${b.owner})`);
     }

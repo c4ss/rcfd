@@ -13,9 +13,9 @@ export function gatherSurface(cells: Uint32Array, values: Float32Array): Float32
   const to = new Uint32Array(out.buffer);
   const n = from.length;
   for (let t = 0; t < cells.length; t++) {
-    const c = cells[t]!;
+    const c = cells[t] ?? 0;
     if (c >= n) throw new RangeError(`triangle ${t} names cell ${c}, but the field has ${n} values`);
-    to[t] = from[c]!;
+    to[t] = from[c] ?? 0;
   }
   return out;
 }

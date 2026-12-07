@@ -44,7 +44,7 @@ export function packMonitors(doc: unknown): unknown {
     const x = toFloat64(s['x']);
     const y = toFloat64(s['y']);
     if (!x || !y) return doc;
-    series[name] = { ...s, x, y } as unknown as MonitorSeriesWire;
+    series[name] = { ...s, unit: s['unit'], x, y };
   }
   return { ...doc, series };
 }

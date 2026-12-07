@@ -17,6 +17,7 @@
 // the Studio closes" or --keep-runner is on: no run queued, running or paused, it is shut down quietly (rcfd-runner
 // shutdown); runs active, the close asks (stop them, keep them running, or cancel). A close that cannot ask (the test
 // mode's quit, a page that does not answer) keeps a runner with active runs and shuts down an idle one.
+import { isOneOf } from './json.js';
 
 /**
  * The variable that tells the engine who starts a runner: `rcfd-runner
@@ -77,7 +78,7 @@ export function observeRunner(o: Ownership, seen: RunnerSeen | null, self: numbe
 
 /** The runner's states of a run that is not over. */
 const ACTIVE_RUN_STATES = ['queued', 'running', 'paused'] as const;
-export const isActiveRunState = (s: string): boolean => (ACTIVE_RUN_STATES as readonly string[]).includes(s);
+export const isActiveRunState = (s: string): boolean => isOneOf(ACTIVE_RUN_STATES, s);
 
 /** A run queued, running or paused, as the runner's records say at the close. */
 export interface ActiveRun {
