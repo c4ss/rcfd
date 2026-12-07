@@ -42,6 +42,24 @@ export const exactKeys = (o: Obj, required: readonly string[], optional: readonl
   return null;
 };
 
+/** Why a request is refused: thrown by `need` while a part reads a request, caught by `readRequest`. */
+class Refused extends Error {}
+
+/** Refuses the request being read with `message` unless `ok`. */
+export function need(ok: boolean, message: string): asserts ok {
+  if (!ok) throw new Refused(message);
+}
+
+/** What `read` makes of a request, or the message of the refusal (`need`) it ran into. */
+export function readRequest<T>(read: () => T): { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string } {
+  try {
+    return { ok: true, value: read() };
+  } catch (e) {
+    if (e instanceof Refused) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
 type Unwrapped = { ok: true; part: Part; request: Obj } | { ok: false; id: number | null; message: string };
 
 /** `what` is named once: in the op (`project.sites.open`) or among the args (`project.trash`, { what: 'run' }). */

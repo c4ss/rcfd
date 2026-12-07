@@ -8,12 +8,14 @@ import path from 'node:path';
 import { BUDGET_KEYS, PNG_NAME, RUN_ID, type BudgetKey, type PageRect, type RunError, type RunReply, type RunRequest } from '../../shared/run.js';
 import { readRunLog, reportFile, savePng, type PngDeps, type RunnerBudgetsEngine } from './extras.js';
 import { readComparison, readRunAt, readRunSeries, type Query } from './series.js';
-import type { PartPort } from '../port.js';
+import { isId, isPlainObject, need, readRequest, type PartPort } from '../port.js';
+import { isOneOf, type Obj } from '../../shared/json.js';
+import { errorText } from '../errors.js';
 
 /** Where the bridge asks: the open project's query, or null when no project is open. */
 interface RunSource {
   query(): Query | null;
-  now(): string;
+  readonly now: () => string;
   /** The open project's folder (null: none), its runner's budgets (through the engine), the system's opener and the picture of the page. */
   readonly extras?: {
     folder(): string | null;
@@ -24,15 +26,94 @@ interface RunSource {
   };
 }
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
+type ParsedRun = { readonly ok: true; readonly request: RunRequest } | { readonly ok: false; readonly id: number | null; readonly error: RunError };
+type RunOp = RunRequest['op'];
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function runOf(r: Obj, op: RunOp): string {
+  const run = r['run'];
+  need(typeof run === 'string' && RUN_ID.test(run), `${op}: the run must be a run id (letters, digits, ".", "_" and "-", at most 128)`);
+  return run;
+}
+
+function budgetValues(values: unknown): Partial<Record<BudgetKey, number | null>> {
+  need(isPlainObject(values), 'setBudgets: the values are an object');
+  const out: Partial<Record<BudgetKey, number | null>> = {};
+  for (const [k, v] of Object.entries(values)) {
+    need(isOneOf(BUDGET_KEYS, k), `setBudgets: unknown key '${k.slice(0, 40)}'`);
+    need(v === null || isNum(v), `setBudgets: ${k} is a number or null`);
+    out[k] = v;
+  }
+  return out;
+}
+
+function pageRect(rect: unknown): PageRect {
+  need(isPlainObject(rect) && Object.keys(rect).sort().join(',') === 'height,width,x,y', 'savePng: the rectangle has exactly x, y, width and height');
+  const { x, y, width, height } = rect;
+  need(isNum(x) && isNum(y) && isNum(width) && isNum(height), 'savePng: the rectangle is four finite numbers');
+  return { x, y, width, height };
+}
+
+/** Each operation's members (sorted, with id and op), what is said when they differ, and its request from a message. */
+const OPS: { readonly [K in RunOp]: { readonly keys: string; readonly takes: string; readonly read: (r: Obj, id: number) => Extract<RunRequest, { op: K }> } } = {
+  series: { keys: 'id,op,run', takes: 'takes exactly a run', read: (r, id) => ({ op: 'series', id, run: runOf(r, 'series') }) },
+  at: {
+    keys: 'id,op,run,step',
+    takes: 'takes exactly a run and a step',
+    read: (r, id) => {
+      const run = runOf(r, 'at');
+      const step = r['step'];
+      need(isId(step), 'at: the step must be a non-negative integer');
+      return { op: 'at', id, run, step };
+    },
+  },
+  compare: {
+    keys: 'id,op,other,run',
+    takes: 'takes exactly a run and another run',
+    read: (r, id) => {
+      const { run, other } = r;
+      const isRun = (v: unknown): v is string => typeof v === 'string' && RUN_ID.test(v);
+      need(isRun(run) && isRun(other), 'compare: both runs must be run ids (letters, digits, ".", "_" and "-", at most 128)');
+      need(other !== run, 'compare: the two runs must differ');
+      return { op: 'compare', id, run, other };
+    },
+  },
+  log: { keys: 'id,op,run', takes: 'takes exactly a run', read: (r, id) => ({ op: 'log', id, run: runOf(r, 'log') }) },
+  openReport: { keys: 'id,op,run', takes: 'takes exactly a run', read: (r, id) => ({ op: 'openReport', id, run: runOf(r, 'openReport') }) },
+  budgets: { keys: 'id,op', takes: 'takes nothing', read: (_, id) => ({ op: 'budgets', id }) },
+  setBudgets: {
+    keys: 'base,id,op,replace,values',
+    takes: 'takes exactly values, a base and replace',
+    read: (r, id) => {
+      const { base, replace } = r;
+      need(base === null || (typeof base === 'string' && /^(fnv64|fnv1a64):[0-9a-f]{16}$/.test(base)), 'setBudgets: the base is the engine’s fnv64: hash, or null');
+      need(typeof replace === 'boolean', 'setBudgets: replace is true or false');
+      return { op: 'setBudgets', id, values: budgetValues(r['values']), base, replace };
+    },
+  },
+  undoBudgets: {
+    keys: 'force,id,op',
+    takes: 'takes exactly force',
+    read: (r, id) => {
+      const force = r['force'];
+      need(typeof force === 'boolean', 'undoBudgets: force is true or false');
+      return { op: 'undoBudgets', id, force };
+    },
+  },
+  savePng: {
+    keys: 'id,name,op,rect',
+    takes: 'takes exactly a rectangle and a name',
+    read: (r, id) => {
+      const rect = pageRect(r['rect']);
+      const name = r['name'];
+      need(typeof name === 'string' && PNG_NAME.test(name), 'savePng: the name is letters, digits, ".", "_" and "-", ending in .png');
+      return { op: 'savePng', id, rect, name };
+    },
+  },
 };
 
-const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
-
-type ParsedRun = { readonly ok: true; readonly request: RunRequest } | { readonly ok: false; readonly id: number | null; readonly error: RunError };
+const isOp = (v: unknown): v is RunOp => typeof v === 'string' && Object.hasOwn(OPS, v);
 
 /** Checks one message from the port. Anything not exactly a RunRequest is refused, with the reason. */
 export function parseRunRequest(raw: unknown): ParsedRun {
@@ -41,70 +122,11 @@ export function parseRunRequest(raw: unknown): ParsedRun {
   const bad = (message: string): ParsedRun => ({ ok: false, id, error: { code: 'bad_request', message } });
   if (id === null) return bad("'id' must be a non-negative integer");
   const op = raw['op'];
-  const keys = Object.keys(raw).sort().join(',');
-  const run = raw['run'];
-  const runOk = typeof run === 'string' && RUN_ID.test(run);
-  switch (op) {
-    case 'series':
-      if (keys !== 'id,op,run') return bad('series: takes exactly a run');
-      if (!runOk) return bad('series: the run must be a run id (letters, digits, ".", "_" and "-", at most 128)');
-      return { ok: true, request: { op, id, run } };
-    case 'at': {
-      if (keys !== 'id,op,run,step') return bad('at: takes exactly a run and a step');
-      if (!runOk) return bad('at: the run must be a run id (letters, digits, ".", "_" and "-", at most 128)');
-      const step = raw['step'];
-      if (!isId(step)) return bad('at: the step must be a non-negative integer');
-      return { ok: true, request: { op, id, run, step } };
-    }
-    case 'compare': {
-      if (keys !== 'id,op,other,run') return bad('compare: takes exactly a run and another run');
-      const other = raw['other'];
-      if (!runOk || typeof other !== 'string' || !RUN_ID.test(other)) return bad('compare: both runs must be run ids (letters, digits, ".", "_" and "-", at most 128)');
-      if (other === run) return bad('compare: the two runs must differ');
-      return { ok: true, request: { op, id, run, other } };
-    }
-    case 'log':
-    case 'openReport':
-      if (keys !== 'id,op,run') return bad(`${op}: takes exactly a run`);
-      if (!runOk) return bad(`${op}: the run must be a run id (letters, digits, ".", "_" and "-", at most 128)`);
-      return { ok: true, request: { op, id, run } };
-    case 'budgets':
-      if (keys !== 'id,op') return bad('budgets: takes nothing');
-      return { ok: true, request: { op, id } };
-    case 'setBudgets': {
-      if (keys !== 'base,id,op,replace,values') return bad('setBudgets: takes exactly values, a base and replace');
-      const base = raw['base'];
-      if (base !== null && (typeof base !== 'string' || !/^(fnv64|fnv1a64):[0-9a-f]{16}$/.test(base))) return bad('setBudgets: the base is the engine’s fnv64: hash, or null');
-      const replace = raw['replace'];
-      if (typeof replace !== 'boolean') return bad('setBudgets: replace is true or false');
-      const values = raw['values'];
-      if (!isPlainObject(values)) return bad('setBudgets: the values are an object');
-      const out: Partial<Record<BudgetKey, number | null>> = {};
-      for (const [k, v] of Object.entries(values)) {
-        if (!(BUDGET_KEYS as readonly string[]).includes(k)) return bad(`setBudgets: unknown key '${k.slice(0, 40)}'`);
-        if (v !== null && (typeof v !== 'number' || !Number.isFinite(v))) return bad(`setBudgets: ${k} is a number or null`);
-        out[k as BudgetKey] = v;
-      }
-      return { ok: true, request: { op, id, values: out, base, replace } };
-    }
-    case 'undoBudgets': {
-      if (keys !== 'force,id,op') return bad('undoBudgets: takes exactly force');
-      const force = raw['force'];
-      if (typeof force !== 'boolean') return bad('undoBudgets: force is true or false');
-      return { ok: true, request: { op, id, force } };
-    }
-    case 'savePng': {
-      if (keys !== 'id,name,op,rect') return bad('savePng: takes exactly a rectangle and a name');
-      const rect = raw['rect'];
-      if (!isPlainObject(rect) || Object.keys(rect).sort().join(',') !== 'height,width,x,y') return bad('savePng: the rectangle has exactly x, y, width and height');
-      if (!['x', 'y', 'width', 'height'].every((k) => typeof rect[k] === 'number' && Number.isFinite(rect[k]))) return bad('savePng: the rectangle is four finite numbers');
-      const name = raw['name'];
-      if (typeof name !== 'string' || !PNG_NAME.test(name)) return bad('savePng: the name is letters, digits, ".", "_" and "-", ending in .png');
-      return { ok: true, request: { op, id, rect: rect as unknown as PageRect, name } };
-    }
-    default:
-      return bad(`unknown op '${String(op).slice(0, 40)}'`);
-  }
+  if (!isOp(op)) return bad(`unknown op '${String(op).slice(0, 40)}'`);
+  const { keys, takes, read } = OPS[op];
+  if (Object.keys(raw).sort().join(',') !== keys) return bad(`${op}: ${takes}`);
+  const r = readRequest(() => read(raw, id));
+  return r.ok ? { ok: true, request: r.value } : bad(r.message);
 }
 
 /** Serves one port: requests in, replies out. Ends when the port closes. */
@@ -168,7 +190,7 @@ export class RunPortBridge {
               : await readComparison(query, r.run, r.other);
       this.reply(r.id, { ok: true, result });
     } catch (e) {
-      this.reply(r.id, { ok: false, error: { code: 'engine', message: e instanceof Error ? e.message : String(e) } });
+      this.reply(r.id, { ok: false, error: { code: 'engine', message: errorText(e) } });
     }
   }
 
@@ -176,7 +198,7 @@ export class RunPortBridge {
   private async extra(r: Extract<RunRequest, { op: 'savePng' | 'budgets' | 'setBudgets' | 'undoBudgets' | 'openReport' }>): Promise<RunReply> {
     const x = this.source.extras;
     if (!x) return { ok: false, error: { code: 'io', message: 'this window cannot read or write files' } };
-    const io = (e: unknown): RunReply => ({ ok: false, error: { code: 'io', message: e instanceof Error ? e.message : String(e) } });
+    const io = (e: unknown): RunReply => ({ ok: false, error: { code: 'io', message: errorText(e) } });
     if (r.op === 'savePng') {
       try {
         return { ok: true, result: await savePng(x.png, r.rect, r.name) };
@@ -197,7 +219,7 @@ export class RunPortBridge {
       try {
         await query('read_project_file', { path: rel, offset: 0, limit: 1 });
       } catch (e) {
-        return { ok: false, error: { code: 'not_found', message: `${rel} is not there: ${e instanceof Error ? e.message : String(e)}` } };
+        return { ok: false, error: { code: 'not_found', message: `${rel} is not there: ${errorText(e)}` } };
       }
       const why = await x.openPath(path.join(folder, ...rel.split('/')));
       return why === '' ? { ok: true, result: { path: rel } } : { ok: false, error: { code: 'io', message: `${rel} was not opened: ${why}` } };

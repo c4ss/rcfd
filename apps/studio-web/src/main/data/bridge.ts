@@ -25,7 +25,7 @@ import {
 } from '../../shared/data.js';
 import { isOneOf, type Obj } from '../../shared/json.js';
 import { DataFailure, type Job } from './queue.js';
-import { exactKeys, isId, isPlainObject, type PartPort } from '../port.js';
+import { exactKeys, isId, isPlainObject, need, readRequest, type PartPort } from '../port.js';
 
 /** What serves the requests: src/main/data/service.ts (the two routes). */
 export interface DataBackend {
@@ -57,13 +57,6 @@ const isFieldName = (v: unknown): v is string => typeof v === 'string' && v.leng
 const DIRECTIONS = ['forward', 'backward', 'both'] as const;
 const KEEPS = ['below', 'above'] as const;
 
-/** Why derive arguments are refused; thrown by `need`, caught by parseDeriveArgs. */
-class ArgsProblem extends Error {}
-
-function need(ok: boolean, message: string): asserts ok {
-  if (!ok) throw new ArgsProblem(message);
-}
-
 /** The optional field name of derive arguments (a name, never a flag). */
 function optField(v: Obj): string | undefined {
   const f = v['field'];
@@ -86,14 +79,14 @@ function cutPlane(v: Obj): { readonly axis: Axis; readonly at: number } | null {
 function parseRake(r: unknown): { readonly p0: [number, number, number]; readonly p1: [number, number, number]; readonly n: number } {
   need(isPlainObject(r), 'args.rake must be {p0, p1, n}');
   const k = exactKeys(r, ['p0', 'p1', 'n'], []);
-  if (k) throw new ArgsProblem(`args.rake: ${k}`);
+  if (k) need(false, `args.rake: ${k}`);
   const { p0, p1, n } = r;
   need(isPoint(p0) && isPoint(p1), 'args.rake: p0 and p1 must be three finite numbers');
   need(isIntIn(n, 1, MAX_RAKE_SEEDS), `args.rake.n must be an integer from 1 to ${MAX_RAKE_SEEDS}`);
   return { p0, p1, n };
 }
 
-/** The members each kind of derived picture may have, and how its arguments are read (throwing ArgsProblem). */
+/** The members each kind of derived picture may have, and how its arguments are read (refusing with `need`). */
 const DERIVE: { readonly [K in DeriveKind]: { readonly keys: readonly string[]; readonly parse: (v: Obj) => DeriveArgs } } = {
   cut_surface: {
     keys: ['axis', 'at', 'keep', 'vectors'],
@@ -135,7 +128,7 @@ const DERIVE: { readonly [K in DeriveKind]: { readonly keys: readonly string[]; 
     parse: (v) => {
       const field = optField(v);
       const plane = field === undefined ? null : cutPlane(v);
-      if (!field || !plane) throw new ArgsProblem('args: a slice needs field, axis and at');
+      need(field !== undefined && plane !== null, 'args: a slice needs field, axis and at');
       return { kind: 'slice', field, ...plane };
     },
   },
@@ -148,12 +141,8 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if (!isOneOf(DERIVE_KINDS, kind)) return `args.kind must be one of ${DERIVE_KINDS.join(', ')}`;
   const k = exactKeys(v, ['kind'], DERIVE[kind].keys);
   if (k) return `args: ${k}`;
-  try {
-    return DERIVE[kind].parse(v);
-  } catch (e) {
-    if (e instanceof ArgsProblem) return e.message;
-    throw e;
-  }
+  const r = readRequest(() => DERIVE[kind].parse(v));
+  return r.ok ? r.value : r.message;
 }
 
 type ParsedData = { readonly ok: true; readonly request: DataRequest } | { readonly ok: false; readonly id: number | null; readonly error: DataError };
