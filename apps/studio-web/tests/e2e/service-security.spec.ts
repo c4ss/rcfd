@@ -159,7 +159,7 @@ test('the port stays in the preload script: the page never sees it, and a reload
     await new Promise((done) => setTimeout(done, 200));
     return { ports: (window as unknown as { __portsSeen: number }).__portsSeen, r, studio: Object.keys(window.studio).sort() };
   });
-  expect(seen).toEqual({ ports: 0, r: { ok: true, result: { echo: { after: 'reload' } } }, studio: ['app', 'runner', 'theme'] });
+  expect(seen).toEqual({ ports: 0, r: { ok: true, result: { echo: { after: 'reload' } } }, studio: ['offPush', 'onPush', 'request'] });
   // the reload did not touch the main process's connections (G7)
   expect(fake.connections).toBe(2);
   const s = await untilState(page, (x) => x.status === 'connected');

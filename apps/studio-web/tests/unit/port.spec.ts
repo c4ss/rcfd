@@ -25,7 +25,8 @@ test('unwrap: the part and its flat request, or why not', () => {
   expect(refused({ id: 5, op: 'app.info', args: [] })).toBe(5);
   expect(refused({ id: 5, op: 'data.field', args: { id: 9 } })).toBe(5);
   expect(refused({ id: 5, op: 'data.field', args: { op: 'open' } })).toBe(5);
-  expect(refused({ id: 5, op: 'project.sites', args: { what: 'open' } })).toBe(5);
+  expect(refused({ id: 5, op: 'project.sites.open', args: { what: 'open' } })).toBe(5);
+  expect(refused({ id: 5, op: 'project.trash', args: { what: 'run', params: {} } })).toBe('ok');
   expect(refused({ id: 5, op: '__proto__.x', args: {} })).toBe(5);
 });
 

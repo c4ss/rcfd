@@ -40,8 +40,9 @@ export function unwrap(raw: unknown): { ok: true; part: Part; request: Record<st
   const op = raw['op'];
   const args = raw['args'];
   if (typeof op !== 'string') return { ok: false, id, message: "'op' must be a string" };
-  if (!isPlainObject(args) || 'id' in args || 'op' in args || 'what' in args) return { ok: false, id, message: `${op.slice(0, 40)}: args must be a plain object without id, op and what` };
   const [part, name, what, ...rest] = op.split('.');
+  // `what` is named once: in the op (`project.sites.open`) or among the args (`project.trash`, { what: 'run' })
+  if (!isPlainObject(args) || 'id' in args || 'op' in args || (what !== undefined && 'what' in args)) return { ok: false, id, message: `${op.slice(0, 40)}: args must be a plain object without id and op (and what, when the op names it)` };
   if (!(PARTS as readonly string[]).includes(part ?? '') || !name || rest.length > 0) return { ok: false, id, message: `unknown op '${op.slice(0, 40)}'` };
   return { ok: true, part: part as Part, request: { ...args, id, op: name, ...(what === undefined ? {} : { what }) } };
 }

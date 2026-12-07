@@ -150,7 +150,7 @@ test('P12 counted in bits in the renderer for every snapshot of p (both codecs),
     },
     { list: stores('1e5'), refs },
   );
-  expect(r).toMatchObject({ bits: 0, values: 4 * SNAPSHOTS * 100_000 });
+  expect(r).toMatchObject({ bits: 0, values: stores('1e5').length * SNAPSHOTS * 100_000 });
   expect((r as { nc2: number }).nc2).toBeGreaterThan(0);
 });
 
