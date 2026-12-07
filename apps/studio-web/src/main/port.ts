@@ -7,6 +7,7 @@
 // No Electron import: the port is any object with postMessage and message and close callbacks (the unit tests use
 // Node's MessageChannel; src/main/index.ts adapts Electron's MessagePortMain).
 import type { PortMessage, Push } from '../shared/ipc.js';
+import { isObj, isOneOf, type Obj } from '../shared/json.js';
 
 export interface PortLike {
   postMessage(message: PortMessage): void;
@@ -24,27 +25,42 @@ export type Part = (typeof PARTS)[number];
 /** Makes the server of one part on its port; called once per page load. */
 export type PartMaker = (port: PartPort) => { dispose(): void };
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto = Object.getPrototypeOf(v);
+/** A JSON-like object straight from a message: an object whose prototype is Object's or none. */
+export const isPlainObject = (v: unknown): v is Obj => {
+  if (!isObj(v)) return false;
+  const proto: unknown = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
 };
 
+/** A request id: a non-negative safe integer. */
+export const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+/** Why `o` does not have exactly the `required` keys and some of the `optional` ones, or null. */
+export const exactKeys = (o: Obj, required: readonly string[], optional: readonly string[]): string | null => {
+  for (const k of required) if (!Object.hasOwn(o, k)) return `missing '${k}'`;
+  for (const k of Object.keys(o)) if (!required.includes(k) && !optional.includes(k)) return `unexpected '${k}'`;
+  return null;
+};
+
+type Unwrapped = { ok: true; part: Part; request: Obj } | { ok: false; id: number | null; message: string };
+
+/** `what` is named once: in the op (`project.sites.open`) or among the args (`project.trash`, { what: 'run' }). */
+const argsOk = (args: unknown, what: string | undefined): args is Obj =>
+  isPlainObject(args) && !('id' in args) && !('op' in args) && (what === undefined || !('what' in args));
+
 /** The request a part checks, or why the envelope is refused (with the id when there is one). */
-export function unwrap(raw: unknown): { ok: true; part: Part; request: Record<string, unknown> } | { ok: false; id: number | null; message: string } {
+export function unwrap(raw: unknown): Unwrapped {
   if (!isPlainObject(raw)) return { ok: false, id: null, message: 'a request is a plain object' };
-  const id = Number.isSafeInteger(raw['id']) && (raw['id'] as number) >= 0 ? (raw['id'] as number) : null;
-  if (id === null) return { ok: false, id, message: "'id' must be a non-negative integer" };
-  const keys = Object.keys(raw).sort().join(',');
-  if (keys !== 'args,id,op') return { ok: false, id, message: 'a request has exactly id, op and args' };
-  const op = raw['op'];
-  const args = raw['args'];
-  if (typeof op !== 'string') return { ok: false, id, message: "'op' must be a string" };
+  const id = isId(raw['id']) ? raw['id'] : null;
+  const fail = (message: string): Unwrapped => ({ ok: false, id, message });
+  if (id === null) return fail("'id' must be a non-negative integer");
+  if (Object.keys(raw).sort().join(',') !== 'args,id,op') return fail('a request has exactly id, op and args');
+  const { op, args } = raw;
+  if (typeof op !== 'string') return fail("'op' must be a string");
   const [part, name, what, ...rest] = op.split('.');
-  // `what` is named once: in the op (`project.sites.open`) or among the args (`project.trash`, { what: 'run' })
-  if (!isPlainObject(args) || 'id' in args || 'op' in args || (what !== undefined && 'what' in args)) return { ok: false, id, message: `${op.slice(0, 40)}: args must be a plain object without id and op (and what, when the op names it)` };
-  if (!(PARTS as readonly string[]).includes(part ?? '') || !name || rest.length > 0) return { ok: false, id, message: `unknown op '${op.slice(0, 40)}'` };
-  return { ok: true, part: part as Part, request: { ...args, id, op: name, ...(what === undefined ? {} : { what }) } };
+  if (!argsOk(args, what)) return fail(`${op.slice(0, 40)}: args must be a plain object without id and op (and what, when the op names it)`);
+  if (!isOneOf(PARTS, part) || !name || rest.length > 0) return fail(`unknown op '${op.slice(0, 40)}'`);
+  return { ok: true, part, request: { ...args, id, op: name, ...(what === undefined ? {} : { what }) } };
 }
 
 /** Serves one page's port. Ends when the port closes. */
